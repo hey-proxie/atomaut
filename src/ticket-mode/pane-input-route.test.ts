@@ -1,5 +1,3 @@
-// no-token: none -- herdr is `fake-herdr.ts`, the panes are the recorded ones in `fixtures/pane/`, and the clock and the wait are injected; nothing is spawned and no network is reached
-// HEY-5: a person types into a run's pane -- a line of text, keys, or one choice of the dialog it shows -- and it is sent to the run's own pane, recorded in the board's log and the run's, and redacted
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { testEach } from "../lib/test-each.ts";
@@ -29,20 +27,41 @@ async function liveRun() {
 
 type Run = Awaited<ReturnType<typeof liveRun>>;
 
-/** The route's answer to `body` for `key`, over `type`, and the lines the board logged meanwhile. */
+/**
+ * The route's answer to `body` for the run.
+ *
+ * @param run the board's pool and fakes
+ * @param body the request's body
+ * @param key the ticket asked for
+ */
+function ask(run: Run, body: Record<string, unknown>, key?: string) {
+  return post(run.pool.typeIntoPane, body, key);
+}
+
+/**
+ * The route's answer over a pool's typing, and the lines the board logged meanwhile.
+ *
+ * @param type the pool's typing
+ * @param body the request's body
+ * @param key the ticket asked for
+ */
 async function post(type: PaneType | undefined, body: Record<string, unknown>, key = "NBF-1") {
-  const lines: string[] = [];
-  const write = process.stderr.write;
-  process.stderr.write = ((chunk: unknown) => { lines.push(String(chunk)); return true; }) as typeof process.stderr.write;
+  const logged = captureLog();
   try {
     const [status, answer] = await paneInputRoute(type, key, body);
-    return { status, answer: answer as PaneTyped & { error?: string }, log: lines.join("") };
+    return { status, answer: answer as PaneTyped & { error?: string }, log: logged.lines() };
   } finally {
-    process.stderr.write = write;
+    logged.restore();
   }
 }
 
-const ask = (run: Run, body: Record<string, unknown>, key?: string) => post(run.pool.typeIntoPane, body, key);
+/** Hold what is written to stderr until `restore`. */
+function captureLog() {
+  const written: string[] = [];
+  const write = process.stderr.write;
+  process.stderr.write = ((chunk: unknown) => { written.push(String(chunk)); return true; }) as typeof process.stderr.write;
+  return { lines: () => written.join(""), restore: () => { process.stderr.write = write; } };
+}
 
 test("a choice of \"Yes, I accept\" on the bypass dialog sends down and enter to the run's pane, waits 2 seconds, and answers the screen after", async () => {
   const run = await liveRun();
@@ -131,7 +150,9 @@ test("a ticket with no run is a 404, a run with no workspace a 409 that says why
 
 testEach("a choice the screen does not allow is a 409 that says why, and no key is sent", [
   { name: "no match", screen: BYPASS, choice: "Maybe", error: "NBF-1's pane has no choice matching \"Maybe\": its dialog's choices are \"No, exit\", \"Yes, I accept\"" },
-  { name: "two matches", screen: BYPASS, choice: "e", error: "NBF-1's pane has 2 choices matching \"e\": its dialog's choices are \"No, exit\", \"Yes, I accept\"" },
+  { name: "two matches", screen: "Run it?\n\n ❯ 1. Yes, once\n   2. Yes, always\n\n Esc to cancel", choice: "Yes", error: "NBF-1's pane has 2 choices matching \"Yes\": its dialog's choices are \"Yes, once\", \"Yes, always\"" },
+  { name: "words inside a choice", screen: "Run it?\n\n ❯ 1. Yes\n   2. Yes, I know the risk\n\n Esc to cancel", choice: "No", error: "NBF-1's pane has no choice matching \"No\": its dialog's choices are \"Yes\", \"Yes, I know the risk\"" },
+  { name: "part of a word", screen: BYPASS, choice: "Ye", error: "NBF-1's pane has no choice matching \"Ye\": its dialog's choices are \"No, exit\", \"Yes, I accept\"" },
   { name: "no dialog", screen: paneFixture("idle"), choice: "Yes", error: "NBF-1's pane shows no dialog to choose from: read it with pane, and send text or keys" },
 ], async ({ screen, choice, error }) => {
   const run = await liveRun();
@@ -152,11 +173,31 @@ test("a prompt herdr refuses, as it does on a dialog, is a 502 that says what an
   assert.deepEqual(run.typed(), []);
 });
 
+test("a text is not typed onto a dialog, whose selected choice its enter would press, even when herdr would take it", async () => {
+  const run = await liveRun();
+  run.herdr.screens.set(PANE, BYPASS);
+  const { status, answer, log } = await ask(run, { text: "continue" });
+  assert.deepEqual([status, answer.error], [409, "NBF-1's pane shows a dialog, whose selected choice a text's enter would press: answer it with choice or keys. Its choices are \"No, exit\", \"Yes, I accept\""]);
+  assert.deepEqual([run.sent(), run.typed(), log], [[], [], ""]);
+});
+
+test("a choice is named by the words pane shows, leak patterns' replacements and all, and a choice cut through a private address leaks none of it", async () => {
+  const run = await liveRun();
+  const long = `Fetch from ${"a".repeat(98)} ${PRIVATE_ADDRESS}`;
+  run.herdr.screens.set(PANE, `Which?\n\n ❯ 1. ${long}\n   2. Fetch from ${PRIVATE_ADDRESS}\n\n Esc to cancel`);
+  const refused = await ask(run, { choice: "Maybe" });
+  assert.equal(refused.status, 409);
+  assert.doesNotMatch(refused.answer.error ?? "", new RegExp(PRIVATE_ADDRESS.split(".").slice(0, 2).join("\\.")));
+  const { status, answer } = await ask(run, { choice: "Fetch from [redacted: private LAN IPv4 address]" });
+  assert.deepEqual([status, answer.sent], [200, "choice \"Fetch from [redacted: private LAN IPv4 address]\" (keys down enter)"]);
+});
+
 testEach("pickChoice moves from the selected choice to the one named, whichever way it lies", [
   { name: "the trust dialog, unnumbered", screen: paneFixture("trust"), wanted: "yes, add it", choice: "Yes, add it", keys: ["down", "enter"] },
   { name: "a selector already moved down goes back up", screen: BYPASS.replace("❯ 1.", "  1.").replace("  2.", "❯ 2."), wanted: "No", choice: "No, exit", keys: ["up", "enter"] },
   { name: "the selected choice is only pressed", screen: BYPASS, wanted: "No, exit", choice: "No, exit", keys: ["enter"] },
-  { name: "a choice named whole wins over one that contains it", screen: "Run it?\n\n ❯ 1. Yes, and don't ask again\n   2. Yes\n\n Esc to cancel", wanted: "Yes", choice: "Yes", keys: ["down", "enter"] },
+  { name: "a choice named by the words it begins with", screen: "Run it?\n\n ❯ 1. Yes\n   2. No, and tell Claude what to do\n\n Esc to cancel", wanted: "no", choice: "No, and tell Claude what to do", keys: ["down", "enter"] },
+  { name: "a choice named whole wins over one that begins with it", screen: "Run it?\n\n ❯ 1. Yes, and don't ask again\n   2. Yes\n\n Esc to cancel", wanted: "Yes", choice: "Yes", keys: ["down", "enter"] },
 ], ({ screen, wanted, choice, keys }) => {
   assert.deepEqual(pickChoice(screen, wanted), { choice, keys });
 });

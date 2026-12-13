@@ -1,5 +1,3 @@
-// no-token: none -- the board is a fake in memory; no herdr, instance or network is reached
-// HEY-5: pane_input sends the board exactly one of a text, keys or a choice for a run's pane, only when confirmed, and answers the ticket, the pane, what was typed and the screen after
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { testEach } from "../lib/test-each.ts";

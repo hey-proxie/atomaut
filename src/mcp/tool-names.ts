@@ -21,11 +21,8 @@ export const MCP_TOOL_NAMES = [
 
 export type McpToolName = (typeof MCP_TOOL_NAMES)[number];
 
-/**
- * The tools refused under any server name: those no other server is likely to offer under these names, and the two that act on a worker's terminal, `pane_input` and `close`, which a run is refused under whatever name
- * it might reach them (HEY-5).
- */
-export const OWN_TOOL_NAMES: readonly McpToolName[] = ["board_status", "needs_attention", "answer_session_ask", "file_ticket", "close_pr", "pair_code", "board_log", "restart_board", "repo_file", "pane_input", "close"];
+/** The tools refused under any server name: those no other server is likely to offer under these names. `close` (HEY-5) is a generic name, so it is refused under `agent-org` only, as `stop` and `remove` are. */
+export const OWN_TOOL_NAMES: readonly McpToolName[] = ["board_status", "needs_attention", "answer_session_ask", "file_ticket", "close_pr", "pair_code", "board_log", "restart_board", "repo_file", "pane_input"];
 
 /** Whether `toolName`, as Claude Code names a connector's tool (`mcp__<server>__<tool>`), is this server's: any tool of a server named `agent-org`, or one of {@link OWN_TOOL_NAMES} under any server. PURE. */
 export function isBoardMcpTool(toolName: string): boolean {

@@ -97,13 +97,13 @@ export function attentionItems({ asks, queue, health, signals = null }: Attentio
 }
 
 /**
- * Whether `entry`'s agent has sat idle at its prompt past the pool's own limit while its run counts as working (HEY-5): not on a dialog, which is `needs-you`, not out of allowance, and with no background work it waits on.
- * PURE.
+ * Whether `entry`'s agent has sat idle at its prompt, at `now`, past the pool's own limit while its run counts as working (HEY-5): not on a dialog, which is `needs-you`, not out of allowance, and with no background work it
+ * waits on. PURE.
  */
 const sitsIdle = (entry: ViewEntry, now: number): boolean => entry.phase === "running" && entry.idleSince !== undefined && now - entry.idleSince > IDLE_RESUME_MS
   && entry.waiting !== true && entry.allowance === undefined && entry.idleBackground !== true;
 
-/** Each running run whose agent sits idle at its prompt, with how to read its terminal and type into it. PURE. */
+/** Each run of `entries` whose agent sits idle at its prompt at `now`, with how to read its terminal and type into it. PURE. */
 function idleItems(entries: readonly ViewEntry[], now: number): AttentionItem[] {
   return entries.filter((entry) => sitsIdle(entry, now)).map((entry) => {
     const key = entry.ticket.key;
@@ -113,9 +113,11 @@ function idleItems(entries: readonly ViewEntry[], now: number): AttentionItem[] 
   });
 }
 
-/** `items` less each `stalled` item that another item already explains (A11-552): the specific detectors keep priority, and one stall is listed once. This catches what the board's own sweep cannot see, the items worked out here. PURE. */
-const withoutExplainedStalls = (items: readonly AttentionItem[]): AttentionItem[] =>
-  items.filter((item) => item.kind !== "stalled" || item.target === undefined || !explainedBy(item.target, items));
+/** `items` less each `stalled` item that another item already explains (A11-552): the specific detectors keep priority, and one stall is listed once. This catches what the board's own sweep cannot see, the items worked out here. An `idle-at-prompt` item explains none (HEY-5): the operator run may answer a stalled run, and not an idle one. PURE. */
+const withoutExplainedStalls = (items: readonly AttentionItem[]): AttentionItem[] => {
+  const explaining = items.filter((item) => item.kind !== "idle-at-prompt");
+  return items.filter((item) => item.kind !== "stalled" || item.target === undefined || !explainedBy(item.target, explaining));
+};
 
 /** Where items of `kind` stand in the list: its place in {@link ATTENTION_KINDS}, or last for a kind a newer board serves that this version does not know (A11-542), never first. PURE. */
 function rankOf(kind: string): number {

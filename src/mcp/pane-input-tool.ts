@@ -1,8 +1,10 @@
 // @ts-check
-// module: `agent-org mcp`'s pane_input (HEY-5) -- type into a run's terminal: answer its dialog, message an idle agent, interrupt one
-//
-// THE PERSON'S, NEVER A RUN'S. It drives a worker as the worker's terminal does, so it is one of the tools the ticket hook refuses to every run under any server name (`tool-names.ts`), the server does not start in a
-// run, and each call needs `confirm: true`. The board types, records and redacts (`pool-pane-input.ts`): this server sends exactly one of `text`, `keys` or `choice`, and answers what the board did and the screen after.
+/**
+ * `agent-org mcp`'s pane_input (HEY-5): type into a run's terminal, to answer its dialog, message an idle agent or interrupt one.
+ *
+ * THE PERSON'S, NEVER A RUN'S. It drives a worker as the worker's terminal does, so it is one of the tools the ticket hook refuses to every run under any server name (`tool-names.ts`), the server does not start in a
+ * run, and each call needs `confirm: true`. The board types, records and redacts (`pool-pane-input.ts`): this server sends exactly one of `text`, `keys` or `choice`, and answers what the board did and the screen after.
+ */
 import { MAX_PANE_KEYS, MAX_PANE_TEXT, PANE_KEYS } from "../ticket-mode/pane-input-limits.ts";
 import type { PaneTyped } from "../ticket-mode/pool-pane-input.ts";
 import { actionTool, type ActionDeps, DESTROYS } from "./action-tools.ts";
@@ -13,7 +15,11 @@ import type { Tool, ToolAnswer } from "./protocol.ts";
 /** The three things that can be typed: a call names exactly one. */
 const INPUTS = ["text", "keys", "choice"] as const;
 
-/** The pane_input tool, over `deps`. */
+/**
+ * The pane_input tool.
+ *
+ * @param deps the board it types through
+ */
 export function paneInputTools(deps: ActionDeps): Tool[] {
   return [
     actionTool({ name: "pane_input", title: "Type into a pane", annotations: DESTROYS, inputSchema: objectSchema({ key: KEY_SCHEMA,
@@ -23,11 +29,16 @@ export function paneInputTools(deps: ActionDeps): Tool[] {
       confirm: CONFIRM_SCHEMA }, ["key", "confirm"]),
     description: "For the person's own session only: type into the terminal of a run's agent, as they would in the run's terminal. Give exactly one of text, keys or choice. Use it to answer a dialog the pane shows (choice), "
       + "to message an agent idle at its prompt (text, such as \"continue\"), or to interrupt one (keys: [\"esc\"]). Read the pane first with `pane`. The board records what was typed in its log and the run's, "
-      + "with matches of the instance's leak patterns redacted, and answers the screen two seconds later. Needs confirm: true." }, (args) => paneInput(deps, args)),
+      + "with matches of the instance's leak patterns redacted, and answers the screen two seconds later. If the board does not answer, read the pane before you type again: it may have been typed. Needs confirm: true." }, (args) => paneInput(deps, args)),
   ];
 }
 
-/** `pane_input(key, text | keys | choice, confirm)`: the board types it into the pane of `key`'s run. */
+/**
+ * `pane_input(key, text | keys | choice, confirm)`: the board types it into the pane of the run of `key`.
+ *
+ * @param deps the board
+ * @param args the call's arguments
+ */
 async function paneInput(deps: ActionDeps, args: Args): Promise<ToolAnswer> {
   const key = keyArg(args);
   const given = INPUTS.filter((name) => args[name] !== undefined);
@@ -39,9 +50,14 @@ async function paneInput(deps: ActionDeps, args: Args): Promise<ToolAnswer> {
   return { text: answerOf(typed) };
 }
 
-/** What was typed, into which ticket's pane, and the screen after, its newest lines kept within the concise limit. PURE. */
-function answerOf({ key, pane, sent, screen }: PaneTyped): string {
+/**
+ * What was typed, into which ticket's pane, and the screen after, its newest lines kept within the concise limit. PURE.
+ *
+ * @param typed the board's answer
+ */
+function answerOf(typed: PaneTyped): string {
+  const { key, pane, sent, screen } = typed;
   const head = `typed ${sent} into ${key}'s pane ${pane}`;
   if (screen === null) return `${head}; the board could not read the screen after: read it with pane`;
-  return newestLines(`${head}; the screen after:`, screen.trimEnd().split("\n"), (count) => `(${count} older lines left out: read the pane with pane)`);
+  return newestLines(`${head}; the screen after:`, screen.trimEnd().split("\n"), { leftOut: (count) => `(${count} older lines left out: read the pane with pane)` });
 }

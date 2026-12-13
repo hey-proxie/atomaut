@@ -607,7 +607,6 @@ async function queueActionRoute(board: Board, method: string, path: string, body
   if (method === "POST" && action) {
     const [, key, verb] = action;
     if (verb === "answer") return answerRoute(board, key, body);
-    // A person's typing into the run's pane (HEY-5): the pool sends it and records it, and the answer is the screen after, not the queue.
     if (verb === "input") return paneInputRoute(pool.typeIntoPane, key, body);
     // A person's decision appended to the ticket's Decisions with no run waiting on one (A11-467): the tracker is written, and the queue is not.
     if (verb === "decision") return decisionRoute({ source: board.source, now }, key, body);

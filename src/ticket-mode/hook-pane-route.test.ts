@@ -37,6 +37,14 @@ testEach("HEY-5: a run may not type into another run's pane through the board", 
   assert.match(verdict.say[0], /the board's queue actions and tracker writes are the person's/);
 });
 
-testEach("HEY-5: a run may not call pane_input or close, under any server name", ["pane_input", "close"].flatMap((tool) => ["agent-org", "board"].map((server) => ({ name: `${server} ${tool}`, toolName: `mcp__${server}__${tool}` }))), ({ toolName }) => {
+testEach("HEY-5: a run may not call pane_input under any server name, or close under agent-org", [
+  { name: "agent-org pane_input", toolName: "mcp__agent-org__pane_input" },
+  { name: "pane_input under another name", toolName: "mcp__board__pane_input" },
+  { name: "agent-org close", toolName: "mcp__agent-org__close" },
+], ({ toolName }) => {
   assert.equal(toolVerdict(toolName, {}, { connectors: [/^mcp__.*/] }).code, 2);
+});
+
+test("HEY-5: another connector's close stays the allow-list's to decide", () => {
+  assert.equal(toolVerdict("mcp__browser__close", {}, { connectors: [/^mcp__browser__/] }).code, 0);
 });

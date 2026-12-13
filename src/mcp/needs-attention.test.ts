@@ -245,7 +245,7 @@ test("A11-559: an idle-fill-cap item is listed after a stalled one and before a 
   assert.deepEqual(items.map(({ kind }) => kind), ["stalled", "idle-fill-cap", "filing-held"]);
 });
 
-/** HEY-2 as it sat on 2026-12-13: running, its agent idle at an empty prompt since `minutes` ago. */
+/** HEY-2 as it sat on 2026-12-13: running, its agent idle at an empty prompt since `minutes` ago, with `over` it. */
 const idleRun = (minutes: number, over: Partial<ViewEntry> = {}): ViewEntry => ({ ticket: { key: "HEY-2", url: "u", branch: "b" }, phase: "running", startedAt: NOW - HOUR,
   workspace: "w1", pane: "w1:p1", idleSince: NOW - minutes * MINUTE, ...over });
 const idleOf = (entry: ViewEntry) => attentionItems({ asks: [], queue: queueOf([entry]), health: quiet }, NOW).filter(({ kind }) => kind === "idle-at-prompt");
@@ -266,4 +266,10 @@ testEach("HEY-5: an idle clock is not listed when the run is not idle for a pers
   { name: "out of Claude allowance", entry: idleRun(11, { allowance: { until: NOW + HOUR, text: "limit", since: NOW - HOUR } }) },
 ], ({ entry }) => {
   assert.deepEqual(idleOf(entry), []);
+});
+
+test("HEY-5: an idle item does not hide the same run's stalled item, which the operator run may act on", () => {
+  const stalled = { at: NOW - HOUR, kind: "stalled" as const, key: "HEY-2", target: "HEY-2", reason: "no event for 4 hours", since: NOW - 5 * HOUR, act: "respond(key: \"HEY-2\")" };
+  const items = attentionItems({ asks: [], queue: queueOf([idleRun(11)]), health: quiet, signals: [stalled] }, NOW);
+  assert.deepEqual(items.map(({ kind }) => kind), ["idle-at-prompt", "stalled"]);
 });

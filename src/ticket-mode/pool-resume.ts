@@ -355,11 +355,10 @@ export async function watchIdle(ctx: PoolContext, entry: Entry, seen: string): P
   const from = Math.max(since, spent ? resume.at : 0);
   if (now - from < IDLE_RESUME_MS || refusedJustNow(resume, now)) return;
   const background = await backgroundRuns(ctx, place);
-  // Kept on the run, so `needs_attention` does not list an agent that waits on its own background work as idle (HEY-5).
-  updateEach(ctx, runMembers(ctx, current), idleBackground(background));
-  if (background) return;
   // The pane was read without holding the loop (A11-282): the run may have ended or been stopped while herdr answered.
   if (!stillResumable(ctx, current)) return;
+  updateEach(ctx, runMembers(ctx, current), background ? markBackground : unmarkBackground);
+  if (background) return;
   if (!spent) return resumeOrReseat(ctx, current, place, { at: now, after: "idle", idleSince: since });
   if (freshAgentOnce(ctx, current, { site: "idle-after-resume", why: "it sat idle at a prompt after the board's resume prompt" })) return;
   end(ctx, current, { kind: "needs-human", reason: escalationReason(undefined, `idle at a prompt since ${utcClock(since)}; the board's resume prompt at ${utcClock(resume.at)} did not start it`) });
@@ -419,11 +418,11 @@ export const idleCleared = (queue: Queue, key: string): Queue => replace(queue, 
   return withoutKeys(entry, "idleSince", "idleBackground");
 });
 
-/** Whether an idle run's pane showed background work when the idle watch last read it. Written only when that changed. PURE. */
-const idleBackground = (running: boolean) => (queue: Queue, key: string): Queue => replace(queue, key, (entry) => {
-  if ((entry.idleBackground === true) === running) return entry;
-  return running ? { ...entry, idleBackground: true } : withoutKeys(entry, "idleBackground");
-});
+/** An idle run whose pane showed background work: kept on the run, so `needs_attention` does not list it as idle (HEY-5). Written only when it was not marked: `queue` with the run of `key` so marked. PURE. */
+const markBackground = (queue: Queue, key: string): Queue => replace(queue, key, (entry) => (entry.idleBackground === true ? entry : { ...entry, idleBackground: true }));
+
+/** An idle run whose pane shows no background work now. Written only when it was marked: `queue` with the run of `key` so unmarked. PURE. */
+const unmarkBackground = (queue: Queue, key: string): Queue => replace(queue, key, (entry) => (entry.idleBackground === true ? withoutKeys(entry, "idleBackground") : entry));
 
 /** A run's resume is over ({@link resumeOver}): it is spent, and its card no longer says it. PURE. */
 const dropResume = (queue: Queue, key: string): Queue => replace(queue, key, (entry) => {

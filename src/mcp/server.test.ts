@@ -129,12 +129,12 @@ test("the command table runs the server as agent-org mcp, and every tool it offe
   assert.deepEqual(boardTools(fakeBoard({})).map(({ name }) => name), [...MCP_TOOL_NAMES]);
 });
 
-test("HEY-5: the only tool that types into a pane is pane_input, which needs confirm and is this server's under any name, as close is", () => {
+test("HEY-5: the only tool that types into a pane is pane_input, which needs confirm and is this server's under any name; close, a generic name, is this server's under agent-org", () => {
   const tools = boardTools(fakeBoard({}));
   const writers = tools.filter(({ name }) => /send|type|keys|press|pane_input|answer_prompt|trust/.test(name));
   assert.deepEqual(writers.map(({ name }) => name), ["pane_input"]);
   assert.ok((writers[0].inputSchema as { required: string[] }).required.includes("confirm"));
-  assert.ok(OWN_TOOL_NAMES.includes("pane_input") && OWN_TOOL_NAMES.includes("close"));
+  assert.ok(OWN_TOOL_NAMES.includes("pane_input") && !OWN_TOOL_NAMES.includes("close"));
   assert.ok(tools.some(({ name }) => name === "close"));
 });
 

@@ -184,6 +184,21 @@ test("A11-279: a run whose pane shows background work running is not idle, howev
   assert.deepEqual([run.entry("NBF-1").idleSince, run.entry("NBF-1").idleBackground], [undefined, undefined], "both go when it works again");
 });
 
+test("HEY-5: a run that ends while its pane is read for background work is not marked as waiting on any", async () => {
+  const run = await liveRuns(["NBF-1"]);
+  run.herdr.screens.set("w1:p1", "> \n  ⏵⏵ bypass permissions on · 1 shell");
+  run.status.set(herdrName("NBF-1"), "idle");
+  await run.advance(MIN);
+  const herdr = run.herdr.run;
+  run.herdr.run = (args: string[]) => {
+    const isIdleWatchRead = args[3] === "read" && !args.includes("--lines");
+    if (isIdleWatchRead) void run.pool.stop("NBF-1");
+    return herdr(args);
+  };
+  await run.advance(IDLE_RESUME_MS);
+  assert.deepEqual([run.entry("NBF-1").phase, run.entry("NBF-1").idleBackground], ["finished", undefined]);
+});
+
 test("A11-279: a resume prompt herdr refuses is on the card, is not counted as the run's one resume, and is tried again", async () => {
   const run = await liveRuns(["NBF-1"]);
   run.held.herdr = "2";

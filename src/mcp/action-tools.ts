@@ -120,7 +120,12 @@ async function remove(deps: ActionDeps, args: Args): Promise<ToolAnswer> {
   return runAction(deps, key, "remove", "removed");
 }
 
-/** `close(key, confirm)`: close the workspace of a parked run; refused for any other run, which the board's route would answer as done with nothing closed. */
+/**
+ * `close(key, confirm)`: close the workspace of a parked run; refused for any other run, which the board's route would answer as done with nothing closed.
+ *
+ * @param deps the board
+ * @param args the call's arguments
+ */
 async function close(deps: ActionDeps, args: Args): Promise<ToolAnswer> {
   const key = keyArg(args);
   const unconfirmed = confirmRefusal(args, `closing ${key}'s workspace`);

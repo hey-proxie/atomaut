@@ -45,10 +45,10 @@ function leadingLinesWithin(lines: readonly string[], room: number): string[] {
 const moreLineRoom = (left: number): number => (left === 0 ? 0 : bytesOf(moreLine(left + 1)));
 
 /**
- * A head line and the newest of `lines` that fit in `limit` bytes, saying with `leftOut` how many older ones were dropped. For an answer that must not be asked for again to read the rest, as a tool that typed something
+ * `head` and the newest of `lines` that fit in `limit` bytes, saying with `leftOut` how many older ones were dropped. For an answer that must not be asked for again to read the rest, as a tool that typed something
  * cannot be (HEY-5): `leftOut` says where the rest is read. PURE.
  */
-export function newestLines(head: string, lines: readonly string[], leftOut: (count: number) => string, limit: number = CONCISE_BYTES): string {
+export function newestLines(head: string, lines: readonly string[], { leftOut, limit = CONCISE_BYTES }: Readonly<{ leftOut: (count: number) => string; limit?: number }>): string {
   const whole = [head, ...lines].join("\n");
   if (bytesOf(whole) <= limit) return whole;
   let start = 0;
