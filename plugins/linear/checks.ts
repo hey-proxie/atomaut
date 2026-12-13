@@ -147,7 +147,7 @@ export async function trackerRows(settings: PluginSettings, deps: PluginDeps, tr
   return Promise.all([statesCheck(settings, deps, asked), labelCheck(settings, deps, asked), epicCheck(deps, asked)]);
 }
 
-/** How long a repair's write to Linear may take: a write cut short after Linear applied it is made again by the next `doctor --fix`, so it is given longer than a row's read. */
+/** How long a repair's write to Linear may take: a write cut short after Linear applied it is reported as failed though it was made, so it is given longer than a row's read. */
 const WRITE_CALL_MS = 30_000;
 
 /** Linear's {@link TrackerPreflight} for the block `settings` through `deps`. The key is read when the first call is made, so a key that cannot be read fails the row that asked. */
@@ -297,11 +297,15 @@ function labelRepairOf(label: string | null, held: FilingLabels, { repairs, setu
   return taken ? undefined : newLabelRepair(label, held.team, { repairs, setup });
 }
 
-/** The repair that creates in `team`, through `setup`, the label the block's `label` names, or {@link TICKET_MODE_LABEL} when it names none, which `repairs` then write as the setting. */
+/**
+ * The repair that creates in `team`, through `setup`, the label the block's `label` names, or {@link TICKET_MODE_LABEL} when it names none, which `repairs` then write as the setting: a host file it cannot be written
+ * to is refused before anything is made.
+ */
 function newLabelRepair(label: string | null, team: string, { repairs, setup }: Readonly<{ repairs: PluginRepairs; setup: TrackerSetup }>): Repair {
   const wanted = label ?? TICKET_MODE_LABEL;
   const creates = `the label "${wanted}" in Linear team ${team}`;
   return creating(repairs, { creates, andThen: label === null ? ` and write ${LABEL_SETTING} as it` : "" }, async () => {
+    if (label === null) repairs.editHostFile((host) => { trackerBlockOf(host); return []; });
     await setup.createLabel(team, wanted);
     return label === null ? `created ${creates}; ${writeLabelSetting(repairs)}` : `created ${creates}`;
   });
@@ -312,14 +316,17 @@ function newLabelRepair(label: string | null, team: string, { repairs, setup }: 
  * onboard's to write whole, and a label set since the row was read is left as it is.
  */
 function writeLabelSetting(repairs: PluginRepairs): string {
-  const backup = repairs.editHostFile((host) => {
-    const tracker = (host.tickets as { providers?: { tracker?: unknown } } | undefined)?.providers?.tracker;
-    if (typeof tracker !== "object" || tracker === null || typeof (tracker as { provider?: unknown }).provider !== "string") {
-      throw new Error("the host file has no tracker block that names its provider to put the label in: run `agent-org onboard`, which writes it");
-    }
-    return ticketLabelOf(tracker as PluginSettings) === null ? [{ path: ["tickets", "providers", "tracker", "ticketLabel"], value: TICKET_MODE_LABEL }] : [];
-  });
+  const backup = repairs.editHostFile((host) => (ticketLabelOf(trackerBlockOf(host)) === null ? [{ path: ["tickets", "providers", "tracker", "ticketLabel"], value: TICKET_MODE_LABEL }] : []));
   return backup === null ? `${LABEL_SETTING} is set already, so nothing was written` : `wrote ${LABEL_SETTING} as ${TICKET_MODE_LABEL}, and the old host file is kept at ${backup}`;
+}
+
+/** The tracker block of `host`. THROWS when it has none that names its provider, which is onboard's to write whole. */
+function trackerBlockOf(host: Readonly<Record<string, unknown>>): PluginSettings {
+  const tracker = (host.tickets as { providers?: { tracker?: unknown } } | undefined)?.providers?.tracker;
+  if (typeof tracker !== "object" || tracker === null || typeof (tracker as { provider?: unknown }).provider !== "string") {
+    throw new Error("the host file has no tracker block that names its provider to put the label in: run `agent-org onboard`, which writes it");
+  }
+  return tracker as PluginSettings;
 }
 
 const EPIC_ROW = "dependency epic";
@@ -376,14 +383,22 @@ async function epicRepairedRow(row: PluginCheck, held: string | null, { tracker,
   }
 }
 
-/** The repair that creates the epic in `team`, through `setup`, and writes its key with `repairs`, unless the setting no longer holds `held`. */
+/** The repair that creates the epic in `team`, through `setup`, or takes the one the team has, and writes its key with `repairs`, unless the setting no longer holds `held`. */
 function epicRepair(team: string, held: string | null, { repairs, setup }: Readonly<{ repairs: PluginRepairs; setup: TrackerSetup }>): Repair {
   const creates = `the epic "${DEPENDENCY_EPIC.title}" in Linear team ${team}`;
-  return creating(repairs, { creates, andThen: ` and write its key to ${EPIC_SETTING}` }, async () => {
+  return creating(repairs, { creates, andThen: `, unless it has one, and write its key to ${EPIC_SETTING}` }, async () => {
     if (heldEpic(repairs) !== held) return `${EPIC_SETTING} changed since the row was read, so nothing was created`;
-    const { key } = await setup.createEpic(team, DEPENDENCY_EPIC);
-    return `created the epic ${key} in Linear team ${team}; ${writeEpicSetting(repairs, key)}`;
+    const { key, did } = await epicOf(team, setup);
+    return `${did}; ${writeEpicSetting(repairs, key)}`;
   });
+}
+
+/** The epic of `team` through `setup`: the open one it has, as another machine's repair leaves it, else a new one, and the words for which. */
+async function epicOf(team: string, setup: TrackerSetup): Promise<Readonly<{ key: string; did: string }>> {
+  const found = await setup.findEpic(team, DEPENDENCY_EPIC.title);
+  if (found !== null) return { key: found.key, did: `team ${team} has the epic "${DEPENDENCY_EPIC.title}" already, ${found.key}` };
+  const { key } = await setup.createEpic(team, DEPENDENCY_EPIC);
+  return { key, did: `created the epic ${key} in Linear team ${team}` };
 }
 
 /** What the host file, read through `repairs`, holds as the epic now, or null: read before an epic is made, so two runs of the repair do not make two. */
@@ -396,13 +411,13 @@ function heldEpic(repairs: PluginRepairs): unknown {
   return held;
 }
 
-/** Writes `key` as the epic setting through `repairs` and says so. THROWS naming the key when it cannot, since the epic is made by then. */
+/** Writes `key` as the epic setting through `repairs` and says so. THROWS naming the key when it cannot, since the epic is there by then. */
 function writeEpicSetting(repairs: PluginRepairs, key: string): string {
   try {
     const backup = repairs.editHostFile(() => [{ path: ["tickets", "dependencyEpic"], value: key }]);
     return `wrote ${EPIC_SETTING} as ${key}, and the old host file is kept at ${backup ?? "no backup"}`;
   } catch (err) {
-    throw new Error(`created the epic ${key}, but ${EPIC_SETTING} could not be written (${messageOf(err)}): set it to ${key}`);
+    throw new Error(`the epic is ${key}, but ${EPIC_SETTING} could not be written (${messageOf(err)}): set it to ${key}`);
   }
 }
 

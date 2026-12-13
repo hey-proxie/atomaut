@@ -36,3 +36,14 @@ test("a write Linear refuses, and a team it has none of, are thrown", async () =
   await assert.rejects(setup!.createState("NEW", "Planned", "unstarted"), /not allowed: workflowStateCreate/);
   await assert.rejects(setup!.states("NONE"), /no team with the key NONE/);
 });
+
+test("HEY-8: an epic is sought by its exact title among the team's open tickets", async () => {
+  const world = stubLinear();
+  const { setup } = sourceOver(world);
+  assert.equal(await setup!.findEpic("NEW", "Dependency updates"), null);
+  await setup!.createEpic("NEW", { title: "Dependency updates", description: "About them." });
+  assert.deepEqual(await setup!.findEpic("NEW", "Dependency updates"), { key: "NEW-1" });
+  const [asked] = world.requests.slice(-1);
+  assert.deepEqual(asked.variables, { id: "team-NEW", title: "Dependency updates" });
+  assert.match(asked.query, /filter: \{ team: \{ id: \{ eq: \$id \} \}, title: \{ eq: \$title \}, state: \{ type: \{ nin: \["completed", "canceled", "duplicate"\] \} \} \}/);
+});

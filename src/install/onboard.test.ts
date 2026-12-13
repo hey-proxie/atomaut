@@ -64,7 +64,8 @@ const TRACKER_ROWS = ["tracker states", "ticket label", "dependency epic"];
 
 /**
  * A fake home for HEY-8's offers: the doctor is the real one, the Linear plugin's rows and repairs are the real ones, and Linear is a stub workspace whose one team is `team`. `confirm` answers each offer, `over`
- * replaces onboard's deps, and `refuse` names a mutation the workspace refuses. The fake onboard keeps the key it was given in memory, so the doctor's readings of it are answered here.
+ * replaces onboard's deps, and `refuse` names a mutation the workspace refuses. The fake onboard keeps the key it was given in memory, so the doctor's readings of it are answered here. `startedOn` holds the epic the host file named each time the board's instance was started,
+ * which is what the running board has read.
  */
 function newTrackerTeam({ confirm, over = {}, team = newTeam("ZZ"), refuse }: { confirm?: boolean | "cancel"; over?: Partial<OnboardDeps>; team?: ReturnType<typeof newTeam>; refuse?: string }) {
   const world = stubLinear({ teams: [team], ...(refuse === undefined ? {} : { refuse }) });
@@ -98,7 +99,12 @@ function newTrackerTeam({ confirm, over = {}, team = newTeam("ZZ"), refuse }: { 
   mkdirSync(join(home, ".agent-org"), { recursive: true });
   writeFileSync(join(home, ".agent-org", "host.json"), JSON.stringify({ tickets: { pick: { team: "ZZ" }, providers: { tracker: { provider: "linear", workingState: "In Progress", plannedState: "Planned" } } } }));
   const tracker = () => rows.at(-1)!.filter(({ name }) => TRACKER_ROWS.includes(name)).map(({ name, ok: passed, warning }) => [name, passed, warning ?? false]);
-  return { ...base, world, offered, rows, tracker };
+  const startedOn: unknown[] = [];
+  const watched: OnboardDeps = { ...base.deps, startServices: (names) => {
+    if (names.includes("instance")) startedOn.push(hostOf(home).tickets.dependencyEpic ?? null);
+    return base.deps.startServices(names);
+  } };
+  return { ...base, deps: watched, world, offered, rows, tracker, startedOn };
 }
 
 /**
@@ -1321,7 +1327,7 @@ test("A11-285: on a host that declares no project, onboard writes the shim and r
   const seen: string[] = [];
   const diagnoseSeen = async () => { seen.push(existsSync(world.shim) ? "shim there" : "no shim"); return world.doctorRow(); };
   await world.run({ diagnose: diagnoseSeen });
-  assert.deepEqual(seen, ["shim there"], "the shim is written before doctor reads");
+  assert.deepEqual(seen, ["no shim", "shim there"], "the reading onboard reports is made with the shim written; the one before it only asks what to create (HEY-8)");
   assert.equal(readFileSync(world.shim, "utf8"), shimTextFor(world.tool));
   assert.equal(statSync(world.shim).mode & 0o777, 0o755);
   assert.ok(world.printed.some((line) => line.includes("The agent-org command installed")), world.printed.join("\n"));
@@ -1390,7 +1396,7 @@ test("HEY-8: onboarding at a terminal asks for each thing the new team lacks, de
   assert.ok(run.printed.includes('  ✓ created the state "Planned" (unstarted) in Linear team ZZ'), run.printed.join("\n"));
   assert.equal(run.rows.length, 2, "the rows are read again after what was made");
   assert.deepEqual(run.printed.filter((line) => line.includes("tracker states")), [], "and only the second reading is said");
-  assert.deepEqual(run.started.slice(-2), ["instance", "ui"], "the board is started again, since it read the host file before the settings were written");
+  assert.deepEqual(run.startedOn, ["ZZ-1"], "the board is started once, on the host file that names what was made, so it is not restarted and probed while it comes up");
 });
 
 test("HEY-8: a declined offer makes nothing and leaves its row failing, with its fix", async () => {
@@ -1400,8 +1406,7 @@ test("HEY-8: a declined offer makes nothing and leaves its row failing, with its
   assert.deepEqual(run.world.mutations(), []);
   assert.deepEqual(run.tracker(), [["tracker states", false, false], ["ticket label", false, false], ["dependency epic", true, true]]);
   assert.ok(run.printed.some((line) => line.includes("run `agent-org doctor --fix`, which creates what is missing")), run.printed.join("\n"));
-  assert.equal(run.rows.length, 1);
-  assert.deepEqual(run.started.filter((name) => name === "instance"), ["instance"], "nothing was written, so nothing is restarted");
+  assert.deepEqual(run.startedOn, [null]);
 });
 
 test("HEY-8: a stopped question asks nothing more, and onboarding still ends with its report", async () => {

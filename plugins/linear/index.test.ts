@@ -265,7 +265,7 @@ test("HEY-8: `--dry-run` says what each repair would create and creates nothing,
   assert.deepEqual(dry, [
     'would repair tracker states: create the state "Planned" (unstarted) in Linear team FAKE',
     'would repair ticket label: create the label "Ticket mode" in Linear team FAKE and write tickets.providers.tracker.ticketLabel as it',
-    'would repair dependency epic: create the epic "Dependency updates" in Linear team FAKE and write its key to tickets.dependencyEpic',
+    'would repair dependency epic: create the epic "Dependency updates" in Linear team FAKE, unless it has one, and write its key to tickets.dependencyEpic',
   ]);
   const byUpdate = await repairAll(rows, { context: "update", dryRun: false, runsLive: () => false });
   assert.ok(byUpdate.every((line) => line.startsWith("left for `agent-org doctor --fix`")), byUpdate.join("\n"));
@@ -308,7 +308,7 @@ test("HEY-8: an epic made but not written is named, so a person can write it", a
     return null;
   } };
   const [, , row] = await trackerRows({}, { ...depsWith(), repairs, dependencyEpic: null }, preflightOf(fake));
-  assert.deepEqual(await (row.repair as Runnable).run(), { ok: false, line: "created the epic FAKE-1, but tickets.dependencyEpic could not be written (EACCES): set it to FAKE-1" });
+  assert.deepEqual(await (row.repair as Runnable).run(), { ok: false, line: "the epic is FAKE-1, but tickets.dependencyEpic could not be written (EACCES): set it to FAKE-1" });
 });
 
 test("HEY-8: the plugin's own rows create what a new Linear team lacks, over Linear's API", async () => {
@@ -322,4 +322,25 @@ test("HEY-8: the plugin's own rows create what a new Linear team lacks, over Lin
   assert.deepEqual(world.tickets.map(({ identifier, title }) => [identifier, title]), [["NEW-1", "Dependency updates"]]);
   const after = await doctorChecks({ ...SETTINGS, ticketLabel: "Ticket mode" }, { ...deps, dependencyEpic: "NEW-1" });
   assert.deepEqual(after.filter(({ name }) => ["tracker states", "ticket label", "dependency epic"].includes(name)).map(({ ok: passed, warning }) => [passed, warning]), [[true, undefined], [true, undefined], [true, undefined]]);
+});
+
+test("HEY-8: a team that has the dependency epic already, as after another machine's repair, gets its key written and no second epic", async () => {
+  const world = stubLinear({ teams: [newTeam("NEW")] });
+  const first = fakePluginRepairs({});
+  const rowOf = async (repairs: ReturnType<typeof fakePluginRepairs>) => (await doctorChecks(SETTINGS, { ...depsWith(), fetch: world.fetch, repairs, dependencyEpic: null })).find(({ name }) => name === "dependency epic")!;
+  await ((await rowOf(first)).repair as Runnable).run();
+  const second = fakePluginRepairs({});
+  const reused = await ((await rowOf(second)).repair as Runnable).run();
+  assert.equal(reused.line.startsWith('team NEW has the epic "Dependency updates" already, NEW-1'), true, reused.line);
+  assert.deepEqual(world.tickets.map(({ identifier }) => identifier), ["NEW-1"]);
+  assert.deepEqual(second.record.edits.at(-1), [{ path: ["tickets", "dependencyEpic"], value: "NEW-1" }]);
+});
+
+test("HEY-8: a host file with nowhere to write the label gets no label created", async () => {
+  const { fake } = emptyTeam();
+  const repairs = fakePluginRepairs({ tickets: {} });
+  const [, row] = await trackerRows({}, { ...depsWith(), repairs, dependencyEpic: null }, preflightOf(fake));
+  const result = await (row.repair as Runnable).run();
+  assert.deepEqual([result.ok, result.line.startsWith("the host file has no tracker block that names its provider")], [false, true], result.line);
+  assert.deepEqual(fake.created, []);
 });

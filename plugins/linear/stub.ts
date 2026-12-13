@@ -20,14 +20,14 @@ const NEW_TEAM_STATES: readonly Readonly<{ name: string; type: string }>[] = [
 /** A team with `key` as Linear makes one. */
 export const newTeam = (key: string): StubTeam => ({ id: `team-${key}`, key, states: NEW_TEAM_STATES.map((state) => ({ ...state })), labels: [] });
 
-type Ticket = { identifier: string; title: string; description: string };
+type Ticket = { identifier: string; team: string; title: string; description: string };
 type Answerer = (variables: Readonly<Record<string, any>>) => unknown;
 
 /** A workspace of `teams`, its `fetch`, and what it was sent. `refuse` is a mutation's name the workspace answers an error for. */
 export function stubLinear({ teams = [newTeam("NEW")], refuse }: Readonly<{ teams?: StubTeam[]; refuse?: string }> = {}) {
   const tickets: Ticket[] = [];
   const requests: StubRequest[] = [];
-  const answers = { ...readsOf(teams, tickets), ...writesOf(teams, tickets) };
+  const answers = { ...teamReadsOf(teams), ...ticketReadsOf(teams, tickets), ...writesOf(teams, tickets) };
   const fetch = (async (_url: string, init: RequestInit = {}) => {
     const request = JSON.parse(String(init.body)) as StubRequest;
     requests.push(request);
@@ -46,17 +46,24 @@ function answered({ query, variables }: StubRequest, answers: Readonly<Record<st
 
 const teamById = (teams: readonly StubTeam[], id: unknown): StubTeam => teams.find((team) => team.id === id)!;
 
-/** What the workspace of `teams` and `tickets` answers each read with, by a part of the query only that query has. */
-function readsOf(teams: readonly StubTeam[], tickets: readonly Ticket[]): Readonly<Record<string, Answerer>> {
+/** What the workspace of `teams` answers each read of a team with, by a part of the query only that query has. */
+function teamReadsOf(teams: readonly StubTeam[]): Readonly<Record<string, Answerer>> {
   const named = ({ id, key }: StubTeam) => ({ id, key });
-  const keyed = (key: string) => tickets.filter(({ identifier }) => identifier === key).map(({ identifier }) => ({ id: `uuid-${identifier}` }));
   return {
     "viewer { id name email }": () => ({ viewer: { id: "u-1", name: "Casey Chairman", email: "casey@example.invalid" } }),
     "teams(first: 2)": () => ({ teams: { nodes: teams.map(named) } }),
     "teams(first: 1": ({ key }) => ({ teams: { nodes: teams.filter((team) => team.key === key).map(named) } }),
     "workflowStates(": ({ id }) => ({ workflowStates: { nodes: teamById(teams, id).states } }),
     "issueLabels(first: 250": ({ id }) => ({ issueLabels: { nodes: teamById(teams, id).labels } }),
-    "issues(first: 1": ({ team, number }) => ({ issues: { nodes: keyed(`${team}-${number}`) } }),
+  };
+}
+
+/** What the workspace answers each read of a ticket in `tickets` with: by its title in one of `teams`, and by its key. The title's query is matched first, since it holds the other's part. */
+function ticketReadsOf(teams: readonly StubTeam[], tickets: readonly Ticket[]): Readonly<Record<string, Answerer>> {
+  const found = (match: (ticket: Ticket) => boolean) => tickets.filter(match);
+  return {
+    "title: { eq: $title }": ({ id, title }) => ({ issues: { nodes: found((ticket) => ticket.team === teamById(teams, id).key && ticket.title === title).map(({ identifier }) => ({ identifier })) } }),
+    "issues(first: 1": ({ team, number }) => ({ issues: { nodes: found((ticket) => ticket.identifier === `${team}-${number}`).map(({ identifier }) => ({ id: `uuid-${identifier}` })) } }),
   };
 }
 
@@ -84,6 +91,6 @@ function addLabel(team: StubTeam, input: Readonly<Record<string, any>>) {
 /** Files the ticket `input` describes in `team`, among `tickets`, and answers with its key. */
 function fileTicket(team: StubTeam, tickets: Ticket[], input: Readonly<Record<string, any>>) {
   const identifier = `${team.key}-${tickets.length + 1}`;
-  tickets.push({ identifier, title: input.title, description: input.description });
+  tickets.push({ identifier, team: team.key, title: input.title, description: input.description });
   return { issueCreate: { success: true, issue: { identifier } } };
 }

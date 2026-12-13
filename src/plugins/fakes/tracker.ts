@@ -40,6 +40,9 @@ export const FAKE_STATES: readonly Readonly<{ name: string; type: string }>[] = 
   { name: "Done", type: "completed" }, { name: "Canceled", type: "canceled" }, { name: "Duplicate", type: "duplicate" },
 ]);
 
+/** The state types of a ticket that is no longer open. */
+const CLOSED_TYPES: readonly string[] = ["completed", "canceled", "duplicate"];
+
 /** What `setup` created (contract 1.14), in order: a test reads it to see what the board's repairs made. */
 export type FakeCreated = Readonly<{ kind: "state"; team: string; name: string; type: NewStateType }> | Readonly<{ kind: "label"; team: string; name: string }>
   | Readonly<{ kind: "epic"; team: string; key: string; title: string }>;
@@ -205,12 +208,19 @@ function setupOf(fake: FakeSetup): TrackerSetup {
   return { ...setupReadsOf(fake, known), ...setupWritesOf(fake, known) };
 }
 
-/** The setup's reads of the `filing` and the `created` of `fake`, each refused by `known` for a team the fake has none of. */
-function setupReadsOf({ filing, created }: FakeSetup, known: (team: string) => void): Pick<TrackerSetup, "states" | "labels"> {
+/** The setup's reads of the tickets in `held`, the `filing` and the `created` of `fake`, each refused by `known` for a team the fake has none of. */
+function setupReadsOf({ held, filing, created }: FakeSetup, known: (team: string) => void): Pick<TrackerSetup, "states" | "labels" | "findEpic"> {
   return {
+    findEpic: async (team, title) => { known(team); return openTicketOf(held, team, title); },
     states: async (team) => { known(team); return statesOf(team, created); },
     labels: async (team) => { known(team); return [...(filing.labels[team] ?? [])]; },
   };
+}
+
+/** The key of an open ticket of `team` in `held` with exactly `title`, or null. */
+function openTicketOf(held: Tickets, team: string, title: string): Readonly<{ key: string }> | null {
+  const open = [...held.values()].find(({ ticket, statusType }) => ticket.team === team && ticket.title === title && !CLOSED_TYPES.includes(statusType));
+  return open === undefined ? null : { key: open.ticket.key };
 }
 
 /** The setup's writes to `fake`, each refused by `known` for a team the fake has none of. */

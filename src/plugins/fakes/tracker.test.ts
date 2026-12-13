@@ -39,6 +39,7 @@ test("the fake tracker passes the tracker contract suite, and the checks that ra
     "archive of a closed ticket leaves it read by key and out of the closed list, and archiving it again is no error",
     "setup.createState makes a state that setup.states reads back with its type", "setup.createLabel makes a label that setup.labels reads back",
     "setup.createEpic makes a ticket that read gives back by its key, with its title and no label",
+    "setup.findEpic gives the key of an open epic of the title, and null for a title the team has none of",
   ]);
   assert.deepEqual(skipped, [], "the fake has every optional operation and declares its writing, so nothing is skipped");
 });

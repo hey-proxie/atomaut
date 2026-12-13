@@ -425,6 +425,12 @@ const SETUP: Readonly<Record<string, Conditional<Subject>>> = {
     expect((read as Ticket).title === title, `read(${key}) must give the epic's title`);
     expect(((read as Ticket).labels ?? []).length === 0, `${key} must carry no label, so the board never picks it`);
   }),
+  "setup.findEpic gives the key of an open epic of the title, and null for a title the team has none of": setupCheck(async (setup, team) => {
+    const title = newName("sought epic");
+    expect((await setup.findEpic(team, title)) === null, `findEpic(${team}) must be null for a title no ticket has`);
+    const { key } = await setup.createEpic(team, { title, description: "Made by the tracker contract suite." });
+    expect((await setup.findEpic(team, title))?.key === key, `findEpic(${team}) must give ${key}, the epic just created with that title`);
+  }),
 };
 
 /**

@@ -44,7 +44,7 @@ function workspace(...identifiers: string[]) {
     if (text.includes("viewer { assignedIssues")) return { viewer: { assignedIssues: page(open()) } };
     if (text.includes("projects(first:")) return { projects: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } } };
     if (text.includes("searchIssues(")) return { searchIssues: { nodes: open().map(node) } };
-    const setupRead = setupReadOf(text, made);
+    const setupRead = setupReadOf({ text, title: variables.title }, made, [...held.values()]);
     if (setupRead !== undefined) return setupRead;
     // A11-476: the label the tickets are filed with is a workspace label.
     if (text.includes("issueLabels(")) return { issueLabels: { nodes: [{ id: "label-ticket-mode", team: null }] } };
@@ -125,8 +125,9 @@ function workspace(...identifiers: string[]) {
 const KEY_FILE = "/k/linear.key";
 const depsOver = (fetch: typeof globalThis.fetch) => fakePluginDeps({ fetch, readFile: (path) => (path === KEY_FILE ? "lin_api_x\n" : (() => { throw new Error("ENOENT"); })()) });
 
-/** What `setup` reads of the team TST (contract 1.14) for the query `text`, over what was `made`, or undefined for any other query. */
-function setupReadOf(text: string, made: Made): unknown {
+/** What `setup` reads of the team TST (contract 1.14) for the query `text` and the `title` it asks for, over what was `made` and the tickets `held`, or undefined for any other query. */
+function setupReadOf({ text, title }: Readonly<{ text: string; title: unknown }>, made: Made, held: readonly Held[]): unknown {
+  if (text.includes("title: { eq: $title }")) return { issues: { nodes: held.filter((entry) => entry.title === title).map(({ identifier }) => ({ identifier })) } };
   if (text.includes("teams(first:")) return { teams: { nodes: [{ id: "team-TST", key: "TST" }] } };
   if (text.includes("workflowStates(")) return { workflowStates: { nodes: [...STATES, ...made.states] } };
   if (text.includes("issueLabels(first: 250")) return { issueLabels: { nodes: made.labels.map((name) => ({ name, isGroup: false })) } };

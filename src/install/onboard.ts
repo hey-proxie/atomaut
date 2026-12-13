@@ -357,41 +357,33 @@ export async function onboard(options: OnboardOptions, injected: OnboardDeps): P
   // `tickets.capture` is written only where it is absent, and only as true: a machine whose browsers do not start keeps what the host file says, or nothing.
   const next = { ...host, clones, tickets: fill({ ...tickets, providers }, { pick: planned?.pick, ...pluginKeys, prReview, ...(notes?.keys ?? {}), capture: capture || undefined }) };
   writeHostFiles({ hostFile, next, updateChannel: options.updateChannel }, deps);
-  await finishOnboard({ options, terminal, host: next, hostFile }, deps);
+  await finishOnboard({ options, terminal, host: next }, deps);
   return hostFile;
 }
 
 /**
- * What onboard does once the host file, `hostFile`, holds `host`: the services `options` and `terminal` call for, the `agent-org` command, doctor's checks with what they offer to create, and the ending, all
- * through `deps`: whether this machine is set up, and what to run next.
+ * What onboard does once the host file holds `host`: what doctor offers to create, the services `options` and `terminal` call for, the `agent-org` command, doctor's checks, and the ending, all through `deps`:
+ * whether this machine is set up, and what to run next. WHAT IS CREATED IS CREATED BEFORE ANY SERVICE STARTS (HEY-8): it may be written to the host file, which a board reads only as it starts, and a board
+ * restarted here would be checked while it came up.
  */
-async function finishOnboard({ options, terminal, host, hostFile }: Readonly<{ options: OnboardOptions; terminal: boolean; host: Readonly<Record<string, unknown>>; hostFile: string }>, deps: Session) {
+async function finishOnboard({ options, terminal, host }: Readonly<{ options: OnboardOptions; terminal: boolean; host: Readonly<Record<string, unknown>> }>, deps: Session) {
   // herdr removed since the first step: the herdr, instance, ui and terminal services all need it, so none is started without it.
   if (options.start && deps.which("herdr") === null) refuseWithoutHerdr("`herdr` is no longer on PATH", "after the host file was written and before any service was started", deps);
+  await offerRepairs(await deps.diagnose(), consentOf(options, deps), deps);
   const services = options.start ? await deps.startServices(onboardServices({ terminal, autoUpdate: options.autoUpdate })) : [];
   sayServices(services, deps.say);
   const commandProblem = await setUpCommand(host, deps);
-  sayChecks(await checksAfterOffers({ options, hostFile }, deps), deps.say, new Set(commandProblem ? [COMMAND_CHECK_NAME] : []));
+  sayChecks(await deps.diagnose(), deps.say, new Set(commandProblem ? [COMMAND_CHECK_NAME] : []));
+  sayEnding(services, deps);
+}
+
+/** Says through `deps` whether this machine is set up, by the failures said so far, and what to run next, with the board's address from `services`. */
+function sayEnding(services: readonly ServiceOutcome[], deps: Session): void {
   const problems = deps.say.failures();
   deps.say.note("");
   if (problems === 0) deps.say.succeeded("agent-org is set up on this machine.");
   else deps.say.incomplete(`agent-org is not fully set up: ${problems === 1 ? "1 step above needs" : `${problems} steps above need`} fixing.`);
   sayNext(services.find(({ name }) => name === "ui")?.address ?? null, deps.say);
-}
-
-/** The services that read the host file when they start, so a setting written after that needs them started again. */
-const SETTINGS_READERS: readonly ServiceName[] = ["instance", "ui"];
-
-/**
- * Doctor's rows once onboard has offered what their repairs make (HEY-8): the first reading when nothing was run, else a second one, so the report says what the machine holds now. `options` say whether a profile
- * consented, and whether onboard starts services: a board started before a setting was written to `hostFile` is started again, since it reads the file only as it starts. Everything goes through `deps`.
- */
-async function checksAfterOffers({ options, hostFile }: Readonly<{ options: OnboardOptions; hostFile: string }>, deps: Session): Promise<Check[]> {
-  const first = await deps.diagnose();
-  const before = readHostText(hostFile, deps);
-  if (!(await offerRepairs(first, consentOf(options, deps), deps))) return first;
-  if (options.start && readHostText(hostFile, deps) !== before) sayServices(await deps.startServices(SETTINGS_READERS), deps.say);
-  return deps.diagnose();
 }
 
 /** A row whose repair onboard runs: it creates something, which is asked first, or it writes a setting onboard would write itself (`Repair.atOnboarding`). */
@@ -406,18 +398,11 @@ const offersOf = (checks: readonly Check[]): Offer[] => checks.filter(needsFix).
 /** Whether to create what a repair names. */
 type Consent = (creates: string) => Promise<boolean>;
 
-/** Runs the repair of each offer among `checks` that `consent` gives, saying through `deps` what each did. @returns whether any ran */
-async function offerRepairs(checks: readonly Check[], consent: Consent, deps: Session): Promise<boolean> {
-  let ran = false;
-  for (const offer of offersOf(checks)) ran = (await runIfWanted(offer, consent, deps)) || ran;
-  return ran;
-}
-
-/** Runs the repair of `offer` when it creates nothing or `consent` gives what it creates, saying through `deps` what it did. @returns whether it ran */
-async function runIfWanted(offer: Offer, consent: Consent, deps: Session): Promise<boolean> {
-  const wanted = offer.repair.creates === undefined || (await consent(offer.repair.creates));
-  if (wanted) await runOffer(offer, deps);
-  return wanted;
+/** Runs the repair of each offer among `checks` that creates nothing, or whose creation `consent` gives, saying through `deps` what each did (HEY-8). */
+async function offerRepairs(checks: readonly Check[], consent: Consent, deps: Session): Promise<void> {
+  for (const offer of offersOf(checks)) {
+    if (offer.repair.creates === undefined || (await consent(offer.repair.creates))) await runOffer(offer, deps);
+  }
 }
 
 /** Runs the repair of an offer, saying through `deps` what it did, or why it could not: onboard goes on either way. */

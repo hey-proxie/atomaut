@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * Linear's setup operations of tracker contract 1.14 (HEY-8): list a team's states and labels, and create a state, a label or an epic in it.
+ * Linear's setup operations of tracker contract 1.14 (HEY-8): list a team's states and labels, find an epic, and create a state, a label or an epic in it.
  *
  * THE BOARD'S SOURCE AND DOCTOR'S ROWS SHARE THEM, so a team is read and written one way. The calls are `linear.ts`'s own, passed in, and every value is a GraphQL variable. Nothing here runs on its own: something
  * is created only when a person consented (`doctor --fix`, or onboarding).
@@ -24,6 +24,7 @@ export function linearSetup(calls: Query, pick: PickScope = "assigned"): LinearS
     filingTeam: async () => remember(await teamOfWorkspace(calls, pick)).key,
     states: async (team) => statesOf(calls, await idOf(team)),
     labels: async (team) => labelsOf(calls, await idOf(team)),
+    findEpic: async (team, title) => findEpic(calls, { id: await idOf(team), title }),
     createState: async (team, name, type) => createState(calls, { teamId: await idOf(team), name, type, color: STATE_COLOURS[type] }),
     createLabel: async (team, name) => createLabel(calls, { teamId: await idOf(team), name }),
     createEpic: async (team, { title, description }) => createEpic(calls, { teamId: await idOf(team), title, description }),
@@ -52,6 +53,12 @@ async function labelsOf(calls: Query, id: string): Promise<string[]> {
   const { issueLabels }: { issueLabels: { nodes: { name: string; isGroup: boolean }[] } } = await calls.query(
     "query($id: ID!) { issueLabels(first: 250, filter: { or: [{ team: { id: { eq: $id } } }, { team: { null: true } }] }) { nodes { name isGroup } } }", { id });
   return issueLabels.nodes.filter(({ isGroup }) => !isGroup).map(({ name }) => name);
+}
+
+async function findEpic(calls: Query, { id, title }: Readonly<{ id: string; title: string }>): Promise<Readonly<{ key: string }> | null> {
+  const { issues }: { issues: { nodes: { identifier: string }[] } } = await calls.query(
+    "query($id: ID!, $title: String!) { issues(first: 1, filter: { team: { id: { eq: $id } }, title: { eq: $title }, state: { type: { nin: [\"completed\", \"canceled\", \"duplicate\"] } } }) { nodes { identifier } } }", { id, title });
+  return issues.nodes[0] === undefined ? null : { key: issues.nodes[0].identifier };
 }
 
 async function createState(calls: Query, input: Readonly<{ teamId: string; name: string; type: NewStateType; color: string }>): Promise<void> {
