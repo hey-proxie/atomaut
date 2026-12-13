@@ -57,7 +57,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { acceptanceSourceOf, closesReferences, extractClosesDeclaration, extractMutationSection, runCiBodyReports } from "./acceptance-commands/acceptance-report-and-closure.ts";
 import { extractAcceptanceSection, runAcceptanceCommand } from "./acceptance-commands/suite-and-checkout-commands.ts";
-import { ACCEPTANCE_DIR, acceptanceFileForBranch, isAcceptancePath, sectionsTextOf, writeAcceptanceFile } from "./acceptance-file.ts";
+import { ACCEPTANCE_DIR, acceptanceFileForBranch, isAcceptanceFile, sectionsTextOf, writeAcceptanceFile } from "./acceptance-file.ts";
 import { declaredRegionFiles, splitRegionEntry } from "./region-paths.ts";
 import { outsideRegionDeclarations, regionPassLine, regionRefusalText, standingAgainstRegion } from "./pr-open-region.ts";
 import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT, homeProjectDeclaration } from "./project-config.ts";
@@ -1575,7 +1575,7 @@ function acceptanceFileStep(body: string, rest: string[], { git, write, err }: {
   }): number | null {
   if (!write) return null;
   const diff = localDiffReading(rest, git);
-  if (!diff.ok || (diff.added ?? []).some(isAcceptancePath)) return null;
+  if (!diff.ok || (diff.added ?? []).some(isAcceptanceFile)) return null;
   const path = acceptanceFileForBranch(flagAfter(rest, "--head") ?? (git ?? defaultGit)(["rev-parse", "--abbrev-ref", "HEAD"]).trim());
   const declared = extractAcceptanceSection(body).kind;
   const carries = declared === "commands" || declared === "none";
