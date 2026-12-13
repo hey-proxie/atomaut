@@ -643,6 +643,15 @@ test("HEY-5: a run's input action is the pool's typing, and the list sends the r
   assert.deepEqual([view.entries[0].idleSince, view.entries[0].idleBackground], [3, true]);
 });
 
+test("HEY-5: the board's pull request review route is the pool's review, and a board whose pool has none says so", async () => {
+  const asked: unknown[] = [];
+  const pool = { review: async (url: string, how: unknown) => { asked.push([url, how]); return { said: "started reviewer-7" }; } };
+  const body = { pull: "https://github.com/a11ign/lab/pull/7", restart: true, confirm: true };
+  assert.deepEqual(await board(4747, {}, { pool: pool as never }).api("POST", "/api/pulls/review", body), [200, { said: "started reviewer-7" }]);
+  assert.deepEqual(asked, [["https://github.com/a11ign/lab/pull/7", { restart: true }]]);
+  assert.deepEqual(await board().api("POST", "/api/pulls/review", body), [501, { error: "this board's pool starts no review by hand" }]);
+});
+
 test("A11-91: Apply and Discard edit go through the pool, and only as a person's POST", async () => {
   const served = board();
   await served.api("POST", "/api/queue/NBF-1/apply-edit", {});

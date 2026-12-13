@@ -1,7 +1,7 @@
 // no-token: none -- the board is a fake on 127.0.0.1, and the cap is pure; no real instance is reached
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { boardClientOf, BoardRefusal, BoardUnreachable, PAGE_SERVICE } from "./board-client.ts";
+import { boardClientOf, BoardRefusal, BoardUnreachable, CALL_MS, PAGE_SERVICE } from "./board-client.ts";
 import { capText, fitLines } from "./cap.ts";
 import { serveFakeBoard } from "./fake-board.test.support.ts";
 
@@ -24,6 +24,18 @@ test("a refusal carries the board's own sentence and status; a wrong key is the 
     await assert.rejects(boardClientOf(board.port, "b".repeat(48)).read("/api/queue"), /^Error: this server answers only to its key$/);
   } finally {
     await board.close();
+  }
+});
+
+test("HEY-5: a write is given up after the time it names, as a read is", async () => {
+  const silent = ((_url: string, init: Readonly<{ signal: AbortSignal }>) => new Promise<never>((_done, reject) => init.signal.addEventListener("abort", () => reject(init.signal.reason)))) as unknown as typeof fetch;
+  const alive = setTimeout(() => {}, CALL_MS);
+  const asked = performance.now();
+  try {
+    await assert.rejects(boardClientOf(1, KEY, { request: silent }).send("/api/pulls/review", {}, { timeoutMs: 10 }), BoardUnreachable);
+    assert.ok(performance.now() - asked < CALL_MS / 2, "given up after the time the call named, not the ordinary call's");
+  } finally {
+    clearTimeout(alive);
   }
 });
 

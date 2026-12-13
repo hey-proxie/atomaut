@@ -1,5 +1,5 @@
 // @ts-check
-// module: a person's pull request reads and closes through the board (A11-477) -- `GET /api/pulls/record?pull=<ref>` and `POST /api/pulls/close`
+// module: a person's pull request reads and closes through the board (A11-477) -- `GET /api/pulls/record?pull=<ref>` and `POST /api/pulls/close`, and `POST /api/pulls/review` (HEY-5, `pull-review-route.ts`)
 //
 // THE BOARD'S CODE HOST, NEVER A `gh` OF ITS OWN. `agent-org mcp`'s `pr` and `close_pr` send here, and each route reads and closes through the enabled code host plugin (`CodeHost`, contract 4.4), whose `gh` runs through the host's
 // wrapper as the workers' GitHub App: every call is the workers' identity, never a person's login. The ticket is read and written through the enabled tracker's source.
@@ -8,16 +8,17 @@
 // (`pull-close-decision.ts`); the pull request read, and open; what only its branch holds read (`readOpenWork`); that carry-over written into the ticket's Decisions (`recordDecision`, under its lock); and only then the close, with a comment
 // that names where the work went. The branch is never deleted: `closePull` changes the pull request's state and posts the comment, nothing else.
 //
-// BOTH LIVE UNDER `/api/pulls/`, AND THE TICKET HOOK REFUSES THESE TWO PATHS, AND `arm`'s (`pull-arm-route.ts`), `rerun`'s and `rebase`'s (`pull-rerun-route.ts`), TO EVERY RUN (`BOARD_PULL_ROUTE_REFUSAL`): runs never close, arm, rerun or rebase a pull request this way.
+// BOTH LIVE UNDER `/api/pulls/`, AND THE TICKET HOOK REFUSES THESE TWO PATHS, AND `review`'s, `arm`'s (`pull-arm-route.ts`), `rerun`'s and `rebase`'s (`pull-rerun-route.ts`), TO EVERY RUN (`BOARD_PULL_ROUTE_REFUSAL`): runs never close, review, arm, rerun or rebase a pull request this way.
 import type { ClosedWork, CodeHost } from "../plugins/contracts/code-host.ts";
 import { firstLine, recordDecision } from "./decision-route.ts";
 import { ANSWER_CHARS } from "./pool-answer.ts";
 import { closeDecisionOf, type ClosingPull } from "./pull-close-decision.ts";
+import { pullReviewRoute, type ReviewByHand } from "./pull-review-route.ts";
 import type { TicketSource } from "./source.ts";
 import { commonRefusal, whoOf } from "./tracker-write-route.ts";
 
-/** What the routes read and write through: the tracker's source, the board's clock, its code host, and the repositories (`owner/name`) a bare `repo#n` is resolved against. */
-export type PullRouteDeps = Readonly<{ source: TicketSource; now: () => number; codeHost: CodeHost; repositories: () => Promise<readonly string[]> }>;
+/** What the routes read and write through: the tracker's source, the board's clock, its code host, the repositories (`owner/name`) a bare `repo#n` is resolved against, and the pool's review by hand (HEY-5), absent on a board whose pool reviews nothing. */
+export type PullRouteDeps = Readonly<{ source: TicketSource; now: () => number; codeHost: CodeHost; repositories: () => Promise<readonly string[]>; review?: ReviewByHand }>;
 
 type Body = Readonly<Record<string, unknown>>;
 type Answer = [number, unknown];
@@ -49,13 +50,14 @@ const short = (sha: string): string => sha.slice(0, 7);
 const subjectOf = (subject: string): string => (subject.length > SUBJECT_CHARS ? `${subject.slice(0, SUBJECT_CHARS - 1)}…` : subject);
 
 /**
- * The pull request routes: `GET /api/pulls/record?pull=<ref>` reads one in full, and `POST /api/pulls/close` closes one after salvaging it. Undefined for any other request. A malformed request, a missing `confirm: true` or a code host or tracker
+ * The pull request routes: `GET /api/pulls/record?pull=<ref>` reads one in full, `POST /api/pulls/close` closes one after salvaging it, and `POST /api/pulls/review` starts or restarts its reviewer. Undefined for any other request. A malformed request, a missing `confirm: true` or a code host or tracker
  * without the operation is a 400, a ticket the tracker does not have a 404, no decision to close or a pull request that is not open a 409 (and a ticket whose Decisions another write holds), a close the code host refuses a 502 with its own
  * sentence, and a read that could not be made a 503.
  */
 export async function pullRoute(deps: PullRouteDeps, method: string, path: string, body: Body, query: URLSearchParams): Promise<Answer | undefined> {
   if (method === "GET" && path === "/api/pulls/record") return readRecord(deps, query);
   if (method === "POST" && path === "/api/pulls/close") return closeSalvaged(deps, body);
+  if (method === "POST" && path === "/api/pulls/review") return pullReviewRoute({ review: deps.review, resolve: (ref) => resolved(deps, ref) }, body);
   return undefined;
 }
 

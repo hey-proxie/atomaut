@@ -21,7 +21,7 @@ import type { Catalog } from "../plugins/manifest.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
 import type { Providers } from "./providers.ts";
 import { enableReviewerCommand } from "./concern-states.ts";
-import { gateReviewJudge, type Look, readReviewerMemory, reviewerMemoryPath, reviewPostedAt, reviewWordAt, type ReviewerPort, type ReviewState, writeReviewerMemory } from "./reviewer-port.ts";
+import { gateReviewJudge, type Look, readReviewerMemory, reviewerMemoryPath, reviewPostedAt, reviewWordAt, type ReviewerPort, type ReviewState, startedWords, writeReviewerMemory } from "./reviewer-port.ts";
 import { claimantOf, readTicketSettings } from "./settings.ts";
 
 /** A pull request's address as GitHub prints it: `https://github.com/<owner>/<repo>/pull/<number>`. */
@@ -65,10 +65,7 @@ export async function reviewOnDemand({ url, head, port, readState, started, reco
   if ("refusal" in launched) return { code: 1, out: `ticket:review: ${launched.refusal}` };
   // The look is what this start was made against (A11-235): the pool re-reviews the head when the body, or a reply after this time, answers a block. It is started with no brief, so the decisions it was told are unknown, and the head is not re-reviewed for them (A11-250).
   record(launched.label, `${url}@${at}`, at, launched.unclaimed, { at: now(), body: String(state?.view.body ?? "") });
-  const takeover = launched.tookOver === undefined ? "" : `; ${launched.tookOver}`;
-  // A reviewer started without a claim (A11-172) says so here as the board does, since nothing on GitHub shows it.
-  const unclaimed = launched.unclaimed === undefined ? "" : `; started without a claim on GitHub, because no other instance is seen: ${launched.unclaimed}`;
-  return { code: 0, out: `ticket:review: started ${launched.label} for ${url} at ${at.slice(0, 8)}${takeover}${unclaimed}; its verdict posts as a review on the pull request` };
+  return { code: 0, out: `ticket:review: ${startedWords(launched, url, at)}` };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {

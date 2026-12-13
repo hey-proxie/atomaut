@@ -15,13 +15,13 @@ export const MCP_TOOL_NAMES = [
   "board_status", "needs_attention", "ticket", "search_tickets", "run_log", "board_log", "pane", "config", "doctor",
   "answer_session_ask", "queue", "retry", "respond", "approve", "stop", "remove", "close", "pause", "unpause", "add_decision", "restart_board",
   "file_ticket", "comment", "set_state", "link", "unlink",
-  "pr", "close_pr", "arm", "repo_file", "pair_code",
+  "pr", "review", "close_pr", "arm", "repo_file", "pair_code",
   "pane_input", "rerun_checks", "ask_rebase",
 ] as const;
 
 export type McpToolName = (typeof MCP_TOOL_NAMES)[number];
 
-/** The tools refused under any server name: those no other server is likely to offer under these names. `close` (HEY-5) is a generic name, so it is refused under `agent-org` only, as `stop` and `remove` are. */
+/** The tools refused under any server name: those no other server is likely to offer under these names. `close` and `review` (HEY-5) are generic names, so they are refused under `agent-org` only, as `stop` and `remove` are. */
 export const OWN_TOOL_NAMES: readonly McpToolName[] = ["board_status", "needs_attention", "answer_session_ask", "file_ticket", "close_pr", "pair_code", "board_log", "restart_board", "repo_file", "pane_input"];
 
 /** Whether `toolName`, as Claude Code names a connector's tool (`mcp__<server>__<tool>`), is this server's: any tool of a server named `agent-org`, or one of {@link OWN_TOOL_NAMES} under any server. PURE. */

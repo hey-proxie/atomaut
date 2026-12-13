@@ -21,16 +21,16 @@ export class BoardRefusal extends Error {
   }
 }
 
-/** How long a read may take, when it is not {@link CALL_MS}: the doctor's read waits for the doctor, which takes minutes (A11-504). */
-export type ReadOptions = Readonly<{ timeoutMs?: number }>;
+/** How long a call may take, when it is not {@link CALL_MS}: the doctor's read waits for the doctor, which takes minutes (A11-504), and a review's write for a reviewer to start (HEY-5). */
+export type CallOptions = Readonly<{ timeoutMs?: number }>;
 
 /** What the tools ask of the board: a read, and a write with a JSON body. Each answers the route's JSON, or throws {@link BoardRefusal} or {@link BoardUnreachable}. */
 export type BoardClient = Readonly<{
-  read(path: string, options?: ReadOptions): Promise<unknown>;
-  send(path: string, body: Readonly<Record<string, unknown>>): Promise<unknown>;
+  read(path: string, options?: CallOptions): Promise<unknown>;
+  send(path: string, body: Readonly<Record<string, unknown>>, options?: CallOptions): Promise<unknown>;
 }>;
 
-/** How long one call may take before it is given up as not answering, unless the read names its own. */
+/** How long one call may take before it is given up as not answering, unless the call names its own. */
 export const CALL_MS = 20_000;
 
 type Fetch = (url: string, init: RequestInit) => Promise<Response>;
@@ -69,7 +69,7 @@ export function boardClientOf(port: number, key: string, { request = fetch, serv
     if (!response.ok) throw await refusalOf(response);
     return response.json();
   }
-  return { read: (path, options) => call("GET", path, undefined, options?.timeoutMs), send: (path, body) => call("POST", path, body) };
+  return { read: (path, options) => call("GET", path, undefined, options?.timeoutMs), send: (path, body, options) => call("POST", path, body, options?.timeoutMs) };
 }
 
 /** What `send` answers; THROWS {@link BoardUnreachable}, naming the `service` at `base`, when it gets no response. */
