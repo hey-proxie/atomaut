@@ -13,10 +13,11 @@ import type { Ticket } from "../source.ts";
 import { boardDependencySweep, DEPENDENCY_TICKETS_FILE } from "../dependency-updates/board.ts";
 import { RETRY_MS } from "../dependency-updates/sweep.ts";
 import { loadState } from "../dependency-updates/filed.ts";
-import { DEPENDENCY_EPIC } from "../dependency-updates/ticket-request.ts";
 import { fixKey } from "./fix-record.ts";
 
 const REPO = "a11ign/agent-org";
+/** The epic the board's settings name (`tickets.dependencyEpic`) in these tests. */
+const DEPENDENCY_EPIC = "A11-251";
 const CHECK = "checks (unit)";
 const URL_1 = `https://github.com/${REPO}/pull/1800`;
 const HEAD = "1a2b3c4d".padEnd(40, "0");
@@ -37,7 +38,7 @@ function board({ fixRedMain }: { fixRedMain: boolean }) {
   const queued: { keys: string[]; choice: RunChoice; plan: boolean }[] = [];
   const clock = { at: 1_700_000_000_000 };
   const read = async (key: string): Promise<Ticket | null> => (key === DEPENDENCY_EPIC ? ({ key, title: "Dependencies", team: "A11" } as Ticket) : ({ key, title: key } as Ticket));
-  const settings = { clones: {}, stateDir, writer: { model: "opus", effort: "high" }, fixRedMain } as unknown as TicketSettings;
+  const settings = { clones: {}, stateDir, writer: { model: "opus", effort: "high" }, fixRedMain, dependencyEpic: DEPENDENCY_EPIC } as unknown as TicketSettings;
   const sweep = boardDependencySweep({
     settings, source: { read } as never, codeHost: createFakeCodeHost("fake-worker"), store, queuePath, repositories: () => [],
     choice: () => ({ model: "sonnet", effort: "medium" }), queueTickets: (tickets, choice, options) => void queued.push({ keys: tickets.map(({ key }) => key), choice, plan: options.plan }),

@@ -95,6 +95,8 @@ a worker can choose from:
 | [`tickets.updateMaxDeferHours`](../../src/ticket-mode/config-schema.ts) | |
 | [`tickets.reviewComments`](../../src/ticket-mode/config-schema.ts) | |
 | [`tickets.workingState`](../../src/ticket-mode/config-schema.ts) | |
+| [`tickets.dependencyEpic`](../../src/ticket-mode/config-schema.ts) | |
+| [`tickets.toolRepository`](../../src/ticket-mode/config-schema.ts) | |
 | [`stateDir`](../../src/ticket-mode/config-schema.ts) | |
 
 **Turning a setting on safely**

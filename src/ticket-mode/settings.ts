@@ -80,6 +80,13 @@ export type TicketSettings = Readonly<{
   /** The tracker state a ticket moves to when a worker starts implementing it, if it has not started, or null to leave its state alone. */
   workingState: string | null;
   /**
+   * The key of the tracker's ticket that dependency updates belong to (`tickets.dependencyEpic`): every ticket the board files of its own accord goes to its team. Null or absent, the board asks for none (HEY-8). Optional,
+   * so a settings object made by hand (a test's) leaves it off.
+   */
+  dependencyEpic?: string | null;
+  /** The repository (`owner/name`) the tool's own defects are filed against (`tickets.toolRepository`). Null or absent, the board asks for no such ticket (HEY-8). */
+  toolRepository?: string | null;
+  /**
    * The tracker states that mark a ticket as held by another instance in Pick (A11-144): a ticket in one, with no run here, is taken. Absent, the working
    * and planned states the tracker sets; `[]` takes none of them, though a started state is always taken.
    */
@@ -412,6 +419,8 @@ export function parseTicketSettings(host: unknown, home: string = homedir(), mac
     writer: writerOf(tickets.writer),
     preflight: preflightOf(tickets.preflight),
     workingState: stateName(workingState.value, workingState.at),
+    dependencyEpic: ticketKeyOf(tickets.dependencyEpic),
+    toolRepository: repositoryNameOf(tickets.toolRepository),
     takenStates: takenStatesOf(takenSetting.value, takenSetting.at, defaultTakenStates(workingState.value, plannedSetting.value)),
     connectors: Object.freeze([...connectorPatterns(trackerConnectors.value, trackerConnectors.at), ...otherConnectors]),
     publish: publisherOf(publish),
@@ -497,6 +506,20 @@ function stateName(value: unknown, field: string): string | null {
   if (value === undefined) return null;
   if (typeof value !== "string" || value.trim() === "") throw new TicketSettingsRefusal(field, "must be a state's name, such as \"In Progress\"");
   return value.trim();
+}
+
+/** `value` of `tickets.dependencyEpic`: a ticket's key as the tracker spells it, one word; null when absent. Whether the tracker has that ticket is the board's to read. */
+function ticketKeyOf(value: unknown): string | null {
+  if (value === undefined) return null;
+  if (typeof value !== "string" || !/^\S+$/.test(value)) throw new TicketSettingsRefusal("tickets.dependencyEpic", `must be a ticket's key, such as "ENG-12", not ${JSON.stringify(value)}`);
+  return value;
+}
+
+/** `value` of `tickets.toolRepository`: `owner/name`; null when absent. */
+function repositoryNameOf(value: unknown): string | null {
+  if (value === undefined) return null;
+  if (typeof value !== "string" || !/^[\w.-]+\/[\w.-]+$/.test(value)) throw new TicketSettingsRefusal("tickets.toolRepository", `must be a repository as "owner/name", not ${JSON.stringify(value)}`);
+  return value;
 }
 
 /**

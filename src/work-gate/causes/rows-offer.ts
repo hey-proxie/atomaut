@@ -5,7 +5,7 @@ import { declaredRegionFiles, regionCovers, splitRegionEntry } from "../../regio
 import { hostConfigPath } from "../../host-config.ts";
 import { SIGNALS as ORG_HEALTH_SIGNALS } from "../../org-health/thresholds.ts";
 import { REPO } from "../../project-identity.ts";
-import { homeProjectDeclaration } from "../../project-config.ts";
+import { declaredRepo, homeProjectDeclaration } from "../../project-config.ts";
 import { SESSION_PREFIX } from "../../project-vocabulary.ts";
 import { recordEmergencyPriority } from "../../failure-recorders.ts";
 import { readJsonObject } from "../../claim-stall/stall-causes-and-claim-readings.ts";
@@ -265,8 +265,8 @@ export const SHARE_LINE_FILE = "product-share-line.json";
 
 export const SHARE_LINE_REMINDER_MS = 24 * 60 * 60 * 1000;
 
-/** The tool's own repository: releasable, and not product (agent-org is the org's, not the thing the org ships). */
-const TOOL_REPO = "a11ign/agent-org";
+/** The tool's own repository as the project declares it: releasable, and not product (agent-org is the org's, not the thing the org ships). Null where it declares none, and no repository is then left out for it. */
+const TOOL_REPO = declaredRepo("code", "agent-org");
 
 /**
  * #4524: THE FLOOR BINDS PLAIN WORK ONLY. A `priority:chairman` row and a `priority` row are offered whatever the share is (the chairman's choice, of the three

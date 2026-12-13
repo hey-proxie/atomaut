@@ -7,15 +7,13 @@
 // than the tool's; every other row, an empty or unreadable Region included, is an ORG row. `rowKind` already answers that, so this
 // file CALLS it rather than restating it, and adds the one thing missing: the answer as a tracker of the declared `tracker` list.
 //
-// PURE: nothing here reads a file or runs a command. The declaration is an argument, so a test states its own trackers.
+// PURE but for one read when it loads: which tracker is the tool's own is the home declaration's (`ORG_TRACKER_REPO`). The rest of the declaration is an argument, so a test states its own trackers.
 import { productRegionsOf, rowKind } from "./work-gate/causes/rows-offer.ts";
 import { splitRegionEntry } from "./region-paths.ts";
+import { declaredRepo } from "./project-config.ts";
 
-/**
- * The tracker an ORG row is filed in. `work-gate.ts` keeps the same fact as an unexported `TOOL_REPO` (that file is not this row's
- * Region), and `row-tracker.test.ts` reads it from there and pins the two equal.
- */
-export const ORG_TRACKER_REPO = "a11ign/agent-org";
+/** The tracker an ORG row is filed in: the one the project declares under the tool's key, or null when it declares none, and every row then goes to the first tracker. */
+export const ORG_TRACKER_REPO = declaredRepo("tracker", "agent-org");
 
 export type Tracker = import("./project-config.ts").Tracker;
 

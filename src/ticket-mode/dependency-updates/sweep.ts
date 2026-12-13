@@ -13,9 +13,9 @@ import { due, firstLine, sayOnce, type DependencySweepDeps, type SweepContext } 
 import { attempt } from "../../lib/attempt.ts";
 import { loadState, saveState, type DependencyState, type Entry } from "./filed.ts";
 import { watchGroup } from "./red-group.ts";
-import { requestTicket, type TicketRequest } from "./request.ts";
+import { requestTicket, type Filing, type TicketRequest } from "./request.ts";
 import { settleRequests } from "./settle.ts";
-import { DEPENDENCY_EPIC, majorRequest } from "./ticket-request.ts";
+import { majorRequest } from "./ticket-request.ts";
 
 export { MAX_ATTEMPTS, RETRY_MS, SLOW_RETRY_MS, type DependencySweepDeps } from "./context.ts";
 
@@ -60,13 +60,14 @@ async function sweepOnce(deps: DependencySweepDeps, memory: SweepContext["memory
     return;
   }
   // Everything but asking goes on while the team is unknown: reruns, the forgetting of closed pull requests and the logs are not the team's.
-  const team = await requestTeamOf(ctx);
+  const filing = await filingOf(ctx);
   let full = false;
   const ask = async (request: TicketRequest): Promise<void> => {
-    if (full || team === null) return;
+    const repository = repositoryOf(ctx, request);
+    if (full || filing === null || repository === null) return;
     // A writer run waits for no Pause (a person just asked for it), but the sweep's has no person: while the board is paused it asks for nothing.
     if (deps.store.get().paused) sayOnce(ctx, "dependency updates: the queue is paused, so no dependency ticket is asked for until it is resumed");
-    full = deps.store.get().paused || !(await requestTicket(ctx, request, team));
+    full = deps.store.get().paused || !(await requestTicket(ctx, { ...request, repository }, filing));
   };
   await askOwnRequests(ctx, ask);
   const self = (await deps.codeHost.readOwnLogin()) ?? "";
@@ -84,21 +85,39 @@ async function askOwnRequests({ deps, state }: SweepContext, ask: (request: Tick
 }
 
 /**
- * The key of the team every request of this sweep is filed in: the team of {@link DEPENDENCY_EPIC}, the epic each dependency ticket relates to, read from the tracker once per sweep so a rename or a move follows the epic. The writer is
- * never left to infer a team (A11-267), so while the epic cannot be read, or has no team, nothing is asked for (the rest of the sweep goes on): the reason is said once, and the next sweep reads it again. Null in that case.
+ * Where every request of this sweep is filed: the team of `tickets.dependencyEpic`, the epic each dependency ticket relates to, read from the tracker once per sweep so a rename or a move follows the epic. The writer is
+ * never left to infer a team (A11-267), so while the setting is unset, or the epic cannot be read, or has no team, nothing is asked for (the rest of the sweep goes on): the reason is said once through `ctx`, and the next
+ * sweep reads it again. Null in that case. No other ticket stands in for an unset one (HEY-8).
  */
-async function requestTeamOf(ctx: SweepContext): Promise<string | null> {
-  const noTeam = (why: string): null => {
-    sayOnce(ctx, `dependency updates: the team of ${DEPENDENCY_EPIC} is not known (${why}), so no dependency ticket is asked for until it is`);
-    return null;
-  };
+async function filingOf(ctx: SweepContext): Promise<Filing | null> {
+  const epic = ctx.deps.dependencyEpic;
+  if (epic !== null) return filingByEpic(ctx, epic);
+  sayOnce(ctx, "dependency updates: tickets.dependencyEpic is not set, so no board ticket is asked for: set it to the key of the epic that dependency work belongs to, and restart the board");
+  return null;
+}
+
+/** The filing the ticket `epic` gives, or null when the tracker cannot say its team, which `ctx` says once. */
+async function filingByEpic(ctx: SweepContext, epic: string): Promise<Filing | null> {
   try {
-    const epic = await ctx.deps.source.read(DEPENDENCY_EPIC);
-    if (epic === null) return noTeam(`the tracker has no such ticket`);
-    return typeof epic.team === "string" && epic.team !== "" ? epic.team : noTeam("it names no team");
+    const ticket = await ctx.deps.source.read(epic);
+    if (ticket === null) return noTeam(ctx, epic, "the tracker has no such ticket");
+    return typeof ticket.team === "string" && ticket.team !== "" ? { team: ticket.team, epic } : noTeam(ctx, epic, "it names no team");
   } catch (err) {
-    return noTeam(firstLine(err));
+    return noTeam(ctx, epic, firstLine(err));
   }
+}
+
+/** Says once through `ctx` that the team of `epic` is not known and `why`, and answers null: there is nowhere to file. */
+function noTeam(ctx: SweepContext, epic: string, why: string): null {
+  sayOnce(ctx, `dependency updates: the team of ${epic} is not known (${why}), so no dependency ticket is asked for until it is`);
+  return null;
+}
+
+/** The repository `request` concerns: its own, or `tickets.toolRepository` for a defect of the tool. Null, and said once through `ctx`, while that is unset. */
+function repositoryOf(ctx: SweepContext, request: TicketRequest): string | null {
+  const repository = request.repository ?? ctx.deps.toolRepository;
+  if (repository === null) sayOnce(ctx, "dependency updates: tickets.toolRepository is not set, so no ticket is asked for a defect of the tool itself (a watchdog restart or an unrouted wait)");
+  return repository;
 }
 
 /** The repositories to watch. A host that cannot name them (the reviewer gate is not loaded) is said once, and watches none. */
@@ -125,7 +144,7 @@ async function sweepRepository(ctx: SweepContext, ask: (request: TicketRequest) 
 /** The key of a major that has no entry yet, or whose failed entry is due again, is asked for. */
 async function askMajor({ deps, state }: SweepContext, ask: (request: TicketRequest) => Promise<void>, { repository, pull, update }: Readonly<{ repository: string; pull: DependencyPull; update: MajorUpdate }>): Promise<void> {
   const key = majorKey(repository, update);
-  if (due(state.tickets[key], deps.now())) await ask({ key, repository, request: (team) => majorRequest({ team, repository, url: pull.url, headRefName: pull.headRefName, body: pull.body, update }) });
+  if (due(state.tickets[key], deps.now())) await ask({ key, repository, request: (team, epic) => majorRequest({ team, epic, repository, url: pull.url, headRefName: pull.headRefName, body: pull.body, update }) });
 }
 
 /** The reruns recorded for pull requests of `repository` that are no longer open, to be forgotten, so a pull request number never carries a record into another life. PURE. */

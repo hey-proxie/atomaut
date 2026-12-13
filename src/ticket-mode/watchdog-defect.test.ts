@@ -8,7 +8,6 @@ import { tmpDir } from "../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { defectRequestsOf } from "./dependency-updates/board.ts";
 import { dependencyUpdateSweep } from "./dependency-updates/sweep.ts";
-import { DEPENDENCY_EPIC } from "./dependency-updates/ticket-request.ts";
 import { emptyQueue } from "./queue.ts";
 import type { Queue } from "./queue/queue-entries-and-outcomes.ts";
 import type { Ticket } from "./source.ts";
@@ -16,14 +15,17 @@ import { defectKey, defectRequest, defectRequests, WATCHDOG_BUCKET } from "./wat
 import { HOUR_MS, withRestart, type WatchdogRecord, type WatchdogRestart, emptyRecord } from "./watchdog-record.ts";
 
 const MINUTE = 60_000;
+/** The epic and the tool's repository the board's settings name in these tests. */
+const DEPENDENCY_EPIC = "ENG-251";
+const TOOL_REPOSITORY = "acme/agent-org";
 /** The start of a whole hour. */
 const HOUR_ONE = Date.parse("2026-10-27T12:00:00Z");
 
 const restart = (at: number, reason: WatchdogRestart["reason"] = "no-fill"): WatchdogRestart => ({ at, reason, detail: `no fill() pass has completed for 5.5 min at ${new Date(at).toISOString()}` });
 const recordOf = (...restarts: WatchdogRestart[]): WatchdogRecord => restarts.reduce(withRestart, emptyRecord());
 
-/** The dependency sweep with the watchdog's record as its own requests, over a fake code host, an in-memory queue and a state file, as the board builds it. `record` is read at every sweep, as the board reads the file. */
-function board(initial: WatchdogRecord) {
+/** The dependency sweep with the watchdog's record as its own requests, over a fake code host, an in-memory queue and a state file, as the board builds it, with `toolRepository` as set. The record, `initial` at first, is read at every sweep, as the board reads the file. */
+function board(initial: WatchdogRecord, toolRepository: string | null = TOOL_REPOSITORY) {
   const host = createFakeCodeHost("fake-worker");
   let queue: Queue = { ...emptyQueue(2), paused: false };
   const store = { get: () => queue, set: (next: Queue) => { queue = next; } };
@@ -31,7 +33,7 @@ function board(initial: WatchdogRecord) {
   const logs: string[] = [];
   const sweep = dependencyUpdateSweep({
     codeHost: host, source: { read: async (key) => (key === DEPENDENCY_EPIC ? ({ key, title: "Dependencies", team: "A11" } as Ticket) : null) }, store, statePath: join(tmpDir("watchdog-defect-"), "dependency-tickets.json"),
-    repositories: () => [], clones: { "agent-org": "/repos/agent-org" }, writer: () => ({ model: "opus", effort: "high" }), runChoice: () => ({ model: "sonnet", effort: "medium" }),
+    dependencyEpic: DEPENDENCY_EPIC, toolRepository, repositories: () => [], clones: { "agent-org": "/repos/agent-org" }, writer: () => ({ model: "opus", effort: "high" }), runChoice: () => ({ model: "sonnet", effort: "medium" }),
     queueTickets: () => {}, wake: () => {}, now: () => state.now, log: (line) => logs.push(line),
     requests: () => defectRequests(state.record, state.now),
   });
@@ -45,6 +47,8 @@ test("2 restarts in an hour ask for no ticket, and a third in the same hour asks
   const three = board(recordOf(restart(HOUR_ONE + 5 * MINUTE), restart(HOUR_ONE + 15 * MINUTE), restart(HOUR_ONE + 25 * MINUTE, "no-start")));
   await three.sweep();
   assert.equal(three.writers().length, 1, "three restarts in one hour are one request to the ticket writer");
+  assert.match(three.writers()[0]!.request, /^- \*\*Parent:\*\* none\.$/m, "no ticket is named as its context");
+  assert.deepEqual(three.writers()[0]!.form, { repo: "agent-org" }, "the form is the clone of the tool's repository");
 });
 
 test("a fourth restart, and every later sweep, in the hour that has its ticket ask for no more: one ticket for the hour, not one per restart", async () => {
@@ -74,6 +78,14 @@ test("each hour that holds more than 2 restarts gets its own ticket, once", asyn
   await watched.sweep();
   await watched.sweep();
   assert.equal(watched.writers().length, 2);
+});
+
+test("HEY-8: with tickets.toolRepository unset a defect hour asks for no ticket, and the board says so once, naming the setting", async () => {
+  const unset = board(recordOf(restart(HOUR_ONE + 5 * MINUTE), restart(HOUR_ONE + 15 * MINUTE), restart(HOUR_ONE + 25 * MINUTE)), null);
+  await unset.sweep();
+  await unset.sweep();
+  assert.equal(unset.writers().length, 0);
+  assert.equal(unset.logs.filter((line) => /tickets\.toolRepository is not set/.test(line)).length, 1, "said once");
 });
 
 test("the hour's key is its UTC hour, and a defect older than a day is no longer asked for", () => {

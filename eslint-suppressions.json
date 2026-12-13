@@ -19140,7 +19140,7 @@
       "count": 7
     },
     "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 10
+      "count": 5
     },
     "clean-code-book/max-block-statements": {
       "count": 1
@@ -19194,13 +19194,13 @@
       "count": 2
     },
     "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 19
+      "count": 18
     },
     "clean-code-book/max-block-statements": {
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 3
+      "count": 2
     }
   },
   "src/ticket-mode/dependency-updates/ticket-request.test.ts": {
@@ -25234,9 +25234,6 @@
     },
     "clean-code-book/error-handling-is-one-thing": {
       "count": 5
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 1
     }
   },
   "src/ticket-mode/watchdog-defect.ts": {

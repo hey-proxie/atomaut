@@ -33,6 +33,7 @@
 
 import { IDLE_FILL_ROWS } from "./config-schema-idle-fill.ts";
 import { OPERATOR_ROWS } from "./config-schema-operator.ts";
+import { TRACKER_ROWS } from "./config-schema-tracker.ts";
 
 export type File = "host.json" | "project.json" | "choice.json";
 
@@ -278,8 +279,7 @@ export const SCHEMA: readonly SchemaEntry[] = [
     explanation: "The team whose open tickets the Pick view lists, in place of the key's own.", breaks: "A key that is not a team key is refused by name.", edit: { editable: true, input: "text", applies: "board" } },
   { key: "tickets.pick.project", file: HOST, group: "Tracker", type: "project name", absent: "unset", default: null,
     explanation: "The project whose open tickets the Pick view lists, in place of the key's own.", breaks: "An empty name is refused by name.", edit: { editable: true, input: "text", applies: "board" } },
-  { key: "tickets.workingState", file: HOST, group: "Tracker", type: "a state's name in the tracker", absent: "unset", default: null,
-    aliasOf: "tickets.providers.tracker.workingState", explanation: "The state a ticket moves to as a worker starts implementing it, such as \"In Progress\", if it has not started yet. Absent leaves its state alone. A planning run moves nothing. The ticket goes back to the state it came from when its run ends without a pull request.", breaks: "A name the tracker lacks fails that move, not the run. A team with no state of that name keeps the ticket's state, and the board's log says so.", edit: { editable: false, why: "an alias; move it with agent-org doctor --fix, to tickets.providers.tracker.workingState" } },
+  ...TRACKER_ROWS,
   { key: "tickets.stallMinutes", file: HOST, group: "Workers", type: "whole number of minutes", absent: "default", default: "30",
     explanation: "How long a run whose worker wrote working may sit with no newer outcome before the board marks it stalled, with the worker's note. A run waiting on background work (a running shell or Monitor on its pane, or a `waitingOn` in its note) is not marked by this clock: it reads \"Waiting on background work\" until its note's `until`, or three hours after the note. A run that declared the events it waits on (`waitingOn` as a list) is never marked by it inside that time, whatever its pane shows. When the time passes the board prompts the worker once, and this is also the grace after that prompt: a run still idle with no newer outcome that long after it is marked stalled, naming what it waited on. Marking ends nothing, and the agent working again clears it.", breaks: "Not a whole number of 1 or more refuses the board's start, naming the setting. Too low marks slow runs stalled.", edit: { editable: true, input: "number", applies: "board" } },
   { key: "tickets.overlapReserveMinutes", file: HOST, group: "Workers", type: "whole number of minutes", absent: "default", default: "30",

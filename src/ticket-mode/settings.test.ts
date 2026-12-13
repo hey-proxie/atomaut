@@ -50,6 +50,8 @@ test("the `tickets` block and `stateDir` override the defaults", () => {
     writer: null,
     preflight: [],
     workingState: null,
+    dependencyEpic: null,
+    toolRepository: null,
     connectors: [],
     publish: null,
     drafts: true,
@@ -164,6 +166,13 @@ test("a machine names the state a ticket moves to as a worker starts it, and an 
   assert.equal(parseTicketSettings({ clones }, "/home/me").workingState, null, "none by default, so no ticket is moved");
   assert.throws(() => parseTicketSettings({ clones, tickets: { workingState: " " } }, "/home/me"), /tickets\.workingState/);
   assert.equal(parseTicketSettings({ clones, tickets: { workingState: " In Progress " } }, "/home/me").workingState, "In Progress", "spaces around the name are dropped");
+});
+
+test("HEY-8: a machine names the dependency epic and the tool's repository, neither by default, and another shape is refused by its name", () => {
+  const named = parseTicketSettings({ clones, tickets: { dependencyEpic: "ENG-12", toolRepository: "acme/tool.kit" } }, "/home/me");
+  assert.deepEqual([named.dependencyEpic, named.toolRepository], ["ENG-12", "acme/tool.kit"]);
+  for (const bad of ["", "ENG 12", 12, null]) assert.throws(() => parseTicketSettings({ clones, tickets: { dependencyEpic: bad } }, "/home/me"), /tickets\.dependencyEpic/, String(bad));
+  for (const bad of ["", "tool", "a/b/c", "acme/ tool", 3, null]) assert.throws(() => parseTicketSettings({ clones, tickets: { toolRepository: bad } }, "/home/me"), /tickets\.toolRepository/, String(bad));
 });
 
 test("a machine names how a person's chosen pull requests are published, on haiku at low effort unless it says otherwise, with connectors of its own", () => {

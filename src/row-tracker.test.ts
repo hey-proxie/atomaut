@@ -6,6 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ORG_TRACKER_REPO, rowTracker, trackerNamed } from "./row-tracker.ts";
 import { productRegionsOf, rowKind } from "./work-gate/causes/rows-offer.ts";
+import { declaredRepo } from "./project-config.ts";
 import { workGateSource } from "./lib/work-gate-source.ts";
 
 const HOME = { key: "", repo: "example/product", board: { owner: "example", number: 1 } };
@@ -119,9 +120,8 @@ test("#4078: a key that is not declared is refused, naming every key that IS", (
   assert.match(named.refusal, /"" \(example\/product\), "agent-org" \(a11ign\/agent-org\)/);
 });
 
-test("#4078: ORG_TRACKER_REPO is the repository work-gate.ts calls the tool's own", () => {
-  const source = workGateSource();
-  const declared = /^const TOOL_REPO = "([^"]+)";$/m.exec(source);
-  assert.ok(declared, "the positive control: the pattern finds work-gate's constant, so an equality below is not between two nothings");
-  assert.equal(ORG_TRACKER_REPO, declared[1]);
+test("#4078: ORG_TRACKER_REPO is the repository work-gate.ts calls the tool's own, and both are the declaration's (HEY-8)", () => {
+  assert.match(workGateSource(), /^const TOOL_REPO = declaredRepo\("code", "agent-org"\);$/m, "work-gate reads the tool's code entry");
+  assert.equal(ORG_TRACKER_REPO, declaredRepo("tracker", "agent-org"));
+  assert.equal(ORG_TRACKER_REPO, declaredRepo("code", "agent-org"), "the fixture declares both as one repository");
 });

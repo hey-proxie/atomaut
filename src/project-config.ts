@@ -355,6 +355,15 @@ export function declaredCodeOrNone(): readonly CodeRepository[] {
   }
 }
 
+/**
+ * The repository the project declares in `list` under `key`, or null when it declares none: a project without that entry, or a ticket-only run, whose one entry is blank (HEY-8). A caller does nothing with null, and
+ * never puts another project's repository in its place.
+ */
+export function declaredRepo(list: "tracker" | "code", key: string): string | null {
+  const repo = homeProjectDeclaration()[list].find((entry) => entry.key === key)?.repo;
+  return repo === undefined || repo === "" ? null : repo;
+}
+
 /** The declaration of the project this tool is running in, read once. @returns {Readonly<ProjectDeclaration>} */
 export function homeProjectDeclaration(): Readonly<ProjectDeclaration> {
   if (HOME_CHECKOUT === TICKET_ONLY_CHECKOUT) return TICKET_ONLY_DECLARATION;
