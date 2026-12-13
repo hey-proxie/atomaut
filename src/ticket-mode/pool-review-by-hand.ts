@@ -8,7 +8,7 @@
  * THE POOL'S OWN START (`startFor`), so the reviewer is told what a sweep's is, and the head is recorded before the start and un-recorded when it is refused. It runs under the sweeps' one-look-at-a-time hold, so a sweep and a
  * person never start a reviewer each. A head that has its review is left alone, restart or not: nothing is retired for it.
  *
- * A HEAD THE SWEEPS WOULD NOT START IS NOT ASKED FOR, one whose required checks have not settled green (or are red only for want of an approval): the reviewer refuses it, a refused head drops out of the early sweep until the board
+ * A HEAD THE SWEEPS WOULD NOT START IS NOT ASKED FOR, one whose required checks have not settled green, unless they are red only for want of an approval: the reviewer refuses it, a refused head drops out of the early sweep until the board
  * restarts, and a restart would retire a reviewer with none to follow it.
  */
 import type { PoolContext } from "./pool-context.ts";
@@ -36,7 +36,11 @@ type Ask = Readonly<{ ctx: PoolContext; reviewer: ReviewerPort; url: string }>;
 const NOT_GREEN = "its required checks have not settled green";
 
 /** What is done with a head that owes a review: a start, or a restart. */
-type Way = (ask: Ask, state: ReviewState) => Promise<HandReview>;
+type WhenOwed = (ask: Ask, state: ReviewState) => Promise<HandReview>;
+
+const shortOf = (head: string): string => head.slice(0, 8);
+
+const alreadyOn = (url: string, head: string): string => `a reviewer is already on ${url} at ${shortOf(head)}`;
 
 /**
  * Start the reviewer for the pull request at its current head, or say why none is started. THROWS {@link HandReviewRefusal} on a board that starts no reviewer, a pull request that cannot be read or is not open, a restart
@@ -49,21 +53,21 @@ type Way = (ask: Ask, state: ReviewState) => Promise<HandReview>;
 export async function reviewByHand(ctx: PoolContext, url: string, how: Readonly<{ restart: boolean }>): Promise<HandReview> {
   const { reviewer } = ctx;
   if (reviewer === undefined) throw new HandReviewRefusal(409, "this board starts no reviewer: none is enabled, drafts are on, or the reviewer cannot start on this host");
-  const way = how.restart ? restartReviewer : startUnlessStanding;
-  return oneLookAtATime(ctx, url, () => reviewNow({ ctx, reviewer, url }, way));
+  const whenOwed = how.restart ? restartReviewer : startUnlessStanding;
+  return oneLookAtATime(ctx, url, () => reviewNow({ ctx, reviewer, url }, whenOwed));
 }
 
 /**
  * {@link reviewByHand}, with no other look at the pull request under way. A start `ticket:review` made is taken in from the memory file first, so it is seen here, and a restart forgets it too.
  *
  * @param ask the pool, reviewer and pull request
- * @param way what is done when the head owes a review
+ * @param whenOwed what is done when the head owes a review
  */
-async function reviewNow(ask: Ask, way: Way): Promise<HandReview> {
+async function reviewNow(ask: Ask, whenOwed: WhenOwed): Promise<HandReview> {
   const state = await openStateOf(ask);
   adoptRememberedReviewers(ask.ctx);
   const reviewed = await reviewedWords(ask, state);
-  return reviewed === null ? way(ask, state) : { said: reviewed };
+  return reviewed === null ? whenOwed(ask, state) : { said: reviewed };
 }
 
 /**
@@ -90,7 +94,7 @@ async function reviewedWords(ask: Ask, state: ReviewState): Promise<string | nul
   const { ctx, url } = ask;
   const carried = await carryEqualPatchApproval(ctx, url, state, () => rememberReviewers(ctx));
   if (!carried && !reviewPostedAt(state.reviews, state.head)) return null;
-  return `already reviewed at ${state.head.slice(0, 8)}: ${reviewWordAt(state.reviews, state.head) ?? "approved at an equal patch"}, so nothing is started for ${url}`;
+  return `already reviewed at ${shortOf(state.head)}: ${reviewWordAt(state.reviews, state.head) ?? "approved at an equal patch"}, so nothing is started for ${url}`;
 }
 
 /**
@@ -114,7 +118,7 @@ async function startUnlessStanding(ask: Ask, state: ReviewState): Promise<HandRe
  */
 async function requireStartable(ask: Ask, state: ReviewState): Promise<void> {
   if (await isStartable(ask.ctx, state)) return;
-  throw new HandReviewRefusal(409, `${ask.url} at ${state.head.slice(0, 8)}: ${NOT_GREEN}, so nothing is started or retired`);
+  throw new HandReviewRefusal(409, `${ask.url} at ${shortOf(state.head)}: ${NOT_GREEN}, so nothing is started or retired`);
 }
 
 /**
@@ -136,10 +140,9 @@ async function isStartable(ctx: PoolContext, state: ReviewState): Promise<boolea
 async function standingWords(ask: Ask, state: ReviewState): Promise<string | null> {
   const { ctx, reviewer, url } = ask;
   const { head } = state;
-  const at = head.slice(0, 8);
-  const way = "if it is stuck, restart: true retires it and starts another";
-  if (await reviewer.live({ pr: url, head })) return `a reviewer is already on ${url} at ${at}; ${way}`;
-  return ctx.reviewerStarted.has(`${url}@${head}`) ? `a reviewer was already started for ${url} at ${at}, so none is started again; ${way}` : null;
+  const stuckAdvice = "if it is stuck, restart: true retires it and starts another";
+  if (await reviewer.live({ pr: url, head })) return `${alreadyOn(url, head)}; ${stuckAdvice}`;
+  return ctx.reviewerStarted.has(`${url}@${head}`) ? `a reviewer was already started for ${url} at ${shortOf(head)}, so none is started again; ${stuckAdvice}` : null;
 }
 
 /**
@@ -168,40 +171,40 @@ async function stateAfterRetire(ask: Ask, before: ReviewState): Promise<ReviewSt
   const { ctx, url } = ask;
   const state = await ctx.codeHost.readReviewState(url, { fresh: true }) ?? before;
   if (await isStartable(ctx, state)) return state;
-  throw refusedStart(`review ${url} at ${state.head.slice(0, 8)}`, "restart", NOT_GREEN);
+  throw refusedStart(`review ${url} at ${shortOf(state.head)}`, "restart", NOT_GREEN);
 }
 
-/** Whether a reviewer was retired for a start. */
-type How = "start" | "restart";
+/** What was asked: a start, or a restart, which has retired a reviewer by the time one is started. */
+type Asked = "start" | "restart";
 
 /**
  * Start the reviewer for the head as a sweep does, record it in the board's log, and say what started. A start with no label is one that found a reviewer herdr already lists for the head, and took it as its own.
  *
  * @param ask the pool, reviewer and pull request
  * @param state what the code host says of it
- * @param how whether a reviewer was retired for this start
+ * @param asked whether a reviewer was retired for this start
  */
-async function startNow(ask: Ask, state: ReviewState, how: How): Promise<HandReview> {
+async function startNow(ask: Ask, state: ReviewState, asked: Asked): Promise<HandReview> {
   const { ctx, reviewer, url } = ask;
-  const at = state.head.slice(0, 8);
+  const named = `review ${url} at ${shortOf(state.head)}`;
   const started = await startFor(ctx, reviewer, url, state);
   showStartRefusals(ctx, url);
-  if (started.refusal !== null) throw refusedStart(`review ${url} at ${at}`, how, started.refusal);
-  if (started.label === undefined) return { said: `a reviewer is already on ${url} at ${at}` };
-  log(`operator: review ${url} at ${at}: ${how === "restart" ? `restarted: retired ${started.label}` : `started ${started.label}`}`);
+  if (started.refusal !== null) throw refusedStart(named, asked, started.refusal);
+  if (started.label === undefined) return { said: alreadyOn(url, state.head) };
+  log(`operator: ${named}: ${asked === "restart" ? `restarted: retired the reviewer and started ${started.label}` : `started ${started.label}`}`);
   const words = startedWords({ ...started, label: started.label }, url, state.head);
-  return { said: how === "restart" ? `restarted: ${words}` : words };
+  return { said: asked === "restart" ? `restarted: ${words}` : words };
 }
 
 /**
  * The refusal of a start the reviewer did not make, recorded in the board's log.
  *
- * @param asked what was asked, as the log and the refusal name it
- * @param how whether a reviewer was retired for this start
+ * @param named the pull request and head, as the log and the refusal name them
+ * @param asked whether a reviewer was retired for this start
  * @param refusal why the reviewer did not start
  */
-function refusedStart(asked: string, how: How, refusal: string): HandReviewRefusal {
-  const why = `${how === "restart" ? "the old reviewer was retired, and " : ""}no reviewer was started: ${refusal}`;
-  log(`operator: ${asked}: ${why}`);
-  return new HandReviewRefusal(409, `${asked}: ${why}`);
+function refusedStart(named: string, asked: Asked, refusal: string): HandReviewRefusal {
+  const why = `${asked === "restart" ? "the old reviewer was retired, and " : ""}no reviewer was started: ${refusal}`;
+  log(`operator: ${named}: ${why}`);
+  return new HandReviewRefusal(409, `${named}: ${why}`);
 }

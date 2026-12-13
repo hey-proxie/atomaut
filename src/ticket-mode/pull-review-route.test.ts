@@ -100,7 +100,7 @@ test("HEY-5: restart retires the reviewer, clears every url@ key from the memory
   assert.deepEqual(run.reviewer.retired, [run.url]);
   assert.deepEqual(run.reviewer.started.at(-1), { pr: run.url, head: "h2" });
   assert.deepEqual([...run.memory().started], [`${run.url}@h2`], "the earlier head's key is gone from the file");
-  assert.ok(lines.some((line) => line.includes(`operator: review ${run.url} at h2: restarted: retired fake-reviewer-2`)), lines.join(""));
+  assert.ok(lines.some((line) => line.includes(`operator: review ${run.url} at h2: restarted: retired the reviewer and started fake-reviewer-2`)), lines.join(""));
 });
 
 test("HEY-5: a pool that is restarted after a restart of the reviewer remembers the new start only", async () => {
