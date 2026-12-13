@@ -71,10 +71,13 @@ async function said(run: () => Promise<void>): Promise<string> {
 
 test("HEY-8: with tickets.dependencyEpic and tickets.toolRepository unset, the board reads no ticket, asks the writer for nothing and names no a11ign ticket or repository", async () => {
   const rig = board({});
-  const log = await said(rig.ticks);
+  const log = await said(async () => {
+    await rig.ticks();
+    await rig.dependency();
+  });
   assert.deepEqual(rig.reads, [], "no ticket stands in for the unset epic");
   assert.deepEqual(rig.writers(), []);
-  assert.match(log, /tickets\.dependencyEpic is not set, so no board ticket is asked for/);
+  assert.equal(log.match(/tickets\.dependencyEpic is not set, so no board ticket is asked for/g)?.length, 1, "said once over two sweeps");
   assert.doesNotMatch(log, A11IGN);
 });
 
