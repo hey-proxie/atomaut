@@ -13,15 +13,16 @@ const ORG = { key: "agent-org", repo: "example/agent-org", board: { owner: "exam
 const TWO = [HOME, ORG];
 
 /** A declaration that is NOT a11ign's, so a hidden read of the host's would disagree with it. */
-const DECLARATION = {
-  code: [{ key: "", repo: "example/product" }, { key: "agent-org", repo: "example/agent-org" }, { key: "worker", repo: "example/worker" }, { key: "control", repo: "example/control" }],
+const declarationWith = (tool: string) => ({
+  code: [{ key: "", repo: "example/product" }, { key: "agent-org", repo: tool }, { key: "worker", repo: "example/worker" }, { key: "control", repo: "example/control" }],
   dora: [
     { repo: "example/product", release: { kind: "tag" }, releasablePaths: ["packages/cli/"] },
-    { repo: "example/agent-org", release: { kind: "tag" }, releasablePaths: ["src/"] },
+    { repo: tool, release: { kind: "tag" }, releasablePaths: ["src/"] },
     { repo: "example/worker", release: { kind: "tag" }, releasablePaths: ["packages/nvda/"] },
     { repo: "example/control", release: { kind: "tag" }, releasablePaths: ["ansible/"], adopterFacing: false },
   ],
-};
+});
+const DECLARATION = declarationWith(ORG.repo);
 
 const keyOf = (entries: any, trackers = TWO) => rowTracker(entries, DECLARATION, trackers).tracker.key;
 
@@ -119,7 +120,7 @@ test("#4078: a key that is not declared is refused, naming every key that IS", (
   assert.match(named.refusal, /"" \(example\/product\), "agent-org" \(example\/agent-org\)/);
 });
 
-/** The three readings of the tool's repository that are given a declaration, over `declaration` and `trackers`, which name `tool` as it. */
+/** The three readings that are given a declaration answer with the tool's repository `declaration` and `trackers` name: `tool`. */
 function assertReadsTool(declaration: typeof DECLARATION, trackers: typeof TWO, tool: string): void {
   assert.equal(rowTracker(["agent-org:src/x.ts"], declaration, trackers).tracker.repo, tool);
   assert.deepEqual(productRegionsOf(declaration).map((region) => region.key), ["", "worker"], `${tool} is left out of the product paths`);
@@ -127,7 +128,5 @@ function assertReadsTool(declaration: typeof DECLARATION, trackers: typeof TWO, 
 }
 
 test("HEY-8: the tool's repository is the one the declaration passed in declares, so two declarations in one process differ", () => {
-  const renamed = JSON.parse(JSON.stringify({ DECLARATION, TWO }).replaceAll("example/agent-org", "example/other-tool")) as { DECLARATION: typeof DECLARATION; TWO: typeof TWO };
-  assertReadsTool(DECLARATION, TWO, "example/agent-org");
-  assertReadsTool(renamed.DECLARATION, renamed.TWO, "example/other-tool");
+  for (const tool of [ORG.repo, "example/other-tool"]) assertReadsTool(declarationWith(tool), [HOME, { ...ORG, repo: tool }], tool);
 });
