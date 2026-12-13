@@ -534,10 +534,18 @@ function installedNames(fs: LinkFs, modules: string): string[] {
     : [entry]));
 }
 
-/** Link `name` under `modules` to the tree's own `target`; where the tree has none (`null`), a link there is removed. Over `fs`. */
+/**
+ * Link `name` under `modules` to the tree's own `target`; where the tree has none (`null`), a link there is removed, unless an install put it there
+ * (the pull request moved the package to the registry). Over `fs`.
+ */
 function linkOwnSource(fs: LinkFs, { target, modules, name }: { target: string | null; modules: string; name: string; }): void {
-  if (target === null) unlinkIfLink(fs, ownLinkPath(fs, modules, name));
-  else linkTreePackage(fs, { target, modules, name });
+  if (target !== null) linkTreePackage(fs, { target, modules, name });
+  else if (!isFromOwnStore(fs, modules, name)) unlinkIfLink(fs, ownLinkPath(fs, modules, name));
+}
+
+/** Whether `name` under `modules` links into the store of that same `node_modules`, as an install into the tree lays it. Read through `fs`. */
+function isFromOwnStore(fs: LinkFs, modules: string, name: string): boolean {
+  return linkTarget(fs, `${modules}/${name}`)?.startsWith(`${modules}/${PNPM_STORE}/`) ?? false;
 }
 
 /** Where `name` is linked under `modules`, its scope directory made the tree's own first ({@link ownScope}), over `fs`. */

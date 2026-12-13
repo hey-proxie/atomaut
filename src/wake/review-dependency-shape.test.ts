@@ -24,7 +24,8 @@ const FORMS: Form[] = ["sync", "async"];
 
 /** A `pnpm` that logs `<directory> <arguments>` and, for an install, writes what the manifest declares the way pnpm does: THROUGH whatever link is at `.bin` or a scope. */
 const PNPM_STUB = `#!/usr/bin/env node
-const { appendFileSync, existsSync, readFileSync, mkdirSync, writeFileSync } = require("node:fs");
+const { appendFileSync, existsSync, readFileSync, mkdirSync, writeFileSync, symlinkSync } = require("node:fs");
+const { dirname, relative } = require("node:path");
 appendFileSync(process.env.PNPM_STUB_LOG, process.cwd() + " " + process.argv.slice(2).join(" ") + "\\n");
 if (process.argv[2] !== "install") process.exit(0);
 if (process.env.PNPM_STUB_UNPUBLISHED) {
@@ -35,7 +36,10 @@ const manifest = JSON.parse(readFileSync("package.json", "utf8"));
 mkdirSync("node_modules/.bin", { recursive: true });
 for (const name of Object.keys({ ...manifest.devDependencies, ...manifest.dependencies })) {
   if (existsSync("node_modules/" + name)) continue;
-  mkdirSync("node_modules/" + name, { recursive: true });
+  const stored = "node_modules/.pnpm/" + name.replace("/", "+") + "/node_modules/" + name;
+  mkdirSync(stored, { recursive: true });
+  mkdirSync(dirname("node_modules/" + name), { recursive: true });
+  symlinkSync(relative(dirname("node_modules/" + name), stored), "node_modules/" + name);
   writeFileSync("node_modules/.bin/" + name.split("/").pop(), "");
 }
 `;
@@ -241,6 +245,16 @@ inBothFormsAndKeys("a workspace outside packages/ resolves to the TREE's source,
   assert.ok(existsSync(join(at.tree, "node_modules", "@acme", "registry", "index.js")));
   assert.equal(lstatSync(join(at.tree, "node_modules", "@acme", "gone"), { throwIfNoEntry: false }), undefined);
   assert.deepEqual(readdirSync(join(at.clone, "node_modules", "@acme")).sort(), ["gone", "registry", "web"], "nothing was removed from the clone");
+});
+
+inBothFormsAndKeys("a workspace package the pull request moves to the registry keeps the copy the install gave it", async (form, session) => {
+  const at = world(session);
+  inBothCheckouts(at, "packages/x", "@acme/x");
+  inBothCheckouts(at, "apps/web", "@acme/web");
+  rmSync(join(at.tree, "apps"), { recursive: true });
+  manifest(at.tree, { dependencies: { "@acme/web": "2", added: "1" } });
+  assert.equal(await at.link(form), null);
+  assert.equal(realpathSync(join(at.tree, "node_modules", "@acme", "web")), realpathSync(join(at.tree, "node_modules", ".pnpm", "@acme+web", "node_modules", "@acme", "web")));
 });
 
 inBothForms("a workspace package the pull request renames does not stay resolvable under its old name", async (form) => {
