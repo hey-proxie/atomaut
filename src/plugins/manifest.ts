@@ -52,13 +52,20 @@ export type RunnableRepair = Readonly<{ item?: undefined; says: string; runs?: R
  * What a plugin's doctor rows build their repairs with (A11-500), since a plugin imports core's types only (ADR 0001): core's own repairs, so a plugin's repair runs as a core row's does and two rows with the same fix run
  * it once. `agentOrg` is the repair that runs `agent-org <args>` with this copy of the tool; `guarded` makes a repair of work that may throw, its throw the failed line; `moveAside` renames a file to
  * `<path>.unreadable-<UTC time>` and answers the new path; `editHostFile` makes the edits asked of the host file as it reads now, keeping the old file beside it, and answers that backup's path (null when it asks
- * none). The last two THROW with the reason, inside `guarded`.
+ * none). `editProjectFile` (HEY-8) does the same to the project's declaration, checked by its reader. The last three THROW with the reason, inside `guarded`.
  */
 export type PluginRepairs = Readonly<{
   agentOrg: (args: readonly string[], runs?: RepairRuns) => Repair;
   guarded: (says: string, work: () => Promise<string> | string) => RunnableRepair;
   moveAside: (path: string) => string;
   editHostFile: (edits: (host: Readonly<Record<string, unknown>>) => readonly Edit[]) => string | null;
+  editProjectFile: (edits: (project: Readonly<Record<string, unknown>>) => readonly Edit[]) => Promise<string | null>;
+}>;
+
+/** What the project's declaration says of its repositories and their boards, as a code host's doctor rows read it (HEY-8). */
+export type DeclaredProject = Readonly<{
+  tracker: readonly Readonly<{ key: string; repo: string; board: Readonly<{ owner: string; number: number }> }>[];
+  code: readonly Readonly<{ repo: string }>[];
 }>;
 
 /**
@@ -362,6 +369,11 @@ export type PluginDeps = Readonly<{
   pick: PickScope;
   /** The board's `tickets.dependencyEpic` (HEY-8), which a tracker's doctor rows check: the epic's key, or null or absent when it is unset. A board setting, not one of the tracker block's. */
   dependencyEpic?: string | null;
+  /**
+   * The project's declaration as it reads now (HEY-8), which a code host's doctor rows check against the code host, or null where it cannot be read (doctor's own row says why). Read on each call, so a
+   * repair's write is seen. Given only by `agent-org doctor` on a host that declares a project: absent, a code host checks nothing of it.
+   */
+  declaredProject?: () => Promise<DeclaredProject | null>;
   /** The host's checkouts by repository name (`host.json`'s `clones`), which a code host asks the remote of. Empty on a host that names none. */
   clones: Readonly<Record<string, string>>;
   /** What core decides about what a code host reports (A11-160). */

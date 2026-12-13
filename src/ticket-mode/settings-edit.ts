@@ -254,6 +254,21 @@ export async function saveEdit(options: EditOptions, file: EditFile, changes: re
   return { file, changes: plan.changes, backup, note: file === "project.json" ? PROJECT_NOTE : null };
 }
 
+/**
+ * A doctor repair's write to the project's declaration (HEY-8), which `options` locate, of a key the Settings page describes none of: the edits `edits` asks for of the file as it reads now, checked by its
+ * reader, then the backup and the replacement. Answers the backup's path, or null when `edits` asks for none. THROWS what the reader refuses, and writes nothing then.
+ */
+export async function editProjectDeclaration(options: EditOptions, edits: (project: Readonly<Record<string, unknown>>) => readonly JsonEdit[]): Promise<string | null> {
+  const fs = options.fs ?? NODE_FS;
+  const located = await locate(options, "project.json", fs);
+  const wanted = edits(objectOfText(located.text, located.path));
+  if (wanted.length === 0) return null;
+  const next = spliceJson(located.text, wanted);
+  const refusal = await verdictOf("project.json", next, located.path, options.hostPath);
+  if (refusal !== null) throw new SettingsEditRefusal(refusal);
+  return replaceWhole(fs, located.path, next);
+}
+
 /** Replace a file whole: copy the current file to its backup, then write the new text beside it and rename it over the file. */
 function replaceWhole(fs: FileSystem, path: string, text: string): string {
   const mode = fs.mode(path);

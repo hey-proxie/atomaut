@@ -24,6 +24,8 @@ import type { ProfileRepo } from "./onboard-profile.ts";
 import { fakeAgentOrgPlugins } from "../plugins/fakes/doctor-seam.ts";
 import { PLAYWRIGHT_CLI, type ChromiumReport } from "./chromium.ts";
 import { editHostFile, type RepairSeams } from "./doctor-repair.ts";
+import { parseProjectDeclaration } from "../project-config.ts";
+import { editProjectDeclaration } from "../ticket-mode/settings-edit.ts";
 import { newTeam, stubLinear } from "../../plugins/linear/stub.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { PassThrough, Writable } from "node:stream";
@@ -65,9 +67,10 @@ const TRACKER_ROWS = ["tracker states", "ticket label", "dependency epic"];
 /**
  * A fake home for HEY-8's offers: the doctor is the real one, the Linear plugin's rows and repairs are the real ones, and Linear is a stub workspace whose one team is `team`. `confirm` answers each offer, `over`
  * replaces onboard's deps, and `refuse` names a mutation the workspace refuses. The fake onboard keeps the key it was given in memory, so the doctor's readings of it are answered here. `startedOn` holds the epic the host file named each time the board's instance was started,
- * which is what the running board has read.
+ * which is what the running board has read. `machine` answers what else the doctor and its repairs see of the machine at `home`.
  */
-function newTrackerTeam({ confirm, over = {}, team = newTeam("ZZ"), refuse }: { confirm?: boolean | "cancel"; over?: Partial<OnboardDeps>; team?: ReturnType<typeof newTeam>; refuse?: string }) {
+function newTrackerTeam({ confirm, over = {}, team = newTeam("ZZ"), refuse, machine = () => ({}) }: { confirm?: boolean | "cancel"; over?: Partial<OnboardDeps>; team?: ReturnType<typeof newTeam>; refuse?: string;
+  machine?: (home: string, doctor: DoctorDeps) => Partial<DoctorDeps & { seams: Partial<RepairSeams> }> }) {
   const world = stubLinear({ teams: [team], ...(refuse === undefined ? {} : { refuse }) });
   const offered: string[] = [];
   let home = "";
@@ -81,7 +84,9 @@ function newTrackerTeam({ confirm, over = {}, team = newTeam("ZZ"), refuse }: { 
   const keyOrFile = (path: string): string => (path.endsWith("linear.key") ? KEY : readFileSync(path, "utf8"));
   const realDoctor = async (): Promise<Check[]> => {
     const seams = { editHostFile: (edits) => editHostFile(join(home, ".agent-org", "host.json"), edits, new Date()) } as Pick<RepairSeams, "editHostFile"> as RepairSeams;
-    rows.push(await diagnose({ ...green(), readFile: keyOrFile, fetch: world.fetch, repairs: seams }));
+    const doctor = green();
+    const { seams: more = {}, ...seen } = machine(home, doctor);
+    rows.push(await diagnose({ ...doctor, readFile: keyOrFile, fetch: world.fetch, repairs: { ...seams, ...more }, ...seen }));
     return rows.at(-1)!;
   };
   const prompts: Prompts = { ...NO_PROMPTS, confirm: async ({ message, initial }) => {
@@ -1438,6 +1443,60 @@ test("HEY-8: a profile run creates what an empty team lacks without asking, and 
   assert.deepEqual(run.offered, []);
   assert.deepEqual(run.tracker(), EVERY_TRACKER_ROW_OK);
   assert.deepEqual(run.rows.at(-1)!.filter(({ ok: passed }) => !passed), [], "doctor exits 0: no row fails");
+});
+
+/**
+ * A project at `home` whose declaration names a board its organisation `acme` does not hold: what the doctor reads of it, the write its repair makes, and GitHub as `gh` and the minter answer for it, over `doctor`.
+ * `boards` lists what GitHub holds.
+ */
+function projectWithoutABoard() {
+  const boards: string[] = [];
+  let projectPath = "";
+  const graphql = (query: string): unknown => {
+    if (query.includes("repositoryOwner")) return { repositoryOwner: { __typename: "Organization", id: "O_1" } };
+    if (query.includes("createProjectV2")) {
+      boards.push("acme#1");
+      return { createProjectV2: { projectV2: { number: 1 } } };
+    }
+    return { organization: { projectsV2: { nodes: [] }, projectV2: boards.length === 0 ? null : { id: "P_1" } } };
+  };
+  const machine = (home: string, doctor: DoctorDeps) => {
+    projectPath = join(home, "project.json");
+    if (!existsSync(projectPath)) {
+      writeFileSync(projectPath, JSON.stringify({ schema: 1, tracker: [{ key: "", repo: "acme/app", board: { owner: "acme", number: 7 } }], code: [{ key: "", repo: "acme/app" }] }));
+    }
+    return {
+      hostPlace: async () => ({ kind: "skipped" as const }),
+      declaredProject: async () => parseProjectDeclaration(readFileSync(projectPath, "utf8"), projectPath),
+      exec: ((file, args, options) => {
+        const query = args.find((arg) => arg.startsWith("query="));
+        if (file === "gh" && query !== undefined) return { status: 0, stdout: JSON.stringify({ data: graphql(query) }), stderr: "" };
+        if (file === "node" && args[1] === "installed") return { status: 0, stdout: JSON.stringify({ appSlug: "example-reviewer", missing: [] }), stderr: "" };
+        return doctor.exec(file, args, options);
+      }) as DoctorDeps["exec"],
+      seams: { editProjectFile: (edits: Parameters<RepairSeams["editProjectFile"]>[0]) => editProjectDeclaration({ hostPath: join(home, ".agent-org", "host.json"), projectPath }, edits) },
+    };
+  };
+  return { boards, machine, declaredBoard: () => JSON.parse(readFileSync(projectPath, "utf8")).tracker[0].board };
+}
+
+test("HEY-8: a profile run on an empty team and an organisation with no project board reaches doctor exit 0 through onboarding alone", async () => {
+  const github = projectWithoutABoard();
+  const run = newTrackerTeam({ machine: github.machine });
+  seedNewMachine(run.home);
+  seedProfile(run.home, run.repo);
+  const hostFile = join(run.home, ".agent-org", "host.json");
+  const host = hostOf(run.home);
+  host.tickets.providers.codeHost = { provider: "github", identity: { reviewer: { mode: "github-apps", slug: "example-reviewer", appId: "111", keyPath: join(run.home, "example-reviewer.pem") } } };
+  writeFileSync(hostFile, JSON.stringify({ ...host, primary: "app", projects: [{ id: "app", checkout: run.repo }] }));
+  await onboard(options({ profile: "example-laptop" }), run.deps);
+  const [before, after] = [run.rows[0], run.rows.at(-1)!];
+  assert.deepEqual(before.filter(({ name }) => name.startsWith("project board ")).map(({ name, ok: passed }) => [name, passed]), [["project board acme#7", false]]);
+  assert.deepEqual(after.filter(({ name }) => name.startsWith("project board ") || name.startsWith("app ")).map(({ name, ok: passed }) => [name, passed]),
+    [["project board acme#1", true], ["app reviewer on acme", true]], "the board is there under the number GitHub gave, read from the declaration as it now is");
+  assert.deepEqual(github.boards, ["acme#1"]);
+  assert.deepEqual(github.declaredBoard(), { owner: "acme", number: 1 });
+  assert.deepEqual(after.filter(({ ok: passed }) => !passed), [], "doctor exits 0: no row fails");
 });
 
 test("HEY-8: a team that already has a Ticket mode label gets the setting written without a question", async () => {

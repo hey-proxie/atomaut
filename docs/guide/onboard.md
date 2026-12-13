@@ -129,6 +129,12 @@ The wrapper that routes each role, the minter that mints its token and the check
 `wrapper roles` (the roles the installed wrapper routes to an App, against the roles `host.json` declares) and `app token <role>` under the code host's section, on a ticket-only host too, and
 `agent-org onboard` copies the reviewer App's key into place as the plugin's step.
 
+On a host that declares a project, the same section also shows what the board needs of GitHub. `project board <owner>#<number>` is one row per board a `tracker[]` entry of `project.json` declares. When GitHub
+has no such board, `doctor --fix` and onboarding create one, titled with the repository's name, and write the number GitHub gave into `project.json`; an open project of that title is taken instead of making a
+second. An organisation's board is read and created as the scheduler App (it needs Projects: read and write), and as the workers' `gh` account where there is no scheduler App; a person's own board is always
+read with the `gh` account (`gh auth refresh -s project`). `app <role> on <owner>` is one row per App `host.json` declares and owner of a `code[]` repository. It only reports: installing an App is done in the
+browser, at the link the row gives.
+
 How it behaves:
 
 - **A separate pool per role.** Each app's installation token spends the app's own rate limit, not the personal account's.

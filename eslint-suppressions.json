@@ -316,10 +316,10 @@
       "count": 24
     },
     "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 36
+      "count": 34
     },
     "max-lines-per-function": {
-      "count": 4
+      "count": 3
     }
   },
   "plugins/github/author-flag.ts": {

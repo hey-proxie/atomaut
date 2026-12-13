@@ -1707,6 +1707,7 @@ function recordingSeams(host = HOST): { calls: string[]; seams: RepairSeams } {
       installHerdr: async () => { calls.push("install herdr"); return { path: "/home/me/.local/bin/herdr", version: "0.9.3" }; },
       moveAside: (path) => { calls.push(`move aside ${path}`); return `${path}.aside`; },
       editHostFile: (edits) => { const made = edits(JSON.parse(host) as Record<string, unknown>); calls.push(`edit host ${JSON.stringify(made)}`); return made.length === 0 ? null : "/home/me/host.json.before"; },
+      editProjectFile: async () => { calls.push("edit project"); return "/repo/.agent-org/project.json.bak"; },
       fetchUiBuild: () => { calls.push("fetch ui build"); return { line: "fetched", failed: false }; },
       cloneRepository: async (repo) => { calls.push(`clone ${repo}`); return repo.split("/")[1]; },
       reinstallHerdrPlugin: async (repo) => { calls.push(`reinstall herdr plugin ${repo}`); return `reinstalled ${repo}`; },
