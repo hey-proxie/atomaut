@@ -10,8 +10,6 @@ The block runs typecheck and lint, then the tests this change adds or edits. `sr
 
 `src/trace/aggregate.test.ts` holds the `trace` case: a project that does not declare both moved packages, as only a11ign does, is asked for no move row.
 
-History: full
-
 Acceptance:
 ```bash
 npm run typecheck && npm run lint
