@@ -17,7 +17,7 @@ import { decisionLogPathFrom, decisionSwitchesPath, readSwitches, type DecisionD
 import { matchFailureClass, recordLabelOutcome, type ClassMatch, type Incident } from "./class-match.ts";
 import { homeHostConfig, stateEntryPath, type HostConfig } from "./host-config.ts";
 import { processState } from "./triage-provider.ts";
-import { HOME_CHECKOUT, homeProjectDeclaration } from "./project-config.ts";
+import { HOME_SETTINGS, homeProjectDeclaration } from "./project-config.ts";
 import type { ClosedClassRowRead, ClosedRowTitled } from "./plugins/contracts/code-host-rows-classes.ts";
 import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";
 import { rows } from "./plugins/rows.ts";
@@ -127,7 +127,7 @@ export function readClassRepeat(run: (args: string[]) => string, repo: string, i
  * @param {RowsRun} run @param {string} repo @param {ClassRepeatIo} [io]
  * @returns {ClassRepeatFact}
  */
-function readClosedRowRepeats(run: RowsRun, repo: string, { root = HOME_CHECKOUT, read = (path) => readFileSync(path, "utf8"), now = Date.now() }: ClassRepeatIo = {}): ClassRepeatFact {
+function readClosedRowRepeats(run: RowsRun, repo: string, { root = HOME_SETTINGS, read = (path) => readFileSync(path, "utf8"), now = Date.now() }: ClassRepeatIo = {}): ClassRepeatFact {
   let index;
   try {
     index = parseFailureClasses(read(join(root, FAILURE_CLASSES_PATH)));
@@ -516,7 +516,7 @@ const liveGh: RowsRun = (args) => rows().runnerWith({ echo: false })(args);
 function liveMatch(): MatchIo | undefined {
   try {
     const host = homeHostConfig();
-    const switches = readSwitches(decisionSwitchesPath(HOME_CHECKOUT), { diagnostic: () => {}, state: processState, read: readFileSync });
+    const switches = readSwitches(decisionSwitchesPath(HOME_SETTINGS), { diagnostic: () => {}, state: processState, read: readFileSync });
     return liveMatchIo({ host, switches, statePath: stateEntryPath(ASKED_STATE), logPath: decisionLogPathFrom(stateEntryPath("wake-ledger")) });
   } catch {
     // A host declaration that cannot be read is a host with nothing to ask: the tick's other reads say so, and this one is optional.
@@ -544,8 +544,8 @@ export function liveMatchIo({ host, switches, statePath, logPath, spawnChild = s
 async function main(argv: string[] = process.argv.slice(2)): Promise<void> {
   const given = parseClassifyArgv(argv);
   if (given === null) return;
-  const index = parseFailureClasses(readFileSync(join(HOME_CHECKOUT, FAILURE_CLASSES_PATH), "utf8")) ?? [];
-  const deps: DecisionDeps = { host: homeHostConfig(), switchesPath: decisionSwitchesPath(HOME_CHECKOUT), logPath: decisionLogPathFrom(stateEntryPath("wake-ledger")) };
+  const index = parseFailureClasses(readFileSync(join(HOME_SETTINGS, FAILURE_CLASSES_PATH), "utf8")) ?? [];
+  const deps: DecisionDeps = { host: homeHostConfig(), switchesPath: decisionSwitchesPath(HOME_SETTINGS), logPath: decisionLogPathFrom(stateEntryPath("wake-ledger")) };
   await labelUnclassedRows(given.rows, { run: liveGh, repo: given.repo, index, deps, statePath: stateEntryPath(ASKED_STATE) });
 }
 

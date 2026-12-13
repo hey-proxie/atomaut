@@ -14,7 +14,7 @@
 // read, not where it is eventually used" the rest of `.agent-org/project.json`'s readers hold to.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { HOME_CHECKOUT, ProjectDeclarationRefusal } from "./project-config.ts";
+import { HOME_SETTINGS, ProjectDeclarationRefusal } from "./project-config.ts";
 import { CLAUDE_EFFORTS } from "./worker-profile.ts";
 
 const SOURCE = ".agent-org/project.json";
@@ -37,13 +37,13 @@ export function persistentRoles(path: string | URL = roleBriefPath("sessions.jso
 }
 
 /**
- * A named role brief's path, repo-relative and absolute: `join`ed against the declared directory, never a
+ * A named role brief's path, relative to the settings root and absolute: `join`ed against the declared directory, never a
  * literal `packages/agent-org/...` one.
  * @param {string} name e.g. `"engineer.md"` or `"sessions.json"`
- * @param {string} root
+ * @param {string} root the project's settings root (its checkout unless the host keeps them apart, HEY-2)
  * @returns {{ relative: string, absolute: string }}
  */
-export function roleBriefPath(name: string, root: string = HOME_CHECKOUT): { relative: string; absolute: string; } {
+export function roleBriefPath(name: string, root: string = HOME_SETTINGS): { relative: string; absolute: string; } {
   const dir = homeRolesDir(root);
   const absoluteDir = join(root, dir);
   if (!existsSync(absoluteDir)) {
@@ -53,10 +53,10 @@ export function roleBriefPath(name: string, root: string = HOME_CHECKOUT): { rel
 }
 
 /**
- * The project's role-briefs directory, repo-relative (what a prompt names, what `existsSync` checks against).
+ * The project's role-briefs directory, relative to the settings root (what a prompt names, what `existsSync` checks against).
  * @param {string} root @returns {string}
  */
-export function homeRolesDir(root: string = HOME_CHECKOUT): string {
+export function homeRolesDir(root: string = HOME_SETTINGS): string {
   const path = `${root}/${SOURCE}`;
   let text: string;
   try {

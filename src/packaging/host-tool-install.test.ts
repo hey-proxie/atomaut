@@ -192,6 +192,28 @@ test("#2793 + #2974: with `tool` set, THREE lines are decision 3's, ONE is the h
   });
 });
 
+test("HEY-2: settings kept APART from the checkout -- the beforeTick is read from the settings folder and runs in the checkout, and the board's report units read the declaration there", () => {
+  withProjects((dirs) => {
+    const settings = join(dirs.tool, "..", "..", "settings", "widgets");
+    mkdirSync(join(settings, ".agent-org"), { recursive: true });
+    writeFileSync(join(settings, ".agent-org/project.json"), JSON.stringify({ schema: 1, beforeTick: "npm run settings:update", code: [{ key: "", repo: "acme/widgets" }] }));
+    rmSync(join(dirs.widgets, ".agent-org"), { recursive: true });
+    const host = parse(acmeHost({ projects: [{ id: "widgets", checkout: dirs.widgets, settings }, { id: "gadgets", checkout: dirs.gadgets }], tool: dirs.tool }));
+    const installed = workTickOf(host);
+    assert.deepEqual(installed.split("\n").filter((line) => line.startsWith("ExecStartPre=")),
+      ["ExecStartPre=-" + TOOL_UPDATE_EXEC, `ExecStartPre=-/usr/bin/env -C ${dirs.widgets} npm run settings:update`],
+      "the settings folder's beforeTick, run in the checkout it moves (the checkout holds no `.agent-org/` at all)");
+    const hostFile = "/home/acme/.agent-org/host.json";
+    const env = { ...process.env, AGENT_ORG_HOST: hostFile };
+    const board = shippedUnitText("acme-board-report.service", { host, units: ACME_UNITS, env }) ?? "";
+    assert.match(board, new RegExp(`^Environment=AGENT_ORG_PROJECT=${settings}/\\.agent-org/project\\.json$`, "m"), "the dispatcher reads the declaration in the settings folder");
+    assert.match(board, /^Environment=GH_REPO=acme\/widgets$/m, "and the repository it names from there");
+    const tick = shippedUnitText("acme-work-tick.service", { host, units: ACME_UNITS, env }) ?? "";
+    assert.equal(tick.match(/^Environment=AGENT_ORG_HOST=.*$/gm)?.join("\n"), `Environment=AGENT_ORG_HOST=${hostFile}`,
+      "the units name the host file the installer read, never one in the repository, which holds none");
+  });
+});
+
 test("#2793: the tool update the rendered ExecStartPre names EXISTS, at the path it names relative to the tool's `src/`", () => {
   const script = /node --import=\.\/src\/lib\/crash-exit\.ts (src\/update-tool\.ts)$/.exec(TOOL_UPDATE_EXEC)?.[1];
   assert.equal(script, "src/update-tool.ts", "POSITIVE CONTROL: the command names a script, so the existence check below is of something");

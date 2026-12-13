@@ -3,7 +3,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { attempt } from "../lib/attempt.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
-import { HOME_CHECKOUT } from "../project-config.ts";
+import { HOME_CHECKOUT, HOME_SETTINGS } from "../project-config.ts";
 import { rows } from "../plugins/rows.ts";
 import { openIncidentsOf } from "../ticket-port/open-incidents.ts";
 import { closeIncident, closedIncidentsOf, createIncident, jobLogOf } from "../ticket-port/release-incidents.ts";
@@ -77,10 +77,10 @@ function teamExceptionsOf({ team, exceptions }: { team: string; exceptions?: any
 /**
  * THE FACT FOR `teamAccessReading`: the declaration, then ONE paginated REST call per declared team on the core pool (`gh api` spends core, never GraphQL, `gh-api-budget.md`).
  * `undefined` is "not asked" (the project declares no `teamAccess`), `{ unreadable }` a read that failed, and a team GitHub refused is `reached: null` with its own reason.
- * NEVER THROWS.
+ * NEVER THROWS. `root` is the checkout, where the team declaration (a file of the repository) is; `settings` the settings root, where `project.json` is (HEY-2).
  */
-export function readTeamAccess(run: (args: string[]) => string, { root = HOME_CHECKOUT, read = (path) => readFileSync(path, "utf8") }: { root?: string; read?: (path: string) => string; } = {}): TeamAccessFact | undefined {
-  const found = readTeamDeclaration(root, read);
+export function readTeamAccess(run: (args: string[]) => string, { root = HOME_CHECKOUT, settings = root === HOME_CHECKOUT ? HOME_SETTINGS : root, read = (path) => readFileSync(path, "utf8") }: { root?: string; settings?: string; read?: (path: string) => string; } = {}): TeamAccessFact | undefined {
+  const found = readTeamDeclaration(root, settings, read);
   if ("declaration" in found) return undefined;
   if ("unreadable" in found) return found;
   return { teams: found.teams.map(({ team, layer, exceptions }) => ({ team, layer, exceptions, declared: found.declared, ...readTeamRepositories(run, found.org, team) })) };
@@ -94,8 +94,8 @@ export function readTeamAccess(run: (args: string[]) => string, { root = HOME_CH
  * A team may carry `exceptions`, `{ "<owner>/<name>": "<level>" }`: the level it is DELIBERATELY kept at on that one repository instead of `layer`
  * (a11ign/a11ign#4467: `bots` stays off `a11ign/.github`, which would otherwise be a permanent trip). See `teamExceptionsOf` for what is refused.
  */
-function readTeamDeclaration(root: string, read: (path: string) => string): { declaration: undefined; } | { unreadable: string; } | { org: string; declared: string[]; teams: { team: string; layer: string; exceptions: Record<string, string>; }[]; } {
-  const project = `${root}/.agent-org/project.json`;
+function readTeamDeclaration(root: string, settings: string, read: (path: string) => string): { declaration: undefined; } | { unreadable: string; } | { org: string; declared: string[]; teams: { team: string; layer: string; exceptions: Record<string, string>; }[]; } {
+  const project = `${settings}/.agent-org/project.json`;
   try {
     return namedTeamDeclaration({ project, root, read });
   } catch (err) {

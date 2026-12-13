@@ -6,15 +6,16 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { settingsRootOf } from "../lib/settings-root.ts";
 import { PROJECT_FILE } from "./config.ts";
 import { readSecretFile, secretFileProblem, SecretFileRefusal } from "./secret.ts";
 
 /** A Telegram chat id as the file holds it: one non-zero integer, no sign needed (a private chat is positive, a channel's is negative). */
 const CHAT_ID = /^-?[1-9]\d*$/;
 
-/** Returns the first tracker's repository: the rows the chairman is asked about are filed there */
+/** Returns the first tracker's repository: the rows the chairman is asked about are filed there. `root` is the project's checkout; its declaration is under its settings root (HEY-2). */
 export function trackerRepo(root: string): string {
-  const path = join(root, PROJECT_FILE);
+  const path = join(settingsRootOf(root), PROJECT_FILE);
   const declared = JSON.parse(readFileSync(path, "utf8"))?.tracker?.[0]?.repo;
   if (typeof declared !== "string" || !/^[\w.-]+\/[\w.-]+$/.test(declared)) throw new Error(`${path}: tracker[0].repo is not an owner/name`);
   return declared;

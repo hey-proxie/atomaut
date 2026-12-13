@@ -87,7 +87,7 @@ const EMPTY_REPORT = (detection: Detection): Report => ({ detection, restored: [
 // --- THE REAL PORTS AND THE ENTRY POINT
 const PSTORE_DIR = "/var/lib/systemd/pstore";
 
-type HostFile = { tool?: string; projects?: { checkout: string }[]; crashRecover?: boolean };
+export type HostFile = { tool?: string; projects?: { checkout: string; settings?: string }[]; crashRecover?: boolean };
 
 export async function main(): Promise<number> {
   const home = homedir();
@@ -138,6 +138,7 @@ async function realPorts(host: HostFile, home: string): Promise<Ports> {
   const stateDir = join(home, ".cache/a11ign");
   const seenPath = join(stateDir, "crash-recover-seen.json");
   const primary = host.projects?.[0]?.checkout ?? "";
+  const settings = host.projects?.[0]?.settings ?? primary;
   const tool = host.tool ?? "";
   const herdrOrg = (args: string[]) => herdrRun(["--session", "org", ...args], 320_000);
   const run = (cmd: string, args: string[]) => { try { return execFileSync(cmd, args, { encoding: "utf8", timeout: 60_000 }); } catch { return ""; } };
@@ -149,7 +150,7 @@ async function realPorts(host: HostFile, home: string): Promise<Ports> {
     readPstore: (id) => { try { return readFileSync(join(PSTORE_DIR, id, "dmesg.txt"), "utf8"); } catch { return ""; } },
     journalText: () => run("journalctl", ["--user", "-b", "-1", "--no-pager", "-n", "200"]) + run("journalctl", ["-b", "0", "--no-pager", "-g", UNCLEAN_MARK]),
     git: realGit,
-    checkouts: () => [primary, tool].filter(Boolean),
+    checkouts: () => recoveredFolders(host),
     asideDir: join(home, `crash-${new Date().toISOString().slice(0, 10)}`),
     seenPath,
     readSeen: () => readJson(seenPath, []),
@@ -157,7 +158,7 @@ async function realPorts(host: HostFile, home: string): Promise<Ports> {
     herdrAgents: () => JSON.parse(herdrOrg(["agent", "list"])).result.agents,
     herdr: (args) => { herdrOrg(args); },
     seatProfiles: () => {
-      const roster = readJson<{ live?: ({ name: string } & LaunchProfile)[] }>(join(primary, ".agent-org/roles/sessions.json"), {});
+      const roster = readJson<{ live?: ({ name: string } & LaunchProfile)[] }>(join(settings, ".agent-org/roles/sessions.json"), {});
       return new Map((roster.live ?? []).map((s) => [s.name, { model: s.model, effort: s.effort, autocompact: s.autocompact }]));
     },
     traced: () => { try { return lastTurnProfiles(readFileSync(join(stateDir, "trace/events.ndjson"), "utf8")); } catch { return new Map(); } },
@@ -174,6 +175,15 @@ async function realPorts(host: HostFile, home: string): Promise<Ports> {
     wakeCeo: (text) => { wakeCommand("prompt:session", ["ceo", text, "--needs-decision"]); },
     log: (line) => process.stderr.write(`crash-recover: ${line}\n`),
   };
+}
+
+/**
+ * The git folders a crash recovery repairs, from `host`: the primary checkout, its settings folder when the host keeps it apart (HEY-2: it holds
+ * `project.json`, the file the 2026-10-11 crash left at 0 bytes), and the tool, each once.
+ */
+export function recoveredFolders(host: HostFile): string[] {
+  const project = host.projects?.[0];
+  return [...new Set([project?.checkout, project?.settings, host.tool])].filter((folder): folder is string => Boolean(folder));
 }
 
 // --- ATOMIC WRITES (row item 2)

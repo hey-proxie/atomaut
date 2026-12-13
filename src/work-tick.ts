@@ -34,7 +34,7 @@ import { dueRepos, readDueIndex } from "./due-index.ts";
 import { writeTickScopes } from "./tick-scopes.ts";
 import { defaultRun, promptOrQueue, STANCE, EXIT as PROMPT_EXIT } from "./prompt-session.ts";
 import { PANE_DIALOG_RAISED_FILE, raisePaneDialogs, readRaised, writeRaised } from "./pane-dialog.ts";
-import { HOME_CHECKOUT, PROJECT_DECLARATION_PATH, homeProjectDeclaration } from "./project-config.ts";
+import { HOME_SETTINGS, PROJECT_DECLARATION_PATH, homeProjectDeclaration } from "./project-config.ts";
 import { BACKLOG_LABEL, LANE_PREFIX, OUT_OF_RELEASE_LABEL } from "./project-vocabulary.ts";
 import { completionPath, writeCompletion } from "./lib/tick-completion.ts";
 import { toolVersionLine } from "./lib/tool-version.ts";
@@ -692,7 +692,7 @@ function readCostText(path: string): string {
 function tickRecordIo(statePath: string): RecordIo | { refusal: string } {
   let declarationText: string;
   try {
-    declarationText = readFileSync(join(HOME_CHECKOUT, PROJECT_DECLARATION_PATH), "utf8");
+    declarationText = readFileSync(join(HOME_SETTINGS, PROJECT_DECLARATION_PATH), "utf8");
   } catch (err) {
     return { refusal: `the project declaration could not be read (${String((err as any)?.message ?? err).split("\n")[0]})` };
   }

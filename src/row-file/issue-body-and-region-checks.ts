@@ -8,7 +8,7 @@ import { bareRstestRunReason, missingTemplateFields, wholeSuiteAcceptanceReason 
 import { waitingLanguageWarning } from "../row-claim/waiting-language-rule.ts";
 import { DEFECT_LABEL } from "../defect-class-line.ts";
 import { declaredRegionFiles, declaresNoCommit, directoryReservations, extractLabeledSection, regionPathTokens, slashlessDirectoryEntries, splitRegionEntry, unrecognisedRegionPaths } from "../region-paths.ts";
-import { HOME_CHECKOUT, homeProjectDeclaration } from "../project-config.ts";
+import { HOME_CHECKOUT, HOME_SETTINGS, homeProjectDeclaration } from "../project-config.ts";
 import { cloneOfKey } from "../claim-stall/stall-causes-and-claim-readings.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { builtInCheckoutOf } from "../built-in-checkout.ts";
@@ -817,7 +817,7 @@ function specFieldProblems(spec: SpecValue): string[] {
 
 function readSpecBlockFlag(): boolean {
   try {
-    return specBlockFlagOf(readFileSync(`${HOME_CHECKOUT}/.agent-org/project.json`, "utf8"));
+    return specBlockFlagOf(readFileSync(`${HOME_SETTINGS}/.agent-org/project.json`, "utf8"));
   } catch (cause) {
     void cause; // no declaration at this checkout is a project that never declared the flag: OFF
     return false;

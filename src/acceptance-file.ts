@@ -76,10 +76,19 @@ export function resolveAcceptanceSource({ body, added, read, author }: { body: s
   const noFile = (why: "no-file" | "diff-unreadable"): AcceptanceSource =>
     isBodyExemptAuthor(author) ? { kind: "body", text: body, why, author } : { kind: "refused", why, author };
   if (added === undefined) return noFile("diff-unreadable");
-  const files = added.filter(isAcceptancePath).sort();
+  const files = added.filter(isAcceptanceFile).sort();
   if (files.length === 0) return noFile("no-file");
   if (files.length > 1) return { kind: "duplicate", paths: files };
   return { kind: "file", path: files[0], text: read(files[0]) };
+}
+
+/**
+ * Is `path` a pull request's acceptance FILE: directly in the acceptance directory, as `acceptanceFileForBranch` names one? A path in a folder under
+ * it is not, such as `.acceptance/captures/<name>.png`, the board page a worker captures and commits there (HEY-2): it is an acceptance path, never
+ * a second acceptance file.
+ */
+export function isAcceptanceFile(path: string): boolean {
+  return isAcceptancePath(path) && !path.slice(ACCEPTANCE_DIR.length).includes("/");
 }
 
 /**

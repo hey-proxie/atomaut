@@ -98,7 +98,7 @@ import { launchGate } from "./board-snapshot-scope.ts";
 import { homeProjectDeclaration } from "./project-config.ts";
 import { loadLanes } from "./lane-ownership.ts";
 import { DISTINCT_FROM_FLAG, duplicateRowCheck } from "./duplicate-row.ts";
-import { homeHostConfig, stateEntryPath } from "./host-config.ts";
+import { homeHostConfig, primarySettingsOf, stateEntryPath } from "./host-config.ts";
 import { ALLOW_SAME_TITLE_FLAG, KIND_FLAG, KNOWN_GH_ISSUE_CREATE_FLAGS, READY_FLAG, ROADMAP_FLAG, TRACKER_FLAG, bodyFromArgv, defaultRun, titleFromArgv } from "./row-file/issue-body-and-region-checks.ts";
 import { fetchIssueBoardStatus } from "./row-file/title-kind-and-label-refusals.ts";
 import { BOARD_FLAG, PROMOTE_FLAG, boardArgvRefusal, boardExisting, chooseTracker, createIssue, ensureLabelsOn, moveTrackerStatus, promoteAndReviewRow } from "./row-file/roadmap-and-milestone-checks.ts";
@@ -141,7 +141,7 @@ async function semanticDuplicateExit(argv: string[]): Promise<number | null> {
   } catch {
     return null; // a machine with no host declaration declares no provider, and the optional provider is simply absent
   }
-  const projectDir = host.projects.find((project) => project.id === host.primary)?.checkout ?? process.cwd(); // `.agent-org/decisions.json` is the primary project's, not a worktree's
+  const projectDir = primarySettingsOf(host) ?? process.cwd(); // `.agent-org/decisions.json` is the primary project's settings, not a worktree's
   const check = await duplicateRowCheck({ argv, title, body, repo: chosen.tracker.repo, host, projectDir, ledgerPath: stateEntryPath("wake-ledger") });
   for (const warning of check.warnings) process.stderr.write(`${warning}\n`);
   if (check.refusal === null) return null;

@@ -3,7 +3,7 @@ import { readFileSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { dirname, join } from "node:path";
 import { decisionSwitchesPath, readSwitches, type DecisionUse } from "./decision-provider.ts";
-import { HOME_CHECKOUT } from "./project-config.ts";
+import { HOME_SETTINGS } from "./project-config.ts";
 import { FAILURE_LEDGER_FILE, recordFailures } from "./failure-ledger.ts";
 import { stateEntryPath } from "./host-config.ts";
 import { processState, printDiagnostic } from "./triage-provider.ts";
@@ -42,7 +42,7 @@ export type GateOrder = { session: string, causeKey: string, cause: string, subj
 
 /** The gate's entry point: the real switch and the real wake ledger, read once per tick. */
 export function repeatedOrdersTick(now: number = Date.now()): GateOrder[] {
-  const switches = readSwitches(decisionSwitchesPath(HOME_CHECKOUT), { diagnostic: printDiagnostic, state: processState, read: readFileSync });
+  const switches = readSwitches(decisionSwitchesPath(HOME_SETTINGS), { diagnostic: printDiagnostic, state: processState, read: readFileSync });
   return repeatedOrdersNow({ ledgerPath: stateEntryPath("wake-ledger"), switches, now });
 }
 
