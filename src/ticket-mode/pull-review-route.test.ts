@@ -1,6 +1,6 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- the code host, the reviewer, herdr and the clock are all injected fakes; nothing is spawned
 /**
- * no-token: gh -- the code host, the reviewer, herdr and the clock are all injected fakes; nothing is spawned
- *
  * HEY-5: a person starts or restarts a pull request's reviewer through the board, against the pool's own memory of its reviewers. Built on `pool-fixture.ts`: a pool over the in-memory code host and reviewer, with the finished run NBF-1
  * holding the pull request. Each ask goes through the board's pull request routes, as `agent-org mcp`'s `review` sends it.
  */
