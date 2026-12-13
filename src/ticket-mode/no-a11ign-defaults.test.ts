@@ -7,14 +7,15 @@ import { fileURLToPath } from "node:url";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { DEPENDENCY_PULL_AUTHOR } from "../plugins/contracts/code-host.ts";
-import { boardDependencySweep } from "./dependency-updates/board.ts";
+import { dependencyUpdateSweep } from "./dependency-updates/sweep.ts";
 import { emptyQueue, writerEnded } from "./queue.ts";
 import type { Entry, Queue } from "./queue/queue-entries-and-outcomes.ts";
 import type { TicketSettings } from "./settings.ts";
 import type { Ticket } from "./source.ts";
 import { unroutedWaitSweep } from "./unrouted-waits/sweep.ts";
 import { waitsPathOf } from "./unrouted-waits/state.ts";
-import { HOUR_MS, watchdogPath, writeRecord } from "./watchdog-record.ts";
+import { defectRequests } from "./watchdog-defect.ts";
+import { HOUR_MS, type WatchdogRecord } from "./watchdog-record.ts";
 
 const MINUTE = 60_000;
 /** The start of a whole hour. */
@@ -31,7 +32,7 @@ function board(settings: Partial<TicketSettings>) {
   mkdirSync(join(stateDir, "tickets"), { recursive: true });
   const queuePath = join(stateDir, "tickets", "queue.json");
   const restarts = [5, 15, 25].map((minute) => ({ at: HOUR + minute * MINUTE, reason: "no-fill" as const, detail: "no fill" }));
-  writeRecord(watchdogPath(stateDir), { count: restarts.length, restarts, unansweredSince: null });
+  const record: WatchdogRecord = { count: restarts.length, restarts, unansweredSince: null };
   const host = createFakeCodeHost("fake-worker");
   host.seedPull(REPO, 9, { dependency: { title: "deps: bump @x/y from 1.4.0 to 2.0.0", headRefName: "dependabot/npm_and_yarn/x/y-2.0.0", author: DEPENDENCY_PULL_AUTHOR } });
   let queue: Queue = { ...emptyQueue(2), paused: false, entries: [unposted] };
@@ -45,9 +46,11 @@ function board(settings: Partial<TicketSettings>) {
   const waits = unroutedWaitSweep({
     store, source, fixRunning: async () => "running", statePath: waitsPathOf(queuePath), dependencyPath: join(stateDir, "tickets", "dependency-tickets.json"), unanswered: () => [], now: () => clock.at, log: () => {},
   });
-  const dependency = boardDependencySweep({
-    settings: { clones: {}, stateDir, writer: { model: "opus", effort: "high" }, ...settings } as unknown as TicketSettings, source: source as never, codeHost: host, store, queuePath, repositories: () => [REPO],
-    choice: () => ({ model: "sonnet", effort: "medium" }), queueTickets: () => {}, wake: () => {}, now: () => clock.at, moreRequests: waits.requests,
+  const log: string[] = [];
+  const dependency = dependencyUpdateSweep({
+    codeHost: host, source: source as never, store, statePath: join(stateDir, "tickets", "dependency-tickets.json"), repositories: () => [REPO], clones: {},
+    dependencyEpic: settings.dependencyEpic ?? null, toolRepository: settings.toolRepository ?? null, writer: () => ({ model: "opus", effort: "high" }), runChoice: () => ({ model: "sonnet", effort: "medium" }),
+    queueTickets: () => {}, wake: () => {}, now: () => clock.at, log: (line) => void log.push(line), requests: (tickets) => [...defectRequests(record, clock.at), ...waits.requests(tickets)],
   });
   const ticks = async (): Promise<void> => {
     await waits.sweep();
@@ -57,24 +60,14 @@ function board(settings: Partial<TicketSettings>) {
   };
   const writers = () => store.get().writers ?? [];
   const finishWriters = () => writers().forEach(({ id }, index) => store.set(writerEnded(store.get(), id, { tickets: [{ key: `ENG-${20 + index}`, url: "https://linear.app/x/ticket", inPick: true }] }, clock.at)));
-  return { reads, ticks, dependency, writers, finishWriters };
-}
-
-/** What was written to `process.stderr` during `run`: the board's sweep logs there. */
-async function said(run: () => Promise<void>): Promise<string> {
-  const written: string[] = [];
-  const write = process.stderr.write;
-  process.stderr.write = ((line: string) => { written.push(line); return true; }) as typeof process.stderr.write;
-  await run().finally(() => { process.stderr.write = write; });
-  return written.join("");
+  return { reads, log, ticks, dependency, writers, finishWriters };
 }
 
 test("HEY-8: with tickets.dependencyEpic and tickets.toolRepository unset, the board reads no ticket, asks the writer for nothing and names no a11ign ticket or repository", async () => {
   const rig = board({});
-  const log = await said(async () => {
-    await rig.ticks();
-    await rig.dependency();
-  });
+  await rig.ticks();
+  await rig.dependency();
+  const log = rig.log.join("\n");
   assert.deepEqual(rig.reads, [], "no ticket stands in for the unset epic");
   assert.deepEqual(rig.writers(), []);
   assert.equal(log.match(/tickets\.dependencyEpic is not set, so no board ticket is asked for/g)?.length, 1, "said once over two sweeps");
@@ -83,13 +76,10 @@ test("HEY-8: with tickets.dependencyEpic and tickets.toolRepository unset, the b
 
 test("HEY-8: with both set, every request the board makes is filed in the epic's team and names no a11ign ticket or repository", async () => {
   const rig = board({ dependencyEpic: "ENG-1", toolRepository: "acme/agent-org" });
-  const requests: string[] = [];
-  await said(async () => {
-    await rig.ticks();
-    rig.finishWriters();
-    await rig.dependency();
-    requests.push(...rig.writers().map(({ request }) => request));
-  });
+  await rig.ticks();
+  rig.finishWriters();
+  await rig.dependency();
+  const requests = rig.writers().map(({ request }) => request);
   for (const asked of [/a Dependabot major update/, /the watchdog restarted 3 times/, /a kind of wait on a person that nothing routes/]) assert.equal(requests.filter((text) => asked.test(text)).length, 1, String(asked));
   for (const text of requests) {
     assert.match(text, /\*\*Team:\*\* `ENG`/);
