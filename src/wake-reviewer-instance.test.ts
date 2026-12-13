@@ -605,7 +605,6 @@ test("#3201 (2): an entry with no readable manifest is SKIPPED -- no link, no re
     writeFileSync(join(layout.tree, "packages", "broken-json", "package.json"), "{ not json");
     writePackage(layout.tree, "nameless", undefined as never);
     writePackage(layout.tree, "numeric", 42 as never);
-    writePackage(layout.tree, "foreign-scope", "@other/x");
     writePackage(layout.tree, "traversal", "../escape");
     assert.equal(linkReviewDependencies({ path: layout.tree, repoRoot: layout.primary }), null, "a tree that is otherwise right is still given its dependencies");
     assert.deepEqual(readdirSync(join(layout.modules, SCOPE)).sort(), ["a", "b", ...RENAMED].sort(), "none of them, and not `README.md`");

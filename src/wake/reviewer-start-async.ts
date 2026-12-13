@@ -24,7 +24,7 @@ import { closeReviewerAsync } from "./seat-reset.ts";
 import { GIT_TIMEOUT_MS, OUTSIDE_CHECKOUT_NOTE, REVIEW_GIT, TREE_INSTALL_TIMEOUT_MS, baseNameRefusal, changedPathsOf, checkoutMismatch, checkoutRefusal, linkedCheckout, mintEnvironment, mintRefusal, mintedRefusal, removalLine, reviewDiffRefusal,
   tokenCacheRefusal, tokenIsStale } from "./reviewer-start-steps.ts";
 import type { ReviewDiff } from "./review-diff.ts";
-import { REAL_LINK_FS, clearedBeforeInstall, installArgs, installFailed, installFinished, keyedPlan, linkCloneEntries, linkReviewDependencies, paneEnvironment, reviewRefsOf, reviewRepoRootOf, reviewTreeLocation, reviewerToStart, uiStepFailed, uiSteps,
+import { REAL_LINK_FS, clearedBeforeInstall, installArgs, installFailed, installFinished, keyedPlan, linkCloneEntries, linkReviewDependencies, paneEnvironment, reviewDependencyStep, reviewRefsOf, reviewRepoRootOf, reviewTreeLocation, reviewerToStart, uiStepFailed, uiSteps, unlinkModules, withOwnSources,
   startInvocation, startRefusal, type CheckoutDeps, type LinkFs, type LinkResult } from "./reviewer-tokens-and-checkouts.ts";
 
 export { closeReviewerAsync };
@@ -65,42 +65,6 @@ export const defaultInstallAsync: TreeInstallAsync = async ({ cwd, args }) => {
   await runProgram(pnpm.command, pnpm.args, { cwd, timeoutMs: TREE_INSTALL_TIMEOUT_MS });
 };
 
-/** The keyed clone's dependency step: it may install. */
-const linkKeyed: NonNullable<CheckoutDepsAsync["link"]> = (where) => linkKeyedDependenciesAsync({ ...where, fs: REAL_LINK_FS });
-
-/** {@link import("./reviewer-tokens-and-checkouts.ts").linkKeyedDependencies} over an async install. */
-export async function linkKeyedDependenciesAsync({ path, repoRoot, fs, install = defaultInstallAsync }: { path: string; repoRoot: string; fs: LinkFs; install?: TreeInstallAsync; }): Promise<LinkResult> {
-  const plan = keyedPlan(fs, path, repoRoot);
-  if ("answer" in plan) return plan.answer;
-  if (plan.missing.length === 0) return linkCloneEntries({ fs, path, modules: plan.modules });
-  const facts = { fs, path, repoRoot, declared: plan.names, missing: plan.missing };
-  const cleared = clearedBeforeInstall(fs, path);
-  if (cleared !== null) return cleared;
-  try {
-    await install({ cwd: path, args: installArgs(fs, path) });
-  } catch (err) {
-    return installFailed(facts, err);
-  }
-  return installFinished(facts);
-}
-
-/** The primary's dependency step: it links files, then installs the `ui/` package's own. THE ASYNC FORM ONLY: the synchronous start stays spawn-free, since `repointedForReviewer` runs it on the board's thread (A11-459). */
-const linkPrimary: NonNullable<CheckoutDepsAsync["link"]> = (where) => linkPrimaryDependenciesAsync(where);
-
-/** The primary's links ({@link linkReviewDependencies}), then the `ui/` package's install and its Playwright browser over an async install (A11-459); a step that fails starts the tree with a note. */
-export async function linkPrimaryDependenciesAsync({ path, repoRoot, fs = REAL_LINK_FS, install = defaultInstallAsync }: { path: string; repoRoot: string; fs?: LinkFs; install?: TreeInstallAsync; }): Promise<LinkResult> {
-  const linked = linkReviewDependencies({ path, repoRoot, fs });
-  if (linked !== null) return linked;
-  for (const step of uiSteps(fs, path)) {
-    try {
-      await install(step);
-    } catch (err) {
-      return uiStepFailed(step, err);
-    }
-  }
-  return null;
-}
-
 /** {@link import("./reviewer-tokens-and-checkouts.ts").prepareReviewCheckout} over an async `git` and an async dependency step: the same tree, the same calls in the same order, the same answers. */
 export async function prepareReviewCheckoutAsync({ pr, session, trust = INSIDE, git = defaultGitAsync, exists = existsSync, root = REVIEW_CHECKOUT_ROOT, repoRoot: given, link }:
   { pr: number; session: string; trust?: ReviewTrust; } & CheckoutDepsAsync): Promise<{ path: string; head: string; note?: string; } | { refusal: string; }> {
@@ -119,10 +83,66 @@ export async function prepareReviewCheckoutAsync({ pr, session, trust = INSIDE, 
     const moved = checkoutMismatch({ pr, path, head, at, present: () => exists(path) });
     if (moved !== null) return moved;
     if (trust === OUTSIDE) return { path, head, note: OUTSIDE_CHECKOUT_NOTE };
-    const linkDependencies = link ?? (where.keyed ? linkKeyed : linkPrimary);
+    const linkDependencies = link ?? linkReviewTreeAsync;
     return linkedCheckout({ pr, path, head }, await linkDependencies({ path, repoRoot }));
   } catch (err) {
     return checkoutRefusal(pr, path, err);
+  }
+}
+
+/**
+ * THE ASYNC DEPENDENCY STEP OF A REVIEW TREE at `path`, fed from the clone at `repoRoot`: the step the tree's shape picks
+ * ({@link reviewDependencyStep}), then the `ui/` package's tooling (A11-459), whichever step it was. `fs` does the linking and `install` every
+ * install. THE ASYNC FORM ONLY runs the `ui/` steps: the synchronous start stays off them, since `repointedForReviewer` runs it on the board's
+ * thread. A `ui/` step that fails starts the tree with a note.
+ */
+export async function linkReviewTreeAsync({ path, repoRoot, fs = REAL_LINK_FS, install = defaultInstallAsync }: { path: string; repoRoot: string; fs?: LinkFs; install?: TreeInstallAsync; }): Promise<LinkResult> {
+  const linked = await linkRootAsync({ path, repoRoot, fs, install });
+  return typeof linked === "string" ? linked : await withUiTooling({ path, fs, install }, linked);
+}
+
+/** {@link import("./reviewer-tokens-and-checkouts.ts").linkShapedDependencies} for `path` and `repoRoot` over `fs` and an async `install`. */
+async function linkRootAsync({ path, repoRoot, fs, install }: { path: string; repoRoot: string; fs: LinkFs; install: TreeInstallAsync; }): Promise<LinkResult> {
+  const where = { path, repoRoot };
+  unlinkModules(fs, path);
+  const linked = reviewDependencyStep(fs, where) === "hybrid"
+    ? linkReviewDependencies({ path, repoRoot, fs })
+    : await linkKeyedDependenciesAsync({ path, repoRoot, fs, install });
+  return withOwnSources(fs, where, linked);
+}
+
+/** {@link import("./reviewer-tokens-and-checkouts.ts").linkKeyedDependencies} over an async install. */
+export async function linkKeyedDependenciesAsync({ path, repoRoot, fs, install = defaultInstallAsync }: { path: string; repoRoot: string; fs: LinkFs; install?: TreeInstallAsync; }): Promise<LinkResult> {
+  const plan = keyedPlan(fs, path, repoRoot);
+  if ("answer" in plan) return plan.answer;
+  if (plan.missing.length === 0) return linkCloneEntries({ fs, path, modules: plan.modules });
+  const facts = { fs, path, repoRoot, declared: plan.names, missing: plan.missing };
+  const cleared = clearedBeforeInstall(fs, path);
+  if (cleared !== null) return cleared;
+  try {
+    await install({ cwd: path, args: installArgs(fs, path) });
+  } catch (err) {
+    return installFailed(facts, err);
+  }
+  return installFinished(facts);
+}
+
+/** Runs the `ui/` steps of the tree at `path` (read through `fs`) with `install`, and answers `linked` with the note of the first that failed. */
+async function withUiTooling({ path, fs, install }: { path: string; fs: LinkFs; install: TreeInstallAsync; }, linked: null | { note: string; }): Promise<LinkResult> {
+  for (const step of uiSteps(fs, path)) {
+    const failed = await uiStepNote(install, step);
+    if (failed !== null) return linked === null ? failed : { note: `${linked.note} ${failed.note}` };
+  }
+  return linked;
+}
+
+/** Runs one `ui/` `step` with `install`: `null`, or the note that says it failed. */
+async function uiStepNote(install: TreeInstallAsync, step: ReturnType<typeof uiSteps>[number]): Promise<{ note: string; } | null> {
+  try {
+    await install(step);
+    return null;
+  } catch (err) {
+    return uiStepFailed(step, err);
   }
 }
 

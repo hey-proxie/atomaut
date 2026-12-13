@@ -12,7 +12,7 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSy
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { uiSteps } from "../wake/reviewer-tokens-and-checkouts.ts";
-import { linkPrimaryDependenciesAsync } from "../wake/reviewer-start-async.ts";
+import { linkReviewTreeAsync } from "../wake/reviewer-start-async.ts";
 
 const realFs = { existsSync, readFileSync, mkdirSync, readdirSync, lstatSync, readlinkSync, symlinkSync, rmSync };
 const cleanups: (() => void)[] = [];
@@ -28,7 +28,7 @@ function world({ ui = true, lock = true } = {}) {
   mkdirSync(join(tree, "packages"), { recursive: true });
   if (ui) {
     mkdirSync(join(tree, "ui"), { recursive: true });
-    writeFileSync(join(tree, "ui", "package.json"), JSON.stringify({ name: "agent-org-ui" }));
+    writeFileSync(join(tree, "ui", "package.json"), JSON.stringify({ name: "agent-org-ui", devDependencies: { "playwright-core": "1.0.0" } }));
     if (lock) writeFileSync(join(tree, "ui", "pnpm-lock.yaml"), "lockfileVersion: '9.0'\n");
   }
   return { primary, tree };
@@ -51,7 +51,7 @@ const BROWSER = "ui: exec playwright-core install chromium";
 test("a tree with a ui/ package gets ui/node_modules and the Playwright browser from the tick, in that order", async () => {
   const paths = world();
   const install = recordingInstall(paths.tree);
-  assert.equal(await linkPrimaryDependenciesAsync({ path: paths.tree, repoRoot: paths.primary, fs: realFs as never, install: install.async }), null);
+  assert.equal(await linkReviewTreeAsync({ path: paths.tree, repoRoot: paths.primary, fs: realFs as never, install: install.async }), null);
   assert.deepEqual(install.calls, [INSTALL, BROWSER], "the install, then the browser");
   assert.ok(existsSync(join(paths.tree, "ui", "node_modules")), "ui/node_modules is in the tree");
   assert.ok(existsSync(join(paths.tree, "node_modules", "yaml")), "the root links are still made");
@@ -60,9 +60,21 @@ test("a tree with a ui/ package gets ui/node_modules and the Playwright browser 
 test("a tree with no ui/ package runs no install and no browser step", async () => {
   const paths = world({ ui: false });
   const install = recordingInstall(paths.tree);
-  assert.equal(await linkPrimaryDependenciesAsync({ path: paths.tree, repoRoot: paths.primary, fs: realFs as never, install: install.async }), null);
+  assert.equal(await linkReviewTreeAsync({ path: paths.tree, repoRoot: paths.primary, fs: realFs as never, install: install.async }), null);
   assert.deepEqual(install.calls, []);
   assert.deepEqual(uiSteps(realFs as never, paths.tree), []);
+});
+
+test("a ui/ package that declares no Playwright gets its install and no browser", () => {
+  const paths = world();
+  writeFileSync(join(paths.tree, "ui", "package.json"), JSON.stringify({ name: "agent-org-ui" }));
+  assert.deepEqual(uiSteps(realFs as never, paths.tree).map((step) => step.args[0]), ["install"]);
+});
+
+test("a ui/ package with no lockfile inside a pnpm workspace is installed on its own, never as a member", () => {
+  const paths = world({ lock: false });
+  writeFileSync(join(paths.tree, "pnpm-workspace.yaml"), "packages:\n  - ui\n");
+  assert.deepEqual(uiSteps(realFs as never, paths.tree)[0]?.args, ["install", "--no-lockfile", "--ignore-scripts", "--ignore-workspace"]);
 });
 
 test("a ui/ package with no lockfile of its own is installed without one", () => {
@@ -73,7 +85,7 @@ test("a ui/ package with no lockfile of its own is installed without one", () =>
 test("an install that fails starts the tree with a note naming it, the browser step is not tried, and nothing is refused", async () => {
   const paths = world();
   const install = recordingInstall(paths.tree, "install");
-  const answer = await linkPrimaryDependenciesAsync({ path: paths.tree, repoRoot: paths.primary, fs: realFs as never, install: install.async });
+  const answer = await linkReviewTreeAsync({ path: paths.tree, repoRoot: paths.primary, fs: realFs as never, install: install.async });
   assert.match(JSON.stringify(answer), /note.*pnpm install --frozen-lockfile --ignore-scripts.*in .*\/ui failed.*UI tests here/);
   assert.deepEqual(install.calls, [INSTALL]);
 });
@@ -81,13 +93,15 @@ test("an install that fails starts the tree with a note naming it, the browser s
 test("a browser that cannot be installed is a note naming it", async () => {
   const paths = world();
   const install = recordingInstall(paths.tree, "chromium");
-  assert.match(JSON.stringify(await linkPrimaryDependenciesAsync({ path: paths.tree, repoRoot: paths.primary, fs: realFs as never, install: install.async })), /pnpm exec playwright-core install chromium.*in .*\/ui failed/);
+  assert.match(JSON.stringify(await linkReviewTreeAsync({ path: paths.tree, repoRoot: paths.primary, fs: realFs as never, install: install.async })), /pnpm exec playwright-core install chromium.*in .*\/ui failed/);
 });
 
 test("a tick checkout with no dependencies is refused before any ui/ step runs", async () => {
   const paths = world();
+  mkdirSync(join(paths.tree, "packages", "a"), { recursive: true });
+  writeFileSync(join(paths.tree, "packages", "a", "package.json"), JSON.stringify({ name: "a", dependencies: { yaml: "1" } }));
   rmSync(join(paths.primary, "node_modules"), { recursive: true });
   const install = recordingInstall(paths.tree);
-  assert.match(String(await linkPrimaryDependenciesAsync({ path: paths.tree, repoRoot: paths.primary, fs: realFs as never, install: install.async })), /does not exist/);
+  assert.match(String(await linkReviewTreeAsync({ path: paths.tree, repoRoot: paths.primary, fs: realFs as never, install: install.async })), /does not exist/);
   assert.deepEqual(install.calls, []);
 });

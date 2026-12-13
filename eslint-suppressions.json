@@ -27260,7 +27260,7 @@
       "count": 14
     },
     "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 53
+      "count": 47
     },
     "clean-code-book/max-block-statements": {
       "count": 4
@@ -27288,7 +27288,7 @@
       "count": 15
     },
     "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 160
+      "count": 149
     },
     "clean-code-book/max-block-statements": {
       "count": 12
@@ -27312,7 +27312,7 @@
       "count": 12
     },
     "max-params": {
-      "count": 4
+      "count": 3
     }
   },
   "src/wake/seat-reset.ts": {
