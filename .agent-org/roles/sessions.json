@@ -1,0 +1,79 @@
+{
+  "_owner": "ceo",
+  "_why": "ceo's ruling on #1453 (2026-09-13): the one file that says which sessions are live. arm-pr.mjs in a11ign/agent-org reads it and types no session list; a label is refused when its session is absent from `live`, and `retired` only chooses the sentence the refusal uses. The repository's session:* labels are not the source: four of them are retired.",
+  "_rolesNotProcesses": "#1951: a `live` entry is a ROLE, and `session:<name>` is a ROUTING ADDRESS -- never a process handle. Every entry used to carry `workspace: { herdr: \"w6\", primary: \"...\" }`, a tmux pane id; six of six did, NOTHING in the tree ever read one, and the roster therefore lied the moment a pane moved. The runtime registry already exists and is herdr itself: `wake.mjs`'s `readAgents` asks `herdr --session org workspace list` and `route` matches a workspace by its LABEL, which is the name below. So the pane binding was dropped rather than moved -- there was no second reader to move it for. Add no per-instance field here: `.claude/rules/agent-practices.md` already ruled the direction for the sibling label, `answer:<session>` is \"one label per session, never one per instance\". `started` stays because it is a ROLE fact (when this role joined the roster -- worker-tooling's 19:13Z is the hour the third engineer existed), not a process one. `spare` (#2323) is the same kind of fact: a ROLE is or is not disposable, which is what lets `wake.mjs` end an instance of it when its row closes, and it names no pane, pid or workspace. `drain` (#2324) is the same kind of fact: a ROLE is or is not held back from NEW rows (see `_drain`), and it too names no pane, pid or workspace. `family` (#2403) is the same kind of fact: `{prefix, from}` says that every `<prefix><n>` for n from `from` is an instance of this ROLE (see `_spareEngineers`), so the roster need not carry one entry per address; it names no pane, pid or workspace, and `worker-<n>` in `name` is the family's label rather than an address anyone holds. `model`, `effort` and `autocompact` (#4741, the project half of #4627) are the same kind of fact: which model a ROLE's seat launches on, at what effort, and the `HAIKU_AUTOCOMPACT_WINDOW_TOKENS` window it compacts in (130000, so the trigger lands at 95,000; 90000 would trigger at 55,000, below the liaison's current 59k context). They name no pane, pid or workspace, and a seat WITHOUT them keeps the default. Only `liaison` declares them; its revert, if it misreads the chairman or mis-relays to `ceo` (#4437), is removing its `model` field.",
+  "_spareEngineers": "#2279 + #2323 + #2403 (ceo, 2026-09-24; chairman's ruling on #2401/#2403): the SPARE engineers are ONE FAMILY, the single `live` entry named `worker-<n>` carrying `\"family\": {\"prefix\": \"worker-\", \"from\": 4}` -- every `worker-<n>` for n from 4 is a spare engineer role, marked `\"spare\": true`: an address with NO standing process, so `wake.mjs`'s spawn pilot (#1952) has an absent role to start into and its teardown (#2323) has a mark to read. They are separate addresses rather than processes under `worker-capture` because B2 caps one row in build per name. THERE IS NO LIST TO RAISE. The entry replaced `worker-4` to `worker-8` (a ceiling `ceo` chose, lifted by a one-line edit once somebody read `no spawn: all N engineer roles hold a process` in the tick log); the chairman ruled on 2026-09-24 that the pool has no ceiling, so when every engineer address holds a process and a claimable row is waiting, `spawnableRole` names the spare for the order's ROW -- `worker-<row>`, so row #2469 is `worker-2469` (#2469, `ceo`'s ruling on #2407 section 2; `spareLabelForRow`) -- and refuses it, naming the address, when that address already holds a process or is drained. The number is the row's and not a count, so it does NOT stay small; nothing reads its size (`familyNumber` accepts any integer from 4, and `withSpareInstances` orders by it). An instance already running under a counter name (`worker-4` to `worker-14` on 2026-09-25) is never renamed: it still matches the family, is still offered work and delivered orders, and drains out when its row closes. Finished spares' workspaces close, so a REOPENED row is given the same name again. Every reader of a `session:<name>` label matches the family through `arm-pr.mjs`'s `isLiveSession` (the arm-pr live check, the unknown-label check, `laneReason`, `pr-open`'s owner label; `runnerReason` compares the label to the asking session and reads no roster). THE BOUND IS THE ORDER, NOT A NUMBER: a spawn needs a `ready-row-unclaimed` order `route` could not place for a row that passes `spawnClaimability`, one per tick (`MAX_SPAWNS_PER_TICK`); no count appears in the code. `row-claim`'s `ensureLabelsExist` creates `session:worker-<n>` the first time an address claims, idempotently. ONE INSTANCE, ONE ROW (#2407, chairman 2026-09-24): a spare holds ONE row and is ended when THAT row closes, so it is never offered a second (`wake.mjs`'s `engineerEligibility` drops a spare that holds or has held a row from the pool, naming why in the `seen` list, while an order naming it is still delivered) and `row-claim` refuses it one (`oneRowReason`; resuming its own row is not refused). `wake.mjs`'s `endFinishedSpares` closes the workspace once the instance has held a row, holds none now and is idle -- never mid-turn, never before its first claim, and only an address this file marks `spare` (a family member counts); the three standing engineers and every decision-holder are untouched. Every ending is one line in `spare-cycles` (`{role,row,at,rows,clean,why}`, `rows` being every row the instance held, oldest first; an instance that ends holding more than one is written `clean: false`), the same for `worker-11` as for `worker-4`, and `consecutiveClean` reads #1950's 20 from it: only a clean line with exactly ONE row counts, a line with no `rows` is legacy and counts for nothing (never a reset), and the counter RESTARTED AT ZERO when #2407 landed (`ceo`). `started` on the family is when the ROLE joined the roster, never when a process first ran -- the retirement clock in #1950 starts at the first spawn.",
+  "_drain": "#1950 ruling b + #2324 (ceo, 2026-09-24), ended by #2505 (chairman's ruling of 2026-09-25 on #2470): `\"drain\": true` on a role means DRAIN, DON'T RETIRE -- the standing engineer finishes the rows it holds and claims no NEW ones. THE CHAIRMAN'S RULING OF 2026-09-25 REPLACED #1950's 20 CLEAN SPARE-CYCLES: the three standing engineers (`worker-capture`, `worker-judge`, `worker-tooling`) were RETIRED by #2505 instead of drained further, so they sit in `retired` and NO role carries `drain` now -- nothing is being drained. The mechanism stays in the code as a ROLE fact like `spare`, never a process one: `wake.mjs`'s `route` skips a drained role for a `ready-row-unclaimed` order and `row-claim` refuses a hand claim by one, so a role marked `\"drain\": true` again is honoured, and the drain lifts itself on a failed cycle (`spare-cycles`, #2323). `agent-org spawn:cycles` prints the ledger.",
+  "live": [
+    {
+      "name": "ceo",
+      "role": "ceo",
+      "brief": ".agent-org/roles/ceo.md",
+      "started": "2026-09-13T14:31:55Z"
+    },
+    {
+      "name": "product-manager",
+      "role": "product-manager",
+      "brief": ".agent-org/roles/product-manager.md",
+      "started": "2026-09-13T13:48:55Z"
+    },
+    {
+      "name": "orchestrator",
+      "role": "orchestrator",
+      "brief": ".agent-org/roles/orchestrator.md",
+      "started": "2026-09-13T14:24:38Z"
+    },
+    {
+      "name": "liaison",
+      "role": "liaison",
+      "persistent": true,
+      "model": "claude-haiku-5-5",
+      "effort": "high",
+      "autocompact": 130000,
+      "brief": ".agent-org/roles/liaison.md",
+      "started": "2026-10-04T13:45:00Z"
+    },
+    {
+      "name": "worker-<n>",
+      "role": "engineer",
+      "spare": true,
+      "family": { "prefix": "worker-", "from": 4 },
+      "brief": ".agent-org/roles/engineer.md",
+      "started": "2026-09-24T09:42:00Z"
+    }
+  ],
+  "retired": [
+    {
+      "name": "dispatcher",
+      "retiredBy": "#913"
+    },
+    {
+      "name": "worker-audit",
+      "retiredBy": "#913"
+    },
+    {
+      "name": "worker-config",
+      "retiredBy": "#913"
+    },
+    {
+      "name": "worker-contracts",
+      "retiredBy": "#913"
+    },
+    {
+      "name": "reviewer-2",
+      "retiredBy": "#2401"
+    },
+    {
+      "name": "worker-capture",
+      "retiredBy": "#2505"
+    },
+    {
+      "name": "worker-judge",
+      "retiredBy": "#2505"
+    },
+    {
+      "name": "worker-tooling",
+      "retiredBy": "#2505"
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "_owner": "ceo",
+  "_why": "Who may CHANGE a path (a lane), copied from a11ign/a11ign on 2026-12-13 with its one lane: the pipeline, .github/workflows/, owned by ceo. A crossing is a Lane-exception line in the PR body.",
+  "lanes": [
+    {
+      "lane": "the pipeline",
+      "owner": "ceo",
+      "branchPrefixes": [
+        "ceo/",
+        "revert/"
+      ],
+      "paths": [
+        ".github/workflows/"
+      ],
+      "why": "trunk health and the merge queue. Owner moved from dispatcher to ceo on 2026-09-11 (#913): dispatcher was retired in the Org Reset of 2026-09-10, and a lane whose owner no longer exists refuses every PR with a message nobody can act on. The check STAYS until #916 retires it with CODEOWNERS on 2026-09-15 (ceo's second ruling of 2026-09-11 on #902, reversing the first: an unassigned crossing must be refused, not merge silently); an engineer's pipeline change is assigned per PR by a Lane-exception line naming ceo, and this sentence is echoed into the refusal, so it must say what is current. trunk health and the merge queue. A workflow edited by a session that is not watching the queue is a red check nobody owns -- measured 2026-09-08, when a pull_request trigger attached a failing audit to seven merged PRs and sat red for ninety minutes before anyone in the org read the view the chairman reads. revert/ is here because trunk-guard's retired revert job used to open those branches and they carry whatever the reverted commit touched (#2356: nothing opens one now, and the path stays so a hand-made one is still this lane's).",
+      "reviewOnly": true,
+      "except": [
+        ".github/workflows/consumer-gate.yml"
+      ],
+      "exceptWhy": "A GENERATED file whose SOURCE lives outside the lane is not the lane's to own. consumer-gate.yml is regenerated from README.md by scripts/generate-consumer-gate.ts, so its content is contract work that happens to land in this directory -- the pipeline does not decide what it says, and the cost of changing it is visible from the generator's seat rather than from the merge queue, which is the whole test for whether a path belongs to a lane. Added 2026-09-09 after the flat prefix would have refused #558 and forced its author to write a Lane-exception for a rule that was mis-stated: making somebody paper over a wrong rule with a body line is the guard-people-route-around failure the exception was designed to prevent, arriving one door along."
+    }
+  ]
+}

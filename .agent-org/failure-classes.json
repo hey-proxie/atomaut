@@ -1,0 +1,405 @@
+{
+  "_doc": "The failure-class index (#4122, chairman 2026-10-08). A CLASS is a way the org fails that has happened more than once; the question asked of every defect before it closes is 'where else can this occur, and what stops it everywhere?'. THIS FILE HOLDS DEFINITIONS ONLY: id, name, guard. An INSTANCE is a closed row carrying the label class:<id>, counted by the gate, so a defect PR never edits this file (every PR appending here would hold every other by file overlap). A second closed row under one class:<id> is a REPEAT, and a repeat means the guard failed. `seed` lists the instances named when the file was written, with the BASIS for each: 'chairman-named' (the chairman's direction on #4122; class membership not re-read by ceo), 'title states it' (ceo read the row title, which says so), 'ceo read'. Re-read the row before relying on a seed. `guard` is a detector or rule IN FORCE that stops the class everywhere, or null with a guardNote saying what is missing or still unmerged: a control that is ordered, open or partial is a guardNote, never a guard. A class with a null guard is the first thing to fix. An instance with no row number (a pull request in another repository) is written <owner/name>#<n>. EVENT KINDS (#4450, epic #4437 move 1a): the entries from `main-red` on are EVENT kinds, not row defects. They have no `class:<id>` label and no closed rows: an instance is a line of the host's `failure-ledger` (`<kind>\\t<ts ms>\\t<ref>`), and a repeat is one kind with two or more distinct refs (`repeatsIn`).",
+  "classes": [
+    {
+      "id": "unreleased-merge",
+      "name": "A merge changes shipped code but nothing releases it: no changeset arrived, or no trigger ran, so the fleet or the registry still runs the old version.",
+      "guard": null,
+      "seed": [
+        {
+          "ref": "a11ign/a11ign#4000",
+          "basis": "title states it",
+          "note": "10-07: a failed release whose cause was fixed waited for the next changeset push"
+        },
+        {
+          "ref": "a11ign/a11ign#4107",
+          "basis": "chairman-named",
+          "note": "10-08: the fleet ran worker 0.2.0 without the identity-provider origins; the row title is about the NVDA reading, not the class"
+        },
+        {
+          "ref": "a11ign/a11ign#4118",
+          "basis": "title states it",
+          "note": "10-08: the release of the two merges that carried no changeset"
+        },
+        {
+          "ref": "a11ign/screenreader-worker#25",
+          "basis": "ceo read",
+          "note": "merged 10:02Z, changed src/ only, no .changeset/ file"
+        },
+        {
+          "ref": "a11ign/screenreader-worker#26",
+          "basis": "ceo read",
+          "note": "merged 10:47Z, changed src/ only, no .changeset/ file"
+        }
+      ],
+      "guardNote": "none in force. Ordered 2026-10-08 on #4084 and unfiled when this was written: a shared-CI check that a PR touching a releasablePaths entry carries a changeset or a 'no-release: <reason>' line, and an org-health cause when main is ahead of the latest release for over a day. Set guard to that rule when both merge."
+    },
+    {
+      "id": "unread-hold",
+      "name": "A hold or a wait written in a form no gate reads (a prose umbrella, a Waiting-for line on a PR the gate does not scan), so it outlives its condition.",
+      "guard": null,
+      "seed": [
+        {
+          "ref": "a11ign/a11ign#3778",
+          "basis": "chairman-named"
+        },
+        {
+          "ref": "a11ign/a11ign#2885",
+          "basis": "chairman-named"
+        },
+        {
+          "ref": "a11ign/a11ign#2887",
+          "basis": "chairman-named"
+        }
+      ],
+      "guardNote": "none that covers the class. Waiting conditions are fields (rules/waiting-conditions.md) and pr:hold --until clears them, but a keyed-repository PR hold is not read by pr:hold, so a resolved hold on an agent-org PR waits for its owner (agent-org#369, #374 on 2026-10-08). The 'gate lifts a resolved keyed-repository hold' row is unfiled; a control that leaves the case open is not a guard for the class."
+    },
+    {
+      "id": "parked-without-condition",
+      "name": "A row is parked with no condition that will ever un-park it, so it sits until a person notices.",
+      "guard": null,
+      "guardNote": "none named. #4050 un-parks a row whose every condition came TRUE; it does not catch a parked row that has no condition at all.",
+      "seed": [
+        {
+          "ref": "a11ign/a11ign#3449",
+          "basis": "chairman-named"
+        },
+        {
+          "ref": "a11ign/a11ign#2628",
+          "basis": "chairman-named"
+        }
+      ]
+    },
+    {
+      "id": "epic-not-closing",
+      "name": "An epic whose children are done stays open, because no rule says who closes it or on what reading.",
+      "guard": null,
+      "guardNote": "none named.",
+      "seed": [
+        {
+          "ref": "a11ign/a11ign#2899",
+          "basis": "chairman-named"
+        },
+        {
+          "ref": "a11ign/a11ign#69",
+          "basis": "chairman-named"
+        }
+      ]
+    },
+    {
+      "id": "detector-pages-managers",
+      "name": "A detector reports to the managers something they cannot act on, or reports it repeatedly, so alarms cost a turn each and are read less.",
+      "guard": null,
+      "seed": [],
+      "guardNote": "none in force. #4065 (org-health: one wake per new signal class or severity crossing, suppression logged, the rest in a digest) is open; set guard to it when it merges."
+    },
+    {
+      "id": "two-versions-running",
+      "name": "Two versions of one tool run at once (an installed copy beside a checkout, a pinned release beside main), so a fix is merged and not in effect.",
+      "guard": null,
+      "guardNote": "none named. Related rows that mention it but are not seeded as instances: #3316, #3468.",
+      "seed": []
+    },
+    {
+      "id": "scope-added-mid-row",
+      "name": "Scope is added to a row after it is claimed and folded into the claimed row instead of filed as its own, so the row grows past what its Acceptance named and cannot be finished.",
+      "guard": null,
+      "guardNote": "none in force. The gate comparison (a claimed row whose scope grew after the claim, or a mirror whose scope exceeds its original) is the sibling a11ign/agent-org row and is not merged. Set guard to its reference when it merges. Until then the only control is the product-manager role file sentence: scope added to a claimed row is a new row.",
+      "seed": [
+        {
+          "ref": "a11ign/a11ign#4737",
+          "basis": "chairman-named",
+          "note": "2026-10-10, #4627 comment 6095044053 (class row-not-finishable): the mirror of a11ign/agent-org#575 was sent to the worker while #575 was half built, and the worker absorbed the larger scope on top of a full context"
+        }
+      ]
+    },
+    {
+      "id": "row-not-finishable",
+      "name": "A row offered to an engineer, or kept open after its deliverable merged, that waits on a future reading, another seat's decision, another row's outcome or a live check after merge, so the claim is held on something the claimant cannot finish through.",
+      "guard": "Two merged controls in a11ign/agent-org, each replayed on its occurrence (see the PR body). agent-org#1282 makes `closing-pr-merged` in `src/board-truth-audit.ts` read the qualified `Closes owner/name#n` line (`closedRefsOf`), so an open row a merged pull request closes is raised: agent-org#1204, closed by agent-org#579 as `Closes a11ign/agent-org#1204`, now raises the finding, and `closesOf` alone read nothing there. agent-org#1283 makes `src/row-claim.ts` refuse a new claim while the row's `Waiting-for:` is unmet (`unmetWaitingFor` in `src/claim-stall.ts`): a11ign/a11ign#5156 waited on `merged a11ign/agent-org#1055`, a pull request closed unmerged, so the re-claim the gate's release allowed at 23:23Z on 2026-10-12 would now be refused.",
+      "seed": [
+        {
+          "ref": "a11ign/a11ign#4637",
+          "basis": "title states it",
+          "note": "10-09: a claim that reached a wait it could not finish through was held, not released; the title names the class. The row is the class's first remedy, listed in the epic #4437 table (comment 6088708447), and built the gate's release (agent-org#545, merged 2026-10-09T20:44:45Z), so it is the remedy row and not a defect instance. Chairman direction: #4437 comment 6088558547 ('ready means finishable')"
+        },
+        {
+          "ref": "a11ign/a11ign#4669",
+          "basis": "ceo read",
+          "note": "10-10: the first routed start was quoted and Done-when 1 met, and the row stayed open and claimed on a remaining reading (a provider-routed DOWN start, to Haiku) that was not its deliverable; closed on its deliverable at 08:18Z in the sweep the chairman directed (#4437 comment 6095588368, 'tickets should be one deliverable. If follow-up changes are needed, it should be another ticket'), and the reading moved to Done-when 2 of a11ign#4764"
+        }
+      ],
+      "guardNote": "Partial. Also in force, each partial: row-file refuses an unsplit Done-when at FILING only (agent-org#546); the gate's release reaches a wait declared as `Not-before:`, `answer:<session>`, `needs:chairman` or `Waiting-for:` (agent-org#545); the daily pass records a claim idle over 60 minutes as a ledger incident and releases nothing (agent-org#547); a build row that closes on merge files its verify row for the future-time item only (agent-org#556). NOT stopped by the two named in `guard`: (1) a claim on a row waiting on `Not-before:`, `answer:<session>` or `needs:chairman` is not refused when taken (agent-org#1283 refuses only an unmet `Waiting-for:`); (2) a wait declared in none of the four, which no field the gate reads; (3) a holder with work in hand and an open pull request keeps its claim, and the release does not file the remainder as its own row; (4) a `Waiting-for:` on a pull request closed unmerged never holds, so its refusal never lifts, and nothing reports that."
+    },
+    {
+      "id": "main-red",
+      "name": "`main` is red: a trunk run of the code repository failed. Recorded per red RUN by the tick (`readTrunkRed`).",
+      "guard": "`readTrunkRed` in `src/trunk-red.ts` of a11ign/agent-org reads a declared code repository's newest `push` and `schedule` runs (`CODE_REPOSITORY_EVENT_FILTERS`, one call each, the newest of either deciding) and counts as red `main` a red push run, a red `cross-repo` leg whose `gate` read green (`continue-on-error` keeps the run and the required check green, so the leg's own job conclusion is read), and a red nightly. `trunkRedOrders` then wakes the fixer WITH the answer: the merging session of the newest commit with `product-manager` as its way out, and `product-manager` for a nightly, which has no commit of its own. Row a11ign/agent-org#539, merged as a11ign/agent-org#650 (2026-10-10T12:32:14Z). `src/trunk-red.test.ts` in agent-org pins it, each read with a negative control: the leg green, a repository with no such leg, a job that only contains the words, a refused runs read, and a green push or nightly that clears an older red. It stands in force since that merge; before it a red leg or nightly went unowned for 11 pushes.",
+      "guardNote": "recorder: the tick, from #4450 (`mainRedEvents` in `src/failure-ledger.ts` of agent-org, the episode rule from agent-org#674). ONE event per episode: the ref is the run that OPENED the red, and a standing red (a `cross-repo` leg red on every push, say) continues with no new event until a green reading ends it, so a later red is a new event even for the same job. A red naming a job the standing red did not is a new event, and a reading that was not read changes nothing. The standing red is kept in `failure-ledger-main-red` beside the ledger, so it survives the tick's fresh process. Row #4833 was filed from two per-run events of one red leg (lab runs 38045596539 and 38055200478 were one red `checks (cross-repo)` leg, not two). A leg is found by the NAME `cross-repo` (`CROSS_REPO_LEG`), so a `continue-on-error` job of another name reads green, and only a repository declared as a code repository (`trunkOfCodeRepository`, read by `scopeTick`) is read at all. A stuck agent-org red is reported, not escalated to `answer:ceo` (`stuckRowOf` reads `pr-<n>` as a row of the primary). The leg and repository rules are as of agent-org `origin/main` a6d68f5f, 2026-10-10; the episode rule was re-read on 2026-10-13 at agent-org `origin/main` 791aa07a.",
+      "seed": []
+    },
+    {
+      "id": "pr-red",
+      "name": "A pull request is red, with the cause of the red recorded beside it.",
+      "guard": null,
+      "guardNote": "seeded key only: its recorder is a later row of #4437. No guard in force.",
+      "seed": []
+    },
+    {
+      "id": "owner-unresolved",
+      "name": "The owner ladder (`ownerOfPr`) named nobody for a pull request, so its order fell to the `ceo` rung.",
+      "guard": "Three rungs of `ownerOfPr` now name an owner where none was named: `isDependencyBotPr` (a11ign/agent-org#542) names the owner of a bot pull request; `owner-gone` (a11ign/agent-org#548, row #4644) names `product-manager` for a pull request whose owner session ended and every row it closes is closed; and, since a11ign/agent-org#637 (row #4808), the same rung also fires when the closing row is OPEN and held by nobody (`closingRowsUnheld`), the #4805 shape. `src/packaging/pr-owner-gone.test.ts` in agent-org pins both halves of the rung (the #4626 closed-row case and the #4805 open-and-unclaimed case, each with a CONTROL where the row is claimed or the label alive), and the grid oracle in `src/packaging/pr-owner-total.test.ts` pins that `ownerOfPr` names a session for every cell.",
+      "guardNote": "Not covered: a pull request with NO label whose branch names no row still falls to the `ceo` rung and is recorded by `unresolvedOwnerEvents` (recorder: the tick, from #4450). #4386 is the resolver defect it first showed. Also unfixed: the merge-conflict order's own `owner-gone` sentence (`src/work-gate/shared-file-orders.ts`) still says \"the row it closed is closed\", false for an open-unclaimed row (named by a11ign/agent-org#637 as a follow-up).",
+      "seed": [
+        {
+          "ref": "a11ign/a11ign#4805",
+          "basis": "row body names it"
+        },
+        {
+          "ref": "a11ign/a11ign#4808",
+          "basis": "title states it"
+        }
+      ]
+    },
+    {
+      "id": "worker-excluded",
+      "name": "A worker was excluded from capture.",
+      "guard": null,
+      "guardNote": "seeded key only: its recorder is a later row of #4437. No guard in force.",
+      "seed": []
+    },
+    {
+      "id": "hand-reroute",
+      "name": "A change a human-side session made that the org should have made itself (`hand-fix-ledger`).",
+      "guard": "`classifyLogin` in `src/hand-fix-ledger.ts` of a11ign/agent-org reads a dependency bot (`app/dependabot`, `dependabot[bot]`, Renovate, from the one `DEPENDENCY_BOT_LOGIN` definition) as `automation`, so its pull request is no longer counted as a human-side change: row a11ign/agent-org#560, built on #705, merged as a11ign/agent-org#716 (b7a247af, 2026-10-10T19:19:17Z). `src/packaging/hand-fix-ledger.test.ts` pins it, with controls that a human bump, a lookalike login (`dependabot-fan`) and a declared `Hand-fix:` are still counted. This stops the FALSE occurrences: 23 of this row's 30 ledger lines were Dependabot pull requests (read with `gh pr view` on each ref, row #4623 comment 6089529937).",
+      "guardNote": "recorder: the tick, from #4450, once a day, per counted change. NOT stopped: the 7 genuine occurrences (#2950, #2988, #3001, #2990, #3003, #3018, #3017, all merged 2026-10-02) were org-authored changes with a declared `Hand-fix:` line, each of which built the gate or detector its own line names; the recorder counts them correctly and nothing prevents a human-side session fixing a gap the org should have closed, only the gates those seven produced. None newer than 2026-10-02 is genuine in the ledger as read 2026-10-09. Whether that residual is itself a guard is `ceo`'s call. The ledger was not re-read after #716, so the post-fix count is not measured.",
+      "seed": []
+    },
+    {
+      "id": "chairman-correction",
+      "name": "The chairman corrected the org's course by hand.",
+      "guard": null,
+      "guardNote": "seeded key only: its recorder is a later row of #4437. No guard in force.",
+      "seed": []
+    },
+    {
+      "id": "hold-on-idle-row",
+      "name": "A pull request is held until a row closes, but that row is ready and unclaimed with no open pull request, so the hold never ends.",
+      "guard": "`pr:hold --until=\"closed #N\"` REFUSES (exit 1, before any write) when #N is open, carries neither `in-progress` nor a `session:` label, and no open pull request closes it: `holdTargetIdleReason` in `src/pr-hold-state.ts` of a11ign/agent-org, merged as a11ign/agent-org#563 (row #4661, 2026-10-09T22:17:43Z). `src/packaging/pr-hold-idle-target.test.ts` pins it, with mutations never/always/boundary/key each breaking its own tests.",
+      "seed": [
+        {
+          "ref": "a11ign/agent-org#550",
+          "basis": "chairman-named",
+          "note": "2026-10-09: held --until closed a11ign/a11ign#4524 while #4524 was ready and unclaimed; lifted by the chairman session ~21:25Z and merged 21:29Z"
+        },
+        {
+          "ref": "a11ign/a11ign#4437",
+          "basis": "chairman-named",
+          "note": "comment 6089503125 (2026-10-09 21:24Z): the chairman-verified direction that names the class and orders the guard null with a guardNote"
+        }
+      ],
+      "guardNote": "Not covered: a hold already in place before #563, and a hold taken on a target it cannot read (a pull request number, an unseen repository, a failed call) is taken with a note, not refused. The 15-minute detector `idleHoldIncident` exists as a pure function but is NOT yet wired into the gate (`waitTickFacts` in `src/work-gate/org-health.ts` was named for it, and no row for it was found filed at 2026-10-09), so an idle-target hold made another way is not yet raised."
+    },
+    {
+      "id": "closed-on-merge-not-outcome",
+      "name": "A row closes on its merge while the outcome it was filed for is not in effect: a switch is off, a release is not published, or a consumer still runs the old version.",
+      "guard": null,
+      "seed": [
+        {
+          "ref": "a11ign/a11ign#4629",
+          "basis": "chairman-named",
+          "note": "merged as agent-org#550 at 21:29Z on 2026-10-09 with .agent-org/decisions.json absent (404 on main), so model-routing was off and the epic's Done-when 1 was unmet"
+        },
+        {
+          "ref": "a11ign/a11ign#4627",
+          "basis": "chairman-named",
+          "note": "comment 6089585564 (2026-10-09 21:30:40Z): the chairman-verified direction that a use's row is not done until the project's switch is on and a live start is quoted"
+        },
+        {
+          "ref": "a11ign/a11ign#4906",
+          "basis": "chairman-named",
+          "note": "the github.identity option merged as agent-org#770 at 2026-10-10T21:58:51Z and changed nothing until a11ign's host.json row and a wrapper re-render; the row closed 2026-10-10T22:18:32Z"
+        },
+        {
+          "ref": "a11ign/a11ign#4904",
+          "basis": "chairman-named",
+          "note": "routing.question merged as agent-org#782 at 2026-10-11T00:41:19Z and #4904 closed at 00:41:20Z while a11ign's .agent-org/project.json had no routing key; 76 routes ran in traits mode until a11ign/a11ign#4953"
+        }
+      ],
+      "guardNote": "none in force. Ordered, both OPEN in agent-org as of 2026-10-11 and neither in force: agent-org#838 (a pull request that declares a `Consumer-declaration:` line in its acceptance file is refused a `Closes` while the consumer's file lacks the value) and agent-org#839 (a detector: a merged option the consumer never set is an incident two hours after the merge, as a ledger line of this kind). Neither covers an author who writes no `Consumer-declaration:` line. The verify-row rule of 2026-10-09 20:05Z applies row by row, but nothing refuses the close. Set guard to the rule's reference, or to #838 or #839, only once it is merged and a live reading is quoted."
+    },
+    {
+      "id": "answer-label-without-question",
+      "name": "An answer:<session> label is added to a row, closed ones included, while no question to that session is open, so the label wakes its owner with nothing to answer.",
+      "guard": "`answerLabelRefusal({ state, lastComment, session, labelledAt })` in `src/answer-label-guard.ts` of a11ign/agent-org, called by `readProseAndOrder` in `src/work-gate/org-health.ts` before every `answer:<route>`, merged as a11ign/agent-org#576 (row #4679, 2026-10-10T00:20:59Z). It refuses a closed row, a newest comment that asks that session nothing, a label already given since the newest comment (the replay) and an unreadable row. `src/answer-label-guard.test.ts` pins it, with mutations never/always/skip/replay each breaking its own tests; `src/work-gate/org-health.test.ts` pins the wiring.",
+      "seed": [
+        {
+          "ref": "a11ign/a11ign#4679",
+          "basis": "title states it",
+          "note": "filed 2026-10-10: an answer:<session> label added to closed rows with no question; fixed by agent-org#576"
+        },
+        {
+          "ref": "a11ign/a11ign#3870",
+          "basis": "row body names it",
+          "note": "labelled answer:<session> by a11ign-ai-workers between 2026-10-09T23:00:59Z and 23:01:56Z, read from the row's own events by the filer of #4679; no comment from that account followed. Membership not re-read by this row"
+        },
+        {
+          "ref": "a11ign/a11ign#4148",
+          "basis": "row body names it",
+          "note": "labelled answer:<session> by a11ign-ai-workers between 2026-10-09T23:00:59Z and 23:01:56Z, read from the row's own events by the filer of #4679; no comment from that account followed. Membership not re-read by this row"
+        },
+        {
+          "ref": "a11ign/a11ign#4241",
+          "basis": "row body names it",
+          "note": "labelled answer:<session> by a11ign-ai-workers between 2026-10-09T23:00:59Z and 23:01:56Z, read from the row's own events by the filer of #4679; no comment from that account followed. Membership not re-read by this row"
+        },
+        {
+          "ref": "a11ign/a11ign#4278",
+          "basis": "row body names it",
+          "note": "labelled answer:<session> by a11ign-ai-workers between 2026-10-09T23:00:59Z and 23:01:56Z, read from the row's own events by the filer of #4679; no comment from that account followed. Membership not re-read by this row"
+        },
+        {
+          "ref": "a11ign/a11ign#4405",
+          "basis": "row body names it",
+          "note": "labelled answer:<session> by a11ign-ai-workers between 2026-10-09T23:00:59Z and 23:01:56Z, read from the row's own events by the filer of #4679; no comment from that account followed. Membership not re-read by this row"
+        },
+        {
+          "ref": "a11ign/a11ign#4437",
+          "basis": "row body names it",
+          "note": "labelled answer:<session> by a11ign-ai-workers between 2026-10-09T23:00:59Z and 23:01:56Z, read from the row's own events by the filer of #4679; no comment from that account followed. Membership not re-read by this row"
+        },
+        {
+          "ref": "a11ign/a11ign#4453",
+          "basis": "row body names it",
+          "note": "labelled answer:<session> by a11ign-ai-workers between 2026-10-09T23:00:59Z and 23:01:56Z, read from the row's own events by the filer of #4679; no comment from that account followed. Membership not re-read by this row"
+        },
+        {
+          "ref": "a11ign/a11ign#4458",
+          "basis": "row body names it",
+          "note": "labelled answer:<session> by a11ign-ai-workers between 2026-10-09T23:00:59Z and 23:01:56Z, read from the row's own events by the filer of #4679; no comment from that account followed. Membership not re-read by this row"
+        },
+        {
+          "ref": "a11ign/a11ign#4516",
+          "basis": "row body names it",
+          "note": "labelled answer:<session> by a11ign-ai-workers between 2026-10-09T23:00:59Z and 23:01:56Z, read from the row's own events by the filer of #4679; no comment from that account followed. Membership not re-read by this row"
+        },
+        {
+          "ref": "a11ign/a11ign#4524",
+          "basis": "row body names it",
+          "note": "labelled answer:<session> by a11ign-ai-workers between 2026-10-09T23:00:59Z and 23:01:56Z, read from the row's own events by the filer of #4679; no comment from that account followed. Membership not re-read by this row"
+        },
+        {
+          "ref": "a11ign/a11ign#4567",
+          "basis": "row body names it",
+          "note": "labelled answer:<session> by a11ign-ai-workers between 2026-10-09T23:00:59Z and 23:01:56Z, read from the row's own events by the filer of #4679; no comment from that account followed. Membership not re-read by this row"
+        },
+        {
+          "ref": "a11ign/a11ign#4627",
+          "basis": "row body names it",
+          "note": "labelled answer:<session> by a11ign-ai-workers between 2026-10-09T23:00:59Z and 23:01:56Z, read from the row's own events by the filer of #4679; no comment from that account followed. Membership not re-read by this row"
+        }
+      ],
+      "guardNote": "Not covered: `readProseAndOrder` is the only `answer:<session>` writer found (by reading every `answer:` string in `src/` of agent-org), so a writer added elsewhere, or a label added by hand or by a one-shot script, does not pass through the guard. The label names the comment's AUTHOR, not the handoff's target (noted on #4679, not repaired). The writer of the 2026-10-09 burst was never positively identified in the journal; it is inferred to be `readProseAndOrder` replaying past labels, so a repeat from another path would not be refused."
+    },
+    {
+      "id": "claimed-worker-stalled",
+      "name": "A claimed worker stopped mid-task, or a stalled holder or a spare held the slot a ready row needed, and nothing woke it or started another.",
+      "guard": "Two merged controls in a11ign/agent-org: #597 (row #458) wakes a claimed worker that is `idle` or `done` with a claim naming a branch, no open pull request, no pending check and no declared wait field, with a \"continue\" order after 10 minutes (`STOPPED_CLAIMANT_MINUTES`), tells a holder whose agent-session id changed that its background tasks are lost (`src/idle-claimant-stopped.test.ts`, `src/claim-stall-restart-notice.test.ts`), and writes its `claimed-worker-stalled` line to the failure ledger from the release that follows a nudge nothing answered, ref `<session>/#<row>/<nudge time>`, not from the nudge itself (corrected by #660, row #4826: `src/claimed-worker-stalled-ledger.test.ts`); #599 (row #459) types a spare `worker-<n>` only the row it was named for (`ownRowOnly` in `wake.ts`), so an unclaimed ready row starts a FRESH worker rather than a second row being typed into a standing session (`src/ready-row-dispatch.test.ts`).",
+      "guardNote": "Not covered: the 10-minute figure is capped below the measured healthy-wait tail (p90 11.3, p95 16.5 minutes), so some healthy waits draw one unneeded \"continue\" (#597 counted 18 of 146 in three weeks); a holder that has an open pull request or a declared wait stays on the 45-minute idle and 120-minute no-progress clocks; the 10-minute rule was replayed on four workers of #4437, not read on a live tick when #597 merged. A ledger line is not a nudge: it is written by the release that follows a nudge nothing answered (a holder released with its work kept), so two lines are two UNANSWERED nudges, and a `class-repeat` reading of this class IS a guard that did not bring a worker back, not the guard working. Still not seen: a `Claimed-nothing:` claim and a holder with an open pull request of its own are never released, so an unanswered nudge to one is in the wake ledger only (`<session>/claim-stalled/row-<n>/nudge-<ms>`). Still OFFERED: a `ready` row whose only wait is a body `Waiting-for:` line (no `blockedBy` edge, no `answer:` label, not `parked`) is not excused by a11ign/agent-org#597, so it is claimed and nudged again and again with nothing to build (a11ign#5156, three claims); the offer-pool fix is `partitionUnclaimed` reading body waits (a11ign/agent-org#1075), and until that merges the remedy is a native edge or `parked`.",
+      "seed": [
+        {
+          "ref": "a11ign/agent-org#458",
+          "basis": "title states it"
+        },
+        {
+          "ref": "a11ign/agent-org#459",
+          "basis": "title states it"
+        }
+      ]
+    },
+    {
+      "id": "metrics-outage",
+      "name": "The trace store goes stale while sessions are working, so nobody reads the org's own metrics and nobody is told.",
+      "guard": "Merged controls in a11ign/agent-org: #498 gives the trace store a clock of its own, `a11ign-trace-ingest.timer` (`host/trace-ingest.timer.in`, every five minutes, `OnUnitActiveSec=5min`), which runs `src/trace/freshness.ts`. That file ingests (`trace -- --ingest`) and then asks whether the store is stale: a transcript has a turn-producing message that is 10 to 20 minutes old (`OWED_AFTER_MS` and `OWED_WINDOW_MS`, the chairman's ten minutes on a11ign#4437) and has no `turn` of its own in the store. A stale store raises ONE incident per episode, a comment on the standing row #928 and an order to the owning seat (`orchestrator`) under `Class: metrics-outage`, each effect retried next run if refused. The detector was corrected after its first three occurrences proved to be false positives on a healthy store (a11ign#4871): \"working\" is a transcript whose newest MESSAGE line is inside the window, not a touched file (#704, merged as #706, 2026-10-10 18:48Z), and the newest turn is read back past an old tail until one inside the window turns up, so a cold start is not read as stale (#709, merged as #739, 2026-10-10 20:37Z). The detector was corrected a third time (agent-org#1570, merged as agent-org#1571, 2026-10-16 10:25Z), the metrics-outage repeat that the ledger on #928 read as a false positive: `orchestrator`'s message at 09:17:47Z began an 8 min 40 s tool call (the Ansible wait), its result landed at 09:26:27Z, the store was read at 09:31:34Z, and the newest turn was 09:19:19Z, 12 minutes old, on a healthy store (ingest `276 events added, 0 failed`). STALE is an owed message with no turn, not no turn in ten minutes, so a session inside one long tool call that writes no message is not an outage, and a tool result owes nothing. Pinned in `src/trace/freshness.test.ts` (the touched-transcript case, the HELD BACK case and its positive control, the COLD START cases and their positive control, the once-per-episode cases) and the unit's wiring in `src/host-units.ts` / `src/packaging/host-units.test.ts`.",
+      "guardNote": "Not covered: the check lives in the same unit it watches, so a timer that is disabled or a host that is down raises nothing; a message is checked only while it is 10 to 20 minutes old, so an ingest that stays broken past that raises nothing for that message, and a session in one tool call that began more than 20 minutes after its last turn-producing message raises nothing until the call returns and writes one (a running call is not read as dead, but an outage that starts inside such a call is not reported until it returns); a healthy store reads up to about five minutes old (a turn is held back until its message is 5 minutes old, then waits for the next ingest); the incident is one comment and one order per episode, so nothing confirms the seat acted on it. Read from agent-org origin/main and its test file, not from a live incident: no genuine stale episode has been observed raised end to end since the two corrections, and the three occurrences on the ledger (2026-10-10 11:53Z, 15:00Z, 17:50Z) were the over-firing the corrections remove.",
+      "seed": []
+    },
+    {
+      "id": "sweep-overrun",
+      "name": "A declared repo-wide sweep outlasts its CI-fix box and holds the lock, shelving every other row whose Region shares a file with it.",
+      "guard": "The sweep window in a11ign/agent-org `src/sweep-window.ts` (a11ign#4603, lock-gridlock fix 2 of 4; split by agent-org#1314): CI-fix time is boxed at `SWEEP_CI_BOX_MINUTES` (60) from the pull request opening, and past it the window is `overrun` and RELEASED BY CONSTRUCTION -- the freeze stops refusing other claims, the holder is told `revert or split; do not hold the lock` in a comment on the row, and the release is counted ONCE under the failure-ledger kind `sweep-window-released` (`SWEEP_WINDOW_RELEASED_KIND`, `src/failure-ledger.ts`), a counter that is no class and no repeat, because a released overrun is the guard working. `sweep-overrun` is written only for the failure the class names: a claim REFUSED on a swept Region AFTER its overrun notice (`row-claim.ts`, final verdict only), ref = the refused row. `src/sweep-window-overrun-kind.test.ts` reads both back from the ledger, with the refusal as the control.",
+      "seed": []
+    },
+    {
+      "id": "chairman-label-not-chairman",
+      "name": "The `priority:chairman` label, which only the chairman's login may add, is put on a row by another login, so someone is claiming the chairman's authority over the queue.",
+      "guard": "The work gate in a11ign/agent-org (`readChairmanPriority` in `src/work-gate.ts`, recorded by `src/failure-recorders.ts`, #730 and #4437) reads who added the label from the row's history: a label added by any login other than the chairman's is IGNORED (the row is offered as its other labels say and nothing is started for it), the incident is recorded once per row and actor under the failure-ledger kind `chairman-label-not-chairman`, and `ceo` is ordered to take the label off if it should not stand.",
+      "guardNote": "The guard removes the effect, not the act: nothing stops a login putting the label on, and the label stays until someone removes it. The ledger holds seven rows from one login (`a11ign-ai-leads`) between 20:11Z and 20:27Z on 2026-10-10 (a11ign/a11ign#4874, #4877, #4879+#4883, #4880, #4882, #4885, #4887), so it is a repeat; why that login added it, and whether a session was doing so on purpose, has not been read. Instances are ledger lines, not closed rows.",
+      "seed": []
+    },
+    {
+      "id": "route-costlier-than-fallback",
+      "name": "Model routing through the provider costs more than the deterministic fallback it replaced: over the last 20 routes that name the fallback's would-be route, the provider's mean rung is above the fallback's.",
+      "guard": null,
+      "guardNote": "The detector is in force and the class is not stopped. `routeCostReading` and `routeCostEvents` in a11ign/agent-org `src/engineer-route.ts` (a11ign#4764) compare the last `GUARD_DECISIONS` (20) `via jev` routes with the route the fallback would have taken and, when the provider's mean rung is strictly dearer, record one `route-costlier-than-fallback` line a day in the failure ledger; it reads and does not switch the provider off. The ledger holds two distinct refs (`model-routing-vs-fallback@2026-10-10` at 09:40Z, `@2026-10-11` at 00:06Z), so this is a repeat. Both predate agent-org v0.151.0 (cut 2026-10-11T00:42Z), the first release carrying the route as one choice put to Jev with uneven thresholds (a11ign#4904), so whether that change closes the class has not been read: the next ledger line after v0.151.0 is the reading. Whether the provider should be switched off while it reads dearer has not been decided. Instances are ledger lines, not closed rows.",
+      "seed": []
+    },
+    {
+      "id": "messaging-audience-misuse",
+      "name": "An announcement asks the chairman something, or an ask has no row or no record, so the messaging channel drifts back into the one chat it replaced.",
+      "guard": "`deliver()` in `src/messaging/core.ts` of a11ign/agent-org refuses an announcement whose text asks the chairman something, before any send, and writes the refusal to the failure ledger under `messaging-audience-misuse` (`refuseAsking`, agent-org#1222, merged as PR 1237 on 2026-10-12). It is in force because the flag `messaging.refuseAskingAnnouncements` is ON (switch row a11ign#5297; `machinery:flag list` reads it ON, verdict `watching`, set 2026-10-12T19:43:25Z). The ask predicate is `asksSomething` with `markersOf` in `src/messaging/audit.ts`, shared with the detector `auditMessaging` (a11ign#4746, agent-org#654), so the guard and the detector cannot disagree about what an ask is. The two ledger occurrences (providerMessageId 4 and 140) were FALSE FLAGS: release announcements quoting an `answer:` label, cleared by the release-marker exemption of agent-org#999. The detector records only; the refusal is the stop.",
+      "guardNote": null,
+      "seed": []
+    },
+    {
+      "id": "app-role-silent",
+      "name": "A role declared `github-apps` makes calls and never as its app, so its calls go to the shared account unnoticed.",
+      "guard": "`tickAppRoleSilent` in agent-org `src/host-units.ts` runs on every tick of an agent host, after `tickRerenderGhWrapper` re-renders the `gh` wrapper (agent-org#790, measured in a11ign/a11ign#4906). It asks `appRoleSilent` in `src/app-role-silent.ts` over each account's call ledger, and files each silent role through `recordFailures` as one `app-role-silent` line, a standing episode being one line however many ticks see it (`src/app-role-silent.test.ts`). The detector's report carries the failed mint's reason, exit status and time (agent-org#1682): its stderr line reads `the mint failed at <time>: <reason> (exit <n>)`, or `no app-token incident in the ledger`.",
+      "guardNote": "Detector only: it records the silence and does not repair it. The repair is the wrapper re-render that runs first in the same tick, so a repeat means the re-render did not take effect (a failed mint falls back to the shared account by design, or refuses once agent-org#1666 lands). A repeat's mint reason is on the host's stderr line in the journal, not in the failure ledger, whose dedupe key and event are unchanged. A host with no user systemd reads nothing (`asked` in `jsonReport`), so this detector is blind there.",
+      "seed": []
+    },
+    {
+      "id": "tool-drift-interactive-prompt",
+      "name": "A tool changes underneath the org on its own schedule, and the first symptom is an agent stuck on an interactive prompt.",
+      "guard": "Two readings, two guards. (1) THE USAGE-LIMIT MENU (`Stop and wait for limit to reset` and `Switch to usage credits` on screen) is a DATED WAIT, never a decision and never an option taken: `gate.accountLimitPause` (agent-org `src/account-limit.ts`, agent-org#1307, flag ON since 2026-10-13T20:52:59Z) records the reset hour it names, and `limitMenuTick` in `src/wake.ts` (agent-org#1412) sends `esc` to a blocked seat parked on that menu once the reset has passed, found by `isLimitMenu` in `src/worker-state.ts`, which needs both options on screen. The usage-credits option is never chosen. (2) A TOOL MOVE that shows a dialog: `agent-org agent-tool:update` in agent-org `src/agent-tool-update.ts` (agent-org#462 and #665, `.acceptance/`) refuses while a seat that runs a tool it is about to move is mid-turn, switches off the Codex daemon's own update loop, moves the tools and reads each back, starts a Codex reviewer and a Claude worker in a scratch pane, reverts the whole set when either reaches a dialog, and files one incident per failed smoke with the pane text. It is not a guard for reading (1). It is an operator command, not a tick: no caller in `src` runs it besides its registration in `src/commands.ts`, so a move not run through it is not covered; the revert covers only the tools that run moved; and the incident is written after the revert, so it names a drift already undone. GAP, NOT CLOSED BY THIS ENTRY: `raisePaneDialogs` in agent-org `src/pane-dialog.ts` (agent-org#463) has no limit-menu exclusion (`isLimitMenu` is read only by `limitMenuTick` and `tellBlocked`), so a seat parked on the limit menu is still raised as a `tool-drift-interactive-prompt` DECISION order to its owner with the question and choices quoted. The ledger's occurrences from 2026-10-13T20:39Z to 2026-10-15T07:01Z were raised through that path, four of them before the flag was switched on. The exclusion is filed as a11ign/agent-org#1481 (ready; no `isLimitMenu` in `src/pane-dialog.ts` at agent-org `origin/main` f494fc41); until it merges the decision-order raise is not stopped, and this entry does not claim that it is.",
+      "guardNote": null,
+      "seed": []
+    },
+    {
+      "id": "lock-gridlock",
+      "name": "A holder's claim shelves the ready rows behind it for hours, or a pull request and a row wait on each other, and nobody is told.",
+      "guard": "`blockingImpactOrders` in agent-org `src/work-gate/causes/org-health-resolver-defects.ts`, called from `src/work-gate.ts` on every gate tick, runs `blockingImpactTick` in `src/blocking-impact.ts` (a11ign/a11ign#4602): it counts the ready rows each holder shelves by an overlap reason, and raises one `lock-gridlock` incident per holder per episode once that reaches `BLOCKING_MIN_ROWS` for `BLOCKING_MIN_MINUTES`. A circular wait is woken to its pull request's holder, then escalated to `orchestrator` once it still stands (agent-org#5009). The holder is told what its claim shelves by `blastTail` (a11ign/a11ign#4605), and a repository's sweep past its box is released by `src/sweep-window.ts` (a11ign/a11ign#4603, `sweep-overrun`). THE ESCALATION RULE IS IN FORCE (agent-org#1426, merged as agent-org#1468): a fired episode still standing `BLOCKING_ESCALATE_MINUTES` (60) after it fired is put to `product-manager` once, with the ways out, and its held rows are written to. It releases no claim and writes no second ledger line. Before that rule the detector was a notice, and it DID NOT STOP THE CLASS: the three occurrences (`worker-5100` 2026-10-11, `worker-5125` 2026-10-11, `worker-agent-org-1185` 2026-10-13) each raised one incident and one wake (`wake-ledger`), and the shelving went on. Still not covered: nothing here frees a shelved row except a sweep, and a shelving whose reason names no holder (a branch already on origin, a template gap, a declared wait) is dropped, not counted, so its holder is never told. The record is read from `blocking-impact.json`, so a gap between ticks (a restart, an outage) ends an episode rather than being counted as shelved.",
+      "guardNote": null,
+      "seed": []
+    },
+    {
+      "id": "claim-refused",
+      "name": "A row claim is refused, and the refusals repeat, so the org cannot make the claims its rows need.",
+      "guard": "A refusal that is the claim guard working is written `claim-guard-held`, not `claim-refused`, so it is no occurrence of this class: `GUARD_HELD_REFUSALS` in agent-org `src/row-claim.ts` (agent-org#1262) names the worktree cap, a B4 overlap, an existing tree or branch, a rate-limited read and a stale rule copy, and a refusal not yet named there still counts, by design. The class counts its refs from `countedSince` (agent-org#1316, `src/class-repeat.ts`): a ref written before the guard was in force is the defect it fixed, not a repeat. The storm reading (`claimRefusalStormReading`, signal 26, agent-org `src/org-health.ts`, agent-org#889) reads the `claim-refused` lines `recordClaimRefusal` writes for each refusal the claim command prints (agent-org#972), and trips when more than `CLAIM_REFUSAL_STORM_REFUSALS` fall in `CLAIM_REFUSAL_STORM_MINUTES`.",
+      "guardNote": null,
+      "countedSince": "2026-10-13T11:48:00Z",
+      "seed": []
+    },
+    {
+      "id": "safety-check-denied",
+      "name": "Claude Code's built-in safety check denies a command it cannot read (a nested `bash -c` carrying `$`, or a removal whose target is a variable), and the session sits idle on the denied command.",
+      "guard": "`scripts/claude-hooks/refuse-unreadable-command.ts`, a PreToolUse hook on Bash wired in `.claude/settings.json` (so every role that runs in this repository has it, the ceo's included), refuses the two shapes the six denied commands share and prints the rewrite; `scripts/claude-hooks/refuse-unreadable-command.test.ts` runs the six verbatim commands in `scripts/fixtures/safety-check-denied-commands.json` through it and goes red when the guard is removed or always fires. The ledger naming of the shapes is a11ign/agent-org#1275.",
+      "guardNote": "Five of six denied commands contain NO removal: each is a nested `bash -c` whose string carries a `$` expansion; the sixth is `rm -rf \"$S/$m\"`. The two shapes are inferred from those six, not the check's own rule. The hook only reaches a session whose working directory is this repository or one of its worktrees; a session elsewhere (a11ign/agent-org, control, lab) keeps the engineer brief's rule and nothing else. The detector `safetyCheckDenialEvents` in agent-org `src/safety-check-denial-incident.ts` names a shape only for `rm` (every other command is `other`): adding these shapes is a change in agent-org, filed as a11ign/agent-org#1275. It counts only denials left in a transcript, so a command the chairman approved leaves nothing to count.",
+      "seed": []
+    },
+    {
+      "id": "shared-failure-held-then-released",
+      "name": "The gate holds a red pull request for a shared-failure incident and then releases it, so one failure still wakes a worker for each pull request that shares it.",
+      "guard": "THE STOP: a11ign/agent-org#1559 (merged as ef2fb8c, closing agent-org#1557) removed the `expired` release in `standingOf` (`src/ci-failure-class.ts` in agent-org). That release woke every held pull request of an OPEN incident row that nobody had claimed, 15 minutes after the row opened (`HOLD_MAX_MS`). An open row now holds its pull requests until it closes, and the gate logs `ci-shared-failure: incident #n has been open ... no worker is woken` instead. The releases left are `closed` (the incident ended) and `unrecorded`. The count is still in force: `sharedFailureWakes` in agent-org `src/org-retro.ts` reads the `ci-shared-failure:` lines (`SHARED_FAILURE_HELD_KIND`), counting a pull request once per window however many holds it had. NOT COVERED BY THIS ENTRY: the second count, `shared-failure-not-same` (`SHARED_FAILURE_NOT_SAME_KIND`), whose detector in `src/org-retro.ts` is its own row, so it is not yet a reading of this class.",
+      "guardNote": null,
+      "seed": []
+    },
+    {
+      "id": "stop-hook-bound",
+      "name": "A claimed worker's turn is ended on the stop hook's bound: the hook refused twice for one row with no pull request and no declared state, and the stop was then allowed.",
+      "guard": "THE LEDGER LINE, AND THE BOUND'S DECLARATION. Agent-org `src/worker-stop-hook.ts` (agent-org#853, MAX_REFUSALS=2) refuses a worker's stop twice for a row with no pull request and no declared state. At the bound the stop is allowed, and the hook does two things: it makes the `blocked` declaration on the worker's behalf, through `worker:state blocked`'s own path (`applyBlocked`, `writeDeclaration`), so the row carries `answer:product-manager` and a reason and the gate reads it; and it writes one `stop-hook-bound` line to the failure ledger, which is the detector this entry counts. The declaration is agent-org#1488, merged as `326bdbf7` (closed 2026-10-15T16:07Z); on agent-org `origin/main` it is `declareAtBound` in `worker-stop-hook.ts`. The ledger line is now a count of bound stops that were routed, not of silent ones.",
+      "guardNote": "THE BOUND IS THE CLASS, AND THE GAP THAT REMAINS IS THE OFFER. The refusal (agent-org#853) does stop a turn that could still be satisfied. At MAX_REFUSALS the stop is allowed, and the bound is sticky: the count stays at 2 until a satisfied turn clears it, so every later stop of that row is allowed without a refusal and writes another ledger line (a11ign#5466). Measured 2026-10-15 from the failure ledger and `worker-stop-hook/` counts, before agent-org#1488 merged: ten `stop-hook-bound` lines over five rows (a11ign#4405 twice, agent-org#1302 twice, a11ign#5306 once, a11ign#5466 three times, a11ign#5155 twice). On those rows the allowance left no declaration and no pull request, the state the hook was built to prevent (a11ign#4957); the bound now declares, so a row that reaches it is routed. Both bounds on a11ign#5155 came 53 s and 34 s after a fresh wake-ledger delivery. What remains open is WHY engineers reach the bound: a lane-owner row spawned onto an engineer seat that cannot reach what the row needs is refused its stop until the bound, and the declaration then routes it to product-manager instead of completing it. Such a row belongs to the orchestrator one-shot lane (agent-org#1527), and the ledger line counts those cases.",
+      "seed": []
+    }
+  ]
+}

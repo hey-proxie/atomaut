@@ -1,0 +1,19 @@
+{
+  "model-routing": true,
+  "wake-triage": true,
+  "ci-failure-class": true,
+  "failure-class-match": true,
+  "duplicate-row": true,
+  "review-depth": true,
+  "routing.haikuDefault": true,
+  "worktree.rebuildCheck": true,
+  "outside.acceptance": true,
+  "outside.arm": true,
+  "outside.trunk": true,
+  "outside.guards": true,
+  "outside.reports": true,
+  "outside.refusals": true,
+  "outside.ownedPaths": true,
+  "outside.board": true,
+  "outside.nightly": true
+}
