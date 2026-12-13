@@ -12,7 +12,7 @@ const HOME = { key: "", repo: "example/product", board: { owner: "example", numb
 const ORG = { key: "agent-org", repo: "example/agent-org", board: { owner: "example", number: 9 } };
 const TWO = [HOME, ORG];
 
-/** A declaration that is NOT a11ign's, so a hidden read of the host's would disagree with it. */
+/** A declaration that is NOT a11ign's, naming `tool` as the tool's repository, so a hidden read of the host's would disagree with it. */
 const declarationWith = (tool: string) => ({
   code: [{ key: "", repo: "example/product" }, { key: "agent-org", repo: tool }, { key: "worker", repo: "example/worker" }, { key: "control", repo: "example/control" }],
   dora: [
