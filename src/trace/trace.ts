@@ -999,8 +999,8 @@ async function readSources({ since, storePath, budget, log }: { since: number; s
  * The rows are those of the one project the packages left, which declares both of them in `code`. Any other project has no row of those numbers in `rowRepo`: nothing is asked and no move is reported (HEY-8).
  */
 export function readMoves({ rowRepo, code, gh }: { rowRepo: string; code: readonly { repo: string }[]; gh: (args: string[]) => any; }): Move[] {
-  const left = MOVES.every((move) => code.some(({ repo }) => repo === move.repo));
-  return (left ? MOVES : []).map((move) => {
+  const declaresBoth = MOVES.every((move) => code.some(({ repo }) => repo === move.repo));
+  return (declaresBoth ? MOVES : []).map((move) => {
     try {
       const closedAt = gh([`repos/${rowRepo}/issues/${move.row}`]).closed_at;
       return { ...move, at: closedAt ? Date.parse(closedAt) : null };

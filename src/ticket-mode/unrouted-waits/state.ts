@@ -10,7 +10,7 @@ import { UNROUTED_WAIT_SIGNAL, WAIT_KINDS, WAIT_LIMIT_MS, type FiringWait, type 
 
 /**
  * One kind's record: the generation of its ticket, the ids of the cases its ticket's text or comments name, and in `told` those the closed tickets of earlier generations named, which this generation's ticket never names
- * again, however long it waits to be asked for (HEY-8). `told` is absent for a first generation, and in a file written before it was kept.
+ * again, however long it waits to be asked for (HEY-8). `told` is empty or absent for a first generation, and absent in a file written before it was kept.
  */
 export type KindRecord = Readonly<{ generation: number; reported: readonly string[]; told?: readonly string[] }>;
 

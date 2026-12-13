@@ -86,8 +86,8 @@ async function askOwnRequests({ deps, state }: SweepContext, ask: (request: Tick
 
 /**
  * Where every request of this sweep is filed: the team of `tickets.dependencyEpic`, the epic each dependency ticket relates to, read from the tracker once per sweep so a rename or a move follows the epic. The writer is
- * never left to infer a team (A11-267), so while the setting is unset, or the epic cannot be read, or has no team, nothing is asked for (the rest of the sweep goes on): the reason is said once through `ctx`, and the next
- * sweep reads it again. Null in that case. No other ticket stands in for an unset one (HEY-8).
+ * never left to infer a team (A11-267), so while the setting is unset, or the epic cannot be read, or has no team, nothing is asked for (the rest of the sweep goes on): the reason is said once through `ctx`, and an epic
+ * that could not be read is tried again by the next sweep. Null in that case. No other ticket stands in for an unset one (HEY-8).
  */
 async function filingOf(ctx: SweepContext): Promise<Filing | null> {
   const epic = ctx.deps.dependencyEpic;
