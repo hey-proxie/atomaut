@@ -78,6 +78,8 @@ jobs:
       checks: read
       # Required to LOAD the call (see the header): the called `publish` job asks for it, and `kind: tag` skips that job, so nothing is minted.
       id-token: write
+      # Required to LOAD the call too: the called SBOM job (toolchain c130b5f) asks for it, and GitHub checks it at load even though `kind: tag` skips that job.
+      attestations: write
     concurrency:
       group: release
       cancel-in-progress: false
