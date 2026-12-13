@@ -10,7 +10,7 @@ import { after, test } from "node:test";
 
 import { sandboxGitEnv } from "./lib/git-env.ts";
 import {
-  crashRecoverEnabled, detectUncleanBoot, emptyGitFiles, lastTurnProfiles, planPaneActions, recover, repairGit, repeatCrash, restoreTruncated, resumeCommand,
+  crashRecoverEnabled, detectUncleanBoot, emptyGitFiles, lastTurnProfiles, planPaneActions, recover, recoveredFolders, repairGit, repeatCrash, restoreTruncated, resumeCommand,
   withLaunchFlags, writeFileAtomic, type HerdrAgent, type Ports,
 } from "./crash-recover.ts";
 import { withoutKeys } from "./lib/without-keys.ts";
@@ -194,4 +194,11 @@ test("the flag is on unless it is exactly false; a torn trace line is skipped; a
   writeFileAtomic(join(dir, "state.json"), "{}\n");
   assert.equal(readFileSync(join(dir, "state.json"), "utf8"), "{}\n");
   assert.deepEqual(readdirSync(dir), ["state.json"], "no temp file left behind");
+});
+
+test("HEY-2: a crash recovery repairs the settings folder a host keeps apart from the checkout, and each folder once", () => {
+  assert.deepEqual(recoveredFolders({ tool: "/t", projects: [{ checkout: "/repos/w", settings: "/home/a/.agent-org/projects/w" }] }),
+    ["/repos/w", "/home/a/.agent-org/projects/w", "/t"], "the settings folder holds project.json, the file a crash truncated");
+  assert.deepEqual(recoveredFolders({ tool: "/t", projects: [{ checkout: "/repos/w" }] }), ["/repos/w", "/t"], "CONTROL: one folder, as before");
+  assert.deepEqual(recoveredFolders({}), [], "a host that names neither has nothing to repair");
 });
