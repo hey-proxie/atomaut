@@ -122,7 +122,7 @@ export type BoardDeps = Readonly<{
   hostPath?: string;
   queuePath: string;
   choicePath: string;
-  pool?: Sweeping<Pick<ReturnType<typeof createPool>, "tick" | "stop" | "close" | "dismiss" | "remove" | "respond" | "reconcile" | "ensureSession" | "refreshTracker" | "watchFeedback" | "releaseReviewers" | "retargetStacked" | "rebaseStacked" | "applyEdit" | "discardEdit" | "stopWriterRun" | "reviewNewHeads"> & Partial<Pick<ReturnType<typeof createPool>, "retry" | "cloneMissing" | "startGreenReviewers" | "held" | "figures" | "endStarts" | "settleCloses" | "hostAlerts" | "pullReviews" | "claimWarning" | "talk" | "reviewerState" | "answer" | "readPane" | "typeIntoPane">>>;
+  pool?: Sweeping<Pick<ReturnType<typeof createPool>, "tick" | "stop" | "close" | "dismiss" | "remove" | "respond" | "reconcile" | "ensureSession" | "refreshTracker" | "watchFeedback" | "releaseReviewers" | "retargetStacked" | "rebaseStacked" | "applyEdit" | "discardEdit" | "stopWriterRun" | "reviewNewHeads"> & Partial<Pick<ReturnType<typeof createPool>, "retry" | "cloneMissing" | "startGreenReviewers" | "held" | "figures" | "endStarts" | "settleCloses" | "hostAlerts" | "pullReviews" | "claimWarning" | "talk" | "reviewerState" | "answer" | "readPane" | "typeIntoPane" | "review">>>;
   poolDeps?: Omit<PoolDeps, "settings" | "source" | "codeHost" | "hook">;
   now?: () => number;
   /**
@@ -569,13 +569,13 @@ async function routeApi(board: Board, method: string, path: string, body: Json, 
 
 /**
  * What the MCP routes act on (A11-476, A11-477): the tracker, the clock, the code host, and the repositories a bare `repo#n` is resolved against, the dependency sweep's when a test names them, else the reviewer gate's;
- * the pool's read of a run's terminal (A11-479), when the pool has one; the address of the board's page (A11-480), from the exposure, as the terminal's is; and the host file a setting is read and set in (A11-504).
+ * the pool's read of a run's terminal (A11-479) and its review by hand (HEY-5), when the pool has them; the address of the board's page (A11-480), from the exposure, as the terminal's is; and the host file a setting is read and set in (A11-504).
  */
 function mcpDepsOf(board: Board): McpRouteDeps {
   const { deps } = board;
-  const { readPane } = board.pool;
+  const { readPane, review } = board.pool;
   return { source: board.source, now: board.now, codeHost: deps.codeHost, repositories: async () => deps.repositories?.() ?? gateRepositories(deps.settings.clones),
-    pageAddress: () => pageAddressOf(deps.exposure, deps.settings.uiPort), ...(readPane === undefined ? {} : { pane: readPane }), settings: settingKeysOf(board), ...limitNotesOf(board) };
+    pageAddress: () => pageAddressOf(deps.exposure, deps.settings.uiPort), ...(readPane === undefined ? {} : { pane: readPane }), ...(review === undefined ? {} : { review }), settings: settingKeysOf(board), ...limitNotesOf(board) };
 }
 
 /** What the write route tells of the tracker's plan limit (A11-535), into `stateDir`'s record at `now`: a refused new ticket is reported in `needs_attention` at once, and a filed one ends the report. */

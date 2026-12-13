@@ -8,10 +8,10 @@ import type { PullRecord } from "../plugins/contracts/code-host-pull-record.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { mcpRoutes } from "../ticket-mode/mcp-routes.ts";
-import { boardClientOf } from "./board-client.ts";
+import { boardClientOf, CALL_MS } from "./board-client.ts";
 import { CONCISE_BYTES, DETAIL_BYTES } from "./cap.ts";
 import { type Call, fakeBoard, type Routes, serveFakeBoard } from "./fake-board.test.support.ts";
-import { pullTools } from "./pull-tools.ts";
+import { pullTools, REVIEW_CALL_MS } from "./pull-tools.ts";
 import { boardTools } from "./server.ts";
 
 const KEY = "k".repeat(48);
@@ -101,8 +101,8 @@ test("A11-477: the board's refusal is answered unchanged", async () => {
 
 test("A11-477: pr is a read-only open-world tool, and close_pr is destructive, open-world, and requires confirm", () => {
   const tools = pullTools({ board: fakeBoard({}) });
-  assert.deepEqual(tools.map(({ name, annotations }) => [name, annotations?.readOnlyHint, annotations?.destructiveHint, annotations?.openWorldHint]), [["pr", true, undefined, true], ["close_pr", false, true, true]]);
-  assert.deepEqual((tools[1].inputSchema as { required: string[] }).required, ["pull", "key", "confirm"]);
+  assert.deepEqual(tools.map(({ name, annotations }) => [name, annotations?.readOnlyHint, annotations?.destructiveHint, annotations?.openWorldHint]), [["pr", true, undefined, true], ["review", false, true, true], ["close_pr", false, true, true]]);
+  assert.deepEqual(tools.slice(1).map(({ inputSchema }) => (inputSchema as { required: string[] }).required), [["pull", "confirm"], ["pull", "key", "confirm"]]);
 });
 
 test("A11-477 done-when, before merge: close_pr goes MCP to HTTP to the board's route to the fake GitHub and the fake tracker: the carry-over is written, the pull request closed, the branch left", async () => {
@@ -150,3 +150,38 @@ function hostWithScratchPull(): ReturnType<typeof createFakeCodeHost> {
   host.seedPull("a11ign/lab", 7, { head: HEAD, files: ["scratch/a11-477.md"], closedWork: { branch: "scratch/a11-477-close-check", commits: [{ sha: HEAD, subject: "chore: scratch" }], files: ["scratch/a11-477.md"] } });
   return host;
 }
+
+/**
+ * The `review` tool over a fake board, called once: its answer, what it sent, and how long it said to wait.
+ *
+ * @param args the call's arguments
+ * @param routes what the fake board answers
+ */
+async function reviewCall(args: Record<string, unknown>, routes: Routes = { "POST /api/pulls/review": { said: "started reviewer-7" } }) {
+  const board = fakeBoard(routes);
+  const waits: (number | undefined)[] = [];
+  const tool = pullTools({ board: { read: board.read, send: (path, body, options) => { waits.push(options?.timeoutMs); return board.send(path, body); } } }).find(({ name }) => name === "review");
+  assert.ok(tool);
+  return { ...(await tool.call(args)), calls: board.calls, waits };
+}
+
+testEach("HEY-5: review without confirm: true sends the board nothing", [{ name: "none", confirm: undefined }, { name: "false", confirm: false }, { name: "a string", confirm: "true" }], async ({ confirm }) => {
+  const answer = await reviewCall({ pull: "lab#7", restart: true, ...(confirm === undefined ? {} : { confirm }) });
+  assert.equal(answer.isError, true);
+  assert.deepEqual(answer.calls, []);
+});
+
+test("HEY-5: review posts the pull request, restart and confirm, answers the board's sentence, and waits longer than an ordinary call", async () => {
+  const started = await reviewCall({ pull: " lab#7 ", confirm: true });
+  assert.deepEqual([started.text, started.isError], ["started reviewer-7", undefined]);
+  assert.deepEqual(started.calls, [{ method: "POST", path: "/api/pulls/review", body: { pull: "lab#7", confirm: true } }]);
+  const restarted = await reviewCall({ pull: "lab#7", restart: true, confirm: true });
+  assert.deepEqual(restarted.calls[0].body, { pull: "lab#7", restart: true, confirm: true });
+  assert.deepEqual(restarted.waits, [REVIEW_CALL_MS]);
+  assert.ok(REVIEW_CALL_MS > CALL_MS);
+});
+
+test("HEY-5: the board's refusal of a review is the tool's answer", async () => {
+  const answer = await reviewCall({ pull: "lab#7", confirm: true }, { "POST /api/pulls/review": () => [409, { error: "lab#7 is merged, so nothing reviews it" }] });
+  assert.deepEqual([answer.text, answer.isError], ["lab#7 is merged, so nothing reviews it", true]);
+});

@@ -54,6 +54,7 @@ async function blockedPort(workstation: ReturnType<typeof machine>, { status = "
   const read: string[][] = [];
   const logged: string[] = [];
   const state = { status, pane };
+  const heads = new Map([["reviewer-7", "h1"]]);
   const run = (args: string[]): string => {
     if (herdrDown && args.includes("list")) throw new Error("herdr is not answering");
     if (args.includes("agent") && args.includes("read")) return readPane(args);
@@ -73,9 +74,9 @@ async function blockedPort(workstation: ReturnType<typeof machine>, { status = "
     return JSON.stringify({ type: "ok" });
   }
   const deps = { env: workstation.env, clones: workstation.clones, execAsync: async () => ({ status: 1, stdout: "", stderr: "" }), log: (line: string) => logged.push(line) } as unknown as PluginDeps;
-  const helpers = reviewingHelpers({ session: "tickets", run, runAsync: async (args) => run(args), codeHost: () => createFakeCodeHost(), clones: workstation.clones, instance: "work", heads: new Map([["reviewer-7", "h1"]]) });
+  const helpers = reviewingHelpers({ session: "tickets", run, runAsync: async (args) => run(args), codeHost: () => createFakeCodeHost(), clones: workstation.clones, instance: "work", heads });
   const port = atomicReviewerPort(helpers, { codexTrust: codexTrustSeam(deps) });
-  return { port, sent, tried, read, logged, state };
+  return { port, sent, tried, read, logged, state, heads };
 }
 
 /** What {@link blockedPort} makes. */
@@ -146,6 +147,18 @@ test("A11-221: a trust dialog is answered at most twice for a head, and then it 
   for (let look = 0; look <= MAX_TRUST_ANSWERS; look += 1) answers.push(await port.unblock!(REF));
   assert.deepEqual(answers.map((answer) => (answer !== null && "answered" in answer ? "answered" : "stuck")), ["answered", "answered", "stuck"]);
   assert.equal(sent.length, MAX_TRUST_ANSWERS);
+});
+
+test("HEY-5: a retired reviewer's answers are not counted against the one started after it", async () => {
+  const workstation = machine();
+  const { port, sent, state, heads } = await blockedPort(workstation);
+  for (let look = 0; look < MAX_TRUST_ANSWERS; look += 1) await port.unblock!(REF);
+  state.status = "idle";
+  assert.ok("retired" in await port.retire(REF.pr));
+  state.status = "blocked";
+  heads.set("reviewer-7", REF.head);
+  assert.ok("answered" in (await port.unblock!(REF))!);
+  assert.equal(sent.length, MAX_TRUST_ANSWERS + 1);
 });
 
 test("A11-221: a reviewer that is not blocked has its pane left unread, and so has one started for another head", async () => {

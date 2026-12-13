@@ -714,8 +714,14 @@ async function retireHeld(context: Context, seat: Seat, pr: string): Promise<Ret
   const left = await onClone(context, seat, () => removeCheckoutOf(context)({ pr: seat.number, session: seat.label, key: seat.key, ...rootOf(seat) }));
   if (left !== null) return { refusal: `no retire for ${pr}: ${left}` };
   board.heads.delete(seat.label);
+  forgetTrustAnswers(context, seat.label);
   // The discard is reported only once it has happened: a removal that fails keeps the tree and says nothing was discarded.
   return { retired: true, report: discardReport({ label: seat.label, pr, head, path, paths: uncommitted.paths }) };
+}
+
+/** Forgets how often a trust dialog was answered for the seat `label`, in `context`: the reviewer started after a retire has its own (HEY-5). */
+function forgetTrustAnswers(context: Context, label: string): void {
+  for (const key of [...context.trustAnswers.keys()]) if (key.startsWith(`${label}@`)) context.trustAnswers.delete(key);
 }
 
 /** The uncommitted paths in a checkout, none when it is gone. A `status` that fails is a refusal: a tree that could not be read is kept, never removed. */
