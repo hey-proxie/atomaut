@@ -2,7 +2,7 @@ import type { AppIdentity } from "../host-config.ts";
 import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, renameSync, existsSync, readdirSync, lstatSync, readlinkSync, symlinkSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { pnpmCliInvocation } from "../lib/npm-cli-executable.ts";
 import { depthEffort, type Depth } from "../review-depth.ts";
 import { REVIEWER_REGISTRY_FILE } from "../work-gate/vocabulary.ts";
@@ -191,25 +191,45 @@ export const REAL_LINK_FS: LinkFs = { existsSync, readFileSync, mkdirSync, readd
 /** How many links {@link pointsIntoPackages} follows: a review tree's link to the primary's link to its `packages/` is two. */
 const LINK_HOPS = 4;
 
-/** npm's name rule, narrowed to what a review tree may link: `a11ign`-scoped or unscoped. Another scope's directory is the primary's own symlink, so a write under it would land there. */
-const LINKABLE_NAME = /^(?:@a11ign\/)?[a-z0-9~-][a-z0-9._~-]*$/;
+/** npm's name rule, scoped or not: what a review tree may link. A name that is a path (`../escape`) is none. */
+const LINKABLE_NAME = /^(?:@[a-z0-9~-][a-z0-9._~-]*\/)?[a-z0-9~-][a-z0-9._~-]*$/;
 
 /** The `ui/` package's browser step: the chromium its UI tests drive, laid in `~/.cache/ms-playwright`, which the reviewer's sandbox cannot write (A11-459). */
 const UI_BROWSER_ARGS = ["exec", "playwright-core", "install", "chromium"];
+const PLAYWRIGHT_PACKAGES = ["playwright-core", "playwright", "@playwright/test"];
 
 /** One program the tick runs for a tree's `ui/` package: `pnpm <args>` in `cwd`. */
 type UiStep = { cwd: string; args: string[]; };
 
 /**
- * THE STEPS THAT MAKE A TREE'S `ui/` PACKAGE RUNNABLE (A11-459): `ui/` is a package of its own with its own lockfile, not a workspace member, so the root links
- * give it no `node_modules`, and its Acceptance (`pnpm --dir ui exec ...`) died in the reviewer's sandbox, which can neither reach the registry nor write `~/.cache`.
- * Its install, then the Playwright browser its tests need, both made by the TICK for the reason {@link prepareReviewCheckout} is. Empty for a tree with no `ui/package.json`.
- * Both are idempotent, so they run on every head-changing push: an install that is current and a browser already in `~/.cache/ms-playwright` cost a second.
+ * THE STEPS THAT MAKE A TREE'S `ui/` PACKAGE RUNNABLE (A11-459): `ui/` is a package of its own, so the root links give it no `node_modules`, and its
+ * Acceptance (`pnpm --dir ui exec ...`) died in the reviewer's sandbox, which can neither reach the registry nor write `~/.cache`. Its install, then,
+ * for a package that declares Playwright, the browser its tests need, both made by the TICK for the reason {@link prepareReviewCheckout} is. Empty for
+ * a tree with no `ui/package.json`. `fs` reads the tree at `path`. Both are idempotent, so they run on every head-changing push: an install that is
+ * current and a browser already in `~/.cache/ms-playwright` cost a second.
  */
 export function uiSteps(fs: LinkFs, path: string): UiStep[] {
   const cwd = `${path}/ui`;
   if (!fs.existsSync(`${cwd}/package.json`)) return [];
-  return [{ cwd, args: installArgs(fs, cwd) }, { cwd, args: UI_BROWSER_ARGS }];
+  const install = { cwd, args: uiInstallArgs(fs, path) };
+  return drivesBrowser(fs, cwd) ? [install, { cwd, args: UI_BROWSER_ARGS }] : [install];
+}
+
+/**
+ * {@link installArgs} for the `ui/` package of the tree at `path`, read through `fs`. A `ui/` with no lockfile inside a pnpm workspace may be a
+ * member of it, and pnpm would then install the whole workspace from the root, writing THROUGH the root's links into the clone (HEY-10): it is
+ * installed on its own instead.
+ */
+function uiInstallArgs(fs: LinkFs, path: string): string[] {
+  const args = installArgs(fs, `${path}/ui`);
+  const mayBeMember = !fs.existsSync(`${path}/ui/pnpm-lock.yaml`) && fs.existsSync(`${path}/pnpm-workspace.yaml`);
+  return mayBeMember ? [...args, "--ignore-workspace"] : args;
+}
+
+/** Whether the package at `cwd`, read through `fs`, declares a Playwright package: only then does its tooling include a browser. */
+function drivesBrowser(fs: LinkFs, cwd: string): boolean {
+  const declared = declaredPackages(fs, cwd);
+  return "packages" in declared && PLAYWRIGHT_PACKAGES.some((name) => name in declared.packages);
 }
 
 /**
@@ -346,12 +366,12 @@ export function repointedForReviewer(order: { session: string; prompt: string; }
  * reviewer cannot find is a review of nothing. The same call re-points an existing tree at a new head, which is
  * how the one instance follows every head-changing push.
  *
- * AND A TREE WITH NO DEPENDENCIES IS A REFUSAL TOO (#2498): the last step is {@link linkReviewDependencies}, so a tree
+ * AND A TREE WITH NO DEPENDENCIES IS A REFUSAL TOO (#2498): the last step is {@link linkShapedDependencies}, so a tree
  * the order names is one whose Acceptance can run. It stays where it is on a refusal and the next tick retries.
  *
- * #2969: FOR A KEYED INSTANCE the repository is its declared CLONE ({@link reviewCloneOf}), so `origin` is THAT repository's, the ref
- * is {@link reviewRef}'s keyed one, and there is no `packages/` to hybrid-link ({@link linkKeyedDependencies}). A keyed instance with
- * no declared clone is a refusal, never the primary's tree. An explicit `repoRoot` wins, as it always did, so a test names its own.
+ * #2969: FOR A KEYED INSTANCE the repository is its declared CLONE ({@link reviewCloneOf}), so `origin` is THAT repository's and the ref
+ * is {@link reviewRef}'s keyed one. A keyed instance with no declared clone is a refusal, never the primary's tree. An explicit
+ * `repoRoot` wins, as it always did, so a test names its own.
  */
 export function prepareReviewCheckout({ pr, session, trust = INSIDE, git = defaultGit, exists = existsSync, root = REVIEW_CHECKOUT_ROOT,
   repoRoot: given, link }: { pr: number; session: string; trust?: ReviewTrust; } & CheckoutDeps): { path: string; head: string; note?: string; } | { refusal: string; } {
@@ -380,25 +400,174 @@ export function prepareReviewCheckout({ pr, session, trust = INSIDE, git = defau
 
 /**
  * WHERE `session`'s tree comes from and how it is made ready: the repository root (an explicit one wins, as it always did), the private
- * ref a pull request's head is fetched into (keyed for a keyed instance), and the dependency step -- or why no tree can be made.
+ * ref a pull request's head is fetched into (keyed for a keyed instance), and the dependency step, which follows the tree's shape and
+ * not the key -- or why no tree can be made.
  */
 function reviewTreeSource(session: string, given: string | undefined, link: CheckoutDeps["link"]): { repoRoot: string; ref: (pr: number) => string; linkDependencies: NonNullable<CheckoutDeps["link"]>; } | { refusal: string; } {
   const where = reviewTreeLocation(session, given);
   if ("refusal" in where) return where;
-  return { repoRoot: where.repoRoot, ref: where.ref, linkDependencies: link ?? (where.keyed ? linkKeyedDependencies : linkReviewDependencies) };
+  return { repoRoot: where.repoRoot, ref: where.ref, linkDependencies: link ?? linkShapedDependencies };
 }
 
-/** Where `session`'s tree is fetched from and into, without the dependency step (`reviewer-start-async.ts` brings its own): `baseRef` is where its base branch is fetched into (A11-375), and `keyed` says which of the two default link steps applies. */
-export function reviewTreeLocation(session: string, given: string | undefined): { repoRoot: string; ref: (pr: number) => string; baseRef: (pr: number) => string; keyed: boolean; } | { refusal: string; } {
+/** Where `session`'s tree is fetched from and into, without the dependency step (`reviewer-start-async.ts` brings its own): `baseRef` is where its base branch is fetched into (A11-375). */
+export function reviewTreeLocation(session: string, given: string | undefined): { repoRoot: string; ref: (pr: number) => string; baseRef: (pr: number) => string; } | { refusal: string; } {
   const where = given === undefined ? reviewRepoRootOf(session) : { repoRoot: given };
   if ("refusal" in where) return where;
   const key = reviewerInstance(session)?.key ?? "";
-  return { repoRoot: where.repoRoot, ref: (pr) => reviewRef(pr, key), baseRef: (pr) => reviewBaseRef(pr, key), keyed: key !== "" };
+  return { repoRoot: where.repoRoot, ref: (pr) => reviewRef(pr, key), baseRef: (pr) => reviewBaseRef(pr, key) };
+}
+
+/** Which of the two dependency steps a review tree takes: {@link linkReviewDependencies} (`hybrid`) or {@link linkKeyedDependencies} (`keyed`). */
+export type DependencyStep = "hybrid" | "keyed";
+
+/** A review tree and the clone it takes its dependencies from. */
+export type TreeAndClone = { path: string; repoRoot: string; };
+
+/** The synchronous dependency step of a review tree: the one {@link reviewDependencyStep} picks for `where`, then {@link withOwnSources}. */
+export function linkShapedDependencies(where: TreeAndClone): LinkResult {
+  unlinkModules(REAL_LINK_FS, where.path);
+  const link = reviewDependencyStep(REAL_LINK_FS, where) === "hybrid" ? linkReviewDependencies : linkKeyedDependencies;
+  return withOwnSources(REAL_LINK_FS, where, link(where));
 }
 
 /**
- * A KEYED review tree takes its dependencies from the repository's own clone, and the tree's own `package.json` says which. A keyed
- * repository declares its own (`a11ign/agent-org`'s `devDependencies` are the three CI installs), so this is not {@link linkReviewDependencies}'s
+ * Every `node_modules` of the tree at `path` is a directory of its own: a link in its place (a pull request can commit one, and a `.gitignore` of
+ * `node_modules/` does not stop it) is removed, over `fs`, before a step writes under it and so into whatever the link names.
+ */
+export function unlinkModules(fs: LinkFs, path: string): void {
+  const packageDirs = [...workspacePackages(fs, path).values()].map((dir) => `packages/${dir}/`);
+  for (const dir of ["", "ui/", ...packageDirs]) unlinkIfLink(fs, `${path}/${dir}node_modules`);
+}
+
+/**
+ * THE STEP FOLLOWS THE REPOSITORY'S SHAPE, NOT WHETHER ITS KEY IS EMPTY (HEY-10): the tree at `path` and the clone at `repoRoot`, read through `fs`.
+ * Only a `packages/` that holds a named package is a workspace to hybrid-link. And the hybrid link installs nothing, so a tree whose manifest is
+ * unreadable or declares a package the clone lacks takes the keyed step, which refuses the first and installs the second into the tree. A clone
+ * with no `node_modules` can still give a workspace that depends on nothing; one whose packages declare dependencies stays `hybrid`, which
+ * refuses it (#2498), because the keyed step would start the tree without them.
+ */
+export function reviewDependencyStep(fs: LinkFs, { path, repoRoot }: TreeAndClone): DependencyStep {
+  const packages = workspacePackages(fs, path);
+  if (packages.size === 0) return "keyed";
+  const plan = keyedPlan(fs, path, repoRoot);
+  if ("answer" in plan || plan.missing.length > 0) return "keyed";
+  return fs.existsSync(plan.modules) || anyDeclaresDependencies(fs, path, [...packages.values()]) ? "hybrid" : "keyed";
+}
+
+/** {@link declaredLinks} of the tree or clone at `path`, read through `fs`, and none when it has no `packages/` directory (the trailing slash makes a FILE of that name answer no). */
+function workspacePackages(fs: LinkFs, path: string): Map<string, string> {
+  return fs.existsSync(`${path}/packages/`) ? declaredLinks(fs, path) : new Map();
+}
+
+/** Whether any of the packages in `dirs` under the tree at `path`, read through `fs`, declares a dependency. */
+function anyDeclaresDependencies(fs: LinkFs, path: string, dirs: string[]): boolean {
+  return dirs.some((dir) => {
+    const declared = declaredPackages(fs, `${path}/packages/${dir}`);
+    return "packages" in declared && Object.keys(declared.packages).length > 0;
+  });
+}
+
+/**
+ * A dependency step's answer `linked`, after the tree has been given ITS OWN sources ({@link linkOwnSources}, over `fs` and `where`) when the step
+ * did not refuse. Whichever step ran: the keyed one links the clone's entries whole, and neither links a workspace outside `packages/` to the tree.
+ */
+export function withOwnSources(fs: LinkFs, where: TreeAndClone, linked: LinkResult): LinkResult {
+  if (typeof linked !== "string") linkOwnSources(fs, where);
+  return linked;
+}
+
+/**
+ * EVERY PACKAGE THAT IS SOURCE RESOLVES TO THE TREE'S, NEVER THE CLONE'S (#2378, HEY-10): the tree at `path` has each package its `packages/`
+ * declares, and each the clone at `repoRoot` links into its own source, under `node_modules/<name>`. A link that reaches the clone's source
+ * makes a run in the tree measure the clone's branch. A workspace's clone `.venv` comes with them. `fs` does the reading and linking.
+ */
+function linkOwnSources(fs: LinkFs, { path, repoRoot }: TreeAndClone): void {
+  const packages = workspacePackages(fs, path);
+  const sources = ownSources(fs, { path, repoRoot }, packages);
+  const modules = `${path}/node_modules`;
+  if (sources.size > 0) fs.mkdirSync(modules, { recursive: true });
+  for (const [name, target] of sources) linkOwnSource(fs, { target, modules, name });
+  if (packages.size > 0) linkVenv(fs, { path, repoRoot });
+}
+
+/**
+ * `name -> directory of the tree` (`null`: the tree has none) for every package that is source: what the clone at `repoRoot` links into its own,
+ * then the `packages` the tree at `path` declares, which win over the clone's. Read through `fs`.
+ */
+function ownSources(fs: LinkFs, { path, repoRoot }: TreeAndClone, packages: Map<string, string>): Map<string, string | null> {
+  const fromClone = cloneSourceLinks(fs, repoRoot).map((link) => treeSource(fs, { path, repoRoot }, link));
+  const declared = [...packages].map(([name, dir]): [string, string] => [name, `${path}/packages/${dir}`]);
+  return new Map<string, string | null>([...fromClone, ...declared]);
+}
+
+/**
+ * Where the tree at `path` holds what the clone at `repoRoot` links as `name` from its directory `source`: `null` when the tree has no such
+ * directory, or another package is in it (the pull request removed, moved or renamed it). Read through `fs`.
+ */
+function treeSource(fs: LinkFs, { path, repoRoot }: TreeAndClone, [name, source]: [string, string]): [string, string | null] {
+  const target = join(path, source);
+  const packageIn = (dir: string) => manifestName(fs, `${dir}/package.json`);
+  return [name, fs.existsSync(target) && packageIn(target) === packageIn(join(repoRoot, source)) ? target : null];
+}
+
+/** The entries of the clone's `node_modules` that lead into its own source, as `name -> directory` under `repoRoot`, read through `fs`. */
+function cloneSourceLinks(fs: LinkFs, repoRoot: string): [string, string][] {
+  const modules = `${repoRoot}/node_modules`;
+  if (!fs.existsSync(modules)) return [];
+  return installedNames(fs, modules).flatMap((name): [string, string][] => {
+    const target = linkTarget(fs, `${modules}/${name}`);
+    const source = target === null ? "" : relative(repoRoot, target);
+    return isSourceDirectory(source) ? [[name, source]] : [];
+  });
+}
+
+/** Whether `source`, relative to a checkout, is a directory of its own code: inside it and in no `node_modules`. */
+function isSourceDirectory(source: string): boolean {
+  if (source === "" || source.startsWith("..")) return false;
+  return !source.split("/").includes("node_modules");
+}
+
+/** The package names under the `node_modules` directory `modules`, a scope's children by their full names, read through `fs`. */
+function installedNames(fs: LinkFs, modules: string): string[] {
+  return fs.readdirSync(modules).flatMap((entry) => (entry.startsWith("@")
+    ? fs.readdirSync(`${modules}/${entry}`).map((child) => `${entry}/${child}`)
+    : [entry]));
+}
+
+/**
+ * Link `name` under `modules` to the tree's own `target`; where the tree has none (`null`), a link there is removed, unless an install put it there
+ * (the pull request moved the package to the registry). Over `fs`.
+ */
+function linkOwnSource(fs: LinkFs, { target, modules, name }: { target: string | null; modules: string; name: string; }): void {
+  if (target !== null) linkTreePackage(fs, { target, modules, name });
+  else if (!isFromOwnStore(fs, modules, name)) unlinkIfLink(fs, ownLinkPath(fs, modules, name));
+}
+
+/** Whether `name` under `modules` links into the store of that same `node_modules`, as an install into the tree lays it. Read through `fs`. */
+function isFromOwnStore(fs: LinkFs, modules: string, name: string): boolean {
+  return linkTarget(fs, `${modules}/${name}`)?.startsWith(`${modules}/${PNPM_STORE}/`) ?? false;
+}
+
+/** Where `name` is linked under `modules`, its scope directory made the tree's own first ({@link ownScope}), over `fs`. */
+function ownLinkPath(fs: LinkFs, modules: string, name: string): string {
+  const link = `${modules}/${name}`;
+  if (name.startsWith("@")) ownScope(fs, dirname(link));
+  return link;
+}
+
+/**
+ * The clone's Python environment, for the workspace tree at `path` of a repository that has a Python leg; nothing when the clone at `repoRoot` has none.
+ * A `.venv` the tree made for itself is kept. Over `fs`.
+ */
+function linkVenv(fs: LinkFs, { path, repoRoot }: TreeAndClone): void {
+  const own = fs.lstatSync(`${path}/.venv`, { throwIfNoEntry: false });
+  if (own !== undefined && !own.isSymbolicLink()) return;
+  if (fs.existsSync(`${repoRoot}/.venv`)) relink(fs, `${repoRoot}/.venv`, `${path}/.venv`);
+}
+
+/**
+ * A tree on the KEYED step ({@link reviewDependencyStep} says which) takes its dependencies from the repository's own clone, and the tree's own
+ * `package.json` says which. A keyed repository declares its own (`a11ign/agent-org`'s `devDependencies` are the three CI installs), so this is not {@link linkReviewDependencies}'s
  * hybrid link of `packages/*`: a clone that HAS every declared package is linked the plain way -- every entry, nothing of this tree's own
  * replaced -- and a declared package the clone lacks is installed into the TREE ({@link installIntoTree}), or REFUSED naming it and the command
  * that supplies it (#3110: a reviewer whose tests run under `node --import tsx` died on `ERR_MODULE_NOT_FOUND` because a clone with no
@@ -420,12 +589,18 @@ export function linkCloneEntries({ fs, path, modules }: { fs: LinkFs; path: stri
   try {
     fs.mkdirSync(`${path}/node_modules`, { recursive: true });
     for (const entry of fs.readdirSync(modules)) {
-      if (entry === ".bin" || entry === PNPM_STORE || !entry.startsWith(".")) relink(fs, `${modules}/${entry}`, `${path}/node_modules/${entry}`);
+      if (isLinkableEntry(entry)) relink(fs, `${modules}/${entry}`, `${path}/node_modules/${entry}`);
     }
     return null;
   } catch (err) {
     return `could not link dependencies into ${path}/node_modules: ${firstLine(err)}`;
   }
+}
+
+/** Whether `entry` of a clone's `node_modules` is linked into a tree: every one but the dot-entries, `.bin` and {@link PNPM_STORE} excepted. */
+function isLinkableEntry(entry: string): boolean {
+  if (entry === ".bin" || entry === PNPM_STORE) return true;
+  return !entry.startsWith(".");
 }
 
 /**
@@ -506,14 +681,37 @@ function startWithoutThem({ fs, path, repoRoot, unpublished }: { fs: LinkFs; pat
     + "request's head (`gh pr checks`), and SAY SO in the verdict." };
 }
 
-/** The refusal when the tree's dangling links could not be cleared before the install, else `null`. */
+/** The refusal when the tree's links could not be cleared before the install, else `null`. */
 export function clearedBeforeInstall(fs: LinkFs, path: string): string | null {
   try {
-    clearDanglingLinks(fs, `${path}/node_modules`);
+    clearLinks(fs, `${path}/node_modules`);
     return null;
   } catch (err) {
-    return `could not clear the dangling links in ${path}/node_modules before installing: ${firstLine(err)}`;
+    return `could not clear the links in ${path}/node_modules before installing: ${firstLine(err)}`;
   }
+}
+
+/** What a tree's `node_modules` (`modules`) must lose before an install is made over it, through `fs`. */
+function clearLinks(fs: LinkFs, modules: string): void {
+  clearDanglingLinks(fs, modules);
+  unlinkSharedDirectories(fs, modules);
+}
+
+/**
+ * REMOVE THE LINKS A `pnpm install` WOULD WRITE THROUGH (HEY-10): `.bin`, the store and a whole `@scope` linked by an earlier head are the
+ * CLONE's directories, so the shims, store entries and scoped packages of an install in the tree would land in the checkout every reviewer
+ * shares. A link to one package is left: pnpm replaces it and never writes into what it names.
+ */
+function unlinkSharedDirectories(fs: LinkFs, modules: string): void {
+  if (!fs.existsSync(modules)) return;
+  for (const entry of fs.readdirSync(modules)) {
+    if (entry === ".bin" || entry === PNPM_STORE || entry.startsWith("@")) unlinkIfLink(fs, `${modules}/${entry}`);
+  }
+}
+
+/** Remove `path` when it is a symlink, which never touches what it names. */
+function unlinkIfLink(fs: LinkFs, path: string): void {
+  if (fs.lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) fs.rmSync(path, { force: true });
 }
 
 /**
@@ -562,38 +760,56 @@ function declaredPackages(fs: LinkFs, path: string): { packages: Record<string, 
  * `node_modules` makes `npx rstest` reach for the registry, and that writes `~/.npm`, which is read-only there -- so the PR's
  * Acceptance died before its first test (#2376: "0/4; `npx` failed before execution"). With the links below the same `npx` runs.
  *
- * THE HYBRID SHAPE `reviewer.md` teaches, chosen because the other two are worse. Third-party entries (and `.bin`) link to the tick's
+ * THE HYBRID SHAPE `reviewer.md` teaches, chosen because the other two are worse. Third-party entries (with `.bin` and the store) link to the tick's
  * checkout, so no install runs and no second copy is stored; the tree's own packages link to THIS tree's `packages/`, because a whole-tree link
- * makes every `@a11ign/*` resolve to the PRIMARY's source and `assert-glob-not-empty --run` REFUSES that tree (#2378, #2218). Other
+ * makes every workspace package resolve to the PRIMARY's source and `assert-glob-not-empty --run` REFUSES that tree (#2378, #2218). Other
  * dot-entries are skipped, and `.cache` is the one that matters: it is where {@link reviewerEnvironment} points npm, and a link
  * there would send the instance's cache writes to the primary, which its sandbox cannot write. Idempotent, because it runs on every
  * head-changing push: a package the PR adds, removes or renames is linked or unlinked, and one already right is left alone.
  *
- * LINKED BY THE NAME THE MANIFEST DECLARES, NOT THE DIRECTORY (#3201): `@a11ign/x` lands in `node_modules/@a11ign/x`, the unscoped `a11ign` directly in
- * `node_modules/`, and an entry with no readable manifest is skipped ({@link declaredLinks}). The unscoped one is the reason the third-party loop
- * leaves the primary's workspace links alone: it would otherwise point `node_modules/a11ign` at the PRIMARY's `packages/cli`, the wrong-source tree again.
+ * LINKED BY THE NAME THE MANIFEST DECLARES, NOT THE DIRECTORY (#3201): `@scope/x` lands in `node_modules/@scope/x`, an unscoped `y` directly in
+ * `node_modules/`, and an entry with no readable manifest is skipped ({@link declaredLinks}). The third-party loop leaves the primary's workspace
+ * links alone, unscoped and scoped alike: it would otherwise point them at the PRIMARY's `packages/`, the wrong-source tree again.
+ *
+ * NO SCOPE IS NAMED HERE (HEY-10): every scope directory is the tree's own, linked child by child, so whichever scope the workspace uses, a
+ * write under it never lands in the primary.
  *
  * AND EACH PACKAGE'S OWN `node_modules` (#3558, {@link linkPackageModules}): the root links alone left `tsc -p packages/cli` in a review tree at TS2307.
  */
 export function linkReviewDependencies({ path, repoRoot, fs = REAL_LINK_FS }: { path: string; repoRoot: string; fs?: LinkFs; }): string | null {
   const primary = `${repoRoot}/node_modules`;
   const modules = `${path}/node_modules`;
-  const where = { primary, modules, scope: `${modules}/@a11ign`, packagesDirs: [`${repoRoot}/packages`, `${path}/packages`] };
+  const where = { primary, modules, packagesDirs: [`${repoRoot}/packages`, `${path}/packages`] };
   if (!fs.existsSync(primary)) return `${primary} does not exist: the tick's own checkout has no dependencies to link`;
   try {
-    fs.mkdirSync(where.scope, { recursive: true });
-    linkThirdParty(fs, where);
-    const registry = linkRegistryScope(fs, where);
+    fs.mkdirSync(modules, { recursive: true });
+    const registry = linkThirdParty(fs, where);
     const wanted = declaredLinks(fs, path);
     // After the registry's, so a package the PR moved into the workspace is the tree's own source, not the store's.
-    for (const [name, dir] of wanted) relink(fs, `${path}/packages/${dir}`, `${modules}/${name}`);
-    removeStaleLinks(fs, where, wanted, registry);
+    for (const [name, dir] of wanted) linkTreePackage(fs, { target: `${path}/packages/${dir}`, modules, name });
+    removeStaleLinks(fs, where, { wanted, kept: registry });
     linkPackageModules(fs, { path, repoRoot, packagesDirs: where.packagesDirs });
-    if (fs.existsSync(`${repoRoot}/.venv`)) relink(fs, `${repoRoot}/.venv`, `${path}/.venv`);
+    linkVenv(fs, { path, repoRoot });
     return null;
   } catch (err) {
     return `could not link dependencies into ${modules}: ${firstLine(err)}`;
   }
+}
+
+/** Link the tree's own package `name` at `target` under `modules`, over `fs`, making its scope directory the tree's own first. */
+function linkTreePackage(fs: LinkFs, { target, modules, name }: { target: string; modules: string; name: string; }): void {
+  relink(fs, target, ownLinkPath(fs, modules, name));
+}
+
+/**
+ * Make the directory `scope` of a tree's `node_modules` the tree's own, over `fs`. Where it was a link to a clone's scope, what that held is
+ * linked child by child, so nothing is lost and nothing is ever written through it.
+ */
+function ownScope(fs: LinkFs, scope: string): void {
+  const shared = linkTarget(fs, scope);
+  ensureRealDir(fs, scope);
+  if (shared === null || !fs.existsSync(shared)) return;
+  for (const child of fs.readdirSync(shared)) relink(fs, `${shared}/${child}`, `${scope}/${child}`);
 }
 
 /**
@@ -649,7 +865,7 @@ function linkPackageModules(fs: LinkFs, { path, repoRoot, packagesDirs }: { path
 /**
  * GIVE one tree package the `node_modules` the tick's same-named package has (#3558): pnpm puts a package's own dependencies under
  * `packages/<dir>/node_modules`, not at the root, so a build from inside the package (`tsc -p packages/cli`) found none and died at TS2307.
- * A scope directory is made real and linked child by child, as the root's `@a11ign` is, so a workspace child can point at THIS tree. `.bin` and
+ * A scope directory is made real and linked child by child, as the root's are, so a workspace child can point at THIS tree. `.bin` and
  * other dot-entries are skipped: a package's `.bin` holds the shims of its own workspace bins, which run the PRIMARY's source, and the root's
  * `.bin` (on the PATH of every package script) already has the third-party ones. What an earlier head linked and this one does not is removed.
  */
@@ -691,7 +907,7 @@ function removeStalePackageLinks(fs: LinkFs, to: string, wanted: Set<string>) {
 /**
  * ONE entry of a package's `node_modules`, `name` being `x` or `@scope/x`. Where the tick's entry leads into its `packages/` it is a WORKSPACE
  * dependency, and the tree's own package of that name is linked instead (nothing, when the tree has none: the PR removed it); anything else,
- * the registry's `@a11ign/documents` included, is the store's and is linked to the tick's entry. {@link pointsIntoPackages} is the same test the root uses.
+ * a registry package of the workspace's own scope included, is the store's and is linked to the tick's entry. {@link pointsIntoPackages} is the same test the root uses.
  * Answers whether it linked, so the caller knows what to keep ({@link removeStalePackageLinks}).
  */
 function linkPackageEntry(fs: LinkFs, { from, to, path, packagesDirs, treePackages }: { from: string; to: string; path: string; packagesDirs: string[]; treePackages: Map<string, string>; }, name: string): boolean {
@@ -728,37 +944,63 @@ function linkTarget(fs: LinkFs, link: string): string | null {
 
 /** A real directory at `dir`, never a link to somebody else's: a write into a symlinked `node_modules` lands in the PRIMARY (#2181). */
 function ensureRealDir(fs: LinkFs, dir: string) {
-  if (fs.lstatSync(dir, { throwIfNoEntry: false })?.isSymbolicLink()) fs.rmSync(dir, { force: true });
+  unlinkIfLink(fs, dir);
   fs.mkdirSync(dir, { recursive: true });
 }
 
-/** Remove what an earlier run linked and `wanted` no longer names: a package the PR removed or renamed, and an unscoped workspace link (the primary's or this tree's). `kept` is the root scope's registry entries ({@link linkRegistryScope}), which are not workspace packages and so not in `wanted`. */
-function removeStaleLinks(fs: LinkFs, { modules, scope, packagesDirs }: { modules: string; scope: string; packagesDirs: string[]; }, wanted: Map<string, string>, kept: string[]) {
-  for (const stale of fs.readdirSync(scope).filter((entry) => !wanted.has(`@a11ign/${entry}`) && !kept.includes(`@a11ign/${entry}`))) fs.rmSync(`${scope}/${stale}`, { recursive: true, force: true });
+/**
+ * Remove what an earlier run linked and `wanted` no longer names: a package the PR removed or renamed, and an unscoped workspace link (the primary's
+ * or this tree's). `kept` is the scopes' registry entries ({@link linkScope}), which are not workspace packages and so not in `wanted`. A scope that
+ * is a real directory is the tree's own, so what neither names is removed from it, and the whole of it when neither names anything under it. `fs`
+ * works on `modules`, and `packagesDirs` are where a workspace link leads.
+ */
+function removeStaleLinks(fs: LinkFs, { modules, packagesDirs }: { modules: string; packagesDirs: string[]; }, { wanted, kept }: { wanted: Map<string, string>; kept: string[]; }) {
+  const linked = new Set([...wanted.keys(), ...kept]);
   for (const entry of fs.readdirSync(modules)) {
-    if (entry !== "@a11ign" && !wanted.has(entry) && pointsIntoPackages(fs, `${modules}/${entry}`, packagesDirs)) fs.rmSync(`${modules}/${entry}`, { force: true });
+    if (isOwnScope(fs, modules, entry)) removeStaleScoped(fs, `${modules}/${entry}`, (child) => linked.has(`${entry}/${child}`));
+    else if (!wanted.has(entry) && pointsIntoPackages(fs, `${modules}/${entry}`, packagesDirs)) fs.rmSync(`${modules}/${entry}`, { force: true });
   }
+}
+
+/** Whether `entry` of `modules`, read through `fs`, is a scope directory of the tree's own and not a link. */
+function isOwnScope(fs: LinkFs, modules: string, entry: string): boolean {
+  return entry.startsWith("@") && fs.lstatSync(`${modules}/${entry}`).isDirectory();
+}
+
+/** {@link removeStaleLinks} for one scope directory `scope` of the tree's own, over `fs`: what `isLinked` does not know goes. */
+function removeStaleScoped(fs: LinkFs, scope: string, isLinked: (child: string) => boolean): void {
+  const children = fs.readdirSync(scope);
+  const stale = children.filter((child) => !isLinked(child));
+  if (stale.length === children.length) fs.rmSync(scope, { recursive: true, force: true });
+  else for (const child of stale) fs.rmSync(`${scope}/${child}`, { recursive: true, force: true });
 }
 
 /**
- * The registry's `@a11ign/*` entries of the tick's root scope, linked to the tick's own (#3816): `@a11ign/screenreader-fleet` and `@a11ign/toolchain` lead into
- * `.pnpm`, not `packages/`, so they are the store's like any third-party entry and a tree that lacks them dies at ERR_MODULE_NOT_FOUND before its Acceptance
- * runs. An entry that leads into `packages/` is a workspace package and is the tree's to link by declared name ({@link declaredLinks}), so it is skipped here.
- * Answers the names it linked as `@a11ign/<x>`, so {@link removeStaleLinks} keeps them. Reads the one directory the tick already holds.
+ * Third-party entries, `.bin` and the store to the tick's checkout (`primary`), except its OWN workspace packages, which lead into `packagesDirs`:
+ * those are the tree's to link, by name, under `modules`. A scope is linked child by child ({@link linkScope}); answers the scoped names it linked,
+ * so {@link removeStaleLinks} keeps them. Over `fs`.
  */
-function linkRegistryScope(fs: LinkFs, { primary, scope, packagesDirs }: { primary: string; scope: string; packagesDirs: string[]; }): string[] {
-  if (!fs.existsSync(`${primary}/@a11ign`)) return [];
-  const registry = fs.readdirSync(`${primary}/@a11ign`).filter((entry) => !entry.startsWith(".") && !pointsIntoPackages(fs, `${primary}/@a11ign/${entry}`, packagesDirs));
-  for (const entry of registry) relink(fs, `${primary}/@a11ign/${entry}`, `${scope}/${entry}`);
-  return registry.map((entry) => `@a11ign/${entry}`);
+function linkThirdParty(fs: LinkFs, { primary, modules, packagesDirs }: { primary: string; modules: string; packagesDirs: string[]; }): string[] {
+  const scoped: string[] = [];
+  for (const entry of fs.readdirSync(primary)) {
+    if (entry.startsWith("@")) scoped.push(...linkScope(fs, { primary, modules, packagesDirs }, entry));
+    else if (isLinkableEntry(entry) && !pointsIntoPackages(fs, `${primary}/${entry}`, packagesDirs)) relink(fs, `${primary}/${entry}`, `${modules}/${entry}`);
+  }
+  return scoped;
 }
 
-/** Third-party entries and `.bin` to the tick's checkout, except the primary's OWN workspace packages: those are the tree's to link, by name. */
-function linkThirdParty(fs: LinkFs, { primary, modules, packagesDirs }: { primary: string; modules: string; packagesDirs: string[]; }) {
-  for (const entry of fs.readdirSync(primary)) {
-    const wanted = entry !== "@a11ign" && (entry === ".bin" || !entry.startsWith("."));
-    if (wanted && !pointsIntoPackages(fs, `${primary}/${entry}`, packagesDirs)) relink(fs, `${primary}/${entry}`, `${modules}/${entry}`);
-  }
+/**
+ * The registry's entries of one `scope` of the tick's root (`primary`), linked to the tick's own (#3816): they lead into `.pnpm`, not `packages/`, so
+ * they are the store's like any third-party entry and a tree that lacks them dies at ERR_MODULE_NOT_FOUND before its Acceptance runs. An entry that
+ * leads into `packagesDirs` is a workspace package and is the tree's to link by declared name ({@link declaredLinks}), so it is skipped here.
+ * The scope under `modules` is never left as a link to the tick's: the workspace links under it would read the PRIMARY's source. Over `fs`.
+ */
+function linkScope(fs: LinkFs, { primary, modules, packagesDirs }: { primary: string; modules: string; packagesDirs: string[]; }, scope: string): string[] {
+  unlinkIfLink(fs, `${modules}/${scope}`);
+  const registry = fs.readdirSync(`${primary}/${scope}`).filter((child) => !child.startsWith(".") && !pointsIntoPackages(fs, `${primary}/${scope}/${child}`, packagesDirs));
+  if (registry.length > 0) ensureRealDir(fs, `${modules}/${scope}`);
+  for (const child of registry) relink(fs, `${primary}/${scope}/${child}`, `${modules}/${scope}/${child}`);
+  return registry.map((child) => `${scope}/${child}`);
 }
 
 /** The environment the reviewer's pane opens with: the outside reviewer's own, or the inside one's with the checkout. */
