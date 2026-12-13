@@ -18,7 +18,7 @@ import type { ServiceCall } from "../../src/plugins/manifest.ts";
 import type { PickScope } from "../../src/ticket-mode/settings.ts";
 import { upkeepOf } from "./archive.ts";
 import { callLog, describeCounts, type CallLog } from "./call-log.ts";
-import { linearSetup } from "./setup.ts";
+import { linearSetup, OPEN } from "./setup.ts";
 import { type LinearCalls, trackerWritesOf } from "./tracker-writes.ts";
 import type { Assignee, AutomaticCompletionUndo, Blocker, People, ScopePage, Keywords, PullState, StateMove, Ticket, TicketLabel, TicketSource, TicketText, TrackerProject, TicketComment, TicketComments, SearchOptions } from "../../src/plugins/contracts/tracker.ts";
 
@@ -108,8 +108,6 @@ type Connection = { nodes: IssueNode[]; pageInfo: { hasNextPage: boolean; endCur
 /** How the Pick view's list is read: the query, its variables beside the page cursor `after`, and where the page sits in the answer. */
 export type PickQuery = Readonly<{ text: string; variables: Readonly<Record<string, string>>; page: (data: unknown) => Connection }>;
 
-/** The state filter every list shares: no ticket finished, canceled, or a duplicate, which Linear types on its own. */
-const OPEN = 'state: { type: { nin: ["completed", "canceled", "duplicate"] } }';
 
 /** Pages of the people read, which carry only the assignee, so a page can be large. */
 const PEOPLE_PAGE = 250;

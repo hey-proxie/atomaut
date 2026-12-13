@@ -55,9 +55,12 @@ async function labelsOf(calls: Query, id: string): Promise<string[]> {
   return issueLabels.nodes.filter(({ isGroup }) => !isGroup).map(({ name }) => name);
 }
 
+/** The issue filter's clause for a ticket that is still open: not completed, canceled or a duplicate. */
+export const OPEN = 'state: { type: { nin: ["completed", "canceled", "duplicate"] } }';
+
 async function findEpic(calls: Query, { id, title }: Readonly<{ id: string; title: string }>): Promise<Readonly<{ key: string }> | null> {
   const { issues }: { issues: { nodes: { identifier: string }[] } } = await calls.query(
-    "query($id: ID!, $title: String!) { issues(first: 1, filter: { team: { id: { eq: $id } }, title: { eq: $title }, state: { type: { nin: [\"completed\", \"canceled\", \"duplicate\"] } } }) { nodes { identifier } } }", { id, title });
+    `query($id: ID!, $title: String!) { issues(first: 1, filter: { team: { id: { eq: $id } }, title: { eq: $title }, ${OPEN} }) { nodes { identifier } } }`, { id, title });
   return issues.nodes[0] === undefined ? null : { key: issues.nodes[0].identifier };
 }
 

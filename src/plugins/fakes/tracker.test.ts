@@ -145,3 +145,8 @@ test("HEY-8: the fake's setup refuses a team it has none of and a name its team 
   assert.deepEqual(await fake.setState!("FAKE-1", "Planned"), { from: "Todo", to: "Planned" });
   assert.equal(fake.ticketOf("FAKE-1")?.statusType, "unstarted");
 });
+
+test("HEY-8: a closed ticket of the title is no epic to reuse", async () => {
+  const fake = createFakeTracker([fakeTicket("FAKE-1", { title: "Dependency updates", status: "Done", statusType: "completed" })]);
+  assert.equal(await fake.setup!.findEpic("FAKE", "Dependency updates"), null);
+});

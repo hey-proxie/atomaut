@@ -305,7 +305,7 @@ function newLabelRepair(label: string | null, team: string, { repairs, setup }: 
   const wanted = label ?? TICKET_MODE_LABEL;
   const creates = `the label "${wanted}" in Linear team ${team}`;
   return creating(repairs, { creates, andThen: label === null ? ` and write ${LABEL_SETTING} as it` : "" }, async () => {
-    if (label === null) repairs.editHostFile((host) => { trackerBlockOf(host); return []; });
+    if (label === null) refuseUnwritableSetting(repairs);
     await setup.createLabel(team, wanted);
     return label === null ? `created ${creates}; ${writeLabelSetting(repairs)}` : `created ${creates}`;
   });
@@ -318,6 +318,11 @@ function newLabelRepair(label: string | null, team: string, { repairs, setup }: 
 function writeLabelSetting(repairs: PluginRepairs): string {
   const backup = repairs.editHostFile((host) => (ticketLabelOf(trackerBlockOf(host)) === null ? [{ path: ["tickets", "providers", "tracker", "ticketLabel"], value: TICKET_MODE_LABEL }] : []));
   return backup === null ? `${LABEL_SETTING} is set already, so nothing was written` : `wrote ${LABEL_SETTING} as ${TICKET_MODE_LABEL}, and the old host file is kept at ${backup}`;
+}
+
+/** THROWS when the host file, read through `repairs`, has no tracker block for the label to be written in. It edits nothing. */
+function refuseUnwritableSetting(repairs: PluginRepairs): void {
+  repairs.editHostFile((host) => { trackerBlockOf(host); return []; });
 }
 
 /** The tracker block of `host`. THROWS when it has none that names its provider, which is onboard's to write whole. */
