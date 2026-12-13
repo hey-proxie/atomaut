@@ -11,7 +11,6 @@ import { emptyQueue, queueWriter, writerEnded } from "../queue.ts";
 import type { Queue, RunChoice } from "../queue/queue-entries-and-outcomes.ts";
 import type { Ticket } from "../source.ts";
 import { dependencyUpdateSweep, MAX_ATTEMPTS, RETRY_MS, SLOW_RETRY_MS } from "./sweep.ts";
-import { DEPENDENCY_EPIC } from "./ticket-request.ts";
 import { withRefusal } from "./request.ts";
 import { WRITER_REQUEST_CHARS } from "../writer-limits.ts";
 import type { DependencyState } from "./filed.ts";
@@ -25,7 +24,10 @@ const GROUP_BRANCH = "dependabot/npm_and_yarn/minor-and-patch-0123456789abcdef";
 const JOB_URL = "https://github.com/o/r/actions/runs/5/job/6";
 const CHANGELOG = "https://github.com/x/y/releases/tag/v2.0.0";
 
-type Overrides = Partial<{ repositories: () => readonly string[]; writer: { model: string; effort: string } | null; clones: Record<string, string>; cloneKeyOf: (repository: string) => string | undefined; queueRefuses: boolean; sourceHas: boolean;
+/** The epic the board's settings name (`tickets.dependencyEpic`) in these tests. */
+const DEPENDENCY_EPIC = "A11-251";
+
+type Overrides = Partial<{ dependencyEpic: string | null; toolRepository: string | null; repositories: () => readonly string[]; writer: { model: string; effort: string } | null; clones: Record<string, string>; cloneKeyOf: (repository: string) => string | undefined; queueRefuses: boolean; sourceHas: boolean;
   /** The add puts the ticket on the queue and then throws, as a queue whose save fails does. */
   queueSaveFails: boolean;
   /** What the tracker answers for the epic the requests' team is read from: its ticket (the default, in team A11), none, or a failed read. */
@@ -213,7 +215,7 @@ function board(over: Overrides = {}) {
     return epic === "throws" ? Promise.reject(new Error("the tracker is down\nat somewhere")) : Promise.resolve(epic);
   };
   const make = () => dependencyUpdateSweep({
-    codeHost: host, source: { read }, store, statePath, repositories: over.repositories ?? (() => [REPO]), clones: over.clones ?? {}, ...(over.cloneKeyOf === undefined ? {} : { cloneKeyOf: over.cloneKeyOf }),
+    codeHost: host, source: { read }, store, statePath, dependencyEpic: over.dependencyEpic === undefined ? DEPENDENCY_EPIC : over.dependencyEpic, toolRepository: over.toolRepository ?? null, repositories: over.repositories ?? (() => [REPO]), clones: over.clones ?? {}, ...(over.cloneKeyOf === undefined ? {} : { cloneKeyOf: over.cloneKeyOf }),
     writer: () => (over.writer === undefined ? { model: "opus", effort: "high" } : over.writer), runChoice: () => ({ model: "sonnet", effort: "medium" }),
     queueTickets: (tickets, choice, options) => {
       if (over.queueRefuses === true) throw new Error("A11-300 is a parent");
@@ -462,13 +464,13 @@ test("A11-255: a state file that cannot be read asks for nothing, and a code hos
   const unseen = board();
   unseen.host.seedPull("o/other", 1);
   const without = { ...unseen.host, openDependencyPulls: undefined };
-  const sweep = dependencyUpdateSweep({ codeHost: without, source: { read: () => Promise.resolve(null) }, store: unseen.store, statePath: unseen.statePath, repositories: () => [REPO], clones: {}, writer: () => ({ model: "opus", effort: "high" }),
+  const sweep = dependencyUpdateSweep({ codeHost: without, source: { read: () => Promise.resolve(null) }, store: unseen.store, statePath: unseen.statePath, repositories: () => [REPO], clones: {}, dependencyEpic: DEPENDENCY_EPIC, toolRepository: null, writer: () => ({ model: "opus", effort: "high" }),
     runChoice: () => ({ model: "opus", effort: "high" }), queueTickets: () => {}, wake: () => {}, now: () => 1, log: (line) => unseen.logs.push(line) });
   await sweep();
   assert.ok(unseen.logs.some((line) => /cannot list the dependency bot's pull requests/.test(line)));
 
   const cut = board();
-  const gone = dependencyUpdateSweep({ codeHost: cut.host, source: { read: (key) => Promise.resolve(key === DEPENDENCY_EPIC ? ({ key, title: key, team: "A11" } as Ticket) : null) }, store: cut.store, statePath: cut.statePath, repositories: () => ["o/never-given"], clones: {}, writer: () => ({ model: "opus", effort: "high" }),
+  const gone = dependencyUpdateSweep({ codeHost: cut.host, source: { read: (key) => Promise.resolve(key === DEPENDENCY_EPIC ? ({ key, title: key, team: "A11" } as Ticket) : null) }, store: cut.store, statePath: cut.statePath, repositories: () => ["o/never-given"], clones: {}, dependencyEpic: DEPENDENCY_EPIC, toolRepository: null, writer: () => ({ model: "opus", effort: "high" }),
     runChoice: () => ({ model: "opus", effort: "high" }), queueTickets: () => {}, wake: () => {}, now: () => 1, log: (line) => cut.logs.push(line) });
   await gone();
   assert.ok(cut.logs.some((line) => /o\/never-given's pull requests could not be listed/.test(line)));

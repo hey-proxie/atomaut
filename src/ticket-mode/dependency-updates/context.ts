@@ -19,6 +19,10 @@ export type DependencySweepDeps = Readonly<{
   statePath: string;
   /** The repositories the board serves, as `owner/name`. */
   repositories: () => readonly string[];
+  /** `tickets.dependencyEpic`: the ticket whose team every request is filed in, and which each dependency ticket relates to. Null when unset: then nothing is asked for (HEY-8). */
+  dependencyEpic: string | null;
+  /** `tickets.toolRepository`: the repository a defect of the tool is filed against, as `owner/name`. Null when unset: then no such defect is asked for (HEY-8). */
+  toolRepository: string | null;
   /** The host's clones by name, so a request can name the repository's clone in its form. */
   clones: Readonly<Record<string, string>>;
   /** The key `clones` lists the clone of a repository (`owner/name`) under, when the host knows better than the repository's name (A11-360: the clone of `a11ign/.github` listed as `github`). A test that names none is asked nothing. */

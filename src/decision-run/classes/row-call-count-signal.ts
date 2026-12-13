@@ -20,6 +20,7 @@
 //   * an order names a SET of rows (`rowCallCountOrders`'s key is `1,2,3`), and `itemOfKey` reads a set as no item: only an order naming ONE row is
 //     served by a run, and the others go to the seat as today.
 import { CLAIM_LABEL } from "../../claim-labels.ts";
+import { homeProjectDeclaration, toolRepoIn } from "../../project-config.ts";
 import { formatRowCallCountAssessment } from "../../work-gate/row-call-count-assessment.ts";
 import type { ItemRef, TicketFlag, TicketItem, TicketPort } from "../../ticket-port/port.ts";
 import type { BriefQuestion } from "../brief.ts";
@@ -27,7 +28,8 @@ import type { DecisionAction, DecisionClass, DecisionOrder } from "../registry.t
 
 export const CAUSE = "row-call-count-signal";
 export const ROW_TRACKER = "github";
-export const ROW_SCOPE = "a11ign/agent-org";
+/** Null on a project that declares no tool repository: no order then names a row of it, and every one is the standing seat's. */
+export const ROW_SCOPE = toolRepoIn(homeProjectDeclaration().code);
 
 /** The answers, and the one given when the run has nothing to add: the seat's own default. */
 export const ONE_UNIT = "one-unit";
@@ -67,7 +69,7 @@ export class GapGoneError extends Error {
 
 const rowOf = (order: Pick<DecisionOrder, "causeKey">): ItemRef | null => {
   const found = /\/(\d+)$/.exec(order.causeKey);
-  return found === null ? null : { tracker: ROW_TRACKER, scope: ROW_SCOPE, id: Number(found[1]) };
+  return found === null || ROW_SCOPE === null ? null : { tracker: ROW_TRACKER, scope: ROW_SCOPE, id: Number(found[1]) };
 };
 
 function buildQuestion(order: DecisionOrder, port: Pick<TicketPort, "readItem">): BriefQuestion {
@@ -83,7 +85,7 @@ function buildQuestion(order: DecisionOrder, port: Pick<TicketPort, "readItem">)
 
 function claimedRow(order: DecisionOrder, port: Pick<TicketPort, "readItem">): TicketItem {
   const ref = rowOf(order);
-  if (ref === null) throw new GapGoneError({ tracker: ROW_TRACKER, scope: ROW_SCOPE, id: 0 }, "is not named by the order's key");
+  if (ref === null) throw new GapGoneError({ tracker: ROW_TRACKER, scope: ROW_SCOPE ?? "", id: 0 }, "is not named by the order's key, or the project declares no repository for it");
   const item = port.readItem(ref);
   if (item === null) throw new GapGoneError(ref, "could not be read, so nothing is decided on a guess");
   if (item.state !== CLAIMED_STATE) throw new GapGoneError(ref, `is ${item.state ?? "in no state"}, not ${CLAIMED_STATE}: the claim the signal named is gone`);

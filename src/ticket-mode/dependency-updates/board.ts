@@ -43,6 +43,7 @@ export function boardDependencySweep(board: BoardDependencies): () => Promise<vo
   const sweep = dependencyUpdateSweep({
     codeHost: board.codeHost, source: board.source, store: board.store, statePath: join(dirname(board.queuePath), DEPENDENCY_TICKETS_FILE),
     repositories: board.repositories ?? (() => reviewedRepositoriesOf(settings.clones, remote)), clones: settings.clones, cloneKeyOf: (repository) => gateCloneKeyOf(settings.clones, repository, remote),
+    dependencyEpic: settings.dependencyEpic ?? null, toolRepository: settings.toolRepository ?? null,
     writer: () => (settings.writer === null ? null : { model: choice().writerModel ?? settings.writer.model, effort: choice().writerEffort ?? settings.writer.effort }),
     runChoice: () => ({ model: choice().model, effort: choice().effort }),
     queueTickets: board.queueTickets, wake: board.wake, now: board.now, log: (line) => process.stderr.write(`ticket:serve: ${line}\n`),

@@ -57,6 +57,8 @@ const HOST = {
     writer: { run: "write {request} into {dir}", model: "opus", effort: "high" },
     preflight: [{ name: "lint", run: "true", timeoutSeconds: 30 }],
     workingState: "In Progress",
+    dependencyEpic: "ENG-7",
+    toolRepository: "owner/tool",
     connectors: ["^mcp__linear__(get|list)_"],
     publish: { run: "publish {prs} into {dir}", model: "haiku", effort: "low", connectors: ["^mcp__slack__send"] },
     drafts: true,

@@ -24,9 +24,9 @@ import { sandboxGitEnv } from "../lib/git-env.ts";
 import { rows } from "../plugins/rows.ts";
 import { measure, mergedRows, parseLedger, readInstances, readTranscripts, rowsClosedBy } from "../wakes-per-row.ts";
 import { aggregate, claimsOf, MOVES, renderAggregate, weekStart, type TrackerClass } from "./aggregate.ts";
-import { ORG_TRACKER_REPO, rowTracker } from "../row-tracker.ts";
+import { rowTracker } from "../row-tracker.ts";
 import { declaredRegionFiles } from "../region-paths.ts";
-import type { ProjectDeclaration } from "../project-config.ts";
+import { toolRepoIn, type ProjectDeclaration } from "../project-config.ts";
 import { buildMap } from "./map.ts";
 import { swimlane } from "./swimlane.ts";
 import { conditionalReader, readValidators, saveValidators } from "./publish.ts";
@@ -983,7 +983,7 @@ async function readSources({ since, storePath, budget, log }: { since: number; s
   const metered = meteredGhApi({ held: heldValidators, now });
   const gh = budgetedGh({ gh: metered, budget, floor: RATE_FLOOR, gapMs: PACE_GAP_MS });
   const { pulls, openRows } = readListings({ repos: declaration.code.map((code) => code.repo), rowRepo, window: { from: since, to: now }, gh, budget });
-  const moves = readMoves({ rowRepo, gh }); // one counted call for each package that moved, BEFORE the long reading that can spend the budget: when its row closed
+  const moves = readMoves({ rowRepo, code: declaration.code, gh }); // one counted call for each package that moved, BEFORE the long reading that can spend the budget: when its row closed
   const { events: seen, unreadRows } = githubEventsOfMerged({ pulls, rowRepo, held: store.events, gh });
   const addedOfMerged = appendToStore(store, seen).added;
   const named = githubEventsOfNamed({ held: store.events, since, rowRepo, gh, validators: metered.validators }); // after the merged reading is in the store: a subject it read is not read twice
@@ -995,10 +995,12 @@ async function readSources({ since, storePath, budget, log }: { since: number; s
 }
 
 /**
- * The time each package's move row closed (#3967), from the row itself: one counted call each. A stop of the budget leaves `at` null, printed `not held`, never a guess; any other failure is thrown.
+ * The time each package's move row closed (#3967), from the row itself: one counted call each, made with `gh`. A stop of the budget leaves `at` null, printed `not held`, never a guess; any other failure is thrown.
+ * The rows are those of the one project the packages left, which declares both of them in `code`. Any other project has no row of those numbers in `rowRepo`: nothing is asked and no move is reported (HEY-8).
  */
-export function readMoves({ rowRepo, gh }: { rowRepo: string; gh: (args: string[]) => any; }): Move[] {
-  return MOVES.map((move) => {
+export function readMoves({ rowRepo, code, gh }: { rowRepo: string; code: readonly { repo: string }[]; gh: (args: string[]) => any; }): Move[] {
+  const declaresBoth = MOVES.every((move) => code.some(({ repo }) => repo === move.repo));
+  return (declaresBoth ? MOVES : []).map((move) => {
     try {
       const closedAt = gh([`repos/${rowRepo}/issues/${move.row}`]).closed_at;
       return { ...move, at: closedAt ? Date.parse(closedAt) : null };
@@ -1031,7 +1033,7 @@ function trackerClassOf(body: string | null | undefined, declaration: ProjectDec
   if (typeof body !== "string") return "unclassified";
   const { tracker, unreadable } = rowTracker(declaredRegionFiles(body), declaration, declaration.tracker);
   if (unreadable) return "unclassified";
-  return tracker.repo === ORG_TRACKER_REPO ? "org" : "product";
+  return tracker.repo === toolRepoIn(declaration.tracker) ? "org" : "product";
 }
 
 /**

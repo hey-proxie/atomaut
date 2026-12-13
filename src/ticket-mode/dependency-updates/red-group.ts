@@ -33,7 +33,7 @@ export async function watchGroup(ctx: SweepContext, ask: (request: TicketRequest
   const key = redGroupKey(repository, pull.number, head);
   if (!due(state.tickets[key], deps.now())) return;
   if (state.reruns[recorded] !== head) return rerunOnce(ctx, { recorded, head, url: pull.url, failures: read.failures });
-  await ask({ key, repository, request: async (team) => redGroupRequest({ team, repository, url: pull.url, headRefName: pull.headRefName, group, head, jobs: await failingJobsOf(ctx, read.failures) }) });
+  await ask({ key, repository, request: async (team, epic) => redGroupRequest({ team, epic, repository, url: pull.url, headRefName: pull.headRefName, group, head, jobs: await failingJobsOf(ctx, read.failures) }) });
 }
 
 /** Each failing check, and for the first few the lines of its log that name the failure; a log that cannot be read leaves the job named with no lines. */

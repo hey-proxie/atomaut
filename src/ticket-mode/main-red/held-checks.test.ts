@@ -75,7 +75,7 @@ test("A11-428: a check held as red on main with no owner is recorded with its er
   made.box.queue = { ...made.box.queue, entries: [held] };
   const requests = fixRequests(made.box.queue, {});
   assert.deepEqual(requests.map(({ key, repository }) => [key, repository]), [[KEY, REPO]], "one request, for the repository and the check");
-  const text = await requests[0]!.request("A11");
+  const text = await requests[0]!.request("A11", "A11-251");
   assert.match(text, /^unattended: file one ticket/, "the writer takes the unattended create");
   assert.ok(text.includes("```text\nnot ok 3 - migrate-host collects no tests\nAssertionError: expected 1 to equal 0\n```"), "the check's error lines are quoted as data");
   assert.ok(text.includes("- **Labels:** the `Ticket mode` goal label. Set no Bucket label") && !text.includes("**Bucket:**"), "it carries the Ticket mode goal label, and no Bucket, which this team has no group for");
@@ -89,7 +89,7 @@ test("A11-428: one fix ticket serves every pull request held on the same check: 
   made.box.queue = { ...made.box.queue, entries: [first, second] };
   const requests = fixRequests(made.box.queue, {});
   assert.equal(requests.length, 1, "one request for the repository and the check");
-  assert.ok((await requests[0]!.request("A11")).includes(`  - ${FIRST_URL}\n  - ${SECOND_URL}`), "naming both pull requests it holds");
+  assert.ok((await requests[0]!.request("A11", "A11-251")).includes(`  - ${FIRST_URL}\n  - ${SECOND_URL}`), "naming both pull requests it holds");
   made.set({ [KEY]: { state: "requested", writerRun: "wdep-1", at: 1, attempts: 0 } });
   const asked = await hold(made, first, FIRST_URL);
   assert.equal(asked.checkHeads?.[FIRST_URL]?.note, `${CHECK} is red on main / not this run's; a fix ticket is being filed`);
