@@ -409,18 +409,22 @@ type Consent = (creates: string) => Promise<boolean>;
 /** Runs the repair of each offer among `checks` that `consent` gives, saying through `deps` what each did. @returns whether any ran */
 async function offerRepairs(checks: readonly Check[], consent: Consent, deps: Session): Promise<boolean> {
   let ran = false;
-  for (const offer of offersOf(checks)) {
-    if (offer.repair.creates === undefined || (await consent(offer.repair.creates))) ran = await runOffer(offer, deps);
-  }
+  for (const offer of offersOf(checks)) ran = (await runIfWanted(offer, consent, deps)) || ran;
   return ran;
 }
 
-/** Runs the repair of an offer, saying through `deps` what it did, or why it could not: onboard goes on either way. @returns true, since it ran */
-async function runOffer({ name, repair }: Offer, deps: Session): Promise<boolean> {
+/** Runs the repair of `offer` when it creates nothing or `consent` gives what it creates, saying through `deps` what it did. @returns whether it ran */
+async function runIfWanted(offer: Offer, consent: Consent, deps: Session): Promise<boolean> {
+  const wanted = offer.repair.creates === undefined || (await consent(offer.repair.creates));
+  if (wanted) await runOffer(offer, deps);
+  return wanted;
+}
+
+/** Runs the repair of an offer, saying through `deps` what it did, or why it could not: onboard goes on either way. */
+async function runOffer({ name, repair }: Offer, deps: Session): Promise<void> {
   const result = await repair.run().catch((err: unknown) => ({ ok: false, line: messageOf(err) }));
   if (result.ok) deps.say.done(result.line);
   else deps.say.warning(`Could not repair ${name}`, result.line);
-  return true;
 }
 
 /** Yes on a profile run, which `options` name, since the profile is the consent, as `doctor --fix` is; asked through `deps` of a person at a terminal; no otherwise. */

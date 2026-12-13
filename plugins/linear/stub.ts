@@ -63,15 +63,27 @@ function readsOf(teams: readonly StubTeam[], tickets: readonly Ticket[]): Readon
 /** What the workspace does for each mutation of `teams` and `tickets`, by its name. */
 function writesOf(teams: readonly StubTeam[], tickets: Ticket[]): Readonly<Record<string, Answerer>> {
   return {
-    workflowStateCreate: ({ input }) => done("workflowStateCreate", teamById(teams, input.teamId).states.push({ name: input.name, type: input.type })),
-    issueLabelCreate: ({ input }) => done("issueLabelCreate", teamById(teams, input.teamId).labels.push({ name: input.name, isGroup: false })),
-    issueCreate: ({ input }) => {
-      const identifier = `${teamById(teams, input.teamId).key}-${tickets.length + 1}`;
-      tickets.push({ identifier, title: input.title, description: input.description });
-      return { issueCreate: { success: true, issue: { identifier } } };
-    },
+    workflowStateCreate: ({ input }) => addState(teamById(teams, input.teamId), input),
+    issueLabelCreate: ({ input }) => addLabel(teamById(teams, input.teamId), input),
+    issueCreate: ({ input }) => fileTicket(teamById(teams, input.teamId), tickets, input),
   };
 }
 
-/** The answer to `mutation` once what it asks is held: `_held` is taken so that the change is made before the answer is built. */
-const done = (mutation: string, _held: number) => ({ [mutation]: { success: true } });
+/** Holds the state `input` names in `team`, and answers as Linear does. */
+function addState(team: StubTeam, input: Readonly<Record<string, any>>) {
+  team.states.push({ name: input.name, type: input.type });
+  return { workflowStateCreate: { success: true } };
+}
+
+/** Holds the label `input` names in `team`, and answers as Linear does. */
+function addLabel(team: StubTeam, input: Readonly<Record<string, any>>) {
+  team.labels.push({ name: input.name, isGroup: false });
+  return { issueLabelCreate: { success: true } };
+}
+
+/** Files the ticket `input` describes in `team`, among `tickets`, and answers with its key. */
+function fileTicket(team: StubTeam, tickets: Ticket[], input: Readonly<Record<string, any>>) {
+  const identifier = `${team.key}-${tickets.length + 1}`;
+  tickets.push({ identifier, title: input.title, description: input.description });
+  return { issueCreate: { success: true, issue: { identifier } } };
+}

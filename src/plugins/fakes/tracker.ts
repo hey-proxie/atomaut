@@ -191,45 +191,45 @@ const statesOf = (team: string, created: readonly FakeCreated[]): readonly Reado
   [...FAKE_STATES, ...created.flatMap((made) => (made.kind === "state" && made.team === team ? [{ name: made.name, type: made.type }] : []))];
 
 /** What the fake's setup works over: its tickets, what it files with, what it has `created`, and how a ticket is held. */
-type Setting = Readonly<{ held: Tickets; filing: FakeFiling; created: FakeCreated[]; hold: (ticket: Ticket) => void }>;
+type FakeSetup = Readonly<{ held: Tickets; filing: FakeFiling; created: FakeCreated[]; hold: (ticket: Ticket) => void }>;
 
 /**
- * Contract 1.14's setup over `setting`: a team is one `setFiling` names or a ticket is in. Each operation is refused, as a tracker does, for another, and a name the team already has is not made twice.
+ * Contract 1.14's setup over `fake`: a team is one `setFiling` names or a ticket is in. Each operation is refused, as a tracker does, for another, and a name the team already has is not made twice.
  */
-function setupOf(setting: Setting): TrackerSetup {
-  const { held, filing } = setting;
+function setupOf(fake: FakeSetup): TrackerSetup {
+  const { held, filing } = fake;
   const known = (team: string): void => {
     if (filing.teams.includes(team) || [...held.values()].some(({ ticket }) => ticket.team === team)) return;
     throw new Error(`fake tracker: no team ${JSON.stringify(team)}`);
   };
-  return { ...setupReadsOf(setting, known), ...setupWritesOf(setting, known) };
+  return { ...setupReadsOf(fake, known), ...setupWritesOf(fake, known) };
 }
 
-/** The setup's reads of the `filing` and the `created` of its setting, each refused by `known` for a team the fake has none of. */
-function setupReadsOf({ filing, created }: Setting, known: (team: string) => void): Pick<TrackerSetup, "states" | "labels"> {
+/** The setup's reads of the `filing` and the `created` of `fake`, each refused by `known` for a team the fake has none of. */
+function setupReadsOf({ filing, created }: FakeSetup, known: (team: string) => void): Pick<TrackerSetup, "states" | "labels"> {
   return {
     states: async (team) => { known(team); return statesOf(team, created); },
     labels: async (team) => { known(team); return [...(filing.labels[team] ?? [])]; },
   };
 }
 
-/** The setup's writes to `setting`, each refused by `known` for a team the fake has none of. */
-function setupWritesOf(setting: Setting, known: (team: string) => void): Pick<TrackerSetup, "createState" | "createLabel" | "createEpic"> {
+/** The setup's writes to `fake`, each refused by `known` for a team the fake has none of. */
+function setupWritesOf(fake: FakeSetup, known: (team: string) => void): Pick<TrackerSetup, "createState" | "createLabel" | "createEpic"> {
   return {
-    createState: async (team, name, type) => { known(team); addState(setting, team, { name, type }); },
-    createLabel: async (team, name) => { known(team); addLabel(setting, team, name); },
-    createEpic: async (team, epic) => { known(team); return { key: holdEpic(setting, team, epic) }; },
+    createState: async (team, name, type) => { known(team); addState(fake, team, { name, type }); },
+    createLabel: async (team, name) => { known(team); addLabel(fake, team, name); },
+    createEpic: async (team, epic) => { known(team); return { key: holdEpic(fake, team, epic) }; },
   };
 }
 
 /** Adds the state to `team` in what the setup has `created`. THROWS when the team has its name. */
-function addState({ created }: Setting, team: string, { name, type }: Readonly<{ name: string; type: NewStateType }>): void {
-  refuseTaken(statesOf(team, created).map((state) => state.name), name, "state");
+function addState({ created }: FakeSetup, team: string, { name, type }: Readonly<{ name: string; type: NewStateType }>): void {
+  refuseTaken(statesOf(team, created).map((held) => held.name), name, "state");
   created.push({ kind: "state", team, name, type });
 }
 
 /** Adds the label `name` to `team`'s filing labels and to what the setup has `created`. THROWS when the team has it. */
-function addLabel({ filing, created }: Setting, team: string, name: string): void {
+function addLabel({ filing, created }: FakeSetup, team: string, name: string): void {
   const held = filing.labels[team] ?? [];
   refuseTaken(held, name, "label");
   Object.assign(filing, { labels: { ...filing.labels, [team]: [...held, name] } });
@@ -242,7 +242,7 @@ function refuseTaken(names: readonly string[], name: string, what: string): void
 }
 
 /** Holds with `hold` a plain ticket with no label in `team`, of the epic's `title` and `description`, under a key none of `held` has; records it in `created`, and answers the key. */
-function holdEpic({ held, created, hold }: Setting, team: string, { title, description }: Readonly<{ title: string; description: string }>): string {
+function holdEpic({ held, created, hold }: FakeSetup, team: string, { title, description }: Readonly<{ title: string; description: string }>): string {
   const key = freeKey(held);
   hold(fakeTicket(key, { title, description, team }));
   created.push({ kind: "epic", team, key, title });
