@@ -242,12 +242,8 @@ async function makeBoard(board: Board, reach: Reach, { repairs, deps }: Readonly
   if (current.number !== board.number && (await refusalIsAPersons(reach.access, () => hasBoard(reach, current)))) return `${board.owner} has #${current.number}, which project.json declares by now`;
   const taken = declared.filter((other) => other.board.owner === board.owner && !declares(other, current)).map((other) => other.board.number);
   const { number, did } = await refusalIsAPersons(reach.access, () => boardOf(reach, current, taken));
-  return `${did}; ${await writeBoardNumber(repairs, current, number)}${movedWords(current, number, taken)}`;
+  return `${did}; ${await writeBoardNumber(repairs, current, { number, taken })}`;
 }
-
-/** What is said when another entry declared the `number` GitHub gave the board just made for `board`, and now declares `board`'s old one; `taken` are the numbers the other entries declared. */
-const movedWords = (board: Board, number: number, taken: readonly number[]): string => (taken.includes(number)
-  ? `; an entry that declared ${board.owner}#${number} now declares #${board.number}, since GitHub gave #${number} to this board` : "");
 
 /** Whether a tracker `entry`, as the declaration holds it, still declares `board`. PURE. */
 const declares = (entry: TrackerEntry, board: Board): boolean => board.keys.includes(entry.key) && entry.board.owner === board.owner && entry.board.number === board.number;
@@ -266,33 +262,38 @@ async function boardOf({ owner, access }: Reach, board: Board, taken: readonly n
   return { number, did: `created the project board ${login}#${number} "${title}"` };
 }
 
-/** Writes `number` with `repairs` into each entry that declares `board`, and says what is left to do. THROWS naming the number when it cannot, since the board is there by then. */
-async function writeBoardNumber(repairs: PluginRepairs, board: Board, number: number): Promise<string> {
+/** The number GitHub gave a board, and the numbers the owner's other entries declared as it was asked for. */
+type Numbered = Readonly<{ number: number; taken: readonly number[] }>;
+
+/** Writes the `made` number with `repairs` into each entry that declares `board`, and says what is left to do. THROWS naming the number when it cannot, since the board is there by then. */
+async function writeBoardNumber(repairs: PluginRepairs, board: Board, made: Numbered): Promise<string> {
   try {
-    const backup = await repairs.editProjectFile((project) => numberEdits(project, board, number));
-    return writtenWords(board, number, backup);
+    const backup = await repairs.editProjectFile((project) => numberEdits(project, board, made.number));
+    return writtenWords(board, made, backup);
   } catch (err) {
-    throw new Error(`the board is ${board.owner}#${number}, but project.json could not be written (${reasonOf(err)}): set its tracker board.number to ${number}`);
+    throw new Error(`the board is ${board.owner}#${made.number}, but project.json could not be written (${reasonOf(err)}): set its tracker board.number to ${made.number}`);
   }
 }
 
-/** What is said after `number` was written for `board`, with the old file kept at `backup`; null is a write that changed nothing, the number declared before or the entries changed meanwhile. */
-function writtenWords(board: Board, number: number, backup: string | null): string {
-  if (backup !== null) return `wrote board.number ${number} in project.json (the old file is kept at ${backup}): commit it, and restart a running board to read it`;
-  return number === board.number ? "project.json declares that number already" : `project.json changed meanwhile, so it was not written: set its tracker board.number to ${number}`;
+/** What is said after the `number` was written for `board` (`taken` as {@link Numbered}), with the old file kept at `backup`; null is a write that changed nothing, the number declared before or the entries changed meanwhile. */
+function writtenWords(board: Board, { number, taken }: Numbered, backup: string | null): string {
+  if (backup === null) return number === board.number ? "project.json declares that number already" : `project.json changed meanwhile, so it was not written: set its tracker board.number to ${number}`;
+  const written = `wrote board.number ${number} in project.json (the old file is kept at ${backup}): commit it, and restart a running board to read it`;
+  return taken.includes(number) ? `${written}; an entry that declared ${board.owner}#${number} now declares #${board.number}, since GitHub gave #${number} to this board` : written;
 }
 
 /**
- * The edits that set `number` on each tracker entry of `project` that declares `board`. An entry of the same owner that declared `number` takes `board`'s old one: GitHub held no board of its number, so the board
- * just made must not read as that entry's. PURE.
+ * The edits that set `number` on each tracker entry of `project` that declares `board`, and none where no entry does. An entry of the same owner that declared `number` takes `board`'s old one: GitHub held no board
+ * of its number, so the board just made must not read as that entry's. PURE.
  */
 function numberEdits(project: Readonly<Record<string, unknown>>, board: Board, number: number): Edit[] {
-  if (number === board.number) return [];
+  const tracker = project.tracker as TrackerEntry[];
+  if (number === board.number || !tracker.some((entry) => declares(entry, board))) return [];
   const nextOf = (entry: TrackerEntry): number | null => {
     if (declares(entry, board)) return number;
     return entry.board.owner === board.owner && entry.board.number === number ? board.number : null;
   };
-  return (project.tracker as TrackerEntry[]).flatMap((entry, at) => {
+  return tracker.flatMap((entry, at) => {
     const next = nextOf(entry);
     return next === null ? [] : [{ path: ["tracker", String(at), "board", "number"], value: next }];
   });

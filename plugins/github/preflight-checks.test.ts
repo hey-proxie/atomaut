@@ -102,13 +102,15 @@ test("a board that was made but whose number cannot be written is named, so a pe
 
 test("a declaration that changes while the board is being made is not said to hold its number", async () => {
   const world = github({ owners: { acme: { kind: "Organization", projects: [] } } });
-  const at = project([entry("", "acme/app", "acme#7")]);
+  const at = project([entry("", "acme/app", "acme#7"), entry("tool", "acme/tool", "acme#1")]);
+  const changed = at.text.replace('"number":7}', '"number":9}');
   const repairs: PluginRepairs = { ...at.repairs, editProjectFile: async (edits) => {
-    writeFileSync(at.projectPath, at.text.replace('"number":7}', '"number":9}'));
+    writeFileSync(at.projectPath, changed);
     return at.repairs.editProjectFile(edits);
   } };
-  const lines = await repaired(await preflightChecks({}, depsOf(world, at, { repairs })));
-  assert.equal(lines[0], 'repaired project board acme#7: created the project board acme#1 "app"; project.json changed meanwhile, so it was not written: set its tracker board.number to 1');
+  const [app] = await preflightChecks({}, depsOf(world, at, { repairs }));
+  assert.equal((await repaired([app]))[0], 'repaired project board acme#7: created the project board acme#1 "app"; project.json changed meanwhile, so it was not written: set its tracker board.number to 1');
+  assert.equal(at.read(), changed, "no other entry's number is moved either");
 });
 
 test("an organisation's board is read and created with a token of the scheduler App's installation there, and a person's with the gh account", async () => {
