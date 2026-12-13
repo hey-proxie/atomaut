@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 
 /** The recorded panes, by file name without `.txt`. */
-export const PANE_FIXTURES = ["working-with-lan-address", "trust", "safety-rm", "idle"] as const;
+export const PANE_FIXTURES = ["working-with-lan-address", "trust", "safety-rm", "idle", "bypass"] as const;
 export type PaneFixture = (typeof PANE_FIXTURES)[number];
 
 /** A private LAN address, as a run's output can show one, built from parts. */

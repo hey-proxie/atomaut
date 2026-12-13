@@ -156,9 +156,9 @@ testEach("add_decision refuses in the board's words or its own", [
   assert.equal(posts(answer.calls).length, posted);
 });
 
-test("stop, remove and pause are marked destructive; the rest are not", () => {
+test("stop, remove, close and pause are marked destructive; the rest are not", () => {
   const destructive = actionTools({ board: fakeBoard({}) }).filter(({ annotations }) => annotations?.destructiveHint === true).map(({ name }) => name);
-  assert.deepEqual(destructive, ["stop", "remove", "pause"]);
+  assert.deepEqual(destructive, ["stop", "remove", "close", "pause"]);
 });
 
 /** A fake board whose `/api/queue` answers `choices`, as the board records them (A11-543). */
@@ -186,4 +186,25 @@ test("A11-543: queue names no model when the board's answer holds no choices", a
   const { text } = await act("queue", { keys: ["A11-232"], model: "sonnet", effort: "high" }, queueAnswering(undefined));
   assert.equal(text, "the board did not say what it recorded for A11-232; read ticket(<key>, detail) to check; A11-232 is now queued (blocked)");
   assert.doesNotMatch(text, /sonnet|opus/);
+});
+
+const PARKED: ViewEntry = { ...STOPPED, outcome: { kind: "needs-human", reason: "q" }, workspace: "w4", pane: "w4:p1" };
+const CLOSE_ROUTES: Routes = { "GET /api/queue/A11-256": { entry: PARKED, runLog: [] }, "POST /api/queue/A11-256/close": queueOf([STOPPED]) };
+
+test("HEY-5: close posts the run's close, and only with confirm: true", async () => {
+  const unconfirmed = await act("close", { key: "A11-256" }, CLOSE_ROUTES);
+  assert.deepEqual([unconfirmed.isError, unconfirmed.calls], [true, []]);
+  assert.equal(unconfirmed.text, "refused: closing A11-256's workspace needs confirm: true, so it is never done by a default or a guess");
+  const { text, isError, calls } = await act("close", { key: "A11-256", confirm: true }, CLOSE_ROUTES);
+  assert.equal(isError, undefined);
+  assert.match(text, /^closed the workspace of A11-256; A11-256 is now finished/);
+  assert.deepEqual(posts(calls), [{ method: "POST", path: "/api/queue/A11-256/close", body: {} }]);
+});
+
+testEach("HEY-5: close refuses a run that holds no parked workspace, which the board's route would answer as done", [
+  { name: "a running run", entry: { ...PARKED, phase: "running" as const, outcome: undefined }, text: "refused: A11-256 holds no finished run's workspace to close: its run is running" },
+  { name: "a run already closed", entry: STOPPED, text: "refused: A11-256 holds no finished run's workspace to close: its run is finished, with no workspace" },
+], async ({ entry, text }) => {
+  const answer = await act("close", { key: "A11-256", confirm: true }, { "GET /api/queue/A11-256": { entry, runLog: [] } });
+  assert.deepEqual({ text: answer.text, isError: answer.isError, posted: posts(answer.calls) }, { text, isError: true, posted: [] });
 });

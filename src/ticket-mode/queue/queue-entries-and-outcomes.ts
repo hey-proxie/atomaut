@@ -505,6 +505,8 @@ export type Entry = Readonly<{
    * waiting, and when the run ends.
    */
   idleSince?: number;
+  /** Set while the idle watch's last read of an idle run's pane showed background work running (HEY-5): the run waits on it, so `needs_attention` does not list it as idle. Dropped with `idleSince`. */
+  idleBackground?: true;
   /** The board's last resume prompt to this running run (A11-279), which its card says: see {@link ResumeNote}. Dropped once the run writes an outcome after it, and when the run ends. */
   resume?: ResumeNote;
   /** Set while a re-review at an unchanged head stays not convinced (A11-290): see {@link Standoff}. Carried through every round, and dropped when the pull request's head moves on. */

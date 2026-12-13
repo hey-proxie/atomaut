@@ -118,7 +118,7 @@ async function assertTrustPromptAnswered(served: Awaited<ReturnType<typeof serve
   const { text } = await tool.call({ key: "A11-467" });
   const lines = text.split("\n");
   assert.equal(lines[0], "A11-467: needs-you, pane w7-1 in workspace w7; last 19 lines, newest last, read at 21:01:10Z:");
-  assert.equal(lines[1], "Prompt (trust): Claude Code is asking to trust /home/agent/.local/state/agent-org/tickets/A11-467: answer it in the terminal. No tool answers it: a person does, in the run's terminal.");
+  assert.equal(lines[1], "Prompt (trust): Claude Code is asking to trust /home/agent/.local/state/agent-org/tickets/A11-467: answer it in the terminal. A person answers it, with pane_input or in the run's terminal.");
   assert.equal(lines.at(-1), " Enter to confirm · Esc to exit");
   assert.ok(Buffer.byteLength(text, "utf8") <= CONCISE_BYTES);
   assert.deepEqual(served.calls.map(({ path: sent }) => sent).sort(), ["/api/pane?key=A11-467&lines=40", "/api/queue"]);

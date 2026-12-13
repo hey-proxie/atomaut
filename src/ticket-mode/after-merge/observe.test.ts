@@ -54,7 +54,7 @@ test("A11-277: a merge in the repository on a run with no person's action passes
   const ours = "https://github.com/a11ign/agent-org/pull/1920";
   assert.equal(observed(check, facts({ queue: runLog({ "A11-270": [merged(ours, LISTED - 1)] }) })), null, "a merge before the board began to watch");
   assert.equal(observed(check, facts({ queue: runLog({ "A11-270": [merged("https://github.com/a11ign/lab/pull/40", LISTED + 1)] }) })), null, "a merge in another repository");
-  for (const person of [{ kind: "answered", by: "answer", at: 1 }, { kind: "answered", by: "terminal", at: 1 }, { kind: "round", cause: "talk", reason: null, at: 1 }, { kind: "round", cause: "asked", reason: null, at: 1 }] as const) {
+  for (const person of [{ kind: "answered", by: "answer", at: 1 }, { kind: "answered", by: "terminal", at: 1 }, { kind: "round", cause: "talk", reason: null, at: 1 }, { kind: "round", cause: "asked", reason: null, at: 1 }, { kind: "pane-input", by: "person", sent: "keys esc", at: 1 }] as const) {
     assert.equal(observed(check, facts({ queue: runLog({ "A11-270": [person, merged(ours, LISTED + 1)] }) })), null, `a run with ${person.kind} ${"by" in person ? person.by : person.cause}`);
   }
   const board = { kind: "round", cause: "feedback", reason: "red checks", at: 1 } as const;

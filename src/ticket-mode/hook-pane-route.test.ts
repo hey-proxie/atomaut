@@ -27,3 +27,24 @@ testEach("a repository's own api/pane file, and a command that only names the ro
 test("a run may not call pane under the agent-org server", () => {
   assert.equal(toolVerdict("mcp__agent-org__pane", {}, { connectors: [/^mcp__.*/] }).code, 2);
 });
+
+testEach("HEY-5: a run may not type into another run's pane through the board", [
+  { name: "curl at the input action", command: "curl -X POST http://127.0.0.1:4747/api/queue/HEY-2/input -d '{\"text\":\"continue\"}'" },
+  { name: "at a port in a variable", command: "curl -s -X POST \"http://localhost:$PORT/api/queue/HEY-2/input\" -d @body.json" },
+], ({ command }) => {
+  const verdict = toolVerdict("Bash", { command });
+  assert.equal(verdict.code, 2, command);
+  assert.match(verdict.say[0], /the board's queue actions and tracker writes are the person's/);
+});
+
+testEach("HEY-5: a run may not call pane_input under any server name, or close under agent-org", [
+  { name: "agent-org pane_input", toolName: "mcp__agent-org__pane_input" },
+  { name: "pane_input under another name", toolName: "mcp__board__pane_input" },
+  { name: "agent-org close", toolName: "mcp__agent-org__close" },
+], ({ toolName }) => {
+  assert.equal(toolVerdict(toolName, {}, { connectors: [/^mcp__.*/] }).code, 2);
+});
+
+test("HEY-5: another connector's close stays the allow-list's to decide", () => {
+  assert.equal(toolVerdict("mcp__browser__close", {}, { connectors: [/^mcp__browser__/] }).code, 0);
+});

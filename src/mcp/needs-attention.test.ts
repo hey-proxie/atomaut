@@ -112,7 +112,7 @@ test("A11-479: a running run that reads Needs you on a dialog names its pane, an
     prompt: "Claude Code is asking to trust /home/agent/.local/state/agent-org/tickets/A11-468: answer it in the terminal" });
   assert.match(item.reason, /Claude Code is asking to trust \/home\/agent\/.local\/state\/agent-org\/tickets\/A11-468/);
   assert.match(item.reason, /; pane w8-1 in workspace w8$/);
-  assert.equal(item.act, "pane(key: \"A11-468\") shows it; no board action: answer the dialog in the run's terminal");
+  assert.equal(item.act, "pane(key: \"A11-468\") shows it; answer the dialog with pane_input(key: \"A11-468\", choice: \"<its words>\", confirm: true) or in the run's terminal");
 });
 
 test("A11-479: a finished Needs-you run names no pane, and its act is unchanged", () => {
@@ -124,7 +124,7 @@ test("A11-479: a finished Needs-you run names no pane, and its act is unchanged"
 test("A11-479: a Needs-you run that holds no workspace is not pointed at pane, which would answer that it has no terminal", () => {
   const item = needsYouItemOf({ ticket: { key: "A11-469", url: "u", branch: "b" }, phase: "starting", startedAt: NOW - HOUR, waiting: true, prompt: "a dialog" });
   assert.doesNotMatch(item.reason, /pane/);
-  assert.equal(item.act, "no board action: answer the dialog in the run's terminal");
+  assert.equal(item.act, "answer the dialog in the run's terminal");
 });
 
 const ARMED_URL = "https://github.com/a11ign/agent-org/pull/2140";
@@ -189,7 +189,7 @@ test("A11-511: a running run on a trust dialog for a folder the board made is li
   assert.match(items[0].reason, /a defect of the board's pre-trust \(A11-511\)/);
   assert.ok(items[0].reason.includes(dir), items[0].reason);
   assert.match(items[0].reason, /; pane w8-1 in workspace w8$/);
-  assert.equal(items[0].act, "pane(key: \"A11-510\") shows it; no board action: a person answers the dialog in the run's terminal, and the board's pre-trust (claude-trust.ts) is at fault");
+  assert.equal(items[0].act, "pane(key: \"A11-510\") shows it; a person answers the dialog with pane_input(key: \"A11-510\", choice: \"<its words>\", confirm: true) or in the run's terminal, and the board's pre-trust (claude-trust.ts) is at fault");
 });
 
 test("A11-511: a trust defect is listed after a session ask and before Needs you; a plain trust dialog for another directory is still Needs you", () => {
@@ -243,4 +243,33 @@ test("A11-559: an idle-fill-cap item is listed after a stalled one and before a 
   const held: BoardSignal = { kind: "filing-held", key: null, target: "stalled:A11-77", reason: "held by the daily cap", since: NOW - HOUR, act: "no board action" };
   const items = attentionItems({ asks: [], queue: queueOf([]), health: quiet, signals: [held, cap, stalledSignal(FREE_PULL)] }, NOW);
   assert.deepEqual(items.map(({ kind }) => kind), ["stalled", "idle-fill-cap", "filing-held"]);
+});
+
+/** HEY-2 as it sat on 2026-12-13: running, its agent idle at an empty prompt since `minutes` ago, with `over` it. */
+const idleRun = (minutes: number, over: Partial<ViewEntry> = {}): ViewEntry => ({ ticket: { key: "HEY-2", url: "u", branch: "b" }, phase: "running", startedAt: NOW - HOUR,
+  workspace: "w1", pane: "w1:p1", idleSince: NOW - minutes * MINUTE, ...over });
+const idleOf = (entry: ViewEntry) => attentionItems({ asks: [], queue: queueOf([entry]), health: quiet }, NOW).filter(({ kind }) => kind === "idle-at-prompt");
+
+test("HEY-5: a running run idle at its prompt for 11 minutes is listed, with how to read its pane and type into it", () => {
+  const since = NOW - 11 * MINUTE;
+  assert.deepEqual(idleOf(idleRun(11)), [{ kind: "idle-at-prompt", key: "HEY-2", since, reason: "HEY-2 has sat idle at its prompt since 17:49Z; pane w1:p1 in workspace w1",
+    act: "pane(key: \"HEY-2\") shows it; pane_input(key: \"HEY-2\", text: \"continue\", confirm: true) sends it on" }]);
+});
+
+testEach("HEY-5: an idle clock is not listed when the run is not idle for a person to act on", [
+  { name: "idle 9 minutes", entry: idleRun(9) },
+  { name: "idle exactly the limit", entry: idleRun(10) },
+  { name: "no idle clock", entry: idleRun(11, { idleSince: undefined }) },
+  { name: "a finished run", entry: idleRun(11, { phase: "finished", outcome: { kind: "stopped" } }) },
+  { name: "on a dialog, which needs-you lists", entry: idleRun(11, { waiting: true }) },
+  { name: "waiting on its own background work", entry: idleRun(11, { idleBackground: true }) },
+  { name: "out of Claude allowance", entry: idleRun(11, { allowance: { until: NOW + HOUR, text: "limit", since: NOW - HOUR } }) },
+], ({ entry }) => {
+  assert.deepEqual(idleOf(entry), []);
+});
+
+test("HEY-5: an idle item does not hide the same run's stalled item, which the operator run may act on", () => {
+  const stalled = { at: NOW - HOUR, kind: "stalled" as const, key: "HEY-2", target: "HEY-2", reason: "no event for 4 hours", since: NOW - 5 * HOUR, act: "respond(key: \"HEY-2\")" };
+  const items = attentionItems({ asks: [], queue: queueOf([idleRun(11)]), health: quiet, signals: [stalled] }, NOW);
+  assert.deepEqual(items.map(({ kind }) => kind), ["idle-at-prompt", "stalled"]);
 });
