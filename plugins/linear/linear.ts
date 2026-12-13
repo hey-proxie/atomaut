@@ -108,7 +108,6 @@ type Connection = { nodes: IssueNode[]; pageInfo: { hasNextPage: boolean; endCur
 /** How the Pick view's list is read: the query, its variables beside the page cursor `after`, and where the page sits in the answer. */
 export type PickQuery = Readonly<{ text: string; variables: Readonly<Record<string, string>>; page: (data: unknown) => Connection }>;
 
-
 /** Pages of the people read, which carry only the assignee, so a page can be large. */
 const PEOPLE_PAGE = 250;
 
