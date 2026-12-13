@@ -1,3 +1,4 @@
+// no-token: declaredGhAccount -- `git` and the repository root are injected and `pnpm` is a stub on PATH; no call here reaches the GitHub account lookup, which is only in the import graph
 /**
  * HEY-10: A REVIEW TREE'S DEPENDENCY STEP FOLLOWS THE REPOSITORY'S SHAPE, NOT WHETHER ITS KEY IS EMPTY.
  *
