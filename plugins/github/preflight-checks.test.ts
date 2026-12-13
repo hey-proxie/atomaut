@@ -100,6 +100,17 @@ test("a board that was made but whose number cannot be written is named, so a pe
   assert.equal(lines[0], "could not repair project board acme#7: the board is acme#1, but project.json could not be written (EACCES: project.json): set its tracker board.number to 1");
 });
 
+test("a declaration that changes while the board is being made is not said to hold its number", async () => {
+  const world = github({ owners: { acme: { kind: "Organization", projects: [] } } });
+  const at = project([entry("", "acme/app", "acme#7")]);
+  const repairs: PluginRepairs = { ...at.repairs, editProjectFile: async (edits) => {
+    writeFileSync(at.projectPath, at.text.replace('"number":7}', '"number":9}'));
+    return at.repairs.editProjectFile(edits);
+  } };
+  const lines = await repaired(await preflightChecks({}, depsOf(world, at, { repairs })));
+  assert.equal(lines[0], 'repaired project board acme#7: created the project board acme#1 "app"; project.json changed meanwhile, so it was not written: set its tracker board.number to 1');
+});
+
 test("an organisation's board is read and created with a token of the scheduler App's installation there, and a person's with the gh account", async () => {
   const world = github({ owners: { acme: { kind: "Organization", projects: [] }, casey: { kind: "User", projects: [] } }, apps: { acme: "write" } });
   const at = project([entry("", "acme/app", "acme#1"), entry("own", "casey/own", "casey#1")]);
@@ -170,7 +181,6 @@ test("an installation that cannot be asked about is unknown, not installed and n
 function depsOf(world: ReturnType<typeof github>, at: ReturnType<typeof project>, over: Partial<PluginDeps> = {}): PluginDeps {
   return fakePluginDeps({ execAsync: world.execAsync, declaredProject: at.declaredProject, repairs: at.repairs, ...over });
 }
-
 
 /** The `rows`' repairs, run as `doctor --fix` runs them. */
 function repaired(rows: Awaited<ReturnType<typeof preflightChecks>>): Promise<string[]> {

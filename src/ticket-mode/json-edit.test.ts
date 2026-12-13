@@ -100,4 +100,5 @@ test("HEY-8: a list is not added to or removed from by path", () => {
   assert.throws(() => spliceJson(text, [{ path: ["list", "1"], value: 2 }]), refusal);
   assert.throws(() => spliceJson(text, [{ path: ["list", "0"], remove: true }]), refusal);
   assert.throws(() => spliceJson(text, [{ path: ["list", "4", "a"], value: 2 }]), refusal);
+  assert.throws(() => spliceJson(text, [{ path: ["list", ""], value: 2 }]), refusal, "a key that is not an index names no element");
 });

@@ -147,7 +147,7 @@ function layoutOf(text: string): Layout {
 /** The members of `node` named `key`, refusing a key the object holds twice, which a parse would keep only the last of. In a list, `key` is the element's index. */
 function memberNamed(node: Node, key: string, path: readonly string[]): Member | undefined {
   if (node.items !== undefined) {
-    const item = node.items[Number(key)];
+    const item = /^\d+$/.test(key) ? node.items[Number(key)] : undefined;
     return item === undefined ? undefined : { key, keyStart: item.start, value: item };
   }
   const found = (node.members ?? []).filter((member) => member.key === key);

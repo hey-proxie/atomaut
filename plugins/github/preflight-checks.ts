@@ -53,11 +53,13 @@ type OwnedRepos = Readonly<{ owner: string; repos: readonly string[] }>;
 /** A question for the minter: the App it is about, its arguments, and the environment laid over the App's own. */
 type MinterQuestion = Readonly<{ app: App; args: readonly string[]; env?: Readonly<Record<string, string>> }>;
 
-/** Something only a person can do on GitHub, so the row names it and no repair runs it. */
+/** Something only a person can do on GitHub, so the row names it and no repair runs it. Its message, which a repair that met it prints, is why and what they do. */
 class NeedsPerson extends Error {
+  readonly why: string;
   readonly says: string;
   constructor(why: string, says: string) {
-    super(why);
+    super(`${why}: ${says}`);
+    this.why = why;
     this.says = says;
   }
 }
@@ -101,7 +103,7 @@ async function boardCheck(board: Board, asking: Asking): Promise<PluginCheck> {
 
 /** The failing row `name` of a `board` whose reading threw `err`: a person's to grant, or unknown. */
 function unansweredRow(name: string, board: Board, err: unknown): PluginCheck {
-  if (err instanceof NeedsPerson) return leftForPerson(name, err.message, err.says);
+  if (err instanceof NeedsPerson) return leftForPerson(name, err.why, err.says);
   return failed(name, `whether ${board.owner} has it is unknown: ${reasonOf(err)}`, "fix what it names, then run `agent-org doctor` again");
 }
 
@@ -132,12 +134,12 @@ function absentRow(name: string, board: Board, { reach, deps }: Readonly<{ reach
   return repairs === undefined ? row : { ...row, repair: boardRepair(board, reach, { repairs, deps }) };
 }
 
-/** What `read` answers, with a refused permission thrown as the person's to grant, in the words of `access`. */
-async function refusalIsAPersons<T>(access: Access, read: () => Promise<T>): Promise<T> {
+/** What `work` answers, with a permission GitHub refuses it thrown as the person's to grant, in the words of `access`. */
+async function refusalIsAPersons<T>(access: Access, work: () => Promise<T>): Promise<T> {
   try {
-    return await read();
+    return await work();
   } catch (err) {
-    if (REFUSED_PERMISSION.test(reasonOf(err))) throw new NeedsPerson(`GitHub refused: ${reasonOf(err)}`, access.grant);
+    if (REFUSED_PERMISSION.test(reasonOf(err))) throw new NeedsPerson(`GitHub refused (${reasonOf(err)})`, access.grant);
     throw err;
   }
 }
@@ -221,42 +223,34 @@ async function installationToken(deps: PluginDeps, app: App, id: string): Promis
   }
 }
 
-/** The repair that creates a board for `board`, or takes the one its owner has of that title, through the `owner` and `access` given, and writes its number into the declaration `deps` read, with `repairs`. */
-function boardRepair(board: Board, { owner, access }: Reach, { repairs, deps }: Readonly<{ repairs: PluginRepairs; deps: PluginDeps }>): Repair {
+/** The repair that creates a board for `board`, or takes the one its owner has of that title, through the `reach` given, and writes its number into the declaration `deps` read, with `repairs`. */
+function boardRepair(board: Board, reach: Reach, { repairs, deps }: Readonly<{ repairs: PluginRepairs; deps: PluginDeps }>): Repair {
   const creates = `a project board "${board.title}" for ${board.owner}`;
   const says = `create ${creates} in place of #${board.number}, unless it has one, and write its number to project.json`;
-  return { ...repairs.guarded(says, () => makeBoard(board, { owner, access }, { repairs, deps })), creates };
+  return { ...repairs.guarded(says, () => makeBoard(board, reach, { repairs, deps })), creates };
 }
 
 /**
- * The work of {@link boardRepair}: the board through `owner` and `access`, and its number written with `repairs`. Answers what it did. The number is read again from the declaration `deps` read, since the repair
+ * The work of {@link boardRepair}: the board through `reach`, and its number written with `repairs`. Answers what it did. The number is read again from the declaration `deps` read, since the repair
  * of another board may have moved it; nothing is done where `board`'s entries no longer name its owner, or name a board the owner has by now.
  */
-async function makeBoard(board: Board, { owner, access }: Reach, { repairs, deps }: Readonly<{ repairs: PluginRepairs; deps: PluginDeps }>): Promise<string> {
+async function makeBoard(board: Board, reach: Reach, { repairs, deps }: Readonly<{ repairs: PluginRepairs; deps: PluginDeps }>): Promise<string> {
   const declared = (await deps.declaredProject?.())?.tracker ?? [];
-  const mine = (entry: TrackerEntry): boolean => board.keys.includes(entry.key) && entry.board.owner === board.owner;
-  const entry = declared.find(mine);
+  const entry = declared.find((one) => board.keys.includes(one.key) && one.board.owner === board.owner);
   if (entry === undefined) return "project.json changed since the row was read, so nothing was created";
   const current = { ...board, number: entry.board.number };
-  if (current.number !== board.number && (await grantedOr(access, () => hasBoard({ owner, access }, current)))) return `${board.owner} has #${current.number}, which project.json declares by now`;
+  if (current.number !== board.number && (await refusalIsAPersons(reach.access, () => hasBoard(reach, current)))) return `${board.owner} has #${current.number}, which project.json declares by now`;
   const taken = declared.filter((other) => other.board.owner === board.owner && !declares(other, current)).map((other) => other.board.number);
-  const { number, did } = await grantedOr(access, () => boardOf({ owner, access }, current, taken));
-  const moved = taken.includes(number) ? `; an entry that declared ${board.owner}#${number} now declares #${current.number}, since GitHub gave #${number} to this board` : "";
-  return `${did}; ${await writeBoardNumber(repairs, current, number)}${moved}`;
+  const { number, did } = await refusalIsAPersons(reach.access, () => boardOf(reach, current, taken));
+  return `${did}; ${await writeBoardNumber(repairs, current, number)}${movedWords(current, number, taken)}`;
 }
+
+/** What is said when another entry declared the `number` GitHub gave the board just made for `board`, and now declares `board`'s old one; `taken` are the numbers the other entries declared. */
+const movedWords = (board: Board, number: number, taken: readonly number[]): string => (taken.includes(number)
+  ? `; an entry that declared ${board.owner}#${number} now declares #${board.number}, since GitHub gave #${number} to this board` : "");
 
 /** Whether a tracker `entry`, as the declaration holds it, still declares `board`. PURE. */
 const declares = (entry: TrackerEntry, board: Board): boolean => board.keys.includes(entry.key) && entry.board.owner === board.owner && entry.board.number === board.number;
-
-/** What `work` answers, with a refused permission said as the grant of `access` that mends it. */
-async function grantedOr<T>(access: Access, work: () => Promise<T>): Promise<T> {
-  try {
-    return await work();
-  } catch (err) {
-    if (REFUSED_PERMISSION.test(reasonOf(err))) throw new Error(`GitHub refused (${reasonOf(err)}): ${access.grant}`);
-    throw err;
-  }
-}
 
 /**
  * The board of `board`'s title, reached through `access`: the open one the `owner` has whose number no other entry declares (`taken`), as a repair that could not write its number leaves it, else a new one.
@@ -275,15 +269,18 @@ async function boardOf({ owner, access }: Reach, board: Board, taken: readonly n
 /** Writes `number` with `repairs` into each entry that declares `board`, and says what is left to do. THROWS naming the number when it cannot, since the board is there by then. */
 async function writeBoardNumber(repairs: PluginRepairs, board: Board, number: number): Promise<string> {
   try {
-    return writtenWords(number, await repairs.editProjectFile((project) => numberEdits(project, board, number)));
+    const backup = await repairs.editProjectFile((project) => numberEdits(project, board, number));
+    return writtenWords(board, number, backup);
   } catch (err) {
     throw new Error(`the board is ${board.owner}#${number}, but project.json could not be written (${reasonOf(err)}): set its tracker board.number to ${number}`);
   }
 }
 
-/** What is said once `number` is in the declaration, with the old file kept at `backup`, or null when it held the number already. */
-const writtenWords = (number: number, backup: string | null): string => (backup === null ? "project.json declares that number already"
-  : `wrote board.number ${number} in project.json (the old file is kept at ${backup}): commit it, and restart a running board to read it`);
+/** What is said after `number` was written for `board`, with the old file kept at `backup`; null is a write that changed nothing, the number declared before or the entries changed meanwhile. */
+function writtenWords(board: Board, number: number, backup: string | null): string {
+  if (backup !== null) return `wrote board.number ${number} in project.json (the old file is kept at ${backup}): commit it, and restart a running board to read it`;
+  return number === board.number ? "project.json declares that number already" : `project.json changed meanwhile, so it was not written: set its tracker board.number to ${number}`;
+}
 
 /**
  * The edits that set `number` on each tracker entry of `project` that declares `board`. An entry of the same owner that declared `number` takes `board`'s old one: GitHub held no board of its number, so the board
@@ -313,10 +310,16 @@ function installationChecks({ settings, deps }: Asking, repos: readonly string[]
 async function installationCheck(deps: PluginDeps, { role, app }: RoleApp, { owner, repos }: OwnedRepos): Promise<PluginCheck> {
   const name = `app ${role} on ${owner}`;
   try {
-    return installationRow(name, { role, app }, { owner, repos, ...JSON.parse(await askMinter(deps, { app, args: ["installed", role, ...repos] })) as RepositoryInstallations });
+    const answer = await askInstalled(deps, { role, app }, repos);
+    return installationRow(name, { role, app }, { owner, repos, ...answer });
   } catch (err) {
     return failed(name, `whether the ${role} App is installed on ${repos.join(", ")} is unknown: ${reasonOf(err)}`, `fix the key or the App host.json declares for ${role} (see the app token ${role} row), then run \`agent-org doctor\``);
   }
+}
+
+/** Which of `repos` the `role`'s `app` is missing from, asked through `deps`. THROWS as {@link askMinter} does. */
+async function askInstalled(deps: PluginDeps, { role, app }: RoleApp, repos: readonly string[]): Promise<RepositoryInstallations> {
+  return JSON.parse(await askMinter(deps, { app, args: ["installed", role, ...repos] }));
 }
 
 /** The row `name` for what GitHub answered of the `role`'s `app`: the `owner`'s `repos`, those `missing` it, and the App's slug `appSlug`, which the host's declared one wins over. */

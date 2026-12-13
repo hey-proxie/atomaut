@@ -2,6 +2,7 @@
 /**
  * What a command writes, captured for a test of the minter: stdout and `console.error`, each put back when the command settles.
  */
+
 /** What `run` answers and what it wrote to stdout, which is put back as it was when `run` settles. */
 export async function stdoutDuring(run: () => Promise<number>): Promise<{ code: number; written: string[] }> {
   const written: string[] = [];

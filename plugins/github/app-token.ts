@@ -259,34 +259,34 @@ function writeSecret(path: string, text: string) {
  * `argv` holds the role. It takes the same environment `env` as a mint and needs no cache directory, since it mints no token. Run as a program so the key is read here (through `deps`) and never in doctor's process.
  */
 export async function permissionsMain(argv: string[], env: Record<string, string | undefined>, deps: AppTokenDeps): Promise<number> {
-  return queryMain({ usage: "permissions", role: argv[0], env }, (app) => readGrant(app, deps));
+  return queryMain({ mode: "permissions", role: argv[0], env }, (app) => readGrant(app, deps));
 }
 
 /**
  * `node app-token.ts installation <role> <organisation>`, both in `argv`: print where the role's App is installed on the organisation, as JSON ({@link OwnerInstallation}), and exit 0, or say why not on stderr and
  * exit 1 (HEY-8). `env` and `deps` are {@link permissionsMain}'s.
  */
-export async function ownerInstallationMain(argv: string[], env: Record<string, string | undefined>, deps: AppTokenDeps): Promise<number> {
+async function ownerInstallationMain(argv: string[], env: Record<string, string | undefined>, deps: AppTokenDeps): Promise<number> {
   const [role, owner] = argv;
-  return queryMain({ usage: "installation", role, env, needs: owner === undefined ? "<organisation>" : null }, (app) => ownerInstallation({ ...signedBy(app, deps), owner }));
+  return queryMain({ mode: "installation", role, env, needs: owner === undefined ? "<organisation>" : null }, (app) => ownerInstallation({ ...signedBy(app, deps), owner }));
 }
 
 /**
  * `node app-token.ts installed <role> <owner/name>...`, all in `argv`: print which of the repositories the role's App is not installed on, as JSON ({@link RepositoryInstallations}), and exit 0, or say why not on
  * stderr and exit 1 (HEY-8). `env` and `deps` are {@link permissionsMain}'s.
  */
-export async function installedMain(argv: string[], env: Record<string, string | undefined>, deps: AppTokenDeps): Promise<number> {
+async function installedMain(argv: string[], env: Record<string, string | undefined>, deps: AppTokenDeps): Promise<number> {
   const [role, ...repos] = argv;
-  return queryMain({ usage: "installed", role, env, needs: repos.length === 0 ? "<owner/name>..." : null }, (app) => repositoriesWithoutInstallation({ ...signedBy(app, deps), repos }));
+  return queryMain({ mode: "installed", role, env, needs: repos.length === 0 ? "<owner/name>..." : null }, (app) => repositoriesWithoutInstallation({ ...signedBy(app, deps), repos }));
 }
 
 /** One question of the minter: the mode it was asked in, the role, the environment that holds the role's App, and the argument it was not given, or null. */
-type Query = Readonly<{ usage: string, role: string, env: Record<string, string | undefined>, needs?: string | null }>;
+type Query = Readonly<{ mode: string, role: string, env: Record<string, string | undefined>, needs?: string | null }>;
 
-/** Prints what `ask` answers of the App `env` names, as JSON, and answers 0; 2 for a question asked wrong (`usage`, `role`, `needs`), and 1, saying why on stderr, for one GitHub or the key refused. */
-async function queryMain({ usage, role, env, needs = null }: Query, ask: (app: AppIdentity) => Promise<unknown>): Promise<number> {
+/** Prints what `ask` answers of the App `env` names, as JSON, and answers 0; 2 for a question asked wrong (`mode`, `role`, `needs`), and 1, saying why on stderr, for one GitHub or the key refused. */
+async function queryMain({ mode, role, env, needs = null }: Query, ask: (app: AppIdentity) => Promise<unknown>): Promise<number> {
   if (!(GITHUB_ROLES as readonly string[]).includes(role) || needs !== null) {
-    console.error(`app token: usage: app-token.ts ${usage} <${GITHUB_ROLES.join("|")}>${needs === null ? "" : ` ${needs}`}`);
+    console.error(`app token: usage: app-token.ts ${mode} <${GITHUB_ROLES.join("|")}>${needs === null ? "" : ` ${needs}`}`);
     return 2;
   }
   const { A11Y_APP_ID: appId, A11Y_APP_KEY_PATH: keyPath, A11Y_APP_INSTALLATION_ID: installationId } = env;
@@ -323,7 +323,7 @@ function signedBy(app: AppIdentity, deps: AppTokenDeps): AsTheApp {
 }
 
 /** An App with what signs a request as it: its private key, the `fetch` that sends it and the time (epoch seconds) the signature is made at. */
-export type AsTheApp = { app: AppIdentity, privateKey: string, fetch: Fetch, now: number, apiBase?: string };
+type AsTheApp = { app: AppIdentity, privateKey: string, fetch: Fetch, now: number, apiBase?: string };
 
 /** The App's installation on one organisation, its id and the permissions it grants, or null when the App is not installed there; and the App's slug either way. */
 export type OwnerInstallation = { appSlug: string, installation: { id: string, permissions: Record<string, string> } | null };
@@ -335,7 +335,7 @@ export type RepositoryInstallations = { appSlug: string, missing: string[] };
  * Where the App `app` is installed on the organisation `owner` (HEY-8). Its JWT, signed with `privateKey` at `now`, reads it through `fetch` from `apiBase`, so nothing is minted and nothing is written. THROWS when
  * GitHub answers neither the installation nor that there is none.
  */
-export async function ownerInstallation({ app, privateKey, fetch, now, apiBase = GITHUB_API, owner }: AsTheApp & { owner: string }): Promise<OwnerInstallation> {
+async function ownerInstallation({ app, privateKey, fetch, now, apiBase = GITHUB_API, owner }: AsTheApp & { owner: string }): Promise<OwnerInstallation> {
   const jwt = signJwt(app, privateKey, now);
   const appSlug = await slugOfApp(fetch, { jwt, apiBase });
   const body = await readIfThere(fetch, { url: `${apiBase}/orgs/${owner}/installation`, jwt }) as { id?: unknown, permissions?: unknown } | null;
@@ -352,7 +352,7 @@ function permissionsOf(permissions: unknown): Record<string, string> {
  * Which of `repos` (`owner/name`) the App `app` is not installed on, or is suspended on (HEY-8), each asked by name, since an installation may hold some of an organisation's repositories and not others. Asked as
  * {@link ownerInstallation} asks, with `privateKey`, `fetch`, `now` and `apiBase`, and THROWS as it does.
  */
-export async function repositoriesWithoutInstallation({ app, privateKey, fetch, now, apiBase = GITHUB_API, repos }: AsTheApp & { repos: readonly string[] }): Promise<RepositoryInstallations> {
+async function repositoriesWithoutInstallation({ app, privateKey, fetch, now, apiBase = GITHUB_API, repos }: AsTheApp & { repos: readonly string[] }): Promise<RepositoryInstallations> {
   const jwt = signJwt(app, privateKey, now);
   const appSlug = await slugOfApp(fetch, { jwt, apiBase });
   const installed = await Promise.all(repos.map((repo) => readIfThere(fetch, { url: `${apiBase}/repos/${repo}/installation`, jwt })));
