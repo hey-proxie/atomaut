@@ -1,16 +1,16 @@
 // @ts-check
-// module: the MCP server's pull request tools (A11-477): pr reads one in full, and close_pr closes one only after salvaging it
+// module: the MCP server's pull request tools (A11-477): pr reads one in full, close_pr closes one only after salvaging it, and review (HEY-5) starts or restarts its reviewer
 //
 // EVERY CALL IS THE BOARD'S CODE HOST'S, NEVER A `gh` OF THE SERVER'S. A tool sends to the board's `/api/pulls/` route (`pull-route.ts`), which reads and closes through the enabled code host plugin, as the workers' GitHub App: this server
 // runs no program and holds no token. A refusal is the route's own sentence, unchanged.
 //
 // `pr` IS CONCISE BY DEFAULT: a few lines of at most 2 KB (`cap.ts`), the head, merge state, checks, reviews, comments, files, overlapping pull requests and the body's first lines; `detail: true` answers the whole record as JSON of at most
-// 200 KB. `close_pr` NEEDS `confirm: true` (`confirmRefusal`), and the route checks again; the route refuses unless the ticket's Decisions already hold the person's decision to close, and records the carry-over before it closes.
+// 200 KB. `close_pr` AND `review` NEED `confirm: true` (`confirmRefusal`), and their routes check again; a close is refused unless the ticket's Decisions already hold the person's decision to close, and records the carry-over first.
 //
-// A RUN NEVER REACHES THEM: the server refuses to start under `AGENT_ORG_TICKET`, and the hook refuses this server's tools (`tool-names.ts`) and the two `/api/pulls/` routes.
+// A RUN NEVER REACHES THEM: the server refuses to start under `AGENT_ORG_TICKET`, and the hook refuses this server's tools (`tool-names.ts`) and these `/api/pulls/` routes.
 import type { PullRecord, PullRecordCheck, PullRecordReview } from "../plugins/contracts/code-host-pull-record.ts";
 import { actionTool } from "./action-tools.ts";
-import { type Args, CONFIRM_SCHEMA, confirmRefusal, DETAIL_SCHEMA, KEY_SCHEMA, keyArg, objectSchema, optionalText, textArg, wantsDetail } from "./args.ts";
+import { type Args, CONFIRM_SCHEMA, confirmRefusal, DETAIL_SCHEMA, KEY_SCHEMA, keyArg, objectSchema, optionalFlag, optionalText, textArg, wantsDetail } from "./args.ts";
 import type { BoardClient } from "./board-client.ts";
 import { isPending, isRed } from "./check-state.ts";
 import { CONCISE_BYTES, detailText, fitLines, oneLine, type TrimmableList } from "./cap.ts";
@@ -23,7 +23,10 @@ export type PullToolDeps = Readonly<{ board: BoardClient }>;
 type Closed = Readonly<{ url: string; key: string; heading: string; branch: string; commits: number; files: number; filesComplete: boolean; successor?: string }>;
 
 const READS_HOST = { readOnlyHint: true, openWorldHint: true } as const;
-const CLOSES_PULL = { readOnlyHint: false, destructiveHint: true, openWorldHint: true } as const;
+const DESTROYS_ON_HOST = { readOnlyHint: false, destructiveHint: true, openWorldHint: true } as const;
+
+/** How long `review` waits for the board: a restart removes a review checkout and a start makes one, which on a loaded host outlasts an ordinary call. */
+export const REVIEW_CALL_MS = 3 * 60_000;
 
 export const PULL_SCHEMA = { type: "string", description: "the pull request: its address (https://github.com/owner/repo/pull/5740), owner/repo#5740, or repo#5740 for a repository the board works in" } as const;
 
@@ -45,7 +48,12 @@ export function pullTools(deps: PullToolDeps): Tool[] {
     actionTool({ name: "pr", title: "Pull request", annotations: READS_HOST, inputSchema: objectSchema({ pull: PULL_SCHEMA, detail: DETAIL_SCHEMA }, ["pull"]),
       description: "Read one pull request through the board's code host, as the workers' GitHub identity: its body, reviews, inline comments (and whether each thread is resolved), changed files, checks, merge state, "
         + "and the newest open pull requests of its repository that change the same files. Concise by default; detail: true answers the whole record as JSON." }, (args) => readPull(deps, args)),
-    actionTool({ name: "close_pr", title: "Close a pull request", annotations: CLOSES_PULL,
+    actionTool({ name: "review", title: "Review a pull request", annotations: DESTROYS_ON_HOST,
+      inputSchema: objectSchema({ pull: PULL_SCHEMA, restart: { type: "boolean", description: "true retires the reviewer this pull request has, and starts another: for one that started and never posted its review" }, confirm: CONFIRM_SCHEMA }, ["pull", "confirm"]),
+      description: "Start the board's reviewer on a pull request's current head, as the board's own sweep does; the verdict posts as a review on the pull request. Nothing is started for a head that has a review, a reviewer already, "
+        + "or checks that have not settled green: the answer says which. restart: true retires a reviewer that is stuck (on a dialog, say) and starts another; a reviewer that is working is not retired. A call that times out goes on at the board: call again without restart to see. Needs confirm: true." },
+    (args) => startReview(deps, args)),
+    actionTool({ name: "close_pr", title: "Close a pull request", annotations: DESTROYS_ON_HOST,
       inputSchema: objectSchema({ pull: PULL_SCHEMA, key: { ...KEY_SCHEMA, description: "the ticket whose Decisions hold the decision to close, and receive the carry-over" },
         successor: { ...PULL_SCHEMA, description: "the pull request the work continues in, named in the closing comment; " + PULL_SCHEMA.description },
         who: { type: "string", description: "the name the carry-over entry is headed with; the tracker's name for the key's person when left out" }, confirm: CONFIRM_SCHEMA }, ["pull", "key", "confirm"]),
@@ -66,6 +74,21 @@ async function closePull(deps: PullToolDeps, args: Args): Promise<ToolAnswer> {
   const closed = (await deps.board.send("/api/pulls/close", { pull, key, ...(successor === undefined ? {} : { successor }), ...(who === undefined ? {} : { who }), confirm: true })) as Closed;
   const part = closed.filesComplete ? "" : ", the host listed part of the files";
   return { text: `closed ${closed.url}; carry-over (${closed.commits} commits, ${closed.files} files${part}) recorded in ${closed.key}'s Decisions under "${closed.heading}"; branch ${closed.branch} left in place` };
+}
+
+/**
+ * `review(pull, restart?, confirm)`: the board starts the pull request's reviewer, retiring the one it has first with `restart`.
+ *
+ * @param deps the board
+ * @param args the call's arguments
+ */
+async function startReview(deps: PullToolDeps, args: Args): Promise<ToolAnswer> {
+  const pull = textArg(args, "pull").trim();
+  const restart = optionalFlag(args, "restart") === true;
+  const unconfirmed = confirmRefusal(args, `${restart ? "restarting the reviewer of" : "starting a review of"} ${oneLine(pull, 80)}`);
+  if (unconfirmed !== null) return unconfirmed;
+  const { said } = (await deps.board.send("/api/pulls/review", { pull, ...(restart ? { restart } : {}), confirm: true }, { timeoutMs: REVIEW_CALL_MS })) as { said: string };
+  return { text: said };
 }
 
 /** `pr(pull, detail?)`: the pull request read in full through the board's code host. */

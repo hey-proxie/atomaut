@@ -14,6 +14,7 @@ testEach("a run may not call a pull request route of the board from Bash", [
   { name: "the arm (A11-506)", command: "curl -X POST http://127.0.0.1:7317/api/pulls/arm -d '{\"pull\":\"lab#7\",\"key\":\"A11-1\",\"confirm\":true}'" },
   { name: "the rerun (A11-555)", command: "curl -X POST http://127.0.0.1:7317/api/pulls/rerun -d '{\"pull\":\"lab#7\"}'" },
   { name: "the rebase (A11-555)", command: "curl -X POST http://127.0.0.1:7317/api/pulls/rebase -d '{\"pull\":\"lab#7\"}'" },
+  { name: "a review's start (HEY-5)", command: "curl -X POST http://127.0.0.1:7317/api/pulls/review -d '{\"pull\":\"lab#7\",\"restart\":true,\"confirm\":true}'" },
   { name: "the rebase from node", command: "node -e \"fetch('http://localhost:7317/api/pulls/rebase', { method: 'POST' })\"" },
 ], ({ command }) => {
   const verdict = toolVerdict("Bash", { command });
@@ -36,6 +37,8 @@ testEach("a repository's own api/pulls/close or record file is let through: only
   { name: "an armed file", command: "cat app/api/pulls/armed.ts" },
   { name: "a rerun folder", command: "vim app/api/pulls/rerun/route.ts" },
   { name: "a rebased file", command: "cat app/api/pulls/rebased.ts" },
+  { name: "a review folder", command: "vim app/api/pulls/review/route.ts" },
+  { name: "a reviews file", command: "cat app/api/pulls/reviews.ts" },
 ], ({ command }) => {
   assert.deepEqual(toolVerdict("Bash", { command }), { code: 0, say: [] });
 });
@@ -50,10 +53,15 @@ testEach("a run may not call the pull request tools, under agent-org or, for clo
   { name: "close_pr under agent-org", toolName: "mcp__agent-org__close_pr" },
   { name: "close_pr under another name", toolName: "mcp__board__close_pr" },
   { name: "arm under agent-org (A11-506)", toolName: "mcp__agent-org__arm" },
+  { name: "review under agent-org (HEY-5)", toolName: "mcp__agent-org__review" },
   { name: "rerun_checks under agent-org (A11-555)", toolName: "mcp__agent-org__rerun_checks" },
   { name: "ask_rebase under agent-org (A11-555)", toolName: "mcp__agent-org__ask_rebase" },
 ], ({ toolName }) => {
   assert.equal(toolVerdict(toolName, {}, { connectors: EVERY_CONNECTOR }).code, 2, toolName);
+});
+
+test("another server's review tool (HEY-5) stays the connector allow-list's to decide", () => {
+  assert.deepEqual(toolVerdict("mcp__linter__review", {}, { connectors: EVERY_CONNECTOR }), { code: 0, say: [] });
 });
 
 test("another server's pr or arm tool stays the connector allow-list's to decide", () => {

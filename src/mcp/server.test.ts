@@ -158,8 +158,15 @@ test("A11-504: agent-org mcp's config reads a setting from the board with the ke
 
 test("A11-505: repo_file is offered after the pull request tools and is this server's under any name", () => {
   const names = boardTools(fakeBoard({})).map(({ name }) => name);
-  assert.deepEqual(names.slice(names.indexOf("pr"), names.indexOf("pr") + 5), ["pr", "close_pr", "arm", "repo_file", "pair_code"]);
+  assert.deepEqual(names.slice(names.indexOf("pr"), names.indexOf("pr") + 6), ["pr", "review", "close_pr", "arm", "repo_file", "pair_code"]);
   assert.ok(OWN_TOOL_NAMES.includes("repo_file"));
+});
+
+test("HEY-5: review needs confirm, is offered and listed, and, a generic name, is refused to a run only under agent-org", () => {
+  const review = boardTools(fakeBoard({})).find(({ name }) => name === "review");
+  assert.ok((review?.inputSchema as { required: string[] }).required.includes("confirm"));
+  assert.ok(MCP_TOOL_NAMES.includes("review"));
+  assert.ok(!OWN_TOOL_NAMES.includes("review"));
 });
 
 test("A11-506: arm is offered and listed, and, a generic name, is refused to a run only under agent-org", () => {
