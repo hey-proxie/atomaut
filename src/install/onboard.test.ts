@@ -1418,12 +1418,8 @@ test("HEY-8: without a terminal or a profile nothing is created, since nobody co
   assert.deepEqual([run.offered, run.world.mutations()], [[], []]);
 });
 
-/**
- * What a profile run does not ask for, put in the new machine's `home`: the tracker's key and the App's. A new machine has no `linear` MCP either, which `answers` says, so onboard registers it and names
- * Linear's reads, which doctor's ticket writer row asks for.
- */
-function seedNewMachine({ home, answers }: Pick<ReturnType<typeof deps>, "home" | "answers">): void {
-  Object.assign(answers, { "claude mcp get": () => ({ status: 1, stdout: "", stderr: "" }) });
+/** What a profile run does not ask for, put in the new machine's `home`: the tracker's key and the App's. */
+function seedNewMachine(home: string): void {
   writeFileSync(join(home, ".agent-org", "linear.key"), KEY, { mode: 0o600 });
   mkdirSync(join(home, ".agent-org", "apps"), { recursive: true });
   writeFileSync(join(home, ".agent-org", "apps", "example-reviewer.pem"), PEM, { mode: 0o600 });
@@ -1431,7 +1427,7 @@ function seedNewMachine({ home, answers }: Pick<ReturnType<typeof deps>, "home" 
 
 test("HEY-8: a profile run creates what an empty team lacks without asking, and no doctor row is left failing", async () => {
   const run = newTrackerTeam({});
-  seedNewMachine(run);
+  seedNewMachine(run.home);
   seedProfile(run.home, run.repo);
   await onboard(options({ profile: "example-laptop" }), run.deps);
   assert.deepEqual(run.offered, []);
