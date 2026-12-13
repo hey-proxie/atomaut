@@ -25,7 +25,7 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve, sep } from "node:path";
-import { isSettingsPath, settingsRootOf } from "../lib/settings-root.ts";
+import { folderOf, settingsRootOf, type DeclaredFolders } from "../lib/settings-root.ts";
 import { defaultCatalog, pluginsOfConcern } from "../plugins/registry.ts";
 
 export const PROJECT_FILE = ".agent-org/project.json";
@@ -107,7 +107,7 @@ export function parseMessagingConfig(parsed: unknown, { home = homedir(), source
     chairmanFile: readSecretReference(holder.chairmanFile, "messaging.chairmanFile", home, source),
     announcementsFile: readOptionalSecretReference(holder.announcementsFile, "messaging.announcementsFile", home, source),
     summary: readSummary(holder.summary, source),
-    milestones: readMilestonesPath(holder.milestones, typeof holder.milestones === "string" && isSettingsPath(holder.milestones) ? settings : root, source),
+    milestones: readMilestonesPath(holder.milestones, { checkout: root, settings }, source),
   };
   return holder.enabled === false ? { enabled: false } : config;
 }
@@ -199,11 +199,12 @@ function readSummaryTime(at: unknown, source: string): string {
 /**
  * THE MILESTONES FILE IS OPT-IN: an absent key is `null`. A present one is a path inside the project, resolved against its root.
  */
-function readMilestonesPath(value: unknown, root: string, source: string): string | null {
+function readMilestonesPath(value: unknown, folders: Readonly<DeclaredFolders>, source: string): string | null {
   if (value === undefined) return null;
   if (typeof value !== "string" || value === "") {
     throw new MessagingConfigRefusal("messaging.milestones", `it must be a non-empty path, not ${describe(value)}`, source);
   }
+  const root = folderOf(value, folders);
   const resolved = resolve(root, value);
   if (!resolved.startsWith(resolve(root) + sep)) {
     throw new MessagingConfigRefusal("messaging.milestones", `\`${value}\` is not a file inside the project (the declaration is the project's own and is read from there)`, source);

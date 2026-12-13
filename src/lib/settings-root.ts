@@ -8,7 +8,13 @@ import { isAbsolute, resolve } from "node:path";
 export const SETTINGS_FOLDER = ".agent-org";
 
 type HostRead = { env?: Record<string, string | undefined>; read?: (path: string) => string; };
-type DeclaredFolders = { checkout: string; settings: string; };
+/** A project's two folders: `checkout`, the repository, and `settings`, the root of its `.agent-org/` (the same folder unless they are kept apart). */
+export type DeclaredFolders = { checkout: string; settings: string; };
+
+/** The folder of `folders` that `relative`, a path a project names, is in: the settings root for a settings file, the checkout for a file of the repository. */
+export function folderOf(relative: string, folders: Readonly<DeclaredFolders>): string {
+  return isSettingsPath(relative) ? folders.settings : folders.checkout;
+}
 
 /** Does `relative` name a settings file (its first part is `.agent-org`), and not a file of the repository? An absolute path names neither. */
 export function isSettingsPath(relative: string): boolean {

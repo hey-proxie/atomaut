@@ -22,7 +22,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sandboxGitEnv } from "./lib/git-env.ts";
-import { isSettingsPath } from "./lib/settings-root.ts";
+import { folderOf } from "./lib/settings-root.ts";
 
 export { SETTINGS_FOLDER } from "./lib/settings-root.ts";
 
@@ -329,7 +329,7 @@ export const HOME_SETTINGS = HOME_PROJECT.settings;
  */
 export function projectPath(relative: string, project: Readonly<HomeProject> = HOME_PROJECT): string {
   if (isAbsolute(relative)) return relative;
-  return join(isSettingsPath(relative) ? project.settings : project.checkout, relative);
+  return join(folderOf(relative, project), relative);
 }
 
 /**
