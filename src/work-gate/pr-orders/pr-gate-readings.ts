@@ -6,7 +6,7 @@ import { NO_VERDICT } from "../../merge-guard/checks-rule.ts";
 import { armabilityOf } from "../../pr-hold-state.ts";
 import { holdsOn, isHeldRed, isWaitingRed } from "../../red-pr.ts";
 import { REPO } from "../../project-identity.ts";
-import { HOME_CHECKOUT } from "../../project-config.ts";
+import { HOME_SETTINGS, settingsFileFromCheckout } from "../../project-config.ts";
 import { decisionSwitchesPath } from "../../decision-provider.ts";
 import { outsideArmPass, type OutsideArmPr, type OutsideArmResult } from "../../auto-arm-sweep.ts";
 import { deliberateRefusalVerdict, outsideRefusalsOn } from "../../deliberate-refusal.ts";
@@ -616,7 +616,7 @@ function unarmedCountText(unarmed: number, of: number | undefined, armed: number
  * @param openPrs the tick's open list (`gh pr list` objects)
  * @param scope the repository these pull requests are in
  */
-export function settleOutsideArm(openPrs: any[], { scope, run, log, switchesPath = decisionSwitchesPath(HOME_CHECKOUT), on }: {
+export function settleOutsideArm(openPrs: any[], { scope, run, log, switchesPath = decisionSwitchesPath(HOME_SETTINGS), on }: {
   scope: string; run: (args: string[]) => string; log: (line: string) => void; switchesPath?: string; on?: boolean;
 }): OutsideArmResult {
   const prs: OutsideArmPr[] = openPrs.map((pr) => ({ number: pr.number, isDraft: pr.isDraft, baseRefName: pr.baseRefName, isCrossRepository: pr.isCrossRepository, reviewDecision: pr.reviewDecision, labels: pr.labels }));
@@ -647,7 +647,7 @@ export type RefusalsShadow = {
  * {@link REFUSALS_SHADOW_FILE} beside the job's. It returns nothing the gate acts on: a disagreement is a line in the log and a record, never a hold, a label or a refusal to arm.
  * IDEMPOTENT BY RECORD: a head already in the file is not asked again, so the second pass over the same tick writes nothing. Off or unreadable: no read and no write at all.
  */
-export function settleOutsideRefusals(openPrs: any[], { scope, run, log, switchesPath = decisionSwitchesPath(HOME_CHECKOUT), on, stateDir, now = () => new Date().toISOString(), verdictOf = deliberateRefusalVerdict }: {
+export function settleOutsideRefusals(openPrs: any[], { scope, run, log, switchesPath = decisionSwitchesPath(HOME_SETTINGS), on, stateDir, now = () => new Date().toISOString(), verdictOf = deliberateRefusalVerdict }: {
   scope: string; run: (args: string[]) => string; log: (line: string) => void; stateDir: string; switchesPath?: string; on?: boolean; now?: () => string; verdictOf?: typeof deliberateRefusalVerdict;
 }): { recorded: RefusalsShadow[]; } {
   const result: { recorded: RefusalsShadow[]; } = { recorded: [] };
@@ -1532,13 +1532,17 @@ export const DEPENDENCY_BOT_WORKER_CAUSES: readonly string[] = Object.freeze(["p
  */
 export type ReviewHeads = {head8: string, key: string, all: string[], wait: "settled" | "running"};
 
+/** The reviewer's role file, relative to the project's settings root. */
+const REVIEWER_ROLE_FILE = ".agent-org/roles/reviewer.md";
+
 /**
  * The reviewer's role file, as the order names it (#1142). A RELATIVE path is right only where the reviewer's checkout IS the project: a keyed
  * repository's reviewer works in its own review checkout, which has no `.agent-org/`, so a relative path sent it searching the whole home
  * directory for the file. A keyed pull request therefore names the file under the PROJECT root, where the declaration lives; the project's own
- * keeps the relative path it always had. `HOME_CHECKOUT` is read here, at call time, never at load (this file's header says why).
+ * keeps the relative path it always had, unless its settings are kept apart from its checkout (HEY-2), when no review checkout holds them either.
+ * `HOME_SETTINGS` is read here, at call time, never at load (this file's header says why).
  */
 export function reviewerRoleFile(pr: any): string {
   const keyed = pr.repoKey !== undefined && pr.repoKey !== "";
-  return keyed ? join(HOME_CHECKOUT, ".agent-org/roles/reviewer.md") : ".agent-org/roles/reviewer.md";
+  return keyed ? join(HOME_SETTINGS, REVIEWER_ROLE_FILE) : settingsFileFromCheckout(REVIEWER_ROLE_FILE);
 }

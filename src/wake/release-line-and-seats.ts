@@ -12,7 +12,7 @@ import { CI_RERUN_LEDGER_FILE, rerunLedgerLine, rerunRedOn5xx } from "../ci-reru
 import { redRunOfHead, rerunFailedJobsOf } from "../ticket-port/ci-reads.ts";
 import { haikuTierProfile, type TierProfile } from "../worker-profile.ts";
 import { readWithFirstWaveTogether, runBatch } from "../work-gate/reads/read-memo-and-exit.ts";
-import { HOME_CHECKOUT, homeProjectDeclaration } from "../project-config.ts";
+import { HOME_CHECKOUT, HOME_SETTINGS, homeProjectDeclaration, settingsFileFromCheckout } from "../project-config.ts";
 import { REPO } from "../project-identity.ts";
 import { withOrchestratorOneShot } from "../orchestrator-one-shot.ts";
 import { withCeoOneShot } from "../ceo-one-shot.ts";
@@ -116,7 +116,7 @@ function startSeat(run: (args: string[]) => string, { name, brief, refusal, ...l
   const pane = openPane(run, name, env, checkout);
   if ("refusal" in pane) return `SEAT NOT STARTED ${name}: ${pane.refusal}`;
   try {
-    run(agentStartArgs(name, "claude", pane.pane, [seatFirstPrompt(name, brief), ...seatStartFlags(launch)]));
+    run(agentStartArgs(name, "claude", pane.pane, [seatFirstPrompt(name, settingsFileFromCheckout(brief)), ...seatStartFlags(launch)]));
   } catch (err) {
     return `SEAT NOT STARTED ${name}: herdr refused to start it (${herdrReason(err)})${closedNote(run, pane.workspace)}`;
   }
@@ -143,7 +143,7 @@ export function seatStartFlags({ model, effort, autocompact }: { model?: string;
 /**
  * What a seat is told when the organisation starts it: who it is, and the brief to read. Nothing else, because the brief says what the seat
  * is for and the orders that follow carry the rest through {@link addressed}.
- *  @param brief the roster's `brief`, relative to the checkout the seat starts in
+ *  @param brief the roster's `brief`, as the seat names it from the checkout it starts in (`settingsFileFromCheckout`)
  */
 export function seatFirstPrompt(name: string, brief: string) {
   return `You are \`${name}\`, an org session in this repository. Use that name wherever a command asks which session you are `
@@ -483,7 +483,7 @@ export const REBUILD_CHECK_SWITCH = "worktree.rebuildCheck";
  * Whether the rebuild check is ON. `readSwitches` types its keys as decision uses and this key is not one, so the key is read by name here; the file's
  * contract (booleans only) is what makes that safe.
  */
-export function rebuildCheckOn(path: string = decisionSwitchesPath(PRIMARY_CHECKOUT)): boolean {
+export function rebuildCheckOn(path: string = decisionSwitchesPath(HOME_SETTINGS)): boolean {
   const switches: Record<string, unknown> = readSwitches(path, { diagnostic: printDiagnostic, state: processState, read: readFileSync });
   return switches[REBUILD_CHECK_SWITCH] === true;
 }
@@ -727,7 +727,7 @@ export const ROUTE_AHEAD = 3;
  * it is read from THAT tracker, filed under its keyed ref and logged under `row-<key>-<n>`, so it neither takes nor gives the route of the first tracker's row of the same number.
  * A row that cannot be read or routed is simply absent, and then {@link tierOfRow} does what it did before. Never throws: the route lowers cost and must not cost a start.
  */
-export async function routesForStarts(orders: readonly { causeKey: string }[], { host, ledgerPath, readRow = readRowForTier, route = routeEngineer, projectDir = PRIMARY_CHECKOUT, switchPath }: {
+export async function routesForStarts(orders: readonly { causeKey: string }[], { host, ledgerPath, readRow = readRowForTier, route = routeEngineer, projectDir = HOME_SETTINGS, switchPath }: {
   host: Parameters<typeof routeEngineer>[1]["host"]; ledgerPath: string; readRow?: (row: number, key?: string) => RowForTier; route?: typeof routeEngineer; projectDir?: string; switchPath?: string;
 }): Promise<Map<RouteKey, Routed>> {
   const refs = orders.map(rowRefOfOrder).filter((ref): ref is RowRef => ref !== null).slice(0, ROUTE_AHEAD);
@@ -752,7 +752,7 @@ export async function routesForStarts(orders: readonly { causeKey: string }[], {
 export const ENRICH_AHEAD = 3;
 export type EnrichDeps = { host: Parameters<typeof routeEngineer>[1]["host"]; ledgerPath: string; projectDir?: string; gh?: Gh };
 
-export const enrichDecisionDeps = ({ host, ledgerPath, projectDir = PRIMARY_CHECKOUT }: EnrichDeps, id: string) =>
+export const enrichDecisionDeps = ({ host, ledgerPath, projectDir = HOME_SETTINGS }: EnrichDeps, id: string) =>
   ({ host, switchesPath: decisionSwitchesPath(projectDir), logPath: decisionLogPathFrom(ledgerPath), id });
 
 /**

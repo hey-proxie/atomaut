@@ -13,7 +13,7 @@
 // beside the rest of the vocabulary, so a caller who needs all of it can still get all of it from here.
 import { readFileSync } from "node:fs";
 import { CLAIM_LABEL, READY_LABEL, STARTED_LABEL, WAS_READY_LABEL } from "./claim-labels.ts";
-import { HOME_CHECKOUT, ProjectDeclarationRefusal, TICKET_ONLY_CHECKOUT } from "./project-config.ts";
+import { HOME_SETTINGS, ProjectDeclarationRefusal, TICKET_ONLY_CHECKOUT } from "./project-config.ts";
 
 export { CLAIM_LABEL, READY_LABEL, STARTED_LABEL, WAS_READY_LABEL };
 
@@ -33,11 +33,11 @@ const describe = (value: unknown) => (value === null ? "null" : Array.isArray(va
 
 let cached: Readonly<Vocabulary> | undefined;
 
-/** The a11ign vocabulary, read once from `.agent-org/project.json` at `HOME_CHECKOUT`. @returns {Readonly<Vocabulary>} */
+/** The a11ign vocabulary, read once from `.agent-org/project.json` at `HOME_SETTINGS`. @returns {Readonly<Vocabulary>} */
 export function homeVocabulary(): Readonly<Vocabulary> {
-  if (HOME_CHECKOUT === TICKET_ONLY_CHECKOUT) return ticketOnlyVocabulary();
+  if (HOME_SETTINGS === TICKET_ONLY_CHECKOUT) return ticketOnlyVocabulary();
   if (cached === undefined) {
-    const path = `${HOME_CHECKOUT}/${SOURCE}`;
+    const path = `${HOME_SETTINGS}/${SOURCE}`;
     let text: string;
     try {
       text = readFileSync(path, "utf8");

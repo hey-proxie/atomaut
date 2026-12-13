@@ -8,7 +8,7 @@ import { rows } from "../plugins/rows.ts";
 import { REPO } from "../project-identity.ts";
 import { DEFECT_LABEL } from "../defect-class-line.ts";
 import { declaredRegionFiles, regionPathTokens, splitRegionEntry } from "../region-paths.ts";
-import { HOME_CHECKOUT, homeProjectDeclaration } from "../project-config.ts";
+import { HOME_SETTINGS, homeProjectDeclaration } from "../project-config.ts";
 import { rowTracker, trackerNamed } from "../row-tracker.ts";
 import { adopterFacingDeclared, adopterRowKind } from "../work-gate/org-health.ts";
 import { PRIMARY_MILESTONE_LINE } from "../org-health/thresholds.ts";
@@ -17,7 +17,7 @@ import { loadLanes } from "../lane-ownership.ts";
 import { blastRadiusGate, ghBlastReads, type BlastVerdict } from "../blast-radius.ts";
 import { sweepFilingAtFiling } from "../sweep-window.ts";
 import { appendDistinctFrom } from "../duplicate-row.ts";
-import { homeHostConfig, stateEntryPath } from "../host-config.ts";
+import { homeHostConfig, primarySettingsOf, stateEntryPath } from "../host-config.ts";
 import { decide, decisionLogPathFrom, decisionSwitchesPath, type DecisionDeps } from "../decision-provider.ts";
 import { FAILURE_LEDGER_FILE, SPEC_LINT_REFUSED_KIND, recordFailure } from "../failure-ledger.ts";
 import { answerLabelRefusal } from "../answer-label-guard.ts";
@@ -899,10 +899,10 @@ async function reviewAndRaise(issueNumber: number, writes: SpecReviewWrites, { a
   return verdict;
 }
 
-/** `rows.specLint` as `checkout`'s declaration says it. A checkout with no declaration is a project that never declared it: OFF. */
-export function readSpecLintFlag(checkout: string = HOME_CHECKOUT): boolean {
+/** `rows.specLint` as the declaration under `settings` (the project's settings root) says it. A root with no declaration is a project that never declared it: OFF. */
+export function readSpecLintFlag(settings: string = HOME_SETTINGS): boolean {
   try {
-    return specLintFlagOf(readFileSync(`${checkout}/.agent-org/project.json`, "utf8"));
+    return specLintFlagOf(readFileSync(`${settings}/.agent-org/project.json`, "utf8"));
   } catch (cause) {
     void cause; // no declaration at this checkout is a project that never declared the flag: OFF
     return false;
@@ -927,7 +927,7 @@ function providerAsk(issueNumber: number, given?: DecisionDeps): Parameters<type
 
 function hostDecisionDeps(): DecisionDeps {
   const host = homeHostConfig();
-  const projectDir = host.projects.find((project) => project.id === host.primary)?.checkout ?? process.cwd(); // `.agent-org/decisions.json` is the primary project's
+  const projectDir = primarySettingsOf(host) ?? process.cwd(); // `.agent-org/decisions.json` is the primary project's settings
   return { host, switchesPath: decisionSwitchesPath(projectDir), logPath: decisionLogPathFrom(stateEntryPath("wake-ledger")) };
 }
 

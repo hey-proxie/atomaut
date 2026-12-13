@@ -25,6 +25,7 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve, sep } from "node:path";
+import { isSettingsPath, settingsRootOf } from "../lib/settings-root.ts";
 import { defaultCatalog, pluginsOfConcern } from "../plugins/registry.ts";
 
 export const PROJECT_FILE = ".agent-org/project.json";
@@ -56,12 +57,14 @@ export type MessagingOff = { enabled: false };
 export type MessagingOn = { enabled: true; provider: string; tokenFile: string; chairmanFile: string; announcementsFile: string | null; summary: { at: string; timezone: string } | null; milestones: string | null };
 
 /**
- * Read `<root>/.agent-org/project.json`'s `messaging` key. An unreadable or unparseable file is a refusal and not "off": the file
+ * Read the `messaging` key of the declaration of the project checked out at `root`: `<root>/.agent-org/project.json`, or the same file under the
+ * settings root the host file declares for that checkout (HEY-2, `settingsRootOf`). An unreadable or unparseable file is a refusal and not "off": the file
  * that says whether to message the chairman being unreadable is not the same fact as its saying no.
  */
-export function readMessagingConfig(root: string, { home, read = readFileSync }: { home?: string; read?: typeof readFileSync; } = {}): MessagingOff | MessagingOn {
-  const path = join(root, PROJECT_FILE);
-  return parseMessagingConfig(parsedDeclaration(declarationText(path, read), path), { home, source: path, root });
+export function readMessagingConfig(root: string, { home, read = readFileSync, env = process.env }: { home?: string; read?: typeof readFileSync; env?: Record<string, string | undefined>; } = {}): MessagingOff | MessagingOn {
+  const settings = settingsRootOf(root, { env, read: (path) => String(read(path, "utf8")) });
+  const path = join(settings, PROJECT_FILE);
+  return parseMessagingConfig(parsedDeclaration(declarationText(path, read), path), { home, source: path, root, settings });
 }
 
 function declarationText(path: string, read: typeof readFileSync): string {
@@ -82,9 +85,10 @@ function parsedDeclaration(text: string, path: string): unknown {
 
 /**
  * PURE: a test drives every refusal with a plain object. `parsed` is the whole parsed `project.json`;
- * `home` is where `~` and the secret directory are anchored, `root` where `milestones` is.
+ * `home` is where `~` and the secret directory are anchored, `root` (the checkout) where a `milestones` file of the repository is, and `settings` (the
+ * settings root, `root` unless it is kept apart) where one under `.agent-org/` is.
  */
-export function parseMessagingConfig(parsed: unknown, { home = homedir(), source = PROJECT_FILE, root = process.cwd() }: { home?: string; source?: string; root?: string; } = {}): MessagingOff | MessagingOn {
+export function parseMessagingConfig(parsed: unknown, { home = homedir(), source = PROJECT_FILE, root = process.cwd(), settings = root }: { home?: string; source?: string; root?: string; settings?: string; } = {}): MessagingOff | MessagingOn {
   if (!isObject(parsed)) throw new MessagingConfigRefusal("(file)", "it must be a JSON object", source);
   const document = parsed;
   if (!Object.hasOwn(document, "messaging")) return { enabled: false };
@@ -103,7 +107,7 @@ export function parseMessagingConfig(parsed: unknown, { home = homedir(), source
     chairmanFile: readSecretReference(holder.chairmanFile, "messaging.chairmanFile", home, source),
     announcementsFile: readOptionalSecretReference(holder.announcementsFile, "messaging.announcementsFile", home, source),
     summary: readSummary(holder.summary, source),
-    milestones: readMilestonesPath(holder.milestones, root, source),
+    milestones: readMilestonesPath(holder.milestones, typeof holder.milestones === "string" && isSettingsPath(holder.milestones) ? settings : root, source),
   };
   return holder.enabled === false ? { enabled: false } : config;
 }

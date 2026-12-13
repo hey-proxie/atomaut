@@ -51,7 +51,7 @@ import { readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { flagValue, refuseUnknownFlags } from "./lib/cli-flags.ts";
-import { homeHostConfig } from "./host-config.ts";
+import { homeHostConfig, primarySettingsOf } from "./host-config.ts";
 import { READY_LABEL } from "./claim-labels.ts";
 import { rows } from "./plugins/rows.ts";
 
@@ -116,10 +116,10 @@ function declaredByFlags(): { declared: Declared[]; } | { refusal: string; } {
   return { declared: [{ repo, workflow, issue: Number(issue) }] };
 }
 
-/** The project's declaration, from the host's primary project's checkout. @returns {{ declared: Declared[] } | { refusal: string }} */
+/** The project's declaration, from the host's primary project's settings root (its checkout unless the host keeps them apart, HEY-2). @returns {{ declared: Declared[] } | { refusal: string }} */
 function declaredByProject(): { declared: Declared[]; } | { refusal: string; } {
   const host = homeHostConfig();
-  const checkout = host.projects.find((p) => p.id === host.primary)?.checkout;
+  const checkout = primarySettingsOf(host);
   if (!checkout) return { refusal: `the project declaration (the host names no checkout for its primary project ${host.primary})` };
   try {
     return declarationFrom(readFileSync(join(checkout, ".agent-org", "project.json"), "utf8"));

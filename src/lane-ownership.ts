@@ -14,12 +14,10 @@
 // refusal goes. A lane is still a recorded fact about who owns a path; it is no longer a wall in CI.
 
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { HOME_CHECKOUT } from "./project-config.ts";
+import { projectPath } from "./project-config.ts";
 import { LANES_FILE_PATH } from "./project-vocabulary.ts";
 import { rows } from "./plugins/rows.ts";
 
-const REPO = HOME_CHECKOUT;
 
 /**
  * `reviewOnly` is `ceo`'s 2026-09-18 ruling (`_claimVsAuthorRuling`) as data: the lane protects REVIEW, not AUTHORSHIP, so a Region that touches only this lane is anybody's row (#3254) -- and the owner's own login is the one that may not author the PR.
@@ -175,7 +173,7 @@ export function laneAuthorshipRefusal({ author, files, lanes }: { author: string
  *
  * @returns {{lanes: Lane[]} | null}
  */
-export function loadLanes(path = resolve(REPO, LANES_FILE_PATH)): { lanes: Lane[]; } | null {
+export function loadLanes(path = projectPath(LANES_FILE_PATH)): { lanes: Lane[]; } | null {
   try {
     const parsed = JSON.parse(readFileSync(path, "utf8"));
     if (!Array.isArray(parsed?.lanes) || parsed.lanes.length === 0) return null;

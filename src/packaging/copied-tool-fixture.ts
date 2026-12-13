@@ -12,7 +12,7 @@ import { createRequire } from "node:module";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { localImports } from "../lib/local-import-closure.ts";
-import { HOME_CHECKOUT, HOST_ENV } from "../project-config.ts";
+import { HOME_CHECKOUT, HOME_SETTINGS, HOST_ENV } from "../project-config.ts";
 
 /** This checkout: the tool is its own tree, so `src/packaging` up two is a place the tool owns, not a project file. */
 export const TOOL_ROOT = fileURLToPath(new URL("../../", import.meta.url));
@@ -70,8 +70,8 @@ export function copyToolAndProject(entry: string, files: Iterable<string>, copyR
   }
   // The tool's own package.json says "type": "module"; without it the copy's `.ts` files load as CommonJS under node.
   writeFileSync(join(copyRoot, TOOL_DIR, "package.json"), '{"type":"module"}');
-  for (const file of projectFiles()) copyInto(join(copyRoot, file), join(HOME_CHECKOUT, file));
-  const hostSource = process.env[HOST_ENV] ?? join(HOME_CHECKOUT, ".agent-org/host.json");
+  for (const [file, root] of projectFiles()) copyInto(join(copyRoot, file), join(root, file));
+  const hostSource = process.env[HOST_ENV] ?? join(HOME_SETTINGS, ".agent-org/host.json");
   const host = JSON.parse(readFileSync(hostSource, "utf8")) as { primary: string };
   const hostPath = join(copyRoot, ".agent-org/host.json");
   writeFileSync(hostPath, JSON.stringify({ ...host, projects: [{ id: host.primary, checkout: copyRoot }] }));
@@ -114,10 +114,11 @@ export function installedToolchain(): string {
 /**
  * The project's files a copied tool reads at import: its declaration, and the plugin that declaration names (imported DYNAMICALLY, so
  * `localImports` cannot see it). The plugin is READ from the declaration rather than listed by name, so the project renaming it
- * (`causes.ts` to `causes.ts`, a11ign/a11ign#4393) cannot break a test here before this list moves.
+ * (`causes.ts` to `causes.ts`, a11ign/a11ign#4393) cannot break a test here before this list moves. Each comes with the root it is read from: the
+ * declaration is a settings file, and the plugin the project's code, read in its checkout (`projectCauseDeclarations`, HEY-2); the copy holds both in one folder.
  */
-function projectFiles(): string[] {
-  const declaration = JSON.parse(readFileSync(join(HOME_CHECKOUT, PROJECT_DECLARATION), "utf8")) as { causes?: { module?: string } };
+function projectFiles(): [file: string, root: string][] {
+  const declaration = JSON.parse(readFileSync(join(HOME_SETTINGS, PROJECT_DECLARATION), "utf8")) as { causes?: { module?: string } };
   const plugin = declaration.causes?.module;
-  return plugin === undefined ? [PROJECT_DECLARATION] : [PROJECT_DECLARATION, join(".agent-org", plugin)];
+  return plugin === undefined ? [[PROJECT_DECLARATION, HOME_SETTINGS]] : [[PROJECT_DECLARATION, HOME_SETTINGS], [join(".agent-org", plugin), HOME_CHECKOUT]];
 }

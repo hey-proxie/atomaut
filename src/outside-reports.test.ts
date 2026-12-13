@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { parse } from "yaml";
 import { COMMANDS } from "./commands.ts";
+import { oneFolder } from "./project-config.ts";
 import { OUTSIDE_REPORTS_SWITCH, REPORTS, declaredReport, exitCodeOf, liveDeps, outsideReport, outsideReportsOn, scriptPathUsable, type OutsideReportsDeps } from "./outside-reports.ts";
 
 const ON = { [OUTSIDE_REPORTS_SWITCH]: true };
@@ -154,15 +155,28 @@ test("8. THE LIVE READ: the flag comes from the project's own .agent-org/decisio
   const posts = (dir: string) => (existsSync(join(dir, "posted.txt")) ? readFileSync(join(dir, "posted.txt"), "utf8").split("\n").filter(Boolean) : []);
   const quietly = { say: () => {} };
   const on = project(JSON.stringify({ [OUTSIDE_REPORTS_SWITCH]: true }));
-  const result = outsideReport("ci-health", [], { ...liveDeps(quietly.say, on), say: quietly.say });
+  const result = outsideReport("ci-health", [], { ...liveDeps(quietly.say, oneFolder(on)), say: quietly.say });
   assert.equal(result.ran && result.code, 0, "the flag is read from the checkout's decisions.json, so the script runs");
   assert.deepEqual(posts(on), ["2026-10-05"]);
   for (const [what, decisions] of [["false", JSON.stringify({ [OUTSIDE_REPORTS_SWITCH]: false })], ["absent key", JSON.stringify({ "routing.haikuDefault": true })], ["no file", null], ["unreadable", "not json"]] as const) {
     const off = project(decisions);
-    const refused = outsideReport("ci-health", [], liveDeps(quietly.say, off));
+    const refused = outsideReport("ci-health", [], liveDeps(quietly.say, oneFolder(off)));
     assert.deepEqual(refused, { ran: false, why: "off" }, what);
     assert.deepEqual(posts(off), [], `${what}: the script did not run`);
   }
+});
+
+test("8b. HEY-2: SETTINGS KEPT APART FROM THE CHECKOUT -- the switch and the declaration are read from the settings folder, and the declared script, a file of the repository, runs in the checkout", () => {
+  const { dir: checkout } = fixtureProject();
+  const settings = mkdtempSync(join(tmpdir(), "outside-reports-settings-"));
+  made.push(settings);
+  mkdirSync(join(settings, ".agent-org"));
+  writeFileSync(join(settings, ".agent-org/project.json"), declaration({ "ci-health": { script: "scripts/report.mjs", args: [] } }));
+  writeFileSync(join(settings, ".agent-org/decisions.json"), JSON.stringify({ [OUTSIDE_REPORTS_SWITCH]: true }));
+  const result = outsideReport("ci-health", [], liveDeps(() => {}, { checkout, settings }));
+  assert.equal(result.ran && result.code, 0, "the switch is on in the settings folder and the script is found in the checkout");
+  assert.deepEqual(readFileSync(join(checkout, "posted.txt"), "utf8").split("\n").filter(Boolean), ["2026-10-05"], "the script ran with the checkout as its working directory");
+  assert.equal(existsSync(join(settings, "posted.txt")), false, "nothing ran in the settings folder");
 });
 
 type Step = { uses?: string; run?: string; env?: Record<string, string>; with?: Record<string, unknown> };

@@ -21,7 +21,8 @@
 import { readFileSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
-import { gh, REPO, ROOT } from "./board-data.ts";
+import { gh, REPO } from "./board-data.ts";
+import { HOME_SETTINGS } from "./project-config.ts";
 import { rows } from "./plugins/rows.ts";
 import { decisionSwitchesPath, readSwitches } from "./decision-provider.ts";
 import { printDiagnostic, processState } from "./triage-provider.ts";
@@ -161,7 +162,7 @@ function main() {
   refuseUnknownFlags(["--exists", "--outside-on"], { entry: import.meta.url, command: "node packages/agent-org/src/board-discussion.ts" });
   if (process.argv.includes("--outside-on")) {
     const on = outsideBoardOn();
-    console.error(`${OUTSIDE_BOARD_FLAG} is ${on ? "on" : "off"} in ${decisionSwitchesPath(ROOT)}`);
+    console.error(`${OUTSIDE_BOARD_FLAG} is ${on ? "on" : "off"} in ${decisionSwitchesPath(HOME_SETTINGS)}`);
     process.exit(on ? 0 : EXIT_OFF);
   }
   if (!process.argv.includes("--exists")) {
@@ -186,7 +187,7 @@ function main() {
   process.stdout.write(`${found.edition.url}\n`);
 }
 
-export function outsideBoardOn({ path = decisionSwitchesPath(ROOT), diagnostic = printDiagnostic, read = readFileSync }: { path?: string; diagnostic?: (line: string) => void; read?: typeof readFileSync; } = {}): boolean {
+export function outsideBoardOn({ path = decisionSwitchesPath(HOME_SETTINGS), diagnostic = printDiagnostic, read = readFileSync }: { path?: string; diagnostic?: (line: string) => void; read?: typeof readFileSync; } = {}): boolean {
   const switches: Readonly<Record<string, boolean | undefined>> = readSwitches(path, { diagnostic, state: processState, read });
   return switches[OUTSIDE_BOARD_FLAG] === true;
 }

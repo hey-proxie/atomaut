@@ -28,7 +28,7 @@ export const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 export type SettingsReadOptions = Readonly<{
   /** The host file `AGENT_ORG_HOST` names, read now. */
   hostPath: string;
-  /** The project's declaration, when it is not the one this process serves (a test's); else the declaration of `HOME_CHECKOUT`. */
+  /** The project's declaration, when it is not the one this process serves (a test's); else the declaration under `HOME_SETTINGS`. */
   projectPath?: string;
   settings: TicketSettings;
   /** The queue file, and the number of workers the queue holds: its own `max`, else the one the board was made with. */
@@ -117,14 +117,14 @@ async function declarationOf(path: string): Promise<Section> {
 }
 
 /**
- * The path of the project declaration the Settings page reads and a save edits: `projectPath` when one is named (a test's), else the primary checkout's
- * `.agent-org/project.json`. Null when this machine declares no project, so there is no file to read or to edit. Throws when the project cannot be resolved.
+ * The path of the project declaration the Settings page reads and a save edits: `projectPath` when one is named (a test's), else the primary project's
+ * `.agent-org/project.json`, under its settings root (HEY-2). Null when this machine declares no project, so there is no file to read or to edit. Throws when the project cannot be resolved.
  */
 export async function projectPathOf(options: Pick<SettingsReadOptions, "projectPath" | "loadProject">, host: Json): Promise<string | null> {
   if (options.projectPath === undefined && isTicketOnly(host)) return null;
   const config = await (options.loadProject ?? loadProjectConfigModule)();
-  if (options.projectPath === undefined && config.HOME_CHECKOUT === config.TICKET_ONLY_CHECKOUT) return null;
-  return options.projectPath ?? join(config.HOME_CHECKOUT, config.PROJECT_DECLARATION_PATH);
+  if (options.projectPath === undefined && config.HOME_SETTINGS === config.TICKET_ONLY_CHECKOUT) return null;
+  return options.projectPath ?? join(config.HOME_SETTINGS, config.PROJECT_DECLARATION_PATH);
 }
 
 /** The host file's top level, read by `parseHostConfig`, unless the file is a ticket-only one, which names no project to read it against. */

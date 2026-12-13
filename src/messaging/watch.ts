@@ -68,6 +68,7 @@ import { CANARY_STATE_FILE } from "../org-health/claim-and-tick-readings.ts";
 import { machineryFlagOn, parseCanaryState } from "../org-health/fleet-build-readings.ts";
 import { HOME_CHECKOUT, homeProjectDeclaration } from "../project-config.ts";
 import { completionPath } from "../lib/tick-completion.ts";
+import { settingsRootOf } from "../lib/settings-root.ts";
 import { isBrokenRed } from "../red-pr.ts";
 import type { AsyncRowsRun } from "../plugins/contracts/code-host-rows-facts.ts";
 import { rows } from "../plugins/rows.ts";
@@ -304,7 +305,7 @@ async function runSystemctl(argv: string[]): Promise<string> {
 /** The work-tick unit's name, or undefined after saying why not. */
 function workTickUnit(root: string, err: (line: string) => void): string | undefined {
   try {
-    return `${readUnitsDeclaration(root).prefix}work-tick.service`;
+    return `${readUnitsDeclaration(settingsRootOf(root)).prefix}work-tick.service`;
   } catch (error) {
     err(`messaging:watch: the work-tick unit's name is unknown, so incident:gate-crash cannot ask: ${describeError(error)}`);
     return undefined;
@@ -337,10 +338,11 @@ function loadConfig(root: string, home: string, err: (line: string) => void): Re
 }
 
 /**
- * Every repository the project declares as code, each once: the packages whose releases the chairman is told about.
+ * Every repository the project declares as code, each once: the packages whose releases the chairman is told about. `root` is the checkout, and the
+ * declaration is under its settings root (HEY-2).
  */
 export function declaredCodeRepos(root: string): string[] {
-  const declared = JSON.parse(readFileSync(join(root, PROJECT_FILE), "utf8"))?.code;
+  const declared = JSON.parse(readFileSync(join(settingsRootOf(root), PROJECT_FILE), "utf8"))?.code;
   const repos = Array.isArray(declared) ? declared.map((entry) => entry?.repo).filter((repo) => typeof repo === "string" && /^[\w.-]+\/[\w.-]+$/.test(repo)) : [];
   return [...new Set(repos)];
 }

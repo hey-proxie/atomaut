@@ -23,7 +23,7 @@ import { outsideOwnedPathsOn, ownedPathsVerdict, ownedPathsJobOf, shadowOwnedPat
 import { readFileSync } from "node:fs";
 import { newestPerName } from "../../newest-check-run.ts";
 import { decisionSwitchesPath, readSwitches } from "../../decision-provider.ts";
-import { HOME_CHECKOUT } from "../../project-config.ts";
+import { HOME_SETTINGS } from "../../project-config.ts";
 import { printDiagnostic, processState } from "../../triage-provider.ts";
 import { checkoutPullRequestMerge, orgSideAcceptanceEligibility, orgSideAcceptanceVerdict, installPullRequestCheckout, releasePullRequestCheckout, outsideAcceptanceOn, shadowAcceptanceVerdict, type OrgSideVerdict } from "../../acceptance-commands.ts";
 import { labJobFinishedOrders, readLabJobRecords, readDispatchedLabJobs } from "../lab-job-orders.ts";
@@ -964,7 +964,7 @@ function armOne(number: number, scope: string, portFor: (scope: string) => Armin
 }
 
 /** agent-org#1580: the switches of the project this tool serves; absent or unusable is `{}`, which is every flag off. */
-const outsideSwitchesOfHome = () => readSwitches(decisionSwitchesPath(HOME_CHECKOUT), { diagnostic: printDiagnostic, state: processState, read: readFileSync });
+const outsideSwitchesOfHome = () => readSwitches(decisionSwitchesPath(HOME_SETTINGS), { diagnostic: printDiagnostic, state: processState, read: readFileSync });
 
 /** agent-org#1502: where the org-side acceptance gate is switched ON. OPT-IN, unlike `GREEN_UNARMED_SWITCH_ENV`: it runs a command the pull request names, on the host. */
 export const ACCEPTANCE_GATE_SWITCH_ENV = "A11IGN_PR_ACCEPTANCE_BY_GATE";

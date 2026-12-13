@@ -25,7 +25,7 @@ import { ESCALATION_USE } from "../engineer-escalation.ts";
 import { windowReadings } from "../engineer-route.ts";
 import { stateEntryPath } from "../host-config.ts";
 import { outsideTrunkOnHost } from "../outside-trunk.ts";
-import { HOME_CHECKOUT } from "../project-config.ts";
+import { HOME_SETTINGS } from "../project-config.ts";
 import { recordClosedRow, ROUTE_OUTCOMES, type ClosedRowDeps, type RouteOutcome } from "../route-outcome.ts";
 import { printDiagnostic, processState } from "../triage-provider.ts";
 import { type ClosedRow, measuresOf, pullOutcome, readClosedRows } from "../trace/haiku-tier-report.ts";
@@ -75,7 +75,7 @@ const NEWLINE = 10;
  * @param gh `gh` as the gate holds it, for the closed rows' one list
  * @param readSwitchesOf the host's switches, and @param outside the outside trunk's call: the live ones by default, and a test's own so that the call is read from what it does
  */
-export function recordRouteOutcomesOnHost({ listed, gh, readSwitchesOf = () => readSwitches(decisionSwitchesPath(HOME_CHECKOUT), { diagnostic: printDiagnostic, state: processState, read: readFileSync }), outside = outsideTrunkOnHost }: { listed: boolean; gh: (args: string[]) => string; readSwitchesOf?: () => Readonly<Record<string, boolean | undefined>>; outside?: typeof outsideTrunkOnHost }): RouteOutcomePassResult {
+export function recordRouteOutcomesOnHost({ listed, gh, readSwitchesOf = () => readSwitches(decisionSwitchesPath(HOME_SETTINGS), { diagnostic: printDiagnostic, state: processState, read: readFileSync }), outside = outsideTrunkOnHost }: { listed: boolean; gh: (args: string[]) => string; readSwitchesOf?: () => Readonly<Record<string, boolean | undefined>>; outside?: typeof outsideTrunkOnHost }): RouteOutcomePassResult {
   try {
     const say = printDiagnostic;
     const switches = readSwitchesOf();
