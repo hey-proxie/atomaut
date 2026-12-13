@@ -106,6 +106,9 @@ const stillResumable = (ctx: PoolContext, entry: Entry): boolean => {
   return held !== undefined && resumable(held);
 };
 
+/** Whether the run of `entry`, as `ctx` holds it now, has the idle clock it had at `since`: a person's typing (HEY-5) clears it while herdr is asked, and the run is then not resumed as well. */
+const stillIdleSince = (ctx: PoolContext, entry: Entry, since: number): boolean => ctx.store.get().entries.find((e) => e.ticket.key === entry.ticket.key)?.idleSince === since;
+
 /**
  * After a restart, every running run whose agent is idle (or done) at a prompt, or whose pane shows it was interrupted, and that has written no outcome but a `working` note, is sent the resume prompt once, in the same
  * pass. A run working, on a dialog, that wrote its outcome, or that has a declined safety prompt it is about to be told of, is left to the watch. A refusal is on the card and in the log, and the idle watch tries
@@ -356,7 +359,7 @@ export async function watchIdle(ctx: PoolContext, entry: Entry, seen: string): P
   if (now - from < IDLE_RESUME_MS || refusedJustNow(resume, now)) return;
   const background = await backgroundRuns(ctx, place);
   // The pane was read without holding the loop (A11-282): the run may have ended or been stopped while herdr answered.
-  if (!stillResumable(ctx, current)) return;
+  if (!stillResumable(ctx, current) || !stillIdleSince(ctx, current, since)) return;
   updateEach(ctx, runMembers(ctx, current), background ? markBackground : unmarkBackground);
   if (background) return;
   if (!spent) return resumeOrReseat(ctx, current, place, { at: now, after: "idle", idleSince: since });

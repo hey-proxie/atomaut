@@ -39,7 +39,7 @@ export async function paneInputRoute(type: PaneType | undefined, key: string, bo
  *
  * @param body the request's body
  */
-export function paneInputOf(body: Body): Parsed {
+function paneInputOf(body: Body): Parsed {
   const given = INPUTS.filter((name) => body[name] !== undefined);
   if (given.length !== 1) return { error: `give exactly one of ${INPUTS.join(", ")}` };
   const [name] = given;

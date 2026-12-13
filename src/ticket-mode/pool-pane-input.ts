@@ -27,7 +27,10 @@ import type { Entry, Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { logEvent } from "./queue/run-log.ts";
 
 /** How long the board waits after it typed before it reads the pane again: long enough for a dialog to go or an agent to start. */
-export const PANE_SETTLE_MS = 2000;
+const PANE_SETTLE_MS = 2000;
+
+/** The panes each pool is typing into now. */
+const typingInto = new WeakMap<PoolContext, Set<string>>();
 
 /** What a person types: one line of text, which is submitted; keys; or one choice of the dialog the pane shows, by its words. */
 export type PaneInput =
@@ -67,7 +70,7 @@ export async function typeIntoPane(ctx: PoolContext, key: string, input: PaneInp
   const entry = runWithPane(ctx, key);
   const patterns = await instanceLeakPatterns();
   const target = await targetOf(ctx, entry, (text) => redactPane(text, patterns).text);
-  const sent = target.clean(await send(target, input));
+  const sent = target.clean(await sendAlone(target, input));
   record(ctx, entry, { pane: target.pane, sent, answersIdle: input.kind !== "keys" });
   await ctx.wait(PANE_SETTLE_MS);
   const screen = await readScreen(ctx, target);
@@ -102,6 +105,34 @@ async function targetOf(ctx: PoolContext, entry: Entry, clean: Clean): Promise<T
   } catch (err) {
     throw new PaneInputRefusal(502, clean(`herdr could not reach ${key}'s pane: ${herdrReason(err)}`));
   }
+}
+
+/**
+ * {@link send} with the pane held to this one call, and say what was sent.
+ *
+ * @param target the pane
+ * @param input what to type
+ */
+async function sendAlone(target: Target, input: PaneInput): Promise<string> {
+  const release = claimPane(target);
+  try {
+    return await send(target, input);
+  } finally {
+    release();
+  }
+}
+
+/**
+ * Take a pane for one typing, and answer what gives it back. A second typing meanwhile is refused: its choice would be counted from the screen as it was before the first one's keys landed.
+ *
+ * @param target the pane
+ */
+function claimPane(target: Target): () => void {
+  const busy = typingInto.get(target.ctx) ?? new Set<string>();
+  typingInto.set(target.ctx, busy);
+  if (busy.has(target.pane)) throw new PaneInputRefusal(409, `${target.key}'s pane is being typed into by another call: read it with pane, then call again`);
+  busy.add(target.pane);
+  return () => { busy.delete(target.pane); };
 }
 
 /**

@@ -116,6 +116,17 @@ test("what was typed, the screen after and the log lines carry the leak patterns
   assert.ok(![answer.sent, answer.screen, log, JSON.stringify(run.typed())].join("\n").includes(PRIVATE_ADDRESS));
 });
 
+test("a second typing into a pane while one is under way is refused, so no keys are counted from a screen the first has yet to change", async () => {
+  const run = await liveRun();
+  run.herdr.screens.set(PANE, BYPASS);
+  const choose = () => paneInputRoute(run.pool.typeIntoPane, "NBF-1", { choice: "Yes, I accept" });
+  const both = await Promise.all([choose(), choose()]);
+  assert.deepEqual(both.map(([status]) => status).sort((a, b) => a - b), [200, 409]);
+  assert.deepEqual(both.find(([status]) => status === 409)?.[1], { error: "NBF-1's pane is being typed into by another call: read it with pane, then call again" });
+  assert.deepEqual(run.sent(), [["send-keys", PANE, "down", "enter"]]);
+  assert.equal((await choose())[0], 200, "the pane is free again once the first is done");
+});
+
 testEach("a body that names no one input a person may type is a 400 that says what is allowed, and nothing is typed", [
   { name: "none", body: {}, error: /^give exactly one of text, keys, choice$/ },
   { name: "two", body: { text: "a", keys: ["esc"] }, error: /^give exactly one of/ },

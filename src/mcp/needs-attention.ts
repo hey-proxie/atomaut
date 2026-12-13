@@ -218,7 +218,7 @@ const showsTrustDefect = (entry: ViewEntry): boolean => entry.phase !== "finishe
 
 /**
  * Each of `entries` whose card reads Needs you, at `now`, on a trust dialog for a folder the board made: a defect of the board's pre-trust (A11-511), listed once, here and not as
- * `needs-you`. It is still a person's answer in the run's terminal. PURE.
+ * `needs-you`. It is still a person's answer to give. PURE.
  */
 function trustDefectItems(entries: readonly ViewEntry[], now: number): AttentionItem[] {
   return entries.filter((entry) => runStatus(entry, entries) === "needs-you" && showsTrustDefect(entry)).map((entry) => {
