@@ -26,7 +26,7 @@ const A11IGN = /A11-\d|a11ign\//;
 /** A finished run whose reviewer posted no verdict: an unrouted wait once it has stood long enough. */
 const unposted = { ticket: { key: "ENG-10" }, phase: "finished", outcome: { kind: "ready-pr", prs: [{ repo: "widgets", url: `https://github.com/${REPO}/pull/1` }] }, verdictNotPosted: "verdict not posted" } as unknown as Entry;
 
-/** The board's two sweeps, with `settings`, over a project that is not a11ign's, with a Dependabot major open, three watchdog restarts in an hour and a wait nothing routes: everything that asks for a ticket (HEY-8). Its `ticks` are the first sight of the wait, then an hour on, when it has stood long enough to fire. */
+/** The board's two sweeps, with `settings`, over a project that is not a11ign's, with a Dependabot major open, three watchdog restarts in an hour and a wait nothing routes: everything that asks for a ticket (HEY-8). Its `ticks` are the first sight of the wait, then an hour on, when it has stood long enough to fire. The dependency sweep is wired here and not by `board.ts`, whose imports need a token; that `board.ts` passes the settings on is `unrouted-waits/sweep.test.ts`'s to show. */
 function board(settings: Partial<TicketSettings>) {
   const stateDir = tmpDir("no-a11ign-");
   mkdirSync(join(stateDir, "tickets"), { recursive: true });
