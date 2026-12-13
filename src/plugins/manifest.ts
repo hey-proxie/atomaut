@@ -38,9 +38,15 @@ export type RepairRuns = "update" | "restart" | "start";
  * run by the update itself, one that restarts what live runs use (the herdr move, a running instance) is not run while a run is live, and one that starts a service that is not running (`start`) is not run
  * by the update, since a stopped or unregistered service may be a person's choice. `preview` is what `--dry-run` prints in place of `says`, for a repair that can say exactly what it would change.
  * It never throws: a repair that cannot finish answers `ok: false` with the reason.
+ *
+ * `creates` (HEY-8) names what a repair makes in a service a person or a team shares, such as `the state "Planned" (unstarted) in Linear team HEY`. Such a repair runs only where a person consented:
+ * `doctor --fix`, or onboarding, which asks first (a profile run is the consent). The update never runs it. `atOnboarding` marks a repair that writes only a setting onboarding would write itself, which onboarding runs
+ * without asking.
  */
-export type Repair = Readonly<{ item: PersonItem; says: string }>
-  | Readonly<{ item?: undefined; says: string; runs?: RepairRuns; run: () => Promise<RepairResult>; preview?: () => Promise<RepairResult> }>;
+export type Repair = Readonly<{ item: PersonItem; says: string }> | RunnableRepair;
+
+/** A {@link Repair} that has something to run. */
+export type RunnableRepair = Readonly<{ item?: undefined; says: string; runs?: RepairRuns; creates?: string; atOnboarding?: true; run: () => Promise<RepairResult>; preview?: () => Promise<RepairResult> }>;
 
 /**
  * What a plugin's doctor rows build their repairs with (A11-500), since a plugin imports core's types only (ADR 0001): core's own repairs, so a plugin's repair runs as a core row's does and two rows with the same fix run
@@ -50,16 +56,17 @@ export type Repair = Readonly<{ item: PersonItem; says: string }>
  */
 export type PluginRepairs = Readonly<{
   agentOrg: (args: readonly string[], runs?: RepairRuns) => Repair;
-  guarded: (says: string, work: () => Promise<string> | string) => Repair;
+  guarded: (says: string, work: () => Promise<string> | string) => RunnableRepair;
   moveAside: (path: string) => string;
   editHostFile: (edits: (host: Readonly<Record<string, unknown>>) => readonly Edit[]) => string | null;
 }>;
 
 /**
- * One doctor row a plugin reports: its name, whether it passed, what it found and, when it failed, the one thing to do, and the repair that does it (A11-500). The same shape as `Check` in `install/doctor.ts`, which a
+ * One doctor row a plugin reports: its name, whether it passed, what it found and, when it failed, the one thing to do, and the repair that does it (A11-500). A row that passes and `warning`s is worth a
+ * person's attention and does not fail the install (HEY-8). The same shape as `Check` in `install/doctor.ts`, which a
  * plugin may not import.
  */
-export type PluginCheck = Readonly<{ name: string; ok: boolean; detail: string; fix: string | null; repair?: Repair }>;
+export type PluginCheck = Readonly<{ name: string; ok: boolean; detail: string; fix: string | null; warning?: true; repair?: Repair }>;
 
 /**
  * What a plugin's workers need on a host: the MCP servers, the connector allow-list patterns (anchored at `^mcp__`) and the Claude Code skills. `connectorServers` names the MCP
@@ -353,6 +360,8 @@ export type PluginDeps = Readonly<{
   /** GETs `/` of a host and port (an exposure's doctor check asks whether a served port answers): the status, or null when nothing answered. A fake answers null. */
   probe: (request: ProbeRequest) => Promise<number | null>;
   pick: PickScope;
+  /** The board's `tickets.dependencyEpic` (HEY-8), which a tracker's doctor rows check: the epic's key, or null or absent when it is unset. A board setting, not one of the tracker block's. */
+  dependencyEpic?: string | null;
   /** The host's checkouts by repository name (`host.json`'s `clones`), which a code host asks the remote of. Empty on a host that names none. */
   clones: Readonly<Record<string, string>>;
   /** What core decides about what a code host reports (A11-160). */

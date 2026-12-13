@@ -18,6 +18,7 @@ import type { ServiceCall } from "../../src/plugins/manifest.ts";
 import type { PickScope } from "../../src/ticket-mode/settings.ts";
 import { upkeepOf } from "./archive.ts";
 import { callLog, describeCounts, type CallLog } from "./call-log.ts";
+import { linearSetup, OPEN } from "./setup.ts";
 import { type LinearCalls, trackerWritesOf } from "./tracker-writes.ts";
 import type { Assignee, AutomaticCompletionUndo, Blocker, People, ScopePage, Keywords, PullState, StateMove, Ticket, TicketLabel, TicketSource, TicketText, TrackerProject, TicketComment, TicketComments, SearchOptions } from "../../src/plugins/contracts/tracker.ts";
 
@@ -106,9 +107,6 @@ type Connection = { nodes: IssueNode[]; pageInfo: { hasNextPage: boolean; endCur
 
 /** How the Pick view's list is read: the query, its variables beside the page cursor `after`, and where the page sits in the answer. */
 export type PickQuery = Readonly<{ text: string; variables: Readonly<Record<string, string>>; page: (data: unknown) => Connection }>;
-
-/** The state filter every list shares: no ticket finished, canceled, or a duplicate, which Linear types on its own. */
-const OPEN = 'state: { type: { nin: ["completed", "canceled", "duplicate"] } }';
 
 /** Pages of the people read, which carry only the assignee, so a page can be large. */
 const PEOPLE_PAGE = 250;
@@ -278,15 +276,15 @@ async function setState(client: Client, identifier: string, id: string, stateId:
   if (!issueUpdate.success) throw new Error(`Linear did not move ${identifier} to ${state}`);
 }
 
-/** How long a doctor row's call to Linear may take: the `ticket label` row makes two, and the board's page gives a plugin's checks ten seconds in all (`CHECK_MS`, `health-read.ts`). */
+/** How long a doctor row's call to Linear may take: the tracker's rows make a few, side by side, and the board's page gives a plugin's checks ten seconds in all (`CHECK_MS`, `health-read.ts`). */
 const ROW_CALL_MS = 4_000;
 
 /**
- * The calls to Linear a doctor row makes with `key` over `request` (A11-500): each made once, cut at {@link ROW_CALL_MS}, and written to no call log, since doctor's own reads are not the board's calls whose rate the
- * `linear calls` row reports.
+ * The calls to Linear a doctor row makes with `key` over `request` (A11-500): each made once, cut at `cutMs` ({@link ROW_CALL_MS} unless a repair's write says longer), and written to no call log, since doctor's own reads
+ * are not the board's calls whose rate the `linear calls` row reports.
  */
-export const rowCalls = ({ key, request }: Readonly<{ key: string; request: Fetch }>): LinearCalls =>
-  callsOf({ key, request, outside: (attempt) => attempt(AbortSignal.timeout(ROW_CALL_MS)), log: () => undefined, calls: callLog({ stateDir: "" }) });
+export const rowCalls = ({ key, request, cutMs = ROW_CALL_MS }: Readonly<{ key: string; request: Fetch; cutMs?: number }>): LinearCalls =>
+  callsOf({ key, request, outside: (attempt) => attempt(AbortSignal.timeout(cutMs)), log: () => undefined, calls: callLog({ stateDir: "" }) });
 
 /**
  * The Linear source. `fetch` is the transport every call goes through: the board gives one that opens a connection for each call (`src/fresh-fetch.ts`). `outside` is the board's outside client, which times,
@@ -299,6 +297,8 @@ export function linearSource({ key, fetch: request = fetch, outside = once, pick
   return {
     // A person's writes through the board's MCP server (contract 1.10, A11-476) and the upkeep of contract 1.11 (A11-535), beside the words a pull request body is read by.
     keywords: KEYWORDS, ...trackerWritesOf(callsOf(client), { ticketLabel, pick }), ...upkeepOf(callsOf(client)),
+
+    setup: linearSetup(callsOf(client), pick),
 
     async assigned() {
       return assignedTickets(client, pick);

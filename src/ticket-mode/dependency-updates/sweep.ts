@@ -92,7 +92,7 @@ async function askOwnRequests({ deps, state }: SweepContext, ask: (request: Tick
 async function filingOf(ctx: SweepContext): Promise<Filing | null> {
   const epic = ctx.deps.dependencyEpic;
   if (epic !== null) return filingByEpic(ctx, epic);
-  sayOnce(ctx, "dependency updates: tickets.dependencyEpic is not set, so no board ticket is asked for: set it to the key of the epic that dependency work belongs to, and restart the board");
+  sayOnce(ctx, "dependency updates: tickets.dependencyEpic is not set, so no board ticket is asked for: set it to the key of the epic that dependency work belongs to, or run `agent-org doctor --fix`, which creates it, and restart the board");
   return null;
 }
 

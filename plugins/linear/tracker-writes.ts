@@ -24,33 +24,7 @@ export const LINEAR_PRIORITIES: Readonly<Record<Priority, number>> = Object.free
 /** The setting the ticket label is read from, as a refusal names it. */
 const LABEL_SETTING = "tickets.providers.tracker.ticketLabel";
 
-type Team = Readonly<{ id: string; key: string }>;
-
-/**
- * The labels a ticket filed without a parent can be given (A11-500): those of the team {@link teamOfWorkspace} picks, its own and the workspace's, one name per label, so a name the team and the workspace both hold
- * is there twice, without a group, which no ticket is given. Doctor's `ticket label` row reads them. THROWS as filing does when no team is left, and when Linear refuses.
- */
-export async function filingLabels(calls: LinearCalls, pick: PickScope): Promise<Readonly<{ team: string; labels: readonly string[] }>> {
-  const team = await teamOfWorkspace(calls, pick);
-  const { issueLabels }: { issueLabels: { nodes: { name: string; isGroup: boolean }[] } } = await calls.query(
-    "query($id: ID!) { issueLabels(first: 250, filter: { or: [{ team: { id: { eq: $id } } }, { team: { null: true } }] }) { nodes { name isGroup } } }", { id: team.id });
-  return { team: team.key, labels: issueLabels.nodes.filter(({ isGroup }) => !isGroup).map(({ name }) => name) };
-}
-
-/** The team `pick` names, or the workspace's only team; THROWS a sentence naming `tickets.pick.team` when neither is there. */
-async function teamOfWorkspace(calls: LinearCalls, pick: PickScope): Promise<Team> {
-  if (typeof pick === "object" && "team" in pick) return teamKeyed(calls, pick.team);
-  const { teams }: { teams: { nodes: Team[] } } = await calls.query("query { teams(first: 2) { nodes { id key } } }", {});
-  if (teams.nodes.length === 1) return teams.nodes[0];
-  throw new Error(`the ticket has no parent, tickets.pick names no team, and the workspace has ${teams.nodes.length === 0 ? "no team" : "more than one team"}: give a parent, or set tickets.pick.team`);
-}
-
-/** The team whose key is `key`, asked through `calls`; THROWS when Linear has none by it. */
-async function teamKeyed(calls: LinearCalls, key: string): Promise<Team> {
-  const { teams }: { teams: { nodes: Team[] } } = await calls.query("query($key: String!) { teams(first: 1, filter: { key: { eq: $key } }) { nodes { id key } } }", { key });
-  if (teams.nodes.length === 0) throw new Error(`Linear has no team with the key ${key} (tickets.pick.team): nothing was filed`);
-  return teams.nodes[0];
-}
+export type Team = Readonly<{ id: string; key: string }>;
 
 type Stateful = { id: string; state: { name: string }; team: { states: { nodes: { id: string; name: string }[] } } };
 
@@ -153,6 +127,21 @@ async function teamFor(calls: LinearCalls, parent: string | null, pick: PickScop
   const found = await calls.issue<{ id: string; team: Team }>(parent, "id team { id key }");
   if (found === null) throw new Error(calls.noMatchFor(parent));
   return { team: found.team, parentId: found.id };
+}
+
+/** The team `pick` names, or the workspace's only team; THROWS a sentence naming `tickets.pick.team` when neither is there. */
+export async function teamOfWorkspace(calls: Pick<LinearCalls, "query">, pick: PickScope): Promise<Team> {
+  if (typeof pick === "object" && "team" in pick) return teamKeyed(calls, pick.team);
+  const { teams }: { teams: { nodes: Team[] } } = await calls.query("query { teams(first: 2) { nodes { id key } } }", {});
+  if (teams.nodes.length === 1) return teams.nodes[0];
+  throw new Error(`the ticket has no parent, tickets.pick names no team, and the workspace has ${teams.nodes.length === 0 ? "no team" : "more than one team"}: give a parent, or set tickets.pick.team`);
+}
+
+/** The team whose key is `key`, asked through `calls`; THROWS when Linear has none by it. */
+export async function teamKeyed(calls: Pick<LinearCalls, "query">, key: string): Promise<Team> {
+  const { teams }: { teams: { nodes: Team[] } } = await calls.query("query($key: String!) { teams(first: 1, filter: { key: { eq: $key } }) { nodes { id key } } }", { key });
+  if (teams.nodes.length === 0) throw new Error(`Linear has no team with the key ${key} (tickets.pick.team): nothing was filed`);
+  return teams.nodes[0];
 }
 
 /** The id of the label named `name` that `team` can use: the team's own, else the workspace's. THROWS a sentence naming the setting when there is none. */

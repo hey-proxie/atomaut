@@ -124,7 +124,7 @@ const messageOf = (error: unknown): string => (error instanceof Error ? error.me
 export function pluginsApi(options: Readonly<{ hostPath: string; settings: TicketSettings; seam?: PluginsSeam; warm?: boolean }>) {
   const { hostPath, settings, seam = {} } = options;
   const catalog = seam.catalog ?? defaultCatalog();
-  const scope: CheckScope = { stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones };
+  const scope: CheckScope = { stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones, dependencyEpic: settings.dependencyEpic ?? null };
   const deps = seam.deps ?? pageDeps(scope);
   const load = seam.load ?? ((providers, cat, pluginDeps) => loadEnabled(providers, cat, pluginDeps));
   const limitMs = seam.limitMs ?? CHECK_MS;

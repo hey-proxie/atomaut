@@ -16,12 +16,15 @@ type Held = {
 };
 
 const STATES = [{ id: "s-todo", name: "Todo", type: "unstarted", position: 1 }, { id: "s-done", name: "Done", type: "completed", position: 5 }];
+/** What `setup` made in the workspace (contract 1.14). */
+type Made = { states: { name: string; type: string }[]; labels: string[] };
 const TYPE_OF: Record<string, string> = { Todo: "unstarted", Done: "completed" };
 
 /** A Linear workspace of the tickets named, and the `fetch` that answers the plugin's requests from it. */
 function workspace(...identifiers: string[]) {
   const held = new Map<string, Held>(identifiers.map((identifier, index) => [identifier, { id: `uuid-${index + 1}`, identifier, title: `Title ${identifier}`, description: `About ${identifier}`, state: "Todo", blockedBy: [], comments: [] }]));
   const byId = (id: string) => [...held.values()].find((entry) => entry.id === id);
+  const made: Made = { states: [], labels: [] };
   const relationId = (entry: Held, type: string, other: string) => `${entry.id}|${type}|${other}`;
   const node = (entry: Held) => ({
     id: entry.id, identifier: entry.identifier, title: entry.title, description: entry.description, updatedAt: "2026-10-21T12:00:00.000Z", url: `https://linear.app/x/issue/${entry.identifier}`, branchName: entry.identifier.toLowerCase(), priority: 2,
@@ -41,6 +44,8 @@ function workspace(...identifiers: string[]) {
     if (text.includes("viewer { assignedIssues")) return { viewer: { assignedIssues: page(open()) } };
     if (text.includes("projects(first:")) return { projects: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } } };
     if (text.includes("searchIssues(")) return { searchIssues: { nodes: open().map(node) } };
+    const setupRead = setupReadOf({ text, title: variables.title }, made, [...held.values()]);
+    if (setupRead !== undefined) return setupRead;
     // A11-476: the label the tickets are filed with is a workspace label.
     if (text.includes("issueLabels(")) return { issueLabels: { nodes: [{ id: "label-ticket-mode", team: null }] } };
     const kept = () => [...held.values()].filter((entry) => entry.archivedAt === undefined);
@@ -59,6 +64,7 @@ function workspace(...identifiers: string[]) {
     }));
   };
   const mutate = (text: string, variables: Record<string, unknown>): unknown => {
+    if (text.includes("workflowStateCreate") || text.includes("issueLabelCreate")) return setupWrite(variables.input as Made["states"][number], made);
     if (text.includes("issueUpdate")) return updateIssue(variables);
     if (text.includes("commentCreate")) {
       byId(String(variables.issueId))!.comments.push({ body: String(variables.body), createdAt: new Date(Date.UTC(2026, 9, 21, 12, 0, comments += 1)).toISOString() });
@@ -119,13 +125,32 @@ function workspace(...identifiers: string[]) {
 const KEY_FILE = "/k/linear.key";
 const depsOver = (fetch: typeof globalThis.fetch) => fakePluginDeps({ fetch, readFile: (path) => (path === KEY_FILE ? "lin_api_x\n" : (() => { throw new Error("ENOENT"); })()) });
 
+/** What `setup` reads of the team TST (contract 1.14) for the query `text` and the `title` it asks for, over what was `made` and the tickets `held`, or undefined for any other query. */
+function setupReadOf({ text, title }: Readonly<{ text: string; title: unknown }>, made: Made, held: readonly Held[]): unknown {
+  if (text.includes("title: { eq: $title }")) return { issues: { nodes: held.filter((entry) => entry.title === title).map(({ identifier }) => ({ identifier })) } };
+  if (text.includes("teams(first:")) return { teams: { nodes: [{ id: "team-TST", key: "TST" }] } };
+  if (text.includes("workflowStates(")) return { workflowStates: { nodes: [...STATES, ...made.states] } };
+  if (text.includes("issueLabels(first: 250")) return { issueLabels: { nodes: made.labels.map((name) => ({ name, isGroup: false })) } };
+  return undefined;
+}
+
+/** A state or a label `setup` creates, kept in `made`: a state is the `input` with a type. */
+function setupWrite(input: Readonly<{ name: string; type?: string }>, made: Made): unknown {
+  if (input.type === undefined) {
+    made.labels.push(input.name);
+    return { issueLabelCreate: { success: true } };
+  }
+  made.states.push({ name: input.name, type: input.type });
+  return { workflowStateCreate: { success: true } };
+}
+
 test("the Linear plugin passes the tracker contract suite, every check of it that its operations take part in", async () => {
   const world = workspace("TST-1", "TST-2", "TST-3");
   world.held.get("TST-3")!.state = "Done";
   const source = create({ key: { path: KEY_FILE }, ticketLabel: "Ticket mode" }, depsOver(world.fetch));
   const writing = pluginNamed(defaultCatalog(), "linear")?.tooling.writer;
   assert.ok(writing !== undefined, "the manifest declares the writer tooling");
-  const result = await runTrackerConformance(source, { known: "TST-1", missing: "TST-404", other: "TST-2", closed: "TST-3" }, writing);
+  const result = await runTrackerConformance(source, { known: "TST-1", missing: "TST-404", other: "TST-2", closed: "TST-3", team: "TST" }, writing);
   assert.deepEqual(result.skipped, [], "Linear implements every optional operation and declares its writing, so the suite skips none");
   assert.ok(result.passed.includes("writing reads a created ticket's key back by the shape it declares"));
   assert.ok(result.passed.includes("complete finishes a ticket once and leaves a finished one alone"));

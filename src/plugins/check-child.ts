@@ -22,8 +22,8 @@ import type { PluginCheck, PluginDeps } from "./manifest.ts";
 import { messagingChecksOfFile, messagingStateOfFile } from "./messaging-state.ts";
 import { defaultCatalog } from "./registry.ts";
 
-/** What the checks run on: this machine's state folder, Pick scope and clones, as the board started with them. */
-export type CheckScope = Readonly<{ stateDir: string; pick: PickScope; clones: Readonly<Record<string, string>> }>;
+/** What the checks run on: this machine's state folder, Pick scope, clones and dependency epic, as the board started with them. */
+export type CheckScope = Readonly<{ stateDir: string; pick: PickScope; clones: Readonly<Record<string, string>>; dependencyEpic?: string | null }>;
 
 /** Whose checks to run, and on which host file. */
 export type CheckRequest = CheckScope & Readonly<{ hostPath: string; plugin: string | null }>;
@@ -39,7 +39,7 @@ const CHECK_PROGRAM = fileURLToPath(import.meta.url);
  * The seams the page's checks run on: this machine's, with no log and nothing placed. The page runs no machine probes of the code host's wrapper (a token mint per App on every load):
  * `agent-org doctor` shows those rows.
  */
-export const pageDeps = (scope: CheckScope): PluginDeps => ({ ...realPluginDeps({ env: process.env, ...scope }), log: () => undefined, place: async (): ReturnType<PluginDeps["place"]> => ({ kind: "skipped" }) });
+export const pageDeps = (scope: CheckScope): PluginDeps => ({ ...realPluginDeps({ env: process.env, ...scope }), dependencyEpic: scope.dependencyEpic ?? null, log: () => undefined, place: async (): ReturnType<PluginDeps["place"]> => ({ kind: "skipped" }) });
 
 type ChildResult = Readonly<{ status: number | null; stdout: string; stderr: string; stopped: boolean }>;
 

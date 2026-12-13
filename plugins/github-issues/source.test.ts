@@ -11,7 +11,7 @@ import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
 import type { TicketSource } from "../../src/plugins/contracts/tracker.ts";
 import type { ServiceCall } from "../../src/plugins/manifest.ts";
 import { FAKE_REPO, type FakeIssue, fakeGitHub, fakeIssue } from "./fake-github.ts";
-import { create } from "./index.ts";
+import { create, doctorChecks } from "./index.ts";
 import { numberOf, priorityOf, stateOf, ticketLabelsOf } from "./mapping.ts";
 
 const TOKEN_FILE = "/k/token";
@@ -143,3 +143,9 @@ function sourceOver(issues: FakeIssue[], milestones: { number: number; title: st
   };
   return { source: create({ repo: FAKE_REPO, token: { path: TOKEN_FILE } }, fakePluginDeps({ fetch: github.fetch, readFile })), github };
 }
+
+test("HEY-8: GitHub Issues has no setup operations, so doctor warns that the tracker cannot be checked and offers nothing", async () => {
+  const rows = await doctorChecks({ repo: FAKE_REPO, token: { path: "/no/token" } }, fakePluginDeps({ readFile: () => "ghp_x" }));
+  assert.deepEqual(rows.at(-1), { name: "tracker states", ok: true, warning: true, detail: "this tracker cannot be checked: it has no setup operations", fix: "check by hand that the states and labels its settings name are there" });
+  assert.equal(create({ repo: FAKE_REPO, token: { path: "/no/token" } }, fakePluginDeps({ readFile: () => "ghp_x" })).setup, undefined);
+});
