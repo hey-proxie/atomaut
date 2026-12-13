@@ -451,16 +451,16 @@ export function reviewDependencyStep(fs: LinkFs, { path, repoRoot }: TreeAndClon
   if (packages.size === 0) return "keyed";
   const plan = keyedPlan(fs, path, repoRoot);
   if ("answer" in plan || plan.missing.length > 0) return "keyed";
-  return fs.existsSync(plan.modules) || anyDeclares(fs, path, [...packages.values()]) ? "hybrid" : "keyed";
+  return fs.existsSync(plan.modules) || anyDeclaresDependencies(fs, path, [...packages.values()]) ? "hybrid" : "keyed";
 }
 
-/** {@link declaredLinks} of the tree or clone at `path`, read through `fs`, and none when it has no `packages/` directory. */
+/** {@link declaredLinks} of the tree or clone at `path`, read through `fs`, and none when it has no `packages/` directory (the trailing slash makes a FILE of that name answer no). */
 function workspacePackages(fs: LinkFs, path: string): Map<string, string> {
   return fs.existsSync(`${path}/packages/`) ? declaredLinks(fs, path) : new Map();
 }
 
 /** Whether any of the packages in `dirs` under the tree at `path`, read through `fs`, declares a dependency. */
-function anyDeclares(fs: LinkFs, path: string, dirs: string[]): boolean {
+function anyDeclaresDependencies(fs: LinkFs, path: string, dirs: string[]): boolean {
   return dirs.some((dir) => {
     const declared = declaredPackages(fs, `${path}/packages/${dir}`);
     return "packages" in declared && Object.keys(declared.packages).length > 0;
@@ -482,13 +482,22 @@ export function withOwnSources(fs: LinkFs, where: TreeAndClone, linked: LinkResu
  * makes a run in the tree measure the clone's branch. A workspace's clone `.venv` comes with them. `fs` does the reading and linking.
  */
 function linkOwnSources(fs: LinkFs, { path, repoRoot }: TreeAndClone): void {
-  const packages = [...workspacePackages(fs, path)];
-  const declared = packages.map(([name, dir]): [string, string | null] => [name, `${path}/packages/${dir}`]);
-  const sources = new Map([...cloneSourceLinks(fs, repoRoot).map((link) => treeSource(fs, { path, repoRoot }, link)), ...declared]);
+  const packages = workspacePackages(fs, path);
+  const sources = ownSources(fs, { path, repoRoot }, packages);
   const modules = `${path}/node_modules`;
   if (sources.size > 0) fs.mkdirSync(modules, { recursive: true });
   for (const [name, target] of sources) linkOwnSource(fs, { target, modules, name });
-  if (packages.length > 0) linkVenv(fs, { path, repoRoot });
+  if (packages.size > 0) linkVenv(fs, { path, repoRoot });
+}
+
+/**
+ * `name -> directory of the tree` (`null`: the tree has none) for every package that is source: what the clone at `repoRoot` links into its own,
+ * then the `packages` the tree at `path` declares, which win over the clone's. Read through `fs`.
+ */
+function ownSources(fs: LinkFs, { path, repoRoot }: TreeAndClone, packages: Map<string, string>): Map<string, string | null> {
+  const fromClone = cloneSourceLinks(fs, repoRoot).map((link) => treeSource(fs, { path, repoRoot }, link));
+  const declared = [...packages].map(([name, dir]): [string, string] => [name, `${path}/packages/${dir}`]);
+  return new Map<string, string | null>([...fromClone, ...declared]);
 }
 
 /**
@@ -527,10 +536,15 @@ function installedNames(fs: LinkFs, modules: string): string[] {
 
 /** Link `name` under `modules` to the tree's own `target`; where the tree has none (`null`), a link there is removed. Over `fs`. */
 function linkOwnSource(fs: LinkFs, { target, modules, name }: { target: string | null; modules: string; name: string; }): void {
+  if (target === null) unlinkIfLink(fs, ownLinkPath(fs, modules, name));
+  else linkTreePackage(fs, { target, modules, name });
+}
+
+/** Where `name` is linked under `modules`, its scope directory made the tree's own first ({@link ownScope}), over `fs`. */
+function ownLinkPath(fs: LinkFs, modules: string, name: string): string {
   const link = `${modules}/${name}`;
   if (name.startsWith("@")) ownScope(fs, dirname(link));
-  if (target === null) unlinkIfLink(fs, link);
-  else relink(fs, target, link);
+  return link;
 }
 
 /**
@@ -544,9 +558,8 @@ function linkVenv(fs: LinkFs, { path, repoRoot }: TreeAndClone): void {
 }
 
 /**
- * A tree on the KEYED step (every repository with no `packages/` to hybrid-link, {@link reviewDependencyStep}) takes its dependencies from the
- * repository's own clone, and the tree's own `package.json` says which. A keyed
- * repository declares its own (`a11ign/agent-org`'s `devDependencies` are the three CI installs), so this is not {@link linkReviewDependencies}'s
+ * A tree on the KEYED step ({@link reviewDependencyStep} says which) takes its dependencies from the repository's own clone, and the tree's own
+ * `package.json` says which. A keyed repository declares its own (`a11ign/agent-org`'s `devDependencies` are the three CI installs), so this is not {@link linkReviewDependencies}'s
  * hybrid link of `packages/*`: a clone that HAS every declared package is linked the plain way -- every entry, nothing of this tree's own
  * replaced -- and a declared package the clone lacks is installed into the TREE ({@link installIntoTree}), or REFUSED naming it and the command
  * that supplies it (#3110: a reviewer whose tests run under `node --import tsx` died on `ERR_MODULE_NOT_FOUND` because a clone with no
@@ -777,8 +790,7 @@ export function linkReviewDependencies({ path, repoRoot, fs = REAL_LINK_FS }: { 
 
 /** Link the tree's own package `name` at `target` under `modules`, over `fs`, making its scope directory the tree's own first. */
 function linkTreePackage(fs: LinkFs, { target, modules, name }: { target: string; modules: string; name: string; }): void {
-  if (name.startsWith("@")) ownScope(fs, dirname(`${modules}/${name}`));
-  relink(fs, target, `${modules}/${name}`);
+  relink(fs, target, ownLinkPath(fs, modules, name));
 }
 
 /**

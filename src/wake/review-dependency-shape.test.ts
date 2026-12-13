@@ -78,7 +78,7 @@ function restoreVariable([name, value]: [string, string | undefined]): void {
 }
 
 /** The package `name` at `dir` in both checkouts of `at`, linked at the clone's root: the shape of an installed workspace. */
-function inBoth(at: { clone: string; tree: string; }, dir: string, name: string): void {
+function inBothCheckouts(at: { clone: string; tree: string; }, dir: string, name: string): void {
   for (const root of [at.clone, at.tree]) workspacePackage(root, dir, { name });
   cloneLinksOwn(at.clone, dir, name);
 }
@@ -135,8 +135,8 @@ inBothFormsAndKeys("a tree with no packages/ is linked from the clone", async (f
 
 inBothFormsAndKeys("a workspace of another scope and an unscoped package links both to the TREE's source, and makes no @a11ign", async (form, session) => {
   const at = world(session);
-  inBoth(at, "packages/x", "@acme/x");
-  inBoth(at, "packages/y", "y");
+  inBothCheckouts(at, "packages/x", "@acme/x");
+  inBothCheckouts(at, "packages/y", "y");
   installed(at.clone, "@acme/registry");
   write(join(at.clone, "node_modules", ".pnpm", "lock.yaml"));
   assert.equal(await at.link(form), null);
@@ -171,25 +171,28 @@ inBothFormsAndKeys("a clone with no node_modules starts a workspace that depends
   assert.equal(sourceOf(at.tree, "@acme/x"), at.tree);
 });
 
-inBothFormsAndKeys("a packages/ that holds no package, or is a file, is no workspace", async (form, session) => {
+inBothFormsAndKeys("a FILE named packages is no workspace", async (form, session) => {
   const at = world(session);
   write(join(at.tree, "packages"));
   assert.equal(await at.link(form), null);
-  rmSync(join(at.tree, "packages"));
+});
+
+inBothFormsAndKeys("a packages/ that holds no package is no workspace", async (form, session) => {
+  const at = world(session);
   write(join(at.tree, "packages", "README.md"));
   assert.equal(await at.link(form), null);
 });
 
 inBothFormsAndKeys("a workspace tree whose root manifest cannot be read is refused", async (form, session) => {
   const at = world(session);
-  inBoth(at, "packages/x", "@acme/x");
+  inBothCheckouts(at, "packages/x", "@acme/x");
   write(join(at.tree, "package.json"), "{ not json");
   assert.match(String(await at.link(form)), /package\.json cannot be read as a manifest/);
 });
 
 inBothFormsAndKeys("a dependency the pull request adds to a workspace tree is installed, and nothing is written into the clone", async (form, session) => {
   const at = world(session);
-  inBoth(at, "packages/x", "@acme/x");
+  inBothCheckouts(at, "packages/x", "@acme/x");
   for (const name of ["yaml", "@other/dep"]) installed(at.clone, name);
   write(join(at.clone, "node_modules", ".bin", "yaml"));
   write(join(at.clone, "node_modules", ".pnpm", "lock.yaml"));
@@ -205,11 +208,12 @@ inBothFormsAndKeys("a dependency the pull request adds to a workspace tree is in
 
 inBothFormsAndKeys("a tree that starts without an unpublished dependency still resolves its own source, and keeps the scope's registry entries", async (form, session) => {
   const at = world(session);
-  inBoth(at, "packages/x", "@acme/x");
+  inBothCheckouts(at, "packages/x", "@acme/x");
   installed(at.clone, "@acme/registry");
   manifest(at.tree, { dependencies: { unpublished: "1" } });
   process.env.PNPM_STUB_UNPUBLISHED = "unpublished";
   assert.equal(await at.link(form), null);
+  assert.equal(existsSync(join(at.tree, "node_modules", "unpublished")), false, "CONTROL: the install did not supply it");
   assert.equal(sourceOf(at.tree, "@acme/x"), at.tree);
   assert.ok(existsSync(join(at.tree, "node_modules", "@acme", "registry", "index.js")));
   assert.equal(realpathSync(join(at.clone, "node_modules", "@acme", "x")), realpathSync(join(at.clone, "packages", "x")));
@@ -227,8 +231,8 @@ inBothForms("a workspace package the pull request adds and declares at the root 
 
 inBothFormsAndKeys("a workspace outside packages/ resolves to the TREE's source, and one the pull request removes not at all", async (form, session) => {
   const at = world(session);
-  inBoth(at, "apps/web", "@acme/web");
-  inBoth(at, "libs/core", "core");
+  inBothCheckouts(at, "apps/web", "@acme/web");
+  inBothCheckouts(at, "libs/core", "core");
   installed(at.clone, "@acme/registry");
   workspacePackage(at.clone, "apps/gone", { name: "@acme/gone" });
   cloneLinksOwn(at.clone, "apps/gone", "@acme/gone");
@@ -241,7 +245,7 @@ inBothFormsAndKeys("a workspace outside packages/ resolves to the TREE's source,
 
 inBothForms("a workspace package the pull request renames does not stay resolvable under its old name", async (form) => {
   const at = world();
-  inBoth(at, "apps/web", "@acme/web");
+  inBothCheckouts(at, "apps/web", "@acme/web");
   workspacePackage(at.tree, "apps/web", { name: "@acme/site" });
   assert.equal(await at.link(form), null);
   assert.equal(lstatSync(join(at.tree, "node_modules", "@acme", "web"), { throwIfNoEntry: false }), undefined);
@@ -267,7 +271,7 @@ inBothForms("a tree that falls back to an install still has the clone's .venv", 
 
 inBothFormsAndKeys("a .venv the tree made for itself is kept", async (form, session) => {
   const at = world(session);
-  inBoth(at, "packages/x", "@acme/x");
+  inBothCheckouts(at, "packages/x", "@acme/x");
   write(join(at.clone, ".venv", "pyvenv.cfg"));
   write(join(at.tree, ".venv", "own"));
   assert.equal(await at.link(form), null);
@@ -276,7 +280,7 @@ inBothFormsAndKeys("a .venv the tree made for itself is kept", async (form, sess
 
 inBothForms("a scope whose last package the pull request removes does not leave the clone's source resolving", async (form) => {
   const at = world();
-  inBoth(at, "packages/x", "@acme/x");
+  inBothCheckouts(at, "packages/x", "@acme/x");
   assert.equal(await at.link(form), null);
   assert.equal(sourceOf(at.tree, "@acme/x"), at.tree, "CONTROL: it resolved before the re-point");
   rmSync(join(at.tree, "packages", "x"), { recursive: true });
@@ -287,7 +291,7 @@ inBothForms("a scope whose last package the pull request removes does not leave 
 
 inBothFormsAndKeys("a node_modules the pull request committed as a link to the clone's is never written through", async (form, session) => {
   const at = world(session);
-  inBoth(at, "packages/x", "@acme/x");
+  inBothCheckouts(at, "packages/x", "@acme/x");
   installed(at.clone, "yaml");
   for (const dir of ["", "packages/x"]) symlinkSync(join(at.clone, "node_modules"), join(at.tree, dir, "node_modules"));
   const before = listing(join(at.clone, "node_modules"));
