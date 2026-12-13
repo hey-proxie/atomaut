@@ -20,7 +20,7 @@
 //   * an order names a SET of rows (`rowCallCountOrders`'s key is `1,2,3`), and `itemOfKey` reads a set as no item: only an order naming ONE row is
 //     served by a run, and the others go to the seat as today.
 import { CLAIM_LABEL } from "../../claim-labels.ts";
-import { declaredRepo } from "../../project-config.ts";
+import { homeProjectDeclaration, toolRepoIn } from "../../project-config.ts";
 import { formatRowCallCountAssessment } from "../../work-gate/row-call-count-assessment.ts";
 import type { ItemRef, TicketFlag, TicketItem, TicketPort } from "../../ticket-port/port.ts";
 import type { BriefQuestion } from "../brief.ts";
@@ -29,7 +29,7 @@ import type { DecisionAction, DecisionClass, DecisionOrder } from "../registry.t
 export const CAUSE = "row-call-count-signal";
 export const ROW_TRACKER = "github";
 /** Null on a project that declares no tool repository: no order then names a row of it, and every one is the standing seat's. */
-export const ROW_SCOPE = declaredRepo("code", "agent-org");
+export const ROW_SCOPE = toolRepoIn(homeProjectDeclaration().code);
 
 /** The answers, and the one given when the run has nothing to add: the seat's own default. */
 export const ONE_UNIT = "one-unit";

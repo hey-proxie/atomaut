@@ -24,7 +24,6 @@ import { openBlockers } from "./causes/rows-amended.ts";
 import { rowKind, productRegionsOf } from "./causes/rows-offer.ts";
 import { redSinceOf } from "../org-health/overdue-readings.ts";
 import { declaredRegionFiles, regionCovers, splitRegionEntry } from "../region-paths.ts";
-import { ORG_TRACKER_REPO } from "../row-tracker.ts";
 import { READY_LABEL, CLAIM_LABEL } from "../claim-labels.ts";
 import { claimRecordOf } from "../claim-record.ts";
 import { idleClaimantReading } from "../idle-claimant.ts";
@@ -46,7 +45,7 @@ import { holdersOf, holdExcused } from "../pr-hold-state.ts";
 import { withoutHold } from "../red-pr.ts";
 import { subjectRef, subjectMention } from "../review-attribution.ts";
 import { readRulings, unreadableLine, rulingTick } from "../ruling-record.ts";
-import { homeProjectDeclaration } from "../project-config.ts";
+import { homeProjectDeclaration, toolRepoIn } from "../project-config.ts";
 import { readReleaseFacts, registryDistTags, remoteTagExists, splitHeldOnSatisfied, heldOnSatisfiedOrders, umbrellaEdges, umbrellaEdgeOrders } from "./held-on-satisfied-orders.ts";
 import { referencesOf, waitItemOf, staleWaits, bareWaits, manualWaits, parseWaits, liftableHolds, isItemWait } from "../wait-condition.ts";
 import { stallReasonOf, ownerOfPr, reviewGateOf } from "./pr-orders/pr-gate-readings.ts";
@@ -886,7 +885,7 @@ function orgEntryReason(entry: string, declaration: { code: { key: string; repo:
   if (dora?.adopterFacing === false && dora.releasablePaths.some((releasable) => regionCovers(releasable, path))) {
     return `\`${entry}\` lies under a releasable path of ${repo}, which is declared \`adopterFacing: false\` in the project declaration`;
   }
-  if (repo === ORG_TRACKER_REPO) return `\`${entry}\` is in ${repo}, the tool itself, which is released but is not what the project ships`;
+  if (repo === toolRepoIn(declaration.code)) return `\`${entry}\` is in ${repo}, the tool itself, which is released but is not what the project ships`;
   return `\`${entry}\` lies under no releasable path of an adopter-facing repository`;
 }
 

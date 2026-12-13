@@ -24,9 +24,9 @@ import { sandboxGitEnv } from "../lib/git-env.ts";
 import { rows } from "../plugins/rows.ts";
 import { measure, mergedRows, parseLedger, readInstances, readTranscripts, rowsClosedBy } from "../wakes-per-row.ts";
 import { aggregate, claimsOf, MOVES, renderAggregate, weekStart, type TrackerClass } from "./aggregate.ts";
-import { ORG_TRACKER_REPO, rowTracker } from "../row-tracker.ts";
+import { rowTracker } from "../row-tracker.ts";
 import { declaredRegionFiles } from "../region-paths.ts";
-import type { ProjectDeclaration } from "../project-config.ts";
+import { toolRepoIn, type ProjectDeclaration } from "../project-config.ts";
 import { buildMap } from "./map.ts";
 import { swimlane } from "./swimlane.ts";
 import { conditionalReader, readValidators, saveValidators } from "./publish.ts";
@@ -1033,7 +1033,7 @@ function trackerClassOf(body: string | null | undefined, declaration: ProjectDec
   if (typeof body !== "string") return "unclassified";
   const { tracker, unreadable } = rowTracker(declaredRegionFiles(body), declaration, declaration.tracker);
   if (unreadable) return "unclassified";
-  return tracker.repo === ORG_TRACKER_REPO ? "org" : "product";
+  return tracker.repo === toolRepoIn(declaration.tracker) ? "org" : "product";
 }
 
 /**

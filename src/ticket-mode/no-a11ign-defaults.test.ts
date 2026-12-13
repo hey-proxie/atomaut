@@ -98,15 +98,15 @@ function rowPathOf(declaration: Record<string, unknown>): Record<string, unknown
   writeFileSync(host, readFileSync(host, "utf8").replaceAll("@@PROJECT@@", dir));
   const module = (path: string): string => JSON.stringify(new URL(path, import.meta.url).href);
   const script = `
-    const { declaredRepo, homeProjectDeclaration } = await import(${module("../project-config.ts")});
-    const { ORG_TRACKER_REPO, rowTracker } = await import(${module("../row-tracker.ts")});
+    const { homeProjectDeclaration, toolRepoIn } = await import(${module("../project-config.ts")});
+    const { rowTracker } = await import(${module("../row-tracker.ts")});
     const { productRegionsOf } = await import(${module("../work-gate/causes/rows-offer.ts")});
     const { ROW_SCOPE, default: rowCalls } = await import(${module("../decision-run/classes/row-call-count-signal.ts")});
     const { refOf } = await import(${module("../decision-run/classes/ready-queue-empty.ts")});
     const declaration = homeProjectDeclaration();
     console.log(JSON.stringify({
-      declared: [declaredRepo("tracker", "agent-org"), declaredRepo("code", "agent-org")],
-      constants: [ORG_TRACKER_REPO, ROW_SCOPE],
+      declared: [toolRepoIn(declaration.tracker), toolRepoIn(declaration.code)],
+      rowScope: ROW_SCOPE,
       orgRowTracker: rowTracker(["agent-org:src/x.ts"], declaration, declaration.tracker).tracker.key,
       productPaths: productRegionsOf(declaration),
       actions: rowCalls.actionsFor({ answer: "one-unit", text: "One unit." }, { causeKey: "row-call-count-signal/7", prompt: "" }).map(({ item }) => item.scope),
@@ -122,7 +122,7 @@ const releasable = (repo: string) => ({ repo, release: { kind: "tag" }, releasab
 
 test("HEY-8: a project that declares no agent-org entry gives the row path no tool repository, and nothing of a11ign's stands in for it", () => {
   const answers = rowPathOf({ tracker: [{ key: "", repo: REPO, board: BOARD }], code: [{ key: "", repo: REPO }], dora: [releasable(REPO)] });
-  assert.deepEqual(answers, { declared: [null, null], constants: [null, null], orgRowTracker: "", productPaths: [{ key: "", paths: ["src/"] }], actions: [], mention: null });
+  assert.deepEqual(answers, { declared: [null, null], rowScope: null, orgRowTracker: "", productPaths: [{ key: "", paths: ["src/"] }], actions: [], mention: null });
 });
 
 test("HEY-8: a project that declares its own agent-org entries gives the row path those, never a11ign's (the positive control)", () => {
@@ -131,5 +131,5 @@ test("HEY-8: a project that declares its own agent-org entries gives the row pat
     tracker: [{ key: "", repo: REPO, board: BOARD }, { key: "agent-org", repo: tool, board: { owner: "acme", number: 2 } }],
     code: [{ key: "", repo: REPO }, { key: "agent-org", repo: tool }], dora: [releasable(REPO), releasable(tool)],
   });
-  assert.deepEqual(answers, { declared: [tool, tool], constants: [tool, tool], orgRowTracker: "agent-org", productPaths: [{ key: "", paths: ["src/"] }], actions: [tool], mention: tool });
+  assert.deepEqual(answers, { declared: [tool, tool], rowScope: tool, orgRowTracker: "agent-org", productPaths: [{ key: "", paths: ["src/"] }], actions: [tool], mention: tool });
 });

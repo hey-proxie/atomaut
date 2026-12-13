@@ -6,6 +6,8 @@ The block runs typecheck and lint, then the tests this change adds or edits. `sr
 - with both set to another project's, the three kinds of request it makes name no a11ign ticket or repository, and the only ticket read for their team is that project's epic
 - a process serving a project that declares no `agent-org` entry gets no tool repository anywhere in the row path, and one that declares its own gets its own
 
+`src/row-tracker.test.ts` shows the row path follows the declaration an operation is given, not the home project's: two declarations in one process give two different tool repositories.
+
 `src/ticket-mode/unrouted-waits/sweep.test.ts` also shows that a wait recurring while `tickets.toolRepository` is unset is not filed later for a case the closed ticket already named.
 
 `src/trace/aggregate.test.ts` holds the `trace` case: a project that does not declare both moved packages, as only a11ign does, is asked for no move row.

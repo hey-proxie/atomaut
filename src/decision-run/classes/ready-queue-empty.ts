@@ -17,7 +17,7 @@
 import type { ItemRef, TicketItem } from "../../ticket-port/port.ts";
 import type { BriefQuestion } from "../brief.ts";
 import type { DecisionAction, DecisionClass, DecisionOrder } from "../registry.ts";
-import { declaredRepo, homeProjectDeclaration } from "../../project-config.ts";
+import { homeProjectDeclaration, toolRepoIn } from "../../project-config.ts";
 
 export const CAUSE = "ready-queue-empty";
 export const NONE_PROMOTABLE = "none-promotable";
@@ -57,7 +57,7 @@ const SCHEMA = {
 } as const;
 
 /** The repository each tracker key of a row mention (`#7`, `agent-org#7`) names. An unknown key is no item, and so no action. */
-export const SCOPES: Readonly<Record<string, string>> = scopesOf(homeProjectDeclaration().tracker[0].repo, declaredRepo("code", "agent-org"));
+export const SCOPES: Readonly<Record<string, string>> = scopesOf(homeProjectDeclaration().tracker[0].repo, toolRepoIn(homeProjectDeclaration().code));
 
 /** The `first` tracker's repository under the empty key, and the `tool`'s under its own only when the project declares it. */
 function scopesOf(first: string, tool: string | null): Readonly<Record<string, string>> {

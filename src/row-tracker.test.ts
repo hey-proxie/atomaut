@@ -4,22 +4,20 @@
 // the host's declaration would answer the host's trackers whatever these say, and the cases below would not agree with it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ORG_TRACKER_REPO, rowTracker, trackerNamed } from "./row-tracker.ts";
+import { rowTracker, trackerNamed } from "./row-tracker.ts";
 import { productRegionsOf, rowKind } from "./work-gate/causes/rows-offer.ts";
-import { declaredRepo } from "./project-config.ts";
-import { workGateSource } from "./lib/work-gate-source.ts";
+import { adopterRowKind } from "./work-gate/org-health.ts";
 
 const HOME = { key: "", repo: "example/product", board: { owner: "example", number: 1 } };
-const DECLARED_TOOL_REPO = ORG_TRACKER_REPO!;
-const ORG = { key: "agent-org", repo: DECLARED_TOOL_REPO, board: { owner: "example", number: 9 } };
+const ORG = { key: "agent-org", repo: "example/agent-org", board: { owner: "example", number: 9 } };
 const TWO = [HOME, ORG];
 
 /** A declaration that is NOT a11ign's, so a hidden read of the host's would disagree with it. */
 const DECLARATION = {
-  code: [{ key: "", repo: "example/product" }, { key: "agent-org", repo: DECLARED_TOOL_REPO }, { key: "worker", repo: "example/worker" }, { key: "control", repo: "example/control" }],
+  code: [{ key: "", repo: "example/product" }, { key: "agent-org", repo: "example/agent-org" }, { key: "worker", repo: "example/worker" }, { key: "control", repo: "example/control" }],
   dora: [
     { repo: "example/product", release: { kind: "tag" }, releasablePaths: ["packages/cli/"] },
-    { repo: DECLARED_TOOL_REPO, release: { kind: "tag" }, releasablePaths: ["src/"] },
+    { repo: "example/agent-org", release: { kind: "tag" }, releasablePaths: ["src/"] },
     { repo: "example/worker", release: { kind: "tag" }, releasablePaths: ["packages/nvda/"] },
     { repo: "example/control", release: { kind: "tag" }, releasablePaths: ["ansible/"], adopterFacing: false },
   ],
@@ -118,11 +116,18 @@ test("#4078: a key that is not declared is refused, naming every key that IS", (
   const named = trackerNamed(TWO, "typo");
   assert.ok("refusal" in named);
   assert.match(named.refusal, /`--tracker=typo` names no declared tracker/);
-  assert.ok(named.refusal.includes(`"" (example/product), "agent-org" (${DECLARED_TOOL_REPO})`), named.refusal);
+  assert.match(named.refusal, /"" \(example\/product\), "agent-org" \(example\/agent-org\)/);
 });
 
-test("#4078: ORG_TRACKER_REPO is the repository work-gate.ts calls the tool's own, and both are the declaration's (HEY-8)", () => {
-  assert.match(workGateSource(), /^const TOOL_REPO = declaredRepo\("code", "agent-org"\);$/m, "work-gate reads the tool's code entry");
-  assert.equal(ORG_TRACKER_REPO, declaredRepo("tracker", "agent-org"));
-  assert.equal(ORG_TRACKER_REPO, declaredRepo("code", "agent-org"), "the fixture declares both as one repository");
+/** The three readings of the tool's repository that are given a declaration, over `declaration` and `trackers`, which name `tool` as it. */
+function assertReadsTool(declaration: typeof DECLARATION, trackers: typeof TWO, tool: string): void {
+  assert.equal(rowTracker(["agent-org:src/x.ts"], declaration, trackers).tracker.repo, tool);
+  assert.deepEqual(productRegionsOf(declaration).map((region) => region.key), ["", "worker"], `${tool} is left out of the product paths`);
+  assert.equal(adopterRowKind(["agent-org:src/x.ts"], declaration).because, `\`agent-org:src/x.ts\` is in ${tool}, the tool itself, which is released but is not what the project ships`);
+}
+
+test("HEY-8: the tool's repository is the one the declaration passed in declares, so two declarations in one process differ", () => {
+  const renamed = JSON.parse(JSON.stringify({ DECLARATION, TWO }).replaceAll("example/agent-org", "example/other-tool")) as { DECLARATION: typeof DECLARATION; TWO: typeof TWO };
+  assertReadsTool(DECLARATION, TWO, "example/agent-org");
+  assertReadsTool(renamed.DECLARATION, renamed.TWO, "example/other-tool");
 });
