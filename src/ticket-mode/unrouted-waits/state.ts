@@ -8,8 +8,11 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { dirname, join } from "node:path";
 import { UNROUTED_WAIT_SIGNAL, WAIT_KINDS, WAIT_LIMIT_MS, type FiringWait, type WaitKind } from "./detect.ts";
 
-/** One kind's record: the generation of its ticket, and the ids of the cases its ticket's text or comments name. */
-export type KindRecord = Readonly<{ generation: number; reported: readonly string[] }>;
+/**
+ * One kind's record: the generation of its ticket, the ids of the cases its ticket's text or comments name, and in `told` those the closed tickets of earlier generations named, which this generation's ticket never names
+ * again, however long it waits to be asked for (HEY-8). `told` is absent for a first generation, and in a file written before it was kept.
+ */
+export type KindRecord = Readonly<{ generation: number; reported: readonly string[]; told?: readonly string[] }>;
 
 export type WaitsState = Readonly<{ seen: Readonly<Record<string, number>>; kinds: Readonly<Partial<Record<WaitKind, KindRecord>>>; firing: readonly FiringWait[] }>;
 
@@ -17,7 +20,9 @@ export const emptyWaitsState = (): WaitsState => ({ seen: {}, kinds: {}, firing:
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
-const isKindRecord = (value: unknown): boolean => isPlainObject(value) && Number.isInteger(value.generation) && Array.isArray(value.reported) && value.reported.every((id) => typeof id === "string");
+const isIds = (value: unknown): boolean => Array.isArray(value) && value.every((id) => typeof id === "string");
+
+const isKindRecord = (value: unknown): boolean => isPlainObject(value) && Number.isInteger(value.generation) && isIds(value.reported) && (value.told === undefined || isIds(value.told));
 
 const isFiring = (value: unknown): boolean => isPlainObject(value) && typeof value.id === "string" && typeof value.since === "number" && WAIT_KINDS.includes(value.kind as WaitKind);
 

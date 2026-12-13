@@ -983,7 +983,7 @@ async function readSources({ since, storePath, budget, log }: { since: number; s
   const metered = meteredGhApi({ held: heldValidators, now });
   const gh = budgetedGh({ gh: metered, budget, floor: RATE_FLOOR, gapMs: PACE_GAP_MS });
   const { pulls, openRows } = readListings({ repos: declaration.code.map((code) => code.repo), rowRepo, window: { from: since, to: now }, gh, budget });
-  const moves = readMoves({ rowRepo, gh }); // one counted call for each package that moved, BEFORE the long reading that can spend the budget: when its row closed
+  const moves = readMoves({ rowRepo, code: declaration.code, gh }); // one counted call for each package that moved, BEFORE the long reading that can spend the budget: when its row closed
   const { events: seen, unreadRows } = githubEventsOfMerged({ pulls, rowRepo, held: store.events, gh });
   const addedOfMerged = appendToStore(store, seen).added;
   const named = githubEventsOfNamed({ held: store.events, since, rowRepo, gh, validators: metered.validators }); // after the merged reading is in the store: a subject it read is not read twice
@@ -995,10 +995,12 @@ async function readSources({ since, storePath, budget, log }: { since: number; s
 }
 
 /**
- * The time each package's move row closed (#3967), from the row itself: one counted call each. A stop of the budget leaves `at` null, printed `not held`, never a guess; any other failure is thrown.
+ * The time each package's move row closed (#3967), from the row itself: one counted call each, made with `gh`. A stop of the budget leaves `at` null, printed `not held`, never a guess; any other failure is thrown.
+ * The rows are those of the one project the packages left, which declares both of them in `code`. Any other project has no row of those numbers in `rowRepo`: nothing is asked and no move is reported (HEY-8).
  */
-export function readMoves({ rowRepo, gh }: { rowRepo: string; gh: (args: string[]) => any; }): Move[] {
-  return MOVES.map((move) => {
+export function readMoves({ rowRepo, code, gh }: { rowRepo: string; code: readonly { repo: string }[]; gh: (args: string[]) => any; }): Move[] {
+  const left = MOVES.every((move) => code.some(({ repo }) => repo === move.repo));
+  return (left ? MOVES : []).map((move) => {
     try {
       const closedAt = gh([`repos/${rowRepo}/issues/${move.row}`]).closed_at;
       return { ...move, at: closedAt ? Date.parse(closedAt) : null };

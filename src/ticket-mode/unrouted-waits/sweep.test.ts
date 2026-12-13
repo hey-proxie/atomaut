@@ -70,10 +70,12 @@ function board(toolRepository: string | null = "a11ign/agent-org") {
   const waits = unroutedWaitSweep({
     store, source, fixRunning, statePath: waitsPathOf(queuePath), dependencyPath: join(stateDir, "tickets", DEPENDENCY_TICKETS_FILE), unanswered: () => [], now: () => clock.at, log: (line) => void logs.push(line),
   });
-  const dependency = boardDependencySweep({
-    settings: { clones: {}, stateDir, writer: { model: "opus", effort: "high" }, dependencyEpic: DEPENDENCY_EPIC, toolRepository } as unknown as TicketSettings, source: source as never, codeHost: createFakeCodeHost("fake-worker"), store, queuePath, repositories: () => [],
+  const dependencyWith = (repository: string | null) => boardDependencySweep({
+    settings: { clones: {}, stateDir, writer: { model: "opus", effort: "high" }, dependencyEpic: DEPENDENCY_EPIC, toolRepository: repository } as unknown as TicketSettings, source: source as never, codeHost: createFakeCodeHost("fake-worker"), store, queuePath, repositories: () => [],
     choice: () => ({ model: "sonnet", effort: "medium" }), queueTickets: (tickets: readonly Ticket[], _choice: RunChoice) => void queued.push(tickets.map(({ key }) => key)), wake: () => {}, now: () => clock.at, moreRequests: waits.requests,
   });
+  let dependency = dependencyWith(toolRepository);
+  const restartWith = (repository: string | null): void => { dependency = dependencyWith(repository); };
   /** One tick of the board: the wait sweep reads, then the dependency sweep asks the writer for what it found due. */
   const tick = async (): Promise<void> => { await waits.sweep(); await dependency(); };
   /** A kind that fired and was filed as `A11-700`, with the writer's run ended and the ticket queued. */
@@ -94,7 +96,7 @@ function board(toolRepository: string | null = "a11ign/agent-org") {
   const forgetPullStates = (): void => { delete (source as Partial<typeof source>).pullStates; };
   const versionUnknown = (why: string | null): void => { version.unknown = why; };
   const pullsUnreadable = (): void => { tracker.pullsUnreadable = true; };
-  return { store, clock, tracker, version, queued, logs, tick, fire, filed, finish, queuePath, forgetPullStates, versionUnknown, pullsUnreadable, requests: () => store.get().writers ?? [], record: () => loadState(join(stateDir, "tickets", DEPENDENCY_TICKETS_FILE)).tickets };
+  return { store, clock, tracker, version, queued, logs, restartWith, tick, fire, filed, finish, queuePath, forgetPullStates, versionUnknown, pullsUnreadable, requests: () => store.get().writers ?? [], record: () => loadState(join(stateDir, "tickets", DEPENDENCY_TICKETS_FILE)).tickets };
 }
 
 test("A11-461: a wait fires the signal after more than thirty minutes, naming what waits, since when and why, and not before", async () => {
@@ -123,6 +125,22 @@ test("HEY-8: with tickets.toolRepository unset a wait that fires asks for no tic
   await harness.fire().finally(() => { process.stderr.write = write; });
   assert.deepEqual([harness.requests(), harness.record()], [[], {}]);
   assert.equal(written.filter((line) => /tickets\.toolRepository is not set/.test(line)).length, 1, "said once");
+});
+
+test("HEY-8: a recurrence while tickets.toolRepository is unset does not later file a case the closed ticket was already told of", async () => {
+  const harness = board();
+  await harness.filed();
+  harness.tracker.over.add("A11-700");
+  harness.restartWith(null);
+  harness.store.set({ ...harness.store.get(), entries: [...harness.store.get().entries, unposted("A11-20")] });
+  await harness.fire();
+  harness.store.set({ ...harness.store.get(), entries: harness.store.get().entries.filter(({ ticket }) => ticket.key !== "A11-20") });
+  harness.restartWith("a11ign/agent-org");
+  await harness.fire();
+  assert.equal(harness.requests().length, 1, "A11-10 was told to the closed ticket, and A11-20 has ended: nothing is filed");
+  harness.store.set({ ...harness.store.get(), entries: [...harness.store.get().entries, unposted("A11-20")] });
+  await harness.fire();
+  nextGenerationNamesOnlyA11_20(harness);
 });
 
 test("A11-461: a kind with no open ticket is filed once with the Ticket mode label, naming no project, and queued", async () => {

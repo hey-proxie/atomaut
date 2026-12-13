@@ -804,11 +804,19 @@ test("TOOL-READ TOKENS: a Codex reviewer's turn is unmeasured and in no denomina
 
 test("readMoves: the closing time of each move's row, null (never a guess) when the budget stopped the call, and a failure that is not the budget is thrown", () => {
   const closed = { 2974: "2026-10-02T18:13:06Z", 2703: "2026-10-06T05:54:15Z" };
-  const moves = readMoves({ rowRepo: ROW_REPO, gh: (args) => ({ closed_at: closed[Number(args[0].split("/").pop())] }) });
+  const code = MOVES.map(({ repo }) => ({ repo }));
+  const moves = readMoves({ rowRepo: ROW_REPO, code, gh: (args) => ({ closed_at: closed[Number(args[0].split("/").pop())] }) });
   assert.deepEqual(moves.map((move) => [move.name, move.row, move.at]), [["agent-org", 2974, at(closed[2974])], ["lab", 2703, at(closed[2703])]]);
-  const spent = readMoves({ rowRepo: ROW_REPO, gh: () => { throw Object.assign(new Error("budget"), { code: "GH_CALLS_SPENT" }); } });
+  const spent = readMoves({ rowRepo: ROW_REPO, code, gh: () => { throw Object.assign(new Error("budget"), { code: "GH_CALLS_SPENT" }); } });
   assert.deepEqual(spent.map((move) => move.at), [null, null]);
-  assert.throws(() => readMoves({ rowRepo: ROW_REPO, gh: () => { throw new Error("HTTP 404"); } }), { message: /could not read when the move closed/ });
+  assert.throws(() => readMoves({ rowRepo: ROW_REPO, code, gh: () => { throw new Error("HTTP 404"); } }), { message: /could not read when the move closed/ });
+});
+
+test("HEY-8: a project that does not declare both moved packages is asked for no move row, though it may declare the tool", () => {
+  const asked: string[] = [];
+  const gh = (args: string[]) => { asked.push(args[0]); throw new Error("HTTP 404"); };
+  const moves = [[{ repo: "acme/widgets" }], [{ repo: "acme/widgets" }, { repo: MOVES[0].repo }]].flatMap((code) => readMoves({ rowRepo: "acme/widgets", code, gh }));
+  assert.deepEqual([moves, asked], [[], []]);
 });
 
 // The Region of each merged row, as `readTrackers` reads it: 101 and 201 product, 102 org, 202 unclassified (its Region named no tracker). Row 301 is open, so it has no Region read.

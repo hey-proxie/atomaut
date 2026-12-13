@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { HOME_SETTINGS } from "../project-config.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { DEPENDENCY_PULL_AUTHOR } from "../plugins/contracts/code-host.ts";
 import { boardDependencySweep } from "./dependency-updates/board.ts";
@@ -98,11 +98,11 @@ test("HEY-8: with both set, every request the board makes is filed in the epic's
 /** The row path's four answers about the tool's repository, as a process serving the project `declaration` declares gives them. The process serves a copy of the fixture project, whose roles, vocabulary and units the row path also reads as it loads. */
 function rowPathOf(declaration: Record<string, unknown>): Record<string, unknown> {
   const dir = tmpDir("no-a11ign-project-");
-  cpSync(HOME_SETTINGS, dir, { recursive: true });
+  cpSync(fileURLToPath(new URL("../packaging/fixtures/project-tree/", import.meta.url)), dir, { recursive: true });
   const fixture = JSON.parse(readFileSync(join(dir, ".agent-org", "project.json"), "utf8")) as Record<string, unknown>;
   writeFileSync(join(dir, ".agent-org", "project.json"), JSON.stringify({ ...fixture, ...declaration }));
   const host = join(dir, ".agent-org", "host.json");
-  writeFileSync(host, readFileSync(host, "utf8").replaceAll(HOME_SETTINGS, dir));
+  writeFileSync(host, readFileSync(host, "utf8").replaceAll("@@PROJECT@@", dir));
   const module = (path: string): string => JSON.stringify(new URL(path, import.meta.url).href);
   const script = `
     const { declaredRepo, homeProjectDeclaration } = await import(${module("../project-config.ts")});
