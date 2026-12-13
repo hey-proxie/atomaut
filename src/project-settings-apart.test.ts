@@ -1,16 +1,16 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { projectCauseDeclarations } from "./cause-declaration.ts";
 import { HostConfigRefusal, parseHostConfig, primarySettingsOf, settingsOf } from "./host-config.ts";
 import { sandboxGitEnv } from "./lib/git-env.ts";
 import { isSettingsPath, settingsRootOf } from "./lib/settings-root.ts";
 import { readMessagingConfig } from "./messaging/config.ts";
 import { trackerRepo } from "./messaging/state.ts";
-import { declaredCodeRepos } from "./messaging/watch.ts";
 import { readTeamAccess } from "./org-health/sweep-readings.ts";
 import { ProjectDeclarationRefusal, oneFolder, projectPath, resolveHomeCheckout, resolveHomeProject, settingsFileFromCheckout } from "./project-config.ts";
 import { homeRolesDir, roleBriefPath } from "./project-roles.ts";
@@ -145,10 +145,9 @@ function underHost<T>(host: string, read: () => T, before = process.env.AGENT_OR
   }
 }
 
-test("HEY-2: the messaging leaves that read the declaration from a checkout (`trackerRepo`, `declaredCodeRepos`) read it under the settings folder", () => {
+test("HEY-2: the messaging leaf `trackerRepo`, handed a checkout, reads the declaration under the settings folder (`declaredCodeRepos`: messaging/sources/releases.test.ts)", () => {
   const fixture = apart();
   assert.equal(underHost(fixture.host, () => trackerRepo(fixture.checkout)), "acme/widgets");
-  assert.deepEqual(underHost(fixture.host, () => declaredCodeRepos(fixture.checkout)), ["acme/widgets"]);
 });
 
 test("HEY-2: the project's cause plugin is its CODE and is read in the checkout's `.agent-org/`, while the declaration that names it is read in the settings folder", () => {
@@ -197,4 +196,38 @@ test("HEY-2 DONE-WHEN 3: `primary:update` moves the CHECKOUT to origin/main, and
   assert.equal(sha, git(origin, ["rev-parse", "HEAD"]), "the checkout is at origin/main's newest commit");
   assert.equal(git(checkout, ["rev-parse", "HEAD"]), sha);
   assert.throws(() => updatePrimary(settings, undefined, () => {}, () => []), /origin/, "CONTROL: the settings folder, which has no remote, is what would have failed");
+});
+
+const TOOL_SRC = dirname(fileURLToPath(import.meta.url));
+const FIXTURE_PROJECT = join(TOOL_SRC, "packaging/fixtures/project-tree");
+
+/** What a fresh process, started with `AGENT_ORG_HOST` naming `host`, resolves: its two folders, the declaration, the lanes, `primary:update`'s checkout and the role briefs. */
+function resolvedByProcess(host: string) {
+  const script = `const config = await import(${JSON.stringify(join(TOOL_SRC, "project-config.ts"))});
+    const { loadLanes } = await import(${JSON.stringify(join(TOOL_SRC, "lane-ownership.ts"))});
+    const { PRIMARY_CHECKOUT } = await import(${JSON.stringify(join(TOOL_SRC, "update-primary.ts"))});
+    const { roleBriefPath } = await import(${JSON.stringify(join(TOOL_SRC, "project-roles.ts"))});
+    console.log(JSON.stringify({ checkout: config.HOME_CHECKOUT, settings: config.HOME_SETTINGS, repo: config.homeProjectDeclaration().repo,
+      lanes: loadLanes()?.lanes.length ?? null, primaryUpdate: PRIMARY_CHECKOUT, engineerBrief: roleBriefPath("engineer.md").absolute }));`;
+  return JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, AGENT_ORG_HOST: host } }));
+}
+
+test("HEY-2 END TO END: the fixture project split into a settings folder and a checkout, as atomaut's is, runs in a fresh process: settings from one folder, repository files and git from the other", () => {
+  const settings = scratch("e2e-settings");
+  const checkout = scratch("e2e-checkout");
+  cpSync(FIXTURE_PROJECT, checkout, { recursive: true });
+  renameSync(join(checkout, ".agent-org"), join(settings, ".agent-org"));
+  rmSync(join(settings, ".agent-org/host.json"));
+  execFileSync("git", ["init", "-q"], { cwd: checkout, env: sandboxGitEnv() });
+  const fixtureHost = JSON.parse(readFileSync(join(FIXTURE_PROJECT, ".agent-org/host.json"), "utf8"));
+  const host = join(scratch("e2e-host"), "host.json");
+  write(host, JSON.stringify({ ...fixtureHost, projects: [{ id: fixtureHost.primary, checkout, settings }] }));
+
+  const resolved = resolvedByProcess(host);
+
+  assert.deepEqual({ ...resolved, lanes: resolved.lanes > 0 }, { checkout, settings, repo: "a11ign/a11ign", lanes: true, primaryUpdate: checkout,
+    engineerBrief: join(settings, ".agent-org/roles/engineer.md") }, "the declaration and roles from the settings folder, `docs/lane-ownership.json` and `primary:update` in the checkout");
+  const together = join(scratch("e2e-together"), "host.json");
+  write(together, JSON.stringify({ ...fixtureHost, projects: [{ id: fixtureHost.primary, checkout }] }));
+  assert.throws(() => resolvedByProcess(together), /\.agent-org\/project\.json/, "CONTROL: the same host with no `settings` looks for the declaration in the checkout, which holds none");
 });

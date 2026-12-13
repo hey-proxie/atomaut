@@ -233,4 +233,25 @@ describe("declaredCodeRepos", () => {
     }));
     assert.deepEqual(declaredCodeRepos(root), ["a11ign/a11ign", REPO]);
   });
+
+  test("HEY-2: handed the checkout, reads the declaration in the settings folder the host file names for it", () => {
+    const checkout = freshDirectory();
+    const settings = freshDirectory();
+    mkdirSync(join(settings, ".agent-org"));
+    writeFileSync(join(settings, ".agent-org", "project.json"), JSON.stringify({ code: [{ key: "", repo: REPO }] }));
+    const host = join(freshDirectory(), "host.json");
+    writeFileSync(host, JSON.stringify({ projects: [{ id: "widgets", checkout, settings }] }));
+    assert.deepEqual(underHost(host, () => declaredCodeRepos(checkout)), [REPO]);
+  });
 });
+
+/** `read`'s answer with `AGENT_ORG_HOST` naming `host`, the variable restored to `before` (its value now) afterwards. */
+function underHost<T>(host: string, read: () => T, before = process.env.AGENT_ORG_HOST): T {
+  try {
+    process.env.AGENT_ORG_HOST = host;
+    return read();
+  } finally {
+    if (before === undefined) delete process.env.AGENT_ORG_HOST;
+    else process.env.AGENT_ORG_HOST = before;
+  }
+}
