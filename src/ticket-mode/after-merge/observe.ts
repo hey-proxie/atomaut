@@ -90,7 +90,7 @@ export const OBSERVE_FORMS = [
 
 /** Every kind of event a run's log holds: a record, so a kind added to the log fails the typecheck here until `run-log` can name it. */
 const RUN_EVENT_KIND_SET: Readonly<Record<RunEventKind, true>> = {
-  queued: true, planned: true, started: true, round: true, "pr-opened": true, verdict: true, rereview: true, standoff: true, cap: true, "needs-you": true, "push-check": true, answered: true, "auto-answered": true, published: true, merged: true,
+  queued: true, planned: true, started: true, round: true, "pr-opened": true, verdict: true, rereview: true, standoff: true, cap: true, "needs-you": true, "push-check": true, answered: true, "pane-input": true, "auto-answered": true, published: true, merged: true,
   "base-merge": true, "cancelled-rerun": true, "tracker-write": true, "outcome-unread": true, finished: true, dismissed: true, removed: true, requeued: true,
 };
 
@@ -235,8 +235,8 @@ export const filedKeys = (tickets: Readonly<Record<string, DependencyEntry>>): s
 /** The causes of a round a person's word queued: Respond, approving draft pull requests, and talking to the run. */
 const PERSON_ROUNDS: readonly string[] = ["asked", "approved", "talk"];
 
-/** Whether an event records a person's action on a run: an answer of any kind (the terminal's included), or a round a person queued. PURE. */
-const byPerson = (event: RunEvent): boolean => event.kind === "answered" || (event.kind === "round" && PERSON_ROUNDS.includes(event.cause));
+/** Whether an event records a person's action on a run: an answer of any kind (the terminal's included), something typed into its pane (HEY-5), or a round a person queued. PURE. */
+const byPerson = (event: RunEvent): boolean => event.kind === "answered" || event.kind === "pane-input" || (event.kind === "round" && PERSON_ROUNDS.includes(event.cause));
 
 /** One line of evidence, cut to the length a close takes. PURE. */
 const fitted = (evidence: string): string => (evidence.length > EVIDENCE_CHARS ? `${evidence.slice(0, EVIDENCE_CHARS - 1)}…` : evidence);

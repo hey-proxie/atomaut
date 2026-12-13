@@ -40,8 +40,8 @@ const squeeze = (text: string, chars: number): string => text.replace(/\s+/g, " 
 /** A line below an option that continues it: not blank, not itself an option, and indented past it. */
 const continues = (line: Line | null, option: Line): boolean => line !== null && line.number === null && !line.marker && line.indent > option.indent;
 
-/** A dialog with the lines it was read from: the question's paragraph as the pane draws it, and every line above that paragraph, trimmed. */
-export type DialogLines = { dialog: Dialog; paragraph: string[]; above: string[] };
+/** A dialog with the lines it was read from: the question's paragraph as the pane draws it, every line above that paragraph, trimmed, and which choice the selector is on (HEY-5), null when the pane marks none. */
+export type DialogLines = { dialog: Dialog; paragraph: string[]; above: string[]; selected: number | null };
 
 /**
  * Does this pane text show a menu or dialog waiting for a choice? `null` for a text that is not one, and for `null`: a pane that could not be read shows no dialog and is not
@@ -89,7 +89,9 @@ export function readDialogLines(pane: string | null): DialogLines | null {
     const continued = raw.slice(index + 1, next).filter((line) => line !== "" && !isFrame(line)).map((line) => line.trim());
     return squeeze([(lines[index] as Line).text, ...continued].join(" "), CHOICE_CHARS);
   });
-  return { dialog: { question: squeeze(paragraph.join(" "), QUESTION_CHARS), choices: choices.slice(0, MAX_CHOICES) }, paragraph, above: raw.slice(0, at + 1).map((line) => line.trim()) };
+  const marked = run.findIndex((index) => lines[index]?.marker === true);
+  return { dialog: { question: squeeze(paragraph.join(" "), QUESTION_CHARS), choices: choices.slice(0, MAX_CHOICES) }, paragraph, above: raw.slice(0, at + 1).map((line) => line.trim()),
+    selected: marked === -1 ? null : marked };
 }
 
 /** A `›`-marked line with no number and at least one sibling aligned under its text, ending at `end`. @returns the option lines' indices, or `null` */

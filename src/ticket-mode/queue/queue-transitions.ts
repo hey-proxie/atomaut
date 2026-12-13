@@ -403,7 +403,7 @@ function ended(entry: Entry, outcome: Outcome, now: number, { tokens, session, o
   // The heads of its pull requests belong to the outcome it replaces: the end of this run records its own (A11-153).
   // The idle clock and the board's resume prompt (A11-279) are a running run's too.
   // So is a hold on the spent allowance (A11-434): a run that ended is not waiting on it.
-  const kept = withoutKeys(entry, "session", "working", "declined", "prompt", "partial", "talk", "talkFrom", "outcomeHeads", "outcomeBlocks", "pullHeads", "sessionNote", "handedBack", "stoppedForUpdate", "idleSince", "resume", "allowance");
+  const kept = withoutKeys(entry, "session", "working", "declined", "prompt", "partial", "talk", "talkFrom", "outcomeHeads", "outcomeBlocks", "pullHeads", "sessionNote", "handedBack", "stoppedForUpdate", "idleSince", "idleBackground", "resume", "allowance");
   // A talk session that ends on a pull request outcome is that run again, not a review round: the list it borrowed to keep them linked goes.
   const borrowed = entry.talk && entry.talkFrom?.review === undefined && (outcome.kind === "draft-pr" || outcome.kind === "ready-pr");
   const unborrowed = withoutKeys(kept, "review");

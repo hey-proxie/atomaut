@@ -67,6 +67,11 @@ describe("the Timeline's rows", () => {
     ]);
   });
 
+  it("say what a person typed into the run's terminal (HEY-5)", () => {
+    const rows = rowsOf([{ at: NOW - 3 * MINUTE, kind: "pane-input", by: "person", sent: "text \"continue\"" }]);
+    expect(rows.map(({ text, when, tone }) => [text, when, tone])).toEqual([["Typed into its terminal", "3 min ago · text \"continue\"", "grey"]]);
+  });
+
   it("show the newest Started of a run still going in amber, and say a rebuilt event is from the run's times", () => {
     const going = timelineOf(entry({ startedAt: NOW - 52 * MINUTE }), [], NOW);
     expect(going.map(({ text, tone }) => [text, tone])).toEqual([["Started", "amber"], ["Queued", "grey"]]);

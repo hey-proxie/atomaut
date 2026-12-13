@@ -57,6 +57,9 @@ export type ViewEntry = Readonly<{
   ciHold?: Readonly<{ reason: string; released?: true }>;
   /** What the run's and the ticket's pushes cost in CI, as the server reads it from the workflow runs of the ticket's branch (A11-261). Absent until the board has read a run. */
   ci?: CiView;
+  /** When a running run's agent was first seen idle at its prompt (A11-279), and whether its pane showed background work when the board last looked: `needs_attention` lists an idle one (HEY-5). */
+  idleSince?: number;
+  idleBackground?: true;
   /** The board's last resume prompt to a running run (A11-279): when, after a restart or an idle spell since `idleSince`, and herdr's refusal when it would not take it. */
   resume?: Readonly<{ at: number; after: "restart" | "idle"; idleSince?: number; refused?: string; environment?: "restored" | "missing" }>;
   /** Set while a re-review at an unchanged head stays not convinced (A11-290): what the reviewer, the worker and the planner last said, and where it stands. The stale-block flag waits for it, and says it. */
