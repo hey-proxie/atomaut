@@ -59,6 +59,7 @@ import type { CodeHost } from "../plugins/contracts/code-host.ts";
 import type { Exposure } from "../plugins/contracts/exposure.ts";
 import { liveServeCheck } from "./pool-exposure.ts";
 import { pageAddressOf } from "./page-address-route.ts";
+import { paneInputRoute } from "./pane-input-route.ts";
 import { liveHostAlertReads } from "./host-alerts.ts";
 import { privateBase } from "../private-tmp.ts";
 import { LEGACY_TMP_ROOT } from "./legacy-tmp.ts";
@@ -121,7 +122,7 @@ export type BoardDeps = Readonly<{
   hostPath?: string;
   queuePath: string;
   choicePath: string;
-  pool?: Sweeping<Pick<ReturnType<typeof createPool>, "tick" | "stop" | "close" | "dismiss" | "remove" | "respond" | "reconcile" | "ensureSession" | "refreshTracker" | "watchFeedback" | "releaseReviewers" | "retargetStacked" | "rebaseStacked" | "applyEdit" | "discardEdit" | "stopWriterRun" | "reviewNewHeads"> & Partial<Pick<ReturnType<typeof createPool>, "retry" | "cloneMissing" | "startGreenReviewers" | "held" | "figures" | "endStarts" | "settleCloses" | "hostAlerts" | "pullReviews" | "claimWarning" | "talk" | "reviewerState" | "answer" | "readPane">>>;
+  pool?: Sweeping<Pick<ReturnType<typeof createPool>, "tick" | "stop" | "close" | "dismiss" | "remove" | "respond" | "reconcile" | "ensureSession" | "refreshTracker" | "watchFeedback" | "releaseReviewers" | "retargetStacked" | "rebaseStacked" | "applyEdit" | "discardEdit" | "stopWriterRun" | "reviewNewHeads"> & Partial<Pick<ReturnType<typeof createPool>, "retry" | "cloneMissing" | "startGreenReviewers" | "held" | "figures" | "endStarts" | "settleCloses" | "hostAlerts" | "pullReviews" | "claimWarning" | "talk" | "reviewerState" | "answer" | "readPane" | "typeIntoPane">>>;
   poolDeps?: Omit<PoolDeps, "settings" | "source" | "codeHost" | "hook">;
   now?: () => number;
   /**
@@ -599,13 +600,15 @@ function settingKeysOf(board: Board): NonNullable<McpRouteDeps["settings"]> {
     view: async () => ((await readRoute(board, "GET", "/api/settings", new URLSearchParams())) as [number, View])[1] };
 }
 
-/** The routes that act on one queued run: amend, remove, retry, approve, respond, answer, start anyway, stop, close, dismiss, and apply or discard its edit; and a decision for its ticket, which needs no run. */
+/** The routes that act on one queued run: amend, remove, retry, approve, respond, answer, start anyway, stop, close, dismiss, type into its pane, and apply or discard its edit; and a decision for its ticket, which needs no run. */
 async function queueActionRoute(board: Board, method: string, path: string, body: Json): Promise<[number, unknown] | undefined> {
   const { store, pool, now, wake } = board;
-  const action = /^\/api\/queue\/([A-Za-z0-9_-]+)\/(amend|remove|retry|approve|respond|talk|start-anyway|stop|close|dismiss|apply-edit|discard-edit|answer|decision)$/.exec(path);
+  const action = /^\/api\/queue\/([A-Za-z0-9_-]+)\/(amend|remove|retry|approve|respond|talk|start-anyway|stop|close|dismiss|apply-edit|discard-edit|answer|decision|input)$/.exec(path);
   if (method === "POST" && action) {
     const [, key, verb] = action;
     if (verb === "answer") return answerRoute(board, key, body);
+    // A person's typing into the run's pane (HEY-5): the pool sends it and records it, and the answer is the screen after, not the queue.
+    if (verb === "input") return paneInputRoute(pool.typeIntoPane, key, body);
     // A person's decision appended to the ticket's Decisions with no run waiting on one (A11-467): the tracker is written, and the queue is not.
     if (verb === "decision") return decisionRoute({ source: board.source, now }, key, body);
     if (verb === "amend") store.set(amend(store.get(), key, validChange(body, ["model", "effort"])));

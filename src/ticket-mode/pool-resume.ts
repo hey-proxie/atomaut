@@ -20,6 +20,7 @@ import { realExecAsync } from "../plugins/real-seams.ts";
 import { dirname, join } from "node:path";
 import { herdrReason, readAgentsAsync, rootPaneOf, type ListedAgent } from "../herdr-agents.ts";
 import { HERDR_UNIT } from "../install/herdr-place.ts";
+import { IDLE_RESUME_MS } from "./idle-limit.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { type RunPlace } from "./pool-paths.ts";
 import { log, runMembers, runPlace, updateEach } from "./pool-state.ts";
@@ -37,8 +38,7 @@ import { lostKeys, runEnvOf } from "./run-env.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
 import { attempt, messageOf } from "../lib/attempt.ts";
 
-/** How long a running run's agent may sit idle at a prompt with no outcome before the board resumes it, and as long again after that before it is handed to a person: the ticket's ten minutes. */
-export const IDLE_RESUME_MS = 10 * 60_000;
+export { IDLE_RESUME_MS };
 
 /** The file in the state folder that holds what the board last read of a restart. */
 export const RESTARTS_FILE = "restarts.json";
@@ -353,7 +353,11 @@ export async function watchIdle(ctx: PoolContext, entry: Entry, seen: string): P
   const resume = ctx.store.get().entries.find((e) => e.ticket.key === current.ticket.key)?.resume;
   const spent = spentResume(resume);
   const from = Math.max(since, spent ? resume.at : 0);
-  if (now - from < IDLE_RESUME_MS || refusedJustNow(resume, now) || (await backgroundRuns(ctx, place))) return;
+  if (now - from < IDLE_RESUME_MS || refusedJustNow(resume, now)) return;
+  const background = await backgroundRuns(ctx, place);
+  // Kept on the run, so `needs_attention` does not list an agent that waits on its own background work as idle (HEY-5).
+  updateEach(ctx, runMembers(ctx, current), idleBackground(background));
+  if (background) return;
   // The pane was read without holding the loop (A11-282): the run may have ended or been stopped while herdr answered.
   if (!stillResumable(ctx, current)) return;
   if (!spent) return resumeOrReseat(ctx, current, place, { at: now, after: "idle", idleSince: since });
@@ -409,10 +413,16 @@ export function reseatMoved(ctx: PoolContext, agents: readonly ListedAgent[]): v
 /** A run first seen idle at a prompt: its idle clock starts at `since`. PURE. */
 const idleFrom = (since: number) => (queue: Queue, key: string): Queue => replace(queue, key, (entry) => ({ ...entry, idleSince: since }));
 
-/** A run seen working, or waiting, has no idle clock. Written only when it had one. PURE. */
-const idleCleared = (queue: Queue, key: string): Queue => replace(queue, key, (entry) => {
+/** A run seen working, waiting, or answered by a person (HEY-5), has no idle clock. Written only when it had one. PURE. */
+export const idleCleared = (queue: Queue, key: string): Queue => replace(queue, key, (entry) => {
   if (entry.idleSince === undefined) return entry;
-  return withoutKeys(entry, "idleSince");
+  return withoutKeys(entry, "idleSince", "idleBackground");
+});
+
+/** Whether an idle run's pane showed background work when the idle watch last read it. Written only when that changed. PURE. */
+const idleBackground = (running: boolean) => (queue: Queue, key: string): Queue => replace(queue, key, (entry) => {
+  if ((entry.idleBackground === true) === running) return entry;
+  return running ? { ...entry, idleBackground: true } : withoutKeys(entry, "idleBackground");
 });
 
 /** A run's resume is over ({@link resumeOver}): it is spent, and its card no longer says it. PURE. */

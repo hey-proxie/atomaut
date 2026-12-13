@@ -107,6 +107,7 @@ import { cloneMissing } from "./pool-org-repos.ts";
 import { closesSettledWithin } from "./pool-close.ts";
 import { answer, type Answer } from "./pool-answer.ts";
 import { readPaneTail } from "./pool-pane-read.ts";
+import { type PaneInput, typeIntoPane } from "./pool-pane-input.ts";
 import { close } from "./pool-settle.ts";
 import { tick, watchFeedback } from "./pool-watch.ts";
 import { watchKeptPulls } from "./pool-base-merge.ts";
@@ -150,6 +151,8 @@ export function createPool(store: QueueStore, deps: PoolDeps) {
     answer: (key: string, given: Answer) => answer(ctx, key, given),
     /** The last `lines` lines of the terminal of `key`'s run, read only, for the person's `pane` tool (A11-479); null when the board has no run of `key`. */
     readPane: (key: string, lines: number) => readPaneTail(ctx, key, lines),
+    /** Types what a person sent into the pane of `key`'s run, records it, and answers the screen after (HEY-5). Rejects with a `PaneInputRefusal` when it may not or herdr would not. */
+    typeIntoPane: (key: string, input: PaneInput) => typeIntoPane(ctx, key, input),
     remove: (key: string) => remove(ctx, key),
     reconcile: () => reconcile(ctx),
     ensureSession: () => ensureSession(ctx),

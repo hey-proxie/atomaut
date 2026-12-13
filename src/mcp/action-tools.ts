@@ -1,11 +1,11 @@
 // @ts-check
-// module: `agent-org mcp`'s action tools (A11-467): answer_session_ask, queue, retry, respond, approve, stop, remove, pause, unpause and add_decision
+// module: `agent-org mcp`'s action tools (A11-467): answer_session_ask, queue, retry, respond, approve, stop, remove, close, pause, unpause and add_decision
 //
 // EACH IS THE BOARD'S OWN ROUTE, AND A REFUSAL IS THE ROUTE'S OWN SENTENCE. The server changes nothing the board allows: it calls the route the page's button calls, and answers what the route did in one line with the run's
 // phase after it, or the route's error, unchanged, as a refusal. It adds only the guards the ticket asks for, each worded as the board words a refusal, what was refused and why: `confirm: true` on what stops or removes
 // work or pauses the board, `remove` refused while the ticket has an open pull request, and an ask named when a run waits on more than one.
 import { pullLabel } from "../ticket-mode/board-view/pull-label.ts";
-import { runStatus } from "../ticket-mode/board-view/pull-status-and-notes.ts";
+import { isParked, runStatus } from "../ticket-mode/board-view/pull-status-and-notes.ts";
 import type { DecisionWritten } from "../ticket-mode/decision-route.ts";
 import type { QueuedChoice } from "../ticket-mode/queue/queue-rechoose.ts";
 import { openPulls } from "../ticket-mode/board-view/view-types-and-filters.ts";
@@ -34,7 +34,8 @@ const unpauseBoard = (deps: ActionDeps): Promise<ToolAnswer> => sendPaused(deps,
 
 /** MCP's hints for a tool that changes the board's state but stops and removes nothing. */
 export const CHANGES = { readOnlyHint: false, destructiveHint: false, openWorldHint: false } as const;
-const DESTROYS = { readOnlyHint: false, destructiveHint: true, openWorldHint: false } as const;
+/** MCP's hints for a tool that stops or removes work, or types into a worker. */
+export const DESTROYS = { readOnlyHint: false, destructiveHint: true, openWorldHint: false } as const;
 const KEY_ONLY = objectSchema({ key: KEY_SCHEMA }, ["key"]);
 const KEY_CONFIRM = objectSchema({ key: KEY_SCHEMA, confirm: CONFIRM_SCHEMA }, ["key", "confirm"]);
 
@@ -64,6 +65,9 @@ export function actionTools(deps: ActionDeps): Tool[] {
     }),
     actionTool({ name: "remove", title: "Remove a run", annotations: DESTROYS, inputSchema: KEY_CONFIRM,
       description: "Take a run off the board, as the card's Remove does. Needs confirm: true, and is refused while the ticket has an open pull request." }, (args) => remove(deps, args)),
+    actionTool({ name: "close", title: "Close a parked run", annotations: DESTROYS, inputSchema: KEY_CONFIRM,
+      description: "Close the workspace a finished run still holds, as the card's Close does: the run, its outcome and its worktrees stay, and the pane's last screen is gone. Use it when `retry` is refused because the run still holds its workspace. "
+        + "Needs confirm: true." }, (args) => close(deps, args)),
     actionTool({ name: "pause", title: "Pause the board", annotations: DESTROYS, inputSchema: objectSchema({ confirm: CONFIRM_SCHEMA }, ["confirm"]),
       description: "Pause the board: it starts no new run until unpaused; runs under way go on. Needs confirm: true." }, async (args) => confirmRefusal(args, "pausing the board") ?? pauseBoard(deps)),
     actionTool({ name: "unpause", title: "Unpause the board", annotations: CHANGES, inputSchema: objectSchema({}),
@@ -114,6 +118,16 @@ async function remove(deps: ActionDeps, args: Args): Promise<ToolAnswer> {
   const open = openPulls(entry);
   if (open.length > 0) return refused(`refused: ${key} has an open pull request (${open.map(({ url }) => pullLabel(url)).join(", ")}), and removing the run would leave it with nothing to answer it: close or merge it first, or stop the run`);
   return runAction(deps, key, "remove", "removed");
+}
+
+/** `close(key, confirm)`: close the workspace of a parked run; refused for any other run, which the board's route would answer as done with nothing closed. */
+async function close(deps: ActionDeps, args: Args): Promise<ToolAnswer> {
+  const key = keyArg(args);
+  const unconfirmed = confirmRefusal(args, `closing ${key}'s workspace`);
+  if (unconfirmed !== null) return unconfirmed;
+  const { entry } = await readEntry(deps.board, key);
+  if (!isParked(entry)) return refused(`refused: ${key} holds no finished run's workspace to close: its run is ${entry.phase}${entry.workspace === undefined ? ", with no workspace" : ""}`);
+  return runAction(deps, key, "close", "closed the workspace of");
 }
 
 /** `queue(keys, model?, effort?, plan?)`: queue tickets as the page's Queue does, on the person's saved choice unless named; a ticket already on the board is queued again on it, unless neither is named: the saved choice is for new tickets, and one already there keeps its own (A11-543). */

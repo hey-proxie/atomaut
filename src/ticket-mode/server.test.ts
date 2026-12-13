@@ -628,6 +628,21 @@ test("remove, stop, close, dismiss and max go through the board", async () => {
   assert.equal(served.store.get().max, 5);
 });
 
+test("HEY-5: a run's input action is the pool's typing, and the list sends the run's idle clock for needs_attention", async () => {
+  const typed: unknown[] = [];
+  const served = board(4747, {}, {});
+  const pool = { typeIntoPane: async (key: string, input: unknown) => { typed.push([key, input]); return { key, pane: "w1:p1", sent: "keys esc", screen: null }; } };
+  const typing = board(4747, {}, { pool: pool as never });
+  assert.deepEqual(await typing.api("POST", "/api/queue/NBF-1/input", { keys: ["esc"] }), [200, { key: "NBF-1", pane: "w1:p1", sent: "keys esc", screen: null }]);
+  assert.deepEqual(typed, [["NBF-1", { kind: "keys", keys: ["esc"] }]]);
+  assert.deepEqual(await served.api("POST", "/api/queue/NBF-1/input", { keys: ["esc"] }), [501, { error: "this board's pool types into no pane" }]);
+  await served.api("GET", "/api/tickets", {});
+  await served.api("POST", "/api/queue", { keys: ["NBF-1"], model: "sonnet", effort: "high" });
+  served.store.set({ ...served.store.get(), entries: served.store.get().entries.map((e) => ({ ...e, phase: "running" as const, idleSince: 3, idleBackground: true as const })) });
+  const [, view] = await served.api("GET", "/api/queue", {}) as [number, { entries: { idleSince?: number; idleBackground?: true }[] }];
+  assert.deepEqual([view.entries[0].idleSince, view.entries[0].idleBackground], [3, true]);
+});
+
 test("A11-91: Apply and Discard edit go through the pool, and only as a person's POST", async () => {
   const served = board();
   await served.api("POST", "/api/queue/NBF-1/apply-edit", {});

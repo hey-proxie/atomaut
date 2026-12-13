@@ -81,6 +81,8 @@ type EventBody =
   /** What the board's own push found when a worker handed back on a lost push access (A11-346): it `passed` (`detail` names the repositories, and the worker was told access is fine) or `failed` twice (`detail` is git's error, the `remote:` lines among it). */
   | Readonly<{ kind: "push-check"; step: "passed" | "failed"; detail: string }>
   | Readonly<{ kind: "answered"; by: AnsweredBy }>
+  /** A person typed into the run's pane through the board (HEY-5): `sent` says what, redacted. */
+  | Readonly<{ kind: "pane-input"; by: "person"; sent: string }>
   /** The answerer answered the run's question from what is written down, instead of parking it for a person (A11-438): the answer's first line, its confidence (0 to 1) and the sources it cited, by label. */
   | Readonly<{ kind: "auto-answered"; answer: string; confidence: number; sources: readonly string[] }>
   | Readonly<{ kind: "published"; link: string | null }>

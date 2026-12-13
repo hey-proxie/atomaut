@@ -178,6 +178,10 @@ test("A11-279: a run whose pane shows background work running is not idle, howev
   run.status.set(herdrName("NBF-1"), "idle");
   for (let i = 0; i < 25; i += 1) await run.advance(MIN);
   assert.deepEqual([run.entry("NBF-1").phase, run.resumes("w1:p1").length], ["running", 0]);
+  assert.equal(run.entry("NBF-1").idleBackground, true, "HEY-5: kept on the run, so needs_attention does not list it as idle");
+  run.status.set(herdrName("NBF-1"), "working");
+  await run.advance(MIN);
+  assert.deepEqual([run.entry("NBF-1").idleSince, run.entry("NBF-1").idleBackground], [undefined, undefined], "both go when it works again");
 });
 
 test("A11-279: a resume prompt herdr refuses is on the card, is not counted as the run's one resume, and is tried again", async () => {

@@ -21,6 +21,7 @@ import { NO_START_MS } from "../ticket-mode/watchdog.ts";
 import { isDefectSentence } from "../ticket-mode/trust-defect.ts";
 import { queueStalledItems } from "./attention/queue-stalled.ts";
 import { boardSignalItems } from "./attention/board-signal-items.ts";
+import { IDLE_RESUME_MS } from "../ticket-mode/idle-limit.ts";
 import { explainedBy } from "../ticket-mode/stalls/detect.ts";
 import type { BoardSignal } from "../ticket-mode/board-signals/store.ts";
 
@@ -30,7 +31,7 @@ const MINUTE_MS = 60_000;
 
 /** The kinds of item, most urgent first: the order the list is in. */
 export const ATTENTION_KINDS = [
-  "session-ask", "trust-defect", "needs-you", "tracker-full", "crashed", "not-merging", "approval-not-covering-head", "unread-pull", "workflow-not-starting", "not-starting", "queue-stalled", "target-missed", "ticketless-pull", "stalled", "idle-fill-cap", "filing-held", "pull-conflict", "pull-red",
+  "session-ask", "trust-defect", "needs-you", "idle-at-prompt", "tracker-full", "crashed", "not-merging", "approval-not-covering-head", "unread-pull", "workflow-not-starting", "not-starting", "queue-stalled", "target-missed", "ticketless-pull", "stalled", "idle-fill-cap", "filing-held", "pull-conflict", "pull-red",
 ] as const;
 export type AttentionKind = (typeof ATTENTION_KINDS)[number];
 
@@ -89,10 +90,27 @@ const conflictItems = (entries: readonly ViewEntry[]): AttentionItem[] =>
 /** Everything to act on in the board's reads (`asks`, `queue`, `health`, `signals`) at `now`, most urgent kind first, and within a kind the oldest first. PURE. */
 export function attentionItems({ asks, queue, health, signals = null }: AttentionReads, now: number): AttentionItem[] {
   const { entries } = queue;
-  const items = [...askItems(asks), ...trustDefectItems(entries, now), ...needsYouItems(entries, now), ...boardSignalItems(signals), ...crashedItems(entries, now), ...notMergingItems(entries, now), ...notStartingItems(queue, health),
+  const items = [...askItems(asks), ...trustDefectItems(entries, now), ...needsYouItems(entries, now), ...idleItems(entries, now), ...boardSignalItems(signals), ...crashedItems(entries, now), ...notMergingItems(entries, now), ...notStartingItems(queue, health),
     ...(queue.paused === true ? [] : queueStalledItems(entries, now, STUCK_MINUTES * MINUTE_MS)), ...conflictItems(entries), ...redItems(entries)];
   const rank = (item: AttentionItem): number => rankOf(item.kind);
   return withoutExplainedStalls(items).sort((a, b) => rank(a) - rank(b) || (a.since ?? now) - (b.since ?? now));
+}
+
+/**
+ * Whether `entry`'s agent has sat idle at its prompt past the pool's own limit while its run counts as working (HEY-5): not on a dialog, which is `needs-you`, not out of allowance, and with no background work it waits on.
+ * PURE.
+ */
+const sitsIdle = (entry: ViewEntry, now: number): boolean => entry.phase === "running" && entry.idleSince !== undefined && now - entry.idleSince > IDLE_RESUME_MS
+  && entry.waiting !== true && entry.allowance === undefined && entry.idleBackground !== true;
+
+/** Each running run whose agent sits idle at its prompt, with how to read its terminal and type into it. PURE. */
+function idleItems(entries: readonly ViewEntry[], now: number): AttentionItem[] {
+  return entries.filter((entry) => sitsIdle(entry, now)).map((entry) => {
+    const key = entry.ticket.key;
+    const since = entry.idleSince as number;
+    return { kind: "idle-at-prompt", key, since, reason: `${key} has sat idle at its prompt since ${new Date(since).toISOString().slice(11, 16)}Z${paneWords(entry)}`,
+      act: `pane(key: "${key}") shows it; pane_input(key: "${key}", text: "continue", confirm: true) sends it on` };
+  });
 }
 
 /** `items` less each `stalled` item that another item already explains (A11-552): the specific detectors keep priority, and one stall is listed once. This catches what the board's own sweep cannot see, the items worked out here. PURE. */
@@ -204,7 +222,7 @@ function trustDefectItems(entries: readonly ViewEntry[], now: number): Attention
   return entries.filter((entry) => runStatus(entry, entries) === "needs-you" && showsTrustDefect(entry)).map((entry) => {
     const key = entry.ticket.key;
     const said = reasonOf(entry, now).line ?? entry.prompt ?? "";
-    const act = `${paneShows(entry)}no board action: a person answers the dialog in the run's terminal, and the board's pre-trust (claude-trust.ts) is at fault`;
+    const act = `${paneShows(entry)}a person answers the dialog${answersWith(entry)}, and the board's pre-trust (claude-trust.ts) is at fault`;
     return { kind: "trust-defect", key, reason: `${said}${paneWords(entry)}`, since: entry.finishedAt ?? null, act };
   });
 }
@@ -219,13 +237,17 @@ function needsYouItems(entries: readonly ViewEntry[], now: number): AttentionIte
   });
 }
 
-/** What acts on a run that reads Needs you: a dialog is answered in its terminal, which `pane` shows while the run holds a workspace (A11-479); a merge note is a person's; anything else is answered on the ticket and the run sent back to work. PURE. */
+/** What acts on a run that reads Needs you: a dialog is read with `pane` and answered with `pane_input` (HEY-5) or in its terminal, while the run holds a workspace (A11-479); a merge note is a person's; anything else is answered on the ticket and the run sent back to work. PURE. */
 function needsYouAct(entry: ViewEntry): string {
   const key = entry.ticket.key;
-  if (entry.phase !== "finished") return `${paneShows(entry)}no board action: answer the dialog in the run's terminal`;
+  if (entry.phase !== "finished") return `${paneShows(entry)}answer the dialog${answersWith(entry)}`;
   if (entry.mergeNote !== undefined) return "no board action: a person merges it, or decides why it is not merging";
   return `record the person's decision in the ticket's Decisions, then retry(key: "${key}") or respond(key: "${key}")`;
 }
+
+/** How the dialog of `entry`, a run not finished, is answered: with `pane_input` or in the run's terminal while it holds a workspace (HEY-5), else in the terminal. PURE. */
+const answersWith = (entry: ViewEntry): string =>
+  (entry.workspace === undefined ? " in the run's terminal" : ` with pane_input(key: "${entry.ticket.key}", choice: "<its words>", confirm: true) or in the run's terminal`);
 
 /** Where the dialog of `entry`, a run not finished, can be read: `pane(key: …) shows it; ` while the run holds a workspace (A11-479), else nothing. PURE. */
 const paneShows = (entry: ViewEntry): string => (entry.workspace === undefined ? "" : `pane(key: "${entry.ticket.key}") shows it; `);

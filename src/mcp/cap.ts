@@ -44,6 +44,19 @@ function leadingLinesWithin(lines: readonly string[], room: number): string[] {
 /** The bytes held back for the "and N more" line while `left` lines follow the one being placed. PURE. */
 const moreLineRoom = (left: number): number => (left === 0 ? 0 : bytesOf(moreLine(left + 1)));
 
+/**
+ * A head line and the newest of `lines` that fit in `limit` bytes, saying with `leftOut` how many older ones were dropped. For an answer that must not be asked for again to read the rest, as a tool that typed something
+ * cannot be (HEY-5): `leftOut` says where the rest is read. PURE.
+ */
+export function newestLines(head: string, lines: readonly string[], leftOut: (count: number) => string, limit: number = CONCISE_BYTES): string {
+  const whole = [head, ...lines].join("\n");
+  if (bytesOf(whole) <= limit) return whole;
+  let start = 0;
+  let used = bytesOf(whole);
+  while (start < lines.length && used + bytesOf(leftOut(start)) + 1 > limit) used -= bytesOf(lines[start++]) + 1;
+  return capText([head, leftOut(start), ...lines.slice(start)].join("\n"), limit);
+}
+
 /** `text` cut to `limit` UTF-8 bytes, never inside a character, with a closing line that says it was cut and by how much; `text` itself when it fits. PURE. */
 export function capText(text: string, limit: number): string {
   const size = bytesOf(text);
