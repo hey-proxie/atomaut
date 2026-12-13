@@ -17,12 +17,13 @@ async function liveRun() {
   const made = poolFixture({ keys: ["NBF-1"], now: () => 100 });
   await made.pool.tick();
   const waits: number[] = [];
-  const pool = made.restart({ wait: async (ms: number) => { waits.push(ms); } });
+  const whileSettling: { act?: () => Promise<void> } = {};
+  const pool = made.restart({ wait: async (ms: number) => { waits.push(ms); await whileSettling.act?.(); } });
   made.status.set(herdrName("NBF-1"), "idle");
   const set = (change: Partial<Entry>) => made.store.set(replace(made.store.get(), "NBF-1", (entry) => ({ ...entry, ...change })));
   const sent = () => made.herdr.calls.filter((args) => args[3] === "prompt" || args[3] === "send-keys").map((args) => args.slice(3));
   const typed = () => logOf(made.store.get(), "NBF-1").filter((event) => event.kind === "pane-input");
-  return { ...made, pool, waits, set, sent, typed };
+  return { ...made, pool, waits, whileSettling, set, sent, typed };
 }
 
 type Run = Awaited<ReturnType<typeof liveRun>>;
@@ -114,6 +115,18 @@ test("what was typed, the screen after and the log lines carry the leak patterns
   assert.match(answer.screen ?? "", /\[redacted: private LAN IPv4 address\]:8765/);
   assert.match(log, /operator: NBF-1 pane w1:p1: typed text "curl \[redacted: private LAN IPv4 address\]"/);
   assert.ok(![answer.sent, answer.screen, log, JSON.stringify(run.typed())].join("\n").includes(PRIVATE_ADDRESS));
+});
+
+test("a typing made while the first waits to read the screen is refused too, since the screen may not yet show the first one's keys", async () => {
+  const run = await liveRun();
+  run.herdr.screens.set(PANE, BYPASS);
+  const meanwhile: number[] = [];
+  run.whileSettling.act = async () => {
+    run.whileSettling.act = undefined;
+    meanwhile.push((await paneInputRoute(run.pool.typeIntoPane, "NBF-1", { choice: "No, exit" }))[0]);
+  };
+  await paneInputRoute(run.pool.typeIntoPane, "NBF-1", { choice: "Yes, I accept" });
+  assert.deepEqual([meanwhile, run.sent()], [[409], [["send-keys", PANE, "down", "enter"]]]);
 });
 
 test("a second typing into a pane while one is under way is refused, so no keys are counted from a screen the first has yet to change", async () => {

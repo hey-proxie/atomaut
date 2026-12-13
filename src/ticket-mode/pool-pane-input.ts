@@ -70,11 +70,12 @@ export async function typeIntoPane(ctx: PoolContext, key: string, input: PaneInp
   const entry = runWithPane(ctx, key);
   const patterns = await instanceLeakPatterns();
   const target = await targetOf(ctx, entry, (text) => redactPane(text, patterns).text);
-  const sent = target.clean(await sendAlone(target, input));
-  record(ctx, entry, { pane: target.pane, sent, answersIdle: input.kind !== "keys" });
-  await ctx.wait(PANE_SETTLE_MS);
-  const screen = await readScreen(ctx, target);
-  return { key, pane: target.pane, sent, screen: screen === null ? null : target.clean(screen) };
+  const release = claimPane(target);
+  try {
+    return await typeAndRead(entry, target, input);
+  } finally {
+    release();
+  }
 }
 
 /**
@@ -108,22 +109,7 @@ async function targetOf(ctx: PoolContext, entry: Entry, clean: Clean): Promise<T
 }
 
 /**
- * {@link send} with the pane held to this one call, and say what was sent.
- *
- * @param target the pane
- * @param input what to type
- */
-async function sendAlone(target: Target, input: PaneInput): Promise<string> {
-  const release = claimPane(target);
-  try {
-    return await send(target, input);
-  } finally {
-    release();
-  }
-}
-
-/**
- * Take a pane for one typing, and answer what gives it back. A second typing meanwhile is refused: its choice would be counted from the screen as it was before the first one's keys landed.
+ * Take a pane for one typing, until its screen after is read, and answer what gives it back. A second typing meanwhile is refused: its choice would be counted from the screen as it was before the first one's keys showed.
  *
  * @param target the pane
  */
@@ -133,6 +119,22 @@ function claimPane(target: Target): () => void {
   if (busy.has(target.pane)) throw new PaneInputRefusal(409, `${target.key}'s pane is being typed into by another call: read it with pane, then call again`);
   busy.add(target.pane);
   return () => { busy.delete(target.pane); };
+}
+
+/**
+ * Send the input, record it, and answer what was sent and the screen {@link PANE_SETTLE_MS} later.
+ *
+ * @param entry the run
+ * @param target its pane
+ * @param input what to type
+ */
+async function typeAndRead(entry: Entry, target: Target, input: PaneInput): Promise<PaneTyped> {
+  const { ctx, key, pane, clean } = target;
+  const sent = clean(await send(target, input));
+  record(ctx, entry, { pane, sent, answersIdle: input.kind !== "keys" });
+  await ctx.wait(PANE_SETTLE_MS);
+  const screen = await readScreen(ctx, target);
+  return { key, pane, sent, screen: screen === null ? null : clean(screen) };
 }
 
 /**
