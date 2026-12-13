@@ -10,15 +10,16 @@ import { declaredRepo } from "./project-config.ts";
 import { workGateSource } from "./lib/work-gate-source.ts";
 
 const HOME = { key: "", repo: "example/product", board: { owner: "example", number: 1 } };
-const ORG = { key: "agent-org", repo: "a11ign/agent-org", board: { owner: "example", number: 9 } };
+const DECLARED_TOOL_REPO = ORG_TRACKER_REPO!;
+const ORG = { key: "agent-org", repo: DECLARED_TOOL_REPO, board: { owner: "example", number: 9 } };
 const TWO = [HOME, ORG];
 
 /** A declaration that is NOT a11ign's, so a hidden read of the host's would disagree with it. */
 const DECLARATION = {
-  code: [{ key: "", repo: "example/product" }, { key: "agent-org", repo: "a11ign/agent-org" }, { key: "worker", repo: "example/worker" }, { key: "control", repo: "example/control" }],
+  code: [{ key: "", repo: "example/product" }, { key: "agent-org", repo: DECLARED_TOOL_REPO }, { key: "worker", repo: "example/worker" }, { key: "control", repo: "example/control" }],
   dora: [
     { repo: "example/product", release: { kind: "tag" }, releasablePaths: ["packages/cli/"] },
-    { repo: "a11ign/agent-org", release: { kind: "tag" }, releasablePaths: ["src/"] },
+    { repo: DECLARED_TOOL_REPO, release: { kind: "tag" }, releasablePaths: ["src/"] },
     { repo: "example/worker", release: { kind: "tag" }, releasablePaths: ["packages/nvda/"] },
     { repo: "example/control", release: { kind: "tag" }, releasablePaths: ["ansible/"], adopterFacing: false },
   ],
@@ -117,7 +118,7 @@ test("#4078: a key that is not declared is refused, naming every key that IS", (
   const named = trackerNamed(TWO, "typo");
   assert.ok("refusal" in named);
   assert.match(named.refusal, /`--tracker=typo` names no declared tracker/);
-  assert.match(named.refusal, /"" \(example\/product\), "agent-org" \(a11ign\/agent-org\)/);
+  assert.ok(named.refusal.includes(`"" (example/product), "agent-org" (${DECLARED_TOOL_REPO})`), named.refusal);
 });
 
 test("#4078: ORG_TRACKER_REPO is the repository work-gate.ts calls the tool's own, and both are the declaration's (HEY-8)", () => {
