@@ -162,9 +162,10 @@ async function previewed(name: string, repair: Runnable): Promise<string> {
   return `would repair ${name}: ${preview.line}`;
 }
 
-/** Why a repair is not run here, or null when it runs. */
+/** Why a repair is not run here, or null when it runs. The update runs none that creates something in a shared service (`Repair.creates`, HEY-8): `doctor --fix` and onboarding do. */
 function heldBack(repair: Repair, { context, runsLive }: RepairOptions): string | null {
   if (repair.item !== undefined) return `left for a person (${repair.item})`;
+  if (repair.creates !== undefined && context === "update") return "left for `agent-org doctor --fix`, since the update creates nothing a person has not asked for";
   if (repair.runs === "update" && context === "update") return "left to the update that is running now";
   if (repair.runs === "restart" && runsLive()) return "waits until no run is live, since it restarts what the live runs use";
   if (repair.runs === "start" && context === "update") return "left as it is by the update, since a service that is not running may be a person's choice (`agent-org stop`, an onboard opt-out); `agent-org doctor --fix` starts it";

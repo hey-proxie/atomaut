@@ -259,13 +259,13 @@ function secretApi() {
  * The page's API over a scratch host file that lists `plugins`, with Claude Code's install record holding `record` and the plugin's manifest `manifest`. An action that releases a plugin's
  * serve (disabling the exposure) is released by a stand-in, which notes it in `released`: no test reaches the machine's own `tailscale` (A11-270).
  */
-function apiOver(host: Record<string, unknown>, claude: Readonly<{ record?: unknown; manifest?: string; onPath?: boolean }> = {}, seam: PluginsSeam = {}, options: Readonly<{ warm?: boolean }> = {}) {
+function apiOver(host: Record<string, unknown>, claude: Readonly<{ record?: unknown; manifest?: string; onPath?: boolean }> = {}, seam: PluginsSeam = {}, options: Readonly<{ warm?: boolean; dependencyEpic?: string }> = {}) {
   const dir = tmpDir("plugins-api-");
   const hostPath = join(dir, "host.json");
   const write = (over: Record<string, unknown>) => writeFileSync(hostPath, JSON.stringify({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: dir, tickets: { providers: BLOCKS, ...over } }));
   write(host);
   const files: Record<string, string> = { [RECORD]: JSON.stringify(claude.record ?? { version: 2, plugins: {} }), ...(claude.manifest === undefined ? {} : { [MANIFEST]: claude.manifest }) };
-  const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: dir, tickets: { providers: BLOCKS } });
+  const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: dir, tickets: { providers: BLOCKS, ...(options.dependencyEpic === undefined ? {} : { dependencyEpic: options.dependencyEpic }) } });
   const released: string[] = [];
   const api = pluginsApi({ hostPath, settings, warm: options.warm, seam: {
     outgoing: async (plugin) => ({ machineName: null, release: () => { released.push(plugin.name); return { ok: true, detail: "" }; } }),
@@ -302,4 +302,11 @@ test("A11-445: a refusal from storing is said without the secret, even when what
     assert.equal(error.message.includes(SECRET_TOKEN), false);
     return true;
   });
+});
+
+test("HEY-8: the board's plugin checks are handed the dependency epic it started with, so the page does not report a set one as unset", async () => {
+  const handed: unknown[] = [];
+  const { api } = apiOver({}, {}, { load: async (_providers, _catalog, deps) => { handed.push(deps.dependencyEpic); return { loaded: [], unbuilt: [], refusals: [] }; } }, { dependencyEpic: "ENG-7" });
+  await api.read();
+  assert.equal(handed[0], "ENG-7");
 });

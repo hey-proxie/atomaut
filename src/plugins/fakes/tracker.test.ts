@@ -10,7 +10,7 @@ import type { TicketSource } from "../contracts/tracker.ts";
 import { createFakeTracker, FAKE_TRACKER_WRITING, fakeTicket } from "./tracker.ts";
 
 const seeded = () => createFakeTracker([fakeTicket("FAKE-1"), fakeTicket("FAKE-2"), fakeTicket("FAKE-3", { status: "Done", statusType: "completed" })]);
-const probe = { known: "FAKE-1", missing: "FAKE-404", other: "FAKE-2", closed: "FAKE-3" };
+const probe = { known: "FAKE-1", missing: "FAKE-404", other: "FAKE-2", closed: "FAKE-3", team: "FAKE" };
 
 test("the fake tracker passes the tracker contract suite, and the checks that ran are the ones asserted", async () => {
   const { passed, skipped } = await runTrackerConformance(seeded(), probe, FAKE_TRACKER_WRITING);
@@ -37,6 +37,8 @@ test("the fake tracker passes the tracker contract suite, and the checks that ra
     "search with closed of no words finds nothing",
     "activeTicketCount answers a count, and a limit or null", "closedTickets lists closed tickets that closed before the time asked, each with its open sub-issues counted",
     "archive of a closed ticket leaves it read by key and out of the closed list, and archiving it again is no error",
+    "setup.createState makes a state that setup.states reads back with its type", "setup.createLabel makes a label that setup.labels reads back",
+    "setup.createEpic makes a ticket that read gives back by its key, with its title and no label",
   ]);
   assert.deepEqual(skipped, [], "the fake has every optional operation and declares its writing, so nothing is skipped");
 });
@@ -131,4 +133,14 @@ test("A11-207: a tracker whose blockers give a title for a pull request the bloc
   const lying: TicketSource = { ...fake, blockers: async (keys) => new Map(keys.map((key) => [key, [{ key: "FAKE-2", state: "unstarted", status: "Todo", pulls: {}, titles: { "https://github.com/a11ign/x/pull/9": "feat: x" } }]])) };
   await assert.rejects(runTrackerConformance(lying, probe, FAKE_TRACKER_WRITING), (error: unknown) => error instanceof ContractError
     && error.failures.some(({ check }) => check === "a blocker's titles, when it gives any, are text for pull requests it links"));
+});
+
+test("HEY-8: the fake's setup refuses a team it has none of and a name its team already has, and a state it made can be moved to", async () => {
+  const fake = createFakeTracker([fakeTicket("FAKE-1")]);
+  await assert.rejects(fake.setup!.states("NONE"), /no team "NONE"/);
+  await assert.rejects(fake.setup!.createState("FAKE", "todo", "unstarted"), /the state todo is there already/);
+  await assert.rejects(fake.setup!.createLabel("FAKE", "Ticket mode"), /the label Ticket mode is there already/);
+  await fake.setup!.createState("FAKE", "Planned", "unstarted");
+  assert.deepEqual(await fake.setState!("FAKE-1", "Planned"), { from: "Todo", to: "Planned" });
+  assert.equal(fake.ticketOf("FAKE-1")?.statusType, "unstarted");
 });

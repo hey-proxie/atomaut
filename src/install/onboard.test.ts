@@ -23,6 +23,8 @@ import type { CopyComparison } from "./tool-copy.ts";
 import type { ProfileRepo } from "./onboard-profile.ts";
 import { fakeAgentOrgPlugins } from "../plugins/fakes/doctor-seam.ts";
 import { PLAYWRIGHT_CLI, type ChromiumReport } from "./chromium.ts";
+import { editHostFile, type RepairSeams } from "./doctor-repair.ts";
+import { newTeam, stubLinear } from "../../plugins/linear/stub.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { PassThrough, Writable } from "node:stream";
 import { clackPrompts, PromptCancelled, type Prompts } from "./prompts.ts";
@@ -57,6 +59,47 @@ const profileOf = (repo: ProfileRepo) => ({
   publish: { provider: "none" }, reviewer: { provider: "atomic" }, exposure: { provider: "local" },
   conventions: { plugin: PLUGIN, marketplace: REPO }, repos: [repo],
 });
+
+const TRACKER_ROWS = ["tracker states", "ticket label", "dependency epic"];
+
+/**
+ * A fake home for HEY-8's offers: the doctor is the real one, the Linear plugin's rows and repairs are the real ones, and Linear is a stub workspace whose one team is `team`. `confirm` answers each offer, `over`
+ * replaces onboard's deps, and `refuse` names a mutation the workspace refuses. The fake onboard keeps the key it was given in memory, so the doctor's readings of it are answered here.
+ */
+function newTrackerTeam({ confirm, over = {}, team = newTeam("ZZ"), refuse }: { confirm?: boolean | "cancel"; over?: Partial<OnboardDeps>; team?: ReturnType<typeof newTeam>; refuse?: string }) {
+  const world = stubLinear({ teams: [team], ...(refuse === undefined ? {} : { refuse }) });
+  const offered: string[] = [];
+  let home = "";
+  const rows: Check[][] = [];
+  const plugin = pluginWorld(() => home);
+  const answers: string[] = [];
+  const green = (): DoctorDeps => {
+    const doctor = greenDoctor(home);
+    return { ...doctor, exec: (file, args) => (file === "security" ? { status: 0, stdout: KEY, stderr: "" } : doctor.exec(file, args)) };
+  };
+  const keyOrFile = (path: string): string => (path.endsWith("linear.key") ? KEY : readFileSync(path, "utf8"));
+  const realDoctor = async (): Promise<Check[]> => {
+    const seams = { editHostFile: (edits) => editHostFile(join(home, ".agent-org", "host.json"), edits, new Date()) } as Pick<RepairSeams, "editHostFile"> as RepairSeams;
+    rows.push(await diagnose({ ...green(), readFile: keyOrFile, fetch: world.fetch, repairs: seams }));
+    return rows.at(-1)!;
+  };
+  const prompts: Prompts = { ...NO_PROMPTS, confirm: async ({ message, initial }) => {
+    offered.push(`${message} [${initial ? "yes" : "no"}]`);
+    if (confirm === "cancel") throw new PromptCancelled();
+    if (confirm === undefined) throw new Error(`nothing is asked of this run: ${message}`);
+    return confirm;
+  } };
+  const base = deps({ platform: "linux", diagnose: realDoctor, prompts, fetch: linearKnowsTheKey, ...over }, answers, plugin.runOver);
+  home = base.home;
+  const pem = join(home, "example-reviewer.pem");
+  writeFileSync(pem, PEM);
+  answers.push(pem);
+  base.stored.set("keychain:agent-org-linear", KEY);
+  mkdirSync(join(home, ".agent-org"), { recursive: true });
+  writeFileSync(join(home, ".agent-org", "host.json"), JSON.stringify({ tickets: { pick: { team: "ZZ" }, providers: { tracker: { provider: "linear", workingState: "In Progress", plannedState: "Planned" } } } }));
+  const tracker = () => rows.at(-1)!.filter(({ name }) => TRACKER_ROWS.includes(name)).map(({ name, ok: passed, warning }) => [name, passed, warning ?? false]);
+  return { ...base, world, offered, rows, tracker };
+}
 
 /**
  * A stand-in for `claude` and `gh` for the example plugin: the marketplace and the install record live in the fake home, as Claude Code keeps them. `homeOf`
@@ -564,7 +607,10 @@ test("A11-145: a host that sets codeHost.stack to false is not asked for the sta
 });
 
 // A11-145: the profile path. Onboard asks only for the secrets, and writes what the profile names, with the App's key copied beside the host file.
-/** The doctor's readings of the fake home, each green: what `agent-org doctor` asks, answered for a machine with every secret and install in place. */
+/**
+ * The doctor's readings of the fake `home`, each green: what `agent-org doctor` asks, answered for a machine with every secret and install in place. Linear is a stub workspace whose one team is set up and has the
+ * label Ticket mode, so nothing reaches the network.
+ */
 function greenDoctor(home: string): DoctorDeps {
   return {
     env: { HOME: home }, home, nodeVersion: () => "v24.21.0", which: () => "/usr/local/bin/tool", readFile: (path) => readFileSync(path, "utf8"),
@@ -582,8 +628,7 @@ function greenDoctor(home: string): DoctorDeps {
     mode: () => 0o600, serviceState: () => "running", answers: async () => true, healthy: async () => true, unitProblem: () => null,
     pnpmVersion: () => ({ version: "10.34.5", via: "npm exec" as const }),
     probe: async () => 200,
-    // Linear as the tracker's `ticket label` row asks it (A11-500): the workspace's one team, whose label is Ticket mode. Nothing reaches the network.
-    fetch: async (_url, init) => new Response(JSON.stringify({ data: String(init?.body).includes("issueLabels") ? { issueLabels: { nodes: [{ name: "Ticket mode", isGroup: false }] } } : { teams: { nodes: [{ id: "t1", key: "FAKE" }] } } }), { status: 200 }),
+    fetch: stubLinear({ teams: [{ ...newTeam("FAKE"), states: [...newTeam("FAKE").states, { name: "Planned", type: "unstarted" }], labels: [{ name: "Ticket mode", isGroup: false }] }] }).fetch,
     hostPlace: async () => ({ kind: "no-project" }), platform: "linux", arch: "x64",
     herdrPlace: () => ({ kind: "unit", where: "/user.slice/agent-org-herdr.service" }), updateStatus: () => ({ kind: "absent" }),
     herdrIntegrations: () => ({ status: 0, stdout: "claude: current (v10)\ncodex: current (v8)\n", stderr: "" }), herdrVersion: () => "herdr 0.9.3", herdrPlugins: () => null, exists: () => true, herdrStatus: () => ({ kind: "absent" }),
@@ -1325,4 +1370,87 @@ test("A11-285: on an org host, whose launcher host:install owns, onboard writes 
   bare.stored.set("keychain:agent-org-linear", KEY);
   await onboard(options({ repos: [`netbox=${bare.repo}`], keychain: "agent-org-linear", start: false }), { ...bare.deps, diagnose: async () => [] });
   assert.equal(existsSync(join(bare.home, ".local", "bin", "agent-org")), false, "no current link, so a shim would run nothing");
+});
+
+const EVERY_TRACKER_ROW_OK = TRACKER_ROWS.map((name) => [name, true, false]);
+const OFFERS = [
+  'Create the state "Planned" (unstarted) in Linear team ZZ? [yes]',
+  'Create the label "Ticket mode" in Linear team ZZ? [yes]',
+  'Create the epic "Dependency updates" in Linear team ZZ? [yes]',
+];
+const byFlags = (repo: string) => options({ repos: [`netbox=${repo}`], keychain: "agent-org-linear" });
+
+test("HEY-8: onboarding at a terminal asks for each thing the new team lacks, default yes, and a yes leaves every tracker row ok", async () => {
+  const run = newTrackerTeam({ confirm: true, over: { interactive: true, ask: async () => "" } });
+  await onboard(byFlags(run.repo), run.deps);
+  assert.deepEqual(run.offered, OFFERS);
+  assert.deepEqual(run.tracker(), EVERY_TRACKER_ROW_OK);
+  assert.equal(hostOf(run.home).tickets.dependencyEpic, "ZZ-1");
+  assert.equal(hostOf(run.home).tickets.providers.tracker.ticketLabel, "Ticket mode");
+  assert.ok(run.printed.includes('  ✓ created the state "Planned" (unstarted) in Linear team ZZ'), run.printed.join("\n"));
+  assert.equal(run.rows.length, 2, "the rows are read again after what was made");
+  assert.deepEqual(run.printed.filter((line) => line.includes("tracker states")), [], "and only the second reading is said");
+  assert.deepEqual(run.started.slice(-2), ["instance", "ui"], "the board is started again, since it read the host file before the settings were written");
+});
+
+test("HEY-8: a declined offer makes nothing and leaves its row failing, with its fix", async () => {
+  const run = newTrackerTeam({ confirm: false, over: { interactive: true, ask: async () => "" } });
+  await onboard(byFlags(run.repo), run.deps);
+  assert.deepEqual(run.offered, OFFERS);
+  assert.deepEqual(run.world.mutations(), []);
+  assert.deepEqual(run.tracker(), [["tracker states", false, false], ["ticket label", false, false], ["dependency epic", true, true]]);
+  assert.ok(run.printed.some((line) => line.includes("run `agent-org doctor --fix`, which creates what is missing")), run.printed.join("\n"));
+  assert.equal(run.rows.length, 1);
+  assert.deepEqual(run.started.filter((name) => name === "instance"), ["instance"], "nothing was written, so nothing is restarted");
+});
+
+test("HEY-8: a stopped question asks nothing more, and onboarding still ends with its report", async () => {
+  const run = newTrackerTeam({ confirm: "cancel", over: { interactive: true, ask: async () => "" } });
+  await onboard(byFlags(run.repo), run.deps);
+  assert.equal(run.offered.length, 1);
+  assert.deepEqual(run.world.mutations(), []);
+  assert.ok(run.printed.some((line) => line.startsWith("agent-org is not fully set up")), run.printed.join("\n"));
+});
+
+test("HEY-8: without a terminal or a profile nothing is created, since nobody consented", async () => {
+  const run = newTrackerTeam({});
+  await onboard(byFlags(run.repo), run.deps);
+  assert.deepEqual([run.offered, run.world.mutations()], [[], []]);
+});
+
+/**
+ * What a profile run does not ask for, put in the new machine's `home`: the tracker's key and the App's. A new machine has no `linear` MCP either, which `answers` says, so onboard registers it and names
+ * Linear's reads, which doctor's ticket writer row asks for.
+ */
+function seedNewMachine({ home, answers }: Pick<ReturnType<typeof deps>, "home" | "answers">): void {
+  Object.assign(answers, { "claude mcp get": () => ({ status: 1, stdout: "", stderr: "" }) });
+  writeFileSync(join(home, ".agent-org", "linear.key"), KEY, { mode: 0o600 });
+  mkdirSync(join(home, ".agent-org", "apps"), { recursive: true });
+  writeFileSync(join(home, ".agent-org", "apps", "example-reviewer.pem"), PEM, { mode: 0o600 });
+}
+
+test("HEY-8: a profile run creates what an empty team lacks without asking, and no doctor row is left failing", async () => {
+  const run = newTrackerTeam({});
+  seedNewMachine(run);
+  seedProfile(run.home, run.repo);
+  await onboard(options({ profile: "example-laptop" }), run.deps);
+  assert.deepEqual(run.offered, []);
+  assert.deepEqual(run.tracker(), EVERY_TRACKER_ROW_OK);
+  assert.deepEqual(run.rows.at(-1)!.filter(({ ok: passed }) => !passed), [], "doctor exits 0: no row fails");
+});
+
+test("HEY-8: a team that already has a Ticket mode label gets the setting written without a question", async () => {
+  const team = { ...newTeam("ZZ"), labels: [{ name: "Ticket mode", isGroup: false }] };
+  const run = newTrackerTeam({ team, confirm: false, over: { interactive: true, ask: async () => "" } });
+  await onboard(byFlags(run.repo), run.deps);
+  assert.equal(hostOf(run.home).tickets.providers.tracker.ticketLabel, "Ticket mode");
+  assert.ok(!run.offered.some((message) => message.includes("label")), run.offered.join("\n"));
+});
+
+test("HEY-8: a creation Linear refuses is said with its reason, and onboarding goes on to the rest", async () => {
+  const run = newTrackerTeam({ refuse: "workflowStateCreate" });
+  seedProfile(run.home, run.repo);
+  await onboard(options({ profile: "example-laptop" }), run.deps);
+  assert.deepEqual(run.world.teams[0].labels.map(({ name }) => name), ["Ticket mode"]);
+  assert.ok(run.printed.some((line) => line.includes("Could not repair tracker states")), run.printed.join("\n"));
 });

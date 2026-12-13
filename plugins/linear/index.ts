@@ -9,7 +9,7 @@
 // without the Keychain or the network.
 import type { PluginCheck, PluginDeps, PluginSettings } from "../../src/plugins/manifest.ts";
 import type { TicketSource } from "../../src/plugins/contracts/tracker.ts";
-import { callsCheck, keyCheck, keyOf, labelCheck, mcpCheck, ticketLabelOf } from "./checks.ts";
+import { callsCheck, keyCheck, keyOf, mcpCheck, ticketLabelOf, trackerRows } from "./checks.ts";
 import { keySource } from "./key.ts";
 import { linearSource } from "./linear.ts";
 import { ONBOARD_STEPS } from "./onboard.ts";
@@ -22,9 +22,10 @@ export const create = (settings: PluginSettings, deps: PluginDeps): TicketSource
     ticketLabel: ticketLabelOf(settings) });
 
 /**
- * The rows doctor shows for the plugin: the key is readable, Linear's MCP is connected, the board's calls to Linear mostly succeed, and the label `file_ticket` files with is set and the team has it (A11-500: on
- * 2026-12-05 it was unset, `file_ticket` refused every call, and no row said so).
+ * The rows doctor shows for the plugin: the key is readable, Linear's MCP is connected, the board's calls to Linear mostly succeed, and the team a ticket is filed in has the states the settings name, the label
+ * `file_ticket` files with (A11-500: on 2026-12-05 it was unset, `file_ticket` refused every call, and no row said so) and the epic of the board's own tickets (HEY-8).
  */
-export const doctorChecks = async (settings: PluginSettings, deps: PluginDeps): Promise<readonly PluginCheck[]> => [keyCheck(settings, deps), mcpCheck(deps), callsCheck(deps), await labelCheck(settings, deps)];
+export const doctorChecks = async (settings: PluginSettings, deps: PluginDeps): Promise<readonly PluginCheck[]> =>
+  [keyCheck(settings, deps), mcpCheck(deps), callsCheck(deps), ...(await trackerRows(settings, deps))];
 
 export const onboardSteps = ONBOARD_STEPS;

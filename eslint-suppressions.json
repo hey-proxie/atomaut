@@ -2185,7 +2185,7 @@
       "count": 5
     },
     "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 19
+      "count": 13
     },
     "max-params": {
       "count": 1
@@ -2295,7 +2295,7 @@
       "count": 5
     },
     "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 12
+      "count": 10
     },
     "max-params": {
       "count": 2
@@ -6761,10 +6761,10 @@
   },
   "src/install/onboard.test.ts": {
     "clean-code-book/ai-no-inline-comments": {
-      "count": 29
+      "count": 28
     },
     "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 11
+      "count": 10
     },
     "max-lines": {
       "count": 1
@@ -6775,7 +6775,7 @@
       "count": 57
     },
     "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 106
+      "count": 105
     },
     "complexity": {
       "count": 1
@@ -14372,7 +14372,7 @@
       "count": 22
     },
     "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 32
+      "count": 31
     },
     "max-lines-per-function": {
       "count": 4

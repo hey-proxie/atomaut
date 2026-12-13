@@ -37,7 +37,7 @@ const UNIT_PLACE: HerdrPlace = { kind: "unit", where: "/user.slice/agent-org-her
 const HOUR = 3600e3;
 const TERMINAL = "http://127.0.0.1:7318/?ws={workspace}&pane={pane}&view=terminal";
 // The provider blocks (A11-144): the tracker and the exposure named, each with its own settings, so no alias is read.
-const HOST = JSON.stringify({ clones: { netbox: "/src/netbox" }, tickets: { providers: { tracker: { provider: "linear", key: { keychain: "agent-org-linear" }, ticketLabel: "Ticket mode" },
+const HOST = JSON.stringify({ clones: { netbox: "/src/netbox" }, tickets: { dependencyEpic: "FAKE-1", providers: { tracker: { provider: "linear", key: { keychain: "agent-org-linear" }, ticketLabel: "Ticket mode" },
   exposure: { provider: "local", port: 4800, uiPort: 4801, terminal: TERMINAL } } } });
 /** The same host file with a `primary` project, which is the host that installs the `gh` wrapper. */
 const HOST_WITH_PROJECT = JSON.stringify({ ...JSON.parse(HOST), primary: "p", projects: [] });
@@ -81,10 +81,11 @@ const integrationsSaying = (stdout: string): DoctorDeps["herdrIntegrations"] => 
 const CODEX_HOME = tmpDirForFile("doctor-codex-");
 writeFileSync(join(CODEX_HOME, "config.toml"), '[projects."/src/netbox"]\ntrust_level = "trusted"\n');
 
-/** Linear as the tracker's `ticket label` row asks it (A11-500): the workspace's one team, FAKE, whose labels are `labels`. Nothing reaches the network. */
+/** Linear as the tracker's rows ask it (A11-500, HEY-8): the workspace's one team, FAKE, whose labels are `labels`, and the ticket FAKE-1, which {@link HOST} names as the dependency epic. Nothing reaches the network. */
 const linearLabels = (labels: readonly string[] = ["Ticket mode"]): typeof fetch => async (_url, init) => {
   const { query } = JSON.parse(String(init?.body)) as { query: string };
-  const data = query.includes("issueLabels") ? { issueLabels: { nodes: labels.map((name) => ({ name, isGroup: false })) } } : { teams: { nodes: [{ id: "t1", key: "FAKE" }] } };
+  const data = query.includes("issueLabels") ? { issueLabels: { nodes: labels.map((name) => ({ name, isGroup: false })) } }
+    : query.includes("issues(") ? { issues: { nodes: [{ id: "uuid-FAKE-1" }] } } : { teams: { nodes: [{ id: "t1", key: "FAKE" }] } };
   return new Response(JSON.stringify({ data }), { status: 200 });
 };
 
@@ -209,7 +210,7 @@ test("doctor passes every check on a working install, and never prints the key",
   assert.deepEqual(checks.map(({ name, ok }) => [name, ok]), [
     ["node", true], ["pnpm", true], ["launcher", true], ["agent-org command", true], ["host file", true], ["herdr", true], ["herdr claude integration", true], ["herdr codex integration", true], ["herdr version", true], ["ticket writer", true], ["instance service", true],
     ["instance answering", true], ["herdr service", true], ["herdr scope", true], ["ui service", true], ["ui answering", true], ["ui build", true], ["terminal address", true], ["terminal service", true],
-    ["terminal answering", true], ["tracker key", true], ["linear mcp", true], ["linear calls", true], ["ticket label", true], ["tracker (linear)", true], ["gh wrapper", true], ["gh stack", true], ["code host (github)", true],
+    ["terminal answering", true], ["tracker key", true], ["linear mcp", true], ["linear calls", true], ["tracker states", true], ["ticket label", true], ["dependency epic", true], ["tracker (linear)", true], ["gh wrapper", true], ["gh stack", true], ["code host (github)", true],
     ["publisher (none)", true], ["reviewer (none)", true], ["local ports", true], ["local terminal", true], ["exposure (local)", true], ["messaging (none)", true], ["pairing", true],
     ["auto-update service", true], ["watchdog service", true], ["update lag", true], ["flaky tests", true], ["chromium", true], ["chromium headless shell", true],
   ]);
@@ -648,7 +649,7 @@ test("doctor says a gh wrapper it could not check is not a pass", async () => {
 });
 
 /** A host file whose `tickets` block is `tickets`, over the ports and key every doctor test here uses. */
-const hostWith = (tickets: Record<string, unknown>) => JSON.stringify({ clones: { netbox: "/src/netbox" }, tickets: { port: 4800, uiPort: 4801, linearKey: { keychain: "agent-org-linear" }, ...tickets } });
+const hostWith = (tickets: Record<string, unknown>) => JSON.stringify({ clones: { netbox: "/src/netbox" }, tickets: { port: 4800, uiPort: 4801, linearKey: { keychain: "agent-org-linear" }, dependencyEpic: "FAKE-1", ...tickets } });
 
 test("A11-94: doctor says whether the ticket writer is configured, and fails one that cannot read a Linear ticket to check for duplicates", async () => {
   const writer = { run: "Run the a11ign:create-ticket skill for this request: {request}, in {dir}." };
@@ -915,7 +916,7 @@ test("A11-169: doctor says a breaking update that is draining, and fails a drain
 // A11-158: agent-org plugins. The doctor names each plugin and whether it is disabled, says what the registry refused and which plugin implements a contract major agent-org does not read,
 // runs the doctor checks of an enabled bundled plugin, and says what the project's messaging key holds.
 const PUBLISH = { provider: "slack", run: "post {prs} into {dir}", connectors: ["^mcp__chat__send"] };
-const hostWithProviders = (providers: Record<string, unknown>): string => JSON.stringify({ clones: { netbox: "/src/netbox" }, tickets: { providers: { ...JSON.parse(HOST).tickets.providers, ...providers } } });
+const hostWithProviders = (providers: Record<string, unknown>): string => JSON.stringify({ clones: { netbox: "/src/netbox" }, tickets: { dependencyEpic: "FAKE-1", providers: { ...JSON.parse(HOST).tickets.providers, ...providers } } });
 
 /** The catalog a test reads: this checkout's plugins and the fakes, with `plugins` in place of the one of the same name. */
 function catalogWith(plugins: readonly CatalogPlugin[], refusals: Catalog["refusals"] = []): Catalog {
@@ -1117,19 +1118,21 @@ test("A11-163: doctor prints a section per agent-org plugin in concern order, ea
   const lines = linesOf(checks);
   const headers = lines.filter((line) => /^[a-z][a-z ]*: /.test(line) && !/^(?:ok|FAIL) /.test(line));
   assert.deepEqual(headers, [
-    "tracker: linear (enabled, contract 1.13, plugins/linear)",
+    "tracker: linear (enabled, contract 1.14, plugins/linear)",
     "code host: github (enabled, contract 4.8, plugins/github)",
     "publisher: none",
     "reviewer: none",
     "exposure: local (enabled, contract 1.1, plugins/local)",
     "messaging: none",
   ]);
-  const tracker = lines.indexOf("tracker: linear (enabled, contract 1.13, plugins/linear)");
+  const tracker = lines.indexOf("tracker: linear (enabled, contract 1.14, plugins/linear)");
   assert.match(lines[tracker + 1], /^ {2}ok {4}tracker key: /, "the plugin's own checks are indented beneath its header");
   assert.match(lines[tracker + 2], /^ {2}ok {4}linear mcp: /);
   assert.match(lines[tracker + 3], /^ {2}ok {4}linear calls: /, "A11-359: the board's calls to Linear are the plugin's third row");
-  assert.match(lines[tracker + 4], /^ {2}ok {4}ticket label: Ticket mode, which team FAKE has$/, "A11-500: the label `file_ticket` files with is the fourth");
-  assert.match(lines[tracker + 5], /^ {2}ok {4}tracker \(linear\): /, "and the concern's row that summarises them closes the section");
+  assert.match(lines[tracker + 4], /^ {2}ok {4}tracker states: no planned or working state is set, so none is checked$/, "HEY-8: the team's states are the fourth");
+  assert.match(lines[tracker + 5], /^ {2}ok {4}ticket label: Ticket mode, which team FAKE has$/, "A11-500: the label `file_ticket` files with is the fifth");
+  assert.match(lines[tracker + 6], /^ {2}ok {4}dependency epic: FAKE-1, which the tracker has$/, "HEY-8: the epic of the board's own tickets is the sixth");
+  assert.match(lines[tracker + 7], /^ {2}ok {4}tracker \(linear\): /, "and the concern's row that summarises them closes the section");
   assert.match(lines[tracker - 1], /^ok {4}terminal answering: /, "the machine's checks stand outside the sections, before them");
   // A11-500: `repairAll` lets the first row that carries a fix decide it, so the service rows, which read each service's state, must come before the plugins' rows that carry the same start.
   const firstSectioned = checks.findIndex(({ section }) => section !== undefined);
@@ -1155,7 +1158,7 @@ test("A11-163: a plugin that failed to load is a FAIL row in its own section wit
   const plugins = fakeAgentOrgPlugins({ catalog: () => catalogWith([bundled]), load: async () => ({ loaded: [], unbuilt: [], refusals: [refusal] }) });
   const checks = await diagnose(deps({ readFile: () => hostWithProviders({ tracker: { provider: "fake-tracker" } }), agentOrgPlugins: plugins }));
   const lines = linesOf(checks);
-  const at = lines.indexOf("tracker: fake-tracker (failed, contract 1.13, plugins/fake-tracker)");
+  const at = lines.indexOf("tracker: fake-tracker (failed, contract 1.14, plugins/fake-tracker)");
   assert.notEqual(at, -1, `the header says failed: ${lines.filter((line) => /^tracker/.test(line)).join(" / ")}`);
   assert.equal(lines[at + 1], `  FAIL  plugin fake-tracker: ${refusal.why}`);
   assert.equal(lines[at + 2], "        fix: update agent-org, or the plugin");
@@ -1846,11 +1849,11 @@ test("A11-500: a passing row carries no repair, and a reader given no seams gets
 
 test("A11-500: a host file edit never writes a provider block with no provider: with none, the repair fails and says onboard writes it", async () => {
   const writer = { run: "Run the a11ign:create-ticket skill for this request: {request}, in {dir}." };
-  const noBlock = JSON.stringify({ clones: { netbox: "/src/netbox" }, tickets: { writer, providers: { exposure: { provider: "local", port: 4800, uiPort: 4801 } } } });
+  const noBlock = JSON.stringify({ clones: { netbox: "/src/netbox" }, tickets: { writer, dependencyEpic: "FAKE-1", providers: { exposure: { provider: "local", port: 4800, uiPort: 4801 } } } });
   const { calls, lines } = await repairedOn({ readFile: (path) => (path.endsWith("host.json") ? noBlock : HOST) }, { host: noBlock });
   assert.ok(lines.some((line) => line.startsWith("could not repair ticket writer: the host file has no tracker block that names its provider")), lines.join("\n"));
   assert.deepEqual(calls, [`edit host ${JSON.stringify([{ path: ["tickets", "providers", "exposure", "terminal"], value: TERMINAL }])}`], "only the terminal is written: the exposure block names its provider");
-  const noExposure = JSON.stringify({ clones: { netbox: "/src/netbox" }, tickets: { providers: { tracker: { provider: "linear", key: { keychain: "agent-org-linear" }, ticketLabel: "Ticket mode" } } } });
+  const noExposure = JSON.stringify({ clones: { netbox: "/src/netbox" }, tickets: { dependencyEpic: "FAKE-1", providers: { tracker: { provider: "linear", key: { keychain: "agent-org-linear" }, ticketLabel: "Ticket mode" } } } });
   const terminal = await repairedOn({ readFile: (path) => (path.endsWith("host.json") ? noExposure : HOST) }, { host: noExposure });
   assert.ok(terminal.lines.some((line) => line.startsWith("could not repair terminal address: the host file has no exposure block that names its provider")), terminal.lines.join("\n"));
   assert.ok(!terminal.calls.some((call) => call.startsWith("edit host")));

@@ -58,7 +58,7 @@ import { defaultCatalog } from "../plugins/registry.ts";
 import { corePolicy } from "../plugins/policy.ts";
 import { publishingHelpers } from "../plugins/publishing-helpers.ts";
 import { gateHelpers } from "../plugins/reviewing-gate.ts";
-import type { Catalog, CatalogPlugin, OnboardStep, OnboardStepDeps, PluginDeps, PluginSettings, StepResult } from "../plugins/manifest.ts";
+import type { Catalog, CatalogPlugin, OnboardStep, OnboardStepDeps, PluginDeps, PluginSettings, RunnableRepair, StepResult } from "../plugins/manifest.ts";
 import { readPluginContract, type Contract } from "../ticket-mode/plugin-contract.ts";
 import { agentOrgHome, hostFilePath, hostPointerPath, readOrNull, type Env } from "./paths.ts";
 import { ensureBun, realBunDeps } from "./bun.ts";
@@ -75,6 +75,7 @@ import { askProfile, parseProfile, profilePathOf, profileText, ProfileRefusal, p
 import { installConventions, runProgram, stateOfRecord, type ConventionsStep } from "./plugin-install.ts";
 import { houseNotes } from "./house-notes.ts";
 import { defaultDoctorDeps, diagnose, report, type Check } from "./doctor.ts";
+import { messageOf, needsFix } from "./doctor-repair.ts";
 import { defaultMoveDeps, startHerdr } from "./herdr-move.ts";
 import { repoCloneArgs } from "../ticket-port/repo-args.ts";
 import { loadedCodeHost } from "../plugins/code-host-slot.ts";
@@ -356,23 +357,97 @@ export async function onboard(options: OnboardOptions, injected: OnboardDeps): P
   // `tickets.capture` is written only where it is absent, and only as true: a machine whose browsers do not start keeps what the host file says, or nothing.
   const next = { ...host, clones, tickets: fill({ ...tickets, providers }, { pick: planned?.pick, ...pluginKeys, prReview, ...(notes?.keys ?? {}), capture: capture || undefined }) };
   writeHostFiles({ hostFile, next, updateChannel: options.updateChannel }, deps);
-  await finishOnboard({ options, terminal, host: next }, deps);
+  await finishOnboard({ options, terminal, host: next, hostFile }, deps);
   return hostFile;
 }
 
-/** What onboard does once the host file is written: the services, the `agent-org` command, doctor's checks, and the ending: whether this machine is set up, and what to run next. */
-async function finishOnboard({ options, terminal, host }: Readonly<{ options: OnboardOptions; terminal: boolean; host: Readonly<Record<string, unknown>> }>, deps: Session) {
+/**
+ * What onboard does once the host file, `hostFile`, holds `host`: the services `options` and `terminal` call for, the `agent-org` command, doctor's checks with what they offer to create, and the ending, all
+ * through `deps`: whether this machine is set up, and what to run next.
+ */
+async function finishOnboard({ options, terminal, host, hostFile }: Readonly<{ options: OnboardOptions; terminal: boolean; host: Readonly<Record<string, unknown>>; hostFile: string }>, deps: Session) {
   // herdr removed since the first step: the herdr, instance, ui and terminal services all need it, so none is started without it.
   if (options.start && deps.which("herdr") === null) refuseWithoutHerdr("`herdr` is no longer on PATH", "after the host file was written and before any service was started", deps);
   const services = options.start ? await deps.startServices(onboardServices({ terminal, autoUpdate: options.autoUpdate })) : [];
   sayServices(services, deps.say);
   const commandProblem = await setUpCommand(host, deps);
-  sayChecks(await deps.diagnose(), deps.say, new Set(commandProblem ? [COMMAND_CHECK_NAME] : []));
+  sayChecks(await checksAfterOffers({ options, hostFile }, deps), deps.say, new Set(commandProblem ? [COMMAND_CHECK_NAME] : []));
   const problems = deps.say.failures();
   deps.say.note("");
   if (problems === 0) deps.say.succeeded("agent-org is set up on this machine.");
   else deps.say.incomplete(`agent-org is not fully set up: ${problems === 1 ? "1 step above needs" : `${problems} steps above need`} fixing.`);
   sayNext(services.find(({ name }) => name === "ui")?.address ?? null, deps.say);
+}
+
+/** The services that read the host file when they start, so a setting written after that needs them started again. */
+const SETTINGS_READERS: readonly ServiceName[] = ["instance", "ui"];
+
+/**
+ * Doctor's rows once onboard has offered what their repairs make (HEY-8): the first reading when nothing was run, else a second one, so the report says what the machine holds now. `options` say whether a profile
+ * consented, and whether onboard starts services: a board started before a setting was written to `hostFile` is started again, since it reads the file only as it starts. Everything goes through `deps`.
+ */
+async function checksAfterOffers({ options, hostFile }: Readonly<{ options: OnboardOptions; hostFile: string }>, deps: Session): Promise<Check[]> {
+  const first = await deps.diagnose();
+  const before = readHostText(hostFile, deps);
+  if (!(await offerRepairs(first, consentOf(options, deps), deps))) return first;
+  if (options.start && readHostText(hostFile, deps) !== before) sayServices(await deps.startServices(SETTINGS_READERS), deps.say);
+  return deps.diagnose();
+}
+
+/** A row whose repair onboard runs: it creates something, which is asked first, or it writes a setting onboard would write itself (`Repair.atOnboarding`). */
+type Offer = Readonly<{ name: string; repair: RunnableRepair }>;
+
+/** Whether onboard runs a repair of this kind at all: one a person must make names its item and is not run. */
+const isOffered = (repair: RunnableRepair): boolean => repair.creates !== undefined || repair.atOnboarding === true;
+
+const offersOf = (checks: readonly Check[]): Offer[] => checks.filter(needsFix).flatMap(({ name, repair }) =>
+  (repair === undefined || repair.item !== undefined || !isOffered(repair) ? [] : [{ name, repair }]));
+
+/** Whether to create what a repair names. */
+type Consent = (creates: string) => Promise<boolean>;
+
+/** Runs the repair of each offer among `checks` that `consent` gives, saying through `deps` what each did. @returns whether any ran */
+async function offerRepairs(checks: readonly Check[], consent: Consent, deps: Session): Promise<boolean> {
+  let ran = false;
+  for (const offer of offersOf(checks)) {
+    if (offer.repair.creates === undefined || (await consent(offer.repair.creates))) ran = await runOffer(offer, deps);
+  }
+  return ran;
+}
+
+/** Runs the repair of an offer, saying through `deps` what it did, or why it could not: onboard goes on either way. @returns true, since it ran */
+async function runOffer({ name, repair }: Offer, deps: Session): Promise<boolean> {
+  const result = await repair.run().catch((err: unknown) => ({ ok: false, line: messageOf(err) }));
+  if (result.ok) deps.say.done(result.line);
+  else deps.say.warning(`Could not repair ${name}`, result.line);
+  return true;
+}
+
+/** Yes on a profile run, which `options` name, since the profile is the consent, as `doctor --fix` is; asked through `deps` of a person at a terminal; no otherwise. */
+function consentOf(options: OnboardOptions, deps: Session): Consent {
+  if (options.profile !== undefined) return async () => true;
+  return deps.interactive ? askingConsent(deps.prompts) : async () => false;
+}
+
+/** Asks each creation through `prompts`, yes by default. A person who stops a question (Ctrl-C, Esc) is asked nothing more. */
+function askingConsent(prompts: Prompts): Consent {
+  let stopped = false;
+  return async (creates) => {
+    if (stopped) return false;
+    const answer = await confirmedOrStopped(prompts, `Create ${creates}?`);
+    stopped = answer === null;
+    return answer === true;
+  };
+}
+
+/** The answer to `message` asked through `prompts`, yes by default, or null when the person stopped the question. */
+async function confirmedOrStopped(prompts: Prompts, message: string): Promise<boolean | null> {
+  try {
+    return await prompts.confirm({ message, initial: true });
+  } catch (err) {
+    if (err instanceof PromptCancelled) return null;
+    throw err;
+  }
 }
 
 /** The services onboard starts: herdr first, since the instance and the terminal start after it, then the instance and the ui always, the terminal when it is set up, auto-update unless opted out, and the watchdog, which restarts a stalled instance (A11-363). */

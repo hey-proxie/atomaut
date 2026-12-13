@@ -19,14 +19,15 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Blocker, PRIORITIES, type Ticket, type TicketSource, type TrackerWriting } from "../contracts/tracker.ts";
+import { type Blocker, PRIORITIES, type Ticket, type TicketSource, type TrackerSetup, type TrackerWriting } from "../contracts/tracker.ts";
 import { createdKeyOf } from "../../ticket-mode/writer.ts";
 import { type Conditional, type ConformanceResult, expect, hasFunctions, isObject, isString, runChecks } from "./suite.ts";
 
 /**
- * What the caller has seeded: the key of a ticket the tracker holds, a key it holds none of, a second ticket the write checks may relate to the first, and a closed ticket the archive check may archive (contract 1.11).
+ * What the caller has seeded: the key of a ticket the tracker holds, a key it holds none of, a second ticket the write checks may relate to the first, a closed ticket the archive check may archive (contract 1.11), and the key of a team the setup
+ * checks may create a state, a label and an epic in (contract 1.14).
  */
-export type TrackerProbe = Readonly<{ known: string; missing: string; other?: string; closed?: string }>;
+export type TrackerProbe = Readonly<{ known: string; missing: string; other?: string; closed?: string; team?: string }>;
 type Subject = Readonly<{ source: TicketSource; probe: TrackerProbe; writing?: TrackerWriting }>;
 
 const REQUIRED_OPERATIONS = ["assigned", "read", "download"] as const;
@@ -394,6 +395,38 @@ const UPKEEP: Readonly<Record<string, Conditional<Subject>>> = {
   },
 };
 
+/** A name no tracker holds yet for `what` a check creates. */
+const newName = (what: string): string => `Conformance ${what} ${Date.now().toString(36)}`;
+
+/** A check of contract 1.14's setup, which `run`s against the team the probe names and writes to it. */
+const setupCheck = (run: (setup: TrackerSetup, team: string, source: TicketSource) => Promise<void>): Conditional<Subject> => ({
+  applies: ({ source, probe }) => source.setup !== undefined && probe.team !== undefined,
+  reason: "the tracker has no setup, which is optional (contract 1.14), or the probe names no team",
+  run: ({ source, probe }) => run(source.setup!, probe.team!, source),
+});
+
+/** Contract 1.14's setup (HEY-8): a state, a label and an epic it created are read back. */
+const SETUP: Readonly<Record<string, Conditional<Subject>>> = {
+  "setup.createState makes a state that setup.states reads back with its type": setupCheck(async (setup, team) => {
+    const name = newName("state");
+    await setup.createState(team, name, "unstarted");
+    expect((await setup.states(team)).some((state) => state.name === name && state.type === "unstarted"), `states(${team}) must list ${name} as unstarted once it is created`);
+  }),
+  "setup.createLabel makes a label that setup.labels reads back": setupCheck(async (setup, team) => {
+    const name = newName("label");
+    await setup.createLabel(team, name);
+    expect((await setup.labels(team)).includes(name), `labels(${team}) must list ${name} once it is created`);
+  }),
+  "setup.createEpic makes a ticket that read gives back by its key, with its title and no label": setupCheck(async (setup, team, source) => {
+    const title = newName("epic");
+    const { key } = await setup.createEpic(team, { title, description: "Made by the tracker contract suite." });
+    const read = await source.read(key);
+    expectTicket(read, `read(${key}) after createEpic`);
+    expect((read as Ticket).title === title, `read(${key}) must give the epic's title`);
+    expect(((read as Ticket).labels ?? []).length === 0, `${key} must carry no label, so the board never picks it`);
+  }),
+};
+
 /**
  * Runs every check against `source`, so one run reports EVERY way a tracker is wrong. `writing` is the plugin's manifest data (contract 1.1); the checks of it are skipped without.
  * @throws ContractError listing each failed check
@@ -402,6 +435,6 @@ export function runTrackerConformance(source: TicketSource, probe: TrackerProbe,
   return runChecks("tracker", { source, probe, writing }, {
     shape: ({ source: candidate }) => expect(hasFunctions(candidate, REQUIRED_OPERATIONS), `a tracker is an object with ${REQUIRED_OPERATIONS.join(", ")} functions`),
     always: ALWAYS,
-    conditional: { ...CONDITIONAL, ...WRITING, ...FILING, ...UPKEEP },
+    conditional: { ...CONDITIONAL, ...WRITING, ...FILING, ...UPKEEP, ...SETUP },
   });
 }

@@ -1,5 +1,5 @@
 // @ts-check
-// module: the tracker contract, version 1.13 -- ticket mode's `TicketSource`, and what a new-ticket run needs of the tracker (A11-158, A11-159)
+// module: the tracker contract, version 1.14 -- ticket mode's `TicketSource`, and what a new-ticket run needs of the tracker (A11-158, A11-159)
 //
 // A TYPE FILE, WITH TWO CONSTANTS: it imports nothing, so a plugin that implements it reaches no file of core. `TicketSource` is what the Linear plugin's `linearSource`
 // implements (`plugins/linear/linear.ts`), and NOT `TicketPort` of `src/ticket-port/port.ts`, which is the row-mode gate's tracker of GitHub issues.
@@ -48,7 +48,7 @@
  * a stale blocker, through `agent-org mcp` and the board's route, never a tracker client of its own. It is optional, so a 1.11 tracker still passes: the board's route refuses the removal with a sentence naming the tracker.
  * 1.13 (A11-559) adds the optional `labelled` and `Ticket.createdAt`: the open tickets that carry a label and have not started, which the board fills idle slots from. Both are optional, so a 1.12 tracker still passes: the board then fills nothing.
  */
-export const TRACKER_CONTRACT_VERSION = "1.13";
+export const TRACKER_CONTRACT_VERSION = "1.14";
 
 /**
  * A label on a ticket, and the GROUP it belongs to: the label above it, where the tracker nests labels, or `null` for a label that stands alone.
@@ -227,7 +227,28 @@ export type ActiveCount = Readonly<{ active: number; limit: number | null }>;
 /** A closed ticket the tracker has not archived (contract 1.11): its key, when it closed (ms), and how many of its sub-issues are still open. */
 export type ClosedTicket = Readonly<{ key: string; closedAt: number; openChildren: number }>;
 
+/** The type of a state {@link TrackerSetup.createState} makes: one for work not started, such as a planned state, or one for work under way. */
+export type NewStateType = "unstarted" | "started";
+
+/**
+ * What it takes to check a tracker's team and create what it lacks (contract 1.14, HEY-8). `team` is a team's key. Each operation THROWS for a team the tracker has none of and when the tracker refuses.
+ * `createState` and `createLabel` make exactly the name asked. `createEpic` makes a plain ticket with no label, so the board never picks it as work, and answers its key.
+ */
+export type TrackerSetup = Readonly<{
+  /** Each state of `team`, by name, with the type the tracker gives it. */
+  states(team: string): Promise<readonly Readonly<{ name: string; type: string }>[]>;
+  /** The name of each label a ticket of `team` can be given: the team's own and the workspace's, so a name both hold is there twice. */
+  labels(team: string): Promise<readonly string[]>;
+  createState(team: string, name: string, type: NewStateType): Promise<void>;
+  createLabel(team: string, name: string): Promise<void>;
+  createEpic(team: string, epic: Readonly<{ title: string; description: string }>): Promise<Readonly<{ key: string }>>;
+}>;
+
 export interface TicketSource {
+  /**
+   * The team's states and labels, and their creation (contract 1.14, HEY-8): what `agent-org doctor` checks a new project's tracker with. A source without it cannot be checked, which doctor says.
+   */
+  setup?: TrackerSetup;
   /**
    * Every unfinished ticket the Pick view lists, each with its assignee: the key's own, or, where the host file's `tickets.pick` names a team or a
    * project, every one of that team or project. Whom to show is the Pick view's choice: a source that also reads `people()` and `scoped()` is asked for

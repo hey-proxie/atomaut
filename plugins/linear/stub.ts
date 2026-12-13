@@ -1,0 +1,77 @@
+// @ts-check
+/**
+ * A Linear workspace for a test (HEY-8): the `fetch` the plugin's setup and doctor rows are answered by, holding teams with their states, labels and tickets; nothing reaches Linear.
+ *
+ * IT ANSWERS THE QUERIES THE SETUP AND THE ROWS SEND, AND APPLIES THEIR MUTATIONS, so a test reads what was made from the workspace rather than from what the code believes it made. A query it does not know is
+ * an error answer, so a test cannot pass on a call that went unanswered. A new team holds the states a new Linear team does and no label, which is what onboarding meets.
+ */
+
+/** A team as the workspace holds it. */
+export type StubTeam = { id: string; key: string; states: { name: string; type: string }[]; labels: { name: string; isGroup: boolean }[] };
+
+/** A request the workspace was sent. */
+export type StubRequest = Readonly<{ query: string; variables: Readonly<Record<string, any>> }>;
+
+const NEW_TEAM_STATES: readonly Readonly<{ name: string; type: string }>[] = [
+  { name: "Backlog", type: "backlog" }, { name: "Todo", type: "unstarted" }, { name: "In Progress", type: "started" },
+  { name: "Done", type: "completed" }, { name: "Canceled", type: "canceled" }, { name: "Duplicate", type: "duplicate" },
+];
+
+/** A team with `key` as Linear makes one. */
+export const newTeam = (key: string): StubTeam => ({ id: `team-${key}`, key, states: NEW_TEAM_STATES.map((state) => ({ ...state })), labels: [] });
+
+type Ticket = { identifier: string; title: string; description: string };
+type Answerer = (variables: Readonly<Record<string, any>>) => unknown;
+
+/** A workspace of `teams`, its `fetch`, and what it was sent. `refuse` is a mutation's name the workspace answers an error for. */
+export function stubLinear({ teams = [newTeam("NEW")], refuse }: Readonly<{ teams?: StubTeam[]; refuse?: string }> = {}) {
+  const tickets: Ticket[] = [];
+  const requests: StubRequest[] = [];
+  const answers = { ...readsOf(teams, tickets), ...writesOf(teams, tickets) };
+  const fetch = (async (_url: string, init: RequestInit = {}) => {
+    const request = JSON.parse(String(init.body)) as StubRequest;
+    requests.push(request);
+    return answered(request, answers, refuse);
+  }) as typeof globalThis.fetch;
+  return { fetch, teams, tickets, requests, mutations: () => requests.filter(({ query }) => query.startsWith("mutation")) };
+}
+
+/** The response to a request's `query` and `variables` from `answers`: an error for a query none of them knows, and for the one `refuse` names. */
+function answered({ query, variables }: StubRequest, answers: Readonly<Record<string, Answerer>>, refuse: string | undefined): Response {
+  const refused = refuse !== undefined && query.includes(refuse);
+  const known = Object.keys(answers).find((part) => query.includes(part));
+  if (known === undefined || refused) return Response.json({ errors: [{ message: refused ? `not allowed: ${refuse}` : `the workspace does not answer: ${query}` }] });
+  return Response.json({ data: answers[known](variables) });
+}
+
+const teamById = (teams: readonly StubTeam[], id: unknown): StubTeam => teams.find((team) => team.id === id)!;
+
+/** What the workspace of `teams` and `tickets` answers each read with, by a part of the query only that query has. */
+function readsOf(teams: readonly StubTeam[], tickets: readonly Ticket[]): Readonly<Record<string, Answerer>> {
+  const named = ({ id, key }: StubTeam) => ({ id, key });
+  const keyed = (key: string) => tickets.filter(({ identifier }) => identifier === key).map(({ identifier }) => ({ id: `uuid-${identifier}` }));
+  return {
+    "viewer { id name email }": () => ({ viewer: { id: "u-1", name: "Casey Chairman", email: "casey@example.invalid" } }),
+    "teams(first: 2)": () => ({ teams: { nodes: teams.map(named) } }),
+    "teams(first: 1": ({ key }) => ({ teams: { nodes: teams.filter((team) => team.key === key).map(named) } }),
+    "workflowStates(": ({ id }) => ({ workflowStates: { nodes: teamById(teams, id).states } }),
+    "issueLabels(first: 250": ({ id }) => ({ issueLabels: { nodes: teamById(teams, id).labels } }),
+    "issues(first: 1": ({ team, number }) => ({ issues: { nodes: keyed(`${team}-${number}`) } }),
+  };
+}
+
+/** What the workspace does for each mutation of `teams` and `tickets`, by its name. */
+function writesOf(teams: readonly StubTeam[], tickets: Ticket[]): Readonly<Record<string, Answerer>> {
+  return {
+    workflowStateCreate: ({ input }) => done("workflowStateCreate", teamById(teams, input.teamId).states.push({ name: input.name, type: input.type })),
+    issueLabelCreate: ({ input }) => done("issueLabelCreate", teamById(teams, input.teamId).labels.push({ name: input.name, isGroup: false })),
+    issueCreate: ({ input }) => {
+      const identifier = `${teamById(teams, input.teamId).key}-${tickets.length + 1}`;
+      tickets.push({ identifier, title: input.title, description: input.description });
+      return { issueCreate: { success: true, issue: { identifier } } };
+    },
+  };
+}
+
+/** The answer to `mutation` once what it asks is held: `_held` is taken so that the change is made before the answer is built. */
+const done = (mutation: string, _held: number) => ({ [mutation]: { success: true } });
