@@ -97,6 +97,15 @@ export function transcriptOf(sessionId: string, home: string): string | null {
 }
 
 /**
+ * Why a seat is not to be prompted for allowance, or `null`: the one rule the tick, the early drain and `prompt:session` ask. While the account's `pause`
+ * holds, every Claude seat is refused for it (agent-org#1307) without being asked; a Codex reviewer is not a Claude seat. Otherwise the seat answers for
+ * itself, through `unavailable`.
+ */
+export function allowanceRefusal(pause: AccountLimit | null, unavailable: (label: string) => string | null = unavailableReason): (label: string) => string | null {
+  return (label) => pause !== null && reviewerInstance(label) === null ? pauseRefusal(pause) : unavailable(label);
+}
+
+/**
  * The reason a session is not to be sent a prompt because it is out of allowance, or `null`.
  *
  * `unknown` COLLAPSES TO `null` DELIBERATELY: not being able to ask leaves the delivery exactly as it was before this
@@ -109,15 +118,6 @@ export function unavailableReason(label: string, deps?: Parameters<typeof sessio
     ? `"${label}" is out of usage allowance until ${new Date(allowance.until).toISOString()} ("${allowance.text}") `
       + "-- nothing sent and nothing counted as a delivery"
     : null;
-}
-
-/**
- * Why a seat is not to be prompted for allowance, or `null`: the one rule the tick, the early drain and `prompt:session` ask. While the account's `pause`
- * holds, every Claude seat is refused for it (agent-org#1307) without being asked; a Codex reviewer is not a Claude seat. Otherwise the seat answers for
- * itself, through `unavailable`.
- */
-export function allowanceRefusal(pause: AccountLimit | null, unavailable: (label: string) => string | null = unavailableReason): (label: string) => string | null {
-  return (label) => pause !== null && reviewerInstance(label) === null ? pauseRefusal(pause) : unavailable(label);
 }
 
 /**

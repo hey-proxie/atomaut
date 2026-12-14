@@ -10,7 +10,7 @@ import { after, test } from "node:test";
 
 import { sandboxGitEnv } from "./lib/git-env.ts";
 import {
-  crashRecoverEnabled, detectUncleanBoot, emptyGitFiles, lastTurnProfiles, planPaneActions, recover, recoveredFolders, repairGit, repeatCrash, restoreTruncated, resumeCommand,
+  crashRecoverEnabled, detectUncleanBoot, emptyGitFiles, lastTurnProfiles, planPaneActions, recover, recoveredFolders, repairGit, repeatCrash, restoreTruncated, resumeCommand, wakeCeoThrough,
   withLaunchFlags, writeFileAtomic, type HerdrAgent, type Ports,
 } from "./crash-recover.ts";
 import { withoutKeys } from "./lib/without-keys.ts";
@@ -183,6 +183,23 @@ test("a second hard crash inside seven days wakes ceo; a first one, or two a mon
   const lone = ports({ checkouts: [clone], unclean: true });
   await recover(lone.deps);
   assert.equal(lone.woke.length, 0);
+});
+
+/** A tool folder whose `bin.ts` notes its arguments beside itself and exits with the number its order's text names. */
+function toolExitingAsTold(): string {
+  const tool = mkdtempSync(join(tmpdir(), "crash-wake-"));
+  made.push(tool);
+  mkdirSync(join(tool, "src"), { recursive: true });
+  writeFileSync(join(tool, "src/bin.ts"), "import { writeFileSync } from \"node:fs\";\nwriteFileSync(new URL(\"args\", import.meta.url), JSON.stringify(process.argv.slice(2)));\nprocess.exit(Number(process.argv[4]));\n");
+  return tool;
+}
+
+test("HEY-79: waking ceo with an order `prompt:session` queued is no failure, and one it refused is", () => {
+  const tool = toolExitingAsTold();
+  wakeCeoThrough(tool, tool, "0");
+  wakeCeoThrough(tool, tool, "2");
+  assert.deepEqual(JSON.parse(readFileSync(join(tool, "src/args"), "utf8")), ["prompt:session", "ceo", "2", "--needs-decision"]);
+  assert.throws(() => wakeCeoThrough(tool, tool, "1"), (error: { status?: number }) => error.status === 1);
 });
 
 test("the flag is on unless it is exactly false; a torn trace line is skipped; an atomic write leaves the whole file", () => {

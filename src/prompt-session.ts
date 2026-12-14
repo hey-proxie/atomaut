@@ -231,21 +231,13 @@ export function promptOrQueue(order: PromptOrder & { ledger?: LedgerIo; now?: nu
   return code;
 }
 
-/**
- * The production allowance read: the account's pause as recorded in `stateDir`, which the tick owns and writes, else the seat's own word, asked through
- * `run`. Nothing is read until a seat is asked about.
- */
-const recordedAllowance = (run: PromptOrder["run"], stateDir: string) => (label: string): string | null =>
-  allowanceRefusal(pausedNow(Date.now(), stateDir), (seat) => unavailableReason(seat, { run }))(label);
-
 function deliverOrQueue({ run, label, text, agents, path, stance, sender, sleep, checkout, contextRoot, clock = orderClockIn(`${dirname(path)}/last-order`), live = false,
   allowance = recordedAllowance(run, dirname(path)) }: PromptOrder): number {
   // BEFORE `promptable`, because an FYI is held for an IDLE seat too: waking it is the cost this declaration exists to refuse (#3562). A name the org does
   // not know is still refused first, inside `holdFyi`, as for any queued order.
   if ((stance === STANCE.FYI || stance === STANCE.UNDECLARED) && isLeadSeat(label)) return holdFyi({ label, text, agents, path, stance, sender });
   const typedLive = live && takesChatWhileBusy(label, agents);
-  // ASKED ONLY OF AN ORDER THAT WOULD BE TYPED: a seat that may not be prompted is queued without the herdr and transcript read (HEY-79).
-  const why = (typedLive ? null : promptable(label, agents)) ?? allowance(label);
+  const why = typingRefusal({ label, agents, typedLive, allowance });
   if (why) return queueOrLose({ label, text, why, agents, path, stance, sender });
   if (typedLive) return promptLive({ run, label, text, agents, path, stance, sender, clock });
 
@@ -271,6 +263,23 @@ function deliverOrQueue({ run, label, text, agents, path, stance, sender, sleep,
   }
   process.stdout.write(`PROMPTED ${label}, ${(CONTEXT_WORDS as Record<string, string>)[action]}\n`);
   return EXIT.OK;
+}
+
+/**
+ * Why the order to `label` is not to be typed now, or `null`: the seat may not be prompted ({@link promptable} on `agents`, which a `typedLive` order to a
+ * working live seat passes), or it is out of usage allowance. `allowance` is asked only of an order that would be typed, so a seat that may not be prompted
+ * is queued without the herdr and transcript read (HEY-79).
+ */
+function typingRefusal({ label, agents, typedLive, allowance }: { label: string; agents: PromptOrder["agents"]; typedLive: boolean; allowance: (label: string) => string | null; }): string | null {
+  return (typedLive ? null : promptable(label, agents)) ?? allowance(label);
+}
+
+/**
+ * The production allowance read: the account's pause as recorded in `stateDir`, which the tick owns and writes, else the seat's own word, asked through
+ * `run`. Nothing is read until a seat is asked about.
+ */
+function recordedAllowance(run: PromptOrder["run"], stateDir: string): (label: string) => string | null {
+  return (label) => allowanceRefusal(pausedNow(Date.now(), stateDir), (seat) => unavailableReason(seat, { run }))(label);
 }
 
 /**
