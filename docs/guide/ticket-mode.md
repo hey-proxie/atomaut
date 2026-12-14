@@ -216,6 +216,10 @@ Ticket mode is two services, both on `127.0.0.1`:
   the worker fix what is right with a test, answer what is wrong with evidence, push, and end at the push (A11-306). The board starts at most 3 such
   rounds. The next trigger hands the run to you as Needs you, whatever its outcome was, saying its pull requests keep getting feedback. Feedback that arrived while a
   round was running is not answered twice. Merged or closed pull requests are never watched.
+- **A round that did nothing for a block goes to you (HEY-83).** A round that answers feedback, changed Decisions or your Respond to review does not end `reviewed` on the worker's word alone. When the reviewer still
+  requests changes at a head it blocked before the round started, with no reply to that block, no changed description or Decisions and no stand-off still being decided, the run is Needs you instead, quoting the finding. The
+  round's brief has the worker ask your session (`contradicts`) about a finding it cannot meet, and the run waits for your answer. A finding the board has started 2 rounds on starts no third: the run is Needs you, and Respond
+  to review or Approve starts another. Findings are matched by their words, so one the reviewer rewords is counted as new, and only the cap on all the board's rounds holds it.
 - **A stacked pull request is retargeted when its base merges.** A run stacked on a blocker's pull request keeps that pull request's branch as its
   base. When the blocker merges and its branch is not deleted, GitHub does not retarget the stacked one, so the board does it: every 3 minutes it
   moves an open pull request whose base was the head of a merged pull request to the repository's default branch (`gh pr edit --base`), reads the
