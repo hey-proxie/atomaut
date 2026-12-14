@@ -24,9 +24,9 @@
 // tick wall time p50 73 s, p95 166 s, max 408 s; start-to-start gap p50 123 s, p95 195 s, max 411 s. So an entry waits at most about one gap (411 s) before its tick starts and then
 // the tick's own run to the queue phase (p50 73 s): 484 s, rounded up to 10 minutes. The number is a reading at a moment; re-derive it before moving it.
 
-import { appendFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
@@ -35,16 +35,13 @@ import { ACKNOWLEDGEMENT, FALLBACK_RECIPIENT, RECIPIENT, createConverse, realQue
 import type { QueuePort } from "./converse.ts";
 import { createInbound } from "./inbound.ts";
 import { createLedger, describeError } from "./ledger.ts";
-import { defaultLedgerPath } from "./state.ts";
+import { RETRY_AFTER_MS, SELFTEST_LEDGER_FILE, SELFTEST_STATE_FILE, TAKEN_WITHIN_MS, readState, selftestPaths, worthAChild } from "./selftest-state.ts";
 import { homeProjectDeclaration } from "../project-config.ts";
 
 export const EXIT = Object.freeze({ ok: 0, red: 1, refused: 2, degraded: 3 });
-export const TAKEN_WITHIN_MS = 10 * 60_000;
-/** After a red run the next is not started sooner than the bound: a stuck seat must not be handed one more order per two-minute tick. */
-export const RETRY_AFTER_MS = TAKEN_WITHIN_MS;
 const POLL_MS = 5000;
-export const SELFTEST_LEDGER_FILE = "selftest-ledger.jsonl";
-export const SELFTEST_STATE_FILE = "selftest-state.json";
+
+export { RETRY_AFTER_MS, SELFTEST_LEDGER_FILE, SELFTEST_STATE_FILE, TAKEN_WITHIN_MS, readState, selftestPaths, worthAChild };
 
 /**
  * Paths whose change in a release makes the chairman's path worth walking again: the messaging code, the queue's writer (`prompt-session`) and its reader (`wake`, whose tick drains
@@ -58,31 +55,8 @@ const TEST_FILE = /\.test\.(mjs|ts)$/;
 /** Ids no real chairman has to share: the self-test pairs with nobody, it only has to match ITSELF. */
 const SYNTHETIC_CHAIRMAN = Object.freeze({ userId: 1, chatId: 1 });
 
-/**
- * THE TICK'S OWN QUESTION, before it spends a child process: is there anything for `--tick` to do? A quiet tick (every tick but the first after a release that matters) answers from the
- * state file and the tag alone, with no `node` started. `line` is the one line a red repeats on every tick until the retry, which is how a failure stays in the journal between runs.
- */
-export function worthAChild({ state, current, now }: { state: ReturnType<typeof readState>; current: string | null; now: number; }): { spawn: boolean; line: string | null; } {
-  if (state.pending !== null) return { spawn: true, line: null };
-  if (current === null || state.lastPassed === current || state.decidedFor === current) return { spawn: false, line: null };
-  if (state.lastAttemptAt !== null && now - state.lastAttemptAt < RETRY_AFTER_MS) {
-    return { spawn: false, line: `messaging selftest still RED${state.lastRed ? ` at ${state.lastRed}` : ""} for ${current}; retrying after ${Math.ceil((RETRY_AFTER_MS - (now - state.lastAttemptAt)) / 1000)} s` };
-  }
-  return { spawn: true, line: null };
-}
-
 /** `ok` null is "not reached". */
 type Stage = { name: string; ok: boolean | null; note: string };
-
-export function readState(path: string): { lastPassed: string | null; decidedFor: string | null; lastAttemptAt: number | null; lastRed: string | null; lastReported: string | null; pending: Record<string, any> | null; } {
-  const empty = { lastPassed: null, decidedFor: null, lastAttemptAt: null, lastRed: null, lastReported: null, pending: null };
-  try {
-    return { ...empty, ...JSON.parse(readFileSync(path, "utf8")) };
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return empty;
-    throw new Error(`${path} is not readable as the self-test's state`, { cause: error });
-  }
-}
 
 type CommandDeps = {
   home?: string; now?: () => number; out?: (line: string) => void; err?: (line: string) => void; sleep?: (ms: number) => Promise<void>; queue?: QueuePort;
@@ -153,11 +127,6 @@ export function createRecorder() {
       return { messageRef };
     },
   };
-}
-
-export function selftestPaths(home: string): { ledger: string; state: string; } {
-  const directory = dirname(defaultLedgerPath(home));
-  return { ledger: join(directory, SELFTEST_LEDGER_FILE), state: join(directory, SELFTEST_STATE_FILE) };
 }
 
 /**
@@ -337,8 +306,8 @@ function filesChanged(git: string, lastPassed: string, current: string): string[
   }
 }
 
-// NO TOP-LEVEL `await` HERE (a11ign/a11ign#3701): `main` -> `tickSelftest` -> `realQueue()` does `import("../wake.ts")`, and `wake.ts` imports THIS file, so as the entry it is a module in a
-// cycle that is still evaluating. An `await` on `main` made `wake.ts` wait for this file while this file waited for `wake.ts`: Node drained the loop and exited 13 on every tick that had work.
+// NO TOP-LEVEL `await` HERE (a11ign/a11ign#3701): `realQueue()` does `import("../wake.ts")`, and while `wake.ts` imported THIS file the entry was a module in a cycle, still evaluating. An `await`
+// on `main` made `wake.ts` wait for this file while this file waited for `wake.ts`, and Node exited 13 on every tick that had work. The tick reads `selftest-state.ts` now (HEY-80).
 // `main` catches everything it throws, so this `then` has no rejection to leave unhandled.
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
   main(process.argv.slice(2)).then((code) => {

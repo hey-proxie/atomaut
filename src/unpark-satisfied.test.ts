@@ -7,9 +7,11 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, test } from "node:test";
 import { boardTruthAudit, QUESTIONS } from "./board-truth-audit.ts";
+import { commandProgram } from "./command-program.ts";
 import { PARKED_LABEL } from "./work-gate/vocabulary.ts";
 import { MUTEX_LABELS } from "./ready-label-audit.ts";
 import { sandboxGitEnv } from "./lib/git-env.ts";
@@ -335,8 +337,10 @@ test("(#4202) no tree to run from is a refusal the row is routed with, never a t
 
 test("(#4202) PIN: every script the gate starts that carries a launch guard is run with a working directory of its own -- the list, from the source", () => {
   const read = (f: string) => readFileSync(new URL(f, import.meta.url), "utf8");
-  const spawned = (f: string) => [...read(f).matchAll(/new URL\("\.\/([a-z-]+\.ts)", import\.meta\.url\)/g)].map((m) => m[1]);
-  const children = [...new Set(["./work-gate.ts", "./unpark-satisfied.ts"].flatMap(spawned))].sort();
+  const byPath = (f: string) => [...read(f).matchAll(/new URL\("\.\/([a-z-]+\.ts)", import\.meta\.url\)/g)].map((m) => m[1]);
+  const byCommand = (f: string) => [...read(f).matchAll(/commandProgram\("([a-z:-]+)"\)/g)].map((m) => relative(fileURLToPath(new URL(".", import.meta.url)), commandProgram(m[1])));
+  const starters = ["./work-gate.ts", "./unpark-satisfied.ts", "./work-gate/tick/tick-decisions-and-flags.ts"];
+  const children = [...new Set(starters.flatMap((f) => [...byPath(f), ...byCommand(f)]))].sort();
   const guarded = children.filter((c) => /\blaunchGate\(/.test(read(`./${c}`)));
   // The positive control: the scan finds the children (update-primary, host-units, row-file) and finds row-file guarded.
   assert.deepEqual(children, ["host-units.ts", "row-file.ts", "update-primary.ts"]);

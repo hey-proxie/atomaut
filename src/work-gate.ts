@@ -230,11 +230,6 @@ export function blockerClearedOrders(...args: Parameters<typeof blockerClearedRe
   return blockerClearedReading(...args).orders;
 }
 
-/** `host-units.ts` beside this file -- RESOLVED, never imported. See `readHostDrift` for why. */
-export function hostUnitsEntry() {
-  return fileURLToPath(new URL("./host-units.ts", import.meta.url));
-}
-
 /**
  * The reads about a scope's ROWS that are made per tick beyond the lists themselves. Run inside `inRepo` for the tracker repository.
  * #1085: `chairmanRows` is the tracker's own verified chairman rows, so a keyed scope offers its chairman's row first as `main` does (the labeller still decides).
