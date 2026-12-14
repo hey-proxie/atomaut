@@ -1,6 +1,6 @@
 HEY-85: `docs/messaging.md` now says that a messaging provider brings its own keys through its plugin's manifest, that `tokenFile` and `chairmanFile` are required only of a provider that declares them, and it describes the `voice` provider, its identity and its own offset file. `agent-org messaging:check`, which the board's health message already named and the doc now names, is now a command.
 
-The first seven lines of the block fail on the base and pass here: they check the text. The last line runs the tests: the new `bin-commands.test.ts` case fails on the base, and the others describe behaviour this pull request documents and does not change, so they pass on both.
+The first seven lines of the block fail on the base and pass here: they check the text. The last line runs the tests: the two new `bin-commands.test.ts` cases fail on the base, and the others describe behaviour this pull request documents and does not change, so they pass on both.
 
 - A `voice` paragraph is under "Providers are agent-org plugins": line 1.
 - A provider's own keys come from its manifest: line 2.
@@ -8,7 +8,7 @@ The first seven lines of the block fail on the base and pass here: they check th
 - A provider with an `identity` needs no chairman file and keeps `offset-<provider>.json`: lines 4 and 5, and `src/messaging/listen.test.ts` (`HEY-70: a provider with an identity and no chairman file`).
 - The paragraph points at `plugins/voice/README.md`: line 6.
 - Decision 1's key list points at the section: line 7.
-- `messaging:check` is a command: `src/packaging/bin-commands.test.ts` (`` HEY-85: `messaging:check` is a command ``).
+- `messaging:check` is a command, and refuses a flag it does not read: `src/packaging/bin-commands.test.ts` (`` HEY-85: `messaging:check` is a command ``, `` HEY-85: `messaging:check` REFUSES a mistyped flag ``).
 
 Acceptance:
 ```bash
