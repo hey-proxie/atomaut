@@ -4,7 +4,7 @@ The tests run against a copy of the fixture project, as CI's `suite` job does, s
 
 Acceptance:
 ```bash
-p="$(mktemp -d)" && trap 'rm -rf "${p:?}"' EXIT && cp -r src/packaging/fixtures/project-tree/. "$p" && sed -i "s|@@PROJECT@@|$p|" "$p/.agent-org/host.json" && git -C "$p" init -q && git -C "$p" add -A && git -C "$p" -c user.name=fixture -c user.email=fixture@example.invalid commit -q -m fixture && AGENT_ORG_HOST="$p/.agent-org/host.json" pnpm exec rstest run -c scripts/rstest/rstest.config.ts src/ticket-mode/done-when.test.ts src/ticket-mode/ticket-comments.test.ts src/ticket-mode/board-view.test.ts src/ticket-mode/pool-check-runs.test.ts src/ticket-mode/pool.test.ts src/ticket-mode/after-merge/checks.test.ts src/ticket-mode/after-merge/sweep.test.ts
+bash -c 'p="$(mktemp -d)" && trap "rm -rf \"\${p:?}\"" EXIT && cp -r src/packaging/fixtures/project-tree/. "$p" && sed -i "s|@@PROJECT@@|$p|" "$p/.agent-org/host.json" && git -C "$p" init -q && git -C "$p" add -A && git -C "$p" -c user.name=fixture -c user.email=fixture@example.invalid commit -q -m fixture && AGENT_ORG_HOST="$p/.agent-org/host.json" pnpm exec rstest run -c scripts/rstest/rstest.config.ts "$@"' fixture src/ticket-mode/done-when.test.ts src/ticket-mode/ticket-comments.test.ts src/ticket-mode/board-view.test.ts src/ticket-mode/pool-check-runs.test.ts src/ticket-mode/pool.test.ts src/ticket-mode/after-merge/checks.test.ts src/ticket-mode/after-merge/sweep.test.ts
 pnpm --dir ui install --frozen-lockfile && pnpm ui:build && pnpm ui:test
 ```
 
