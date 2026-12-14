@@ -8,6 +8,7 @@
  * only a person can say whether the change is theirs.
  */
 import { sandboxGitEnv } from "../lib/git-env.ts";
+import { DECLARATION_IN_SETTINGS as DECLARATION, type SettingsRoot, settingsRootsIn } from "../lib/settings-root.ts";
 import { realExecAsync } from "../plugins/real-seams.ts";
 import type { Check } from "./doctor.ts";
 
@@ -20,35 +21,20 @@ export const realGit: GitRead = (root, args) => {
   return realExecAsync("git", ["-C", root, ...args], { withoutEnv: Object.keys(process.env).filter((name) => !(name in scrubbed)) });
 };
 
-/** The declaration's path under a settings root: `project-config.ts`'s `PROJECT_DECLARATION_PATH`, not imported, because doctor runs on a machine that declares no project. */
-const DECLARATION = ".agent-org/project.json";
+type NamedSettingsRoot = SettingsRoot & { readonly id: string };
 
-type SettingsRoot = Readonly<{ id: string; root: string }>;
-
-/** One row per project of the host file `hostText` whose settings folder keeps `project.json` under `git`. */
+/** One row per project of the host file `hostText` whose settings folder keeps `project.json` under `git`. A host file that does not parse gives none: its own row says so. */
 export async function uncommittedSettingsChecks(hostText: string | null, git: GitRead): Promise<Check[]> {
-  const rows = await Promise.all(settingsRoots(hostText).map((project) => settingsRow(project, git)));
+  const named = settingsRootsIn(hostText ?? "{}").filter((project): project is NamedSettingsRoot => project.id !== null);
+  const rows = await Promise.all(named.map((project) => settingsRow(project, git)));
   return rows.flat();
-}
-
-/** Each project of `hostText` with the folder its settings are read from. A host file that does not parse names none: the host file's row already says so. */
-function settingsRoots(hostText: string | null): SettingsRoot[] {
-  try {
-    const { projects = [] } = JSON.parse(hostText ?? "{}") as { projects?: Array<{ id?: unknown; settings?: unknown; checkout?: unknown }> };
-    return projects.flatMap(({ id, settings, checkout }) => {
-      const root = settings ?? checkout;
-      return typeof id === "string" && typeof root === "string" ? [{ id, root }] : [];
-    });
-  } catch {
-    return [];
-  }
 }
 
 /**
  * The row for the project `id` at `root`, asked of `git`: none when `root` is in no work tree, or git neither tracks its `project.json` nor shows it as
  * new. `--no-optional-locks`: a diagnosis writes nothing, not even the index's refreshed stat data.
  */
-async function settingsRow({ id, root }: SettingsRoot, git: GitRead): Promise<Check[]> {
+async function settingsRow({ id, root }: NamedSettingsRoot, git: GitRead): Promise<Check[]> {
   const name = `settings ${id}`;
   if ((await git(root, ["rev-parse", "--is-inside-work-tree"])).stdout.trim() !== "true") return [];
   const read = await git(root, ["--no-optional-locks", "status", "--porcelain", "--untracked-files=all", "--", DECLARATION]);

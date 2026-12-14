@@ -12,9 +12,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { testEach } from "../lib/test-each.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
@@ -22,7 +21,6 @@ import rstestConfig from "../../scripts/rstest/rstest.config.ts";
 import { buildImporterMap, loadSources } from "../../scripts/rstest/import-graph.ts";
 import { fallbackReasonFor, RUNNER_SETUP_FILES, selectLintScope, selectTests, suiteTestFiles, type TestSelection } from "../../scripts/rstest/select-tests.ts";
 import { changedSince, describePlan, mergeBaseOf, needsSlot, parseArguments, planChecks, suiteEnvironment } from "../../scripts/check-changed.ts";
-import { layFixtureProject } from "../test-host.ts";
 
 type Tree = Record<string, string>;
 
@@ -297,17 +295,6 @@ testEach("the arguments are --plan and --base <ref>, and anything else is refuse
   { name: "the literal -- pnpm passes", argv: ["--", "--plan"], expected: { plan: true, base: undefined } },
 ], ({ argv, expected }) => {
   assert.deepEqual(parseArguments(argv), expected);
-});
-
-test("the fixture project is the committed copy CI makes: a host file naming the copy, in a repository with one commit", () => {
-  const into = join(writeTree({}), "project");
-  const hostFile = layFixtureProject(fileURLToPath(new URL("../../", import.meta.url)), into);
-  const host = JSON.parse(readFileSync(hostFile, "utf8")) as { projects: Array<{ checkout: string }> };
-  assert.equal(host.projects[0].checkout, into);
-  assert.equal(readFileSync(hostFile, "utf8").includes("@@PROJECT@@"), false);
-  const log = execFileSync("git", ["log", "--format=%s"], { cwd: into, env: sandboxGitEnv({ GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" }), encoding: "utf8" }).trim();
-  assert.equal(log, "the fixture project");
-  assert.ok(existsSync(join(into, "package.json")));
 });
 
 test("the suite runs without the variables npm run adds and keeps the rest, the caller's host among them, so the runner can watch it (HEY-74)", () => {

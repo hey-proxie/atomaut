@@ -22,6 +22,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sandboxGitEnv } from "./lib/git-env.ts";
+import { DECLARATION_IN_SETTINGS, settingsRootsIn } from "./lib/settings-root.ts";
 
 /** The host file the run laid. A process whose `AGENT_ORG_HOST` is this one already has its fixture, so it lays nothing and watches nothing of it. */
 export const TEST_HOST_LAID_ENV = "AGENT_ORG_TEST_HOST_LAID";
@@ -79,14 +80,10 @@ export async function watchLiveHost(env: NodeJS.ProcessEnv, home: string = homed
   return () => before.filter(({ path, was }) => fingerprintOf(path) !== was).map(({ path }) => path);
 }
 
-/** The `project.json` of every project `hostFile` names, under its `settings` or else its `checkout`. A file that cannot be read as a host file names none. */
+/** The `project.json` of every project `hostFile` names. A file that cannot be read names none. */
 function declarationsOf(hostFile: string): string[] {
   try {
-    const { projects = [] } = JSON.parse(readFileSync(hostFile, "utf8")) as { projects?: Array<{ settings?: unknown; checkout?: unknown }> };
-    return projects.flatMap(({ settings, checkout }) => {
-      const root = settings ?? checkout;
-      return typeof root === "string" ? [join(root, ".agent-org", "project.json")] : [];
-    });
+    return settingsRootsIn(readFileSync(hostFile, "utf8")).map(({ root }) => join(root, DECLARATION_IN_SETTINGS));
   } catch {
     return [];
   }

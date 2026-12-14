@@ -13,6 +13,7 @@ import { hostFilePath } from "./install/paths.ts";
 import { sandboxGitEnv } from "./lib/git-env.ts";
 import { tmpDir } from "./lib/tmp-fixture.ts";
 import { layFixtureProject, layTestHost, preloadTestHost, TEST_HOST_LAID_ENV, watchLiveHost } from "./test-host.ts";
+import { TICKET_ENV } from "./ticket-mode/worktree-command.ts";
 
 const TOOL_ROOT = fileURLToPath(new URL("../", import.meta.url));
 
@@ -33,6 +34,8 @@ test("layFixtureProject's host file names the copy, which is a committed reposit
   const hostFile = layFixtureProject(TOOL_ROOT, into);
   assert.equal(hostFile, join(into, ".agent-org", "host.json"));
   assert.equal(JSON.parse(readFileSync(hostFile, "utf8")).projects[0].checkout, into);
+  assert.equal(readFileSync(hostFile, "utf8").includes("@@PROJECT@@"), false);
+  assert.ok(existsSync(join(into, "package.json")));
   const log = spawnSync("git", ["log", "--format=%s"], { cwd: into, env: sandboxGitEnv(), encoding: "utf8" });
   assert.equal(log.stdout.trim(), "the fixture project");
 });
@@ -45,7 +48,7 @@ test("layTestHost points the environment at a fixture under the temp directory a
   assert.ok(existsSync(hostFile), "the variable names a host file that is there");
   assert.equal(env[TEST_HOST_LAID_ENV], hostFile);
   assert.equal(env.AGENT_ORG_UNDER_TEST, "1");
-  assert.equal("AGENT_ORG_TICKET_HOST" in env, false, "the ticket run's name for the live host is gone");
+  assert.equal(TICKET_ENV.host in env, false, "the name a ticket run is given its live host by is gone");
   const home = env.AGENT_ORG_HOME ?? "";
   assert.ok(existsSync(home) && !existsSync(join(home, "host.json")), "the home is the run's own directory, not the live one");
   remove();
