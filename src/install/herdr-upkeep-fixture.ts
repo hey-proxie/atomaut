@@ -70,7 +70,10 @@ class HerdrWorld {
   readonly restarts: string[] = [];
   readonly statuses: HerdrStatus[] = [];
 
-  constructor(private readonly start: Start) {
+  private readonly start: Start;
+
+  constructor(start: Start) {
+    this.start = start;
     const ref = start.ref === undefined ? "v0.4.13" : start.ref;
     const plugins = start.plugins ?? (start.installed === false ? [] : [webUi(OLD_ID, ref)]);
     this.state = { claude: start.claude ?? "current (v10)", codex: start.codex ?? "current (v8)", ref, plugins, unbuilt: start.unbuilt ?? [], release: start.release ?? false };
