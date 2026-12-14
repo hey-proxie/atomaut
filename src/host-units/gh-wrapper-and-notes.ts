@@ -85,8 +85,7 @@ function installOwnedFile({ label, target, mode, expected, moved }: ReturnType<t
   // KEPT AFTER THE WRITE, so a `gh` wrapper that `writeGhWrapper` refuses leaves no copy beside a file that was not replaced (A11-354).
   keepPrevious(target, { previous, next: expected }, { read: where.read, write, mode, out: (line) => out(`${line}\n`) });
   out(`installed ${target}\n`);
-  const note = previous === null ? null : moved?.(previous) ?? null;
-  if (note !== null) out(`${note}\n`);
+  if (moved !== undefined) out(`${moved}\n`);
   return [target];
 }
 

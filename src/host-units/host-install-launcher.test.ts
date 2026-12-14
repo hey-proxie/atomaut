@@ -6,14 +6,15 @@
  *
  *  1. A launcher that runs a checkout is rewritten to the text `host:install` writes, one line says it was pointed at `tool/current`, and the doctor's `agent-org command` row turns from failed to ok.
  *  2. A launcher already current is not written and not mentioned.
- *  3. The line is only for a launcher that ran something else and now runs `current`.
+ *  3. The line is only for a launcher that is known to have run something else and now runs `current`.
+ *  4. A host file with no `tool` gives a host no launcher, and takes over none but a stale one.
  *
  * A git repository the update fixture builds in a temporary directory stands for the remote, and every launcher, home and tool folder is a temporary one. `host-units-project.ts` is the first of the
  * tool imports, since it makes a fixture project the tool's before anything resolves one (#3233).
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, readlinkSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PROJECT_ROOT } from "../packaging/host-units-project.ts";
 import { shippedScriptText } from "./shipped-unit-texts-and-declarations.ts";
@@ -24,6 +25,13 @@ import { judgeShellCommand, readShellCommand, realShellDeps, shellContext } from
 import { currentLink } from "../install/tool-versions.ts";
 import { updateFixture } from "../install/update-fixture.ts";
 import { update } from "../install/update.ts";
+
+function assertKept(rig: ReturnType<typeof orgHost>, launcherText: string) {
+  rig.writeLauncherText(launcherText);
+  rig.runUpdate();
+  assert.equal(readFileSync(rig.launcher, "utf8"), launcherText);
+  assert.deepEqual(rig.aboutLauncher(), []);
+}
 
 /** An org host on the update fixture's home: its host file declares a `primary` project and, when `namesTool`, the fixture's checkout as `tool`; the update runs the real identity install after it. */
 function orgHost({ namesTool = true }: { namesTool?: boolean } = {}) {
@@ -132,4 +140,59 @@ test("A11-310: an org host whose host file names no tool has a stale launcher br
   assert.equal(readFileSync(rig.launcher, "utf8"), rig.shipped());
   assert.ok(rig.shipped()?.includes(`exec node "${rig.current}/src/bin.ts" "$@"`));
   assert.deepEqual(rig.said.filter((line) => line.includes("pointed")), [rig.pointed]);
+});
+
+test("A11-310: a link to current's bin.ts is replaced by the release's launcher, and is not said to have been pointed anywhere", () => {
+  const rig = orgHost();
+  rig.runUpdate();
+  unlinkSync(rig.launcher);
+  symlinkSync(join(rig.current, "src/bin.ts"), rig.launcher);
+
+  rig.runUpdate();
+
+  assert.equal(readFileSync(rig.launcher, "utf8"), rig.shipped());
+  assert.deepEqual(rig.said.filter((line) => line.includes("pointed")), []);
+});
+
+test("A11-310: a launcher whose command cannot be told is replaced, and is not said to have been pointed anywhere", () => {
+  const rig = orgHost();
+  rig.runUpdate();
+  rig.writeLauncherText("#!/bin/sh\n# edited by hand, with no exec line\n");
+
+  rig.runUpdate();
+
+  assert.equal(readFileSync(rig.launcher, "utf8"), rig.shipped());
+  assert.deepEqual(rig.said.filter((line) => line.includes("pointed")), []);
+});
+
+test("A11-310: an org host whose host file names no tool keeps a launcher that already runs current, or whose command cannot be told", () => {
+  const rig = orgHost({ namesTool: false });
+  rig.runUpdate();
+
+  assertKept(rig, shimTextFor(rig.tool));
+  assertKept(rig, "#!/bin/sh\n# edited by hand, with no exec line\n");
+
+  unlinkSync(rig.launcher);
+  symlinkSync(join(rig.current, "src/bin.ts"), rig.launcher);
+  rig.runUpdate();
+  assert.equal(readlinkSync(rig.launcher), join(rig.current, "src/bin.ts"));
+});
+
+function assertDeadLinkIsPointedAtCurrent(rig: ReturnType<typeof orgHost>) {
+  rig.runUpdate();
+  if (existsSync(rig.launcher)) unlinkSync(rig.launcher);
+  symlinkSync(join(rig.home, "gone/src/bin.ts"), rig.launcher);
+
+  rig.runUpdate();
+
+  assert.equal(readFileSync(rig.launcher, "utf8"), rig.shipped());
+  assert.deepEqual(rig.said.filter((line) => line.includes("pointed")), [rig.pointed]);
+}
+
+test("A11-310: on a host that names a tool, a link to a checkout that is gone is replaced, and said to have been pointed at current", () => {
+  assertDeadLinkIsPointedAtCurrent(orgHost());
+});
+
+test("A11-310: on a host that names no tool, a link to a checkout that is gone is replaced, and said to have been pointed at current", () => {
+  assertDeadLinkIsPointedAtCurrent(orgHost({ namesTool: false }));
 });

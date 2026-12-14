@@ -10,7 +10,7 @@ import { homeHostConfig, stateEntryPath } from "../host-config.ts";
 import { activeCodeHost } from "../plugins/active.ts";
 import type { CodeHostWrapper } from "../plugins/contracts/code-host.ts";
 import type { Repair } from "../plugins/manifest.ts";
-import { binOfScript } from "../install/shell-command.ts";
+import { runsAnotherCopy } from "../install/shell-command.ts";
 import { installedToolLink, toolDir } from "../install/tool-versions.ts";
 import { wrapperInputsOf } from "../plugins/host-place.ts";
 import { INSTALLED_DIR, PLUGIN_HOST_DIR, REPO_ROOT, RUNS_PACKAGE_SCRIPT, SHIPPED_DIR, binDirectory, entriesFromCommand, environmentDeclarations, execCommands, identityDeclarations, leadsDirectory, leadsListText, opaqueCommands, packageScripts, shellSpawnsGh, shippedContext, shippedHostScripts, shippedScriptDir, shippedScriptText, shippedUnitNames, shippedUnitText, startedByEnable, textOf, type HostConfig, type ShippedDeps, unitEntryPoints, unitPrefix, workersDirectory } from "./shipped-unit-texts-and-declarations.ts";
@@ -876,13 +876,13 @@ export function ownedIdentityFiles(deps: ShippedDeps & {
   ];
 }
 
-/** A file an install owns: where it goes, what it must hold, and, for a file whose replacement is worth a line of its own, `moved`: that line for the text it replaced, or null. */
-export type OwnedIdentityFile = { label: string; target: string; mode: number; expected: string | null; moved?: (previous: string) => string | null; };
+/** A file an install owns: where it goes, what it must hold, and `moved`, the line an install says beside its own when replacing the file is worth one. */
+export type OwnedIdentityFile = { label: string; target: string; mode: number; expected: string | null; moved?: string; };
 
 /**
  * The `agent-org` command in `binDir` (#3532): the launcher, so a workspace can say `agent-org <cmd>` from any directory with the project holding no copy of the tool. It runs the installed tool's
- * `current` link when this machine has one, else host.json's `tool` checkout. A host that names a `tool` owns it. One that names none owns only a launcher that is already there, on a machine with an
- * installed tool, so a stale one is brought onto `current` and none is created (A11-310).
+ * `current` link when this machine has one, else host.json's `tool` checkout. A host that names a `tool` owns it. One that names none owns only a launcher that is known to run another copy than
+ * `current`, so a stale one is brought onto `current`, and none is created or taken over otherwise (A11-310).
  * @param {string} scriptDir @param {ShippedDeps} deps @returns {OwnedIdentityFile[]}
  */
 function agentOrgLauncher(scriptDir: string, deps: ShippedDeps): OwnedIdentityFile[] {
@@ -890,15 +890,11 @@ function agentOrgLauncher(scriptDir: string, deps: ShippedDeps): OwnedIdentityFi
   const env = deps.env ?? process.env;
   const current = installedToolLink(toolDir(env, host().home));
   const target = join(scriptDir, "agent-org");
-  const staleWithoutCheckout = current !== null && existsSync(target);
-  if (host().tool === undefined && !staleWithoutCheckout) return [];
-  const moved = current === null ? undefined : pointedAtCurrent(target, current, { home: host().home, env });
+  const read = (path: string): string | null => textOf(path, deps.read ?? readFileSync);
+  const stale = current !== null && runsAnotherCopy(target, current, { home: host().home, env, read });
+  if (host().tool === undefined && !stale) return [];
+  const moved = stale ? `pointed ${target} at ${current}` : undefined;
   return [{ label: "agent-org launcher", target, mode: 0o755, expected: shippedScriptText("agent-org", deps), moved }];
-}
-
-/** The line that says the launcher at `target`, which ran another copy of the tool, now runs `current` (A11-310); null when the text it replaced already ran `current`. `where` expands a `~` or `$HOME` in that text. */
-function pointedAtCurrent(target: string, current: string, where: { home: string; env: NodeJS.ProcessEnv }): (previous: string) => string | null {
-  return (previous) => (binOfScript(previous, where) === join(current, "src", "bin.ts") ? null : `pointed ${target} at ${current}`);
 }
 
 /**

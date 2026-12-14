@@ -111,8 +111,11 @@ function readingOf(said: Said, shell: string, deps: ShellDeps): ShellReading {
   return { kind: said.kind, said: text, launcher, copyRoot, defined, comparison: copyRoot === null ? null : deps.compare(copyRoot), noInstall: !deps.hasInstall() };
 }
 
+/** What following a launcher needs: the files and links it reads, and what `~` and `$HOME` in it stand for. */
+type LauncherReads = Pick<ShellDeps, "read" | "readlink" | "home" | "env">;
+
 /** The `src/bin.ts` a launcher file runs: a symlink chain of at most `linksLeft` links that ends in one, else the `exec node '<path>/src/bin.ts'` line of a script. */
-function binOfLauncher(path: string, deps: ShellDeps, linksLeft = MAX_LINKS): string | null {
+function binOfLauncher(path: string, deps: LauncherReads, linksLeft = MAX_LINKS): string | null {
   if (linksLeft === 0) return binOfExecLine(path, deps);
   if (BIN_TS.test(path)) return path;
   const target = deps.readlink(path);
@@ -120,14 +123,18 @@ function binOfLauncher(path: string, deps: ShellDeps, linksLeft = MAX_LINKS): st
   return binOfLauncher(isAbsolute(target) ? target : resolve(dirname(path), target), deps, linksLeft - 1);
 }
 
-function binOfExecLine(script: string, deps: ShellDeps): string | null {
-  return binOfScript(deps.read(script) ?? "", deps);
+function binOfExecLine(script: string, deps: LauncherReads): string | null {
+  const exec = /^\s*exec\s+(?:"[^"]*"|'[^']*'|\S+)\s+(["']?)([^"'\s]+\/src\/bin\.ts)\1/m.exec(deps.read(script) ?? "");
+  return exec === null ? null : expandHome(exec[2], deps);
 }
 
-/** The `src/bin.ts` the `exec` line of the launcher script `text` runs, or null when it has none; `deps` expands a `~` or `$HOME` in it. */
-export function binOfScript(text: string, deps: Pick<ShellDeps, "home" | "env">): string | null {
-  const exec = /^\s*exec\s+(?:"[^"]*"|'[^']*'|\S+)\s+(["']?)([^"'\s]+\/src\/bin\.ts)\1/m.exec(text);
-  return exec === null ? null : expandHome(exec[2], deps);
+/**
+ * Whether the launcher file or link at `path` is known to run a copy of the tool other than the one at `current` (A11-310). False when what it runs cannot be told, a file that is not there included.
+ * `reads` gives the files and `home`; links are read from the disk.
+ */
+export function runsAnotherCopy(path: string, current: string, reads: Omit<LauncherReads, "readlink">): boolean {
+  const bin = binOfLauncher(path, { ...reads, readlink: readLink });
+  return bin !== null && resolve(bin) !== join(current, "src", "bin.ts");
 }
 
 /** `~`, `$HOME` and `$AGENT_ORG_HOME` at the start of a path word, as the shell would expand them; other words are returned as they are. */
