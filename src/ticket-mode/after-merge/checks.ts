@@ -17,12 +17,14 @@ import { withoutKeys } from "../../lib/without-keys.ts";
 export type Runner = "board" | "agent" | "person";
 /** A runner as a record on disk may hold it: `session` is no runner any more (A11-302), and a record written before keeps it until the migration rewrites the record. */
 export type RecordedRunner = Runner | "session";
-const RUNNER_PHRASE: Readonly<Record<RecordedRunner, string>> = { board: "run by the board", agent: "run by an agent", person: "run by the person", session: "run by the session (retired)" };
-/** The words a row says for a check whose line names no one: who its `runner` is (HEY-25). PURE. */
-export const runnerPhrase = (runner: RecordedRunner): string => RUNNER_PHRASE[runner];
 /** Who closed a check: the board, a verifier run, a person on the ticket board, or (on a record written before A11-302) the person's session. */
 export type Closer = RecordedRunner;
 export type CheckResult = "passed" | "failed" | "superseded";
+
+const RUNNER_PHRASE: Readonly<Record<RecordedRunner, string>> = { board: "run by the board", agent: "run by an agent", person: "run by the person", session: "run by the session (retired)" };
+/** The words a row says for a check whose line names no one: who its `runner` is (HEY-25). PURE. */
+export const runnerPhrase = (runner: RecordedRunner): string => RUNNER_PHRASE[runner];
+
 export type CheckState = "open" | CheckResult;
 
 export type CheckRecord = Readonly<{

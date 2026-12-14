@@ -208,8 +208,14 @@ function migrationRuns(ctx: PoolContext, path: string): ReadyRun[] {
 
 /** Queue one migration pass on `ctx` over the checks `batch`, and count it on each in the file at `path`. */
 function queueMigrationPass(ctx: PoolContext, path: string, batch: string[]): void {
-  if (!queueRun(ctx, { id: freshId(ctx, "c"), request: migrationRequest(batch), mode: "migrate", checks: batch })) return;
-  changeChecks(path, (file) => ({ checks: { ...file.checks, ...Object.fromEntries(batch.flatMap((each) => (file.checks[each] === undefined ? [] : [[each, { ...file.checks[each], migrating: { tries: (file.checks[each].migrating?.tries ?? 0) + 1 } }]]))) } }));
+  if (queueRun(ctx, { id: freshId(ctx, "c"), request: migrationRequest(batch), mode: "migrate", checks: batch })) changeChecks(path, (file) => withMigrationTry(file, batch));
+}
+
+/** The `file` with one more migration pass counted on each check of `batch` it still holds. PURE. */
+function withMigrationTry(file: ChecksFile, batch: readonly string[]): ChecksFile {
+  const tried = batch.flatMap((id) => (file.checks[id] === undefined ? [] : [file.checks[id]]))
+    .map((check) => [check.id, { ...check, migrating: { tries: (check.migrating?.tries ?? 0) + 1 } }]);
+  return { checks: { ...file.checks, ...Object.fromEntries(tried) } };
 }
 
 /** A verifier run that ended with no result: the check is given to another run, and after {@link MAX_RUN_TRIES} runs it is closed failed, saying how the last ended. */

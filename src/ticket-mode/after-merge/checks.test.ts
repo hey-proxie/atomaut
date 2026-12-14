@@ -128,9 +128,15 @@ test("HEY-25: a line a later run lists where an earlier run's open check of anot
   assert.deepEqual(Object.values(seeded.checks).map(({ id, line, runner }) => [id, line, runner]), [["A11-145#1", OLD, "agent"], ["A11-145#2", NEW, "board"]]);
   assert.equal(seedChecks(seeded, again, 5_000, planned), seeded, "seeding again changes nothing");
   assert.deepEqual(recordsOfListed(seeded, again[0])?.map(({ id }) => id), ["A11-145#2"], "the run's line is read from its own check");
+});
+
+test("HEY-25: a check given to a later run's line past an earlier one is not copied again once both are closed and posted, and neither is pruned", () => {
+  const before = seedChecks(emptyChecks(), [run("A11-145", ["The old line."], 1_000)], 1_000);
+  const again = [run("A11-145", ["The new line."], 3_000)];
+  const seeded = seedChecks(before, again, 4_000);
   const both = closed(closed(seeded, "A11-145#1", "passed", 5_000), "A11-145#2", "passed", 5_000);
   const posted = claimPost(claimPost(both, "A11-145#1"), "A11-145#2");
-  assert.equal(seedChecks(posted, again, 6_000), posted, "once both are closed and posted, neither is copied again");
+  assert.equal(seedChecks(posted, again, 6_000), posted);
   assert.equal(pruneChecks(posted, 5_000 + CLOSED_KEPT_MS + 1, listedIds(posted, again)), posted, "both are kept while the run lists the line");
 });
 
