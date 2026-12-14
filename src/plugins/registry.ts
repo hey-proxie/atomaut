@@ -186,7 +186,9 @@ function manifestOf(declared: unknown, entryExists: (entry: string) => boolean):
   if (typeof settings === "string") return settings;
   const tooling = toolingOf(declared.tooling, concern as Concern);
   if (typeof tooling === "string") return tooling;
-  return { concern: concern as Concern, contract, description, ...(setUp === undefined ? {} : { setUp }), entry, settings, tooling };
+  const { spoken = false } = declared;
+  if (typeof spoken !== "boolean") return "agentOrg.spoken must be true or false";
+  return { concern: concern as Concern, contract, description, ...(setUp === undefined ? {} : { setUp }), ...(spoken ? { spoken } : {}), entry, settings, tooling };
 }
 
 /** The tooling a manifest declares, or the reason it is wrong. An absent field is none. A `writer` is a tracker's only. */

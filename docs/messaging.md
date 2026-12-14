@@ -23,7 +23,7 @@ The rest of `messaging:watch`, its unit and `correct.ts` are ADR 0019's to decid
 
 ## Providers are agent-org plugins (A11-162)
 
-A provider is an **agent-org plugin** of the messaging concern: a code module behind the messaging contract (`src/plugins/contracts/messaging.ts`, version 1.1), in `plugins/<name>`. Telegram is
+A provider is an **agent-org plugin** of the messaging concern: a code module behind the messaging contract (`src/plugins/contracts/messaging.ts`, version 1.2), in `plugins/<name>`. Telegram is
 `plugins/telegram`, which holds `send.ts`, `poll.ts` and `pair.ts`. The core imports none of it: `plugin.ts` looks `messaging.provider` up in the registry and builds the provider through the
 plugin's `create(settings, deps)`, with the secret helpers the plugin cannot import (`deps.messaging`), and `src/plugins/boundary.test.ts` refuses `api.telegram.org` anywhere else. The plugin's settings
 (`tokenFile`, `chairmanFile`, `announcementsFile`) stay in the project's `messaging` key, with `provider` and `enabled` (absent is true; `false` reads as OFF and keeps every setting). `agent-org plugin
@@ -31,6 +31,27 @@ install|enable|disable|uninstall|config telegram` writes that key through the Se
 chairman has paired (NOT YET PAIRED is not a failure; the row names `agent-org messaging:pair`). The 1.1 contract adds what a provider that listens needs: `listen` (the inbound loop, given the core's
 `inbound`, the offset file the core keeps, the chairman's ids, the clock and a signal) and `clearKeyboard`, and an error with `refusal: true` is a failure restarting cannot mend (two pollers on one bot).
 `messaging:pair` is the core's command; the step that talks to Telegram is the plugin's `pair`. A second provider is a new directory in `plugins/`, passing `runMessagingConformance`.
+
+## Contract 1.2: what a voice provider needs (HEY-68)
+
+1.2 only adds. A provider that declares none of it, Telegram today, behaves as before, and each new conformance check is listed as skipped with its reason.
+
+| Member | What it says | What the suite checks |
+| --- | --- | --- |
+| `capabilities.spoken` | The provider says its text aloud. | It refuses a URL and a trailing `as of HH:MMZ` stamp, and takes the same text without them (`spoken-form-is-enforced`). |
+| `capabilities.duplex` | `half` or `full`: whether it listens while it speaks. Core does not read it. | A provider that declares it has `interrupt` (`duplex-declares-interrupt`). |
+| `interrupt()` | Stops output now. | A send of `maxText` characters settles within a second of it, and the next send still goes (`interrupt-stops-a-send`). |
+| `identity: { from }` | Who the provider vouches is speaking. | `from` is a non-empty string (`identity-shape`). |
+| `send` result `interrupted` | An interrupt cut this send short. | Nothing. Core writes it on the ledger line. |
+| `ListenOptions.onIntent`, `inbound.accept` | Where intents and events are handed to core. | Nothing. |
+
+**Spoken form.** For a spoken provider core removes URLs, links and trailing stamps from everything it sends: events, the digest, answers to the chairman and `chairman:reply`. The reply's ledger line keeps the time of the reads and the values. "Short" is the provider's `maxText`: core's own messages are cut to it, and a reply over it is refused so that the writer shortens it. A spoken provider keeps no pinned list of asks and no ticks. Its manifest says `"agentOrg": { "spoken": true }`, so `chairman:reply --dry-run` knows before it builds one; core refuses a spoken provider whose manifest does not.
+
+**Interrupt.** A `send` that is cut should resolve with `interrupted: true`. It may reject, but core takes a rejection as not delivered and may send that text again. The suite cannot tell an `interrupt` that does nothing from one that works when a send of `maxText` characters ends within a second.
+
+**Intents.** `onIntent({ kind })` takes `stop`, `wake` and `sleep`. None of them is a message: none reaches the liaison's queue, and each is one `direction: "intent"` ledger line. `stop` calls `interrupt`. `wake` and `sleep` are only written down; what they change is the provider's own. A provider calls `onIntent` as soon as it hears one, without waiting for a message it handed over earlier.
+
+**Events and identity.** A voice provider has no user id and chat id. It declares `identity`, and hands `inbound.accept` an event: `{ id, from, kind: "message", text }` or `{ id, from, kind: "button", data }`. `from` must equal `identity.from`, and `id` must be a safe integer the provider never uses twice, across restarts too. The message's ref, in the liaison's order, in `send`'s `replyTo` and in `chairman:reply --to`, is `event-<id>`, so it never names a Telegram message. The words pass the same credential classifier. A voice provider has no speaker verification, so its identity is whoever is in the room: enabling one lets anybody within earshot queue a message for the liaison. So the order the liaison reads says the speaker was not verified, and those words never stand for the chairman's: `chairman:record`, `chairman:correct`, `chairman:queue add` and `chairman:watch add` refuse their ref. `chairman:ask-ceo` takes it, and says in the question that nobody verified who spoke. An event names no earlier message, so it cannot answer a request: nothing said aloud is written to GitHub as the chairman's answer by the listener. `ListenOptions.chairman` is unchanged, and core mints an accepted event for that chairman.
 
 ## Decision 1. A provider-free core, and optional providers
 

@@ -52,7 +52,7 @@ plugins/<name>/
 ```
 
 `"type": "module"` makes Node read the entry's `.ts` as an ES module. `setUp` is optional: the sentence onboard says once the plugin is set up, as a person reads it (`Linear connected as the tracker`, `Board served on this machine`);
-without it onboard says the `description`, and never the bare name (A11-222). `settings` are the plugin's own: the Settings page draws them, in the tracker's section, where they were drawn when they
+without it onboard says the `description`, and never the bare name (A11-222). `spoken: true` marks a messaging provider that says its text aloud, and core refuses such a provider without it (messaging contract 1.2, `docs/messaging.md`). `settings` are the plugin's own: the Settings page draws them, in the tracker's section, where they were drawn when they
 were core's. `tooling.connectors` are the read-only tools a worker may call; `connectorServers` names the servers whose patterns in `tickets.connectors` belong to this plugin's block. A
 tracker's `tooling.writer` is what a new-ticket run files with (tracker contract 1.1): the tools it is granted, what the hook refuses, how a created ticket's key is read back, and the
 priority numbers. It is data and not code because the PreToolUse hook is a process started for every tool call, which must not import a plugin to answer one.

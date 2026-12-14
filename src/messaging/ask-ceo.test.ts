@@ -205,3 +205,10 @@ describe("the predicate and the order text, without a host", () => {
     assert.match(skip, /project\.json|AGENT_ORG_HOST|\.agent-org|declaration/i, `skipped for a reason that is not the host's absence: ${skip}`);
   });
 });
+
+test("HEY-68: the question about a message from a provider's identity does not call it a Telegram message", () => {
+  const order = orderText({ ref: "9", row: { repo: "a11ign/a11ign", number: 1 }, text: "which?", from: "room" });
+  assert.match(order, /It follows message 9 from room \(speaker not verified\)\./);
+  assert.doesNotMatch(order, /Telegram/);
+  assert.match(orderText({ ref: "9", row: { repo: "a11ign/a11ign", number: 1 }, text: "which?" }), /It follows the chairman's Telegram message 9\./);
+});

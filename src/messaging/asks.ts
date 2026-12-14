@@ -109,7 +109,7 @@ export function createAsks({ provider, history, now, append, noteDelivered, audi
     }) {
   const state = foldAsks(history, audienceOf);
   const maxText = provider.capabilities.maxText;
-  const kept = provider.capabilities.edit === true && provider.capabilities.pin === true;
+  const kept = provider.capabilities.edit === true && provider.capabilities.pin === true && provider.capabilities.spoken !== true;
   const effects: AsksEffects = { provider, state, kept, maxText, append };
 
   /**

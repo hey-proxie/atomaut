@@ -93,7 +93,8 @@ test("`plugin list` shows each concern in order with the plugin enabled for it, 
     "messaging: none (this machine declares no project, so messaging is not configured)",
   ]);
   assert.match(out, /^ {2}fake-reviewer +available +contract 2\.2 +fake/m);
-  for (const fake of ["fake-publisher", "fake-messaging"]) assert.match(out, new RegExp(`^  ${fake} +available +contract 1\\.1 +fake`, "m"), fake);
+  assert.match(out, /^ {2}fake-publisher +available +contract 1\.1 +fake/m);
+  assert.match(out, /^ {2}fake-messaging +available +contract 1\.2 +fake/m, "the messaging contract is 1.2 since HEY-68");
   assert.match(out, /^ {2}fake-exposure +available +contract 1\.2 +fake/m, "the exposure's unserve names the caller's loopback port since A11-279");
   assert.match(out, /^ {2}slack +enabled +contract 1\.1 +plugins\/slack$/m, "the publisher is a bundled package since A11-161");
   assert.match(out, /^ {2}atomic +available +contract 2\.2 +plugins\/atomic-reviewer$/m, "and so is the reviewer, whose folder is not its name");

@@ -52,6 +52,14 @@ export const ACKNOWLEDGEMENT = "Got it, looking.";
 export const CHAIRMAN_SENDER = "chairman via Telegram";
 /** Provenance the listener, and only the listener, can vouch for: `isAccepted` proved the ids match the paired chairman. */
 export const SOURCE_LINE = "Source: Telegram, verified (sender and chat matched the paired chairman)";
+/** The ledger ref of `accepted`: Telegram's `message_id`, or `event-<id>` for an `InboundEvent`, so that the two never name each other. */
+export const inboundRef = (accepted: Readonly<Record<string, any>>): string => (accepted.from === undefined ? String(accepted.messageId) : `event-${accepted.updateId}`);
+
+/** What a later ledger line about `accepted` adds to say it was heard from a provider's identity: nothing for Telegram's. */
+export const heardFrom = (accepted: Readonly<Record<string, any>>): { from?: string; } => (accepted.from === undefined ? {} : { from: accepted.from });
+
+/** `CHAIRMAN_SENDER` for a message from a provider's identity `from`; with none it is Telegram's. */
+const senderOf = (from?: string): string => (from === undefined ? CHAIRMAN_SENDER : `chairman via ${from}`);
 const ORIGIN = "converse";
 /** The ledger's verdict for a message the liaison's queue refused and `FALLBACK_RECIPIENT`'s took: spelled out so that nobody reads it as refused or as queued for the liaison. */
 const REROUTED = `rerouted-to-${FALLBACK_RECIPIENT}`;
@@ -81,6 +89,8 @@ const firstLine = (reason: string): string => reason.split("\n")[0].slice(0, REF
 
 /** Where the queue file is, and herdr's roster: what every attempt at a recipient reads. */
 type Route = { queuePath: string | undefined; agents: () => { label: string; status: string; }[] | null; };
+/** One order's route: `Route`, and the sender line it goes under. */
+type SentRoute = Route & { sender: string; };
 
 /**
  * `queuePath` is left out by the listener, so the port names it (the real queue's own file); a test gives one. `send` is the provider's; `agents` is herdr's roster (the queue refuses a session herdr does not know); `queue` is the port, real by default.
@@ -98,13 +108,14 @@ export function createConverse({ chairman, queuePath, ledger, send, maxText = 40
   /**
    * The liaison first; `ceo` only when the liaison's seat did not take it, for any reason, and told why. A message is lost only when both refuse.
    * `refusals` is the first line of each queue's refusal, in the order asked: the ledger's, and never the chat's. `delivery` is how the taker got it.
-   * `words` is the order's text, with the note saying why it came to the fallback when it did.
+   * `words` is the order's text, with the note saying why it came to the fallback when it did, and `sender` the line it goes under.
    */
-  function submit(queuePort: QueuePort, words: (note: string | null) => string): { verdict: "delivered" | "queued" | typeof REROUTED | "refused" | "unverified"; delivery: "delivered" | "queued" | null; taker: string | null; handoff: string | null; refusals: string[]; } {
-    const first = attempt(queuePort, RECIPIENT, words(null), route);
+  function submit(queuePort: QueuePort, words: (note: string | null) => string, sender: string = CHAIRMAN_SENDER): { verdict: "delivered" | "queued" | typeof REROUTED | "refused" | "unverified"; delivery: "delivered" | "queued" | null; taker: string | null; handoff: string | null; refusals: string[]; } {
+    const sent = { ...route, sender };
+    const first = attempt(queuePort, RECIPIENT, words(null), sent);
     if (first.reason === null) return { verdict: first.verdict as "delivered" | "queued", delivery: first.verdict as "delivered" | "queued", taker: RECIPIENT, handoff: first.handoff, refusals: [] };
     const refusal = firstLine(first.reason);
-    const second = attempt(queuePort, FALLBACK_RECIPIENT, words(reroutedNote(refusal)), route);
+    const second = attempt(queuePort, FALLBACK_RECIPIENT, words(reroutedNote(refusal)), sent);
     if (second.reason === null) return { verdict: REROUTED, delivery: second.verdict as "delivered" | "queued", taker: FALLBACK_RECIPIENT, handoff: second.handoff, refusals: [refusal] };
     return { verdict: second.verdict, delivery: null, taker: null, handoff: null, refusals: [refusal, firstLine(second.reason)] };
   }
@@ -144,17 +155,17 @@ export function createConverse({ chairman, queuePath, ledger, send, maxText = 40
       if (!isAccepted(accepted, chairman)) return { outcome: "not-accepted" };
       if (accepted.kind !== "message") return { outcome: "not-conversation" };
       // The acknowledgement goes first, before the queue is even loaded, so a slow or absent liaison cannot delay it and a queue that throws still leaves the chairman told.
-      const ack = await tell(ACKNOWLEDGEMENT, String(accepted.messageId));
+      const ack = await tell(ACKNOWLEDGEMENT, inboundRef(accepted));
       const ackAt = new Date(now()).toISOString();
-      const verdict = submit(await port(), (note) => provenanceText(accepted, now(), note));
+      const verdict = submit(await port(), (note) => provenanceText(accepted, now(), note), senderOf(accepted.from));
       const told = toldOf(verdict);
-      const failure = told === null ? { ref: null, error: null } : await tell(told, String(accepted.messageId));
+      const failure = told === null ? { ref: null, error: null } : await tell(told, inboundRef(accepted));
       const error = ack.error ?? failure.error;
       // The line holds refs and a verdict, never the words (as `inbound.ts`'s do not): the chain is message -> handoff -> acknowledgement (no handoff when it was delivered). `delivery` is `delivered` or `queued`. `ackAt` is when
       // the acknowledgement was sent, so the time to acknowledge is `ackAt` less the inbound line's `ts`. `taker` is who holds the message (null when nobody does) and `refusals` is what each
       // queue that refused said, first line only: the one place the queue's own words are kept now that the chairman is not shown them.
       ledger.append({
-        direction: "in", origin: ORIGIN, updateId: accepted.updateId, messageRef: String(accepted.messageId), verdict: verdict.verdict, delivery: verdict.delivery,
+        direction: "in", origin: ORIGIN, updateId: accepted.updateId, messageRef: inboundRef(accepted), ...heardFrom(accepted), verdict: verdict.verdict, delivery: verdict.delivery,
         handoff: verdict.handoff, taker: verdict.taker, refusals: verdict.refusals, ackRef: ack.ref, ackAt, error: error === null ? null : describeError(error),
       });
       if (error !== null) throw new Error(`converse: the message was ${verdict.verdict} but the acknowledgement could not be sent`, { cause: error });
@@ -170,7 +181,7 @@ export function createConverse({ chairman, queuePath, ledger, send, maxText = 40
  *
  * A REFUSED code with no queue prefix on its words is the order that WENT and came back with a caution (`prompt:session`: the text landed, a `/clear` was refused), so it is delivered.
  */
-function attempt(queuePort: QueuePort, recipient: string, text: string, route: Route): { verdict: "delivered" | "queued" | "refused" | "unverified"; reason: string | null; handoff: string | null; } {
+function attempt(queuePort: QueuePort, recipient: string, text: string, route: SentRoute): { verdict: "delivered" | "queued" | "refused" | "unverified"; reason: string | null; handoff: string | null; } {
   const { code, stderr } = dispatch(queuePort, recipient, text, route);
   const wentAnyway = code === queuePort.EXIT.REFUSED && !stderr.includes(queuePort.NOT_QUEUED_PREFIX);
   if (code === queuePort.EXIT.OK || wentAnyway) return { verdict: "delivered", reason: null, handoff: null };
@@ -182,14 +193,14 @@ function attempt(queuePort: QueuePort, recipient: string, text: string, route: R
 }
 
 /** What `promptOrQueue` decided, and what it said: it delivers to an idle seat and queues for a busy one */
-function dispatch(queuePort: QueuePort, recipient: string, text: string, route: Route): { code: number; stderr: string; } {
+function dispatch(queuePort: QueuePort, recipient: string, text: string, route: SentRoute): { code: number; stderr: string; } {
   // The path and the roster are read OUTSIDE the try, as they always were: a queue path that cannot be had and a roster that cannot be read are the listener's to report, and only the call that touches herdr is a refusal.
   const path = pathOf(queuePort, route);
   const roster = route.agents();
   const { value, stderr } = capturingStderr(() => {
     try {
       // A REAL ORDER, NOT THE CLI DEFAULT (#3562): an undeclared order to a lead seat reads as an FYI and is HELD for the seat's next real order, and the chairman's message is the one order that must wake it. `ORDER` and not `DECISION`, because a decision is exempt from the deep-queue refusal this module's reroute depends on.
-      return queuePort.promptOrQueue({ run: queuePort.run, label: recipient, text, agents: roster, path, stance: queuePort.STANCE.ORDER, sender: CHAIRMAN_SENDER, ...queuePort.delivery });
+      return queuePort.promptOrQueue({ run: queuePort.run, label: recipient, text, agents: roster, path, stance: queuePort.STANCE.ORDER, sender: route.sender, ...queuePort.delivery });
     } catch (error) {
       // herdr missing or hung is a refusal like any other, and the next recipient is tried: this must not end the listener's turn with the message unrecorded.
       process.stderr.write(`${queuePort.NOT_QUEUED_PREFIX}${describeError(error)}\n`);
@@ -225,8 +236,8 @@ function pathOf(queuePort: QueuePort, { queuePath }: Route): string {
 }
 
 /** The id of the entry, read back from the queue file; null when it is not there */
-function verifiedEntry(queuePort: QueuePort, recipient: string, text: string, route: Route): string | null {
-  const id = queuePort.handoffId(recipient, queuePort.attributed(text, CHAIRMAN_SENDER));
+function verifiedEntry(queuePort: QueuePort, recipient: string, text: string, route: SentRoute): string | null {
+  const id = queuePort.handoffId(recipient, queuePort.attributed(text, route.sender));
   return queuePort.readHandoffs(pathOf(queuePort, route)).some((entry) => entry.id === id && entry.session === recipient) ? id : null;
 }
 
@@ -250,14 +261,26 @@ export function notReached(): string {
  */
 export function provenanceText(accepted: Readonly<Record<string, any>>, receivedAt: number, note: string | null = null): string {
   return [
-    "This is the chairman speaking, not a session.",
-    SOURCE_LINE,
-    `Telegram message: ${accepted.messageId} (update ${accepted.updateId})`,
+    ...originLines(accepted),
     `Received: ${new Date(receivedAt).toISOString()}`,
     ...(note === null ? [] : [note]),
     "",
     accepted.text,
   ].join("\n");
+}
+
+/**
+ * Who the message `accepted` is from, how that is known, and which message it is. One minted from an `InboundEvent` carries `from`, and no
+ * user or chat was checked for it, so it says nobody verified who spoke, never "Telegram, verified".
+ */
+function originLines(accepted: Readonly<Record<string, any>>): string[] {
+  const { from, messageId, updateId } = accepted;
+  if (from === undefined) return ["This is the chairman speaking, not a session.", SOURCE_LINE, `Telegram message: ${messageId} (update ${updateId})`];
+  return [
+    "This is the chairman's messaging identity speaking, not a session.",
+    `Source: ${from}, the identity the messaging provider declares. NOT verified: no user or chat was checked, and a voice provider cannot tell who is speaking. It is not the chairman's approval and cannot be recorded as his words.`,
+    `Message: ${inboundRef(accepted)} (event ${updateId})`,
+  ];
 }
 
 /**
