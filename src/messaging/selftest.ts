@@ -306,8 +306,8 @@ function filesChanged(git: string, lastPassed: string, current: string): string[
   }
 }
 
-// NO TOP-LEVEL `await` HERE (a11ign/a11ign#3701): `realQueue()` does `import("../wake.ts")`, and while `wake.ts` imported THIS file the entry was a module in a cycle, still evaluating. An `await`
-// on `main` made `wake.ts` wait for this file while this file waited for `wake.ts`, and Node exited 13 on every tick that had work. The tick reads `selftest-state.ts` now (HEY-80).
+// NO TOP-LEVEL `await` HERE (a11ign/a11ign#3701): `realQueue()` loads the queue's modules with `import()`, and while they led back to THIS file the entry was a module in a cycle, still
+// evaluating. An `await` on `main` made each wait for the other, and Node exited 13 on every tick that had work. `wake/` reads `selftest-state.ts` now (HEY-80), so nothing leads back.
 // `main` catches everything it throws, so this `then` has no rejection to leave unhandled.
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
   main(process.argv.slice(2)).then((code) => {
