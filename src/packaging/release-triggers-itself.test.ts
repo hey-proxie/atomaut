@@ -96,7 +96,8 @@ function permissionProblems(workflow: Workflow): string[] {
   for (const [where, perms, job] of blocks) {
     if (typeof perms === "string") problems.push(`${where}: permissions is the shorthand "${perms}"`);
     for (const [key, level] of Object.entries(typeof perms === "object" ? perms : {})) {
-      if (key === "id-token" || key === "attestations") problems.push(...callOnlyProblems(where, key, level, job));
+      if (key === "id-token") problems.push(...idTokenProblems(where, level, job));
+      else if (key === "attestations") problems.push(...(job !== undefined && level === "write" ? [] : [`${where}: attestations: ${level} belongs on the call, as write (the called SBOM job asks for it)`]));
       else if (level === "write" && !WRITABLE.includes(key)) problems.push(`${where}: ${key}: write is broader than contents`);
       else if (level !== "write" && ![...READABLE, ...WRITABLE].includes(key)) problems.push(`${where}: ${key}: ${level} is not one of ${[...READABLE, ...WRITABLE]}`);
       if (level === "write" && key !== "id-token" && key !== "attestations") written.add(key);
@@ -104,21 +105,18 @@ function permissionProblems(workflow: Workflow): string[] {
   }
   const call = callJob(workflow);
   if (typeof call?.permissions !== "object" || call.permissions["id-token"] !== "write") problems.push("the call does not hold id-token: write, so the called workflow's publish job fails the whole call at load");
-  if (typeof call?.permissions !== "object" || call.permissions.attestations !== "write") problems.push("the call does not hold attestations: write, so the called workflow's SBOM job fails the whole call at load (startup_failure)");
+  if (typeof call?.permissions !== "object" || call.permissions.attestations !== "write") problems.push("the call does not hold attestations: write, so the called SBOM job fails the whole call at load (startup_failure)");
   for (const needed of WRITABLE) if (!written.has(needed)) problems.push(`no job holds ${needed}: write`);
   if (JSON.stringify(workflow.permissions) !== '{"contents":"read"}') problems.push(`workflow permissions are ${JSON.stringify(workflow.permissions)}, not contents: read alone`);
   return problems;
 }
 
-/**
- * `id-token` and `attestations` are `write`, on a job that calls the workflow (not at the top), with `kind: tag`, which skips the jobs that would use them: the called
- * file's `publish` job asks for `id-token` and its SBOM job (toolchain c130b5f) for `attestations`, and GitHub checks both against the caller's at load, `if:` or not.
- */
-function callOnlyProblems(where: string, key: string, level: string, job: Job | undefined): string[] {
-  if (job === undefined) return [`${where}: an ${key} permission at the top of the workflow, where every job would inherit it`];
+/** `id-token` is `write`, on a job that calls the workflow (not at the top), with `kind: tag`, which skips the one job that would mint a token. */
+function idTokenProblems(where: string, level: string, job: Job | undefined): string[] {
+  if (job === undefined) return [`${where}: an id-token permission at the top of the workflow, where every job would inherit it`];
   const problems: string[] = [];
-  if (level !== "write") problems.push(`${where}: ${key}: ${level}, not write (the called workflow asks for write)`);
-  if (job.with?.kind !== "tag") problems.push(`${where}: ${key}: write beside kind '${String(job.with?.kind)}', which would be a publish`);
+  if (level !== "write") problems.push(`${where}: id-token: ${level}, not write (the called publish job asks for write)`);
+  if (job.with?.kind !== "tag") problems.push(`${where}: id-token: write beside kind '${String(job.with?.kind)}', which would be a publish`);
   return problems;
 }
 
