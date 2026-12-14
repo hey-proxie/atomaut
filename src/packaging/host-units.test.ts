@@ -2459,6 +2459,8 @@ test("#2332: END TO END -- `host:install` then `host:check --json` on a temp HOM
     // So `zsh` here is `sh` on the PATH this test set, and a `claude` after the wrapper's directory gives the control a real "elsewhere".
     writeFileSync(join(bin, "zsh"), '#!/bin/sh\n[ "$1" = -c ] && exec /bin/sh -c "$2"\nexit 2\n', { mode: 0o755 });
     writeFileSync(join(bin, "claude"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+    const herdrCalls = join(bin, "herdr-calls");
+    writeFileSync(join(bin, "herdr"), `#!/bin/sh\necho "$*" >> "${herdrCalls}"\nexit 1\n`, { mode: 0o755 });
     // A11-84: the child is a test's, so it runs under the test rules (the real-bin tripwire, and no temporary-minter refusal for a fixture checkout).
     const env = { PATH: `${home}/.opencode/bin:${bin}:${process.env.PATH}`, HOME: home, AGENT_ORG_HOST: hostFile, AGENT_ORG_UNDER_TEST: "1" };
     const entry = join(TOOL_ROOT, "src/host-units.ts");
@@ -2496,13 +2498,14 @@ test("#2332: END TO END -- `host:install` then `host:check --json` on a temp HOM
     assert.match(detailOf(run("--json").stdout), /could not be asked what `claude` resolves to/);
     writeFileSync(join(bin, "zsh"), goodZsh, { mode: 0o755 });
     assert.match(detailOf(before), /resolves `claude` to .*\/stub-bin\/claude/, "and the control read a real `claude` elsewhere, not a failure to ask");
-    // `host:check` ALSO NOTES WHAT IT READS FROM THE MACHINE AND NOT FROM THE TEMP HOME: the seat roster it cannot find (#3539) and, where `/boot` holds a kernel newer than
-    // the running one, a pending reboot (HEY-77). This test is about the identity files and the compile cache, so only the notes about a file under the temp HOME are counted.
-    const ofThisHome = <N extends { unit: string }>(notes: N[]) => notes.filter((n) => n.unit.startsWith(home));
-    assert.equal(ofThisHome(after.notes).length, 1, "the person's user.name is carried as a note, and the correct .zshenv adds none");
+    // #3539: THE TEMP PROJECT HOLDS NO ROSTER, so `host:check` adds its own `persistent seats: UNKNOWN` note, and where `/boot` holds a kernel newer than the running one it
+    // notes a pending reboot (HEY-77). Neither is about the identity files or the compile cache, so both are set aside here and read by their own tests.
+    const ofTheInstall = <N extends { unit: string }>(notes: N[]) => notes.filter((n) => n.unit !== "persistent seats" && n.unit !== "kernel");
+    assert.match(readFileSync(herdrCalls, "utf8"), /workspace list/, "`host:check` asked the stand-in `herdr`, not the machine's");
+    assert.equal(ofTheInstall(after.notes).length, 1, "the person's user.name is carried as a note, and the correct .zshenv adds none");
     rmSync(join(home, ".zshenv"));
     const without = JSON.parse(run("--json").stdout);
-    assert.deepEqual(ofThisHome<{ unit: string, problem: string }>(without.notes).map((n: { problem: string }) => n.problem).sort(),
+    assert.deepEqual(ofTheInstall<{ unit: string, problem: string }>(without.notes).map((n: { problem: string }) => n.problem).sort(),
       ["GLOBAL GIT IDENTITY IS A PERSON'S", "INTERACTIVE SHELLS GET NO COMPILE CACHE UNDER THE HOME"],
       "WIRING: `host:check --json` carries the compile-cache note when the account's .zshenv is gone");
     assert.ok(without.findings.every((f: { unit: string }) => !f.unit.endsWith(".zshenv")), "and never as a finding");

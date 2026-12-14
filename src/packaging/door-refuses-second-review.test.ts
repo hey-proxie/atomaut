@@ -345,6 +345,9 @@ test("3199 the door and the gate share ONE decider: every case of the table gets
     return lifted;
   });
   assert.deepEqual(outcomes, [true, false, false, false], "the positive control occurs in its own population, and each negative is its own fact");
+});
+
+test("3199 the decider lifts nothing on a read it did not get", () => {
   assert.equal(refusalLifted({ refused: true, failingThen: null, failingNow: [] }), false, "an unread refused commit is not a green one");
   assert.equal(refusalLifted({ refused: true, failingThen: ["x"], failingNow: undefined }), false, "an unread head is not a green one");
 });
