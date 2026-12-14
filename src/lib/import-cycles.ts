@@ -4,6 +4,7 @@
  *
  * @module
  */
+
 /** Each file mapped to what it imports, or to what imports it. */
 type Graph = ReadonlyMap<string, readonly string[]>;
 
@@ -151,10 +152,8 @@ function shortestPath(imports: Graph, { start, isEnd, within }: Search): string[
   return found;
 }
 
-interface Growth {
+interface Growth extends Pick<Search, "isEnd" | "within"> {
   imports: Graph;
-  isEnd: (node: string) => boolean;
-  within: ReadonlySet<string>;
   seen: Set<string>;
 }
 

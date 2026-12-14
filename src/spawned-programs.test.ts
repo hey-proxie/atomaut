@@ -9,7 +9,6 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import "./work-gate.ts";
 import { readHostDrift } from "./work-gate/tick/tick-decisions-and-flags.ts";
 import { checkChairmanPath } from "./wake/release-line-and-seats.ts";
 

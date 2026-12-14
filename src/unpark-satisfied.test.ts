@@ -335,15 +335,19 @@ test("(#4202) no tree to run from is a refusal the row is routed with, never a t
   assert.deepEqual(unpark.promoteViaModule(7, () => ({ refusal: "disk full" })), { ok: false, refusal: "the tick has no linked worktree to run `row-file --promote=7` from: disk full" });
 });
 
+/** Written as relative paths, so that `check:changed` reads each as an edge and runs the pin below when one of these scripts changes. */
+const GATE_CHILDREN = ["./host-units.ts", "./row-file.ts", "./update-primary.ts"];
+
 test("(#4202) PIN: every script the gate starts that carries a launch guard is run with a working directory of its own -- the list, from the source", () => {
   const read = (f: string) => readFileSync(new URL(f, import.meta.url), "utf8");
+  const sourceRoot = fileURLToPath(new URL(".", import.meta.url));
   const byPath = (f: string) => [...read(f).matchAll(/new URL\("\.\/([a-z-]+\.ts)", import\.meta\.url\)/g)].map((m) => m[1]);
-  const byCommand = (f: string) => [...read(f).matchAll(/commandProgram\("([a-z:-]+)"\)/g)].map((m) => relative(fileURLToPath(new URL(".", import.meta.url)), commandProgram(m[1])));
+  const byCommand = (f: string) => [...read(f).matchAll(/commandProgram\("([a-z:-]+)"\)/g)].map((m) => relative(sourceRoot, commandProgram(m[1])));
   const starters = ["./work-gate.ts", "./unpark-satisfied.ts", "./work-gate/tick/tick-decisions-and-flags.ts"];
   const children = [...new Set(starters.flatMap((f) => [...byPath(f), ...byCommand(f)]))].sort();
   const guarded = children.filter((c) => /\blaunchGate\(/.test(read(`./${c}`)));
   // The positive control: the scan finds the children (update-primary, host-units, row-file) and finds row-file guarded.
-  assert.deepEqual(children.map((child) => `./${child}`), ["./host-units.ts", "./row-file.ts", "./update-primary.ts"]);
+  assert.deepEqual(children.map((child) => `./${child}`), GATE_CHILDREN);
   assert.deepEqual(guarded, ["row-file.ts"], "a new guarded child needs the owned worktree too: add it here and run it from tickWorktree()");
   assert.match(read("./unpark-satisfied.ts"), /spawnSync\(process\.execPath, \[ROW_FILE_ENTRY[^\n]*cwd: launch\.dir/, "row-file is spawned from the owned worktree");
 });

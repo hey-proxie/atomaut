@@ -461,9 +461,9 @@ describe("a quiet tick starts no process and asks no model", () => {
   });
 });
 
-// THE ENTRY, RUN AS THE TICK STARTS IT (a11ign/a11ign#3701). `checkChairmanPath` spawns this file as a process, and the cases above call `main` with an injected queue, which skips
-// `realQueue()`: the one call that loads the queue's modules with `import()`. While they led back to `selftest.ts`, a top-level `await` in the entry closed that import into a cycle on a module
-// still waiting on its own `await`, so Node drained the loop and exited 13 every time a run was due. HEY-80 ended that path, and `packaging/row-mode-cycle.test.ts` fails if `wake/` takes it again. NOTHING HERE QUEUES AN ORDER: the state file says a run is already waiting, so the tick goes straight to
+// THE ENTRY, RUN AS THE TICK STARTS IT (a11ign/a11ign#3701). `checkChairmanPath` spawns this file as a process, and the cases above inject a queue, so they skip `realQueue()` and its `import()`.
+// While that `import()` led back to `selftest.ts`, a top-level `await` in the entry closed a cycle on a module still waiting, and Node exited 13. HEY-80 ended that path (`row-mode-cycle.test.ts`).
+// NOTHING HERE QUEUES AN ORDER: the state file says a run is already waiting, so the tick goes straight to
 // `settlePending` (`realQueue()`, then a READ of the queue file) and the only files it writes are the self-test's own, under the isolated `HOME`.
 const ENTRY = fileURLToPath(new URL("./selftest.ts", import.meta.url));
 const UNSETTLED_TOP_LEVEL_AWAIT = 13;

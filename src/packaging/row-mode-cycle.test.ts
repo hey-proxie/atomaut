@@ -36,6 +36,8 @@ function assertTheGraphHoldsEdges(importers: ImporterMap): void {
 const describeCycle = ({ ticketSide, chain }: MixedCycle): string =>
   [`a cycle with row mode holds ${ticketSide.length} ticket-side module(s): ${ticketSide.join(", ")}`, `  one chain that closes it: ${chain.join(" -> ")}`].join("\n");
 
+const { sources, importers } = readGraph();
+
 function readGraph(): { sources: SourceText[]; importers: ImporterMap } {
   const listed = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], { cwd: ROOT, env: sandboxGitEnv(), encoding: "utf8", maxBuffer: 1 << 26 });
   const sources = loadSources(ROOT, listed.split("\n").filter((path) => GRAPH_FILE.test(path)));
@@ -43,7 +45,6 @@ function readGraph(): { sources: SourceText[]; importers: ImporterMap } {
 }
 
 test("no import cycle holds both a row-mode module and a ticket-side module", () => {
-  const { importers } = readGraph();
   assertTheGraphHoldsEdges(importers);
 
   const cycles = mixedCycles(importers, { isRowMode: startsWithOneOf(ROW_MODE), isTicketSide: startsWithOneOf(TICKET_SIDE) });
@@ -51,6 +52,5 @@ test("no import cycle holds both a row-mode module and a ticket-side module", ()
 });
 
 test("a change to a program row mode spawns still selects the launch-guard pin, which reads it by a computed path", () => {
-  const { sources, importers } = readGraph();
   assert.ok(filesReaching(importers, sources, ["src/host-units.ts"]).has("src/unpark-satisfied.test.ts"));
 });
