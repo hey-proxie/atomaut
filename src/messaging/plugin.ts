@@ -32,9 +32,21 @@ export class MessagingPluginRefusal extends Error {}
 
 /** The provider that also listens (`listen`, messaging contract 1.1), for the listener: it reads the token and the chairman's chat id, and not the announcements channel, since a listener never announces. */
 export async function messagingListener(config: MessagingOn, context: MessagingContext = {}): Promise<MessagingProvider> {
-  const { module } = await loadMessagingModule(config.provider, context);
-  return module.create(pluginSettingsOf({ ...config, announcementsFile: null }, { conversation: true }), messagingPluginDeps(context)) as MessagingProvider;
+  return builtProvider(config.provider, pluginSettingsOf({ ...config, announcementsFile: null }, { conversation: true }), context);
 }
+
+/** The provider the plugin named `name` builds from `settings` in `context`. REFUSES a spoken one whose manifest does not say so, which `chairman:reply --dry-run` would show as written text. */
+async function builtProvider(name: string, settings: PluginSettings, context: MessagingContext): Promise<MessagingProvider> {
+  const { plugin, module } = await loadMessagingModule(name, context);
+  const provider = module.create(settings, messagingPluginDeps(context)) as MessagingProvider;
+  if (provider.capabilities?.spoken === true && plugin.spoken !== true) {
+    throw new MessagingPluginRefusal(`the messaging plugin ${name} was refused: its provider is spoken and its manifest does not say "agentOrg.spoken": true`);
+  }
+  return provider;
+}
+
+/** Whether the manifest of the plugin named `name` in `catalog` says its provider is spoken: read without building it. */
+export const isSpokenProvider = (name: string, catalog: Catalog = defaultCatalog()): boolean => pluginNamed(catalog, name)?.spoken === true;
 
 /** The plugin a configuration names, and its module: REFUSED by name when it is not a bundled plugin. */
 export async function loadMessagingModule(provider: string, { catalog = defaultCatalog(), importModule }: Pick<MessagingContext, "catalog" | "importModule"> = {}): Promise<Readonly<{ plugin: CatalogPlugin; module: PluginModule }>> {
@@ -81,6 +93,5 @@ export function pluginProviders({ announcements = true }: Readonly<{ announcemen
  * moment of building.
  */
 export async function messagingProvider(config: MessagingOn, context: MessagingContext = {}): Promise<MessagingProvider> {
-  const { module } = await loadMessagingModule(config.provider, context);
-  return module.create(pluginSettingsOf(config), messagingPluginDeps(context)) as MessagingProvider;
+  return builtProvider(config.provider, pluginSettingsOf(config), context);
 }

@@ -33,15 +33,17 @@ import { ANSWER_PREFIX } from "../project-vocabulary.ts";
 import { createAnswers } from "./answers.ts";
 import type { Answered, GithubWriter } from "./answers.ts";
 import { MessagingConfigRefusal, type MessagingOn, readMessagingConfig } from "./config.ts";
-import { createConverse, notReached } from "./converse.ts";
+import { createConverse, heardFrom, inboundRef, notReached } from "./converse.ts";
 import { createGithubWriter } from "./github-writer.ts";
 import { createInbound } from "./inbound.ts";
+import { createIntentHandler } from "./intent.ts";
 import { createLedger, describeError } from "./ledger.ts";
 import { acquireLock, ListenerLockHeld } from "./listener-lock.ts";
 import { createOffsetStore } from "./offsets.ts";
 import { messagingListener } from "./plugin.ts";
 import type { MessagingProvider } from "./provider-contract.ts";
 import { SecretFileRefusal } from "./secret.ts";
+import { speaking } from "./spoken.ts";
 import { accountIsDeclared, defaultLedgerPath, readChairman, trackerRepo } from "./state.ts";
 import type { Readers } from "./placeholders.ts";
 import { createWatchReaders, hostFiles } from "./watch-list.ts";
@@ -121,6 +123,7 @@ async function pollForMessages({ config, chairman, state, keepStop }: { config: 
   keepStop(startNoticeRetries({ ledger, send, now, log: err, signal: stopping }));
   await provider.listen({
     inbound, offsets: createOffsetStore(join(state, OFFSET_FILE), { log: err }), chairman, sleep, log: err, signal: stopping,
+    onIntent: createIntentHandler({ provider, ledger, log: err }),
     onForward: onForward ?? createForwarder({ answers, send, converse: tellingWhenUndelivered({ ledger, send, converse: converse ?? conversation.forward }), log: err, clearKeyboard: clearKeyboardOf(provider) }),
   });
 }
@@ -132,9 +135,9 @@ async function pollForMessages({ config, chairman, state, keepStop }: { config: 
  */
 async function wireListener({ config, chairman }: { config: MessagingOn; chairman: Chairman; }, deps: ListenerDeps) {
   const ledger = createLedger({ path: defaultLedgerPath(deps.home), now: deps.now });
-  const inbound = createInbound({ ledger, chairman });
   const provider = await messagingListener(config, { fetch: deps.fetch, sleep: deps.sleep, log: deps.err });
-  const send = (message: { text: string; replyTo?: string; }) => provider.send(message);
+  const inbound = createInbound({ ledger, chairman, identity: provider.identity });
+  const send = speaking(provider.capabilities, (message: { text: string; replyTo?: string; actions?: { label: string; data: string; }[]; }) => provider.send(message));
   const conversation = createConverse({ chairman, ledger, send, now: deps.now });
   const answers = await listenerAnswers({ ledger, chairman, conversation }, deps);
   return { ledger, inbound, provider, send, conversation, answers };
@@ -294,9 +297,9 @@ export function tellingWhenUndelivered({ ledger, send, converse }: {
         converse: (accepted: Readonly<Record<string, any>>) => Promise<unknown> | unknown;
     }): (accepted: Readonly<Record<string, any>>) => Promise<void> {
   async function refuse(accepted: Readonly<Record<string, any>>, cause: unknown): Promise<never> {
-    const ack = await sendNotice(send, String(accepted.messageId));
+    const ack = await sendNotice(send, inboundRef(accepted));
     ledger.append({
-      direction: "in", origin: "converse", updateId: accepted.updateId, messageRef: String(accepted.messageId), verdict: "refused", handoff: null,
+      direction: "in", origin: "converse", updateId: accepted.updateId, messageRef: inboundRef(accepted), ...heardFrom(accepted), verdict: "refused", handoff: null,
       ackRef: ack.ref, error: describeError(cause),
     });
     if (ack.error !== null) throw new Error("the queue could not be reached and the chairman could not be told", { cause: ack.error });

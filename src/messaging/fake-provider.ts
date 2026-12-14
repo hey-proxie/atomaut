@@ -6,7 +6,8 @@
 //
 // TypeScript since a11ign/a11ign#3556: only tests import it, and node strips the types itself (docs/guide/development.md, "Source is TypeScript").
 
-import { AUDIENCE, AUDIENCES, type ListenOptions, type MessagingCapabilities } from "./provider-contract.ts";
+import { AUDIENCE, AUDIENCES, type InboundEvent, type Intent, type ListenOptions, type MessagingCapabilities } from "./provider-contract.ts";
+import { writtenFormProblems } from "./spoken.ts";
 
 const DEFAULT_MAX_TEXT = 4096;
 
@@ -18,8 +19,18 @@ export const FULL_CAPABILITIES = Object.freeze({ silent: true, buttons: true, re
 
 type Record_ = Record<string, any>;
 
-export function createFakeProvider({ id = "fake", capabilities = {} }: { id?: string; capabilities?: MessagingCapabilities } = {}) {
+/**
+ * What the contract's 1.2 adds is opt-in, so `createFakeProvider()` is the fake every core test already sends through: `capabilities.spoken` makes `send`
+ * refuse a written text, `interruptible` adds `interrupt`, and `identity` is declared when given. `sendMs` is how long a send of `maxText` characters
+ * takes; a shorter one takes its share of that, as speech does.
+ */
+export type FakeOptions = { id?: string; capabilities?: MessagingCapabilities; interruptible?: boolean; sendMs?: number; identity?: Readonly<{ from: string }> };
+
+export function createFakeProvider({ id = "fake", capabilities = {}, interruptible = false, sendMs = 0, identity }: FakeOptions = {}) {
   const declared = { ...FULL_CAPABILITIES, ...capabilities };
+  const speech = createSpeech(sendMs / declared.maxText);
+  const intents: Intent[] = [];
+  const events: InboundEvent[] = [];
   const sent: Record_[] = [];
   const inbox: Record_[] = [];
   const failures: unknown[] = [];
@@ -37,6 +48,15 @@ export function createFakeProvider({ id = "fake", capabilities = {} }: { id?: st
   return {
     id,
     capabilities: declared,
+    ...(identity === undefined ? {} : { identity }),
+    interrupts: 0,
+    ...(interruptible ? { async interrupt(this: { interrupts: number }) { this.interrupts += 1; speech.cutAll(); } } : {}),
+    receiveIntent(kind: Intent["kind"]) {
+      intents.push({ kind });
+    },
+    receiveEvent(event: InboundEvent) {
+      events.push(event);
+    },
     sent,
     edits,
     pinned,
@@ -62,12 +82,15 @@ export function createFakeProvider({ id = "fake", capabilities = {} }: { id?: st
       if (message.text.length > declared.maxText) {
         throw new RangeError(`fake provider: ${message.text.length} characters exceeds maxText ${declared.maxText}`);
       }
+      const unspeakable = declared.spoken === true ? writtenFormProblems(message.text) : [];
+      if (unspeakable.length > 0) throw new RangeError(`fake provider: a spoken provider cannot say ${unspeakable.join(" or ")}`);
       const silent = declared.silent && message.silent === true;
       const messageRef = `fake-${sent.length + 1}`;
       // `destination` is where it WENT: the audience's own place with two destinations, the one chat with one.
       const destination = declared.destinations >= AUDIENCES.length ? audience : AUDIENCE.ask;
       sent.push({ messageRef, text: message.text, silent, actions: message.actions, replyTo: message.replyTo, audience, destination });
-      return { messageRef, silent, audience };
+      const interrupted = sendMs > 0 && await speech.say(message.text.length);
+      return { messageRef, silent, audience, ...(interrupted ? { interrupted } : {}) };
     },
     async edit({ messageRef, text }: { messageRef: string; text: string; audience?: string }) {
       if (failures.length > 0) throw failures.shift();
@@ -92,21 +115,45 @@ export function createFakeProvider({ id = "fake", capabilities = {} }: { id?: st
     },
     /** The inbound loop (messaging contract 1.1), generic: see {@link listenOver}. */
     listen(options: ListenOptions): Promise<void> {
-      return listenOver(this, deleted, options);
+      return listenOver({ provider: this, deleted, intents, events }, options);
     },
   };
 }
 
+/** The sends in flight: each lasts `msPerCharacter` times its length, and `cutAll` ends them at once. */
+function createSpeech(msPerCharacter: number) {
+  const inFlight = new Set<() => void>();
+  return {
+    say: (characters: number) => saying(inFlight, msPerCharacter * characters),
+    cutAll() {
+      for (const cut of inFlight) cut();
+      inFlight.clear();
+    },
+  };
+}
+
+/** Resolves to false after `ms`, or to true as soon as the function it adds to `inFlight` is called. */
+function saying(inFlight: Set<() => void>, ms: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const cut = () => { clearTimeout(timer); resolve(true); };
+    const finish = () => { inFlight.delete(cut); resolve(false); };
+    const timer = setTimeout(finish, ms);
+    inFlight.add(cut);
+  });
+}
+
 type Pollable = { poll: (cursor: number | undefined, signal?: AbortSignal) => Promise<{ updates: Record_[]; cursor: number | undefined }>; send: (message: { text: string }) => Promise<unknown> };
-type Listener = Required<Pick<ListenOptions, "inbound" | "offsets" | "onForward">> & Pick<ListenOptions, "signal"> & { provider: Pollable; deleted: Record_[] };
+type Inbox = { provider: Pollable; deleted: Record_[]; intents: Intent[]; events: InboundEvent[] };
+type Listener = Required<Pick<ListenOptions, "inbound" | "offsets" | "onForward" | "onIntent">> & Pick<ListenOptions, "signal"> & Inbox;
 type Position = { cursor: number | undefined };
 
 /**
  * Polls `provider`, hands each update to the core, and does what the core says (delete the message that held a credential, send the reply, forward what is accepted). It returns when the signal aborts
  * or when `poll` has nothing more: an in-memory inbox has no long poll to wait on, so a test that receives its updates first runs to the end.
+ * The intents and events queued in `inbox` are handed over in each turn (to `onIntent`, and to `inbound.accept`), before its updates and before it says there is nothing more.
  */
-async function listenOver(provider: Pollable, deleted: Record_[], { inbound, offsets, onForward = () => {}, signal }: ListenOptions): Promise<void> {
-  const listener = { provider, deleted, inbound, offsets, onForward, signal };
+async function listenOver(inbox: Inbox, { inbound, offsets, onForward = () => {}, onIntent = () => {}, signal }: ListenOptions): Promise<void> {
+  const listener = { ...inbox, inbound, offsets, onForward, onIntent, signal };
   let position: Position | null = { cursor: offsets.read() };
   while (position !== null && signal?.aborted !== true) position = await takeNextBatch(listener, position);
 }
@@ -114,14 +161,15 @@ async function listenOver(provider: Pollable, deleted: Record_[], { inbound, off
 /** Takes the batch after `cursor` and says where `listener` then is, or null when `poll` has nothing more. */
 async function takeNextBatch(listener: Listener, { cursor }: Position): Promise<Position | null> {
   const batch = await listener.provider.poll(cursor, listener.signal);
+  for (const intent of listener.intents.splice(0)) await listener.onIntent(intent);
+  for (const event of listener.events.splice(0)) await actOn(listener, listener.inbound.accept!(event));
   if (batch.updates.length === 0) return null;
-  for (const update of batch.updates) await actOn(listener, update);
+  for (const update of batch.updates) await actOn(listener, listener.inbound.handle(update));
   if (batch.cursor !== undefined && batch.cursor !== cursor) listener.offsets.write(batch.cursor);
   return { cursor: batch.cursor };
 }
 
-async function actOn({ provider, deleted, inbound, onForward }: Listener, update: Record_): Promise<void> {
-  const action = inbound.handle(update);
+async function actOn({ provider, deleted, onForward }: Listener, action: any): Promise<void> {
   if (action.action === "reply") {
     if (action.deleteMessage !== null) deleted.push(action.deleteMessage);
     await provider.send({ text: action.text });

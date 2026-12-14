@@ -63,9 +63,9 @@ function seedWorld(world: FakeRowsWorld): void {
  *   under each ref, which is what `--to` is checked against (`ledger` in the result is what the command wrote AFTER those); with `fetch` given and no `providers`, the command builds the
  *   REAL Telegram provider, which is how the secret-file wiring is exercised; otherwise it is handed `provider`
  */
-async function run(argv: string[], { messaging = true, env = { GH_CONFIG_DIR: "/workers/gh" }, stdin = "", seed = seedWorld, provider = createFakeProvider(), providers, fetch, inbound = [], ...where }: {
+async function run(argv: string[], { messaging = true, env = { GH_CONFIG_DIR: "/workers/gh" }, stdin = "", seed = seedWorld, provider = createFakeProvider(), providers, fetch, inbound = [], spoken, ...where }: {
     messaging?: boolean; env?: Record<string, string | undefined>; stdin?: string; seed?: (world: FakeRowsWorld) => void; provider?: ReturnType<typeof createFakeProvider>;
-    providers?: Record<string, any>; fetch?: typeof fetch; home?: string; root?: string; wakeLedgerPath?: () => Promise<string>; inbound?: string[];
+    providers?: Record<string, any>; fetch?: typeof fetch; home?: string; root?: string; wakeLedgerPath?: () => Promise<string>; inbound?: string[]; spoken?: boolean;
 } = {}) {
   const fixture = project({ messaging });
   messagingHost(REPO, seed);
@@ -75,7 +75,7 @@ async function run(argv: string[], { messaging = true, env = { GH_CONFIG_DIR: "/
   const code = await main(argv, {
     root, home, env, now: () => NOW, gh: noGh, systemctl: fixtureSystemctl, readStdin: async () => stdin, ...(where.wakeLedgerPath === undefined ? {} : { wakeLedgerPath: where.wakeLedgerPath }),
     ...(fetch === undefined ? { providers: providers ?? { telegram: () => provider } } : { fetch }),
-    out: (line) => out.push(line), err: (line) => err.push(line),
+    out: (line) => out.push(line), err: (line) => err.push(line), ...(spoken === undefined ? {} : { isSpoken: () => spoken }),
   });
   return { code, out: out.join("\n"), err: err.join("\n"), provider, ledger: readLedgerLines(defaultLedgerPath(home)).slice(inbound.length), ledgerPath: defaultLedgerPath(home) };
 }
@@ -551,5 +551,44 @@ describe("#3565 a refusal for a '#N' prints the corrected text with the row's va
     assert.match(err, /the reader returned "closed" for #3542, not "merged"/);
     assert.doesNotMatch(err, /corrected, send this instead/);
     assert.deepEqual(provider.sent, []);
+  });
+});
+
+describe("HEY-68: `chairman:reply` over a spoken provider", () => {
+  const TEXT = "{{ready.count}} rows are ready, see https://example.test/board.";
+  const spokenProvider = (capabilities: Record<string, unknown> = {}) => createFakeProvider({ capabilities: { spoken: true, ...capabilities } });
+
+  test("is sent the spoken text, and a written provider today's", async () => {
+    const spoken = await run([TEXT], { provider: spokenProvider() });
+    assert.equal(spoken.code, EXIT.ok, spoken.err);
+    assert.equal(spoken.provider.sent[0].text, "2 rows are ready, see.");
+    const written = await run([TEXT]);
+    assert.equal(written.provider.sent[0].text, `2 rows are ready, see https://example.test/board.\n\n${STAMP}`);
+  });
+
+  test("is held to a spoken provider's maxText, and a written one's longer maxText does not lengthen a reply", async () => {
+    const short = await run([TEXT], { provider: spokenProvider({ maxText: 10 }) });
+    assert.equal(short.code, EXIT.refused);
+    assert.match(short.err, /over the 10 a spoken reply may be/);
+    const long = "a".repeat(5000);
+    const written = await run([long], { provider: createFakeProvider({ capabilities: { maxText: 20_000 } }) });
+    assert.equal(written.code, EXIT.refused);
+    assert.match(written.err, /over the 4096 the provider carries/);
+  });
+
+  test("`--dry-run` prints the spoken text for a provider its manifest says is spoken", async () => {
+    const provider = spokenProvider();
+    const { code, out } = await run(["--dry-run", TEXT], { provider, spoken: true });
+    assert.equal(code, EXIT.ok);
+    assert.match(out, /would send:\n2 rows are ready, see\.\n/);
+    assert.deepEqual(provider.sent, []);
+  });
+});
+
+describe("HEY-68: a provider that states no capabilities", () => {
+  test("is still sent to", async () => {
+    const provider = createFakeProvider();
+    const result = await run(["All quiet."], { provider: { ...provider, capabilities: undefined as unknown as typeof provider.capabilities } });
+    assert.equal(result.code, EXIT.ok, result.err);
   });
 });

@@ -625,3 +625,46 @@ async function actionOfTick(run: ReturnType<typeof harness>, event: unknown) {
   const [decision] = await run.tick([event]);
   return decision.action;
 }
+
+describe("HEY-68: a spoken provider is sent what can be said", () => {
+  test("an event goes out without its URLs and links, and the ledger holds what was said", async () => {
+    const run = harness({ capabilities: { spoken: true } });
+    const [decision] = await run.tick([request(1, { text: "row 1 needs you, see https://example.test/1" })]);
+    assert.equal(decision.action, "sent");
+    assert.equal(run.provider.sent[0].text, "row 1 needs you, see");
+    assert.equal(run.lines()[0].text, "row 1 needs you, see");
+    const written = harness();
+    await written.tick([request(1, { text: "row 1 needs you, see https://example.test/1" })]);
+    assert.equal(written.provider.sent[0].text, "row 1 needs you, see https://example.test/1\nhttps://example.test/1", "a written provider is sent what it always was");
+  });
+
+  test("a text that was nothing but a link is named by its key, and not refused on every tick", async () => {
+    const run = harness({ capabilities: { spoken: true } });
+    const [decision] = await run.tick([request(2, { text: "https://example.test/2" })]);
+    assert.equal(decision.action, "sent");
+    assert.equal(run.provider.sent[0].text, "request:a11ign/a11ign#2");
+  });
+
+  test("a cleared notice says its outcome without the URL", async () => {
+    const run = harness({ capabilities: { spoken: true } });
+    await run.tick([request(3)]);
+    await tickAt(run, START + MINUTE, [request(3, { resolved: true, text: "done in https://example.test/pull/3" })]);
+    assert.equal(run.provider.sent[1].text, "Cleared: done in");
+    assert.equal(run.lines()[1].outcome, "done in");
+  });
+
+  test("a spoken provider keeps no pinned list and ticks nothing, though it says it can edit and pin", async () => {
+    const run = harness({ capabilities: { spoken: true, edit: true, pin: true } });
+    await run.tick([request(4)]);
+    assert.equal(run.provider.sent.length, 1);
+    assert.deepEqual(run.provider.pinned, []);
+  });
+
+  test("a send an interrupt cut short is ledgered as sent and interrupted", async () => {
+    const run = harness();
+    const send = run.provider.send;
+    run.provider.send = async (message) => ({ ...(await send(message)), interrupted: true });
+    await run.tick([request(5)]);
+    assert.deepEqual([run.lines()[0].status, run.lines()[0].interrupted], ["sent", true]);
+  });
+});

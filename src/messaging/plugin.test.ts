@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildCatalog } from "../plugins/registry.ts";
 import type { MessagingOn } from "./config.ts";
-import { loadMessagingModule, messagingListener, messagingPluginDeps, messagingProvider, MessagingPluginRefusal, pluginProviders, pluginSettingsOf } from "./plugin.ts";
+import { isSpokenProvider, loadMessagingModule, messagingListener, messagingPluginDeps, messagingProvider, MessagingPluginRefusal, pluginProviders, pluginSettingsOf } from "./plugin.ts";
 import { SecretFileRefusal } from "./secret.ts";
 
 const TOKEN = "123456789:AAFk3x9Q-test_token_value_ZZ";
@@ -105,4 +105,15 @@ test("a command that speaks only to the chairman's chat builds its provider with
   await assert.rejects(pluginProviders().telegram(bad, { fetch: telegram().fetch }), SecretFileRefusal, "the default reads it");
   const provider = await pluginProviders({ announcements: false }).telegram(bad, { fetch: telegram().fetch });
   assert.equal(provider.id, "telegram");
+});
+
+test("HEY-68: a spoken provider is built only by a plugin whose manifest says it is spoken, and the manifest is read without building", async () => {
+  const module = (capabilities: { spoken: boolean }) => async () => ({ create: () => ({ capabilities }), doctorChecks: () => [], onboardSteps: [] });
+  const catalogOf = ({ spoken }: { spoken?: boolean } = {}) => buildCatalog({ files: { directories: (path) => (path.endsWith("/plugins") ? ["telegram"] : []),
+    text: (path) => (path.endsWith("/telegram/package.json") ? JSON.stringify({ agentOrg: { concern: "messaging", contract: "1.2", description: "A voice.", entry: "index.ts", spoken } }) : null), isFile: () => true } });
+  for (const build of [messagingProvider, messagingListener]) {
+    await assert.rejects(build(CONFIG, { catalog: catalogOf(), importModule: module({ spoken: true }) }), /its provider is spoken and its manifest does not say "agentOrg.spoken": true/);
+    assert.equal((await build(CONFIG, { catalog: catalogOf({ spoken: true }), importModule: module({ spoken: true }) })).capabilities.spoken, true);
+  }
+  assert.deepEqual([isSpokenProvider("telegram", catalogOf({ spoken: true })), isSpokenProvider("telegram", catalogOf()), isSpokenProvider("telegram"), isSpokenProvider("carrier-pigeon")], [true, false, false, false]);
 });

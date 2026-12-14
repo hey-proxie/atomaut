@@ -3,7 +3,7 @@
 // layers against what the chairman's chat could be made to carry (the classifier on the way in, `ceo`'s brief, and this).
 //
 // **A CLAIM ABOUT THE ORGANISATION CAN ONLY ARRIVE AS A PLACEHOLDER** (`placeholders.ts`), and a placeholder is RE-READ from its source at send time, so
-// the chairman reads a fact as of a minute, stamped on the message (`as of 14:05Z`), and never an agent's memory of it. Everything outside a
+// the chairman reads a fact as of a minute, stamped on a written message (`as of 14:05Z`), and never an agent's memory of it. Everything outside a
 // placeholder is judged as free text, and is REFUSED when it carries a claim in a form a placeholder exists for:
 //   * a `#<number>`: a row or pull request is cited by `#{{pr:N.number}}`, which is also a read that it exists,
 //   * a state word (merged, closed, green, red, passing, passed, failed, failing, done, approved): its state is `{{pr:N.state}}` or `{{run:ID.conclusion}}`,
@@ -32,6 +32,7 @@ import { attemptAsync } from "../lib/attempt.ts";
 import { describeError } from "./ledger.ts";
 import type { Readers } from "./placeholders.ts";
 import { MASK, parsePlaceholders, readPlaceholders, renderSegments } from "./placeholders.ts";
+import { spokenForm } from "./spoken.ts";
 
 const DEFAULT_MAX_TEXT = 4096;
 const OPINION_MARKER = /^My read:/m;
@@ -97,25 +98,25 @@ export type Prepared = { outcome: "refused"; problems: Problem[]; sendable?: str
 /** The field only when there is one, so a refusal without it is the shape it always had. */
 const withCorrection = (corrected: string | undefined): { corrected?: string; } => (corrected === undefined ? {} : { corrected });
 
-/** `send` is the provider's, the ONE way out; `readers` re-read every fact (`createGhReaders` is the real set). */
-export function createReply({ send, ledger, readers, now = Date.now, maxText = DEFAULT_MAX_TEXT }: {
-        send: (message: { text: string; replyTo?: string; }) => Promise<{ messageRef: string; }>;
+/** `send` is the provider's, the ONE way out; `readers` re-read every fact (`createGhReaders` is the real set). `spoken` is the provider's capability of that name. */
+export function createReply({ send, ledger, readers, now = Date.now, maxText = DEFAULT_MAX_TEXT, spoken = false }: {
+        send: (message: { text: string; replyTo?: string; }) => Promise<{ messageRef: string; interrupted?: boolean; }>;
         ledger: { append: (entry: Record<string, unknown>) => Record<string, any>; };
-        readers: Readers; now?: () => number; maxText?: number;
+        readers: Readers; now?: () => number; maxText?: number; spoken?: boolean;
     }) {
   return {
     /** `replyTo` is the chairman's message this answers. */
     async send(text: string, { replyTo }: { replyTo?: string; } = {}): Promise<{ outcome: "sent"; messageRef: string; text: string; values: Record<string, string>; } |
       { outcome: "refused"; problems: Problem[]; sendable?: string; corrected?: string; } | { outcome: "failed"; error: string; }> {
-      const prepared = await prepareReply(text, { readers, now, maxText });
+      const prepared = await prepareReply(text, { readers, now, maxText, spoken });
       if (prepared.outcome === "refused") return prepared;
-      const line = { direction: "reply", replyTo: replyTo ?? null, asOf: new Date(prepared.at).toISOString(), values: prepared.values, text: prepared.text };
+      const line = { direction: "reply", replyTo: replyTo ?? null, asOf: new Date(prepared.at).toISOString(), values: prepared.values, text: prepared.text, ...(spoken ? { spoken } : {}) };
       const delivery = await deliver(send, { text: prepared.text, replyTo });
       if ("error" in delivery) {
         ledger.append({ ...line, status: "failed", providerMessageId: null, error: delivery.error });
         return { outcome: "failed", error: delivery.error };
       }
-      ledger.append({ ...line, status: "replied", providerMessageId: delivery.messageRef, error: null });
+      ledger.append({ ...line, status: "replied", providerMessageId: delivery.messageRef, error: null, ...(delivery.interrupted ? { interrupted: true } : {}) });
       return { outcome: "sent", messageRef: delivery.messageRef, text: prepared.text, values: prepared.values };
     },
   };
@@ -125,38 +126,47 @@ export function createReply({ send, ledger, readers, now = Date.now, maxText = D
  * Hands `message` to `send`: its ref, or why it did not go. The ledger is not written here, on purpose: a ledger that cannot be written throws to the caller, and must not be
  * recorded as a send that failed.
  */
-async function deliver(send: Parameters<typeof createReply>[0]["send"], message: { text: string; replyTo?: string; }): Promise<{ messageRef: string; } | { error: string; }> {
-  const sent = await attemptAsync(() => messageRefOf(send, message));
-  return sent.ok ? { messageRef: sent.value } : { error: describeError(sent.error) };
+async function deliver(send: Parameters<typeof createReply>[0]["send"], message: { text: string; replyTo?: string; }): Promise<{ messageRef: string; interrupted: boolean; } | { error: string; }> {
+  const sent = await attemptAsync(() => resultOf(send, message));
+  return sent.ok ? sent.value : { error: describeError(sent.error) };
 }
 
-/** The ref `send` gave `message`. @throws {Error} when it gave none */
-async function messageRefOf(send: Parameters<typeof createReply>[0]["send"], message: { text: string; replyTo?: string; }): Promise<string> {
-  const { messageRef } = await send(message);
+/** What `send` said of `message`: its ref, and whether an interrupt cut it short. @throws {Error} when it gave no ref */
+async function resultOf(send: Parameters<typeof createReply>[0]["send"], message: { text: string; replyTo?: string; }): Promise<{ messageRef: string; interrupted: boolean; }> {
+  const { messageRef, interrupted } = await send(message);
   if (typeof messageRef !== "string" || messageRef === "") throw new Error("provider returned no messageRef");
-  return messageRef;
+  return { messageRef, interrupted: interrupted === true };
 }
 
 /**
  * Checks `text` and reads its placeholders; sends nothing. A refusal is a value, never a throw: it is an ordinary result of an agent writing a reply.
+ * With `spoken`, what would be sent is the spoken form, with no URL and no `as of` line; `maxText` is then what keeps it short, and the writer shortens,
+ * since a cut fact is a wrong fact.
  */
-export async function prepareReply(text: string, { readers, now, maxText = DEFAULT_MAX_TEXT }: { readers: Readers; now: () => number; maxText?: number; }): Promise<Prepared> {
+export async function prepareReply(text: string, { readers, now, maxText = DEFAULT_MAX_TEXT, spoken = false }: { readers: Readers; now: () => number; maxText?: number; spoken?: boolean; }): Promise<Prepared> {
   if (typeof text !== "string" || text.trim() === "") return { outcome: "refused", problems: [{ placeholder: null, reason: "the reply is empty" }] };
   const { facts, opinion } = splitOpinion(text);
-  const [spoken, opined] = [parsePlaceholders(facts), parsePlaceholders(opinion)];
-  const rows = await readReferencedRows(spoken.masked, readers);
-  const problems = [...spoken.problems, ...opined.problems, ...freeTextProblems(spoken.masked, rows)];
-  if (problems.length > 0) return { outcome: "refused", problems, ...withCorrection(correctionOf({ facts, opinion }, spoken, rows)) };
+  const [stated, opined] = [parsePlaceholders(facts), parsePlaceholders(opinion)];
+  const rows = await readReferencedRows(stated.masked, readers);
+  const problems = [...stated.problems, ...opined.problems, ...freeTextProblems(stated.masked, rows)];
+  if (problems.length > 0) return { outcome: "refused", problems, ...withCorrection(correctionOf({ facts, opinion }, stated, rows)) };
 
-  const { values, failures, at } = await readPlaceholders([...spoken.placeholders, ...opined.placeholders], { readers, now });
+  const { values, failures, at } = await readPlaceholders([...stated.placeholders, ...opined.placeholders], { readers, now });
   if (failures.length > 0) return { outcome: "refused", problems: failures, sendable: couldNotCheck(failures.map((failure) => failure.placeholder)) };
 
-  const body = `${renderSegments(spoken.segments, values)}${renderSegments(opined.segments, values)}`.trimEnd();
-  const stamped = `${body}\n\nas of ${clockOf(at)}`;
-  if (stamped.length > maxText) {
-    return { outcome: "refused", problems: [{ placeholder: null, reason: `the reply is ${stamped.length} characters once the facts are in, over the ${maxText} the provider carries` }] };
-  }
-  return { outcome: "checked", text: stamped, values: Object.fromEntries(values), at };
+  const body = `${renderSegments(stated.segments, values)}${renderSegments(opined.segments, values)}`.trimEnd();
+  const sent = spoken ? spokenForm(body) : `${body}\n\nas of ${clockOf(at)}`;
+  const unsendable = unsendableReason(sent, { maxText, spoken });
+  if (unsendable !== null) return { outcome: "refused", problems: [{ placeholder: null, reason: unsendable }] };
+  return { outcome: "checked", text: sent, values: Object.fromEntries(values), at };
+}
+
+/** Why the finished text `sent` cannot go, `spoken` or written and at most `maxText` long, or null when it can. */
+function unsendableReason(sent: string, { maxText, spoken }: { maxText: number; spoken: boolean; }): string | null {
+  if (sent === "") return "the reply has nothing to say aloud once its links and time stamps are taken out";
+  if (sent.length <= maxText) return null;
+  const limit = spoken ? "a spoken reply may be, so shorten it" : "the provider carries";
+  return `the reply is ${sent.length} characters once the facts are in, over the ${maxText} ${limit}`;
 }
 
 /** Each `#N` in the free text `masked`, by its digits. */
@@ -190,8 +200,8 @@ function freeTextProblems(masked: string, rows: Map<string, RowReading>): Proble
 }
 
 /** The text with the readers' values in, only when THAT text passes the same check; undefined when the writer has more to mend than this. */
-function correctionOf({ facts, opinion }: { facts: string; opinion: string; }, spoken: ReturnType<typeof parsePlaceholders>, rows: Map<string, RowReading>): string | undefined {
-  const corrected = correctedFacts(spoken.segments, rows);
+function correctionOf({ facts, opinion }: { facts: string; opinion: string; }, stated: ReturnType<typeof parsePlaceholders>, rows: Map<string, RowReading>): string | undefined {
+  const corrected = correctedFacts(stated.segments, rows);
   if (rows.size === 0 || corrected === facts) return undefined;
   const again = parsePlaceholders(corrected);
   const stands = again.problems.length === 0 && freeTextProblems(again.masked, rows).length === 0;

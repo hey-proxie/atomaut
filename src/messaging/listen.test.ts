@@ -28,6 +28,9 @@ const { createConverse, notReached } = await import("./converse.ts");
 const { createInbound } = await import("./inbound.ts");
 const { createLedger, readLedgerLines } = await import("./ledger.ts");
 const { createFakeProvider } = await import("./fake-provider.ts");
+const { createIntentHandler } = await import("./intent.ts");
+const { checkMessage } = await import("./record.ts");
+const { verifyApproval } = await import("./session-queue.ts");
 
 const CHAIRMAN = Object.freeze({ userId: 4242, chatId: 4242 });
 /** The message id of a request the organisation sent: a reply to it is an answer, and a reply to anything else is conversation. */
@@ -583,5 +586,65 @@ describe("(#3646) the walk-through's readers are handed the fleet-watch files an
 
   test("CONTROL: the program passes what `hostFiles` named, and not nothing (the readers above would refuse if it did not)", () => {
     assert.match(SOURCE, /createWatchReaders\(trackerRepo\(root\), now, await hostFiles\(/);
+  });
+});
+
+describe("HEY-68: messaging contract 1.2 in the running listener", () => {
+  test("HEY-68: intents reach onIntent and never the queue", async () => {
+    const { ledger, inbound } = core();
+    const provider = createFakeProvider({ interruptible: true });
+    const queue = recordingQueue();
+    const forwarded: unknown[] = [];
+    for (const kind of ["stop", "wake", "sleep"] as const) provider.receiveIntent(kind);
+    const offsets = { read: () => undefined, write: () => {} };
+    await provider.listen({ inbound, offsets, chairman: CHAIRMAN, sleep: async () => {}, onForward: (accepted) => { forwarded.push(accepted); }, onIntent: createIntentHandler({ provider, ledger, log: () => {} }) });
+    assert.deepEqual(ledger.read().map((line) => [line.direction, line.intent]), [["intent", "stop"], ["intent", "wake"], ["intent", "sleep"]]);
+    assert.equal(provider.interrupts, 1);
+    assert.deepEqual([queue.calls, forwarded, provider.sent], [[], [], []]);
+  });
+
+  test("an inbound event from the provider's identity is queued for the liaison, saying nobody verified who spoke", async () => {
+    const { ledger } = core();
+    const provider = createFakeProvider({ identity: { from: "room" } });
+    const inbound = createInbound({ ledger, chairman: CHAIRMAN, identity: provider.identity });
+    const queue = recordingQueue();
+    const conversation = createConverse({ chairman: CHAIRMAN, ledger, send: (message) => provider.send(message), queue: queue.port, queuePath: "/nowhere/queue.jsonl", agents: () => [{ label: "liaison", status: "idle" }] });
+    provider.receiveEvent({ id: 1, from: "room", kind: "message", text: "what is ready" });
+    const offsets = { read: () => undefined, write: () => {} };
+    await provider.listen({ inbound, offsets, chairman: CHAIRMAN, sleep: async () => {}, onForward: async (accepted) => { await conversation.forward(accepted); } });
+    assert.equal(queue.calls.length, 1);
+    assert.equal(queue.calls[0].sender, "chairman via room");
+    assert.match(queue.calls[0].text, /NOT verified/);
+    assert.match(queue.calls[0].text, /^Message: event-1 \(event 1\)$/m);
+    assert.doesNotMatch(queue.calls[0].text, /Telegram/);
+    assert.equal(provider.sent[0].replyTo, "event-1");
+
+    const lines = ledger.read();
+    for (const text of ["what is ready", null]) {
+      const refused = checkMessage(lines, { ref: "event-1", text });
+      assert.match(!refused.ok ? refused.why : "accepted", /nobody verified who spoke/);
+    }
+    assert.equal(verifyApproval(lines, { ref: "event-1", words: "what is ready" }).ok, false, "it approves nothing in the chairman's queue");
+    const asked = checkMessage(lines, { ref: "event-1", text: null, unverified: "accept" });
+    assert.equal(asked.ok && asked.from, "room", "and ceo can still be asked about it");
+    assert.equal(checkMessage(lines, { ref: "1", text: null }).ok, false, "no Telegram ref names it");
+  });
+
+  test("an identity's message the queue could not take is ledgered under its own ref, as unverified", async () => {
+    const { ledger } = core();
+    const inbound = createInbound({ ledger, chairman: CHAIRMAN, identity: { from: "room" } });
+    const action = inbound.accept({ id: 2, from: "room", kind: "message", text: "what is ready" });
+    assert.ok(action.action === "forward");
+    const told: unknown[] = [];
+    const forward = tellingWhenUndelivered({ ledger, send: async (message) => { told.push(message.replyTo); return { messageRef: "n-1" }; }, converse: () => { throw new Error("no queue"); } });
+    await assert.rejects(forward(action.accepted), /could not be reached/);
+    const line = ledger.read().at(-1);
+    assert.deepEqual([line?.messageRef, line?.from, told], ["event-2", "room", ["event-2"]]);
+  });
+
+  test("the listener hands its provider the intent handler, checks events against its identity, and sends a spoken one the spoken form", () => {
+    assert.match(SOURCE, /onIntent: createIntentHandler\(\{ provider, ledger, log: err \}\)/);
+    assert.match(SOURCE, /createInbound\(\{ ledger, chairman, identity: provider\.identity \}\)/);
+    assert.match(SOURCE, /const send = speaking\(provider\.capabilities, /);
   });
 });
