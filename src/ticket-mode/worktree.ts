@@ -10,9 +10,10 @@
 // which the command names to the worker. A branch checked out somewhere else is in use there, and is refused.
 import { isStepBranch } from "./board-view/plan-steps.ts";
 import { execFile } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { sandboxGitEnv } from "../lib/git-env.ts";
+import { realLocation } from "../lib/real-location.ts";
 
 /** `git` run in `cwd`. Every call names its checkout: a `git` that names none asks whichever repository the process is in. */
 export type Git = (cwd: string, args: string[]) => Promise<string>;
@@ -55,9 +56,10 @@ export async function addWorktree({ repo, clone, path, branch, from }: { repo: s
  */
 async function reattachWorktree({ repo, clone, path, branch, base }: { repo: string; clone: string; path: string; branch: string; base: string }, git: Git): Promise<Prepared> {
   const registered = await registeredWorktrees(clone, git);
-  const elsewhere = registered.find((tree) => tree.branch === branch && realLocation(tree.path) !== realLocation(path));
+  const here = realLocation(path);
+  const elsewhere = registered.find((tree) => tree.branch === branch && realLocation(tree.path) !== here);
   if (elsewhere) throw new Error(`${repo}: branch ${branch} is checked out at ${elsewhere.path}, so it is not attached at ${path}`);
-  const stale = registered.find((tree) => realLocation(tree.path) === realLocation(path));
+  const stale = registered.find((tree) => realLocation(tree.path) === here);
   const pinned = stale === undefined ? undefined : await dropRegistration(clone, stale, git);
   await git(clone, ["worktree", "add", "--quiet", path, branch]);
   const reattached = await countCommits(clone, `origin/${base}..refs/heads/${branch}`, git);
@@ -92,13 +94,6 @@ async function dropRegistration(clone: string, tree: Registered, git: Git): Prom
 /** How many commits `range` holds in `clone`, asked through `git`. */
 async function countCommits(clone: string, range: string, git: Git): Promise<number> {
   return Number((await git(clone, ["rev-list", "--count", range])).trim());
-}
-
-/** `path` with the links of its existing part followed, as git records a worktree, so that a folder that is gone still compares equal to its registration. */
-function realLocation(path: string): string {
-  if (existsSync(path)) return realpathSync(path);
-  const parent = dirname(path);
-  return parent === path ? path : join(realLocation(parent), basename(path));
 }
 
 /** The remote's default branch, e.g. `develop`, from `ls-remote --symref origin HEAD`. PURE over that command's output. */

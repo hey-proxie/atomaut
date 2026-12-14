@@ -30,13 +30,17 @@ test("a worktree is made on the ticket's branch from the remote's live default, 
   assert.equal(gitSync(path, ["log", "-1", "--format=%s"]).trim(), "on develop");
 });
 
-test("an existing path is refused, and so is a branch that is checked out somewhere else, which the refusal names", async () => {
+test("a branch that is checked out somewhere else is refused, naming where, and nothing is created for it", async () => {
   const { clone, root } = remoteAndClone();
   const elsewhere = join(root, "elsewhere");
   gitSync(clone, ["worktree", "add", "-q", "-b", "nbf-2-fix", elsewhere]);
   const wanted = worktreePath(root, "NBF-2", "repo-a");
   await assert.rejects(addWorktree({ repo: "repo-a", clone, path: wanted, branch: "nbf-2-fix" }, git), new RegExp(`nbf-2-fix is checked out at ${elsewhere}`));
   assert.equal(existsSync(wanted), false, "no worktree was added");
+});
+
+test("an existing path is refused", async () => {
+  const { clone, root } = remoteAndClone();
   const path = worktreePath(root, "NBF-3", "repo-a");
   await addWorktree({ repo: "repo-a", clone, path, branch: "nbf-3-fix" }, git);
   await assert.rejects(addWorktree({ repo: "repo-a", clone, path, branch: "nbf-3-other" }, git), /already exists/);

@@ -7,10 +7,11 @@
  * from queue to settlement, and a run that is live holds it whatever the tracker says. A finished run whose ticket the board completed itself is
  * over too: the board stops reading that ticket, so the state it last read can stay unsettled for good.
  *
- * ONLY NODE BUILTINS AND TYPES ARE IMPORTED, so `prune-worktrees.ts`, which `row-claim.ts` loads before `pnpm install` (#1373), can import it.
+ * ONLY NODE BUILTINS, A LIBRARY OF THEM AND TYPES ARE IMPORTED, so `prune-worktrees.ts`, which `row-claim.ts` loads before `pnpm install` (#1373), can import it.
  */
-import { readFileSync, realpathSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { isAbsolute, relative, sep } from "node:path";
+import { realLocation } from "../lib/real-location.ts";
 import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
 
 /** Why the tree at a path is held, or null when this hold has nothing to say about it. */
@@ -29,9 +30,9 @@ type Rules = Readonly<{ settled: ReadonlySet<string>; isLive: (entry: Entry) => 
  */
 export function ticketWorktreeHold({ worktreeRoot, queuePath, ...rules }: Rules & Readonly<{ worktreeRoot: string; queuePath: string }>): TicketHold {
   const queue = readQueue(queuePath);
-  const root = resolved(worktreeRoot);
+  const root = realLocation(worktreeRoot);
   return (path) => {
-    const key = ticketOf(root, resolved(path));
+    const key = ticketOf(root, realLocation(path));
     if (key === null) return null;
     if ("unreadable" in queue) return `${path} is kept: the board's queue ${queuePath} could not be read (${queue.unreadable}), so no ticket's tree can be ruled out`;
     return entryHold(path, queue.entries.find(({ ticket }) => ticket.key === key), rules);
@@ -56,15 +57,6 @@ function ticketOf(root: string, path: string): string | null {
   const under = relative(root, path);
   const [first] = under.split(sep);
   return first === "" || first === ".." || isAbsolute(under) ? null : first;
-}
-
-/** `path` with its links followed, as git names a worktree; a path that is not there stays as it was written. */
-function resolved(path: string): string {
-  try {
-    return realpathSync(path);
-  } catch {
-    return path;
-  }
 }
 
 /** The entries of the queue file at `path`: none when there is no file, and why not when it cannot be read as a queue. */

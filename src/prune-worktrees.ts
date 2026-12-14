@@ -869,28 +869,6 @@ function pruneEntry(entry: WorktreeEntry, ctx: PruneContext) {
 }
 
 /**
- * HEY-84: the hold over ticket-mode trees, from this machine's ticket settings (the host file `env` names) and the board's queue. Settings that
- * cannot be read (a host without ticket mode) hold nothing, and `notice` is the line that says so: a prune that stopped there would leave every
- * other tree on the host unpruned.
- */
-export async function ticketHoldFrom(env: Record<string, string | undefined> = process.env): Promise<{ hold: TicketHold; notice: string | null; }> {
-  try {
-    return { hold: await boardHold(env), notice: null };
-  } catch (error) {
-    return { hold: () => null, notice: `ticket worktrees: not held (ticket settings unreadable: ${String((error as Error).message).split("\n")[0]})` };
-  }
-}
-
-/** The hold the settings in `env` give. The modules that read them are imported late, because `row-claim.ts` loads this file before `pnpm install`. */
-async function boardHold(env: Record<string, string | undefined>): Promise<TicketHold> {
-  const { readTicketSettings } = await import("./ticket-mode/settings.ts");
-  const { isLive, SETTLED } = await import("./ticket-mode/queue/queue-entries-and-outcomes.ts");
-  const { queueFileOf } = await import("./install/instance-queue.ts");
-  const settings = readTicketSettings(env);
-  return ticketWorktreeHold({ worktreeRoot: settings.worktreeRoot, queuePath: queueFileOf(settings), settled: SETTLED, isLive });
-}
-
-/**
  * #1167: why an OPEN PR holds this tree, or null when none does. A PR holds it when the PR's head branch is the tree's branch,
  * or when the PR carries the tree's session label (the name in its `.a11y-owner` stamp). A listing that could not be read holds
  * EVERY tree: the prune cannot say that no PR is open, so it removes nothing.
@@ -1624,6 +1602,31 @@ function recoveryNote(recovery: Recovery | null, salvaged: string[] | undefined)
   if (!recovery.salvage) return { recovery: `its commits stay on branch ${recovery.branch} at ${recovery.head.slice(0, 12)}` };
   if (salvaged === undefined) return { recovery: `tracked changes would first be pinned under ${SALVAGE_REF_PREFIX}` };
   return { recovery: `tracked changes salvaged to ${salvaged.join(", ")}`, salvaged };
+}
+
+/**
+ * HEY-84: the hold over ticket-mode trees, from this machine's ticket settings (the host file `env` names) and the board's queue. Settings that
+ * cannot be read (a host without ticket mode) hold nothing, and `notice` is the line that says so: a prune that stopped there would leave every
+ * other tree on the host unpruned. Anything else that fails here ends the run, which removes nothing. The modules are imported late, because
+ * `row-claim.ts` loads this file before `pnpm install`.
+ */
+export async function ticketHoldFrom(env: Record<string, string | undefined> = process.env): Promise<{ hold: TicketHold; notice: string | null; }> {
+  const read = await ticketSettingsIn(env);
+  if ("unreadable" in read) return { hold: () => null, notice: `ticket worktrees: not held (ticket settings unreadable: ${read.unreadable})` };
+  const { isLive, SETTLED } = await import("./ticket-mode/queue/queue-entries-and-outcomes.ts");
+  const { queueFileOf } = await import("./install/instance-queue.ts");
+  const { settings } = read;
+  return { hold: ticketWorktreeHold({ worktreeRoot: settings.worktreeRoot, queuePath: queueFileOf(settings), settled: SETTLED, isLive }), notice: null };
+}
+
+/** The ticket settings of the host file `env` names, or the first line of why they cannot be read. */
+async function ticketSettingsIn(env: Record<string, string | undefined>) {
+  const { readTicketSettings } = await import("./ticket-mode/settings.ts");
+  try {
+    return { settings: readTicketSettings(env) };
+  } catch (error) {
+    return { unreadable: String((error as Error).message).split("\n")[0] };
+  }
 }
 
 /**
