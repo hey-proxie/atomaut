@@ -31,7 +31,7 @@ import { COMMANDS } from "../commands.ts";
 import { agentOrgHome, hostFilePath, hostGhConfigDir, readOrNull, TOOL_ROOT, type Env } from "./paths.ts";
 import { findBun } from "./bun.ts";
 import { herdrConfigDir, pluginRoot, terminalProgram, terminalTarget } from "./terminal.ts";
-import { missingPluginBuild, pluginRelease, realpathOrNull, stagedReleaseDir, stageRelease, type PluginRelease, type ReleaseLookup } from "./terminal-release.ts";
+import { missingSourceBuild, pluginRelease, stagedReleaseDir, stageRelease, type PluginRelease } from "./terminal-release.ts";
 import { loadActive, realPluginDeps } from "../plugins/active.ts";
 import { refuseUnderTests } from "../plugins/real-seams.ts";
 import type { Exposure } from "../plugins/contracts/exposure.ts";
@@ -99,8 +99,6 @@ export type ServiceDeps = Readonly<{
   exposure?: (host: Record<string, unknown>) => Promise<Exposure>;
   /** Waits `ms` milliseconds, synchronously (`reloadService` and `restartService` are, as `update` is): the wait for launchd to finish a bootout. The default blocks the thread; a test passes a no-op. */
   pause?: (ms: number) => void;
-  /** How the terminal's prebuilt release is found and copied (HEY-78). The default is this machine's files. */
-  release?: Readonly<{ realpath: ReleaseLookup["realpath"]; stage: (release: PluginRelease) => void }>;
 }>;
 
 /** A served service that started on loopback, and whose entry on the network was then refused: it runs, and the exposure does not reach it. */
@@ -143,13 +141,13 @@ export const servicePath = (path: string | undefined) =>
 
 /** A second file a unit needs: the oneshot service a systemd timer starts. */
 export type Companion = { path: string; text: string };
-export type Unit = Required & { manager: "launchd" | "systemd"; id: string; path: string; text: string; log: string | null; companion: Companion | null; interval: boolean };
+export type Unit = BeforeWrite & { manager: "launchd" | "systemd"; id: string; path: string; text: string; log: string | null; companion: Companion | null; interval: boolean };
 
 /** What must be so before a unit is written (`prepareUnit`): the release it runs is copied into place, and a unit with nothing to run is refused, though it can still be found, stopped and asked about. */
-type Required = { release?: PluginRelease; unrunnable?: string };
+type BeforeWrite = { release?: PluginRelease; unrunnable?: string };
 
 /** What a service runs, before it is written for a service manager. */
-type Program = Readonly<Required & {
+type Program = Readonly<BeforeWrite & {
   description: string;
   argv: string[];
   environment: Record<string, string>;
@@ -280,13 +278,13 @@ export function unitFor(name: ServiceName, deps: ServiceDeps): Unit {
   if (deps.platform !== "darwin" && deps.platform !== "linux") {
     throw new ServiceRefusal(`agent-org runs its services under launchd (macOS) or systemd (Linux), and this machine is ${deps.platform}`);
   }
-  const { description, argv, environment, workingDirectory, tool, everySeconds, ...required } = programFor(name, deps);
+  const { description, argv, environment, workingDirectory, tool, everySeconds, ...beforeWrite } = programFor(name, deps);
   const log = join(agentOrgHome(deps.env, deps.home), "logs", `${name}.log`);
   if ([...argv, ...Object.values(environment), workingDirectory, log].some((value) => /[\n\r]/.test(value))) {
     throw new ServiceRefusal("a path holds a line break, which no unit file can carry");
   }
   const source: UnitSource = { description, argv, environment, workingDirectory, tool, everySeconds, log };
-  return { ...(deps.platform === "darwin" ? launchdUnit(name, deps, source) : systemdUnit(name, deps, source)), ...required };
+  return { ...(deps.platform === "darwin" ? launchdUnit(name, deps, source) : systemdUnit(name, deps, source)), ...beforeWrite };
 }
 
 /** What `name` runs. PURE over `deps`. REFUSES a service the command table lacks, and a terminal whose plugin or bun is not installed. */
@@ -337,11 +335,11 @@ function terminalServiceProgram(deps: ServiceDeps): Program {
   const root = pluginRoot(deps.read(join(herdrConfigDir(deps.env, deps.home), "plugins.json")));
   if (root === null) throw new ServiceRefusal(`the terminal service runs herdr web ui, which herdr has not installed. Run \`agent-org onboard\`, which installs it at its newest release tag.`);
   const path = servicePath(deps.env.PATH);
-  const release = pluginRelease(root, { realpath: deps.release?.realpath ?? realpathOrNull, exists: deps.exists });
+  const release = pluginRelease(root, deps.exists);
   const { session, port } = terminalTarget(hostJson(deps));
   const service = { description: `herdr web terminal for the ${session} herdr session, on 127.0.0.1:${port}`, tool: false, everySeconds: null };
-  const at = { machine: { env: deps.env, home: deps.home, session, port, root, path }, bun: findBun(deps.home, path, deps.exists) };
-  return { ...service, ...(release === null ? sourceProgram(at, deps.exists) : releaseProgram(at, release)) };
+  const place = { machine: { env: deps.env, home: deps.home, session, port, root, path }, bun: findBun(deps.home, path, deps.exists) };
+  return { ...service, ...(release === null ? sourceProgram(place, deps.exists) : releaseProgram(place, release)) };
 }
 
 /** Where a terminal program runs: everything it is built from but the release, and the machine's bun, or null when it has none. */
@@ -358,7 +356,7 @@ function sourceProgram(place: TerminalPlace, exists: (path: string) => boolean) 
   const { machine, bun } = place;
   if (bun === null) throw new ServiceRefusal("the terminal service runs on bun, and this machine has none in ~/.bun/bin or on PATH. Run `agent-org onboard`, which installs it.");
   const program = terminalProgram({ ...machine, bun });
-  if (missingPluginBuild(machine.root, exists).length === 0) return program;
+  if (missingSourceBuild(machine.root, exists).length === 0) return program;
   return { ...program, unrunnable: `herdr web ui at ${machine.root} has no prebuilt release and no build, so the terminal service has nothing to run. Run \`agent-org doctor --fix\`` };
 }
 
@@ -581,9 +579,7 @@ function installLaunchd(agent: LaunchdAgent, previous: string | null): void {
 /** What every writer of a unit does first: REFUSES `unit` when it has nothing to run, and copies the release it names into place with `deps`. */
 export function prepareUnit(unit: Unit, deps: ServiceDeps): void {
   if (unit.unrunnable !== undefined) throw new ServiceRefusal(unit.unrunnable);
-  if (unit.release === undefined) return;
-  const stage = deps.release?.stage ?? ((release: PluginRelease) => { stageRelease(release, deps.env, deps.home); });
-  stage(unit.release);
+  if (unit.release !== undefined) stageRelease(unit.release, deps.env, deps.home);
 }
 
 function must(result: RunResult, what: string) {

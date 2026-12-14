@@ -99,16 +99,19 @@ function rewriteUnits(services: ServiceDeps, warn: (line: string) => void): Rewr
     const unit = wanted(name, services);
     // herdr's unit is registered here too (written, not enabled or started): the instance's unit `Want=`s it and `ensureSession` starts it, so a herdr that dies or a machine that reboots never has the
     // instance spawn a server inside its own cgroup. Starting it is `agent-org start herdr`'s, which refuses to start beside a server that runs outside it.
-    if (unit !== null && (services.exists(unit.path) || name === "herdr") && prepared(unit, services, warn) && writeStaleFiles(unit, services)) changed.push({ name, unit });
+    if (unit !== null && (services.exists(unit.path) || name === "herdr") && rewriteUnit(unit, services, warn)) changed.push({ name, unit });
   }
   return changed;
 }
+
+/** Put what `unit` runs in place and write its stale files, saying on `warn` what could not be put in place with `services`. @returns whether a file changed */
+const rewriteUnit = (unit: Unit, services: ServiceDeps, warn: (line: string) => void): boolean => tryPrepare(unit, services, warn) && writeStaleFiles(unit, services);
 
 /**
  * Whether what `unit` runs is in place, put there with `services`. A unit with nothing to run is left as it is, quietly, as one `wanted` refuses is; a copy that could not be made is said on `warn`, and
  * the unit keeps naming what is there.
  */
-function prepared(unit: Unit, services: ServiceDeps, warn: (line: string) => void): boolean {
+function tryPrepare(unit: Unit, services: ServiceDeps, warn: (line: string) => void): boolean {
   const ready = attempt(() => prepareUnit(unit, services));
   if (!ready.ok && !(ready.error instanceof ServiceRefusal)) warn(`agent-org update: ${unit.id} was not rewritten: ${(ready.error as Error).message}`);
   return ready.ok;

@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { COMMANDS } from "../commands.ts";
 import { createFakeExposure } from "../plugins/fakes/exposure.ts";
@@ -50,6 +50,15 @@ test("HEY-78: reloading the terminal copies the release its unit names", () => {
   const made = withRelease("linux");
   reloadService("terminal", made.deps);
   assert.equal(readFileSync(join(made.staged, "ovis-server"), "utf8"), "0.5.16-aaaa ovis-server");
+});
+
+test("HEY-78: a bin link that leads outside releases/ gives no unit, rather than one that runs the unbuilt source", async () => {
+  const made = withRelease("linux");
+  const link = join(made.root, ".ovis", "server", "bin");
+  const elsewhere = addRelease(tmpDir("service-other-plugin-"), "0.5.16-bbbb");
+  rmSync(link);
+  symlinkSync(elsewhere, link);
+  await assert.rejects(startService("terminal", made.deps), /has no prebuilt release and no build/);
 });
 
 test("HEY-78: a plugin with neither a release nor a build gets no unit, yet a registered terminal can still be asked about and stopped", async () => {

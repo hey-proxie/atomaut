@@ -28,18 +28,6 @@ const STAGE_PREFIX = ".stage-";
 /** The release a plugin runs: its folder, that folder's name, such as `0.5.16-615f970e`, and whether it holds a launcher. */
 export type PluginRelease = Readonly<{ directory: string; name: string; launcher: boolean }>;
 
-/** What finding a release asks of the machine: the real path of a path, or null when nothing is there, and whether a path exists. */
-export type ReleaseLookup = Readonly<{ realpath: (path: string) => string | null; exists: (path: string) => boolean }>;
-
-/** The real path of `path`, or null when nothing is there. */
-export function realpathOrNull(path: string): string | null {
-  try {
-    return realpathSync(path);
-  } catch {
-    return null;
-  }
-}
-
 const serverDir = (root: string) => join(root, ".ovis", "server");
 
 const runsFromSource = (root: string, exists: (path: string) => boolean): boolean => exists(join(serverDir(root), "from-source"));
@@ -49,21 +37,33 @@ const hasLauncher = (directory: string, exists: (path: string) => boolean): bool
 /** Whether `directory` holds everything a release needs to run, each asked of `exists`. */
 export const isWholeRelease = (directory: string, exists: (path: string) => boolean): boolean => RELEASE_FILES.every((file) => exists(join(directory, file)));
 
-/** What the plugin at `root` lacks to run, each asked of `exists`: nothing when its release is whole, else the folders of a source build that are not there. */
-export const missingPluginBuild = (root: string, exists: (path: string) => boolean): readonly string[] =>
-  !runsFromSource(root, exists) && isWholeRelease(join(serverDir(root), "bin"), exists) ? [] : PLUGIN_BUILD.filter((folder) => !exists(join(root, folder)));
+/** The folders of a source build that the plugin at `root` does not have, each asked of `exists`. */
+export const missingSourceBuild = (root: string, exists: (path: string) => boolean): readonly string[] => PLUGIN_BUILD.filter((folder) => !exists(join(root, folder)));
 
-/** The release the plugin at `root` runs, found with `lookup`: the whole folder under `releases/` that its `bin` link names, or null when it has none. */
-export function pluginRelease(root: string, lookup: ReleaseLookup): PluginRelease | null {
-  const releases = lookup.realpath(join(serverDir(root), "releases"));
-  const directory = lookup.realpath(join(serverDir(root), "bin"));
-  if (releases === null || directory === null || !isRunnable(root, { releases, directory }, lookup)) return null;
-  return { directory, name: basename(directory), launcher: hasLauncher(directory, lookup.exists) };
+/** What the plugin at `root` lacks to run, each asked of `exists`: nothing when its release is whole, else what a source build would be missing. */
+export const missingPluginBuild = (root: string, exists: (path: string) => boolean): readonly string[] =>
+  !runsFromSource(root, exists) && isWholeRelease(join(serverDir(root), "bin"), exists) ? [] : missingSourceBuild(root, exists);
+
+/** The release the plugin at `root` runs, its files asked of `exists`: the whole folder under `releases/` that its `bin` link names, or null when it has none. */
+export function pluginRelease(root: string, exists: (path: string) => boolean): PluginRelease | null {
+  const releases = realpathOrNull(join(serverDir(root), "releases"));
+  const directory = realpathOrNull(join(serverDir(root), "bin"));
+  if (releases === null || directory === null || !isRunnable(root, { releases, directory }, exists)) return null;
+  return { directory, name: basename(directory), launcher: hasLauncher(directory, exists) };
 }
 
-/** Whether the plugin at `root` runs `directory`, asked of `lookup`: a whole release in its `releases` folder, and not set aside for its source. */
-const isRunnable = (root: string, { releases, directory }: Readonly<{ releases: string; directory: string }>, lookup: ReleaseLookup): boolean =>
-  !runsFromSource(root, lookup.exists) && dirname(directory) === releases && isWholeRelease(directory, lookup.exists);
+/** The real path of `path`, or null when nothing is there. */
+function realpathOrNull(path: string): string | null {
+  try {
+    return realpathSync(path);
+  } catch {
+    return null;
+  }
+}
+
+/** Whether the plugin at `root` runs `directory`, asked of `exists`: a whole release in its `releases` folder, and not set aside for its source. */
+const isRunnable = (root: string, { releases, directory }: Readonly<{ releases: string; directory: string }>, exists: (path: string) => boolean): boolean =>
+  !runsFromSource(root, exists) && dirname(directory) === releases && isWholeRelease(directory, exists);
 
 const stagedReleases = (env: Env, home: string) => join(agentOrgHome(env, home), "terminal", "releases");
 

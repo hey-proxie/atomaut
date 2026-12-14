@@ -7,16 +7,14 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { missingPluginBuild, pluginRelease, realpathOrNull, stagedReleaseDir, stageRelease } from "./terminal-release.ts";
+import { missingPluginBuild, pluginRelease, stagedReleaseDir, stageRelease } from "./terminal-release.ts";
 import { addRelease } from "./terminal-release-fixture.ts";
-
-const lookup = { realpath: realpathOrNull, exists: existsSync };
 
 test("HEY-78: a release is found through the plugin's bin link, and is named for its folder", () => {
   const { root } = machine();
   addRelease(root, "0.5.17-bbbb");
   const release = addRelease(root, "0.5.16-aaaa");
-  assert.deepEqual(pluginRelease(root, lookup), { directory: realpathSync(release), name: "0.5.16-aaaa", launcher: true }, "the one the link names, not the newest in releases/");
+  assert.deepEqual(pluginRelease(root, existsSync), { directory: realpathSync(release), name: "0.5.16-aaaa", launcher: true }, "the one the link names, not the newest in releases/");
   assert.deepEqual(missingPluginBuild(root, existsSync), [], "with no node_modules and no dist in the root");
 });
 
@@ -25,8 +23,8 @@ test("HEY-78: a bin link that leads outside releases/ is no release", () => {
   const elsewhere = addRelease(tmpDir("terminal-release-other-"), "0.5.16-aaaa");
   mkdirSync(join(root, ".ovis", "server", "releases"), { recursive: true });
   symlinkSync(elsewhere, join(root, ".ovis", "server", "bin"));
-  assert.equal(pluginRelease(root, lookup), null);
-  assert.equal(pluginRelease(machine().root, lookup), null, "nor is a root with no .ovis at all");
+  assert.equal(pluginRelease(root, existsSync), null);
+  assert.equal(pluginRelease(machine().root, existsSync), null, "nor is a root with no .ovis at all");
 });
 
 test("HEY-78: a release without its server or its browser client is none, and the root is then judged by node_modules and dist", () => {
@@ -41,7 +39,7 @@ test("HEY-78: a release without its server or its browser client is none, and th
 function assertBroken(file: string): void {
   const { root } = machine();
   rmSync(join(addRelease(root, "0.5.16-aaaa"), file));
-  assert.equal(pluginRelease(root, lookup), null, file);
+  assert.equal(pluginRelease(root, existsSync), null, file);
   assert.deepEqual(missingPluginBuild(root, existsSync), ["node_modules", "dist"], file);
 }
 
@@ -55,12 +53,12 @@ test("HEY-78: the launcher is optional, as it is to the plugin's installer; a co
   const { root, home, env } = machine();
   const launcher = join(addRelease(root, "0.5.16-aaaa"), "bin", "ovis-launcher");
   rmSync(launcher);
-  const without = pluginRelease(root, lookup)!;
+  const without = pluginRelease(root, existsSync)!;
   assert.equal(without.launcher, false);
   assert.deepEqual(missingPluginBuild(root, existsSync), []);
   const staged = stageRelease(without, env, home);
   writeFileSync(launcher, "installed by a later repair", { mode: 0o755 });
-  stageRelease(pluginRelease(root, lookup)!, env, home);
+  stageRelease(pluginRelease(root, existsSync)!, env, home);
   assert.equal(readFileSync(join(staged, "bin", "ovis-launcher"), "utf8"), "installed by a later repair");
 });
 
@@ -68,14 +66,14 @@ test("HEY-78: a checkout the plugin was told to run from source has no release, 
   const { root } = machine();
   addRelease(root, "0.5.16-aaaa");
   writeFileSync(join(root, ".ovis", "server", "from-source"), "0.5.16\n");
-  assert.equal(pluginRelease(root, lookup), null);
+  assert.equal(pluginRelease(root, existsSync), null);
   assert.deepEqual(missingPluginBuild(root, existsSync), ["node_modules", "dist"]);
 });
 
 test("HEY-78: the release is copied under the agent-org home once, and the copy outlives the plugin's folder", () => {
   const { root, home, env } = machine();
   addRelease(root, "0.5.16-aaaa");
-  const release = pluginRelease(root, lookup)!;
+  const release = pluginRelease(root, existsSync)!;
   const staged = stageRelease(release, env, home);
   assert.equal(staged, join(env.AGENT_ORG_HOME, "terminal", "releases", "0.5.16-aaaa"));
   assert.equal(staged, stagedReleaseDir(env, home, release.name));
@@ -90,7 +88,7 @@ test("HEY-78: the release is copied under the agent-org home once, and the copy 
 test("HEY-78: a copy that is not whole is made again", () => {
   const { root, home, env } = machine();
   addRelease(root, "0.5.16-aaaa");
-  const release = pluginRelease(root, lookup)!;
+  const release = pluginRelease(root, existsSync)!;
   const staged = stageRelease(release, env, home);
   rmSync(join(staged, "dist"), { recursive: true });
   stageRelease(release, env, home);
@@ -102,7 +100,7 @@ test("HEY-78: two copies are kept, the new one and the one used before it, and w
   const releases = join(env.AGENT_ORG_HOME, "terminal", "releases");
   const stageNew = (name: string) => {
     addRelease(root, name);
-    return stageRelease(pluginRelease(root, lookup)!, env, home);
+    return stageRelease(pluginRelease(root, existsSync)!, env, home);
   };
   const [first, second] = [stageNew("0.5.16-aaaa"), stageNew("0.5.17-bbbb")];
   for (const [path, seconds] of [[first, 2000], [second, 1000]] as const) utimesSync(path, seconds, seconds);

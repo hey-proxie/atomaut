@@ -15,11 +15,13 @@ const PLUGIN_ACTION_ARGS = ["scripts/with-bun.sh", "scripts/plugin-launch.ts", "
 /** The command a repair by the plugin's own install step is said and recorded with. */
 export const PLUGIN_INSTALL_ACTION = `sh ${PLUGIN_ACTION_ARGS.join(" ")}`;
 
+const HERDR_PLUGIN_INSTALL = "herdr plugin install ";
+
 /** The command that installs the plugin `repo` at the release `tag`. */
-export const pluginInstallCommand = (repo: string, tag: string): string => `herdr plugin install ${repo} --ref ${tag} -y`;
+export const pluginInstallCommand = (repo: string, tag: string): string => `${HERDR_PLUGIN_INSTALL}${repo} --ref ${tag} -y`;
 
 /** Whether `command`, a step upkeep records, installs a plugin. */
-export const isInstallCommand = (command: string): boolean => command === PLUGIN_INSTALL_ACTION || command.startsWith("herdr plugin install ");
+export const isInstallCommand = (command: string): boolean => command === PLUGIN_INSTALL_ACTION || command.startsWith(HERDR_PLUGIN_INSTALL);
 
 /** Whether `earlier`, the last run's record, is `command` failing at `tag`: an install that did not take is not run again for the same release. */
 export const installTried = (earlier: PluginFailure | undefined, command: string, tag: string): boolean => earlier?.command === command && earlier.tag === tag;

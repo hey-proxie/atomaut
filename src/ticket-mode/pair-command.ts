@@ -17,7 +17,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { findBun } from "../install/bun.ts";
-import { isWholeRelease, pluginRelease, realpathOrNull, stagedReleaseDir, type PluginRelease } from "../install/terminal-release.ts";
+import { isWholeRelease, pluginRelease, stagedReleaseDir, type PluginRelease } from "../install/terminal-release.ts";
 import { readOrNull } from "../install/paths.ts";
 import { servicePath } from "../install/service.ts";
 import { herdrConfigDir, localTerminalPort, pluginRoot, terminalPairProgram, type TerminalProgram } from "../install/terminal.ts";
@@ -39,8 +39,6 @@ export type TerminalDeps = Readonly<{
   home: string;
   read: (path: string) => string | null;
   exists: (path: string) => boolean;
-  /** The real path of a path, or null when nothing is there; the default is this machine's. */
-  realpath?: (path: string) => string | null;
 }>;
 
 /** What the exposure says of this board: the ports it serves the page and the terminal on (null when it serves nothing), and the name it answers to (null while it has none). */
@@ -114,7 +112,7 @@ export function terminalPair(settings: TicketSettings, port: number, deps: Termi
   const path = servicePath(deps.env.PATH);
   const bun = findBun(deps.home, path, deps.exists);
   const machine = { env: deps.env, home: deps.home, session: settings.herdrSession, port, root, path };
-  const release = pluginRelease(root, { realpath: deps.realpath ?? realpathOrNull, exists: deps.exists });
+  const release = pluginRelease(root, deps.exists);
   if (release !== null) return terminalPairProgram({ ...machine, bun, release: servedRelease(release, deps), launcher: release.launcher });
   if (bun === null) return "bun is not installed: run `agent-org onboard`, which installs it";
   return terminalPairProgram({ ...machine, bun });
