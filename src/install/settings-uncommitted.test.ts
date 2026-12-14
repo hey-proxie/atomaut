@@ -1,6 +1,6 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: declaredGhAccount -- runs `git` in temporary repositories; nothing here reaches `gh` or `herdr`
 /**
- * no-token: none -- runs `git` in temporary repositories; nothing here reaches `gh` or `herdr`
- *
  * HEY-74: doctor says a settings folder's `project.json` changed and was not committed.
  */
 import { test } from "node:test";

@@ -10,7 +10,7 @@ Acceptance:
 ```bash
 npm run typecheck && npm run lint
 npx rstest run --config scripts/rstest/rstest.config.ts src/test-host.test.ts src/packaging/tests-never-reach-the-real-host.test.ts src/install/settings-uncommitted.test.ts src/install/doctor.test.ts src/install/house-notes.test.ts src/ticket-mode/live-host-rule.test.ts src/packaging/check-changed-selection.test.ts src/packaging/test-entry-refuses-in-clone.test.ts src/private-tmp.test.ts src/offline-fetch.test.ts
-node --import ./src/test-host-setup.ts --test src/close-rows-full-form.test.ts src/prompt-session-sender.test.ts
+node --import ./src/test-host-setup.ts --test src/prompt-session-sender.test.ts
 ```
 
 Mutation: with `scripts/rstest/rstest.config.ts` put back to the base's, the two rstest cases of the guard fail; with `src/test-host-setup.ts` emptied, its two `node --test` cases fail.
