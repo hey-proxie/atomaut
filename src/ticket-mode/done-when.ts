@@ -28,6 +28,12 @@ const ownerShaped = (text: string): boolean => text !== "" && text.length <= OWN
 /** The prefix form, `<owner>: <what is checked>`: the text before the line's first colon, which a space or the line's end follows (A11-277). */
 const PREFIX = /^([^:]*):(?:\s|$)/;
 
+/** The place form, `On <place> after …`, `On <place> before …` or `On <place>, …`: where the check is run, at the head of the line (HEY-25). */
+const PLACE = /^(On\s+[^,`]+?)(?=\s+(?:after|before)\b|,)/i;
+
+/** A head that ends on one of these, as "On the next release" and "On every restart" do, says when a check is run, so it is no place. */
+const EVENT = /\b(?:release|run|merge|push|restart|update|upgrade|install|deploy|start|boot|day|week|nightly)s?$/i;
+
 /**
  * The subject form, `<runner> <verb> …`: a role's session ("The chairman's session", "The release manager's session", "Chairman's session"), the chairman or the person, at the head of the line
  * and followed by a word in lower case (A11-277). A session is tried before its owner, so "The chairman's session moves" reads the session.
@@ -72,12 +78,18 @@ export function afterMergeLines(description: string | null | undefined): AfterMe
 }
 
 /**
- * Who runs a line, read from the first of the forms tickets write it in that the line matches (A11-277): the prefix form ("Chairman session: …", "On the agents host: …"), the subject form
- * ("The chairman chooses …"), then the trailing form, each only when what it reads is shaped like an owner. Null when the line names no one. PURE.
+ * Who runs a line, read from the first of the forms tickets write it in that the line matches (A11-277): the prefix form ("Chairman session: …", "On the agents host: …"), the place form
+ * ("On the agents host after the release, …", HEY-25), the subject form ("The chairman chooses …"), then the trailing form, each only when what it reads is shaped like an owner. Null when the line names no one. PURE.
  */
 export function ownerOf(line: string): string | null {
-  const read = [PREFIX.exec(line)?.[1]?.trim(), SUBJECT.exec(line)?.[1], trailingClause(line)];
+  const read = [PREFIX.exec(line)?.[1]?.trim(), placeAtHead(line), SUBJECT.exec(line)?.[1], trailingClause(line)];
   return read.find((owner): owner is string => owner !== undefined && ownerShaped(owner)) ?? null;
+}
+
+/** The place `line` begins with, in the {@link PLACE} form, or undefined when it begins with none. PURE. */
+function placeAtHead(line: string): string | undefined {
+  const head = PLACE.exec(line)?.[1];
+  return head === undefined || EVENT.test(head) ? undefined : head;
 }
 
 /** The ticket's `## Done-when` section, its heading included, or null when the description has none (or is empty). */

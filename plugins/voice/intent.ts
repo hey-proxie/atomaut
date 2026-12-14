@@ -1,0 +1,66 @@
+// @ts-check
+/**
+ * module: what an utterance asks of the listener itself: wake, stop or sleep, by matching the transcript (HEY-70)
+ *
+ * BEHIND AN INTERFACE (`IntentMatcher`), so that a wake-word engine can replace transcript matching. A stop and a sleep are the WHOLE utterance, so
+ * "don't stop the deploy" is a message. A wake phrase is its start, and what follows it is returned as Whisper wrote it.
+ */
+
+export type IntentKind = "wake" | "stop" | "sleep";
+/** `rest` is what follows a wake phrase, in the transcript's own words and punctuation; empty for any other kind. */
+export type Match = Readonly<{ kind: IntentKind | null; rest: string }>;
+export type IntentMatcher = Readonly<{ match(transcript: string): Match }>;
+
+/** What Whisper often writes for "Claude". */
+const ALIASES = new Set(["cloud", "clod", "claud", "clawed", "klaud"]);
+const WORD = /[\p{L}\p{N}_]+(?:['’][\p{L}\p{N}]+)*/gu;
+const SLEEP_PHRASES = Object.freeze(["goodbye claude", "good bye claude", "bye claude"]);
+
+type Word = Readonly<{ word: string; end: number }>;
+type Phrases = Readonly<Record<IntentKind, readonly (readonly string[])[]>>;
+
+/** The words of `text`: lower case, without punctuation, with every spelling of "Claude" folded to it. */
+export const wordsOf = (text: string): string[] => foldedWords(text).map(({ word }) => word);
+
+/** A matcher of the project's wake and stop phrases, taken from `settings`. */
+export function createIntentMatcher(settings: Readonly<{ wakePhrases: readonly string[]; stopPhrases: readonly string[] }>): IntentMatcher {
+  const phrases: Phrases = { wake: settings.wakePhrases.map(wordsOf), stop: settings.stopPhrases.map(wordsOf), sleep: SLEEP_PHRASES.map(wordsOf) };
+  return { match: (transcript) => matchOf(transcript, phrases) };
+}
+
+/** What `transcript` asks, by `phrases`. */
+function matchOf(transcript: string, phrases: Phrases): Match {
+  const found = foldedWords(transcript);
+  const words = found.map(({ word }) => word);
+  const whole = (["stop", "sleep"] as const).find((kind) => words.length > 0 && isMadeOf(words, phrases[kind]));
+  if (whole !== undefined) return { kind: whole, rest: "" };
+  const woke = phrases.wake.find((phrase) => startsWith(words, phrase));
+  return woke === undefined ? { kind: null, rest: "" } : { kind: "wake", rest: textAfter(transcript, found[woke.length - 1].end) };
+}
+
+function foldedWords(text: string): Word[] {
+  return [...text.matchAll(WORD)].map((found) => {
+    const word = found[0].toLowerCase().replace(/['’]/g, "");
+    return { word: ALIASES.has(word) ? "claude" : word, end: found.index + found[0].length };
+  });
+}
+
+/** Whether `words` is one or more of `phrases` and nothing else ("stop, stop"). Each place is tried once, however the phrases overlap. */
+function isMadeOf(words: readonly string[], phrases: readonly (readonly string[])[]): boolean {
+  const reached = new Set([0]);
+  for (let at = 0; at < words.length; at += 1) {
+    const lengths = reached.has(at) ? endsFrom(words.slice(at), phrases) : [];
+    lengths.forEach((length) => reached.add(at + length));
+  }
+  return reached.has(words.length);
+}
+
+/** The lengths of the `phrases` that `words` starts with. */
+function endsFrom(words: readonly string[], phrases: readonly (readonly string[])[]): number[] {
+  return phrases.filter((phrase) => startsWith(words, phrase)).map((phrase) => phrase.length);
+}
+
+const startsWith = (words: readonly string[], phrase: readonly string[]): boolean => phrase.every((word, at) => words[at] === word);
+
+/** `transcript` from `end` on, without the punctuation that joined it to what came before. */
+const textAfter = (transcript: string, end: number): string => transcript.slice(end).replace(/^[^\p{L}\p{N}#]+/u, "").trim();

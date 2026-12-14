@@ -20,6 +20,11 @@ export type RecordedRunner = Runner | "session";
 /** Who closed a check: the board, a verifier run, a person on the ticket board, or (on a record written before A11-302) the person's session. */
 export type Closer = RecordedRunner;
 export type CheckResult = "passed" | "failed" | "superseded";
+
+const RUNNER_PHRASE: Readonly<Record<RecordedRunner, string>> = { board: "run by the board", agent: "run by an agent", person: "run by the person", session: "run by the session (retired)" };
+/** The words a row says for a check whose line names no one: who its `runner` is (HEY-25). PURE. */
+export const runnerPhrase = (runner: RecordedRunner): string => RUNNER_PHRASE[runner];
+
 export type CheckState = "open" | CheckResult;
 
 export type CheckRecord = Readonly<{
@@ -30,6 +35,8 @@ export type CheckRecord = Readonly<{
   /** Who the line names to run it, read by `ownerOf` when the record was made; null when it names no one. */
   owner: string | null;
   runner: RecordedRunner;
+  /** Why no verifier run holds an open `agent` check, as the last sweep found it (HEY-25): no place is free, or its change is not installed. Absent while a run holds it, or while it waits on something its own fields say. */
+  waitingFor?: "run" | "release";
   /** The escalation item (A11-257) a person check is on, as the plan's `## After-merge checks` section names it. */
   escalation?: string;
   /** What the board watches for to pass or fail the check by itself, as the plan names it (`observe.ts`): the spec, when the board began to watch, and what it had read since. */
@@ -77,7 +84,7 @@ export const EVIDENCE_CHARS = 300;
 /** How long a closed check is kept once its run no longer lists it, so a repeated close is answered from it. */
 export const CLOSED_KEPT_MS = 30 * 24 * 60 * 60 * 1000;
 
-/** A check's id: its ticket and its 1-based place in the run's After-merge list. PURE. */
+/** A check's id: its ticket and its 1-based place in the run's After-merge list, or a place past every one taken when an earlier run's check holds that one. PURE. */
 export const checkIdOf = (key: string, place: number): string => `${key}#${place}`;
 
 /** Whether an owner names a session or a host the session works on ("Chairman session", "On the agents host"). Such an owner runs nothing any more (A11-302): a line that names one is given a runner by the plan. */
@@ -126,22 +133,53 @@ const plannedFor = (line: string, planned: readonly PlannedCheck[]): PlannedChec
 const plannedFields = ({ runner, escalation, observe, evidence, window }: PlannedCheck, now: number): Pick<CheckRecord, "runner" | "escalation" | "observe" | "evidence" | "windowMs"> =>
   ({ runner, ...(escalation === undefined ? {} : { escalation }), ...(observe === undefined ? {} : { observe: { spec: observe, from: now } }), evidence, ...(window === undefined ? {} : { windowMs: window }) });
 
-/** The ids of every check the runs list. PURE. */
-export const listedIds = (runs: readonly ListedRun[]): Set<string> => new Set(runs.flatMap((run) => listedLines(run).map(({ id }) => id)));
+/** Whether the check `existing` was closed before `run` finished, so its record is an earlier run's and not this run's line. PURE. */
+const closedBeforeRun = (existing: CheckRecord, run: ListedRun): boolean => existing.closedAt !== undefined && run.finishedAt !== undefined && run.finishedAt > existing.closedAt;
+
+/** The record in `file` of each line `run` lists, in the run's order, or null while one of them has none of this run's: it is not copied yet. PURE. */
+export function recordsOfListed(file: ChecksFile, run: ListedRun): CheckRecord[] | null {
+  const records = listedLines(run).map((listed) => file.checks[idOfListed(file.checks, run, listed)]);
+  return records.every((record) => record !== undefined && !closedBeforeRun(record, run)) ? records : null;
+}
 
 /**
  * Whether a run lists its line anew over the check `existing`: the ticket was run again and merged after the check was closed, and that close is posted (or cannot be), so the new run's line is a new check and
  * the old close is not lost. PURE.
  */
-const listsAnew = (existing: CheckRecord, run: ListedRun): boolean =>
-  existing.closedAt !== undefined && existing.posted !== undefined && run.finishedAt !== undefined && run.finishedAt > existing.closedAt;
+const listsAnew = (existing: CheckRecord, run: ListedRun): boolean => existing.posted !== undefined && closedBeforeRun(existing, run);
 
-/** The listed lines a seeding copies: those with no record yet, and those of a run that merged again after its check was closed, each with its run. PURE. */
-const linesToSeed = (file: ChecksFile, runs: readonly ListedRun[]) =>
-  runs.flatMap((run) => listedLines(run).filter(({ id }) => file.checks[id] === undefined || listsAnew(file.checks[id], run)).map((listed) => ({ ...listed, run })));
+/** A line as a run listed it, at the id of its place in the run's list. */
+type ListedLine = ReturnType<typeof listedLines>[number];
+
+const placeOf = (id: string): number => Number(id.slice(id.lastIndexOf("#") + 1));
+
+/**
+ * The id of the check in `checks` that stands for the `line` `run` lists at the place `id` names: `id`, unless a check of another line holds that place and is not replaced by this run. An earlier run's check is never written over while it
+ * is open, so the line is then the ticket's check that holds it, or a new one past every place taken (HEY-25). PURE.
+ */
+function idOfListed(checks: ChecksFile["checks"], run: ListedRun, { id, line }: ListedLine): string {
+  const there = checks[id];
+  if (there === undefined || lineKey(there.line) === lineKey(line)) return id;
+  const own = Object.values(checks).filter((check) => check.key === run.ticket.key);
+  const held = own.find((check) => lineKey(check.line) === lineKey(line) && !closedBeforeRun(check, run));
+  if (held !== undefined) return held.id;
+  if (listsAnew(there, run)) return id;
+  return checkIdOf(run.ticket.key, Math.max((run.afterMerge ?? []).length, ...own.map((check) => placeOf(check.id))) + 1);
+}
+
+/** The ids of every check in `file` that the `runs` list, and of every place they list one at, so an earlier run's check there is not copied over once pruned. PURE. */
+export const listedIds = (file: ChecksFile, runs: readonly ListedRun[]): Set<string> =>
+  new Set(runs.flatMap((run) => listedLines(run).flatMap((listed) => [listed.id, idOfListed(file.checks, run, listed)])));
 
 /** The tickets whose runs list a line {@link seedChecks} would copy: the ones whose plans it needs. PURE. */
-export const ticketsToSeed = (file: ChecksFile, runs: readonly ListedRun[]): Set<string> => new Set(linesToSeed(file, runs).map(({ run }) => run.ticket.key));
+export const ticketsToSeed = (file: ChecksFile, runs: readonly ListedRun[]): Set<string> =>
+  new Set(runs.filter((run) => listedLines(run).some((listed) => isUnseeded(file.checks, run, listed))).map((run) => run.ticket.key));
+
+/** Whether a seeding copies the line `run` lists at `listed`: `checks` holds no check for it, or only one closed and posted before this run finished. PURE. */
+function isUnseeded(checks: ChecksFile["checks"], run: ListedRun, listed: ListedLine): boolean {
+  const held = checks[idOfListed(checks, run, listed)];
+  return held === undefined || listsAnew(held, run);
+}
 
 /**
  * Copy every listed After-merge line that has no record yet into one, open, and every line of a run that merged again after its check was closed. Its owner is read again from the line, since a run recorded before
@@ -149,13 +187,22 @@ export const ticketsToSeed = (file: ChecksFile, runs: readonly ListedRun[]): Set
  * `file` itself when nothing is new. PURE.
  */
 export function seedChecks(file: ChecksFile, runs: readonly ListedRun[], now: number, planned: ReadonlyMap<string, readonly PlannedCheck[]> = new Map()): ChecksFile {
-  const added: Record<string, CheckRecord> = {};
-  for (const { id, line, run } of linesToSeed(file, runs)) {
-    const owner = ownerOf(line);
-    const plan = plannedFor(line, planned.get(run.ticket.key) ?? []);
-    added[id] = { id, key: run.ticket.key, url: run.ticket.url ?? null, line, owner, runner: UNPLANNED_RUNNER, ...(plan === undefined ? {} : plannedFields(plan, now)), listedAt: run.finishedAt ?? now, state: "open" };
+  const checks: Record<string, CheckRecord> = { ...file.checks };
+  let added = 0;
+  for (const run of runs) {
+    for (const listed of listedLines(run).filter((each) => isUnseeded(checks, run, each))) {
+      const id = idOfListed(checks, run, listed);
+      checks[id] = recordOf({ id, line: listed.line }, run, { now, planned });
+      added += 1;
+    }
   }
-  return Object.keys(added).length === 0 ? file : { checks: { ...file.checks, ...added } };
+  return added === 0 ? file : { checks };
+}
+
+/** The open record `id` that a seeding at `now` makes of the `line` `run` lists, with what its ticket's plan in `planned` says of it. PURE. */
+function recordOf({ id, line }: ListedLine, run: ListedRun, { now, planned }: Readonly<{ now: number; planned: ReadonlyMap<string, readonly PlannedCheck[]> }>): CheckRecord {
+  const plan = plannedFor(line, planned.get(run.ticket.key) ?? []);
+  return { id, key: run.ticket.key, url: run.ticket.url ?? null, line, owner: ownerOf(line), runner: UNPLANNED_RUNNER, ...(plan === undefined ? {} : plannedFields(plan, now)), listedAt: run.finishedAt ?? now, state: "open" };
 }
 
 /** Drop the checks closed more than {@link CLOSED_KEPT_MS} ago that no run lists any more: one a run still lists would be copied again, open. Returns `file` itself when none goes. PURE. */

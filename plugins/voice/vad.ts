@@ -1,0 +1,56 @@
+// @ts-check
+/**
+ * module: an energy VAD with hysteresis and pre-roll, which cuts the microphone's frames into utterances (HEY-70)
+ *
+ * Audio stays in memory: a segment is the samples of one utterance, and it is dropped here when it is too short or too quiet to be worth transcribing.
+ */
+import { framesIn, levelDb, VAD } from "./levels.ts";
+import { type Segment, Utterance } from "./utterance.ts";
+
+export class Vad {
+  #recent: Int16Array[] = [];
+  #loud = 0;
+  #heard: Utterance | null = null;
+
+  /** Takes the next `frame`; returns the utterance it ended, or null. `overPlayback` raises both thresholds. */
+  push(frame: Int16Array, { overPlayback = false }: Readonly<{ overPlayback?: boolean }> = {}): Segment | null {
+    const raise = overPlayback ? VAD.raisedDb : 0;
+    if (this.#heard !== null) return this.#listenForEnd(this.#heard, frame, VAD.endDb + raise);
+    this.#listenForStart(frame, VAD.startDb + raise);
+    if (this.#loud >= VAD.startFrames) this.#begin({ overPlayback });
+    return null;
+  }
+
+  /** Whether an utterance is being heard. */
+  get active(): boolean {
+    return this.#heard !== null;
+  }
+
+  #begin(about: Readonly<{ overPlayback: boolean }>): void {
+    const frames = this.#recent;
+    this.reset();
+    this.#heard = new Utterance(frames, about);
+  }
+
+  /** Forgets everything heard so far. */
+  reset(): void {
+    this.#recent = [];
+    this.#loud = 0;
+    this.#heard = null;
+  }
+
+  /** Counts the frames in a row that reach `loudFromDb`, keeping the pre-roll before `frame`. */
+  #listenForStart(frame: Int16Array, loudFromDb: number): void {
+    this.#loud = levelDb(frame) >= loudFromDb ? this.#loud + 1 : 0;
+    this.#recent.push(frame);
+    if (this.#recent.length > framesIn(VAD.preRollMs) + VAD.startFrames) this.#recent.shift();
+  }
+
+  /** Adds `frame` to `utterance`, silence below `silentBelowDb`; returns the segment once the silence or the cap ends it. */
+  #listenForEnd(utterance: Utterance, frame: Int16Array, silentBelowDb: number): Segment | null {
+    utterance.add(frame, silentBelowDb);
+    if (!utterance.isOver) return null;
+    this.reset();
+    return utterance.segment();
+  }
+}

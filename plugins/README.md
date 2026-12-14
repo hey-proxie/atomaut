@@ -4,7 +4,7 @@ Each directory here is one **agent-org plugin**: a code module behind one of the
 reviewer, exposure and messaging. It is not a Claude plugin (`tickets.plugins` lists those). The directory's name is the plugin's name, unless its manifest's `agentOrg.name` gives another (`plugins/atomic-reviewer` is the plugin `atomic`, the name live host files use, so none is migrated). The first is `linear` (the tracker, A11-159),
 the second is `github` (the code host, A11-160: ticket mode's reads of a pull request move in step by step, and the rest of the GitHub calls follow, so that `plugins/github` is the only place the
 repository starts a `gh` process). A11-162 adds the two exposures, `local` (the concern's default: the board on loopback only) and `tailscale` (the board and the worker terminal on the tailnet, which is
-the only place the repository runs `tailscale`), and `telegram` (messaging: the only place `api.telegram.org` is called). A11-161 adds the last two, `slack` (the publisher) and `atomic` (the reviewer): no concern's code is built into core any more, and "none" is the absence of an enabled plugin.
+the only place the repository runs `tailscale`), and `telegram` (messaging: the only place `api.telegram.org` is called). HEY-70 adds `voice` (messaging: a microphone and a speaker, over a Whisper and a Kokoro on the same machine). A11-161 adds the last two, `slack` (the publisher) and `atomic` (the reviewer): no concern's code is built into core any more, and "none" is the absence of an enabled plugin.
 
 | Plugin | Concern | What it is |
 | --- | --- | --- |
@@ -14,6 +14,7 @@ the only place the repository runs `tailscale`), and `telegram` (messaging: the 
 | `local` | exposure | serves nothing: the board listens on `127.0.0.1`; refuses `serve` by name |
 | `tailscale` | exposure | `tailscale serve` for the page and the terminal, never Funnel; a path open to the internet for the event receiver (contract 1.1) |
 | `telegram` | messaging | Telegram: asks and announcements for the chairman, configured in `project.json`'s `messaging` key |
+| `voice` | messaging | A voice: you say "hey Claude", ask, and hear the liaison's answer, through a local Whisper and Kokoro; off unless `messaging.provider` is `voice` (`plugins/voice/README.md`) |
 | `slack` | publisher | Slack: announces the pull requests a person chose, through a publish run (the `post-pr-to-slack` skill); the plugin makes no Slack call, and builds the run's brief, names its connectors, model and effort and reads its outcome (contract 1.1) |
 | `atomic` (`plugins/atomic-reviewer`) | reviewer | The gate's codex reviewer, started for each ready pull request in the tickets' herdr session; its port, seats, claims and verdict files are the plugin's, and the gate it drives stays core's |
 

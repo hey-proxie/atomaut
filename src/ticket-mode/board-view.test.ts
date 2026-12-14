@@ -1753,8 +1753,8 @@ test("A11-302: the After-merge checks list is the person's own: the open checks 
   assert.deepEqual(afterMergeChecks(seeded), [
     { id: "A11-150#1", key: "A11-150", url: null, line: "The release manager: a live check", runner: "person", listedAt: 1_000, state: "open", owner: "The release manager", followUpText: null, needsYou: "outward-facing", overdue: false },
     { id: "A11-145#1", key: "A11-145", url, line: "the laptop run shows 3 of 3. The chairman, after merge.", runner: "person", listedAt: 2_000, state: "open", owner: "The chairman", followUpText: null, needsYou: "legal or licensing", overdue: false },
-    { id: "A11-145#2", key: "A11-145", url, line: "a second check", runner: "person", listedAt: 2_000, state: "open", owner: "owner not named", followUpText: null, needsYou: "money, access or security", overdue: false },
-  ], "oldest first, with 'owner not named' where the line names none; a run with none adds none");
+    { id: "A11-145#2", key: "A11-145", url, line: "a second check", runner: "person", listedAt: 2_000, state: "open", owner: "run by the person", followUpText: null, needsYou: "money, access or security", overdue: false },
+  ], "oldest first, with its runner where the line names no one; a run with none adds none");
   const close = (file: ChecksFile, id: string, result: "passed" | "failed") => {
     const closed = closeCheck(file, id, { result, evidence: "seen on the board", by: "person" }, 10_000);
     assert.ok(closed.ok);
@@ -1880,4 +1880,16 @@ test("A11-497: a blocker the planner broke holds nothing and the card says why, 
   const waitedAgain = { ...broken, stoppedForBlocker: { at: 1, keys: ["NBF-1"] } } as unknown as ViewEntry;
   assert.deepEqual(waitsOn(waitedAgain, [waitedAgain]).map(({ key }) => key), ["NBF-1"], "a wait its worker declared later holds");
   assert.equal(releasedNote(waitedAgain), null);
+});
+
+test("HEY-25: a row of the person's list whose line names no owner says who runs it", () => {
+  const base = { key: "A11-1", url: null, line: "x", owner: null, listedAt: 1, state: "failed" as const, result: "seen", closedAt: 2, closedBy: "person" as const };
+  const file: ChecksFile = { checks: Object.fromEntries((["agent", "board", "session"] as const).map((runner, at) => [`A11-1#${at}`, { ...base, id: `A11-1#${at}`, runner, listedAt: at }])) };
+  assert.deepEqual(afterMergeChecks(file).map(({ owner }) => owner), ["run by an agent", "run by the board", "run by the session (retired)"]);
+});
+
+test("HEY-25: a ticket's checks carry why no run holds them", () => {
+  const base = { key: "A11-1", url: null, line: "x", owner: null, listedAt: 1, state: "open" as const, runner: "agent" as const };
+  const file: ChecksFile = { checks: { "A11-1#1": { ...base, id: "A11-1#1", waitingFor: "release" }, "A11-1#2": { ...base, id: "A11-1#2" } } };
+  assert.deepEqual(ticketChecks(file, "A11-1").map(({ waitingFor }) => waitingFor), ["release", undefined]);
 });

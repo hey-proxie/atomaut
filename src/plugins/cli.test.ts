@@ -301,6 +301,21 @@ test("A11-162: messaging is written to the project's project.json through the Se
   assert.doesNotMatch(shown.out, /summary/, "summary is the core's, not a setting of the plugin");
 });
 
+for (const [argv, label] of [[["enable", "voice"], "`enable voice`"], [["install", "voice", "--replace"], "`install voice --replace`"]] as const) {
+  test(`HEY-70: ${label} on a telegram project drops telegram's files and keeps core's own messaging settings`, async () => {
+    const core = { summary: { at: "08:00" }, milestones: "docs/milestones.json", liveDelivery: ["liaison"] };
+    const project = scratch(projectOf({ ...MESSAGING, ...core }));
+    const host = scratch(HOST, project.hostPath);
+    const switched = await host.run(...argv);
+    assert.equal(switched.status, 0, switched.err);
+    assert.deepEqual(JSON.parse(project.text()).messaging, { provider: "voice", enabled: true, ...core });
+    assert.doesNotMatch(switched.out, /dropping[^\n]*(summary|milestones|liveDelivery)/);
+    const back = await host.run("install", "telegram", "--replace", "--set", `tokenFile=${TOKEN}`, "--set", `chairmanFile=${CHAIRMAN}`);
+    assert.equal(back.status, 0, back.err);
+    assert.deepEqual(JSON.parse(project.text()).messaging, { provider: "telegram", enabled: true, ...core, tokenFile: TOKEN, chairmanFile: CHAIRMAN });
+  });
+}
+
 test("A11-162: installing the messaging plugin writes the provider, enabled and the settings given, and the messaging reader refuses what it does not accept", async () => {
   const project = scratch(projectOf());
   const host = scratch(HOST, project.hostPath);

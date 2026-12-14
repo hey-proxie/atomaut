@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
@@ -40,6 +40,33 @@ test("the worker's chosen repository gets a worktree in the ticket's folder on t
   assert.equal(gitSync(made.path, ["rev-parse", "--abbrev-ref", "HEAD"]).trim(), "nbf-1-fix");
   const again = await makeWorktree("repo-a", { settings, key: "NBF-1", branch: "nbf-1-fix", git });
   assert.equal(again.path, made.path, "a retry continues in the earlier run's worktree");
+});
+
+test("a retry whose folder the prune removed gets the ticket's branch back, and is told how many commits it holds", async () => {
+  const settings = machine();
+  const env = { [TICKET_ENV.key]: "NBF-6", [TICKET_ENV.branch]: "nbf-6" };
+  const path = join(settings.worktreeRoot, "NBF-6", "repo-a");
+  assert.equal((await main(["repo-a"], env, () => settings)).code, 0);
+  for (const message of ["first", "second"]) gitSync(path, ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", message]);
+  gitSync(settings.clones["repo-a"], ["worktree", "remove", path]);
+  const again = await main(["repo-a"], env, () => settings);
+  assert.equal(again.code, 0, again.out);
+  assert.equal(again.out, `worktree for repo-a: ${path} (branch nbf-6, reattached: it holds 2 commits not on origin/develop, left by earlier work on this ticket). Read them before you build on them. Work and commit only there.`);
+  assert.equal(gitSync(path, ["log", "-1", "--format=%s"]).trim(), "second");
+  assert.equal(existsSync(join(settings.stateDir, "tickets", "NBF-6", "stack-base.json")), false, "a reattach records no stack base");
+});
+
+test("a reattach names what the branch lacks of its base, and the ref a deleted folder's detached HEAD was kept on", async () => {
+  const settings = machine();
+  const env = { [TICKET_ENV.key]: "NBF-7", [TICKET_ENV.branch]: "nbf-7" };
+  const path = join(settings.worktreeRoot, "NBF-7", "repo-a");
+  assert.equal((await main(["repo-a"], env, () => settings)).code, 0);
+  gitSync(path, ["checkout", "-q", "--detach"]);
+  const head = gitSync(path, ["rev-parse", "HEAD"]).trim();
+  rmSync(path, { recursive: true });
+  gitSync(join(settings.clones["repo-a"], "..", "remote"), ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", "newer"]);
+  const again = await main(["repo-a"], env, () => settings);
+  assert.equal(again.out, `worktree for repo-a: ${path} (branch nbf-7, reattached: it holds 0 commits not on origin/develop, left by earlier work on this ticket, and lacks 1 commit of origin/develop). Read them before you build on them. The detached HEAD of the deleted folder is kept at refs/salvage/detached-${head}. Work and commit only there.`);
 });
 
 test("a repository this machine does not have is refused, naming the ones it does and the wrong-repo way out", async () => {

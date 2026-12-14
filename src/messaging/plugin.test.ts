@@ -24,7 +24,7 @@ function secret(name: string, text: string, mode = 0o600): string {
 }
 
 const CONFIG: MessagingOn = { enabled: true, provider: "telegram", tokenFile: secret("token", TOKEN), chairmanFile: secret("chairman.json", JSON.stringify({ userId: 4242, chatId: 4242 })),
-  announcementsFile: null, summary: null, milestones: null, liveDelivery: [] };
+  announcementsFile: null, summary: null, milestones: null, liveDelivery: [], plugin: {} };
 
 /** A fake Telegram: every method succeeds; the polling variant's poll answers nothing. */
 function telegram() {
@@ -42,6 +42,14 @@ function telegram() {
 test("the settings the plugin takes from a configuration are its files, resolved, and not the core's summary or milestones", () => {
   assert.deepEqual(pluginSettingsOf({ ...CONFIG, summary: { at: "08:00", timezone: "Europe/London" }, milestones: "/p/m.json" }), { tokenFile: CONFIG.tokenFile, chairmanFile: CONFIG.chairmanFile, announcementsFile: null });
   assert.deepEqual(pluginSettingsOf(CONFIG, { conversation: true }).conversation, true);
+});
+
+test("HEY-70: a provider's own keys reach its plugin beside the files, and a voice is built with no file at all", async () => {
+  const voice: MessagingOn = { ...CONFIG, provider: "voice", tokenFile: null, chairmanFile: null, plugin: { duplex: "full" } };
+  assert.deepEqual(pluginSettingsOf(voice), { duplex: "full", tokenFile: null, chairmanFile: null, announcementsFile: null });
+  const provider = await messagingProvider(voice);
+  assert.deepEqual([provider.id, provider.capabilities.duplex, provider.capabilities.spoken, provider.identity?.from], ["voice", "full", true, "voice:room"]);
+  await assert.rejects(messagingProvider({ ...voice, plugin: { duplex: "both" } }), /voice: messaging\.duplex must be "half" or "full"/);
 });
 
 test("a provider name is looked up in the registry: a bundled messaging plugin loads, and anything else is refused by name", async () => {
@@ -85,7 +93,7 @@ test("a token file others can read is refused by the core's own reader, so every
 
 test("pluginProviders keys a factory by each known provider, which builds through its plugin", async () => {
   const providers = pluginProviders();
-  assert.deepEqual(Object.keys(providers), ["telegram"]);
+  assert.deepEqual(Object.keys(providers), ["telegram", "voice"]);
   const provider = await providers.telegram(CONFIG, { fetch: telegram().fetch });
   assert.equal(provider.id, "telegram");
 });

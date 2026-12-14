@@ -87,6 +87,17 @@ describe("the Run detail page", () => {
     expect(textOf(document.querySelector("#h-checks"))).toBe("After-merge checks · the org verifies its own work");
   });
 
+  it("says why no run holds an open check, before how long it has been listed", async () => {
+    const stand = detailStand("done");
+    await pageFor("done", { ...stand, instances: { personal: { ...stand.instances!.personal, ticketChecks: { [key]: [
+      check({ id: `${key}#1`, runner: "agent", waitingFor: "run" }), check({ id: `${key}#2`, runner: "agent", waitingFor: "release" }),
+    ] } } } });
+    const section = within(await screen.findByRole("region", { name: /After-merge checks/ }));
+    await waitFor(() => expect(section.getAllByText(/Runs it: /)).toHaveLength(2));
+    expect(section.getByText(/^Runs it: a verifier run · waiting for a free run · listed /)).toBeTruthy();
+    expect(section.getByText(/^Runs it: a verifier run · waiting for a release that carries the change · listed /)).toBeTruthy();
+  });
+
   it("says when the board cannot read the checks, instead of drawing no section", async () => {
     const stand = detailStand("done");
     await pageFor("done", { ...stand, instances: { personal: { ...stand.instances!.personal, ticketChecks: undefined, ticketChecksUnreadable: "the After-merge checks cannot be read, so none is listed: x" } } });

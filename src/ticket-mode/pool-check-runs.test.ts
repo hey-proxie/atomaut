@@ -10,6 +10,7 @@ import { MAX_BOARD_CHECK_RUNS, MAX_RUN_TRIES, MIGRATION_BATCH } from "./after-me
 import { herdrName } from "./pool.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { writersViewOf } from "./read-routes.ts";
+import { ticketChecks } from "./board-view.ts";
 import { writerDir } from "./ticket-paths.ts";
 import type { Queue } from "./queue/queue-entries-and-outcomes.ts";
 import type { RunEvent } from "./queue/run-log.ts";
@@ -266,4 +267,63 @@ test("A11-302: the board files follow-ups only for the failures it closed itself
   await board.sweep();
   assert.deepEqual(board.writers().map((one) => one.request.split("\n")[0]), ["Follow-up to A11-1: its after-merge check failed.", "Follow-up to A11-2: its after-merge check failed."], "two places; the third is a person's");
   assert.deepEqual(Object.values(board.checks()).filter((one) => one.followUp !== undefined).map(({ id }) => id), ["A11-1#1", "A11-2#1"], "the session's and the person's closes are left to the person, who sees them listed");
+});
+
+const DAY = 24 * HOUR;
+/** The ids of the checks each unfinished check run of `board` holds, in the order the runs were queued. */
+const held = (board: ReturnType<typeof world>) => board.writers().filter((run) => run.phase !== "finished").map((run) => run.checks);
+/** The verifier run of `checkId` on `board` answers passed, so its place is free at the next sweep. */
+async function finishRun(board: ReturnType<typeof world>, checkId: string) {
+  const run = board.writers().find((one) => one.phase !== "finished" && one.checks?.includes(checkId))!;
+  await board.answers(run.id, { kind: "passed", evidence: "seen" });
+}
+
+test("HEY-25: when a verifier run finishes, the next is for the check listed longest ago, wherever it is in the file", async () => {
+  const board = world([check("A11-1#1", { listedAt: 0 }), check("A11-2#1", { listedAt: 1 })]);
+  board.clock.at = 10 * DAY;
+  await startedRuns(board);
+  assert.deepEqual(held(board), [["A11-1#1"], ["A11-2#1"]], "both places are busy");
+  const recent = Array.from({ length: 20 }, (_, i) => check(`A11-${100 + i}#1`, { listedAt: 10 * DAY - HOUR + i }));
+  const old = [5, 3, 1, 4, 2].map((age) => check(`A11-${200 + age}#1`, { listedAt: 10 * DAY - (1 + age) * DAY }));
+  saveChecks(board.path, { checks: { ...board.checks(), ...Object.fromEntries([...recent, ...old].map((one) => [one.id, one])) } });
+  await board.sweep();
+  await finishRun(board, "A11-1#1");
+  await board.sweep();
+  assert.deepEqual(held(board), [["A11-2#1"], ["A11-205#1"]]);
+});
+
+test("HEY-25: a migration pass does not take a place ahead of an agent check listed before its oldest check, and does ahead of a younger one", async () => {
+  const stale = [1, 2].map((n) => check(`A11-${400 + n}#1`, { runner: "session", listedAt: 2_500 + n }));
+  const agents = [1_000, 2_000, 3_000].map((listedAt) => check(`A11-${listedAt}#1`, { listedAt }));
+  const board = world([...stale, ...agents]);
+  await startedRuns(board);
+  assert.deepEqual(held(board), [["A11-1000#1"], ["A11-2000#1"]], "the two oldest are agent checks");
+  await finishRun(board, "A11-1000#1");
+  await board.sweep();
+  assert.deepEqual(held(board), [["A11-2000#1"], ["A11-401#1", "A11-402#1"]], "then the pass, older than the third");
+});
+
+test("HEY-25: an agent check no run holds says why, until a run takes it", async () => {
+  const waiting = ["A11-1#1", "A11-2#1", "A11-3#1"].map((id, at) => check(id, { listedAt: at }));
+  const board = world([...waiting, check("A11-4#1"), check("A11-5#1", { line: "For a week, nothing fails." }), check("A11-6#1", { line: "For a week, nothing breaks." }),
+    check("A11-7#1", { needs: { capability: "chairman-mac", why: "no Mac here", request: null } }), check("A11-8#1", { runner: "board" })],
+  { merged: { "A11-4": [{ kind: "merged", url: "https://github.com/a11ign/control/pull/4", at: 10 * HOUR }], "A11-6": [{ kind: "merged", url: "https://github.com/a11ign/control/pull/6", at: 10 * HOUR }] } });
+  await board.sweep();
+  const reasons = () => Object.fromEntries(Object.values(board.checks()).map((one) => [one.id, one.waitingFor ?? null]));
+  assert.deepEqual(reasons(), {
+    "A11-1#1": null, "A11-2#1": null, "A11-3#1": "run", "A11-4#1": "release", "A11-5#1": null, "A11-6#1": "release", "A11-7#1": null, "A11-8#1": null,
+  }, "a run holds the first two; the fifth shows its due date and the seventh what it needs");
+  assert.ok(board.checks()["A11-5#1"].dueAt !== undefined);
+  assert.equal(ticketChecks(loadChecks(board.path), "A11-3")[0].waitingFor, "run");
+  await board.tick();
+  await finishRun(board, "A11-1#1");
+  await board.sweep();
+  assert.equal(board.checks()["A11-3#1"].waitingFor, undefined, "a run holds it now");
+  assert.equal("waitingFor" in board.checks()["A11-3#1"], false);
+});
+
+test("HEY-25: checks listed together are run in the order their run listed them, the second before the tenth", async () => {
+  const board = world(Array.from({ length: 11 }, (_, at) => check(`A11-1#${at + 1}`)));
+  await board.sweep();
+  assert.deepEqual(held(board), [["A11-1#1"], ["A11-1#2"]]);
 });
