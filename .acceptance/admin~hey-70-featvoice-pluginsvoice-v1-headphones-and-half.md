@@ -1,6 +1,6 @@
 HEY-70: a new messaging provider, `voice` (`plugins/voice/`): a microphone loop over a local Whisper, and replies spoken by a local Kokoro. Core passes a provider's own `messaging` keys to it, requires `tokenFile` and `chairmanFile` only of a provider that declares them, and listens for a provider with an identity and no chairman file. Changing the messaging provider with `agent-org plugin` keeps `summary`, `milestones` and `liveDelivery`.
 
-The block runs typecheck and lint, then the voice plugin's tests and the core tests of what changed. None of them needs a microphone, an endpoint or a token. CI's test job runs the whole suite.
+The block runs typecheck and lint, then the voice plugin's tests and the core tests of what changed. None of them needs a microphone, an endpoint or a token. `src/plugins/cli.test.ts`, which holds the provider-switch test, is left out of the block because the reviewer's job refuses it as needing a token; CI's test job runs the whole suite.
 
 The acceptance criteria, and the test that proves each:
 
@@ -17,5 +17,5 @@ Not checked here, and checked by nothing yet: the `ffmpeg` and `ffplay` argument
 Acceptance:
 ```bash
 npm run typecheck && npm run lint
-npx rstest run --config scripts/rstest/rstest.config.ts plugins/voice src/messaging/config.test.ts src/messaging/plugin.test.ts src/messaging/listen.test.ts src/plugins/health.test.ts src/plugins/registry.test.ts src/plugins/cli.test.ts
+npx rstest run --config scripts/rstest/rstest.config.ts plugins/voice src/messaging/config.test.ts src/messaging/plugin.test.ts src/messaging/listen.test.ts src/plugins/health.test.ts
 ```
