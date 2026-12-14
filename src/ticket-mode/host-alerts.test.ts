@@ -6,8 +6,9 @@ import { poolFixture } from "./pool-fixture.ts";
 import { chmodSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { firstLogTime, hangDifference, HOST_ALERTS_EVERY_MS, prefixOf, softLockupInJournal, TMP_ENTRY_LIMIT, TMP_PRUNING_JOB, TMP_WRITERS_NAMED, TMP_WRITERS_WINDOW_MS, tmpWritersIn, topPrefixes, withinMs, type HostAlertReads, type TmpWriter } from "./host-alerts.ts";
+import { firstLogTime, hangDifference, HOST_ALERTS_EVERY_MS, prefixOf, softLockupInJournal, TMP_ENTRY_LIMIT, liveHostAlertReads,TMP_WRITERS_NAMED, TMP_WRITERS_WINDOW_MS, tmpWritersIn, topPrefixes, withinMs, type HostAlertReads, type TmpWriter } from "./host-alerts.ts";
 import type { HostReads } from "../hang-settings.ts";
+import { readUnitsDeclaration } from "../host-config.ts";
 import type { ServeCheck } from "../install/service.ts";
 
 const T0 = Date.UTC(2026, 9, 25, 16, 0, 0);
@@ -22,7 +23,7 @@ function watched({ withReads = true, ...over }: Partial<Host> & { withReads?: bo
   let clock = T0;
   const host: Host = { tmp: 100, writers: [], writersSince: [], lockup: undefined, hang: undefined, failing: new Set(), hanging: new Set(), gate: null, asked: 0, serves: [], ...over };
   const read = <T>(name: string, answer: () => T) => async () => { host.asked += 1; if (host.failing.has(name)) throw new Error(`${name} refused`); if (host.hanging.has(name)) await new Promise<never>(() => {}); if (host.gate !== null) await host.gate; return answer(); };
-  const reads: HostAlertReads = { tmpEntries: read("tmp", () => host.tmp), tmpWriters: (since) => read("writers", () => { host.writersSince.push(since); return host.writers; })(), softLockupAt: read("lockup", () => host.lockup), hangSettings: () => { if (host.failing.has("hang")) throw new Error("hang refused"); return host.hang; } };
+  const reads: HostAlertReads = { unitPrefix: "atomaut-", tmpEntries: read("tmp", () => host.tmp), tmpWriters: (since) => read("writers", () => { host.writersSince.push(since); return host.writers; })(), softLockupAt: read("lockup", () => host.lockup), hangSettings: () => { if (host.failing.has("hang")) throw new Error("hang refused"); return host.hang; } };
   const made = poolFixture({ keys: [], now: () => clock });
   const pool = made.restart({ hostReadMs: 20, serveCheck: async () => host.serves, ...(withReads ? { hostAlertReads: reads } : {}) });
   return { host, pool, advance: async (ms: number) => { clock += ms; await pool.tick(); await pool.hostAlertsSettled(); } };
@@ -46,11 +47,14 @@ test("A11-279: a /tmp over the limit is an alert with its count, and /tmp at the
 test("A11-348: the /tmp alert names the pruning job, and says what it removes, and stops when the count is back under the limit", async () => {
   const run = watched({ tmp: 1_738 });
   await run.advance(0);
-  assert.match(run.pool.hostAlerts()[0].sentence, / a11ign-tmp-prune\.timer removes the entries of the agent user that nothing has written for 24 hours and no running process holds;/);
-  assert.equal(TMP_PRUNING_JOB, "a11ign-tmp-prune.timer", "the name is the timer host/tmp-prune.timer.in ships under the a11ign- prefix");
+  assert.match(run.pool.hostAlerts()[0].sentence, / atomaut-tmp-prune\.timer removes the entries of the agent user that nothing has written for 24 hours and no running process holds;/);
   run.host.tmp = TMP_ENTRY_LIMIT - 1;
   await run.advance(HOST_ALERTS_EVERY_MS);
   assert.deepEqual(run.pool.hostAlerts(), [], "back under 1,000, the note stops");
+});
+
+test("HEY-35: the live reads name the job under the project's own unit prefix, the one the install writes the timer under", () => {
+  assert.equal(liveHostAlertReads().unitPrefix, readUnitsDeclaration().prefix);
 });
 
 test("A11-279: an alert keeps the time it began while its condition holds, and clears with it; a later return begins again", async () => {
@@ -198,7 +202,7 @@ test("A11-303: a /tmp over the limit names the prefixes of the entries modified 
   await run.advance(0);
   assert.deepEqual(run.host.writersSince, [T0 - TMP_WRITERS_WINDOW_MS], "the hour is the board's clock, not the machine's");
   assert.equal(run.pool.hostAlerts()[0].sentence, "/tmp holds 10,689 entries, over the 1,000 it should stay under. Listing a directory that size stalled the host's kernel on 2026-10-25."
-    + " a11ign-tmp-prune.timer removes the entries of the agent user that nothing has written for 24 hours and no running process holds; if the count stays up, read `journalctl --user -u a11ign-tmp-prune.service`."
+    + " atomaut-tmp-prune.timer removes the entries of the agent user that nothing has written for 24 hours and no running process holds; if the count stays up, read `journalctl --user -u atomaut-tmp-prune.service`."
     + " Entries modified in the last hour start with ae-pw-* (212), tmp.* (130), a11-* (1,040).", "named in the order the read gave them, with the count of each");
 });
 
@@ -215,7 +219,7 @@ test("A11-303: a read of the writers that fails leaves the alert it had, without
   const run = watched({ tmp: 10_689, writers: [{ prefix: "ae-*", count: 5 }] });
   run.host.failing.add("writers");
   await run.advance(0);
-  assert.equal(run.pool.hostAlerts()[0].sentence, "/tmp holds 10,689 entries, over the 1,000 it should stay under. Listing a directory that size stalled the host's kernel on 2026-10-25. a11ign-tmp-prune.timer removes the entries of the agent user that nothing has written for 24 hours and no running process holds; if the count stays up, read `journalctl --user -u a11ign-tmp-prune.service`.");
+  assert.equal(run.pool.hostAlerts()[0].sentence, "/tmp holds 10,689 entries, over the 1,000 it should stay under. Listing a directory that size stalled the host's kernel on 2026-10-25. atomaut-tmp-prune.timer removes the entries of the agent user that nothing has written for 24 hours and no running process holds; if the count stays up, read `journalctl --user -u atomaut-tmp-prune.service`.");
   run.host.failing.delete("writers");
   await run.advance(HOST_ALERTS_EVERY_MS);
   assert.match(run.pool.hostAlerts()[0].sentence, / start with ae-\* \(5\)\.$/, "and names them the next time it can");

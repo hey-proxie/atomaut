@@ -12,6 +12,7 @@ import { execFile } from "node:child_process";
 import { lstat, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { HANG_CONF_PATH, hangConfFindings, realHostReads, type HostReads } from "../hang-settings.ts";
+import { readUnitsDeclaration } from "../host-config.ts";
 import { LEGACY_TMP_ROOT } from "./legacy-tmp.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { log } from "./pool-state.ts";
@@ -22,9 +23,12 @@ export const HOST_ALERTS_EVERY_MS = 60_000;
 /** The most entries `/tmp` may hold before the board says so: the chairman's limit (A11-279). */
 export const TMP_ENTRY_LIMIT = 1_000;
 
-/** The janitor that clears `/tmp`, named in the alert so a person reads which job to look at (A11-348): the timer `host/tmp-prune.timer.in` ships, and its service's user journal holds the `tmp-entries:` count of every run. */
-export const TMP_PRUNING_JOB = "a11ign-tmp-prune.timer";
-const PRUNING_JOB_SENTENCE = ` ${TMP_PRUNING_JOB} removes the entries of the agent user that nothing has written for 24 hours and no running process holds; if the count stays up, read \`journalctl --user -u a11ign-tmp-prune.service\`.`;
+/**
+ * The janitor that clears `/tmp`, named in the alert so a person reads which job to look at (A11-348): the units `host/tmp-prune.*.in` ship, under the project's unit prefix, so the name is one the
+ * host has (HEY-35). The service's user journal holds the `tmp-entries:` count of every run. A project that declares no units has no such job, and nothing is said of one.
+ */
+const pruningJobSentence = (prefix: string | undefined): string => (prefix === undefined ? ""
+  : ` ${prefix}tmp-prune.timer removes the entries of the agent user that nothing has written for 24 hours and no running process holds; if the count stays up, read \`journalctl --user -u ${prefix}tmp-prune.service\`.`);
 
 /** How far back an entry of `/tmp` is "still being written": the alert names the prefixes of the entries modified in this time (A11-303). */
 export const TMP_WRITERS_WINDOW_MS = 60 * 60_000;
@@ -51,8 +55,8 @@ export type TmpWriter = Readonly<{ prefix: string; count: number }>;
 /** What the reads last found of the host; null where nothing is to be said (not read yet, or nothing wrong). `softLockupAt`: when this boot's first soft lockup was logged. `hangSettings`: the sentence of what differs. `tmpWriters`: the prefixes of the entries of `/tmp` modified in the last hour, read only while `/tmp` is over its limit. */
 type HostReading = { tmpEntries: number | null; tmpWriters: readonly TmpWriter[] | null; softLockupAt: number | null; hangSettings: string | null };
 
-/** The host's reads, each asked on its own so a failing one does not hide the others. Injected: the instance passes {@link liveHostAlertReads}. `tmpWriters` is asked for the entries modified since the time it is given, and only when `/tmp` is over its limit. */
-export type HostAlertReads = Readonly<{ tmpEntries: () => Promise<number>; tmpWriters?: (since: number) => Promise<readonly TmpWriter[]>; softLockupAt: () => Promise<number | undefined>; hangSettings: () => string | undefined }>;
+/** The host's reads, each asked on its own so a failing one does not hide the others. Injected: the instance passes {@link liveHostAlertReads}. `tmpWriters` is asked for the entries modified since the time it is given, and only when `/tmp` is over its limit. `unitPrefix` is what the project's units are named under. */
+export type HostAlertReads = Readonly<{ unitPrefix?: string; tmpEntries:() => Promise<number>; tmpWriters?: (since: number) => Promise<readonly TmpWriter[]>; softLockupAt: () => Promise<number | undefined>; hangSettings: () => string | undefined }>;
 
 /** What the pool keeps of the host's alerts between passes. */
 export type HostAlertState = { at: number | null; reading: HostReading; alerts: readonly HostAlert[]; since: Map<string, number>; said: Set<string>; pending: Promise<void> | null };
@@ -61,7 +65,17 @@ export const newHostAlertState = (): HostAlertState => ({ at: null, reading: { t
 
 /** The machine's reads: `/tmp`'s entries (one `readdir`, as `prune-tmp.ts` counts them) and, while it is over its limit, the prefixes of the entries of the last hour; this boot's kernel log, and the hang settings against the text hang-settings.ts holds. */
 export function liveHostAlertReads(): HostAlertReads {
-  return { tmpEntries: async () => (await readdir(LEGACY_TMP_ROOT)).length, tmpWriters: (since) => tmpWritersIn(LEGACY_TMP_ROOT, since), softLockupAt: () => softLockupInJournal(), hangSettings: hangDifference };
+  return { unitPrefix: declaredUnitPrefix(), tmpEntries: async () => (await readdir(LEGACY_TMP_ROOT)).length, tmpWriters: (since) => tmpWritersIn(LEGACY_TMP_ROOT, since), softLockupAt: () => softLockupInJournal(), hangSettings: hangDifference };
+}
+
+/** The project's unit prefix, or none: a project with no `units` block is a whole project (`readUnitsDeclaration` refuses it), and the board must still start. */
+function declaredUnitPrefix(): string | undefined {
+  try {
+    return readUnitsDeclaration().prefix;
+  } catch (error) {
+    log(`the project's unit prefix could not be read, so the /tmp alert names no pruning job: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`);
+    return undefined;
+  }
 }
 
 /**
@@ -156,7 +170,7 @@ export function refreshHostAlerts(ctx: PoolContext): void {
 /** Recompute the alerts: a condition keeps the time it began at while it holds, and one that no longer holds is forgotten, so a later return begins again. */
 function settle(ctx: PoolContext): void {
   const { hostAlerts: state } = ctx;
-  const conditions = [...readingConditions(state.reading), ...serveConditions(ctx)];
+  const conditions = [...readingConditions(state.reading, ctx.deps.hostAlertReads?.unitPrefix), ...serveConditions(ctx)];
   const began = state.since;
   state.since = new Map();
   state.alerts = conditions.map(({ id, sentence, at }): HostAlert => {
@@ -167,10 +181,10 @@ function settle(ctx: PoolContext): void {
 }
 
 /** The alerts the last reading raises. PURE. */
-function readingConditions(reading: HostReading): readonly Condition[] {
+function readingConditions(reading: HostReading, unitPrefix: string | undefined): readonly Condition[] {
   const { tmpEntries, tmpWriters, softLockupAt, hangSettings } = reading;
   return [
-    ...(tmpEntries !== null && tmpEntries > TMP_ENTRY_LIMIT ? [{ id: "tmp-entries", sentence: `/tmp holds ${tmpEntries.toLocaleString("en-US")} entries, over the ${TMP_ENTRY_LIMIT.toLocaleString("en-US")} it should stay under. Listing a directory that size stalled the host's kernel on 2026-10-25.${PRUNING_JOB_SENTENCE}${writersSentence(tmpWriters)}` }] : []),
+    ...(tmpEntries !== null && tmpEntries > TMP_ENTRY_LIMIT ? [{ id: "tmp-entries", sentence: `/tmp holds ${tmpEntries.toLocaleString("en-US")} entries, over the ${TMP_ENTRY_LIMIT.toLocaleString("en-US")} it should stay under. Listing a directory that size stalled the host's kernel on 2026-10-25.${pruningJobSentence(unitPrefix)}${writersSentence(tmpWriters)}` }] : []),
     ...(softLockupAt === null ? [] : [{ id: "soft-lockup", at: softLockupAt, sentence: "The kernel logged a soft lockup this boot (a CPU stuck in the kernel for seconds). The host is not rebooted for one: look at the kernel log (journalctl -k -b --grep 'soft lockup')." }]),
     ...(hangSettings === null ? [] : [{ id: "hang-settings", sentence: hangSettings }]),
   ];
