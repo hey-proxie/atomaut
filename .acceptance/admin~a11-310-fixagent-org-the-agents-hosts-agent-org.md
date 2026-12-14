@@ -1,5 +1,9 @@
 `agent-org update` on an org host says `pointed <binDir>/agent-org at <agent-org home>/tool/current` when it replaces a launcher that ran another copy of the tool, and a host file with no `tool` has such a launcher brought onto `current` too (A11-310).
 
+History: full
+
+The launcher test reaches the host-drift notes, which read `git log`, so this run needs the full history.
+
 Acceptance:
 ```bash
 npx rstest run --config scripts/rstest/rstest.config.ts src/host-units/host-install-launcher.test.ts src/host-units/launcher-render.test.ts
