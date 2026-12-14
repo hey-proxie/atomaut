@@ -35,7 +35,7 @@ import { reviewerDoorPath } from "./reviewer-door-path.ts";
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, mkdirSync, rmSync, existsSync, realpathSync, writeFileSync, renameSync, chmodSync, lstatSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { LATEST } from "./lib/release-tag.ts";
@@ -55,9 +55,11 @@ import { activateCodeHost } from "./plugins/activate-host.ts";
 import { rows } from "./plugins/rows.ts";
 import { HOST_DATA_ENTRIES, HOST_ENV, INSTALLED_DIR, PROJECT_UNITS_DIR, REPO_ROOT, SHIPPED_DIR, TOOL_ENTRIES, execCommands, isUnit, namesIn, packageScripts, programCandidates, shippedContext, shippedUnitNames, shippedUnitText, startedByEnable, textOf, type ShippedDeps, type UnitsDeclaration, unitPrefix } from "./host-units/shipped-unit-texts-and-declarations.ts";
 import { keepPrevious, textIfThere, type KeepDeps } from "./host-units/keep-previous.ts";
+import { installUnitNode, runnable, unitNodePaths } from "./host-units/unit-node.ts";
+import { unitNodeBinaries } from "./node-strips-types.ts";
 import { repairFlagsRefusal, repairHostFindings, withoutRepair } from "./host-units/host-finding-repairs.ts";
 import { ROW_REVIEW_SKILL_FILES, ROW_REVIEW_SKILL_SOURCE, hostIdentityInstall, hostNotes, readSeats, readSessionModels, reviewerDoorDrift, reviewerDoorInstall, tickAppRoleSilent, tickRerenderGhWrapper, toolVersionNotes, type SeatDeps, type SessionModelDeps, writeOwnedFile } from "./host-units/gh-wrapper-and-notes.ts";
-import { codexTrustDrift, defaultGit, defaultSystemctl, endedOnPurpose, hostIdentityDrift, humanLoginOnHost, identityDrift, orphanedUnits, readToolVersionAgreement, remedy, supersededHostScripts, systemdUserAvailable, toolVersionFindings, type Finding, type InstalledCopyState, type WindowEnd, unitDrift, unitState } from "./host-units/host-drift-findings-and-notes.ts";
+import { codexTrustDrift, defaultGit, defaultSystemctl, endedOnPurpose, failedUnits, hostIdentityDrift, humanLoginOnHost, identityDrift, orphanedUnits, readToolVersionAgreement, remedy, supersededHostScripts, systemdUserAvailable, toolVersionFindings, type Finding, type InstalledCopyState, type WindowEnd, unitDrift, unitState } from "./host-units/host-drift-findings-and-notes.ts";
 
 export type RowReviewSkillState = {
   state: "CURRENT" | "STALE" | "NOT INSTALLED" | "SOURCE UNREADABLE";
@@ -115,7 +117,7 @@ type UnitWrites = { fresh: string[]; changed: string[]; before: Map<string, stri
 
 /** What both installs of the units are given: the host, the shipped and installed directories, and the seams that touch them. */
 type UnitsInstallDeps = ShippedDeps & {
-  installedDir?: string; systemctl?: (args: string[]) => string;
+  installedDir?: string; systemctl?: (args: string[]) => string; node?: string;
   write?: typeof writeFileSync; mkdir?: typeof mkdirSync; rm?: typeof rmSync;
   git?: (args: string[]) => string; out?: (line: string) => void;
 };
@@ -125,6 +127,9 @@ type ExpectedModels =
   | { ids: string[]; source: "worker" }
   | { ids: string[]; source: "tier"; row: number }
   | { ids: string[]; source: "roster"; declaredAs: string };
+
+/** What a reading of the installed units is given: where they are, and the seams that read them. */
+type UnitReadDeps = ShippedDeps & { installedDir?: string; readDir?: typeof readdirSync; read?: typeof readFileSync; home?: string };
 
 /** One step of the unattended install: the name its failure is said under, and what it does. */
 type UpkeepStep = Readonly<{ name: string; run: () => unknown }>;
@@ -148,7 +153,7 @@ async function main() {
     return;
   }
   if (process.argv.slice(2).includes("--install")) {
-    hostUnitsInstall();
+    if (hostUnitsInstallWithNode().failed.length > 0) process.exitCode = 1;
     hostIdentityInstall({ allowNoApps: process.argv.slice(2).includes("--allow-no-apps") });
     reviewerDoorInstall();
     rowReviewSkillInstall();
@@ -241,7 +246,12 @@ export function rowReviewSkillState(deps: ShippedDeps & { read?: typeof readFile
  * and the Codex trust table (a person's dotfile). None of them is written, and none is reported installed.
  * @param {{ steps?: UpkeepStep[], err?: (line: string) => void }} [deps] @returns {string[]} one line for each step that failed
  */
-export function hostInstallUnattended({ steps = upkeepSteps(), err = (line: string) => process.stderr.write(`${line}\n`) }: { steps?: readonly UpkeepStep[]; err?: (line: string) => void; } = {}): string[] {
+export function hostInstallUnattended({ steps = upkeepSteps(), err }: { steps?: readonly UpkeepStep[]; err?: (line: string) => void; } = {}): string[] {
+  return runInstallSteps(steps, err);
+}
+
+/** Runs each of `steps`, saying one that fails through `err` and going on to the next: the run both installs make of a step that may fail. The failures are the return. */
+function runInstallSteps(steps: readonly UpkeepStep[], err: (line: string) => void = (line) => { process.stderr.write(`${line}\n`); }): string[] {
   const failed: string[] = [];
   for (const { name, run } of steps) {
     try {
@@ -255,10 +265,14 @@ export function hostInstallUnattended({ steps = upkeepSteps(), err = (line: stri
   return failed;
 }
 
-/** The files and units a release ships to the host, in the order the manual install writes them. */
-function upkeepSteps(): UpkeepStep[] {
+/** The step both installs start with: the `node` the units start, placed as `deps` says. */
+const unitNodeStep = (deps: UnitsInstallDeps): UpkeepStep => ({ name: "the units' node", run: () => installUnitNode(deps) });
+
+/** The files and units a release ships to the host, in the order the manual install writes them; `deps` places the node and the units elsewhere (a test's). */
+export function upkeepSteps(deps: UnitsInstallDeps = {}): UpkeepStep[] {
   return [
-    { name: "the units", run: () => hostUnitsUpkeep() },
+    unitNodeStep(deps),
+    { name: "the units", run: () => hostUnitsUpkeep(deps) },
     { name: "the identity files, the launcher and the workers README", run: () => hostIdentityInstall({ onlyChanged: true }) },
     { name: "the reviewers' door", run: () => reviewerDoorInstall({ onlyChanged: true }) },
     { name: "the row-review skill", run: () => rowReviewSkillInstall({ onlyChanged: true }) },
@@ -594,7 +608,7 @@ Parameters<typeof hostIdentityDrift>[0] & Parameters<typeof identityDrift>[0] & 
   const codexDaemonDisagreement: Finding[] = codexClientDaemonDrift({ home: (deps.host ?? homeHostConfig()).home,
     readCodexConfig: deps.readCodexConfig, ...deps.codexDrift });
   return [...unclassifiedInLiveTree(deps), ...unitDrift(shippedUnitNames(deps).map((u) => unitState(u, deps))),
-    ...orphanedUnits(deps), ...emptyProjectUnitsFinding(deps), ...supersededHostScripts(deps), ...missingUnitPrograms(deps), ...hostInstallPending(deps), ...unitsWithoutHostEnv(deps),
+    ...orphanedUnits(deps), ...emptyProjectUnitsFinding(deps), ...supersededHostScripts(deps), ...missingUnitPrograms(deps), ...missingUnitNodes(deps), ...failedUnits(shippedUnitNames(deps), deps.systemctl), ...hostInstallPending(deps), ...unitsWithoutHostEnv(deps),
     ...hostIdentityDrift(deps), ...reviewerDoorDrift(deps), ...rowReviewSkillDrift(deps), ...identityDrift(deps), ...humanLoginOnHost(deps), ...codexTrustDrift(deps),
     ...codexDaemonDisagreement, ...permissionModeDrift(deps), ...modelEffortDrift(deps), ...pnpmDrift({ repoRoot: REPO_ROOT, ...deps.pnpm })];
 }
@@ -645,6 +659,41 @@ export function hostInstallPending(deps: ShippedDeps & { installedDir?: string; 
   if (installedToolLink(toolDir(deps.env ?? process.env, host.home)) !== null) return [];
   return installPendingFindings({ tool: host.tool, toolVersion: host.toolVersion ?? LATEST, binDir: host.binDir, prefix: unitPrefix(deps),
     installedDir: deps.installedDir ?? INSTALLED_DIR, read: deps.read, readDir: deps.readDir, run: deps.run });
+}
+
+/**
+ * THE `node` THE INSTALLED UNITS START, WHICH `missingUnitPrograms` DOES NOT ASK ABOUT: it follows the script, and a unit whose interpreter is absent never gets that far (HEY-35: eleven units,
+ * each installed and current, each `203/EXEC`, and no finding). One finding for each binary that cannot be run, naming its units, since they share one repair. `deps` places the units and the home.
+ */
+export function missingUnitNodes(deps: UnitReadDeps = {}): Finding[] {
+  const { home = homedir() } = deps;
+  const linked = unitNodePaths(deps.host ?? homeHostConfig());
+  return unitNodeBinaries(installedUnitTexts(deps), home)
+    .filter(({ binary }) => isAbsolute(binary) && !runnable(binary))
+    .map(({ binary, callers }) => {
+      const finding = linked.includes(binary) ? linkedNodeFinding : unlinkedNodeFinding;
+      return finding(callers.join(", "), binary);
+    });
+}
+
+/** What is said of a `binary` a unit starts and cannot. */
+const cannotStart = (binary: string): string => `\`${binary}\` is started and cannot be run, so systemd cannot start it (203/EXEC).`;
+
+/** The finding for a `binary` the install links a node at, naming the `units` that start it. */
+const linkedNodeFinding = (units: string, binary: string): Finding => ({ unit: units, problem: "NODE MISSING",
+  detail: `${cannotStart(binary)} \`agent-org host:install\` links the node it runs under there; something else in that place has to be moved aside first.` });
+
+/** The finding for a `binary` the install does not link, naming the `units` that start it: no run of it repairs this. */
+const unlinkedNodeFinding = (units: string, binary: string): Finding => ({ unit: units, problem: "NODE MISSING", manualFix: true,
+  detail: `${cannotStart(binary)} The install links no node there: put one there, or change the unit.` });
+
+/** The installed units of the project's prefix that can be read, under `installedDir` of `deps`, with their text. */
+function installedUnitTexts(deps: UnitReadDeps): { name: string; text: string }[] {
+  const { installedDir = INSTALLED_DIR, readDir = readdirSync, read = readFileSync } = deps;
+  return installedOrgUnits(installedDir, readDir, unitPrefix(deps)).flatMap((name) => {
+    const text = textOf(join(installedDir, name), read);
+    return text === null ? [] : [{ name, text }];
+  });
 }
 
 /**
@@ -1117,6 +1166,15 @@ export function projectUnitsLine(dir: string | null, { read = readdirSync }: { r
     // A missing or unversioned directory is the case this line exists to show, so the line still names the directory it tried.
   }
   return `project units read from ${checkout} @ ${head}, ${files} files\n`;
+}
+
+/**
+ * A person's install of the units over `deps`: the `node` they start first, so that the first run `enable --now` asks for finds it (HEY-35). A node that cannot be linked is said through `deps.err`
+ * and returned, and does not keep the rest from being installed.
+ */
+export function hostUnitsInstallWithNode(deps: UnitsInstallDeps & { err?: (line: string) => void } = {}): { units: string[]; failed: string[] } {
+  const failed = runInstallSteps([unitNodeStep(deps)], deps.err);
+  return { units: hostUnitsInstall(deps), failed };
 }
 
 /**

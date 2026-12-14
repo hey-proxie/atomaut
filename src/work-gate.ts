@@ -154,6 +154,8 @@ import { conflictingIdleNow, pullReadOf, verdictUndeliveredNow } from "./verdict
  * prompt, the manual findings still listed with their "NOT fixed by the remedy" line -- and once the remedy has run and only the
  * manual ones remain, the order ends by itself.
  *
+ * A `UNIT FAILED` FINDING IS LISTED AND IS NO PART OF THE KEY (HEY-35). It comes and goes with each run of the unit, so a key it moved would deliver the other findings again every time it did.
+ *
  * `[]` AND `null` BOTH EMIT NOTHING, AND THEY ARE NOT THE SAME CLAIM. `hostUnitDrift` returns `[]` for a
  * clean host AND for a machine with no user systemd manager -- CI, a reviewer's laptop, a container --
  * and `null` here is a read that THREW. All three are silence, because none of them is a stale host; but
@@ -172,7 +174,7 @@ export function hostDriftOrders(drift: { unit: string; problem: string; detail: 
   const findings = Array.isArray(drift) ? drift : [];
   if (findings.length === 0) return [];
   if (findings.every((f) => f.manualFix)) return []; // #3703: nothing the order's remedy can clear; see the header
-  const key = findings.map((f) => `${f.unit}:${f.problem}`).sort().join(".");
+  const key = findings.filter((f) => f.problem !== "UNIT FAILED").map((f) => `${f.unit}:${f.problem}`).sort().join(".");
   return [{
     session: HOST_DRIFT_SESSION,
     cause: "host-units-stale",

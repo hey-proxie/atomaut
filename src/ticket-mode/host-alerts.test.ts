@@ -6,7 +6,7 @@ import { poolFixture } from "./pool-fixture.ts";
 import { chmodSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { firstLogTime, hangDifference, HOST_ALERTS_EVERY_MS, prefixOf, softLockupInJournal, TMP_ENTRY_LIMIT, TMP_PRUNING_JOB, TMP_WRITERS_NAMED, TMP_WRITERS_WINDOW_MS, tmpWritersIn, topPrefixes, withinMs, type HostAlertReads, type TmpWriter } from "./host-alerts.ts";
+import { firstLogTime, hangDifference, HOST_ALERTS_EVERY_MS, prefixOf, softLockupInJournal, TMP_ENTRY_LIMIT, liveHostAlertReads, TMP_WRITERS_NAMED, TMP_WRITERS_WINDOW_MS, tmpWritersIn, topPrefixes, withinMs, type HostAlertReads, type TmpWriter } from "./host-alerts.ts";
 import type { HostReads } from "../hang-settings.ts";
 import type { ServeCheck } from "../install/service.ts";
 
@@ -17,12 +17,12 @@ const HANG_DIFFERS = "kernel.softlockup_panic is 1 now, wanted 0. The chairman a
 /** What the host's reads answer now; a test changes it between passes. */
 type Host = { tmp: number; writers: readonly TmpWriter[]; writersSince: number[]; lockup: number | undefined; hang: string | undefined; failing: Set<string>; hanging: Set<string>; gate: Promise<void> | null; asked: number; serves: readonly ServeCheck[] };
 
-/** A pool over a clock the test moves, whose host reads and serve check answer what `host` holds now. `withReads: false` is a pool made without host reads, as every other test makes one. */
-function watched({ withReads = true, ...over }: Partial<Host> & { withReads?: boolean } = {}) {
+/** A pool over a clock the test moves, whose host reads and serve check answer what `host` holds now, `over` being how it starts. A false `withReads` is a pool made without host reads, as every other test makes one; a null `unitPrefix` is a project with no units. */
+function watched({ withReads = true, unitPrefix = "atomaut-", ...over }: Partial<Host> & { withReads?: boolean; unitPrefix?: string | null } = {}) {
   let clock = T0;
   const host: Host = { tmp: 100, writers: [], writersSince: [], lockup: undefined, hang: undefined, failing: new Set(), hanging: new Set(), gate: null, asked: 0, serves: [], ...over };
   const read = <T>(name: string, answer: () => T) => async () => { host.asked += 1; if (host.failing.has(name)) throw new Error(`${name} refused`); if (host.hanging.has(name)) await new Promise<never>(() => {}); if (host.gate !== null) await host.gate; return answer(); };
-  const reads: HostAlertReads = { tmpEntries: read("tmp", () => host.tmp), tmpWriters: (since) => read("writers", () => { host.writersSince.push(since); return host.writers; })(), softLockupAt: read("lockup", () => host.lockup), hangSettings: () => { if (host.failing.has("hang")) throw new Error("hang refused"); return host.hang; } };
+  const reads: HostAlertReads = { unitPrefix: unitPrefix ?? undefined, tmpEntries: read("tmp", () => host.tmp), tmpWriters: (since) => read("writers", () => { host.writersSince.push(since); return host.writers; })(), softLockupAt: read("lockup", () => host.lockup), hangSettings: () => { if (host.failing.has("hang")) throw new Error("hang refused"); return host.hang; } };
   const made = poolFixture({ keys: [], now: () => clock });
   const pool = made.restart({ hostReadMs: 20, serveCheck: async () => host.serves, ...(withReads ? { hostAlertReads: reads } : {}) });
   return { host, pool, advance: async (ms: number) => { clock += ms; await pool.tick(); await pool.hostAlertsSettled(); } };
@@ -46,11 +46,31 @@ test("A11-279: a /tmp over the limit is an alert with its count, and /tmp at the
 test("A11-348: the /tmp alert names the pruning job, and says what it removes, and stops when the count is back under the limit", async () => {
   const run = watched({ tmp: 1_738 });
   await run.advance(0);
-  assert.match(run.pool.hostAlerts()[0].sentence, / a11ign-tmp-prune\.timer removes the entries of the agent user that nothing has written for 24 hours and no running process holds;/);
-  assert.equal(TMP_PRUNING_JOB, "a11ign-tmp-prune.timer", "the name is the timer host/tmp-prune.timer.in ships under the a11ign- prefix");
+  assert.match(run.pool.hostAlerts()[0].sentence, / atomaut-tmp-prune\.timer removes the entries of the agent user that nothing has written for 24 hours and no running process holds;/);
   run.host.tmp = TMP_ENTRY_LIMIT - 1;
   await run.advance(HOST_ALERTS_EVERY_MS);
   assert.deepEqual(run.pool.hostAlerts(), [], "back under 1,000, the note stops");
+});
+
+test("HEY-35: the live reads name the job under the primary project's own unit prefix, the one the install writes the timer under", () => {
+  const root = tmpDir("host-alerts-prefix-");
+  const settings = join(root, "settings");
+  mkdirSync(join(settings, ".agent-org"), { recursive: true });
+  writeFileSync(join(settings, ".agent-org/project.json"), JSON.stringify({ units: { prefix: "widgets-" } }));
+  const hostFile = (host: object): string => {
+    writeFileSync(join(root, "host.json"), JSON.stringify(host));
+    return join(root, "host.json");
+  };
+  const projects = [{ id: "widgets", checkout: join(root, "checkout"), settings }];
+  assert.equal(liveHostAlertReads(hostFile({ primary: "widgets", projects })).unitPrefix, "widgets-");
+  assert.equal(liveHostAlertReads(hostFile({ clones: {} })).unitPrefix, undefined, "a ticket-only host has no project, so no job to name");
+  assert.equal(liveHostAlertReads(join(root, "no-such-host.json")).unitPrefix, undefined, "a host file that cannot be read does not stop the board");
+});
+
+test("HEY-35: a board with no unit prefix says /tmp is over its limit and names no job", async () => {
+  const run = watched({ tmp: 1_738, unitPrefix: null });
+  await run.advance(0);
+  assert.doesNotMatch(run.pool.hostAlerts()[0].sentence, /tmp-prune/);
 });
 
 test("A11-279: an alert keeps the time it began while its condition holds, and clears with it; a later return begins again", async () => {
@@ -198,7 +218,7 @@ test("A11-303: a /tmp over the limit names the prefixes of the entries modified 
   await run.advance(0);
   assert.deepEqual(run.host.writersSince, [T0 - TMP_WRITERS_WINDOW_MS], "the hour is the board's clock, not the machine's");
   assert.equal(run.pool.hostAlerts()[0].sentence, "/tmp holds 10,689 entries, over the 1,000 it should stay under. Listing a directory that size stalled the host's kernel on 2026-10-25."
-    + " a11ign-tmp-prune.timer removes the entries of the agent user that nothing has written for 24 hours and no running process holds; if the count stays up, read `journalctl --user -u a11ign-tmp-prune.service`."
+    + " atomaut-tmp-prune.timer removes the entries of the agent user that nothing has written for 24 hours and no running process holds; if the count stays up, read `journalctl --user -u atomaut-tmp-prune.service`."
     + " Entries modified in the last hour start with ae-pw-* (212), tmp.* (130), a11-* (1,040).", "named in the order the read gave them, with the count of each");
 });
 
@@ -215,7 +235,7 @@ test("A11-303: a read of the writers that fails leaves the alert it had, without
   const run = watched({ tmp: 10_689, writers: [{ prefix: "ae-*", count: 5 }] });
   run.host.failing.add("writers");
   await run.advance(0);
-  assert.equal(run.pool.hostAlerts()[0].sentence, "/tmp holds 10,689 entries, over the 1,000 it should stay under. Listing a directory that size stalled the host's kernel on 2026-10-25. a11ign-tmp-prune.timer removes the entries of the agent user that nothing has written for 24 hours and no running process holds; if the count stays up, read `journalctl --user -u a11ign-tmp-prune.service`.");
+  assert.equal(run.pool.hostAlerts()[0].sentence, "/tmp holds 10,689 entries, over the 1,000 it should stay under. Listing a directory that size stalled the host's kernel on 2026-10-25. atomaut-tmp-prune.timer removes the entries of the agent user that nothing has written for 24 hours and no running process holds; if the count stays up, read `journalctl --user -u atomaut-tmp-prune.service`.");
   run.host.failing.delete("writers");
   await run.advance(HOST_ALERTS_EVERY_MS);
   assert.match(run.pool.hostAlerts()[0].sentence, / start with ae-\* \(5\)\.$/, "and names them the next time it can");
