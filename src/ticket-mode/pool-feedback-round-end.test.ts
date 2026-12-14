@@ -14,7 +14,7 @@ import { herdrName } from "./pool-herdr.ts";
 import { BODY, clock, HEAD, MINUTE, REPO, settled, standoffRun } from "./pool-standoff-fixture.ts";
 import { runStatus, workingNote } from "./board-view/pull-status-and-notes.ts";
 import { STALE_BLOCK_MINUTES } from "./board-view/stale-block.ts";
-import { feedbackRound, respond } from "./queue/queue-transitions.ts";
+import { approve, feedbackRound, respond } from "./queue/queue-transitions.ts";
 import { logOf } from "./queue/run-log.ts";
 import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
 import { REVIEWER_LOGIN } from "./reviewer-port.ts";
@@ -138,6 +138,14 @@ test("HEY-83: Respond to review on a run stopped for a repeated finding gives th
   const answered = respond(run.fixture.store.get(), "NBF-1", clock.ms);
   assert.equal(answered.entries[0].phase, "queued");
   assert.equal(answered.entries[0].findingRounds, undefined);
+});
+
+test("HEY-83: a person's Approve drops the rounds counted on each finding, as it drops the count of the board's rounds", async () => {
+  const run = await standoffRun();
+  const queue = run.fixture.store.get();
+  const drafted = { ...queue.entries[0], outcome: { kind: "draft-pr" as const, prs: [{ repo: REPO, url: run.url }] }, findingRounds: { a1: 2 }, rounds: 2 };
+  const approved = approve({ ...queue, entries: [drafted] }, "NBF-1", clock.ms).entries[0];
+  assert.deepEqual([approved.phase, approved.findingRounds, approved.rounds], ["queued", undefined, undefined]);
 });
 
 test("HEY-83: the round the board starts for a stale block counts against its finding", async () => {
