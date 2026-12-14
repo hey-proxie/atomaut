@@ -66,9 +66,9 @@ async function importOrRefuse(plugin: CatalogPlugin, provider: string, importMod
   }
 }
 
-/** The settings the plugin takes from a configuration: the files its `messaging` key names, already resolved. `summary` and `milestones` are the core's and are not given. */
+/** The settings the plugin takes from a configuration: its own keys, and the files its `messaging` key names, already resolved. `summary` and `milestones` are the core's and are not given. */
 export function pluginSettingsOf(config: MessagingOn, extra: PluginSettings = {}): PluginSettings {
-  return { tokenFile: config.tokenFile, chairmanFile: config.chairmanFile, announcementsFile: config.announcementsFile, ...extra };
+  return { ...config.plugin, tokenFile: config.tokenFile, chairmanFile: config.chairmanFile, announcementsFile: config.announcementsFile, ...extra };
 }
 
 /** The deps a messaging plugin runs with: the real programs and files, the caller's `fetch`, clock and log, and the secret helpers. */

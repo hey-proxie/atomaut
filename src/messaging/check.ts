@@ -63,16 +63,27 @@ function judgeMilestonesFile(path: string): { failed: boolean; lines: string[]; 
   }
 }
 
-function judgeFiles(config: import("./config.ts").MessagingOn, { uid, exists = existsSync }: { uid?: number; exists?: (path: string) => boolean; }): { failed: boolean; lines: string[]; } {
-  const token = secretFileProblem(config.tokenFile, { uid });
-  const lines = [token === null ? `token file: ok (${config.tokenFile}, mode 0600, owned by the running user)` : `token file: REFUSED -- ${token}`];
-  if (!exists(config.chairmanFile)) {
-    lines.push(`chairman file: NOT YET PAIRED (${config.chairmanFile} is absent; the pairing command writes it)`);
-    return { failed: token !== null, lines };
-  }
-  const chairman = secretFileProblem(config.chairmanFile, { uid });
-  lines.push(chairman === null ? `chairman file: ok (${config.chairmanFile}, mode 0600, owned by the running user)` : `chairman file: REFUSED -- ${chairman}`);
-  return { failed: token !== null || chairman !== null, lines };
+function judgeFiles(config: import("./config.ts").MessagingOn, ports: { uid?: number; exists?: (path: string) => boolean; }): Judged {
+  const token = judgeTokenFile(config, ports);
+  const chairman = judgeChairmanFile(config, ports);
+  return { failed: token.failed || chairman.failed, lines: [...token.lines, ...chairman.lines] };
+}
+
+type Judged = { failed: boolean; lines: string[]; };
+
+/** A `provider` that declares no `tokenFile` keeps no secret, and that is not a failure; otherwise the file must be the `uid` user's alone. */
+function judgeTokenFile({ provider, tokenFile }: import("./config.ts").MessagingOn, { uid }: { uid?: number; }): Judged {
+  if (tokenFile === null) return { failed: false, lines: [`token file: none (the provider ${provider} keeps no secret)`] };
+  const token = secretFileProblem(tokenFile, { uid });
+  return { failed: token !== null, lines: [token === null ? `token file: ok (${tokenFile}, mode 0600, owned by the running user)` : `token file: REFUSED -- ${token}`] };
+}
+
+/** A `provider` that declares no `chairmanFile` says itself who is speaking; otherwise the file, when it `exists`, must be the `uid` user's alone. */
+function judgeChairmanFile({ provider, chairmanFile }: import("./config.ts").MessagingOn, { uid, exists = existsSync }: { uid?: number; exists?: (path: string) => boolean; }): Judged {
+  if (chairmanFile === null) return { failed: false, lines: [`chairman file: none (the provider ${provider} declares its identity)`] };
+  if (!exists(chairmanFile)) return { failed: false, lines: [`chairman file: NOT YET PAIRED (${chairmanFile} is absent; the pairing command writes it)`] };
+  const chairman = secretFileProblem(chairmanFile, { uid });
+  return { failed: chairman !== null, lines: [chairman === null ? `chairman file: ok (${chairmanFile}, mode 0600, owned by the running user)` : `chairman file: REFUSED -- ${chairman}`] };
 }
 
 /** Returns the project root: `--root=<dir>`, else the current directory */

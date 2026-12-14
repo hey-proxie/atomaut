@@ -1,0 +1,112 @@
+// @ts-check
+/**
+ * module: text to speech through an OpenAI-compatible server on this machine, played by a child whose pid is held (HEY-70)
+ *
+ * With `ffplay` the audio is streamed as it arrives and never touches the disk. Without it the reply is one WAV file, private to the user, that `afplay`
+ * plays and that is removed right after: the only sound this plugin ever writes.
+ */
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import type { ReadableStream } from "node:stream/web";
+
+import { REPLY_FILE, TEMPORARY_PREFIX } from "./reply-file.ts";
+import { type Child, exitOf, killOnAbort, type Processes } from "./seams.ts";
+
+const TTS_TIMEOUT_MS = 60_000;
+/** Kokoro's `pcm`: 16-bit mono at this rate. */
+const PCM_RATE = 24_000;
+const FFPLAY_ARGS = Object.freeze(["-nodisp", "-autoexit", "-loglevel", "quiet", "-f", "s16le", "-sample_rate", String(PCM_RATE), "-ch_layout", "mono", "-i", "-"]);
+const PRIVATE_FILE = 0o600;
+
+export type Synthesis = Readonly<{ url: string; voice: string; fetch: typeof fetch; processes: Processes; findProgram: (name: string) => string | null; temporaryDirectory: string }>;
+
+/** `signal` aborts a reply that was cut, and `hold` is told of the program playing it, with the file it plays when there is one. */
+export type Playback = Readonly<{ signal: AbortSignal; hold: (child: Child, file?: string) => void }>;
+
+type Reply = Readonly<{ text: string; synthesis: Synthesis; playback: Playback }>;
+
+/** Synthesises `text` with `synthesis` and plays it to the end, or until the signal of `playback` aborts. */
+export async function speakAloud(text: string, synthesis: Synthesis, playback: Playback): Promise<void> {
+  const reply = { text, synthesis, playback };
+  const ffplay = synthesis.findProgram("ffplay");
+  return ffplay === null ? playFile(reply) : stream(reply, ffplay);
+}
+
+/** Feeds the audio of `reply` to `ffplay` as it arrives. */
+async function stream(reply: Reply, ffplay: string): Promise<void> {
+  const { body } = await speechOf(reply, "pcm");
+  if (body === null) throw new Error("the speech server sent no audio");
+  const child = reply.synthesis.processes.spawn(ffplay, FFPLAY_ARGS, { stdio: ["pipe", "ignore", "ignore"] });
+  await playAndFeed(child, body as ReadableStream, reply.playback);
+}
+
+/** Plays `body` in `child` for `playback`. A killed player closes its input under the writer: its exit, not the broken pipe, says what happened. */
+async function playAndFeed(child: Child, body: ReadableStream, playback: Playback): Promise<void> {
+  const [player, audio] = await Promise.allSettled([finished(child, "ffplay", playback), feed(child, body, playback.signal)]);
+  if (player.status === "rejected") throw player.reason;
+  if (audio.status === "rejected") rethrowUnlessCut(audio.reason, playback.signal);
+}
+
+async function feed(child: Child, body: ReadableStream, signal: AbortSignal): Promise<void> {
+  if (child.stdin !== null) await pipeline(Readable.fromWeb(body), child.stdin, { signal });
+}
+
+function rethrowUnlessCut(reason: unknown, signal: AbortSignal): void {
+  if (!signal.aborted && (reason as NodeJS.ErrnoException).code !== "EPIPE") throw reason;
+}
+
+/** The server's audio of `reply` in `format`. A redirect is refused. */
+async function speechOf(reply: Reply, format: "pcm" | "wav"): Promise<Response> {
+  const { url, voice, fetch: fetchImpl } = reply.synthesis;
+  const response = await fetchImpl(`${url}/audio/speech`, {
+    method: "POST", redirect: "error", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ model: "kokoro", input: reply.text, voice, response_format: format }),
+    signal: AbortSignal.any([reply.playback.signal, AbortSignal.timeout(TTS_TIMEOUT_MS)]),
+  });
+  if (!response.ok) throw new Error(`the speech server answered ${response.status}`);
+  return response;
+}
+
+/** Waits for the player `child`, named `program`, to end for `playback`. One that was not cut and did not exit 0 is a reply nobody heard. */
+export async function finished(child: Child, program: string, playback: Playback & Readonly<{ file?: string }>): Promise<void> {
+  const exit = exitOf(child);
+  const release = killOnAbort(child, playback.signal);
+  try {
+    playback.hold(child, playback.file);
+    checkEnd(await exit, program, playback.signal);
+  } finally {
+    release();
+  }
+}
+
+function checkEnd(status: number | null, program: string, signal: AbortSignal): void {
+  if (status !== 0 && !signal.aborted) throw new Error(`${program} exited with ${status}`);
+}
+
+/** Plays `reply` with `afplay`, from a file of its own directory that is removed after. */
+async function playFile(reply: Reply): Promise<void> {
+  const afplay = afplayOf(reply.synthesis);
+  const audio = Buffer.from(await (await speechOf(reply, "wav")).arrayBuffer());
+  const directory = await mkdtemp(join(reply.synthesis.temporaryDirectory, TEMPORARY_PREFIX));
+  try {
+    await playWritten(join(directory, REPLY_FILE), audio, { afplay, reply });
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
+function afplayOf({ findProgram }: Synthesis): string {
+  const afplay = findProgram("afplay");
+  if (afplay === null) throw new Error("neither ffplay nor afplay is on PATH");
+  return afplay;
+}
+
+/** Writes `audio` to `file` and plays it with the `player`'s program, unless the reply was cut meanwhile. */
+async function playWritten(file: string, audio: Buffer, player: Readonly<{ afplay: string; reply: Reply }>): Promise<void> {
+  const { synthesis, playback } = player.reply;
+  await writeFile(file, audio, { mode: PRIVATE_FILE });
+  if (playback.signal.aborted) return;
+  await finished(synthesis.processes.spawn(player.afplay, [file], { stdio: "ignore" }), "afplay", { ...playback, file });
+}

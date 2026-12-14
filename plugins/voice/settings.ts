@@ -1,0 +1,72 @@
+// @ts-check
+/**
+ * module: the voice plugin's settings, which core passes through from the project's `messaging` key unread (HEY-70)
+ *
+ * EVERY REFUSAL NAMES THE KEY. The two endpoints must be on this machine: captured speech is posted to one of them.
+ */
+import type { PluginSettings } from "../../src/plugins/manifest.ts";
+import { wordsOf } from "./intent.ts";
+
+export type Duplex = "half" | "full";
+
+export type VoiceSettings = Readonly<{
+  sttUrl: string; ttsUrl: string; voice: string; inputDevice: string; wakePhrases: readonly string[]; stopPhrases: readonly string[];
+  sleepAfterSeconds: number; duplex: Duplex; earcons: boolean; speak: boolean;
+}>;
+
+export const DEFAULTS: VoiceSettings = Object.freeze({
+  sttUrl: "http://127.0.0.1:2022/v1", ttsUrl: "http://127.0.0.1:8880/v1", voice: "af_heart", inputDevice: "0",
+  wakePhrases: Object.freeze(["hey claude"]), stopPhrases: Object.freeze(["stop", "stop claude", "claude stop"]),
+  sleepAfterSeconds: 120, duplex: "half", earcons: true, speak: true,
+});
+
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "[::1]", "localhost"]);
+
+/** Refuses the setting `name` for `reason`, with `refusal: true`: how the messaging contract says that restarting cannot mend a failure. */
+const refuse = (name: string, reason: string): never => { throw Object.assign(new TypeError(`voice: messaging.${name} ${reason}`), { refusal: true }); };
+
+function endpointOf(name: string, value: unknown): string {
+  const text = textOf(name, value);
+  const url = URL.parse(text);
+  const isLocal = url !== null && (url.protocol === "http:" || url.protocol === "https:") && LOOPBACK_HOSTS.has(url.hostname);
+  return isLocal ? text.replace(/\/+$/, "") : refuse(name, "must be an http URL on 127.0.0.1, ::1 or localhost, so that recorded speech never leaves this machine");
+}
+
+function textOf(name: string, value: unknown): string {
+  return typeof value === "string" && value !== "" ? value : refuse(name, "must be a non-empty string");
+}
+
+/** `agent-org plugin config` reads `inputDevice=1` as a number, so an index `value` of the key `name` is taken as one too. */
+function deviceOf(name: string, value: unknown): string {
+  return Number.isSafeInteger(value) && (value as number) >= 0 ? String(value) : textOf(name, value);
+}
+
+function phrasesOf(name: string, value: unknown): readonly string[] {
+  const isList = Array.isArray(value) && value.length > 0 && value.every((phrase) => typeof phrase === "string" && wordsOf(phrase).length > 0);
+  return isList ? value as string[] : refuse(name, "must be a non-empty list of phrases, each with a word in it");
+}
+
+function secondsOf(name: string, value: unknown): number {
+  return Number.isFinite(value) && (value as number) > 0 ? value as number : refuse(name, "must be a positive number of seconds");
+}
+
+function duplexOf(name: string, value: unknown): Duplex {
+  return value === "half" || value === "full" ? value : refuse(name, 'must be "half" or "full"');
+}
+
+function switchOf(name: string, value: unknown): boolean {
+  return typeof value === "boolean" ? value : refuse(name, "must be true or false");
+}
+
+const READERS: { [Name in keyof VoiceSettings]: (name: string, value: unknown) => VoiceSettings[Name] } = {
+  sttUrl: endpointOf, ttsUrl: endpointOf, voice: textOf, inputDevice: deviceOf, wakePhrases: phrasesOf, stopPhrases: phrasesOf,
+  sleepAfterSeconds: secondsOf, duplex: duplexOf, earcons: switchOf, speak: switchOf,
+};
+
+/** The settings `given` holds, each absent one at its default. THROWS a `TypeError` naming the first one that is wrong. */
+export function voiceSettings(given: PluginSettings): VoiceSettings {
+  return Object.freeze(Object.fromEntries(Object.entries(READERS).map(([name, read]) => {
+    const value = given[name];
+    return [name, value === undefined ? DEFAULTS[name as keyof VoiceSettings] : read(name, value)];
+  }))) as VoiceSettings;
+}

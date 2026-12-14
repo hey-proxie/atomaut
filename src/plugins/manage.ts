@@ -12,8 +12,9 @@
 // `agent-org doctor --fix` moves the old keys first.
 //
 // A SWITCH IS `enable` OF A PLUGIN THE BLOCK DOES NOT NAME (A11-162): when the concern's block names another plugin of the same concern, `enable <name>` switches the block to it,
-// keeping the settings both declare. The plugin it leaves, if it was enabled, is released first (`leaves`): `PluginModule.release` runs while it is still the enabled one, before the file
+// keeping the settings both declare and core's own of `messaging`. The plugin it leaves, if it was enabled, is released first (`leaves`): `PluginModule.release` runs while it is still the enabled one, before the file
 // is written, and a release that cannot refuses the change.
+import { CORE_MESSAGING_SETTINGS } from "../messaging/config.ts";
 import { attempt } from "../lib/attempt.ts";
 import type { Change, EditFile } from "../ticket-mode/settings-edit.ts";
 import { concernSettingsOf, DEFAULT_PROVIDER, isActive, type BlockReport, type Providers } from "../ticket-mode/providers.ts";
@@ -62,7 +63,7 @@ const isInstalled = ({ plugin, report }: Target): boolean => report.from === "bl
 const heldSettings = (report: BlockReport): [string, unknown][] => Object.entries(report.settings).filter(([, setting]) => setting.value !== undefined).map(([name, setting]) => [name, setting.value]);
 
 /**
- * What the Settings page's Install does (A11-163): a plugin of a concern whose block names ANOTHER plugin replaces it through the switch (`enable`), which keeps the settings both declare;
+ * What the Settings page's Install does (A11-163): a plugin of a concern whose block names ANOTHER plugin replaces it through the switch (`enable`), which keeps what carries over;
  * a concern that names none, or only its default, is installed (`install`, replacing that default). The CLI's `install --replace` drops the old plugin's settings and the page does not.
  */
 export function planInstallOrSwitch(name: string, context: PlanContext): Plan {
@@ -106,7 +107,7 @@ export function planInstall(name: string, options: Readonly<{ sets: readonly str
   }
   const dropped: Change[] = replaced !== null && report.from === "block" ? [{ key: keyOf(place), remove: true }] : [];
   // The concern's own settings (`required`) are not the replaced plugin's: they are written back after the block is dropped.
-  const concernKept: Change[] = dropped.length === 0 ? [] : concernSettingsKept(target).map(([setting, value]) => ({ key: keyOf(place, setting), value }));
+  const concernKept: Change[] = dropped.length === 0 ? [] : [...concernSettingsKept(target), ...coreMessagingKept(target)].map(([setting, value]) => ({ key: keyOf(place, setting), value }));
   const changes: Change[] = [...dropped, { key: keyOf(place, "provider"), value: plugin.name }, { key: keyOf(place, "enabled"), value: true }, ...concernKept, ...settingChanges(place, options.sets)];
   const said = replaced === null ? `installed ${name} as the ${CONCERN_LABEL[plugin.concern]}` : `installed ${name} as the ${CONCERN_LABEL[plugin.concern]}, replacing ${replaced}`;
   return { changes, said, file: place.file, ...(replaced === null ? {} : { leaves: leavingOf(target, context.catalog) }) };
@@ -151,14 +152,19 @@ export function settingOf(item: string): readonly [string, unknown] {
 }
 
 /**
- * The plugin that installing `name` replaces on the page, and the settings of it that `name` does not declare and the switch drops, or null when it replaces none: the words of the
+ * The plugin that installing `name` replaces on the page, and the settings of it that do not carry over to `name` and the switch drops, or null when it replaces none: the words of the
  * confirmation the page asks before it installs (A11-163).
  */
 export function replacementOf(name: string, context: PlanContext): Readonly<{ replaced: string; dropped: readonly string[] }> | null {
   const { plugin, report } = targetOf(name, context);
   if (report.provider === "none" || report.provider === name || report.from !== "block") return null;
-  const declared = takenSettings(plugin);
+  const declared = carriedSettings(plugin);
   return { replaced: report.provider, dropped: heldSettings(report).map(([setting]) => setting).filter((setting) => !declared.includes(setting)) };
+}
+
+/** What a switch to `plugin` carries over: what it takes, and, for messaging, core's own keys of the project's `messaging`, which are no provider's (HEY-70). */
+function carriedSettings(plugin: CatalogPlugin): string[] {
+  return [...takenSettings(plugin), ...(plugin.concern === "messaging" ? CORE_MESSAGING_SETTINGS : [])];
 }
 
 /** The settings a plugin's block takes: its own, and its concern's (the reviewer's `required`), which belong to the machine and move with the block from one plugin to another. */
@@ -180,12 +186,12 @@ export function planEnable(name: string, context: PlanContext): Plan {
 }
 
 /**
- * Switches the place from the plugin it names to `plugin` of the same concern (A11-162): the block is written again with the new plugin enabled, keeping each setting both declare and
+ * Switches the place from the plugin it names to `plugin` of the same concern (A11-162): the block is written again with the new plugin enabled, keeping each setting that carries over and
  * dropping the rest, which are the outgoing plugin's. A `terminal` that names the outgoing plugin's own machine is dropped too, once the CLI has asked the plugin for its name.
  */
 function planSwitch(target: Target, context: PlanContext): Plan {
   const { plugin, place, report } = target;
-  const declared = takenSettings(plugin);
+  const declared = carriedSettings(plugin);
   const held = heldSettings(report);
   const kept = held.filter(([name]) => declared.includes(name));
   const dropped = held.filter(([name]) => !declared.includes(name)).map(([name]) => name);
@@ -244,6 +250,11 @@ function concernSettingsKept({ plugin, place, report }: Target): [string, unknow
   if (block === null || place.file !== "host.json") return [];
   const own = concernSettingsOf(block);
   return heldSettings(report).filter(([name]) => own.includes(name));
+}
+
+/** Core's own keys that the `messaging` of `report` holds when `plugin` is a messaging plugin, which a replaced provider leaves behind; `uninstall` removes the whole key, so it keeps none. */
+function coreMessagingKept({ plugin, report }: Target): [string, unknown][] {
+  return plugin.concern === "messaging" ? heldSettings(report).filter(([name]) => CORE_MESSAGING_SETTINGS.includes(name)) : [];
 }
 
 /** The settings a plugin's block holds, one `key: value` line each, for the keys named (all it declares when none): a value as JSON, and never the contents of a key file. */

@@ -1,0 +1,128 @@
+{
+  "name": "@agent-org/plugin-voice",
+  "private": true,
+  "version": "0.0.0",
+  "description": "A voice as the messaging provider: a microphone loop transcribed by a local Whisper, and replies spoken by a local Kokoro.",
+  "type": "module",
+  "agentOrg": {
+    "concern": "messaging",
+    "contract": "1.2",
+    "spoken": true,
+    "description": "Voice: talk to the liaison and hear the answer, through a local Whisper and Kokoro. Configured in project.json's messaging key.",
+    "entry": "index.ts",
+    "settings": {
+      "sttUrl": {
+        "key": "messaging.sttUrl",
+        "file": "project.json",
+        "group": "Project",
+        "type": "http URL of an OpenAI-compatible transcription server on this machine",
+        "absent": "default",
+        "default": "http://127.0.0.1:2022/v1",
+        "explanation": "Where captured speech is transcribed (Whisper).",
+        "breaks": "A host that is not 127.0.0.1, ::1 or localhost is refused by name, so recorded speech never leaves the machine.",
+        "edit": { "editable": true, "input": "text", "applies": "unit", "unit": "the messaging listener" }
+      },
+      "ttsUrl": {
+        "key": "messaging.ttsUrl",
+        "file": "project.json",
+        "group": "Project",
+        "type": "http URL of an OpenAI-compatible speech server on this machine",
+        "absent": "default",
+        "default": "http://127.0.0.1:8880/v1",
+        "explanation": "Where replies are turned into speech (Kokoro).",
+        "breaks": "A host that is not 127.0.0.1, ::1 or localhost is refused by name.",
+        "edit": { "editable": true, "input": "text", "applies": "unit", "unit": "the messaging listener" }
+      },
+      "voice": {
+        "key": "messaging.voice",
+        "file": "project.json",
+        "group": "Project",
+        "type": "a Kokoro voice name",
+        "absent": "default",
+        "default": "af_heart",
+        "explanation": "The voice replies are spoken in.",
+        "breaks": "A name Kokoro does not have fails each reply, which is recorded as not delivered.",
+        "edit": { "editable": true, "input": "text", "applies": "unit", "unit": "the messaging listener" }
+      },
+      "inputDevice": {
+        "key": "messaging.inputDevice",
+        "file": "project.json",
+        "group": "Project",
+        "type": "an avfoundation audio device, by index or name",
+        "absent": "default",
+        "default": "0",
+        "explanation": "The microphone ffmpeg records from.",
+        "breaks": "A device that does not exist cannot be opened: nothing is heard, and doctor says so.",
+        "edit": { "editable": true, "input": "text", "applies": "unit", "unit": "the messaging listener" }
+      },
+      "wakePhrases": {
+        "key": "messaging.wakePhrases",
+        "file": "project.json",
+        "group": "Project",
+        "type": "non-empty list of phrases",
+        "absent": "default",
+        "default": "hey claude",
+        "explanation": "What wakes a sleeping listener, said at the start of an utterance.",
+        "breaks": "An empty list, or a phrase with no words, is refused by name.",
+        "edit": { "editable": true, "input": "json", "applies": "unit", "unit": "the messaging listener" }
+      },
+      "stopPhrases": {
+        "key": "messaging.stopPhrases",
+        "file": "project.json",
+        "group": "Project",
+        "type": "non-empty list of phrases",
+        "absent": "default",
+        "default": "stop, stop claude, claude stop",
+        "explanation": "What stops the speech and interrupts the liaison, when it is the whole utterance.",
+        "breaks": "An empty list, or a phrase with no words, is refused by name.",
+        "edit": { "editable": true, "input": "json", "applies": "unit", "unit": "the messaging listener" }
+      },
+      "sleepAfterSeconds": {
+        "key": "messaging.sleepAfterSeconds",
+        "file": "project.json",
+        "group": "Project",
+        "type": "positive number of seconds",
+        "absent": "default",
+        "default": "120",
+        "explanation": "How long an awake listener may hear and say nothing before it sleeps again.",
+        "breaks": "Anything but a positive number is refused by name.",
+        "edit": { "editable": true, "input": "number", "applies": "unit", "unit": "the messaging listener" }
+      },
+      "duplex": {
+        "key": "messaging.duplex",
+        "file": "project.json",
+        "group": "Project",
+        "type": "\"half\" or \"full\"",
+        "absent": "default",
+        "default": "half",
+        "explanation": "half: the microphone is ignored while a sound plays, for speakers. full: it listens for a stop phrase while a reply plays, for headphones only.",
+        "breaks": "full on speakers lets the listener hear its own reply. Any other value is refused by name.",
+        "edit": { "editable": true, "input": "text", "applies": "unit", "unit": "the messaging listener" }
+      },
+      "earcons": {
+        "key": "messaging.earcons",
+        "file": "project.json",
+        "group": "Project",
+        "type": "true or false",
+        "absent": "default",
+        "default": "true",
+        "switch": true,
+        "explanation": "The short sounds for waking, sleeping and a received message.",
+        "breaks": "Anything but true or false is refused by name.",
+        "edit": { "editable": true, "input": "boolean", "applies": "unit", "unit": "the messaging listener" }
+      },
+      "speak": {
+        "key": "messaging.speak",
+        "file": "project.json",
+        "group": "Project",
+        "type": "true or false",
+        "absent": "default",
+        "default": "true",
+        "switch": true,
+        "explanation": "false: replies are written to the log and not spoken.",
+        "breaks": "Anything but true or false is refused by name.",
+        "edit": { "editable": true, "input": "boolean", "applies": "unit", "unit": "the messaging listener" }
+      }
+    }
+  }
+}
