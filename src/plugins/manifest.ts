@@ -127,10 +127,11 @@ export type ExecResult = Readonly<{ status: number | null; stdout: string; stder
  * variables taken OFF it first (the git variables a hook sets, which would aim a program started from a worktree at the wrong repository).
  * `killSignal` is what a program that runs past `timeoutMs` is stopped with (SIGTERM unless a plugin asks for SIGKILL, for a program that has hung), and `maxBuffer` the most it may print.
  * `cwd` is the directory it runs in, and `input` the text written to its standard input (A11-160: a comment body that must not travel in an argument list). `countedByCaller` says the run is an attempt of a call
- * the board's outside client ({@link PluginDeps.outside}) makes and counts once, so core's `exec` does not count it in the call figure again (A11-436).
+ * the board's outside client ({@link PluginDeps.outside}) makes and counts once, so core's `exec` does not count it in the call figure again (A11-436). `signal` stops the program when it aborts,
+ * for a caller that waits on a program and may itself end first (HEY-69).
  */
 export type ExecOptions = Readonly<{ inherit?: boolean; timeoutMs?: number; env?: Readonly<Record<string, string>>; withoutEnv?: readonly string[]; killSignal?: "SIGKILL"; maxBuffer?: number; cwd?: string; input?: string;
-  countedByCaller?: boolean }>;
+  countedByCaller?: boolean; signal?: AbortSignal }>;
 
 /**
  * How a reviewer judges a pull request, as the gate's modules decide it: the `--json` fields it reads by, whether the author is the org's own, and whether the checks settled green.

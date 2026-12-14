@@ -591,8 +591,14 @@ describe("(#3646) the walk-through's readers are handed the fleet-watch files an
 
 describe("HEY-69: what the listener wires", () => {
   test("converse gets the project's `liveDelivery`, and the listener's default seat port is `interrupt:session` for the liaison", () => {
-    assert.match(SOURCE, /createConverse\(\{[^}]*live: config\.liveDelivery \}\)/);
+    assert.match(SOURCE, /createConverse\(\{[^}]*live: config\.liveDelivery, until: ending\.signal \}\)/);
     assert.match(SOURCE, /interruptSeat: \(\) => interruptSession\(\{ label: RECIPIENT \}\)/);
+  });
+
+  test("the drain's waits are ended when the listener ends, however the polling ended", () => {
+    assert.match(SOURCE, /keepStop\(endingWaits\(ending, startNoticeRetries\(/);
+    assert.match(SOURCE, /ending\.abort\(\);\s*return stop\(\);/);
+    assert.match(SOURCE, /until: ending\.signal/);
   });
 });
 

@@ -37,6 +37,7 @@ import { orderClockIn } from "./wake/merge-queue-wait.ts";
 import { CONTEXT_ACTION } from "./wake/fyi-delivery-and-limits.ts";
 import { herdrAgentName, readAgents } from "./herdr-agents.ts";
 import { WAKEABLE } from "./wake/exit-and-limits.ts";
+import { attempt } from "./lib/attempt.ts";
 import { queueHandoff, handoffQueuePath, ledgerPathFrom, readHandoffs, isLeadSeat, FYI_STALE_MS } from "./wake/seat-reset.ts";
 import { repointedForReviewer } from "./wake/reviewer-tokens-and-checkouts.ts";
 // #2619 (child 3d of #69): the `answer:` prefix these two advisory notes name, moved to the project's
@@ -290,7 +291,7 @@ const takesChatWhileBusy = (label: string, agents: PromptOrder["agents"]): boole
  */
 function promptLive(order: PromptOrder): number {
   const { run, label, text, agents, path, stance, sender, clock } = order;
-  const refusal = typePrompt(run, label, deliveredText(label, text, sender, { followUp: true }));
+  const refusal = typePrompt(run, label, () => `${deliveredText(label, text, sender, { followUp: true })}${overtakenNote(label, path)}`);
   if (refusal !== null) return queueOrLose({ label, text, why: refusal, agents, path, stance, sender });
   clock?.recordOrder(label);
   recordDirectDelivery(path, { label, text, sender, cleared: false, decision: stance === STANCE.DECISION, live: true });
@@ -298,10 +299,23 @@ function promptLive(order: PromptOrder): number {
   return EXIT.OK;
 }
 
-/** Submits `prompt` to the seat `label` through `run`. Returns {@link PROMPT_REFUSED_PREFIX} and herdr's first line when it did not go, else `null`. */
-function typePrompt(run: (args: string[]) => string, label: string, prompt: string): string | null {
+/**
+ * What a live order adds when orders queued before it are still to reach `label`: it overtakes them, and the seat must not take them for newer. An FYI
+ * asks nothing and is not counted; a queue at `path` that cannot be read adds nothing.
+ */
+function overtakenNote(label: string, path: string): string {
+  const read = attempt(() => readHandoffs(path).filter((entry) => entry.session === label && !entry.fyi).length);
+  if (!read.ok || read.value === 0) return "";
+  return `\n\n(${read.value} order(s) queued for you before this one have not reached you yet. They arrive later, and are older than this.)`;
+}
+
+/**
+ * Builds the text with `prompt` and submits it to the seat `label` through `run`. Returns {@link PROMPT_REFUSED_PREFIX} and the first line of what was
+ * thrown when it did not go, else `null`.
+ */
+function typePrompt(run: (args: string[]) => string, label: string, prompt: () => string): string | null {
   try {
-    run(["--session", "org", "agent", "prompt", herdrAgentName(label), prompt]);
+    run(["--session", "org", "agent", "prompt", herdrAgentName(label), prompt()]);
     return null;
   } catch (err: any) {
     return `${PROMPT_REFUSED_PREFIX}${String(err?.message ?? err).split("\n")[0].slice(0, 120)}`;
@@ -318,7 +332,7 @@ function typePrompt(run: (args: string[]) => string, label: string, prompt: stri
 export function promptWithContext(run: (args: string[]) => string, label: string, text: string, { sender = null, sleep, contextRoot, sessions, clock }: Parameters<typeof clearThenPrompt>[3] = {}): { action: string; report: string | null; } {
   const { action, refusal } = prepareContext(run, label, { sleep, contextRoot, sessions, clock });
   const followUp = action !== CONTEXT_ACTION.CLEARED;
-  const refused = typePrompt(run, label, deliveredText(label, text, sender, { followUp, context: action }));
+  const refused = typePrompt(run, label, () => deliveredText(label, text, sender, { followUp, context: action }));
   if (refused !== null) return { action, report: refused };
   // THE TIME IS WRITTEN ONLY ONCE THE PROMPT LANDED (#3440): the next order's keep-or-clear reads it.
   clock?.recordOrder(label);

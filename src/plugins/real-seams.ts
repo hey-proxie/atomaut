@@ -85,7 +85,7 @@ function execAsyncOnce(file: string, args: readonly string[], options: ExecOptio
   if (refused !== null) return Promise.resolve(notStarted(refused));
   return new Promise((done) => {
     const child = execFile(file, [...args], { encoding: "utf8", timeout: options.timeoutMs ?? DEFAULT_EXEC_MS, env, maxBuffer: options.maxBuffer ?? EXEC_MAX_BUFFER, ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
-      ...(options.killSignal === undefined ? {} : { killSignal: options.killSignal }) }, (error, stdout, stderr) => {
+      ...(options.killSignal === undefined ? {} : { killSignal: options.killSignal }), ...(options.signal === undefined ? {} : { signal: options.signal }) }, (error, stdout, stderr) => {
       if (error === null) return done({ status: 0, stdout, stderr, signal: null });
       const failure = error as NodeJS.ErrnoException & { killed?: boolean; signal?: NodeJS.Signals | null };
       if (typeof failure.code === "number") return done({ status: failure.code, stdout, stderr, signal: failure.signal ?? null });

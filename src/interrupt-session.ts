@@ -47,8 +47,8 @@ export function main(argv: string[], { out = (line) => console.log(line), err = 
 /** Sends Escape to the seat `label` when it is the liaison and working, asking the roster `agents` and typing through `run`. Never throws. */
 export function interruptSession({ label, run = (args) => herdrRun(args, HERDR_TIMEOUT_MS), agents = () => readAgents(run) }: InterruptDeps & { label: string; }): Interrupted {
   if (label !== RECIPIENT) return { outcome: "refused", error: `only the ${RECIPIENT} can be interrupted, not "${label}"` };
-  const sent = attempt(() => escapeWorking(label, agents(), run));
-  return sent.ok ? sent.value : { outcome: "failed", error: describeError(sent.error) };
+  const asked = attempt(() => escapeWorking(label, agents(), run));
+  return asked.ok ? asked.value : { outcome: "failed", error: describeError(asked.error) };
 }
 
 /** Sends Escape through `run` when `roster` lists the seat `label` as working. */

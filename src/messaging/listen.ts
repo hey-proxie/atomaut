@@ -116,13 +116,13 @@ async function listen(deps: Parameters<typeof main>[0], config: MessagingOn): Pr
 type ListenerDeps = ReturnType<typeof DEFAULT_DEPS>;
 type Chairman = ReturnType<typeof readChairman>;
 
-/** The polling itself, with the `config`, `chairman` and `state` directory `listen` read. `keepStop` is handed the notice retries' stop as soon as they start, so `listen`'s `finally` stops them however the polling ends; `deps` are `main`'s, with the defaults in. */
+/** The polling itself, with the `config`, `chairman` and `state` directory `listen` read. `keepStop` is handed the notice retries' stop as soon as they start, so `listen`'s `finally` stops them, and the drain's waits, however the polling ends; `deps` are `main`'s, with the defaults in. */
 async function pollForMessages({ config, chairman, state, keepStop }: { config: MessagingOn; chairman: Chairman; state: string; keepStop: (stop: () => Promise<void>) => void; }, deps: ListenerDeps): Promise<void> {
   const { now, sleep, err, signal, onForward, converse } = deps;
-  const { ledger, inbound, provider, send, conversation, answers } = await wireListener({ config, chairman }, deps);
+  const { ledger, inbound, provider, send, conversation, answers, ending } = await wireListener({ config, chairman }, deps);
   if (provider.listen === undefined) throw new Error(`messaging.provider ${config.provider} cannot listen: its plugin offers no inbound loop`);
   const stopping = stoppableBy(signal);
-  keepStop(startNoticeRetries({ ledger, send, now, log: err, signal: stopping }));
+  keepStop(endingWaits(ending, startNoticeRetries({ ledger, send, now, log: err, signal: stopping })));
   await provider.listen({
     inbound, offsets: createOffsetStore(join(state, OFFSET_FILE), { log: err }), chairman, sleep, log: err, signal: stopping,
     onIntent: createIntentHandler({ provider, ledger, log: err, interruptSeat: deps.interruptSeat }),
@@ -130,19 +130,28 @@ async function pollForMessages({ config, chairman, state, keepStop }: { config: 
   });
 }
 
+/** `stop`, after ending the drain's waits through `ending`: a `herdr agent wait` left running would keep a listener that has ended alive. */
+function endingWaits(ending: AbortController, stop: () => Promise<void>): () => Promise<void> {
+  return () => {
+    ending.abort();
+    return stop();
+  };
+}
+
 /**
- * The ledger, the provider and the two consumers of what comes in, built in this order from `config`, `chairman` and `deps`. The provider is the listening one of the plugin the project
+ * The ledger, the provider and the two consumers of what comes in, built in this order from `config`, `chairman` and `deps`; `ending` ends a drain's wait. The provider is the listening one of the plugin the project
  * names (A11-162): it reads the token and the chairman's chat id as the listener always did, and not the announcements channel. The queue is `prompt:session`'s own, at the path it and the
  * gate resolve from no `--ledger`: a message for the liaison lands where the liaison's next wake reads it.
  */
 async function wireListener({ config, chairman }: { config: MessagingOn; chairman: Chairman; }, deps: ListenerDeps) {
+  const ending = new AbortController();
   const ledger = createLedger({ path: defaultLedgerPath(deps.home), now: deps.now });
   const provider = await messagingListener(config, { fetch: deps.fetch, sleep: deps.sleep, log: deps.err });
   const inbound = createInbound({ ledger, chairman, identity: provider.identity });
   const send = speaking(provider.capabilities, (message: { text: string; replyTo?: string; actions?: { label: string; data: string; }[]; }) => provider.send(message));
-  const conversation = createConverse({ chairman, ledger, send, now: deps.now, live: config.liveDelivery });
+  const conversation = createConverse({ chairman, ledger, send, now: deps.now, live: config.liveDelivery, until: ending.signal });
   const answers = await listenerAnswers({ ledger, chairman, conversation }, deps);
-  return { ledger, inbound, provider, send, conversation, answers };
+  return { ledger, inbound, provider, send, conversation, answers, ending };
 }
 
 /** The answers path over `ledger` for `chairman`. `explain` and `stuck` order the liaison through the one module that queues (`conversation`, from `converse.ts`); nothing else here can. `deps` bring a test's own `github` and `readers`. */

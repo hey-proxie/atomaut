@@ -159,8 +159,8 @@ function provenanceCases({ test, label }: CaseKit): void {
   });
 }
 
-/** One run: an inbound over a real ledger, the module over a queue file, a fake provider as the chairman's phone. `queue` undefined is the REAL port, and `live` is the module's. */
-function harness({ queue, roster = ROSTER, send, live } = /** @type {Record<string, any>} */ ({})) {
+/** One run: an inbound over a real ledger, the module over a queue file, a fake provider as the chairman's phone. `queue` undefined is the REAL port, and `live` and `until` are the module's. */
+function harness({ queue, roster = ROSTER, send, live, until } = /** @type {Record<string, any>} */ ({})) {
   nextDir += 1;
   const dir = join(scratch, `run-${nextDir}`);
   delivered.length = 0;
@@ -174,7 +174,7 @@ function harness({ queue, roster = ROSTER, send, live } = /** @type {Record<stri
   const events: string[]|undefined = /** @type {string[]} */ ([]);
   const said = recordingQueue(queue, events);
   const tellChairman = send ?? ((message: any) => provider.send(message));
-  const converse = createConverse({ chairman: CHAIRMAN, queuePath, ledger, send: (message) => { events.push(`send: ${message.text}`); return tellChairman(message); }, agents: () => roster, now: () => clock.at, queue: said.port, live });
+  const converse = createConverse({ chairman: CHAIRMAN, queuePath, ledger, send: (message) => { events.push(`send: ${message.text}`); return tellChairman(message); }, agents: () => roster, now: () => clock.at, queue: said.port, live, until });
   /** @param {unknown} update @returns {any} the accepted value `handle` minted for it */
   const accept = (update: unknown): any => {
     const action = inbound.handle(update);
@@ -608,12 +608,13 @@ describe("real queue (prompt-session.ts)", () => {
 function liveRecording() {
   const asked: [string, boolean][] = [];
   const drains: [string, string][] = [];
+  const untils: (AbortSignal | undefined)[] = [];
   const queue = {
     ...fakeQueue,
     promptOrQueue: (order: Record<string, any>) => { asked.push([order.label, order.live]); return fakeQueue.promptOrQueue(order); },
-    drainWhenFree: (recipient: string, path: string) => { drains.push([recipient, path]); },
+    drainWhenFree: (recipient: string, path: string, until?: AbortSignal) => { drains.push([recipient, path]); untils.push(until); },
   };
-  return { queue, asked, drains };
+  return { queue, asked, drains, untils };
 }
 
 describe("HEY-69: who is typed into while working, and what is drained when it is queued", () => {
@@ -637,6 +638,14 @@ describe("HEY-69: who is typed into while working, and what is drained when it i
     const run = harness({ queue: seen.queue, roster: ROSTER });
     assert.equal((await run.converse.forward(run.accept(chairmanUpdate(1)))).outcome, "queued");
     assert.deepEqual(seen.drains, [[RECIPIENT, run.queuePath]]);
+  });
+
+  test("the drain is told when to give up, by the module's `until`", async () => {
+    const seen = liveRecording();
+    const { signal } = new AbortController();
+    const run = harness({ queue: seen.queue, roster: ROSTER, until: signal });
+    await run.converse.forward(run.accept(chairmanUpdate(1)));
+    assert.deepEqual(seen.untils, [signal]);
   });
 
   test("a message typed into an idle liaison asks for no drain", async () => {

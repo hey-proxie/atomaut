@@ -14,8 +14,8 @@ import { after, test } from "node:test";
 
 const HOST_FILE = join(homedir(), "repos", "a11y-witness", ".agent-org", "host.json");
 if (!process.env.AGENT_ORG_HOST && existsSync(HOST_FILE)) process.env.AGENT_ORG_HOST = HOST_FILE;
-const { EXIT, LIVE_SEATS, STANCE, directRecordPath, promptOrQueue } = await import("./prompt-session.ts");
-const { readHandoffs } = await import("./wake/seat-reset.ts");
+const { EXIT, LIVE_SEATS, PROMPT_REFUSED_PREFIX, STANCE, directRecordPath, promptOrQueue, promptWithContext } = await import("./prompt-session.ts");
+const { queueHandoff, readHandoffs } = await import("./wake/seat-reset.ts");
 
 const scratch = mkdtempSync(join(tmpdir(), "prompt-session-live-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
@@ -28,10 +28,11 @@ function assertQueued(result: ReturnType<typeof order>, label: string): void {
   assert.deepEqual(result.queued.map((entry) => entry.session), [label]);
 }
 
-/** One order for `label`, whose seat is `status`, sent with `live`, over a herdr that records each call and refuses `agent prompt` with `refusing`. */
-function order(label: string, status: string, { live, refusing }: { live?: boolean; refusing?: string; } = {}) {
+/** One order for `label`, whose seat is `status`, sent with `live`, over a herdr that records each call and refuses `agent prompt` with `refusing`. `held` is queued first. */
+function order(label: string, status: string, { live, refusing, held = [] }: { live?: boolean; refusing?: string; held?: { fyi?: boolean; }[]; } = {}) {
   nextDir += 1;
   const path = join(scratch, `run-${nextDir}`, "queue");
+  held.forEach((entry, index) => queueHandoff(path, { session: label, prompt: `held order ${index}`, ...entry }));
   const calls: string[][] = [];
   const run = (args: string[]) => {
     calls.push(args);
@@ -78,4 +79,17 @@ test("an idle liaison with `live` takes the ordinary idle path, which records no
   const result = order("liaison", "idle", { live: true });
   assert.equal(result.code, EXIT.OK);
   assert.deepEqual(result.direct.map((line) => [line.session, line.live]), [["liaison", undefined]]);
+});
+
+test("a live order says how many orders queued before it are still to come, so the seat does not take those as newer", () => {
+  const behind = order("liaison", "working", { live: true, held: [{}, {}] });
+  assert.match(behind.prompts[0], /2 order\(s\) queued for you before this one/);
+  assert.equal(behind.queued.length, 2, "they stay queued");
+  for (const held of [[], [{ fyi: true }]]) assert.doesNotMatch(order("liaison", "working", { live: true, held }).prompts[0], /queued for you before/);
+});
+
+test("an order whose text cannot be built is reported as a refused prompt, not thrown", () => {
+  const unbuildable = { toString: () => { throw new Error("no roster"); } } as unknown as string;
+  const { report } = promptWithContext(() => "", "liaison", unbuildable, { sleep: () => {}, contextRoot: scratch });
+  assert.equal(report, `${PROMPT_REFUSED_PREFIX}no roster`);
 });

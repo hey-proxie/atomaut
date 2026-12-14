@@ -38,8 +38,9 @@ function harness({ herdr = async () => {}, ...deps }: DrainDeps = {}) {
   const delivered: { handoffs: string[]; queuePath: string | undefined; }[] = [];
   const logs: string[] = [];
   const drain = createSeatDrain({
-    herdr: (args, timeoutMs) => { waits.push({ args, timeoutMs }); return herdr(args, timeoutMs); },
+    herdr: (args, timeoutMs, until) => { waits.push({ args, timeoutMs }); return herdr(args, timeoutMs, until); },
     agents: () => IDLE,
+    pause: () => null,
     deliver: (...[handoffs, , , options]) => {
       delivered.push({ handoffs: handoffs.map((handoff) => handoff.id), queuePath: options?.queuePath });
       return { sent: ["liaison <- handoff"], refused: [], settled: [], goneSeats: new Map(), ids: [], busied: new Set() };
@@ -116,4 +117,30 @@ test("a second call while a wait runs starts no second wait; one after it has en
   assert.equal(run.waits.length, 2);
   end();
   await third;
+});
+
+test("the wait ends with the caller's `until`, so it never outlives the listener, and then nothing is delivered", async () => {
+  const run = harness({ herdr: (_args, _timeoutMs, until) => new Promise((done, fail) => {
+    if (until === undefined) done(undefined);
+    until?.addEventListener("abort", () => fail(new Error("aborted")));
+  }) });
+  const ending = new AbortController();
+  const drained = run.drain("liaison", run.queuePath, ending.signal);
+  ending.abort();
+  await drained;
+  assert.deepEqual(run.delivered, []);
+  assert.equal(run.logs.length, 1);
+});
+
+test("an account at its limit is seen as a tick sees it, over every seat on the roster, and nothing is typed", async () => {
+  const calls: string[][] = [];
+  const asked: string[][] = [];
+  const run = harness({
+    pause: (labels) => { asked.push([...labels]); return { limitedUntil: Date.now() + 60_000, seenOn: "ceo", text: "limit reached" }; },
+    deliver: recordingDelivery(calls),
+  });
+  await run.drain("liaison", run.queuePath);
+  assert.deepEqual(asked, [["liaison", "ceo"]]);
+  assert.deepEqual(calls, []);
+  assert.deepEqual(readHandoffs(run.queuePath).map((entry) => entry.id), [run.mine.id, run.theirs.id]);
 });

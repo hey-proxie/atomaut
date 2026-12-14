@@ -75,7 +75,7 @@ export type QueuePort = {
   handoffId: (session: string, prompt: string) => string; readHandoffs: (path: string) => { id: string; session: string; prompt: string }[];
   EXIT: { OK: number; REFUSED: number; QUEUED: number }; STANCE: typeof import("../prompt-session.ts").STANCE; defaultQueuePath?: () => string;
   /** Deliver what `queuePath` holds for `recipient` as soon as its seat is free. It returns at once and reports on the listener's log. */
-  drainWhenFree?: (recipient: string, queuePath: string) => void;
+  drainWhenFree?: (recipient: string, queuePath: string, until?: AbortSignal) => void;
 };
 
 /** What the chairman is told when the liaison's queue refused but `ceo`'s took the message, and the seat is not on herdr's roster. Plain words: no queue text. */
@@ -90,24 +90,24 @@ const reroutedNote = (reason: string): string => `It came to you, ${FALLBACK_REC
 const firstLine = (reason: string): string => reason.split("\n")[0].slice(0, REFUSAL_LINE_LIMIT);
 
 /** Where the queue file is, herdr's roster, and the recipients typed into while working: what every attempt at a recipient reads. */
-type Route = { queuePath: string | undefined; agents: () => { label: string; status: string; }[] | null; live: readonly string[]; };
+type Route = { queuePath: string | undefined; agents: () => { label: string; status: string; }[] | null; live: readonly string[]; until?: AbortSignal; };
 /** One order's route: `Route`, and the sender line it goes under. */
 type SentRoute = Route & { sender: string; };
 
 /**
  * `queuePath` is left out by the listener, so the port names it (the real queue's own file); a test gives one. `send` is the provider's; `agents` is herdr's roster (the queue refuses a session herdr does not know); `queue` is the port, real by default.
  * `live` is the project's `messaging.liveDelivery` (HEY-69): the recipients typed into while working. A message still queued for the liaison is handed
- * to the port's `drainWhenFree`; `ceo` gets neither.
+ * to the port's `drainWhenFree`, with `until`, which ends its wait; `ceo` gets neither.
  */
-export function createConverse({ chairman, queuePath, ledger, send, maxText = 4096, agents = readAgents, now = Date.now, queue, live = [] }: {
+export function createConverse({ chairman, queuePath, ledger, send, maxText = 4096, agents = readAgents, now = Date.now, queue, live = [], until }: {
         chairman: { userId: number; chatId: number; }; queuePath?: string;
         ledger: { append: (entry: Record<string, unknown>) => Record<string, any>; };
         send: (message: { text: string; replyTo?: string; }) => Promise<{ messageRef: string; }>; maxText?: number;
-        agents?: () => { label: string; status: string; }[] | null; now?: () => number; queue?: QueuePort; live?: readonly string[];
+        agents?: () => { label: string; status: string; }[] | null; now?: () => number; queue?: QueuePort; live?: readonly string[]; until?: AbortSignal;
     }) {
   let loaded: Promise<QueuePort> | undefined;
   const port = () => (queue ? Promise.resolve(queue) : (loaded ??= realQueue()));
-  const route: Route = { queuePath, agents, live };
+  const route: Route = { queuePath, agents, live, until };
 
   /**
    * The liaison first; `ceo` only when the liaison's seat did not take it, for any reason, and told why. A message is lost only when both refuse.
@@ -192,7 +192,7 @@ function attempt(queuePort: QueuePort, recipient: string, text: string, route: S
   if (code !== queuePort.EXIT.QUEUED) return { verdict: "refused", reason: stderr.trim() || "the queue refused the message and said nothing", handoff: null };
   const handoff = verifiedEntry(queuePort, recipient, text, route);
   if (handoff === null) return { verdict: "unverified", reason: "the queue said it held the message, but its entry is not in the queue file", handoff };
-  if (recipient === RECIPIENT) queuePort.drainWhenFree?.(recipient, pathOf(queuePort, route));
+  if (recipient === RECIPIENT) queuePort.drainWhenFree?.(recipient, pathOf(queuePort, route), route.until);
   return { verdict: "queued", reason: null, handoff };
 }
 
