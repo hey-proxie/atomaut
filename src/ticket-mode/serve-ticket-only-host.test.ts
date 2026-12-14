@@ -226,7 +226,7 @@ const PORT_URL = JSON.stringify(pathToFileURL(REVIEWER_PORT).href);
  * Runs `run` while this process's environment names a ticket, as a ticket worker's shell does, and then puts it back. A child handed that variable reads
  * another refusal ({@link outsideATicketRun}), so a test run this way fails on every machine, CI included, if its child is handed it.
  */
-async function asInATicketRunsShell<T>(run: () => Promise<T>): Promise<T> {
+async function inATicketRunsShell<T>(run: () => Promise<T>): Promise<T> {
   const before = process.env[TICKET_ENV.key];
   try {
     process.env[TICKET_ENV.key] = "A11-1";
@@ -244,7 +244,7 @@ function restoreTicketKey(before: string | undefined): void {
 test("loading the gate on a host with no primary keeps its refusal: reviewerRefusal names primary, and nothing throws", async () => {
   const root = tmpDir("serve-import-no-primary-");
   const host = await hostFile(root, {}, { reviewer: "atomic", drafts: false });
-  const outcome = await asInATicketRunsShell(() => runModule(`const port = await import(${PORT_URL}); await port.loadReviewerGate(); process.stdout.write("refusal: " + port.reviewerRefusal() + "\\n");`, root, host));
+  const outcome = await inATicketRunsShell(() => runModule(`const port = await import(${PORT_URL}); await port.loadReviewerGate(); process.stdout.write("refusal: " + port.reviewerRefusal() + "\\n");`, root, host));
   assert.equal(outcome.code, 0, outcome.stderr);
   assert.match(outcome.stdout, /^refusal: .*primary/m);
   assert.doesNotMatch(outcome.stderr, /ProjectDeclarationRefusal/);

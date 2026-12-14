@@ -1,6 +1,6 @@
 /**
- * HEY-77: a test that runs a program the machine lacks skips and names it, and on CI it fails instead. ai-server has no `jq` and GitHub's runner has one, so
- * the tests that run it were red on the one machine and green on the other, and a worker there could not tell its own failures from those.
+ * HEY-77: a test that runs a program the machine lacks skips and names it, and on CI it fails instead. A host without the program, where the runner has it, was
+ * red on tests that CI passed, and a worker there could not tell its own failures from those.
  */
 import { findOnPath } from "../suite-slots.ts";
 
