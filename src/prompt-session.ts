@@ -170,7 +170,7 @@ const CONTEXT_WORDS = Object.freeze({
  * Deliver the order if the session is between tasks, queue it if not. Returns the exit code.
  *
  * AN ORDER IS TYPED ONLY INTO A SEAT WITH USAGE ALLOWANCE (HEY-79): one typed during a limit is answered with the limit message and offered to nobody
- * again, so it is queued, for the tick to deliver once the allowance is back. A busy seat is queued without asking.
+ * again, so it is queued, for the tick to deliver once the allowance is back. A seat that may not be prompted is queued without asking.
  *
  * ONE ORDER, ONE RECORD: an order leaves a queue entry ({@link queueOrLose}) or a direct line
  * ({@link recordDirectDelivery}), never both, and the direct line is written only once the prompt landed.
@@ -187,7 +187,7 @@ type PromptOrder = {
         checkout?: import("./wake/reviewer-tokens-and-checkouts.ts").CheckoutDeps; contextRoot?: string; clock?: import("./wake/fyi-delivery-and-limits.ts").OrderClock;
         /** Type the order into a working seat of {@link LIVE_SEATS}. No command-line flag sets it. */
         live?: boolean;
-        /** Why a seat is out of usage allowance, or `null`; {@link recordedAllowance} by default. */
+        /** Why a seat is out of usage allowance, or `null`; {@link defaultAllowance} by default. */
         allowance?: (label: string) => string | null;
     };
 
@@ -232,7 +232,7 @@ export function promptOrQueue(order: PromptOrder & { ledger?: LedgerIo; now?: nu
 }
 
 function deliverOrQueue({ run, label, text, agents, path, stance, sender, sleep, checkout, contextRoot, clock = orderClockIn(`${dirname(path)}/last-order`), live = false,
-  allowance = recordedAllowance(run, dirname(path)) }: PromptOrder): number {
+  allowance = defaultAllowance(run, dirname(path)) }: PromptOrder): number {
   // BEFORE `promptable`, because an FYI is held for an IDLE seat too: waking it is the cost this declaration exists to refuse (#3562). A name the org does
   // not know is still refused first, inside `holdFyi`, as for any queued order.
   if ((stance === STANCE.FYI || stance === STANCE.UNDECLARED) && isLeadSeat(label)) return holdFyi({ label, text, agents, path, stance, sender });
@@ -278,7 +278,7 @@ function typingRefusal({ label, agents, typedLive, allowance }: { label: string;
  * The production allowance read: the account's pause as recorded in `stateDir`, which the tick owns and writes, else the seat's own word, asked through
  * `run`. Nothing is read until a seat is asked about.
  */
-function recordedAllowance(run: PromptOrder["run"], stateDir: string): (label: string) => string | null {
+function defaultAllowance(run: PromptOrder["run"], stateDir: string): (label: string) => string | null {
   return (label) => allowanceRefusal(pausedNow(Date.now(), stateDir), (seat) => unavailableReason(seat, { run }))(label);
 }
 

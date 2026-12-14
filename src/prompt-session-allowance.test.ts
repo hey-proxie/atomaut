@@ -88,11 +88,6 @@ function pausedDir({ flag = true, record }: { flag?: boolean; record?: string; }
   return dir;
 }
 
-/** Runs `body` with `$HOME` holding a transcript for {@link SESSION} whose last word is a limit message that has not reset. */
-function withLimitedTranscript<T>(body: () => T): T {
-  return withHome(limitedHome(), body);
-}
-
 /** A home directory whose transcript for {@link SESSION} ends on the limit message. */
 function limitedHome(): string {
   const home = mkdtempSync(join(scratch, "home-"));
@@ -145,7 +140,7 @@ test("by default the seat's own `agent get` is asked before anything is typed", 
 
 test("by default a seat whose own transcript ends on the limit message is queued", () => {
   const got = JSON.stringify({ result: { agent: { agent: "claude", agent_session: { value: SESSION } } } });
-  withLimitedTranscript(() => assertHeld(send({ label: "worker-11", got }), "worker-11", /"worker-11" is out of usage allowance/));
+  withHome(limitedHome(), () => assertHeld(send({ label: "worker-11", got }), "worker-11", /"worker-11" is out of usage allowance/));
 });
 
 test("by default the pause recorded beside the queue holds an order for any Claude seat", () => {

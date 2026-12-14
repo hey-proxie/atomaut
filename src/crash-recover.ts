@@ -143,7 +143,6 @@ async function realPorts(host: HostFile, home: string): Promise<Ports> {
   const herdrOrg = (args: string[]) => herdrRun(["--session", "org", ...args], 320_000);
   const run = (cmd: string, args: string[]) => { try { return execFileSync(cmd, args, { encoding: "utf8", timeout: 60_000 }); } catch { return ""; } };
   const failureLog = join(stateDir, "failure-ledger");
-  const wakeCommand = (verb: string, args: string[]) => runToolVerb(tool, primary, [verb, ...args]);
   return {
     now: () => Date.now(),
     pstoreIds: () => { try { return readdirSync(PSTORE_DIR).filter((n) => /^\d+$/.test(n)); } catch { return []; } },
@@ -166,7 +165,7 @@ async function realPorts(host: HostFile, home: string): Promise<Ports> {
     flagsFor: () => [],
     hostPath: () => undefined,
     resetFailed: () => { execFileSync("systemctl", ["--user", "reset-failed"], { timeout: 30_000 }); },
-    announce: (text) => { wakeCommand("chairman:reply", [text]); },
+    announce: (text) => { runToolVerb(tool, primary, ["chairman:reply", text]); },
     fileIncident: (title, body) => {
       mkdirSync(stateDir, { recursive: true });
       writeFileAtomic(join(stateDir, `crash-incident-${Date.now()}.txt`), `${title}\n\n${body}\n`);
@@ -192,7 +191,7 @@ export function wakeCeoThrough(tool: string, cwd: string, text: string): void {
   }
 }
 
-/** One command of the tool at `tool`, run in `cwd`. Throws when it exits other than 0. */
+/** One command of the tool at `tool`, its name and arguments in `args`, run in `cwd`. Throws when it exits other than 0. */
 function runToolVerb(tool: string, cwd: string, args: string[]): void {
   execFileSync("node", [join(tool, "src/bin.ts"), ...args], { cwd, timeout: 120_000 });
 }
