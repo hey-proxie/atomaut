@@ -74,7 +74,7 @@ export type QueuePort = {
   NOT_QUEUED_PREFIX: string; attributed: (text: string, sender: string | null) => string;
   handoffId: (session: string, prompt: string) => string; readHandoffs: (path: string) => { id: string; session: string; prompt: string }[];
   EXIT: { OK: number; REFUSED: number; QUEUED: number }; STANCE: typeof import("../prompt-session.ts").STANCE; defaultQueuePath?: () => string;
-  /** Deliver what `queuePath` holds for `recipient` as soon as its seat is free. It returns at once and reports on the listener's log. */
+  /** Deliver what `queuePath` holds for `recipient` as soon as its seat is free. It returns at once and reports on the listener's log; an aborted `until` ends the wait. */
   drainWhenFree?: (recipient: string, queuePath: string, until?: AbortSignal) => void;
 };
 

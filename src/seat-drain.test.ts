@@ -67,7 +67,6 @@ test("the wait is herdr's own, for idle or done, bounded at ten minutes, with th
 test("the tick's own delivery, over a recording herdr, types the order into the free seat and takes it off the queue", async () => {
   const calls: string[][] = [];
   const run = harness({
-    agents: () => IDLE,
     unavailable: () => null,
     deliver: recordingDelivery(calls),
   });
