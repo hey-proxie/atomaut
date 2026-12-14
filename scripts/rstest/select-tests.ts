@@ -1,12 +1,13 @@
 // module: which checks cover a change -- the test files, and the lint scope -- for `npm run check:changed` (A11-307)
 //
 // THE SELECTION IS MEANT TO NEVER MISS A TEST THAT COVERS THE CHANGE, and where it cannot know, it says so and runs everything. A test is selected when it
-// is itself changed, imports a changed file directly or through the import graph, or names a changed file's path (`import-graph.ts`). It is never selected by its name.
+// is itself changed, imports a changed file directly or through the import graph, or names a changed file's path (`import-graph.ts`), or reads the source tree when a source file changed (`readsRepositoryTree`). It is never selected by its name.
 // A change the graph cannot follow -- a fixture every test copies, the runner's own files, a config, the manifest, the lockfile, the CI workflows -- FALLS BACK:
 // the whole suite (and, for the lint inputs, the whole lint) runs. Each fallback names the path and the reason, so the output says why it ran what it ran.
 //
 // CI RUNS EVERY SUITE ON EVERY PUSH, AND REMAINS THE GATE (`.github/workflows/ci.yml` is not changed by this). This file only decides what a worker runs while it works.
 import { filesReaching, type ImporterMap, type Reach, type SourceText } from "./import-graph.ts";
+import { listsRepositoryPath } from "./repository-listings.ts";
 
 const TEST_FILE = /\.test\.(ts|tsx|mjs)$/;
 const MODULE_FILE = /\.(ts|tsx|mjs|js)$/;
@@ -21,14 +22,19 @@ const OPAQUE_ROOTS = ["src/", "plugins/", "scripts/", "host/"] as const;
 const NOT_READ_BY_ROOT_SUITE = [/^\.changeset\//, /^\.acceptance\//, /^docs\//, /^CHANGELOG\.md$/, /^LICENSE$/, /^README\.md$/, /^AGENTS\.md$/, /^CLAUDE\.md$/, /^ui\//];
 
 /**
- * The modules that walk the source tree for the tests that pin it (what a file may spawn, call or import). A test that reaches one of them, and a test that lists a directory or
- * the tracked files itself, is a TREE READER: it names no file it forbids, so no import leads to it from the file that breaks it.
+ * The modules that walk the source tree for the tests that pin it (what a file may spawn, call or import). A test that reaches one of them, and a test that lists a directory of the
+ * repository or the tracked files itself (`readsRepositoryTree`), is a TREE READER: it names no file it forbids, so no import leads to it from the file that breaks it.
  */
 export const TREE_READER_MODULES = [
   "src/lib/walk-scope.ts", "src/lib/tree-wide-guard.ts", "src/lib/tree-wide-guard-org-side.ts", "src/lib/source-text-reads.ts",
   "src/lib/spawn-census.ts", "src/lib/installed-tool-imports.ts", "src/packaging/gh-call-inventory.ts",
 ] as const;
-const TREE_READING_TEXT = /readdirSync\(|ls-files|walkScope|walk-scope|tree-wide-guard/;
+const NAMES_A_TREE_READ = /ls-files|walkScope|walk-scope|tree-wide-guard/;
+/**
+ * What the tool loads by a path it builds, so that no import leads to it from the test that runs it: a plugin's entry, a decision class, and the host units it lists. A change that is
+ * one of these, or reaches one, keeps the wider rule: every test that lists any directory, which a test that loads plugins does (HEY-54).
+ */
+const LOADED_AT_RUN_TIME = /^(plugins\/[^/]+\/index\.ts|src\/decision-run\/classes\/.+|(plugins\/[^/]+\/)?host\/.+)$/;
 /** A change to one of these can be the line a tree reader forbids: a source file, a test, a unit or a script, added, changed or deleted. */
 const TREE_CONTENT_FILE = /\.(ts|tsx|mjs|js|in|sh)$/;
 
@@ -65,8 +71,8 @@ const isNotReadByRootSuite = (path: string): boolean => NOT_READ_BY_ROOT_SUITE.s
  */
 const isOpaqueData = (path: string): boolean => !MODULE_FILE.test(path) && !isNotReadByRootSuite(path) && isUnder(path, OPAQUE_ROOTS);
 
-/** One selected test, with the reason a reader can check. */
-export interface SelectedTest { file: string; why: string }
+/** One selected test, with the reason a reader can check. `readsTree` is set when the tree-reader rule alone chose it. */
+export interface SelectedTest { file: string; why: string; readsTree?: true }
 
 /** The test files that cover the change, or the reasons the whole suite must run. */
 export type TestSelection =
@@ -101,8 +107,8 @@ export function selectTests(args: { changed: readonly string[]; testFiles: reado
   }
   const treeContentChanged = changed.find((path) => TREE_CONTENT_FILE.test(path) && isUnder(path, OPAQUE_ROOTS));
   if (treeContentChanged !== undefined) {
-    for (const file of treeReaders(testFiles, importers, sources)) {
-      if (!chosen.has(file) && !tests.some((test) => test.file === file)) tests.push({ file, why: `reads the whole tree, and ${treeContentChanged} changed` });
+    for (const file of treeReaders(testFiles, importers, selfReadersFor([...changed, ...reached.keys()], suite, sources))) {
+      if (!chosen.has(file) && !tests.some((test) => test.file === file)) tests.push({ file, why: `reads the whole tree, and ${treeContentChanged} changed`, readsTree: true });
     }
   }
   const reachedFrom = new Set([...reached.values()].map((reach) => reach.changed));
@@ -119,12 +125,37 @@ export function fallbackReasonFor(path: string): string | null {
   return FALLBACK_RULES.find((rule) => rule.matches(path))?.why ?? null;
 }
 
-/** The tests that read the tree rather than import what they judge: those that import a tree-walking helper directly (a transitive importer is most of the suite), and those that list a directory or the tracked files themselves. */
-function treeReaders(testFiles: readonly string[], importers: ImporterMap, sources: readonly SourceText[]): string[] {
+/**
+ * The `testFiles` that read the tree rather than import what they judge: those that import a tree-walking helper directly, found in `importers` (a transitive importer is most of the suite),
+ * and those of `selfReaders`, which read it themselves.
+ */
+function treeReaders(testFiles: readonly string[], importers: ImporterMap, selfReaders: readonly SourceText[]): string[] {
   const usesHelper = new Set(TREE_READER_MODULES.flatMap((module) => importers.get(module) ?? []));
-  const readsTreeItself = new Set(sources.filter((source) => TREE_READING_TEXT.test(source.text)).map((source) => source.path));
+  const readsTreeItself = new Set(selfReaders.map((source) => source.path));
   return testFiles.filter((file) => usesHelper.has(file) || readsTreeItself.has(file));
 }
+
+/**
+ * The test files among `sources` that read the tree themselves, under the rule for a change whose `touched` files are the changed ones and all that reach them: the wider one when any
+ * of them is loaded at run time. `suite` holds the test files.
+ */
+function selfReadersFor(touched: readonly string[], suite: ReadonlySet<string>, sources: readonly SourceText[]): SourceText[] {
+  const reads = touched.some((path) => LOADED_AT_RUN_TIME.test(path)) ? listsAnyDirectory : readsRepositoryTree;
+  return sources.filter((source) => suite.has(source.path) && reads(source));
+}
+
+/** Each source judged once: the answer is the file's alone, and `selection-bench.ts` asks for it on every module of the tree. */
+const treeReadVerdicts = new WeakMap<SourceText, boolean>();
+
+/** Whether the test file `source` reads the repository's tree itself: it names the tracked-file list or a tree-walking helper, or it lists a directory of the repository (not one it made). */
+export function readsRepositoryTree(source: SourceText): boolean {
+  const verdict = treeReadVerdicts.get(source) ?? (NAMES_A_TREE_READ.test(source.text) || listsRepositoryPath(source));
+  treeReadVerdicts.set(source, verdict);
+  return verdict;
+}
+
+/** The wider rule for what is loaded at run time: the test file `source` reads the tree, or lists any directory at all, its own temporary one included. */
+const listsAnyDirectory = (source: SourceText): boolean => source.text.includes("readdirSync(") || readsRepositoryTree(source);
 
 /** Keep only the tests the root suite's `include` globs reach: `src/` and `plugins/`. */
 export const suiteTestFiles = (paths: readonly string[]): string[] => paths.filter((path) => TEST_FILE.test(path) && isUnder(path, SUITE_ROOTS));

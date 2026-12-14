@@ -7,7 +7,8 @@
  *   - a changed test runs itself, a test that names a changed file's path runs, a deleted file is still found through the specifier its importers kept;
  *   - a change the graph cannot follow FALLS BACK to the whole suite, one case per fallback, and the runner's setup files equal the rstest config's (a new one cannot be forgotten);
  *   - the lint scope is the changed files ESLint has a config for, and the whole tree when a lint input changed;
- *   - on a real git repository: committed, staged, unstaged, untracked and deleted files are all changed, and the output says which test ran for which reason.
+ *   - a tree reader is a test that lists the REPOSITORY, not one it made (HEY-54): a temporary directory is not, and a path the file cannot account for is;
+ *   - on a real git repository: committed, staged, unstaged, untracked and deleted files are all changed, and the output says how many tests run out of how many, and why.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -19,7 +20,7 @@ import { testEach } from "../lib/test-each.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import rstestConfig from "../../scripts/rstest/rstest.config.ts";
 import { buildImporterMap, loadSources } from "../../scripts/rstest/import-graph.ts";
-import { fallbackReasonFor, RUNNER_SETUP_FILES, selectLintScope, selectTests, suiteTestFiles, type TestSelection } from "../../scripts/rstest/select-tests.ts";
+import { fallbackReasonFor, readsRepositoryTree, RUNNER_SETUP_FILES, selectLintScope, selectTests, suiteTestFiles, type TestSelection } from "../../scripts/rstest/select-tests.ts";
 import { changedSince, describePlan, mergeBaseOf, needsSlot, parseArguments, planChecks, suiteEnvironment } from "../../scripts/check-changed.ts";
 
 type Tree = Record<string, string>;
@@ -92,6 +93,16 @@ test("a type-only import or re-export is not an edge, a value import beside a ty
 test("an import inside a comment is not an edge", () => {
   const files: Tree = { ...CHAIN, "src/commented.test.ts": '// import { leaf } from "./leaf.ts";\n/* import("./leaf.ts") */\nexport {};\n' };
   assert.deepEqual(selectedFiles(select(files, ["src/leaf.ts"])), ["src/deep.test.ts", "src/direct.test.ts"]);
+});
+
+test("a `/*` or a `//` inside a string does not blank the code after it, and the path it names is still an edge (HEY-54)", () => {
+  const files: Tree = {
+    "src/leaf.ts": "export const leaf = 1;\n",
+    "src/glob.test.ts": 'const glob = "src/*.ts";\nnew URL("./leaf.ts", import.meta.url);\n/** a later comment closes what the string seemed to open */\n',
+    "src/link.test.ts": 'const at = "https://example.invalid"; new URL("./leaf.ts", import.meta.url);\n',
+    "src/quoted.test.ts": 'const note = "it\'s"; // "./leaf.ts"\n/* "./leaf.ts" */\n',
+  };
+  assert.deepEqual(selectedFiles(select(files, ["src/leaf.ts"])), ["src/glob.test.ts", "src/link.test.ts"]);
 });
 
 test("an export-from and a dynamic import are edges", () => {
@@ -176,6 +187,93 @@ test("a new or changed source file also selects the tests that read the whole tr
 test("notes select no tree reader, and a module that only mentions a note in prose does not pull in its importers", () => {
   const files: Tree = { ...TREE_READERS, "src/prompt.ts": 'export const prompt = "read AGENTS.md first";\n', "src/uses-prompt.test.ts": 'import { prompt } from "./prompt.ts";\nprompt;\n', "src/names-note.test.ts": 'const note = "AGENTS.md";\nnote;\n' };
   assert.deepEqual(selectedFiles(select(files, ["AGENTS.md"])), ["src/names-note.test.ts"]);
+});
+
+const IMPORTS = 'import { readdirSync } from "node:fs";\nimport { fileURLToPath } from "node:url";\nimport { dirname, join } from "node:path";\n';
+const HERE = "const HERE = dirname(fileURLToPath(import.meta.url));\n";
+const TEMPORARY = 'import { tmpDir } from "../lib/tmp-fixture.ts";\n';
+
+/** Does a test file with this `body` count as one that reads the repository's tree? */
+const reads = (body: string): boolean => {
+  const raw = `${IMPORTS}${body}`;
+  return readsRepositoryTree(loadSources(writeTree({ "src/x.test.ts": raw }), ["src/x.test.ts"])[0]);
+};
+
+testEach("a test that lists the repository, or may, is a tree reader (HEY-54)", [
+  { name: "a directory two bindings away from import.meta.url", body: `${HERE}const SRC = join(HERE, "..");\nreaddirSync(join(SRC, "work-gate"));\n` },
+  { name: "a relative literal, which the process's directory roots", body: 'readdirSync("src/work-gate");\n' },
+  { name: "a path of the process's directory", body: 'readdirSync(join(process.cwd(), "src"));\n' },
+  { name: "the helper that answers the checkout", body: 'import { toolFile } from "./copied.ts";\nreaddirSync(toolFile("src/row-claim"));\n' },
+  { name: "a root imported from a file of the repository", body: 'import { SHIPPED_DIR } from "../nowhere/units.ts";\nreaddirSync(SHIPPED_DIR);\n' },
+  { name: "a root imported at run time", body: 'const { SHIPPED_DIR } = await import("../nowhere/units.ts");\nreaddirSync(SHIPPED_DIR);\n' },
+  { name: "a walker's parameter, in a file that names import.meta.url", body: `${HERE}function walk(dir: string) { return readdirSync(dir); }\nwalk(HERE);\n` },
+  { name: "a walker's parameter, in a file that imports a root", body: 'import { HOME_CHECKOUT } from "../nowhere/config.ts";\nconst walk = (dir: string) => readdirSync(dir);\nwalk(HOME_CHECKOUT);\n' },
+  { name: "a walker's parameter with the name of a temporary directory elsewhere", body: `${TEMPORARY}${HERE}const dir = tmpDir("x-");\nfunction walk(dir: string) { return readdirSync(dir); }\nwalk(HERE);\n` },
+  { name: "what another file's function answers, in a file that names import.meta.url", body: `${HERE}import { checkoutOf } from "../lib/checkout.ts";\nreaddirSync(checkoutOf("x"));\n` },
+  { name: "what a function of the file answers", body: `function root() { return fileURLToPath(new URL("..", import.meta.url)); }\nreaddirSync(root());\n` },
+  { name: "a name a let may have moved", body: `${TEMPORARY}${HERE}let at = tmpDir("x-");\nat = HERE;\nreaddirSync(at);\n` },
+  { name: "a listing on the line of a URL in a string", body: `${HERE}const url = "https://example.invalid/x"; readdirSync(HERE);\n` },
+  { name: "the tracked-file list", body: 'execFileSync("git", ["ls-files"]);\n' },
+  { name: "a literal handed to a walker's parameter", body: 'const walk = (dir: string) => readdirSync(dir);\nwalk("src");\n' },
+  { name: "a literal handed to a declared walker", body: 'function walk(dir: string) { return readdirSync(dir); }\nwalk("plugins");\n' },
+  { name: "the literals a callback runs over", body: '["src", "plugins"].flatMap((dir) => readdirSync(dir));\n' },
+  { name: "a parameter's default", body: `${HERE}export const walk = (dir = HERE) => readdirSync(dir);\n` },
+  { name: "what a function imported at run time answers", body: `${HERE}const { checkoutOf } = await import("../lib/checkout.ts");\nreaddirSync(checkoutOf());\n` },
+  { name: "what an imported function named for a root answers", body: 'import { repoRoot } from "../lib/checkout.ts";\nreaddirSync(repoRoot());\n' },
+  { name: "an array filled after it was declared", body: `${HERE}const dirs: string[] = [];\ndirs.push(HERE);\nfor (const dir of dirs) readdirSync(dir);\n` },
+  { name: "a path through an object with a spread", body: `${HERE}const base = { a: 1 };\nconst pick = (of: { dir: string }) => of.dir;\nreaddirSync(pick({ ...base, dir: HERE }));\n` },
+  { name: "this file's own name", body: 'readdirSync(dirname(import.meta.filename));\n' },
+  { name: "a member of this, in a file that names the repository", body: `${HERE}class Walker { root = HERE; walk() { return readdirSync(this.root); } }\n` },
+], ({ body }) => {
+  assert.equal(reads(body), true);
+});
+
+testEach("a test that lists only what it made is not a tree reader (HEY-54)", [
+  { name: "a temporary directory, in a file that names import.meta.url", body: `${TEMPORARY}${HERE}const dir = tmpDir("x-");\nreaddirSync(dir);\n` },
+  { name: "a property of what a function of the file answers, beside a property that is the repository's", body: `${TEMPORARY}${HERE}const sandbox = () => ({ home: tmpDir("x-"), script: join(HERE, "a.ts"), platform: "linux" });\nconst { home } = sandbox();\nreaddirSync(home);\nreaddirSync(sandbox().home);\n` },
+  { name: "a segment imported from the repository, under a temporary directory", body: `${TEMPORARY}${HERE}import { READS_DIR } from "../reads.ts";\nreaddirSync(join(tmpDir("x-"), READS_DIR));\n` },
+  { name: "a segment imported at run time from the repository, under a temporary directory", body: `${TEMPORARY}${HERE}const { READS_DIR } = await import("../reads.ts");\nreaddirSync(join(tmpDir("x-"), READS_DIR));\n` },
+  { name: "Node's temporary directory", body: `${HERE}import { tmpdir } from "node:os";\nconst root = join(tmpdir(), "x");\nreaddirSync(join(root, "aside"));\n` },
+  { name: "a walker's parameter, in a file that names no place of the repository", body: "const walk = (dir: string) => readdirSync(dir);\nwalk;\n" },
+  { name: "a listing that is only text in a string", body: `${HERE}const script = "readdirSync('runs')";\nscript;\n` },
+  { name: "no listing", body: `${HERE}HERE;\n` },
+], ({ body }) => {
+  assert.equal(reads(body), false);
+});
+
+test("a source change does not select a test that lists a temporary directory, and does select one that lists the source tree (HEY-54)", () => {
+  const files: Tree = {
+    ...CHAIN,
+    "src/temporary.test.ts": `${IMPORTS}${TEMPORARY}const sandbox = { home: tmpDir("x-") };\nreaddirSync(sandbox.home);\n`,
+    "src/walks.test.ts": `${IMPORTS}${HERE}const SRC = join(HERE, "..");\nreaddirSync(join(SRC, "work-gate"));\n`,
+  };
+  assert.deepEqual(selectedFiles(select({ ...files, "src/brand-new.ts": "export {};\n" }, ["src/brand-new.ts"])), ["src/walks.test.ts"]);
+});
+
+/** A tree whose one reader of temporary directories may still run what the tool loads at run time: a plugin by its entry, a decision class, a host unit. */
+const LOADING: Tree = {
+  "plugins/x/index.ts": 'import "./step.ts";\nimport "../../src/shared.ts";\n',
+  "plugins/x/step.ts": "export const step = 1;\n",
+  "plugins/x/command.ts": "export const command = 1;\n",
+  "src/shared.ts": "export const shared = 1;\n",
+  "src/decision-run/classes/answer.ts": "export default {};\n",
+  "host/tick.service.in": "[Service]\n",
+  "src/names-unit.test.ts": 'const unit = "host/tick.service.in";\nunit;\n',
+  "src/loads.test.ts": `${IMPORTS}${TEMPORARY}readdirSync(tmpDir("x-"));\n`,
+};
+
+testEach("a change to what is loaded at run time by a built path still selects a test that lists any directory (HEY-54)", [
+  { name: "a plugin's entry", changed: "plugins/x/index.ts" },
+  { name: "a module a plugin's entry imports", changed: "plugins/x/step.ts" },
+  { name: "a source module only a plugin imports", changed: "src/shared.ts" },
+  { name: "a decision class", changed: "src/decision-run/classes/answer.ts" },
+  { name: "a host unit", changed: "host/tick.service.in" },
+], ({ changed }) => {
+  assert.ok(selectedFiles(select(LOADING, [changed])).includes("src/loads.test.ts"));
+});
+
+test("a plugin module that no entry reaches is not loaded at run time, so a test that lists only what it made is left out (HEY-54)", () => {
+  assert.deepEqual(selectedFiles(select(LOADING, ["plugins/x/command.ts"])), []);
 });
 
 /** One fallback per case: the whole suite runs, and the output names the path and why. */
@@ -264,7 +362,7 @@ test("the plan for a leaf change lists the tests it will run and why, the lint s
   assert.match(lines[1], /^lint: 1 changed file, cache node_modules\/\.cache\/eslint\/[0-9a-f]{16}$/);
   assert.deepEqual(lines.slice(2), [
     "typecheck: the whole program (tsc --noEmit, incremental in node_modules/.cache/tsc)",
-    "tests: 2 selected",
+    "tests: 2 of 3: the tests that import or name a changed file (2)",
     "  src/deep.test.ts: imports src/leaf.ts (changed) through src/top.ts -> src/mid.ts",
     "  src/direct.test.ts: imports src/leaf.ts (changed)",
   ]);
@@ -273,6 +371,8 @@ test("the plan for a leaf change lists the tests it will run and why, the lint s
 /** A changed lint input falls the suite back too; a changed fixture falls the suite back and, with it, the lint (a warm cache makes the whole-tree lint cheap). */
 const FALLBACK_PLANS = [
   { name: "a lint input", path: "package.json" },
+  { name: "the lockfile", path: "pnpm-lock.yaml" },
+  { name: "a config", path: "tsconfig.json" },
   { name: "a shared fixture", path: "src/packaging/fixtures/project-tree/README.md" },
 ];
 
@@ -281,8 +381,37 @@ testEach("the plan for a fallback says the whole suite and the whole tree run, a
   writeFileSync(join(root, path), "changed\n");
   const lines = planLines(root);
   assert.ok(lines.includes("lint: FALLBACK, the whole tree"), lines.join("\n"));
-  assert.ok(lines.includes("tests: FALLBACK, the whole suite"), lines.join("\n"));
-  assert.ok(lines.some((line) => line.startsWith(`  ${path}: `)), lines.join("\n"));
+  assert.ok(lines.includes(`tests: 3 of 3: FALLBACK, ${path}: ${fallbackReasonFor(path)}`), lines.join("\n"));
+  assert.ok(lines.includes(`  ${path}: ${fallbackReasonFor(path)}`), lines.join("\n"));
+});
+
+test("a fallback with more than one path names the first on its line and counts the others", () => {
+  const { root } = repository({ ...CHAIN, "package.json": "{}\n", "pnpm-lock.yaml": "base\n", "tsconfig.json": "{}\n" });
+  for (const path of ["package.json", "pnpm-lock.yaml", "tsconfig.json"]) writeFileSync(join(root, path), "changed\n");
+  assert.ok(planLines(root).includes(`tests: 3 of 3: FALLBACK, package.json: ${fallbackReasonFor("package.json")} (+2 more)`));
+});
+
+test("the plan counts the tests the tree-reader rule added apart from the ones that import the change", () => {
+  const { root } = repository(TREE_READERS);
+  writeFileSync(join(root, "src/leaf.ts"), "export const leaf = 2;\n");
+  assert.ok(planLines(root).includes("tests: 3 of 4: the tests that import or name a changed file (1), and the tests that read the source tree (2)"), planLines(root).join("\n"));
+});
+
+test("the plan for a change no test imports or names says 0 of the suite", () => {
+  const { root } = repository(CHAIN);
+  writeFileSync(join(root, "AGENTS.md"), "notes\n");
+  assert.ok(planLines(root).includes("tests: 0 of 3: no test imports or names a changed file"), planLines(root).join("\n"));
+});
+
+test("a file deleted but not committed is neither a test to run nor a file to lint, and the tests that imported it still run (HEY-54)", () => {
+  const { root } = repository(CHAIN);
+  rmSync(join(root, "src/unrelated.test.ts"));
+  rmSync(join(root, "src/leaf.ts"));
+  const base = mergeBaseOf(root, "main");
+  const plan = planChecks(root, base, changedSince(root, base));
+  assert.equal(plan.suite, 2);
+  assert.deepEqual(plan.lint, { kind: "files", files: [] });
+  assert.deepEqual(selectedFiles(plan.tests), ["src/deep.test.ts", "src/direct.test.ts"]);
 });
 
 testEach("the arguments are --plan and --base <ref>, and anything else is refused", [
