@@ -21,6 +21,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { workGateSource } from "../lib/work-gate-source.ts";
+import { blankComments } from "../lib/blank-comments.ts";
 
 // --- (#3233) THE PROJECT THIS FILE RUNS AGAINST IS A RECORDED ONE, NOT A11IGN'S CHECKOUT ---
 //
@@ -477,8 +478,6 @@ const EXEMPT: Record<string, string> = {
 // Fifteen (A11-160 step 8: the fake code host's messaging reads carry the seeded rollup of an open pull request, a second fake file beside the merge queue's).
 const EXEMPT_CEILING = 15;
 
-/** Code with every `//`, `/* *\/` comment removed, so a header that NAMES `statusCheckRollup` does not enlist its file. */
-const codeOf = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "").replace(/\s\/\/\s.*$/gm, "");
 /** What makes a module a reader of red: the rollup itself, a red conclusion spelt out, or the decider's own vocabulary. */
 const READS_RED = /\bstatusCheckRollup\b|["'](?:FAILURE|TIMED_OUT|STARTUP_FAILURE)["']|\b(?:redChecks|brokenChecks|isBrokenRed)\b/;
 /** `brokenChecks` IS the decider (`isBrokenRed` is its `.length > 0`), so importing either is asking `red-pr.ts` rather than re-deciding. */
@@ -486,7 +485,7 @@ const IMPORTS_DECIDER = /import\s*\{[^}]*\b(?:isBrokenRed|brokenChecks)\b[^}]*\}
 
 /** `null` when the module is not a reader of red or is on the decider; otherwise WHY it is an offender. */
 function redOffence(file: string, source: string): string | null {
-  const code = codeOf(source);
+  const code = blankComments(source);
   if (!READS_RED.test(code) || IMPORTS_DECIDER.test(code) || file in EXEMPT) return null;
   return `${file} reads red state and neither imports isBrokenRed from red-pr.ts nor is exempt with a reason`;
 }
@@ -498,7 +497,7 @@ function agentOrgModules(): { file: string; source: string }[] {
 
 test("#2956 ONE DECIDER: every agent-org module that reads red PR state imports `isBrokenRed` or is exempt WITH A REASON; the exemptions only shrink", () => {
   const modules = agentOrgModules();
-  const readers = modules.filter((m) => READS_RED.test(codeOf(m.source))).map((m) => m.file);
+  const readers = modules.filter((m) => READS_RED.test(blankComments(m.source))).map((m) => m.file);
   // A module split into a directory of its own (`org-retro.ts` and `org-retro/`) is in the population through any of its files.
   for (const control of ["org-retro.ts", "org-health.ts"]) {
     const stem = control.replace(/\.ts$/, "");
@@ -517,6 +516,8 @@ test("#2956 ONE DECIDER, both directions: a fixture module with its own FAILURE 
   assert.equal(redOffence("fixture-comment-only.mjs", comment), null, "a comment that NAMES the rollup does not enlist the file");
   const decided = `import { isBrokenRed } from "./red-pr.ts";\nexport const count = (prs) => prs.filter(isBrokenRed).length; // statusCheckRollup\n`;
   assert.equal(redOffence("fixture-decided.mjs", decided), null, "the remedy, applied, stops the complaint");
+  const afterAGlob = `// see agent/*\n${own}/* the closer */\n`;
+  assert.match(redOffence("fixture-glob.mjs", afterAGlob) ?? "", /reads red state/, "a block opener inside a line comment hides no code (HEY-81)");
 });
 
 // --- the gate as a process

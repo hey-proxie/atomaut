@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { resolveChromeBinary } from "../board-document.ts";
+import { blankComments } from "../lib/blank-comments.ts";
 
 const SCRIPT = fileURLToPath(new URL("../board-document.ts", import.meta.url));
 
@@ -98,8 +99,7 @@ test("REFUSES with a readable sentence naming the env var, never a raw ENOENT, w
  * cannot see "this call site stopped calling the resolver".
  */
 test("main()'s PDF path actually CALLS resolveChromeBinary(), rather than hardcoding a path at the call site", () => {
-  const code = readFileSync(SCRIPT, "utf8")
-    .replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+  const code = blankComments(readFileSync(SCRIPT, "utf8"));
   const chromeAssignment = code.match(/\bchrome\s*=\s*([^;]+);/);
   assert.ok(chromeAssignment, "no `chrome = ...` assignment found in board-document.ts -- the call site "
     + "moved or was renamed, and this scan needs updating rather than silently examining nothing");

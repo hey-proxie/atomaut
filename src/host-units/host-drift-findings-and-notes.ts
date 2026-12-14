@@ -1,7 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
-import { localImports, stripComments } from "../lib/local-import-closure.ts";
+import { blankComments } from "../lib/blank-comments.ts";
+import { localImports } from "../lib/local-import-closure.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { agreement, agreementReport, memoFile, readFacts } from "../lib/tool-version-agreement.ts";
 import { SPAWNS_GH } from "../acceptance-commands/command-classes-and-declarations.ts";
@@ -120,7 +121,7 @@ function visitForGh(file: string, walk: SpawnWalk): Visit {
   // shell scripts import nothing -- so reading it is the whole walk, and handing its text to the
   // JavaScript comment stripper and the JavaScript spawn pattern would answer a question it is not.
   if (file.endsWith(".sh")) return { spawner: shellSpawnsGh(text) ? file : null, leads: [] };
-  const code = stripComments(text);
+  const code = blankComments(text);
   if (SPAWNS_GH.test(code) || ASKS_CODE_HOST.test(code)) return { spawner: file, leads: [] };
   return { spawner: null, leads: leadsFrom(file, code, walk) };
 }

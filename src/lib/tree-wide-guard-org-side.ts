@@ -4,18 +4,18 @@
 // IMPORTS the marker (`./tree-wide-guard.ts`) and CALLS it, on every pull request, whether or not `ts` ran. What is left marked in a project after its guards are sorted
 // (product invariants become plain tests or lint, dead ones go) is the population the org runs for an agent pull request; a guard "declares its own
 // membership" exactly as it did, so the tool names no project file. The discovery is the product's own `treeWideGuardFiles` read over a checkout that is
-// NOT the process's cwd, which the toolchain's `walkTree` cannot do (it walks cwd). The comment-stripper is `local-import-closure.ts`'s, which is the one the
-// product's own discovery uses, so a file is classified as the sweep classified it.
+// NOT the process's cwd, which the toolchain's `walkTree` cannot do (it walks cwd). Comments are blanked by `./blank-comments.ts`, which reads strings and regex
+// literals, so a `/*` inside one does not hide the marker's call from this discovery.
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { stripComments } from "./local-import-closure.ts";
+import { blankComments } from "./blank-comments.ts";
 import { sandboxGitEnv } from "./git-env.ts";
 import { pnpmCliInvocation } from "./npm-cli-executable.ts";
 import { isBrokenRed } from "../red-pr.ts";
 
 /** The marker's specifiers: the toolchain's, and the tool's own declared export a travelling guard may still import. Read off COMMENT-STRIPPED source, so a
- *  specifier spelled in a comment or a string is not a declaration. */
+ *  specifier spelled in a comment is not a declaration. */
 const MARKER_SPECIFIER = /\b(?:from|import)\s*\(?\s*['"](?:@a11ign\/toolchain\/lib\/tree-wide-guard|agent-org\/tree-wide-guard)['"]/;
 /** Imported is not used: the call is what declares (the product's own distinction, for a canonical helper pulled in and never called). */
 const MARKER_CALL = /\bdeclareTreeWideGuard\(/;
@@ -28,7 +28,7 @@ export function treeWideGuardFilesIn(cwd: string, { lsFiles = () => execFileSync
 
 /** Does this source import the marker AND call it. Pure, so the positive and the negative control are both a string. */
 export function declaresTreeWideGuard(source: string): boolean {
-  const code = stripComments(source);
+  const code = blankComments(source);
   return MARKER_SPECIFIER.test(code) && MARKER_CALL.test(code);
 }
 

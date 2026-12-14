@@ -30,6 +30,7 @@ import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { holdRepository, withRepositoryReads } from "../plugins/fakes/code-host-health.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { trackedTopLevelDirs } from "../region-paths.ts";
+import { blankComments } from "../lib/blank-comments.ts";
 
 afterEach(() => forgetActivation());
 
@@ -187,12 +188,9 @@ const AGENT_ORG_SRC = new URL("../", import.meta.url);
 const SELF = "org-retro.ts";
 const WRITE_CALL = /\b(writeFileSync|appendFileSync|renameSync)\(/;
 
-/** Comments removed, so a name that survives only in a header ("until the sibling row lands") is not a reader and not a writer. */
-const code = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "$1");
-
 /** Every `${stateDir}/<name>` (or `${dir}/<name>`) a source reads. */
 function stateFilesRead(source: string): string[] {
-  return [...new Set([...code(source).matchAll(/\$\{\w+\}\/([a-z][\w.-]*)/g)].map((m) => m[1]))];
+  return [...new Set([...blankComments(source).matchAll(/\$\{\w+\}\/([a-z][\w.-]*)/g)].map((m) => m[1]))];
 }
 
 function sourceFiles(dir: URL): { name: string; text: string }[] {
@@ -201,9 +199,9 @@ function sourceFiles(dir: URL): { name: string; text: string }[] {
     .map((e) => ({ name: e.name, text: readFileSync(join(e.parentPath, e.name), "utf8") }));
 }
 
-/** The names with no writer: no other source file names the file in code AND calls a write function. */
+/** The names with no writer: no other source file names the file in code AND calls a write function. Comments are blanked, so a name that survives only in a header is no writer. */
 function readButNeverWritten(names: string[], writers: { text: string }[]): string[] {
-  return names.filter((name) => !writers.some((w) => code(w.text).includes(name) && WRITE_CALL.test(code(w.text))));
+  return names.filter((name) => !writers.some((w) => blankComments(w.text).includes(name) && WRITE_CALL.test(blankComments(w.text))));
 }
 
 test("every file org-retro.ts reads from the state directory is written by some module in agent-org (#2954)", () => {

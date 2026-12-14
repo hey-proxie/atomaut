@@ -15,6 +15,7 @@
 // the graph misses is caught there; `check:changed` is the fast check, not the gate.
 import { readFileSync, statSync } from "node:fs";
 import { dirname, join, posix, relative, resolve, sep } from "node:path";
+import { blankComments } from "../../src/lib/blank-comments.ts";
 
 /** Every file mapped to the files that import it directly, all paths relative to the repository root with `/` separators. */
 export type ImporterMap = ReadonlyMap<string, readonly string[]>;
@@ -36,14 +37,6 @@ const TYPE_ONLY_STATEMENT = /\b(?:import|export)\s+type\s+(?!from\b)[^;'"]*?\bfr
 /** A string literal that is a relative path (`./x`, `../x/y.ts`), with no space or interpolation in it. */
 const RELATIVE_PATH_LITERAL = /['"`](\.{1,2}\/[^'"`\s${}]+)['"`]/g;
 const EXTENSION_TRIES = ["", ".ts", ".tsx", ".mjs", ".js"] as const;
-/**
- * A string literal (captured), or a comment. Whichever starts first wins, so a `/*` or a `//` inside a string is not a comment: one string with `/*` in it blanked 190 lines of a test,
- * and the `new URL("./x.ts", ...)` among them (HEY-54). A quote inside a regex literal can still keep a comment, which adds an edge and never drops one.
- */
-const STRING_OR_COMMENT = /("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g;
-
-/** `text` with each comment turned to spaces, newlines kept, so a path or an import inside one is not an edge. */
-const blankComments = (text: string): string => text.replace(STRING_OR_COMMENT, (match, literal: string | undefined) => literal ?? match.replace(/[^\n]+/g, (run) => " ".repeat(run.length)));
 
 const toRepoPath = (root: string, absolute: string): string => relative(root, absolute).split(sep).join(posix.sep);
 

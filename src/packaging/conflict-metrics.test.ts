@@ -26,6 +26,7 @@ import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { type FakeRowPull } from "../plugins/fakes/code-host-rows.ts";
 import { fakePull } from "../plugins/fakes/code-host-pulls.ts";
 import { watchedRows } from "../plugins/fakes/watched-rows.test.support.ts";
+import { blankComments } from "../lib/blank-comments.ts";
 
 afterEach(() => forgetActivation());
 
@@ -224,7 +225,7 @@ test("wiring: conflictMetrics is the live entry and hands in gh; the composition
   const body = (name: string) => {
     const start = source.indexOf(`export function ${name}(`);
     assert.ok(start >= 0, `${name} is exported from board-data.ts`);
-    return source.slice(start, source.indexOf("\n}\n", start)).replace(/\/\/.*$/gm, "");
+    return blankComments(source.slice(start, source.indexOf("\n}\n", start)));
   };
   assert.match(body("conflictMetrics"), /^export function conflictMetrics\(since: string\) \{\s*return composeConflictMetrics\(since, \{ run: gh \}\);\s*$/);
   assert.doesNotMatch(body("composeConflictMetrics"), /\bgh\(|execFileSync/);
