@@ -77,9 +77,21 @@ test("A11-277: ownerOf reads no owner from a clause that is not shaped like one"
 test("A11-277: every line on the board on 2026-10-25 reads an owner, and A11-184 and A11-233 read the right one", () => {
   const owners = new Map(BOARD_LINES_2026_10_25.map(([key, line]) => [key, ownerOf(line)]));
   assert.equal(owners.size, 33);
-  assert.deepEqual([...owners].filter(([, owner]) => owner === null), [], "none is owner not named");
+  assert.deepEqual([...owners].filter(([, owner]) => owner === null), [], "every line names its owner");
   assert.equal(owners.get("A11-184"), "Chairman session", "the prefix, not the On clause inside the line");
   assert.equal(owners.get("A11-233"), "The chairman");
   assert.equal(owners.get("A11-169"), "The chairman's session");
   assert.equal([...owners.values()].filter((owner) => owner === "Chairman session").length, 31);
+});
+
+test("HEY-25: ownerOf reads the place form, `On <machine>` up to after, before or the first comma", () => {
+  assert.equal(ownerOf("On the agents host after the release, clear the `failed` entries in `dependency-tickets.json`."), "On the agents host");
+  assert.equal(ownerOf("On the chairman's Mac after the release, Machine and Plugins draw within 1 s."), "On the chairman's Mac");
+  assert.equal(ownerOf("On the laptop, onboard ends with doctor all ok."), "On the laptop");
+  assert.equal(ownerOf("On a publishing machine before the next release, one run publishes."), "On a publishing machine");
+  assert.equal(ownerOf("On the agents host: after the release, it shows."), "On the agents host", "a colon keeps winning");
+});
+
+test("HEY-25: a line that begins On but names no machine says when or where to look, not who runs it", () => {
+  for (const line of ["On the next release, the card shows it.", "On the first run after release, nothing asks.", "On the Settings page, the button reads Save.", "On a push to `main`, CI passes."]) assert.equal(ownerOf(line), null, line);
 });

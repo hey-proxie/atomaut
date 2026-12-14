@@ -357,6 +357,8 @@ const CHECK_STATE: Readonly<Record<TicketCheck["state"], { state: string; tone: 
 };
 const CLOSED_BY: Readonly<Record<NonNullable<TicketCheck["closedBy"]>, string>> = { board: "the board", agent: "a verifier run", person: "a person", session: "the person's session" };
 
+const WAITING_FOR: Readonly<Record<NonNullable<TicketCheck["waitingFor"]>, string>> = { run: "waiting for a free run", release: "waiting for a release that carries the change" };
+
 /** A day and a minute in UTC, as a row says when a window closes. */
 const stampOf = (at: number): string => new Date(at).toISOString().slice(0, 16).replace("T", " ");
 
@@ -364,7 +366,7 @@ const stampOf = (at: number): string => new Date(at).toISOString().slice(0, 16).
 export const checkRowsOf = (checks: readonly TicketCheck[] | undefined, now: number): CheckRow[] =>
   (checks ?? []).map((check) => ({ id: check.id, line: check.line, runner: CHECK_RUNNER[check.runner], ...CHECK_STATE[check.state], detail: checkDetail(check, now) }));
 
-/** What a row says beyond its state: an open check's watch and window, or why it was handed to an agent; a closed one's evidence and who closed it, and what became of a failure. PURE. */
+/** What a row says beyond its state: an open check's watch and window, why no run holds it, or why it was handed to an agent; a closed one's evidence and who closed it, and what became of a failure. PURE. */
 function checkDetail(check: TicketCheck, now: number): string {
   if (check.state === "open") return openCheckDetail(check, now);
   const followUp = check.state !== "failed" || check.followUp === undefined ? [] : [check.followUp === null ? "no follow-up" : `follow-up filed (${check.followUp})`];
@@ -376,7 +378,8 @@ function openCheckDetail(check: TicketCheck, now: number): string {
   const handed = check.handedOff === undefined ? [] : [`handed to an agent: ${check.handedOff}`];
   const due = check.dueAt === undefined ? [] : [`due ${stampOf(check.dueAt).slice(0, 10)}`];
   const needs = check.needs === undefined ? [] : [`cannot run here: needs ${check.needs.capability}${whereNeedsWent(check.needs)}`];
-  return [...watching, ...due, ...needs, ...handed, `listed ${ageOf(check.listedAt, now)} ago`].join(" · ");
+  const waiting = check.waitingFor === undefined ? [] : [WAITING_FOR[check.waitingFor]];
+  return [...watching, ...due, ...needs, ...handed, ...waiting, `listed ${ageOf(check.listedAt, now)} ago`].join(" · ");
 }
 
 /** Where the check whose `needs` this machine lacks was sent: the machine it was routed to, else the ticket requested for one (none when an instance sends `null` or nothing). PURE. */

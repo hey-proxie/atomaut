@@ -62,7 +62,7 @@ test("A11-277: the 33 lines on the board on 2026-10-25 are seeded on the first s
   await board.sweep();
   const checks = Object.values(board.checks());
   assert.equal(checks.length, 33);
-  assert.deepEqual(checks.filter((check) => check.owner === null).map(({ id }) => id), [], "no check is owner not named");
+  assert.deepEqual(checks.filter((check) => check.owner === null).map(({ id }) => id), [], "every line names its owner");
   assert.ok(checks.every((check) => check.state === "open" && check.listedAt === 1_000));
   assert.ok(checks.every((check) => check.runner === "agent"), "A11-302: with no plan, each is an agent's, and none is the session's");
 });

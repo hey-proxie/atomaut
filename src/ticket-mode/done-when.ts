@@ -29,6 +29,12 @@ const ownerShaped = (text: string): boolean => text !== "" && text.length <= OWN
 const PREFIX = /^([^:]*):(?:\s|$)/;
 
 /**
+ * The place form, `On <machine> after …`, `On <machine> before …` or `On <machine>, …`: where the check is run, at the head of the line (HEY-25). Only a machine is read, since a line that begins "On the next release,"
+ * or "On the Settings page," says when or where to look, not who runs it.
+ */
+const PLACE = /^(On\s+[^,`]*?\b(?:host|mac|laptop|machine|server))(?=,|\s+(?:after|before)\b)/i;
+
+/**
  * The subject form, `<runner> <verb> …`: a role's session ("The chairman's session", "The release manager's session", "Chairman's session"), the chairman or the person, at the head of the line
  * and followed by a word in lower case (A11-277). A session is tried before its owner, so "The chairman's session moves" reads the session.
  */
@@ -72,11 +78,11 @@ export function afterMergeLines(description: string | null | undefined): AfterMe
 }
 
 /**
- * Who runs a line, read from the first of the forms tickets write it in that the line matches (A11-277): the prefix form ("Chairman session: …", "On the agents host: …"), the subject form
- * ("The chairman chooses …"), then the trailing form, each only when what it reads is shaped like an owner. Null when the line names no one. PURE.
+ * Who runs a line, read from the first of the forms tickets write it in that the line matches (A11-277): the prefix form ("Chairman session: …", "On the agents host: …"), the place form
+ * ("On the agents host after the release, …"), the subject form ("The chairman chooses …"), then the trailing form, each only when what it reads is shaped like an owner. Null when the line names no one. PURE.
  */
 export function ownerOf(line: string): string | null {
-  const read = [PREFIX.exec(line)?.[1]?.trim(), SUBJECT.exec(line)?.[1], trailingClause(line)];
+  const read = [PREFIX.exec(line)?.[1]?.trim(), PLACE.exec(line)?.[1], SUBJECT.exec(line)?.[1], trailingClause(line)];
   return read.find((owner): owner is string => owner !== undefined && ownerShaped(owner)) ?? null;
 }
 

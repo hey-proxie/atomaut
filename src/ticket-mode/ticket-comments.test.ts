@@ -9,6 +9,7 @@ import { commentsText, isBoardComment, MAX_COMMENT_CHARS, MAX_COMMENTS, readTick
 import type { TicketComment, TicketSource } from "./source.ts";
 import { doneComment } from "./pool-outcome.ts";
 import { afterMergeComment } from "./pool-tracker.ts";
+import { closeCheck, emptyChecks, seedChecks } from "./after-merge/checks.ts";
 import { commentOf } from "./closed-work.ts";
 import { earlyCompletionComment } from "./queue/queue-next-step.ts";
 import { cycleSentence } from "./board-view/wait-cycles.ts";
@@ -63,7 +64,7 @@ const merged = {
 test("every comment the board posts itself reads as bookkeeping, as each producer words it", () => {
   const posted = {
     done: doneComment({ reason: "Verified.", evidence: ["ran the check: it passed"] }),
-    afterMerge: afterMergeComment(merged),
+    afterMerge: afterMergeComment(merged, seedChecks(emptyChecks(), [merged], 1))!,
     closedWork: commentOf({ kind: "none", number: 4, url: "https://github.com/acme/web/pull/4", base: "main", branch: "abc-7", head: "f".repeat(40) }),
     closedUnique: commentOf({ kind: "unique", number: 5, url: "https://github.com/acme/web/pull/5", base: "main", branch: "abc-7", head: "e".repeat(40), commits: [{ sha: "d".repeat(40), subject: "wip" }], files: ["a.ts"], filesComplete: true }),
     putBack: earlyCompletionComment(merged),
@@ -118,4 +119,28 @@ test("the read asks the tracker once, and a refusal or a tracker without comment
   assert.deepEqual(asked, ["ABC-7"]);
   assert.deepEqual(await readTicketComments({ readComments: async () => { throw new Error("Linear answered 503"); } }, "ABC-7"), { kind: "unread", why: "Linear answered 503" });
   assert.deepEqual(await readTicketComments({}, "ABC-7"), { kind: "unread", why: "this tracker does not give the board a ticket's comments" });
+});
+
+const NO_OWNER = "For a week, no Needs-you card asks the chairman for a check that only a release can do.";
+
+/** A run of A11-275 that finished at 5 with `lines`, none of which the run recorded an owner for. */
+const listedRun = (...lines: string[]) => ({ ...merged, ticket: { key: "A11-275" }, finishedAt: 5, afterMerge: lines.map((line) => ({ line, owner: null })) }) as unknown as Entry;
+
+test("HEY-25: a line that names no owner is listed with who runs it, read from its check's record", () => {
+  const run = listedRun(NO_OWNER, "A second line.", "A third line.");
+  const checks = seedChecks(emptyChecks(), [run], 9, new Map([["A11-275", [
+    { line: NO_OWNER, runner: "board" as const, evidence: "x" }, { line: "A third line.", runner: "person" as const, escalation: "legal", evidence: "x" },
+  ]]]));
+  const comment = afterMergeComment(run, checks)!;
+  assert.deepEqual(comment.split("\n").slice(1), [`- ${NO_OWNER} (run by the board)`, "- A second line. (run by an agent)", "- A third line. (run by the person)"]);
+  assert.equal(comment.includes("owner not named"), false);
+});
+
+test("HEY-25: no comment is written while a line has no record of this run's, so no runner is guessed", () => {
+  const run = listedRun(NO_OWNER, "A second line.");
+  assert.equal(afterMergeComment(run, emptyChecks()), null);
+  assert.equal(afterMergeComment(run, seedChecks(emptyChecks(), [listedRun(NO_OWNER)], 9)), null, "one of the two is not copied yet");
+  const earlier = closeCheck(seedChecks(emptyChecks(), [{ ...run, finishedAt: 1 }], 2), "A11-275#1", { result: "passed", evidence: "seen", by: "agent" }, 3);
+  assert.ok(earlier.ok);
+  assert.equal(afterMergeComment(run, earlier.file), null, "the record closed before this run finished is the earlier run's");
 });

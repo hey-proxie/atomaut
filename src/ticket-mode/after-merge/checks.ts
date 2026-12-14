@@ -17,6 +17,9 @@ import { withoutKeys } from "../../lib/without-keys.ts";
 export type Runner = "board" | "agent" | "person";
 /** A runner as a record on disk may hold it: `session` is no runner any more (A11-302), and a record written before keeps it until the migration rewrites the record. */
 export type RecordedRunner = Runner | "session";
+const RUNNER_PHRASE: Readonly<Record<RecordedRunner, string>> = { board: "run by the board", agent: "run by an agent", person: "run by the person", session: "run by the session (retired)" };
+/** The words a row says for a check whose line names no one: who its `runner` is (HEY-25). PURE. */
+export const runnerPhrase = (runner: RecordedRunner): string => RUNNER_PHRASE[runner];
 /** Who closed a check: the board, a verifier run, a person on the ticket board, or (on a record written before A11-302) the person's session. */
 export type Closer = RecordedRunner;
 export type CheckResult = "passed" | "failed" | "superseded";
@@ -30,6 +33,8 @@ export type CheckRecord = Readonly<{
   /** Who the line names to run it, read by `ownerOf` when the record was made; null when it names no one. */
   owner: string | null;
   runner: RecordedRunner;
+  /** Why no verifier run holds an open `agent` check, as the last sweep found it (HEY-25): no place is free, or its change is not installed. Absent while a run holds it, or while it waits on something its own fields say. */
+  waitingFor?: "run" | "release";
   /** The escalation item (A11-257) a person check is on, as the plan's `## After-merge checks` section names it. */
   escalation?: string;
   /** What the board watches for to pass or fail the check by itself, as the plan names it (`observe.ts`): the spec, when the board began to watch, and what it had read since. */
@@ -129,12 +134,20 @@ const plannedFields = ({ runner, escalation, observe, evidence, window }: Planne
 /** The ids of every check the runs list. PURE. */
 export const listedIds = (runs: readonly ListedRun[]): Set<string> => new Set(runs.flatMap((run) => listedLines(run).map(({ id }) => id)));
 
+/** Whether the check `existing` was closed before `run` finished, so its record is an earlier run's and not this run's line. PURE. */
+const closedBeforeRun = (existing: CheckRecord, run: ListedRun): boolean => existing.closedAt !== undefined && run.finishedAt !== undefined && run.finishedAt > existing.closedAt;
+
+/** The record in `file` of each line `run` lists, in the run's order, or null while one of them has none of this run's: it is not copied yet. PURE. */
+export function recordsOfListed(file: ChecksFile, run: ListedRun): CheckRecord[] | null {
+  const records = listedLines(run).map(({ id }) => file.checks[id]);
+  return records.every((record) => record !== undefined && !closedBeforeRun(record, run)) ? records : null;
+}
+
 /**
  * Whether a run lists its line anew over the check `existing`: the ticket was run again and merged after the check was closed, and that close is posted (or cannot be), so the new run's line is a new check and
  * the old close is not lost. PURE.
  */
-const listsAnew = (existing: CheckRecord, run: ListedRun): boolean =>
-  existing.closedAt !== undefined && existing.posted !== undefined && run.finishedAt !== undefined && run.finishedAt > existing.closedAt;
+const listsAnew = (existing: CheckRecord, run: ListedRun): boolean => existing.posted !== undefined && closedBeforeRun(existing, run);
 
 /** The listed lines a seeding copies: those with no record yet, and those of a run that merged again after its check was closed, each with its run. PURE. */
 const linesToSeed = (file: ChecksFile, runs: readonly ListedRun[]) =>

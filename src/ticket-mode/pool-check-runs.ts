@@ -4,10 +4,11 @@
 // A VERIFIER RUN IS A WRITER RUN THAT FILES NO TICKET. The board has one kind of short, unattended run of its own (`WriterRun`: a brief, a mark for the hook, an outcome file, a time limit), so the verifier and the migration pass are
 // two modes of it (`verify`, `migrate`) rather than a second copy of that machinery. They run on Sonnet with their own time limit (`after-merge/verify.ts`), are not counted as new-ticket requests, and are not listed as such.
 //
-// THE SWEEP QUEUES THEM, THE RUN CLOSES THE CHECK. `queueCheckRuns` runs at the end of each tracker refresh: it gives an `agent` check whose change is installed to a verifier run, settles a check whose run ended without a result, and gives
-// a pass to the checks still on the retired session runner. A finished run closes its check through `POST /api/after-merge/<KEY>/<n>` (`route.ts`), the route a person's close uses, so one set of rules governs every close.
+// THE SWEEP QUEUES THEM, THE RUN CLOSES THE CHECK. `queueCheckRuns` runs at the end of each tracker refresh: it gives an `agent` check whose change is installed to a verifier run, settles a check whose run ended without a result, gives
+// a pass to the checks still on the retired session runner, the oldest waiting check first, and records why an `agent` check has no run. A finished run closes its check through `POST /api/after-merge/<KEY>/<n>` (`route.ts`), the route a person's close uses, so one set of rules governs every close.
 import { afterMergeRoute } from "./after-merge/route.ts";
 import { closeCheck, decideFollowUp, followUpText, isUnmigrated, type CheckRecord, type ChecksFile } from "./after-merge/checks.ts";
+import { withoutKeys } from "../lib/without-keys.ts";
 import { applyMigration, giveToAgent, isCheckRun, MAX_BOARD_CHECK_RUNS, MAX_RUN_TRIES, migrationBriefSections, migrationRequest, MIGRATION_BATCH, unmigratedChecks, verifierBriefSections, verifierRequest, VERIFIER_EFFORT, VERIFIER_MODEL, type MigrationEntry, type VerifyOutcome } from "./after-merge/verify.ts";
 import { afterMergeChecksPath, changeChecks, loadChecks } from "./after-merge/store.ts";
 import { capabilityRequest, missingCapabilities, parkCheck, recordCapabilityRequest, routeParked } from "./after-merge/capability.ts";
@@ -103,7 +104,8 @@ const scheduled = (file: ChecksFile, installed: (check: CheckRecord) => boolean,
 /**
  * One pass over the checks the board runs by agents (A11-302). `installed` says whether a check's change is in a release installed on this host: an `agent` check is given to a verifier run only then. A check whose run ended with no result is
  * given to another, and after {@link MAX_RUN_TRIES} runs is closed failed, saying how the last ended, which files a follow-up like any failure. The checks still on the retired session runner are given to a migration pass, and after
- * {@link MAX_RUN_TRIES} passes to an agent. At most {@link MAX_BOARD_CHECK_RUNS} check runs are unfinished at once.
+ * {@link MAX_RUN_TRIES} passes to an agent. At most {@link MAX_BOARD_CHECK_RUNS} check runs are unfinished at once, and a free place goes to the run that carries the check listed longest ago, whichever kind it is (HEY-25). Each
+ * open `agent` check no run holds then records why ({@link whyNoRun}).
  *
  * A check about a delay after release is scheduled first (A11-361): it is due that long after its change is installed, and is given to no run before (`window.ts`); a check closed failed before its window could end is opened again and
  * scheduled; a check parked on what this host lacks is routed to a runner that has it.
@@ -112,20 +114,54 @@ export function queueCheckRuns(ctx: PoolContext, installed: (check: CheckRecord)
   const path = afterMergeChecksPath(ctx.settings.stateDir);
   changeChecks(path, (file) => scheduled(file, installed, ctx.now()));
   settleEndedVerifiers(ctx, path);
-  queueMigration(ctx, path);
-  queueVerifiers(ctx, path, installed);
+  handOverSpentMigrations(ctx, path);
+  queueOldestFirst(ctx, [...migrationRuns(ctx, path), ...verifierRuns(ctx, path, installed)]);
+  changeChecks(path, (file) => withWhyNoRun(file, installed, ctx.now()));
   dismissOldCheckRuns(ctx);
 }
 
-/** The agent checks whose change is installed, whose window (if it has one) has ended, that wait on no capability no runner has and that no run holds are given to a verifier run each. */
-function queueVerifiers(ctx: PoolContext, path: string, installed: (check: CheckRecord) => boolean): void {
-  const ready = Object.values(loadChecks(path).checks).filter((check) => check.state === "open" && check.runner === "agent" && !isUnmigrated(check) && !waitsOnCapability(check) && !awaitsWindow(check, ctx.now())
-    && (check.verifier?.run ?? null) === null && installed(check));
-  for (const check of ready) {
+/** The `file` with each check's `waitingFor` as {@link whyNoRun} reads it at `now`, by what `installed` says, and none where it gives none. Returns `file` itself when none changes. */
+function withWhyNoRun(file: ChecksFile, installed: (check: CheckRecord) => boolean, now: number): ChecksFile {
+  const changed = Object.values(file.checks).flatMap((check) => {
+    const reason = whyNoRun(check, installed, now);
+    if (reason === check.waitingFor) return [];
+    return [reason === undefined ? withoutKeys(check, "waitingFor") : { ...check, waitingFor: reason }];
+  });
+  return changed.length === 0 ? file : { checks: { ...file.checks, ...Object.fromEntries(changed.map((check) => [check.id, check])) } };
+}
+
+/**
+ * Why no run holds `check` at `now`: no place is free for it (`run`: it is ready for one), or `installed` says its change is not installed (`release`). Undefined for a check a run holds, one that is no open `agent` check, and one that waits on what its
+ * own fields say: a capability no runner has, or a window that has not ended. A delay is counted from the installed release (`window.ts`), so a change not installed yet is the reason even
+ * for a check that has one.
+ */
+function whyNoRun(check: CheckRecord, installed: (check: CheckRecord) => boolean, now: number): CheckRecord["waitingFor"] {
+  if (!wantsARun(check)) return undefined;
+  if (!installed(check)) return "release";
+  return awaitsWindow(check, now) ? undefined : "run";
+}
+
+/** Whether `check` is an open `agent` check that no run holds and that waits on no capability. */
+const wantsARun = (check: CheckRecord): boolean => check.state === "open" && check.runner === "agent" && (check.verifier?.run ?? null) === null && !waitsOnCapability(check);
+
+/** A check run ready to be queued: the listing of the oldest check it carries, that check's id, and what queues it. */
+type ReadyRun = Readonly<{ listedAt: number; checkId: string; queue: () => void }>;
+
+/** Queue the runs of `ready` on `ctx`, the one with the check listed longest ago first, while a place is free. */
+function queueOldestFirst(ctx: PoolContext, ready: readonly ReadyRun[]): void {
+  for (const run of [...ready].sort((a, b) => a.listedAt - b.listedAt || a.checkId.localeCompare(b.checkId))) {
     if (unfinishedCheckRuns(ctx).length >= MAX_BOARD_CHECK_RUNS) return;
+    run.queue();
+  }
+}
+
+/** A verifier run for each check of the file at `path` that is ready for one: by `installed` and the clock of `ctx`, {@link whyNoRun} says it waits only for a place. */
+function verifierRuns(ctx: PoolContext, path: string, installed: (check: CheckRecord) => boolean): ReadyRun[] {
+  const ready = Object.values(loadChecks(path).checks).filter((check) => whyNoRun(check, installed, ctx.now()) === "run");
+  return ready.map((check) => ({ listedAt: check.listedAt, checkId: check.id, queue: () => {
     const id = freshId(ctx, "c");
     if (queueRun(ctx, { id, request: verifierRequest(check), mode: "verify", checks: [check.id] })) changeChecks(path, (file) => withVerifier(file, check.id, { run: id, tries: (check.verifier?.tries ?? 0) + 1 }));
-  }
+  } }));
 }
 
 /** Queue one check run, or log why not. Returns whether it was queued. */
@@ -148,19 +184,32 @@ function freshId(ctx: PoolContext, prefix: string): string {
   }
 }
 
-/** The checks still on the retired runner: the migration pass that re-reads them, {@link MIGRATION_BATCH} at a time, or an agent once {@link MAX_RUN_TRIES} passes are spent. */
-function queueMigration(ctx: PoolContext, path: string): void {
-  const stale = unmigratedChecks(loadChecks(path));
-  const inFlight = new Set(unfinishedCheckRuns(ctx).filter((run) => run.mode === "migrate").flatMap((run) => run.checks ?? []));
-  const idle = stale.filter((check) => !inFlight.has(check.id));
-  const spent = idle.filter((check) => (check.migrating?.tries ?? 0) >= MAX_RUN_TRIES).map(({ id }) => id);
+/** Give an agent each check of the file at `path` whose migration passes are spent: it queues no run on `ctx`, so it waits for no place. */
+function handOverSpentMigrations(ctx: PoolContext, path: string): void {
+  const spent = idleUnmigrated(ctx, path).filter(migrationSpent).map(({ id }) => id);
   if (spent.length > 0) changeChecks(path, (file) => giveToAgent(file, spent, ctx.now()));
-  const waiting = idle.filter((check) => (check.migrating?.tries ?? 0) < MAX_RUN_TRIES);
-  for (let from = 0; from < waiting.length && unfinishedCheckRuns(ctx).length < MAX_BOARD_CHECK_RUNS; from += MIGRATION_BATCH) {
-    const batch = waiting.slice(from, from + MIGRATION_BATCH).map(({ id }) => id);
-    if (!queueRun(ctx, { id: freshId(ctx, "c"), request: migrationRequest(batch), mode: "migrate", checks: batch })) continue;
-    changeChecks(path, (file) => ({ checks: { ...file.checks, ...Object.fromEntries(batch.flatMap((each) => (file.checks[each] === undefined ? [] : [[each, { ...file.checks[each], migrating: { tries: (file.checks[each].migrating?.tries ?? 0) + 1 } }]]))) } }));
-  }
+}
+
+/** The checks of the file at `path` still on the retired runner that no migration pass of `ctx` holds, oldest first. */
+function idleUnmigrated(ctx: PoolContext, path: string): CheckRecord[] {
+  const inFlight = new Set(unfinishedCheckRuns(ctx).filter((run) => run.mode === "migrate").flatMap((run) => run.checks ?? []));
+  return unmigratedChecks(loadChecks(path)).filter((check) => !inFlight.has(check.id));
+}
+
+/** Whether {@link MAX_RUN_TRIES} migration passes have been queued for `check`. */
+const migrationSpent = (check: CheckRecord): boolean => (check.migrating?.tries ?? 0) >= MAX_RUN_TRIES;
+
+/** A migration pass of `ctx` for each {@link MIGRATION_BATCH} of the checks of the file at `path` still on the retired runner, which re-reads them. */
+function migrationRuns(ctx: PoolContext, path: string): ReadyRun[] {
+  const waiting = idleUnmigrated(ctx, path).filter((check) => !migrationSpent(check));
+  const batches = Array.from({ length: Math.ceil(waiting.length / MIGRATION_BATCH) }, (_, n) => waiting.slice(n * MIGRATION_BATCH, (n + 1) * MIGRATION_BATCH));
+  return batches.map((batch) => ({ listedAt: batch[0].listedAt, checkId: batch[0].id, queue: () => queueMigrationPass(ctx, path, batch.map(({ id }) => id)) }));
+}
+
+/** Queue one migration pass on `ctx` over the checks `batch`, and count it on each in the file at `path`. */
+function queueMigrationPass(ctx: PoolContext, path: string, batch: string[]): void {
+  if (!queueRun(ctx, { id: freshId(ctx, "c"), request: migrationRequest(batch), mode: "migrate", checks: batch })) return;
+  changeChecks(path, (file) => ({ checks: { ...file.checks, ...Object.fromEntries(batch.flatMap((each) => (file.checks[each] === undefined ? [] : [[each, { ...file.checks[each], migrating: { tries: (file.checks[each].migrating?.tries ?? 0) + 1 } }]]))) } }));
 }
 
 /** A verifier run that ended with no result: the check is given to another run, and after {@link MAX_RUN_TRIES} runs it is closed failed, saying how the last ended. */
