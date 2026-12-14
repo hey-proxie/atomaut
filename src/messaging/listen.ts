@@ -1,5 +1,5 @@
-// `messaging:listen` (a11ign/a11ign#2907): THE LONG-RUNNING PROGRAM THE `chairman-listen` UNIT RUNS. It reads the chairman's ids and the bot
-// token from their files, takes the single-instance lock, and hands Telegram's updates to the inbound core until it is told to stop.
+// `messaging:listen` (a11ign/a11ign#2907): THE LONG-RUNNING PROGRAM THE `chairman-listen` UNIT RUNS. It reads the ids and the token its provider
+// keeps in files, takes the single-instance lock, and hands what the provider hears to the inbound core until it is told to stop.
 // `poll.ts` is the loop; this file is everything that has to be true BEFORE the loop starts, and the exit code after it.
 //
 // **ONE LISTENER, AND TWO THINGS ENFORCE IT.** The lock file (`listener-lock.ts`) refuses a second instance on this host, naming the pid that holds it; a

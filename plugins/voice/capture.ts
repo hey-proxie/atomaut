@@ -60,13 +60,13 @@ function startRecorder(capture: Capture) {
 
 /** How `child` ended, in words. It is read once the frames stop, so its rejection is marked as handled until then. */
 function exitTextOf(child: Child): Promise<string> {
-  const exit = exitOf(child).then((status) => `ffmpeg exited with ${status}`, textOfFailure);
+  const exit = exitOf(child).then((status) => `ffmpeg exited with ${status}`, textOfFailureOrRefuse);
   exit.catch(() => undefined);
   return exit;
 }
 
 /** `error` from starting ffmpeg, in words; a missing ffmpeg is thrown as a refusal. */
-function textOfFailure(error: unknown): string {
+function textOfFailureOrRefuse(error: unknown): string {
   if ((error as NodeJS.ErrnoException).code !== "ENOENT") return `ffmpeg could not run: ${String(error)}`;
   throw Object.assign(new Error("ffmpeg is not on PATH, so there is no microphone", { cause: error }), { refusal: true });
 }

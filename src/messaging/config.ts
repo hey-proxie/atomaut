@@ -40,9 +40,9 @@ export const DEFAULT_SUMMARY = Object.freeze({ at: "08:00", timezone: "Europe/Lo
  * The keys that are core's own. A PROVIDER BRINGS ITS OWN KEYS (HEY-70): beside these, `messaging` takes what the named plugin's manifest declares and nothing else.
  * `tokenFile` and `chairmanFile` are required of a provider that declares them and `null` for one that does not (a voice keeps no secret). Its other keys reach it unread.
  */
-const CORE_KEYS = ["provider", "enabled", "summary", "milestones", "liveDelivery"];
-/** The settings among them, which stay when `agent-org plugin` changes the provider. */
-export const CORE_MESSAGING_SETTINGS: readonly string[] = CORE_KEYS.slice(2);
+const CORE_KEYS = ["provider", "enabled"];
+/** Core's settings, beside the two keys that name the provider and switch it: they stay when `agent-org plugin` changes the provider. */
+export const CORE_MESSAGING_SETTINGS: readonly string[] = ["summary", "milestones", "liveDelivery"];
 /** The provider settings core reads itself, as confined paths. */
 const FILE_KEYS = ["tokenFile", "chairmanFile", "announcementsFile"];
 /** The recipients `liveDelivery` may name. `ceo`, the fallback, is never typed into mid-turn. */
@@ -111,7 +111,7 @@ export function parseMessagingConfig(parsed: unknown, { home = homedir(), source
   if (!isObject(key)) throw new MessagingConfigRefusal("messaging", `it must be an object, not ${describe(key)}`, source);
   const holder = key;
   const declared = declaredSettings(holder.provider);
-  refuseUnknownKeys(holder, new Set([...CORE_KEYS, ...declared]), "messaging", source);
+  refuseUnknownKeys(holder, new Set([...CORE_KEYS, ...CORE_MESSAGING_SETTINGS, ...declared]), "messaging", source);
   if (holder.enabled !== undefined && typeof holder.enabled !== "boolean") {
     throw new MessagingConfigRefusal("messaging.enabled", `it must be true or false, not ${describe(holder.enabled)}`, source);
   }

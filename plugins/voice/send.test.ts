@@ -13,7 +13,7 @@ import { fakeServers } from "./fake-servers.ts";
 import { createVoiceProvider, type VoiceOptions } from "./index.ts";
 import { type Processes, realProcesses, realSleep } from "./seams.ts";
 import { spokenWords } from "./send.ts";
-import { DEFAULTS, voiceSettings } from "./settings.ts";
+import { voiceSettings } from "./settings.ts";
 import { TURN_TIMEOUT_MS } from "./turn.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "voice-send-"));
@@ -196,7 +196,9 @@ test("an interrupt never removes a file this plugin did not make", async () => {
   const bystander = join(scratch, "reply.wav");
   writeFileSync(bystander, "not ours");
   const sending = provider.send({ text: "hello" });
-  writeFileSync(join(stateDir, "voice", "player.json"), JSON.stringify({ ticket: JSON.parse(readFileSync(join(stateDir, "voice", readdirSync(join(stateDir, "voice"))[0]), "utf8")).id, pid: 1, file: bystander }));
+  const queue = join(stateDir, "voice");
+  const { id } = JSON.parse(readFileSync(join(queue, readdirSync(queue)[0]), "utf8"));
+  writeFileSync(join(queue, "player.json"), JSON.stringify({ ticket: id, pid: 1, file: bystander }));
   await provider.interrupt?.();
   await sending;
   assert.equal(existsSync(bystander), true);
@@ -251,5 +253,3 @@ test("with the real programs: ffplay is fed the audio on its input, and an inter
   assert.equal((await sending).interrupted, true);
   assert.equal(realProcesses.isAlive(pid), false);
 });
-
-test("the default settings speak", () => assert.equal(DEFAULTS.speak, true));

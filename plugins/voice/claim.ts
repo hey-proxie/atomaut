@@ -2,10 +2,10 @@
 /**
  * module: one send's place in the speech queue (HEY-70)
  */
-import { rmSync, writeFileSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 
-import { type Player, PLAYER_FILE, PRIVATE_FILE, readJson, type Ticket } from "./queue-files.ts";
+import { type Player, PLAYER_FILE, readJson, recordPlayer, type Ticket } from "./queue-files.ts";
 
 export class Claim {
   readonly #directory: string;
@@ -25,8 +25,7 @@ export class Claim {
 
   /** Records that the program `pid` is playing for this ticket, from `file` when it plays one. */
   playing(pid: number, file?: string): void {
-    const player: Player = { ticket: this.#held.id, pid, ...(file === undefined ? {} : { file }) };
-    writeFileSync(join(this.#directory, PLAYER_FILE), JSON.stringify(player), { mode: PRIVATE_FILE });
+    recordPlayer(this.#directory, { ticket: this.#held.id, pid, ...(file === undefined ? {} : { file }) });
   }
 
   release(): void {

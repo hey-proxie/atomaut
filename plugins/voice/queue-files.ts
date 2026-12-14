@@ -2,7 +2,7 @@
 /**
  * module: the speech queue's files: tickets and the player on record, read and written so that two processes never see half of one (HEY-70)
  */
-import { linkSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { linkSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const TICKET_NAME = /^\d{12}$/;
@@ -48,6 +48,13 @@ function linkedAs(temporary: string, path: string): boolean {
   } catch (error) {
     return rethrowUnless("EEXIST", error, false);
   }
+}
+
+/** Puts `player` on record in `directory`. It is renamed into place whole, so nobody reads half of it. */
+export function recordPlayer(directory: string, player: Player): void {
+  const temporary = join(directory, `.${PLAYER_FILE}.${player.ticket}`);
+  writeFileSync(temporary, JSON.stringify(player), { mode: PRIVATE_FILE });
+  renameSync(temporary, join(directory, PLAYER_FILE));
 }
 
 /** The ticket names in `directory`, oldest first; none when there is no directory yet. */

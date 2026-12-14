@@ -12,7 +12,7 @@
 // `agent-org doctor --fix` moves the old keys first.
 //
 // A SWITCH IS `enable` OF A PLUGIN THE BLOCK DOES NOT NAME (A11-162): when the concern's block names another plugin of the same concern, `enable <name>` switches the block to it,
-// keeping the settings both declare. The plugin it leaves, if it was enabled, is released first (`leaves`): `PluginModule.release` runs while it is still the enabled one, before the file
+// keeping the settings both declare and core's own of `messaging`. The plugin it leaves, if it was enabled, is released first (`leaves`): `PluginModule.release` runs while it is still the enabled one, before the file
 // is written, and a release that cannot refuses the change.
 import { CORE_MESSAGING_SETTINGS } from "../messaging/config.ts";
 import { attempt } from "../lib/attempt.ts";
@@ -63,7 +63,7 @@ const isInstalled = ({ plugin, report }: Target): boolean => report.from === "bl
 const heldSettings = (report: BlockReport): [string, unknown][] => Object.entries(report.settings).filter(([, setting]) => setting.value !== undefined).map(([name, setting]) => [name, setting.value]);
 
 /**
- * What the Settings page's Install does (A11-163): a plugin of a concern whose block names ANOTHER plugin replaces it through the switch (`enable`), which keeps the settings both declare;
+ * What the Settings page's Install does (A11-163): a plugin of a concern whose block names ANOTHER plugin replaces it through the switch (`enable`), which keeps what carries over;
  * a concern that names none, or only its default, is installed (`install`, replacing that default). The CLI's `install --replace` drops the old plugin's settings and the page does not.
  */
 export function planInstallOrSwitch(name: string, context: PlanContext): Plan {
@@ -152,7 +152,7 @@ export function settingOf(item: string): readonly [string, unknown] {
 }
 
 /**
- * The plugin that installing `name` replaces on the page, and the settings of it that `name` does not declare and the switch drops, or null when it replaces none: the words of the
+ * The plugin that installing `name` replaces on the page, and the settings of it that do not carry over to `name` and the switch drops, or null when it replaces none: the words of the
  * confirmation the page asks before it installs (A11-163).
  */
 export function replacementOf(name: string, context: PlanContext): Readonly<{ replaced: string; dropped: readonly string[] }> | null {
@@ -186,7 +186,7 @@ export function planEnable(name: string, context: PlanContext): Plan {
 }
 
 /**
- * Switches the place from the plugin it names to `plugin` of the same concern (A11-162): the block is written again with the new plugin enabled, keeping each setting both declare and
+ * Switches the place from the plugin it names to `plugin` of the same concern (A11-162): the block is written again with the new plugin enabled, keeping each setting that carries over and
  * dropping the rest, which are the outgoing plugin's. A `terminal` that names the outgoing plugin's own machine is dropped too, once the CLI has asked the plugin for its name.
  */
 function planSwitch(target: Target, context: PlanContext): Plan {

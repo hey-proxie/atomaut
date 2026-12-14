@@ -61,10 +61,10 @@ export function wavOf(samples: Int16Array): Uint8Array<ArrayBuffer> {
 function headerOf(bytes: number): Buffer {
   const header = Buffer.alloc(WAV_HEADER_BYTES);
   for (const [at, tag] of [[0, "RIFF"], [8, "WAVEfmt "], [36, "data"]] as const) header.write(tag, at);
-  const words = [[4, WAV_HEADER_BYTES - 8 + bytes], [16, FMT_CHUNK_BYTES], [24, SAMPLE_RATE], [28, SAMPLE_RATE * BYTES_PER_SAMPLE], [40, bytes]];
-  for (const [at, value] of words) header.writeUInt32LE(value, at);
-  const halves = [[20, PCM], [22, MONO], [32, BYTES_PER_SAMPLE], [34, BITS_PER_SAMPLE]];
-  for (const [at, value] of halves) header.writeUInt16LE(value, at);
+  const longFields = [[4, WAV_HEADER_BYTES - 8 + bytes], [16, FMT_CHUNK_BYTES], [24, SAMPLE_RATE], [28, SAMPLE_RATE * BYTES_PER_SAMPLE], [40, bytes]];
+  for (const [at, value] of longFields) header.writeUInt32LE(value, at);
+  const shortFields = [[20, PCM], [22, MONO], [32, BYTES_PER_SAMPLE], [34, BITS_PER_SAMPLE]];
+  for (const [at, value] of shortFields) header.writeUInt16LE(value, at);
   return header;
 }
 
