@@ -41,25 +41,25 @@ function bareHost({ binDir }: { binDir?: string } = {}) {
 const janitorsNode = (home: string, installedDir: string): string =>
   execCommands(readFileSync(join(installedDir, SERVICE), "utf8"))[0].split(" ")[0].replace("%h", home);
 
-const runs = (node: string): string => execFileSync(node, ["-p", "process.features.typescript"], { encoding: "utf8", env: sandboxGitEnv() }).trim();
+const typeSupportOf = (node: string): string => execFileSync(node, ["-p", "process.features.typescript"], { encoding: "utf8", env: sandboxGitEnv() }).trim();
 
 test("HEY-35: a person's install leaves a node, which strips types, where the janitor's ExecStart looks for one", () => {
   const staged = bareHost();
   assert.equal(existsSync(staged.node), false, "POSITIVE CONTROL: this host has none");
-  hostUnitsInstallWithNode(staged.deps as never);
+  hostUnitsInstallWithNode(staged.deps);
   const started = janitorsNode(staged.home, staged.deps.installedDir);
   assert.equal(started, staged.node, "the unit names the path this is about");
   assert.equal(readlinkSync(staged.node), process.execPath, "the node the install runs under");
-  assert.match(runs(started), /^(strip|transform)$/);
+  assert.match(typeSupportOf(started), /^(strip|transform)$/);
   assert.ok(staged.said.some((line) => line.includes(`installed ${staged.node} -> ${process.execPath}`)), staged.said.join(""));
 });
 
 test("HEY-35: the install an update runs does the same, before it writes and starts the units", () => {
   const staged = bareHost();
-  const steps = upkeepSteps(staged.deps as never).filter(({ name }) => name.startsWith("the units"));
+  const steps = upkeepSteps(staged.deps).filter(({ name }) => name.startsWith("the units"));
   assert.deepEqual(steps.map(({ name }) => name), ["the units' node", "the units"]);
   assert.deepEqual(hostInstallUnattended({ steps }), []);
-  assert.match(runs(janitorsNode(staged.home, staged.deps.installedDir)), /^(strip|transform)$/);
+  assert.match(typeSupportOf(janitorsNode(staged.home, staged.deps.installedDir)), /^(strip|transform)$/);
 });
 
 test("HEY-35: a host that declares its binDir elsewhere gets one there too, for the scripts' bare `node`", () => {
@@ -95,7 +95,7 @@ test("HEY-35: something there that cannot be run is not replaced, and the unatte
   writeFileSync(staged.node, "not a program");
   chmodSync(staged.node, 0o644);
   const said: string[] = [];
-  const steps = upkeepSteps(staged.deps as never).filter(({ name }) => name === "the units' node");
+  const steps = upkeepSteps(staged.deps).filter(({ name }) => name === "the units' node");
   const failed = hostInstallUnattended({ steps, err: (line) => { said.push(line); } });
   assert.equal(failed.length, 1);
   assert.ok(failed[0].startsWith(`COULD NOT INSTALL the units' node: ${staged.node} is there and cannot be run`), failed[0]);
@@ -111,23 +111,27 @@ test("HEY-35: a person's install whose node cannot be linked still installs the 
   const staged = bareHost();
   mkdirSync(staged.node, { recursive: true });
   const said: string[] = [];
-  const { units, failed } = hostUnitsInstallWithNode({ ...staged.deps, err: (line: string) => { said.push(line); } } as never);
+  const { units, failed } = hostUnitsInstallWithNode({ ...staged.deps, err: (line: string) => { said.push(line); } });
   assert.ok(units.includes(SERVICE) && existsSync(join(staged.deps.installedDir, SERVICE)), units.join());
   assert.equal(failed.length, 1);
   assert.ok(failed[0].startsWith("COULD NOT INSTALL the units' node: "), failed[0]);
   assert.deepEqual(said, failed);
 });
 
-test("HEY-35: `host:check` reports a node that is there and cannot be run, and one the install does not link is left to a person", () => {
+test("HEY-35: `host:check` reports a node that is there and cannot be run", () => {
   const staged = bareHost();
-  hostUnitsInstallWithNode(staged.deps as never);
-  const findings = () => missingUnitNodes({ ...staged.deps, home: staged.home } as never);
+  hostUnitsInstallWithNode(staged.deps);
+  const findings = () => missingUnitNodes({ ...staged.deps, home: staged.home });
   rmSync(staged.node);
   writeFileSync(staged.node, "not a program", { mode: 0o644 });
   assert.deepEqual(findings().map(({ unit, manualFix }) => [unit, manualFix]), [[SERVICE, undefined]]);
   assert.match(findings()[0].detail, /has to be moved aside/);
-  rmSync(staged.node);
-  symlinkSync(process.execPath, staged.node);
+});
+
+test("HEY-35: `host:check` leaves a node the install does not link to a person", () => {
+  const staged = bareHost();
+  hostUnitsInstallWithNode(staged.deps);
+  const findings = () => missingUnitNodes({ ...staged.deps, home: staged.home });
   const elsewhere = join(staged.home, "opt/bin/node");
   writeFileSync(join(staged.deps.installedDir, "a11ign-own.service"), `[Service]\nExecStart=${elsewhere} src/own.ts\n`);
   assert.deepEqual(findings().map(({ unit, manualFix }) => [unit, manualFix]), [["a11ign-own.service", true]]);
@@ -136,8 +140,8 @@ test("HEY-35: `host:check` reports a node that is there and cannot be run, and o
 
 test("HEY-35: `host:check` names the unit whose node is not there, though the unit is installed and current", () => {
   const staged = bareHost();
-  hostUnitsInstallWithNode(staged.deps as never);
-  const findings = () => missingUnitNodes({ ...staged.deps, home: staged.home } as never);
+  hostUnitsInstallWithNode(staged.deps);
+  const findings = () => missingUnitNodes({ ...staged.deps, home: staged.home });
   assert.deepEqual(findings(), [], "NEGATIVE CONTROL: with the link there is nothing to say");
   rmSync(staged.node);
   assert.deepEqual(findings().map(({ unit }) => unit), [SERVICE]);

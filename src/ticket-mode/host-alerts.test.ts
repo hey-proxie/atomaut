@@ -6,7 +6,7 @@ import { poolFixture } from "./pool-fixture.ts";
 import { chmodSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { firstLogTime, hangDifference, HOST_ALERTS_EVERY_MS, prefixOf, softLockupInJournal, TMP_ENTRY_LIMIT, liveHostAlertReads,TMP_WRITERS_NAMED, TMP_WRITERS_WINDOW_MS, tmpWritersIn, topPrefixes, withinMs, type HostAlertReads, type TmpWriter } from "./host-alerts.ts";
+import { firstLogTime, hangDifference, HOST_ALERTS_EVERY_MS, prefixOf, softLockupInJournal, TMP_ENTRY_LIMIT, liveHostAlertReads, TMP_WRITERS_NAMED, TMP_WRITERS_WINDOW_MS, tmpWritersIn, topPrefixes, withinMs, type HostAlertReads, type TmpWriter } from "./host-alerts.ts";
 import type { HostReads } from "../hang-settings.ts";
 import type { ServeCheck } from "../install/service.ts";
 
@@ -64,6 +64,7 @@ test("HEY-35: the live reads name the job under the primary project's own unit p
   const projects = [{ id: "widgets", checkout: join(root, "checkout"), settings }];
   assert.equal(liveHostAlertReads(hostFile({ primary: "widgets", projects })).unitPrefix, "widgets-");
   assert.equal(liveHostAlertReads(hostFile({ clones: {} })).unitPrefix, undefined, "a ticket-only host has no project, so no job to name");
+  assert.equal(liveHostAlertReads(join(root, "no-such-host.json")).unitPrefix, undefined, "a host file that cannot be read does not stop the board");
 });
 
 test("HEY-35: a board with no unit prefix says /tmp is over its limit and names no job", async () => {

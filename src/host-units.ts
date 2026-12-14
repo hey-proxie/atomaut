@@ -129,7 +129,7 @@ type ExpectedModels =
   | { ids: string[]; source: "roster"; declaredAs: string };
 
 /** What a reading of the installed units is given: where they are, and the seams that read them. */
-type UnitReadDeps = ShippedDeps & { installedDir?: string; readDir?: typeof readdirSync; read?: typeof readFileSync; exists?: typeof existsSync; home?: string };
+type UnitReadDeps = ShippedDeps & { installedDir?: string; readDir?: typeof readdirSync; read?: typeof readFileSync; home?: string };
 
 /** One step of the unattended install: the name its failure is said under, and what it does. */
 type UpkeepStep = Readonly<{ name: string; run: () => unknown }>;
@@ -246,7 +246,12 @@ export function rowReviewSkillState(deps: ShippedDeps & { read?: typeof readFile
  * and the Codex trust table (a person's dotfile). None of them is written, and none is reported installed.
  * @param {{ steps?: UpkeepStep[], err?: (line: string) => void }} [deps] @returns {string[]} one line for each step that failed
  */
-export function hostInstallUnattended({ steps = upkeepSteps(), err = (line: string) => process.stderr.write(`${line}\n`) }: { steps?: readonly UpkeepStep[]; err?: (line: string) => void; } = {}): string[] {
+export function hostInstallUnattended({ steps = upkeepSteps(), err }: { steps?: readonly UpkeepStep[]; err?: (line: string) => void; } = {}): string[] {
+  return runInstallSteps(steps, err);
+}
+
+/** Runs each of `steps`, saying one that fails through `err` and going on to the next: the run both installs make of a step that may fail. The failures are the return. */
+function runInstallSteps(steps: readonly UpkeepStep[], err: (line: string) => void = (line) => { process.stderr.write(`${line}\n`); }): string[] {
   const failed: string[] = [];
   for (const { name, run } of steps) {
     try {
@@ -665,7 +670,10 @@ export function missingUnitNodes(deps: UnitReadDeps = {}): Finding[] {
   const linked = unitNodePaths(deps.host ?? homeHostConfig());
   return unitNodeBinaries(installedUnitTexts(deps), home)
     .filter(({ binary }) => isAbsolute(binary) && !runnable(binary))
-    .map(({ binary, callers }) => (linked.includes(binary) ? linkedNodeFinding : unlinkedNodeFinding)(callers.join(", "), binary));
+    .map(({ binary, callers }) => {
+      const finding = linked.includes(binary) ? linkedNodeFinding : unlinkedNodeFinding;
+      return finding(callers.join(", "), binary);
+    });
 }
 
 /** What is said of a `binary` a unit starts and cannot. */
@@ -1165,7 +1173,7 @@ export function projectUnitsLine(dir: string | null, { read = readdirSync }: { r
  * and returned, and does not keep the rest from being installed.
  */
 export function hostUnitsInstallWithNode(deps: UnitsInstallDeps & { err?: (line: string) => void } = {}): { units: string[]; failed: string[] } {
-  const failed = hostInstallUnattended({ steps: [unitNodeStep(deps)], err: deps.err });
+  const failed = runInstallSteps([unitNodeStep(deps)], deps.err);
   return { units: hostUnitsInstall(deps), failed };
 }
 

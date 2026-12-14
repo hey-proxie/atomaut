@@ -13,6 +13,7 @@ import { readFileSync } from "node:fs";
 import { lstat, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { HANG_CONF_PATH, hangConfFindings, realHostReads, type HostReads } from "../hang-settings.ts";
+import { DECLARATION_IN_SETTINGS, settingsRootsIn } from "../lib/settings-root.ts";
 import { LEGACY_TMP_ROOT } from "./legacy-tmp.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { hostFilePath } from "./settings.ts";
@@ -84,14 +85,10 @@ function declaredUnitPrefix(hostPath: string): string | undefined {
  * `host-config.ts` resolves a project when it is imported, which the board must not do.
  */
 function primaryUnitPrefix(hostPath: string): string | undefined {
-  const host = readJson<{ primary?: string; projects?: { id: string; checkout: string; settings?: string }[] }>(hostPath);
-  const primary = host.projects?.find(({ id }) => id === host.primary);
-  return primary === undefined ? undefined : readJson<{ units?: { prefix?: string } }>(join(primary.settings ?? primary.checkout, ".agent-org", "project.json")).units?.prefix;
-}
-
-/** The file at `path` as the shape the caller reads of it; every field of that shape is optional or checked by the read that follows. */
-function readJson<Shape>(path: string): Shape {
-  return JSON.parse(readFileSync(path, "utf8")) as Shape;
+  const hostText = readFileSync(hostPath, "utf8");
+  const { primary } = JSON.parse(hostText) as { primary?: string };
+  const root = settingsRootsIn(hostText).find(({ id }) => id === primary)?.root;
+  return root === undefined ? undefined : (JSON.parse(readFileSync(join(root, DECLARATION_IN_SETTINGS), "utf8")) as { units?: { prefix?: string } }).units?.prefix;
 }
 
 /**

@@ -23,13 +23,16 @@ export const unitNodePaths = ({ home, binDir }: Pick<HostConfig, "home" | "binDi
  * @returns the links it made
  */
 export function installUnitNode({ host = homeHostConfig(), node = process.execPath, out = (line) => process.stdout.write(line) }: UnitNodeDeps = {}): string[] {
-  return unitNodePaths(host).filter((path) => {
-    if (runnable(path)) return false;
-    if (occupied(path)) throw new Error(`${path} is there and cannot be run, so the units that start it cannot either; move it aside and install again`);
-    link(node, path);
-    out(`installed ${path} -> ${node}, which the units start\n`);
-    return true;
-  });
+  const unmet = unitNodePaths(host).filter((path) => !runnable(path));
+  for (const path of unmet) linkNode(node, path, out);
+  return unmet;
+}
+
+/** `node` linked at `path`, which holds nothing that can be run, and said through `out`; THROWS when what it holds is not a link to nothing. */
+function linkNode(node: string, path: string, out: (line: string) => void): void {
+  if (occupied(path)) throw new Error(`${path} is there and cannot be run, so the units that start it cannot either; move it aside and install again`);
+  replaceWithLink(node, path);
+  out(`installed ${path} -> ${node}, which the units start\n`);
 }
 
 /** Whether systemd can start what is at `path`: a file, or a link to one, that may be executed. */
@@ -49,7 +52,7 @@ function occupied(path: string): boolean {
 }
 
 /** `path` made a link to `target` by a rename, so a unit that starts meanwhile finds the old entry or the new one. */
-function link(target: string, path: string): void {
+function replaceWithLink(target: string, path: string): void {
   const next = `${path}.next-${process.pid}`;
   mkdirSync(dirname(path), { recursive: true });
   symlinkSync(target, next);
