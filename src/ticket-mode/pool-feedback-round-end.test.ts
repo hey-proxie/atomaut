@@ -16,6 +16,7 @@ import { runStatus, workingNote } from "./board-view/pull-status-and-notes.ts";
 import { STALE_BLOCK_MINUTES } from "./board-view/stale-block.ts";
 import { feedbackRound, respond } from "./queue/queue-transitions.ts";
 import { logOf } from "./queue/run-log.ts";
+import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
 import { REVIEWER_LOGIN } from "./reviewer-port.ts";
 import { sessionAsksRoute, type SessionAsksView } from "./session-asks.ts";
 import { ticketDir } from "./ticket-paths.ts";
@@ -40,11 +41,37 @@ test("HEY-83: a feedback round that ends with no push and no reply at the blocke
   assert.ok(item?.reason.includes(FINDING), JSON.stringify(items));
 });
 
-test("HEY-83: a reply from before the round does not answer for it", async () => {
+test("HEY-83: a reply from before the block does not answer it", async () => {
   const run = await feedbackRun();
-  run.reply("Looking.", 35);
+  run.reply("Looking.", 25);
   await workerStops(run, { kind: "reviewed" });
   assert.equal(run.entry().outcome?.kind, "needs-human");
+});
+
+test("HEY-83: a stand-off both routes have ended answers nothing", async () => {
+  const run = await feedbackRun();
+  holdStandoff(run, "done");
+  await workerStops(run, { kind: "reviewed" });
+  assert.equal(run.entry().outcome?.kind, "needs-human");
+});
+
+test("HEY-83: the worker of a stopped round that then pushes and writes reviewed again ends reviewed", async () => {
+  const run = await feedbackRun();
+  await workerStops(run, { kind: "reviewed" });
+  moveHead(run, "h2");
+  clock.ms += MINUTE;
+  await workerStops(run, { kind: "reviewed" });
+  assert.equal(run.entry().outcome?.kind, "reviewed");
+});
+
+test("HEY-83: an outcome file that could not be read, corrected after the run lost its workspace, is still applied", async () => {
+  const run = await feedbackRun();
+  await workerStops(run, { kind: "bogus" });
+  dropWorkspace(run);
+  moveHead(run, "h2");
+  clock.ms += MINUTE;
+  await workerStops(run, { kind: "reviewed" });
+  assert.equal(run.entry().outcome?.kind, "reviewed");
 });
 
 test("HEY-83: a round a person asked for with Respond to review is held to the same", async () => {
@@ -61,6 +88,8 @@ const ANSWERED: readonly Readonly<{ how: string; act: (run: Run) => unknown }>[]
   { how: "pushed", act: (run) => moveHead(run, "h2") },
   { how: "pushed, and was blocked again at the new head", act: (run) => block(run, "h2") },
   { how: "replied", act: (run) => run.reply("Not a defect: the records are gone, see the log.", 41.5) },
+  { how: "found its block already replied to", act: (run) => run.reply("Not a defect: the records are gone, see the log.", 35) },
+  { how: "found its block a stand-off the board is still deciding", act: (run) => holdStandoff(run, "open") },
   { how: "edited the description", act: ({ pull }) => Object.assign(pull, { body: `${BODY}\nThe records were deleted on 2026-12-01.` }) },
   { how: "has a pull request that merged meanwhile", act: ({ pull }) => Object.assign(pull, { state: "merged" }) },
   { how: "has replies that cannot be read", act: ({ host }) => Object.assign(host, { readReplies: async () => null }) },
@@ -122,6 +151,20 @@ test("HEY-83: the round the board starts for a stale block counts against its fi
   assert.deepEqual(Object.values(run.entry().findingRounds ?? {}), [1]);
 });
 
+test("HEY-83: a round that waited past the hour on its blocked pull request, then replied and wrote reviewed, ends reviewed with no fresh agent", async () => {
+  const run = await waitingRound({ ciRun: `${REPO}#7` }, 58);
+  clock.ms += 5 * MINUTE;
+  run.reply("The records are gone, see the log.", clock.ms / MINUTE);
+  await workerStops(run, { kind: "reviewed" });
+  assert.equal(run.entry().outcome?.kind, "reviewed");
+  assert.equal(run.entry().fallbacks, undefined);
+});
+
+test("HEY-83: a round that asks the person's session for something else is still told of the block", async () => {
+  const run = await waitingRound({ session: "run `agent-org update` on the Mac", escalation: "access" }, 3);
+  assert.equal(run.prompted().length, 1);
+});
+
 const ASK = "The finding asks for round-one fleet records that no longer exist. Drop the line, or rerun round one? I recommend dropping it.";
 
 test("HEY-83: a round that asks the person's session about its finding waits, listed in the session's queue, and is not prompted or ended for the block it asked about", async () => {
@@ -146,6 +189,19 @@ const reasonOf = (run: Run): string => {
 };
 
 const needsYou = (run: Run): boolean => logOf(run.fixture.store.get(), "NBF-1").some((event) => event.kind === "needs-you");
+
+/** The run's entry without its workspace, as one whose agent is gone, in the `fixture` that holds it. */
+function dropWorkspace({ fixture }: Run): void {
+  const queue = fixture.store.get();
+  fixture.store.set({ ...queue, entries: [{ ...queue.entries[0], workspace: undefined }] });
+  fixture.status.delete(NAME);
+}
+
+/** The run of the `fixture` holds a stand-off on `url` at the blocked head, at `stage`. */
+function holdStandoff({ fixture, url }: Run, stage: "open" | "done"): void {
+  const queue = fixture.store.get();
+  fixture.store.set({ ...queue, entries: [{ ...queue.entries[0], standoff: { url, head: HEAD, review: "", reasons: "", reply: null, decisions: null, stage } as Entry["standoff"] }] });
+}
 
 /** A run whose finding has had two rounds, each started by the watch and ended with a push. */
 async function twoRoundsOnOneFinding(): Promise<Run> {

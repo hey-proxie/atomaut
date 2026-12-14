@@ -22,8 +22,8 @@ const review = (...findings: readonly string[]): string => [
 ].join("\n\n");
 const finding = (body: string) => [{ url: URL, body }];
 
-test("HEY-83: the findings of a review are its blockers and the lines that name a file and line, not its sections, its met rows or what the acceptance run said", () => {
-  assert.deepEqual(findingLines(review(BLOCKER, "The retry never ends at `src/retry.ts:40`.", "Prose with no place.")), [BLOCKER, "The retry never ends at `src/retry.ts:40`."]);
+test("HEY-83: the findings of a review that labels no blocker are the lines that name a file and line, not its sections, its met rows or what the acceptance run said", () => {
+  assert.deepEqual(findingLines(review("The retry never ends at `src/retry.ts:40`.", "Prose with no place.")), ["The retry never ends at `src/retry.ts:40`."]);
 });
 
 test("HEY-83: a row of the table that says an item is not met is a finding", () => {
@@ -63,4 +63,32 @@ test("HEY-83: a quoted finding starts with the review's opening line and is cut 
   const long = quotedFinding(review(`Blocker: ${"x".repeat(2 * QUOTED_FINDING_CHARS)}`));
   assert.equal(long.length, QUOTED_FINDING_CHARS);
   assert.ok(long.endsWith("…"));
+});
+
+test("HEY-83: a deferred row the reviewer says blocks nothing, and a met row that opens on such a word, are no findings", () => {
+  const excused = "| The page loads | ticket's after-merge check | deferred by the ticket; treated as After merge, not a blocker |";
+  const met = "| Missing files are named | `src/a.test.ts` | met |";
+  assert.deepEqual(findingLines(review(excused, met, BLOCKER)), [BLOCKER]);
+});
+
+test("HEY-83: a blocker's finding is the label's line, not a line that only cites a file", () => {
+  assert.deepEqual(findingLines(review(BLOCKER, "The suite covers `src/a.test.ts:4`.")), [BLOCKER]);
+});
+
+test("HEY-83: reviews that mark no finding are the same one only when they say the same, not when they share a stock sentence", () => {
+  const plain = (said: string) => review(said, "The suite covers the happy path.");
+  assert.equal(findingKeys(plain("The bundle is too big.")).length, 1);
+  assert.deepEqual(findingKeys(plain("The bundle is too big.")), findingKeys(plain("The bundle is too big.")));
+  assert.notDeepEqual(findingKeys(plain("The bundle is too big.")), findingKeys(plain("The retry never ends.")));
+});
+
+test("HEY-83: every line number a finding cites may move", () => {
+  const at = (lines: string) => findingKeys(review(`Blocker: the launcher is optional (\`src/release.ts:${lines}\`).`));
+  assert.deepEqual(at("16-20,38,52"), at("17-21, 39,53"));
+});
+
+test("HEY-83: a finding reported as resolved is none, and one hard-fixed or fixed only in part is one", () => {
+  const resolved = ["Prior blocker: the doctor is edited — now **fixed**.", "Prior blocker: the guide is edited — resolved."];
+  const standing = ["Blocker: the path is hard-fixed (`src/a.ts:1`).", "Prior blocker: the retry — fixed for one case, still present for the other."];
+  assert.deepEqual(findingLines(review(...resolved, ...standing)), standing);
 });

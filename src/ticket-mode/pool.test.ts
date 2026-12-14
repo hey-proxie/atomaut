@@ -3208,6 +3208,7 @@ async function finishRound({ pool, status, dir }: { pool: ReturnType<typeof crea
   status.set(herdrName("NBF-1"), "idle");
   writeFileSync(join(dir, "outcome.json"), JSON.stringify({ kind: "reviewed" }));
   await pool.tick();
+  await settled();
   status.delete(herdrName("NBF-1"));
 }
 

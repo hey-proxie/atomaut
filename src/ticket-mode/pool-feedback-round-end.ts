@@ -14,11 +14,11 @@ import { readFeedbackOf } from "./read-feedback.ts";
 import { replyAuthorsOf, type ReviewState, standingBlock } from "./reviewer-port.ts";
 import { isRereviewComment } from "./standoff-words.ts";
 
-/** A round that ended: its ticket, when it started, and the account its worker writes as. */
-type Round = Readonly<{ key: string; startedAt: number; self: string }>;
+/** A round that ended: its ticket, when it started, the account its worker writes as, and the stand-off its run holds. */
+type Round = Readonly<{ key: string; startedAt: number; self: string; standoff: Entry["standoff"] }>;
 
 /**
- * Why the round of `entry`, which ended `reviewed`, is a person's: a pull request of it the reviewer blocked before the round started still stands blocked, with no reply since. Null when there is none. What cannot be read is said on the log
+ * Why the round of `entry`, which ended `reviewed`, is a person's: a pull request of it the reviewer blocked before the round started still stands blocked, with no reply to the block. Null when there is none. What cannot be read is said on the log
  * and judged answered: the worker is not to blame for it, and the stale-block flag still finds the block (A11-213). `ctx` is the pool.
  */
 export async function stoppedRound(ctx: PoolContext, entry: Entry): Promise<string | null> {
@@ -32,10 +32,10 @@ export async function stoppedRound(ctx: PoolContext, entry: Entry): Promise<stri
   return stuck.length === 0 ? null : stoppedRoundReason(stuck);
 }
 
-/** The round that just ended on a run, from its `ticket` and when it `startedAt`, or null when its start or the worker's account is not known. `ctx` is the pool. */
-async function roundOf(ctx: PoolContext, { ticket, startedAt }: Entry): Promise<Round | null> {
+/** The round that just ended on a run, from its `ticket`, when it `startedAt` and its `standoff`, or null when its start or the worker's account is not known. `ctx` is the pool. */
+async function roundOf(ctx: PoolContext, { ticket, startedAt, standoff }: Entry): Promise<Round | null> {
   const self = await attemptAsync(async () => ctx.ownLogin.value ?? await ctx.ownLogin.readOnce(ctx.codeHost));
-  return startedAt === undefined || !self.ok || self.value === null ? null : { key: ticket.key, startedAt, self: self.value };
+  return startedAt === undefined || !self.ok || self.value === null ? null : { key: ticket.key, startedAt, self: self.value, standoff };
 }
 
 /** {@link blockedPull}, with a read that failed said on the log and answered as no block. `ctx` is the pool, `url` the pull request and `round` the round that ended. */
@@ -59,12 +59,13 @@ async function blockedPull(ctx: PoolContext, url: string, round: Round): Promise
   if (state === null) throw new Error("its reviews could not be read");
   const block = standingBlock(state.reviews, state.head);
   if (block === null) return null;
-  return { url, head: state.head, blockedAt: block.at, review: blockTextOf(state), replies: await repliesSince(ctx, url, round), reviewerLooksAgain: reviewerLooksAgain(ctx, url, state) };
+  return { url, head: state.head, blockedAt: block.at, review: blockTextOf(state), replies: await repliesSince(ctx, url, { since: block.at, self: round.self }), reviewerLooksAgain: reviewerLooksAgain(ctx, url, state),
+    standingOff: round.standoff?.url === url && round.standoff.head === state.head && round.standoff.stage !== "done" };
 }
 
-/** How many replies answer a block on the pull request `url` since the round `startedAt`, by the worker's account `self` or a person the org declares. THROWS when they cannot be read: that is never "no reply". `ctx` is the pool. */
-async function repliesSince(ctx: PoolContext, url: string, { startedAt, self }: Round): Promise<number> {
-  const replies = await ctx.codeHost.readReplies(url, { since: startedAt, authors: replyAuthorsOf(self) });
+/** How many replies answer a block on the pull request `url` posted at `since`, by the worker's account `self` or a person the org declares. THROWS when they cannot be read: that is never "no reply". `ctx` is the pool. */
+async function repliesSince(ctx: PoolContext, url: string, { since, self }: Readonly<{ since: number; self: string }>): Promise<number> {
+  const replies = await ctx.codeHost.readReplies(url, { since, authors: replyAuthorsOf(self) });
   if (replies === null) throw new Error("its replies could not be read");
   return replies.filter(({ text }) => !isRereviewComment(text)).length;
 }

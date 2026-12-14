@@ -4,7 +4,7 @@
 import { readAgentsAsync } from "../herdr-agents.ts";
 import { herdrRefusal } from "./pool-herdr.ts";
 import { log, messageOf, missedAgain, publishPlace, runMembers, runPlace, sameRun, update, updateEach, writerPlace } from "./pool-state.ts";
-import { close, end, headCommitsOf, pullFilesOf, pullHeadsOf, recordWrittenStep, resettleRefusedPlans, settle } from "./pool-settle.ts";
+import { close, end, headCommitsOf, pullFilesOf, pullHeadsOf, recordWrittenStep, resettleRefusedPlans, settle, isRoundBeingChecked } from "./pool-settle.ts";
 import { worktreesIn } from "./pool-paths.ts";
 import { checkRound, conflictRound, feedbackRound, markResumed, observe, observePublish, recordCheckHeads, recordPullFiles, recordRepos, recordStackBase, roundsLeft, unpark, watchWorking } from "./queue/queue-transitions.ts";
 import { conflictRoundLeft, type ConflictOn } from "./queue/queue-conflict-rounds.ts";
@@ -229,10 +229,10 @@ async function watchEach(ctx: PoolContext): Promise<void> {
       if (lines.length === 0 && routeStandoff(ctx, entry.ticket.key)) queued = true;
       else if (lines.length === 0) recordWithoutRound(ctx, entry, checks, removals);
       else {
+        const findings = await standingFindings(ctx, blockedByRound(entry, reviewer, blocks));
         recordQueueAnswer(ctx, entry, removals.heads);
         if (blocks.length > 0) update(ctx, (queue) => recordBlockAsked(queue, entry.ticket.key, Object.fromEntries(blocks.map(({ url, head }) => [url, head]))));
         // A round that answers only checks which count toward no cap (A11-343) is not one of the board's own rounds, and a run that has used them goes to the planner and not to a person.
-        const findings = await standingFindings(ctx, blockedByRound(entry, reviewer, blocks));
         update(ctx, (queue) => feedbackRound(queue, entry.ticket.key, lines.join("\n"), now(), checks.heads, { ...conflictAware(ctx, checksRoundOptions(checks, lines), { readable, lines }), findings }));
         queued = true;
       }
@@ -406,7 +406,7 @@ async function watchRunning(ctx: PoolContext, status: ReadonlyMap<string, string
     if ((seen === "idle" || seen === "done") && outcomeWritten(dir)) {
       settle(ctx, current, parseOutcome(readFileSync(outcomePath, "utf8"), { talk: current.talk === true }));
       // A run still running after its outcome was read wrote `working`: its idle clock runs, and may mark it stalled. A decline it was not yet told of is told now, not to a run that just ended.
-      if (sameRun(ctx, current)) {
+      if (sameRun(ctx, current) && !isRoundBeingChecked(ctx, current)) {
         // A run resumed this pass already has the one prompt it needs: its wake and its decline wait for a status read after it (A11-279). One out of allowance is not stalled, nor idle at a prompt (A11-434).
         if (resumed.has(name) || outOfAllowance) continue;
         // A plan attach or a result write being tried again keeps its retry note on the card for minutes: the stall watch must not read that as an agent gone quiet, nor prompt the agent (A11-216, A11-304).

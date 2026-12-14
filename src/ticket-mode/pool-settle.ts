@@ -177,9 +177,22 @@ async function whileHolding(ctx: PoolContext, entry: Entry, work: () => Promise<
 /** A feedback round ended `reviewed` (HEY-83): one that did nothing for a block that stands is a person's, and any other ends on its word. `ctx` is the pool and `entry` the run. */
 const settleFeedbackRound = (ctx: PoolContext, entry: Entry): Promise<void> => whileHolding(ctx, entry, async () => {
   const stopped = await stoppedRound(ctx, entry);
-  if (!sameRun(ctx, entry)) return;
+  if (!unmoved(ctx, entry)) return;
   end(ctx, entry, stopped === null ? { kind: "reviewed", prs: entry.review ?? [] } : { kind: "needs-human", reason: stopped });
 });
+
+/** Whether the queue of `ctx` still holds the run as `entry` had it, running, or parked with an outcome file corrected since: not stopped, queued again or ended while its reads ran. */
+function unmoved(ctx: PoolContext, entry: Entry): boolean {
+  const held = ctx.store.get().entries.find((each) => each.ticket.key === entry.ticket.key);
+  return held !== undefined && stateOf(held) === stateOf(entry);
+}
+
+/** What of a run says it has not moved: where it is in the queue, its workspace, and when its agent started and it last ended. `entry` is the run. PURE. */
+const stateOf = (entry: Entry): string => JSON.stringify([entry.phase, entry.workspace, entry.startedAt, entry.finishedAt]);
+
+/** Whether the end of `entry`'s feedback round is being read now (HEY-83): its worker has said it is done, so nothing that watches a run at work acts on it. `ctx` is the pool. */
+export const isRoundBeingChecked = (ctx: PoolContext, entry: Entry): boolean =>
+  ctx.attaching.has(runPlace(ctx, entry).name) && answersFeedback(entry) && !isCapPlanner(entry) && entry.standoff?.stage !== "planner";
 
 /** The planner's round for a stand-off ended `reviewed` (A11-290): its decision is read, an amended plan is attached to the ticket first, and the decision is recorded on the run. */
 const settleStandoffPlanner = (ctx: PoolContext, entry: Entry): Promise<void> =>

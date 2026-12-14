@@ -29,21 +29,36 @@ const FENCE = /^```/;
 /** The line that starts what the acceptance run or the mutation said, which runs to the next blank line. */
 const RECORD = /^\**(?:Acceptance|Mutation):/;
 
-/** A line that reports no finding: a heading, the summary line, the verdict word, a note, or a finding reported as fixed. */
-const NOT_A_FINDING = /^(?:#{1,6}\s|\**Worst finding|VERDICT:|Note \(not a finding\))|[—–-]\s*fixed\b/i;
+/** A line that reports no finding: a heading, the summary line, the verdict word, a note, or the words that there is nothing to report. */
+const NOT_A_FINDING = /^(?:#{1,6}\s|\**Worst finding|VERDICT:|Note \(not a finding\)|(?:[-*]\s+)?(?:none\b|no\b.*\bfindings?\b))/i;
 
-/** A row of the review's table that says an item is not met: every other row, and the table's header, is one every review holds. */
-const UNMET_ROW = /\|\s*\**(?:partial|missing|deferred|not met)\b/i;
+/** A finding reported as put right, "— fixed" or "— now resolved": a hyphenated word such as "hard-fixed" is not that. */
+const PUT_RIGHT = /\s[—–-]+\s*\**(?:now )?\**(?:fixed|resolved)\b/i;
 
-/** A line the reviewer marked as a blocker, or one that names the file and line it is about: what a review's findings are, where it has any such line. */
-const MARKED = /^(?:[-*]\s+|\d+\.\s+)?\**(?:prior )?blocker\b|\.\w+:\d+/i;
+/** What a line says of a finding that is still there, whatever else it reports as fixed. */
+const STILL_THERE = /\b(?:still (?:present|open|stands)|not (?:fixed|resolved))\b/i;
+
+/** A row of the review's table whose result says its item is not met: every other row, and the table's header, is one every review holds. */
+const UNMET_ROW = /\|\s*\**(?:partial|missing|deferred|not met)\b[^|]*\|?$/i;
+
+/** A row the reviewer says is no reason to block, whatever its result reads. */
+const EXCUSED = /\bnot a blocker\b/i;
+
+/** A line the reviewer labelled as a blocker. */
+const LABELLED = /^(?:[-*]\s+|\d+\.\s+)?\**(?:prior )?blocker\b/i;
+
+/** A line that names the file and line it is about. */
+const CITED = /\.\w+:\d+/;
+
+/** One finding of a review: the key it is matched by across rounds, and the lines that state it. */
+type Stated = Readonly<{ key: string; lines: readonly string[] }>;
 
 /**
  * The words that hand a run to a person when a finding of `findings` has had {@link MAX_ROUNDS_PER_FINDING} rounds already (`rounds`), quoting the lines that are back, or null when each may have another. PURE.
  */
 export function spentFindingNote(rounds: FindingRounds | undefined, findings: readonly Finding[]): string | null {
   for (const { url, body } of findings) {
-    const repeated = findingLines(body).filter((line) => (rounds?.[keyOf(line)] ?? 0) >= MAX_ROUNDS_PER_FINDING);
+    const repeated = statedFindings(body).filter(({ key }) => (rounds?.[key] ?? 0) >= MAX_ROUNDS_PER_FINDING).flatMap(({ lines }) => lines);
     if (repeated.length > 0) return `The reviewer has blocked ${url} on the same finding through ${MAX_ROUNDS_PER_FINDING} rounds: the board stopped. Respond to review starts another.\n\n${quoted(repeated)}`;
   }
   return null;
@@ -62,16 +77,30 @@ export function quotedFinding(body: string): string {
 }
 
 /** The keys of the findings the review `body` states, each once. PURE. */
-export const findingKeys = (body: string): string[] => [...new Set(findingLines(body).map(keyOf))];
+export const findingKeys = (body: string): string[] => [...new Set(statedFindings(body).map(({ key }) => key))];
+
+/** The findings the review `body` states: each line it marks as one, or, when it marks none, everything it says as one finding, so that one stock sentence two reviews share never makes them the same. PURE. */
+function statedFindings(body: string): readonly Stated[] {
+  const lines = proseOf(body).filter(couldBeFinding);
+  const marked = markedOf(lines);
+  if (marked.length > 0) return marked.map((line) => ({ key: keyOf(line), lines: [line] }));
+  return lines.length === 0 ? [] : [{ key: keyOf(lines.join(" ")), lines }];
+}
 
 /**
- * The lines of the review `body` that are its findings: those marked as blockers or naming a file and line, and the unmet rows of its table. A review that marks none says its finding in plain words, and then every line that could be one
- * is. PURE.
+ * The lines of the review `body` that are its findings: those labelled as blockers and the unmet rows of its table; with neither, those that name a file and line. A review that marks none says its finding in plain words, and then every
+ * line that could be one is. PURE.
  */
 export function findingLines(body: string): string[] {
   const lines = proseOf(body).filter(couldBeFinding);
-  const marked = lines.filter((line) => MARKED.test(line) || UNMET_ROW.test(line));
+  const marked = markedOf(lines);
   return marked.length > 0 ? marked : lines;
+}
+
+/** The lines of `lines` the reviewer marked as findings. PURE. */
+function markedOf(lines: readonly string[]): string[] {
+  const labelled = lines.filter((line) => LABELLED.test(line) || line.startsWith("|"));
+  return labelled.length > 0 ? labelled : lines.filter((line) => CITED.test(line));
 }
 
 /** The lines of `body` outside its fenced code and its acceptance and mutation records. PURE. */
@@ -87,8 +116,9 @@ function proseOf(body: string): string[] {
   return kept;
 }
 
-/** Whether `line` of a review could be a finding. PURE. */
-const couldBeFinding = (line: string): boolean => !OPENER.test(line) && !NOT_A_FINDING.test(line) && (!line.startsWith("|") || UNMET_ROW.test(line));
+/** Whether `line` of a review could be a finding. A row of its table is one only when it says its item is not met. PURE. */
+const couldBeFinding = (line: string): boolean => !OPENER.test(line) && !NOT_A_FINDING.test(line) && !(PUT_RIGHT.test(line) && !STILL_THERE.test(line))
+  && (!line.startsWith("|") || (UNMET_ROW.test(line) && !EXCUSED.test(line)));
 
 /** `lines` as a markdown quote, cut to {@link QUOTED_FINDING_CHARS} characters with an ellipsis. PURE. */
 function quoted(lines: readonly string[]): string {
@@ -105,6 +135,6 @@ const matched = (line: string): string => line.toLowerCase()
   .replace(/\s*[—–-]+\s*still present\.?$/, "")
   .replace(/\.$/, "")
   .replace(/\b[0-9a-f]{7,40}\b/g, "")
-  .replace(/:\d+(?:-\d+)?/g, "")
+  .replace(/:\d+(?:-\d+)?(?:,\s*\d+(?:-\d+)?)*/g, "")
   .replace(/\s+/g, " ")
   .trim();
