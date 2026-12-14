@@ -13,6 +13,9 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { tmpDir } from "./lib/tmp-fixture.ts";
+import { skipUnlessProgram } from "./lib/needs-program.ts";
+
+const NEEDS_JQ = skipUnlessProgram("jq", "the stand-in gh applies the step's --jq filters with it");
 
 const REPO = fileURLToPath(new URL("../", import.meta.url));
 const ciText = readFileSync(`${REPO}.github/workflows/ci.yml`, "utf8");
@@ -205,7 +208,7 @@ function writeWorld(dir: string, world: World): void {
 const completed = (conclusion: string, id = RUN_ID, created_at = "2026-11-02T06:26:40Z"): RunState => ({ id, status: "completed", conclusion, created_at });
 const running = (id = RUN_ID): RunState => ({ id, status: "in_progress", conclusion: null, created_at: "2026-11-02T06:26:40Z" });
 
-test("a ci run that failed in the changeset check is rerun with --failed, once it has completed, after waiting out the run in progress", () => {
+test("a ci run that failed in the changeset check is rerun with --failed, once it has completed, after waiting out the run in progress", { skip: NEEDS_JQ }, () => {
   const result = runRepair({ lists: [[running()], [running()], [completed("failure")]], jobs: [...GREEN, job("changeset / changeset-required", "failure"), job("gate", "failure")] });
   assert.equal(result.status, 0, result.out);
   assert.equal(result.listReads, 3, "the run list is read again until the run has completed");
@@ -213,32 +216,32 @@ test("a ci run that failed in the changeset check is rerun with --failed, once i
   assert.equal(result.calls.filter((call) => call.startsWith("run rerun")).length, 1);
 });
 
-test("a ci run that failed in the Closes check, a step of suite (1), is rerun", () => {
+test("a ci run that failed in the Closes check, a step of suite (1), is rerun", { skip: NEEDS_JQ }, () => {
   const result = runRepair({ lists: [[completed("failure")]], jobs: [...GREEN, suiteOne(CLOSES_STEP), job("changeset / changeset-required", "success")] });
   assert.equal(result.status, 0, result.out);
   assert.equal(result.reran, true);
 });
 
-test("a ci run that failed in a test of suite (1) is not rerun: a body edit cannot change it", () => {
+test("a ci run that failed in a test of suite (1) is not rerun: a body edit cannot change it", { skip: NEEDS_JQ }, () => {
   const result = runRepair({ lists: [[completed("failure")]], jobs: [...GREEN, suiteOne("The tool's suite under rstest -- this shard's share"), job("changeset / changeset-required", "success")] });
   assert.equal(result.status, 0, result.out);
   assert.equal(result.reran, false);
   assert.match(result.out, /not in the changeset check or the Closes check/);
 });
 
-test("a ci run that failed in the changeset check AND elsewhere is not rerun: --failed would repeat the real failure", () => {
+test("a ci run that failed in the changeset check AND elsewhere is not rerun: --failed would repeat the real failure", { skip: NEEDS_JQ }, () => {
   const result = runRepair({ lists: [[completed("failure")]], jobs: [...GREEN.filter((j) => j.name !== "lint"), job("lint", "failure"), job("changeset / changeset-required", "failure"), job("gate", "failure")] });
   assert.equal(result.status, 0, result.out);
   assert.equal(result.reran, false);
   assert.match(result.out, /1 other job\(s\)/);
 });
 
-test("a ci run that failed only in lint is not rerun", () => {
+test("a ci run that failed only in lint is not rerun", { skip: NEEDS_JQ }, () => {
   const result = runRepair({ lists: [[completed("failure")]], jobs: [...GREEN.filter((j) => j.name !== "lint"), job("lint", "failure"), job("changeset / changeset-required", "success")] });
   assert.equal(result.reran, false);
 });
 
-test("a ci run that succeeded, was cancelled or was skipped is not rerun: a cancelled run is the board's", () => {
+test("a ci run that succeeded, was cancelled or was skipped is not rerun: a cancelled run is the board's", { skip: NEEDS_JQ }, () => {
   for (const conclusion of ["success", "cancelled", "skipped", "timed_out"]) {
     const result = runRepair({ lists: [[completed(conclusion)]], jobs: [job("changeset / changeset-required", "failure")] });
     assert.equal(result.status, 0, result.out);
@@ -247,35 +250,35 @@ test("a ci run that succeeded, was cancelled or was skipped is not rerun: a canc
   }
 });
 
-test("the newest ci run of the head decides, not an older cancelled one", () => {
+test("the newest ci run of the head decides, not an older cancelled one", { skip: NEEDS_JQ }, () => {
   const older = completed("cancelled", 41399910129, "2026-11-02T06:26:26Z");
   const newer = completed("failure", RUN_ID, "2026-11-02T06:26:40Z");
   const result = runRepair({ lists: [[older, newer]], jobs: [job("changeset / changeset-required", "failure")] });
   assert.equal(result.reran, true);
 });
 
-test("a branch that has moved on since the edit is not touched: its push has its own ci run, which a rerun of the old head's would cancel", () => {
+test("a branch that has moved on since the edit is not touched: its push has its own ci run, which a rerun of the old head's would cancel", { skip: NEEDS_JQ }, () => {
   const result = runRepair({ heads: [MOVED], lists: [[completed("failure")]], jobs: [job("changeset / changeset-required", "failure")] });
   assert.equal(result.status, 0, result.out);
   assert.equal(result.reran, false);
   assert.equal(result.listReads, 0, "the run list is not even read");
 });
 
-test("a branch that moves on while the run completes is not rerun either", () => {
+test("a branch that moves on while the run completes is not rerun either", { skip: NEEDS_JQ }, () => {
   const result = runRepair({ heads: [HEAD, HEAD, MOVED], lists: [[running()], [completed("failure")]], jobs: [job("changeset / changeset-required", "failure")] });
   assert.equal(result.status, 0, result.out);
   assert.equal(result.reran, false);
   assert.match(result.out, /moved on to 99999999 while waiting/);
 });
 
-test("a run that has not completed when the wait ends gives a warning, ends green, and reruns nothing", () => {
+test("a run that has not completed when the wait ends gives a warning, ends green, and reruns nothing", { skip: NEEDS_JQ }, () => {
   const result = runRepair({ lists: [[running()]] }, { WAIT_SECONDS: "0" });
   assert.equal(result.status, 0, result.out);
   assert.equal(result.reran, false);
   assert.match(result.out, /::warning::pr-body-edit: the ci run of 2f3f57e1 \(41399933489, in_progress\) had not completed after 0s/);
 });
 
-test("a head with no ci run yet is waited for in the same bounded way", () => {
+test("a head with no ci run yet is waited for in the same bounded way", { skip: NEEDS_JQ }, () => {
   const result = runRepair({ lists: [[], [], [completed("failure")]], jobs: [job("changeset / changeset-required", "failure")] });
   assert.equal(result.reran, true);
   assert.equal(result.listReads, 3);

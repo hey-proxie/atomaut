@@ -16,6 +16,8 @@ import { tmpDir } from "../lib/tmp-fixture.ts";
 import { HOST_FILE_ENV, readTicketSettings } from "./settings.ts";
 import { createBoard } from "./server.ts";
 import { herdrName } from "./pool.ts";
+import { TICKET_ENV } from "./worktree-command.ts";
+import { withoutKeys } from "../lib/without-keys.ts";
 import type { TicketSource } from "./source.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
@@ -107,12 +109,18 @@ function gateLoads(loads: string): string[] {
 type Outcome = { code: number | null; stdout: string; stderr: string; started: boolean };
 
 /**
+ * The environment of a child: this process's, less what the board gives a ticket run. With {@link TICKET_ENV}'s key set, a host file that has no `primary`
+ * is read as a ticket-only run's, so a suite run from a ticket worker's shell read another refusal than the one these tests are about (HEY-77).
+ */
+const outsideATicketRun = (): Record<string, string | undefined> => withoutKeys(process.env, TICKET_ENV.key, TICKET_ENV.branch);
+
+/**
  * Runs `ticket:serve` as the CLI does and waits for it to start (then stops it) or to exit. `host` null leaves `AGENT_ORG_HOST` unset. `options.home` is
  * HOME, `options.preload` a module loaded before the entry, `options.gh` the script of the stand-in gh, and `options.stopWhen` what ends it instead of the start line.
  * Refuses after a timeout, so a hang fails the test.
  */
 function runServe(host: string | null, root: string, options: { home?: string; preload?: string; gh?: string; stopWhen?: () => boolean } = {}): Promise<Outcome> {
-  const childEnv: Record<string, string | undefined> = { ...process.env, HOME: options.home ?? process.env.HOME ?? root, PATH: `${fakeBin(root, options.gh)}:${process.env.PATH}` };
+  const childEnv: Record<string, string | undefined> = { ...outsideATicketRun(), HOME: options.home ?? process.env.HOME ?? root, PATH: `${fakeBin(root, options.gh)}:${process.env.PATH}` };
   if (host === null) delete childEnv[HOST_FILE_ENV];
   else childEnv[HOST_FILE_ENV] = host;
   const args = [...(options.preload === undefined ? [] : ["--import", pathToFileURL(options.preload).href]), SERVER];
@@ -203,7 +211,7 @@ test("ticket:serve with tickets.reviewer set on a host file with only clones and
 function runModule(code: string, root: string, host: string, preload?: string): Promise<{ code: number | null; stdout: string; stderr: string }> {
   const args = [...(preload === undefined ? [] : ["--import", pathToFileURL(preload).href]), "--input-type=module", "-e", code];
   return new Promise((done) => {
-    const child = spawn(process.execPath, args, { env: { ...process.env, AGENT_ORG_HOST: host }, cwd: root, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(process.execPath, args, { env: { ...outsideATicketRun(), AGENT_ORG_HOST: host }, cwd: root, stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "";
     let stderr = "";
     child.stdout.on("data", (chunk) => { stdout += chunk; });
@@ -214,10 +222,29 @@ function runModule(code: string, root: string, host: string, preload?: string): 
 
 const PORT_URL = JSON.stringify(pathToFileURL(REVIEWER_PORT).href);
 
+/**
+ * Runs `run` while this process's environment names a ticket, as a ticket worker's shell does, and then puts it back. A child handed that variable reads
+ * another refusal ({@link outsideATicketRun}), so a test run this way fails on every machine, CI included, if its child is handed it.
+ */
+async function inATicketRunsShell<T>(run: () => Promise<T>): Promise<T> {
+  const before = process.env[TICKET_ENV.key];
+  try {
+    process.env[TICKET_ENV.key] = "A11-1";
+    return await run();
+  } finally {
+    restoreTicketKey(before);
+  }
+}
+
+function restoreTicketKey(before: string | undefined): void {
+  if (before === undefined) delete process.env[TICKET_ENV.key];
+  else process.env[TICKET_ENV.key] = before;
+}
+
 test("loading the gate on a host with no primary keeps its refusal: reviewerRefusal names primary, and nothing throws", async () => {
   const root = tmpDir("serve-import-no-primary-");
   const host = await hostFile(root, {}, { reviewer: "atomic", drafts: false });
-  const outcome = await runModule(`const port = await import(${PORT_URL}); await port.loadReviewerGate(); process.stdout.write("refusal: " + port.reviewerRefusal() + "\\n");`, root, host);
+  const outcome = await inATicketRunsShell(() => runModule(`const port = await import(${PORT_URL}); await port.loadReviewerGate(); process.stdout.write("refusal: " + port.reviewerRefusal() + "\\n");`, root, host));
   assert.equal(outcome.code, 0, outcome.stderr);
   assert.match(outcome.stdout, /^refusal: .*primary/m);
   assert.doesNotMatch(outcome.stderr, /ProjectDeclarationRefusal/);

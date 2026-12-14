@@ -20,6 +20,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { refusalLifted, verdictAmong } from "../review-verdict.ts";
+import { skipUnlessProgram } from "../lib/needs-program.ts";
+
+const NEEDS_JQ = skipUnlessProgram("jq", "the stand-in gh applies the door's --jq filters with it");
 
 const DOOR = fileURLToPath(new URL("../../plugins/github/reviewer/pr-review-verdict.sh", import.meta.url));
 
@@ -144,7 +147,7 @@ esac
 // An abbreviated sha resolves in the stub as it does in `gh`, since the door now reads the commit a body names (a11ign/agent-org#3640).
 // --- done-when 1 and 2: a second review at an equal patch
 
-test("2(a) the #3033 shape: reviews at f3879426 and c7764afb, whose commits differ only by a merge of main, refuse the next review", () => {
+test("2(a) the #3033 shape: reviews at f3879426 and c7764afb, whose commits differ only by a merge of main, refuse the next review", { skip: NEEDS_JQ }, () => {
   const { status, calls, stderr } = runDoor({
     head: AFTER_MERGE_OF_MAIN,
     reviews: [
@@ -158,7 +161,7 @@ test("2(a) the #3033 shape: reviews at f3879426 and c7764afb, whose commits diff
   assert.deepEqual(calls.filter((c) => c.includes("/statuses/")), [], "and nothing was attributed");
 });
 
-test("1: the refusal names which review stands, its time and its state", () => {
+test("1: the refusal names which review stands, its time and its state", { skip: NEEDS_JQ }, () => {
   const { stderr } = runDoor({
     head: AFTER_MERGE_OF_MAIN,
     reviews: [reviewAt(AFTER_MERGE_OF_MAIN, "APPROVED", "2026-10-02T18:12:56Z"), reviewAt(AFTER_MERGE_OF_MAIN, "APPROVED", "2026-10-02T18:22:44Z")],
@@ -169,14 +172,14 @@ test("1: the refusal names which review stands, its time and its state", () => {
   assert.match(stderr, /end your turn with the line "approved at equal patch"/);
 });
 
-test("A11-482: an APPROVED at an earlier commit with an equal patch (a rebase onto main) reads `approved at equal patch`, names both commits, and posts nothing", () => {
+test("A11-482: an APPROVED at an earlier commit with an equal patch (a rebase onto main) reads `approved at equal patch`, names both commits, and posts nothing", { skip: NEEDS_JQ }, () => {
   const { status, calls, stderr } = runDoor({ head: AFTER_MERGE_OF_MAIN, reviews: [reviewAt(FIRST, "APPROVED", "2026-10-02T18:12:56Z")] });
   assert.equal(status, EXIT_SECOND_REVIEW, stderr);
   assert.match(stderr, new RegExp(`approved at equal patch\\. #7's APPROVED review at ${FIRST.slice(0, 8)} .* stands for head ${AFTER_MERGE_OF_MAIN.slice(0, 8)}`));
   assert.deepEqual(posted(calls), []);
 });
 
-test("A11-482: a standing CHANGES_REQUESTED keeps its refusal, and says the refused copy is kept, not a seat", () => {
+test("A11-482: a standing CHANGES_REQUESTED keeps its refusal, and says the refused copy is kept, not a seat", { skip: NEEDS_JQ }, () => {
   const { status, stderr } = runDoor({ head: AFTER_MERGE_OF_MAIN, reviews: [reviewAt(FIRST, "CHANGES_REQUESTED", "2026-10-02T17:48:57Z")] });
   assert.equal(status, EXIT_SECOND_REVIEW, stderr);
   assert.match(stderr, /already has a review at an equal patch: CHANGES_REQUESTED/);
@@ -189,14 +192,14 @@ test("A11-482: the door names no `product-manager` anywhere, a seat ticket mode 
   assert.doesNotMatch(readFileSync(DOOR, "utf8"), /product-manager/);
 });
 
-test("2(a) alone: an EARLIER commit with an equal patch is enough, with no review at the head's own commit", () => {
+test("2(a) alone: an EARLIER commit with an equal patch is enough, with no review at the head's own commit", { skip: NEEDS_JQ }, () => {
   const { status, calls } = runDoor({ head: AFTER_MERGE_OF_MAIN, reviews: [reviewAt(FIRST, "CHANGES_REQUESTED", "2026-10-02T17:48:57Z")] });
   assert.equal(status, EXIT_SECOND_REVIEW);
   assert.equal(calls.filter((c) => c.includes("/compare/")).length, 2, "the head's diff and the review's, both from the compare API");
   assert.deepEqual(posted(calls), []);
 });
 
-test("1: a CHANGED verdict is refused as a repeated one is", () => {
+test("1: a CHANGED verdict is refused as a repeated one is", { skip: NEEDS_JQ }, () => {
   const reviews = [reviewAt(FIRST, "APPROVED", "2026-10-02T18:12:56Z")];
   for (const verdict of ["convinced", "not-convinced"] as const) {
     const { status, calls } = runDoor({ head: AFTER_MERGE_OF_MAIN, reviews, verdict });
@@ -211,21 +214,21 @@ test("1: the code is not `0` and not the `2` of a malformed call", () => {
   assert.notEqual(EXIT_UNDETERMINED, EXIT_SECOND_REVIEW, "and could-not-tell is its own answer");
 });
 
-test("2(b) CONTROL: a review at an older head whose patch DIFFERS from the current head's posts normally", () => {
+test("2(b) CONTROL: a review at an older head whose patch DIFFERS from the current head's posts normally", { skip: NEEDS_JQ }, () => {
   const { status, calls, stderr } = runDoor({ head: NEW_WORK, reviews: [reviewAt(FIRST, "CHANGES_REQUESTED", "2026-10-02T17:48:57Z")] });
   assert.equal(status, 0, stderr);
   assert.equal(posted(calls).length, 1, "the author pushed work, so this is a first review of it");
   assert.match(posted(calls)[0], /--approve/);
 });
 
-test("2(c) CONTROL: a pull request with no review yet posts normally", () => {
+test("2(c) CONTROL: a pull request with no review yet posts normally", { skip: NEEDS_JQ }, () => {
   const { status, calls, stderr } = runDoor({ head: AFTER_MERGE_OF_MAIN });
   assert.equal(status, 0, stderr);
   assert.equal(posted(calls).length, 1);
   assert.equal(calls.filter((c) => c.includes("/compare/")).length, 0, "nothing to compare, so nothing was fetched");
 });
 
-test("only the states the door posts stand: a DISMISSED or COMMENTED review at an equal patch does not refuse", () => {
+test("only the states the door posts stand: a DISMISSED or COMMENTED review at an equal patch does not refuse", { skip: NEEDS_JQ }, () => {
   for (const state of ["DISMISSED", "COMMENTED"]) {
     const { status, calls } = runDoor({ head: AFTER_MERGE_OF_MAIN, reviews: [reviewAt(AFTER_MERGE_OF_MAIN, state, "2026-10-02T18:12:56Z")] });
     // The stub returns every row it was given: the door's own `select` is what has to drop it, so this fails if the select is dropped.
@@ -234,7 +237,7 @@ test("only the states the door posts stand: a DISMISSED or COMMENTED review at a
   }
 });
 
-test("a read that fails is COULD-NOT-TELL, not `no review`: nothing is posted and the code is its own", () => {
+test("a read that fails is COULD-NOT-TELL, not `no review`: nothing is posted and the code is its own", { skip: NEEDS_JQ }, () => {
   for (const failing of ["reviews", "compare"] as const) {
     const { status, calls, stderr } = runDoor({
       head: AFTER_MERGE_OF_MAIN,
@@ -256,7 +259,7 @@ const READ_CHECKS = (calls: string[]) => calls.filter((c) => c.includes("/check-
 const REFUSED_AT_FIRST = [reviewAt(FIRST, "CHANGES_REQUESTED", "2026-10-03T10:02:16Z")];
 const RED_AT_FIRST = { [FIRST]: ["ts / run", "gate"] };
 
-test("3199 (1)(a) POSITIVE: a CHANGES_REQUESTED at an older commit, equal patch, a failing check there and none at the head, posts either verdict", () => {
+test("3199 (1)(a) POSITIVE: a CHANGES_REQUESTED at an older commit, equal patch, a failing check there and none at the head, posts either verdict", { skip: NEEDS_JQ }, () => {
   for (const verdict of ["convinced", "not-convinced"] as const) {
     const { status, calls, stderr } = runDoor({ head: AFTER_MERGE_OF_MAIN, reviews: REFUSED_AT_FIRST, failedChecks: RED_AT_FIRST, verdict });
     assert.equal(status, 0, `${verdict}: ${stderr}`);
@@ -266,41 +269,41 @@ test("3199 (1)(a) POSITIVE: a CHANGES_REQUESTED at an older commit, equal patch,
   }
 });
 
-test("3199 (3) no human dismissal is in the path: the door posts the approval and never calls a `dismissals` endpoint", () => {
+test("3199 (3) no human dismissal is in the path: the door posts the approval and never calls a `dismissals` endpoint", { skip: NEEDS_JQ }, () => {
   const { status, calls, stderr } = runDoor({ head: AFTER_MERGE_OF_MAIN, reviews: REFUSED_AT_FIRST, failedChecks: RED_AT_FIRST });
   assert.equal(status, 0, stderr);
   assert.match(posted(calls)[0], /--approve/);
   assert.deepEqual(calls.filter((c) => /dismissals/.test(c)), [], "no review was dismissed by anyone");
 });
 
-test("3199 (5b) NEGATIVE: the older commit's checks were all green (the #3033 shape) is refused", () => {
+test("3199 (5b) NEGATIVE: the older commit's checks were all green (the #3033 shape) is refused", { skip: NEEDS_JQ }, () => {
   const { status, calls, stderr } = runDoor({ head: AFTER_MERGE_OF_MAIN, reviews: REFUSED_AT_FIRST, failedChecks: {} });
   assert.equal(status, EXIT_SECOND_REVIEW, stderr);
   assert.deepEqual(posted(calls), []);
 });
 
-test("3199 (5c) NEGATIVE: the head still fails a check is refused", () => {
+test("3199 (5c) NEGATIVE: the head still fails a check is refused", { skip: NEEDS_JQ }, () => {
   const { status, calls, stderr } = runDoor({ head: AFTER_MERGE_OF_MAIN, reviews: REFUSED_AT_FIRST,
     failedChecks: { ...RED_AT_FIRST, [AFTER_MERGE_OF_MAIN]: ["ts / run"] } });
   assert.equal(status, EXIT_SECOND_REVIEW, stderr);
   assert.deepEqual(posted(calls), []);
 });
 
-test("3199 (5d) NEGATIVE: the earlier verdict was APPROVED, however red the older commit, is refused", () => {
+test("3199 (5d) NEGATIVE: the earlier verdict was APPROVED, however red the older commit, is refused", { skip: NEEDS_JQ }, () => {
   const { status, calls, stderr } = runDoor({ head: AFTER_MERGE_OF_MAIN, reviews: [reviewAt(FIRST, "APPROVED", "2026-10-03T10:02:16Z")], failedChecks: RED_AT_FIRST });
   assert.equal(status, EXIT_SECOND_REVIEW, stderr);
   assert.deepEqual(posted(calls), []);
   assert.deepEqual(READ_CHECKS(calls), [], "an approval is refused without reading a check: nothing could lift it");
 });
 
-test("3199 (5e) NEGATIVE: a check-runs read that fails is COULD-NOT-TELL, exit 4, and nothing is posted", () => {
+test("3199 (5e) NEGATIVE: a check-runs read that fails is COULD-NOT-TELL, exit 4, and nothing is posted", { skip: NEEDS_JQ }, () => {
   const { status, calls, stderr } = runDoor({ head: AFTER_MERGE_OF_MAIN, reviews: REFUSED_AT_FIRST, failedChecks: RED_AT_FIRST, failing: "checks" });
   assert.equal(status, EXIT_UNDETERMINED, stderr);
   assert.deepEqual(posted(calls), []);
   assert.match(stderr, /could not tell whether #7 already has a review/);
 });
 
-test("3199 (5) a refusal that is lifted does not hide a LATER review at the same patch: a newer CHANGES_REQUESTED at an all-green commit still refuses", () => {
+test("3199 (5) a refusal that is lifted does not hide a LATER review at the same patch: a newer CHANGES_REQUESTED at an all-green commit still refuses", { skip: NEEDS_JQ }, () => {
   const { status, calls } = runDoor({
     head: AFTER_MERGE_OF_MAIN,
     reviews: [...REFUSED_AT_FIRST, reviewAt(NEW_WORK_EQUAL, "CHANGES_REQUESTED", "2026-10-03T10:30:00Z")],
@@ -310,7 +313,7 @@ test("3199 (5) a refusal that is lifted does not hide a LATER review at the same
   assert.deepEqual(posted(calls), []);
 });
 
-test("3199 (4) cost: the common path adds no call, and the equal-patch path reads one run list per commit compared", () => {
+test("3199 (4) cost: the common path adds no call, and the equal-patch path reads one run list per commit compared", { skip: NEEDS_JQ }, () => {
   assert.deepEqual(READ_CHECKS(runDoor({ head: AFTER_MERGE_OF_MAIN }).calls), [], "no review at all");
   assert.deepEqual(READ_CHECKS(runDoor({ head: NEW_WORK, reviews: REFUSED_AT_FIRST, failedChecks: RED_AT_FIRST }).calls), [],
     "a review at a DIFFERENT patch: no equal-patch refusal, so no check read");
@@ -327,7 +330,7 @@ test("3199 (4) cost: the common path adds no call, and the equal-patch path read
   assert.equal(twice.length, 2, "two refusals at ONE commit are one commit compared");
 });
 
-test("3199 the door and the gate share ONE decider: every case of the table gets the same answer from `refusalLifted` and from the door", () => {
+test("3199 the door and the gate share ONE decider: every case of the table gets the same answer from `refusalLifted` and from the door", { skip: NEEDS_JQ }, () => {
   const table: { name: string; state: string; failingThen: string[]; failingNow: string[] }[] = [
     { name: "#3154", state: "CHANGES_REQUESTED", failingThen: ["ts / run", "gate"], failingNow: [] },
     { name: "#3033, all green", state: "CHANGES_REQUESTED", failingThen: [], failingNow: [] },
@@ -342,13 +345,16 @@ test("3199 the door and the gate share ONE decider: every case of the table gets
     return lifted;
   });
   assert.deepEqual(outcomes, [true, false, false, false], "the positive control occurs in its own population, and each negative is its own fact");
+});
+
+test("3199 the decider lifts nothing on a read it did not get", () => {
   assert.equal(refusalLifted({ refused: true, failingThen: null, failingNow: [] }), false, "an unread refused commit is not a green one");
   assert.equal(refusalLifted({ refused: true, failingThen: ["x"], failingNow: undefined }), false, "an unread head is not a green one");
 });
 
 // --- a11ign#3087: a review counts only when it opens as a verdict
 
-test("3087: a code owner's scoped APPROVED at the head, which does not open as a verdict, lets the door post", () => {
+test("3087: a code owner's scoped APPROVED at the head, which does not open as a verdict, lets the door post", { skip: NEEDS_JQ }, () => {
   const { status, calls, stderr } = runDoor({
     head: AFTER_MERGE_OF_MAIN,
     reviews: [reviewAt(AFTER_MERGE_OF_MAIN, "APPROVED", "2026-10-02T21:57:19Z", SCOPED_APPROVAL)],
@@ -358,7 +364,7 @@ test("3087: a code owner's scoped APPROVED at the head, which does not open as a
   assert.match(posted(calls)[0], /--approve/);
 });
 
-test("3087: the same with CHANGES_REQUESTED, and with an empty or absent body", () => {
+test("3087: the same with CHANGES_REQUESTED, and with an empty or absent body", { skip: NEEDS_JQ }, () => {
   for (const [state, body] of [["CHANGES_REQUESTED", SCOPED_APPROVAL], ["APPROVED", ""], ["APPROVED", null]] as const) {
     const { status, calls, stderr } = runDoor({ head: AFTER_MERGE_OF_MAIN, reviews: [reviewAt(AFTER_MERGE_OF_MAIN, state, "2026-10-02T21:57:19Z", body)] });
     assert.equal(status, 0, `${state} ${JSON.stringify(body)}: ${stderr}`);
@@ -366,7 +372,7 @@ test("3087: the same with CHANGES_REQUESTED, and with an empty or absent body", 
   }
 });
 
-test("3087 CONTROL: a scoped approval beside a verdict-opening one at the head still refuses, and names the verdict", () => {
+test("3087 CONTROL: a scoped approval beside a verdict-opening one at the head still refuses, and names the verdict", { skip: NEEDS_JQ }, () => {
   const { status, calls, stderr } = runDoor({
     head: AFTER_MERGE_OF_MAIN,
     reviews: [
@@ -379,13 +385,13 @@ test("3087 CONTROL: a scoped approval beside a verdict-opening one at the head s
   assert.deepEqual(posted(calls), []);
 });
 
-test("3087 CONTROL: an opener naming ANOTHER pull request is not this one's verdict", () => {
+test("3087 CONTROL: an opener naming ANOTHER pull request is not this one's verdict", { skip: NEEDS_JQ }, () => {
   const other = "**Review of #8 at `c7764afb`, by reviewer-8: convinced (CI run 41)**";
   const { status } = runDoor({ head: AFTER_MERGE_OF_MAIN, reviews: [reviewAt(AFTER_MERGE_OF_MAIN, "APPROVED", "2026-10-02T18:00:00Z", other)] });
   assert.equal(status, 0);
 });
 
-test("3087 CONTROL: a verdict-opening review at a DIFFERENT commit with an equal patch still refuses, though a scoped approval stands at the head", () => {
+test("3087 CONTROL: a verdict-opening review at a DIFFERENT commit with an equal patch still refuses, though a scoped approval stands at the head", { skip: NEEDS_JQ }, () => {
   const { status, calls } = runDoor({
     head: AFTER_MERGE_OF_MAIN,
     reviews: [
@@ -397,7 +403,7 @@ test("3087 CONTROL: a verdict-opening review at a DIFFERENT commit with an equal
   assert.deepEqual(posted(calls), []);
 });
 
-test("3087 CONTROL: a failing read is still exit 4 when the only review is a scoped approval", () => {
+test("3087 CONTROL: a failing read is still exit 4 when the only review is a scoped approval", { skip: NEEDS_JQ }, () => {
   const { status } = runDoor({ head: AFTER_MERGE_OF_MAIN, reviews: [reviewAt(FIRST, "APPROVED", "2026-10-02T21:57:19Z", SCOPED_APPROVAL)], failing: "reviews" });
   assert.equal(status, EXIT_UNDETERMINED);
 });
@@ -413,14 +419,14 @@ test("3: a not-convinced whose first line names (environment) is refused before 
   assert.match(stderr, /an environment failure is not a verdict unless it quotes the command that failed/, "agent-org#1398: the hand-off is the verdict file");
 });
 
-test("3 CONTROL: the same text under `convinced` is not refused for the word", () => {
+test("3 CONTROL: the same text under `convinced` is not refused for the word", { skip: NEEDS_JQ }, () => {
   const opener = "**Review of #7 at `c7764afb`, by reviewer-7: convinced (environment)**";
   const { status, calls, stderr } = runDoor({ head: AFTER_MERGE_OF_MAIN, verdict: "convinced", opener });
   assert.equal(status, 0, stderr);
   assert.equal(posted(calls).length, 1);
 });
 
-test("3 CONTROL: `convinced` with (CI run <id>) is unchanged, and a not-convinced that does not say (environment) posts", () => {
+test("3 CONTROL: `convinced` with (CI run <id>) is unchanged, and a not-convinced that does not say (environment) posts", { skip: NEEDS_JQ }, () => {
   assert.equal(runDoor({ head: AFTER_MERGE_OF_MAIN }).status, 0);
   const real = "**Review of #7 at `c7764afb`, by reviewer-7: not convinced (CI run 41)**";
   const { status, calls } = runDoor({ head: AFTER_MERGE_OF_MAIN, verdict: "not-convinced", opener: real });
@@ -428,7 +434,7 @@ test("3 CONTROL: `convinced` with (CI run <id>) is unchanged, and a not-convince
   assert.match(posted(calls)[0], /--request-changes/);
 });
 
-test("3: the first line only: (environment) in the BODY is not the opener's", () => {
+test("3: the first line only: (environment) in the BODY is not the opener's", { skip: NEEDS_JQ }, () => {
   // `runDoor` writes `body` after the opener; a verdict that quotes the word further down is still a verdict.
   const { status } = runDoor({ head: AFTER_MERGE_OF_MAIN, verdict: "not-convinced",
     opener: "**Review of #7 at `c7764afb`, by reviewer-7: not convinced (CI run 41)**\n\nThe (environment) was fine." });
@@ -444,7 +450,7 @@ const DOOR_APPROVAL_AT_358 = reviewAt(FIRST, "APPROVED", "2026-10-07T19:47:46Z")
 /** The by-hand duplicate, after dismissal: not a verdict by its opener, and its state is the account's latest. */
 const HAND_DUPLICATE_DISMISSED = reviewAt(FIRST, "DISMISSED", "2026-10-07T19:47:52Z", "");
 
-test("4029 (1) the #358 shape: a door-posted APPROVED at H, then a DISMISSED review by the same account at H, posts exactly ONE approval", () => {
+test("4029 (1) the #358 shape: a door-posted APPROVED at H, then a DISMISSED review by the same account at H, posts exactly ONE approval", { skip: NEEDS_JQ }, () => {
   const { status, calls, stderr } = runDoor({ head: FIRST, reviews: [DOOR_APPROVAL_AT_358, HAND_DUPLICATE_DISMISSED] });
   assert.equal(status, 0, stderr);
   assert.equal(posted(calls).length, 1);
@@ -452,33 +458,33 @@ test("4029 (1) the #358 shape: a door-posted APPROVED at H, then a DISMISSED rev
   assert.deepEqual(calls.filter((c) => /dismissals/.test(c)), [], "no human dismissal is in the path: the door never calls a `dismissals` endpoint");
 });
 
-test("4029 (2) CONTROL: the same APPROVED at H with NO later dismissal is still refused (exit 3)", () => {
+test("4029 (2) CONTROL: the same APPROVED at H with NO later dismissal is still refused (exit 3)", { skip: NEEDS_JQ }, () => {
   const { status, calls, stderr } = runDoor({ head: FIRST, reviews: [DOOR_APPROVAL_AT_358] });
   assert.equal(status, EXIT_SECOND_REVIEW, stderr);
   assert.deepEqual(posted(calls), []);
 });
 
-test("4029 (3) CONTROL: a DISMISSED review by ANOTHER account does not lift the refusal", () => {
+test("4029 (3) CONTROL: a DISMISSED review by ANOTHER account does not lift the refusal", { skip: NEEDS_JQ }, () => {
   const { status, calls } = runDoor({ head: FIRST, reviews: [DOOR_APPROVAL_AT_358, { ...HAND_DUPLICATE_DISMISSED, user: "someone-else" }] });
   assert.equal(status, EXIT_SECOND_REVIEW);
   assert.deepEqual(posted(calls), []);
 });
 
-test("4029 (4) CONTROL: a DISMISSED review BEFORE the approval does not lift it (the approval is the account's latest)", () => {
+test("4029 (4) CONTROL: a DISMISSED review BEFORE the approval does not lift it (the approval is the account's latest)", { skip: NEEDS_JQ }, () => {
   const dismissedFirst = { ...HAND_DUPLICATE_DISMISSED, when: "2026-10-07T19:40:00Z" };
   const { status, calls } = runDoor({ head: FIRST, reviews: [dismissedFirst, DOOR_APPROVAL_AT_358] });
   assert.equal(status, EXIT_SECOND_REVIEW);
   assert.deepEqual(posted(calls), []);
 });
 
-test("4029 (5) the lifted approval lifts only itself: an older APPROVED, a dismissal, then a NEWER door APPROVED is refused again", () => {
+test("4029 (5) the lifted approval lifts only itself: an older APPROVED, a dismissal, then a NEWER door APPROVED is refused again", { skip: NEEDS_JQ }, () => {
   const reposted = reviewAt(FIRST, "APPROVED", "2026-10-07T20:30:00Z");
   const { status, calls } = runDoor({ head: FIRST, reviews: [DOOR_APPROVAL_AT_358, HAND_DUPLICATE_DISMISSED, reposted] });
   assert.equal(status, EXIT_SECOND_REVIEW, "once the one fresh approval is posted the door is back to refusing a second");
   assert.deepEqual(posted(calls), []);
 });
 
-test("4029 (6) the same lift at an equal patch ON ANOTHER COMMIT (a merge of main between the approval and the dismissal)", () => {
+test("4029 (6) the same lift at an equal patch ON ANOTHER COMMIT (a merge of main between the approval and the dismissal)", { skip: NEEDS_JQ }, () => {
   const dismissedLater = reviewAt(AFTER_MERGE_OF_MAIN, "DISMISSED", "2026-10-07T19:47:52Z", "");
   const { status, calls, stderr } = runDoor({ head: AFTER_MERGE_OF_MAIN, reviews: [DOOR_APPROVAL_AT_358, dismissedLater] });
   assert.equal(status, 0, stderr);
@@ -500,7 +506,7 @@ const NAMES_BY_ID = `Supersedes review ${BLOCK_ID}: it was read against the head
 const NAMES_BY_OPENER = (commit: string) => `Supersedes: Review of #7 at \`${commit.slice(0, 8)}\` (CHANGES_REQUESTED), which misread the diff.`;
 const READ_ACCOUNT = (calls: string[]) => calls.filter((c) => c.startsWith("api user"));
 
-test("514 (1) CONTROL, same state: a CHANGES_REQUESTED over the account's own CHANGES_REQUESTED at an equal patch still refuses, naming it or not", () => {
+test("514 (1) CONTROL, same state: a CHANGES_REQUESTED over the account's own CHANGES_REQUESTED at an equal patch still refuses, naming it or not", { skip: NEEDS_JQ }, () => {
   for (const body of [undefined, NAMES_BY_ID, NAMES_BY_OPENER(FIRST)]) {
     const { status, calls, stderr } = runDoor({ head: FIRST, reviews: [blockAt(FIRST)], verdict: "not-convinced", body });
     assert.equal(status, EXIT_SECOND_REVIEW, stderr);
@@ -509,7 +515,7 @@ test("514 (1) CONTROL, same state: a CHANGES_REQUESTED over the account's own CH
   }
 });
 
-test("514 (2) POSITIVE: an APPROVE over the account's own standing CHANGES_REQUESTED at the SAME head, naming it by id or by opener, posts", () => {
+test("514 (2) POSITIVE: an APPROVE over the account's own standing CHANGES_REQUESTED at the SAME head, naming it by id or by opener, posts", { skip: NEEDS_JQ }, () => {
   for (const body of [NAMES_BY_ID, NAMES_BY_OPENER(FIRST), `${NAMES_BY_ID}\n${NAMES_BY_OPENER(FIRST)}`]) {
     const { status, calls, stderr } = runDoor({ head: FIRST, reviews: [blockAt(FIRST)], body });
     assert.equal(status, 0, stderr);
@@ -521,14 +527,14 @@ test("514 (2) POSITIVE: an APPROVE over the account's own standing CHANGES_REQUE
   }
 });
 
-test("514 (2) POSITIVE: the same at an equal patch on ANOTHER commit (a merge of main since the block), all checks green", () => {
+test("514 (2) POSITIVE: the same at an equal patch on ANOTHER commit (a merge of main since the block), all checks green", { skip: NEEDS_JQ }, () => {
   const { status, calls, stderr } = runDoor({ head: AFTER_MERGE_OF_MAIN, reviews: [blockAt(FIRST)], body: NAMES_BY_OPENER(FIRST) });
   assert.equal(status, 0, stderr);
   assert.equal(posted(calls).length, 1);
   assert.equal(calls.filter((c) => c.includes("/compare/")).length, 2, "the case IS in the equal-patch population: both diffs were compared and equal");
 });
 
-test("514 (3) NEGATIVE, state: a CHANGES_REQUESTED over a standing APPROVED refuses, even naming it", () => {
+test("514 (3) NEGATIVE, state: a CHANGES_REQUESTED over a standing APPROVED refuses, even naming it", { skip: NEEDS_JQ }, () => {
   const approved: Review = { ...reviewAt(FIRST, "APPROVED", "2026-10-09T14:41:48Z"), id: BLOCK_ID };
   for (const body of [undefined, NAMES_BY_ID, NAMES_BY_OPENER(FIRST)]) {
     const { status, calls, stderr } = runDoor({ head: FIRST, reviews: [approved], verdict: "not-convinced", body });
@@ -537,14 +543,14 @@ test("514 (3) NEGATIVE, state: a CHANGES_REQUESTED over a standing APPROVED refu
   }
 });
 
-test("514 (3b) NEGATIVE, state: an APPROVE over a standing APPROVED refuses, even naming it: only a block is superseded", () => {
+test("514 (3b) NEGATIVE, state: an APPROVE over a standing APPROVED refuses, even naming it: only a block is superseded", { skip: NEEDS_JQ }, () => {
   const { status, calls, stderr } = runDoor({ head: FIRST, reviews: [{ ...reviewAt(FIRST, "APPROVED", "2026-10-09T14:41:48Z"), id: BLOCK_ID }], body: NAMES_BY_ID });
   assert.equal(status, EXIT_SECOND_REVIEW, stderr);
   assert.deepEqual(posted(calls), []);
   assert.deepEqual(READ_ACCOUNT(calls), []);
 });
 
-test("514 (4) NEGATIVE, audit line: the APPROVE that does not name the block refuses, and the refusal says how to name it", () => {
+test("514 (4) NEGATIVE, audit line: the APPROVE that does not name the block refuses, and the refusal says how to name it", { skip: NEEDS_JQ }, () => {
   // The default verdict file's OPENER already reads `Review of #7 at \`f3879426\``, the standing review's own opener: it must not count.
   const named: [string, string | undefined][] = [
     ["no naming line at all", undefined],
@@ -561,14 +567,14 @@ test("514 (4) NEGATIVE, audit line: the APPROVE that does not name the block ref
   }
 });
 
-test("514 (4) the naming must be AFTER the verdict line: the standing opener quoted only in the first line does not count", () => {
+test("514 (4) the naming must be AFTER the verdict line: the standing opener quoted only in the first line does not count", { skip: NEEDS_JQ }, () => {
   const { status, calls } = runDoor({ head: FIRST, reviews: [blockAt(FIRST)],
     opener: `${openerAt(FIRST)} supersedes Review of #7 at \`${FIRST.slice(0, 8)}\` and review ${BLOCK_ID}` });
   assert.equal(status, EXIT_SECOND_REVIEW);
   assert.deepEqual(posted(calls), []);
 });
 
-test("514 (5) NEGATIVE, account: a CHANGES_REQUESTED another account posted is not this account's to supersede", () => {
+test("514 (5) NEGATIVE, account: a CHANGES_REQUESTED another account posted is not this account's to supersede", { skip: NEEDS_JQ }, () => {
   const { status, calls, stderr } = runDoor({ head: FIRST, reviews: [{ ...blockAt(FIRST), user: "someone-else" }], body: NAMES_BY_ID });
   assert.equal(status, EXIT_SECOND_REVIEW, stderr);
   assert.deepEqual(posted(calls), []);
@@ -576,14 +582,14 @@ test("514 (5) NEGATIVE, account: a CHANGES_REQUESTED another account posted is n
   assert.equal(READ_ACCOUNT(calls).length, 1);
 });
 
-test("514 (5) CONTROL: the account is a read, and one that fails is COULD-NOT-TELL (exit 4), never `yours`", () => {
+test("514 (5) CONTROL: the account is a read, and one that fails is COULD-NOT-TELL (exit 4), never `yours`", { skip: NEEDS_JQ }, () => {
   const { status, calls, stderr } = runDoor({ head: FIRST, reviews: [blockAt(FIRST)], body: NAMES_BY_ID, failing: "user" });
   assert.equal(status, EXIT_UNDETERMINED, stderr);
   assert.deepEqual(posted(calls), []);
   assert.match(stderr, /could not tell whether #7 already has a review/);
 });
 
-test("514 (6) a block is superseded ONCE: after the APPROVE posts, a second APPROVE naming either review, or a CHANGES_REQUESTED, refuses", () => {
+test("514 (6) a block is superseded ONCE: after the APPROVE posts, a second APPROVE naming either review, or a CHANGES_REQUESTED, refuses", { skip: NEEDS_JQ }, () => {
   const superseding: Review = { ...reviewAt(FIRST, "APPROVED", "2026-10-09T15:10:00Z", `${openerAt(FIRST)}\n\n${NAMES_BY_ID}`), id: 4210512002 };
   for (const [verdict, body] of [
     ["convinced", NAMES_BY_ID],
@@ -609,7 +615,7 @@ test("514 (7) the door and the gate agree: once the APPROVE names the block, the
   assert.equal(after.id, "r2");
 });
 
-test("514 cost: the common paths read no account; only a named, same-state-different correction does, once", () => {
+test("514 cost: the common paths read no account; only a named, same-state-different correction does, once", { skip: NEEDS_JQ }, () => {
   assert.deepEqual(READ_ACCOUNT(runDoor({ head: FIRST }).calls), [], "no review at all");
   assert.deepEqual(READ_ACCOUNT(runDoor({ head: NEW_WORK, reviews: [blockAt(FIRST)], body: NAMES_BY_ID }).calls), [], "a block at a DIFFERENT patch");
   assert.equal(READ_ACCOUNT(runDoor({ head: FIRST, reviews: [blockAt(FIRST)], body: NAMES_BY_ID }).calls).length, 1);
@@ -619,7 +625,7 @@ test("514 cost: the common paths read no account; only a named, same-state-diffe
 //
 // A re-review that stays not convinced at an unchanged head is refused here, and its reasons used to exist only in the reviewer's pane. The door keeps a copy of the file it refuses, which the board reads, logs and comments.
 
-test("A11-290: a re-review refused for an equal patch leaves a copy of its verdict file beside it, word for word, and says so", () => {
+test("A11-290: a re-review refused for an equal patch leaves a copy of its verdict file beside it, word for word, and says so", { skip: NEEDS_JQ }, () => {
   const { status, kept, stderr, calls } = runDoor({ head: AFTER_MERGE_OF_MAIN, reviews: [reviewAt(AFTER_MERGE_OF_MAIN, "CHANGES_REQUESTED", "2026-10-02T18:12:56Z")], verdict: "not-convinced", body: "The 200 KB limit is still exceeded: dist/app.js is 340 KB." });
   assert.equal(status, EXIT_SECOND_REVIEW, stderr);
   assert.deepEqual(posted(calls), [], "the refusal still posts nothing");
@@ -627,7 +633,7 @@ test("A11-290: a re-review refused for an equal patch leaves a copy of its verdi
   assert.match(stderr, /the refused verdict is kept at .*\/refused-verdict\.md; the board records its reasons on #7 and in the run's log/);
 });
 
-test("A11-290: CONTROL: a review that posts, and a refusal of another kind, leave no copy", () => {
+test("A11-290: CONTROL: a review that posts, and a refusal of another kind, leave no copy", { skip: NEEDS_JQ }, () => {
   assert.equal(runDoor({ head: AFTER_MERGE_OF_MAIN }).kept, null, "a first review posts and keeps nothing");
   assert.equal(runDoor({ head: AFTER_MERGE_OF_MAIN, reviews: [reviewAt(FIRST, "CHANGES_REQUESTED", "2026-10-02T17:48:57Z")], failing: "compare" }).kept, null, "could-not-tell (exit 4) keeps nothing: the door is run again");
   assert.equal(runDoor({ head: AFTER_MERGE_OF_MAIN, opener: "not a verdict line" }).kept, null, "a malformed call (exit 2) keeps nothing");
