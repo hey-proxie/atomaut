@@ -4,6 +4,8 @@
  * MOST TESTS THAT CALL `readdirSync` LIST A TEMPORARY OR HOME DIRECTORY THEY MADE, AND NO SOURCE CHANGE CAN CHANGE WHAT THEY READ. So each listed path is followed back to where it
  * starts, through the file's own bindings, with TypeScript resolving each name so that a walker's `dir` parameter is not taken for a `const dir` elsewhere in the file.
  *
+ * A value imported from a file of this repository is the repository's when a path starts with it.
+ *
  * UNKNOWN MEANS SELECTED. A path that starts at a parameter, at what another file's function answers, or at anything else this cannot follow, counts as the repository's when the file
  * names the repository anywhere.
  *
@@ -15,7 +17,7 @@ const LISTERS: ReadonlySet<string> = new Set(["readdirSync", "readdir", "opendir
 /** The expressions that are the repository wherever they stand: this file's own place, the process's directory and the two helpers that answer a checkout. */
 const ROOTED_EXPRESSION = /^(import\.meta\.(url|dirname|filename)$|process\.cwd\(\)$|(toolFile|judgedRoot)\()/;
 const NAMES_ROOTED_EXPRESSION = /\bimport\.meta\.(url|dirname|filename)\b|\bprocess\.cwd\(\)|\b(toolFile|judgedRoot)\(/;
-/** The names the tree gives an exported repository root (`HOME_CHECKOUT`, `SHIPPED_DIR`, `repoRoot`): a file that imports one can hand it to a walker's parameter. */
+/** The names the tree gives an exported repository root (`HOME_CHECKOUT`, `SHIPPED_DIR`, `repoRoot`): a file that imports or destructures one can hand it to a walker's parameter. */
 const ROOT_NAME = /((^|_)(ROOT|CHECKOUT|SRC|DIR)|Root|Checkout)$/;
 /** The path functions whose first argument says where the path starts; a later one is only a segment under it. */
 const KEEPS_START: ReadonlySet<string> = new Set(["join", "resolve", "dirname", "normalize", "realpathSync", "fileURLToPath", "String"]);
@@ -84,11 +86,11 @@ function calleeName(call: ts.CallExpression): string | undefined {
 
 /** Whether the file (`file` parsed, `text` as blanked) names the repository anywhere. */
 function namesRepository(file: ts.SourceFile, text: string): boolean {
-  const importsRoot = (node: ts.Node): boolean => {
+  const bindsRootName = (node: ts.Node): boolean => {
     const bound = ts.isImportSpecifier(node) || ts.isBindingElement(node);
-    return (bound && ROOT_NAME.test(node.name.getText())) || childrenOf(node).some(importsRoot);
+    return (bound && ROOT_NAME.test(node.name.getText())) || childrenOf(node).some(bindsRootName);
   };
-  return NAMES_ROOTED_EXPRESSION.test(text) || importsRoot(file);
+  return NAMES_ROOTED_EXPRESSION.test(text) || bindsRootName(file);
 }
 
 function childrenOf(node: ts.Node): ts.Node[] {
@@ -169,7 +171,7 @@ class PathTracer {
   }
 
   private followCall(call: ts.CallExpression, trail: Trail): void {
-    if (call.expression.kind === ts.SyntaxKind.ImportKeyword && call.arguments.some(isRelativeSpecifier)) this.found.add("repository");
+    if (trail.startsPath && isLocalImportCall(call)) this.found.add("repository");
     const keeps = KEEPS_START.has(calleeName(call) ?? "");
     call.arguments.forEach((argument, at) => this.follow(argument, keeps && at === 0 ? { ...trail, properties: [] } : segment(trail)));
     if (ts.isPropertyAccessExpression(call.expression)) this.follow(call.expression.expression, { ...trail, properties: [] });
@@ -238,15 +240,25 @@ class PathTracer {
     this.followDeclaration(element.parent.parent as ts.Declaration, { ...trail, properties });
   }
 
-  /** The `declaration` of a `const` is its value, traced along `trail`. A `let` may be reassigned, so it is unknown as well as its first value. */
+  /** The `declaration` of a name is its value, traced along `trail`. A value that may have been changed since is unknown as well. */
   private followVariable(declaration: ts.VariableDeclaration, trail: Trail): void {
     const loop = declaration.parent.parent;
     const value = ts.isForOfStatement(loop) ? loop.expression : declaration.initializer;
-    if ((ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Const) === 0) this.found.add("unknown");
-    if (value === undefined || trail.bindings >= MAX_BINDINGS) this.found.add("unknown");
-    else if (!ts.isArrowFunction(value)) this.follow(value, { ...trail, bindings: trail.bindings + 1 });
-    if (value !== undefined && ts.isArrayLiteralExpression(value) && value.elements.length === 0) this.found.add("unknown");
+    if (value === undefined || mayHaveChanged(declaration, value)) this.found.add("unknown");
+    if (value !== undefined && !ts.isArrowFunction(value)) this.followBound(value, trail);
   }
+
+  /** One more binding on the way: past `MAX_BINDINGS` of them the `value` is unknown, and until then it is followed along `trail`. */
+  private followBound(value: ts.Expression, trail: Trail): void {
+    if (trail.bindings >= MAX_BINDINGS) this.found.add("unknown");
+    else this.follow(value, { ...trail, bindings: trail.bindings + 1 });
+  }
+}
+
+/** A `let` may be reassigned, and an array declared empty (`value`) is filled later: neither is settled by its `declaration`. */
+function mayHaveChanged(declaration: ts.VariableDeclaration, value: ts.Expression): boolean {
+  const isConstant = (ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Const) !== 0;
+  return !isConstant || (ts.isArrayLiteralExpression(value) && value.elements.length === 0);
 }
 
 /** The name a function expression `fn` is bound to (`const walk = (dir) => ...`), when it is. */
@@ -299,7 +311,10 @@ function isLocalImportedName(declaration: ts.Declaration | undefined): boolean {
 function isLocalDynamicImport(bound: ts.Node): boolean {
   if (!ts.isVariableDeclaration(bound) || bound.initializer === undefined) return false;
   const value = ts.isAwaitExpression(bound.initializer) ? bound.initializer.expression : bound.initializer;
-  return ts.isCallExpression(value) && value.expression.kind === ts.SyntaxKind.ImportKeyword && value.arguments.some(isRelativeSpecifier);
+  return ts.isCallExpression(value) && isLocalImportCall(value);
 }
+
+/** Whether `call` is `import("./...")`. */
+const isLocalImportCall = (call: ts.CallExpression): boolean => call.expression.kind === ts.SyntaxKind.ImportKeyword && call.arguments.some(isRelativeSpecifier);
 
 const isRelativeSpecifier = (specifier: ts.Expression): boolean => ts.isStringLiteralLike(specifier) && specifier.text.startsWith(".");

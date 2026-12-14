@@ -11,12 +11,12 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
 import { changedSince, describeSelection, git, mergeBaseOf, planChecks, readTree } from "./check-changed.ts";
 import { isEntryScript } from "./lint-cache.ts";
-import { fallbackReasonFor, selectTests } from "./rstest/select-tests.ts";
+import { fallbackReasonFor, selectTests, type TestSelection } from "./rstest/select-tests.ts";
 
 const MODULE = /^(src|plugins)\/.*\.(ts|tsx|mjs|js)$/;
-const TEST = /\.test\.(ts|tsx|mjs)$/;
 const PERCENT = 100;
 const MEDIAN = 0.5;
 const QUARTER = 0.25;
@@ -48,19 +48,12 @@ export function main(argv: readonly string[], root: string): number {
 
 /** The options in `argv`, `--base` only beside `--refs`. Null for anything else. */
 export function parseBenchArguments(argv: readonly string[]): BenchOptions | null {
-  const options: BenchOptions = {};
-  for (let at = 0; at < argv.length; at += 2) {
-    if (!takeOption(options, argv[at], argv[at + 1])) return null;
+  try {
+    const { values } = parseArgs({ args: [...argv], options: { refs: { type: "string" }, base: { type: "string" } } });
+    return values.base !== undefined && values.refs === undefined ? null : { ...values };
+  } catch {
+    return null;
   }
-  return options.base !== undefined && options.refs === undefined ? null : options;
-}
-
-/** Put the `flag`'s `value` into `options`; false when the flag is unknown or has no value. */
-function takeOption(options: BenchOptions, flag: string, value: string | undefined): boolean {
-  if (value === undefined) return false;
-  if (flag !== "--refs" && flag !== "--base") return false;
-  Object.assign(options, { [flag.slice(2)]: value });
-  return true;
 }
 
 const readRefs = (path: string): string[] => readFileSync(path, "utf8").split("\n").map((line) => line.trim()).filter(Boolean);
@@ -72,7 +65,7 @@ export function describeSpread(spread: Spread): string[] {
     `suite: ${spread.suite} test files; ${spread.changes} modules, each changed alone`,
     `selected: p25 ${of(spread.p25)}, median ${of(spread.median)}, p75 ${of(spread.p75)}, p90 ${of(spread.p90)}`,
     `floor (the smallest selection): ${of(spread.floor)}`,
-    `modules selecting over 20% of the suite: ${spread.overFifth}; over 50%: ${spread.overHalf}`,
+    `modules selecting over ${LARGE_SHARE * PERCENT}% of the suite: ${spread.overFifth}; over ${HALF_SHARE * PERCENT}%: ${spread.overHalf}`,
   ];
 }
 
@@ -81,13 +74,14 @@ const percent = (count: number, suite: number): string => `${((count / suite) * 
 /** Change each module of the checkout at `root` alone. One the graph cannot judge (a fixture, a config) falls back whatever the rule, and is left out. */
 export function measureModules(root: string): Spread {
   const { present, testFiles, sources, importers } = readTree(root);
-  const modules = present.filter((path) => MODULE.test(path) && !TEST.test(path) && fallbackReasonFor(path) === null);
-  const counts = modules.map((path) => {
-    const selection = selectTests({ changed: [path], testFiles, importers, sources });
-    return selection.kind === "selected" ? selection.tests.length : testFiles.length;
-  });
+  const tests = new Set(testFiles);
+  const modules = present.filter((path) => MODULE.test(path) && !tests.has(path) && fallbackReasonFor(path) === null);
+  const counts = modules.map((path) => selectedCount(selectTests({ changed: [path], testFiles, importers, sources }), testFiles.length));
   return spreadOf(counts, testFiles.length);
 }
+
+/** How many test files `selection` runs: a fallback runs the whole `suite`. */
+const selectedCount = (selection: TestSelection, suite: number): number => (selection.kind === "fallback" ? suite : selection.tests.length);
 
 /** The spread of `counts`, each the number of tests one change selects out of `suite`. */
 export function spreadOf(counts: readonly number[], suite: number): Spread {
@@ -128,7 +122,7 @@ function measureRef({ root, clone, base }: { root: string; clone: string; base?:
   const from = mergeBaseOf(root, base, head);
   git(clone, ["checkout", "--quiet", "--force", "--detach", head]);
   const { tests, suite } = planChecks(clone, from, changedSince(clone, from));
-  return { ref, suite, selected: tests.kind === "fallback" ? suite : tests.tests.length, line: describeSelection(tests, suite) };
+  return { ref, suite, selected: selectedCount(tests, suite), line: describeSelection(tests, suite) };
 }
 
 if (isEntryScript(import.meta.url)) {

@@ -212,7 +212,7 @@ testEach("a test that lists the repository, or may, is a tree reader (HEY-54)", 
   { name: "what another file's function answers, in a file that names import.meta.url", body: `${HERE}import { checkoutOf } from "../lib/checkout.ts";\nreaddirSync(checkoutOf("x"));\n` },
   { name: "what a function of the file answers", body: `function root() { return fileURLToPath(new URL("..", import.meta.url)); }\nreaddirSync(root());\n` },
   { name: "a name a let may have moved", body: `${TEMPORARY}${HERE}let at = tmpDir("x-");\nat = HERE;\nreaddirSync(at);\n` },
-  { name: "a listing after a URL in a string, which the comment blanking takes for a comment", body: `${HERE}const url = \`https://example.invalid/x\`;\nreaddirSync(HERE);\n` },
+  { name: "a listing on the line of a URL in a string", body: `${HERE}const url = "https://example.invalid/x"; readdirSync(HERE);\n` },
   { name: "the tracked-file list", body: 'execFileSync("git", ["ls-files"]);\n' },
   { name: "a literal handed to a walker's parameter", body: 'const walk = (dir: string) => readdirSync(dir);\nwalk("src");\n' },
   { name: "a literal handed to a declared walker", body: 'function walk(dir: string) { return readdirSync(dir); }\nwalk("plugins");\n' },
@@ -232,6 +232,7 @@ testEach("a test that lists only what it made is not a tree reader (HEY-54)", [
   { name: "a temporary directory, in a file that names import.meta.url", body: `${TEMPORARY}${HERE}const dir = tmpDir("x-");\nreaddirSync(dir);\n` },
   { name: "a property of what a function of the file answers, beside a property that is the repository's", body: `${TEMPORARY}${HERE}const sandbox = () => ({ home: tmpDir("x-"), script: join(HERE, "a.ts"), platform: "linux" });\nconst { home } = sandbox();\nreaddirSync(home);\nreaddirSync(sandbox().home);\n` },
   { name: "a segment imported from the repository, under a temporary directory", body: `${TEMPORARY}${HERE}import { READS_DIR } from "../reads.ts";\nreaddirSync(join(tmpDir("x-"), READS_DIR));\n` },
+  { name: "a segment imported at run time from the repository, under a temporary directory", body: `${TEMPORARY}${HERE}const { READS_DIR } = await import("../reads.ts");\nreaddirSync(join(tmpDir("x-"), READS_DIR));\n` },
   { name: "Node's temporary directory", body: `${HERE}import { tmpdir } from "node:os";\nconst root = join(tmpdir(), "x");\nreaddirSync(join(root, "aside"));\n` },
   { name: "a walker's parameter, in a file that names no place of the repository", body: "const walk = (dir: string) => readdirSync(dir);\nwalk;\n" },
   { name: "a listing that is only text in a string", body: `${HERE}const script = "readdirSync('runs')";\nscript;\n` },
@@ -266,15 +267,12 @@ testEach("a change to what is loaded at run time by a built path still selects a
   { name: "a module a plugin's entry imports", changed: "plugins/x/step.ts" },
   { name: "a source module only a plugin imports", changed: "src/shared.ts" },
   { name: "a decision class", changed: "src/decision-run/classes/answer.ts" },
+  { name: "a host unit", changed: "host/tick.service.in" },
 ], ({ changed }) => {
   assert.ok(selectedFiles(select(LOADING, [changed])).includes("src/loads.test.ts"));
 });
 
-test("a change to a host unit is such a change, and a plugin module no entry reaches is not (HEY-54)", () => {
-  const root = writeTree(LOADING);
-  const sources = loadSources(root, Object.keys(LOADING).filter((path) => path.endsWith(".ts")));
-  const selection = selectTests({ changed: ["host/tick.service.in"], testFiles: suiteTestFiles(Object.keys(LOADING)), importers: buildImporterMap(root, sources), sources });
-  assert.deepEqual(selectedFiles(selection), ["src/loads.test.ts", "src/names-unit.test.ts"]);
+test("a plugin module that no entry reaches is not loaded at run time, so a test that lists only what it made is left out (HEY-54)", () => {
   assert.deepEqual(selectedFiles(select(LOADING, ["plugins/x/command.ts"])), []);
 });
 

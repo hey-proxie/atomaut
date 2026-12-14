@@ -107,7 +107,7 @@ export function selectTests(args: { changed: readonly string[]; testFiles: reado
   }
   const treeContentChanged = changed.find((path) => TREE_CONTENT_FILE.test(path) && isUnder(path, OPAQUE_ROOTS));
   if (treeContentChanged !== undefined) {
-    for (const file of treeReaders(testFiles, importers, ownReaders([...changed, ...reached.keys()], suite, sources))) {
+    for (const file of treeReaders(testFiles, importers, selfReadersFor([...changed, ...reached.keys()], suite, sources))) {
       if (!chosen.has(file) && !tests.some((test) => test.file === file)) tests.push({ file, why: `reads the whole tree, and ${treeContentChanged} changed`, readsTree: true });
     }
   }
@@ -127,11 +127,11 @@ export function fallbackReasonFor(path: string): string | null {
 
 /**
  * The `testFiles` that read the tree rather than import what they judge: those that import a tree-walking helper directly, found in `importers` (a transitive importer is most of the suite),
- * and those of `ownReaders`, which read it themselves.
+ * and those of `selfReaders`, which read it themselves.
  */
-function treeReaders(testFiles: readonly string[], importers: ImporterMap, ownReaders: readonly SourceText[]): string[] {
+function treeReaders(testFiles: readonly string[], importers: ImporterMap, selfReaders: readonly SourceText[]): string[] {
   const usesHelper = new Set(TREE_READER_MODULES.flatMap((module) => importers.get(module) ?? []));
-  const readsTreeItself = new Set(ownReaders.map((source) => source.path));
+  const readsTreeItself = new Set(selfReaders.map((source) => source.path));
   return testFiles.filter((file) => usesHelper.has(file) || readsTreeItself.has(file));
 }
 
@@ -139,7 +139,7 @@ function treeReaders(testFiles: readonly string[], importers: ImporterMap, ownRe
  * The test files among `sources` that read the tree themselves, under the rule for a change whose `touched` files are the changed ones and all that reach them: the wider one when any
  * of them is loaded at run time. `suite` holds the test files.
  */
-function ownReaders(touched: readonly string[], suite: ReadonlySet<string>, sources: readonly SourceText[]): SourceText[] {
+function selfReadersFor(touched: readonly string[], suite: ReadonlySet<string>, sources: readonly SourceText[]): SourceText[] {
   const reads = touched.some((path) => LOADED_AT_RUN_TIME.test(path)) ? listsAnyDirectory : readsRepositoryTree;
   return sources.filter((source) => suite.has(source.path) && reads(source));
 }
