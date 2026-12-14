@@ -33,6 +33,7 @@ export const COMMANDS = {
   "machinery:flag": "machinery-flag.ts",
   "mcp": "mcp/server.ts",
   "messaging:chats": "messaging/chats.ts",
+  "messaging:check": "messaging/check.ts",
   "messaging:listen": "messaging/listen.ts",
   "messaging:pair": "messaging/pair.ts",
   "messaging:selftest": "messaging/selftest.ts",

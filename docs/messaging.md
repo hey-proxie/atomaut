@@ -25,12 +25,21 @@ The rest of `messaging:watch`, its unit and `correct.ts` are ADR 0019's to decid
 
 A provider is an **agent-org plugin** of the messaging concern: a code module behind the messaging contract (`src/plugins/contracts/messaging.ts`, version 1.2), in `plugins/<name>`. Telegram is
 `plugins/telegram`, which holds `send.ts`, `poll.ts` and `pair.ts`. The core imports none of it: `plugin.ts` looks `messaging.provider` up in the registry and builds the provider through the
-plugin's `create(settings, deps)`, with the secret helpers the plugin cannot import (`deps.messaging`), and `src/plugins/boundary.test.ts` refuses `api.telegram.org` anywhere else. The plugin's settings
-(`tokenFile`, `chairmanFile`, `announcementsFile`) stay in the project's `messaging` key, with `provider` and `enabled` (absent is true; `false` reads as OFF and keeps every setting). `agent-org plugin
-install|enable|disable|uninstall|config telegram` writes that key through the Settings page's own path, and `agent-org doctor` shows the plugin's rows: the token file is readable by no one else, and the
-chairman has paired (NOT YET PAIRED is not a failure; the row names `agent-org messaging:pair`). The 1.1 contract adds what a provider that listens needs: `listen` (the inbound loop, given the core's
-`inbound`, the offset file the core keeps, the chairman's ids, the clock and a signal) and `clearKeyboard`, and an error with `refusal: true` is a failure restarting cannot mend (two pollers on one bot).
-`messaging:pair` is the core's command; the step that talks to Telegram is the plugin's `pair`. A second provider is a new directory in `plugins/`, passing `runMessagingConformance`.
+plugin's `create(settings, deps)`, with the secret helpers the plugin cannot import (`deps.messaging`), and `src/plugins/boundary.test.ts` refuses `api.telegram.org` anywhere else. A provider brings
+its own keys (HEY-70). Core's are `provider`, `enabled` (absent is true; `false` reads as OFF and keeps every setting), `summary`, `milestones` and `liveDelivery`. Beside them the project's `messaging`
+key takes what the named plugin's manifest declares under `agentOrg.settings`, and any other key is refused by name (an underscore-prefixed one is prose). Telegram's are `tokenFile`, `chairmanFile` and
+`announcementsFile`. `tokenFile` and `chairmanFile` are required only of a provider that declares them. `agent-org plugin install|enable|disable|uninstall|config <provider>` writes that key through the
+Settings page's own path, and `agent-org doctor` shows the plugin's own rows. Telegram's say whether the token file is readable by no one else and whether the chairman has paired (NOT YET PAIRED is not a
+failure; the row names `agent-org messaging:pair`). The 1.1 contract adds what a provider that listens needs: `listen` (the inbound loop, given the core's `inbound`, the offset file the core keeps,
+the chairman's ids, the clock and a signal) and `clearKeyboard`, and an error with `refusal: true` is a failure restarting cannot mend (two pollers on one bot). `messaging:pair` is the core's command;
+the step that talks to Telegram is the plugin's `pair`. A further provider is a new directory in `plugins/`, passing `runMessagingConformance`.
+
+**`voice`** is the second provider (`plugins/voice`, contract 1.2, spoken). Turn it on with `"messaging": { "provider": "voice", "liveDelivery": ["liaison"] }`, or with
+`agent-org plugin install voice --replace` over a Telegram project, which drops Telegram's files and keeps `summary`, `milestones` and `liveDelivery`. It declares no `tokenFile` and no `chairmanFile`,
+so there is nothing to pair. Its `identity` names the room and no person, and it needs no chairman file: `agent-org messaging:check`, run in the project, reads
+`chairman file: none (the provider voice declares its identity)`. A provider with an `identity` keeps its own offset file, `offset-<provider>.json` (here `offset-voice.json`), apart from Telegram's
+`offset.json`. Voice numbers its events from the clock, far above Telegram's update ids, so Telegram, asked from such an offset, would skip every update.
+[`plugins/voice/README.md`](../plugins/voice/README.md) has its settings, what it needs on the machine and how to talk to it.
 
 ## Contract 1.2: what a voice provider needs (HEY-68)
 
@@ -111,7 +120,8 @@ decision 8).
   actions, replyTo }) -> { messageRef }, poll?(cursor, signal) -> { updates, cursor } }`. One exported `runProviderConformance(provider)`;
   **every provider's own test calls it**, and it is the only definition of "a provider".
 - **Optional and off by default:** the `messaging` key in `.agent-org/project.json` (`provider`, `tokenFile`, `chairmanFile`,
-  `summary: { at: "08:00", timezone: "Europe/London" }`), read like `causes`. **Absent means nothing is constructed, no unit is
+  `summary: { at: "08:00", timezone: "Europe/London" }`), read like `causes`. Since HEY-70 a provider's own keys come from its plugin's manifest, and `tokenFile`
+  and `chairmanFile` are Telegram's ("Providers are agent-org plugins", above). **Absent means nothing is constructed, no unit is
   installed and `host:check` is silent.** **The daily summary is opt-in and OFF** (chairman, 2026-10-04, `a11ign/a11ign#3410`: he does not want a daily
   message): an absent `summary` key is no summary at all, and a PRESENT one (`summary: {}` is enough) keeps the 08:00 London defaults. A summary that is
   declared is idempotent per LOCAL date (DST-correct, via `Intl`) and is sent silent.
@@ -488,8 +498,8 @@ What the design defends, and against whom:
 
 Each is a decision a later row may revisit, and each is pinned by a test.
 
-- **The update shape is Telegram's** (`update_id`, `message`, `callback_query`). It is the only provider; a second one would normalise
-  into this shape in its own poll.
+- **The update shape is Telegram's** (`update_id`, `message`, `callback_query`). A provider with an `identity` (`voice`) hands `inbound.accept`
+  an event instead ("Contract 1.2", above).
 - **A drop is a value, never a throw**, and a stranger's drop is **not answered**: the bot says nothing to someone who is not the
   chairman. Only an accepted message that is dropped or refused gets a reply (`action: "reply"`), and only a SECRET also asks the
   caller to delete the message (`deleteMessage`). A refusal is not deleted: the chairman's own sentence is not a leak.
