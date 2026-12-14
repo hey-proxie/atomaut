@@ -590,7 +590,7 @@ describe("(#3646) the walk-through's readers are handed the fleet-watch files an
 });
 
 describe("HEY-68: messaging contract 1.2 in the running listener", () => {
-  test("intents reach onIntent and never the queue", async () => {
+  test("HEY-68: intents reach onIntent and never the queue", async () => {
     const { ledger, inbound } = core();
     const provider = createFakeProvider({ interruptible: true });
     const queue = recordingQueue();
