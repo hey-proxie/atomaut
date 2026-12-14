@@ -12,9 +12,11 @@ The `agent-org` command is a **shim**: a small script that runs `<agent-org home
 |---|---|
 | `install.sh` | `~/.local/bin/agent-org` (`$AGENT_ORG_BIN_DIR`), at the end of every install and update. |
 | `agent-org onboard` | `binDir` (the host file's, else `~/.local/bin`), when there is none, on a host that declares no project. |
-| `agent-org host:install` | `binDir`, on an org host (one that declares a `primary` project): the shipped `host/agent-org`, rendered to run `current` when the machine has one, else host.json's `tool`. |
+| `agent-org host:install` | `binDir`, on an org host (one that declares a `primary` project): the shipped `host/agent-org`, rendered to run `current` when the machine has one, else host.json's `tool`; a host with neither gets none. |
 
-`install.sh`, `onboard` and `host:install` write the same shim. A test holds `install.sh`'s text and `src/install/launcher.ts` to the same bytes.
+`install.sh` and `onboard` write the same bytes: a test holds `install.sh`'s text and `src/install/launcher.ts` to each other. An org host's launcher is `host/agent-org`, which runs the same `current` in different words.
+
+On an org host, `agent-org update` runs `host:install --unattended` after it, so a launcher that differs from the one the release ships is rewritten, and the copy it replaced is kept beside it as `agent-org.bak-<stamp>`. When that launcher ran something other than `current` (a checkout, say), the update also says `pointed <binDir>/agent-org at <agent-org home>/tool/current`. A launcher already equal to the shipped one is not written. This needs a systemd user manager, which an org host has.
 
 ## What doctor checks
 

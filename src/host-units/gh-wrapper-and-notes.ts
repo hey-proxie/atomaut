@@ -76,7 +76,7 @@ type IdentityInstall = {
   mkdir: typeof mkdirSync; write: typeof writeFileSync; chmod: typeof chmodSync; rename: typeof renameSync; out: (line: string) => void;
 };
 
-function installOwnedFile({ label, target, mode, expected }: ReturnType<typeof ownedIdentityFiles>[number], install: IdentityInstall): string[] {
+function installOwnedFile({ label, target, mode, expected, moved }: ReturnType<typeof ownedIdentityFiles>[number], install: IdentityInstall): string[] {
   if (expected === null) throw new Error(`cannot install ${label}: the shipped copy could not be read`);
   const { where, write, out } = install;
   const previous = textIfThere(target, where.read);
@@ -85,6 +85,8 @@ function installOwnedFile({ label, target, mode, expected }: ReturnType<typeof o
   // KEPT AFTER THE WRITE, so a `gh` wrapper that `writeGhWrapper` refuses leaves no copy beside a file that was not replaced (A11-354).
   keepPrevious(target, { previous, next: expected }, { read: where.read, write, mode, out: (line) => out(`${line}\n`) });
   out(`installed ${target}\n`);
+  const note = previous === null ? null : moved?.(previous) ?? null;
+  if (note !== null) out(`${note}\n`);
   return [target];
 }
 

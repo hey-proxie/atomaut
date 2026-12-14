@@ -121,7 +121,12 @@ function binOfLauncher(path: string, deps: ShellDeps, linksLeft = MAX_LINKS): st
 }
 
 function binOfExecLine(script: string, deps: ShellDeps): string | null {
-  const exec = /^\s*exec\s+(?:"[^"]*"|'[^']*'|\S+)\s+(["']?)([^"'\s]+\/src\/bin\.ts)\1/m.exec(deps.read(script) ?? "");
+  return binOfScript(deps.read(script) ?? "", deps);
+}
+
+/** The `src/bin.ts` the `exec` line of the launcher script `text` runs, or null when it has none; `deps` expands a `~` or `$HOME` in it. */
+export function binOfScript(text: string, deps: Pick<ShellDeps, "home" | "env">): string | null {
+  const exec = /^\s*exec\s+(?:"[^"]*"|'[^']*'|\S+)\s+(["']?)([^"'\s]+\/src\/bin\.ts)\1/m.exec(text);
   return exec === null ? null : expandHome(exec[2], deps);
 }
 

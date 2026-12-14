@@ -511,16 +511,16 @@ function beforeTicksOf(host: HostConfig, read: typeof readFileSync): BeforeTick[
 }
 
 /**
- * `@@tool@@`, which only the `agent-org` launcher takes: the installed tool's `current` link when this machine has one (A11-285), else host.json's `tool`. The key is present on a host that has
- * moved to the installed form and ABSENT on one that has not, so a template that asks for it on such a host is refused by name (`renderTemplate`) and never rendered with a guess.
+ * `@@tool@@`, which only the `agent-org` launcher takes: the installed tool's `current` link when this machine has one (A11-285), else host.json's `tool`. The key is ABSENT on a host that has
+ * neither, so a template that asks for it there is refused by name (`renderTemplate`) and never rendered with a guess.
  *
  * THE LAUNCHER RUNS WHAT THE SERVICES RUN. host.json's `tool` is a checkout that `update-tool` moves, while every unit runs `<agent-org home>/tool/current` (`migrateInstall`), so a launcher that
  * ran the checkout was a second version of the tool on every agent's PATH, and `agent-org doctor` says so. host.json's `tool` itself does not change.
  * @param {HostConfig} host @param {Record<string, string>} values @param {NodeJS.ProcessEnv} env @returns {Record<string, string>}
  */
 function withTool(host: HostConfig, values: Record<string, string>, env: NodeJS.ProcessEnv): Record<string, string> {
-  if (host.tool === undefined) return values;
-  return { ...values, tool: installedToolLink(toolDir(env, host.home)) ?? host.tool };
+  const tool = installedToolLink(toolDir(env, host.home)) ?? host.tool;
+  return tool === undefined ? values : { ...values, tool };
 }
 
 /**
