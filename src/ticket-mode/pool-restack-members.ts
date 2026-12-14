@@ -1,5 +1,5 @@
 // @ts-check
-/** Which open pull requests of a finished run the restack looks at (A11-248): those of the stack the run records, and those of a stack found with no record (HEY-44). */
+/** What of a finished run's stacks the sweep looks at (A11-248): the branches a pull request may be stacked on, and the open pull requests the restack takes, of the stack the run records and of one found with no record (HEY-44). */
 import { openPulls, type StackBaseRecord } from "./board-view/view-types-and-filters.ts";
 import { stackBlockersOf } from "./board-view/waits-on.ts";
 import type { PoolContext } from "./pool-context.ts";
