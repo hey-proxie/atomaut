@@ -26,7 +26,7 @@ export const TMP_ENTRY_LIMIT = 1_000;
 
 /**
  * The janitor that clears `/tmp`, named in the alert so a person reads which job to look at (A11-348): the units `host/tmp-prune.*.in` ship, under the project's unit prefix, so the name is one the
- * host has (HEY-35). The service's user journal holds the `tmp-entries:` count of every run. A project that declares no units has no such job, and nothing is said of one.
+ * host has (HEY-35), `prefix` being that one. The service's user journal holds the `tmp-entries:` count of every run. A project that declares no units has no such job, and nothing is said of one.
  */
 const pruningJobSentence = (prefix: string | undefined): string => (prefix === undefined ? ""
   : ` ${prefix}tmp-prune.timer removes the entries of the agent user that nothing has written for 24 hours and no running process holds; if the count stays up, read \`journalctl --user -u ${prefix}tmp-prune.service\`.`);
@@ -64,26 +64,34 @@ export type HostAlertState = { at: number | null; reading: HostReading; alerts: 
 
 export const newHostAlertState = (): HostAlertState => ({ at: null, reading: { tmpEntries: null, tmpWriters: null, softLockupAt: null, hangSettings: null }, alerts: [], since: new Map(), said: new Set(), pending: null });
 
-/** The machine's reads: `/tmp`'s entries (one `readdir`, as `prune-tmp.ts` counts them) and, while it is over its limit, the prefixes of the entries of the last hour; this boot's kernel log, and the hang settings against the text hang-settings.ts holds. */
+/** The machine's reads, `hostPath` being the host file that names the project: `/tmp`'s entries (one `readdir`, as `prune-tmp.ts` counts them) and, while it is over its limit, the prefixes of the entries of the last hour; this boot's kernel log, and the hang settings against the text hang-settings.ts holds. */
 export function liveHostAlertReads(hostPath: string = hostFilePath()): HostAlertReads {
   return { unitPrefix: declaredUnitPrefix(hostPath), tmpEntries: async () => (await readdir(LEGACY_TMP_ROOT)).length, tmpWriters: (since) => tmpWritersIn(LEGACY_TMP_ROOT, since), softLockupAt: () => softLockupInJournal(), hangSettings: hangDifference };
 }
 
-/**
- * The `units.prefix` of the host's primary project, or none when the host has no primary (a ticket-only one) or the project no `units`. READ FROM THE TWO FILES: `host-config.ts` resolves a
- * project when it is imported, which the board must not do.
- */
+/** The pruning job's prefix for the board: what the files say, or none, said in the log, when they cannot be read, since the board must still start. `hostPath` is the host file. */
 function declaredUnitPrefix(hostPath: string): string | undefined {
   try {
-    const host = JSON.parse(readFileSync(hostPath, "utf8")) as { primary?: string; projects?: { id: string; checkout: string; settings?: string }[] };
-    const primary = host.projects?.find(({ id }) => id === host.primary);
-    if (primary === undefined) return undefined;
-    const declared = JSON.parse(readFileSync(join(primary.settings ?? primary.checkout, ".agent-org", "project.json"), "utf8")) as { units?: { prefix?: string } };
-    return declared.units?.prefix;
+    return primaryUnitPrefix(hostPath);
   } catch (error) {
     log(`the project's unit prefix could not be read, so the /tmp alert names no pruning job: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`);
     return undefined;
   }
+}
+
+/**
+ * The `units.prefix` of the primary project the host file at `hostPath` names, or none when it names no primary (a ticket-only host) or the project has no `units`. READ FROM THE TWO FILES:
+ * `host-config.ts` resolves a project when it is imported, which the board must not do.
+ */
+function primaryUnitPrefix(hostPath: string): string | undefined {
+  const host = readJson<{ primary?: string; projects?: { id: string; checkout: string; settings?: string }[] }>(hostPath);
+  const primary = host.projects?.find(({ id }) => id === host.primary);
+  return primary === undefined ? undefined : readJson<{ units?: { prefix?: string } }>(join(primary.settings ?? primary.checkout, ".agent-org", "project.json")).units?.prefix;
+}
+
+/** The file at `path` as the shape the caller reads of it; every field of that shape is optional or checked by the read that follows. */
+function readJson<Shape>(path: string): Shape {
+  return JSON.parse(readFileSync(path, "utf8")) as Shape;
 }
 
 /**
@@ -188,7 +196,7 @@ function settle(ctx: PoolContext): void {
   });
 }
 
-/** The alerts the last reading raises. PURE. */
+/** The alerts the last `reading` raises, the pruning job named under `unitPrefix`. PURE. */
 function readingConditions(reading: HostReading, unitPrefix: string | undefined): readonly Condition[] {
   const { tmpEntries, tmpWriters, softLockupAt, hangSettings } = reading;
   return [

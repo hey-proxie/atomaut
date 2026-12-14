@@ -17,7 +17,7 @@ const HANG_DIFFERS = "kernel.softlockup_panic is 1 now, wanted 0. The chairman a
 /** What the host's reads answer now; a test changes it between passes. */
 type Host = { tmp: number; writers: readonly TmpWriter[]; writersSince: number[]; lockup: number | undefined; hang: string | undefined; failing: Set<string>; hanging: Set<string>; gate: Promise<void> | null; asked: number; serves: readonly ServeCheck[] };
 
-/** A pool over a clock the test moves, whose host reads and serve check answer what `host` holds now. `withReads: false` is a pool made without host reads, as every other test makes one. */
+/** A pool over a clock the test moves, whose host reads and serve check answer what `host` holds now, `over` being how it starts. A false `withReads` is a pool made without host reads, as every other test makes one; a null `unitPrefix` is a project with no units. */
 function watched({ withReads = true, unitPrefix = "atomaut-", ...over }: Partial<Host> & { withReads?: boolean; unitPrefix?: string | null } = {}) {
   let clock = T0;
   const host: Host = { tmp: 100, writers: [], writersSince: [], lockup: undefined, hang: undefined, failing: new Set(), hanging: new Set(), gate: null, asked: 0, serves: [], ...over };

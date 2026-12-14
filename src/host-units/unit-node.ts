@@ -1,22 +1,25 @@
-// @ts-check
-// module: the `node` the shipped units start, put where they look for it when the host has none there (HEY-35)
-//
-// EVERY SHIPPED UNIT STARTS `%h/.local/bin/node` (#4388), and the shipped scripts call a bare `node` on a `PATH` that leads with `binDir`. Nothing ever put one there: the first agents host had it by
-// hand. On a host whose node came from a version manager, the install wrote every unit, `host:check` read them current, and each one failed `203/EXEC`, the `/tmp` janitor included.
-//
-// SO THE INSTALL LINKS THE NODE IT RUNS UNDER, which is one that strips types, or it could not be running. A node that is already there is the host's and is left alone; a link whose target is gone
-// (the version manager removed that node) is made again.
+/**
+ * module: the `node` the shipped units start, put where they look for it when the host has none there (HEY-35)
+ *
+ * EVERY UNIT THAT RUNS THE TOOL'S OWN CODE STARTS `%h/.local/bin/node` (#4388), and the shipped scripts call a bare `node` on a `PATH` that leads with `binDir`. Nothing ever put one there: the first
+ * agents host had it by hand. On a host whose node came from a version manager, the install wrote every unit, `host:check` read them current, and each one failed `203/EXEC`, the `/tmp` janitor
+ * included.
+ *
+ * SO THE INSTALL LINKS THE NODE IT RUNS UNDER, which is one that strips types, or it could not be running. A node that is already there is the host's and is left alone; a link whose target is gone
+ * (the version manager removed that node) is made again.
+ */
 import { accessSync, constants, lstatSync, mkdirSync, renameSync, statSync, symlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { homeHostConfig, type HostConfig } from "../host-config.ts";
 
 export type UnitNodeDeps = { host?: HostConfig, node?: string, out?: (line: string) => void };
 
-/** Where the units look: what `ExecStart` names (`%h` is the home), and the directory their `PATH` leads with. */
+/** Where the units look: what `ExecStart` names under `home` (systemd's `%h`), and `binDir`, which their `PATH` leads with. */
 export const unitNodePaths = ({ home, binDir }: Pick<HostConfig, "home" | "binDir">): string[] => [...new Set([join(home, ".local", "bin", "node"), join(binDir, "node")])];
 
 /**
- * A `node` at every path the units look at. THROWS when something is there that cannot be run: it is not ours to replace, and units that cannot start must not read as installed.
+ * A link to `node` at every path the units of `host` look at, each said through `out`. THROWS when something is there that cannot be run: it is not ours to replace, and units that cannot start
+ * must not read as installed.
  * @returns the links it made
  */
 export function installUnitNode({ host = homeHostConfig(), node = process.execPath, out = (line) => process.stdout.write(line) }: UnitNodeDeps = {}): string[] {
@@ -44,7 +47,7 @@ function occupied(path: string): boolean {
   return entry !== undefined && (!entry.isSymbolicLink() || statSync(path, { throwIfNoEntry: false }) !== undefined);
 }
 
-/** A rename over the path, so a unit that starts meanwhile finds the old entry or the new one. */
+/** `path` made a link to `target` by a rename, so a unit that starts meanwhile finds the old entry or the new one. */
 function link(target: string, path: string): void {
   const next = `${path}.next-${process.pid}`;
   mkdirSync(dirname(path), { recursive: true });

@@ -128,6 +128,9 @@ type ExpectedModels =
   | { ids: string[]; source: "tier"; row: number }
   | { ids: string[]; source: "roster"; declaredAs: string };
 
+/** What a reading of the installed units is given: where they are, and the seams that read them. */
+type UnitReadDeps = ShippedDeps & { installedDir?: string; readDir?: typeof readdirSync; read?: typeof readFileSync; exists?: typeof existsSync; home?: string };
+
 /** One step of the unattended install: the name its failure is said under, and what it does. */
 type UpkeepStep = Readonly<{ name: string; run: () => unknown }>;
 
@@ -257,7 +260,7 @@ export function hostInstallUnattended({ steps = upkeepSteps(), err = (line: stri
   return failed;
 }
 
-/** The files and units a release ships to the host, in the order the manual install writes them. */
+/** The files and units a release ships to the host, in the order the manual install writes them; `deps` places the node and the units elsewhere (a test's). */
 export function upkeepSteps(deps: UnitsInstallDeps = {}): UpkeepStep[] {
   return [
     { name: "the units' node", run: () => installUnitNode(deps) },
@@ -652,21 +655,23 @@ export function hostInstallPending(deps: ShippedDeps & { installedDir?: string; 
 
 /**
  * THE `node` THE INSTALLED UNITS START, WHICH `missingUnitPrograms` DOES NOT ASK ABOUT: it follows the script, and a unit whose interpreter is absent never gets that far (HEY-35: eleven units,
- * each installed and current, each `203/EXEC`, and no finding). One finding for each missing binary, naming its units, since they share one repair.
- * @param {ShippedDeps & { installedDir?: string, readDir?: typeof readdirSync, read?: typeof readFileSync, exists?: typeof existsSync, home?: string }} [deps]
+ * each installed and current, each `203/EXEC`, and no finding). One finding for each missing binary, naming its units, since they share one repair. `deps` places the units and the home.
  */
-export function missingUnitNodes(deps: ShippedDeps & {
-    installedDir?: string; readDir?: typeof readdirSync; read?: typeof readFileSync; exists?: typeof existsSync; home?: string;
-} = {}): Finding[] {
-  const { installedDir = INSTALLED_DIR, readDir = readdirSync, read = readFileSync, exists = existsSync, home = homedir() } = deps;
-  const units = installedOrgUnits(installedDir, readDir, unitPrefix(deps)).flatMap((name) => {
-    const text = textOf(join(installedDir, name), read);
-    return text === null ? [] : [{ name, text }];
-  });
-  return unitNodeBinaries(units, home)
+export function missingUnitNodes(deps: UnitReadDeps = {}): Finding[] {
+  const { exists = existsSync, home = homedir() } = deps;
+  return unitNodeBinaries(installedUnitTexts(deps), home)
     .filter(({ binary }) => isAbsolute(binary) && !exists(binary))
     .map(({ binary, callers }) => ({ unit: callers.join(", "), problem: "NODE MISSING",
       detail: `\`${binary}\` is started and nothing is there, so systemd cannot start it (203/EXEC). \`agent-org host:install\` links the node it runs under there.` }));
+}
+
+/** The installed units of the project's prefix that can be read, under `installedDir` of `deps`, with their text. */
+function installedUnitTexts(deps: UnitReadDeps): { name: string; text: string }[] {
+  const { installedDir = INSTALLED_DIR, readDir = readdirSync, read = readFileSync } = deps;
+  return installedOrgUnits(installedDir, readDir, unitPrefix(deps)).flatMap((name) => {
+    const text = textOf(join(installedDir, name), read);
+    return text === null ? [] : [{ name, text }];
+  });
 }
 
 /**
@@ -1141,7 +1146,7 @@ export function projectUnitsLine(dir: string | null, { read = readdirSync }: { r
   return `project units read from ${checkout} @ ${head}, ${files} files\n`;
 }
 
-/** A person's install of the units: the `node` they start first, so that the first run `enable --now` asks for finds it (HEY-35). */
+/** A person's install of the units over `deps`: the `node` they start first, so that the first run `enable --now` asks for finds it (HEY-35). */
 export function hostUnitsInstallWithNode(deps: UnitsInstallDeps = {}): string[] {
   installUnitNode(deps);
   return hostUnitsInstall(deps);

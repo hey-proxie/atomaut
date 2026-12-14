@@ -1,15 +1,19 @@
-// no-token: gh -- nothing here reaches a real `gh`, `systemctl` or the host's own directories: every shipped directory, installed directory, bin directory and home is a temp directory this file builds, and `systemctl` is a function that remembers what it was told.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- every directory and home is a temporary one this file builds, `systemctl` is a stub, and nothing reaches the real `gh` or the host
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // requires: history
 /**
- * HEY-35: A SHIPPED UNIT STARTS `%h/.local/bin/node`, AND ON A HOST WHOSE NODE IS ELSEWHERE NOTHING PUT ONE THERE. Every unit installed, read current, and failed `203/EXEC`, so the `/tmp`
+ * HEY-35: A SHIPPED UNIT STARTS `%h/.local/bin/node`, AND ON A HOST WHOSE NODE IS ELSEWHERE NOTHING PUT ONE THERE. Every such unit installed, read current, and failed `203/EXEC`, so the `/tmp`
  * janitor had never run. Both installs link the node they run under, and `host:check` says when a unit's node is not there.
+ *
+ * `host-units-project.ts` is the FIRST of the tool imports: it makes a fixture project the tool's before `host-units.ts` resolves one (#3233).
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { PROJECT_ROOT } from "../packaging/host-units-project.ts"; // FIRST of the tool imports: it makes a fixture project the tool's before `host-units.ts` resolves one (#3233)
+import { PROJECT_ROOT } from "../packaging/host-units-project.ts";
 import { SHIPPED_DIR, execCommands } from "./shipped-unit-texts-and-declarations.ts";
 import { hostInstallUnattended, hostUnitsInstallWithNode, missingUnitNodes, upkeepSteps } from "../host-units.ts";
 import { installUnitNode } from "./unit-node.ts";
@@ -20,7 +24,7 @@ import { tmpDir } from "../lib/tmp-fixture.ts";
 const UNITS = { prefix: "a11ign-", boardReportWorkflow: "board-report.yml", own: [] as string[] };
 const SERVICE = "a11ign-tmp-prune.service";
 
-/** A host of temp directories with the tmp-prune pair to install, and no `node` anywhere under it. */
+/** A host of temp directories with the tmp-prune pair to install and no `node` anywhere under it; `binDir` declares one outside the home. */
 function bareHost({ binDir }: { binDir?: string } = {}) {
   const home = realpathSync(tmpDir("unit-node-"));
   const [shippedDir, installedDir] = [join(home, "host"), join(home, ".config/systemd/user")];
@@ -33,9 +37,9 @@ function bareHost({ binDir }: { binDir?: string } = {}) {
   return { home, host, deps, said, node: join(home, ".local/bin/node") };
 }
 
-/** What systemd would start for the installed janitor, with `%h` as the fixture's home. */
-const janitorsNode = ({ home, deps }: ReturnType<typeof bareHost>): string =>
-  execCommands(readFileSync(join(deps.installedDir, SERVICE), "utf8"))[0].split(" ")[0].replace("%h", home);
+/** What systemd would start for the janitor installed under `installedDir`, with `home` as its `%h`. */
+const janitorsNode = (home: string, installedDir: string): string =>
+  execCommands(readFileSync(join(installedDir, SERVICE), "utf8"))[0].split(" ")[0].replace("%h", home);
 
 const runs = (node: string): string => execFileSync(node, ["-p", "process.features.typescript"], { encoding: "utf8", env: sandboxGitEnv() }).trim();
 
@@ -43,9 +47,10 @@ test("HEY-35: a person's install leaves a node, which strips types, where the ja
   const staged = bareHost();
   assert.equal(existsSync(staged.node), false, "POSITIVE CONTROL: this host has none");
   hostUnitsInstallWithNode(staged.deps as never);
-  assert.equal(janitorsNode(staged), staged.node, "the unit names the path this is about");
+  const started = janitorsNode(staged.home, staged.deps.installedDir);
+  assert.equal(started, staged.node, "the unit names the path this is about");
   assert.equal(readlinkSync(staged.node), process.execPath, "the node the install runs under");
-  assert.match(runs(janitorsNode(staged)), /^(strip|transform)$/);
+  assert.match(runs(started), /^(strip|transform)$/);
   assert.ok(staged.said.some((line) => line.includes(`installed ${staged.node} -> ${process.execPath}`)), staged.said.join(""));
 });
 
@@ -54,7 +59,7 @@ test("HEY-35: the install an update runs does the same, before it writes and sta
   const steps = upkeepSteps(staged.deps as never).filter(({ name }) => name.startsWith("the units"));
   assert.deepEqual(steps.map(({ name }) => name), ["the units' node", "the units"]);
   assert.deepEqual(hostInstallUnattended({ steps }), []);
-  assert.match(runs(janitorsNode(staged)), /^(strip|transform)$/);
+  assert.match(runs(janitorsNode(staged.home, staged.deps.installedDir)), /^(strip|transform)$/);
 });
 
 test("HEY-35: a host that declares its binDir elsewhere gets one there too, for the scripts' bare `node`", () => {
