@@ -23,6 +23,7 @@ import { parseHostConfig } from "../host-config.ts";
 import { shimTextFor } from "../install/launcher.ts";
 import { judgeShellCommand, readShellCommand, realShellDeps, shellContext } from "../install/shell-command.ts";
 import { currentLink } from "../install/tool-versions.ts";
+import { tmpDir } from "../lib/tmp-fixture.ts";
 import { updateFixture } from "../install/update-fixture.ts";
 import { update } from "../install/update.ts";
 
@@ -43,7 +44,8 @@ function orgHost({ namesTool = true }: { namesTool?: boolean } = {}) {
   writeFileSync(rig.hostPath, json);
   mkdirSync(rig.binDir, { recursive: true });
   const host = parseHostConfig(json, "host-install-launcher test host.json");
-  const dirs = { scriptDir: rig.binDir, workersDir: join(rig.home, "workers"), leadsDir: join(rig.home, "leads") };
+  const identity = tmpDir("host-install-launcher-");
+  const dirs = { scriptDir: rig.binDir, workersDir: join(identity, "workers"), leadsDir: join(identity, "leads") };
   const hostInstall = () => {
     const out: string[] = [];
     hostIdentityInstall({ host, env: rig.env, ...dirs, onlyChanged: true, out: (line: string) => { out.push(line); } } as never);
