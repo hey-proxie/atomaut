@@ -3209,6 +3209,7 @@ async function finishRound({ pool, status, dir }: { pool: ReturnType<typeof crea
   status.set(herdrName("NBF-1"), "idle");
   writeFileSync(join(dir, "outcome.json"), JSON.stringify({ kind: "reviewed" }));
   await pool.tick();
+  await settled();
   status.delete(herdrName("NBF-1"));
 }
 
@@ -4270,12 +4271,14 @@ test("A11-156: a long thread quotes the newest ten replies; a code host that rea
 test("A11-156, A11-235: a reply to a watched run's block starts the re-review from the watch too, once its round has ended and as one of the run's rounds, and a re-review that stays unconvinced asks the worker for no new round", async () => {
   const { port, starts, end } = rereviewer();
   const pulls: Record<number, unknown> = { 1: feedbackPull({ reviews: [BLOCK()] }) };
-  const ctx = await readyRun(ghFor(pulls), REVIEWING, port, () => 25 * 60_000);
+  let clock = 25 * 60_000;
+  const ctx = await readyRun(ghFor(pulls), REVIEWING, port, () => clock);
   writeReviewerMemory(reviewerMemoryPath(ctx.settings.stateDir), { heads: new Map(), started: new Set([`${approvedPr.url}@h1`]), resumed: new Set(), reposts: new Map(), rereviewed: new Set(), seen: new Map(), unclaimed: new Map(), looks: new Map(), refusals: new Map(), carried: new Map(), starts: [] });
   await watchRound(ctx.pool);
   assert.deepEqual([ctx.entry("NBF-1").phase, ctx.entry("NBF-1").rounds], ["running", 1], "the block asks the worker for one round");
+  clock += 2 * 60_000;
+  pulls[1] = feedbackPull({ reviews: [BLOCK()], comments: [replyAt("worker-bot", 26)] });
   await finishRound(ctx);
-  pulls[1] = feedbackPull({ reviews: [BLOCK()], comments: [replyAt("worker-bot", 20)] });
   await watchRound(ctx.pool);
   assert.equal(starts.length, 1, "the worker's reply starts the re-review from the watch");
   end();

@@ -12,7 +12,7 @@ import { type PoolContext } from "./pool-context.ts";
 import { readFeedbackOf } from "./read-feedback.ts";
 import { log, messageOf, runMembers, runPlace, sameRun, updateEach } from "./pool-state.ts";
 import { sendToAgentAsync, utcClock } from "./pool-resume.ts";
-import { end } from "./pool-settle.ts";
+import { end, isRoundBeingChecked } from "./pool-settle.ts";
 import { freshAgentOnce } from "./pool-fresh-agent.ts";
 import { escalationReason } from "./escalation.ts";
 import { pullLabel } from "./board-view/pull-label.ts";
@@ -79,11 +79,16 @@ export function watchWaitedPulls(ctx: PoolContext, entry: Entry, seen: string): 
   readAndTell(ctx, entry).catch((err) => log(`${entry.ticket.key}: the pull requests it waits on could not be watched (${messageOf(err).split("\n")[0]}); the next watch asks again`)).finally(() => waitReading.delete(place.name));
 }
 
-/** The pull requests to read for an idle worker, by address: those its `working` note waits on, and those it opened that are not known to have merged or closed. A wait `until: "reviewed"` is marked `reviewIsTheWait`, since its review is the wait's own end. */
+/**
+ * The pull requests to read for an idle worker, by address: those its `working` note waits on, and those it opened that are not known to have merged or closed. A wait `until: "reviewed"` is marked `reviewIsTheWait`, since its review is the wait's own end.
+ * So is every pull request of a review round that asks the person's session about a finding it cannot meet (`contradicts`, HEY-83): the block is what it asked about, so the board neither prompts it for that block nor ends it for standing on it.
+ */
 function watchedPulls(entry: Entry): ReadonlyMap<string, { reviewIsTheWait: boolean }> {
-  const waited = (entry.working?.waits ?? []).flatMap((wait) => (wait.kind === "pullRequest" ? [[wait.url, { reviewIsTheWait: wait.until === "reviewed" }] as const] : []));
+  const waits = entry.working?.waits ?? [];
+  const asked = entry.review !== undefined && waits.some((wait) => wait.kind === "session" && wait.escalation === "contradicts");
+  const waited = waits.flatMap((wait) => (wait.kind === "pullRequest" ? [[wait.url, { reviewIsTheWait: asked || wait.until === "reviewed" }] as const] : []));
   const opened = openPulls({ opened: entry.opened }).filter(({ url }) => entry.pullStates?.[url] !== "merged" && entry.pullStates?.[url] !== "closed");
-  return new Map([...opened.map(({ url }) => [url, { reviewIsTheWait: false }] as const), ...waited]);
+  return new Map([...opened.map(({ url }) => [url, { reviewIsTheWait: asked }] as const), ...waited]);
 }
 
 /** One read of the pull requests an idle run waits on, and what follows from it: the prompt, the record, and the hour's end. The run is read again from the store after the reads, since it may have moved on while the host answered. */
@@ -93,7 +98,7 @@ async function readAndTell(ctx: PoolContext, started: Entry): Promise<void> {
   if (self === null) return log("the GitHub account the workers use could not be read, so no pull request a run waits on was checked");
   const troubles = await troublesOf(ctx, started, self);
   const entry = ctx.store.get().entries.find((each) => each.ticket.key === started.ticket.key);
-  if (entry === undefined || entry.working === undefined || entry.phase !== "running") return;
+  if (entry === undefined || !isStillWaiting(ctx, entry)) return;
   const before = entry.working?.fed ?? {};
   const fresh = [...troubles.found].filter(([url, trouble]) => !wasTold(before[url], trouble));
   const refusal = await tellWorker(ctx, entry, fresh);
@@ -105,6 +110,9 @@ async function readAndTell(ctx: PoolContext, started: Entry): Promise<void> {
   if (block === null || current === undefined || !sameRun(ctx, entry)) return;
   if (!freshAgentOnce(ctx, current, { site: "standing-block", why: block })) end(ctx, current, { kind: "needs-human", reason: escalationReason(undefined, block) });
 }
+
+/** Whether the run of `entry` still waits on its `working` note: it runs, and has not since written `reviewed`, whose round is being read in `ctx` (HEY-83). */
+const isStillWaiting = (ctx: PoolContext, entry: Entry): boolean => entry.working !== undefined && entry.phase === "running" && !isRoundBeingChecked(ctx, entry);
 
 /** Tell the worker, with one prompt, of the pull requests in `fresh`, and say so in the log. Returns herdr's refusal, or null when it took the prompt or there was nothing to tell. */
 async function tellWorker(ctx: PoolContext, entry: Entry, fresh: readonly (readonly [string, PullTrouble])[]): Promise<string | null> {

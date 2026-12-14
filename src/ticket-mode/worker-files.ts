@@ -851,10 +851,10 @@ ${connectorsText(connectors)}${reviewNotes?.trim() ? `\n## How this machine revi
 Write \`${ticketDir}/${OUTCOME_FILE}\` as the last thing you do, with exactly one of:
 
 \`\`\`json
-${outcomeExamples(["reviewed", "needs-human"])}
+${round.answersReview === true ? outcomeExamples(["reviewed", "working", "needs-human"]) : outcomeExamples(["reviewed", "needs-human"])}
 \`\`\`
 
-${round.reviewed}${change === null ? "" : ` ${DECISIONS_REVIEWED}`} A person may answer you here after a \`needs-human\` outcome. If one does, carry on with what they said, and write the outcome file again as the last thing you do.
+${round.answersReview === true ? `${UNMEETABLE_FINDING}\n\n` : ""}${round.reviewed}${change === null ? "" : ` ${DECISIONS_REVIEWED}`} A person may answer you here after a \`needs-human\` outcome. If one does, carry on with what they said, and write the outcome file again as the last thing you do.
 `;
 }
 
@@ -880,7 +880,16 @@ Check your pull requests against the new text, and say in your reply what the ch
 `;
 }
 
-type Round = Readonly<{ title: string; opening: string; steps: string; reviewed: string }>;
+/** `answersReview` marks a round that answers a review: it is told what to do with a finding it cannot meet, and may end `working` to ask. */
+type Round = Readonly<{ title: string; opening: string; steps: string; reviewed: string; answersReview?: true }>;
+
+/**
+ * What a feedback round does with a finding it cannot meet (HEY-83). On A11-583 the finding asked for records that no longer existed, and the worker ended its round with nothing pushed and nothing said. A review a reply can answer is still
+ * disputed by one (A11-257); what no reply or change can settle is asked of the person's session, which keeps the run and wakes the same worker with the answer.
+ */
+export const UNMEETABLE_FINDING = "A finding you cannot meet is not a reason to end the round. That is one whose premise is false (it asks for something that does not exist or cannot be made), or one that is right about a problem you can only fix by departing from a decision of the plan or the ticket. "
+  + "Raise it as a session ask: write a `working` outcome with an `until`, whose `waitingOn` is `[{ \"session\": \"<the finding quoted, the conflict, each option with what it means for the pull request, and the option you recommend>\", \"escalation\": \"contradicts\" }]`, and end your turn; the board wakes you with the answer. "
+  + "A review that only asks for what a decision already rules out, or that you judge wrong, is still answered by the reply that disputes it. Never write `reviewed` while a finding is neither fixed and pushed nor answered with a reply.";
 
 /**
  * What a round does with a review that requests changes against a decision (A11-257, which replaced A11-213's stop). A11-213 ended the round `needs-human` so the request reached a person; with the plan's decisions binding the reviewer too,
@@ -956,7 +965,8 @@ function answerRound(who: string, why: string, merge: string | null, prReview: s
     title,
     opening: [`${first} ${who} You are unattended: nobody will answer a question, so decide, do the work, and end by writing the outcome file below.`, ...rest].join("\n\n"),
     steps: [...(merge === null ? [] : [merge]), ...(check === null ? [] : [check]), ...items].map((item, index) => `${index + 1}. ${item}`).join("\n"),
-    reviewed: `Write \`reviewed\` once every finding is answered and what it needed is pushed. The checks on your push are the board's to watch, not yours to wait for. ${REVIEWED_DISPUTED}`,
+    reviewed: `Write \`reviewed\` once every finding is answered and what it needed is pushed. The checks on your push are the board's to watch, not yours to wait for. ${REVIEWED_DISPUTED} A \`reviewed\` that pushes nothing and replies nothing on a pull request the reviewer still blocks is read as the round having stopped, and goes to a person.`,
+    answersReview: true,
   };
 }
 
