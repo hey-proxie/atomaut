@@ -48,15 +48,20 @@ export async function main(argv: string[], env: Record<string, string | undefine
 }
 
 /**
- * The line that tells the worker where the worktree made for `branch` is and what it holds (`repo`, `path`, `base`): the commits of a `reattached`
- * branch are an earlier run's, and unread. PURE.
+ * The line that tells the worker where the worktree `made` for `branch` is and what it holds: the commits of a reattached branch are unread by this
+ * worker. PURE.
  */
-function reportOf({ repo, path, base, reattached }: Prepared, branch: string): string {
-  const where = `worktree for ${repo}: ${path}`;
-  if (reattached === undefined) return `${where} (branch ${branch}, from ${base}). Work and commit only there.`;
-  const commits = `${reattached} commit${reattached === 1 ? "" : "s"}`;
-  return `${where} (branch ${branch}, reattached: it holds ${commits} not on origin/${base}, from an earlier run of this ticket). Read them before you build on them. Work and commit only there.`;
+function reportOf(made: Prepared, branch: string): string {
+  const where = `worktree for ${made.repo}: ${made.path}`;
+  if (made.reattached === undefined) return `${where} (branch ${branch}, from ${made.base}). Work and commit only there.`;
+  const lacks = made.behind === undefined ? "" : `, and lacks ${commitsText(made.behind)} of origin/${made.base}`;
+  const holds = `it holds ${commitsText(made.reattached)} not on origin/${made.base}, left by earlier work on this ticket${lacks}`;
+  const kept = made.pinned === undefined ? "" : ` The detached HEAD of the deleted folder is kept at ${made.pinned}.`;
+  return `${where} (branch ${branch}, reattached: ${holds}). Read them before you build on them.${kept} Work and commit only there.`;
 }
+
+/** `count` commits in words. PURE. */
+const commitsText = (count: number): string => `${count} commit${count === 1 ? "" : "s"}`;
 
 /** The options of the command: the branch to make the worktree from, and the plan step that is stacked on it. */
 type TicketOptions = Readonly<{ from?: string; step?: number }>;

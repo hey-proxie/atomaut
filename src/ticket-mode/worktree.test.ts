@@ -56,6 +56,29 @@ for (const [how, takeAway] of [
   });
 }
 
+test("a deleted folder that was on a detached HEAD leaves that commit on a ref, and the branch is attached", async () => {
+  const { clone, path } = await treeWithWork();
+  gitSync(path, ["checkout", "-q", "--detach"]);
+  commit(path, "on no branch");
+  const head = gitSync(path, ["rev-parse", "HEAD"]).trim();
+  rmSync(path, { recursive: true });
+  const made = await addWorktree({ repo: "repo-a", clone, path, branch: "nbf-6-fix" }, git);
+  assert.equal(made.pinned, `refs/salvage/detached-${head}`);
+  assert.equal(gitSync(clone, ["rev-parse", `refs/salvage/detached-${head}`]).trim(), head);
+  assert.equal(gitSync(path, ["rev-parse", "--abbrev-ref", "HEAD"]).trim(), "nbf-6-fix");
+});
+
+test("a reattached branch that lacks commits of the branch asked for says how many, and is left as it is", async () => {
+  const { clone, path } = await treeWithWork();
+  gitSync(clone, ["worktree", "remove", path]);
+  const remote = join(clone, "..", "remote");
+  gitSync(remote, ["checkout", "-q", "-b", "blocker"]);
+  commit(remote, "on blocker");
+  const made = await addWorktree({ repo: "repo-a", clone, path, branch: "nbf-6-fix", from: "blocker" }, git);
+  assert.deepEqual(made, { repo: "repo-a", path, base: "blocker", reattached: 1, behind: 1 });
+  assert.equal(gitSync(path, ["log", "-1", "--format=%s"]).trim(), "unpushed work");
+});
+
 test("a deleted folder is attached again when the worktree root is named through a link, which git records resolved", async () => {
   const { clone, path, root } = await treeWithWork();
   rmSync(path, { recursive: true });

@@ -35,6 +35,13 @@ test("a run that is starting or running holds its tree even after its ticket set
   }
 });
 
+test("a finished run whose ticket the board closed itself holds nothing, though the state it last read was not settled", () => {
+  const closed = holdOver(JSON.stringify({ entries: [{ ...entry("HEY-1", "finished", "started"), closedByBoard: true }] }));
+  assert.equal(closed.hold(closed.tree), null);
+  const again = holdOver(JSON.stringify({ entries: [{ ...entry("HEY-1", "queued", "started"), closedByBoard: true }] }));
+  assert.match(again.hold(again.tree) ?? "", /phase queued/, "queued again, it is to run here");
+});
+
 test("a queue file that cannot be read as a queue holds every tree under the root, and a missing one holds none", () => {
   for (const text of ["not json", "{}", JSON.stringify({ entries: [{ phase: "queued" }] })]) assertHeldUnread(text);
   const { tree, hold } = holdOver(null);

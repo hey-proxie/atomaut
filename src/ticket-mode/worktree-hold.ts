@@ -4,7 +4,8 @@
  * A TICKET'S TREE CARRIES NO `.a11y-owner` STAMP AND NO ROW CLAIM, so the prune's activity window was its only guard, and that window times git
  * activity, not a worker: on 2026-12-14 the hourly run removed the tree of a worker that was running a benchmark. The board's queue is the record
  * that knows a ticket is queued, running or in review, and a later round of it resumes its worker in the same folder. So a ticket's tree is held
- * from queue to settlement, and a run that is live holds it whatever the tracker says.
+ * from queue to settlement, and a run that is live holds it whatever the tracker says. A finished run whose ticket the board completed itself is
+ * over too: the board stops reading that ticket, so the state it last read can stay unsettled for good.
  *
  * ONLY NODE BUILTINS AND TYPES ARE IMPORTED, so `prune-worktrees.ts`, which `row-claim.ts` loads before `pnpm install` (#1373), can import it.
  */
@@ -44,8 +45,11 @@ function entryHold(path: string, entry: Entry | undefined, rules: Rules): string
   return `${path} is kept: ticket ${entry.ticket.key} is on the board's queue (phase ${entry.phase}, tracker state ${state}), and its worker runs or resumes here`;
 }
 
-/** Whether nothing of `entry` is left to run: its run is not live by `isLive`, and its ticket's state is one of `settled`. */
-const isOver = (entry: Entry, { settled, isLive }: Rules): boolean => !isLive(entry) && settled.has(entry.trackerState ?? "");
+/** Whether nothing of `entry` is left to run: its run is not live by `isLive`, and its ticket's state is one of `settled` or the board closed it. */
+const isOver = (entry: Entry, { settled, isLive }: Rules): boolean => !isLive(entry) && (settled.has(entry.trackerState ?? "") || closedAfterRun(entry));
+
+/** Whether the board completed the ticket (`closedByBoard`) and the run is finished by its `phase`: a run queued again is to work again. */
+const closedAfterRun = ({ phase, closedByBoard }: Entry): boolean => phase === "finished" && closedByBoard === true;
 
 /** The ticket whose folder holds `path`: its first segment under `root`, or null for the root itself and anything outside it. PURE. */
 function ticketOf(root: string, path: string): string | null {

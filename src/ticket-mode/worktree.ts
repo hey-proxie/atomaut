@@ -24,9 +24,10 @@ export const defaultGit: Git = (cwd, args) => new Promise((resolve, reject) => {
 
 /**
  * A worktree made or reused: its repository, path and base branch; when it was made from a stacked branch (`from`), the commit it was branched at;
- * and when it was attached to a branch that already existed, how many commits that branch holds and `origin/<base>` does not.
+ * and when it was attached to a branch that already existed, how many commits that branch holds and `origin/<base>` does not (`reattached`), how
+ * many it lacks of them (`behind`), and the ref a deleted folder's detached HEAD was kept on (`pinned`).
  */
-export type Prepared = Readonly<{ repo: string; path: string; base: string; sha?: string; reattached?: number }>;
+export type Prepared = Readonly<{ repo: string; path: string; base: string; sha?: string; reattached?: number; behind?: number; pinned?: string }>;
 
 /**
  * A worktree of `clone` at `path` on a new `branch`, from the remote's default branch, freshly fetched, or from the remote's branch `from`, such
@@ -49,23 +50,48 @@ export async function addWorktree({ repo, clone, path, branch, from }: { repo: s
 
 /**
  * A worktree of `repo` at `path` on the `branch` that `clone` already has, after the folder an earlier run worked in was removed, made through `git`.
- * `base` is the branch its own commits are counted against. A folder deleted behind git's back is still registered, and `add` refuses its path until
- * that one registration is dropped. No `--force`: git itself refuses a locked registration.
+ * The branch is attached as it is, and counted against `base`. A folder deleted behind git's back is still registered, and `add` refuses its path
+ * until that one registration is dropped. No `--force`: git itself refuses a locked registration.
  */
 async function reattachWorktree({ repo, clone, path, branch, base }: { repo: string; clone: string; path: string; branch: string; base: string }, git: Git): Promise<Prepared> {
   const registered = await registeredWorktrees(clone, git);
   const elsewhere = registered.find((tree) => tree.branch === branch && realLocation(tree.path) !== realLocation(path));
   if (elsewhere) throw new Error(`${repo}: branch ${branch} is checked out at ${elsewhere.path}, so it is not attached at ${path}`);
-  if (registered.some((tree) => realLocation(tree.path) === realLocation(path))) await git(clone, ["worktree", "remove", path]);
+  const stale = registered.find((tree) => realLocation(tree.path) === realLocation(path));
+  const pinned = stale === undefined ? undefined : await dropRegistration(clone, stale, git);
   await git(clone, ["worktree", "add", "--quiet", path, branch]);
-  const reattached = Number((await git(clone, ["rev-list", "--count", `origin/${base}..refs/heads/${branch}`])).trim());
-  return { repo, path, base, reattached };
+  const reattached = await countCommits(clone, `origin/${base}..refs/heads/${branch}`, git);
+  const behind = await countCommits(clone, `refs/heads/${branch}..origin/${base}`, git);
+  return { repo, path, base, reattached, ...(behind > 0 ? { behind } : {}), ...(pinned === undefined ? {} : { pinned }) };
 }
 
-/** The worktrees `clone` has registered, read through `git`, whether or not their folders are still there, with the branch each is on. */
-async function registeredWorktrees(clone: string, git: Git): Promise<{ path: string; branch: string | undefined }[]> {
+/** A worktree a clone has registered: its folder, the commit it is on, and the branch, or none when its HEAD is detached. */
+type Registered = Readonly<{ path: string; head: string; branch: string | undefined }>;
+
+/** The worktrees `clone` has registered, read through `git`, whether or not their folders are still there. */
+async function registeredWorktrees(clone: string, git: Git): Promise<Registered[]> {
   const blocks = (await git(clone, ["worktree", "list", "--porcelain"])).split("\n\n").filter((block) => block.startsWith("worktree "));
-  return blocks.map((block) => ({ path: block.slice("worktree ".length, block.indexOf("\n")), branch: /^branch refs\/heads\/(.+)$/m.exec(block)?.[1] }));
+  return blocks.map((block) => ({
+    path: block.slice("worktree ".length, block.indexOf("\n")),
+    head: /^HEAD (\S+)$/m.exec(block)?.[1] ?? "",
+    branch: /^branch refs\/heads\/(.+)$/m.exec(block)?.[1],
+  }));
+}
+
+/**
+ * Unregister the worktree `tree`, whose folder is gone, from `clone`, through `git`. A detached HEAD is held by that registration alone, so its
+ * commit is first put on a ref, which is returned.
+ */
+async function dropRegistration(clone: string, tree: Registered, git: Git): Promise<string | undefined> {
+  const pinned = tree.branch === undefined ? `refs/salvage/detached-${tree.head}` : undefined;
+  if (pinned !== undefined) await git(clone, ["update-ref", pinned, tree.head]);
+  await git(clone, ["worktree", "remove", tree.path]);
+  return pinned;
+}
+
+/** How many commits `range` holds in `clone`, asked through `git`. */
+async function countCommits(clone: string, range: string, git: Git): Promise<number> {
+  return Number((await git(clone, ["rev-list", "--count", range])).trim());
 }
 
 /** `path` with the links of its existing part followed, as git records a worktree, so that a folder that is gone still compares equal to its registration. */
