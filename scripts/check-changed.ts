@@ -11,13 +11,14 @@
 // THE SUITE NEEDS A PROJECT TO RUN AGAINST, and the runner lays it (`src/test-host.ts`, HEY-74). This hands the runner the caller's `AGENT_ORG_HOST` as it is, which on a worker names the live project:
 // the runner never reads a project from it, and watches its files for a write. A fixture named here instead would be the only thing watched.
 import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sandboxGitEnv } from "../src/lib/git-env.ts";
 import { insideSlot, runUnderSlot, SuiteSlotRefusal } from "../src/suite-slots.ts";
 import { eslintEntryOf, isEntryScript, LINT_TARGETS, lintCacheDirectory, lintCacheKey, runKeyedEslint } from "./lint-cache.ts";
-import { buildImporterMap, loadSources } from "./rstest/import-graph.ts";
-import { type LintScope, selectLintScope, selectTests, suiteTestFiles, type TestSelection } from "./rstest/select-tests.ts";
+import { buildImporterMap, type ImporterMap, loadSources, type SourceText } from "./rstest/import-graph.ts";
+import { type Fallback, type LintScope, selectLintScope, selectTests, suiteTestFiles, type TestSelection } from "./rstest/select-tests.ts";
 
 const SOURCE_FILE = /\.(ts|tsx|mjs|js)$/;
 const GRAPH_ROOTS = ["src/", "plugins/", "scripts/"] as const;
@@ -25,9 +26,10 @@ const RSTEST_CONFIG = "scripts/rstest/rstest.config.ts";
 const DEFAULT_BRANCHES = ["origin/main", "main"] as const;
 
 /** Everything one run decided before it ran anything. */
-export interface CheckPlan { base: string; changed: string[]; lint: LintScope; tests: TestSelection }
+export interface CheckPlan { base: string; changed: string[]; lint: LintScope; tests: TestSelection; suite: number }
 
-const git = (root: string, args: readonly string[]): string => {
+/** `git` in `root` with `args`, its output; a failure throws with what `git` said. */
+export const git = (root: string, args: readonly string[]): string => {
   const result = spawnSync("git", args, { cwd: root, env: sandboxGitEnv(), encoding: "utf8" });
   if (result.status !== 0) throw new Error(`git ${args.join(" ")} failed: ${result.stderr.trim()}`);
   return result.stdout;
@@ -147,21 +149,48 @@ export function describePlan(plan: CheckPlan, root: string): string[] {
     out.push(`lint: ${plural(plan.lint.files.length, "changed file")}, cache ${lintCacheDirectory(".", lintCacheKey(root))}`);
   }
   out.push("typecheck: the whole program (tsc --noEmit, incremental in node_modules/.cache/tsc)");
+  out.push(describeSelection(plan.tests, plan.suite));
   if (plan.tests.kind === "fallback") {
-    out.push("tests: FALLBACK, the whole suite", ...plan.tests.fallbacks.map((fallback) => `  ${fallback.path}: ${fallback.why}`));
+    out.push(...plan.tests.fallbacks.map((fallback) => `  ${fallback.path}: ${fallback.why}`));
   } else {
-    out.push(`tests: ${plan.tests.tests.length} selected`, ...plan.tests.tests.map((test) => `  ${test.file}: ${test.why}`));
+    out.push(...plan.tests.tests.map((test) => `  ${test.file}: ${test.why}`));
     out.push(...plan.tests.unreached.map((path) => `  (no test imports or names ${path})`));
   }
   return out;
 }
 
+/** The one `tests: N of M: <rule>` line every run prints: how many of the `suite` files run, and the rule that chose the `tests`. */
+export function describeSelection(tests: TestSelection, suite: number): string {
+  if (tests.kind === "fallback") return describeFallback(tests.fallbacks, suite);
+  const count = tests.tests.length;
+  if (count === 0) return `tests: 0 of ${suite}: no test imports or names a changed file`;
+  const readers = tests.tests.filter((test) => test.readsTree).length;
+  const read = readers === 0 ? "" : `, and the tests that read the source tree (${readers})`;
+  return `tests: ${count} of ${suite}: the tests that import or name a changed file (${count - readers})${read}`;
+}
+
+/** The line for a fallback: all of the `suite`, the first of the `fallbacks` that did it, and how many others. */
+function describeFallback(fallbacks: readonly Fallback[], suite: number): string {
+  const [first, ...others] = fallbacks;
+  const more = others.length === 0 ? "" : ` (+${others.length} more)`;
+  return `tests: ${suite} of ${suite}: FALLBACK, ${first.path}: ${first.why}${more}`;
+}
+
 /** Decide what to run for `changed` (repo-relative) in the repository at `root`. */
 export function planChecks(root: string, base: string, changed: string[]): CheckPlan {
-  const present = lines(git(root, ["ls-files", "--cached", "--others", "--exclude-standard"]));
+  const { present, testFiles, sources, importers } = readTree(root);
+  const tests = selectTests({ changed, testFiles, importers, sources });
+  return { base, changed, lint: lintScopeFor(changed, new Set(present), tests), tests, suite: testFiles.length };
+}
+
+/** What a selection reads of the checkout: the files on disk, the suite among them, and the import graph. */
+export interface Tree { present: string[]; testFiles: string[]; sources: SourceText[]; importers: ImporterMap }
+
+/** Read the checkout at `root`. `git ls-files` still lists a tracked file deleted in the working tree, and that one is left out: there is nothing to run or lint. */
+export function readTree(root: string): Tree {
+  const present = lines(git(root, ["ls-files", "--cached", "--others", "--exclude-standard"])).filter((path) => existsSync(join(root, path)));
   const sources = loadSources(root, present.filter((path) => SOURCE_FILE.test(path) && GRAPH_ROOTS.some((dir) => path.startsWith(dir))));
-  const tests = selectTests({ changed, testFiles: suiteTestFiles(present), importers: buildImporterMap(root, sources), sources });
-  return { base, changed, lint: lintScopeFor(changed, new Set(present), tests), tests };
+  return { present, testFiles: suiteTestFiles(present), sources, importers: buildImporterMap(root, sources) };
 }
 
 /** The lint scope: the changed files, or the whole tree when a lint input changed or the suite fell back (a whole-tree lint with a warm cache re-lints only what changed). */
@@ -177,11 +206,11 @@ export function changedSince(root: string, base: string): string[] {
   return [...new Set([...tracked, ...untracked])].sort();
 }
 
-/** The merge base of HEAD with the default branch (`origin/main`, else `main`), or with `base` when the caller names one. */
-export function mergeBaseOf(root: string, base?: string): string {
+/** The merge base of `head` in the checkout at `root` with the default branch (`origin/main`, else `main`), or with `base` when the caller names one. */
+export function mergeBaseOf(root: string, base?: string, head = "HEAD"): string {
   const candidates = base === undefined ? DEFAULT_BRANCHES : [base];
   for (const candidate of candidates) {
-    const result = spawnSync("git", ["merge-base", "HEAD", candidate], { cwd: root, env: sandboxGitEnv(), encoding: "utf8" });
+    const result = spawnSync("git", ["merge-base", head, candidate], { cwd: root, env: sandboxGitEnv(), encoding: "utf8" });
     if (result.status === 0) return result.stdout.trim();
   }
   throw new Error(`no merge base: none of ${candidates.join(", ")} is a commit here. Pass --base <ref>.`);

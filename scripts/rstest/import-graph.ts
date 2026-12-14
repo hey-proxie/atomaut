@@ -15,14 +15,12 @@
 // the graph misses is caught there; `check:changed` is the fast check, not the gate.
 import { readFileSync, statSync } from "node:fs";
 import { dirname, join, posix, relative, resolve, sep } from "node:path";
-// The tool's own comment stripper (blanks to whitespace of the same length), so a path or an import inside a comment is not an edge.
-import { stripComments } from "../../src/lib/local-import-closure.ts";
 
 /** Every file mapped to the files that import it directly, all paths relative to the repository root with `/` separators. */
 export type ImporterMap = ReadonlyMap<string, readonly string[]>;
 
-/** The files a graph is built from: their repo-relative path and their text with comments blanked. */
-export interface SourceText { path: string; text: string }
+/** The files a graph is built from: their repo-relative path, their text with comments blanked, and the text as written, for what parses it. */
+export interface SourceText { path: string; text: string; raw: string }
 
 /** How a file reaches a changed one: the changed file it started from, and the files between (importer first, the changed file last). */
 export interface Reach { changed: string; via: readonly string[]; kind: "imports" | "names" }
@@ -38,20 +36,29 @@ const TYPE_ONLY_STATEMENT = /\b(?:import|export)\s+type\s+(?!from\b)[^;'"]*?\bfr
 /** A string literal that is a relative path (`./x`, `../x/y.ts`), with no space or interpolation in it. */
 const RELATIVE_PATH_LITERAL = /['"`](\.{1,2}\/[^'"`\s${}]+)['"`]/g;
 const EXTENSION_TRIES = ["", ".ts", ".tsx", ".mjs", ".js"] as const;
+/**
+ * A string literal (captured), or a comment. Whichever starts first wins, so a `/*` or a `//` inside a string is not a comment: one string with `/*` in it blanked 190 lines of a test,
+ * and the `new URL("./x.ts", ...)` among them (HEY-54). A quote inside a regex literal can still keep a comment, which adds an edge and never drops one.
+ */
+const STRING_OR_COMMENT = /("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g;
+
+/** `text` with each comment turned to spaces, newlines kept, so a path or an import inside one is not an edge. */
+const blankComments = (text: string): string => text.replace(STRING_OR_COMMENT, (match, literal: string | undefined) => literal ?? match.replace(/[^\n]+/g, (run) => " ".repeat(run.length)));
 
 const toRepoPath = (root: string, absolute: string): string => relative(root, absolute).split(sep).join(posix.sep);
 
 const isFile = (path: string): boolean => statSync(path, { throwIfNoEntry: false })?.isFile() === true;
 
 /**
- * Read every file in `paths` (repo-relative) with its comments blanked. A path with no file is skipped: `git ls-files` lists a tracked file deleted in the working tree, and its importers are
+ * Read every file in `paths` (repo-relative), as written and with its comments blanked. A path with no file is skipped: `git ls-files` lists a tracked file deleted in the working tree, and its importers are
  * reached through the specifier they keep. Any other failure (permission, a directory, an I/O error) THROWS, naming the path: a file the graph could not read looks like a file with no imports,
  * and the tests that import the changed file through it would be left out without a word.
  */
 export function loadSources(root: string, paths: readonly string[]): SourceText[] {
   return paths.flatMap((path) => {
     try {
-      return [{ path, text: stripComments(readFileSync(join(root, path), "utf8")) }];
+      const raw = readFileSync(join(root, path), "utf8");
+      return [{ path, text: blankComments(raw), raw }];
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
       throw new Error(`check:changed cannot read ${path}, so the import graph would silently omit its imports: ${(error as Error).message}`, { cause: error });
