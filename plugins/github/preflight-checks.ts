@@ -12,8 +12,8 @@
  * THE HOST'S `gh` MAY BE THE ROUTING WRAPPER. It hands a call that names no token to a role's App, so the account's calls turn that off (`A11Y_APP_ROLES` empty), and it refuses a call that names no config
  * folder, token or not, so the App's calls name the workers' folder too.
  *
- * A READ GITHUB REFUSES IS NOT "NO BOARD": a board is created only where GitHub answered that there is none, so no second board is made over a missing permission. GitHub gives that same answer for a private
- * board the asking account was not given, which nothing here can tell apart; an App with the organisation's Projects permission sees every one.
+ * A READ GITHUB REFUSES IS NOT "NO BOARD": a board is created only where GitHub answered that there is none, so no second board is made over a missing permission. GitHub may give that same answer for a private
+ * board the asking account was not given, which nothing here could tell apart; an App with the organisation's Projects permission sees every one.
  */
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
