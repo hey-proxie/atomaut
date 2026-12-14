@@ -26,10 +26,11 @@ const GRAPH_FILE = /^(src|plugins|scripts)\/.*\.(ts|tsx|mjs|js)$/;
 
 const startsWithOneOf = (prefixes: readonly string[]) => (path: string): boolean => prefixes.some((prefix) => path.startsWith(prefix));
 
-/** THE CONTROL: a graph with no edges has no cycle, so `importers` must hold two edges that stay: row mode's gate and `answers.ts` both read the leaf. */
+/** THE CONTROL: a graph with no edges has no cycle, so `importers` must hold an edge of each side that stays. */
 function assertTheGraphHoldsEdges(importers: ImporterMap): void {
-  const readers = importers.get("src/messaging/answer-provenance.ts") ?? [];
-  assert.deepEqual([...readers].sort(), ["src/messaging/answers.ts", "src/work-gate/causes/rows-chairman.ts"]);
+  for (const [imported, importer] of [["src/work-gate/tick/tick-decisions-and-flags.ts", "src/work-gate.ts"], ["src/messaging/converse.ts", "src/messaging/answers.ts"]]) {
+    assert.ok(importers.get(imported)?.includes(importer), `the graph does not hold ${importer}'s import of ${imported}`);
+  }
 }
 
 const describeCycle = ({ ticketSide, chain }: MixedCycle): string =>
