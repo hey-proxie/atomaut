@@ -16,7 +16,7 @@ test("HEY-78: a release is found through the plugin's bin link, and is named for
   const { root } = machine();
   addRelease(root, "0.5.17-bbbb");
   const release = addRelease(root, "0.5.16-aaaa");
-  assert.deepEqual(pluginRelease(root, lookup), { directory: realpathSync(release), name: "0.5.16-aaaa" }, "the one the link names, not the newest in releases/");
+  assert.deepEqual(pluginRelease(root, lookup), { directory: realpathSync(release), name: "0.5.16-aaaa", launcher: true }, "the one the link names, not the newest in releases/");
   assert.deepEqual(missingPluginBuild(root, existsSync), [], "with no node_modules and no dist in the root");
 });
 
@@ -29,8 +29,8 @@ test("HEY-78: a bin link that leads outside releases/ is no release", () => {
   assert.equal(pluginRelease(machine().root, lookup), null, "nor is a root with no .ovis at all");
 });
 
-test("HEY-78: a release without its server, its browser client or its launcher is none, and the root is then judged by node_modules and dist", () => {
-  for (const file of ["ovis-server", "dist/index.html", "bin/ovis-launcher"]) assertBroken(file);
+test("HEY-78: a release without its server or its browser client is none, and the root is then judged by node_modules and dist", () => {
+  for (const file of ["ovis-server", "dist/index.html"]) assertBroken(file);
   const built = machine().root;
   for (const folder of ["node_modules", "dist"]) mkdirSync(join(built, folder));
   assert.deepEqual(missingPluginBuild(built, existsSync), [], "an old source build needs no release");
@@ -50,6 +50,27 @@ function machine() {
   const home = tmpDir("terminal-release-home-");
   return { root: tmpDir("terminal-release-root-"), home, env: { AGENT_ORG_HOME: join(home, "agent-org") } };
 }
+
+test("HEY-78: the launcher is optional, as it is to the plugin's installer; a copy made without it is made again once the release has it", () => {
+  const { root, home, env } = machine();
+  const launcher = join(addRelease(root, "0.5.16-aaaa"), "bin", "ovis-launcher");
+  rmSync(launcher);
+  const without = pluginRelease(root, lookup)!;
+  assert.equal(without.launcher, false);
+  assert.deepEqual(missingPluginBuild(root, existsSync), []);
+  const staged = stageRelease(without, env, home);
+  writeFileSync(launcher, "installed by a later repair", { mode: 0o755 });
+  stageRelease(pluginRelease(root, lookup)!, env, home);
+  assert.equal(readFileSync(join(staged, "bin", "ovis-launcher"), "utf8"), "installed by a later repair");
+});
+
+test("HEY-78: a checkout the plugin was told to run from source has no release, whatever the bin link names", () => {
+  const { root } = machine();
+  addRelease(root, "0.5.16-aaaa");
+  writeFileSync(join(root, ".ovis", "server", "from-source"), "0.5.16\n");
+  assert.equal(pluginRelease(root, lookup), null);
+  assert.deepEqual(missingPluginBuild(root, existsSync), ["node_modules", "dist"]);
+});
 
 test("HEY-78: the release is copied under the agent-org home once, and the copy outlives the plugin's folder", () => {
   const { root, home, env } = machine();

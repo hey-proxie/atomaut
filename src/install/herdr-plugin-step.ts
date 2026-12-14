@@ -24,8 +24,8 @@ export const isInstallCommand = (command: string): boolean => command === PLUGIN
 /** Whether `earlier`, the last run's record, is `command` failing at `tag`: an install that did not take is not run again for the same release. */
 export const installTried = (earlier: PluginFailure | undefined, command: string, tag: string): boolean => earlier?.command === command && earlier.tag === tag;
 
-/** How one install is made: the command it is said and recorded with, the run of it, and who printed its output. */
-export type InstallStep = Readonly<{ command: string; run: (env: Env) => RunResult; speaker: string }>;
+/** How one install is made: the command it is said and recorded with, the run of it, who printed its output, and, for a command that only works there, ` in <folder>` for its failure line. */
+export type InstallStep = Readonly<{ command: string; run: (env: Env) => RunResult; speaker: string; folder: string }>;
 
 /** What making an install asks of the machine. */
 export type InstallSeams = Readonly<{ herdr: HerdrRun; pluginAction: PluginActionRun; exists: (path: string) => boolean }>;
@@ -39,7 +39,7 @@ export type InstallSeams = Readonly<{ herdr: HerdrRun; pluginAction: PluginActio
 export function installStep(seams: InstallSeams, plugin: Readonly<{ repo: string; tag: string; repairRoot: string | null }>): InstallStep {
   const { repo, tag, repairRoot } = plugin;
   if (repairRoot !== null && seams.exists(join(repairRoot, PLUGIN_ACTION_ARGS[1]))) {
-    return { command: PLUGIN_INSTALL_ACTION, run: (env) => seams.pluginAction(repairRoot, PLUGIN_ACTION_ARGS, env), speaker: "it" };
+    return { command: PLUGIN_INSTALL_ACTION, run: (env) => seams.pluginAction(repairRoot, PLUGIN_ACTION_ARGS, env), speaker: "it", folder: ` in ${repairRoot}` };
   }
-  return { command: pluginInstallCommand(repo, tag), run: (env) => seams.herdr(["plugin", "install", repo, "--ref", tag, "-y"], env), speaker: "herdr" };
+  return { command: pluginInstallCommand(repo, tag), run: (env) => seams.herdr(["plugin", "install", repo, "--ref", tag, "-y"], env), speaker: "herdr", folder: "" };
 }

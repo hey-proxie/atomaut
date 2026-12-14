@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { effectiveTerminal, herdrConfigDir, herdrSocket, localTerminalPort, loopbackPort, PAIRING_STEPS, pluginConfigDir, pluginRoot, terminalAddress, terminalPairProgram, terminalProgram, terminalTarget } from "./terminal.ts";
 
 const RELEASE = "/h/.agent-org/terminal/releases/0.5.16-aaaa";
-const released = { env: { XDG_CONFIG_HOME: "/x" }, home: "/h", session: "work", port: 7400, root: "/r", release: RELEASE, bun: "/h/.bun/bin/bun", path: "/usr/bin" };
+const released = { env: { XDG_CONFIG_HOME: "/x" }, home: "/h", session: "work", port: 7400, root: "/r", release: RELEASE, launcher: true, bun: "/h/.bun/bin/bun", path: "/usr/bin" };
 
 test("HEY-78: a prebuilt release runs under its launcher, from its own folder, with the session's socket under both names", () => {
   const program = terminalProgram(released);
@@ -17,6 +17,12 @@ test("HEY-78: a prebuilt release runs under its launcher, from its own folder, w
     PATH: "/h/.bun/bin:/usr/bin",
   });
   assert.equal(terminalProgram({ ...released, bun: null }).environment.PATH, "/usr/bin", "a release needs no bun");
+});
+
+test("HEY-78: a release with no launcher runs its server's supervisor, under the same environment", () => {
+  const program = terminalProgram({ ...released, launcher: false });
+  assert.deepEqual(program.argv, [`${RELEASE}/ovis-server`, "supervisor"]);
+  assert.deepEqual(program.environment, terminalProgram(released).environment);
 });
 
 test("HEY-78: a plugin with no release runs its supervisor under bun, with the environment it had", () => {

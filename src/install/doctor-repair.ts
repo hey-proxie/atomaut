@@ -172,6 +172,7 @@ function heldBack(repair: Repair, { context, runsLive }: RepairOptions): string 
   if (repair.item !== undefined) return `left for a person (${repair.item})`;
   if (repair.creates !== undefined && context === "update") return "left for `agent-org doctor --fix`, since the update creates nothing a person has not asked for";
   if (repair.runs === "update" && context === "update") return "left to the update that is running now";
+  if (repair.runs === "install" && context === "update") return "left to `agent-org doctor --fix`, since the update installs a plugin only once per release";
   if (repair.runs === "restart" && runsLive()) return "waits until no run is live, since it restarts what the live runs use";
   if (repair.runs === "start" && context === "update") return "left as it is by the update, since a service that is not running may be a person's choice (`agent-org stop`, an onboard opt-out); `agent-org doctor --fix` starts it";
   return null;

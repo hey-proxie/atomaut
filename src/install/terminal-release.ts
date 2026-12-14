@@ -3,7 +3,8 @@
  * herdr web ui's prebuilt release: what counts as a built plugin, and the copy of its release the terminal service runs (HEY-78).
  *
  * Since 0.5.x the plugin's source is not built. Its install step downloads a signed server into `<root>/.ovis/server/releases/<name>` and points `<root>/.ovis/server/bin` at the one that runs, so a root
- * with no `node_modules` and no `dist` is whole. The release that runs is read through that link, never picked from `releases/`, so agent-org cannot disagree with the plugin about which it is.
+ * with no `node_modules` and no `dist` is whole. The release that runs is read through that link, never picked from `releases/`, so agent-org cannot disagree with the plugin about which it is. A
+ * `from-source` file beside the link is the plugin's record that it was told to run its source instead, and then no release counts.
  *
  * The terminal runs a copy under the agent-org home: a plugin update deletes the plugin's folder, and it did so under a running server.
  * @module
@@ -12,8 +13,11 @@ import { cpSync, existsSync, mkdirSync, readdirSync, realpathSync, renameSync, r
 import { basename, dirname, join } from "node:path";
 import { agentOrgHome, type Env } from "./paths.ts";
 
-/** What a release must hold to run: the server, the browser client it serves, and the launcher the unit starts it with. */
-const RELEASE_FILES = ["ovis-server", join("dist", "index.html"), join("bin", "ovis-launcher")] as const;
+/** What a release must hold to run: the server and the browser client it serves. */
+const RELEASE_FILES = ["ovis-server", join("dist", "index.html")] as const;
+
+/** The launcher a release may hold. The plugin's installer leaves it out when it cannot fetch or run it, and the server then runs without it. */
+const LAUNCHER = join("bin", "ovis-launcher");
 
 /** The folders the build of a plugin with no release leaves in its root: its dependencies and its built code. A root without either cannot run (A11-469). */
 const PLUGIN_BUILD = ["node_modules", "dist"] as const;
@@ -21,8 +25,8 @@ const PLUGIN_BUILD = ["node_modules", "dist"] as const;
 /** A folder a copy is made in before it is renamed into place, named for the process that makes it. */
 const STAGE_PREFIX = ".stage-";
 
-/** The release a plugin runs: its folder, and that folder's name, such as `0.5.16-615f970e`. */
-export type PluginRelease = Readonly<{ directory: string; name: string }>;
+/** The release a plugin runs: its folder, that folder's name, such as `0.5.16-615f970e`, and whether it holds a launcher. */
+export type PluginRelease = Readonly<{ directory: string; name: string; launcher: boolean }>;
 
 /** What finding a release asks of the machine: the real path of a path, or null when nothing is there, and whether a path exists. */
 export type ReleaseLookup = Readonly<{ realpath: (path: string) => string | null; exists: (path: string) => boolean }>;
@@ -38,22 +42,28 @@ export function realpathOrNull(path: string): string | null {
 
 const serverDir = (root: string) => join(root, ".ovis", "server");
 
+const runsFromSource = (root: string, exists: (path: string) => boolean): boolean => exists(join(serverDir(root), "from-source"));
+
+const hasLauncher = (directory: string, exists: (path: string) => boolean): boolean => exists(join(directory, LAUNCHER));
+
 /** Whether `directory` holds everything a release needs to run, each asked of `exists`. */
 export const isWholeRelease = (directory: string, exists: (path: string) => boolean): boolean => RELEASE_FILES.every((file) => exists(join(directory, file)));
 
 /** What the plugin at `root` lacks to run, each asked of `exists`: nothing when its release is whole, else the folders of a source build that are not there. */
 export const missingPluginBuild = (root: string, exists: (path: string) => boolean): readonly string[] =>
-  isWholeRelease(join(serverDir(root), "bin"), exists) ? [] : PLUGIN_BUILD.filter((folder) => !exists(join(root, folder)));
+  !runsFromSource(root, exists) && isWholeRelease(join(serverDir(root), "bin"), exists) ? [] : PLUGIN_BUILD.filter((folder) => !exists(join(root, folder)));
 
 /** The release the plugin at `root` runs, found with `lookup`: the whole folder under `releases/` that its `bin` link names, or null when it has none. */
 export function pluginRelease(root: string, lookup: ReleaseLookup): PluginRelease | null {
   const releases = lookup.realpath(join(serverDir(root), "releases"));
   const directory = lookup.realpath(join(serverDir(root), "bin"));
-  if (releases === null || directory === null || !isReleaseIn(releases, directory, lookup)) return null;
-  return { directory, name: basename(directory) };
+  if (releases === null || directory === null || !isRunnable(root, { releases, directory }, lookup)) return null;
+  return { directory, name: basename(directory), launcher: hasLauncher(directory, lookup.exists) };
 }
 
-const isReleaseIn = (releases: string, directory: string, lookup: ReleaseLookup): boolean => dirname(directory) === releases && isWholeRelease(directory, lookup.exists);
+/** Whether the plugin at `root` runs `directory`, asked of `lookup`: a whole release in its `releases` folder, and not set aside for its source. */
+const isRunnable = (root: string, { releases, directory }: Readonly<{ releases: string; directory: string }>, lookup: ReleaseLookup): boolean =>
+  !runsFromSource(root, lookup.exists) && dirname(directory) === releases && isWholeRelease(directory, lookup.exists);
 
 const stagedReleases = (env: Env, home: string) => join(agentOrgHome(env, home), "terminal", "releases");
 
@@ -69,13 +79,16 @@ export const stagedReleaseDir = (env: Env, home: string, name: string): string =
  */
 export function stageRelease(release: PluginRelease, env: Env, home: string): string {
   const staged = stagedReleaseDir(env, home, release.name);
-  if (!isWholeRelease(staged, existsSync)) {
+  if (!isWholeCopy(staged, release)) {
     copyIntoPlace(release.directory, staged);
     prune(dirname(staged), release.name);
   }
   markUsed(staged);
   return staged;
 }
+
+/** Whether the copy at `staged` holds all that `release` runs with: one made before the release had a launcher does not. */
+const isWholeCopy = (staged: string, release: PluginRelease): boolean => isWholeRelease(staged, existsSync) && (!release.launcher || hasLauncher(staged, existsSync));
 
 /** Sets the time of the copy at `staged` to now: a copy's time is when it was last asked for, which is what `prune` orders them by. */
 function markUsed(staged: string): void {

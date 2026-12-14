@@ -29,8 +29,8 @@ export type RepairResult = Readonly<{ ok: boolean; line: string }>;
 /** The items of the escalation list a row's fix can need a person for (A11-500): a person's login or a secret (`access`), or a pinned tool or machine setup (`frozen`). */
 export type PersonItem = Extract<EscalationId, "access" | "frozen">;
 
-/** What a repair runs that the runner holds back in some places (A11-500): `agent-org update`, a restart of what live runs use, or a start of a service that is not running. */
-export type RepairRuns = "update" | "restart" | "start";
+/** What a repair runs that the runner holds back in some places (A11-500): `agent-org update`, a plugin install, a restart of what live runs use, or a start of a service that is not running. */
+export type RepairRuns = "update" | "install" | "restart" | "start";
 
 /**
  * What a failing or warning row's fix does when no person runs it (A11-500): `doctor --fix` and the update service run it through `repairAll` (`install/doctor-repair.ts`). `says` is the one line printed before it

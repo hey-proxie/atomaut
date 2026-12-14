@@ -92,6 +92,7 @@ class HerdrWorld {
 
   /** Whether the plugin's root holds `path`: its release, its install step, or a build folder that is not missing. */
   private exists(path: string): boolean {
+    if (path.endsWith("/from-source")) return false;
     if (path.includes("/.ovis/")) return this.state.release;
     if (path.endsWith("/scripts/plugin-launch.ts")) return this.start.launcher === true;
     return !this.state.unbuilt.some((folder) => path.endsWith(`/${folder}`));

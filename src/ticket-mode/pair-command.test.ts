@@ -21,7 +21,7 @@ test("HEY-78: ticket:pair runs a release's own `plugin pair`, from the copy the 
   };
   const argvOf = () => (terminalPair(withTerminal({ served: false }), 7318, device) as { argv: string[] }).argv;
   assert.deepEqual(argvOf(), [join(release, "ovis-server"), "plugin", "pair"]);
-  const staged = stageRelease({ directory: release, name: "0.5.16-aaaa" }, {}, home);
+  const staged = stageRelease({ directory: release, name: "0.5.16-aaaa", launcher: true }, {}, home);
   assert.deepEqual(argvOf(), [join(staged, "ovis-server"), "plugin", "pair"]);
 });
 

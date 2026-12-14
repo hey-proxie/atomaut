@@ -350,7 +350,7 @@ type TerminalPlace = Readonly<{ machine: Readonly<{ env: Env; home: string; sess
 /** The program of a plugin with a prebuilt release, at `place`: the copy of `release` under the agent-org home, which `prepareUnit` makes. */
 function releaseProgram(place: TerminalPlace, release: PluginRelease) {
   const { machine, bun } = place;
-  return { ...terminalProgram({ ...machine, bun, release: stagedReleaseDir(machine.env, machine.home, release.name) }), release };
+  return { ...terminalProgram({ ...machine, bun, release: stagedReleaseDir(machine.env, machine.home, release.name), launcher: release.launcher }), release };
 }
 
 /** The program of a plugin with no release, at `place`, built from its source: with no build either, asked of `exists`, it has nothing to run. REFUSES a machine with no bun. */

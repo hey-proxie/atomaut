@@ -115,7 +115,7 @@ export function terminalPair(settings: TicketSettings, port: number, deps: Termi
   const bun = findBun(deps.home, path, deps.exists);
   const machine = { env: deps.env, home: deps.home, session: settings.herdrSession, port, root, path };
   const release = pluginRelease(root, { realpath: deps.realpath ?? realpathOrNull, exists: deps.exists });
-  if (release !== null) return terminalPairProgram({ ...machine, bun, release: servedRelease(release, deps) });
+  if (release !== null) return terminalPairProgram({ ...machine, bun, release: servedRelease(release, deps), launcher: release.launcher });
   if (bun === null) return "bun is not installed: run `agent-org onboard`, which installs it";
   return terminalPairProgram({ ...machine, bun });
 }

@@ -1123,11 +1123,14 @@ function herdrPluginChecks(deps: DoctorDeps, status: HerdrStatusFile): Check[] {
     const stale = herdrStaleCheck(name, at, found.stale);
     if (recorded === undefined) return [stale ?? ok(name, `at ${at}; the newest release is not known until \`agent-org update\` has run`)];
     if (!("newest" in recorded)) return [stale ?? ok(name, `at ${at}; the newest release could not be read: ${recorded.why}`)];
-    if (recorded.failed?.tag === recorded.newest) return [failedStepCheck({ repo, name, where: `at ${at}, the newest release is ${recorded.newest}` }, recorded.failed, deps)];
+    if (recorded.failed !== undefined && stillOwed(recorded.failed, recorded.newest, found.current)) return [failedStepCheck({ repo, name, where: `at ${at}, the newest release is ${recorded.newest}` }, recorded.failed, deps)];
     if (isBehind(found.current, recorded.newest)) return [warned(name, `at ${at}, the newest release is ${recorded.newest}`, `run \`agent-org update\`, which moves it, or \`${pluginInstallCommand(repo, recorded.newest)}\``)];
     return [stale ?? ok(name, `at ${at}, which is the newest release`)];
   });
 }
+
+/** Whether `step`, recorded as not taking, is still to be taken for `newest`. An install is over once `copy`, which the caller found built, is at that release: a repair or a hand fix took. */
+const stillOwed = (step: Readonly<{ command: string; tag: string }>, newest: string, copy: InstalledPlugin): boolean => step.tag === newest && (!isInstallCommand(step.command) || isBehind(copy, newest));
 
 /**
  * The row of a plugin step the last update recorded as not taking for the newest release, with the plugin `where` it is. The update tries a restart or an uninstall again each run (A11-500), so their repair is
@@ -1149,7 +1152,7 @@ function installRepair(deps: DoctorDeps, repo: string, tag?: string): Repair | u
   const { repairs } = deps;
   if (repairs === undefined) return undefined;
   const install = guardedRepair(`reinstall the herdr plugin ${repo}, installing bun first when this machine has none`, () => repairs.reinstallHerdrPlugin(repo, tag));
-  return { ...install, runs: "update" };
+  return { ...install, runs: "install" };
 }
 
 /**

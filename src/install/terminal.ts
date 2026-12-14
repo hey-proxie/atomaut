@@ -106,7 +106,7 @@ export type TerminalProgram = Readonly<{ argv: string[]; environment: Record<str
  * without one, the plugin runs from its source, under `bun`.
  */
 export type TerminalOptions = Readonly<{ env: Env; home: string; session: string; port: number; root: string; path: string }>
-  & (Readonly<{ release: string; bun: string | null }> | Readonly<{ release?: null; bun: string }>);
+  & (Readonly<{ release: string; launcher: boolean; bun: string | null }> | Readonly<{ release?: null; bun: string }>);
 
 /**
  * The plugin's own `pair` command, run under the terminal service's environment, so the plugin reads the same directories, token and port the
@@ -120,13 +120,15 @@ export function terminalPairProgram(options: TerminalOptions): TerminalProgram {
 }
 
 /**
- * What the terminal service runs, on loopback, attached to `session`'s socket: the prebuilt release under the plugin's launcher, or, for a plugin that has none, its supervisor under bun. PURE.
+ * What the terminal service runs, on loopback, attached to `session`'s socket: the prebuilt release under its launcher, or as its own supervisor where it has none; for a plugin with no release, its
+ * supervisor under bun. PURE.
  */
 export function terminalProgram(options: TerminalOptions): TerminalProgram {
   const environment = terminalEnvironment(options);
   if (!options.release) return { argv: [options.bun as string, join(options.root, "server", "supervisor.ts")], workingDirectory: options.root, environment };
   const server = join(options.release, "ovis-server");
-  return { argv: [join(options.release, "bin", "ovis-launcher"), server, "launch-plan"], workingDirectory: options.release, environment };
+  const argv = options.launcher ? [join(options.release, "bin", "ovis-launcher"), server, "launch-plan"] : [server, "supervisor"];
+  return { argv, workingDirectory: options.release, environment };
 }
 
 /**

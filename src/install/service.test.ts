@@ -39,6 +39,13 @@ test("HEY-78: the terminal unit of a plugin with a release runs the staged copy,
   assert.equal(made.files.get(unit.path), unit.text);
 });
 
+test("HEY-78: the terminal unit of a release with no launcher runs the staged server's supervisor", () => {
+  const made = withRelease("linux");
+  rmSync(join(made.root, ".ovis", "server", "bin", "bin", "ovis-launcher"));
+  const unit = unitFor("terminal", made.deps);
+  assert.ok(unit.text.includes(`ExecStart="${made.staged}/ovis-server" "supervisor"`), unit.text);
+});
+
 test("HEY-78: reloading the terminal copies the release its unit names", () => {
   const made = withRelease("linux");
   reloadService("terminal", made.deps);

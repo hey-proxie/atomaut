@@ -333,7 +333,7 @@ const leadOf = (move: Move): string =>
 /** Installs the plugin `move` names at its tag through `deps`, with bun leading PATH, and reads it back from plugins.json and its folder; says what happened in `lines`. */
 function movePlugin(deps: PluginReinstallDeps, lines: Lines, move: Move): Moved {
   const { repo, tag } = move;
-  const { command, run, speaker } = installStep(deps, { repo, tag, repairRoot: isReinstall(move) ? move.before.root : null });
+  const { command, run, speaker, folder } = installStep(deps, { repo, tag, repairRoot: isReinstall(move) ? move.before.root : null });
   if (installTried(move.earlier, command, tag)) return { failure: move.earlier };
   const bunDir = deps.bunDir();
   if (bunDir === null) {
@@ -343,11 +343,11 @@ function movePlugin(deps: PluginReinstallDeps, lines: Lines, move: Move): Moved 
   const installed = run({ PATH: `${bunDir}:${deps.path}` });
   const said = `${speaker} said:\n${herdrOutput(installed)}`;
   const failed = (line: string): Moved => ({ failure: recordFailure(deps, lines, { command, tag, output: herdrOutput(installed) }, { line: `${line}; ${said}`, earlier: move.earlier }) });
-  if (installed.status !== 0) return failed(`${leadOf(move)} and \`${command}\` failed (exit ${installed.status})`);
+  if (installed.status !== 0) return failed(`${leadOf(move)} and \`${command}\`${folder} failed (exit ${installed.status})`);
   const entries = pluginEntries(deps.pluginsJson(), repo);
-  if (entries === null || entries.current.ref !== tag) return failed(`\`${command}\` ran, but herdr's plugins.json does not list ${repo} at ${tag}`);
+  if (entries === null || entries.current.ref !== tag) return failed(`\`${command}\`${folder} ran, but herdr's plugins.json does not list ${repo} at ${tag}`);
   const still = missingBuild(entries.current, deps.exists);
-  if (still.length > 0) return failed(`\`${command}\` ran, but the herdr plugin ${repo} at ${tag} still has ${describeMissing(still)} in ${entries.current.root}`);
+  if (still.length > 0) return failed(`\`${command}\`${folder} ran, but the herdr plugin ${repo} at ${tag} still has ${describeMissing(still)} in ${entries.current.root}`);
   lines.said.push(takenLine(move, command));
   return { entries, movedTo: tag };
 }

@@ -1375,6 +1375,10 @@ test("A11-287: a step the last update recorded as not taking for the newest rele
   const row = (await herdrRows({ herdrStatus: () => newestSeen("v0.4.16", failed), herdrPlugins: () => old }))[WEB];
   assert.deepEqual([row.ok, row.detail], [false, "at v0.4.13, the newest release is v0.4.16, and `herdr plugin install devswha/herdr-web-ui --ref v0.4.16 -y` did not take: error: bun install failed"]);
   assert.equal(row.fix, "run `herdr plugin install devswha/herdr-web-ui --ref v0.4.16 -y` by hand and read its output; `agent-org update` does not run it again for this release, and stops reporting this once it takes");
+  const taken = (await herdrRows({ herdrStatus: () => newestSeen("v0.4.16", failed), herdrPlugins: () => web("v0.4.16") }))[WEB];
+  assert.deepEqual([taken.ok, taken.detail], [true, "at v0.4.16, which is the newest release"], "HEY-78: the plugin is there and built, by a repair or a hand fix, so the record of its install is over");
+  const past = (await herdrRows({ herdrStatus: () => newestSeen("v0.4.16", failed), herdrPlugins: () => web("v0.4.17") }))[WEB];
+  assert.equal(past.ok, true, "nor is one moved past it, which a repair would move back");
   const newer = (await herdrRows({ herdrStatus: () => newestSeen("v0.4.17", failed), herdrPlugins: () => old }))[WEB];
   assert.deepEqual([newer.ok, newer.warning], [true, true], "a newer release is out: the update tries it, so this is the ordinary warning");
 });
@@ -1383,7 +1387,7 @@ test("A11-500: an installed herdr plugin whose folder has no node_modules or no 
   const gone = (missing: readonly string[]) => (path: string) => !path.includes("/.ovis/") && !missing.some((folder) => path === `/h/p/devswha.herdr-web-ui-1/${folder}`);
   const both = (await herdrRows({ herdrStatus: () => SEEN, herdrPlugins: () => web("v0.4.13"), exists: gone(["node_modules", "dist"]) }))[WEB];
   assert.deepEqual([both.ok, both.detail, both.fix], [false, "at v0.4.13, and its folder /h/p/devswha.herdr-web-ui-1 has no prebuilt release (.ovis/server/bin) and no node_modules/dist, so it cannot run", "run `agent-org doctor --fix`, which installs bun when this machine has none and reinstalls it; `agent-org update` tries that once per release where bun is installed"]);
-  const released = (await herdrRows({ herdrStatus: () => SEEN, herdrPlugins: () => web("v0.4.13"), exists: (path) => !/\/(node_modules|dist)$/.test(path) }))[WEB];
+  const released = (await herdrRows({ herdrStatus: () => SEEN, herdrPlugins: () => web("v0.4.13"), exists: (path) => !/\/(node_modules|dist|from-source)$/.test(path) }))[WEB];
   assert.deepEqual([released.ok, released.warning], [true, undefined], "HEY-78: a prebuilt release needs no node_modules and no dist");
   const dist = (await herdrRows({ herdrStatus: () => SEEN, herdrPlugins: () => web("v0.4.12"), exists: gone(["dist"]) }))[WEB];
   assert.deepEqual([dist.ok, dist.detail], [false, "at v0.4.12, and its folder /h/p/devswha.herdr-web-ui-1 has no dist, so it cannot run"], "the missing build is the row, not the warning that it is behind");
@@ -1757,7 +1761,7 @@ test("A11-500, HEY-78: a herdr plugin whose build is gone is reinstalled, and so
   assert.deepEqual(unbuilt.lines, ["repaired herdr plugin devswha/herdr-web-ui: reinstalled devswha/herdr-web-ui"]);
   const inUpdate = await repairedOn({ herdrPlugins: () => web("v0.4.13"), exists: (path) => !path.includes("/.ovis/") && !path.endsWith("/dist") }, { context: "update" });
   assert.deepEqual(inUpdate.calls, [], "the update's own upkeep reinstalls it: no second build in the same run");
-  assert.match(inUpdate.lines.join("\n"), /^left to the update that is running now: herdr plugin devswha\/herdr-web-ui: /);
+  assert.match(inUpdate.lines.join("\n"), /^left to `agent-org doctor --fix`, since the update installs a plugin only once per release: herdr plugin devswha\/herdr-web-ui: /);
   const failed = { command: "herdr plugin install devswha/herdr-web-ui --ref v0.4.13 -y", tag: "v0.4.13", output: "error: bun install failed", at: "2026-10-25T09:50:00.000Z" };
   const recorded = await repairedOn({ herdrPlugins: () => web("v0.4.12"), herdrStatus: () => newestSeen("v0.4.13", failed) });
   assert.deepEqual(recorded.calls, ["reinstall herdr plugin devswha/herdr-web-ui at v0.4.13"], "the update does not install the same release again, so the repair does");

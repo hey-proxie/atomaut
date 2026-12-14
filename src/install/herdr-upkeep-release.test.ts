@@ -41,6 +41,7 @@ function assertActionHeld(broken: Readonly<{ fail?: string[]; buildFails?: boole
   const ran = first.run();
   assert.equal(ran.newFailures, 1);
   assert.match(ran.failed[0], /it said:/);
+  assert.ok(ran.failed[0].includes(`\`${PLUGIN_INSTALL_ACTION}\` in ${OLD_ROOT}`), `the line says which folder to run it in: ${ran.failed[0]}`);
   assert.equal(first.statuses[0].plugins[0].failed?.command, PLUGIN_INSTALL_ACTION);
   const second = world({ ...start, last: afterRun(first) });
   assert.deepEqual(second.run(), { said: [], failed: [], newFailures: 0 });
