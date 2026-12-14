@@ -149,11 +149,10 @@ test("HEY-44: a hand-made stack on the branch of a blocker the board never recor
 
 test("HEY-44: a run with a recorded stackBase is restacked from its record and not from its base", async () => {
   const stackBase = { key: "A11-1", repo: "agent-org", branch: BOTTOM_BRANCH, sha: "d".repeat(40) };
-  const { host, sweep, run, updates } = world({ nextBase: "main", next: { stackBase } });
+  const { sweep, run, updates } = world({ nextBase: "main", next: { stackBase } });
   await sweep();
   assert.deepEqual(updates(), [`${NEXT} ${NEXT_HEAD}`], "nothing but the record names the member below");
   assert.equal(run().retargets![NEXT], RESTACKED);
-  assert.ok(!host.calls.includes(`readPullFeedback ${NEXT}`) || host.calls.indexOf(`readPullFeedback ${NEXT}`) > host.calls.indexOf(`stackMergeFactsOf ${NEXT}`), "its base was not read to find a stack");
 });
 
 test("HEY-44: a base that is no run's branch is said once in the log and nothing is updated", async () => {

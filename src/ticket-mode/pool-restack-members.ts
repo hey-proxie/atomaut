@@ -1,6 +1,7 @@
 // @ts-check
 /** Which open pull requests of a finished run the restack looks at (A11-248): those of the stack the run records, and those of a stack found with no record (HEY-44). */
 import { openPulls, type StackBaseRecord } from "./board-view/view-types-and-filters.ts";
+import { stackBlockersOf } from "./board-view/waits-on.ts";
 import type { PoolContext } from "./pool-context.ts";
 import type { FoundMember, StackMember } from "./pool-found-stack.ts";
 import { basePullsOf } from "./pool-stack-base.ts";
@@ -11,6 +12,13 @@ import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
 export function restackMembers(ctx: PoolContext, entry: Entry, { bases, found }: { bases: Readonly<Record<string, string>>; found: readonly FoundMember[] }): readonly StackMember[] {
   const unrecorded = found.filter(({ url }) => bases[url] === undefined);
   return entry.stackBase === undefined ? unrecorded : [...recordedMembers(ctx, entry, { stack: entry.stackBase, bases }), ...unrecorded];
+}
+
+/** The branches a pull request of `entry` may be stacked on, so its base is one the board moves: a blocker's, the step's before it, the recorded stack's and those the sweep `found`. PURE. */
+export function stackedBranchesOf(entry: Entry, found: readonly FoundMember[]): ReadonlySet<string> {
+  const blockers = stackBlockersOf(entry).flatMap(({ branch }) => (branch ? [branch] : []));
+  const recorded = [entry.stepBase, entry.stackBase].flatMap((stack) => (stack === undefined ? [] : [stack.branch]));
+  return new Set([...blockers, ...recorded, ...found.map(({ branch }) => branch)]);
 }
 
 /** {@link restackMembers} of `entry` for the recorded `stack`, those with a note in `bases` aside. One with no blocker pull request in the queue of `ctx` to look at is said once in the log. */

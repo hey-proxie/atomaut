@@ -20,7 +20,6 @@ import { startStackConflictRound } from "./pool-watch.ts";
 import { openPulls, pullsOf, type StackBaseRecord } from "./board-view/view-types-and-filters.ts";
 import { pullLabel } from "./board-view/pull-label.ts";
 import { resumesOnConflict } from "./board-view/pull-status-and-notes.ts";
-import { stackBlockersOf } from "./board-view/waits-on.ts";
 import { isPullReadyToMerge } from "./board-view/pull-readiness.ts";
 import { handBackNote, isStackMergeNote, stackMergeRequestOf, stackMergeStep } from "./stack-merge.ts";
 import { settledByPulls } from "./board-view/pull-settled.ts";
@@ -37,7 +36,7 @@ import { askUpdate } from "./pool-checks.ts";
 import { recordClosedWork } from "./pool-closed-work.ts";
 import { closeEmptyMember, followHead } from "./pool-restack-close.ts";
 import { findStacks, sayUnplaced, type FoundMember, type StackMember } from "./pool-found-stack.ts";
-import { restackMembers } from "./pool-restack-members.ts";
+import { restackMembers, stackedBranchesOf } from "./pool-restack-members.ts";
 import { isClosedMemberNote, isEmptyMemberNote, isRestackedNote, type ConflictRound, isRestackNote, isRestackProblemNote, restackedAfter, restackFeedback, restackNote, restackStep, type RestackBelow, type RestackOutcome } from "./stack-restack.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { seedListedChecks, syncAfterMergeChecks } from "./after-merge/sweep.ts";
@@ -303,7 +302,7 @@ async function retargetEach(ctx: PoolContext): Promise<void> {
     if (urls.length === 0) continue;
     const found = await findStacks(ctx, entry);
     sayUnplaced(ctx, entry.ticket.key, found.unplaced);
-    const stacked = new Set([...stackBlockersOf(entry).flatMap(({ branch }) => (branch ? [branch] : [])), ...(entry.stepBase === undefined ? [] : [entry.stepBase.branch]), ...(entry.stackBase === undefined ? [] : [entry.stackBase.branch]), ...found.members.map(({ branch }) => branch)]);
+    const stacked = stackedBranchesOf(entry, found.members);
     const previous = entry.retargets ?? {};
     // The sweep of the bases keeps the note of a pull request it cannot read, so it is handed only the notes it wrote: one the stack merge or the restack wrote is theirs to keep or clear.
     const baseNotesBefore = Object.fromEntries(Object.entries(previous).filter(([, note]) => !isStackMergeNote(note) && !isRestackNote(note)));

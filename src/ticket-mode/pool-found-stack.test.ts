@@ -16,7 +16,7 @@ const BOTTOM_BRANCH = "a11-1-the-bottom-member";
 const run = (key: string, branch: string, pull: Readonly<{ url: string; repo?: string }>): Entry => ({ ticket: { key, branch }, phase: "finished", outcome: { kind: "reviewed", prs: [{ repo: pull.repo ?? "agent-org", url: pull.url }] } }) as unknown as Entry;
 
 const next = run("A11-2", "a11-2-the-next-member", { url: NEXT });
-const match = (below: Entry, branch = BOTTOM_BRANCH) => matchBases({ entries: [below, next] } as unknown as Queue, next, new Map([[NEXT, branch]]));
+const match = (below: Entry, branch = BOTTOM_BRANCH) => matchBases({ entries: [below, next] } as unknown as Queue, next, new Map([[NEXT, { branch }]]));
 
 test("HEY-44: a base that is another run's branch is that run's stack", () => {
   assert.deepEqual(match(run("A11-1", BOTTOM_BRANCH, { url: BOTTOM })), { members: [{ url: NEXT, branch: BOTTOM_BRANCH, key: "A11-1", candidates: [BOTTOM] }], unplaced: [] });
@@ -30,7 +30,7 @@ test("HEY-44: a run on the same branch name in another repository, and the pull 
 test("HEY-44: the run's own other pull request is the member below one that merges into the run's ticket branch", () => {
   const prs = [BOTTOM, NEXT].map((url) => ({ repo: "agent-org", url }));
   const both = { ...next, outcome: { kind: "reviewed", prs } } as unknown as Entry;
-  assert.deepEqual(matchBases({ entries: [both] } as unknown as Queue, both, new Map([[NEXT, both.ticket.branch]])).members, [{ url: NEXT, branch: both.ticket.branch, key: "A11-2", candidates: [BOTTOM] }]);
+  assert.deepEqual(matchBases({ entries: [both] } as unknown as Queue, both, new Map([[NEXT, { branch: both.ticket.branch }]])).members, [{ url: NEXT, branch: both.ticket.branch, key: "A11-2", candidates: [BOTTOM] }]);
 });
 
 test("HEY-44: a pull request given no base is in no stack", () => {

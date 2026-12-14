@@ -12,6 +12,7 @@
  * No pull request is read by itself for a stack (A11-365). Whether a branch is the repository's default is asked only of one that is neither `main` nor a run's ticket branch, through the board's cached read of the merge flow (A11-291).
  */
 import { mergesBase } from "./board-view/pull-status-and-notes.ts";
+import { repositorySlugOf } from "./board-view/pull-url.ts";
 import { openPulls, pullsOf } from "./board-view/view-types-and-filters.ts";
 import type { PoolContext } from "./pool-context.ts";
 import { log } from "./pool-state.ts";
@@ -50,8 +51,7 @@ export async function findStacks(ctx: PoolContext, entry: Entry): Promise<FoundS
     const found = await branchBelow(ctx, entry, url);
     if (found !== undefined) below.set(url, found);
   }
-  const { members, unplaced } = matchBases(ctx.store.get(), entry, new Map([...below].map(([url, { branch }]) => [url, branch])));
-  return { members, unplaced: unplaced.map((pull) => ({ ...pull, ...(below.get(pull.url)?.moved === true ? { moved: true as const } : {}) })) };
+  return matchBases(ctx.store.get(), entry, below);
 }
 
 /** The branch other than the default that the pull request of `entry` at `url` merges into, or merged into before it was moved to the default branch, as `ctx` can tell; undefined for none. */
@@ -92,7 +92,7 @@ async function isStackBase(ctx: PoolContext, url: string, branch: string): Promi
 }
 
 /** The `owner/name` of the pull request at `url`, or `url` itself when it is no pull request's address. PURE. */
-const repositoryOf = (url: string): string => /github\.com\/([^/]+\/[^/]+)\/pull\//.exec(url)?.[1] ?? url;
+const repositoryOf = (url: string): string => repositorySlugOf(url) ?? url;
 
 /** The ticket branch of the run in `queue` that holds the member a restack note of `entry` about `url` names, or undefined when it has no such note or that run is not there. PURE. */
 function notedBranchOf(queue: Queue, entry: Entry, url: string): string | undefined {
@@ -112,15 +112,15 @@ function mergedFrom(event: RunEvent, url: string): string[] {
   return event.base === null ? [] : [event.base];
 }
 
-/** Each open pull request of `entry` that `bases` gives a branch, placed on the run of `queue` whose ticket branch it is (its own included) and that holds another pull request in the same repository, or unplaced when there is none. PURE. */
-export function matchBases(queue: Queue, entry: Entry, bases: ReadonlyMap<string, string>): FoundStacks {
+/** Each open pull request of `entry` that `bases` gives a branch below, placed on the run of `queue` whose ticket branch it is (its own included) and that holds another pull request in the same repository, or unplaced when there is none. PURE. */
+export function matchBases(queue: Queue, entry: Entry, bases: ReadonlyMap<string, Below>): FoundStacks {
   const placed = openPulls(entry).flatMap(({ url, repo }) => {
-    const branch = bases.get(url);
-    return branch === undefined ? [] : [{ url, branch, below: memberBelow(queue, { url, repo, branch }) }];
+    const base = bases.get(url);
+    return base === undefined ? [] : [{ pull: { url, ...base }, member: memberBelow(queue, { url, repo, branch: base.branch }) }];
   });
   return {
-    members: placed.flatMap(({ url, branch, below }) => (below === undefined ? [] : [{ url, branch, ...below }])),
-    unplaced: placed.flatMap(({ url, branch, below }) => (below === undefined ? [{ url, branch }] : [])),
+    members: placed.flatMap(({ pull: { url, branch }, member }) => (member === undefined ? [] : [{ url, branch, ...member }])),
+    unplaced: placed.flatMap(({ pull, member }) => (member === undefined ? [pull] : [])),
   };
 }
 
@@ -168,14 +168,14 @@ export async function isBaseOfAnother(ctx: PoolContext, entry: Entry, url: strin
 /** Whether the pull request at `url` is open and merges into `branch`, or `ctx` cannot read it. */
 async function mayMergeInto(ctx: PoolContext, url: string, branch: string): Promise<boolean> {
   const read = await ctx.codeHost.readPullFeedback(url, NO_ACCOUNT);
-  if (read === null) return sayUnreadable(ctx, url, branch);
-  return read.state === "open" && read.base === branch;
+  if (read !== null) return read.state === "open" && read.base === branch;
+  sayUnreadable(ctx, url, branch);
+  return true;
 }
 
-/** Says once for `ctx` that the pull request at `url` cannot be read, so no member on `branch` is closed. @returns true, the answer of {@link mayMergeInto} for it. */
-function sayUnreadable(ctx: PoolContext, url: string, branch: string): true {
+/** Says once for `ctx` that the pull request at `url` cannot be read, so no member on `branch` is closed. */
+function sayUnreadable(ctx: PoolContext, url: string, branch: string): void {
   const said = `unreadable:${url}:${branch}`;
   if (!ctx.restackSaid.has(said)) log(`${url} could not be read, so no pull request on ${branch} is closed as empty: it may merge into that branch`);
   ctx.restackSaid.add(said);
-  return true;
 }

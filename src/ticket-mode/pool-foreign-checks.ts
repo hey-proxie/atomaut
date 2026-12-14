@@ -11,6 +11,7 @@ import { type Entry } from "./queue/queue-entries-and-outcomes.ts";
 import { log, messageOf } from "./pool-state.ts";
 import { type PoolContext } from "./pool-context.ts";
 import type { PullFeedback } from "../plugins/contracts/code-host.ts";
+import { repositorySlugOf } from "./board-view/pull-url.ts";
 
 /** One finished run of a watch pass, and what the pass read of its open pull requests. */
 export type PassRead = Readonly<{ entry: Entry; open: readonly Readonly<{ url: string; read: PullFeedback }>[] }>;
@@ -37,9 +38,6 @@ const NOTHING: ForeignRedsRead = { names: new Set(), onMain: new Set(), mainPass
 /** No check is red elsewhere: what a caller that asked nothing says. */
 export const NO_FOREIGN_REDS: ForeignReds = async () => NOTHING;
 
-/** The `owner/name` a pull request's address is in, or null for any other address. PURE. */
-const repositoryOf = (url: string): string | null => /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/\d+/.exec(url)?.[1] ?? null;
-
 /** What a pass read of the head of a repository's default branch: the checks failing there, and the ones it reports as passing (A11-215). */
 type MainRead = Readonly<{ failing: ReadonlySet<string>; passing: ReadonlySet<string> | null; pending: ReadonlySet<string> | null; branch: string | null }>;
 
@@ -61,7 +59,7 @@ const isSequenced = (entry: Entry, other: Entry): boolean =>
 export function foreignRedsOf(ctx: PoolContext, pass: readonly PassRead[]): ForeignReds {
   const main = new Map<string, MainRead>();
   return async (entry, url) => {
-    const repository = repositoryOf(url);
+    const repository = repositorySlugOf(url);
     if (repository === null) return NOTHING;
     if (!main.has(repository)) main.set(repository, await readMain(ctx, repository));
     const { failing, passing, pending, branch } = main.get(repository)!;
@@ -78,11 +76,11 @@ export function foreignRedsOf(ctx: PoolContext, pass: readonly PassRead[]): Fore
  */
 function failingElsewhere(pass: readonly PassRead[], entry: Entry, url: string): ReadonlySet<string> {
   const paths = entry.paths ?? [];
-  const repository = repositoryOf(url);
+  const repository = repositorySlugOf(url);
   if (paths.length === 0 || repository === null) return new Set();
   const names = pass.filter((other) => other.entry.ticket.key !== entry.ticket.key && !isSequenced(entry, other.entry)).flatMap((other) => other.open.flatMap(({ url: otherUrl, read }) => {
     const repo = openPulls(other.entry).find((pr) => pr.url === otherUrl)?.repo;
-    return repo !== undefined && repositoryOf(otherUrl) === repository && touchesNone(read, repo, paths) ? read.failures.map(({ name }) => name) : [];
+    return repo !== undefined && repositorySlugOf(otherUrl) === repository && touchesNone(read, repo, paths) ? read.failures.map(({ name }) => name) : [];
   }));
   return new Set(names);
 }
