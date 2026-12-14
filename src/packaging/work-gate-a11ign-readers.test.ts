@@ -6,8 +6,9 @@
  * read a fact that tree cannot supply -- its git index (`declaredRegionFiles` reads `git ls-files`, and the Acceptance
  * copies the tree without staging it), a11ign's roster (`worker-capture`), its CI job names (`ci.yml`), its shipped units,
  * or the text of a role brief. Each is moved here whole, byte-for-byte, with the reader named in
- * `docs/project-tree-dependency.md`. Against a11ign's checkout they run in the default suite; against the fixture each one skips with
- * the reason `SKIP_FIXTURE` names (#1651), and nothing is weakened.
+ * `docs/project-tree-dependency.md`. Against a11ign's checkout they run; against the fixture each one skips with
+ * the reason `SKIP_FIXTURE` names (#1651), and nothing is weakened. The runner now serves the fixture whatever `AGENT_ORG_HOST` names (HEY-74,
+ * `src/test-host.ts`), so under it they always skip.
  */
 /**
  * #912: THE TICK IS A SCRIPT, AND THESE ARE THE ANSWERS IT MUST NOT GET WRONG.

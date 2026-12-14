@@ -21,7 +21,8 @@ import { tmpDir } from "../lib/tmp-fixture.ts";
 import rstestConfig from "../../scripts/rstest/rstest.config.ts";
 import { buildImporterMap, loadSources } from "../../scripts/rstest/import-graph.ts";
 import { fallbackReasonFor, RUNNER_SETUP_FILES, selectLintScope, selectTests, suiteTestFiles, type TestSelection } from "../../scripts/rstest/select-tests.ts";
-import { changedSince, describePlan, layFixtureProject, mergeBaseOf, needsSlot, parseArguments, planChecks, suiteEnvironment } from "../../scripts/check-changed.ts";
+import { changedSince, describePlan, mergeBaseOf, needsSlot, parseArguments, planChecks, suiteEnvironment } from "../../scripts/check-changed.ts";
+import { layFixtureProject } from "../test-host.ts";
 
 type Tree = Record<string, string>;
 
@@ -309,9 +310,9 @@ test("the fixture project is the committed copy CI makes: a host file naming the
   assert.ok(existsSync(join(into, "package.json")));
 });
 
-test("the suite runs without the variables npm run adds, keeps the rest, and names the fixture host even when the caller's environment names another", () => {
+test("the suite runs without the variables npm run adds and keeps the rest, the caller's host among them, so the runner can watch it (HEY-74)", () => {
   const env = { PATH: "/bin", HOME: "/home/x", npm_lifecycle_event: "check:changed", npm_config_local_prefix: "/r", INIT_CWD: "/r", KEPT: "kept", AGENT_ORG_HOST: "/home/x/.agent-org/host.json" };
-  assert.deepEqual(suiteEnvironment(env, "/p/host.json"), { PATH: "/bin", HOME: "/home/x", KEPT: "kept", AGENT_ORG_HOST: "/p/host.json" });
+  assert.deepEqual(suiteEnvironment(env), { PATH: "/bin", HOME: "/home/x", KEPT: "kept", AGENT_ORG_HOST: "/home/x/.agent-org/host.json" });
 });
 
 test("a source the graph cannot read is an error that names it, and a source with no file is skipped", () => {
