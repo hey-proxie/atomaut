@@ -7,6 +7,28 @@ import { isAbsolute, resolve } from "node:path";
  */
 export const SETTINGS_FOLDER = ".agent-org";
 
+/** The project declaration's path under a settings root (`project-config.ts`'s `PROJECT_DECLARATION_PATH`), for a reader that must not import that module. */
+export const DECLARATION_IN_SETTINGS = `${SETTINGS_FOLDER}/project.json`;
+
+/** A project of a host file: its `id`, when it has one, and the root its settings are read from, which is its `settings` or else its `checkout`. */
+export type SettingsRoot = Readonly<{ id: string | null; root: string }>;
+
+/**
+ * Each project of the host file text `hostText` that names a folder for its settings, for a reader that judges the file as it is on disk and not as
+ * the loader accepts it. Text that does not parse as a host file names none.
+ */
+export function settingsRootsIn(hostText: string): SettingsRoot[] {
+  try {
+    const { projects = [] } = JSON.parse(hostText) as { projects?: Array<{ id?: unknown; settings?: unknown; checkout?: unknown }> };
+    return projects.flatMap(({ id, settings, checkout }) => {
+      const root = settings ?? checkout;
+      return typeof root === "string" ? [{ id: typeof id === "string" ? id : null, root }] : [];
+    });
+  } catch {
+    return [];
+  }
+}
+
 type HostRead = { env?: Record<string, string | undefined>; read?: (path: string) => string; };
 /** A project's two folders: `checkout`, the repository, and `settings`, the root of its `.agent-org/` (the same folder unless they are kept apart). */
 export type DeclaredFolders = { checkout: string; settings: string; };

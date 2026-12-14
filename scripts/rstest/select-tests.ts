@@ -39,7 +39,7 @@ export interface Fallback { path: string; why: string }
  * The files the rstest config loads outside any test's imports (`globalSetup` and `setupFiles`). A test never imports them, so the graph does not reach them
  * from a test, and `check-changed-selection.test.ts` holds this list equal to the config's.
  */
-export const RUNNER_SETUP_FILES = ["src/private-tmp.ts", "src/private-tmp-setup.ts", "src/offline-setup.ts"] as const;
+export const RUNNER_SETUP_FILES = ["src/private-tmp.ts", "src/private-tmp-setup.ts", "src/offline-setup.ts", "src/test-host.ts", "src/test-host-setup.ts"] as const;
 
 const FALLBACK_RULES: ReadonlyArray<{ matches: (path: string) => boolean; why: string }> = [
   { matches: (path) => path.startsWith("scripts/rstest/"), why: "the test runner's own files: every test runs through them" },
