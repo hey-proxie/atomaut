@@ -14,6 +14,7 @@ import { readEach } from "./pool-reads.ts";
 import { askUpdate } from "./pool-checks.ts";
 import { baseMergeLines, type BaseMerge } from "./pool-outcome.ts";
 import { baseMergeWords } from "./board-view/base-merge-words.ts";
+import { isRestackProblemNote } from "./stack-restack.ts";
 import { isParked, resumesOnConflict } from "./board-view/pull-status-and-notes.ts";
 import { parsePull } from "./board-view/pull-url.ts";
 import { CONCLUDED, openPulls } from "./board-view/view-types-and-filters.ts";
@@ -168,7 +169,7 @@ function roundFeedback(ctx: PoolContext, ready: readonly OpenPull[]): string {
  * What the board does about one open pull request of `entry`'s ticket that conflicts with its base or is behind it. Answers once the update was asked and its outcome recorded ({@link BaseMerge}), so the caller's pass sees the record: null when no files are to be listed, and otherwise the listing of a real conflict's files, which
  * settles once the record says what is decided, and which the caller answers by deciding the round again.
  *
- * It does nothing for a pull request that is not open, one the host does not say the head of, one in the merge queue, one of a run stacked in its repository (its restack keeps it current), a host that cannot update a branch, and a pull
+ * It does nothing for a pull request that is not open, one the host does not say the head of, one in the merge queue, one of a run stacked in its repository (its restack keeps it current), one whose card says what its restack could not do (HEY-44: a hand-made stack's member is asked about once), a host that cannot update a branch, and a pull
  * request it has done its part for at this head. A run that holds a workspace is not pushed to: the pull request is recorded as waiting, once, and answered when the run ends. Otherwise the host merges the base in: `updated` is recorded and the
  * armed auto-merge carries on from the new head; `conflict` starts the listing of the files; `up-to-date` means the read was stale and records nothing, so the next head is looked at; a refusal is said once and asked again on the next sweep.
  */
@@ -178,7 +179,7 @@ export async function mergeBaseInto(ctx: PoolContext, entry: Entry, pull: OpenPu
   const kind = needOf(read);
   if (kind === null || head === null || ctx.codeHost.updateBranch === undefined) return null;
   const repo = parsePull(url)?.repo;
-  if (repo === undefined || entry.stackBase?.repo === repo) return null;
+  if (repo === undefined || entry.stackBase?.repo === repo || isRestackProblemNote(entry.retargets?.[url] ?? "")) return null;
   const known = ctx.baseMerges.get(url);
   const unmoved = acceptedButUnmoved(ctx, known, head);
   if (unmoved && kind === "merging") return listingOf(ctx, entry, { url, read: { ...read, head } });

@@ -10,7 +10,7 @@ import { completableRuns, MAX_FEEDBACK_ROUNDS, recordPullStates, recordRetargets
 import { SETTLED, type Entry } from "./queue/queue-entries-and-outcomes.ts";
 import { earlyCompletions } from "./queue/queue-next-step.ts";
 import { queueSteps } from "./pool-step-stack.ts";
-import { basePullsOf, mayMoveBase, stackBaseOf } from "./pool-stack-base.ts";
+import { mayMoveBase, stackBaseOf } from "./pool-stack-base.ts";
 import { afterMergeDue, afterMergeUnposted, markAfterMergePosted, markAfterMergeUnposted, recordAfterMerge } from "./queue/queue-after-merge.ts";
 import { moveOutcomeHeads } from "./queue/queue-pull-heads.ts";
 import { log, messageOf, update } from "./pool-state.ts";
@@ -36,6 +36,8 @@ import { adoptNamedBlockers, releaseMergedBlockers } from "./pool-blocker-cleare
 import { askUpdate } from "./pool-checks.ts";
 import { recordClosedWork } from "./pool-closed-work.ts";
 import { closeEmptyMember, followHead } from "./pool-restack-close.ts";
+import { findStacks, sayUnplaced, type FoundMember, type StackMember } from "./pool-found-stack.ts";
+import { restackMembers } from "./pool-restack-members.ts";
 import { isClosedMemberNote, isEmptyMemberNote, isRestackedNote, type ConflictRound, isRestackNote, isRestackProblemNote, restackedAfter, restackFeedback, restackNote, restackStep, type RestackBelow, type RestackOutcome } from "./stack-restack.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { seedListedChecks, syncAfterMergeChecks } from "./after-merge/sweep.ts";
@@ -295,11 +297,13 @@ async function retargetEach(ctx: PoolContext): Promise<void> {
   for (const listed of store.get().entries) {
     let entry = listed;
     // Only a finished run is asked, or a step stacked on the open step before it (`mayMoveBase`): the board shows its note on a finished run alone, and a run that is not finished is not written to here. Only a run
-    // stacked on a blocker's branch has a base the board moves; any other pull request's base is the worker's own, and is left as it is.
+    // stacked on a blocker's branch, or found on another run's branch (HEY-44), has a base the board moves; any other pull request's base is the worker's own, and is left as it is.
     if (!mayMoveBase(entry)) continue;
-    const stacked = new Set([...stackBlockersOf(entry).flatMap(({ branch }) => (branch ? [branch] : [])), ...(entry.stepBase === undefined ? [] : [entry.stepBase.branch]), ...(entry.stackBase === undefined ? [] : [entry.stackBase.branch])]);
     const urls = openPulls(entry).map(({ url }) => url);
     if (urls.length === 0) continue;
+    const found = await findStacks(ctx, entry);
+    sayUnplaced(ctx, entry.ticket.key, found.unplaced);
+    const stacked = new Set([...stackBlockersOf(entry).flatMap(({ branch }) => (branch ? [branch] : [])), ...(entry.stepBase === undefined ? [] : [entry.stepBase.branch]), ...(entry.stackBase === undefined ? [] : [entry.stackBase.branch]), ...found.members.map(({ branch }) => branch)]);
     const previous = entry.retargets ?? {};
     // The sweep of the bases keeps the note of a pull request it cannot read, so it is handed only the notes it wrote: one the stack merge or the restack wrote is theirs to keep or clear.
     const baseNotesBefore = Object.fromEntries(Object.entries(previous).filter(([, note]) => !isStackMergeNote(note) && !isRestackNote(note)));
@@ -308,7 +312,7 @@ async function retargetEach(ctx: PoolContext): Promise<void> {
     entry = store.get().entries.find((each) => each.ticket.key === listed.ticket.key) ?? listed;
     if (entry.phase !== "finished") continue;
     const facts = new Map<string, StackMergeFacts | null>();
-    const restacks = await sweepRestacks(ctx, entry, { urls, bases, facts, sayCannotRestack });
+    const restacks = await sweepRestacks(ctx, entry, { urls, bases, facts, found: found.members, sayCannotRestack });
     const merges = await sweepStackMerges(ctx, entry, urls, { skip: new Set([...Object.keys(bases), ...restacks.moved]), facts });
     const notes = noteOf(urls, { bases, restacks: restacks.notes, merges });
     const next = Object.keys(notes).length === 0 ? undefined : notes;
@@ -389,27 +393,27 @@ const restackNotesOf = (entry: Entry, urls: readonly string[]): Record<string, s
 const restackedOnly = (notes: Readonly<Record<string, string>>): Record<string, string> => Object.fromEntries(Object.entries(notes).filter(([, note]) => isRestackedNote(note)));
 
 /**
- * The open member of a stack above one that merged is brought up to date with the default branch (A11-248, `stack-restack.ts`). It applies to a finished run stacked on a blocker's branch, whose pull requests in the stack's repository are open, once for each
+ * The open member of a stack above one that merged is brought up to date with the default branch (A11-248, `stack-restack.ts`). It applies to a finished run stacked on a blocker's branch, or one whose pull request the board found on another run's branch with no record of it (HEY-44, `pool-found-stack.ts`), whose pull requests in the stack's repository are open, once for each
  * merged member below, and only when no workspace is open in the run and no merge of the blocker's branch is under way (the guards of {@link mergeable} and `rebasing`). The member below is read live (`readPullState`), so a merge is seen on the first sweep after it, before
  * the conflict watch can read the conflict. The merge is the code host's `updateBranch`: no rebase and no force-push. Where the run resumes on a conflict and has rounds left, the conflicts of one sweep share one conflict round, whose feedback names the stack and the member that merged.
- * What a pull request needs said is its note. One the sweep cannot decide for keeps the restack note it had; one it will never decide for (no stack, no blocker pull request, a code host that cannot) keeps only the note that it was restacked.
+ * What a pull request needs said is its note. One the sweep cannot decide for keeps the restack note it had; one it will never decide for (no stack, no pull request below it, a code host that cannot) keeps only the note that it was restacked.
  */
-async function sweepRestacks(ctx: PoolContext, entry: Entry, { urls, bases, facts, sayCannotRestack }: { urls: readonly string[]; bases: Readonly<Record<string, string>>; facts: Map<string, StackMergeFacts | null>; sayCannotRestack: () => void }): Promise<RestackSweep> {
+async function sweepRestacks(ctx: PoolContext, entry: Entry, { urls, bases, facts, found, sayCannotRestack }: { urls: readonly string[]; bases: Readonly<Record<string, string>>; facts: Map<string, StackMergeFacts | null>; found: readonly FoundMember[]; sayCannotRestack: () => void }): Promise<RestackSweep> {
   const kept = restackNotesOf(entry, urls);
-  const found = restackMembers(ctx, entry, bases);
-  if (found === null) return { notes: restackedOnly(kept), moved: new Set(), feedback: [], conflicts: {} };
+  const members = restackMembers(ctx, entry, { bases, found });
+  if (members.length === 0) return { notes: restackedOnly(kept), moved: new Set(), feedback: [], conflicts: {} };
   if (!canRestack(ctx)) {
     sayCannotRestack();
     return { notes: restackedOnly(kept), moved: new Set(), feedback: [], conflicts: {} };
   }
   if (!mergeable(entry) || ctx.rebasing.has(entry.ticket.key)) return { notes: kept, moved: new Set(), feedback: [], conflicts: {} };
-  const { stack, members, candidates } = found;
   const notes = { ...kept };
   const moved = new Set<string>();
   const feedback: string[] = [];
   const conflicts: Record<string, ConflictAt> = {};
-  for (const { url } of members) {
-    const decided = await restackMember(ctx, entry, { url, stack, candidates, facts });
+  for (const member of members) {
+    const { url } = member;
+    const decided = await restackMember(ctx, entry, { member, facts });
     if (decided === null) continue;
     if (decided.note === null) delete notes[url];
     else notes[url] = decided.note;
@@ -420,36 +424,18 @@ async function sweepRestacks(ctx: PoolContext, entry: Entry, { urls, bases, fact
   return { notes, moved, feedback, conflicts };
 }
 
-/** The stack a run is in, its open pull requests in the stack's repository that have no base note, and the blocker's pull requests there; null when the run has no stack, no member or no blocker pull request to look at, which is said once in the log. */
-function restackMembers(ctx: PoolContext, entry: Entry, bases: Readonly<Record<string, string>>): { stack: StackBaseRecord; members: readonly { url: string }[]; candidates: readonly string[] } | null {
-  const stack = entry.stackBase;
-  if (stack === undefined) return null;
-  const members = openPulls(entry).filter((pr) => pr.repo === stack.repo && bases[pr.url] === undefined);
-  if (members.length === 0) return null;
-  const blocker = ctx.store.get().entries.find((e) => e.ticket.key === stack.key);
-  const candidates = basePullsOf(entry, stack, blocker);
-  if (candidates.length > 0) return { stack, members, candidates };
-  const said = `${entry.ticket.key}:${stack.key}`;
-  if (!ctx.restackSaid.has(said)) {
-    log(`${entry.ticket.key}: ${blocker === undefined ? `its blocker ${stack.key} is not on the queue` : `its blocker ${stack.key} has no pull request in ${stack.repo}`}, so its pull request is left as it is when the member below merges`);
-    ctx.restackSaid.add(said);
-  }
-  return null;
-}
-
 /** Whether the code host can update a branch and read a stack, which the restack needs. PURE: the sweep's `sayCannotRestack` says once that a host cannot. */
 function canRestack({ codeHost }: PoolContext): boolean {
   return codeHost.updateBranch !== undefined && codeHost.stackMergeFactsOf !== undefined;
 }
 
 /** One open member of a stack: merge the default branch into it when the member below has merged and it has not been done, and say what happened. Null: nothing is decided for it, so its note stands. */
-async function restackMember(ctx: PoolContext, entry: Entry, { url, stack, candidates, facts }: {
-  url: string; stack: StackBaseRecord; candidates: readonly string[]; facts: Map<string, StackMergeFacts | null>;
-}): Promise<MemberRestack | null> {
+async function restackMember(ctx: PoolContext, entry: Entry, { member, facts }: { member: StackMember; facts: Map<string, StackMergeFacts | null> }): Promise<MemberRestack | null> {
+  const { url, candidates } = member;
   const key = entry.ticket.key;
   const previous = entry.retargets?.[url];
   const done = ctx.restacked.get(url) ?? doneFromNote(previous, url);
-  const below = await belowOf(ctx, stack.key, candidates, done);
+  const below = await belowOf(ctx, member.key, candidates, done);
   const read = below === null ? null : await factsOf(ctx, url, facts);
   if (below === null || read === null) return null;
   // The base this conflict would be against is the default branch as it is once the member below has merged: the same merged pull request again is the same base (A11-374).

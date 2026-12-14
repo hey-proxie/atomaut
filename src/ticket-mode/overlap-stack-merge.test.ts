@@ -29,7 +29,7 @@ function world() {
   const above = finishedWith("A11-2", 12, ["src/a.ts"], { pullHeads: { [pullOf(12)]: ready("b".repeat(40)) },
     overlapStack: { key: "A11-1", repo: REPO, branch: "admin/a11-1", head: null, url: pullOf(11), shared: "src/a.ts", others: [] } });
   let queue = queueOf(below, above);
-  const ctx = { codeHost: host, store: { get: () => queue, set: (next: Queue) => { queue = next; } }, now: () => 1_000_000, stackMergeAsked: new Map() } as unknown as PoolContext;
+  const ctx = { codeHost: host, store: { get: () => queue, set: (next: Queue) => { queue = next; } }, now: () => 1_000_000, stackMergeAsked: new Map(), restacked: new Map(), restackSaid: new Set<string>(), rebasing: new Set<string>() } as unknown as PoolContext;
   return { host, ctx, queue: () => queue, merge: () => { queue = { ...queue, entries: queue.entries.map((entry) => (entry.ticket.key === "A11-1" ? { ...entry, pullStates: { [pullOf(11)]: "merged" } } : entry)) } as Queue; } };
 }
 
