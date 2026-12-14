@@ -156,7 +156,7 @@ function askedOfAuthority(authorityPath: string, untracked: string[], run: typeo
  * THE TRISTATE, from `mergeStatus`'s own shape: `check-ignore` exits 1 for its documented "no rule
  * matched" answer and 128 when it could not ask at all (a path outside the repository, an unreadable
  * authority). Reading "anything non-zero" as "not ignored" would be safe HERE -- it refuses -- and would
- * still be the collapse the prune exists to stop, so 128 is `"unknown"` and reaches INCONCLUSIVE.
+ * still be the collapse the prune exists to stop, so 128 is `"unknown"` and reaches the prune's INCONCLUSIVE.
  *
  * NOT `--no-index`, deliberately. Without it, a path the primary TRACKS reads as not-ignored even when a
  * rule also matches it, so a force-added file is refused rather than removed. The conservative arm is the
@@ -212,7 +212,7 @@ function branchExists(repoRoot: string, branch: string, run: typeof defaultRun):
  * The merge status of a DETACHED worktree, asked of its HEAD commit rather than of a branch name.
  *
  * Identical in shape and in tristate to `mergeStatus`, and identical in what it refuses to guess: exit 1
- * is a real "not an ancestor", anything else is `"unknown"` and reaches INCONCLUSIVE. Asked in the
+ * is a real "not an ancestor", anything else is `"unknown"` and reaches the prune's INCONCLUSIVE. Asked in the
  * worktree itself, because `HEAD` means a different commit in every one.
  *
  * @param worktreePath the tree
