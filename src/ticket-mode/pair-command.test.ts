@@ -1,11 +1,29 @@
 // no-token: gh -- the board is a fetch handed in, and the key a file in a temporary directory
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { existsSync, realpathSync } from "node:fs";
+import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
+import { stageRelease } from "../install/terminal-release.ts";
+import { addRelease } from "../install/terminal-release-fixture.ts";
 import { boardKey, boardKeyPath } from "./board-key.ts";
 import { type Exposed, exposedBy, pairingCode, runOnThisTerminal, runPair, terminalPair, type PairDeps, type TerminalDeps } from "./pair-command.ts";
 import { createFakeExposure } from "../plugins/fakes/exposure.ts";
 import { parseTicketSettings, type TicketSettings } from "./settings.ts";
+
+test("HEY-78: ticket:pair runs a release's own `plugin pair`, from the copy the service runs when it has made one, and needs no bun", () => {
+  const root = tmpDir("pair-plugin-");
+  const home = tmpDir("pair-home-");
+  const release = realpathSync(addRelease(root, "0.5.16-aaaa"));
+  const device: TerminalDeps = {
+    env: { PATH: "/usr/bin" }, home, exists: existsSync,
+    read: (path) => (path.endsWith("plugins.json") ? JSON.stringify([{ plugin_id: "devswha.ovis", plugin_root: root, source: { owner: "devswha", repo: "herdr-web-ui" } }]) : null),
+  };
+  const argvOf = () => (terminalPair(withTerminal({ served: false }), 7318, device) as { argv: string[] }).argv;
+  assert.deepEqual(argvOf(), [join(release, "ovis-server"), "plugin", "pair"]);
+  const staged = stageRelease({ directory: release, name: "0.5.16-aaaa" }, {}, home);
+  assert.deepEqual(argvOf(), [join(staged, "ovis-server"), "plugin", "pair"]);
+});
 
 function machine() {
   const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: tmpDir("ticket-pair-"), tickets: { uiPort: 4848 } });

@@ -64,8 +64,11 @@ export type RepairSeams = Readonly<{
   fetchUiBuild: () => { line: string; failed: boolean };
   /** Clones the repository `owner/name` beside the machine's other clones and records it in the host file's `clones`, and answers the key; THROWS with the reason. */
   cloneRepository: (fullName: string, clones: Readonly<Record<string, string>>) => Promise<string>;
-  /** Installs bun when this machine has none, then reinstalls the herdr plugin `repo` (`owner/repo`) where it is and makes the terminal run it, as the update moves one (A11-469), and answers what it did; THROWS with the reason. */
-  reinstallHerdrPlugin: (repo: string) => Promise<string>;
+  /**
+   * Installs bun when this machine has none, then reinstalls the herdr plugin `repo` (`owner/repo`) where it is, or moves it to `tag`, and makes the terminal run it, as the update moves one (A11-469), and
+   * answers what it did; THROWS with the reason.
+   */
+  reinstallHerdrPlugin: (repo: string, tag?: string) => Promise<string>;
 }>;
 
 /** A row that the runner looks at: one that failed, or one that warns. */
@@ -211,11 +214,11 @@ export function realRepairSeams({ env, home, platform, arch }: Readonly<{ env: E
       const name = fullName.slice(fullName.indexOf("/") + 1);
       return ensureCloned({ name, fullName }, { clones, recordClone: () => {}, hostFile: hostFilePath(env, home, readOrNull), codeHost: loadedCodeHost(env), git: defaultGit });
     },
-    reinstallHerdrPlugin: async (repo) => {
+    reinstallHerdrPlugin: async (repo, tag) => {
       if (underTests(env)) throw new Error(UNDER_TESTS);
       const bun = await ensureBun(realBunDeps({ home, env, platform, arch }));
       const { herdrPluginWiring } = await importUpdate();
-      const did = reinstallPlugin(herdrPluginWiring(defaultServiceDeps()), repo);
+      const did = reinstallPlugin(herdrPluginWiring(defaultServiceDeps()), repo, tag);
       return bun.installed ? `installed bun at ${bun.path}; ${did}` : did;
     },
   };

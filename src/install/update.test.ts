@@ -18,6 +18,9 @@ import { stubServices, updateFixture } from "./update-fixture.ts";
 import { herdrStatusPath, readHerdrStatus } from "./herdr-upkeep.ts";
 import { unitFor, type RunResult } from "./service.ts";
 import { herdrConfigDir } from "./terminal.ts";
+import { addRelease } from "./terminal-release-fixture.ts";
+import { statusText } from "./herdr-upkeep-fixture.ts";
+import { migrateInstall } from "./tool-migrate.ts";
 import { bsdtarLikeExec, publishUiAsset, startReleaseServer } from "./fixtures/release-server.ts";
 import { swapCurrent, uiBuildReleased } from "./tool-install.ts";
 
@@ -352,6 +355,63 @@ test("A11-184: the production wiring moves the web UI, rewrites the terminal's u
   assert.deepEqual(calls.filter((call) => /restart|stop|kill/.test(call) && !call.includes("agent-org-terminal")), [], "herdr, the instance and the ui are not restarted by upkeep");
   const status = readHerdrStatus(herdrStatusPath(services.env, rig.home));
   assert.deepEqual(status.kind === "status" ? [status.status.herdr, status.status.plugins] : status, [{ newest: "0.9.5" }, [{ repo: "devswha/herdr-web-ui", newest: "v0.4.13" }]]);
+});
+
+/**
+ * A machine whose web terminal is a current release with no `node_modules` and no `dist`, on the unit the source supervisor had: `update` as this machine runs it, with its real herdr wiring and unit
+ * migration, the release on disk and everything else stubbed. `seen` holds what the runs did to herdr, to the service manager and to the terminal's unit.
+ */
+function releasedTerminal() {
+  const rig = updateFixture({ states: { terminal: "running" } });
+  rig.release("0.1.0");
+  const plugin = tmpDir("update-plugin-");
+  addRelease(plugin, "0.5.16-aaaa");
+  const env = { ...rig.services.env, AGENT_ORG_HOME: rig.env.AGENT_ORG_HOME };
+  rig.files.set("/opt/bin/bun", "");
+  rig.files.set(join(herdrConfigDir(env, rig.home), "plugins.json"), JSON.stringify([{ plugin_id: "devswha.ovis", plugin_root: plugin, source: { owner: "devswha", repo: "herdr-web-ui", requested_ref: "v0.4.13" } }]));
+  const seen = { herdr: [] as string[], actions: [] as string[], manager: [] as string[], unitWrites: [] as string[] };
+  const unitPath = join(rig.home, ".config", "systemd", "user", "agent-org-terminal.service");
+  const services = {
+    ...rig.services, env,
+    exists: (path: string) => rig.files.has(path) || existsSync(path),
+    write: (path: string, text: string) => { if (path === unitPath) seen.unitWrites.push(text); rig.files.set(path, text); },
+    run: (file: string, args: string[]): RunResult => { seen.manager.push([file, ...args].join(" ")); return { status: 0, stdout: args[1] === "is-active" ? "active\n" : "", stderr: "" }; },
+  };
+  rig.files.set(unitPath, "the unit that ran server/supervisor.ts");
+  const herdr = (args: string[]): RunResult => { seen.herdr.push(args.join(" ")); return { status: 0, stdout: statusText("current (v10)", "current (v8)"), stderr: "" }; };
+  const pluginAction = (_root: string, args: readonly string[]): RunResult => { seen.actions.push(args.join(" ")); return { status: 0, stdout: "", stderr: "" }; };
+  const wiring = herdrWiring({ version: "0.9.5" }, services, { herdr, pluginAction, remoteTags: () => `${"b".repeat(40)}\trefs/tags/v0.4.13\n` });
+  const migrate = () => migrateInstall({ oldRoot: rig.checkout, tool: rig.tool, home: rig.home, env, services, hostPath: rig.hostPath, binDir: rig.binDir, warn: (line) => { rig.errors.push(line); } });
+  const run = () => update({ version: undefined, channel: "release" }, rig.deps({ ...wiring, migrate }));
+  return { rig, run, seen, unitPath };
+}
+
+test("HEY-78: two updates in a row on a machine with a current release make no new plugin copy and do not rewrite the terminal's unit", () => {
+  const { rig, run, seen } = releasedTerminal();
+  run();
+  const staged = join(rig.home, ".agent-org", "terminal", "releases", "0.5.16-aaaa");
+  assert.equal(seen.unitWrites.length, 1, "the first run moves the unit off the source supervisor");
+  assert.ok(seen.unitWrites[0].includes(`ExecStart="${staged}/bin/ovis-launcher" "${staged}/ovis-server" "launch-plan"`), seen.unitWrites[0]);
+  assert.equal(existsSync(join(staged, "ovis-server")), true, "the release it names is there");
+  assert.ok(seen.manager.includes("systemctl --user try-restart agent-org-terminal.service"), "and the running terminal is restarted onto it");
+  seen.manager.length = 0;
+  rig.runFromVersion("v0.1.0");
+  run();
+  run();
+  assert.equal(seen.unitWrites.length, 1, "no later run writes it");
+  assert.deepEqual(seen.manager.filter((call) => call.includes("restart") && call.includes("terminal")), []);
+  assert.deepEqual([seen.herdr.filter((call) => call.startsWith("plugin")), seen.actions], [[], []], "no install of either kind");
+  assert.deepEqual(rig.errors, []);
+});
+
+test("HEY-78: a release that cannot be copied is said, and leaves the terminal's unit naming what is there", () => {
+  const { rig, run, seen, unitPath } = releasedTerminal();
+  mkdirSync(join(rig.home, ".agent-org", "terminal"), { recursive: true });
+  writeFileSync(join(rig.home, ".agent-org", "terminal", "releases"), "a file where the copies go");
+  run();
+  assert.equal(rig.files.get(unitPath), "the unit that ran server/supervisor.ts");
+  assert.deepEqual(seen.unitWrites, []);
+  assert.match(rig.errors.join("\n"), /^agent-org update: agent-org-terminal\.service was not rewritten: /);
 });
 
 // A11-191: a release ships its UI build, and update fetches it, verifies it and unpacks it into the version folder before the version becomes current.
