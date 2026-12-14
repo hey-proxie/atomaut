@@ -287,7 +287,7 @@ export function unitFor(name: ServiceName, deps: ServiceDeps): Unit {
   return { ...(deps.platform === "darwin" ? launchdUnit(name, deps, source) : systemdUnit(name, deps, source)), ...beforeWrite };
 }
 
-/** What `name` runs. PURE over `deps`. REFUSES a service the command table lacks, and a terminal whose plugin or bun is not installed. */
+/** What `name` runs. PURE over `deps`, but for the real path of a terminal's release. REFUSES a service the command table lacks, and a terminal with no plugin installed, or with neither a release nor bun. */
 function programFor(name: ServiceName, deps: ServiceDeps): Program {
   if (name === "herdr") return herdrProgram(deps);
   if (name === "instance" || name === "ui") return commandProgram(name, deps);

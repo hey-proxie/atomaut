@@ -143,7 +143,7 @@ export type DoctorDeps = Readonly<{
   herdrVersion: () => string | null;
   /** The text of herdr's `plugins.json`, or null. */
   herdrPlugins: () => string | null;
-  /** Whether a path exists: a herdr plugin's root is looked in for the folders its build leaves (A11-500, A11-469). */
+  /** Whether a path exists: a herdr plugin's root is looked in for its release and the folders its build leaves (A11-500, A11-469, HEY-78). */
   exists: (path: string) => boolean;
   /** The newest herdr version and plugin tags the last `agent-org update` saw: nothing yet, a status, or a file that cannot be read (A11-184). */
   herdrStatus: () => HerdrStatusFile;

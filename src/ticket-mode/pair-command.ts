@@ -105,7 +105,7 @@ function terminalPage(port: number, exposed: Exposed): string {
   return served === null ? `http://127.0.0.1:${port}/` : `${served.split("?")[0]}`;
 }
 
-/** The plugin's `pair` for this machine's terminal on `port`, as the terminal service would run it, or the reason it cannot be run. PURE over `deps`. */
+/** The plugin's `pair` for this machine's terminal on `port`, as the terminal service would run it, or the reason it cannot be run. PURE over `deps`, but for the real path of the release. */
 export function terminalPair(settings: TicketSettings, port: number, deps: TerminalDeps): TerminalProgram | string {
   const root = pluginRoot(deps.read(join(herdrConfigDir(deps.env, deps.home), "plugins.json")));
   if (root === null) return "herdr web ui is not installed: run `agent-org onboard`, which installs it";

@@ -109,7 +109,7 @@ export type TerminalOptions = Readonly<{ env: Env; home: string; session: string
   & (Readonly<{ release: string; launcher: boolean; bun: string | null }> | Readonly<{ release?: null; bun: string }>);
 
 /** Whether `options` are those of a plugin with no release, which runs from its source. */
-const runsSource = (options: TerminalOptions): options is Extract<TerminalOptions, { release?: null }> => options.release === undefined || options.release === null;
+const hasNoRelease = (options: TerminalOptions): options is Extract<TerminalOptions, { release?: null }> => options.release === undefined || options.release === null;
 
 /**
  * The plugin's own `pair` command, run under the terminal service's environment, so the plugin reads the same directories, token and port the
@@ -118,7 +118,7 @@ const runsSource = (options: TerminalOptions): options is Extract<TerminalOption
  */
 export function terminalPairProgram(options: TerminalOptions): TerminalProgram {
   const { environment, workingDirectory } = terminalProgram(options);
-  const argv = runsSource(options) ? [options.bun, join(options.root, "scripts", "plugin.ts"), "pair"] : [join(options.release, "ovis-server"), "plugin", "pair"];
+  const argv = hasNoRelease(options) ? [options.bun, join(options.root, "scripts", "plugin.ts"), "pair"] : [join(options.release, "ovis-server"), "plugin", "pair"];
   return { argv, workingDirectory, environment };
 }
 
@@ -128,7 +128,7 @@ export function terminalPairProgram(options: TerminalOptions): TerminalProgram {
  */
 export function terminalProgram(options: TerminalOptions): TerminalProgram {
   const environment = terminalEnvironment(options);
-  if (runsSource(options)) return { argv: [options.bun, join(options.root, "server", "supervisor.ts")], workingDirectory: options.root, environment };
+  if (hasNoRelease(options)) return { argv: [options.bun, join(options.root, "server", "supervisor.ts")], workingDirectory: options.root, environment };
   const server = join(options.release, "ovis-server");
   const argv = options.launcher ? [join(options.release, "bin", "ovis-launcher"), server, "launch-plan"] : [server, "supervisor"];
   return { argv, workingDirectory: options.release, environment };
