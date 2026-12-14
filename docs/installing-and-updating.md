@@ -18,7 +18,7 @@ The `agent-org` command is a **shim**: a small script that runs `<agent-org home
 
 ## The `node` the units start
 
-Every shipped unit that runs the tool's own code starts `%h/.local/bin/node`, and the shipped scripts call a bare `node` on a `PATH` that leads with `binDir`. So the host install on an org host, run by a person or by an update, links the node it runs under at both places when there is none (HEY-35). A node that is already there is left alone, and a link whose target is gone is made again. Something there that cannot be run is not replaced: the install says so and fails, after installing the rest. `host:check` reports `NODE MISSING` for a node a unit starts that cannot be run, and names the units.
+Every shipped unit that runs the tool's own code starts `%h/.local/bin/node`, and the shipped scripts call a bare `node` on a `PATH` that leads with `binDir`. So the host install on an org host, run by a person or by an update, links the node it runs under at both places when there is none (HEY-35). A node that is already there is left alone, and a link whose target is gone is made again. Something there that cannot be run is not replaced: the install says so and fails, after installing the rest. `host:check` reports `NODE MISSING` for a node a unit starts that cannot be run, and names the units. It also reports `UNIT FAILED` for a shipped service whose last run failed, which an active timer does not show.
 
 ## What doctor checks
 

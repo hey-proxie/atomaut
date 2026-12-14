@@ -523,6 +523,15 @@ function identityLines(text: string | null): string[] {
 }
 
 /**
+ * A SHIPPED SERVICE WHOSE LAST RUN FAILED (HEY-35). A timer stays `active` while the service it starts fails every time, so no other finding here sees it: a janitor that had never run read as a
+ * host with nothing wrong. `manualFix`, because no install clears it. `units` are the names to ask about, through `systemctl`.
+ */
+export function failedUnits(units: readonly string[], systemctl: (args: string[]) => string = defaultSystemctl): Finding[] {
+  return units.filter((unit) => unit.endsWith(".service") && ask(systemctl, "is-failed", unit) === "failed")
+    .map((unit) => ({ unit, problem: "UNIT FAILED", manualFix: true, detail: `its last run failed: read \`journalctl --user -u ${unit}\`. The finding goes when a run succeeds.` }));
+}
+
+/**
  * `systemctl` answers on stdout AND exits non-zero for the interesting answers -- `is-active` exits 3 for
  * `inactive`, `is-enabled` exits 1 for `disabled`. Reading only the exit code loses the word, and letting
  * the throw escape would turn "this timer is off", the finding, into a crash.

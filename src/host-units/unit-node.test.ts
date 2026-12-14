@@ -15,7 +15,7 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, readlinkS
 import { join } from "node:path";
 import { PROJECT_ROOT } from "../packaging/host-units-project.ts";
 import { SHIPPED_DIR, execCommands } from "./shipped-unit-texts-and-declarations.ts";
-import { hostInstallUnattended, hostUnitsInstallWithNode, missingUnitNodes, upkeepSteps } from "../host-units.ts";
+import { hostInstallUnattended, hostUnitDrift, hostUnitsInstallWithNode, missingUnitNodes, upkeepSteps } from "../host-units.ts";
 import { installUnitNode } from "./unit-node.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { parseHostConfig } from "../host-config.ts";
@@ -147,4 +147,15 @@ test("HEY-35: `host:check` names the unit whose node is not there, though the un
   assert.deepEqual(findings().map(({ unit }) => unit), [SERVICE]);
   assert.equal(findings()[0].problem, "NODE MISSING");
   assert.ok(findings()[0].detail.includes(staged.node), findings()[0].detail);
+});
+
+test("HEY-35: `host:check` names a service whose last run failed, which its active timer does not show", () => {
+  const staged = bareHost();
+  hostUnitsInstallWithNode(staged.deps);
+  const answers: Record<string, string> = { "is-enabled": "enabled", "is-active": "active", "is-failed": "inactive" };
+  const failing = (args: string[]): string => (args[0] === "is-failed" && args[1] === SERVICE ? "failed" : answers[args[0]] ?? "");
+  const failed = (systemctl: (args: string[]) => string) => hostUnitDrift({ ...staged.deps, systemctl }).filter(({ problem }) => problem === "UNIT FAILED");
+  assert.deepEqual(failed((args) => answers[args[0]] ?? ""), [], "NEGATIVE CONTROL: with nothing failed there is nothing to say");
+  assert.deepEqual(failed(failing).map(({ unit, manualFix }) => [unit, manualFix]), [[SERVICE, true]]);
+  assert.match(failed(failing)[0].detail, /journalctl --user -u a11ign-tmp-prune\.service/);
 });
