@@ -6588,7 +6588,7 @@
       "count": 23
     },
     "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 22
+      "count": 20
     },
     "clean-code-book/no-complex-condition": {
       "count": 1
@@ -6988,10 +6988,10 @@
   },
   "src/install/terminal.ts": {
     "clean-code-book/ai-no-inline-comments": {
-      "count": 15
+      "count": 13
     },
     "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 18
+      "count": 13
     },
     "clean-code-book/no-complex-condition": {
       "count": 1
@@ -7053,7 +7053,7 @@
       "count": 12
     },
     "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 16
+      "count": 15
     },
     "clean-code-book/no-complex-condition": {
       "count": 1
