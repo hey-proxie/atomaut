@@ -97,7 +97,7 @@ function permissionProblems(workflow: Workflow): string[] {
     if (typeof perms === "string") problems.push(`${where}: permissions is the shorthand "${perms}"`);
     for (const [key, level] of Object.entries(typeof perms === "object" ? perms : {})) {
       if (key === "id-token") problems.push(...idTokenProblems(where, level, job));
-      else if (key === "attestations") problems.push(...(job !== undefined && level === "write" ? [] : [`${where}: attestations: ${level} belongs on the call, as write (the called SBOM job asks for it)`]));
+      else if (key === "attestations") problems.push(...idTokenProblems(where, level, job).map((problem) => problem.replace("id-token", "attestations")));
       else if (level === "write" && !WRITABLE.includes(key)) problems.push(`${where}: ${key}: write is broader than contents`);
       else if (level !== "write" && ![...READABLE, ...WRITABLE].includes(key)) problems.push(`${where}: ${key}: ${level} is not one of ${[...READABLE, ...WRITABLE]}`);
       if (level === "write" && key !== "id-token" && key !== "attestations") written.add(key);
@@ -209,6 +209,10 @@ test("positive control: each copy with ONE thing broken is refused by the proper
     ["permissions", "id-token: read on the call", (w) => withFieldAt(w, `${CALL}.permissions.id-token`, "read")],
     ["permissions", "id-token: write at the top of the workflow", (w) => ({ ...w, permissions: { contents: "read", "id-token": "write" } })],
     ["permissions", "id-token: write beside kind: npm", (w) => withFieldAt(w, `${CALL}.with.kind`, "npm")],
+    ["permissions", "no attestations: write on the call (the call would fail to load)", (w) => withoutFieldAt(w, `${CALL}.permissions.attestations`)],
+    ["permissions", "attestations: read on the call", (w) => withFieldAt(w, `${CALL}.permissions.attestations`, "read")],
+    ["permissions", "attestations: write at the top of the workflow", (w) => ({ ...w, permissions: { contents: "read", attestations: "write" } })],
+    ["permissions", "attestations: write on a job that is not the call", (w) => withFieldAt(w, "jobs.consumer-check.permissions.attestations", "write")],
     ["permissions", "pull-requests: write", (w) => withFieldAt(w, `${CALL}.permissions.pull-requests`, "write")],
     ["permissions", "the write-all shorthand", (w) => withFieldAt(w, `${CALL}.permissions`, "write-all")],
     ["permissions", "no contents: write", (w) => withFieldAt(w, `${CALL}.permissions`, { contents: "read", checks: "read" })],
