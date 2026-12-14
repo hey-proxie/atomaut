@@ -15,7 +15,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { sandboxGitEnv } from "@a11ign/toolchain/lib/git-env";
-import { stripComments } from "../lib/local-import-closure.ts";
+import { blankComments } from "../lib/blank-comments.ts";
 import { TOOL_REPO_ENV } from "../lib/pin-ratchet.ts";
 import { buildInventory, judgedRoot, render, shellFiles, sourceFiles, INVENTORY_PATH, REPO_ROOT, type Inventory } from "./gh-call-inventory.ts";
 
@@ -30,7 +30,7 @@ function missingFromInventory(root: string, inventory: Inventory): string[] {
 }
 
 function filesSpawningGh(root: string): string[] {
-  return sourceFiles(root).filter((file) => CALL_NAMING_COMMAND.test(stripComments(readFileSync(join(root, file), "utf8"))));
+  return sourceFiles(root).filter((file) => CALL_NAMING_COMMAND.test(blankComments(readFileSync(join(root, file), "utf8"))));
 }
 
 const spawn = (callee: string, args: string[]): string =>

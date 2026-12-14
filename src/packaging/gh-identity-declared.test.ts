@@ -49,7 +49,8 @@ import { fileURLToPath } from "node:url";
 import { join, relative } from "node:path";
 import { declaredGhAccount } from "../gh-identity.ts";
 import { homeHostConfig } from "../host-config.ts";
-import { localImports, stripComments } from "../lib/local-import-closure.ts";
+import { blankComments } from "../lib/blank-comments.ts";
+import { localImports } from "../lib/local-import-closure.ts";
 import { SPAWNS_GH } from "../acceptance-commands/command-classes-and-declarations.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { HOME_CHECKOUT } from "../project-config.ts";
@@ -390,7 +391,7 @@ function environmentOf(file: string): "github-actions" | "control-plane" | "lab"
 function ghSpawnReachedFromLocally(entry: string, seen = new Set<string>()): string | null {
   if (seen.has(entry) || !existsSync(entry)) return null;
   seen.add(entry);
-  if (SPAWNS_GH.test(stripComments(readFileSync(entry, "utf8")))) return entry;
+  if (SPAWNS_GH.test(blankComments(readFileSync(entry, "utf8")))) return entry;
   for (const next of localImports(entry)) {
     const hit = ghSpawnReachedFromLocally(next, seen);
     if (hit !== null) return hit;

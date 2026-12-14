@@ -561,6 +561,7 @@ test("#681 gitProcessCount: pgrep's exit 1 is a real ZERO, and any other failure
  * blocking nothing, which is the class this section exists to surface.**
  */
 import { mergeCommitsOnMain } from "../queue-table.ts";
+import { blankComments } from "../lib/blank-comments.ts";
 
 test("#737 mergeCommitsOnMain reads the FIRST-PARENT chain and names the PR each merge carries", () => {
   const log = [
@@ -816,7 +817,7 @@ test("#1405 wiring: collect() reads the budget LAST through the live runner, and
   const body = (name: string) => {
     const start = source.indexOf(`function ${name}(`);
     assert.ok(start >= 0, `function ${name} is in the script`);
-    return source.slice(start, source.indexOf("\n}\n", start)).replace(/\/\/.*$/gm, "");
+    return blankComments(source.slice(start, source.indexOf("\n}\n", start)));
   };
   assert.match(body("collect"), /return \{ \.\.\.data, budget: apiBudget\(\{ run: ghHeaders \}\), spent: ghCallsMade\(\) \};/);
   assert.doesNotMatch(`${body("render")}${body("withBudget")}`, /apiBudget\(|ghCallsMade\(|ghHeaders|execFileSync/,
@@ -1081,7 +1082,7 @@ const AUTO_MERGE_FIELDS = /auto_merge|autoMergeRequest|mergeQueueEntry/;
 
 /** The code of `source` with comments, `armedState`'s body and `QUEUE_QUERY`'s string removed. */
 function codeOutsideArmedState(source: string): string {
-  const uncommented = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+  const uncommented = blankComments(source);
   const start = uncommented.indexOf("export function armedState(");
   assert.ok(start >= 0, "armedState is in the script");
   const end = uncommented.indexOf("\n}\n", start);

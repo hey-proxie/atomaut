@@ -10,7 +10,7 @@
  *   2. a walk of the tool's `src` finds NO quoted status word, `lane:`/`session:`/`answer:` prefix
  *      or milestone title as a real CODE literal outside the vocabulary module -- the ratchet ADR 0040
  *      measured at 43 files and this row promised to end at 0. Comments are stripped first, this repo's own
- *      convention (`local-import-closure.ts`'s `stripComments`): a comment MENTIONING a word is not the
+ *      convention (`lib/blank-comments.ts`'s `blankComments`): a comment MENTIONING a word is not the
  *      same defect as CODE reading it. The collisions that are not vocabulary are declared below with
  *      their reasons, and since #3232 the invariant is judged against the base the change merges into:
  *      a hit this change ADDS must be declared, and one it removes passes (`lib/pin-ratchet.ts`).
@@ -33,7 +33,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
-import { stripComments } from "../lib/local-import-closure.ts";
+import { blankComments } from "../lib/blank-comments.ts";
 import { judgePin, type Declaration } from "../lib/pin-ratchet.ts";
 import { TOOL_ROOT } from "./copied-tool-fixture.ts";
 import {
@@ -291,7 +291,7 @@ function walkForVocabularyHits(dir: string, exclude: Set<string>): Record<string
 
 /** Every CODE (never comment) hit of the scan pattern in one file's text. */
 function vocabularyHitsIn(text: string): string[] {
-  return [...stripComments(text).matchAll(VOCAB_HIT_PATTERN)].map((m) => m[0]);
+  return [...blankComments(text).matchAll(VOCAB_HIT_PATTERN)].map((m) => m[0]);
 }
 
 test("#2619 ACCEPTANCE, MUTATION TARGET: a walk of the tool's src finds no vocabulary literal in "

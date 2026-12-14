@@ -29,6 +29,7 @@ import { statusContradictions, statusCensus, vocabularyDrift, RESTING_STATUS, WR
   from "../board-status-health.ts";
 import { readFileSync } from "node:fs";
 import { moduleSource } from "../lib/source-text-reads.ts";
+import { blankComments } from "../lib/blank-comments.ts";
 
 /** The shape the real query returns, with the numbers this row measured. */
 const REAL_SHAPE = [
@@ -107,8 +108,7 @@ test("#1219: the Status vocabulary is INJECTED, so a renamed column fails loudly
  * document has always been GitHub's language, and the plugin is where it lives.
  */
 test("#1219: the board query REQUESTS state -- fixtures cannot witness what the query asks for", () => {
-  const source = readFileSync(new URL("../../plugins/github/rows/board-rows.ts", import.meta.url), "utf8")
-    .replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  const source = blankComments(readFileSync(new URL("../../plugins/github/rows/board-rows.ts", import.meta.url), "utf8"));
   const selection = /content\s*\{[^}]*on Issue\s*\{([^}]*)\}/.exec(source);
   assert.ok(selection, "the Issue selection set moved or was renamed -- update this to find it, not to pass");
   assert.match(selection[1], /\bstate\b/,

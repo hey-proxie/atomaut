@@ -26,7 +26,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { pnpmDrift } from "./host-pnpm.ts";
-import { stripComments } from "./lib/local-import-closure.ts";
+import { blankComments } from "./lib/blank-comments.ts";
 
 const TOOL_ROOT = fileURLToPath(new URL("../", import.meta.url));
 
@@ -104,7 +104,7 @@ test("the real source tree names no npm command outside the pinned exemptions, a
 
 test("at least 50 printed remedies are found in the real tree, so a tree whose strings were lost is not an empty pass", () => {
   const remedies = toolFiles().filter((path) => /\.(mjs|ts)$/.test(path))
-    .flatMap((path) => [...stripComments(read(path)).matchAll(/\bpnpm run [\w:-]+/g)].map((match) => `${path}: ${match[0]}`));
+    .flatMap((path) => [...blankComments(read(path)).matchAll(/\bpnpm run [\w:-]+/g)].map((match) => `${path}: ${match[0]}`));
   assert.ok(remedies.length >= 50, `${remedies.length} printed \`pnpm run <script>\` commands found in code (comments stripped); the tree prints well over 50`);
   assert.ok(remedies.some((remedy) => /work-gate\.ts: pnpm run host:install/.test(remedy)), "and the sample includes the remedy the gate prints");
 });
