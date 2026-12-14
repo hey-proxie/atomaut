@@ -704,7 +704,7 @@ const WRITE_CALL_PATTERN = /\b(?:mkdirSync|writeFileSync|createWriteStream)\s*\(
 // prose, contain the literal identifiers `GH_TOKEN`, `RUNS_ROOT`/`A11Y_RUNS_ROOT` and
 // `--is-shallow-repository`, so `acceptance-commands.test.ts` (which imports this file) derived `token`
 // from ITS OWN closure walking back into the module that defines the check. `blankComments`
-// below is the fix: patterns run against comment-stripped text, so describing an operation in prose can
+// (`../lib/blank-comments.ts`) is the fix: patterns run against comment-stripped text, so describing an operation in prose can
 // never again be mistaken for performing it. Caught by #419 form 4's own pre-existing test -- a file
 // naming ITSELF as an Acceptance command must still run, and it stopped running the moment this landed.
 // #621, SECOND-ORDER SELF-REFERENCE: `blankComments` alone is not enough for a pattern whose OWN REGEX

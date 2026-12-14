@@ -7,22 +7,22 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { createClosureMemo, deriveClosureRequirements } from "../acceptance-commands/command-classes-and-declarations.ts";
 import { ghSpawnReachedFrom } from "../host-units/host-drift-findings-and-notes.ts";
-import { hidden, spawnsGh, tree } from "./blank-comments-fixtures.ts";
+import { afterGlobString, ghSpawn, tree } from "./blank-comments-fixtures.ts";
 
 test("the closure requirements find a gh spawn after a /* in a string", () => {
-  const root = tree({ "entry.ts": hidden(spawnsGh) });
+  const root = tree({ "entry.ts": afterGlobString(ghSpawn) });
   assert.deepEqual(deriveClosureRequirements(join(root, "entry.ts")).map(({ requirement, line }) => ({ requirement, line })), [{ requirement: "token", line: 2 }]);
 });
 
 test("the host drift walk finds a gh spawn after a /* in a string", () => {
-  const entry = join(tree({ "entry.ts": hidden(spawnsGh) }), "entry.ts");
+  const entry = join(tree({ "entry.ts": afterGlobString(ghSpawn) }), "entry.ts");
   assert.equal(ghSpawnReachedFrom(entry, { scripts: {} }), entry);
 });
 
 test("a `no-token` declaration holds where a fixture string spells the spawn after `//`, and is wrong where the entry spawns after it", () => {
   const header = `// no-to${"ken"}: g${"h"}`;
-  const fixture = `const fixture = '// ${spawnsGh}';`;
-  const root = tree({ "mention.ts": `${header}\n${fixture}\n`, "spawn.ts": `${header}\n${fixture}\n${spawnsGh}\n` });
+  const fixture = `const fixture = '// ${ghSpawn}';`;
+  const root = tree({ "mention.ts": `${header}\n${fixture}\n`, "spawn.ts": `${header}\n${fixture}\n${ghSpawn}\n` });
   assert.deepEqual(deriveClosureRequirements(join(root, "mention.ts")), []);
   assert.deepEqual(deriveClosureRequirements(join(root, "spawn.ts")).map((hit) => hit.wrongDeclaration), [true]);
 });
@@ -33,7 +33,7 @@ test("a `no-token` declaration in a `.tsx` entry is wrong where a call follows J
 });
 
 test("with no TypeScript parser, a spawn spelled in a string still counts against a `no-token` declaration", () => {
-  const entry = join(tree({ "entry.ts": `// no-to${"ken"}: g${"h"}\nconst fixture = '${spawnsGh}';\n` }), "entry.ts");
+  const entry = join(tree({ "entry.ts": `// no-to${"ken"}: g${"h"}\nconst fixture = '${ghSpawn}';\n` }), "entry.ts");
   const memo = createClosureMemo({ parser: { typescript: null, rejected: "none" } });
   assert.deepEqual(deriveClosureRequirements(entry, memo).map((hit) => hit.wrongDeclaration), [true]);
   assert.deepEqual(deriveClosureRequirements(entry), [], "the same entry with a parser: the string is a mention");

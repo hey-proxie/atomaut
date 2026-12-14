@@ -7,11 +7,11 @@ import { join } from "node:path";
 import { tmpDir } from "./tmp-fixture.ts";
 
 /** `code` between a string that opens a block comment for a reader that cannot tell, and the comment whose closer ends it. */
-export const hidden = (code: string): string => `const glob = "agent/*";\n${code}\n/* the closer */\n`;
+export const afterGlobString = (code: string): string => `const glob = "agent/*";\n${code}\n/* the closer */\n`;
 
 /** A temporary tree holding `files`, and its root. */
 export function tree(files: Record<string, string>): string {
-  const root = tmpDir("blank-comments-callers-");
+  const root = tmpDir("blank-comments-");
   for (const [path, text] of Object.entries(files)) write(join(root, path), text);
   return root;
 }
@@ -21,4 +21,4 @@ function write(path: string, text: string): void {
   writeFileSync(path, text);
 }
 
-export const spawnsGh = `execFile${"Sync"}("g${"h"}", []);`;
+export const ghSpawn = `execFile${"Sync"}("g${"h"}", []);`;

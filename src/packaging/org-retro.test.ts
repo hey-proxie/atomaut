@@ -199,7 +199,7 @@ function sourceFiles(dir: URL): { name: string; text: string }[] {
     .map((e) => ({ name: e.name, text: readFileSync(join(e.parentPath, e.name), "utf8") }));
 }
 
-/** The names with no writer: no other source file names the file in code AND calls a write function. */
+/** The names with no writer: no other source file names the file in code AND calls a write function. Comments are blanked, so a name that survives only in a header is no writer. */
 function readButNeverWritten(names: string[], writers: { text: string }[]): string[] {
   return names.filter((name) => !writers.some((w) => blankComments(w.text).includes(name) && WRITE_CALL.test(blankComments(w.text))));
 }

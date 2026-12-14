@@ -3,7 +3,7 @@
  *
  * A `/*` or a `//` inside a literal is not a comment. A stripper that cannot tell blanks the code after it, and a guard that reads through it passes on a file it never fully read: one string
  * holding `/*` blanked 190 lines of a test. A regex that skips strings only fails the other way round: a backtick inside a regex literal opens a template literal that was never written, and
- * every real comment up to the next backtick stays. So the previous token decides whether a `/` begins a regex literal, by the rule of `@a11ign/toolchain/lib/source-text`'s tokenizer.
+ * every real comment up to the next backtick stays. So the previous token decides whether a `/` begins a regex literal: the rule of `@a11ign/toolchain/lib/source-text`'s tokenizer, with TypeScript's `!` and JSX's `</` read as well.
  *
  * WHY NOT `local-import-closure.ts`'s `stripComments`: that file is a copy of the toolchain's, compared with it by behaviour, so it changes there first.
  * WHY NOT `source-text`'s `stripComments`: it removes a block comment's newlines, and callers here read an offset in the result as a line number in the file.
@@ -15,7 +15,7 @@ const KEYWORDS_EXPECTING_A_VALUE = new Set(["return", "typeof", "instanceof", "i
 const ENDS_AN_OPERAND = /[$\p{ID_Continue})\]}'"`]$/u;
 /** The token a regex literal, a postfix operator or a property name leaves behind: a `/` after it divides. */
 const OPERAND = ")";
-const BRACE_DEPTH: Readonly<Record<string, number>> = { "{": 1, "}": -1 };
+const BRACE_DEPTH_CHANGE: Readonly<Record<string, number>> = { "{": 1, "}": -1 };
 
 const endOfWord = readerOf(/[#$\p{ID_Continue}\u200c\u200d]+/uy);
 const endOfLine = readerOf(/[^\n\r\u2028\u2029]*/y);
@@ -53,7 +53,7 @@ function spacesFor(comment: string): string {
 function scanCode(scan: Scan, from: number, { lowestDepth }: { lowestDepth: number }): number {
   let step: Step = { end: from, previous: "" };
   for (let depth = 0; depth >= lowestDepth && step.end < scan.text.length;) {
-    depth += BRACE_DEPTH[scan.text[step.end]] ?? 0;
+    depth += BRACE_DEPTH_CHANGE[scan.text[step.end]] ?? 0;
     step = readToken(scan, step);
   }
   return step.end;
@@ -69,27 +69,29 @@ function readToken(scan: Scan, { end: at, previous }: Step): Step {
   return readWordOrPunctuator(scan.text, at, previous);
 }
 
-/** The `/` at `at` in `scan`, after the token `previous`: a comment, a regex literal, or a division sign. */
+/** The `/` at `at` in `scan`, after the token `previous`: a comment, which is recorded, a regex literal, or a division sign. */
 function readSlash(scan: Scan, at: number, previous: string): Step {
   const { text } = scan;
-  if (opensComment(text, at)) return { end: readComment(scan, at), previous };
+  const commentEnd = endOfComment(text, at);
+  if (commentEnd > at) return { end: record(scan, [at, commentEnd]), previous };
   const end = mayBeginRegex(text, at, previous) ? endOfRegexLiteral(text, at) : at;
   return end > at ? { end, previous: OPERAND } : { end: at + 1, previous: "/" };
 }
 
 /**
- * Whether a comment starts at `at` in `text`. A `/*` with no closer is not one: in a file that compiles it is the inside of something read wrongly (a regex taken for a division,
- * JSX text), and blanking from it would hide the rest of the file.
+ * The index after the comment that starts at `at` in `text`, or `at` itself where none does. A `/*` with no closer starts none: in a file that compiles it is the inside of
+ * something read wrongly (a regex taken for a division, JSX text), and blanking from it would hide the rest of the file.
  */
-function opensComment(text: string, at: number): boolean {
-  return text[at + 1] === "/" || (text[at + 1] === "*" && text.includes("*/", at + 2));
+function endOfComment(text: string, at: number): number {
+  if (text[at + 1] === "/") return endOfLine(text, at);
+  const closer = text[at + 1] === "*" ? text.indexOf("*/", at + 2) : -1;
+  return closer === -1 ? at : closer + 2;
 }
 
-/** Records in `scan` the comment that opens at `at`, and returns the index after it. */
-function readComment(scan: Scan, at: number): number {
-  const end = scan.text[at + 1] === "/" ? endOfLine(scan.text, at) : scan.text.indexOf("*/", at + 2) + 2;
-  scan.comments.push([at, end]);
-  return end;
+/** Adds `comment` to those `scan` found, and returns the index after it. */
+function record(scan: Scan, comment: Scan["comments"][number]): number {
+  scan.comments.push(comment);
+  return comment[1];
 }
 
 /** Whether the `/` at `at` in `text` may open a regex literal after the token `previous`. `</` closes a JSX tag: nothing compares a value with a regex literal. */

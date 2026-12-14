@@ -7,18 +7,18 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { loadSources, readImportsOf } from "../../scripts/rstest/import-graph.ts";
-import { hidden, tree } from "./blank-comments-fixtures.ts";
+import { afterGlobString, tree } from "./blank-comments-fixtures.ts";
 import { toolImports } from "./installed-tool-imports.ts";
 import { declaresTreeWideGuard } from "./tree-wide-guard-org-side.ts";
 
 test("the tree-wide guard discovery reads the marker's call after a /* in a string", () => {
   const marker = 'import { x } from "@a11ign/toolchain/lib/tree-wide-guard";';
-  assert.equal(declaresTreeWideGuard(`${marker}\n${hidden(`declareTreeWide${"Guard"}();`)}`), true);
+  assert.equal(declaresTreeWideGuard(`${marker}\n${afterGlobString(`declareTreeWide${"Guard"}();`)}`), true);
 });
 
 test("the installed tool's imports are read after a /* in a string", () => {
   const specifier = "agent-org/src/reached.ts";
-  const root = tree({ "entry.ts": hidden(`import { reached } fr${"om"} "${specifier}";`), [`node_modules/${specifier}`]: "" });
+  const root = tree({ "entry.ts": afterGlobString(`import { reached } fr${"om"} "${specifier}";`), [`node_modules/${specifier}`]: "" });
   assert.deepEqual(toolImports(join(root, "entry.ts")), [{ target: join(root, "node_modules", specifier), names: ["reached"] }]);
 });
 
@@ -27,7 +27,7 @@ test("the import graph reads no path from a comment that follows a backtick in a
   assert.deepEqual(readImportsOf(root, loadSources(root, ["entry.ts"])[0]), []);
 });
 
-/** The guards that stripped comments with a regex of their own, block comments first: a `/*` in a line comment or a string blanked the code after it. */
+/** The guards that stripped comments with a regex of their own, which took a `/*` or a `//` that opened no comment for one and dropped the code after it. */
 const GUARDS_THAT_HAD_THEIR_OWN = [
   "../packaging/board-document-chrome-resolver.test.ts",
   "../packaging/board-status-health.test.ts",
