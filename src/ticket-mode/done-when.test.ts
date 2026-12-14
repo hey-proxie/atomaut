@@ -84,19 +84,20 @@ test("A11-277: every line on the board on 2026-10-25 reads an owner, and A11-184
   assert.equal([...owners.values()].filter((owner) => owner === "Chairman session").length, 31);
 });
 
-test("HEY-25: ownerOf reads the place form, `On <machine>` up to after, before or the first comma", () => {
+test("HEY-25: ownerOf reads the place form, `On <place>` up to after, before or the first comma", () => {
   assert.equal(ownerOf("On the agents host after the release, clear the `failed` entries in `dependency-tickets.json`."), "On the agents host");
   assert.equal(ownerOf("On the chairman's Mac after the release, Machine and Plugins draw within 1 s."), "On the chairman's Mac");
-  assert.equal(ownerOf("On the laptop, onboard ends with doctor all ok."), "On the laptop");
+  assert.equal(ownerOf("On the staging box after release, the service is up."), "On the staging box");
+  assert.equal(ownerOf("On the release manager's laptop, onboard ends with doctor all ok."), "On the release manager's laptop");
   assert.equal(ownerOf("On a publishing machine before the next release, one run publishes."), "On a publishing machine");
   assert.equal(ownerOf("On the agents host: after the release, it shows."), "On the agents host", "a colon keeps winning");
 });
 
-test("HEY-25: a line that begins On but names no machine says when or where to look, not who runs it", () => {
-  for (const line of ["On the next release, the card shows it.", "On the first run after release, nothing asks.", "On the Settings page, the button reads Save.", "On a push to `main`, CI passes."]) assert.equal(ownerOf(line), null, line);
+test("HEY-25: a line that begins On with a release, a run or another event says when, not who runs it", () => {
+  for (const line of ["On the next release, the card shows it.", "On the first run after release, nothing asks.", "On every restart after release, the queue reloads.", "On a push to `main`, CI passes."]) assert.equal(ownerOf(line), null, line);
 });
 
-test("HEY-25: a line that names its runner at its end keeps it, whatever machine it begins on", () => {
-  assert.equal(ownerOf("On a second machine, the update arrives by itself. The release manager, after release."), "The release manager");
-  assert.equal(ownerOf("On the chairman's Mac, the panes draw. The chairman, after merge."), "The chairman");
+test("HEY-25: the place form is read before the trailing form, as the plan orders them", () => {
+  assert.equal(ownerOf("On a second machine, the update arrives by itself. The release manager, after release."), "On a second machine");
+  assert.equal(ownerOf("On the next release, the card shows it. The release manager, after release."), "The release manager", "an event is no place");
 });
