@@ -42,6 +42,20 @@ test("the worker's chosen repository gets a worktree in the ticket's folder on t
   assert.equal(again.path, made.path, "a retry continues in the earlier run's worktree");
 });
 
+test("a retry whose folder the prune removed gets the ticket's branch back, and is told how many commits it holds", async () => {
+  const settings = machine();
+  const env = { [TICKET_ENV.key]: "NBF-6", [TICKET_ENV.branch]: "nbf-6" };
+  const path = join(settings.worktreeRoot, "NBF-6", "repo-a");
+  assert.equal((await main(["repo-a"], env, () => settings)).code, 0);
+  for (const message of ["first", "second"]) gitSync(path, ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", message]);
+  gitSync(settings.clones["repo-a"], ["worktree", "remove", path]);
+  const again = await main(["repo-a"], env, () => settings);
+  assert.equal(again.code, 0, again.out);
+  assert.equal(again.out, `worktree for repo-a: ${path} (branch nbf-6, reattached: it holds 2 commits not on origin/develop, from an earlier run of this ticket). Read them before you build on them. Work and commit only there.`);
+  assert.equal(gitSync(path, ["log", "-1", "--format=%s"]).trim(), "second");
+  assert.equal(existsSync(join(settings.stateDir, "tickets", "NBF-6", "stack-base.json")), false, "a reattach records no stack base");
+});
+
 test("a repository this machine does not have is refused, naming the ones it does and the wrong-repo way out", async () => {
   const settings = machine();
   await assert.rejects(makeWorktree("netbox_physical_geometry", { settings, key: "NBF-2", branch: "nbf-2", git }), /not one of this machine's repositories \(repo-a\).*wrong-repo/);

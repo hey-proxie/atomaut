@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
@@ -20,19 +20,6 @@ test("the default branch is the one the remote's HEAD names", () => {
   assert.throws(() => parseDefaultBranch("4e9bed32\tHEAD\n"), /named no default branch/);
 });
 
-/** A remote whose default is `develop` (with a stale `main` beside it), and a clone of it made while its HEAD was still `main`. */
-function remoteAndClone() {
-  const scratch = realpathSync(tmpDir("ticket-worktree-"));
-  const remote = join(scratch, "remote");
-  gitSync(scratch, ["init", "-q", "-b", "main", remote]);
-  commit(remote, "on main");
-  const clone = join(scratch, "clone");
-  gitSync(scratch, ["clone", "-q", remote, clone]);
-  gitSync(remote, ["checkout", "-q", "-b", "develop"]);
-  commit(remote, "on develop");
-  return { clone, root: join(scratch, "worktrees") };
-}
-
 test("a worktree is made on the ticket's branch from the remote's live default, not the clone's stale `origin/HEAD`", async () => {
   const { clone, root } = remoteAndClone();
   assert.equal(gitSync(clone, ["symbolic-ref", "refs/remotes/origin/HEAD"]).trim(), "refs/remotes/origin/main", "POSITIVE CONTROL: the clone's own HEAD is stale");
@@ -43,14 +30,39 @@ test("a worktree is made on the ticket's branch from the remote's live default, 
   assert.equal(gitSync(path, ["log", "-1", "--format=%s"]).trim(), "on develop");
 });
 
-test("an existing branch or path is refused, and nothing is created for it", async () => {
+test("an existing path is refused, and so is a branch that is checked out somewhere else, which the refusal names", async () => {
   const { clone, root } = remoteAndClone();
-  gitSync(clone, ["branch", "nbf-2-fix"]);
-  await assert.rejects(addWorktree({ repo: "repo-a", clone, path: worktreePath(root, "NBF-2", "repo-a"), branch: "nbf-2-fix" }, git), /already exists/);
-  assert.equal(gitSync(clone, ["worktree", "list"]).trim().split("\n").length, 1, "no worktree was added");
+  const elsewhere = join(root, "elsewhere");
+  gitSync(clone, ["worktree", "add", "-q", "-b", "nbf-2-fix", elsewhere]);
+  const wanted = worktreePath(root, "NBF-2", "repo-a");
+  await assert.rejects(addWorktree({ repo: "repo-a", clone, path: wanted, branch: "nbf-2-fix" }, git), new RegExp(`nbf-2-fix is checked out at ${elsewhere}`));
+  assert.equal(existsSync(wanted), false, "no worktree was added");
   const path = worktreePath(root, "NBF-3", "repo-a");
   await addWorktree({ repo: "repo-a", clone, path, branch: "nbf-3-fix" }, git);
   await assert.rejects(addWorktree({ repo: "repo-a", clone, path, branch: "nbf-3-other" }, git), /already exists/);
+});
+
+for (const [how, takeAway] of [
+  ["removed by git, as the prune does", (clone: string, path: string) => { gitSync(clone, ["worktree", "remove", path]); }],
+  ["deleted, and still registered", (_clone: string, path: string) => { rmSync(path, { recursive: true }); }],
+] as const) {
+  test(`a ticket's branch whose folder was ${how} is attached again, with its commits`, async () => {
+    const { clone, path } = await treeWithWork();
+    takeAway(clone, path);
+    const made = await addWorktree({ repo: "repo-a", clone, path, branch: "nbf-6-fix" }, git);
+    assert.deepEqual(made, { repo: "repo-a", path, base: "develop", reattached: 1 });
+    assert.equal(gitSync(path, ["rev-parse", "--abbrev-ref", "HEAD"]).trim(), "nbf-6-fix");
+    assert.equal(gitSync(path, ["log", "-1", "--format=%s"]).trim(), "unpushed work");
+  });
+}
+
+test("a deleted folder is attached again when the worktree root is named through a link, which git records resolved", async () => {
+  const { clone, path, root } = await treeWithWork();
+  rmSync(path, { recursive: true });
+  const link = `${root}-linked`;
+  symlinkSync(root, link);
+  const made = await addWorktree({ repo: "repo-a", clone, path: worktreePath(link, "NBF-6", "repo-a"), branch: "nbf-6-fix" }, git);
+  assert.equal(made.reattached, 1);
 });
 
 test("a retry reuses the worktree only when it is on the ticket's branch", async () => {
@@ -89,3 +101,25 @@ test("a worktree stacked on another ticket's work is made from that branch, fres
   assert.equal(gitSync(path, ["log", "-1", "--format=%s"]).trim(), "on nbf-1-fit", "the clone had never fetched that branch");
   assert.equal((await reuseWorktree({ repo: "repo-a", clone, path, branch: "nbf-2-zoom" }, git)).path, path);
 });
+
+/** A ticket's tree on `nbf-6-fix` with one commit of its own, ready to be taken away. */
+async function treeWithWork() {
+  const { clone, root } = remoteAndClone();
+  const path = worktreePath(root, "NBF-6", "repo-a");
+  await addWorktree({ repo: "repo-a", clone, path, branch: "nbf-6-fix" }, git);
+  commit(path, "unpushed work");
+  return { clone, path, root };
+}
+
+/** A remote whose default is `develop` (with a stale `main` beside it), and a clone of it made while its HEAD was still `main`. */
+function remoteAndClone() {
+  const scratch = realpathSync(tmpDir("ticket-worktree-"));
+  const remote = join(scratch, "remote");
+  gitSync(scratch, ["init", "-q", "-b", "main", remote]);
+  commit(remote, "on main");
+  const clone = join(scratch, "clone");
+  gitSync(scratch, ["clone", "-q", remote, clone]);
+  gitSync(remote, ["checkout", "-q", "-b", "develop"]);
+  commit(remote, "on develop");
+  return { clone, root: join(scratch, "worktrees") };
+}
