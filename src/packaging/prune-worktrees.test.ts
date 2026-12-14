@@ -895,7 +895,7 @@ test("#2020: the report prints the refusal and its owner under its own heading, 
   const { root, held, delivered } = buildHeldFixture();
   try {
     const text = formatAppliedReport(pruneWorktrees(root, { now: LONG_AFTER() }));
-    assert.match(text, /refused 1 HELD worktree\(s\) \(#2020\) -- stamped by a session and carrying no commit of their own/);
+    assert.match(text, /refused 1 HELD worktree\(s\) -- each line says what holds it/);
     assert.ok(text.includes(`  ${held}  (agent/held-1908): ${held} is stamped worker-capture`));
     assert.ok(text.includes(`  ${delivered}  (agent/delivered-1948)`), "and the delivered tree is named under `removed`");
     assert.doesNotMatch(text.split("refused 1 HELD")[0], new RegExp(held.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")),

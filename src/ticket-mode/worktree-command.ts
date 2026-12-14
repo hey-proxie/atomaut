@@ -4,9 +4,9 @@
 //
 // THE WORKER CHOOSES THE REPOSITORY WHEN NONE IS PLANNED OR DEFAULTED FROM ITS PROJECT (A11-116); THIS MAKES THE CHOICE SAFE. A worker reads its ticket and decides where the work lands, which a model can do
 // from what a ticket says (a repository named in its environment section, a URL path, a component) and a rule cannot. Making the worktree stays in
-// code, so every worker gets the same branch rules: the ticket's own branch, from the remote's default branch, never somebody else's existing
-// branch, and the same worktree again on a retry (`worktree.ts`). The ticket and its branch arrive in the environment the pool starts the
-// worker with, so a worker names only the repository.
+// code, so every worker gets the same branch rules: the ticket's own branch, from the remote's default branch, never a branch checked out
+// elsewhere, and the same worktree, or the same branch, again on a retry (`worktree.ts`). The ticket and its branch arrive in the environment the
+// pool starts the worker with, so a worker names only the repository.
 import { existsSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { HOST_FILE_ENV, readTicketSettings, type TicketSettings } from "./settings.ts";
@@ -41,11 +41,27 @@ export async function main(argv: string[], env: Record<string, string | undefine
     const made = await makeWorktree(repo, { settings: current, key, branch, ...(from ? { from } : {}) });
     // A worktree made from a stacked branch records what it was branched from, so agent-org can rebase it onto that branch later (A11-116).
     if (from !== undefined && made.sha !== undefined) writeStackBase(stackBaseFile(current, key), { repo, branch: from, sha: made.sha });
-    return { code: 0, out: `worktree for ${repo}: ${made.path} (branch ${branch}, from ${made.base}). Work and commit only there.` };
+    return { code: 0, out: reportOf(made, branch) };
   } catch (err) {
     return { code: 1, out: `ticket:worktree: ${String((err as Error)?.message ?? err).split("\n")[0]}` };
   }
 }
+
+/**
+ * The line that tells the worker where the worktree `made` for `branch` is and what it holds: the commits of a reattached branch are unread by this
+ * worker. PURE.
+ */
+function reportOf(made: Prepared, branch: string): string {
+  const where = `worktree for ${made.repo}: ${made.path}`;
+  if (made.reattached === undefined) return `${where} (branch ${branch}, from ${made.base}). Work and commit only there.`;
+  const lacks = made.behind === undefined ? "" : `, and lacks ${commitsText(made.behind)} of origin/${made.base}`;
+  const holds = `it holds ${commitsText(made.reattached)} not on origin/${made.base}, left by earlier work on this ticket${lacks}`;
+  const kept = made.pinned === undefined ? "" : ` The detached HEAD of the deleted folder is kept at ${made.pinned}.`;
+  return `${where} (branch ${branch}, reattached: ${holds}). Read them before you build on them.${kept} Work and commit only there.`;
+}
+
+/** `count` commits in words. PURE. */
+const commitsText = (count: number): string => `${count} commit${count === 1 ? "" : "s"}`;
 
 /** The options of the command: the branch to make the worktree from, and the plan step that is stacked on it. */
 type TicketOptions = Readonly<{ from?: string; step?: number }>;

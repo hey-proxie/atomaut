@@ -96,6 +96,7 @@ import { readOpenPullHeads, type OpenPullHeads } from "./ticket-port/open-pull-h
 import { SESSION_PREFIX } from "./project-vocabulary.ts";
 import { REPO } from "./project-identity.ts";
 import { stateEntryPath } from "./host-config.ts";
+import { ticketWorktreeHold, type TicketHold } from "./ticket-mode/worktree-hold.ts";
 
 /**
  * #3850: HOW LONG A TREE WHOSE ROW HAS CLOSED MUST BE UNTOUCHED BEFORE ITS STAMP STOPS HOLDING IT. `heldByOwner` reads `.a11y-owner`,
@@ -453,7 +454,7 @@ export type OpenPulls = OpenPullHeads;
 /** The canary state file's name: `CANARY_STATE_FILE` in org-health.ts. The open-PR test writes that name and reads it back through `openPrHoldOn`. */
 const CANARY_FILE = "machinery-canary.json";
 
-export type PruneContext = { repoRoot: string, run: typeof defaultRun, now: number, dryRun: boolean, primaryPath: string | null, mainLine: Set<string> | null, report: PruneReport, hash?: (file: string) => string, rowsClosed: typeof rowsClosed, pause: () => void, remove: (path: string, deps: { run: typeof defaultRun }) => void, claim?: typeof claimRefusal, record?: typeof recordRemoval, removeByRef: boolean, openPulls: OpenPulls | null, };
+export type PruneContext = { repoRoot: string, run: typeof defaultRun, now: number, dryRun: boolean, primaryPath: string | null, mainLine: Set<string> | null, report: PruneReport, hash?: (file: string) => string, rowsClosed: typeof rowsClosed, pause: () => void, remove: (path: string, deps: { run: typeof defaultRun }) => void, claim?: typeof claimRefusal, record?: typeof recordRemoval, removeByRef: boolean, openPulls: OpenPulls | null, ticketHold: TicketHold, };
 
 async function main() {
   // Guarded per #164: positional repo root; git flags go onward.
@@ -468,16 +469,22 @@ async function main() {
   // `lab:reset` already has this shape (`-e apply=true`) and for the same reason: it exists because the
   // manual alternative once destroyed release-eligible weights.
   const dryRun = !process.argv.includes("--apply");
-  const positional = process.argv.slice(2).find((a) => !a.startsWith("--"));
-  const repoRoot = positional ?? process.cwd();
-  const root = statSync(repoRoot).isDirectory() ? repoRoot : process.cwd();
-  const report = pruneWorktrees(root, { dryRun, maxRemovals: MAX_REMOVALS_PER_RUN, pauseMs: PAUSE_BETWEEN_REMOVALS_MS, removeByRef: true, holdOpenPr: await openPrHoldOn() });
+  const root = rootOf(process.argv);
+  const tickets = await ticketHoldFrom();
+  const report = pruneWorktrees(root, { dryRun, maxRemovals: MAX_REMOVALS_PER_RUN, pauseMs: PAUSE_BETWEEN_REMOVALS_MS, removeByRef: true, holdOpenPr: await openPrHoldOn(), ticketHold: tickets.hold });
   process.stdout.write((dryRun ? formatDryRunReport(report) : formatAppliedReport(report)) + "\n");
+  if (tickets.notice !== null) process.stdout.write(`${tickets.notice}\n`);
   // #933: PRINTED ON EVERY RUN, INCLUDING `--apply`, and after the removals rather than instead of them.
   // The prune already refuses a dirty worktree; the gap this closes is that nobody hears the refusal, so
   // the report has to be in the output somebody already reads rather than behind a flag they would have to
   // know about.
   process.stdout.write(`\n${formatStranded(strandedWork(root))}\n`);
+}
+
+/** The directory the prune walks from: the positional argument in `argv` when it names a directory, and where the process is otherwise. */
+function rootOf(argv: string[]): string {
+  const repoRoot = argv.slice(2).find((a) => !a.startsWith("--")) ?? process.cwd();
+  return statSync(repoRoot).isDirectory() ? repoRoot : process.cwd();
 }
 
 /**
@@ -673,8 +680,7 @@ function reportText(report: PruneReport, header: string) {
     lines.push(`  ${removal.path}  (${removal.branch ?? "detached"})${cleared}${recovered}`);
   }
   if (report.held.length > 0) {
-    lines.push(`refused ${report.held.length} HELD worktree(s) (#2020) -- stamped by a session and carrying no `
-      + "commit of their own, or standing (detached, #2149), and no closed row has released them (#3850), so the claim is open rather than finished; nothing removed:");
+    lines.push(`refused ${report.held.length} HELD worktree(s) -- each line says what holds it; nothing removed:`);
     for (const r of report.held) lines.push(`  ${r.path}  (${r.branch ?? "detached"}): ${r.reason}`);
   }
   if (report.records.length > 0) {
@@ -734,14 +740,15 @@ export function formatAppliedReport(report: PruneReport) {
  *   a property of a RUN and `main()` is the run. `pauseMs` is the wait between removals, also `main()`'s. `removeByRef`
  *   (#4620) lets a DIRTY tree go once its work is a ref read back (see the file header); it is the run's policy for the same
  *   reason, and a caller that does not name it keeps today's reading of every dirty tree. `holdOpenPr` (#1167) holds a
- *   removable tree while an open PR names it; `openPulls` reads the open PRs, once per run, and only when that is on.
+ *   removable tree while an open PR names it; `openPulls` reads the open PRs, once per run, and only when that is on. `ticketHold` (HEY-84)
+ *   holds a ticket-mode tree whose ticket the board still has; a caller that does not name it holds none.
  * @returns {PruneReport}
  */
 export function pruneWorktrees(repoRoot: string, deps: {
     run?: typeof defaultRun; remove?: (path: string, deps: { run: typeof defaultRun; }) => void;
     now?: number; dryRun?: boolean; hash?: (file: string) => string; claim?: typeof claimRefusal;
     record?: typeof recordRemoval; rowsClosed?: typeof rowsClosed; maxRemovals?: number; pauseMs?: number;
-    pause?: (ms: number) => void; removeByRef?: boolean; holdOpenPr?: boolean; openPulls?: () => OpenPulls;
+    pause?: (ms: number) => void; removeByRef?: boolean; holdOpenPr?: boolean; openPulls?: () => OpenPulls; ticketHold?: TicketHold;
 } = {}): PruneReport {
   const { run = defaultRun, remove, now = Date.now(), maxRemovals = Infinity, pauseMs = 0, pause = sleep, removeByRef = false, holdOpenPr = false } = deps;
   const porcelain = run("git", ["worktree", "list", "--porcelain"], { cwd: repoRoot });
@@ -759,6 +766,7 @@ export function pruneWorktrees(repoRoot: string, deps: {
     remove: remove ?? ((path, { run: r }) => { r("git", ["worktree", "remove", path], { cwd: repoRoot }); }),
     // #1167: the listing is read once, and only when the flag is on; a flag-off run never asks GitHub anything.
     openPulls: holdOpenPr ? (deps.openPulls ?? (() => listOpenPulls()))() : null,
+    ticketHold: deps.ticketHold ?? (() => null),
   };
   for (const entry of entries) {
     if (isPrimaryWorktree(entry.path)) report.skippedPrimary = entry.path;
@@ -831,6 +839,11 @@ function pruneEntry(entry: WorktreeEntry, ctx: PruneContext) {
       report.held.push({ ...reported, reason: pr });
       return;
     }
+  }
+  const ticket = ctx.ticketHold(entry.path);
+  if (ticket !== null) {
+    report.held.push({ ...reported, reason: ticket });
+    return;
   }
   // #2020 BEFORE #1373, and only because it is the cheaper question and the more actionable answer --
   // a tree that is both held and holding records reports the owner who is standing in it. Either
@@ -1589,6 +1602,31 @@ function recoveryNote(recovery: Recovery | null, salvaged: string[] | undefined)
   if (!recovery.salvage) return { recovery: `its commits stay on branch ${recovery.branch} at ${recovery.head.slice(0, 12)}` };
   if (salvaged === undefined) return { recovery: `tracked changes would first be pinned under ${SALVAGE_REF_PREFIX}` };
   return { recovery: `tracked changes salvaged to ${salvaged.join(", ")}`, salvaged };
+}
+
+/**
+ * HEY-84: the hold over ticket-mode trees, from this machine's ticket settings (the host file `env` names) and the board's queue. Settings that
+ * cannot be read (a host without ticket mode) hold nothing, and `notice` is the line that says so: a prune that stopped there would leave every
+ * other tree on the host unpruned. Anything else that fails here ends the run, which removes nothing. The modules are imported late, because
+ * `row-claim.ts` loads this file before `pnpm install`.
+ */
+export async function ticketHoldFrom(env: Record<string, string | undefined> = process.env): Promise<{ hold: TicketHold; notice: string | null; }> {
+  const read = await ticketSettingsIn(env);
+  if ("unreadable" in read) return { hold: () => null, notice: `ticket worktrees: not held (ticket settings unreadable: ${read.unreadable})` };
+  const { isLive, SETTLED } = await import("./ticket-mode/queue/queue-entries-and-outcomes.ts");
+  const { queueFileOf } = await import("./install/instance-queue.ts");
+  const { settings } = read;
+  return { hold: ticketWorktreeHold({ worktreeRoot: settings.worktreeRoot, queuePath: queueFileOf(settings), settled: SETTLED, isLive }), notice: null };
+}
+
+/** The ticket settings of the host file `env` names, or the first line of why they cannot be read. */
+async function ticketSettingsIn(env: Record<string, string | undefined>) {
+  const { readTicketSettings } = await import("./ticket-mode/settings.ts");
+  try {
+    return { settings: readTicketSettings(env) };
+  } catch (error) {
+    return { unreadable: String((error as Error).message).split("\n")[0] };
+  }
 }
 
 /**
