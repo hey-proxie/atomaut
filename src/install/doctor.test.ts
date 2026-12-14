@@ -1916,3 +1916,16 @@ test("A11-500: a host file the reader refuses still carries the old keys' move, 
   assert.equal(checks["host file"].ok, false);
   assert.equal(checks["host file"].repair?.says, "move the old keys into tickets.providers, keeping the old host file beside it");
 });
+
+test("HEY-74: doctor's report carries a warning, right after the host file row, for a settings folder whose project.json is not committed", async () => {
+  const host = JSON.stringify({ ...JSON.parse(HOST_WITH_PROJECT), projects: [{ id: "p", checkout: "/src/p", settings: "/settings/p" }] });
+  const asked: string[] = [];
+  const checks = await diagnose(deps({ readFile: () => host, git: async (root, args) => {
+    asked.push(root);
+    return { status: 0, stdout: args.includes("rev-parse") ? "true\n" : " M .agent-org/project.json\n" };
+  } }));
+  const at = checks.findIndex((check) => check.name === "settings p");
+  assert.equal(checks[at - 1].name, "host file");
+  assert.deepEqual([checks[at].ok, checks[at].warning, checks[at].detail], [true, true, "settings changed and not committed: review with git diff"]);
+  assert.deepEqual([...new Set(asked)], ["/settings/p"]);
+});

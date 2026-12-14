@@ -61,7 +61,7 @@ test("outside a laid project the entry refuses: non-zero, names CI's command and
     const { status, output } = runEntry(entry, scratch);
     assert.notEqual(status, 0, output);
     assert.ok(output.includes(ciCommand), `the refusal must name CI's command, read from ci.yml:\n${output}`);
-    assert.ok(output.includes(`AGENT_ORG_HOST=<host.json> pnpm exec rstest ${SUITE_ARGS}`), `the refusal must name the narrow form:\n${output}`);
+    assert.ok(output.includes(`\npnpm exec rstest ${SUITE_ARGS} <changed test files>`), `the refusal must name the narrow form, with no host to set:\n${output}`);
     assert.ok(!output.includes("STUB"), `the suite must not start from a clone:\n${output}`);
   } finally {
     rmSync(scratch, { recursive: true, force: true });
