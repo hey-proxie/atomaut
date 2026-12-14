@@ -8,7 +8,6 @@ import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { firstLogTime, hangDifference, HOST_ALERTS_EVERY_MS, prefixOf, softLockupInJournal, TMP_ENTRY_LIMIT, liveHostAlertReads,TMP_WRITERS_NAMED, TMP_WRITERS_WINDOW_MS, tmpWritersIn, topPrefixes, withinMs, type HostAlertReads, type TmpWriter } from "./host-alerts.ts";
 import type { HostReads } from "../hang-settings.ts";
-import { readUnitsDeclaration } from "../host-config.ts";
 import type { ServeCheck } from "../install/service.ts";
 
 const T0 = Date.UTC(2026, 9, 25, 16, 0, 0);
@@ -19,11 +18,11 @@ const HANG_DIFFERS = "kernel.softlockup_panic is 1 now, wanted 0. The chairman a
 type Host = { tmp: number; writers: readonly TmpWriter[]; writersSince: number[]; lockup: number | undefined; hang: string | undefined; failing: Set<string>; hanging: Set<string>; gate: Promise<void> | null; asked: number; serves: readonly ServeCheck[] };
 
 /** A pool over a clock the test moves, whose host reads and serve check answer what `host` holds now. `withReads: false` is a pool made without host reads, as every other test makes one. */
-function watched({ withReads = true, ...over }: Partial<Host> & { withReads?: boolean } = {}) {
+function watched({ withReads = true, unitPrefix = "atomaut-", ...over }: Partial<Host> & { withReads?: boolean; unitPrefix?: string | null } = {}) {
   let clock = T0;
   const host: Host = { tmp: 100, writers: [], writersSince: [], lockup: undefined, hang: undefined, failing: new Set(), hanging: new Set(), gate: null, asked: 0, serves: [], ...over };
   const read = <T>(name: string, answer: () => T) => async () => { host.asked += 1; if (host.failing.has(name)) throw new Error(`${name} refused`); if (host.hanging.has(name)) await new Promise<never>(() => {}); if (host.gate !== null) await host.gate; return answer(); };
-  const reads: HostAlertReads = { unitPrefix: "atomaut-", tmpEntries: read("tmp", () => host.tmp), tmpWriters: (since) => read("writers", () => { host.writersSince.push(since); return host.writers; })(), softLockupAt: read("lockup", () => host.lockup), hangSettings: () => { if (host.failing.has("hang")) throw new Error("hang refused"); return host.hang; } };
+  const reads: HostAlertReads = { unitPrefix: unitPrefix ?? undefined, tmpEntries: read("tmp", () => host.tmp), tmpWriters: (since) => read("writers", () => { host.writersSince.push(since); return host.writers; })(), softLockupAt: read("lockup", () => host.lockup), hangSettings: () => { if (host.failing.has("hang")) throw new Error("hang refused"); return host.hang; } };
   const made = poolFixture({ keys: [], now: () => clock });
   const pool = made.restart({ hostReadMs: 20, serveCheck: async () => host.serves, ...(withReads ? { hostAlertReads: reads } : {}) });
   return { host, pool, advance: async (ms: number) => { clock += ms; await pool.tick(); await pool.hostAlertsSettled(); } };
@@ -53,8 +52,24 @@ test("A11-348: the /tmp alert names the pruning job, and says what it removes, a
   assert.deepEqual(run.pool.hostAlerts(), [], "back under 1,000, the note stops");
 });
 
-test("HEY-35: the live reads name the job under the project's own unit prefix, the one the install writes the timer under", () => {
-  assert.equal(liveHostAlertReads().unitPrefix, readUnitsDeclaration().prefix);
+test("HEY-35: the live reads name the job under the primary project's own unit prefix, the one the install writes the timer under", () => {
+  const root = tmpDir("host-alerts-prefix-");
+  const settings = join(root, "settings");
+  mkdirSync(join(settings, ".agent-org"), { recursive: true });
+  writeFileSync(join(settings, ".agent-org/project.json"), JSON.stringify({ units: { prefix: "widgets-" } }));
+  const hostFile = (host: object): string => {
+    writeFileSync(join(root, "host.json"), JSON.stringify(host));
+    return join(root, "host.json");
+  };
+  const projects = [{ id: "widgets", checkout: join(root, "checkout"), settings }];
+  assert.equal(liveHostAlertReads(hostFile({ primary: "widgets", projects })).unitPrefix, "widgets-");
+  assert.equal(liveHostAlertReads(hostFile({ clones: {} })).unitPrefix, undefined, "a ticket-only host has no project, so no job to name");
+});
+
+test("HEY-35: a board with no unit prefix says /tmp is over its limit and names no job", async () => {
+  const run = watched({ tmp: 1_738, unitPrefix: null });
+  await run.advance(0);
+  assert.doesNotMatch(run.pool.hostAlerts()[0].sentence, /tmp-prune/);
 });
 
 test("A11-279: an alert keeps the time it began while its condition holds, and clears with it; a later return begins again", async () => {

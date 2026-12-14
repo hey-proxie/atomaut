@@ -9,12 +9,13 @@
 // serve that comes back clears its alert in the same pass. A read that fails keeps the last answer, and says so once: "could not read" is not "all well", and not an alert either, since the board cannot name what it did not see.
 // A pool made without `deps.hostAlertReads` (every test; the instance passes the machine's) reads nothing of the host, and shows the exposure's alerts alone.
 import { execFile } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { lstat, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { HANG_CONF_PATH, hangConfFindings, realHostReads, type HostReads } from "../hang-settings.ts";
-import { readUnitsDeclaration } from "../host-config.ts";
 import { LEGACY_TMP_ROOT } from "./legacy-tmp.ts";
 import { type PoolContext } from "./pool-context.ts";
+import { hostFilePath } from "./settings.ts";
 import { log } from "./pool-state.ts";
 
 /** The least time between two reads of the host: the instance ticks every 30 s, and a request to the board wakes a tick sooner. */
@@ -64,14 +65,21 @@ export type HostAlertState = { at: number | null; reading: HostReading; alerts: 
 export const newHostAlertState = (): HostAlertState => ({ at: null, reading: { tmpEntries: null, tmpWriters: null, softLockupAt: null, hangSettings: null }, alerts: [], since: new Map(), said: new Set(), pending: null });
 
 /** The machine's reads: `/tmp`'s entries (one `readdir`, as `prune-tmp.ts` counts them) and, while it is over its limit, the prefixes of the entries of the last hour; this boot's kernel log, and the hang settings against the text hang-settings.ts holds. */
-export function liveHostAlertReads(): HostAlertReads {
-  return { unitPrefix: declaredUnitPrefix(), tmpEntries: async () => (await readdir(LEGACY_TMP_ROOT)).length, tmpWriters: (since) => tmpWritersIn(LEGACY_TMP_ROOT, since), softLockupAt: () => softLockupInJournal(), hangSettings: hangDifference };
+export function liveHostAlertReads(hostPath: string = hostFilePath()): HostAlertReads {
+  return { unitPrefix: declaredUnitPrefix(hostPath), tmpEntries: async () => (await readdir(LEGACY_TMP_ROOT)).length, tmpWriters: (since) => tmpWritersIn(LEGACY_TMP_ROOT, since), softLockupAt: () => softLockupInJournal(), hangSettings: hangDifference };
 }
 
-/** The project's unit prefix, or none: a project with no `units` block is a whole project (`readUnitsDeclaration` refuses it), and the board must still start. */
-function declaredUnitPrefix(): string | undefined {
+/**
+ * The `units.prefix` of the host's primary project, or none when the host has no primary (a ticket-only one) or the project no `units`. READ FROM THE TWO FILES: `host-config.ts` resolves a
+ * project when it is imported, which the board must not do.
+ */
+function declaredUnitPrefix(hostPath: string): string | undefined {
   try {
-    return readUnitsDeclaration().prefix;
+    const host = JSON.parse(readFileSync(hostPath, "utf8")) as { primary?: string; projects?: { id: string; checkout: string; settings?: string }[] };
+    const primary = host.projects?.find(({ id }) => id === host.primary);
+    if (primary === undefined) return undefined;
+    const declared = JSON.parse(readFileSync(join(primary.settings ?? primary.checkout, ".agent-org", "project.json"), "utf8")) as { units?: { prefix?: string } };
+    return declared.units?.prefix;
   } catch (error) {
     log(`the project's unit prefix could not be read, so the /tmp alert names no pruning job: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`);
     return undefined;

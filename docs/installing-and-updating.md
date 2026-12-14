@@ -16,6 +16,10 @@ The `agent-org` command is a **shim**: a small script that runs `<agent-org home
 
 `install.sh`, `onboard` and `host:install` write the same shim. A test holds `install.sh`'s text and `src/install/launcher.ts` to the same bytes.
 
+## The `node` the units start
+
+Every shipped unit that runs the tool's own code starts `%h/.local/bin/node`, and the shipped scripts call a bare `node` on a `PATH` that leads with `binDir`. So the host install on an org host, run by a person or by an update, links the node it runs under at both places when there is none (HEY-35). A node that is already there is left alone, a link whose target is gone is made again, and something there that cannot be run fails the install by name. `host:check` reports `NODE MISSING` with the units that need it.
+
 ## What doctor checks
 
 `agent-org doctor` has an `agent-org command` row, straight after `launcher`. It asks the person's login shell what `agent-org` is (`$SHELL -lic 'type agent-org'`: an alias, a function or a file on `PATH`), follows it to the copy of the tool it runs, and compares that with the installed tool.
