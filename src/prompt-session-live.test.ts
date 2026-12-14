@@ -3,19 +3,15 @@
  * `live: true`, so each case beside the positive one is a neighbour of it that must still be queued. The real `promptOrQueue` is driven over a recording
  * herdr and a temp queue file.
  *
- * `prompt-session.ts` reads the project's declaration when it is imported: CI names a fixture project in `AGENT_ORG_HOST`, else the primary checkout's is
- * used where this host keeps it.
+ * `prompt-session.ts` reads the project's declaration when it is imported: the test runner lays a fixture host before this file loads (HEY-74).
  */
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-
-const HOST_FILE = join(homedir(), "repos", "a11y-witness", ".agent-org", "host.json");
-if (!process.env.AGENT_ORG_HOST && existsSync(HOST_FILE)) process.env.AGENT_ORG_HOST = HOST_FILE;
-const { EXIT, LIVE_SEATS, PROMPT_REFUSED_PREFIX, STANCE, directRecordPath, promptOrQueue, promptWithContext } = await import("./prompt-session.ts");
-const { queueHandoff, readHandoffs } = await import("./wake/seat-reset.ts");
+import { EXIT, LIVE_SEATS, PROMPT_REFUSED_PREFIX, STANCE, directRecordPath, promptOrQueue, promptWithContext } from "./prompt-session.ts";
+import { queueHandoff, readHandoffs } from "./wake/seat-reset.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "prompt-session-live-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));

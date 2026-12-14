@@ -1,22 +1,16 @@
 /**
  * HEY-69: the drain that delivers a queued chat message as soon as the liaison is free, over an injected herdr and delivery and a temp queue file.
  *
- * The delivery's own modules read the project's declaration when imported: CI names a fixture project in `AGENT_ORG_HOST`, else the primary checkout's is
- * used where this host keeps it.
+ * The delivery's own modules read the project's declaration when imported: the test runner lays a fixture host before this file loads (HEY-74).
  */
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-
-import type { DrainDeps } from "./seat-drain.ts";
-
-const HOST_FILE = join(homedir(), "repos", "a11y-witness", ".agent-org", "host.json");
-if (!process.env.AGENT_ORG_HOST && existsSync(HOST_FILE)) process.env.AGENT_ORG_HOST = HOST_FILE;
-const { createSeatDrain } = await import("./seat-drain.ts");
-const { queueHandoff, readHandoffs } = await import("./wake/seat-reset.ts");
-const { deliverHandoffs } = await import("./wake/session-endings.ts");
+import { createSeatDrain, type DrainDeps } from "./seat-drain.ts";
+import { queueHandoff, readHandoffs } from "./wake/seat-reset.ts";
+import { deliverHandoffs } from "./wake/session-endings.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "seat-drain-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
