@@ -6,6 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { afterMergeChecksPath, saveChecks } from "./after-merge/store.ts";
 import { latestOutcomes, outcomesPath, readOutcomes } from "./outcomes/outcome-record.ts";
 import { execFileSync } from "node:child_process";
 import { sandboxGitEnv } from "../lib/git-env.ts";
@@ -912,7 +913,7 @@ function completing(outcome: Outcome, { state = "started", pull = "merged", refu
   let queue: Queue = finish(enqueue(emptyQueue(2), [{ ...ticket("NBF-1"), description }], { model: "sonnet", effort: "high" }, 0), "NBF-1", outcome, 5);
   const store = { get: () => queue, set: (next: Queue) => { queue = next; } };
   const pool = createSettledPool(store, { settings, source: tracker, codeHost: createFakeCodeHost(), hook: { node: "/node", bin: "/b" }, herdr: () => "{}", now: () => 9, load: () => ({ load: 0, cores: 1 }), transcriptsRoot: root, wait: async () => {} });
-  return { pool, calls, reads, entry: () => queue.entries[0] };
+  return { pool, calls, reads, entry: () => queue.entries[0], checksPath: afterMergeChecksPath(settings.stateDir) };
 }
 
 test("A11-92: a ready pull request that merged while its ticket is still started completes the ticket once, naming the merged pull request", async () => {
@@ -7750,6 +7751,35 @@ test("A11-173: an After-merge comment the tracker refuses is tried again at the 
   await pool.refreshTracker();
   await pool.refreshTracker();
   assert.deepEqual([comments.length, entry().afterMergePosted], [1, true], "posted at the next refresh, and once");
+});
+
+const NO_OWNER_CHECK = "## Done-when\n\n### After merge (who runs it)\n\n- The card draws.\n";
+
+test("HEY-25: the After-merge comment names who runs a line with no owner, on the refresh that lists it", async () => {
+  const comments: { key: string; body: string }[] = [];
+  await completing({ kind: "ready-pr", prs: [{ repo: "r", url: MERGED_PR }] }, { description: NO_OWNER_CHECK, comments }).pool.refreshTracker();
+  assert.deepEqual(comments.map(({ body }) => body.split("\n").slice(1)), [["- The card draws. (run by an agent)"]]);
+});
+
+test("HEY-25: with the checks file unreadable no After-merge comment is posted, and the log says why; it is posted once the file reads", async () => {
+  const comments: { key: string; body: string }[] = [];
+  const { pool, entry, checksPath } = completing({ kind: "ready-pr", prs: [{ repo: "r", url: MERGED_PR }] }, { description: NO_OWNER_CHECK, comments });
+  mkdirSync(dirname(checksPath), { recursive: true });
+  writeFileSync(checksPath, "not json");
+  const logged = await captureStderr(() => pool.refreshTracker());
+  assert.deepEqual([comments, entry().afterMergePosted, entry().afterMerge?.length], [[], undefined, 1]);
+  assert.ok(logged.some((line) => line.includes("the After-merge comments are not posted, since who runs each line cannot be read")), logged.join("\n"));
+  rmSync(checksPath);
+  await pool.refreshTracker();
+  assert.equal(comments.length, 1);
+});
+
+test("HEY-25: the After-merge list comment is posted before the sweep posts any close", async () => {
+  const comments: { key: string; body: string }[] = [];
+  const { pool, checksPath } = completing({ kind: "ready-pr", prs: [{ repo: "r", url: MERGED_PR }] }, { description: NO_OWNER_CHECK, comments });
+  saveChecks(checksPath, { checks: { "NBF-9#1": { id: "NBF-9#1", key: "NBF-9", url: null, line: "x", owner: null, runner: "agent", listedAt: 1, state: "passed", result: "seen", closedBy: "agent", closedAt: 2 } } });
+  await pool.refreshTracker();
+  assert.deepEqual(comments.map(({ key }) => key), ["NBF-1", "NBF-9"]);
 });
 
 const NINE_STEPS = ["# Plan", "", "### The steps", "", "| Step | What |", "| --- | --- |", ...Array.from({ length: 9 }, (_, i) => `| ${i + 1}. | step ${i + 1} |`), "", "### Proof", ""].join("\n");

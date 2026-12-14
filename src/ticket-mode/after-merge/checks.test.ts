@@ -2,7 +2,7 @@
 // A11-277: After-merge checks are records of their own, with a runner, closed with evidence
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ageOf, claimPost, CLOSED_KEPT_MS, closeCheck, closeComment, decideFollowUp, emptyChecks, EVIDENCE_CHARS, followUpText, isOrgCheck, isUnmigrated, listedIds, markUnpostable, orgCounts, ORG_STALE_MS, pruneChecks, releasePost, seedChecks, staleOrgChecks, ticketsToSeed, UNPLANNED_RUNNER, type CheckRecord, type ChecksFile } from "./checks.ts";
+import { ageOf, claimPost, CLOSED_KEPT_MS, closeCheck, closeComment, decideFollowUp, emptyChecks, EVIDENCE_CHARS, followUpText, isOrgCheck, isUnmigrated, listedIds, markUnpostable, orgCounts, ORG_STALE_MS, pruneChecks, recordsOfListed, releasePost, seedChecks, staleOrgChecks, ticketsToSeed, UNPLANNED_RUNNER, type CheckRecord, type ChecksFile } from "./checks.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 const run = (key: string, lines: readonly string[], finishedAt?: number) => ({
@@ -86,7 +86,7 @@ test("A11-277: a closed check is kept 30 days once no run lists it, and an open 
   const file = closed(seedChecks(emptyChecks(), runs, 0), "A11-1#1", "passed", 1_000);
   const later = 1_000 + CLOSED_KEPT_MS + 1;
   assert.equal(pruneChecks(file, 1_000 + CLOSED_KEPT_MS, new Set()), file, "kept for 30 days");
-  assert.equal(pruneChecks(file, later, listedIds(runs)), file, "kept while its run still lists it, so it is not copied again, open");
+  assert.equal(pruneChecks(file, later, listedIds(file, runs)), file, "kept while its run still lists it, so it is not copied again, open");
   assert.deepEqual(Object.keys(pruneChecks(file, later, new Set()).checks), ["A11-1#2"], "then dropped; the open check stays");
 });
 
@@ -116,6 +116,36 @@ test("A11-277: a ticket run again and merged after its check was closed lists it
   const posted = claimPost(done, "A11-145#1");
   assert.deepEqual([seedChecks(posted, [again], 4_000).checks["A11-145#1"].state, seedChecks(posted, [again], 4_000).checks["A11-145#1"].listedAt], ["open", 3_000]);
   assert.equal(seedChecks(posted, [first], 4_000), posted, "the run that listed it before does not list it again");
+});
+
+test("HEY-25: a line a later run lists where an earlier run's open check of another line stands gets a check of its own, and the earlier one stays", () => {
+  const [OLD, NEW] = ["The release manager: the old line.", "The new line."];
+  const before = seedChecks(emptyChecks(), [run("A11-145", [OLD], 1_000)], 1_000);
+  const again = [run("A11-145", [NEW], 3_000)];
+  const planned = new Map([["A11-145", [{ line: NEW, runner: "board" as const, evidence: "x" }]]]);
+  assert.deepEqual([...ticketsToSeed(before, again)], ["A11-145"], "its plan is read for the new line");
+  const seeded = seedChecks(before, again, 4_000, planned);
+  assert.deepEqual(Object.values(seeded.checks).map(({ id, line, runner }) => [id, line, runner]), [["A11-145#1", OLD, "agent"], ["A11-145#2", NEW, "board"]]);
+  assert.equal(seedChecks(seeded, again, 5_000, planned), seeded, "seeding again changes nothing");
+  assert.deepEqual(recordsOfListed(seeded, again[0])?.map(({ id }) => id), ["A11-145#2"], "the run's line is read from its own check");
+});
+
+test("HEY-25: a check given to a later run's line past an earlier one is not copied again once both are closed and posted, and neither is pruned", () => {
+  const before = seedChecks(emptyChecks(), [run("A11-145", ["The old line."], 1_000)], 1_000);
+  const again = [run("A11-145", ["The new line."], 3_000)];
+  const seeded = seedChecks(before, again, 4_000);
+  const both = closed(closed(seeded, "A11-145#1", "passed", 5_000), "A11-145#2", "passed", 5_000);
+  const posted = claimPost(claimPost(both, "A11-145#1"), "A11-145#2");
+  assert.equal(seedChecks(posted, again, 6_000), posted);
+  assert.equal(pruneChecks(posted, 5_000 + CLOSED_KEPT_MS + 1, listedIds(posted, again)), posted, "both are kept while the run lists the line");
+});
+
+test("HEY-25: lines a later run lists in another order keep their open checks, and no line is copied twice", () => {
+  const [ONE, TWO] = ["The first line.", "The second line."];
+  const before = seedChecks(emptyChecks(), [run("A11-145", [ONE, TWO], 1_000)], 1_000);
+  const swapped = [run("A11-145", [TWO, ONE], 3_000)];
+  assert.equal(seedChecks(before, swapped, 4_000), before);
+  assert.deepEqual(recordsOfListed(before, swapped[0])?.map(({ line }) => line), [TWO, ONE]);
 });
 
 test("A11-277: a line its plan names takes the plan's runner, escalation item, watch from the seeding and evidence, a moved line matched by the Before-merge line it was, and the last bullet decides", () => {

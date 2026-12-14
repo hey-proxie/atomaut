@@ -109,9 +109,9 @@ describe("the After-merge checks list", () => {
     expect(textOf(document.querySelector(".runs-extra-head"))).toBe("After-merge checks2");
   });
 
-  it("says when no one is named to run a line", async () => {
+  it("says who runs a line no one is named for", async () => {
     await pageOn(standWith());
-    expect(within(screen.getByRole("region", { name: "After-merge checks" })).getByText(/^Runs it: owner not named · you · /)).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "After-merge checks" })).getByText(/^Runs it: run by the person · you · /)).toBeTruthy();
   });
 
   it("is not drawn while no check is open", async () => {
