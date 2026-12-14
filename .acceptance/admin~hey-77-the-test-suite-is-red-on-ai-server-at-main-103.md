@@ -8,4 +8,6 @@ npm run typecheck && npm run lint
 npx rstest run --config scripts/rstest/rstest.config.ts src/lib/needs-program.test.ts src/ci-one-run-per-push.test.ts src/disk-headroom.test.ts src/packaging/auto-arm-stack-merge.test.ts src/packaging/auto-arm-workflow-honours-hold.test.ts src/packaging/door-finalises-review-claim.test.ts src/packaging/door-refuses-second-review.test.ts src/packaging/door-refuses-stale-head.test.ts src/packaging/door-retries-a-failed-mint.test.ts src/packaging/host-units.test.ts src/packaging/reviewer-environment-verdict.test.ts src/packaging/wake-order-shape.test.ts src/ticket-mode/serve-ticket-only-host.test.ts src/tmp-fixtures-are-removed.test.ts
 ```
 
+History: full
+
 Mutation: with `outsideATicketRun` taken out of `runModule`'s environment, `loading the gate on a host with no primary keeps its refusal` fails on any machine; with the throw taken out of `src/lib/needs-program.ts`, `on a GitHub runner a missing program throws and is never a skip` fails.
