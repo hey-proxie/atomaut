@@ -37,7 +37,7 @@ export const knownProviders = (): readonly string[] => pluginsOfConcern(defaultC
 export const DEFAULT_SUMMARY = Object.freeze({ at: "08:00", timezone: "Europe/London" });
 
 /**
- * The keys that are core's own. A PROVIDER BRINGS ITS OWN KEYS (HEY-70): beside these, `messaging` takes what the named plugin's manifest declares and nothing else.
+ * Core's own keys are these two and `CORE_MESSAGING_SETTINGS`. A PROVIDER BRINGS ITS OWN KEYS (HEY-70): beside core's, `messaging` takes what the named plugin's manifest declares and nothing else.
  * `tokenFile` and `chairmanFile` are required of a provider that declares them and `null` for one that does not (a voice keeps no secret). Its other keys reach it unread.
  */
 const CORE_KEYS = ["provider", "enabled"];
