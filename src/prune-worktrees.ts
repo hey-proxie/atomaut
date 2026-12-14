@@ -1355,9 +1355,8 @@ function flagOnIn(text: string | null, name: string): boolean {
 
 import { pathToFileURL } from "node:url";
 import { realpathSync } from "node:fs";
-// #1373: RELATIVE, not `@a11ign/screenreader-fleet/cli-flags` -- this file has run before `pnpm install`,
-// where a package specifier dies (`pre-install-import-graph.test.ts`), and `close-rows-for-merged-pr.ts`,
-// `close-rows-sweep.ts` and `workflow-run-liveness.ts` run their closures there.
+// #1373: RELATIVE, not `@a11ign/screenreader-fleet/cli-flags`, so that this file also loads before
+// `pnpm install`, where a package specifier dies.
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
   main();

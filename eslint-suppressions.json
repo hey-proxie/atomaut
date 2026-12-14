@@ -15291,7 +15291,7 @@
   },
   "src/prune-worktrees.ts": {
     "clean-code-book/ai-no-inline-comments": {
-      "count": 170
+      "count": 169
     },
     "clean-code-book/error-handling-is-one-thing": {
       "count": 31

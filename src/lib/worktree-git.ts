@@ -23,8 +23,6 @@ type MergeStatus = "merged" | "not-merged" | "unknown";
  * The primary checkout of the repository `worktreePath` belongs to -- `git worktree list` always names it
  * first. `null` when git cannot say, which `unverifiedRecords` refuses on whenever there is anything to verify.
  *
- * "Could not find the primary" is a refusal downstream, never a pass.
- *
  * @param worktreePath any checkout of the repository
  * @param deps what to run git with
  * @param deps.run runs one command
@@ -59,13 +57,13 @@ function entryIn(block: string): WorktreeEntry[] {
  * Whether a worktree's working directory has no uncommitted changes -- exactly `git status --porcelain`,
  * nothing more. Deliberately NOT also checking for commits `origin/main` lacks: that is `mergeStatus`'s
  * question, asked once, so a worktree with a real unmerged commit but a clean `git status` (committed,
- * just not yet integrated) is not read as "clean" here and "unmerged" there -- `classify` requires BOTH
+ * just not yet integrated) is not read as "clean" here and "unmerged" there -- the prune's `classify` requires BOTH
  * facts true to remove, so either check alone catches that case, and folding "ahead of origin/main" into
  * this function too would just be the same fact asked twice.
  *
  * TRISTATE for the same reason as `mergeStatus`: an unreadable working tree (permissions, a corrupted
  * index, the directory vanishing mid-run) must read as `"unknown"`, never as `false` -- collapsing "could
- * not check" into "dirty" is a safer-LOOKING default that still hides the same failure this file exists
+ * not check" into "dirty" is a safer-LOOKING default that still hides the same failure the prune exists
  * to stop hiding.
  *
  * #696: this takes no branch name. `git status` answers the same for a detached tree, which was once asserted dirty without being asked.
@@ -158,7 +156,7 @@ function askedOfAuthority(authorityPath: string, untracked: string[], run: typeo
  * THE TRISTATE, from `mergeStatus`'s own shape: `check-ignore` exits 1 for its documented "no rule
  * matched" answer and 128 when it could not ask at all (a path outside the repository, an unreadable
  * authority). Reading "anything non-zero" as "not ignored" would be safe HERE -- it refuses -- and would
- * still be the collapse this file exists to stop, so 128 is `"unknown"` and reaches INCONCLUSIVE.
+ * still be the collapse the prune exists to stop, so 128 is `"unknown"` and reaches INCONCLUSIVE.
  *
  * NOT `--no-index`, deliberately. Without it, a path the primary TRACKS reads as not-ignored even when a
  * rule also matches it, so a force-added file is refused rather than removed. The conservative arm is the
@@ -186,7 +184,7 @@ export function ignoredByAuthority(authorityPath: string, path: string, { run = 
  * TRISTATE, deliberately, not a boolean: `git merge-base --is-ancestor` exits 1 for its own documented
  * "not an ancestor" answer, and exits with anything ELSE (128, most commonly) when it could not even ask
  * the question -- `origin/main` missing, a corrupt ref, a repo mid-operation. Reading "anything non-zero"
- * as "not merged" is exactly the collapse measured in the incident this function's caller documents;
+ * as "not merged" is exactly the collapse measured in the incident `prune-worktrees.ts` documents;
  * `"unknown"` keeps that third state visible instead of guessing which of the other two it must be.
  *
  * A branch that is itself gone has nothing left to merge or lose.

@@ -18,7 +18,7 @@ type Comparison = { worktreePath: string; primaryPath: string; hash: (file: stri
  * #1373: THE RECORDS A WORKTREE HOLDS THAT GIT CANNOT SEE, AND A COMPARISON THAT MUST NOT PASS ON NOTHING.
  *
  * `runs/` is gitignored, so `git status` reads a worktree full of board snapshots as CLEAN, and `git worktree
- * remove` -- WITHOUT `--force` -- deletes them with the directory. Reproduced on #1373 at `57cbddc4`: this tool
+ * remove` -- WITHOUT `--force` -- deletes them with the directory. Reproduced on #1373 at `57cbddc4`: the prune
  * and `row-claim decline` each removed a fixture worktree holding three `runs/` files the primary did not
  * have, and the three were gone. The row's own instance was an operator's chain in which `cp` failed, both
  * `sha256sum` reads failed, and `"" = ""` authorised the delete of the only copies.
@@ -28,7 +28,7 @@ type Comparison = { worktreePath: string; primaryPath: string; hash: (file: stri
  *   - a hash that is EMPTY (a failed read, a missing file) never matches, not even another empty one;
  *   - a non-empty `runs/` that lists ZERO files is a failed listing, not "nothing to lose";
  *   - no primary to compare against is a refusal, not a pass;
- *   - the verified count must equal the listed count.
+ *   - every listed file must verify, or the refusal names the ones that did not.
  * A worktree with no `runs/` files is untouched by all of this and removed exactly as before.
  */
 export const RECORDS_DIR = "runs";
@@ -47,11 +47,11 @@ export function unverifiedRecords(worktreePath: string, primaryPath: string | nu
   if ("reason" in listing) return { refused: true, reason: listing.reason };
   const listed = listing.files;
   if (listed.length === 0) return { refused: false, listed: 0 };
-  if (primaryPath === null) return noPrimary(worktreePath, listed.length);
+  if (primaryPath === null) return refusalWithoutPrimary(worktreePath, listed.length);
   return comparedWithPrimary(listed, { worktreePath, primaryPath, hash });
 }
 
-function noPrimary(worktreePath: string, count: number): RecordsVerdict {
+function refusalWithoutPrimary(worktreePath: string, count: number): RecordsVerdict {
   return { refused: true, reason: `${worktreePath} holds ${count} ${RECORDS_DIR}/ file(s) and no primary `
     + "checkout could be found to verify them against -- refusing to remove it" };
 }
