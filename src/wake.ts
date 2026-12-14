@@ -39,7 +39,6 @@ import { DEFAULT_CAPS, ESCALATION_KIND, ESCALATION_USE, claimFacts, escalationLo
 import { decisionLogPathFrom, decisionSwitchesPath } from "./decision-provider.ts";
 import { JUDGMENT_CAUSES } from "./cause-declaration.ts";
 import { readReviewerRegistry } from "./work-gate/causes/org-health-reviewer-auth.ts";
-import { reviewerInstance } from "./review-attribution.ts";
 import { SIGNALS } from "./org-health/thresholds.ts";
 import { orderStallReading, panePromptReading } from "./org-health/overdue-readings.ts";
 import { orgHealthOrders } from "./org-health/fleet-build-readings.ts";
@@ -47,7 +46,7 @@ import { REPO } from "./project-identity.ts";
 import { rows } from "./plugins/rows.ts";
 import { roleBriefPath } from "./project-roles.ts";
 import { serveOrdersByRun } from "./serve-by-run.ts";
-import { pauseRefusal, type AccountLimit } from "./account-limit.ts";
+import type { AccountLimit } from "./account-limit.ts";
 import { createOrchestratorOneShot } from "./orchestrator-one-shot.ts";
 import { createCeoOneShot } from "./ceo-one-shot.ts";
 import { spawnMemoryGate } from "./spawn-memory-floor.ts";
@@ -58,7 +57,7 @@ import { drainNow, escalationMemory, exitCannotAsk, keptClaimsPath, memoised, pe
 import { CONTEXT_ACTION, MAX_DELIVERIES, TRANSCRIPT_READER, newestTranscriptRead, registerSpawn, settleAbsentInstance, type LaunchFacts } from "./wake/fyi-delivery-and-limits.ts";
 import { claimOrdersIn, claimOrdersPath, deferralAges, escalateStuck, instanceCounts, orderClockIn, readDeferralHistory, readHostLoad, readLedgerDeliveries, readTextOrNull, refusalReport, stalledOrdersOf, startBudgetDeferrals } from "./wake/merge-queue-wait.ts";
 import { START_BUDGET_MS, reviewerAppOf, rosterFrom, spawnEnvironment, spawnWorker, type ClaimedRow, type ReviewerEntry, type SpawnClaimer } from "./wake/pull-request-spawn-orders.ts";
-import { EXIT, SPAWN_CAUSES, defaultGh, defaultRun, guardedGh, limitMenuTick, unavailableReason } from "./wake/exit-and-limits.ts";
+import { EXIT, SPAWN_CAUSES, defaultGh, defaultRun, guardedGh, limitMenuTick, allowanceRefusal } from "./wake/exit-and-limits.ts";
 import { HOME_SETTINGS } from "./project-config.ts";
 import { HOST_REPOS, backlogReport, deliver, dropExpiredFyis, foldFyis, handoffBacklog, promptTarget, retireRiddenFyis, ridingGateOrders, staleReport, trackerRepositoryOf, wakeIdOf } from "./wake/fyi-queue.ts";
 import { layoutUnder, readRowForTier, rebuildCheckOn, routesForStarts, sayClaimRefusal, sayToolchainRefusal, spawnClaimability, spawnClaimer, type RouteKey, withOneShotLanes, worktreeToolchainReason } from "./wake/release-line-and-seats.ts";
@@ -143,7 +142,7 @@ async function main() {
   // AUTHORED ORDERS FIRST. One has already been refused once and has been waiting since; a derived cause
   // has not, and will be re-derived unchanged by the next tick if it loses the session to this one.
   // agent-org#1307: WHILE THE PAUSE HOLDS, A HANDOFF TO A CLAUDE SEAT IS REFUSED AS AN OUT-OF-ALLOWANCE SEAT IS; a Codex reviewer is not a Claude seat.
-  const unavailable = memoised((label) => accountPause !== null && reviewerInstance(label) === null ? pauseRefusal(accountPause) : unavailableReason(label));
+  const unavailable = memoised(allowanceRefusal(accountPause));
   const clock = orderClockIn(join(dirname(ledgerPath), "last-order"));
   const handed = deliverHandoffs(waiting, agents, roster, { queuePath, unavailable, clock, goneSeats: released });
   // STALE MEANS STILL WAITING, so it is asked AFTER the delivery and against what the delivery carried.

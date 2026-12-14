@@ -9,10 +9,9 @@
  */
 import { dirname, join } from "node:path";
 
-import { pauseRefusal } from "./account-limit.ts";
 import { firstLine, herdrAgentName, herdrRunAsync, readAgents } from "./herdr-agents.ts";
 import { attemptAsync } from "./lib/attempt.ts";
-import { accountPauseTick, unavailableReason } from "./wake/exit-and-limits.ts";
+import { accountPauseTick, allowanceRefusal } from "./wake/exit-and-limits.ts";
 import { foldFyis } from "./wake/fyi-queue.ts";
 import { orderClockIn } from "./wake/merge-queue-wait.ts";
 import { rosterFrom } from "./wake/pull-request-spawn-orders.ts";
@@ -81,12 +80,11 @@ function deliverQueued({ seat, queuePath }: Queued, { agents = () => readAgents(
 }
 
 /**
- * The tick's own rule (`wake.ts`): an account at its limit on any seat of `labels` refuses every seat, so an order is not spent on a limit message.
- * `pause` reads that limit, and `unavailable` answers for one seat when there is none.
+ * The tick's own rule ({@link allowanceRefusal}): an account at its limit on any seat of `labels` refuses every Claude seat, so an order is not spent on a
+ * limit message. `pause` reads that limit, and `unavailable` answers for one seat otherwise.
  */
-function outOfAllowance(labels: string[], { pause = accountPauseTick, unavailable = unavailableReason }: DrainDeps): (label: string) => string | null {
-  const paused = pause(labels);
-  return paused === null ? unavailable : () => pauseRefusal(paused);
+function outOfAllowance(labels: string[], { pause = accountPauseTick, unavailable }: DrainDeps): (label: string) => string | null {
+  return allowanceRefusal(pause(labels), unavailable);
 }
 
 /** The listener's drain. */
