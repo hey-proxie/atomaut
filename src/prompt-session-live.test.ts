@@ -46,10 +46,10 @@ test("only the liaison takes chat while busy", () => {
   assert.ok(Object.isFrozen(LIVE_SEATS));
 });
 
-test("a working liaison with `live` is typed into at once: one `agent prompt`, no /clear, no /compact, nothing queued", () => {
+test("a working liaison with `live` is typed into at once: one `agent prompt` after its allowance is read, no /clear, no /compact, nothing queued", () => {
   const result = order("liaison", "working", { live: true });
   assert.equal(result.code, EXIT.OK);
-  assert.deepEqual(result.calls.map((args) => args.slice(0, 5)), [["--session", "org", "agent", "prompt", "liaison"]]);
+  assert.deepEqual(result.calls.map((args) => args.slice(0, 5)), [["--session", "org", "agent", "get", "liaison"], ["--session", "org", "agent", "prompt", "liaison"]]);
   assert.match(result.prompts[0], /use the other branch/);
   assert.doesNotMatch(result.prompts[0], /\/clear|\/compact/);
   assert.deepEqual(result.queued, []);

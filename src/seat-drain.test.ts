@@ -83,6 +83,20 @@ test("a seat that cannot answer is not typed into, and its order stays queued fo
   assert.match(run.logs.join("\n"), /out of usage allowance/);
 });
 
+test("a pause holds a Claude seat unasked, and leaves a Codex reviewer to answer for itself, as on a tick", async () => {
+  const asked: string[] = [];
+  const paused: DrainDeps = { pause: () => ({ limitedUntil: Date.now() + 3_600_000, seenOn: "ceo", text: "limit" }), unavailable: (label) => { asked.push(label); return null; }, deliver: recordingDelivery([]) };
+  const claude = harness(paused);
+  await claude.drain("liaison", claude.queuePath);
+  assert.deepEqual(readHandoffs(claude.queuePath).map((entry) => entry.id), [claude.mine.id, claude.theirs.id]);
+  assert.deepEqual(asked, []);
+  const codex = harness({ ...paused, agents: () => [{ label: "reviewer-18", status: "idle" }] });
+  queueHandoff(codex.queuePath, { session: "reviewer-18", prompt: "the review order", decision: true });
+  await codex.drain("reviewer-18", codex.queuePath);
+  assert.deepEqual(asked, ["reviewer-18"]);
+  assert.deepEqual(readHandoffs(codex.queuePath).map((entry) => entry.id), [codex.mine.id, codex.theirs.id]);
+});
+
 test("a wait that times out or a herdr that fails delivers nothing and says one line", async () => {
   const run = harness({ herdr: async () => { throw new Error("timed out\nand more"); } });
   await run.drain("liaison", run.queuePath);

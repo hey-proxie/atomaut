@@ -24,6 +24,10 @@ import { dirname, join, relative } from "node:path";
 import { after, describe, test, test as skippableTest } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { ACCOUNT_LIMIT_FILE, ACCOUNT_LIMIT_FLAG, writeAccountLimits } from "../account-limit.ts";
+import { withMachineryFlag } from "../org-health.ts";
+import { CANARY_STATE_FILE } from "../org-health/claim-and-tick-readings.ts";
+import { emptyCanaryState } from "../org-health/fleet-build-readings.ts";
 import { ACKNOWLEDGEMENT, CHAIRMAN_SENDER, FALLBACK_RECIPIENT, PASSED_REFUSED, PASSED_SEAT_ABSENT, RECIPIENT, SOURCE_LINE, buttonOrderText, createConverse, notReached, provenanceText } from "./converse.ts";
 import { createFakeProvider } from "./fake-provider.ts";
 import { createInbound } from "./inbound.ts";
@@ -602,7 +606,22 @@ describe("real queue (prompt-session.ts)", () => {
     assert.deepEqual(run.delivered().map((sent) => sent.label), [RECIPIENT]);
     assert.deepEqual(run.queued(), []);
   });
+
+  skippableTest("HEY-79: during the account's Claude pause a message for the liaison is queued and not typed, whether it is idle or live", { skip: skipReason }, async () => {
+    for (const roster of [IDLE_ROSTER, ROSTER]) await assertHeldByPause(harness({ queue: port, roster, live: [RECIPIENT] }));
+  });
 });
+
+/** Records a pause beside the queue of `run`, flag on, then forwards a message: it must be queued for the liaison with nothing typed. */
+async function assertHeldByPause(run: ReturnType<typeof harness>): Promise<void> {
+  const dir = dirname(run.queuePath);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, CANARY_STATE_FILE), JSON.stringify(withMachineryFlag(emptyCanaryState(), { name: ACCOUNT_LIMIT_FLAG, on: true })));
+  writeAccountLimits(join(dir, ACCOUNT_LIMIT_FILE), { [homedir()]: { limitedUntil: Date.now() + 3_600_000, seenOn: "ceo", text: "You've hit your session limit" } });
+  assert.equal((await run.converse.forward(run.accept(chairmanUpdate(1)))).outcome, "queued");
+  assert.deepEqual(run.delivered(), []);
+  assert.deepEqual(run.queued().map((entry) => entry.session), [RECIPIENT]);
+}
 
 /** The fake queue, with each order's `live` and each drain it was asked for recorded. */
 function liveRecording() {
