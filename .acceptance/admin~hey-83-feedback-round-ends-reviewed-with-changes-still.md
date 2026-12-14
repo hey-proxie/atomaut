@@ -11,4 +11,4 @@ npm run typecheck && npm run lint
 npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/pool-feedback-round-end.test.ts src/ticket-mode/feedback-round-end.test.ts src/ticket-mode/queue/queue-finding-rounds.test.ts src/ticket-mode/worker-files.test.ts src/ticket-mode/pool-outcome-send-back.test.ts src/ticket-mode/pool.test.ts
 ```
 
-Mutation: with `src/ticket-mode/pool-settle.ts` put back to the base's, the needs-you cases of `pool-feedback-round-end.test.ts` fail.
+Mutation: with the `answersFeedback(entry)` line of `settle()` in `src/ticket-mode/pool-settle.ts` removed, the four needs-you cases of `pool-feedback-round-end.test.ts` that end a round fail.
