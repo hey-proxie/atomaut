@@ -9,7 +9,7 @@ import { BLOCKED_BY_RULE } from "./plan-blockers.ts";
 import { outcomeExamples } from "./outcome.ts";
 import type { WriterForm } from "./queue/queue-entries-and-outcomes.ts";
 import type { TicketWriterMode } from "./queue/writer-modes.ts";
-import { CONFLICT_LINE, batchPlanBriefText, briefText, conflictLine, conflictsIn, firstPrompt, planBriefText, publishBriefText, reviewBriefText, reviewPrompt, workerFlags, workerSettings, writerBriefText, writerPrompt } from "./worker-files.ts";
+import { CONFLICT_LINE, batchPlanBriefText, briefText, conflictLine, conflictsIn, firstPrompt, planBriefText, publishBriefText, reviewBriefText, reviewPrompt, UNMEETABLE_FINDING, workerFlags, workerSettings, writerBriefText, writerPrompt } from "./worker-files.ts";
 import type { Blocker, Ticket } from "./source.ts";
 import { ticketReadOf } from "./ticket-read.ts";
 import { diffText } from "./brief-ticket-text.ts";
@@ -1183,3 +1183,20 @@ test("A11-355: a planner is offered the organisation's repositories with no clon
   assert.ok(batch(["corpus"]).includes("Its project, Backups, names the repository `corpus`"));
   assert.equal(batch([]).includes("not cloned yet"), false);
 });
+
+test("HEY-83: a feedback round is told to raise a finding it cannot meet as a session ask and not to end the round, with the outcome it writes", () => {
+  const rounds = [review("New review feedback."), reviewBriefText({ ticket, folder: "/f", ticketDir: "/d", prs: reviewed, resumed: true, asked: true }),
+    reviewBriefText({ ticket, folder: "/f", ticketDir: "/d", prs: reviewed, resumed: true, decisions: true })];
+  rounds.forEach(assertTellsOfUnmeetableFindings);
+  assert.match(UNMEETABLE_FINDING, /is not a reason to end the round/);
+  assert.ok(UNMEETABLE_FINDING.includes('"escalation": "contradicts"'));
+  assert.ok(UNMEETABLE_FINDING.includes("Never write `reviewed`"));
+  assert.equal(review().includes(UNMEETABLE_FINDING), false, "a person's approval answers no review yet");
+});
+
+function assertTellsOfUnmeetableFindings(brief: string): void {
+  assert.ok(brief.includes(UNMEETABLE_FINDING));
+  assert.ok(brief.includes('\n{ "kind": "working", '), "the working outcome is one the round may write");
+  assert.match(brief, /A `reviewed` that pushes nothing and replies nothing on a pull request the reviewer still blocks is read as the round having stopped, and goes to a person\./);
+  assert.equal(brief.includes("a review round) declares nothing"), false, "the escalation rule no longer says a review round cannot wait");
+}

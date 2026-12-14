@@ -709,6 +709,16 @@ function bodyChangeSince(look: Look | undefined, state: ReviewState): ReviewBody
 }
 
 /**
+ * Whether the reviewer has something new to look at for the block at the head of `state`, or is looking (A11-235, A11-250): the description or the ticket's Decisions read differently from its last look, or a re-review is under way. `ctx` is the pool and
+ * `url` the pull request.
+ */
+export function reviewerLooksAgain(ctx: PoolContext, url: string, state: ReviewState): boolean {
+  const look = ctx.reviewerMemory.looks.get(`${url}@${state.head}`);
+  const read = ctx.pullReads.get(url);
+  return (read?.rereview === true && read.head === state.head) || bodyChangeSince(look, state).length > 0 || decisionsChangeSince(look, heldBy(ctx, url)).length > 0;
+}
+
+/**
  * Once its verdict is posted, the reviewer for this head closes: its workspace goes, and its checkout stays (`close`). One still working is kept
  * in `closing`, which `releaseReviewers` asks again: a not-convinced verdict starts a round, and no watch reads this run until it ends.
  * A re-review's reviewer is the exception (A11-156): the block that stands at its head is the one it answers, so it closes once it has posted its own review, or has ended its turn.

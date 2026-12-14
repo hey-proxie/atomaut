@@ -8,6 +8,7 @@ import { close, end, headCommitsOf, pullFilesOf, pullHeadsOf, recordWrittenStep,
 import { worktreesIn } from "./pool-paths.ts";
 import { checkRound, conflictRound, feedbackRound, markResumed, observe, observePublish, recordCheckHeads, recordPullFiles, recordRepos, recordStackBase, roundsLeft, unpark, watchWorking } from "./queue/queue-transitions.ts";
 import { conflictRoundLeft, type ConflictOn } from "./queue/queue-conflict-rounds.ts";
+import { standingFindings } from "./pool-feedback-round-end.ts";
 import { answerStartDialog, fill } from "./pool-start.ts";
 import { closeWorkspaceLater } from "./pool-close.ts";
 import { refreshStartReads } from "./pool-start-reads.ts";
@@ -231,7 +232,8 @@ async function watchEach(ctx: PoolContext): Promise<void> {
         recordQueueAnswer(ctx, entry, removals.heads);
         if (blocks.length > 0) update(ctx, (queue) => recordBlockAsked(queue, entry.ticket.key, Object.fromEntries(blocks.map(({ url, head }) => [url, head]))));
         // A round that answers only checks which count toward no cap (A11-343) is not one of the board's own rounds, and a run that has used them goes to the planner and not to a person.
-        update(ctx, (queue) => feedbackRound(queue, entry.ticket.key, lines.join("\n"), now(), checks.heads, conflictAware(ctx, checksRoundOptions(checks, lines), { readable, lines })));
+        const findings = await standingFindings(ctx, blockedByRound(entry, reviewer, blocks));
+        update(ctx, (queue) => feedbackRound(queue, entry.ticket.key, lines.join("\n"), now(), checks.heads, { ...conflictAware(ctx, checksRoundOptions(checks, lines), { readable, lines }), findings }));
         queued = true;
       }
       continue;
@@ -813,6 +815,10 @@ function blocksToAskNow(ctx: PoolContext, key: string, asked: readonly string[])
   const rereviewing = ({ url, head }: StaleBlock): boolean => ctx.pullReads.get(url)?.rereview === true && ctx.pullReads.get(url)?.head === head;
   return blocksToAnswer(current, ctx.now()).filter((block) => !asked.some((line) => line.includes(block.url)) && !rereviewing(block));
 }
+
+/** The pull requests of `entry` whose block a round asks the worker to answer: those a line of the `reviewer` names, and those of the stale `blocks`. PURE. */
+const blockedByRound = (entry: Entry, reviewer: readonly string[], blocks: readonly StaleBlock[]): string[] =>
+  openPulls(entry).map(({ url }) => url).filter((url) => blocks.some((block) => block.url === url) || reviewer.some((line) => line.includes(`${url} at `)));
 
 /** Whether the round's only feedback is the red checks that count toward no cap (A11-343): nothing else (a review, a conflict, a removal) asks for it. PURE. */
 const answersOnlyUncounted = (checks: CheckAnswer, lines: readonly string[]): boolean => checks.uncounted && lines.length === 1 && lines[0] === checks.feedback;

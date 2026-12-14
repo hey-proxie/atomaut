@@ -14,6 +14,7 @@ import { respondRefusal } from "./queue-respond-refusal.ts";
 import { capPlannerRound, type RoundOptions } from "./queue-cap.ts";
 import { MAX_FEEDBACK_ROUNDS, roundsLeft } from "./queue-round-cap.ts";
 import { conflictFields, conflictRoundFeedback, conflictRoundLeft, type ConflictOn } from "./queue-conflict-rounds.ts";
+import { countedFindings, type Finding, spentFindingNote } from "./queue-finding-rounds.ts";
 import { logEvent, logHas, shortReason, type RoundCause } from "./run-log.ts";
 import { pathsUnread } from "./start-reads.ts";
 import { declaredMark, repeatOf, undeclaredMark } from "../wait-on/wait-note.ts";
@@ -42,7 +43,7 @@ export function respond(queue: Queue, key: string, now: number, foundOnHost: rea
   const recorded = openPulls(entry);
   if (entry.outcome?.kind === "draft-pr") return approve(queue, key, now);
   const conflict = conflictToCarry(entry);
-  const queued = { ...queue, entries: [...queue.entries.filter((e) => e.ticket.key !== key), { ...reviewRound(entry, recorded.length > 0 ? recorded : found, now), asked: true, ...(conflict === null ? {} : { conflict }) }] };
+  const queued = { ...queue, entries: [...queue.entries.filter((e) => e.ticket.key !== key), { ...reviewRound(withoutKeys(entry, "findingRounds"), recorded.length > 0 ? recorded : found, now), asked: true, ...(conflict === null ? {} : { conflict }) }] };
   return loggedPersonRound(queued, entry, "respond", now, conflict === null ? null : shortReason(conflict));
 }
 
@@ -55,7 +56,7 @@ export function respond(queue: Queue, key: string, now: number, foundOnHost: rea
 export function approve(queue: Queue, key: string, now: number): Queue {
   const entry = find(queue, key);
   if (entry === undefined || entry.outcome?.kind !== "draft-pr" || !reviewable(entry)) return queue;
-  const queued = { ...queue, entries: [...queue.entries.filter((e) => e.ticket.key !== key), reviewRound(entry, listedOpenPulls(entry), now)] };
+  const queued = { ...queue, entries: [...queue.entries.filter((e) => e.ticket.key !== key), reviewRound(withoutKeys(entry, "findingRounds"), listedOpenPulls(entry), now)] };
   return loggedPersonRound(queued, entry, "approve", now, null);
 }
 
@@ -103,13 +104,19 @@ export { MAX_FEEDBACK_ROUNDS, roundsLeft };
  * the end, as a review round that answers it, resuming the same worker. `heads` is what the board has answered the red checks at, which the round records
  * (A11-154). After {@link MAX_FEEDBACK_ROUNDS} such rounds since a person last
  * approved, the next trigger goes to the cap round's deciding agent (A11-343), whether or not this machine configures a planner (A11-495). A run the board does not watch
- * ({@link isWatched}) is left alone.
+ * ({@link isWatched}) is left alone. A finding the round answers that has had its rounds hands the run to a person, before the cap on all the board's rounds and its deciding agent are looked at (HEY-83).
  */
 export function feedbackRound(queue: Queue, key: string, feedback: string, now: number, heads?: CheckHeads, options?: RoundOptions): Queue {
   const entry = find(queue, key);
   if (entry === undefined || entry.phase !== "finished" || !isWatched(entry)) return queue;
-  return roundOrHandBack(queue, withHeads(entry, heads), feedback, now, "feedback", options);
+  const { findings = [] } = options ?? {};
+  const headed = withHeads(entry, heads);
+  const spent = spentFindingNote(headed.findingRounds, findings);
+  return spent === null ? roundOrHandBack(queue, withFindings(headed, findings), feedback, now, "feedback", options) : handBack(queue, headed, { handedBack: spent, now });
 }
+
+/** `entry` with a round counted for each of `findings`, or as it is when the round answers none. PURE. */
+const withFindings = (entry: Entry, findings: readonly Finding[]): Entry => (findings.length === 0 ? entry : { ...entry, findingRounds: countedFindings(entry.findingRounds, findings) });
 
 
 /** What the board has answered the red checks of a run's pull requests at, by URL (A11-154). */
@@ -131,7 +138,11 @@ function roundOrHandBack(queue: Queue, entry: Entry, feedback: string, now: numb
   if (rounds < MAX_FEEDBACK_ROUNDS) return queueRound(queue, entry, feedback, now, cause);
   // The cap is not on the escalation list: a deciding agent reads the rounds and decides, on any machine (A11-495), and a person is asked only by an item of the list (A11-343).
   if (isWatched(entry)) return capPlannerRound(queue, entry, feedback, now);
-  const handedBack = `The pull requests keep getting feedback: the board answered ${rounds} rounds on its own and stopped. Respond to review starts another. The latest: ${feedback}`;
+  return handBack(queue, entry, { handedBack: `The pull requests keep getting feedback: the board answered ${rounds} rounds on its own and stopped. Respond to review starts another. The latest: ${feedback}`, now });
+}
+
+/** `queue` with the run of `entry` handed to a person with `handedBack`, which logs at `now` that it needs them when the words are new (A11-219). PURE. */
+function handBack(queue: Queue, entry: Entry, { handedBack, now }: Readonly<{ handedBack: string; now: number }>): Queue {
   const handed = replace(queue, entry.ticket.key, (e) => ({ ...e, handedBack, ...(entry.checkHeads === undefined ? {} : { checkHeads: entry.checkHeads }) }));
   return entry.handedBack === handedBack ? handed : logEvent(handed, entry.ticket.key, now, { kind: "needs-you", reason: shortReason(handedBack) ?? handedBack });
 }

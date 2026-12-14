@@ -79,11 +79,16 @@ export function watchWaitedPulls(ctx: PoolContext, entry: Entry, seen: string): 
   readAndTell(ctx, entry).catch((err) => log(`${entry.ticket.key}: the pull requests it waits on could not be watched (${messageOf(err).split("\n")[0]}); the next watch asks again`)).finally(() => waitReading.delete(place.name));
 }
 
-/** The pull requests to read for an idle worker, by address: those its `working` note waits on, and those it opened that are not known to have merged or closed. A wait `until: "reviewed"` is marked `reviewIsTheWait`, since its review is the wait's own end. */
+/**
+ * The pull requests to read for an idle worker, by address: those its `working` note waits on, and those it opened that are not known to have merged or closed. A wait `until: "reviewed"` is marked `reviewIsTheWait`, since its review is the wait's own end.
+ * So is every pull request of a review round that waits on the person's session (HEY-83): the block is what it asked about, so the board neither prompts it for that block nor ends it for standing on it.
+ */
 function watchedPulls(entry: Entry): ReadonlyMap<string, { reviewIsTheWait: boolean }> {
-  const waited = (entry.working?.waits ?? []).flatMap((wait) => (wait.kind === "pullRequest" ? [[wait.url, { reviewIsTheWait: wait.until === "reviewed" }] as const] : []));
+  const waits = entry.working?.waits ?? [];
+  const asked = entry.review !== undefined && waits.some((wait) => wait.kind === "session");
+  const waited = waits.flatMap((wait) => (wait.kind === "pullRequest" ? [[wait.url, { reviewIsTheWait: asked || wait.until === "reviewed" }] as const] : []));
   const opened = openPulls({ opened: entry.opened }).filter(({ url }) => entry.pullStates?.[url] !== "merged" && entry.pullStates?.[url] !== "closed");
-  return new Map([...opened.map(({ url }) => [url, { reviewIsTheWait: false }] as const), ...waited]);
+  return new Map([...opened.map(({ url }) => [url, { reviewIsTheWait: asked }] as const), ...waited]);
 }
 
 /** One read of the pull requests an idle run waits on, and what follows from it: the prompt, the record, and the hour's end. The run is read again from the store after the reads, since it may have moved on while the host answered. */

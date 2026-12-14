@@ -61,6 +61,8 @@ import { readFeedbackOf } from "./read-feedback.ts";
 import { recordPlannerDecision, recordWorkerRoundEnded, settlePlannerRound } from "./pool-standoff.ts";
 import { recordCapDecision, settleCapRound } from "./pool-cap.ts";
 import { isCapPlanner } from "./queue/queue-cap.ts";
+import { answersFeedback } from "./feedback-round-end.ts";
+import { stoppedRound } from "./pool-feedback-round-end.ts";
 import { recordCycleDecision, settleCycleRound } from "./pool-cycle.ts";
 import { planFiles as downloadPlanFiles } from "./pool-ticket-text.ts";
 import type { PullFeedback } from "../plugins/contracts/code-host.ts";
@@ -85,6 +87,7 @@ export function settle(ctx: PoolContext, entry: Entry, outcome: WrittenOutcome):
     if (isCapPlanner(entry)) return void settleCapPlanner(ctx, entry).catch(settleFailed(entry));
     // The planner's round for a stand-off decides it, and attaches an amended plan, before it ends (A11-290); the worker's ends the stand-off's second route.
     if (entry.standoff?.stage === "planner") return void settleStandoffPlanner(ctx, entry).catch(settleFailed(entry));
+    if (answersFeedback(entry)) return void settleFeedbackRound(ctx, entry).catch(settleFailed(entry));
     end(ctx, entry, { kind: "reviewed", prs: entry.review });
     if (entry.standoff?.stage === "worker") recordWorkerRoundEnded(ctx, entry.ticket.key);
     return;
@@ -170,6 +173,13 @@ async function whileHolding(ctx: PoolContext, entry: Entry, work: () => Promise<
     attaching.delete(name);
   }
 }
+
+/** A feedback round ended `reviewed` (HEY-83): one that did nothing for a block that stands is a person's, and any other ends on its word. `ctx` is the pool and `entry` the run. */
+const settleFeedbackRound = (ctx: PoolContext, entry: Entry): Promise<void> => whileHolding(ctx, entry, async () => {
+  const stopped = await stoppedRound(ctx, entry);
+  if (!sameRun(ctx, entry)) return;
+  end(ctx, entry, stopped === null ? { kind: "reviewed", prs: entry.review ?? [] } : { kind: "needs-human", reason: stopped });
+});
 
 /** The planner's round for a stand-off ended `reviewed` (A11-290): its decision is read, an amended plan is attached to the ticket first, and the decision is recorded on the run. */
 const settleStandoffPlanner = (ctx: PoolContext, entry: Entry): Promise<void> =>
