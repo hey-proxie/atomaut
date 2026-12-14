@@ -1,5 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: none -- `gh` and the minter are stand-ins handed to the plugin; nothing is spawned and nothing reaches the network
 /**
- * no-token: none -- `gh` and the minter are stand-ins handed to the plugin, the declaration and the host file are written into a temporary folder, and nothing reaches the network.
+ * The declaration and the host file are written into a temporary folder.
  *
  * HEY-8: a project board the declaration names and GitHub does not hold is created and its number written into `project.json`; an App the host declares and a code repository's owner has not installed is said,
  * with the page to install it on.
