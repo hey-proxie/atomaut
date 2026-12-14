@@ -321,3 +321,9 @@ test("HEY-25: an agent check no run holds says why, until a run takes it", async
   assert.equal(board.checks()["A11-3#1"].waitingFor, undefined, "a run holds it now");
   assert.equal("waitingFor" in board.checks()["A11-3#1"], false);
 });
+
+test("HEY-25: checks listed together are run in the order their run listed them, the second before the tenth", async () => {
+  const board = world(Array.from({ length: 11 }, (_, at) => check(`A11-1#${at + 1}`)));
+  await board.sweep();
+  assert.deepEqual(held(board), [["A11-1#1"], ["A11-1#2"]]);
+});

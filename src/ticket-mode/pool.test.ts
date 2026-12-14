@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { afterMergeChecksPath } from "./after-merge/store.ts";
+import { afterMergeChecksPath, saveChecks } from "./after-merge/store.ts";
 import { latestOutcomes, outcomesPath, readOutcomes } from "./outcomes/outcome-record.ts";
 import { execFileSync } from "node:child_process";
 import { sandboxGitEnv } from "../lib/git-env.ts";
@@ -7772,6 +7772,14 @@ test("HEY-25: with the checks file unreadable no After-merge comment is posted, 
   rmSync(checksPath);
   await pool.refreshTracker();
   assert.equal(comments.length, 1);
+});
+
+test("HEY-25: the After-merge list comment is posted before the sweep posts any close", async () => {
+  const comments: { key: string; body: string }[] = [];
+  const { pool, checksPath } = completing({ kind: "ready-pr", prs: [{ repo: "r", url: MERGED_PR }] }, { description: NO_OWNER_CHECK, comments });
+  saveChecks(checksPath, { checks: { "NBF-9#1": { id: "NBF-9#1", key: "NBF-9", url: null, line: "x", owner: null, runner: "agent", listedAt: 1, state: "passed", result: "seen", closedBy: "agent", closedAt: 2 } } });
+  await pool.refreshTracker();
+  assert.deepEqual(comments.map(({ key }) => key), ["NBF-1", "NBF-9"]);
 });
 
 const NINE_STEPS = ["# Plan", "", "### The steps", "", "| Step | What |", "| --- | --- |", ...Array.from({ length: 9 }, (_, i) => `| ${i + 1}. | step ${i + 1} |`), "", "### Proof", ""].join("\n");

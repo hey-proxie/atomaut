@@ -95,3 +95,8 @@ test("HEY-25: ownerOf reads the place form, `On <machine>` up to after, before o
 test("HEY-25: a line that begins On but names no machine says when or where to look, not who runs it", () => {
   for (const line of ["On the next release, the card shows it.", "On the first run after release, nothing asks.", "On the Settings page, the button reads Save.", "On a push to `main`, CI passes."]) assert.equal(ownerOf(line), null, line);
 });
+
+test("HEY-25: a line that names its runner at its end keeps it, whatever machine it begins on", () => {
+  assert.equal(ownerOf("On a second machine, the update arrives by itself. The release manager, after release."), "The release manager");
+  assert.equal(ownerOf("On the chairman's Mac, the panes draw. The chairman, after merge."), "The chairman");
+});

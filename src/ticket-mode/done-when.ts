@@ -78,11 +78,12 @@ export function afterMergeLines(description: string | null | undefined): AfterMe
 }
 
 /**
- * Who runs a line, read from the first of the forms tickets write it in that the line matches (A11-277): the prefix form ("Chairman session: …", "On the agents host: …"), the place form
- * ("On the agents host after the release, …"), the subject form ("The chairman chooses …"), then the trailing form, each only when what it reads is shaped like an owner. Null when the line names no one. PURE.
+ * Who runs a line, read from the first of the forms tickets write it in that the line matches (A11-277): the prefix form ("Chairman session: …", "On the agents host: …"), the subject form
+ * ("The chairman chooses …"), the trailing form, then the place form ("On the agents host after the release, …"), which is last so a line that also names its runner keeps it (HEY-25). Each only when what it reads is shaped
+ * like an owner. Null when the line names no one. PURE.
  */
 export function ownerOf(line: string): string | null {
-  const read = [PREFIX.exec(line)?.[1]?.trim(), PLACE.exec(line)?.[1], SUBJECT.exec(line)?.[1], trailingClause(line)];
+  const read = [PREFIX.exec(line)?.[1]?.trim(), SUBJECT.exec(line)?.[1], trailingClause(line), PLACE.exec(line)?.[1]];
   return read.find((owner): owner is string => owner !== undefined && ownerShaped(owner)) ?? null;
 }
 

@@ -144,12 +144,12 @@ function whyNoRun(check: CheckRecord, installed: (check: CheckRecord) => boolean
 /** Whether `check` is an open `agent` check that no run holds and that waits on no capability. */
 const wantsARun = (check: CheckRecord): boolean => check.state === "open" && check.runner === "agent" && (check.verifier?.run ?? null) === null && !waitsOnCapability(check);
 
-/** A check run ready to be queued: the listing of the oldest check it carries, that check's id, and what queues it. */
-type ReadyRun = Readonly<{ listedAt: number; checkId: string; queue: () => void }>;
+/** A check run ready to be queued: the listing of the oldest check it carries, and what queues it. */
+type ReadyRun = Readonly<{ listedAt: number; queue: () => void }>;
 
-/** Queue the runs of `ready` on `ctx`, the one with the check listed longest ago first, while a place is free. */
+/** Queue the runs of `ready` on `ctx`, the one with the check listed longest ago first, while a place is free. Runs as old as each other keep the order they are given in, which is their checks' order. */
 function queueOldestFirst(ctx: PoolContext, ready: readonly ReadyRun[]): void {
-  for (const run of [...ready].sort((a, b) => a.listedAt - b.listedAt || a.checkId.localeCompare(b.checkId))) {
+  for (const run of [...ready].sort((a, b) => a.listedAt - b.listedAt)) {
     if (unfinishedCheckRuns(ctx).length >= MAX_BOARD_CHECK_RUNS) return;
     run.queue();
   }
@@ -158,7 +158,7 @@ function queueOldestFirst(ctx: PoolContext, ready: readonly ReadyRun[]): void {
 /** A verifier run for each check of the file at `path` that is ready for one: by `installed` and the clock of `ctx`, {@link whyNoRun} says it waits only for a place. */
 function verifierRuns(ctx: PoolContext, path: string, installed: (check: CheckRecord) => boolean): ReadyRun[] {
   const ready = Object.values(loadChecks(path).checks).filter((check) => whyNoRun(check, installed, ctx.now()) === "run");
-  return ready.map((check) => ({ listedAt: check.listedAt, checkId: check.id, queue: () => {
+  return ready.map((check) => ({ listedAt: check.listedAt, queue: () => {
     const id = freshId(ctx, "c");
     if (queueRun(ctx, { id, request: verifierRequest(check), mode: "verify", checks: [check.id] })) changeChecks(path, (file) => withVerifier(file, check.id, { run: id, tries: (check.verifier?.tries ?? 0) + 1 }));
   } }));
@@ -203,7 +203,7 @@ const migrationSpent = (check: CheckRecord): boolean => (check.migrating?.tries 
 function migrationRuns(ctx: PoolContext, path: string): ReadyRun[] {
   const waiting = idleUnmigrated(ctx, path).filter((check) => !migrationSpent(check));
   const batches = Array.from({ length: Math.ceil(waiting.length / MIGRATION_BATCH) }, (_, n) => waiting.slice(n * MIGRATION_BATCH, (n + 1) * MIGRATION_BATCH));
-  return batches.map((batch) => ({ listedAt: batch[0].listedAt, checkId: batch[0].id, queue: () => queueMigrationPass(ctx, path, batch.map(({ id }) => id)) }));
+  return batches.map((batch) => ({ listedAt: batch[0].listedAt, queue: () => queueMigrationPass(ctx, path, batch.map(({ id }) => id)) }));
 }
 
 /** Queue one migration pass on `ctx` over the checks `batch`, and count it on each in the file at `path`. */
