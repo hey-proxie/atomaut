@@ -10,7 +10,9 @@ Acceptance:
 npm run typecheck && npm run lint
 node_modules/.bin/rstest run --config scripts/rstest/rstest.config.ts src/test-host-project-tree.test.ts src/packaging/named-project-tree.test.ts src/test-host.test.ts src/packaging/tests-never-reach-the-real-host.test.ts
 node .github/scripts/workflow-paths.ts
-dir="$(mktemp -d)" && git clone --quiet --depth 1 https://github.com/a11ign/a11ign "$dir" && AGENT_ORG_TEST_PROJECT_TREE="$dir" node_modules/.bin/rstest run --config scripts/rstest/rstest.config.ts src/packaging/work-gate-a11ign-readers.test.ts src/ci-health-liveness.test.ts
+rm -rf node_modules/.cache/hey-76-a11ign
+git clone --quiet --depth 1 https://github.com/a11ign/a11ign node_modules/.cache/hey-76-a11ign
+AGENT_ORG_TEST_PROJECT_TREE=node_modules/.cache/hey-76-a11ign node_modules/.bin/rstest run --config scripts/rstest/rstest.config.ts src/packaging/work-gate-a11ign-readers.test.ts src/ci-health-liveness.test.ts
 ```
 
 Mutation: with the host file naming the checkout itself in place of its clone, the guard's "leaves the named checkout as it was" case fails; with `watchNamedTree` returning no paths, its two "changes the named checkout's declaration" cases fail.

@@ -489,12 +489,13 @@ Or one file under `node --test`, which also prints why a test skipped (rstest li
 AGENT_ORG_TEST_PROJECT_TREE=<dir> node --import ./src/test-host-setup.ts --test src/ci-health-liveness.test.ts
 ```
 
-- The runner tests a clone of the checkout's committed `HEAD`, in the run's own temporary directory, and never writes the checkout. Uncommitted changes are not seen.
+- The runner tests a clone of the checkout's committed `HEAD`, in the run's own temporary directory, and changes nothing in the checkout. Uncommitted changes are not seen, and the run is told the clone's path, not the checkout's.
+- A checkout with a committed symlink that leads out of the tree is refused: a test's write through it would pass the clone by.
 - The host file is still the fixture's, laid for the run. Only the project's `checkout` in it names the clone. A run during which the named checkout's `.agent-org/project.json` or `host.json` changed fails.
 - A value that is not the top of a git checkout with a commit fails the run. It does not fall back to the fixture.
 - With the variable set, a meta test in each of the two files fails if the tests would still skip.
 
-The workflow `.github/workflows/project-tree-tests.yml` runs the command above against a11ign's `main` every Monday, on request, and on a pull request that touches these tests or the runner. It is not part of `gate`, so a change on a11ign's `main` blocks no pull request here.
+The workflow `.github/workflows/project-tree-tests.yml` runs the command above against a11ign's `main` every Monday, on request, and on a pull request that touches the two test files, the runner's `src/test-host*.ts` files, `src/lib/settings-root.ts` or the workflow. A change to the code those tests exercise is seen on the next Monday's run. It is not part of `gate`, so a change on a11ign's `main` blocks no pull request here.
 
 ## Open
 

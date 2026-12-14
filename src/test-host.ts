@@ -171,14 +171,14 @@ function layTestHostIn(scratch: string, env: NodeJS.ProcessEnv): void {
 }
 
 /**
- * When `env` names a checkout, make the project of `hostFile` a clone of it, laid `into`. The name is left absolute in `env`, for a child of the run
- * that starts in another directory.
+ * When `env` names a checkout, make the project of `hostFile` a clone of it, laid `into`. `env` then names the clone, so that no test is told where the
+ * checkout is, and a child of the run that starts in another directory still finds what it was named.
  */
 function serveNamedTree(env: NodeJS.ProcessEnv, hostFile: string, into: string): void {
   const tree = namedTreeIn(env);
   if (tree === null) return;
   nameCheckout(hostFile, cloneProjectTree(tree, into));
-  Object.assign(env, { [PROJECT_TREE_ENV]: tree });
+  Object.assign(env, { [PROJECT_TREE_ENV]: into });
 }
 
 /** Make `checkout` the one the first project of `hostFile` names. */

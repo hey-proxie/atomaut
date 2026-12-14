@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { sandboxGitEnv } from "./lib/git-env.ts";
 import { tmpDir } from "./lib/tmp-fixture.ts";
@@ -25,7 +25,7 @@ test("a shallow source, as CI's checkout gives, is cloned too", () => {
   const origin = checkoutWithOneCommit();
   const shallow = join(tmpDir("named-tree-shallow-"), "shallow");
   git(dirname(shallow), "clone", "-q", "--depth", "1", `file://${origin}`, shallow);
-  assert.equal(git(shallow, "rev-parse", "--is-shallow-repository").trim(), "true", "the premise");
+  assert.ok(existsSync(join(shallow, ".git", "shallow")), "the premise: git marks the clone as shallow");
   git(shallow, "checkout", "-q", "--detach");
   assert.equal(headOf(cloneProjectTree(shallow, into())), headOf(origin));
 });
@@ -37,16 +37,32 @@ test("a linked worktree is a checkout", () => {
   assertClonedHead(cloneProjectTree(worktree, into()), worktree);
 });
 
-test("a machine whose global hooks fail after a checkout still gets its clone", () => {
-  const checkout = checkoutWithOneCommit();
-  const home = tmpDir("named-tree-hooks-");
+test("a machine whose git settings would fail the clone or act in it still gets its clone", () => {
+  const shallow = join(tmpDir("named-tree-settings-source-"), "shallow");
+  git(dirname(shallow), "clone", "-q", "--depth", "1", `file://${checkoutWithOneCommit()}`, shallow);
+  const home = tmpDir("named-tree-settings-");
   write(join(home, "hooks", "post-checkout"), "#!/bin/sh\nexit 1\n");
   execFileSync("chmod", ["+x", join(home, "hooks", "post-checkout")]);
-  write(join(home, ".gitconfig"), `[core]\n\thooksPath = ${join(home, "hooks")}\n`);
+  write(join(home, ".gitconfig"), `[core]\n\thooksPath = ${join(home, "hooks")}\n[clone]\n\tdefaultRemoteName = upstream\n\trejectShallow = true\n`);
   withEnv({ HOME: home, XDG_CONFIG_HOME: join(home, "none") }, () => {
-    assert.equal(execFileSync("git", ["config", "--get", "core.hooksPath"], { cwd: home, env: sandboxGitEnv(), encoding: "utf8" }).trim(), join(home, "hooks"), "the premise");
-    assertClonedHead(cloneProjectTree(checkout, into()), checkout);
+    const set = execFileSync("git", ["config", "--get", "clone.defaultRemoteName"], { cwd: home, env: sandboxGitEnv(), encoding: "utf8" });
+    assert.equal(set.trim(), "upstream", "the premise: git reads this machine's settings");
+    assertClonedHead(cloneProjectTree(shallow, into()), shallow);
   });
+});
+
+test("a committed symlink that leads out of the clone is refused: a write through it would pass the clone by", () => {
+  assertLinkRefused((checkout) => join(checkout, "committed.txt"));
+  assertLinkRefused(() => "../outside");
+  assertLinkRefused(() => "folder/../../outside");
+});
+
+test("a committed symlink that stays in the tree is served, whether or not its target is there", () => {
+  const checkout = checkoutWithOneCommit();
+  commitLink(checkout, "folder/to-committed", "../committed.txt");
+  commitLink(checkout, "to-nothing", "folder/absent");
+  const clone = cloneProjectTree(checkout, into());
+  assert.equal(readFileSync(join(clone, "folder", "to-committed"), "utf8"), "first");
 });
 
 test("what is not the top of a checkout with a commit is refused in one line that names it", () => {
@@ -78,7 +94,7 @@ test("layTestHost's host names a clone of the named checkout, beside the fixture
   assert.deepEqual(projects, [{ id: primary, checkout: join(scratch, "project-tree") }], "only the checkout moved: the host file is still the fixture's");
   assert.equal(primary, "fixture");
   assertClonedHead(join(scratch, "project-tree"), checkout);
-  assert.equal(env[PROJECT_TREE_ENV], checkout, "absolute, for a child that starts elsewhere");
+  assert.equal(env[PROJECT_TREE_ENV], join(scratch, "project-tree"), "the run is told of the clone, not of the checkout");
   remove();
   assert.equal(existsSync(scratch), false);
 });
@@ -138,6 +154,14 @@ function putBack({ name, value }: { name: string; value: string | undefined }): 
   else process.env[name] = value;
 }
 
+/** A checkout with a committed symlink to what `targetIn` names for it is refused, in the line that names the link. */
+function assertLinkRefused(targetIn: (checkout: string) => string): void {
+  const checkout = checkoutWithOneCommit();
+  commitLink(checkout, "link", targetIn(checkout));
+  const why = `${PROJECT_TREE_ENV} names ${checkout}, whose committed symlink \`link\` leads out of the clone: unset it to run against the fixture project`;
+  assert.throws(() => cloneProjectTree(checkout, into()), (error) => error instanceof ProjectTreeRefusal && error.message === why, targetIn(checkout));
+}
+
 /** A checkout with one committed file and one that is not committed. */
 function checkoutWithOneCommit(): string {
   const checkout = join(tmpDir("named-tree-"), "checkout");
@@ -147,6 +171,14 @@ function checkoutWithOneCommit(): string {
   git(checkout, "commit", "-q", "-m", "first");
   write(join(checkout, "uncommitted.txt"), "not yet");
   return checkout;
+}
+
+/** Commit a symlink at `path` of `checkout` that points at `target`. */
+function commitLink(checkout: string, path: string, target: string): void {
+  mkdirSync(dirname(join(checkout, path)), { recursive: true });
+  symlinkSync(target, join(checkout, path));
+  git(checkout, "add", path);
+  git(checkout, "commit", "-q", "-m", path);
 }
 
 /** Run `git` with `args` in `cwd`, without the machine's signing or hooks, and return what it printed. */
