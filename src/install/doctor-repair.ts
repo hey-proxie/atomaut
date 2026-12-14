@@ -58,6 +58,8 @@ export type RepairSeams = Readonly<{
    * `edits` asks for none; THROWS with the reason.
    */
   editHostFile: (edits: (host: Readonly<Record<string, unknown>>) => readonly Edit[]) => string | null;
+  /** {@link RepairSeams.editHostFile} for the project's declaration (HEY-8), refused when its reader refuses the result, with the old file kept at `project.json.bak`. */
+  editProjectFile: (edits: (project: Readonly<Record<string, unknown>>) => readonly Edit[]) => Promise<string | null>;
   /** Fetches the running release's missing UI build, as `doctor --fix` always has: the line to say, and whether it failed. */
   fetchUiBuild: () => { line: string; failed: boolean };
   /** Clones the repository `owner/name` beside the machine's other clones and records it in the host file's `clones`, and answers the key; THROWS with the reason. */
@@ -197,6 +199,11 @@ export function realRepairSeams({ env, home, platform, arch }: Readonly<{ env: E
     editHostFile: (edits) => {
       if (underTests(env)) throw new Error(UNDER_TESTS);
       return editHostFile(hostFilePath(env, home, readOrNull), edits, new Date());
+    },
+    editProjectFile: async (edits) => {
+      if (underTests(env)) throw new Error(UNDER_TESTS);
+      const { editProjectDeclaration } = await import("../ticket-mode/settings-edit.ts");
+      return editProjectDeclaration({ hostPath: hostFilePath(env, home, readOrNull) }, edits);
     },
     fetchUiBuild: () => (underTests(env) ? { line: UNDER_TESTS, failed: true } : fetchMissingUiBuild(TOOL_ROOT)),
     cloneRepository: (fullName, clones) => {

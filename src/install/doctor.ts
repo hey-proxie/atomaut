@@ -29,7 +29,7 @@ import { type ConcernEntry, type PluginEntry, type PluginHealth, sectionHeader, 
 import { readPluginHealth, toolVersionOf } from "../plugins/health-read.ts";
 import { type LoadResult, loadEnabled } from "../plugins/loader.ts";
 import { messagingChecksOfFile, messagingStateOfFile } from "../plugins/messaging-state.ts";
-import type { Catalog, HostPlaceReading, PluginDeps, PluginRepairs, ProbeRequest, Repair, RepairResult, RepairRuns, ReviewerHelpers } from "../plugins/manifest.ts";
+import type { Catalog, DeclaredProject, HostPlaceReading, PluginDeps, PluginRepairs, ProbeRequest, Repair, RepairResult, RepairRuns, ReviewerHelpers } from "../plugins/manifest.ts";
 import { defaultCatalog, trackerWritingOf } from "../plugins/registry.ts";
 import { publishingHelpers } from "../plugins/publishing-helpers.ts";
 import { gateHelpers } from "../plugins/reviewing-gate.ts";
@@ -171,6 +171,8 @@ export type DoctorDeps = Readonly<{
   reviewing: ReviewerHelpers;
   /** The code repositories the project declares (`code` in `project.json`). REJECTS with the reader's refusal when the declaration cannot be read, which a machine with no project does as it is imported (A11-292). */
   declaredRepositories: () => Promise<readonly DeclaredRepository[]>;
+  /** The project's declaration, read now (HEY-8), which the code host's rows check the boards and the Apps' installations of. Absent: they check nothing of it. A test injects one, so no `project.json` is read. */
+  declaredProject?: () => Promise<DeclaredProject>;
   /**
    * The live repositories of the organisation the host file holds no clone of, by `owner/name`, or why the organisation could not be listed (A11-355). Absent: doctor asks nothing of the organisation. A test injects one, so no `gh` runs.
    * The default asks the code host, as the account doctor runs as.
@@ -276,6 +278,7 @@ const pluginRepairsOf = (seams: RepairSeams): PluginRepairs => ({
   guarded: guardedRepair,
   moveAside: seams.moveAside,
   editHostFile: seams.editHostFile,
+  editProjectFile: seams.editProjectFile,
 });
 
 /** The plugin a block names, if the concern has one in force: the one section its provider row summarises. */
@@ -625,9 +628,18 @@ async function pluginHealthOf(settings: TicketSettings | null, deps: DoctorDeps,
   const { catalog, load, messaging, messagingChecks } = deps.agentOrgPlugins;
   const pluginDeps: PluginDeps = { env: deps.env, stateDir: settings?.stateDir ?? "", log: () => undefined, fetch: deps.fetch, exec: deps.exec, execAsync: deps.execAsync ?? ((file, args, options) => Promise.resolve(deps.exec(file, args, options))), readFile: deps.readFile, mode: deps.mode, probe: deps.probe, messaging: messagingHelpers(),
     pick: settings?.pick ?? "assigned", dependencyEpic: settings?.dependencyEpic ?? null, clones: settings?.clones ?? {}, policy: corePolicy(undefined, settings === null ? [] : reviewClaimIdentities(settings)), publishing: publishingHelpers(), reviewing: deps.reviewing, rows: coreRowsHelpers, place: () => Promise.resolve(place),
-    ...(deps.repairs === undefined ? {} : { repairs: pluginRepairsOf(deps.repairs) }) };
+    ...(deps.repairs === undefined ? {} : { repairs: pluginRepairsOf(deps.repairs) }), ...declarationFor(settings, place, deps) };
   return readPluginHealth({ catalog: catalog(), providers: settings?.providers ?? providersOfText(hostText(deps)), blocks: settings === null ? ["codeHost"] : PROVIDER_BLOCKS, deps: pluginDeps, load,
     version: toolVersionOf(), messaging: { state: messaging, checks: messagingChecks } });
+}
+
+/**
+ * The declaration a plugin's rows read (HEY-8), from `declaredProject`, for `settings` of a host file that was accepted and whose `place` says it declares a project: any other host has none to check, and one
+ * that cannot be read has its own row.
+ */
+function declarationFor(settings: TicketSettings | null, place: HostPlaceReading, { declaredProject }: DoctorDeps): Pick<PluginDeps, "declaredProject"> {
+  if (settings === null || place.kind === "no-project" || declaredProject === undefined) return {};
+  return { declaredProject: () => declaredProject().catch(() => null) };
 }
 
 /**
@@ -1344,6 +1356,7 @@ export function defaultDoctorDeps(): DoctorDeps {
       return "unreadable" in organisation ? organisation : { uncloned: unclonedOf(organisation.repositories, clones, codeHost).map(({ fullName }) => fullName) };
     },
     declaredRepositories: async () => (await import("../project-config.ts")).homeProjectDeclaration().code, cloneRemotes: (clones) => warmOrigins(clones),
+    declaredProject: readDeclarationNow,
     reviewerRefusals: (stateDir) => [...readReviewerMemory(reviewerMemoryPath(stateDir)).memory.refusals].map(([key, { count, reason }]) => ({ ...splitHeadKey(key), count, reason })),
     flakes: (stateDir) => flakesViewOf(flakesPath(stateDir), Date.now()),
     chromium: () => chromiumReport(), ...boardHealthReaders(), reliabilityWatches: reliabilityWatchesOf,
@@ -1356,6 +1369,12 @@ export function defaultDoctorDeps(): DoctorDeps {
     now: () => Date.now(),
     repairs: realRepairSeams({ env: process.env, home: homedir(), platform: process.platform, arch: process.arch }),
   };
+}
+
+/** The project's declaration, read now and not by `homeProjectDeclaration`, which reads it once: the diagnosis after a repair must see the board number it wrote (HEY-8). */
+async function readDeclarationNow(): Promise<DeclaredProject> {
+  const { HOME_SETTINGS, readProjectDeclaration } = await import("../project-config.ts");
+  return readProjectDeclaration(HOME_SETTINGS);
 }
 
 function pinnedPnpmReading(): ReturnType<DoctorDeps["pnpmVersion"]> {

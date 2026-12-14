@@ -88,3 +88,17 @@ test("a file whose top level is not an object is refused", () => {
 test("an edit with nothing to change returns the same bytes", () => {
   assert.equal(spliceJson(HOST, [{ path: ["tickets", "drafts"], value: true }]), HOST);
 });
+
+test("HEY-8: an index names a list's element, to step into it, and every other byte is kept", () => {
+  const text = "{\n  \"tracker\": [\n    { \"key\": \"\", \"board\": { \"number\": 1 } },\n    { \"key\": \"tool\", \"board\": { \"number\": 2 } }\n  ]\n}\n";
+  assert.equal(spliceJson(text, [{ path: ["tracker", "1", "board", "number"], value: 9 }]), text.replace("\"number\": 2", "\"number\": 9"));
+});
+
+test("HEY-8: a list is not added to or removed from by path", () => {
+  const text = "{ \"list\": [1] }";
+  const refusal = /would add to a list or remove from it, which is changed as a whole/;
+  assert.throws(() => spliceJson(text, [{ path: ["list", "1"], value: 2 }]), refusal);
+  assert.throws(() => spliceJson(text, [{ path: ["list", "0"], remove: true }]), refusal);
+  assert.throws(() => spliceJson(text, [{ path: ["list", "4", "a"], value: 2 }]), refusal);
+  assert.throws(() => spliceJson(text, [{ path: ["list", ""], value: 2 }]), refusal, "a key that is not an index names no element");
+});
