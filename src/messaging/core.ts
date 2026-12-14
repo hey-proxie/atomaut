@@ -31,6 +31,7 @@ import { STATUS, deliveredTimestamps, deliveryLine, describeError, foldLedger, a
 import type { KeyRecord, createLedger } from "./ledger.ts";
 import { AUDIENCE, AUDIENCES } from "./provider-contract.ts";
 import { createRateLimiter, DEFAULT_RATE } from "./rate-limit.ts";
+import { inFormFor, spokenForm } from "./spoken.ts";
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 3_600_000;
@@ -159,7 +160,7 @@ async function flushDigest(ctx: Effects): Promise<Decision[]> {
   const key = `${DIGEST_KEY_PREFIX}${new Date(now()).toISOString()}`;
   // The digest is ONE message over both audiences (the ledger's `pending` does not hold which each entry was for), so it goes where
   // every message could always go: the chairman's chat. Splitting it by audience is a ledger change, which this row's Region excludes.
-  const message = { text: composeDigest(held as Parameters<typeof composeDigest>[0], maxText), silent: false, audience: AUDIENCE.ask };
+  const message = inFormFor(ctx.provider.capabilities, { text: composeDigest(held as Parameters<typeof composeDigest>[0], maxText), silent: false, audience: AUDIENCE.ask });
   const { status } = await attemptSend(ctx, key, message, { kind: "digest", covers: held.map((entry) => entry.key), audience: AUDIENCE.ask });
   return [{ key, action: status === STATUS.sent ? "digest-sent" : `digest-${status}` }];
 }
@@ -229,7 +230,8 @@ async function sendAndRecord({ provider, limiter, record }: Effects, message: Re
   if (typeof result?.messageRef !== "string" || result.messageRef === "") throw new Error("provider returned no messageRef");
   limiter.noteDelivered();
   const silent = typeof result.silent === "boolean" ? result.silent : null;
-  return { status: STATUS.sent, line: record({ key, status: STATUS.sent, providerMessageId: result.messageRef, silent, ...extra }) };
+  const cut = result.interrupted === true ? { interrupted: true } : {};
+  return { status: STATUS.sent, line: record({ key, status: STATUS.sent, providerMessageId: result.messageRef, silent, ...cut, ...extra }) };
 }
 
 async function observeOne(ctx: Effects, event: MessagingEvent): Promise<Decision> {
@@ -292,12 +294,13 @@ async function deliver(ctx: Effects, event: MessagingEvent, plan: Extract<Plan, 
   const asked = audience === AUDIENCE.ask;
   const refusal = asked ? refusalFor({ key: event.key, rowLess: policy.rowLess }) : null;
   if (refusal !== null) return refuse(ctx, event, refusal);
+  const told = provider.capabilities.spoken === true ? spokenEvent(event) : event;
   if (asked && plan.kind === "cleared") {
-    const ticked = await tickInPlace(ctx, event);
+    const ticked = await tickInPlace(ctx, told);
     if (ticked !== null) return ticked;
   }
   const known = state.get(event.key);
-  const text = composeText(event, plan, maxText, config.reminders.max);
+  const text = composeText(told, plan, maxText, config.reminders.max);
   // A "cleared" notice replies under the message it clears, EXCEPT in the one-way channel (an announcement with a destination of its own):
   // there the "Cleared: ..." stands alone and carries the text that says what it clears. With one destination the announcement is in the
   // chairman's chat, as it always was, and threads as it always did.
@@ -310,14 +313,22 @@ async function deliver(ctx: Effects, event: MessagingEvent, plan: Extract<Plan, 
     replyTo: repliesUnderOriginal ? known.messageRef : undefined,
     ...buttonsFor(event, plan, provider.capabilities),
   };
-  // The ledger keeps the text AS SENT, link and all: what the chairman was shown is the one thing a later reading must not have to rebuild.
+  // The ledger keeps the text AS SENT: what the chairman was shown is the one thing a later reading must not have to rebuild.
   // An ask also keeps its record (`asks.ts`): which ask, which row, and for a clearing the outcome it ended with.
   const askRecord = asked ? askFields(asks.state, { key: event.key, kind: plan.kind, rowLess: policy.rowLess }) : {};
-  const outcome = plan.kind === "cleared" ? { outcome: firstLineOf(event.text) } : {};
+  const outcome = plan.kind === "cleared" ? { outcome: firstLineOf(told.text) } : {};
   const extra = { kind: plan.kind, stateHash: stateFingerprint(event), reminder: plan.reminder ?? null, text, audience, ...askRecord, ...outcome };
   const { status } = await attemptSend(ctx, event.key, message, extra);
-  const spoken = { first: "sent", update: "updated", reminder: "reminded", cleared: "cleared" }[plan.kind];
-  return { key: event.key, action: status === STATUS.sent ? spoken : status };
+  const action = { first: "sent", update: "updated", reminder: "reminded", cleared: "cleared" }[plan.kind];
+  return { key: event.key, action: status === STATUS.sent ? action : status };
+}
+
+/**
+ * `event` as a voice can say it (messaging contract 1.2): its text without URLs, and no links. A text that was nothing but a link is named by its key,
+ * since a provider refuses an empty one and the event would fail on every tick. The event as observed stays what is judged and fingerprinted.
+ */
+function spokenEvent(event: MessagingEvent): MessagingEvent {
+  return { ...event, text: spokenForm(event.text) || event.key, links: [] };
 }
 
 /**

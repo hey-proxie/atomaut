@@ -40,6 +40,8 @@ function telegram() {
   return { fetch: fetchImpl, urls };
 }
 
+const NOT_DECLARED_OF_1_2 = ["spoken-form-is-enforced", "interrupt-stops-a-send", "duplex-declares-interrupt", "identity-shape"];
+
 test("the registry finds the plugin as the bundled messaging telegram, from its manifest alone, and the manifest names the three files of the project's messaging key", () => {
   const plugin = pluginNamed(defaultCatalog(), "telegram");
   assert.ok(plugin !== undefined);
@@ -55,7 +57,7 @@ test("the provider the plugin builds passes the messaging contract's suite, send
   const provider = create(FILES, fakePluginDeps({ fetch: fake.fetch }));
   const { passed, skipped } = await runMessagingConformance(provider);
   assert.ok(passed.includes("send-returns-message-ref") && passed.includes("actions-are-accepted"));
-  assert.deepEqual(skipped.map(({ check }) => check), ["poll-returns-updates-and-honours-abort"], "a sender does not poll");
+  assert.deepEqual(skipped.map(({ check }) => check), ["poll-returns-updates-and-honours-abort", ...NOT_DECLARED_OF_1_2], "a sender does not poll");
   assert.equal(provider.capabilities.conversation, false);
   assert.equal(provider.listen, undefined, "and offers no inbound loop");
   assert.ok(fake.urls.every((url) => url.startsWith(`https://api.telegram.org/bot${TOKEN}/`)));
@@ -67,7 +69,7 @@ test("with conversation in its settings it is the polling provider, which polls 
   assert.equal(typeof provider.listen, "function");
   const { passed, skipped } = await runMessagingConformance(provider);
   assert.ok(passed.includes("poll-returns-updates-and-honours-abort"));
-  assert.deepEqual(skipped, []);
+  assert.deepEqual(skipped.map(({ check }) => check), NOT_DECLARED_OF_1_2);
 });
 
 test("the announcements channel is read when a file names it, and an announcement then goes to it", async () => {

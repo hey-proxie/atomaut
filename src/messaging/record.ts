@@ -152,16 +152,20 @@ export function createRecorder({ ledger, github }: { ledger: Ledger; github: Git
 /**
  * Is `ref` a message the ledger took in, and (when `text` is given) are those its words? Every refusal says which, so the liaison is told what to mend.
  * `text` null: the words are not the chairman's (a brief), so only the ref is checked.
+ * A message heard from a provider's identity (`from`) is refused unless `unverified` says to accept it: nobody checked who spoke, so it cannot stand for
+ * the chairman's approval or be recorded as his words.
  */
-export function checkMessage(lines: Record<string, any>[], { ref, text }: { ref: string; text: string | null; }): { ok: true; at: string; words: string | null; } | { ok: false; why: string; } {
+export function checkMessage(lines: Record<string, any>[], { ref, text, unverified }: { ref: string; text: string | null; unverified?: "accept"; }): { ok: true; at: string; words: string | null; from: string | null; } | { ok: false; why: string; } {
   const converse = lines.find((line) => line.direction === "in" && line.origin === "converse" && line.messageRef === ref);
   if (converse === undefined) return { ok: false, why: `no message from the chairman with ref ${ref} is in the ledger, so nothing can be recorded from it` };
-  if (text === null) return { ok: true, at: converse.ts, words: null };
+  const from = typeof converse.from === "string" ? converse.from : null;
+  if (from !== null && unverified !== "accept") return { ok: false, why: `message ${ref} was heard from ${from} and nobody verified who spoke, so it cannot stand for the chairman's word; ask him to say it in a message that verifies him` };
+  if (text === null) return { ok: true, at: converse.ts, words: null, from };
   if (text.trim() === "") return { ok: false, why: `no words were given on stdin: pass message ${ref} exactly as the chairman wrote it` };
-  const receipt = lines.find((line) => line.direction === "in" && line.origin === undefined && line.updateId === converse.updateId && line.kind === "message");
+  const receipt = lines.find((line) => line.direction === "in" && line.origin === undefined && line.updateId === converse.updateId && line.kind === "message" && line.from === converse.from);
   if (typeof receipt?.sha256 !== "string") return { ok: false, why: `the ledger holds no hash of message ${ref} (it may have been withheld as a secret), so its words cannot be checked` };
   const words = wordsHashing(text, receipt.sha256);
-  return words === null ? { ok: false, why: `the text given is not the words of message ${ref} (its hash differs from the ledger's), so it was not recorded` } : { ok: true, at: converse.ts, words };
+  return words === null ? { ok: false, why: `the text given is not the words of message ${ref} (its hash differs from the ledger's), so it was not recorded` } : { ok: true, at: converse.ts, words, from };
 }
 
 /**

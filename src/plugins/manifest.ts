@@ -96,6 +96,8 @@ export type ManifestData = Readonly<{
   description: string;
   /** What onboard says once the plugin is set up, as a person reads it ("Linear connected as the tracker", A11-222); absent, onboard says the description. */
   setUp?: string;
+  /** A messaging plugin whose provider declares `capabilities.spoken` (messaging contract 1.2), said here so that it is known without building one. */
+  spoken?: boolean;
   /** The entry module's path inside the plugin's directory, or null for a plugin whose code is not a bundled module. */
   entry: string | null;
   settings: Readonly<Record<string, SchemaEntry>>;

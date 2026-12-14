@@ -36,7 +36,7 @@ test("done-when 1: the provider passes runProviderConformance, and the checks it
     assert.ok(passed.includes(check), `${check} did not run: ${JSON.stringify({ passed, skipped })}`);
   }
   // `poll` is the polling provider's (poll.ts), so it is skipped here WITH its reason, never silently passed. Buttons are drawn here (#3423): that check RUNS.
-  assert.deepEqual(skipped.map((entry) => entry.check).sort(), ["poll-returns-updates-and-honours-abort"]);
+  assert.deepEqual(skipped.map((entry) => entry.check).sort(), ["duplex-declares-interrupt", "identity-shape", "interrupt-stops-a-send", "poll-returns-updates-and-honours-abort", "spoken-form-is-enforced"]);
   assert.equal(provider.capabilities.buttons, true, "and the provider says so");
   assert.deepEqual([provider.capabilities.edit, provider.capabilities.pin], [true, true], "and it says it edits and pins, which is what asked those four checks");
 });

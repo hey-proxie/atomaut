@@ -6,7 +6,7 @@ import { runMessagingConformance } from "../conformance/messaging.ts";
 import { createFakeMessaging } from "./messaging.ts";
 
 test("the fake messaging provider passes the messaging contract suite, and what ran is asserted", async () => {
-  const { passed, skipped } = await runMessagingConformance(createFakeMessaging());
+  const { passed, skipped } = await runMessagingConformance(createFakeMessaging({ capabilities: { spoken: true, duplex: "full" }, interruptible: true, identity: { from: "room" } }));
   assert.ok(passed.length >= 5, `the suite ran its checks: ${passed.join(", ")}`);
   assert.deepEqual(skipped, [], "the fake has every capability, so nothing is skipped");
 });

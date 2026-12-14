@@ -69,6 +69,7 @@ test("a malformed manifest is refused by name, with the field, and is a refusal 
     ["description", { description: "" }, /agentOrg\.description must be a sentence/],
     ["setUp empty", { setUp: "" }, /agentOrg\.setUp must be a sentence saying what is set up/],
     ["setUp not text", { setUp: 7 }, /agentOrg\.setUp must be a sentence saying what is set up/],
+    ["spoken not a boolean", { spoken: "yes" }, /agentOrg\.spoken must be true or false/],
     ["entry", { entry: "../elsewhere.ts" }, /agentOrg\.entry must be the entry module's path inside the package/],
     ["entry file", { entry: "missing.ts" }, /agentOrg\.entry "missing\.ts" is not a file in the package/],
     ["tooling", { tooling: { connectors: ["mcp__no_anchor"] } }, /agentOrg\.tooling\.connectors must be a list of patterns anchored at "\^mcp__"/],
