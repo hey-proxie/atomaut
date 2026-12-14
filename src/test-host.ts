@@ -37,7 +37,7 @@ const FIXTURE_PROJECT = "src/packaging/fixtures/project-tree";
 
 /**
  * rstest's globalSetup entry: it runs before any test file loads, and returns the teardown. It LAYS ITS OWN HOST WHATEVER IT INHERITS. The teardown
- * THROWS on a changed live file, which is what fails the run: rstest runs it in a process of its own, whose exit code is not the run's.
+ * THROWS on a changed watched file, which is what fails the run: rstest runs it in a process of its own, whose exit code is not the run's.
  */
 export default async function setup(): Promise<() => void> {
   const changed = await watchRun(process.env);
@@ -86,7 +86,7 @@ async function watchRun(env: NodeJS.ProcessEnv): Promise<() => string[]> {
   return () => [...new Set([...live(), ...named()])];
 }
 
-/** Say each of `paths`, the live files that changed, and fail this process when there is one. */
+/** Say each of `paths`, the watched files that changed, and fail this process when there is one. */
 function failOn(paths: readonly string[]): void {
   if (paths.length === 0) return;
   console.error(paths.map(changedLine).join("\n"));
@@ -139,20 +139,20 @@ function fingerprintOf(path: string): string {
 }
 
 /**
- * Point `env` at a fixture host laid in a new temporary directory, and away from the live one. When `env` names a project tree, the host's project is a
+ * Point `env` at a fixture host laid in a new temporary directory, and away from the live one. When `env` names a checkout, the host's project is a
  * clone of it. Returns what removes the directory.
  */
 export function layTestHost(env: NodeJS.ProcessEnv): () => void {
   const scratch = mkdtempSync(join(tmpdir(), "agent-org-test-host-"));
   const remove = () => rmSync(scratch, { recursive: true, force: true });
-  layOrRemove(scratch, env, remove);
+  removingOnThrow(remove, () => layTestHostIn(scratch, env));
   return remove;
 }
 
-/** `layTestHostIn` of `scratch` and `env`, calling `remove` when it throws. */
-function layOrRemove(scratch: string, env: NodeJS.ProcessEnv, remove: () => void): void {
+/** Do `lay`, and call `remove` when it throws. */
+function removingOnThrow(remove: () => void, lay: () => void): void {
   try {
-    layTestHostIn(scratch, env);
+    lay();
   } catch (error) {
     remove();
     throw error;
@@ -210,8 +210,8 @@ function git(root: string, args: readonly string[]): void {
   if (result.status !== 0) throw new Error(`git ${args.join(" ")} failed: ${result.stderr.trim()}`);
 }
 
-/** What the run says of a live file at `path` that changed. It does not say the run wrote it: the board, an update and a person write these files too. */
+/** What the run says of a watched file at `path` that changed. It does not say the run wrote it: the board, an update and a person write these files too. */
 function changedLine(path: string): string {
-  return `${path} changed while the tests ran, and it is a file of this machine's live host, which no test may write. `
+  return `${path} changed while the tests ran, and no test may write it: it is a file of this machine's live host, or of the checkout the run was named. `
     + "Something else may have written it (the board, `doctor --fix`, an update, a person): compare it with what it should hold before you undo anything.";
 }

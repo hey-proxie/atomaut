@@ -9,6 +9,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { sandboxGitEnv } from "./lib/git-env.ts";
+import { fixtureGit } from "./lib/git-fixture.ts";
 import { tmpDir } from "./lib/tmp-fixture.ts";
 import { cloneProjectTree, namedTreeIn, PROJECT_TREE_ENV, ProjectTreeRefusal } from "./test-host-project-tree.ts";
 import { layTestHost, watchNamedTree } from "./test-host.ts";
@@ -24,22 +25,22 @@ test("the clone holds the named checkout's committed HEAD, detached, and leaves 
 test("a shallow source, as CI's checkout gives, is cloned too", () => {
   const origin = checkoutWithOneCommit();
   const shallow = join(tmpDir("named-tree-shallow-"), "shallow");
-  git(dirname(shallow), "clone", "-q", "--depth", "1", `file://${origin}`, shallow);
+  fixtureGit(dirname(shallow), "clone", "-q", "--depth", "1", `file://${origin}`, shallow);
   assert.ok(existsSync(join(shallow, ".git", "shallow")), "the premise: git marks the clone as shallow");
-  git(shallow, "checkout", "-q", "--detach");
+  fixtureGit(shallow, "checkout", "-q", "--detach");
   assert.equal(headOf(cloneProjectTree(shallow, into())), headOf(origin));
 });
 
 test("a linked worktree is a checkout", () => {
   const main = checkoutWithOneCommit();
   const worktree = join(tmpDir("named-tree-worktree-"), "worktree");
-  git(main, "worktree", "add", "-q", "--detach", worktree);
+  fixtureGit(main, "worktree", "add", "-q", "--detach", worktree);
   assertClonedHead(cloneProjectTree(worktree, into()), worktree);
 });
 
 test("a machine whose git settings would fail the clone or act in it still gets its clone", () => {
   const shallow = join(tmpDir("named-tree-settings-source-"), "shallow");
-  git(dirname(shallow), "clone", "-q", "--depth", "1", `file://${checkoutWithOneCommit()}`, shallow);
+  fixtureGit(dirname(shallow), "clone", "-q", "--depth", "1", `file://${checkoutWithOneCommit()}`, shallow);
   const home = tmpDir("named-tree-settings-");
   write(join(home, "hooks", "post-checkout"), "#!/bin/sh\nexit 1\n");
   execFileSync("chmod", ["+x", join(home, "hooks", "post-checkout")]);
@@ -70,7 +71,7 @@ test("what is not the top of a checkout with a commit is refused in one line tha
   const inside = join(checkoutWithOneCommit(), "folder");
   mkdirSync(inside);
   const unborn = tmpDir("named-tree-unborn-");
-  git(unborn, "init", "-q");
+  fixtureGit(unborn, "init", "-q");
   const gitDir = join(checkoutWithOneCommit(), ".git");
   for (const path of [plain, join(plain, "absent"), inside, unborn, gitDir]) {
     assert.throws(() => cloneProjectTree(path, into()), (error) => error instanceof ProjectTreeRefusal && error.message === refusalOf(path), path);
@@ -120,19 +121,19 @@ test("the named checkout's project.json and host.json are watched, and nothing i
 });
 
 const into = () => join(tmpDir("named-tree-clone-"), "project-tree");
-const headOf = (checkout: string) => git(checkout, "rev-parse", "HEAD").trim();
+const headOf = (checkout: string) => fixtureGit(checkout, "rev-parse", "HEAD").trim();
 const refusalOf = (path: string) => `${PROJECT_TREE_ENV} names ${path}, which is not a git checkout: unset it to run against the fixture project`;
 
 /** What the source `checkout` holds that a clone must not change: its status, and every path in its `.git`. */
 function stateOf(checkout: string) {
-  return { status: git(checkout, "status", "--porcelain"), gitDir: readdirSync(join(checkout, ".git"), { recursive: true }).map(String).toSorted() };
+  return { status: fixtureGit(checkout, "status", "--porcelain"), gitDir: readdirSync(join(checkout, ".git"), { recursive: true }).map(String).toSorted() };
 }
 
 /** The `clone` holds the commit of `checkout`, detached, with no remote, and none of what was not committed. */
 function assertClonedHead(clone: string, checkout: string): void {
   assert.equal(headOf(clone), headOf(checkout));
-  assert.equal(git(clone, "rev-parse", "--abbrev-ref", "HEAD").trim(), "HEAD", "detached");
-  assert.equal(git(clone, "remote").trim(), "", "nothing leads back to the source");
+  assert.equal(fixtureGit(clone, "rev-parse", "--abbrev-ref", "HEAD").trim(), "HEAD", "detached");
+  assert.equal(fixtureGit(clone, "remote").trim(), "", "nothing leads back to the source");
   assert.equal(readFileSync(join(clone, "committed.txt"), "utf8"), "first");
   assert.equal(existsSync(join(clone, "uncommitted.txt")), false);
 }
@@ -166,9 +167,9 @@ function assertLinkRefused(targetIn: (checkout: string) => string): void {
 function checkoutWithOneCommit(): string {
   const checkout = join(tmpDir("named-tree-"), "checkout");
   write(join(checkout, "committed.txt"), "first");
-  git(checkout, "init", "-q");
-  git(checkout, "add", "-A");
-  git(checkout, "commit", "-q", "-m", "first");
+  fixtureGit(checkout, "init", "-q");
+  fixtureGit(checkout, "add", "-A");
+  fixtureGit(checkout, "commit", "-q", "-m", "first");
   write(join(checkout, "uncommitted.txt"), "not yet");
   return checkout;
 }
@@ -177,14 +178,8 @@ function checkoutWithOneCommit(): string {
 function commitLink(checkout: string, path: string, target: string): void {
   mkdirSync(dirname(join(checkout, path)), { recursive: true });
   symlinkSync(target, join(checkout, path));
-  git(checkout, "add", path);
-  git(checkout, "commit", "-q", "-m", path);
-}
-
-/** Run `git` with `args` in `cwd`, without the machine's signing or hooks, and return what it printed. */
-function git(cwd: string, ...args: string[]): string {
-  const own = ["user.name=fixture", "user.email=fixture@example.invalid", "commit.gpgsign=false", "core.hooksPath=/dev/null"];
-  return execFileSync("git", [...own.flatMap((setting) => ["-c", setting]), ...args], { cwd, env: sandboxGitEnv(), encoding: "utf8", stdio: "pipe" });
+  fixtureGit(checkout, "add", path);
+  fixtureGit(checkout, "commit", "-q", "-m", path);
 }
 
 /** Write `text` at `path`, making its directory, and return the path. */

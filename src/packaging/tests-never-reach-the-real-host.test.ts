@@ -8,17 +8,16 @@
  */
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { canaryUnderNodeTest, canaryUnderRstest, entriesUnder } from "../lib/canary-run-fixture.ts";
 
 const REPO = fileURLToPath(new URL("../../", import.meta.url));
 const CONFIG_PATH = join(REPO, "scripts", "rstest", "rstest.config.ts");
 const config: { globalSetup: string[]; setupFiles: string[] } | undefined = existsSync(CONFIG_PATH) ? (await import(pathToFileURL(CONFIG_PATH).href)).default : undefined;
 const skip = config === undefined ? "scripts/rstest/rstest.config.ts is not laid out beside this file (ci.yml's agentOrg job copies no scripts/)" : undefined;
-const PRELOAD = pathToFileURL(join(REPO, "src", "test-host-setup.ts")).href;
 const UI = join(REPO, "ui");
 const UI_CONFIG_PATH = join(UI, "rstest.config.ts");
 type UiProject = { name: string; globalSetup?: string[]; setupFiles?: string[] };
@@ -84,48 +83,13 @@ type Shell = ReturnType<typeof liveShell>;
 
 /** `body` as the one test of a run in `shell` under the real config's `globalSetup` and `setupFiles`. */
 function underRstest(shell: Shell, body: string) {
-  return canaryRun(shell, body, `include: ["*.fixture.test.ts"], globals: true, ${entriesUnder(REPO, config)}`);
+  return canaryUnderRstest(shell, body, `include: ["*.fixture.test.ts"], globals: true, ${entriesUnder(REPO, config)}`);
 }
 
 /** `body` as the one test of a run in `shell` with one project that has the entries of `ui/`'s `project`. */
 function underUiProject(shell: Shell, body: string, project: UiProject | undefined) {
   const only = `name: "canary", root: ${JSON.stringify(shell.dir)}, include: ["*.fixture.test.ts"], globals: true, ${entriesUnder(UI, project)}`;
-  return canaryRun(shell, body, `projects: [{ ${only} }]`);
-}
-
-/** The `globalSetup` and `setupFiles` of `entries` as config text, their paths read from `base`. */
-function entriesUnder(base: string, entries: { globalSetup?: string[]; setupFiles?: string[] } | undefined): string {
-  const real = (paths: string[] = []) => JSON.stringify(paths.map((path) => resolve(base, path)));
-  return `globalSetup: ${real(entries?.globalSetup)}, setupFiles: ${real(entries?.setupFiles)}`;
-}
-
-/** Run rstest in `shell` on a canary whose one test is `body`, under a config that holds `settings`. */
-function canaryRun(shell: Shell, body: string, settings: string) {
-  writeFileSync(join(shell.dir, "canary.fixture.test.ts"), `test("canary", async () => { ${body} });`);
-  writeFileSync(join(shell.dir, "rstest.config.ts"), `export default { root: ${JSON.stringify(shell.dir)}, pool: { type: "forks" }, ${settings} };`);
-  return run(shell, [rstestEntry(REPO), "run", "--config", join(shell.dir, "rstest.config.ts")]);
-}
-
-/** `body` as the one test of `node --import ./src/test-host-setup.ts --test <file>` in `shell`. */
-function underNodeTest(shell: Shell, body: string) {
-  const canary = join(shell.dir, "canary.test.ts");
-  writeFileSync(canary, `import { test } from "node:test";\ntest("canary", async () => { ${body} });`);
-  return run(shell, ["--import", PRELOAD, "--test", canary]);
-}
-
-/** Run node with `args` in the shell's `dir` and with its `env`. */
-function run({ dir, env }: Shell, args: string[]) {
-  const child = spawnSync(process.execPath, args, { cwd: dir, env, encoding: "utf8" });
-  assert.equal(child.error, undefined, `the child run did not start: ${child.error?.message}`);
-  return { status: child.status, output: `${child.stdout}${child.stderr}` };
-}
-
-/** The nearest `rstest` at or above `from`: CI may install it at a monorepo's root. */
-function rstestEntry(from: string): string {
-  const entry = join(from, "node_modules", "@rstest", "core", "bin", "rstest.js");
-  if (existsSync(entry)) return entry;
-  if (dirname(from) === from) throw new Error("no rstest above this repository");
-  return rstestEntry(dirname(from));
+  return canaryUnderRstest(shell, body, `projects: [{ ${only} }]`);
 }
 
 /** The run in `shell` passed, and everything it resolved is its own fixture: `status` and `output` are the child's. */
@@ -158,12 +122,12 @@ test("under rstest, a run that changes the live host's files fails and names the
 
 test("under `node --test` with the preload, a planted live host is never resolved", () => {
   const shell = liveShell("node-resolves");
-  assertNeverReached(shell, underNodeTest(shell, RESOLVER));
+  assertNeverReached(shell, canaryUnderNodeTest(shell, RESOLVER));
 });
 
 test("under `node --test` with the preload, a run that changes the live host's files fails and names them", () => {
   const shell = liveShell("node-writes");
-  assertCaught(shell, underNodeTest(shell, WRITER));
+  assertCaught(shell, canaryUnderNodeTest(shell, WRITER));
 });
 
 test("every project of the UI's runner starts with the two entries the root suite runs", { skip: skipUi }, () => {

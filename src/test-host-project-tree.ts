@@ -16,6 +16,8 @@ import { sandboxGitEnv } from "./lib/git-env.ts";
 export const PROJECT_TREE_ENV = "AGENT_ORG_TEST_PROJECT_TREE";
 /** The clone is made as git makes it out of the box: a machine's hooks, remote name or shallow-clone rule would fail the run or act in it. */
 const NO_MACHINE_SETTINGS = { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
+/** How the entry of a committed symlink begins in `git ls-files --stage`: its file mode. */
+const SYMLINK_ENTRY = "120000 ";
 
 /** What the opt-in names cannot be served. It fails the run: falling back to the fixture would skip in silence. */
 export class ProjectTreeRefusal extends Error {
@@ -55,7 +57,7 @@ function refuseLinksThatLeave(clone: string, named: string): void {
 /** The paths git records as symlinks in the checkout at `root`. */
 function committedLinksIn(root: string): string[] {
   const entries = git(root, ["ls-files", "--stage", "-z"]).split("\0");
-  return entries.filter((entry) => entry.startsWith("120000 ")).map((entry) => entry.slice(entry.indexOf("\t") + 1));
+  return entries.filter((entry) => entry.startsWith(SYMLINK_ENTRY)).map((entry) => entry.slice(entry.indexOf("\t") + 1));
 }
 
 /** Whether the symlink at `link` ends outside `root`. An absolute target does: a commit cannot know where its clone will be. */

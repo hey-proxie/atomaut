@@ -5,8 +5,8 @@
 # file fails the run when the tests would have skipped anyway.
 #
 # NOT PART OF `gate`, AND NOT REQUIRED: these read the project's `main`, so a change there could otherwise block every pull request here. It runs weekly,
-# on request, and on a pull request that touches the two test files or the
-# host files that serve them (the `paths:` below). A change to the code they exercise is seen by the next weekly run.
+# on request, and on a pull request that touches the two test files or the host files that serve them (the `paths:` below). A change to the code they
+# exercise is seen by the next weekly run.
 #
 # THE PROJECT IS NAMED HERE AND NOWHERE IN src/: `PROJECT_REPOSITORY` below is this workflow's one declaration of whom it reads.
 name: project-tree-tests
@@ -43,11 +43,11 @@ jobs:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # The tests load the project's cause modules, so neither checkout keeps a credential for them to read.
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      # Its cause modules are loaded by the tests, so no credential is kept for them to read.
       - name: The project, read-only and public, with no credential kept
         uses: actions/checkout@v7
         with:
