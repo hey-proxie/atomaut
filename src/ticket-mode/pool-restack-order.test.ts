@@ -43,7 +43,7 @@ function conflictingStack(over: { codeHost?: (host: ReturnType<typeof createFake
   fixture.store.set({ ...fixture.store.get(), entries: [bottomRun(), finishedRun("A11-2", NEXT, STACKED_ON_BOTTOM)] });
   const pool = fixture.restart({ codeHost: over.codeHost?.(host) ?? host });
   const next = () => fixture.store.get().entries.find((entry) => entry.ticket.key === "A11-2")!;
-  return { host, pool, next, entries: () => fixture.store.get().entries };
+  return { host, pool, next, store: fixture.store, entries: () => fixture.store.get().entries };
 }
 
 /** Run `act` with the board's log captured, and return the lines it wrote. */
@@ -102,4 +102,12 @@ test("A11-82: a run that is not in a stack and conflicts still gets the conflict
   const run = fixture.store.get().entries[0];
   assert.deepEqual([run.rounds, run.feedback?.split("\n").slice(0, 2)], [1, ["Conflict 1 on #2:", `${NEXT} conflicts with its base branch main.`]], "no clone of the repository here, so the base the conflict is against is not known, and the round counts as every conflict round did");
   assert.deepEqual(host.branchUpdates.asked, [{ url: NEXT, expectedHead: NEXT_BRANCH }], "the board's one merge of the base into it, and no restack");
+});
+
+test("HEY-44: a hand-made member whose restack the card says conflicts is asked for once, not again by the watch's own merge of its base", async () => {
+  const { host, pool, store } = conflictingStack();
+  const bottom = { ...bottomRun(), ticket: { key: "A11-1", branch: BOTTOM_BRANCH } } as unknown as Entry;
+  store.set({ ...store.get(), entries: [bottom, finishedRun("A11-2", NEXT, { rounds: 3, conflictBase: { [NEXT]: `merged ${BOTTOM}` } })] });
+  await pool.watchFeedback();
+  assert.equal(host.branchUpdates.asked.length, 1);
 });

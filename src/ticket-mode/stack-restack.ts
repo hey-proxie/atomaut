@@ -107,8 +107,13 @@ export const isEmptyMemberNote = (note: string): boolean => EMPTY.test(note);
  * including a refusal, which the board tries again. PURE.
  */
 export function restackedAfter(note: string, url: string): string | null {
+  return AFTER_MERGED.exec(note)?.[2] === COULD_NOT ? null : memberNamedBy(note, url);
+}
+
+/** The merged member that `note`, any restack note about `url`, names, a refusal's included (HEY-44), or null as for {@link restackedAfter}. PURE. */
+export function memberNamedBy(note: string, url: string): string | null {
   const found = AFTER_MERGED.exec(note);
-  const [number, merged] = found !== null && found[2] !== COULD_NOT ? [found[1], found[4]] : emptyOf(note);
+  const [number, merged] = found === null ? emptyOf(note) : [found[1], found[4]];
   if (number !== numberOf(url) || merged === undefined) return null;
   return url.replace(/\/pull\/\d+\/?$/, `/pull/${merged}`);
 }
