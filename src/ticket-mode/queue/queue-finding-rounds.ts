@@ -2,8 +2,8 @@
 /**
  * module: a reviewer's blocking finding, as the board matches it across rounds and quotes it, and the cap on the rounds one finding gets (HEY-83) -- PURE
  *
- * THE CAP ON THE BOARD'S ROUNDS COUNTS EVERY ROUND, WHATEVER IT ANSWERS (`MAX_FEEDBACK_ROUNDS`), so a worker and a reviewer that go over one finding again and again spend all of them on it. A finding is one line of the reviewer's
- * review, and it is the same finding when the line reads the same at another head and another line number. A review also holds text every review holds (its sections, its table, what the acceptance run said), which is no finding: two
+ * THE CAP ON THE BOARD'S ROUNDS COUNTS EVERY ROUND, WHATEVER IT ANSWERS (`MAX_FEEDBACK_ROUNDS`), so a worker and a reviewer that go over one finding again and again spend all of them on it. A finding is a line the reviewer's
+ * review marks as one, or all it says when it marks none, and it is the same finding when it reads the same at another head and another line number. A review also holds text every review holds (its sections, its table, what the acceptance run said), which is no finding: two
  * reviews that share only that are about two different things.
  */
 import { createHash } from "node:crypto";
@@ -87,17 +87,10 @@ function statedFindings(body: string): readonly Stated[] {
   return lines.length === 0 ? [] : [{ key: keyOf(lines.join(" ")), lines }];
 }
 
-/**
- * The lines of the review `body` that are its findings: those labelled as blockers and the unmet rows of its table; with neither, those that name a file and line. A review that marks none says its finding in plain words, and then every
- * line that could be one is. PURE.
- */
-export function findingLines(body: string): string[] {
-  const lines = proseOf(body).filter(couldBeFinding);
-  const marked = markedOf(lines);
-  return marked.length > 0 ? marked : lines;
-}
+/** The lines of the review `body` that state its findings, as {@link statedFindings} reads them. PURE. */
+export const findingLines = (body: string): string[] => statedFindings(body).flatMap(({ lines }) => lines);
 
-/** The lines of `lines` the reviewer marked as findings. PURE. */
+/** The lines the reviewer marked as findings: those labelled as blockers and the rows of its table, which {@link couldBeFinding} has left only when unmet; with neither, those that name a file and line. `lines` are the review's. PURE. */
 function markedOf(lines: readonly string[]): string[] {
   const labelled = lines.filter((line) => LABELLED.test(line) || line.startsWith("|"));
   return labelled.length > 0 ? labelled : lines.filter((line) => CITED.test(line));
@@ -127,10 +120,10 @@ function quoted(lines: readonly string[]): string {
 }
 
 /** The key of the finding `line`. PURE. */
-const keyOf = (line: string): string => createHash("sha256").update(matched(line)).digest("hex").slice(0, 16);
+const keyOf = (line: string): string => createHash("sha256").update(comparableText(line)).digest("hex").slice(0, 16);
 
 /** `line` as it is matched: without its list mark and the reviewer's label, the head and the line numbers it cites, its case and its spacing. PURE. */
-const matched = (line: string): string => line.toLowerCase()
+const comparableText = (line: string): string => line.toLowerCase()
   .replace(/^(?:[-*]\s+|\d+\.\s+)?\**(?:prior )?blocker\**:?\**/, "")
   .replace(/\s*[—–-]+\s*still present\.?$/, "")
   .replace(/\.$/, "")

@@ -1,6 +1,7 @@
 // @ts-check
 /** module: the reads of a feedback round's pull requests -- whether the round answered the reviewer's block as it ended, and the findings a round about to start answers (HEY-83) */
 import { attemptAsync } from "../lib/attempt.ts";
+import { isStandoffOf } from "./board-view/stale-block.ts";
 import { type BlockedPull, stoppedRoundReason, unanswered } from "./feedback-round-end.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { blockTextOf } from "./pool-deciding.ts";
@@ -60,7 +61,7 @@ async function blockedPull(ctx: PoolContext, url: string, round: Round): Promise
   const block = standingBlock(state.reviews, state.head);
   if (block === null) return null;
   return { url, head: state.head, blockedAt: block.at, review: blockTextOf(state), replies: await repliesSince(ctx, url, { since: block.at, self: round.self }), reviewerLooksAgain: reviewerLooksAgain(ctx, url, state),
-    standingOff: round.standoff?.url === url && round.standoff.head === state.head && round.standoff.stage !== "done" };
+    standingOff: isStandoffOf(round.standoff, url, state.head) && round.standoff.stage !== "done" };
 }
 
 /** How many replies answer a block on the pull request `url` posted at `since`, by the worker's account `self` or a person the org declares. THROWS when they cannot be read: that is never "no reply". `ctx` is the pool. */

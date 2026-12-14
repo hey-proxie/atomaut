@@ -68,8 +68,7 @@ export async function sendBackBeforeParking(ctx: PoolContext, entry: Entry, refu
 export function outcomeKindsOf(ctx: PoolContext, entry: Entry): readonly OutcomeKind[] | null {
   if (entry.talk === true) return null;
   if (isPlanning(ctx, entry) || entry.cycleRound !== undefined) return PLANNING_KINDS;
-  if (isCapPlanner(entry) || entry.standoff?.stage === "planner") return REVIEW_KINDS;
-  if (entry.review !== undefined) return answersFeedback(entry) ? ANSWER_KINDS : REVIEW_KINDS;
+  if (entry.review !== undefined || isCapPlanner(entry)) return answersFeedback(entry) ? ANSWER_KINDS : REVIEW_KINDS;
   return [ctx.settings.drafts ? "draft-pr" : "ready-pr", ...WORK_KINDS];
 }
 

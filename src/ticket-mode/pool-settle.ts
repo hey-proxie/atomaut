@@ -191,8 +191,7 @@ function unmoved(ctx: PoolContext, entry: Entry): boolean {
 const stateOf = (entry: Entry): string => JSON.stringify([entry.phase, entry.workspace, entry.startedAt, entry.finishedAt]);
 
 /** Whether the end of `entry`'s feedback round is being read now (HEY-83): its worker has said it is done, so nothing that watches a run at work acts on it. `ctx` is the pool. */
-export const isRoundBeingChecked = (ctx: PoolContext, entry: Entry): boolean =>
-  ctx.attaching.has(runPlace(ctx, entry).name) && answersFeedback(entry) && !isCapPlanner(entry) && entry.standoff?.stage !== "planner";
+export const isRoundBeingChecked = (ctx: PoolContext, entry: Entry): boolean => answersFeedback(entry) && ctx.attaching.has(runPlace(ctx, entry).name);
 
 /** The planner's round for a stand-off ended `reviewed` (A11-290): its decision is read, an amended plan is attached to the ticket first, and the decision is recorded on the run. */
 const settleStandoffPlanner = (ctx: PoolContext, entry: Entry): Promise<void> =>

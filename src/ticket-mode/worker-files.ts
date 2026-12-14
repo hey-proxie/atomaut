@@ -851,10 +851,10 @@ ${connectorsText(connectors)}${reviewNotes?.trim() ? `\n## How this machine revi
 Write \`${ticketDir}/${OUTCOME_FILE}\` as the last thing you do, with exactly one of:
 
 \`\`\`json
-${round.unmeetable === true ? outcomeExamples(["reviewed", "working", "needs-human"]) : outcomeExamples(["reviewed", "needs-human"])}
+${round.answersReview === true ? outcomeExamples(["reviewed", "working", "needs-human"]) : outcomeExamples(["reviewed", "needs-human"])}
 \`\`\`
 
-${round.unmeetable === true ? `${UNMEETABLE_FINDING}\n\n` : ""}${round.reviewed}${change === null ? "" : ` ${DECISIONS_REVIEWED}`} A person may answer you here after a \`needs-human\` outcome. If one does, carry on with what they said, and write the outcome file again as the last thing you do.
+${round.answersReview === true ? `${UNMEETABLE_FINDING}\n\n` : ""}${round.reviewed}${change === null ? "" : ` ${DECISIONS_REVIEWED}`} A person may answer you here after a \`needs-human\` outcome. If one does, carry on with what they said, and write the outcome file again as the last thing you do.
 `;
 }
 
@@ -880,8 +880,8 @@ Check your pull requests against the new text, and say in your reply what the ch
 `;
 }
 
-/** `unmeetable` marks a round that answers a review, which is told what to do with a finding it cannot meet. */
-type Round = Readonly<{ title: string; opening: string; steps: string; reviewed: string; unmeetable?: true }>;
+/** `answersReview` marks a round that answers a review: it is told what to do with a finding it cannot meet, and may end `working` to ask. */
+type Round = Readonly<{ title: string; opening: string; steps: string; reviewed: string; answersReview?: true }>;
 
 /**
  * What a feedback round does with a finding it cannot meet (HEY-83). On A11-583 the finding asked for records that no longer existed, and the worker ended its round with nothing pushed and nothing said. A review a reply can answer is still
@@ -966,7 +966,7 @@ function answerRound(who: string, why: string, merge: string | null, prReview: s
     opening: [`${first} ${who} You are unattended: nobody will answer a question, so decide, do the work, and end by writing the outcome file below.`, ...rest].join("\n\n"),
     steps: [...(merge === null ? [] : [merge]), ...(check === null ? [] : [check]), ...items].map((item, index) => `${index + 1}. ${item}`).join("\n"),
     reviewed: `Write \`reviewed\` once every finding is answered and what it needed is pushed. The checks on your push are the board's to watch, not yours to wait for. ${REVIEWED_DISPUTED} A \`reviewed\` that pushes nothing and replies nothing on a pull request the reviewer still blocks is read as the round having stopped, and goes to a person.`,
-    unmeetable: true,
+    answersReview: true,
   };
 }
 

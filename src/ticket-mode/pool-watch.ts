@@ -161,7 +161,7 @@ const WATCHING = new WeakMap<object, Promise<void>>();
 
 /** {@link watchFeedback}, one pass. */
 async function watchEach(ctx: PoolContext): Promise<void> {
-  const { codeHost, now, store } = ctx;
+  const { codeHost, store } = ctx;
   // What each ticket's pushes cost in CI is read on the same cadence, whether or not a pull request is finished: a live worker's pushes are the ones that cost (A11-261). It never throws and the watch does not wait for it.
   void watchCiSpend(ctx);
   clearOverStaleBlocks(ctx);
@@ -229,12 +229,7 @@ async function watchEach(ctx: PoolContext): Promise<void> {
       if (lines.length === 0 && routeStandoff(ctx, entry.ticket.key)) queued = true;
       else if (lines.length === 0) recordWithoutRound(ctx, entry, checks, removals);
       else {
-        const findings = await standingFindings(ctx, blockedByRound(entry, reviewer, blocks));
-        recordQueueAnswer(ctx, entry, removals.heads);
-        if (blocks.length > 0) update(ctx, (queue) => recordBlockAsked(queue, entry.ticket.key, Object.fromEntries(blocks.map(({ url, head }) => [url, head]))));
-        // A round that answers only checks which count toward no cap (A11-343) is not one of the board's own rounds, and a run that has used them goes to the planner and not to a person.
-        update(ctx, (queue) => feedbackRound(queue, entry.ticket.key, lines.join("\n"), now(), checks.heads, { ...conflictAware(ctx, checksRoundOptions(checks, lines), { readable, lines }), findings }));
-        queued = true;
+        if (await queueFeedbackRound(ctx, entry, { lines, blocks, reviewer, checks, removals, readable })) queued = true;
       }
       continue;
     }
@@ -814,6 +809,25 @@ function blocksToAskNow(ctx: PoolContext, key: string, asked: readonly string[])
   if (current === undefined) return [];
   const rereviewing = ({ url, head }: StaleBlock): boolean => ctx.pullReads.get(url)?.rereview === true && ctx.pullReads.get(url)?.head === head;
   return blocksToAnswer(current, ctx.now()).filter((block) => !asked.some((line) => line.includes(block.url)) && !rereviewing(block));
+}
+
+/** What one pass of the watch read that a feedback round is queued from. */
+type RoundToQueue = Readonly<{
+  lines: readonly string[]; blocks: readonly StaleBlock[]; reviewer: readonly string[]; checks: CheckAnswer; removals: QueueAnswer; readable: readonly { url: string; read: PullFeedback }[];
+}>;
+
+/**
+ * Queue the round that answers `lines` for the finished run of `entry`, over the pool `ctx`, and record what it answers; false when the run moved on while the findings were read, so that no block is marked as asked with no round queued.
+ * `blocks` are the stale ones the board asks about itself and `reviewer` the lines its reviewer asks with; `checks`, `removals` and `readable` are what the pass read.
+ */
+async function queueFeedbackRound(ctx: PoolContext, entry: Entry, { lines, blocks, reviewer, checks, removals, readable }: RoundToQueue): Promise<boolean> {
+  const findings = await standingFindings(ctx, blockedByRound(entry, reviewer, blocks));
+  if (finishedNow(ctx, entry) === undefined) return false;
+  recordQueueAnswer(ctx, entry, removals.heads);
+  if (blocks.length > 0) update(ctx, (queue) => recordBlockAsked(queue, entry.ticket.key, Object.fromEntries(blocks.map(({ url, head }) => [url, head]))));
+  // A round that answers only checks which count toward no cap (A11-343) is not one of the board's own rounds, and a run that has used them goes to the planner and not to a person.
+  update(ctx, (queue) => feedbackRound(queue, entry.ticket.key, lines.join("\n"), ctx.now(), checks.heads, { ...conflictAware(ctx, checksRoundOptions(checks, lines), { readable, lines }), findings }));
+  return true;
 }
 
 /** The pull requests of `entry` whose block a round asks the worker to answer: those a line of the `reviewer` names, and those of the stale `blocks`. PURE. */
