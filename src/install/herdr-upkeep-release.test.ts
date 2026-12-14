@@ -1,5 +1,6 @@
+// no-token: none -- herdr, `git ls-remote`, the plugin's install step and the service manager are stand-ins
 /**
- * No token: herdr, `git ls-remote` and the service manager are stand-ins. What upkeep does with a web UI that downloads a prebuilt release instead of building its source (HEY-78).
+ * What upkeep does with a web UI that downloads a prebuilt release instead of building its source (HEY-78).
  * @module
  */
 import { test } from "node:test";
