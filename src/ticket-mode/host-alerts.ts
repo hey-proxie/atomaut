@@ -57,7 +57,7 @@ export type TmpWriter = Readonly<{ prefix: string; count: number }>;
 type HostReading = { tmpEntries: number | null; tmpWriters: readonly TmpWriter[] | null; softLockupAt: number | null; hangSettings: string | null };
 
 /** The host's reads, each asked on its own so a failing one does not hide the others. Injected: the instance passes {@link liveHostAlertReads}. `tmpWriters` is asked for the entries modified since the time it is given, and only when `/tmp` is over its limit. `unitPrefix` is what the project's units are named under. */
-export type HostAlertReads = Readonly<{ unitPrefix?: string; tmpEntries:() => Promise<number>; tmpWriters?: (since: number) => Promise<readonly TmpWriter[]>; softLockupAt: () => Promise<number | undefined>; hangSettings: () => string | undefined }>;
+export type HostAlertReads = Readonly<{ unitPrefix?: string; tmpEntries: () => Promise<number>; tmpWriters?: (since: number) => Promise<readonly TmpWriter[]>; softLockupAt: () => Promise<number | undefined>; hangSettings: () => string | undefined }>;
 
 /** What the pool keeps of the host's alerts between passes. */
 export type HostAlertState = { at: number | null; reading: HostReading; alerts: readonly HostAlert[]; since: Map<string, number>; said: Set<string>; pending: Promise<void> | null };

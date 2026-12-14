@@ -55,7 +55,7 @@ import { activateCodeHost } from "./plugins/activate-host.ts";
 import { rows } from "./plugins/rows.ts";
 import { HOST_DATA_ENTRIES, HOST_ENV, INSTALLED_DIR, PROJECT_UNITS_DIR, REPO_ROOT, SHIPPED_DIR, TOOL_ENTRIES, execCommands, isUnit, namesIn, packageScripts, programCandidates, shippedContext, shippedUnitNames, shippedUnitText, startedByEnable, textOf, type ShippedDeps, type UnitsDeclaration, unitPrefix } from "./host-units/shipped-unit-texts-and-declarations.ts";
 import { keepPrevious, textIfThere, type KeepDeps } from "./host-units/keep-previous.ts";
-import { installUnitNode } from "./host-units/unit-node.ts";
+import { installUnitNode, runnable, unitNodePaths } from "./host-units/unit-node.ts";
 import { unitNodeBinaries } from "./node-strips-types.ts";
 import { repairFlagsRefusal, repairHostFindings, withoutRepair } from "./host-units/host-finding-repairs.ts";
 import { ROW_REVIEW_SKILL_FILES, ROW_REVIEW_SKILL_SOURCE, hostIdentityInstall, hostNotes, readSeats, readSessionModels, reviewerDoorDrift, reviewerDoorInstall, tickAppRoleSilent, tickRerenderGhWrapper, toolVersionNotes, type SeatDeps, type SessionModelDeps, writeOwnedFile } from "./host-units/gh-wrapper-and-notes.ts";
@@ -153,7 +153,7 @@ async function main() {
     return;
   }
   if (process.argv.slice(2).includes("--install")) {
-    hostUnitsInstallWithNode();
+    if (hostUnitsInstallWithNode().failed.length > 0) process.exitCode = 1;
     hostIdentityInstall({ allowNoApps: process.argv.slice(2).includes("--allow-no-apps") });
     reviewerDoorInstall();
     rowReviewSkillInstall();
@@ -260,10 +260,13 @@ export function hostInstallUnattended({ steps = upkeepSteps(), err = (line: stri
   return failed;
 }
 
+/** The step both installs start with: the `node` the units start, placed as `deps` says. */
+const unitNodeStep = (deps: UnitsInstallDeps): UpkeepStep => ({ name: "the units' node", run: () => installUnitNode(deps) });
+
 /** The files and units a release ships to the host, in the order the manual install writes them; `deps` places the node and the units elsewhere (a test's). */
 export function upkeepSteps(deps: UnitsInstallDeps = {}): UpkeepStep[] {
   return [
-    { name: "the units' node", run: () => installUnitNode(deps) },
+    unitNodeStep(deps),
     { name: "the units", run: () => hostUnitsUpkeep(deps) },
     { name: "the identity files, the launcher and the workers README", run: () => hostIdentityInstall({ onlyChanged: true }) },
     { name: "the reviewers' door", run: () => reviewerDoorInstall({ onlyChanged: true }) },
@@ -600,7 +603,7 @@ Parameters<typeof hostIdentityDrift>[0] & Parameters<typeof identityDrift>[0] & 
   const codexDaemonDisagreement: Finding[] = codexClientDaemonDrift({ home: (deps.host ?? homeHostConfig()).home,
     readCodexConfig: deps.readCodexConfig, ...deps.codexDrift });
   return [...unclassifiedInLiveTree(deps), ...unitDrift(shippedUnitNames(deps).map((u) => unitState(u, deps))),
-    ...orphanedUnits(deps), ...emptyProjectUnitsFinding(deps), ...supersededHostScripts(deps), ...missingUnitPrograms(deps), ...missingUnitNodes(deps),...hostInstallPending(deps), ...unitsWithoutHostEnv(deps),
+    ...orphanedUnits(deps), ...emptyProjectUnitsFinding(deps), ...supersededHostScripts(deps), ...missingUnitPrograms(deps), ...missingUnitNodes(deps), ...hostInstallPending(deps), ...unitsWithoutHostEnv(deps),
     ...hostIdentityDrift(deps), ...reviewerDoorDrift(deps), ...rowReviewSkillDrift(deps), ...identityDrift(deps), ...humanLoginOnHost(deps), ...codexTrustDrift(deps),
     ...codexDaemonDisagreement, ...permissionModeDrift(deps), ...modelEffortDrift(deps), ...pnpmDrift({ repoRoot: REPO_ROOT, ...deps.pnpm })];
 }
@@ -655,15 +658,26 @@ export function hostInstallPending(deps: ShippedDeps & { installedDir?: string; 
 
 /**
  * THE `node` THE INSTALLED UNITS START, WHICH `missingUnitPrograms` DOES NOT ASK ABOUT: it follows the script, and a unit whose interpreter is absent never gets that far (HEY-35: eleven units,
- * each installed and current, each `203/EXEC`, and no finding). One finding for each missing binary, naming its units, since they share one repair. `deps` places the units and the home.
+ * each installed and current, each `203/EXEC`, and no finding). One finding for each binary that cannot be run, naming its units, since they share one repair. `deps` places the units and the home.
  */
 export function missingUnitNodes(deps: UnitReadDeps = {}): Finding[] {
-  const { exists = existsSync, home = homedir() } = deps;
+  const { home = homedir() } = deps;
+  const linked = unitNodePaths(deps.host ?? homeHostConfig());
   return unitNodeBinaries(installedUnitTexts(deps), home)
-    .filter(({ binary }) => isAbsolute(binary) && !exists(binary))
-    .map(({ binary, callers }) => ({ unit: callers.join(", "), problem: "NODE MISSING",
-      detail: `\`${binary}\` is started and nothing is there, so systemd cannot start it (203/EXEC). \`agent-org host:install\` links the node it runs under there.` }));
+    .filter(({ binary }) => isAbsolute(binary) && !runnable(binary))
+    .map(({ binary, callers }) => (linked.includes(binary) ? linkedNodeFinding : unlinkedNodeFinding)(callers.join(", "), binary));
 }
+
+/** What is said of a `binary` a unit starts and cannot. */
+const cannotStart = (binary: string): string => `\`${binary}\` is started and cannot be run, so systemd cannot start it (203/EXEC).`;
+
+/** The finding for a `binary` the install links a node at, naming the `units` that start it. */
+const linkedNodeFinding = (units: string, binary: string): Finding => ({ unit: units, problem: "NODE MISSING",
+  detail: `${cannotStart(binary)} \`agent-org host:install\` links the node it runs under there; something else in that place has to be moved aside first.` });
+
+/** The finding for a `binary` the install does not link, naming the `units` that start it: no run of it repairs this. */
+const unlinkedNodeFinding = (units: string, binary: string): Finding => ({ unit: units, problem: "NODE MISSING", manualFix: true,
+  detail: `${cannotStart(binary)} The install links no node there: put one there, or change the unit.` });
 
 /** The installed units of the project's prefix that can be read, under `installedDir` of `deps`, with their text. */
 function installedUnitTexts(deps: UnitReadDeps): { name: string; text: string }[] {
@@ -1146,10 +1160,13 @@ export function projectUnitsLine(dir: string | null, { read = readdirSync }: { r
   return `project units read from ${checkout} @ ${head}, ${files} files\n`;
 }
 
-/** A person's install of the units over `deps`: the `node` they start first, so that the first run `enable --now` asks for finds it (HEY-35). */
-export function hostUnitsInstallWithNode(deps: UnitsInstallDeps = {}): string[] {
-  installUnitNode(deps);
-  return hostUnitsInstall(deps);
+/**
+ * A person's install of the units over `deps`: the `node` they start first, so that the first run `enable --now` asks for finds it (HEY-35). A node that cannot be linked is said through `deps.err`
+ * and returned, and does not keep the rest from being installed.
+ */
+export function hostUnitsInstallWithNode(deps: UnitsInstallDeps & { err?: (line: string) => void } = {}): { units: string[]; failed: string[] } {
+  const failed = hostInstallUnattended({ steps: [unitNodeStep(deps)], err: deps.err });
+  return { units: hostUnitsInstall(deps), failed };
 }
 
 /**

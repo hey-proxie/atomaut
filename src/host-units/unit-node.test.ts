@@ -107,6 +107,33 @@ test("HEY-35: something there that cannot be run is not replaced, and the unatte
   assert.throws(() => installUnitNode(staged.deps), /is there and cannot be run/, "a directory is not a node either");
 });
 
+test("HEY-35: a person's install whose node cannot be linked still installs the units, and says what failed", () => {
+  const staged = bareHost();
+  mkdirSync(staged.node, { recursive: true });
+  const said: string[] = [];
+  const { units, failed } = hostUnitsInstallWithNode({ ...staged.deps, err: (line: string) => { said.push(line); } } as never);
+  assert.ok(units.includes(SERVICE) && existsSync(join(staged.deps.installedDir, SERVICE)), units.join());
+  assert.equal(failed.length, 1);
+  assert.ok(failed[0].startsWith("COULD NOT INSTALL the units' node: "), failed[0]);
+  assert.deepEqual(said, failed);
+});
+
+test("HEY-35: `host:check` reports a node that is there and cannot be run, and one the install does not link is left to a person", () => {
+  const staged = bareHost();
+  hostUnitsInstallWithNode(staged.deps as never);
+  const findings = () => missingUnitNodes({ ...staged.deps, home: staged.home } as never);
+  rmSync(staged.node);
+  writeFileSync(staged.node, "not a program", { mode: 0o644 });
+  assert.deepEqual(findings().map(({ unit, manualFix }) => [unit, manualFix]), [[SERVICE, undefined]]);
+  assert.match(findings()[0].detail, /has to be moved aside/);
+  rmSync(staged.node);
+  symlinkSync(process.execPath, staged.node);
+  const elsewhere = join(staged.home, "opt/bin/node");
+  writeFileSync(join(staged.deps.installedDir, "a11ign-own.service"), `[Service]\nExecStart=${elsewhere} src/own.ts\n`);
+  assert.deepEqual(findings().map(({ unit, manualFix }) => [unit, manualFix]), [["a11ign-own.service", true]]);
+  assert.doesNotMatch(findings()[0].detail, /host:install` links/);
+});
+
 test("HEY-35: `host:check` names the unit whose node is not there, though the unit is installed and current", () => {
   const staged = bareHost();
   hostUnitsInstallWithNode(staged.deps as never);

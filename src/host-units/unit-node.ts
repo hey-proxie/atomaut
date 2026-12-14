@@ -32,7 +32,8 @@ export function installUnitNode({ host = homeHostConfig(), node = process.execPa
   });
 }
 
-function runnable(path: string): boolean {
+/** Whether systemd can start what is at `path`: a file, or a link to one, that may be executed. */
+export function runnable(path: string): boolean {
   try {
     accessSync(path, constants.X_OK);
     return statSync(path).isFile();
