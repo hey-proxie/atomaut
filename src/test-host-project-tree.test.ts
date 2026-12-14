@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
+import { withEnv } from "./lib/env-fixture.ts";
 import { sandboxGitEnv } from "./lib/git-env.ts";
 import { fixtureGit } from "./lib/git-fixture.ts";
 import { tmpDir } from "./lib/tmp-fixture.ts";
@@ -136,23 +137,6 @@ function assertClonedHead(clone: string, checkout: string): void {
   assert.equal(fixtureGit(clone, "remote").trim(), "", "nothing leads back to the source");
   assert.equal(readFileSync(join(clone, "committed.txt"), "utf8"), "first");
   assert.equal(existsSync(join(clone, "uncommitted.txt")), false);
-}
-
-/** Run `body` with `vars` laid over this process's environment, and put each back as it was. */
-function withEnv(vars: Record<string, string>, body: () => void): void {
-  const before = Object.keys(vars).map((name) => ({ name, value: process.env[name] }));
-  try {
-    Object.assign(process.env, vars);
-    body();
-  } finally {
-    before.forEach(putBack);
-  }
-}
-
-/** Put the variable `name` back to `value`, which is undefined when it was not set. */
-function putBack({ name, value }: { name: string; value: string | undefined }): void {
-  if (value === undefined) Reflect.deleteProperty(process.env, name);
-  else process.env[name] = value;
 }
 
 /** A checkout with a committed symlink to what `targetIn` names for it is refused, in the line that names the link. */
