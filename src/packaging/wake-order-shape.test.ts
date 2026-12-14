@@ -17,6 +17,7 @@ import { fileURLToPath } from "node:url";
 import { addressed } from "../wake/fyi-queue.ts";
 import { resumePrompt } from "../wake/ci-class-and-spares.ts";
 import { ENGINEER_BRIEF } from "../wake/session-endings.ts";
+import { ENGINEER_BRIEF_ABSOLUTE } from "../wake/pull-request-spawn-orders.ts";
 import { sessionOf } from "../token-audit.ts";
 import { CALM_FINISH_PARAGRAPH } from "../worker-profile.ts";
 import { idleNudgePrompt, WAIT_FIELDS } from "../idle-claimant.ts";
@@ -84,7 +85,16 @@ test("#3444 (1) CONTROL: the bound and the scan can fail -- the text this row re
 const SPAWNED = { row: 3390, worktree: "/home/agent/repos/wt-3390", branch: "agent/an-order-to-a-3390", launchDir: "/home/agent/repos/wt-3390" };
 const spawnedOrder = (label = "worker-3390", extra: object = {}) =>
   addressed({ session: "engineer", title: "An order to a live instance", prompt: "x" }, label, { spawned: SPAWNED, ...extra });
-const MEASURED_SPAWNED_BYTES = 700;
+const MEASURED_SPAWNED_BYTES = 660;
+
+/**
+ * `order` with the engineer brief named by its path in the repository. A spawned order carries the absolute path, whose length is the machine's (under the
+ * runner, the temp directory's), so a byte bound read over it measured the machine and not the text (HEY-77).
+ */
+function withRepositoryBriefPath(order: string): string {
+  assert.ok(order.includes(ENGINEER_BRIEF_ABSOLUTE), "the order names the brief by the absolute path that is replaced");
+  return order.replace(ENGINEER_BRIEF_ABSOLUTE, ENGINEER_BRIEF);
+}
 
 test("#3444 (2) a spawned engineer's first order is its identity, row, worktree, branch and the brief -- and none of the three paragraphs", () => {
   const text = spawnedOrder();
@@ -92,10 +102,11 @@ test("#3444 (2) a spawned engineer's first order is its identity, row, worktree,
     assert.ok(text.includes(must), `carries ${must}`);
   }
   for (const paragraph of THREE_PARAGRAPHS) assert.ok(!text.includes(paragraph), `does not repeat: ${paragraph}`);
+  const portable = withRepositoryBriefPath(text);
   // #4070: ROW 3390 IS EVEN, SO THIS IS A CALM-ARM PREAMBLE, which ends with one more paragraph. The bound is on the preamble itself, so the paragraph is
   // taken off before it is read; a preamble that grew elsewhere still breaks it, and the paragraph's own shape is pinned in `wake-calm-arm.test.ts`.
   const calmTail = text.endsWith(CALM_FINISH_PARAGRAPH) ? bytes(`\n\n${CALM_FINISH_PARAGRAPH}`) : 0;
-  assert.ok(bytes(text) - calmTail <= MEASURED_SPAWNED_BYTES, `${bytes(text) - calmTail} bytes without the calm paragraph (was 1,714)`);
+  assert.ok(bytes(portable) - calmTail <= MEASURED_SPAWNED_BYTES, `${bytes(portable) - calmTail} bytes without the calm paragraph (was 1,714)`);
 });
 
 test("#3444 (2) the brief is told to a spawned label the roster does not know, because the paragraphs are no longer there to cover for it", () => {

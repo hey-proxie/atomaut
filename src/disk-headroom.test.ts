@@ -15,7 +15,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, readFileSync, writeFileSync, chmodSync } from "node:fs";
+import { mkdtempSync, rmSync, readFileSync, writeFileSync, chmodSync, existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
@@ -176,9 +176,14 @@ test("#2163: an unreadable mount is said on stderr and yields no order; a reader
 
 // --- THE GATE AS A PROCESS: the reading reaches stdout FIRST and stderr on every path
 
-/** A preload that makes `statfsSync` report no free inodes, so the real gate sees the outage. */
+/**
+ * A preload that makes `statfsSync` report no free inodes, so the real gate sees the outage, and makes `statSync` report `/tmp` on the filesystem of `/`.
+ * Without the second, whether the gate says one line for both or one for each is the machine's: a host whose `/tmp` is a tmpfs says two (HEY-77).
+ */
 const PRELOAD = "const fs = require('node:fs');\n"
   + "fs.statfsSync = () => ({ bsize: 4096, blocks: 1000, bavail: 700, files: 1000, ffree: 0 });\n"
+  + "const realStatSync = fs.statSync;\n"
+  + "fs.statSync = (path, ...rest) => realStatSync(path === '/tmp' ? '/' : path, ...rest);\n"
   + "require('node:module').syncBuiltinESMExports();\n";
 
 /**
@@ -195,6 +200,9 @@ const JOURNALCTL = "#!/bin/sh\ni=0\nwhile [ $i -lt " + JOURNAL_TICKS + " ]; do\n
   + "  printf '2026-10-02T10:%02d:02+00:00 host systemd[1]: Finished a11ign-work-tick.service - one tick of the org.\\n' $i\n"
   + "  i=$((i+1))\ndone\n";
 
+/** A `herdr` that records each call beside itself and holds no workspace. Without a stand-in the gate reaches whatever real `herdr` the machine has (HEY-77). */
+const EMPTY_HERDR = "#!/bin/sh\necho \"$*\" >> \"$(dirname \"$0\")/herdr-calls\"\necho '{\"result\":{\"workspaces\":[],\"agents\":[]}}'\n";
+
 function gateProcess({ ghWorks }: { ghWorks: boolean }) {
   const dir = mkdtempSync(join(tmpdir(), "disk-gate-"));
   try {
@@ -204,21 +212,25 @@ function gateProcess({ ghWorks }: { ghWorks: boolean }) {
       ? "#!/bin/sh\ncase \"$*\" in\n  \"pr list\"*|\"issue list\"*) printf '%s' '[]' ;;\n  *) exit 1 ;;\nesac\n"
       : "#!/bin/sh\nexit 1\n");
     chmodSync(join(dir, "gh"), STUB_MODE);
+    writeFileSync(join(dir, "herdr"), EMPTY_HERDR);
+    chmodSync(join(dir, "herdr"), STUB_MODE);
     writeFileSync(join(dir, "preload.cjs"), PRELOAD);
     const ran = spawnSync(process.execPath, ["--require", join(dir, "preload.cjs"), GATE_ENTRY], { encoding: "utf8",
       env: { ...process.env, HOME: dir, PATH: `${dir}:${process.env.PATH ?? ""}` } });
     const orders = ran.stdout.split("\n").filter(Boolean).map((line) => JSON.parse(line) as { cause: string });
-    return { ran, orders };
+    const calls = join(dir, "herdr-calls");
+    return { ran, orders, herdrAsked: existsSync(calls) ? readFileSync(calls, "utf8") : "" };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 }
 
 test("#2163: the real gate emits the disk order FIRST of several, and writes DISK LOW on stderr", () => {
-  const { ran, orders } = gateProcess({ ghWorks: true });
+  const { ran, orders, herdrAsked } = gateProcess({ ghWorks: true });
   assert.ok(orders.length > 1, `the disk order must be first of SEVERAL for 'first' to mean anything; got ${JSON.stringify(orders.map((o) => o.cause))}\n${ran.stderr}`);
   assert.equal(orders[0].cause, "disk-headroom-low");
   assert.match(ran.stderr, /DISK LOW: \/ \+ \/tmp {2}FREE INODES: 0 of 1,000 \(0\.0%\)/);
+  assert.match(herdrAsked, /workspace list/, "the gate asked the stand-in `herdr`, not the machine's");
 });
 
 test("#2163: when GitHub cannot be read the gate still says DISK LOW -- a CANNOT_ASK exit must not hide a full disk", () => {

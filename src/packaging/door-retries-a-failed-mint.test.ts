@@ -18,6 +18,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { skipUnlessProgram } from "../lib/needs-program.ts";
+
+const NEEDS_JQ = skipUnlessProgram("jq", "the stand-in gh applies the door's --jq filters with it");
 
 const DOOR = fileURLToPath(new URL("../../plugins/github/reviewer/pr-review-verdict.sh", import.meta.url));
 const HEAD = "f3879426aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -74,7 +77,7 @@ esac
   }
 }
 
-test("a post refused for its token is retried once: the memo is cleared first, and the second post is made", () => {
+test("a post refused for its token is retried once: the memo is cleared first, and the second post is made", { skip: NEEDS_JQ }, () => {
   const run = runDoor([REFUSED]);
   assert.equal(run.status, 0, run.stderr);
   assert.equal(run.reviewCalls, 2, "two posts: the refused one and its retry");
@@ -82,34 +85,34 @@ test("a post refused for its token is retried once: the memo is cleared first, a
   assert.match(run.stderr, /posted on the second mint of the reviewer token/);
 });
 
-test("a post rejected with HTTP 401 is retried once as well", () => {
+test("a post rejected with HTTP 401 is retried once as well", { skip: NEEDS_JQ }, () => {
   const run = runDoor([UNAUTHORIZED]);
   assert.equal(run.status, 0, run.stderr);
   assert.equal(run.reviewCalls, 2);
 });
 
-test("a post that fails for its token twice exits 6 and names the cause the wrapper gave", () => {
+test("a post that fails for its token twice exits 6 and names the cause the wrapper gave", { skip: NEEDS_JQ }, () => {
   const run = runDoor([REFUSED, REFUSED]);
   assert.equal(run.status, EXIT_NOT_POSTED, run.stderr);
   assert.equal(run.reviewCalls, 2, "the retry is made once, and no more");
   assert.match(run.stderr, /NOT POSTED\. the reviewer App token could not be minted: no key file at \/keys\/reviewer\.pem \(exit 1\)/);
 });
 
-test("a post rejected with HTTP 401 twice exits 6 and says the token was rejected", () => {
+test("a post rejected with HTTP 401 twice exits 6 and says the token was rejected", { skip: NEEDS_JQ }, () => {
   const run = runDoor([UNAUTHORIZED, UNAUTHORIZED]);
   assert.equal(run.status, EXIT_NOT_POSTED, run.stderr);
   assert.equal(run.reviewCalls, 2);
   assert.match(run.stderr, /NOT POSTED\. the reviewer token was rejected \(HTTP 401\)/);
 });
 
-test("a post that succeeds the first time is made once, and is not retried", () => {
+test("a post that succeeds the first time is made once, and is not retried", { skip: NEEDS_JQ }, () => {
   const first = runDoor([]);
   assert.equal(first.status, 0, first.stderr);
   assert.equal(first.reviewCalls, 1, "a post that succeeds is not retried");
   assert.doesNotMatch(first.stderr, /second mint/);
 });
 
-test("a failure that is neither a mint nor a 401 is not retried: the door exits with the post's own status", () => {
+test("a failure that is neither a mint nor a 401 is not retried: the door exits with the post's own status", { skip: NEEDS_JQ }, () => {
   const run = runDoor(["GraphQL: Can not request changes on your own pull request (addPullRequestReview)"]);
   assert.equal(run.status, 1, run.stderr);
   assert.equal(run.reviewCalls, 1, "the control: nothing that is not a token is posted a second time");

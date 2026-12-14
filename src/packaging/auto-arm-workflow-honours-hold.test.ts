@@ -22,6 +22,9 @@ import { spawnSync } from "node:child_process";
 import { parse as parseYaml } from "yaml";
 import { fileURLToPath } from "node:url";
 import { HOLD_PREFIX } from "../pr-hold-state.ts";
+import { skipUnlessProgram } from "../lib/needs-program.ts";
+
+const NEEDS_JQ = skipUnlessProgram("jq", "auto-arm.yml's arming step runs it");
 
 // This repository's own workflow, found from this file: `HOME_CHECKOUT` refuses outside a declared project, and the workflow under test is the tool's.
 const WORKFLOW = fileURLToPath(new URL("../../.github/workflows/auto-arm.yml", import.meta.url));
@@ -77,7 +80,7 @@ function armStep(): Step {
   return step;
 }
 
-test("a PR carrying hold:<session> is not armed: nothing written, a line naming the hold, exit 0", () => {
+test("a PR carrying hold:<session> is not armed: nothing written, a line naming the hold, exit 0", { skip: NEEDS_JQ }, () => {
   const out = runArmStep(["lane:any", "hold:worker-1"]);
   assert.equal(out.status, 0, `a refusal is a DONE, not a red step:\n${out.stdout}`);
   assert.deepEqual(out.writes, [], "a held PR must not be written to");
@@ -85,30 +88,30 @@ test("a PR carrying hold:<session> is not armed: nothing written, a line naming 
   assert.match(out.stdout, /held by hold:worker-1/, "the line names the hold");
 });
 
-test("every holder is named when a PR carries several holds", () => {
+test("every holder is named when a PR carries several holds", { skip: NEEDS_JQ }, () => {
   const out = runArmStep(["hold:worker-1", "hold:ceo"]);
   assert.deepEqual(out.writes, []);
   assert.match(out.stdout, /hold:worker-1, hold:ceo/);
 });
 
-test("a PR with no hold: label is armed exactly once, with --auto --merge", () => {
+test("a PR with no hold: label is armed exactly once, with --auto --merge", { skip: NEEDS_JQ }, () => {
   const out = runArmStep(["lane:any", "session:worker-1"]);
   assert.equal(out.status, 0, out.stdout);
   assert.deepEqual(out.writes, ["pr merge 311 --repo a11ign/agent-org --auto --merge"]);
 });
 
-test("a PR with no labels at all is armed (the positive control: the skip is not unconditional)", () => {
+test("a PR with no labels at all is armed (the positive control: the skip is not unconditional)", { skip: NEEDS_JQ }, () => {
   assert.equal(runArmStep([]).writes.length, 1);
 });
 
-test("a label that merely CONTAINS hold does not hold", () => {
+test("a label that merely CONTAINS hold does not hold", { skip: NEEDS_JQ }, () => {
   for (const label of ["on-hold", "holdout", "hold", "lane:hold:x", "Hold:worker-1"]) {
     const out = runArmStep([label]);
     assert.equal(out.writes.length, 1, `${label} is not a ${HOLD_PREFIX} label, so it must not stop arming:\n${out.stdout}`);
   }
 });
 
-test("a label name is data, never shell: a hostile hold: label neither runs nor arms", () => {
+test("a label name is data, never shell: a hostile hold: label neither runs nor arms", { skip: NEEDS_JQ }, () => {
   const out = runArmStep(['hold:x"; echo INJECTED; "', "hold:$(echo INJECTED)"]);
   assert.deepEqual(out.writes, []);
   assert.ok(!/^INJECTED/m.test(out.stdout), `a label reached the shell:\n${out.stdout}`);
