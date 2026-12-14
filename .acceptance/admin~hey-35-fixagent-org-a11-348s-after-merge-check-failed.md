@@ -5,7 +5,7 @@ The first command runs what proves it: both installs leave a node that runs wher
 Acceptance:
 ```bash
 npm run typecheck && npm run lint
-npx rstest run --config scripts/rstest/rstest.config.ts src/host-units/unit-node.test.ts src/ticket-mode/host-alerts.test.ts src/host-units/host-install-unattended.test.ts src/host-check-home-specifier.test.ts src/packaging/git-spawn-classification.test.ts
+npx rstest run --config scripts/rstest/rstest.config.ts src/host-units/unit-node.test.ts src/ticket-mode/host-alerts.test.ts src/host-units/host-install-unattended.test.ts src/host-check-home-specifier.test.ts src/packaging/git-spawn-classification.test.ts src/work-gate-host-drift-manual-fix.test.ts
 grep -n "units start" docs/installing-and-updating.md
 ```
 
