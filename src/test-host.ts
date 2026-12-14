@@ -1,0 +1,139 @@
+/**
+ * library + rstest globalSetup: every test run gets a FIXTURE HOST, whatever `AGENT_ORG_HOST` the shell carries (HEY-74)
+ *
+ * THE INCIDENT (HEY-74, 2026-12-13): a worker's shell names the machine's live host file, a test run inherited it, and atomaut's real `project.json` was
+ * replaced whole with a one-line test fixture. Nothing noticed until `host:install` rendered 14 units for `acme/widgets` a day later.
+ *
+ * TWO LAYERS, AND BOTH RUN EVERY TIME, ON A WORKER'S MACHINE AS IN CI:
+ *   - THE OVERRIDE: the run lays its own copy of the fixture project and points `AGENT_ORG_HOST` at it. SET AND NOT UNSET: unset, `install/paths.ts`
+ *     goes looking for the live host again. `AGENT_ORG_HOME` is a directory of the run's whose `host-file` names the fixture too, so code that drops
+ *     `AGENT_ORG_HOST` on purpose finds the fixture before it reaches the instance service's unit.
+ *   - THE SENTINEL: the files of the live host are fingerprinted before and after, and a run during which one changed fails. It only reads. It is what
+ *     catches a write through a path the override did not cover.
+ *
+ * `test-host-setup.ts` IS THE OTHER ENTRY, for `node --test` and for any worker the globalSetup did not reach.
+ *
+ * NOTHING HERE MAY IMPORT `project-config.ts` OR WHAT REACHES IT: that module resolves the project from `AGENT_ORG_HOST` AS IT LOADS, before the override.
+ */
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { sandboxGitEnv } from "./lib/git-env.ts";
+import { DECLARATION_IN_SETTINGS, settingsRootsIn } from "./lib/settings-root.ts";
+
+/** The host file the run laid. A process whose `AGENT_ORG_HOST` is this one already has its fixture, so it lays nothing and watches nothing of it. */
+export const TEST_HOST_LAID_ENV = "AGENT_ORG_TEST_HOST_LAID";
+/** A ticket worker's other name for the live host file (`ticket-mode/worktree-command.ts`): taken out of a test run, not replaced. */
+const TICKET_HOST_ENV = "AGENT_ORG_TICKET_HOST";
+const TOOL_ROOT = fileURLToPath(new URL("../", import.meta.url));
+const FIXTURE_PROJECT = "src/packaging/fixtures/project-tree";
+
+/**
+ * rstest's globalSetup entry: it runs before any test file loads, and returns the teardown. It LAYS ITS OWN HOST WHATEVER IT INHERITS. The teardown
+ * THROWS on a changed live file, which is what fails the run: rstest runs it in a process of its own, whose exit code is not the run's.
+ */
+export default async function setup(): Promise<() => void> {
+  const changed = await watchLiveHost(process.env);
+  const remove = layTestHost(process.env);
+  return () => {
+    const paths = changed();
+    remove();
+    if (paths.length > 0) throw new Error(paths.map(changedLine).join("\n"));
+  };
+}
+
+/** The `node --import` entry: unless `env` already names the laid host, watch the live one, lay a fixture, and check and remove it when the process exits. */
+export async function preloadTestHost(env: NodeJS.ProcessEnv = process.env): Promise<void> {
+  if (env[TEST_HOST_LAID_ENV] && env[TEST_HOST_LAID_ENV] === env.AGENT_ORG_HOST) {
+    Reflect.deleteProperty(env, TICKET_HOST_ENV);
+    return;
+  }
+  const changed = await watchLiveHost(env);
+  const remove = layTestHost(env);
+  process.once("exit", () => {
+    remove();
+    failOn(changed());
+  });
+}
+
+/** Say each of `paths`, the live files that changed, and fail this process when there is one. */
+function failOn(paths: readonly string[]): void {
+  if (paths.length === 0) return;
+  console.error(paths.map(changedLine).join("\n"));
+  process.exitCode = 1;
+}
+
+/**
+ * Fingerprint the files of the live host `env` leads to: the host file the tool would read (`AGENT_ORG_HOST`, or when unset its fallbacks under
+ * `home`), the one a ticket run is given, and each one's project declarations. Returns what names the files that differ now. The host a run laid is
+ * not live and is not watched. `install/paths.ts` is imported here and not above: it reaches the plugin registry, which a worker that is already laid
+ * must not load ahead of its test file.
+ */
+export async function watchLiveHost(env: NodeJS.ProcessEnv, home: string = homedir()): Promise<() => string[]> {
+  const { hostFilePath } = await import("./install/paths.ts");
+  const hosts = [hostFilePath(env, home), env[TICKET_HOST_ENV]].filter((host): host is string => Boolean(host) && host !== env[TEST_HOST_LAID_ENV]);
+  const paths = new Set(hosts.flatMap((host) => [host, ...declarationsOf(host)]));
+  const before = [...paths].map((path) => ({ path, was: fingerprintOf(path) }));
+  return () => before.filter(({ path, was }) => fingerprintOf(path) !== was).map(({ path }) => path);
+}
+
+/** The `project.json` of every project `hostFile` names. A file that cannot be read names none. */
+function declarationsOf(hostFile: string): string[] {
+  try {
+    return settingsRootsIn(readFileSync(hostFile, "utf8")).map(({ root }) => join(root, DECLARATION_IN_SETTINGS));
+  } catch {
+    return [];
+  }
+}
+
+/** The contents of `path` as one comparable word, read through any symlink. A file that is not there, or cannot be read, is a state of its own. */
+function fingerprintOf(path: string): string {
+  try {
+    return createHash("sha256").update(readFileSync(path)).digest("hex");
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ENOENT" ? "absent" : "unreadable";
+  }
+}
+
+/** Point `env` at a fixture host laid in a new temporary directory, and away from the live one. Returns what removes the directory. */
+export function layTestHost(env: NodeJS.ProcessEnv): () => void {
+  const scratch = mkdtempSync(join(tmpdir(), "agent-org-test-host-"));
+  const hostFile = layFixtureProject(TOOL_ROOT, join(scratch, "project"));
+  const home = join(scratch, "home");
+  mkdirSync(home);
+  writeFileSync(join(home, "host-file"), `${hostFile}\n`);
+  Object.assign(env, { AGENT_ORG_HOST: hostFile, AGENT_ORG_HOME: home, [TEST_HOST_LAID_ENV]: hostFile, AGENT_ORG_UNDER_TEST: "1" });
+  Reflect.deleteProperty(env, TICKET_HOST_ENV);
+  return () => rmSync(scratch, { recursive: true, force: true });
+}
+
+/**
+ * The project CI's `suite` job runs the suite against: the committed fixture of the tool at `root`, copied `into` a directory, `git init`ed and
+ * committed, its host declaration naming the copy. Returns the host file's path. The machine's own git settings stay out of the commit: a signing key
+ * or a commit hook that fails would fail every test run.
+ */
+export function layFixtureProject(root: string, into: string): string {
+  cpSync(join(root, FIXTURE_PROJECT), into, { recursive: true });
+  const hostFile = join(into, ".agent-org", "host.json");
+  writeFileSync(hostFile, readFileSync(hostFile, "utf8").replaceAll("@@PROJECT@@", into));
+  git(into, ["init", "-q"]);
+  git(into, ["add", "-A"]);
+  const own = ["user.name=fixture", "user.email=fixture@example.invalid", "commit.gpgsign=false", "core.hooksPath=/dev/null"];
+  git(into, [...own.flatMap((setting) => ["-c", setting]), "commit", "-q", "-m", "the fixture project"]);
+  return hostFile;
+}
+
+/** Run `git` with `args` in `root`, and throw what it said when it fails. */
+function git(root: string, args: readonly string[]): void {
+  const result = spawnSync("git", args, { cwd: root, env: sandboxGitEnv(), encoding: "utf8" });
+  if (result.status !== 0) throw new Error(`git ${args.join(" ")} failed: ${result.stderr.trim()}`);
+}
+
+/** What the run says of a live file at `path` that changed. It does not say the run wrote it: the board, an update and a person write these files too. */
+function changedLine(path: string): string {
+  return `${path} changed while the tests ran, and it is a file of this machine's live host, which no test may write. `
+    + "Something else may have written it (the board, `doctor --fix`, an update, a person): compare it with what it should hold before you undo anything.";
+}

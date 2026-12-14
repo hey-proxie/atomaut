@@ -3,9 +3,9 @@
 // #2909 queues a chairman message under the sender `chairman via Telegram` and relies on that being a value no session can derive;
 // a label returned verbatim would let any session that can run `herdr workspace rename` claim it.
 //
-// RUN FROM THIS CHECKOUT ALONE: `AGENT_ORG_HOST=<project>/.agent-org/host.json node --test src/prompt-session-sender.test.ts`.
-// `prompt-session.ts` reads the project's declaration at import, so this points `AGENT_ORG_HOST` at the host file the project
-// carries (`A11IGN_CHECKOUT`) BEFORE importing it. Inside the project's own tree there is nothing to point at and nothing is set.
+// RUN FROM THIS CHECKOUT ALONE: `node --import ./src/test-host-setup.ts --test src/prompt-session-sender.test.ts`. The preload gives `prompt-session.ts`,
+// which reads the project's declaration at import, the fixture project's host (HEY-74). Without it the block below points `AGENT_ORG_HOST` at the host file a
+// project carries (`A11IGN_CHECKOUT`) when the shell names none. Inside the project's own tree there is nothing to point at and nothing is set.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";

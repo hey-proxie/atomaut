@@ -50,6 +50,7 @@ import { runPreflights, shellPreflight, type PreflightExec } from "../ticket-mod
 import { hostFactsOf, type HostFacts, notProvidedWhy, providesSkill, type SkillRef, skillRefs } from "../ticket-mode/plugin-contract.ts";
 import { pluginProblems, type PluginContract, type PluginProblems } from "../ticket-mode/plugins.ts";
 import { hostFilePath, readOrNull, TOOL_ROOT, type Env } from "./paths.ts";
+import { type GitRead, realGit, uncommittedSettingsChecks } from "./settings-uncommitted.ts";
 import { existsSync as pathExists } from "node:fs";
 import { ticketFolder } from "../ticket-mode/ticket-paths.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
@@ -97,6 +98,8 @@ export type UiBuildReading = Readonly<{ found: string | null; declared: boolean;
 export type DoctorDeps = Readonly<{
   /** Runs one `tickets.preflight` command; a shell when absent. A test injects one so no process runs. */
   preflight?: PreflightExec;
+  /** Reads a project's settings folder with `git` (HEY-74); `git` itself when absent. */
+  git?: GitRead;
   env: Env;
   home: string;
   /** `node --version` of the `node` on PATH, or null when there is none. */
@@ -347,6 +350,7 @@ export async function diagnose(deps: DoctorDeps): Promise<Check[]> {
       : ok("launcher", launcher),
     withRepair(judgeShellCommand(deps.shellCommand(), shellContext(deps.env, deps.home, hostText(deps))), toolRepair(deps, ["command:check", "--fix"])),
     host,
+    ...await uncommittedSettingsChecks(hostText(deps), deps.git ?? realGit),
     ...aliasChecks(settings, deps),
     ...(noProject ? [] : await repositoryCloneChecks(settings, deps)),
     ...organisationCloneCheck(settings, deps),
