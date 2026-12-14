@@ -528,7 +528,7 @@ function identityLines(text: string | null): string[] {
  */
 export function failedUnits(units: readonly string[], systemctl: (args: string[]) => string = defaultSystemctl): Finding[] {
   return units.filter((unit) => unit.endsWith(".service") && ask(systemctl, "is-failed", unit) === "failed")
-    .map((unit) => ({ unit, problem: "UNIT FAILED", manualFix: true, detail: `its last run failed: read \`journalctl --user -u ${unit}\`. The finding goes when a run succeeds.` }));
+    .map((unit) => ({ unit, problem: "UNIT FAILED", manualFix: true, detail: `its last run failed: read \`journalctl --user -u ${unit}\`. NOT fixed by the remedy: the finding goes when a run succeeds.` }));
 }
 
 /**

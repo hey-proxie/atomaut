@@ -46,3 +46,11 @@ test("#3703: the order ends by itself once the remedy has run and only the manua
   assert.equal(hostDriftOrders([MANUAL_LOGIN, STALE]).length, 1, "before host:install");
   assert.deepEqual(hostDriftOrders([MANUAL_LOGIN]), [], "after it: the STALE finding is gone, the person's login is not, and nobody is ordered");
 });
+
+test("HEY-35: a failed unit is listed in a drift order and is no part of its key, so a unit that fails and recovers wakes nobody again", () => {
+  const failed = { unit: "a11ign-tmp-prune.service", problem: "UNIT FAILED", manualFix: true, detail: "its last run failed." };
+  const [[alone], [both]] = [hostDriftOrders([STALE]), hostDriftOrders([STALE, failed])];
+  assert.equal(both.causeKey, alone.causeKey);
+  assert.match(both.prompt, /a11ign-tmp-prune\.service: UNIT FAILED/);
+  assert.deepEqual(hostDriftOrders([failed]), []);
+});
