@@ -14,7 +14,7 @@
 // Telegram, so it is the chat's and not the organisation's, and a press the organisation never drew must reach nothing. What each word MEANS is
 // `answers.ts`'s; this module only says which words exist.
 //
-// **THE ACCEPTED VALUE IS BRANDED, AND ONLY `handle` MINTS ONE.** (b): "there is no code path from a chat message to a worker", and the
+// **THE ACCEPTED VALUE IS BRANDED, AND ONLY `handle` AND `accept` MINT ONE.** (b): "there is no code path from a chat message to a worker", and the
 // function that writes a chairman-attributed row comment (row 9) accepts only what `isAccepted(value, chairman)` says this module minted
 // FOR THAT CHAIRMAN. Three things carry that, and each closes a hole the one before leaves:
 //   * a module-private Symbol is the brand (a copy made with `{ ...value }` or a JSON round trip does not carry it), and a module-private

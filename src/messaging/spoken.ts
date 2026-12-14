@@ -7,8 +7,12 @@ const URLS_AND_HOLES = new RegExp(`[ \\t]*(?:\\(${URLS.source}\\)|\\[${URLS.sour
 
 /** `send` as a provider with these `capabilities` is to be handed it: a spoken one gets every text in its spoken form, any other gets it as written. */
 export function speaking<Message extends { text: string }, Sent>(capabilities: { spoken?: boolean }, send: (message: Message) => Sent): (message: Message) => Sent {
-  if (capabilities.spoken !== true) return send;
-  return (message) => send({ ...message, text: spokenForm(message.text) });
+  return (message) => send(inFormFor(capabilities, message));
+}
+
+/** `message` as a provider with these `capabilities` takes it: in its spoken form for a spoken one, unchanged for any other. */
+export function inFormFor<Message extends { text: string }>(capabilities: { spoken?: boolean }, message: Message): Message {
+  return capabilities.spoken === true ? { ...message, text: spokenForm(message.text) } : message;
 }
 
 /** `text` without its URLs and trailing stamp, and without the holes they leave. Empty when there was nothing else to say. */

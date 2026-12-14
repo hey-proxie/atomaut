@@ -135,11 +135,9 @@ function createSpeech(msPerCharacter: number) {
 /** Resolves to false after `ms`, or to true as soon as the function it adds to `inFlight` is called. */
 function saying(inFlight: Set<() => void>, ms: number): Promise<boolean> {
   return new Promise((resolve) => {
-    const cut = () => {
-      clearTimeout(timer);
-      resolve(true);
-    };
-    const timer = setTimeout(() => resolve(!inFlight.delete(cut)), ms);
+    const cut = () => { clearTimeout(timer); resolve(true); };
+    const finish = () => { inFlight.delete(cut); resolve(false); };
+    const timer = setTimeout(finish, ms);
     inFlight.add(cut);
   });
 }
@@ -164,7 +162,7 @@ async function listenOver(inbox: Inbox, { inbound, offsets, onForward = () => {}
 async function takeNextBatch(listener: Listener, { cursor }: Position): Promise<Position | null> {
   const batch = await listener.provider.poll(cursor, listener.signal);
   for (const intent of listener.intents.splice(0)) await listener.onIntent(intent);
-  for (const event of listener.events.splice(0)) await actOn(listener, listener.inbound.accept?.(event));
+  for (const event of listener.events.splice(0)) await actOn(listener, listener.inbound.accept!(event));
   if (batch.updates.length === 0) return null;
   for (const update of batch.updates) await actOn(listener, listener.inbound.handle(update));
   if (batch.cursor !== undefined && batch.cursor !== cursor) listener.offsets.write(batch.cursor);

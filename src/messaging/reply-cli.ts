@@ -161,13 +161,13 @@ async function commandReaders(deps: CommandDeps) {
 /** Builds the provider the configuration in `checked` names, sends `message` through the checks with its readers, and reports what became of it on the streams of `deps`. */
 async function sendChecked(message: { text: string; replyTo: string | undefined; }, checked: { config: MessagingOn; readers: Parameters<typeof prepareReply>[1]["readers"]; }, deps: CommandDeps): Promise<number> {
   const { home, now, out, err } = deps;
-  const provider = await builtProvider(checked.config, deps);
+  const provider = await configuredProvider(checked.config, deps);
   const reply = createReply({ send: (outgoing) => provider.send(outgoing), ledger: createLedger({ path: defaultLedgerPath(home), now }), readers: checked.readers, now, ...replyLimits(provider.capabilities ?? {}) });
   return report(await reply.send(message.text, { replyTo: message.replyTo }), { out, err });
 }
 
 /** The provider `config` names, built by one of the `providers` over `fetchImpl`. */
-function builtProvider(config: MessagingOn, { providers, fetch: fetchImpl }: CommandDeps) {
+function configuredProvider(config: MessagingOn, { providers, fetch: fetchImpl }: CommandDeps) {
   return providers[config.provider](config, { fetch: fetchImpl });
 }
 
@@ -181,7 +181,7 @@ function replyLimits({ spoken, maxText }: { spoken?: boolean; maxText?: number; 
 
 /** `replyLimits` for a dry run of `config`. It builds the provider only when `deps` find its manifest says spoken, so a probe of a written one holds no token. */
 async function dryRunLimits(config: MessagingOn, deps: CommandDeps): Promise<ReturnType<typeof replyLimits>> {
-  return deps.isSpoken(config.provider) ? replyLimits((await builtProvider(config, deps)).capabilities) : {};
+  return deps.isSpoken(config.provider) ? replyLimits((await configuredProvider(config, deps)).capabilities) : {};
 }
 
 /** The line for `error` on `err` and its exit code; what is not an `Error` is thrown on. */

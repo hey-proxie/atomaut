@@ -31,7 +31,7 @@ import { STATUS, deliveredTimestamps, deliveryLine, describeError, foldLedger, a
 import type { KeyRecord, createLedger } from "./ledger.ts";
 import { AUDIENCE, AUDIENCES } from "./provider-contract.ts";
 import { createRateLimiter, DEFAULT_RATE } from "./rate-limit.ts";
-import { speaking, spokenForm } from "./spoken.ts";
+import { inFormFor, spokenForm } from "./spoken.ts";
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 3_600_000;
@@ -160,8 +160,7 @@ async function flushDigest(ctx: Effects): Promise<Decision[]> {
   const key = `${DIGEST_KEY_PREFIX}${new Date(now()).toISOString()}`;
   // The digest is ONE message over both audiences (the ledger's `pending` does not hold which each entry was for), so it goes where
   // every message could always go: the chairman's chat. Splitting it by audience is a ledger change, which this row's Region excludes.
-  const send = speaking(ctx.provider.capabilities, (message: { text: string; silent: boolean; audience: string }) => message);
-  const message = send({ text: composeDigest(held as Parameters<typeof composeDigest>[0], maxText), silent: false, audience: AUDIENCE.ask });
+  const message = inFormFor(ctx.provider.capabilities, { text: composeDigest(held as Parameters<typeof composeDigest>[0], maxText), silent: false, audience: AUDIENCE.ask });
   const { status } = await attemptSend(ctx, key, message, { kind: "digest", covers: held.map((entry) => entry.key), audience: AUDIENCE.ask });
   return [{ key, action: status === STATUS.sent ? "digest-sent" : `digest-${status}` }];
 }
@@ -314,7 +313,7 @@ async function deliver(ctx: Effects, event: MessagingEvent, plan: Extract<Plan, 
     replyTo: repliesUnderOriginal ? known.messageRef : undefined,
     ...buttonsFor(event, plan, provider.capabilities),
   };
-  // The ledger keeps the text AS SENT, link and all: what the chairman was shown is the one thing a later reading must not have to rebuild.
+  // The ledger keeps the text AS SENT: what the chairman was shown is the one thing a later reading must not have to rebuild.
   // An ask also keeps its record (`asks.ts`): which ask, which row, and for a clearing the outcome it ended with.
   const askRecord = asked ? askFields(asks.state, { key: event.key, kind: plan.kind, rowLess: policy.rowLess }) : {};
   const outcome = plan.kind === "cleared" ? { outcome: firstLineOf(told.text) } : {};

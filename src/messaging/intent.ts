@@ -1,3 +1,4 @@
+import { withinTime } from "../install/time-limit.ts";
 import { attempt, attemptAsync } from "../lib/attempt.ts";
 import { describeError } from "./ledger.ts";
 import { INTENT_KINDS, INTERRUPT_DEADLINE_MS, type Intent, type MessagingProvider } from "./provider-contract.ts";
@@ -15,26 +16,17 @@ type IntentPorts = {
 export function createIntentHandler(ports: IntentPorts): (intent: Intent) => Promise<void> {
   return async (intent) => {
     const kind = INTENT_KINDS.find((known) => known === intent?.kind);
-    record(kind === undefined ? { intent: null, reason: "malformed" } : { intent: kind, ...await heard(kind, ports) }, ports);
+    record(kind === undefined ? { intent: null, reason: "malformed" } : { intent: kind, ...await carryOut(kind, ports) }, ports);
   };
 }
 
-/** What hearing `kind` did: a stop interrupts `provider`, and says on `log` why when it could not. `wake` and `sleep` are only written down. */
-async function heard(kind: Intent["kind"], { provider, log }: IntentPorts): Promise<{ interrupted: boolean; error?: string }> {
+/** What carrying out `kind` did: a stop interrupts `provider`, and says on `log` why when it could not. `wake` and `sleep` are only written down. */
+async function carryOut(kind: Intent["kind"], { provider, log }: IntentPorts): Promise<{ interrupted: boolean; error?: string }> {
   if (kind !== "stop" || provider.interrupt === undefined) return { interrupted: false };
-  const stopped = await attemptAsync(() => within(INTERRUPT_DEADLINE_MS, (async () => provider.interrupt?.())()));
+  const stopped = await attemptAsync(() => withinTime(INTERRUPT_DEADLINE_MS, "interrupt()", Promise.resolve(provider.interrupt?.())));
   if (stopped.ok) return { interrupted: true };
   log(`messaging:listen: the provider could not be interrupted: ${describeError(stopped.error)}`);
   return { interrupted: false, error: describeError(stopped.error) };
-}
-
-/** `work`, or a rejection once `ms` have passed: an interrupt that never settles must still be written down. */
-function within<T>(ms: number, work: Promise<T>): Promise<T> {
-  let timer: ReturnType<typeof setTimeout>;
-  const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`it had not stopped after ${ms} ms`)), ms);
-  });
-  return Promise.race([work, late]).finally(() => clearTimeout(timer));
 }
 
 /** Writes `line` to the `ledger`; one that cannot be written is said on `log`. It has no `status`, so no reader of sent messages counts it. */

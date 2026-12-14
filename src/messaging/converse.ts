@@ -1,5 +1,5 @@
 // CONVERSATION IN (a11ign/a11ign#2909, decision 2(b) as amended by #3416): a free message from the chairman, queued for the `liaison` and for nobody else.
-// `createConverse({...}).forward` is what the listener's `onForward` calls with the value `createInbound(...).handle()` minted.
+// `createConverse({...}).forward` is what the listener's `onForward` calls with the value `createInbound(...)` minted, in `handle()` or `accept()`.
 //
 // **A CHAT MESSAGE GOES TO THE `liaison`, AND IF THE LIAISON'S QUEUE REFUSES IT, TO `ceo`: THE CHAIRMAN'S MESSAGE IS NEVER DROPPED (his order of 2026-10-04 19:55Z, a11ign/a11ign#3538).**
 // This REVERSES the rule a11ign/a11ign#3416 wrote ("no fallback to `ceo`: the chairman is told the truth instead"), which on 2026-10-04 at 19:44Z answered his message
@@ -150,7 +150,7 @@ export function createConverse({ chairman, queuePath, ledger, send, maxText = 40
         : `not delivered: ${verdict.refusals.join(" | ")}`;
       return { queued, say, handoff: verdict.handoff, taker: verdict.taker, told: verdict.taker === FALLBACK_RECIPIENT ? toldOf(verdict) : null };
     },
-    /** `accepted` is what `createInbound(...).handle()` returned with `action: "forward"`. */
+    /** `accepted` is what `createInbound(...)`'s `handle()` or `accept()` returned with `action: "forward"`. */
     async forward(accepted: Readonly<Record<string, any>>): Promise<{ outcome: "delivered" | "queued" | typeof REROUTED | "refused" | "unverified" | "not-conversation" | "not-accepted"; handoff?: string | null; }> {
       if (!isAccepted(accepted, chairman)) return { outcome: "not-accepted" };
       if (accepted.kind !== "message") return { outcome: "not-conversation" };

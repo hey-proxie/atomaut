@@ -39,6 +39,7 @@
 // A check that does not apply (a provider that declares no `replies` is not asked to reply) is reported in `skipped` WITH its reason
 // and never as a pass, and a provider's own test asserts what ran, so "the checks all skipped" is not a green result.
 
+import { TimeLimitError, withinTime } from "../install/time-limit.ts";
 import { spokenForm } from "./spoken.ts";
 
 /**
@@ -159,10 +160,8 @@ type Settlement = "resolved" | "rejected" | "timed-out";
 
 /** How `action` ends, waiting no longer than `deadlineMs`. It is started at once. */
 function settlement(action: () => Promise<unknown>, deadlineMs: number): Promise<Settlement> {
-  let timer: ReturnType<typeof setTimeout>;
-  const deadline = new Promise<Settlement>((resolve) => { timer = setTimeout(() => resolve("timed-out"), deadlineMs); });
-  const ended = (async () => action())().then((): Settlement => "resolved", (): Settlement => "rejected");
-  return Promise.race([ended, deadline]).finally(() => clearTimeout(timer));
+  const ended = withinTime(deadlineMs, "a provider call", (async () => action())());
+  return ended.then((): Settlement => "resolved", (error: unknown): Settlement => (error instanceof TimeLimitError ? "timed-out" : "rejected"));
 }
 
 /** @param {() => Promise<unknown>} action @returns {Promise<boolean>} whether it rejected */

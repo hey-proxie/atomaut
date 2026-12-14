@@ -69,5 +69,5 @@ test("an interrupt that never settles is written down as not interrupted, and th
   const hung = new Promise<string>((resolve) => { patience = setTimeout(resolve, 3000, "hung"); });
   assert.equal(await Promise.race([handle({ kind: "stop" }).then(() => "returned"), hung]), "returned");
   clearTimeout(patience);
-  assert.deepEqual(lines, [{ direction: "intent", intent: "stop", interrupted: false, error: "Error: it had not stopped after 1000 ms" }]);
+  assert.deepEqual(lines, [{ direction: "intent", intent: "stop", interrupted: false, error: "Error: `interrupt()` did not finish within 1s" }]);
 });
