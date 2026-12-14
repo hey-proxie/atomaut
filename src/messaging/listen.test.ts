@@ -589,6 +589,13 @@ describe("(#3646) the walk-through's readers are handed the fleet-watch files an
   });
 });
 
+describe("HEY-69: what the listener wires", () => {
+  test("converse gets the project's `liveDelivery`, and the listener's default seat port is `interrupt:session` for the liaison", () => {
+    assert.match(SOURCE, /createConverse\(\{[^}]*live: config\.liveDelivery \}\)/);
+    assert.match(SOURCE, /interruptSeat: \(\) => interruptSession\(\{ label: RECIPIENT \}\)/);
+  });
+});
+
 describe("HEY-68: messaging contract 1.2 in the running listener", () => {
   test("HEY-68: intents reach onIntent and never the queue", async () => {
     const { ledger, inbound } = core();
@@ -597,9 +604,12 @@ describe("HEY-68: messaging contract 1.2 in the running listener", () => {
     const forwarded: unknown[] = [];
     for (const kind of ["stop", "wake", "sleep"] as const) provider.receiveIntent(kind);
     const offsets = { read: () => undefined, write: () => {} };
-    await provider.listen({ inbound, offsets, chairman: CHAIRMAN, sleep: async () => {}, onForward: (accepted) => { forwarded.push(accepted); }, onIntent: createIntentHandler({ provider, ledger, log: () => {} }) });
-    assert.deepEqual(ledger.read().map((line) => [line.direction, line.intent]), [["intent", "stop"], ["intent", "wake"], ["intent", "sleep"]]);
+    let seatInterrupts = 0;
+    const onIntent = createIntentHandler({ provider, ledger, log: () => {}, interruptSeat: () => { seatInterrupts += 1; return { outcome: "interrupted" }; } });
+    await provider.listen({ inbound, offsets, chairman: CHAIRMAN, sleep: async () => {}, onForward: (accepted) => { forwarded.push(accepted); }, onIntent });
+    assert.deepEqual(ledger.read().map((line) => [line.direction, line.kind, line.intent]), [["in", "intent", "stop"], ["in", "intent", "wake"], ["in", "intent", "sleep"]]);
     assert.equal(provider.interrupts, 1);
+    assert.equal(seatInterrupts, 1);
     assert.deepEqual([queue.calls, forwarded, provider.sent], [[], [], []]);
   });
 
@@ -643,7 +653,7 @@ describe("HEY-68: messaging contract 1.2 in the running listener", () => {
   });
 
   test("the listener hands its provider the intent handler, checks events against its identity, and sends a spoken one the spoken form", () => {
-    assert.match(SOURCE, /onIntent: createIntentHandler\(\{ provider, ledger, log: err \}\)/);
+    assert.match(SOURCE, /onIntent: createIntentHandler\(\{ provider, ledger, log: err, interruptSeat: deps\.interruptSeat \}\)/);
     assert.match(SOURCE, /createInbound\(\{ ledger, chairman, identity: provider\.identity \}\)/);
     assert.match(SOURCE, /const send = speaking\(provider\.capabilities, /);
   });

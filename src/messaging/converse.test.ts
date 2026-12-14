@@ -159,8 +159,8 @@ function provenanceCases({ test, label }: CaseKit): void {
   });
 }
 
-/** One run: an inbound over a real ledger, the module over a queue file, a fake provider as the chairman's phone. `queue` undefined is the REAL port. */
-function harness({ queue, roster = ROSTER, send } = /** @type {Record<string, any>} */ ({})) {
+/** One run: an inbound over a real ledger, the module over a queue file, a fake provider as the chairman's phone. `queue` undefined is the REAL port, and `live` is the module's. */
+function harness({ queue, roster = ROSTER, send, live } = /** @type {Record<string, any>} */ ({})) {
   nextDir += 1;
   const dir = join(scratch, `run-${nextDir}`);
   delivered.length = 0;
@@ -174,7 +174,7 @@ function harness({ queue, roster = ROSTER, send } = /** @type {Record<string, an
   const events: string[]|undefined = /** @type {string[]} */ ([]);
   const said = recordingQueue(queue, events);
   const tellChairman = send ?? ((message: any) => provider.send(message));
-  const converse = createConverse({ chairman: CHAIRMAN, queuePath, ledger, send: (message) => { events.push(`send: ${message.text}`); return tellChairman(message); }, agents: () => roster, now: () => clock.at, queue: said.port });
+  const converse = createConverse({ chairman: CHAIRMAN, queuePath, ledger, send: (message) => { events.push(`send: ${message.text}`); return tellChairman(message); }, agents: () => roster, now: () => clock.at, queue: said.port, live });
   /** @param {unknown} update @returns {any} the accepted value `handle` minted for it */
   const accept = (update: unknown): any => {
     const action = inbound.handle(update);
@@ -594,6 +594,57 @@ describe("real queue (prompt-session.ts)", () => {
   const port = session && wake ? { promptOrQueue: session.promptOrQueue, run: recordingHerdr, NOT_QUEUED_PREFIX: session.NOT_QUEUED_PREFIX, attributed: session.attributed, EXIT: session.EXIT, STANCE: session.STANCE,
     handoffId: wake.handoffId, readHandoffs: wake.readHandoffs, delivery: { sleep: () => {}, checkout: FAKE_CHECKOUT, contextRoot: scratch }, realPort: true } : null;
   cases(/** @type {any} */ (port ?? fakeQueue), "real", skipReason);
+
+  skippableTest("HEY-69: with live delivery on, a message for a working liaison is typed into its seat, and nothing is queued", { skip: skipReason }, async () => {
+    const run = harness({ queue: port, roster: ROSTER, live: [RECIPIENT] });
+    const result = await run.converse.forward(run.accept(chairmanUpdate(1)));
+    assert.equal(result.outcome, "delivered");
+    assert.deepEqual(run.delivered().map((sent) => sent.label), [RECIPIENT]);
+    assert.deepEqual(run.queued(), []);
+  });
+});
+
+/** The fake queue, with each order's `live` and each drain it was asked for recorded. */
+function liveRecording() {
+  const asked: [string, boolean][] = [];
+  const drains: [string, string][] = [];
+  const queue = {
+    ...fakeQueue,
+    promptOrQueue: (order: Record<string, any>) => { asked.push([order.label, order.live]); return fakeQueue.promptOrQueue(order); },
+    drainWhenFree: (recipient: string, path: string) => { drains.push([recipient, path]); },
+  };
+  return { queue, asked, drains };
+}
+
+describe("HEY-69: who is typed into while working, and what is drained when it is queued", () => {
+  test("with `live` naming the liaison, the queue is told `live` for the liaison and not for ceo", async () => {
+    const seen = liveRecording();
+    const run = harness({ queue: seen.queue, roster: WITHOUT_LIAISON, live: [RECIPIENT] });
+    await run.converse.forward(run.accept(chairmanUpdate(1)));
+    assert.deepEqual(seen.asked, [[RECIPIENT, true], [FALLBACK_RECIPIENT, false]]);
+    assert.deepEqual(seen.drains, [], "ceo's queued message is left to the tick");
+  });
+
+  test("without it, `live` is false for both", async () => {
+    const seen = liveRecording();
+    const run = harness({ queue: seen.queue, roster: WITHOUT_LIAISON });
+    await run.converse.forward(run.accept(chairmanUpdate(1)));
+    assert.deepEqual(seen.asked, [[RECIPIENT, false], [FALLBACK_RECIPIENT, false]]);
+  });
+
+  test("a message queued for the liaison asks for its drain once, at the queue it was written to", async () => {
+    const seen = liveRecording();
+    const run = harness({ queue: seen.queue, roster: ROSTER });
+    assert.equal((await run.converse.forward(run.accept(chairmanUpdate(1)))).outcome, "queued");
+    assert.deepEqual(seen.drains, [[RECIPIENT, run.queuePath]]);
+  });
+
+  test("a message typed into an idle liaison asks for no drain", async () => {
+    const seen = liveRecording();
+    const run = harness({ queue: seen.queue, roster: IDLE_ROSTER });
+    assert.equal((await run.converse.forward(run.accept(chairmanUpdate(1)))).outcome, "delivered");
+    assert.deepEqual(seen.drains, []);
+  });
 });
 
 describe("the queue file, when the listener names none", () => {

@@ -80,6 +80,29 @@ describe("milestones is opt-in, a path inside the project (a11ign/a11ign#3414)",
   }
 });
 
+/** A `liveDelivery` of `names` reads back as written. */
+function assertLiveDelivery(names: string[]): void {
+  const config = parse(documentWith({ ...VALID, liveDelivery: names }));
+  assert.ok(config.enabled);
+  assert.deepEqual(config.liveDelivery, names);
+}
+
+describe("HEY-69: liveDelivery is off unless the project names the liaison", () => {
+  test("no `liveDelivery` key reads back empty", () => {
+    const config = parse(documentWith(VALID));
+    assert.ok(config.enabled);
+    assert.deepEqual(config.liveDelivery, []);
+  });
+
+  test("[\"liaison\"] is read, and so is an empty list", () => {
+    for (const names of [["liaison"], []]) assertLiveDelivery(names);
+  });
+
+  for (const [name, value] of ([["ceo, the fallback", ["ceo"]], ["a second name beside the liaison", ["liaison", "worker-1"]], ["a string", "liaison"], ["null", null], ["a number in the list", [1]]] as [string, unknown][])) {
+    test(`${name} is refused, naming messaging.liveDelivery`, () => assertRefusedAt(documentWith({ ...VALID, liveDelivery: value }), /^messaging\.liveDelivery$/));
+  }
+});
+
 describe("summary is opt-in, its field defaults and its refusals (done-when 4)", () => {
   test("a config with NO summary key reads back with no summary: the summary is opt-in (chairman, 2026-10-04)", () => {
     const config = parse(documentWith(VALID));

@@ -32,8 +32,9 @@ import { HOME_CHECKOUT } from "../project-config.ts";
 import { ANSWER_PREFIX } from "../project-vocabulary.ts";
 import { createAnswers } from "./answers.ts";
 import type { Answered, GithubWriter } from "./answers.ts";
+import { interruptSession } from "../interrupt-session.ts";
 import { MessagingConfigRefusal, type MessagingOn, readMessagingConfig } from "./config.ts";
-import { createConverse, heardFrom, inboundRef, notReached } from "./converse.ts";
+import { createConverse, heardFrom, inboundRef, notReached, RECIPIENT } from "./converse.ts";
 import { createGithubWriter } from "./github-writer.ts";
 import { createInbound } from "./inbound.ts";
 import { createIntentHandler } from "./intent.ts";
@@ -80,6 +81,7 @@ const DEFAULT_DEPS = () => ({
   github: undefined as GithubWriter | undefined,
   readers: undefined as Readers | undefined,
   env: process.env as Record<string, string | undefined>,
+  interruptSeat: () => interruptSession({ label: RECIPIENT }),
 });
 
 type NoticeSend = (message: { text: string; replyTo?: string; }) => Promise<{ messageRef: string; }>;
@@ -123,7 +125,7 @@ async function pollForMessages({ config, chairman, state, keepStop }: { config: 
   keepStop(startNoticeRetries({ ledger, send, now, log: err, signal: stopping }));
   await provider.listen({
     inbound, offsets: createOffsetStore(join(state, OFFSET_FILE), { log: err }), chairman, sleep, log: err, signal: stopping,
-    onIntent: createIntentHandler({ provider, ledger, log: err }),
+    onIntent: createIntentHandler({ provider, ledger, log: err, interruptSeat: deps.interruptSeat }),
     onForward: onForward ?? createForwarder({ answers, send, converse: tellingWhenUndelivered({ ledger, send, converse: converse ?? conversation.forward }), log: err, clearKeyboard: clearKeyboardOf(provider) }),
   });
 }
@@ -138,7 +140,7 @@ async function wireListener({ config, chairman }: { config: MessagingOn; chairma
   const provider = await messagingListener(config, { fetch: deps.fetch, sleep: deps.sleep, log: deps.err });
   const inbound = createInbound({ ledger, chairman, identity: provider.identity });
   const send = speaking(provider.capabilities, (message: { text: string; replyTo?: string; actions?: { label: string; data: string; }[]; }) => provider.send(message));
-  const conversation = createConverse({ chairman, ledger, send, now: deps.now });
+  const conversation = createConverse({ chairman, ledger, send, now: deps.now, live: config.liveDelivery });
   const answers = await listenerAnswers({ ledger, chairman, conversation }, deps);
   return { ledger, inbound, provider, send, conversation, answers };
 }

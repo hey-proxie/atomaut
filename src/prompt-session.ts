@@ -61,6 +61,9 @@ export const defaultRun = (args: string[]) => herdrRun(args);
 
 const SESSION_NAME_SHAPE = /^[a-z][a-z0-9-]*$/;
 
+/** The seats that take a chat message while working (HEY-69, {@link promptable}). Its whole job is the chat, so a message that waits for its turn to end is late. */
+export const LIVE_SEATS: readonly string[] = Object.freeze(["liaison"]);
+
 /** Prefix on {@link clearThenPrompt}'s return value when the PROMPT ITSELF failed -- the order never
  * reached the session, unlike a refused clear (text still went, just on a bloated context). A caller that
  * needs to tell "delivered anyway" apart from "never delivered" matches this rather than re-deriving it. */
@@ -170,13 +173,15 @@ const CONTEXT_WORDS = Object.freeze({
  * @param {{run: (args: string[]) => string, label: string, text: string, agents: {label: string, status: string}[] | null,
  *          path: string, stance: Stance, sender: string | null, sleep?: (ms: number) => void,
  *          checkout?: import("./wake.ts").CheckoutDeps, contextRoot?: string, clock?: import("./wake.ts").OrderClock}} order
- *   `clock` is the seat's last-order record, beside the queue by default (#3440), and `contextRoot` the transcript root it is read against; `sleep` is the clear's settle, passed to {@link clearThenPrompt} (#2546); `checkout` is {@link repointedForReviewer}'s seams
+ *   `live` types it into a working seat of {@link LIVE_SEATS} (HEY-69), `clock` is the seat's last-order record, beside the queue by default (#3440), and `contextRoot` the transcript root it is read against; `sleep` is the clear's settle, passed to {@link clearThenPrompt} (#2546); `checkout` is {@link repointedForReviewer}'s seams
  * @returns {number}
  */
 type PromptOrder = {
         run: (args: string[]) => string; label: string; text: string; agents: { label: string; status: string; }[] | null;
         path: string; stance: Stance; sender: string | null; sleep?: (ms: number) => void;
         checkout?: import("./wake/reviewer-tokens-and-checkouts.ts").CheckoutDeps; contextRoot?: string; clock?: import("./wake/fyi-delivery-and-limits.ts").OrderClock;
+        /** Type the order into a working seat of {@link LIVE_SEATS}. No command-line flag sets it. */
+        live?: boolean;
     };
 
 function main() {
@@ -219,10 +224,11 @@ export function promptOrQueue(order: PromptOrder & { ledger?: LedgerIo; now?: nu
   return code;
 }
 
-function deliverOrQueue({ run, label, text, agents, path, stance, sender, sleep, checkout, contextRoot, clock = orderClockIn(`${dirname(path)}/last-order`) }: PromptOrder): number {
+function deliverOrQueue({ run, label, text, agents, path, stance, sender, sleep, checkout, contextRoot, clock = orderClockIn(`${dirname(path)}/last-order`), live = false }: PromptOrder): number {
   // BEFORE `promptable`, because an FYI is held for an IDLE seat too: waking it is the cost this declaration exists to refuse (#3562). A name the org does
   // not know is still refused first, inside `holdFyi`, as for any queued order.
   if ((stance === STANCE.FYI || stance === STANCE.UNDECLARED) && isLeadSeat(label)) return holdFyi({ label, text, agents, path, stance, sender });
+  if (live && takesChatWhileBusy(label, agents)) return promptLive({ run, label, text, agents, path, stance, sender, clock });
   const why = promptable(label, agents);
   if (why) return queueOrLose({ label, text, why, agents, path, stance, sender });
 
@@ -257,6 +263,9 @@ function deliverOrQueue({ run, label, text, agents, path, stance, sender, sleep,
  * to a WORKING agent interleaves with whatever it is mid-turn on. `blocked` is herdr's own refusal and
  * `unknown` is no agent at all -- neither is a session, and neither becomes one by being typed at.
  *
+ * ONE EXCEPTION (HEY-69, {@link takesChatWhileBusy}): Claude Code takes a user message mid-turn and folds it into the running turn, so for the one seat
+ * whose job is the chat, typing into a live turn is the point and not interleaving. This function still refuses that seat; only an order that says `live` passes it.
+ *
  * @param {string} label @param {{label: string, status: string}[] | null} agents
  * @returns {string | null} the refusal, or `null` when the session may be prompted
  */
@@ -271,6 +280,34 @@ export function promptable(label: string, agents: { label: string; status: strin
   return null;
 }
 
+/** Whether `label` is a seat of {@link LIVE_SEATS} that `agents` reports working: a `blocked` or `unknown` one is refused and queued as any seat is. */
+const takesChatWhileBusy = (label: string, agents: PromptOrder["agents"]): boolean =>
+  LIVE_SEATS.includes(label) && agents?.find((agent) => agent.label === label)?.status === "working";
+
+/**
+ * Type the `order` into a working seat: one `agent prompt`, and never a `/clear` or `/compact`, which would wipe the work the message is about.
+ * A prompt herdr refuses (the seat went `blocked` in between) is queued with its reason.
+ */
+function promptLive(order: PromptOrder): number {
+  const { run, label, text, agents, path, stance, sender, clock } = order;
+  const refusal = typePrompt(run, label, deliveredText(label, text, sender, { followUp: true }));
+  if (refusal !== null) return queueOrLose({ label, text, why: refusal, agents, path, stance, sender });
+  clock?.recordOrder(label);
+  recordDirectDelivery(path, { label, text, sender, cleared: false, decision: stance === STANCE.DECISION, live: true });
+  process.stdout.write(`PROMPTED ${label} live, mid-turn\n`);
+  return EXIT.OK;
+}
+
+/** Submits `prompt` to the seat `label` through `run`. Returns {@link PROMPT_REFUSED_PREFIX} and herdr's first line when it did not go, else `null`. */
+function typePrompt(run: (args: string[]) => string, label: string, prompt: string): string | null {
+  try {
+    run(["--session", "org", "agent", "prompt", herdrAgentName(label), prompt]);
+    return null;
+  } catch (err: any) {
+    return `${PROMPT_REFUSED_PREFIX}${String(err?.message ?? err).split("\n")[0].slice(0, 120)}`;
+  }
+}
+
 /**
  * {@link clearThenPrompt} AND WHAT IT DID TO THE WINDOW (#3440), for a caller that SAYS what happened to its own sender: `action` is a
  * {@link CONTEXT_ACTION} value, `report` is `clearThenPrompt`'s return. Same arguments.
@@ -281,11 +318,8 @@ export function promptable(label: string, agents: { label: string; status: strin
 export function promptWithContext(run: (args: string[]) => string, label: string, text: string, { sender = null, sleep, contextRoot, sessions, clock }: Parameters<typeof clearThenPrompt>[3] = {}): { action: string; report: string | null; } {
   const { action, refusal } = prepareContext(run, label, { sleep, contextRoot, sessions, clock });
   const followUp = action !== CONTEXT_ACTION.CLEARED;
-  try {
-    run(["--session", "org", "agent", "prompt", herdrAgentName(label), deliveredText(label, text, sender, { followUp, context: action })]);
-  } catch (err: any) {
-    return { action, report: `${PROMPT_REFUSED_PREFIX}${String(err?.message ?? err).split("\n")[0].slice(0, 120)}` };
-  }
+  const refused = typePrompt(run, label, deliveredText(label, text, sender, { followUp, context: action }));
+  if (refused !== null) return { action, report: refused };
   // THE TIME IS WRITTEN ONLY ONCE THE PROMPT LANDED (#3440): the next order's keep-or-clear reads it.
   clock?.recordOrder(label);
   // A REFUSED CLEAR IS NOT A REFUSED PROMPT (`clearContext`'s own rule): the text went, on a context that
@@ -593,12 +627,14 @@ export function holdFyi({ label, text, agents, path, stance, sender }: { label: 
  * `decision` IS THE SENDER'S DECLARATION AT THE MOMENT OF DELIVERY (#3562): a line written before it existed has none, and a reading of how many wakes and clears
  * an FYI caused could only be bounded from above by every direct delivery to a lead seat. Absent is "not recorded", never "an FYI".
  *
- * @param {{label: string, text: string, sender: string | null, cleared: boolean, decision?: boolean, now?: number}} delivery
+ * `live` marks an order typed into a working seat (HEY-69), and is left out of every other line.
+ *
+ * @param {{label: string, text: string, sender: string | null, cleared: boolean, decision?: boolean, live?: boolean, now?: number}} delivery
  * @returns {boolean}
  */
-export function recordDirectDelivery(queuePath: string, { label, text, sender, cleared, decision, now = Date.now() }: { label: string; text: string; sender: string | null; cleared: boolean; decision?: boolean; now?: number; }): boolean {
+export function recordDirectDelivery(queuePath: string, { label, text, sender, cleared, decision, live, now = Date.now() }: { label: string; text: string; sender: string | null; cleared: boolean; decision?: boolean; live?: boolean; now?: number; }): boolean {
   const path = directRecordPath(queuePath);
-  const line = { session: label, sender, sentAt: now, prompt: text.slice(0, DIRECT_RECORD_PROMPT_CHARS), cleared, decision };
+  const line = { session: label, sender, sentAt: now, prompt: text.slice(0, DIRECT_RECORD_PROMPT_CHARS), cleared, decision, live };
   try {
     mkdirSync(dirname(path), { recursive: true });
     appendFileSync(path, `${JSON.stringify(line)}\n`);

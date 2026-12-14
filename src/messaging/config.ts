@@ -36,7 +36,9 @@ export const knownProviders = (): readonly string[] => pluginsOfConcern(defaultC
 /** The field defaults of a summary that is DECLARED. It is not what an absent `summary` key means: that is no summary at all. */
 export const DEFAULT_SUMMARY = Object.freeze({ at: "08:00", timezone: "Europe/London" });
 
-const ALLOWED_KEYS = new Set(["provider", "enabled", "tokenFile", "chairmanFile", "announcementsFile", "summary", "milestones"]);
+const ALLOWED_KEYS = new Set(["provider", "enabled", "tokenFile", "chairmanFile", "announcementsFile", "summary", "milestones", "liveDelivery"]);
+/** The recipients `liveDelivery` may name. `ceo`, the fallback, is never typed into mid-turn. */
+const LIVE_RECIPIENTS: readonly string[] = ["liaison"];
 const ALLOWED_SUMMARY_KEYS = new Set(["at", "timezone"]);
 const TIME_OF_DAY = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -54,7 +56,10 @@ export class MessagingConfigRefusal extends Error {
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
 export type MessagingOff = { enabled: false };
-export type MessagingOn = { enabled: true; provider: string; tokenFile: string; chairmanFile: string; announcementsFile: string | null; summary: { at: string; timezone: string } | null; milestones: string | null };
+export type MessagingOn = {
+  enabled: true; provider: string; tokenFile: string; chairmanFile: string; announcementsFile: string | null; summary: { at: string; timezone: string } | null; milestones: string | null;
+  liveDelivery: readonly string[];
+};
 
 /**
  * Read the `messaging` key of the declaration of the project checked out at `root`: `<root>/.agent-org/project.json`, or the same file under the
@@ -108,6 +113,7 @@ export function parseMessagingConfig(parsed: unknown, { home = homedir(), source
     announcementsFile: readOptionalSecretReference(holder.announcementsFile, "messaging.announcementsFile", home, source),
     summary: readSummary(holder.summary, source),
     milestones: readMilestonesPath(holder.milestones, { checkout: root, settings }, source),
+    liveDelivery: readLiveDelivery(holder.liveDelivery, source),
   };
   return holder.enabled === false ? { enabled: false } : config;
 }
@@ -194,6 +200,22 @@ function readSummaryTime(at: unknown, source: string): string {
     throw new MessagingConfigRefusal("messaging.summary.at", `${JSON.stringify(at)} is not a 24-hour HH:MM time`, source);
   }
   return at;
+}
+
+/**
+ * OPT-IN (HEY-69): an absent `value` is `[]`, and no seat is typed into mid-turn. Each name must be one of {@link LIVE_RECIPIENTS}; a refusal names
+ * the file `source`.
+ */
+function readLiveDelivery(value: unknown, source: string): readonly string[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) {
+    throw new MessagingConfigRefusal("messaging.liveDelivery", `it must be an array of recipient names, not ${describe(value)}`, source);
+  }
+  const unknown = value.find((name) => !LIVE_RECIPIENTS.includes(name));
+  if (unknown !== undefined) {
+    throw new MessagingConfigRefusal("messaging.liveDelivery", `${JSON.stringify(unknown)} takes no live delivery (known: ${LIVE_RECIPIENTS.join(", ")})`, source);
+  }
+  return value;
 }
 
 /**

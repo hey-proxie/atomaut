@@ -6,11 +6,27 @@ import { fileURLToPath } from "node:url";
 import { createIntentHandler } from "./intent.ts";
 import { INTENT_KINDS, type Intent } from "./provider-contract.ts";
 
-/** A handler over a provider whose `interrupt` is `interrupt`, with the lines it wrote and what it logged. */
-function harness(interrupt?: () => Promise<void>) {
+/** A stop over a provider whose `interrupt` is `interrupt` still asks the seat port once, and writes what it said. */
+async function assertSeatInterrupted(interrupt: (() => Promise<void>) | undefined): Promise<void> {
+  let asked = 0;
+  const { handle, lines } = harness(interrupt, () => { asked += 1; return { outcome: "interrupted" }; });
+  await handle({ kind: "stop" });
+  assert.equal(asked, 1);
+  assert.equal(lines[0].seat, "interrupted");
+}
+
+/** A stop whose seat port answers `outcome` writes `said` lines on the journal. */
+async function assertLogged(outcome: string, said: number): Promise<void> {
+  const { handle, logs } = harness(async () => {}, () => ({ outcome }));
+  await handle({ kind: "stop" });
+  assert.equal(logs.length, said, outcome);
+}
+
+/** A handler over a provider whose `interrupt` is `interrupt`, and the seat port `interruptSeat`, with the lines it wrote and what it logged. */
+function harness(interrupt?: () => Promise<void>, interruptSeat?: () => { outcome: string; error?: string }) {
   const lines: Record<string, unknown>[] = [];
   const logs: string[] = [];
-  const handle = createIntentHandler({ provider: { interrupt }, ledger: { append: (entry) => lines.push(entry) }, log: (line) => logs.push(line) });
+  const handle = createIntentHandler({ provider: { interrupt }, ledger: { append: (entry) => lines.push(entry) }, log: (line) => logs.push(line), interruptSeat });
   return { handle, lines, logs };
 }
 
@@ -19,9 +35,9 @@ test("each kind writes one intent line with no status, and only a stop interrupt
   const { handle, lines } = harness(async () => { interrupts += 1; });
   for (const kind of INTENT_KINDS) await handle({ kind });
   assert.deepEqual(lines, [
-    { direction: "intent", intent: "stop", interrupted: true },
-    { direction: "intent", intent: "wake", interrupted: false },
-    { direction: "intent", intent: "sleep", interrupted: false },
+    { direction: "in", kind: "intent", intent: "stop", interrupted: true },
+    { direction: "in", kind: "intent", intent: "wake", interrupted: false },
+    { direction: "in", kind: "intent", intent: "sleep", interrupted: false },
   ]);
   assert.equal(interrupts, 1);
 });
@@ -29,13 +45,13 @@ test("each kind writes one intent line with no status, and only a stop interrupt
 test("a stop for a provider with no interrupt is written as not interrupted", async () => {
   const { handle, lines } = harness();
   await handle({ kind: "stop" });
-  assert.deepEqual(lines, [{ direction: "intent", intent: "stop", interrupted: false }]);
+  assert.deepEqual(lines, [{ direction: "in", kind: "intent", intent: "stop", interrupted: false }]);
 });
 
 test("an interrupt that rejects is logged and written, and does not throw into the provider's loop", async () => {
   const { handle, lines, logs } = harness(async () => { throw new Error("the speaker is gone"); });
   await handle({ kind: "stop" });
-  assert.deepEqual(lines, [{ direction: "intent", intent: "stop", interrupted: false, error: "Error: the speaker is gone" }]);
+  assert.deepEqual(lines, [{ direction: "in", kind: "intent", intent: "stop", interrupted: false, error: "Error: the speaker is gone" }]);
   assert.match(logs.join("\n"), /could not be interrupted: Error: the speaker is gone/);
 });
 
@@ -52,7 +68,7 @@ test("a kind outside the three is written as malformed and has no other effect",
   let interrupts = 0;
   const { handle, lines } = harness(async () => { interrupts += 1; });
   for (const intent of [{ kind: "shout" }, {}, undefined]) await handle(intent as unknown as Intent);
-  assert.deepEqual(lines, [1, 2, 3].map(() => ({ direction: "intent", intent: null, reason: "malformed" })));
+  assert.deepEqual(lines, [1, 2, 3].map(() => ({ direction: "in", kind: "intent", intent: null, reason: "malformed" })));
   assert.equal(interrupts, 0);
 });
 
@@ -69,5 +85,37 @@ test("an interrupt that never settles is written down as not interrupted, and th
   const hung = new Promise<string>((resolve) => { patience = setTimeout(resolve, 3000, "hung"); });
   assert.equal(await Promise.race([handle({ kind: "stop" }).then(() => "returned"), hung]), "returned");
   clearTimeout(patience);
-  assert.deepEqual(lines, [{ direction: "intent", intent: "stop", interrupted: false, error: "Error: `interrupt()` did not finish within 1s" }]);
+  assert.deepEqual(lines, [{ direction: "in", kind: "intent", intent: "stop", interrupted: false, error: "Error: `interrupt()` did not finish within 1s" }]);
+});
+
+test("HEY-69: a stop interrupts the speech and then the seat, and writes what became of each with no content", async () => {
+  const order: string[] = [];
+  const { handle, lines } = harness(async () => { order.push("provider"); }, () => { order.push("seat"); return { outcome: "interrupted" }; });
+  await handle({ kind: "stop" });
+  assert.deepEqual(order, ["provider", "seat"]);
+  assert.deepEqual(lines, [{ direction: "in", kind: "intent", intent: "stop", interrupted: true, seat: "interrupted" }]);
+});
+
+test("HEY-69: the seat is interrupted when the speech could not be, or the provider has no interrupt", async () => {
+  await assertSeatInterrupted(async () => { throw new Error("the speaker is gone"); });
+  await assertSeatInterrupted(undefined);
+});
+
+test("HEY-69: a seat port that throws is written as failed, is said on the journal, and does not throw into the provider's loop", async () => {
+  const { handle, lines, logs } = harness(async () => {}, () => { throw new Error("spawn herdr ENOENT"); });
+  await handle({ kind: "stop" });
+  assert.deepEqual(lines, [{ direction: "in", kind: "intent", intent: "stop", interrupted: true, seat: "failed", error: "Error: spawn herdr ENOENT" }]);
+  assert.match(logs.join("\n"), /turn was not interrupted: Error: spawn herdr ENOENT/);
+});
+
+test("HEY-69: an absent seat is said on the journal, and one that was not working is not", async () => {
+  for (const [outcome, said] of [["absent", 1], ["not-working", 0], ["blocked", 0]] as const) await assertLogged(outcome, said);
+});
+
+test("HEY-69: wake and sleep leave the seat alone", async () => {
+  let asked = 0;
+  const { handle } = harness(async () => {}, () => { asked += 1; return { outcome: "interrupted" }; });
+  await handle({ kind: "wake" });
+  await handle({ kind: "sleep" });
+  assert.equal(asked, 0);
 });
