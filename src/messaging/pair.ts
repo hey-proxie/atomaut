@@ -53,7 +53,7 @@ async function pairConfigured(root: string, deps: PairDeps): Promise<number> {
   if (!config.enabled) return notPairedSaying(out, "messaging: OFF (no `messaging` key in .agent-org/project.json); there is nothing to pair");
   const { module } = await loadMessagingModule(config.provider, { importModule });
   if (module.pair === undefined) return notPairedSaying(err, `messaging:pair: the messaging plugin ${config.provider} offers no pairing: its chairman file is written another way`);
-  return await module.pair({ tokenFile: config.tokenFile, chairmanFile: config.chairmanFile, print: out }, messagingPluginDeps({ fetch: fetchImpl, home, log: err })) === 0 ? EXIT.paired : EXIT.notPaired;
+  return await module.pair({ tokenFile: config.tokenFile ?? "", chairmanFile: config.chairmanFile ?? "", print: out }, messagingPluginDeps({ fetch: fetchImpl, home, log: err })) === 0 ? EXIT.paired : EXIT.notPaired;
 }
 
 /** Writes `line` with `say` and returns the "not paired" code. */

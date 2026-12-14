@@ -1,0 +1,185 @@
+// @ts-check
+/**
+ * module: the voice provider's inbound loop: capture, VAD, segment, speech to text, intent, forward (HEY-70)
+ *
+ * ASLEEP, NOTHING IS KEPT: only a short utterance is transcribed, and only the wake phrase does anything. What else was said reaches no ledger, no log and no
+ * queue. AWAKE, each utterance goes to `inbound.accept`, the door every message goes through, so it gets the ledger and the classifier.
+ *
+ * THE MICROPHONE IS NEVER BLOCKED. Frames are read while utterances are transcribed, in order, and forwarded, in order; a stop does not wait for a forward.
+ * HALF DUPLEX drops every frame while a sound plays and just after, so the plugin never hears itself. FULL (headphones) keeps listening at a raised
+ * threshold, and what begins over a playing sound can only stop it.
+ */
+import type { InboundEvent, Intent, ListenOptions } from "../../src/messaging/provider-contract.ts";
+import { createIntentMatcher, type IntentMatcher, type Match } from "./intent.ts";
+import { Lane } from "./lane.ts";
+import type { SpeechQueue } from "./queue.ts";
+import type { Earcon } from "./send.ts";
+import type { VoiceSettings } from "./settings.ts";
+import { Sounds } from "./sounds.ts";
+import type { Transcriber } from "./stt.ts";
+import type { Segment } from "./utterance.ts";
+import { Vad } from "./vad.ts";
+
+/** Who the provider vouches is speaking: whoever is in the room. */
+export const IDENTITY = Object.freeze({ from: "voice:room" });
+/** How long after a sound ends the microphone still hears it. */
+export const ECHO_TAIL_MS = 300;
+/** A wake or stop phrase is short: a sleeping listener, and one hearing over a playing reply, transcribe nothing longer. */
+export const SHORT_UTTERANCE_MS = 2500;
+const MS_PER_SECOND = 1000;
+const MICROSECONDS_PER_MS = 1000;
+
+export type ListenerPorts = Readonly<{
+  settings: Pick<VoiceSettings, "duplex" | "sleepAfterSeconds" | "wakePhrases" | "stopPhrases">;
+  frames: AsyncIterable<Int16Array>;
+  transcribe: Transcriber;
+  queue: Pick<SpeechQueue, "isBusy" | "isPlaying">;
+  send: (message: { text: string }) => Promise<unknown>;
+  interrupt: () => Promise<void>;
+  earcon: (name: Earcon) => Promise<void>;
+  /** Told how to ask whether an utterance is being heard, which holds back an earcon. */
+  onHearing: (isHearing: () => boolean) => void;
+  now: () => number;
+  matcher?: IntentMatcher;
+}>;
+
+/** Runs the inbound loop of `options` over `ports` until the frames end, which they do when the signal of `options` aborts. */
+export async function runListener(options: ListenOptions, ports: ListenerPorts): Promise<void> {
+  const listener = new Listener(options, ports);
+  try {
+    for await (const frame of ports.frames) await listener.frame(frame);
+  } finally {
+    await listener.drain();
+  }
+}
+
+/** The listener's state: awake or asleep, and what it has in hand. */
+class Listener {
+  readonly #options: ListenOptions;
+  readonly #ports: ListenerPorts;
+  readonly #matcher: IntentMatcher;
+  readonly #vad = new Vad();
+  readonly #hearing: Lane;
+  readonly #stops: Lane;
+  readonly #forwarding: Lane;
+  readonly #sounds: Sounds;
+  #isAwake = false;
+  #lastActivity = 0;
+  #lastPlayed = -Infinity;
+
+  constructor(options: ListenOptions, ports: ListenerPorts) {
+    const log = options.log ?? (() => undefined);
+    this.#options = options;
+    this.#ports = ports;
+    this.#matcher = ports.matcher ?? createIntentMatcher(ports.settings);
+    [this.#hearing, this.#stops, this.#forwarding, this.#sounds] = [new Lane(log), new Lane(log), new Lane(log), new Sounds(log)];
+    ports.onHearing(() => this.#vad.active);
+  }
+
+  async frame(frame: Int16Array): Promise<void> {
+    const at = this.#ports.now();
+    this.#hear(frame, at);
+    await this.#sleepWhenQuiet(at);
+  }
+
+  /** Waits for what is in hand: a message already accepted is forwarded before the listener ends. */
+  async drain(): Promise<void> {
+    await Promise.all([this.#hearing.drained(), this.#stops.drained()]);
+    await this.#forwarding.drained();
+    await this.#sounds.ended();
+  }
+
+  #hear(frame: Int16Array, at: number): void {
+    if (this.#ports.queue.isPlaying()) this.#lastPlayed = at;
+    const overPlayback = at - this.#lastPlayed < ECHO_TAIL_MS;
+    if (overPlayback && this.#ports.settings.duplex === "half") return this.#vad.reset();
+    const segment = this.#vad.push(frame, { overPlayback });
+    if (segment !== null) this.#take(segment);
+  }
+
+  /** Queues `segment`. What began over a playing sound waits behind nothing else, since all it can do is stop it. */
+  #take(segment: Segment): void {
+    if (segment.overPlayback) this.#stops.add("hearing a stop", () => this.#handleOverPlayback(segment));
+    else this.#hearing.add("hearing an utterance", () => this.#handle(segment));
+  }
+
+  async #handle(segment: Segment): Promise<void> {
+    if (!this.#isAwake && segment.voicedMs >= SHORT_UTTERANCE_MS) return;
+    const text = await this.#ports.transcribe(segment.samples, this.#options.signal);
+    if (text === null) return;
+    const match = this.#matcher.match(text);
+    await (this.#isAwake ? this.#heardAwake(text, match) : this.#heardAsleep(match));
+  }
+
+  async #handleOverPlayback(segment: Segment): Promise<void> {
+    if (segment.voicedMs >= SHORT_UTTERANCE_MS) return;
+    const text = await this.#ports.transcribe(segment.samples, this.#options.signal);
+    if (text !== null && this.#matcher.match(text).kind === "stop") await this.#stop();
+  }
+
+  async #heardAwake(text: string, match: Match): Promise<void> {
+    this.#lastActivity = this.#ports.now();
+    if (match.kind === "stop") return this.#stop();
+    if (match.kind === "sleep") return this.#goToSleep();
+    if (match.kind === null) return this.#forward(text);
+    if (match.rest === "") return this.#sounds.start(this.#ports.earcon("wake"));
+    await this.#heardAwake(match.rest, this.#matcher.match(match.rest));
+  }
+
+  async #heardAsleep(match: Match): Promise<void> {
+    if (match.kind === "stop" && this.#ports.queue.isBusy()) return this.#stop();
+    if (match.kind !== "wake") return;
+    await this.#wake();
+    if (match.rest !== "") await this.#heardAwake(match.rest, this.#matcher.match(match.rest));
+  }
+
+  async #wake(): Promise<void> {
+    this.#isAwake = true;
+    this.#lastActivity = this.#ports.now();
+    this.#sounds.start(this.#ports.earcon("wake"));
+    await this.#intent("wake");
+  }
+
+  async #goToSleep(): Promise<void> {
+    this.#isAwake = false;
+    this.#sounds.start(this.#ports.earcon("sleep"));
+    await this.#intent("sleep");
+  }
+
+  /** Stops the speech at once, then tells core, which stops it again and interrupts the liaison. */
+  async #stop(): Promise<void> {
+    try {
+      await this.#ports.interrupt();
+    } finally {
+      await this.#intent("stop");
+    }
+  }
+
+  async #intent(kind: Intent["kind"]): Promise<void> {
+    await this.#options.onIntent?.({ kind });
+  }
+
+  /** Puts `text` through core's door. The classifier's answer, such as the refusal of a secret, is spoken back. */
+  #forward(text: string): void {
+    const handled = acceptUtterance(text, { options: this.#options, now: this.#ports.now });
+    if (handled.action === "forward") this.#forwarding.add("forwarding a message", () => this.#options.onForward?.(handled.accepted));
+    if (handled.action === "reply") this.#sounds.start(this.#ports.send({ text: handled.text }));
+  }
+
+  async #sleepWhenQuiet(at: number): Promise<void> {
+    if (!this.#isAwake) return;
+    if (this.#ports.queue.isBusy()) this.#lastActivity = at;
+    const isBusy = this.#vad.active || this.#hearing.pending > 0;
+    if (!isBusy && at - this.#lastActivity >= this.#ports.settings.sleepAfterSeconds * MS_PER_SECOND) await this.#goToSleep();
+  }
+}
+
+/** An event of the room saying `text`, accepted by core's `options`. Its id is never used twice, across restarts too: the clock `now`, unless it went back. */
+function acceptUtterance(text: string, { options, now }: Readonly<{ options: ListenOptions; now: () => number }>) {
+  const { inbound, offsets } = options;
+  if (inbound.accept === undefined) throw new Error("core handed the voice listener no inbound.accept");
+  const id = Math.max((offsets.read() ?? 0) + 1, now() * MICROSECONDS_PER_MS);
+  offsets.write(id);
+  const event: InboundEvent = { id, from: IDENTITY.from, kind: "message", text };
+  return inbound.accept(event);
+}

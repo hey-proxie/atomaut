@@ -28,7 +28,7 @@ test("A11-163: the health lists every concern in the order tracker, code host, p
   const health = healthOf(FRESH);
   assert.deepEqual(health.concerns.map(({ concern }) => concern), ["tracker", "codeHost", "publisher", "reviewer", "exposure", "messaging"]);
   assert.deepEqual(health.concerns.map(({ label }) => label), ["tracker", "code host", "publisher", "reviewer", "exposure", "messaging"]);
-  assert.deepEqual(health.concerns.flatMap(({ plugins }) => plugins.map(({ name }) => name)), ["github-issues", "linear", "github", "slack", "atomic", "local", "tailscale", "telegram"]);
+  assert.deepEqual(health.concerns.flatMap(({ plugins }) => plugins.map(({ name }) => name)), ["github-issues", "linear", "github", "slack", "atomic", "local", "tailscale", "telegram", "voice"]);
   assert.equal(health.concerns.flatMap(({ plugins }) => plugins).some(({ name }) => name.startsWith("fake-")), false);
 });
 
@@ -68,7 +68,7 @@ test("A11-163: a required concern with no plugin running says the board cannot r
   assert.equal(concernOf(health, "codeHost").empty, null);
   const none = concernOf(healthOf(FRESH), "publisher").empty;
   assert.deepEqual(none, { text: "None", commands: ["agent-org plugin install slack"] });
-  assert.deepEqual(concernOf(healthOf(FRESH), "messaging").empty, { text: "None", commands: ["agent-org plugin install telegram"] });
+  assert.deepEqual(concernOf(healthOf(FRESH), "messaging").empty, { text: "None", commands: ["agent-org plugin install telegram", "agent-org plugin install voice"] });
   const empty = healthOf({ tickets: { providers: { ...FRESH.tickets.providers, publish: { provider: "slack", enabled: false, run: "post {prs} into {dir}" } } } });
   assert.deepEqual(concernOf(empty, "publisher").empty, { text: "None", commands: ["agent-org plugin enable slack"] }, "a disabled plugin is enabled, not installed again");
 });

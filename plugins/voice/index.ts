@@ -1,0 +1,103 @@
+// @ts-check
+/**
+ * module: the voice plugin -- a microphone and a speaker as the messaging provider, behind the messaging contract 1.2 (HEY-70)
+ *
+ * `listen` is a microphone loop (`listen.ts`) over a Whisper on this machine, and `send` is speech (`send.ts`) from a Kokoro on this machine. No model code is
+ * here. It keeps no secret and pairs with nobody: its identity is whoever is in the room, so what it forwards is never taken as verified.
+ *
+ * IT IMPORTS CORE'S TYPES ONLY (ADR 0001). `create` wires the real programs and files, and `createVoiceProvider` is what a test drives with its own.
+ */
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
+
+import type { ListenOptions, MessagingPair, MessagingProvider } from "../../src/plugins/contracts/messaging.ts";
+import type { PluginCheck, PluginDeps, PluginSettings } from "../../src/plugins/manifest.ts";
+import { captureFrames } from "./capture.ts";
+import { voiceChecks } from "./checks.ts";
+import { IDENTITY, runListener } from "./listen.ts";
+import { SpeechQueue } from "./queue.ts";
+import { reasonOf } from "./reason.ts";
+import { type Processes, realProcesses, realSleep, type Sleep } from "./seams.ts";
+import { MAX_TEXT, Speaker } from "./send.ts";
+import { type VoiceSettings, voiceSettings } from "./settings.ts";
+import { createTranscriber } from "./stt.ts";
+
+export type VoiceOptions = Readonly<{
+  settings: VoiceSettings; fetch: typeof fetch; processes: Processes; findProgram: (name: string) => string | null;
+  stateDir: string; temporaryDirectory: string; now: () => number; sleep: Sleep; log: (line: string) => void;
+}>;
+
+/** What the speaker and the listener of one provider share: the queue, and whether the microphone is in the middle of an utterance. */
+type Shared = { readonly queue: SpeechQueue; isHearing: () => boolean };
+
+export function create(settings: PluginSettings, deps: PluginDeps): MessagingProvider {
+  return createVoiceProvider({
+    settings: voiceSettings(settings), fetch: deps.fetch, processes: realProcesses, findProgram: programOnPath(deps), stateDir: deps.stateDir,
+    temporaryDirectory: tmpdir(), now: Date.now, sleep: realSleep, log: deps.log,
+  });
+}
+
+/** Builds the provider from `options`. It reads and writes nothing until it is asked to listen or send. */
+export function createVoiceProvider(options: VoiceOptions): MessagingProvider {
+  const shared = sharedBy(options);
+  const speaker = speakerOf(options, shared);
+  return {
+    id: "voice",
+    capabilities: Object.freeze({ silent: false, buttons: false, replies: false, conversation: false, maxText: MAX_TEXT, destinations: 1, spoken: true, duplex: options.settings.duplex }),
+    identity: IDENTITY,
+    send: (message) => speaker.send(message),
+    interrupt: () => speaker.interrupt(),
+    listen: (listening) => listenWith(listening, { options, shared, speaker }),
+  };
+}
+
+function sharedBy({ stateDir, now, processes }: VoiceOptions): Shared {
+  return { queue: new SpeechQueue({ directory: join(stateDir, "voice"), now, isAlive: processes.isAlive }), isHearing: () => false };
+}
+
+function speakerOf(options: VoiceOptions, shared: Shared): Speaker {
+  const { settings, processes, findProgram, temporaryDirectory, sleep, now, log } = options;
+  const synthesis = { url: settings.ttsUrl, voice: settings.voice, fetch: options.fetch, processes, findProgram, temporaryDirectory };
+  return new Speaker({ queue: shared.queue, synthesis, sleep, now, log, settings, isHearing: () => shared.isHearing() });
+}
+
+/** The microphone loop of the provider built from `parts`, until `listening` aborts it. */
+function listenWith(listening: ListenOptions, parts: Readonly<{ options: VoiceOptions; shared: Shared; speaker: Speaker }>): Promise<void> {
+  const { options, shared, speaker } = parts;
+  const { settings, processes, now, log } = options;
+  return runListener(listening, {
+    settings, queue: shared.queue, now,
+    frames: captureFrames({ device: settings.inputDevice, processes, sleep: listening.sleep, log, signal: listening.signal }),
+    transcribe: createTranscriber({ url: settings.sttUrl, fetch: options.fetch }),
+    send: (message) => speaker.send(message), interrupt: () => speaker.interrupt(), earcon: (name) => speaker.earcon(name),
+    onHearing: (isHearing) => { shared.isHearing = isHearing; },
+  });
+}
+
+/** Where `name` is on the `PATH` of `deps`, or null. */
+function programOnPath(deps: Pick<PluginDeps, "env" | "mode">): (name: string) => string | null {
+  const directories = (deps.env.PATH ?? "").split(delimiter).filter((directory) => directory !== "");
+  return (name) => directories.map((directory) => join(directory, name)).find((path) => ((deps.mode(path) ?? 0) & 0o111) !== 0) ?? null;
+}
+
+export async function doctorChecks(settings: PluginSettings, deps: PluginDeps): Promise<readonly PluginCheck[]> {
+  const read = settingsOrRow(settings);
+  return "row" in read ? [read.row] : voiceChecks(read.settings, deps, programOnPath(deps));
+}
+
+/** The settings read from `given`, or the one row that says why they are refused. */
+function settingsOrRow(given: PluginSettings): Readonly<{ settings: VoiceSettings }> | Readonly<{ row: PluginCheck }> {
+  try {
+    return { settings: voiceSettings(given) };
+  } catch (error) {
+    return { row: { name: "voice settings", ok: false, detail: reasonOf(error), fix: "correct that key of `messaging` in project.json" } };
+  }
+}
+
+export const onboardSteps = [] as const;
+
+/** There is nothing to pair, no account and no secret: it only says so through `print`. */
+export const pair: MessagingPair = async ({ print }) => {
+  print("voice needs no pairing: run agent-org doctor for its self-test");
+  return 0;
+};

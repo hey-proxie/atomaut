@@ -1,0 +1,44 @@
+// @ts-check
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createIntentMatcher, wordsOf } from "./intent.ts";
+import { DEFAULTS } from "./settings.ts";
+
+const matcher = createIntentMatcher(DEFAULTS);
+const kindOf = (transcript: string) => matcher.match(transcript).kind;
+
+test("a wake phrase is the start of an utterance, whichever way Whisper spells Claude", () => {
+  for (const heard of ["Hey Claude.", "hey, Cloud!", "Hey Clod", "hey claud", "Hey, Claude?"]) assert.equal(kindOf(heard), "wake", heard);
+  for (const heard of ["I said hey Claude", "Claude", "hey there", "the cloud is down", ""]) assert.equal(kindOf(heard), null, heard);
+});
+
+test("what follows the wake phrase is returned as it was said, so no word of it is folded or lost", () => {
+  assert.deepEqual(matcher.match("Hey Cloud, what are the cloud costs for HEY-70?"), { kind: "wake", rest: "what are the cloud costs for HEY-70?" });
+  assert.deepEqual(matcher.match("Hey Claude."), { kind: "wake", rest: "" });
+});
+
+test("a stop is the whole utterance: a stop phrase said once or more, and nothing beside it", () => {
+  for (const heard of ["Stop.", "stop, stop", "Stop, Claude!", "Cloud stop", "STOP CLAUDE stop"]) assert.equal(kindOf(heard), "stop", heard);
+  for (const heard of ["don't stop the deploy", "stop the worker on HEY-70", "claude, please stop the build"]) assert.equal(kindOf(heard), null, heard);
+});
+
+test("a transcript that repeats a stop phrase over and over is judged at once", () => {
+  const from = performance.now();
+  assert.equal(kindOf(`${"stop claude stop ".repeat(24)}now`), null);
+  assert.equal(kindOf("stop claude stop ".repeat(24)), "stop");
+  assert.ok(performance.now() - from < 500);
+});
+
+test("goodbye Claude and bye Claude put the listener to sleep", () => {
+  for (const heard of ["Goodbye, Claude.", "Good bye Claude", "bye cloud"]) assert.equal(kindOf(heard), "sleep", heard);
+  assert.equal(kindOf("goodbye everyone"), null);
+});
+
+test("the project's own phrases replace the default ones", () => {
+  const own = createIntentMatcher({ wakePhrases: ["computer"], stopPhrases: ["enough"] });
+  assert.deepEqual([own.match("Computer, status").kind, own.match("Enough!").kind, own.match("hey claude").kind, own.match("stop").kind], ["wake", "stop", null, null]);
+});
+
+test("words are lower case, without punctuation or apostrophes", () => {
+  assert.deepEqual(wordsOf("Don't — STOP, the  (cloud)!"), ["dont", "stop", "the", "claude"]);
+});

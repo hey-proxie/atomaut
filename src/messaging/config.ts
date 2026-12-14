@@ -26,7 +26,7 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { folderOf, settingsRootOf, type DeclaredFolders } from "../lib/settings-root.ts";
-import { defaultCatalog, pluginsOfConcern } from "../plugins/registry.ts";
+import { blockSettings, defaultCatalog, pluginNamed, pluginsOfConcern } from "../plugins/registry.ts";
 
 export const PROJECT_FILE = ".agent-org/project.json";
 /** Where a secret reference may point, relative to the home directory. */
@@ -36,7 +36,15 @@ export const knownProviders = (): readonly string[] => pluginsOfConcern(defaultC
 /** The field defaults of a summary that is DECLARED. It is not what an absent `summary` key means: that is no summary at all. */
 export const DEFAULT_SUMMARY = Object.freeze({ at: "08:00", timezone: "Europe/London" });
 
-const ALLOWED_KEYS = new Set(["provider", "enabled", "tokenFile", "chairmanFile", "announcementsFile", "summary", "milestones", "liveDelivery"]);
+/**
+ * The keys that are core's own. A PROVIDER BRINGS ITS OWN KEYS (HEY-70): beside these, `messaging` takes what the named plugin's manifest declares and nothing else.
+ * `tokenFile` and `chairmanFile` are required of a provider that declares them and `null` for one that does not (a voice keeps no secret). Its other keys reach it unread.
+ */
+const CORE_KEYS = ["provider", "enabled", "summary", "milestones", "liveDelivery"];
+/** The settings among them, which stay when `agent-org plugin` changes the provider. */
+export const CORE_MESSAGING_SETTINGS: readonly string[] = CORE_KEYS.slice(2);
+/** The provider settings core reads itself, as confined paths. */
+const FILE_KEYS = ["tokenFile", "chairmanFile", "announcementsFile"];
 /** The recipients `liveDelivery` may name. `ceo`, the fallback, is never typed into mid-turn. */
 const LIVE_RECIPIENTS: readonly string[] = ["liaison"];
 const ALLOWED_SUMMARY_KEYS = new Set(["at", "timezone"]);
@@ -57,8 +65,10 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
 
 export type MessagingOff = { enabled: false };
 export type MessagingOn = {
-  enabled: true; provider: string; tokenFile: string; chairmanFile: string; announcementsFile: string | null; summary: { at: string; timezone: string } | null; milestones: string | null;
+  enabled: true; provider: string; tokenFile: string | null; chairmanFile: string | null; announcementsFile: string | null; summary: { at: string; timezone: string } | null; milestones: string | null;
   liveDelivery: readonly string[];
+  /** The provider's own keys as the file holds them, for the plugin to read and refuse. */
+  plugin: Readonly<Record<string, unknown>>;
 };
 
 /**
@@ -100,7 +110,8 @@ export function parseMessagingConfig(parsed: unknown, { home = homedir(), source
   const key = document.messaging;
   if (!isObject(key)) throw new MessagingConfigRefusal("messaging", `it must be an object, not ${describe(key)}`, source);
   const holder = key;
-  refuseUnknownKeys(holder, ALLOWED_KEYS, "messaging", source);
+  const declared = declaredSettings(holder.provider);
+  refuseUnknownKeys(holder, new Set([...CORE_KEYS, ...declared]), "messaging", source);
   if (holder.enabled !== undefined && typeof holder.enabled !== "boolean") {
     throw new MessagingConfigRefusal("messaging.enabled", `it must be true or false, not ${describe(holder.enabled)}`, source);
   }
@@ -108,14 +119,24 @@ export function parseMessagingConfig(parsed: unknown, { home = homedir(), source
   const config: MessagingOn = {
     enabled: true,
     provider: readProvider(holder.provider, source),
-    tokenFile: readSecretReference(holder.tokenFile, "messaging.tokenFile", home, source),
-    chairmanFile: readSecretReference(holder.chairmanFile, "messaging.chairmanFile", home, source),
+    tokenFile: declared.includes("tokenFile") ? readSecretReference(holder.tokenFile, "messaging.tokenFile", home, source) : null,
+    chairmanFile: declared.includes("chairmanFile") ? readSecretReference(holder.chairmanFile, "messaging.chairmanFile", home, source) : null,
     announcementsFile: readOptionalSecretReference(holder.announcementsFile, "messaging.announcementsFile", home, source),
     summary: readSummary(holder.summary, source),
     milestones: readMilestonesPath(holder.milestones, { checkout: root, settings }, source),
     liveDelivery: readLiveDelivery(holder.liveDelivery, source),
+    plugin: Object.fromEntries(declared.filter((name) => !FILE_KEYS.includes(name) && holder[name] !== undefined).map((name) => [name, holder[name]])),
   };
   return holder.enabled === false ? { enabled: false } : config;
+}
+
+/**
+ * The settings the manifest of `provider` declares. For a name that is no provider, every provider's, so that a misspelt key is still the one named, and `readProvider` then
+ * refuses the name.
+ */
+function declaredSettings(provider: unknown): string[] {
+  const named = typeof provider === "string" && knownProviders().includes(provider) ? [provider] : knownProviders();
+  return [...new Set(named.flatMap((name) => blockSettings(pluginNamed(defaultCatalog(), name)!)))];
 }
 
 /** A name for the type, for a message that must say what it found instead. */

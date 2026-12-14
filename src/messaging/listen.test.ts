@@ -23,7 +23,7 @@ import { fileURLToPath } from "node:url";
 const HOST_FILE = join(homedir(), "repos", "a11y-witness", ".agent-org", "host.json");
 if (!process.env.AGENT_ORG_HOST && existsSync(HOST_FILE)) process.env.AGENT_ORG_HOST = HOST_FILE;
 
-const { clearKeyboardOf, createForwarder, tellingWhenUndelivered, retryUndeliveredNotices, startNoticeRetries, NOTICE_MAX_TRIES, main, verifyingReaders, EXIT, USAGE } = await import("./listen.ts");
+const { clearKeyboardOf, createForwarder, tellingWhenUndelivered, retryUndeliveredNotices, startNoticeRetries, NOTICE_MAX_TRIES, main, verifyingReaders, EXIT, USAGE, ROOM_CHAIRMAN, roomChairman } = await import("./listen.ts");
 const { createConverse, notReached } = await import("./converse.ts");
 const { createInbound } = await import("./inbound.ts");
 const { createLedger, readLedgerLines } = await import("./ledger.ts");
@@ -662,5 +662,53 @@ describe("HEY-68: messaging contract 1.2 in the running listener", () => {
     assert.match(SOURCE, /onIntent: createIntentHandler\(\{ provider, ledger, log: err, interruptSeat: deps\.interruptSeat \}\)/);
     assert.match(SOURCE, /createInbound\(\{ ledger, chairman, identity: provider\.identity \}\)/);
     assert.match(SOURCE, /const send = speaking\(provider\.capabilities, /);
+  });
+});
+
+/**
+ * A project whose messaging is the voice, and a PATH whose `ffmpeg` hands over one recorded utterance and then keeps the microphone open. The listener is the real one
+ * of the real plugin; only the program on the PATH and `fetch` (the transcription server) are fixtures. The PATH holds the shell's own tools beside it and no
+ * more, so a Mac's `afplay` is not found and no test run makes a sound.
+ */
+function voiceInstallation() {
+  nextDir += 1;
+  const home = join(scratch, `home-${nextDir}`);
+  const root = join(scratch, `root-${nextDir}`);
+  const bin = join(scratch, `bin-${nextDir}`);
+  for (const directory of [home, join(root, ".agent-org"), bin]) mkdirSync(directory, { recursive: true });
+  writeFileSync(join(root, ".agent-org", "project.json"), JSON.stringify({ schema: 1, messaging: { provider: "voice" } }));
+  const tone = Buffer.alloc(16_000 * 2);
+  for (let sample = 0; sample < 16_000; sample += 1) tone.writeInt16LE(sample % 2 === 0 ? 8000 : -8000, sample * 2);
+  writeFileSync(join(bin, "audio.pcm"), Buffer.concat([tone, Buffer.alloc(32_000)]));
+  writeFileSync(join(bin, "ffmpeg"), `#!/bin/sh\ncat '${join(bin, "audio.pcm")}'\nexec sleep 30\n`, { mode: 0o700 });
+  const path = process.env.PATH;
+  process.env.PATH = `${bin}:/bin`;
+  return { home, root, state: join(home, ".local", "state", "agent-org", "messaging"), restorePath: () => { process.env.PATH = path; } };
+}
+
+describe("HEY-70: a provider with an identity and no chairman file", () => {
+  test("the voice listens with no chairman file, forwards what follows the wake phrase, and keeps its offset apart from Telegram's", { timeout: 20_000 }, async () => {
+    const { home, root, state, restorePath } = voiceInstallation();
+    mkdirSync(state, { recursive: true });
+    writeFileSync(join(state, "offset.json"), JSON.stringify({ offset: 41 }));
+    const telegramOffset = readFileSync(join(state, "offset.json"), "utf8");
+    const controller = new AbortController();
+    const fetch = async () => new Response(JSON.stringify({ text: "Hey Claude, what is ready?" }));
+    const forwarded: Record<string, any>[] = [];
+    const lines: string[] = [];
+    const code = await main({
+      root, home, env, github, fetch: fetch as typeof globalThis.fetch, signal: controller.signal, err: (line) => lines.push(line),
+      onForward: (accepted) => { forwarded.push(accepted); controller.abort(); },
+    }).finally(restorePath);
+    assert.equal(code, EXIT.ok, lines.join("\n"));
+    assert.deepEqual(forwarded.map(({ text, from, chatId }) => [text, from, chatId]), [["what is ready?", "voice:room", ROOM_CHAIRMAN.chatId]]);
+    assert.equal(readFileSync(join(state, "offset.json"), "utf8"), telegramOffset, "Telegram asked for updates from a voice event id would never be given one again");
+    assert.equal(existsSync(join(state, "offset-voice.json")), true);
+  });
+
+  test("a provider with neither a chairman file nor an identity is refused, naming it", () => {
+    assert.throws(() => roomChairman({ provider: "mute" }, {}),
+      (error: Error & { refusal?: boolean }) => error.refusal === true && error.message === "messaging.provider mute has no chairman file and declares no identity");
+    assert.equal(roomChairman({ provider: "voice" }, { identity: { from: "room" } }), ROOM_CHAIRMAN);
   });
 });

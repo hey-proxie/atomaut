@@ -56,12 +56,17 @@ export const EXIT = Object.freeze({ ok: 0, failed: 1, refused: 2 });
 
 export const USAGE = [
   "usage: messaging:listen [-h | --help]",
-  "  Long-running: polls Telegram for the chairman's messages and hands them to the inbound core. One listener per bot; the `chairman-listen` unit runs it.",
+  "  Long-running: hands what the project's provider hears (Telegram's updates, or a microphone) to the inbound core. One listener per host; the `chairman-listen` unit runs it.",
   "  It takes no flags but --help: the project comes from $AGENT_ORG_HOST, and a second instance is refused.",
   "  -h, --help    print this and exit: nothing is read, no lock is taken and no request is made",
 ].join("\n");
 const LOCK_FILE = "listener.lock";
 const OFFSET_FILE = "offset.json";
+/**
+ * A PROVIDER WITH AN `identity` NEEDS NO CHAIRMAN FILE (HEY-70): it vouches for who speaks, so the listener mints for these ids, which name no account.
+ * `inbound` needs integers, and `accept` checks the identity and not these.
+ */
+export const ROOM_CHAIRMAN = Object.freeze({ userId: 1, chatId: 1 });
 
 /** The label that wakes `ceo` with the answer: the vocabulary's answer prefix and the session, never a literal (`project-vocabulary.test.ts` refuses one). */
 const ANSWER_LABEL = `${ANSWER_PREFIX}ceo`;
@@ -101,12 +106,12 @@ type Unsent = { updateId: unknown; messageRef: string; tries: number; };
 
 async function listen(deps: Parameters<typeof main>[0], config: MessagingOn): Promise<void> {
   const resolved = { ...DEFAULT_DEPS(), ...deps };
-  const chairman = readChairman(config.chairmanFile);
+  const paired = config.chairmanFile === null ? null : readChairman(config.chairmanFile);
   const state = stateDirectory(resolved.home);
   const lock = acquireLock(join(state, LOCK_FILE));
   let stopRetries = async () => {};
   try {
-    await pollForMessages({ config, chairman, state, keepStop: (stop) => { stopRetries = stop; } }, resolved);
+    await pollForMessages({ config, paired, state, keepStop: (stop) => { stopRetries = stop; } }, resolved);
   } finally {
     await stopRetries();
     lock.release();
@@ -116,18 +121,23 @@ async function listen(deps: Parameters<typeof main>[0], config: MessagingOn): Pr
 type ListenerDeps = ReturnType<typeof DEFAULT_DEPS>;
 type Chairman = ReturnType<typeof readChairman>;
 
-/** The polling itself, with the `config`, `chairman` and `state` directory `listen` read. `keepStop` is handed the notice retries' stop as soon as they start, so `listen`'s `finally` stops them, and the drain's waits, however the polling ends; `deps` are `main`'s, with the defaults in. */
-async function pollForMessages({ config, chairman, state, keepStop }: { config: MessagingOn; chairman: Chairman; state: string; keepStop: (stop: () => Promise<void>) => void; }, deps: ListenerDeps): Promise<void> {
+/** The polling itself, with the `config`, the `paired` chairman (null with no chairman file) and `state` directory `listen` read. `keepStop` is handed the notice retries' stop as soon as they start, so `listen`'s `finally` stops them, and the drain's waits, however the polling ends; `deps` are `main`'s, with the defaults in. */
+async function pollForMessages({ config, paired, state, keepStop }: { config: MessagingOn; paired: Chairman | null; state: string; keepStop: (stop: () => Promise<void>) => void; }, deps: ListenerDeps): Promise<void> {
   const { now, sleep, err, signal, onForward, converse } = deps;
-  const { ledger, inbound, provider, send, conversation, answers, ending } = await wireListener({ config, chairman }, deps);
+  const { ledger, chairman, inbound, provider, send, conversation, answers, ending } = await wireListener({ config, paired }, deps);
   if (provider.listen === undefined) throw new Error(`messaging.provider ${config.provider} cannot listen: its plugin offers no inbound loop`);
   const stopping = stoppableBy(signal);
   keepStop(endingWaits(ending, startNoticeRetries({ ledger, send, now, log: err, signal: stopping })));
   await provider.listen({
-    inbound, offsets: createOffsetStore(join(state, OFFSET_FILE), { log: err }), chairman, sleep, log: err, signal: stopping,
+    inbound, offsets: createOffsetStore(join(state, offsetFileOf(config, provider)), { log: err }), chairman, sleep, log: err, signal: stopping,
     onIntent: createIntentHandler({ provider, ledger, log: err, interruptSeat: deps.interruptSeat }),
     onForward: onForward ?? createForwarder({ answers, send, converse: tellingWhenUndelivered({ ledger, send, converse: converse ?? conversation.forward }), log: err, clearKeyboard: clearKeyboardOf(provider) }),
   });
+}
+
+/** A `provider` with an `identity` numbers its own events, far above Telegram's update ids, so the one `config` names keeps its offset apart: Telegram asked from it would forget every update. */
+function offsetFileOf(config: MessagingOn, provider: Pick<MessagingProvider, "identity">): string {
+  return provider.identity === undefined ? OFFSET_FILE : `offset-${config.provider}.json`;
 }
 
 /** `stop`, after ending the drain's waits through `ending`: a `herdr agent wait` left running would keep a listener that has ended alive. */
@@ -139,19 +149,26 @@ function endingWaits(ending: AbortController, stop: () => Promise<void>): () => 
 }
 
 /**
- * The ledger, the provider and the two consumers of what comes in, built in this order from `config`, `chairman` and `deps`; `ending` ends a drain's wait. The provider is the listening one of the plugin the project
+ * The ledger, the provider and the two consumers of what comes in, built in this order from `config`, the `paired` chairman and `deps`; `ending` ends a drain's wait. The provider is the listening one of the plugin the project
  * names (A11-162): it reads the token and the chairman's chat id as the listener always did, and not the announcements channel. The queue is `prompt:session`'s own, at the path it and the
  * gate resolve from no `--ledger`: a message for the liaison lands where the liaison's next wake reads it.
  */
-async function wireListener({ config, chairman }: { config: MessagingOn; chairman: Chairman; }, deps: ListenerDeps) {
+async function wireListener({ config, paired }: { config: MessagingOn; paired: Chairman | null; }, deps: ListenerDeps) {
   const ending = new AbortController();
   const ledger = createLedger({ path: defaultLedgerPath(deps.home), now: deps.now });
   const provider = await messagingListener(config, { fetch: deps.fetch, sleep: deps.sleep, log: deps.err });
+  const chairman = paired ?? roomChairman(config, provider);
   const inbound = createInbound({ ledger, chairman, identity: provider.identity });
   const send = speaking(provider.capabilities, (message: { text: string; replyTo?: string; actions?: { label: string; data: string; }[]; }) => provider.send(message));
   const conversation = createConverse({ chairman, ledger, send, now: deps.now, live: config.liveDelivery, until: ending.signal });
   const answers = await listenerAnswers({ ledger, chairman, conversation }, deps);
-  return { ledger, inbound, provider, send, conversation, answers, ending };
+  return { ledger, chairman, inbound, provider, send, conversation, answers, ending };
+}
+
+/** The ids of a listener whose `config` names no chairman file. REFUSES a `provider` that declares no identity either: nothing would say who is speaking. */
+export function roomChairman(config: Pick<MessagingOn, "provider">, provider: Pick<MessagingProvider, "identity">): Chairman {
+  if (provider.identity !== undefined) return ROOM_CHAIRMAN;
+  throw Object.assign(new Error(`messaging.provider ${config.provider} has no chairman file and declares no identity`), { refusal: true });
 }
 
 /** The answers path over `ledger` for `chairman`. `explain` and `stuck` order the liaison through the one module that queues (`conversation`, from `converse.ts`); nothing else here can. `deps` bring a test's own `github` and `readers`. */
