@@ -11,6 +11,6 @@ The last command shows the documentation the ticket asks for.
 Acceptance:
 ```bash
 npm run typecheck && npm run lint
-npx rstest run --config scripts/rstest/rstest.config.ts src/prompt-session-live.test.ts src/seat-drain.test.ts src/interrupt-session.test.ts src/messaging/converse.test.ts src/messaging/config.test.ts src/messaging/intent.test.ts src/messaging/listen.test.ts
+npx rstest run --config scripts/rstest/rstest.config.ts src/prompt-session-live.test.ts src/seat-drain.test.ts src/interrupt-session.test.ts src/messaging/converse.test.ts src/messaging/config.test.ts src/messaging/intent.test.ts src/messaging/listen.test.ts src/plugins/real-seams.test.ts
 grep -n "liveDelivery\|interrupt:session\|What Escape cancels" docs/messaging.md
 ```
