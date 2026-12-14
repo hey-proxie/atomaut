@@ -3923,7 +3923,7 @@
   },
   "src/ci-health-liveness.test.ts": {
     "clean-code-book/ai-no-inline-comments": {
-      "count": 16
+      "count": 15
     },
     "clean-code-book/jsdoc-names-every-parameter": {
       "count": 6

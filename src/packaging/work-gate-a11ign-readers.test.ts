@@ -7,8 +7,8 @@
  * copies the tree without staging it), a11ign's roster (`worker-capture`), its CI job names (`ci.yml`), its shipped units,
  * or the text of a role brief. Each is moved here whole, byte-for-byte, with the reader named in
  * `docs/project-tree-dependency.md`. Against a11ign's checkout they run; against the fixture each one skips with
- * the reason `SKIP_FIXTURE` names (#1651), and nothing is weakened. The runner now serves the fixture whatever `AGENT_ORG_HOST` names (HEY-74,
- * `src/test-host.ts`), so under it they always skip.
+ * the reason `SKIP_FIXTURE` names (#1651), and nothing is weakened. The runner serves the fixture whatever `AGENT_ORG_HOST` names (HEY-74,
+ * `src/test-host.ts`), so they run only when `AGENT_ORG_TEST_PROJECT_TREE` names a11ign's checkout (HEY-76).
  */
 /**
  * #912: THE TICK IS A SCRIPT, AND THESE ARE THE ANSWERS IT MUST NOT GET WRONG.
@@ -43,6 +43,7 @@ import { trackedTopLevelDirs } from "../region-paths.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
+import { PROJECT_TREE_ENV } from "../test-host-project-tree.ts";
 // #5050: the gate remembers a rate-limit refusal for the PROCESS, and a test here fakes one (`rate limited`), so without this every later list read answers `null`
 // with no call made -- a failure far from its cause.
 beforeEach(() => forgetRefusedReads());
@@ -52,9 +53,17 @@ afterEach(() => forgetActivation());
  * #1651: these subtests read a11ign's own checkout -- its roster, its cause plugins, its CI job names, its shipped host units and its role
  * briefs (docs/project-tree-dependency.md, row 1651). The fixture project carries none of them, so they skip there and run wherever the
  * tracked `packages/` tree is present.
+ *
+ * HEY-76: a checkout named on purpose that is not a11ign's would skip every one of them and pass, so the "RAN" test below fails there instead. The
+ * variable is in that test's NAME because rstest lists a skipped test by name and drops its reason.
  */
-const SKIP_FIXTURE = trackedTopLevelDirs().includes("packages") ? false
-  : "the fixture project is not a11ign's checkout: these read a11ign's roster (worker-capture, worker-5, worker-2879), its fleet-batch-due cause, its ci.yml, its shipped host units or a role brief, none of which the fixture tree carries";
+const NOT_A11IGN = "the fixture project is not a11ign's checkout: these read a11ign's roster (worker-capture, worker-5, worker-2879), its fleet-batch-due cause, its ci.yml, its shipped host units or a role brief, none of which the fixture tree carries"
+  + `: run these with ${PROJECT_TREE_ENV}=<a checkout of the project> (docs/project-tree-dependency.md)`;
+const SKIP_FIXTURE = trackedTopLevelDirs().includes("packages") ? false : NOT_A11IGN;
+
+test(`the a11ign readers RAN: the checkout ${PROJECT_TREE_ENV} names carries packages/`, { skip: process.env[PROJECT_TREE_ENV] ? false : `${PROJECT_TREE_ENV} is unset: ${NOT_A11IGN}` }, () => {
+  assert.ok(trackedTopLevelDirs().includes("packages"), `${PROJECT_TREE_ENV} is set but the checkout it names tracks no packages/: the a11ign readers skipped`);
+});
 // #2182: the SHIPPED reader that decides whether a delivered cause is still live, imported so this file
 // can assert what the membership BUYS rather than only that the name is in the list. `wake.ts` runs
 // nothing on import (its `main()` is behind an `import.meta.url` guard) and these three are pure, so this
