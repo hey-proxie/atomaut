@@ -4,10 +4,11 @@
  *
  * @module
  */
-import type { ImporterMap } from "../../scripts/rstest/import-graph.ts";
-
 /** Each file mapped to what it imports, or to what imports it. */
 type Graph = ReadonlyMap<string, readonly string[]>;
+
+/** Every file mapped to the files that import it directly: `ImporterMap` of `scripts/rstest/import-graph.ts`, declared here because the published package ships no `scripts/`. */
+export type ImporterMap = Graph;
 
 /** The two kinds of module that may not share a cycle. */
 export interface Sides {

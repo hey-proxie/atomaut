@@ -3,6 +3,7 @@
  * the source sees, and turned into the importer map the module takes.
  */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 
 import { mixedCycles, stronglyConnectedComponents, type Sides } from "./import-cycles.ts";
@@ -54,4 +55,8 @@ describe("mixedCycles", () => {
     const graph = importerMap([["row/a", "row/b"], ["row/b", "shared/x"], ["shared/x", "row/a"], ["ticket/a", "ticket/b"], ["ticket/b", "ticket/a"], ["ticket/a", "row/a"]]);
     assert.deepEqual(mixedCycles(graph, SIDES), []);
   });
+});
+
+test("the module imports nothing, so it resolves in an installed copy, which ships no scripts/", () => {
+  assert.doesNotMatch(readFileSync(new URL("./import-cycles.ts", import.meta.url), "utf8"), /^import /m);
 });
