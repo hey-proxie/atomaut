@@ -195,7 +195,7 @@ Acceptance run on the row's branch with the fixture copy, before the change: `VE
 
 - **Test data, not the fixture.** The tests' pull-request literals lacked `isCrossRepository`, which `decide` reads as "outside" unless it is `false` (`src/review-trust.ts:111`). Production `readPrs` always supplies it, so the literals now do too. The tests pin `decide`'s identities to a test-owned list (#1311), as `work-gate-cross-repo-pr-owner.test.ts` does with `DECLARED`.
 - **Fixture declaration.** `.agent-org/project.json` declares `lab` (`a11ign/lab`) under `code`. `legSourceOf` (`src/cross-repo-red.ts:98`) reads it, and every cross-repo-red test needed it. This is the only fixture file the row changes.
-- **Moved, byte for byte.** Twenty-eight top-level subtests read a fact the fixture tree cannot supply. They are in `src/packaging/work-gate-a11ign-readers.test.ts`, which runs in the default suite against a11ign's checkout. Nothing is skipped or weakened. Each subtest's reader is named below.
+- **Moved, byte for byte.** Twenty-eight top-level subtests read a fact the fixture tree cannot supply. They are in `src/packaging/work-gate-a11ign-readers.test.ts`, which runs in the default suite against a11ign's checkout. Nothing is skipped or weakened. (Since HEY-74 the default suite serves the fixture, so they run only as "Running the project-tree tests on purpose" below says.) Each subtest's reader is named below.
 
 The fixture run after the change is `VERDICT pass: 442 tests in 5 files`: the 470 less the 28 that moved. `work-gate-a11ign-readers.test.ts` is declared in `DECLARED_HISTORY_POPULATION` (`work-gate.test.ts`), because it imports the same `host-units.ts` edge as the other entries there.
 
@@ -385,7 +385,7 @@ The 43 files still unresolved (the Open section's "188 unresolved subtests (43 f
 | `src/dora-direct-to-latest-has-no-channels.test.ts` | `homeProjectDeclaration().dora` | declaration | Not skipped; unverified |
 | `src/packaging/project-roles.test.ts` | roles, causes, profiles; absence check on `packages/agent-org/docs/roles` | declaration, pure | Not skipped; the absence check passes on the fixture |
 | `src/packaging/project-vocabulary.test.ts` | `.agent-org/project.json`; `RESOURCES.length === 15` and `named === 5` | declaration | Not skipped; the pins are a11ign's numbers |
-| `src/ci-health-liveness.test.ts` | `scripts/ci-health.ts` (2 tests) | project-content | Not guarded; open |
+| `src/ci-health-liveness.test.ts` | `scripts/ci-health.ts` (2 tests) | project-content | Skips on the fixture; runs under `AGENT_ORG_TEST_PROJECT_TREE` and in `project-tree-tests.yml` (HEY-76) |
 | `src/event-tunnel.test.ts` | live-host test, already guarded | declaration, pure | Live test already guarded |
 | `src/work-gate-truncated-pr-files.test.ts` | `docs/messaging.md` Region | project-content | Not guarded; open |
 | `src/defect-class-line.test.ts` | `packages/` Region at 163 | project-content | Not guarded; open |
@@ -440,7 +440,7 @@ Every skip is a subtest, guarded `{ skip: SKIP_FIXTURE }` where `SKIP_FIXTURE = 
 |---|---|---|
 | `src/ceo-one-shot.test.ts` | 9 | The fixture's `project.json` has one tracker key (`""`), so a spare named `worker-agent-org-914` names no spare; `vocabulary.resources` is `[]`, so `FLEET_LAB_PATTERNS` is empty. |
 | `src/orchestrator-one-shot.test.ts` | 10 | The same two declarations, for the same reason (agent-org#832). |
-| `src/ci-health-liveness.test.ts` | 1 | The pin runs `scripts/ci-health.ts`, which the fixture does not ship. A meta test skips with it, its reason naming the missing script. |
+| `src/ci-health-liveness.test.ts` | 1 | The pin runs `scripts/ci-health.ts`, which the fixture does not ship. A meta test skips with it until `AGENT_ORG_TEST_PROJECT_TREE` names a checkout, and then fails if the pin skipped; `project-tree-tests.yml` runs both (HEY-76). |
 | `src/event-tunnel.test.ts` | 1 | The #5197 test reads `events.tunnel` from the host `AGENT_ORG_HOST` names. The fixture's `host.json` declares no `events`. It skips only when the named host declares no funnel; a host that does still runs it. |
 | `src/dora-release-commit.test.ts` | 5 | The fixture's `project.json` has `dora: []`, so there is no repository population to read. |
 | `src/dora-direct-to-latest-has-no-channels.test.ts` | 2 | The same `dora: []`. |
@@ -468,10 +468,34 @@ Skips. Each is `{ skip: SKIP_FIXTURE }` on a `test(` call, the guard `wake-engin
 
 | Subtest file | Subtests skipped | Reader | Class |
 |---|---|---|---|
-| `src/packaging/work-gate-a11ign-readers.test.ts` | 15 of 28 | a11ign's roster (`worker-capture`, `worker-5`, `worker-2879`), its `fleet-batch-due` cause, its `ci.yml`, its shipped host units, and the product-manager brief | tests-project |
+| `src/packaging/work-gate-a11ign-readers.test.ts` | 15 of 28 | a11ign's roster (`worker-capture`, `worker-5`, `worker-2879`), its `fleet-batch-due` cause, its `ci.yml`, its shipped host units, and the product-manager brief. They run under `AGENT_ORG_TEST_PROJECT_TREE` and in `project-tree-tests.yml` (HEY-76) | tests-project |
 | `src/reviewer/reviewer-recipe.test.ts` | 3 of 5 | a11ign's `.agent-org/roles/reviewer.md` and `docs/known-gaps.md` §48 (the fixture's brief is a stub; its known-gaps has no §48) | tests-project |
 
 Control on a11ign's checkout. `AGENT_ORG_HOST=/home/agent/repos/a11y-witness/.agent-org/host.json` (a local a11ign tree that tracks `packages/`): the guard is `false`, so `skippedTests: 0`, and `VERDICT fail: 11 of 33 tests failed in 2 files`. The 11 are all `decide`-based and have the same messages as the fixture baseline (`undefined !== 'ceo'`, `- 'worker-5'`, `- 'worker-2879'`, a missing `pr-checks-failing` for author `x`). The local tree's `sessions.json` has `worker-capture` but neither `worker-5` nor `worker-2879`. Those 11 are not caused by the guard, which is off on that tree. Their cause is not established here, and they are not fixed in this row.
+
+## Running the project-tree tests on purpose (HEY-76)
+
+The runner serves the fixture project whatever `AGENT_ORG_HOST` names (HEY-74), so the tests that read a real project's files skip. To run them, name a checkout of the project in `AGENT_ORG_TEST_PROJECT_TREE`:
+
+```
+git clone --depth 1 https://github.com/a11ign/a11ign <dir>
+AGENT_ORG_TEST_PROJECT_TREE=<dir> node_modules/.bin/rstest run --config scripts/rstest/rstest.config.ts \
+  src/packaging/work-gate-a11ign-readers.test.ts src/ci-health-liveness.test.ts
+```
+
+Or one file under `node --test`, which also prints why a test skipped (rstest lists a skipped test by name only):
+
+```
+AGENT_ORG_TEST_PROJECT_TREE=<dir> node --import ./src/test-host-setup.ts --test src/ci-health-liveness.test.ts
+```
+
+- The runner tests a clone of the checkout's committed `HEAD`, in the run's own temporary directory, and changes nothing in the checkout. Uncommitted changes are not seen, and the run is told the clone's path, not the checkout's.
+- A checkout with a committed symlink that leads out of the tree is refused: a test's write through it would pass the clone by.
+- The host file is still the fixture's, laid for the run. Only the project's `checkout` in it names the clone. A run during which the named checkout's `.agent-org/project.json` or `host.json` changed fails.
+- A value that is not the top of a git checkout with a commit fails the run. It does not fall back to the fixture.
+- With the variable set, a meta test in each of the two files fails if the tests would still skip.
+
+The workflow `.github/workflows/project-tree-tests.yml` runs the command above against a11ign's `main` every Monday, on request, and on a pull request that touches the two test files, `src/test-host.ts`, `src/test-host-setup.ts`, `src/test-host-project-tree.ts` or its test, `src/lib/settings-root.ts` or the workflow. A change to the code those tests exercise is seen on the next Monday's run. It is not part of `gate`, so a change on a11ign's `main` blocks no pull request here.
 
 ## Open
 

@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hostFilePath } from "./install/paths.ts";
+import { withEnv } from "./lib/env-fixture.ts";
 import { sandboxGitEnv } from "./lib/git-env.ts";
 import { tmpDir } from "./lib/tmp-fixture.ts";
 import { layFixtureProject, layTestHost, preloadTestHost, TEST_HOST_LAID_ENV, watchLiveHost } from "./test-host.ts";
@@ -74,23 +75,6 @@ test("a machine that signs every commit, with a signer that fails, still lays th
     assert.ok(existsSync(layFixtureProject(TOOL_ROOT, join(home, "project"))));
   });
 });
-
-/** Run `body` with `vars` laid over this process's environment, and put each back as it was. */
-function withEnv(vars: Record<string, string>, body: () => void): void {
-  const before = Object.keys(vars).map((name) => ({ name, value: process.env[name] }));
-  try {
-    Object.assign(process.env, vars);
-    body();
-  } finally {
-    before.forEach(restore);
-  }
-}
-
-/** Put the variable `name` back to `value`, which is undefined when it was not set. */
-function restore({ name, value }: { name: string; value: string | undefined }): void {
-  if (value === undefined) Reflect.deleteProperty(process.env, name);
-  else process.env[name] = value;
-}
 
 test("a preload that finds the laid host named lays nothing, and still drops the ticket run's host", async () => {
   const env: NodeJS.ProcessEnv = { AGENT_ORG_HOST: "/laid/host.json", [TEST_HOST_LAID_ENV]: "/laid/host.json", AGENT_ORG_TICKET_HOST: "/live/host.json" };

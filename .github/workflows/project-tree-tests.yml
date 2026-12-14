@@ -1,0 +1,63 @@
+# project-tree-tests -- the tests that need a real project tree, run against a checkout of the project (HEY-76)
+#
+# The test runner serves its own fixture project whatever the shell names (src/test-host.ts, HEY-74), so these tests always skip in `ci.yml`. Here the
+# project is checked out and named in `AGENT_ORG_TEST_PROJECT_TREE`: the runner tests a clone of it (src/test-host-project-tree.ts). A meta test in each
+# file fails the run when the tests would have skipped anyway.
+#
+# NOT PART OF `gate`, AND NOT REQUIRED: these read the project's `main`, so a change there could otherwise block every pull request here. It runs weekly,
+# on request, and on a pull request that touches the two test files or the host files that serve them (the `paths:` below). A change to the code they
+# exercise is seen by the next weekly run.
+#
+# THE PROJECT IS NAMED HERE AND NOWHERE IN src/: `PROJECT_REPOSITORY` below is this workflow's one declaration of whom it reads.
+name: project-tree-tests
+
+on:
+  schedule:
+    - cron: "23 7 * * 1"   # Monday, off the hour, after the project's 06:43 ci-health run
+  workflow_dispatch:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - src/packaging/work-gate-a11ign-readers.test.ts
+      - src/ci-health-liveness.test.ts
+      - src/test-host.ts
+      - src/test-host-setup.ts
+      - src/test-host-project-tree.ts
+      - src/test-host-project-tree.test.ts
+      - src/lib/settings-root.ts
+      - .github/workflows/project-tree-tests.yml
+
+permissions:
+  contents: read
+
+env:
+  PROJECT_REPOSITORY: a11ign/a11ign
+  npm_config_fetch_retries: 5
+
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('project-tree-{0}', github.event.pull_request.number) || format('project-tree-run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  project-tree:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # The tests load the project's cause modules, so neither checkout keeps a credential for them to read.
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: The project, read-only and public, with no credential kept
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ env.PROJECT_REPOSITORY }}
+          ref: main
+          path: project
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - name: Install the tool
+        run: npx pnpm@10.34.5 install --frozen-lockfile --ignore-scripts
+      - name: The project-tree tests, against the project's checkout
+        run: AGENT_ORG_TEST_PROJECT_TREE="$GITHUB_WORKSPACE/project" node_modules/.bin/rstest run --config scripts/rstest/rstest.config.ts src/packaging/work-gate-a11ign-readers.test.ts src/ci-health-liveness.test.ts

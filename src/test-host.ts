@@ -11,6 +11,9 @@
  *   - THE SENTINEL: the files of the live host are fingerprinted before and after, and a run during which one changed fails. It only reads. It is what
  *     catches a write through a path the override did not cover.
  *
+ * A RUN MAY BE POINTED AT A NAMED CHECKOUT ON PURPOSE (HEY-76, `test-host-project-tree.ts`): the fixture host then names a clone of it, and the sentinel
+ * watches the named checkout's own declarations too. The host file stays the fixture's, so no run is handed a real one.
+ *
  * `test-host-setup.ts` IS THE OTHER ENTRY, for `node --test` and for any worker the globalSetup did not reach.
  *
  * NOTHING HERE MAY IMPORT `project-config.ts` OR WHAT REACHES IT: that module resolves the project from `AGENT_ORG_HOST` AS IT LOADS, before the override.
@@ -22,7 +25,8 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sandboxGitEnv } from "./lib/git-env.ts";
-import { DECLARATION_IN_SETTINGS, settingsRootsIn } from "./lib/settings-root.ts";
+import { DECLARATION_IN_SETTINGS, SETTINGS_FOLDER, settingsRootsIn } from "./lib/settings-root.ts";
+import { cloneProjectTree, namedTreeIn, PROJECT_TREE_ENV, ProjectTreeRefusal } from "./test-host-project-tree.ts";
 
 /** The host file the run laid. A process whose `AGENT_ORG_HOST` is this one already has its fixture, so it lays nothing and watches nothing of it. */
 export const TEST_HOST_LAID_ENV = "AGENT_ORG_TEST_HOST_LAID";
@@ -33,10 +37,10 @@ const FIXTURE_PROJECT = "src/packaging/fixtures/project-tree";
 
 /**
  * rstest's globalSetup entry: it runs before any test file loads, and returns the teardown. It LAYS ITS OWN HOST WHATEVER IT INHERITS. The teardown
- * THROWS on a changed live file, which is what fails the run: rstest runs it in a process of its own, whose exit code is not the run's.
+ * THROWS on a changed watched file, which is what fails the run: rstest runs it in a process of its own, whose exit code is not the run's.
  */
 export default async function setup(): Promise<() => void> {
-  const changed = await watchLiveHost(process.env);
+  const changed = await watchRun(process.env);
   const remove = layTestHost(process.env);
   return () => {
     const paths = changed();
@@ -51,15 +55,38 @@ export async function preloadTestHost(env: NodeJS.ProcessEnv = process.env): Pro
     Reflect.deleteProperty(env, TICKET_HOST_ENV);
     return;
   }
-  const changed = await watchLiveHost(env);
-  const remove = layTestHost(env);
+  const changed = await watchRun(env);
+  const remove = layOrExit(env);
   process.once("exit", () => {
     remove();
     failOn(changed());
   });
 }
 
-/** Say each of `paths`, the live files that changed, and fail this process when there is one. */
+/** `layTestHost` of `env` for the preload: a refused checkout is said in its one line, not as a stack, and ends the process before any test loads. */
+function layOrExit(env: NodeJS.ProcessEnv): () => void {
+  try {
+    return layTestHost(env);
+  } catch (error) {
+    return exitOnRefusal(error);
+  }
+}
+
+/** Say the refusal `error` in its one line and end the process; any other error is thrown on. */
+function exitOnRefusal(error: unknown): never {
+  if (!(error instanceof ProjectTreeRefusal)) throw error;
+  console.error(error.message);
+  process.exit(1);
+}
+
+/** Watch the live host and the named checkout `env` leads to. Returns what names the files that differ now, each once. */
+async function watchRun(env: NodeJS.ProcessEnv): Promise<() => string[]> {
+  const live = await watchLiveHost(env);
+  const named = watchNamedTree(env);
+  return () => [...new Set([...live(), ...named()])];
+}
+
+/** Say each of `paths`, the watched files that changed, and fail this process when there is one. */
 function failOn(paths: readonly string[]): void {
   if (paths.length === 0) return;
   console.error(paths.map(changedLine).join("\n"));
@@ -75,7 +102,20 @@ function failOn(paths: readonly string[]): void {
 export async function watchLiveHost(env: NodeJS.ProcessEnv, home: string = homedir()): Promise<() => string[]> {
   const { hostFilePath } = await import("./install/paths.ts");
   const hosts = [hostFilePath(env, home), env[TICKET_HOST_ENV]].filter((host): host is string => Boolean(host) && host !== env[TEST_HOST_LAID_ENV]);
-  const paths = new Set(hosts.flatMap((host) => [host, ...declarationsOf(host)]));
+  return watchFiles(new Set(hosts.flatMap((host) => [host, ...declarationsOf(host)])));
+}
+
+/**
+ * Fingerprint the declarations of the checkout `env` names on purpose, which may be a live project's own. The run is given a clone, so a change here
+ * came past it. Returns what names the files that differ now.
+ */
+export function watchNamedTree(env: NodeJS.ProcessEnv): () => string[] {
+  const tree = namedTreeIn(env);
+  return watchFiles(tree === null ? [] : [join(tree, DECLARATION_IN_SETTINGS), join(tree, SETTINGS_FOLDER, "host.json")]);
+}
+
+/** Fingerprint `paths` as they are now, and return what names those that differ when it is called. */
+function watchFiles(paths: Iterable<string>): () => string[] {
   const before = [...paths].map((path) => ({ path, was: fingerprintOf(path) }));
   return () => before.filter(({ path, was }) => fingerprintOf(path) !== was).map(({ path }) => path);
 }
@@ -98,16 +138,54 @@ function fingerprintOf(path: string): string {
   }
 }
 
-/** Point `env` at a fixture host laid in a new temporary directory, and away from the live one. Returns what removes the directory. */
+/**
+ * Point `env` at a fixture host laid in a new temporary directory, and away from the live one. When `env` names a checkout, the host's project is a
+ * clone of it. Returns what removes the directory.
+ */
 export function layTestHost(env: NodeJS.ProcessEnv): () => void {
   const scratch = mkdtempSync(join(tmpdir(), "agent-org-test-host-"));
+  const remove = () => rmSync(scratch, { recursive: true, force: true });
+  removingOnThrow(remove, () => layTestHostIn(scratch, env));
+  return remove;
+}
+
+/** Do `lay`, and call `remove` when it throws. */
+function removingOnThrow(remove: () => void, lay: () => void): void {
+  try {
+    lay();
+  } catch (error) {
+    remove();
+    throw error;
+  }
+}
+
+/** Lay the run's host and home under `scratch`, and name them in `env`. */
+function layTestHostIn(scratch: string, env: NodeJS.ProcessEnv): void {
   const hostFile = layFixtureProject(TOOL_ROOT, join(scratch, "project"));
+  serveNamedTree(env, hostFile, join(scratch, "project-tree"));
   const home = join(scratch, "home");
   mkdirSync(home);
   writeFileSync(join(home, "host-file"), `${hostFile}\n`);
   Object.assign(env, { AGENT_ORG_HOST: hostFile, AGENT_ORG_HOME: home, [TEST_HOST_LAID_ENV]: hostFile, AGENT_ORG_UNDER_TEST: "1" });
   Reflect.deleteProperty(env, TICKET_HOST_ENV);
-  return () => rmSync(scratch, { recursive: true, force: true });
+}
+
+/**
+ * When `env` names a checkout, make the project of `hostFile` a clone of it, laid `into`. `env` then names the clone, so that no test is told where the
+ * checkout is, and a child of the run that starts in another directory still finds what it was named.
+ */
+function serveNamedTree(env: NodeJS.ProcessEnv, hostFile: string, into: string): void {
+  const tree = namedTreeIn(env);
+  if (tree === null) return;
+  nameCheckout(hostFile, cloneProjectTree(tree, into));
+  Object.assign(env, { [PROJECT_TREE_ENV]: into });
+}
+
+/** Make `checkout` the one the first project of `hostFile` names. */
+function nameCheckout(hostFile: string, checkout: string): void {
+  const host = JSON.parse(readFileSync(hostFile, "utf8")) as { projects: Array<{ checkout: string }> };
+  host.projects = host.projects.map((project, index) => (index === 0 ? { ...project, checkout } : project));
+  writeFileSync(hostFile, `${JSON.stringify(host, null, 2)}\n`);
 }
 
 /**
@@ -132,8 +210,8 @@ function git(root: string, args: readonly string[]): void {
   if (result.status !== 0) throw new Error(`git ${args.join(" ")} failed: ${result.stderr.trim()}`);
 }
 
-/** What the run says of a live file at `path` that changed. It does not say the run wrote it: the board, an update and a person write these files too. */
+/** What the run says of a watched file at `path` that changed. It does not say the run wrote it: the board, an update and a person write these files too. */
 function changedLine(path: string): string {
-  return `${path} changed while the tests ran, and it is a file of this machine's live host, which no test may write. `
+  return `${path} changed while the tests ran, and no test may write it: it is a file of this machine's live host, or of the checkout the run was named. `
     + "Something else may have written it (the board, `doctor --fix`, an update, a person): compare it with what it should hold before you undo anything.";
 }

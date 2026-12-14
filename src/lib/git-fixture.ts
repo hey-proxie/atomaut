@@ -1,0 +1,12 @@
+/**
+ * library: `git` for a test that builds a repository of its own -- a commit needs no identity from the machine, and neither its signing nor its hooks run
+ */
+import { execFileSync } from "node:child_process";
+import { sandboxGitEnv } from "./git-env.ts";
+
+const OWN_SETTINGS = ["user.name=fixture", "user.email=fixture@example.invalid", "commit.gpgsign=false", "core.hooksPath=/dev/null"];
+
+/** Run `git` with `args` in `cwd`, and return what it printed. */
+export function fixtureGit(cwd: string, ...args: string[]): string {
+  return execFileSync("git", [...OWN_SETTINGS.flatMap((setting) => ["-c", setting]), ...args], { cwd, env: sandboxGitEnv(), encoding: "utf8", stdio: "pipe" });
+}
