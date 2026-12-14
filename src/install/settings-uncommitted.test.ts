@@ -118,6 +118,11 @@ test("a git that cannot read the status is said, never reported as committed", a
   assert.deepEqual(rows.map((row) => [row.detail, row.warning]), [["git could not say whether project.json is committed", true]]);
 });
 
+test("a project with no id, which no row could be named for, gives none", async () => {
+  const root = settingsFolder();
+  assert.deepEqual(await rowsFor({ settings: root }), []);
+});
+
 test("a host file that does not read or does not parse gives no row", async () => {
   assert.deepEqual(await uncommittedSettingsChecks(null, realGit), []);
   assert.deepEqual(await uncommittedSettingsChecks("not json", realGit), []);

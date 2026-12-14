@@ -41,7 +41,7 @@ test("layFixtureProject's host file names the copy, which is a committed reposit
 });
 
 test("layTestHost points the environment at a fixture under the temp directory and away from the live host, and removes it", () => {
-  const env: NodeJS.ProcessEnv = { AGENT_ORG_HOST: "/live/host.json", AGENT_ORG_HOME: "/live", AGENT_ORG_TICKET_HOST: "/live/host.json" };
+  const env: NodeJS.ProcessEnv = { AGENT_ORG_HOST: "/live/host.json", AGENT_ORG_HOME: "/live", [TICKET_ENV.host]: "/live/host.json" };
   const remove = layTestHost(env);
   const hostFile = env.AGENT_ORG_HOST ?? "";
   assert.notEqual(hostFile, "/live/host.json");
