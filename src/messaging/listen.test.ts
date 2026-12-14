@@ -590,7 +590,7 @@ describe("(#3646) the walk-through's readers are handed the fleet-watch files an
 });
 
 describe("HEY-68: messaging contract 1.2 in the running listener", () => {
-  test("HEY-68: intents reach onIntent and never the queue", async () => {
+  test("intents reach onIntent and never the queue", async () => {
     const { ledger, inbound } = core();
     const provider = createFakeProvider({ interruptible: true });
     const queue = recordingQueue();
@@ -603,7 +603,7 @@ describe("HEY-68: messaging contract 1.2 in the running listener", () => {
     assert.deepEqual([queue.calls, forwarded, provider.sent], [[], [], []]);
   });
 
-  test("HEY-68: an inbound event from the provider's identity is queued for the liaison, saying nobody verified who spoke", async () => {
+  test("an inbound event from the provider's identity is queued for the liaison, saying nobody verified who spoke", async () => {
     const { ledger } = core();
     const provider = createFakeProvider({ identity: { from: "room" } });
     const inbound = createInbound({ ledger, chairman: CHAIRMAN, identity: provider.identity });
@@ -630,7 +630,7 @@ describe("HEY-68: messaging contract 1.2 in the running listener", () => {
     assert.equal(checkMessage(lines, { ref: "1", text: null }).ok, false, "no Telegram ref names it");
   });
 
-  test("HEY-68: an identity's message the queue could not take is ledgered under its own ref, as unverified", async () => {
+  test("an identity's message the queue could not take is ledgered under its own ref, as unverified", async () => {
     const { ledger } = core();
     const inbound = createInbound({ ledger, chairman: CHAIRMAN, identity: { from: "room" } });
     const action = inbound.accept({ id: 2, from: "room", kind: "message", text: "what is ready" });
@@ -642,7 +642,7 @@ describe("HEY-68: messaging contract 1.2 in the running listener", () => {
     assert.deepEqual([line?.messageRef, line?.from, told], ["event-2", "room", ["event-2"]]);
   });
 
-  test("HEY-68: the listener hands its provider the intent handler and the provider's identity, and says to a spoken one", () => {
+  test("the listener hands its provider the intent handler, checks events against its identity, and sends a spoken one the spoken form", () => {
     assert.match(SOURCE, /onIntent: createIntentHandler\(\{ provider, ledger, log: err \}\)/);
     assert.match(SOURCE, /createInbound\(\{ ledger, chairman, identity: provider\.identity \}\)/);
     assert.match(SOURCE, /const send = speaking\(provider\.capabilities, /);

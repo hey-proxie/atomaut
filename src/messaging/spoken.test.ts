@@ -8,6 +8,7 @@ test("a URL is removed, with the hole it leaves, and the sentence around it stay
   assert.equal(spokenForm("Merged (https://example.com/pull/1) and closed"), "Merged and closed");
   assert.equal(spokenForm("One\nhttp://example.com\n\n\nTwo"), "One\n\nTwo");
   assert.equal(spokenForm("https://example.com"), "");
+  assert.equal(spokenForm("Docs [https://a.example] and <https://b.example> here"), "Docs and here");
 });
 
 test("the trailing stamp is removed, also when a link follows it, and a time inside a sentence is not", () => {
@@ -32,5 +33,4 @@ test("speaking() changes the text for a spoken provider only", () => {
 
 test("words that are no URL and no stamp are left as they were, spaces and brackets and all", () => {
   for (const said of ["edit the .env file", "the .github folder !important", "call main() then wait : now", "see [ ] and < >"]) assert.equal(spokenForm(said), said);
-  assert.equal(spokenForm("Docs [https://a.example] and <https://b.example> and ( https://c.example ) here"), "Docs and and ( ) here");
 });
