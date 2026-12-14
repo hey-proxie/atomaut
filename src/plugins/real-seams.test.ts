@@ -45,6 +45,15 @@ test("A11-432: realExecAsync writes `input` to the program's stdin and closes it
   assert.deepEqual([answer.status, answer.stdout], [0, "a prompt on stdin"]);
 });
 
+test("HEY-69: aborting realExecAsync's `signal` stops the program, so a long wait does not outlive its caller", async () => {
+  const ending = new AbortController();
+  const answering = realExecAsync(process.execPath, ["-e", "setTimeout(() => {}, 60_000)"], { timeoutMs: 8_000, signal: ending.signal });
+  ending.abort();
+  const answer = await answering;
+  assert.equal(answer.status, null);
+  assert.match(String(answer.spawnError), /abort/i);
+});
+
 test("A11-279: under the test runner `tailscale` is refused before anything is spawned, by realExec and realExecAsync", async () => {
   await withStandIn(async (shim) => {
     const sync = realExec("tailscale", ["serve", "--https=9443", "off"], { env: shim.env });

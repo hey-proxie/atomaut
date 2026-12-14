@@ -24,7 +24,7 @@ function secret(name: string, text: string, mode = 0o600): string {
 }
 
 const CONFIG: MessagingOn = { enabled: true, provider: "telegram", tokenFile: secret("token", TOKEN), chairmanFile: secret("chairman.json", JSON.stringify({ userId: 4242, chatId: 4242 })),
-  announcementsFile: null, summary: null, milestones: null };
+  announcementsFile: null, summary: null, milestones: null, liveDelivery: [] };
 
 /** A fake Telegram: every method succeeds; the polling variant's poll answers nothing. */
 function telegram() {

@@ -49,9 +49,44 @@ chairman has paired (NOT YET PAIRED is not a failure; the row names `agent-org m
 
 **Interrupt.** A `send` that is cut should resolve with `interrupted: true`. It may reject, but core takes a rejection as not delivered and may send that text again. The suite cannot tell an `interrupt` that does nothing from one that works when a send of `maxText` characters ends within a second.
 
-**Intents.** `onIntent({ kind })` takes `stop`, `wake` and `sleep`. None of them is a message: none reaches the liaison's queue, and each is one `direction: "intent"` ledger line. `stop` calls `interrupt`. `wake` and `sleep` are only written down; what they change is the provider's own. A provider calls `onIntent` as soon as it hears one, without waiting for a message it handed over earlier.
+**Intents.** `onIntent({ kind })` takes `stop`, `wake` and `sleep`. None of them is a message: none reaches the liaison's queue, and each is one ledger line with no content (`direction: "in", kind: "intent"`). `stop` calls `interrupt` and then stops the liaison's turn (HEY-69, below). `wake` and `sleep` are only written down; what they change is the provider's own. A provider calls `onIntent` as soon as it hears one, without waiting for a message it handed over earlier.
 
 **Events and identity.** A voice provider has no user id and chat id. It declares `identity`, and hands `inbound.accept` an event: `{ id, from, kind: "message", text }` or `{ id, from, kind: "button", data }`. `from` must equal `identity.from`, and `id` must be a safe integer the provider never uses twice, across restarts too. The message's ref, in the liaison's order, in `send`'s `replyTo` and in `chairman:reply --to`, is `event-<id>`, so it never names a Telegram message. The words pass the same credential classifier. A voice provider has no speaker verification, so its identity is whoever is in the room: enabling one lets anybody within earshot queue a message for the liaison. So the order the liaison reads says the speaker was not verified, and those words never stand for the chairman's: `chairman:record`, `chairman:correct`, `chairman:queue add` and `chairman:watch add` refuse their ref. `chairman:ask-ceo` takes it, and says in the question that nobody verified who spoke. An event names no earlier message, so it cannot answer a request: nothing said aloud is written to GitHub as the chairman's answer by the listener. `ListenOptions.chairman` is unchanged, and core mints an accepted event for that chairman.
+
+## Live delivery and the stop path (HEY-69)
+
+A spoken correction is no use minutes late, and before HEY-69 a message for a working liaison waited for the next `work:tick` (every 2 minutes, longer under load).
+
+**Live delivery** is off unless a project turns it on:
+
+```json
+"messaging": { "liveDelivery": ["liaison"] }
+```
+
+`liaison` is the only name it takes; any other value is refused by name. With it on, a chat message (or a button's order) for a liaison that herdr reports `working` is typed into its seat at once with one `herdr agent prompt`, and Claude Code folds it into the running turn. Nothing is cleared or compacted first, since that would wipe the work the message is about. This is the one exception to the rule that typing into a live turn interleaves with it ([ADR 0020](adr/0020-a-live-seat-takes-chat-while-busy.md)): no other seat gets it, `ceo` included, and no command-line flag asks for it. An idle liaison is prompted as before. A `blocked` one, or a prompt herdr refuses, is queued. A message typed live overtakes orders already queued for the liaison, so it says how many are still to come, and that they are older.
+
+**The fallback.** When a message for the liaison is queued (live delivery off, or not usable), the listener waits for the seat with `herdr agent wait` (`idle` or `done`, for at most 10 minutes, without blocking its loop) and then runs the tick's own delivery over the liaison's queued orders: the same batching, keep-or-clear and drop. An account or a seat out of its usage allowance is left queued, as the tick leaves it. A wait that times out or a herdr that fails is one line in the journal, and the tick delivers as it always did; a listener that stops ends its waits. A tick that delivers the same entry at the same moment can make the liaison read it twice, and the second copy, sent on what the tick read before the first, can land in the running turn even with live delivery off. That is accepted rather than locked against.
+
+**`interrupt:session liaison`** (`pnpm run interrupt:session liaison`, or `agent-org interrupt:session liaison`) sends Escape to the liaison, and takes no other name. It prints what it did:
+
+| Outcome | When | Exit |
+| --- | --- | --- |
+| `interrupted` | the liaison was `working` and was sent Escape | 0 |
+| `not-working` | it was `idle` or `done`; nothing sent | 0 |
+| `blocked` | it was at a menu, which Escape would dismiss; nothing sent | 0 |
+| `absent` | herdr lists no liaison | 2 |
+| `refused` | another name | 2 |
+| `failed` | herdr could not be asked or reports the seat `unknown`, or the send failed | 1 |
+
+**The stop path.** A `stop` intent never reaches the queue or the classifier. It calls the provider's `interrupt()` first, to stop the speech, and then interrupts the liaison, whether or not the first worked. The ledger line holds no words: `{ direction: "in", kind: "intent", intent: "stop", interrupted, seat }`, where `interrupted` is the provider's and `seat` is the outcome above, with `error` when either failed. A liaison that is `absent` or `failed` is also said in the journal.
+
+### What Escape cancels
+
+Observed on the agents host with Claude Code 2.1.346 under herdr 0.9.3, on a throwaway agent (never a seat of the org):
+
+- **The turn stops, a running tool call included.** A foreground command was killed at once, the transcript said `Interrupted`, and the agent read `done` within a second. The conversation is kept, so the next message continues it.
+- **A background command goes on.** One started with `run_in_background` ran to its end after the Escape.
+- **A message typed mid-turn and not yet taken in is not dropped.** It becomes the next turn as soon as the interrupt lands. So after "stop", a liaison still answers what was typed into it just before. Likewise an order queued for it is delivered once the stop has made it free.
 
 ## Decision 1. A provider-free core, and optional providers
 
