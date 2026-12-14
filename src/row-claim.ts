@@ -834,7 +834,7 @@ export function moveProjectStatus(issueNumber: number, statusName: string,
  *
  * #1373: CLEAN IS A FACT ABOUT WHAT GIT TRACKS. `runs/` is gitignored, so a worktree holding the only copies
  * of board snapshots reads clean and `git worktree remove` deletes them. It refuses, naming the count, unless
- * every `runs/` file is in the primary checkout with a matching non-empty sha256 -- `prune-worktrees.ts`'s
+ * every `runs/` file is in the primary checkout with a matching non-empty sha256 -- `lib/worktree-records.ts`'s
  * `unverifiedRecords`, the one predicate both removers share. `hash` is injectable so a test can drive the
  * row's incident: two failed reads that compare equal.
  * #2782: THE ROW'S CLAIM IS READ, AND THE LINE IS WRITTEN. `decline` already proved the row is claimed by `session`; this asks

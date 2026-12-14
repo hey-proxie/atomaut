@@ -12781,7 +12781,7 @@
   },
   "src/packaging/update-primary.test.ts": {
     "clean-code-book/ai-no-inline-comments": {
-      "count": 34
+      "count": 33
     },
     "clean-code-book/error-handling-is-one-thing": {
       "count": 4

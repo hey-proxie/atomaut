@@ -82,15 +82,17 @@
 // refused) and it does not touch the window at all.
 export const ACTIVITY_WINDOW_MS = 10 * 60 * 1000; // 10 minutes: survives a stash-then-checkout gap; still sweeps
                                             // a truly abandoned tree well within an hour of prune runs
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
+import { sandboxGitEnv } from "./lib/git-env.ts";
 import { isPrimaryWorktree } from "./lib/primary-worktree.ts";
 import { OPEN_PR_HOLD_FLAG } from "./lib/open-pr-hold-flag.ts";
-import { cleanliness, defaultRun, detachedMergeStatus, ignoredByAuthority, isWorkingTreeClean, mergeStatus, parseWorktreeList, primaryWorktreeOf, type WorktreeEntry } from "./lib/worktree-git.ts";
+import { cleanliness, detachedMergeStatus, ignoredByAuthority, isWorkingTreeClean, mergeStatus, parseWorktreeList, primaryWorktreeOf, type WorktreeEntry } from "./lib/worktree-git.ts";
 import { listRecordFiles, RECORDS_DIR, sha256OfFile, unverifiedRecords } from "./lib/worktree-records.ts";
-// RELATIVE for the same reason as `cli-flags.ts` below (#1373): `row-claim.ts` imports this file before
-// `pnpm install`, where a package specifier dies.
+// RELATIVE for the same reason as `cli-flags.ts` below (#1373): a package specifier dies before
+// `pnpm install`.
 import { worktreeOwner } from "./worktree-owner.ts";
 import { claimRefusal, defaultGh, recordRemoval, rowsClosed, type Gh } from "./worktree-removal.ts";
 import { readOpenPullHeads, type OpenPullHeads } from "./ticket-port/open-pull-heads.ts";
@@ -127,6 +129,9 @@ const sleep: (ms: number) => void = (ms): void => { Atomics.wait(new Int32Array(
 
 /** What the removal log names as the asker: this file's own CLI, run hourly by `a11ign-worktree-prune.service`. */
 const CALLER = "prune-worktrees.ts";
+
+const defaultRun: (cmd: string, args: string[], opts: { cwd: string; }) => string = (cmd, args, opts): string =>
+  execFileSync(cmd, args, { ...opts, env: sandboxGitEnv(), encoding: "utf8" });
 
 export { isPrimaryWorktree, OPEN_PR_HOLD_FLAG };
 export { cleanliness, detachedMergeStatus, ignoredByAuthority, isWorkingTreeClean, mergeStatus, parseWorktreeList, primaryWorktreeOf, type WorktreeEntry };
@@ -1296,8 +1301,8 @@ function recoveryNote(recovery: Recovery | null, salvaged: string[] | undefined)
 /**
  * HEY-84: the hold over ticket-mode trees, from this machine's ticket settings (the host file `env` names) and the board's queue. Settings that
  * cannot be read (a host without ticket mode) hold nothing, and `notice` is the line that says so: a prune that stopped there would leave every
- * other tree on the host unpruned. Anything else that fails here ends the run, which removes nothing. The modules are imported late, because
- * `row-claim.ts` loads this file before `pnpm install`.
+ * other tree on the host unpruned. Anything else that fails here ends the run, which removes nothing. The modules are imported late, so that a caller of this file's other
+ * names does not load ticket mode.
  */
 export async function ticketHoldFrom(env: Record<string, string | undefined> = process.env): Promise<{ hold: TicketHold; notice: string | null; }> {
   const read = await ticketSettingsIn(env);
@@ -1350,9 +1355,9 @@ function flagOnIn(text: string | null, name: string): boolean {
 
 import { pathToFileURL } from "node:url";
 import { realpathSync } from "node:fs";
-// #1373: RELATIVE, not `@a11ign/screenreader-fleet/cli-flags` -- `row-claim.ts` imports this file now, and
-// `close-rows-for-merged-pr.ts`, `close-rows-sweep.ts` and `workflow-run-liveness.ts` run it before
-// `pnpm install`, where a package specifier dies (`pre-install-import-graph.test.ts`).
+// #1373: RELATIVE, not `@a11ign/screenreader-fleet/cli-flags` -- this file has run before `pnpm install`,
+// where a package specifier dies (`pre-install-import-graph.test.ts`), and `close-rows-for-merged-pr.ts`,
+// `close-rows-sweep.ts` and `workflow-run-liveness.ts` run their closures there.
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
   main();

@@ -1,6 +1,7 @@
 /**
  * What git says about a worktree: the listing, whether its tree is clean, and whether its commits are on `origin/main`. Moved out of `prune-worktrees.ts`
  * (HEY-80), which re-exports these names, because row mode reads them and that file also reaches ticket mode: a change on the ticket side selected row mode's tests.
+ * `prune-worktrees.ts` keeps its own copy of `defaultRun`: the spawn guards read a file's git seams from the runner that file declares.
  *
  * @module
  */
@@ -150,9 +151,9 @@ function askedOfAuthority(authorityPath: string, untracked: string[], run: typeo
  * firing for as long as the tree exists. That is not a prune defect: the answer git gave was correct for
  * that tree. It is the wrong tree to have asked.
  *
- * So the PRIMARY checkout is asked instead -- `git check-ignore` run at today's `main`. The file already
- * consults the primary for exactly this class of judgement (`unverifiedRecords` compares `runs/` records
- * against it, #1373), so this is a move the module already makes rather than a new dependency.
+ * So the PRIMARY checkout is asked instead -- `git check-ignore` run at today's `main`. The prune already
+ * consults the primary for exactly this class of judgement (`unverifiedRecords` in `worktree-records.ts`
+ * compares `runs/` records against it, #1373), so this is no new dependency.
  *
  * THE TRISTATE, from `mergeStatus`'s own shape: `check-ignore` exits 1 for its documented "no rule
  * matched" answer and 128 when it could not ask at all (a path outside the repository, an unreadable
