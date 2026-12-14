@@ -1,5 +1,0 @@
----
-"agent-org": minor
----
-
-A project's settings can be kept on the machine, apart from the repository they point into (HEY-2). The host file's `projects[].settings` names the folder that holds the project's `.agent-org/` (`project.json`, roles, memories, switches), by convention `~/.agent-org/projects/<id>/`, and `projects[].checkout` keeps naming the repository. A path that starts with `.agent-org/` is read in the settings folder, and every other relative path, which names a file of the repository (`units.reports` scripts, `docs/lane-ownership.json`, `teamAccess.declaration`, releasable paths), is read in the checkout. The plugin `causes.module` names is the project's code and stays in the checkout's `.agent-org/`. Git, worktrees, `beforeTick` and `primary:update` run in the checkout, so a settings folder with no remote is never fetched. A host that names no `settings` reads everything from its checkout, as before. `docs/guide/onboard.md` says how agents change the settings with review and history: a settings folder that is a git repository, with a local history or as a settings repository changed by pull request.
