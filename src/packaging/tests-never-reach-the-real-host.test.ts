@@ -12,17 +12,14 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { canaryUnderNodeTest, canaryUnderRstest, entriesUnder } from "../lib/canary-run-fixture.ts";
+import { canaryUnderNodeTest, canaryUnderRootRunner, canaryUnderRstest, entriesUnder, NO_ROOT_CONFIG } from "../lib/canary-run-fixture.ts";
 
 const REPO = fileURLToPath(new URL("../../", import.meta.url));
-const CONFIG_PATH = join(REPO, "scripts", "rstest", "rstest.config.ts");
-const config: { globalSetup: string[]; setupFiles: string[] } | undefined = existsSync(CONFIG_PATH) ? (await import(pathToFileURL(CONFIG_PATH).href)).default : undefined;
-const skip = config === undefined ? "scripts/rstest/rstest.config.ts is not laid out beside this file (ci.yml's agentOrg job copies no scripts/)" : undefined;
 const UI = join(REPO, "ui");
 const UI_CONFIG_PATH = join(UI, "rstest.config.ts");
 type UiProject = { name: string; globalSetup?: string[]; setupFiles?: string[] };
 const uiProjects: UiProject[] | undefined = existsSync(UI_CONFIG_PATH) ? (await import(pathToFileURL(UI_CONFIG_PATH).href)).default.projects : undefined;
-const skipUi = uiProjects === undefined ? "ui/rstest.config.ts is not laid out beside this file" : skip;
+const skipUi = uiProjects === undefined ? "ui/rstest.config.ts is not laid out beside this file" : NO_ROOT_CONFIG;
 
 const scratch = mkdtempSync(join(tmpdir(), "real-host-guard-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
@@ -81,11 +78,6 @@ function plantSentinel(dir: string) {
 
 type Shell = ReturnType<typeof liveShell>;
 
-/** `body` as the one test of a run in `shell` under the real config's `globalSetup` and `setupFiles`. */
-function underRstest(shell: Shell, body: string) {
-  return canaryUnderRstest(shell, body, `include: ["*.fixture.test.ts"], globals: true, ${entriesUnder(REPO, config)}`);
-}
-
 /** `body` as the one test of a run in `shell` with one project that has the entries of `ui/`'s `project`. */
 function underUiProject(shell: Shell, body: string, project: UiProject | undefined) {
   const only = `name: "canary", root: ${JSON.stringify(shell.dir)}, include: ["*.fixture.test.ts"], globals: true, ${entriesUnder(UI, project)}`;
@@ -110,14 +102,14 @@ function assertCaught({ sentinel }: Shell, { status, output }: { status: number 
   for (const path of [sentinel.host, sentinel.declaration]) assert.ok(output.includes(`${path} changed while the tests ran`), `the run names ${path}:\n${output}`);
 }
 
-test("under rstest, a planted live host is never resolved: every host.json and project.json is the run's own fixture", { skip }, () => {
+test("under rstest, a planted live host is never resolved: every host.json and project.json is the run's own fixture", { skip: NO_ROOT_CONFIG }, () => {
   const shell = liveShell("rstest-resolves");
-  assertNeverReached(shell, underRstest(shell, RESOLVER));
+  assertNeverReached(shell, canaryUnderRootRunner(shell, RESOLVER));
 });
 
-test("under rstest, a run that changes the live host's files fails and names them", { skip }, () => {
+test("under rstest, a run that changes the live host's files fails and names them", { skip: NO_ROOT_CONFIG }, () => {
   const shell = liveShell("rstest-writes");
-  assertCaught(shell, underRstest(shell, WRITER));
+  assertCaught(shell, canaryUnderRootRunner(shell, WRITER));
 });
 
 test("under `node --test` with the preload, a planted live host is never resolved", () => {

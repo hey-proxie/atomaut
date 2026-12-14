@@ -11,16 +11,12 @@ import assert from "node:assert/strict";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { canaryUnderNodeTest, canaryUnderRstest, entriesUnder, runNode, type ChildRun } from "../lib/canary-run-fixture.ts";
+import { fileURLToPath } from "node:url";
+import { canaryUnderNodeTest, canaryUnderRootRunner, NO_ROOT_CONFIG, PRELOAD, runNode, type ChildRun } from "../lib/canary-run-fixture.ts";
 import { fixtureGit } from "../lib/git-fixture.ts";
 import { PROJECT_TREE_ENV } from "../test-host-project-tree.ts";
 
 const REPO = fileURLToPath(new URL("../../", import.meta.url));
-const CONFIG_PATH = join(REPO, "scripts", "rstest", "rstest.config.ts");
-const config: { globalSetup: string[]; setupFiles: string[] } | undefined = existsSync(CONFIG_PATH) ? (await import(pathToFileURL(CONFIG_PATH).href)).default : undefined;
-const skip = config === undefined ? "scripts/rstest/rstest.config.ts is not laid out beside this file (ci.yml's agentOrg job copies no scripts/)" : undefined;
-const PRELOAD = pathToFileURL(join(REPO, "src", "test-host-setup.ts")).href;
 const FIXTURE = join(REPO, "src", "packaging", "fixtures", "project-tree");
 /** The shape of a11ign's script that the pin in `ci-health-liveness.test.ts` matches. */
 const CI_HEALTH_SCRIPT = `const WINDOW_DAYS = 7;
@@ -57,24 +53,24 @@ const WRITER = `const { writeFileSync } = await import("node:fs");
 const LEAK = `const { writeFileSync } = await import("node:fs");
   writeFileSync(process.env.HEY76_NAMED_DECLARATION, "{\\"written\\":\\"by a test\\"}");`;
 
-test("under rstest, a named checkout is served as a clone of its committed tree", { skip }, () => {
+test("under rstest, a named checkout is served as a clone of its committed tree", { skip: NO_ROOT_CONFIG }, () => {
   const shell = shellNaming("rstest-reads");
-  assertServedAClone(shell, underRstest(shell, READER));
+  assertServedAClone(shell, canaryUnderRootRunner(shell, READER));
 });
 
-test("under rstest, a test that writes the project it is served leaves the named checkout as it was", { skip }, () => {
+test("under rstest, a test that writes the project it is served leaves the named checkout as it was", { skip: NO_ROOT_CONFIG }, () => {
   const shell = shellNaming("rstest-writes");
-  const { declaration } = seenBy<{ declaration: string }>(shell, underRstest(shell, WRITER));
+  const { declaration } = seenBy<{ declaration: string }>(shell, canaryUnderRootRunner(shell, WRITER));
   assert.ok(isUnder(shell.temp, declaration), declaration);
 });
 
-test("under rstest, a run that changes the named checkout's declaration fails and names it", { skip }, () => {
+test("under rstest, a run that changes the named checkout's declaration fails and names it", { skip: NO_ROOT_CONFIG }, () => {
   const shell = shellNaming("rstest-leaks");
-  assertCaught(shell, underRstest(shell, LEAK));
+  assertCaught(shell, canaryUnderRootRunner(shell, LEAK));
 });
 
-test("under rstest, a name that is no checkout fails the run before any test", { skip }, () => {
-  assertRefused("rstest-refused", underRstest);
+test("under rstest, a name that is no checkout fails the run before any test", { skip: NO_ROOT_CONFIG }, () => {
+  assertRefused("rstest-refused", canaryUnderRootRunner);
 });
 
 test("under `node --test` with the preload, a named checkout is served as a clone of its committed tree", () => {
@@ -155,11 +151,6 @@ function shellNaming(label: string, tree?: string) {
   };
   for (const name of ["A11Y_PRIVATE_TMP_RUN", "AGENT_ORG_TEST_HOST_LAID", "NODE_TEST_CONTEXT"]) delete env[name];
   return { dir, temp, named, out, env };
-}
-
-/** `body` as the one test of a run in `shell` under the real config's `globalSetup` and `setupFiles`. */
-function underRstest(shell: Shell, body: string): ChildRun {
-  return canaryUnderRstest(shell, body, `include: ["*.fixture.test.ts"], globals: true, ${entriesUnder(REPO, config)}`);
 }
 
 /** The meta tests of the two real files that need a named checkout, and the pin, as `shell` runs them. */

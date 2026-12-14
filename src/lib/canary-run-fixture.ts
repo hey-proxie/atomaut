@@ -9,12 +9,23 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const REPO = fileURLToPath(new URL("../../", import.meta.url));
-const PRELOAD = pathToFileURL(join(REPO, "src", "test-host-setup.ts")).href;
+const CONFIG_PATH = join(REPO, "scripts", "rstest", "rstest.config.ts");
+/** The root suite's own config, or `undefined` in a layout that holds no `scripts/`. */
+const rootEntries: RunnerEntries | undefined = existsSync(CONFIG_PATH) ? (await import(pathToFileURL(CONFIG_PATH).href)).default : undefined;
+/** The `node --import` entry of the runner. */
+export const PRELOAD = pathToFileURL(join(REPO, "src", "test-host-setup.ts")).href;
+/** Why a case that needs the root suite's config is skipped, or `undefined` when the config is there. */
+export const NO_ROOT_CONFIG = rootEntries === undefined ? "scripts/rstest/rstest.config.ts is not laid out beside this file (ci.yml's agentOrg job copies no scripts/)" : undefined;
 
 /** Where a canary is written and run, and the environment it is run with. */
 export type CanaryShell = Readonly<{ dir: string; env: NodeJS.ProcessEnv }>;
 export type ChildRun = { status: number | null; output: string };
 export type RunnerEntries = { globalSetup?: string[]; setupFiles?: string[] };
+
+/** `body` as the one test of a run in `shell` under the root suite's `globalSetup` and `setupFiles`. */
+export function canaryUnderRootRunner(shell: CanaryShell, body: string): ChildRun {
+  return canaryUnderRstest(shell, body, `include: ["*.fixture.test.ts"], globals: true, ${entriesUnder(REPO, rootEntries)}`);
+}
 
 /** The `globalSetup` and `setupFiles` of `entries` as config text, their paths read from `base`. */
 export function entriesUnder(base: string, entries: RunnerEntries | undefined): string {
