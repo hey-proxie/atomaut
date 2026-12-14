@@ -53,7 +53,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { sandboxGitEnv } from "./lib/git-env.ts";
 import { REPO } from "./project-identity.ts";
-import { parseWorktreeList } from "./prune-worktrees.ts";
+import { parseWorktreeList } from "./lib/worktree-git.ts";
 import { stampWorktree } from "./worktree-owner.ts";
 import { recordRemoval } from "./worktree-removal.ts"; // #2827
 // RELATIVE, not the `@a11ign/screenreader-fleet/cli-flags` package specifier -- see `row-claim.ts`'s own

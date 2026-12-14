@@ -5,6 +5,8 @@
  * The graph is the one `check:changed` selects by, over the same files, so an edge here is an edge there: an import, a re-export, or a relative path in a string. A program spawned from the
  * other side is named by its command (`command-program.ts`), and what both sides read lives in a module that imports neither.
  *
+ * One way counts too where it is wide: row mode reads worktrees from `lib/`, not from `prune-worktrees.ts`, which also loads ticket mode's settings.
+ *
  * THIS IS A TREE READER (`git ls-files`), so `check:changed` runs it on every source change.
  */
 import assert from "node:assert/strict";
@@ -53,4 +55,10 @@ test("no import cycle holds both a row-mode module and a ticket-side module", ()
 
 test("a change to a program row mode spawns still selects the launch-guard pin, which reads it by a computed path", () => {
   assert.ok(filesReaching(importers, sources, ["src/host-units.ts"]).has("src/unpark-satisfied.test.ts"));
+});
+
+test("a change to ticket mode's settings does not select the tests of row mode's worktree readers", () => {
+  const reached = filesReaching(importers, sources, ["src/ticket-mode/settings.ts"]);
+  assert.ok(reached.has("src/prune-worktrees.ts"), "the control: the prune does load them");
+  assert.deepEqual(["src/row-claim.ts", "src/wake/ci-class-and-spares.ts", "src/work-gate.ts"].filter((path) => reached.has(path)), []);
 });

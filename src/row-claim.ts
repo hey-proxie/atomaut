@@ -106,7 +106,8 @@ import { CLAIM_GUARD_HELD_KIND, CLAIM_REFUSED_KIND, FAILURE_LEDGER_FILE, recordF
 import { LS_REMOTE_ARGS, branchesForRow } from "./row-claim/row-branch-rule.ts";
 import { sandboxGitEnv } from "./lib/git-env.ts";
 import { pnpmCliInvocation } from "./lib/npm-cli-executable.ts";
-import { primaryWorktreeOf, unverifiedRecords } from "./prune-worktrees.ts";
+import { primaryWorktreeOf } from "./lib/worktree-git.ts";
+import { unverifiedRecords } from "./lib/worktree-records.ts";
 import { claimRefusal, recordRemoval } from "./worktree-removal.ts";
 
 /** What the worktree-removal log (#2782) names as the asker for this file's two removers. */
