@@ -78,7 +78,9 @@ file is there. Any other node, such as one from nvm, is run by the path it has, 
 - **Stop:** say "stop", "stop Claude" or "Claude stop", as the whole utterance. It kills the speech, drops what was queued and interrupts the liaison. A message the liaison received just before
   the stop becomes its next turn, so it may still answer what you said before.
 
-A short sound says it woke, took your message, or went to sleep. It is left out while something else is playing.
+A short sound says it woke, took your message, or went to sleep. It is left out while something else is playing. To hear that your message was taken in words instead of the
+`Tink` sound, set `ack` to `spoken` (`agent-org plugin config voice ack=spoken`): it says "Got it.", "On it." or "One sec.", a different one each time, through Kokoro like a reply, and a stop or
+talking over it cuts it. It is left out, as the sound is, while you are still talking or something else plays. `ack: "off"` acknowledges nothing; `earcons: false` does not silence a spoken one.
 
 The liaison is told that each spoken message will be heard, so it answers short, without tables, paths or time stamps.
 
@@ -138,6 +140,7 @@ All are keys of `messaging`.
 | `wakePhrases` | `["hey claude"]` | what wakes it, at the start of an utterance |
 | `stopPhrases` | `["stop", "stop claude", "claude stop"]` | what stops it, as a whole utterance |
 | `sleepAfterSeconds` | `120` | the quiet after which it sleeps |
+| `ack` | `earcon` | how a message it took is acknowledged: `earcon` (the `Tink` sound, as `earcons` allows), `spoken` (a short phrase) or `off` |
 | `endSilenceMs` | `1500` | the pause, in milliseconds (30 to under 30000), that ends what you are saying |
 | `duplex` | `half`, and `full` with `capture: "helper"` | `half` or `full` |
 | `earcons` | `true` | the short sounds |

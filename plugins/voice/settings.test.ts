@@ -21,6 +21,11 @@ test("the default microphone is avfoundation's `default`, the input System Setti
   assert.equal(voiceSettings({ inputDevice: "MacBook Pro Microphone" }).inputDevice, "MacBook Pro Microphone", "a device named as ffmpeg lists it is used as given");
 });
 
+test("ack defaults to earcon, today's Tink, and takes spoken or off", () => {
+  assert.equal(voiceSettings({}).ack, "earcon");
+  assert.deepEqual(["spoken", "off"].map((ack) => voiceSettings({ ack }).ack), ["spoken", "off"]);
+});
+
 test("endSilenceMs defaults to 1500 ms, and a pause in range is used as given", () => {
   assert.equal(voiceSettings({}).endSilenceMs, 1500);
   assert.equal(voiceSettings({ endSilenceMs: 2000 }).endSilenceMs, 2000);
@@ -45,7 +50,7 @@ test("a refused setting says restarting cannot mend it, so the listener exits as
 test("a malformed setting is refused by name and never read as its default", () => {
   const wrong: [string, unknown][] = [
     ["voice", ""], ["inputDevice", -1], ["inputDevice", null], ["wakePhrases", []], ["wakePhrases", "hey claude"], ["stopPhrases", ["..."]],
-    ["sleepAfterSeconds", 0], ["sleepAfterSeconds", "120"], ["endSilenceMs", 0], ["endSilenceMs", "1500"], ["endSilenceMs", 30_000], ["duplex", "both"], ["earcons", "true"], ["speak", 0],
+    ["sleepAfterSeconds", 0], ["sleepAfterSeconds", "120"], ["endSilenceMs", 0], ["endSilenceMs", "1500"], ["endSilenceMs", 30_000], ["ack", "tink"], ["ack", true], ["duplex", "both"], ["earcons", "true"], ["speak", 0],
   ];
   for (const [name, value] of wrong) assert.throws(() => voiceSettings({ [name]: value }), new RegExp(`^TypeError: voice: messaging\\.${name} `), `${name}=${JSON.stringify(value)}`);
 });
