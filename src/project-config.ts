@@ -23,6 +23,7 @@ import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sandboxGitEnv } from "./lib/git-env.ts";
 import { folderOf } from "./lib/settings-root.ts";
+import { hasTicketOnlyShape } from "./ticket-mode/ticket-only-shape.ts";
 
 export { SETTINGS_FOLDER } from "./lib/settings-root.ts";
 
@@ -264,12 +265,6 @@ export function isTicketOnlyHost(hostPath: string): boolean {
     void error; // an unreadable host file is `primaryCheckout`'s refusal to name
     return false;
   }
-}
-
-/** Whether the parsed host file `host` has a `tickets` block, no `primary`, and no projects. */
-function hasTicketOnlyShape(host: unknown): boolean {
-  if (!isObject(host) || Object.hasOwn(host, "primary") || !isObject(host.tickets)) return false;
-  return !Object.hasOwn(host, "projects") || (Array.isArray(host.projects) && host.projects.length === 0);
 }
 
 /**
