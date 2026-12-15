@@ -194,8 +194,9 @@ testEach("a change since the last run that makes the whole suite run reuses noth
   assert.deepEqual(execute(repo.root, plan).calls, [[]]);
 });
 
-test("a path that makes the suite run, changed since the last run but not since the merge base, reuses nothing either", () => {
+test("a path that makes the suite run, changed since the last run but not since the merge base, reuses nothing and keeps no pass it did not run", () => {
   const repo = firstRun();
+  repo.git("checkout", "--quiet", "--", "src/asset.json");
   repo.git("commit", "--quiet", "-am", "wip");
   repo.git("checkout", "--quiet", "main");
   repo.edit("package.json", "{}\n");
@@ -207,6 +208,8 @@ test("a path that makes the suite run, changed since the last run but not since 
   assert.equal(plan.tests.kind, "selected", "the selection is against the new merge base, which holds the manifest");
   assert.deepEqual(plan.reuse?.reused, []);
   assert.match(plan.reuse?.reason ?? "", /package\.json/);
+  execute(repo.root, plan);
+  assert.deepEqual(readRecord(repo.root)?.passed, ["src/deep.test.ts", "src/direct.test.ts", "src/guard.test.ts"], "the test that names the data file was not run, so its pass is not kept");
 });
 
 test("a failed test is never reused, and the ones that passed beside it are", () => {
