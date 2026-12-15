@@ -15,6 +15,7 @@ import { setSignals, type BoardSignal } from "./board-signals/store.ts";
 import { dropLoginHeld, holdLogin, holdRunOnLogin, loginAct, loginFromStatus, loginHoldChanges, loginSentence, LOGIN_CHECK_EVERY_MS, LOGIN_PROBE_EVERY_MS, paneLoginState, releaseLogin, releaseRunOnLogin, type ClaudeLoginReads, type LoginRead } from "./claude-login.ts";
 import { closeReplaced } from "./pool-fresh-agent.ts";
 import type { PoolContext } from "./pool-context.ts";
+import { outcomeWritten } from "./pool-outcome.ts";
 import { readScreen } from "./pool-resume.ts";
 import { forgetRun, log, messageOf, runMembers, runPlace, update, updateEach } from "./pool-state.ts";
 import { type Entry } from "./queue/queue-entries-and-outcomes.ts";
@@ -186,10 +187,11 @@ function writeSignals(ctx: PoolContext, signals: readonly BoardSignal[]): boolea
 /**
  * Read whether the pane of the running run `entry` is at Claude Code's login screen, on the status `seen` this pass read, and hold it as Waiting: Claude login, never restarting it: the login is the host's. True while it is held:
  * the caller then skips every later step for the run (no start dialog, no safety prompt, no restart on a dialog, no end for having no outcome, no idle resume), as it does for a run out of allowance. A working agent is not at the
- * login screen, so its pane is not read, and a mark it carried is dropped. A pane that cannot be read keeps the mark the run has. `ctx` is the pool's.
+ * login screen, so its pane is not read, and a mark it carried is dropped. Neither is a run that wrote its outcome (it settles, whatever its pane quotes) or a talk session (a person's own, which a hold never stops). A pane that cannot be read keeps the mark the run has. `ctx` is the pool's.
  */
 export async function watchLogin(ctx: PoolContext, entry: Entry, seen: string): Promise<boolean> {
   if (seen === "working") return clearMarkOfWorking(ctx, entry);
+  if (entry.talk === true || outcomeWritten(runPlace(ctx, entry).dir)) return false;
   const screen = await readScreen(ctx, runPlace(ctx, entry));
   const current = ctx.store.get().entries.find((e) => e.ticket.key === entry.ticket.key);
   if (current?.phase !== "running") return false;

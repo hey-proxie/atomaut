@@ -3,7 +3,7 @@
 /** HEY-120: the doctor's `claude login` row judges `claude auth status --json` as the board does, and its `claude token` row warns when an unattended host has no token that outlives an interactive login, without ever putting the token in the row. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { claudeLoginCheck, claudeTokenCheck, LOGIN_EXPIRING_WITHIN_MS } from "./doctor-claude-login.ts";
+import { claudeLoginCheck, claudeRows, claudeTokenCheck, LOGIN_EXPIRING_WITHIN_MS } from "./doctor-claude-login.ts";
 import type { Check, DoctorDeps } from "./doctor.ts";
 
 const NOW = Date.UTC(2026, 11, 15, 19, 0, 0);
@@ -81,4 +81,18 @@ test("HEY-120: a file that cannot be read has no token line, and there is no row
   const unreadable = claudeTokenCheck({ platform: "linux", home: "/home/me", mode: () => 0o600, readFile: () => { throw new Error("EACCES"); } })!;
   assert.deepEqual([unreadable.ok, unreadable.warning], [true, true]);
   assert.equal(token({ text: `CLAUDE_CODE_OAUTH_TOKEN=${SECRET}\n` }, "darwin"), null);
+});
+
+const rowsOf = (over: object, file: Parameters<typeof token>[0]) => claudeRows({
+  exec: status(over), now: () => NOW, platform: "linux", home: "/home/me",
+  mode: () => (file === null ? null : file.mode ?? 0o600), readFile: () => file?.text ?? "", ownedByUser: () => true,
+});
+
+test("HEY-120: a shell that is logged out beside a token file the services read is a warning that says so, and without the file it stays a failure", () => {
+  const [warned, tokenRow] = rowsOf({ loggedIn: false }, { text: `CLAUDE_CODE_OAUTH_TOKEN=${SECRET}\n` });
+  assert.deepEqual([warned.name, warned.ok, warned.warning], ["claude login", true, true]);
+  assert.match(warned.detail, /this shell has no token, and the board's services read the one in \.config\/agent-org\/claude\.env/);
+  assert.deepEqual([tokenRow.name, tokenRow.ok, tokenRow.warning], ["claude token", true, undefined]);
+  assert.equal(rowsOf({ loggedIn: false }, null)[0].ok, false);
+  assert.equal(rowsOf({ loggedIn: true }, null).length, 2);
 });

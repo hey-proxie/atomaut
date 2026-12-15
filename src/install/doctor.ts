@@ -82,7 +82,7 @@ import { coreRowsHelpers, realExec, realExecAsync, realPlace, realProbe } from "
 import { corePolicy, reviewClaimIdentities } from "../plugins/policy.ts";
 import { loadedCodeHost } from "../plugins/code-host-slot.ts";
 import { readOrganisation, unclonedOf } from "../ticket-mode/org-repos.ts";
-import { claudeLoginCheck, claudeTokenCheck } from "./doctor-claude-login.ts";
+import { claudeRows } from "./doctor-claude-login.ts";
 import { cloneOfDeclared, repositoryOfClone, type DeclaredRepository } from "../declared-clone.ts";
 import { reviewerInstance, reviewerSeat } from "../review-attribution.ts";
 
@@ -367,8 +367,7 @@ export async function diagnose(deps: DoctorDeps): Promise<Check[]> {
     ...(noProject ? [] : await cloneKeyChecks(settings, deps)),
     herdrRow(herdr, deps),
     ...(herdr === null ? [] : herdrUpkeepChecks(deps)),
-    claudeLoginCheck(deps),
-    ...[claudeTokenCheck(deps)].filter((check): check is Check => check !== null),
+    ...claudeRows(deps),
     writerCheck(settings, plugins, deps),
     ...pluginChecks(settings, plugins),
     ...await preflightChecks(settings, deps),

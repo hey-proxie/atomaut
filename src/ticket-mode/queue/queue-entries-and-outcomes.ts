@@ -492,6 +492,8 @@ export type Entry = Readonly<{
   stoppedForUpdate?: StoppedForUpdate;
   /** Set when its worker declared a wait on other tickets and the board stopped the run and queued it again behind them (A11-272); its round resumes the same session once they are done. */
   stoppedForBlocker?: StoppedForBlocker;
+  /** Set when the board held this run at the host's expired Claude login and queued it again once the login worked (HEY-120); its round resumes the same session. */
+  stoppedForLogin?: Readonly<{ at: number }>;
   /** When the run first started (A11-261): its CI figures count the workflow runs created from then on, and a review round carries it, so every push of the run is counted. A retry builds the entry afresh and starts the count again. */
   ciSince?: number;
   /** Set on a run the board stopped and queued again because its ticket's CI passed twice its budget (A11-261): why, and how many board passes have gone by. The queued run is held back until two have, and its brief carries the reason. Dropped when the round starts. */

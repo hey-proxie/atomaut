@@ -3,9 +3,11 @@
 /** HEY-120: an expired Claude login makes the board hold every start and every run at the login screen, raise ONE needs-you item naming the host and the command, and resume the runs when a read says the login works. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { poolFixture } from "./pool-fixture.ts";
 import { herdrName } from "./pool.ts";
+import { ticketDir } from "./ticket-paths.ts";
 import { loadSignals, boardSignalsPath } from "./board-signals/store.ts";
 import { deliberateHold } from "./pool-start.ts";
 import { loginAct, loginSentence, LOGIN_CHECK_EVERY_MS, LOGIN_PROBE_EVERY_MS, type ClaudeLoginReads } from "./claude-login.ts";
@@ -174,4 +176,31 @@ test("HEY-120: the account's details in the status never reach the board's files
   const written = [readFileSync(boardSignalsPath(run.settings.stateDir), "utf8"), JSON.stringify(run.store.get()), JSON.stringify(run.pool.hostAlerts())].join("\n");
   assert.ok(!written.includes("someone@example.com") && !written.includes("Secret Org"));
   assert.equal(loginSentence(HOST), SENTENCE);
+});
+
+test("HEY-120: a worker that wrote its outcome and went idle settles, whatever its pane quotes, and is not held at the login screen", async () => {
+  const run = await board(["NBF-1"], 1);
+  await run.advance(0);
+  run.status.set(herdrName("NBF-1"), "working");
+  await run.advance(MIN);
+  writeFileSync(join(ticketDir(run.settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "done", reason: "every Done-when line holds on main", evidence: ["npm test: 12 pass"] }));
+  run.herdr.screens.set(String(run.entry("NBF-1").pane), LOGIN_PANE);
+  run.status.set(herdrName("NBF-1"), "idle");
+  await run.advance(MIN);
+  assert.equal(run.entry("NBF-1").loginHeld, undefined, "no mark");
+  assert.equal(run.store.get().claudeLogin, undefined, "no hold on the host's starts");
+  assert.deepEqual(loadSignals(run.settings.stateDir), [], "no item");
+  assert.equal(run.entry("NBF-1").phase, "finished", "its outcome was settled");
+});
+
+test("HEY-120: after the board restarts, a run held at the login screen is not sent the resume prompt, nor given a fresh agent", async () => {
+  const run = await board(["NBF-1"], 1, { status: WORKS, probe: false });
+  await run.openAtLogin(LOGIN_PANE);
+  await run.advance(MIN);
+  const restarted = run.restart({ claudeLoginReads: { host: HOST, status: async () => WORKS, probe: async () => false } });
+  await restarted.tick();
+  await restarted.claudeLoginSettled();
+  assert.deepEqual(run.prompts(), [], "nothing typed into the login screen");
+  assert.notEqual(run.entry("NBF-1").loginHeld, undefined, "still held");
+  assert.deepEqual(run.requeues("NBF-1"), []);
 });

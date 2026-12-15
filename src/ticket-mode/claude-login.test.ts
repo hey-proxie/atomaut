@@ -13,6 +13,13 @@ import { dropLoginHeld, holdLogin, holdRunOnLogin, loginAct, loginFromStatus, lo
 import { reasonOf } from "./board-view/run-reason.ts";
 import { runStatus } from "./board-view/pull-status-and-notes.ts";
 import { requeueStopped } from "./queue/queue-pins.ts";
+import { resumesStoppedSession } from "./queue/queue-blocker-wait.ts";
+import { markStarting } from "./queue/queue-transitions.ts";
+import { LIST_FIELDS } from "./queue-view.ts";
+import { attentionItems } from "../mcp/needs-attention.ts";
+import { healthOf, MINUTE, NOW as ATTENTION_NOW, queueOf } from "../mcp/board-cases.test.support.ts";
+import type { BoardSignal } from "./board-signals/store.ts";
+import type { ViewEntry } from "./board-view/view-types-and-filters.ts";
 
 const fixture = (name: string): string => readFileSync(new URL(`./fixtures/claude-login/${name}`, import.meta.url), "utf8");
 const NOW = Date.UTC(2026, 11, 15, 19, 0, 0);
@@ -110,6 +117,22 @@ test("HEY-120: a run held at the login screen reads Waiting: Claude login, never
   assert.equal(back.workspace, undefined);
   assert.equal(back.session, "session-1", "a session that did start is resumed with its context");
   assert.equal(back.fallbacks, undefined, "not a fallback: the run did no work and was not at fault");
+  assert.equal(resumesStoppedSession(back), true, "its next round resumes the session, as after an update or a blocker wait");
+  assert.equal(markStarting(resumed, "NBF-1", NOW + 700_000).entries[0].stoppedForLogin, undefined, "and the mark goes once the round starts");
   assert.deepEqual(resumed.runLog?.["NBF-1"]?.at(-1), { at: NOW + 600_000, kind: "requeued", why: "login-restored" });
   assert.equal(requeueStopped(held, "NBF-1", NOW, { why: "update", record: {} }).entries[0].loginHeld, undefined);
+});
+
+test("HEY-120: the list view keeps loginHeld, so the board's pages and needs_attention see a held run as held", () => {
+  assert.ok((LIST_FIELDS as readonly string[]).includes("loginHeld"));
+});
+
+const heldQueue: ViewEntry[] = [1, 2].map((n) => ({ ticket: { key: `NBF-${n}`, url: "u", branch: "b" }, phase: "queued", queuedAt: ATTENTION_NOW - 30 * MINUTE }));
+const longHold = healthOf({ freeSlots: 5, startable: 0, holding: "2 queued, and the host's load is past its 16 cores", holdingForMs: 40 * MINUTE, sinceLastStartMs: 40 * MINUTE });
+const loginSignal: BoardSignal = { kind: "claude-login", key: null, target: "agents", reason: loginSentence("agents"), since: ATTENTION_NOW - 40 * MINUTE, act: loginAct("agents") };
+const kindsOf = (signals: readonly BoardSignal[] | null) => attentionItems({ asks: [], queue: queueOf(heldQueue), health: longHold, signals }, ATTENTION_NOW).map(({ kind }) => kind);
+
+test("HEY-120: a hold the login causes is one item, the login's: the board's own hold item is not listed beside it", () => {
+  assert.deepEqual(kindsOf(null), ["not-starting"], "a hold of another cause is still listed");
+  assert.deepEqual(kindsOf([loginSignal]), ["claude-login"], "the login's item stands alone");
 });

@@ -22,7 +22,7 @@ import { NO_START_MS } from "../ticket-mode/watchdog.ts";
 import { isDefectSentence } from "../ticket-mode/trust-defect.ts";
 import { queueStalledItems } from "./attention/queue-stalled.ts";
 import { longWaitItems } from "./attention/long-wait.ts";
-import { boardSignalItems } from "./attention/board-signal-items.ts";
+import { boardSignalItems, withoutLoginHold } from "./attention/board-signal-items.ts";
 import { IDLE_RESUME_MS } from "../ticket-mode/idle-limit.ts";
 import { explainedBy } from "../ticket-mode/stalls/detect.ts";
 import type { BoardSignal } from "../ticket-mode/board-signals/store.ts";
@@ -95,15 +95,15 @@ export function attentionItems({ asks, queue, health, signals = null }: Attentio
   const items = [...askItems(asks), ...trustDefectItems(entries, now), ...needsYouItems(entries, now), ...idleItems(entries, now), ...boardSignalItems(signals), ...crashedItems(entries, now), ...notMergingItems(entries, now), ...notStartingItems(queue, health),
     ...(queue.paused === true ? [] : queueStalledItems(entries, now, STUCK_MINUTES * MINUTE_MS)), ...longWaitItems(entries, now), ...conflictItems(entries), ...redItems(entries)];
   const rank = (item: AttentionItem): number => rankOf(item.kind);
-  return withoutExplainedStalls(items).sort((a, b) => rank(a) - rank(b) || (a.since ?? now) - (b.since ?? now));
+  return withoutLoginHold(withoutExplainedStalls(items), signals).sort((a, b) => rank(a) - rank(b) || (a.since ?? now) - (b.since ?? now));
 }
 
 /**
- * Whether `entry`'s agent has sat idle at its prompt, at `now`, past the pool's own limit while its run counts as working (HEY-5): not on a dialog, which is `needs-you`, not out of allowance, and with no background work it
+ * Whether `entry`'s agent has sat idle at its prompt, at `now`, past the pool's own limit while its run counts as working (HEY-5): not on a dialog, which is `needs-you`, not out of allowance or held at the host's Claude login, and with no background work it
  * waits on. PURE.
  */
 const sitsIdle = (entry: ViewEntry, now: number): boolean => entry.phase === "running" && entry.idleSince !== undefined && now - entry.idleSince > IDLE_RESUME_MS
-  && entry.waiting !== true && entry.allowance === undefined && entry.idleBackground !== true;
+  && entry.waiting !== true && entry.allowance === undefined && entry.loginHeld === undefined && entry.idleBackground !== true;
 
 /** Each run of `entries` whose agent sits idle at its prompt at `now`, with how to read its terminal and type into it. PURE. */
 function idleItems(entries: readonly ViewEntry[], now: number): AttentionItem[] {

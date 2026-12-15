@@ -290,6 +290,7 @@ testEach("HEY-5: an idle clock is not listed when the run is not idle for a pers
   { name: "on a dialog, which needs-you lists", entry: idleRun(11, { waiting: true }) },
   { name: "waiting on its own background work", entry: idleRun(11, { idleBackground: true }) },
   { name: "out of Claude allowance", entry: idleRun(11, { allowance: { until: NOW + HOUR, text: "limit", since: NOW - HOUR } }) },
+  { name: "held at the host's Claude login (HEY-120)", entry: idleRun(11, { loginHeld: { since: NOW - HOUR } }) },
 ], ({ entry }) => {
   assert.deepEqual(idleOf(entry), []);
 });

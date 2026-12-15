@@ -283,7 +283,7 @@ export function markStarting(queue: Queue, key: string, now: number, worker?: Ru
   // The round that follows a stop for an update, for a wait on another ticket or for the ticket's CI spend is under way: the board stops saying the run was stopped, and no longer holds it (A11-169, A11-272, A11-261). What a start
   // records of the run's plan and machine is read again for this start, so the earlier one's is dropped (A11-219). The run's CI is counted from its first start (A11-261): a round after it keeps that time.
   const held = find(queue, key)?.ciHold;
-  const started = replace(queue, key, ({ sessionWait: _held, stoppedForUpdate: _stopped, stoppedForBlocker: _behind, ciHold: _ciHeld, ciTold: _ciTold, plannedSteps: _planned, currentStep: _step, ...entry }) =>
+  const started = replace(queue, key, ({ sessionWait: _held, stoppedForUpdate: _stopped, stoppedForBlocker: _behind, stoppedForLogin: _login, ciHold: _ciHeld, ciTold: _ciTold, plannedSteps: _planned, currentStep: _step, ...entry }) =>
     ({ ...entry, phase: "starting", startedAt: now, ciSince: entry.ciSince ?? now, ...(worker === undefined ? {} : { worker }) }));
   return held === undefined ? started : logEvent(started, key, now, { kind: "round", cause: "ci-budget", reason: shortReason(held.reason) });
 }
@@ -417,7 +417,7 @@ function ended(entry: Entry, outcome: Outcome, now: number, { tokens, session, o
   // The heads of its pull requests belong to the outcome it replaces: the end of this run records its own (A11-153).
   // The idle clock and the board's resume prompt (A11-279) are a running run's too.
   // So is a hold on the spent allowance (A11-434): a run that ended is not waiting on it.
-  const kept = withoutKeys(entry, "session", "working", "declined", "prompt", "partial", "talk", "talkFrom", "outcomeHeads", "outcomeBlocks", "pullHeads", "sessionNote", "handedBack", "stoppedForUpdate", "idleSince", "idleBackground", "resume", "allowance");
+  const kept = withoutKeys(entry, "session", "working", "declined", "prompt", "partial", "talk", "talkFrom", "outcomeHeads", "outcomeBlocks", "pullHeads", "sessionNote", "handedBack", "stoppedForUpdate", "idleSince", "idleBackground", "resume", "allowance", "loginHeld");
   // A talk session that ends on a pull request outcome is that run again, not a review round: the list it borrowed to keep them linked goes.
   const borrowed = entry.talk && entry.talkFrom?.review === undefined && (outcome.kind === "draft-pr" || outcome.kind === "ready-pr");
   const unborrowed = withoutKeys(kept, "review");

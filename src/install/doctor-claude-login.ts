@@ -23,6 +23,18 @@ const TOKEN_WARNING = "the board depends on an interactive login that expires";
 const warning = (name: string, detail: string, fix: string): Check => ({ name, ok: true, detail, fix, warning: true });
 
 /**
+ * The doctor's rows for the Claude login: `claude login` and, on Linux, `claude token`, from the `deps` it reads through. A shell without the token that the services read from `claude.env` says it is logged out while the board
+ * works, so a login row that failed beside a token row that found its token is a warning that says so, not a failure. PURE.
+ */
+export function claudeRows(deps: Pick<DoctorDeps, "exec" | "now" | "platform" | "home" | "readFile" | "mode" | "ownedByUser">): Check[] {
+  const token = claudeTokenCheck(deps);
+  const login = claudeLoginCheck(deps);
+  const servicesHaveToken = token !== null && token.warning !== true;
+  const row = !login.ok && servicesHaveToken ? warning(login.name, `${login.detail}; this shell has no token, and the board's services read the one in ${CLAUDE_ENV_FILE}`, LOGIN_FIX) : login;
+  return token === null ? [row] : [row, token];
+}
+
+/**
  * The `claude login` row: the login `claude auth status --json` reports through the `exec` and `now` of `deps`. Expired is a failure; ending within {@link LOGIN_EXPIRING_WITHIN_MS}, or a status that cannot be read, is a warning.
  * Never prints the account's details. A logged-out `claude auth status` exits non-zero and still prints its JSON: the text is the answer.
  */
