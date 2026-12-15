@@ -208,6 +208,19 @@ test("HEY-102: a ticket-only host with no tickets.messaging, or with it switched
   assert.deepEqual(unset, { provider: null, why: "host.json's tickets.messaging is not set, so messaging is off", place: { file: "host.json", block: "tickets.messaging" } });
 });
 
+test("HEY-102: the plugin state of a ticket-only host refuses what the config reader refuses, with the reader's own words, and names no provider for it", async () => {
+  const malformed = [{ provider: "voice", liveDelivery: ["ceo"] }, { provider: "voice", bogus: 1 }, { provider: "voice", enabled: "yes" }, { provider: "voice", milestones: "x.json" }];
+  for (const messaging of malformed) await assertStateRefusesLikeTheReader(ticketHost(messaging));
+});
+
+async function assertStateRefusesLikeTheReader(path: string): Promise<void> {
+  const refusal = refusalOf(() => readTicketHostMessagingConfig(path, { home: freshDirectory() }));
+  const state = await messagingStateOfFile(path);
+  assert.equal(state.provider, null, "the state names no provider for a key the reader refuses");
+  assert.ok("why" in state && state.why.includes(refusal.message.split(": ").slice(1).join(": ")), `the state says the reader's refusal: ${JSON.stringify(state)}`);
+  assert.equal(state.place?.block, "tickets.messaging");
+}
+
 test("HEY-102 acceptance 5: a project host reads project.json exactly as before, and its tickets.messaging is refused and never read as messaging", async () => {
   const { hostPath, checkout } = projectHost({ provider: "voice", liveDelivery: ["liaison"] }, { provider: "voice", liveDelivery: [] });
   const config = readMessagingConfig(checkout, { home: freshDirectory(), env: {} });

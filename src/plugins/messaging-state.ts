@@ -6,7 +6,7 @@
 // unreadable file is a state with its reason, never a thrown error, so a list or a doctor run says it and goes on.
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { attemptAsync, messageOf } from "../lib/attempt.ts";
+import { attempt, attemptAsync, messageOf } from "../lib/attempt.ts";
 import { MessagingConfigRefusal, parseTicketHostMessaging, readMessagingConfig } from "../messaging/config.ts";
 import { loadMessagingModule, messagingPluginDeps, pluginSettingsOf } from "../messaging/plugin.ts";
 import { isObject } from "../ticket-mode/json-value.ts";
@@ -42,10 +42,12 @@ async function stateOfProject(host: Record<string, unknown>, projectPath?: strin
   }
 }
 
-/** What the `tickets.messaging` key of the ticket-only parsed host file `host` says: the same words as a project's, naming the host file. */
+/** What the `tickets.messaging` key of the ticket-only parsed host file `host` says: the same words as a project's, naming the host file, and what the config reader refuses is a state with its refusal. */
 function stateOfTicketHost(host: Record<string, unknown>): MessagingState {
   const { messaging } = host.tickets as Record<string, unknown>;
   if (!isObject(messaging)) return { provider: null, why: "host.json's tickets.messaging is not set, so messaging is off", place: HOST_MESSAGING };
+  const refused = attempt(() => parseTicketHostMessaging(host, HOST_MESSAGING.file));
+  if (!refused.ok) return { provider: null, why: messageOf(refused.error), place: HOST_MESSAGING };
   if (typeof messaging.provider !== "string") return { provider: null, why: "host.json's tickets.messaging names no provider", place: HOST_MESSAGING };
   const { provider, enabled, ...settings } = messaging;
   return { provider: String(provider), enabled: enabled !== false, settings, place: HOST_MESSAGING };
