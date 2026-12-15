@@ -1,3 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: declaredGhAccount -- the signals are built from fixed reviews and clocks; no case asks which GitHub account the host declares
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { PullFeedback, Review, ReviewState } from "../../plugins/contracts/code-host.ts";
