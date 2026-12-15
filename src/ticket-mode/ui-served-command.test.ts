@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { boardKey, boardKeyPath } from "./board-key.ts";
@@ -12,18 +12,6 @@ import { browserSessions, browserSessionsPath } from "./browser-sessions.ts";
 import { createConnections, type ConnectionsRead } from "./connections.ts";
 import { main, type UiServed } from "./ui-served-command.ts";
 import { createUi } from "./ui-server.ts";
-
-/** The release folder `versions/<tag>` of the tool folder `tool`, named by the release tag `tag`, made with `files` (path to text), and with the `package.json` of a release that ships a UI build when `ships` is true. */
-function release(tool: string, tag: string, { files = {}, ships = false }: { files?: Readonly<Record<string, string>>; ships?: boolean } = {}): string {
-  const folder = join(tool, "versions", tag);
-  mkdirSync(folder, { recursive: true });
-  if (ships) writeFileSync(join(folder, "package.json"), JSON.stringify({ name: "agent-org", agentOrg: { shipsUiBuild: true } }));
-  for (const [name, text] of Object.entries(files)) {
-    mkdirSync(join(folder, name, ".."), { recursive: true });
-    writeFileSync(join(folder, name), text);
-  }
-  return folder;
-}
 
 const ATOMAUT = "<!doctype html><html><head><title>Atomaut: Tickets</title></head><body></body></html>";
 
@@ -65,6 +53,34 @@ test("HEY-17: a redirect off this board names no landing page, and one to a page
   const missing = release(tmpDir("ui-served-"), "v0.323.0", { files: { "ui-build/index.html": REDIRECT } });
   assert.deepEqual(jsonOf(["--json"], missing).build?.landing, { path: "/tickets", title: "Redirecting to /tickets" });
 });
+
+/** Whether this process is stopped from reading a file whose mode is 0: a superuser is not, so a test of an unreadable file cannot run as one. */
+const CANNOT_READ_MODE_ZERO = process.getuid?.() !== 0;
+
+test("HEY-17: a page of the build that cannot be read is said to be unreadable and exits 1, and is never reported as a page with no title", { skip: !CANNOT_READ_MODE_ZERO && "a superuser can read a file of mode 0" }, () => {
+  assertUnreadable("ui-build/index.html");
+  assertUnreadable("ui-build/tickets/index.html");
+});
+
+/** Assert that, with the file `unreadable` of a build whose root redirects to `/tickets` made unreadable, both forms of the answer are a failure that names the file. */
+function assertUnreadable(unreadable: string): void {
+  const folder = release(tmpDir("ui-served-"), "v0.323.0", { files: { "ui-build/index.html": REDIRECT, "ui-build/tickets/index.html": ATOMAUT } });
+  chmodSync(join(folder, unreadable), 0);
+  const named = new RegExp(`^ticket:ui-served: .*EACCES.*${unreadable.replace(/[./]/g, "\\$&")}`);
+  for (const answer of [main([], folder), main(["--json"], folder)]) assert.deepEqual({ code: answer.code, refused: answer.refused, named: named.test(answer.out) }, { code: 1, refused: true, named: true }, unreadable);
+}
+
+/** The release folder `versions/<tag>` of the tool folder `tool`, named by the release tag `tag`, made with `files` (path to text), and with the `package.json` of a release that ships a UI build when `ships` is true. */
+function release(tool: string, tag: string, { files = {}, ships = false }: { files?: Readonly<Record<string, string>>; ships?: boolean } = {}): string {
+  const folder = join(tool, "versions", tag);
+  mkdirSync(folder, { recursive: true });
+  if (ships) writeFileSync(join(folder, "package.json"), JSON.stringify({ name: "agent-org", agentOrg: { shipsUiBuild: true } }));
+  for (const [name, text] of Object.entries(files)) {
+    mkdirSync(join(folder, name, ".."), { recursive: true });
+    writeFileSync(join(folder, name), text);
+  }
+  return folder;
+}
 
 test("HEY-17: a release with no build of its own is told the older release's build is served, as a fallback", () => {
   const tool = tmpDir("ui-served-");

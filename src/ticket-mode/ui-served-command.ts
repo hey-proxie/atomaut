@@ -42,15 +42,22 @@ const USAGE = "usage: agent-org ticket:ui-served [--json]";
 /** The command's exit code, and what it prints: on stderr when it could not answer (`refused`), else on stdout. */
 export type UiServedResult = Readonly<{ code: number; out: string; refused?: true }>;
 
-/** Run the command on its arguments `argv`, for the tool folder `root`. */
+/** Run the command on its arguments `argv`, for the tool folder `root`. A page of the build that cannot be read is said to be that (exit 1, on stderr): it is never reported as a page with no title. */
 export function main(argv: readonly string[], root: string = TOOL_ROOT): UiServedResult {
-  if (argv.some((argument) => argument !== "--json")) return { code: 2, out: USAGE, refused: true };
-  const served = uiServedOf(root);
-  const out = argv.includes("--json") ? JSON.stringify(served) : asText(served);
-  return { code: served.build === null ? 1 : 0, out };
+  return argv.some((argument) => argument !== "--json") ? { code: 2, out: USAGE, refused: true } : answer(argv.includes("--json") ? JSON.stringify : asText, root);
 }
 
-/** Which UI the board serves at `/` for the tool folder `root`, read from its files. It writes nothing and fetches nothing. */
+/** The answer for the tool folder `root`, printed with `render`, or the page of its build that could not be read. */
+function answer(render: (served: UiServed) => string, root: string): UiServedResult {
+  try {
+    const served = uiServedOf(root);
+    return { code: served.build === null ? 1 : 0, out: render(served) };
+  } catch (err) {
+    return { code: 1, out: `ticket:ui-served: ${(err as Error).message}`, refused: true };
+  }
+}
+
+/** Which UI the board serves at `/` for the tool folder `root`, read from its files. It writes nothing and fetches nothing, and throws when a page of the build it serves cannot be read. */
 export function uiServedOf(root: string): UiServed {
   const looked = servedCandidates(root);
   const dir = findBuild(looked);
@@ -71,14 +78,10 @@ function pagesOf(dir: string): Pick<ServedBuild, "title" | "landing"> {
   return { title: root === null ? null : titleOf(root), landing: path === null ? null : { path, title: titleOf(pageText(dir, path) ?? "") } };
 }
 
-/** The text of the page the build in `dir` answers `path` with, or null when it answers none or cannot be read. */
+/** The text of the page the build in `dir` answers `path` with, or null when it answers none. A page it answers with but that cannot be read throws, naming the file. */
 function pageText(dir: string, path: string): string | null {
-  try {
-    const found = locate(dir, path);
-    return found === null ? null : readFileSync(found.file, "utf8");
-  } catch {
-    return null;
-  }
+  const found = locate(dir, path);
+  return found === null ? null : readFileSync(found.file, "utf8");
 }
 
 /** The `<title>` of the page `html`, or null when it has none. The title is what says the build is Atomaut. PURE. */
