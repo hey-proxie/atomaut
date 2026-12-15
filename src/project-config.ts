@@ -106,7 +106,7 @@ const isRoute = (value: unknown): value is RouteName => typeof value === "string
  */
 export const HOST_ENV = "AGENT_ORG_HOST";
 
-/** What `HOME_CHECKOUT` is for a ticket-only run (`isTicketOnlyRun`): there is no project checkout, so nothing may be read from one. */
+/** What `HOME_CHECKOUT` is for a ticket-only host (`isTicketOnlyHost`): there is no project checkout, so nothing may be read from one. */
 export const TICKET_ONLY_CHECKOUT = "";
 
 /**
@@ -170,7 +170,7 @@ export function resolveHomeProject({
   cwd = process.cwd(),
 }: { env?: Record<string, string | undefined>; toolDir?: string; beside?: string; cwd?: string; } = {}): HomeProject {
   const host = env[HOST_ENV];
-  if (host !== undefined && host !== "" && isTicketOnlyRun(host, env)) return oneFolder(TICKET_ONLY_CHECKOUT);
+  if (host !== undefined && host !== "" && isTicketOnlyHost(host)) return oneFolder(TICKET_ONLY_CHECKOUT);
   if (host !== undefined && host !== "") return primaryProject(host);
   if (isInstalled(toolDir)) return oneFolder(installedProject(cwd));
   if (existsSync(join(beside, PROJECT_DECLARATION_PATH))) return oneFolder(beside);
@@ -250,20 +250,26 @@ function installedProject(cwd: string): string {
 }
 
 /**
- * Is this a ticket-mode worker (`AGENT_ORG_TICKET`) on a host file that declares no `primary` project? A machine that runs only the ticket board
- * keeps `clones` and `tickets` in its host file, with no project, board or tracker rows. Every other host file, and every run outside ticket mode,
- * still resolves its primary checkout and refuses as before.
- * @param {string} hostPath @param {Record<string, string | undefined>} env @returns {boolean}
+ * Is the host file a ticket-only host's? A machine that runs only the ticket board keeps `clones` and `tickets` in its host file, with no project,
+ * board or tracker rows: a `tickets` block, no `primary`, and no projects (`projects` absent or empty). The file's shape alone decides, in every run
+ * and every command (HEY-101): `update`'s host install step and `messaging:listen` are no ticket run, and are as valid on this host as `ticket:*`.
+ * A file that names a `primary`, or names projects without one (a row-mode file that lost its `primary`), still resolves its primary checkout and
+ * refuses as before.
+ * @param {string} hostPath @returns {boolean}
  */
-export function isTicketOnlyRun(hostPath: string, env: Record<string, string | undefined> = process.env): boolean {
-  if (!env.AGENT_ORG_TICKET) return false;
+export function isTicketOnlyHost(hostPath: string): boolean {
   try {
-    const host: unknown = JSON.parse(readFileSync(hostPath, "utf8"));
-    return isObject(host) && !Object.hasOwn(host, "primary") && isObject(host.tickets);
+    return hasTicketOnlyShape(JSON.parse(readFileSync(hostPath, "utf8")));
   } catch (error) {
     void error; // an unreadable host file is `primaryCheckout`'s refusal to name
     return false;
   }
+}
+
+/** Whether the parsed host file `host` has a `tickets` block, no `primary`, and no projects. */
+function hasTicketOnlyShape(host: unknown): boolean {
+  if (!isObject(host) || Object.hasOwn(host, "primary") || !isObject(host.tickets)) return false;
+  return !Object.hasOwn(host, "projects") || (Array.isArray(host.projects) && host.projects.length === 0);
 }
 
 /**

@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { diffBaseOf } from "../pr-open.ts";
-import { isTicketOnlyRun } from "../project-config.ts";
+import { isTicketOnlyHost } from "../project-config.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { DEFAULT_KEYWORDS } from "./source.ts";
 import { ticketBodyReports } from "./pr-open-ticket.ts";
@@ -51,15 +51,14 @@ function prOpen(env: Record<string, string>): { status: number | null; stderr: s
   return { status: run.status, stderr: run.stderr };
 }
 
-test("isTicketOnlyRun: a worker on a host with `tickets` and no `primary`", () => {
-  assert.equal(isTicketOnlyRun(TICKET_ONLY, { AGENT_ORG_TICKET: "NBF-1" }), true);
+test("isTicketOnlyHost: a host with `tickets` and no `primary` is a ticket-only one, in a ticket run or any other", () => {
+  assert.equal(isTicketOnlyHost(TICKET_ONLY), true);
 });
 
-test("isTicketOnlyRun: not outside a ticket run, with a `primary`, with no `tickets`, or with an unreadable host file", () => {
-  assert.equal(isTicketOnlyRun(TICKET_ONLY, {}), false);
-  assert.equal(isTicketOnlyRun(WITH_PROJECT, { AGENT_ORG_TICKET: "NBF-1" }), false);
-  assert.equal(isTicketOnlyRun(NO_TICKETS, { AGENT_ORG_TICKET: "NBF-1" }), false);
-  assert.equal(isTicketOnlyRun(join(scratch, "missing.json"), { AGENT_ORG_TICKET: "NBF-1" }), false);
+test("isTicketOnlyHost: not with a `primary`, with no `tickets`, or with an unreadable host file", () => {
+  assert.equal(isTicketOnlyHost(WITH_PROJECT), false);
+  assert.equal(isTicketOnlyHost(NO_TICKETS), false);
+  assert.equal(isTicketOnlyHost(join(scratch, "missing.json")), false);
 });
 
 test("pr:open in a ticket run on a ticket-only host loads, and reaches the ticket's own read", () => {
@@ -68,10 +67,9 @@ test("pr:open in a ticket run on a ticket-only host loads, and reaches the ticke
   assert.doesNotMatch(stderr, /primary/);
 });
 
-test("pr:open outside a ticket run on the same host still refuses for the missing `primary`, by name", () => {
-  const { status, stderr } = prOpen({ AGENT_ORG_HOST: TICKET_ONLY });
-  assert.notEqual(status, 0);
-  assert.match(stderr, /field `primary` REFUSED/);
+test("pr:open outside a ticket run on the same host loads too: a ticket-only host is one in every run, so the missing `primary` is no refusal", () => {
+  const { stderr } = prOpen({ AGENT_ORG_HOST: TICKET_ONLY });
+  assert.doesNotMatch(stderr, /field `primary` REFUSED/);
 });
 
 test("diffBaseOf: `--base` wins, then the branch origin/HEAD names, then main", () => {

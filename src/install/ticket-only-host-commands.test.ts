@@ -1,0 +1,130 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: none -- each program runs as a child process of its own on a temporary host file and a temporary HOME; nothing here reaches `gh`, `herdr`, `systemctl` or a tracker
+/**
+ * HEY-101: A TICKET-ONLY HOST IS VALID FOR EVERY COMMAND, NOT ONLY FOR A TICKET RUN.
+ *
+ * A host file with a `tickets` block, no `primary` and no projects used to be valid only while `AGENT_ORG_TICKET` was set, so `update`'s host install step
+ * (`host:install --unattended`) and `messaging:listen` died at import with `field primary REFUSED: it is missing`. Each test runs the real program with
+ * `AGENT_ORG_TICKET` out of its environment and `HOME` in a temporary directory:
+ *
+ *  1. update's host install step passes on a ticket-only host, and says it installed nothing.
+ *  2. `messaging:listen` answers OFF, and `start` and `status` never show the `primary` refusal.
+ *  3. A row-mode host file with no `primary` refuses as before, in the host install step and in `messaging:listen`.
+ *  4. `isTicketOnlyHost` is a test of the file's shape alone.
+ */
+import { after, test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { isTicketOnlyHost } from "../project-config.ts";
+import { hostInstallUpkeep } from "./host-install.ts";
+
+const CHECKOUT = fileURLToPath(new URL("../..", import.meta.url));
+const LISTEN = fileURLToPath(new URL("../messaging/listen.ts", import.meta.url));
+const SERVICE_CLI = fileURLToPath(new URL("./service-cli.ts", import.meta.url));
+
+const scratch = mkdtempSync(join(tmpdir(), "ticket-only-host-commands-"));
+after(() => rmSync(scratch, { recursive: true, force: true }));
+
+let written = 0;
+const hostFile = (host: unknown): string => {
+  const dir = join(scratch, `host-${written++}`);
+  mkdirSync(dir);
+  const path = join(dir, "host.json");
+  writeFileSync(path, JSON.stringify(host));
+  return path;
+};
+
+const TICKET_ONLY = { clones: {}, tickets: { port: 4899 } };
+/** A row-mode host that lost its `primary`: it keeps its `projects` and its `tickets`. */
+const ROW_MODE_NO_PRIMARY = { schema: 1, home: "/home/agent", projects: [{ id: "app", checkout: "/home/agent/projects/app" }], clones: {}, tickets: { port: 4899 } };
+const PRIMARY_REFUSAL = /field `primary` REFUSED: it is missing/;
+
+/** `hostInstallUpkeep` on `host`, against a tool directory whose `current` is this checkout, as the real step runs `<tool>/current/src/bin.ts`. */
+function hostInstallStep(host: string) {
+  const tool = join(scratch, `tool-${written++}`);
+  mkdirSync(tool);
+  symlinkSync(CHECKOUT, join(tool, "current"));
+  return withEnv({ AGENT_ORG_TICKET: undefined, HOME: childEnv(host).HOME }, () => hostInstallUpkeep(tool, { env: { AGENT_ORG_HOST: host } }));
+}
+
+/** Runs `run` with `vars` set in this process's environment (`undefined` removes one), then puts every one back: `runProgram` adds its env to this process's. */
+function withEnv<T>(vars: Record<string, string | undefined>, run: () => T): T {
+  const saved = Object.fromEntries(Object.keys(vars).map((key) => [key, process.env[key]]));
+  try {
+    setEnv(vars);
+    return run();
+  } finally {
+    setEnv(saved);
+  }
+}
+
+function setEnv(vars: Record<string, string | undefined>): void {
+  for (const [key, value] of Object.entries(vars)) {
+    if (value === undefined) delete process.env[key]; else process.env[key] = value;
+  }
+}
+
+function run(program: string, args: string[], host: string) {
+  const result = spawnSync(process.execPath, [program, ...args], { encoding: "utf8", env: childEnv(host), stdio: ["ignore", "pipe", "pipe"], timeout: 60_000 });
+  return { status: result.status, stdout: result.stdout, stderr: result.stderr };
+}
+
+/**
+ * The environment a child runs in: this process's, without a ticket run's variable, with the host file named and `HOME` in the scratch directory.
+ * @param host the host file's path
+ */
+function childEnv(host: string): NodeJS.ProcessEnv {
+  const home = join(scratch, `home-${written++}`);
+  mkdirSync(home);
+  const { AGENT_ORG_TICKET: _ticket, ...rest } = process.env;
+  void _ticket;
+  return { ...rest, AGENT_ORG_HOST: host, HOME: home };
+}
+
+test("HEY-101: update's host install step passes on a ticket-only host, and says it installed nothing", () => {
+  const upkeep = hostInstallStep(hostFile(TICKET_ONLY));
+  assert.deepEqual(upkeep.failed, []);
+  assert.ok(upkeep.said.some((line) => line.startsWith("host install: nothing installed, this is a ticket-only host")), upkeep.said.join("\n"));
+});
+
+test("HEY-101: messaging:listen on a ticket-only host answers OFF and does not refuse for the primary", () => {
+  const result = run(LISTEN, [], hostFile(TICKET_ONLY));
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /messaging: OFF \(this is a ticket-only host/);
+  assert.doesNotMatch(result.stderr, PRIMARY_REFUSAL);
+});
+
+test("HEY-101: start and status on a ticket-only host never refuse for the primary", () => {
+  const host = hostFile(TICKET_ONLY);
+  const started = run(SERVICE_CLI, ["start", "listener"], host);
+  assert.equal(started.status, 2, started.stderr);
+  assert.match(started.stderr, /the listener service runs on macOS/);
+  assert.doesNotMatch(started.stderr, PRIMARY_REFUSAL);
+  const status = run(SERVICE_CLI, ["status", "instance"], host);
+  assert.doesNotMatch(status.stderr, PRIMARY_REFUSAL);
+});
+
+test("HEY-101: a row-mode host with no primary still refuses, in the host install step and in messaging:listen", () => {
+  const host = hostFile(ROW_MODE_NO_PRIMARY);
+  const upkeep = hostInstallStep(host);
+  assert.ok(upkeep.failed.length > 0, "the host install step fails");
+  assert.match(upkeep.failed.join("\n"), PRIMARY_REFUSAL);
+  const listen = run(LISTEN, [], host);
+  assert.notEqual(listen.status, 0);
+  assert.match(listen.stderr, PRIMARY_REFUSAL);
+});
+
+test("isTicketOnlyHost: the host file's shape alone, with no AGENT_ORG_TICKET in sight", () => {
+  withEnv({ AGENT_ORG_TICKET: undefined }, () => {
+    assert.equal(isTicketOnlyHost(hostFile({ tickets: {}, clones: {} })), true);
+    assert.equal(isTicketOnlyHost(hostFile({ tickets: {}, projects: [] })), true);
+    assert.equal(isTicketOnlyHost(hostFile({ primary: "p", projects: [], tickets: {} })), false);
+    assert.equal(isTicketOnlyHost(hostFile({ projects: [{ id: "p" }], tickets: {} })), false);
+    assert.equal(isTicketOnlyHost(hostFile({ clones: {} })), false);
+    assert.equal(isTicketOnlyHost(join(scratch, "missing.json")), false);
+  });
+});

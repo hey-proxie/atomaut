@@ -14,7 +14,7 @@ export type Json = Record<string, unknown>;
 /** A message a reader refused a file with, as the page shows it. */
 export const refusalOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-/** Whether the host file is shaped as a ticket-only one: a `tickets` block and no `primary` (`isTicketOnlyRun`'s shape). */
+/** Whether the host file is shaped as a ticket-only one: a `tickets` block and no `primary` (`isTicketOnlyHost`'s shape). */
 export const isTicketOnly = (host: Json): boolean => !Object.hasOwn(host, "primary") && isObject(host.tickets);
 
 /** The host file's top level as `parseHostConfig` reads it, or null when it accepts it. A ticket-only host names no project to read it against, so it is not read. */

@@ -200,10 +200,10 @@ test("ticket:serve with tickets.reviewer set on a host file with only clones and
   const outcome = await runServe(host, root);
   assert.doesNotMatch(outcome.stderr, STACK);
   if (outcome.code === 2) {
-    assert.match(outcome.stderr, /primary/);
+    assert.match(outcome.stderr, /project\.json/);
   } else {
     assert.equal(outcome.started, true, outcome.stderr);
-    assert.match(outcome.stderr, /tickets\.reviewer is set, but no reviewer starts: .*primary/);
+    assert.match(outcome.stderr, /tickets\.reviewer is set, but no reviewer starts: .*project\.json/);
   }
 });
 
@@ -241,12 +241,12 @@ function restoreTicketKey(before: string | undefined): void {
   else process.env[TICKET_ENV.key] = before;
 }
 
-test("loading the gate on a host with no primary keeps its refusal: reviewerRefusal names primary, and nothing throws", async () => {
+test("loading the gate on a ticket-only host keeps its refusal: reviewerRefusal names the project declaration it cannot read, and nothing throws", async () => {
   const root = tmpDir("serve-import-no-primary-");
   const host = await hostFile(root, {}, { reviewer: "atomic", drafts: false });
   const outcome = await inATicketRunsShell(() => runModule(`const port = await import(${PORT_URL}); await port.loadReviewerGate(); process.stdout.write("refusal: " + port.reviewerRefusal() + "\\n");`, root, host));
   assert.equal(outcome.code, 0, outcome.stderr);
-  assert.match(outcome.stdout, /^refusal: .*primary/m);
+  assert.match(outcome.stdout, /^refusal: .*project\.json/m);
   assert.doesNotMatch(outcome.stderr, /ProjectDeclarationRefusal/);
 });
 
