@@ -57,19 +57,19 @@ function fakeMac(faults: Faults = {}) {
   const copies: string[] = [];
   const startEnvs: Record<string, string>[] = [];
   const launchd: string[] = [];
-  let starts = 0;
+  let startCount = 0;
   let lingering = 0;
   if (faults.loadedAtStart) loaded.set(LABEL, "left by an earlier run");
 
   const programOf = (bin: string) => bin.replace(/\/src\/bin\.ts$/, "");
-  const plistFor = (root: string) => `<plist><string>${NODE}</string><string>${root}/src/bin.ts</string>${faults.plistDriftsEveryRun ? `<!-- ${starts} -->` : ""}</plist>`;
+  const plistFor = (root: string) => `<plist><string>${NODE}</string><string>${root}/src/bin.ts</string>${faults.plistDriftsEveryRun ? `<!-- ${startCount} -->` : ""}</plist>`;
 
   function startInstance(bin: string, env: Record<string, string>): RunResult {
-    starts += 1;
+    startCount += 1;
     startEnvs.push(env);
-    const failure = faults.startFails?.[starts];
+    const failure = faults.startFails?.[startCount];
     if (failure !== undefined) return { status: failure, stdout: "", stderr: "agent-org: launchctl bootstrap gui/501 failed: Bootstrap failed: 5: Input/output error" };
-    if (faults.startDoesNothing === starts) return ok("started the instance service");
+    if (faults.startDoesNothing === startCount) return ok("started the instance service");
     const toolRoot = faults.ignoresToolRoot ? ROOT : programOf(bin);
     const text = plistFor(toolRoot);
     const previous = files.get(PLIST) ?? null;
@@ -236,15 +236,18 @@ test("HEY-21: control: a label that a bootout cannot remove is refused before an
   assert.equal(mac.pauses(), UNLOAD_POLLS, "it waited the whole 30 s first");
 });
 
-test("HEY-21: control: a label still loaded 30 s after stop instance fails the run, and a label that goes within the wait does not", () => {
-  const slow = fakeMac({ stopLeavesLoadedFor: 8 });
-  assert.equal(runLaunchdCheck(slow.deps), 0, "launchd took 8 reads to let go of it");
-  assert.ok(slow.pauses() >= 7);
-  const stuck = fakeMac({ stopLeavesLoadedFor: Infinity });
-  assert.equal(runLaunchdCheck(stuck.deps), 1);
-  assert.equal(stuck.pauses(), UNLOAD_POLLS);
+test("HEY-21: a label that launchd lets go of within the 30 s wait after stop instance passes", () => {
+  const mac = fakeMac({ stopLeavesLoadedFor: 8 });
+  assert.equal(runLaunchdCheck(mac.deps), 0, "launchd took 8 reads to let go of it");
+  assert.ok(mac.pauses() >= 7 && mac.pauses() < UNLOAD_POLLS);
+});
+
+test("HEY-21: control: a label still loaded 30 s after stop instance fails the run", () => {
+  const mac = fakeMac({ stopLeavesLoadedFor: Infinity });
+  assert.equal(runLaunchdCheck(mac.deps), 1);
+  assert.equal(mac.pauses(), UNLOAD_POLLS);
   assert.equal(UNLOAD_POLLS * UNLOAD_POLL_MS, 30_000);
-  assert.equal(stuck.said.at(-1), `launchd-macos: failed: cleanup: ${LABEL} is still loaded in ${GUI} 30 s after agent-org stop instance`);
+  assert.equal(mac.said.at(-1), `launchd-macos: failed: cleanup: ${LABEL} is still loaded in ${GUI} 30 s after agent-org stop instance`);
 });
 
 test("HEY-21: control: a stop instance that exits non-zero fails the run, with its output under the cleanup line", () => {

@@ -67,7 +67,8 @@ test("HEY-21: the job's last step runs the check script, with a checkout and nod
   assert.equal(steps.at(-1)?.run, `node ${CHECK}`);
   assert.match(steps[0]?.uses ?? "", /^actions\/checkout@/);
   assert.equal(steps[0]?.with?.["persist-credentials"], false);
-  assert.match(steps.find((step) => step.uses?.startsWith("actions/setup-node@"))?.uses ?? "", /^actions\/setup-node@/);
+  const setupNode = steps.findIndex((step) => step.uses?.startsWith("actions/setup-node@"));
+  assert.ok(setupNode > 0 && setupNode < steps.length - 1, "node is set up after the checkout and before the check");
   assert.deepEqual(workflow.permissions, { contents: "read" });
   assert.ok(existsSync(`${ROOT}${CHECK}`));
 });
