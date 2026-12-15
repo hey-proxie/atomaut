@@ -1,5 +1,6 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the transcripts are fixtures in a temporary folder; nothing is read from the machine
-// HEY-94: the board reads a run's background work from its transcript, once per change of the file
+/** HEY-94: the board reads a run's background work from its transcript, once per change of the file. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
@@ -21,7 +22,7 @@ const shell = (taskId: string) => [
   call("t1", "Bash", { command: "npm run check:changed", run_in_background: true }),
   result("t1", `Command running in background with ID: ${taskId}. Output is being written to: /tmp/tasks/${taskId}.output. You will be notified when it completes.`),
 ];
-/** A background agent the session started, with HEY-93's launch result. */
+/** A background agent the session started, with HEY-93's launch result, naming it `agentId`. */
 const agent = (agentId: string) => [
   call("a1", "Agent", { description: "Review the diff", subagent_type: "general-purpose", prompt: "Find every behaviour the diff changes." }),
   result("a1", `Async agent launched successfully. (This tool result is internal metadata.)\nagentId: ${agentId} (internal ID - do not mention to user.)\nThe agent is working in the background.`),
@@ -29,7 +30,7 @@ const agent = (agentId: string) => [
 
 const run = { workspace: "w1" } as unknown as Entry;
 
-/** A pool context that holds only what the reader asks of it: the sessions by workspace, where the transcripts are, and a clock. */
+/** A pool context that holds only what the reader asks of it: the `sessions` by workspace, where the transcripts are, and a clock. */
 function poolWith(sessions: Record<string, string>) {
   const transcripts = tmpDir("transcript-background-");
   const project = join(transcripts, "-ticket-folder");
@@ -76,9 +77,8 @@ test("a transcript is read again only when its size or its time changed", async 
   const { ctx, write } = poolWith({ w1: "s-1" });
   const ending = completed("b5005kl0z");
   const base = shell("b5005kl0z").join("\n");
-  // The same bytes' length as the notice, so a rewrite with the notice in it has the size and, set back, the time it had.
-  const padding = "x".repeat(ending.length);
-  write("s-1", `${base}\n${padding}`, 10_000);
+  const sameLengthAsEnding = "x".repeat(ending.length);
+  write("s-1", `${base}\n${sameLengthAsEnding}`, 10_000);
   assert.equal(await transcriptBackground(ctx, run), "live", "POSITIVE: the first read");
   write("s-1", `${base}\n${ending}`, 10_000);
   assert.equal(await transcriptBackground(ctx, run), "live", "the same size and time: not read again, so the ending is not seen");

@@ -1,5 +1,6 @@
-// no-token: gh -- herdr, the tracker, the clock and the transcripts are fakes in a temporary folder; the pool is driven over them and nothing is spawned
-// HEY-94: the board reads a run's background work from its transcript first, so a wait on a shell that has finished stops reading Waiting
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- herdr, the tracker, the clock and the transcripts are fakes; nothing is spawned
+/** HEY-94: the board reads a run's background work from its transcript first, so a wait on a shell that has finished stops reading Waiting. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync, utimesSync, writeFileSync } from "node:fs";
@@ -16,7 +17,7 @@ const GONE_PROMPT = "your background work is gone; check it and carry on";
 const SHELL = "b5005kl0z";
 const AGENT = "a73566d90b192c058";
 
-/** A pane's bottom lines as Claude Code draws them: its status line counts the background work given (`2 background tasks`), or none. */
+/** A pane's bottom lines as Claude Code draws them, its status line counting the `counts` given (`2 background tasks`), or none. */
 const pane = (counts = "") => `❯\n────\n  5h ╸─────── 5%\n  ⏵⏵ bypass permissions on${counts ? ` · ${counts}` : ""}`;
 /** The status line of a lone background agent, read on Claude Code 2.1.347 on 2026-12-15: no count at all. */
 const LONE_AGENT_PANE = "❯\n────\n  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt · ↓ to manage";
@@ -48,23 +49,7 @@ type Idle = Readonly<{
   waitingOn?: string;
 }>;
 
-/** NBF-1 wrote `working` and went idle with `transcript` on disk and `screen` on its pane, and the board made its first pass. */
-async function idleWith({ transcript, screen, waitingOn }: Idle) {
-  const run = await liveRuns([KEY], 1);
-  // The fixture gives every started run a transcript of its own; a session whose transcript was never written has none.
-  if (transcript === null) rmSync(join(run.root, "transcripts", "-ticket-folder", `session-${herdrName(KEY)}.jsonl`));
-  else run.write(KEY, `${transcript.join("\n")}\n`);
-  const outcome = join(ticketDir(run.settings, KEY), "outcome.json");
-  writeFileSync(outcome, JSON.stringify({ kind: "working", reason: "the check is running", ...(waitingOn === undefined ? {} : { waitingOn }) }));
-  utimesSync(outcome, new Date(run.now()), new Date(run.now()));
-  run.herdr.screens.set(PANE_ID, screen);
-  run.status(KEY, "idle");
-  await run.advance(0);
-  const note = () => run.entry(KEY).working;
-  const gonePrompts = () => run.prompts().filter((args) => args.at(-1) === GONE_PROMPT);
-  return { ...run, note, gonePrompts };
-}
-
+/** What the worker's note names it waits on. */
 const WAITING_ON = `background shell ${SHELL} (npm run check:changed)`;
 
 test("HEY-94: an undeclared wait whose transcript shows its shell ended is stalled after BACKGROUND_GONE_MS", async () => {
@@ -88,13 +73,33 @@ test("HEY-94: CONTROL: the same run whose transcript shows the shell still runni
   assert.equal(run.prompts().length, 0, "not prompted");
 });
 
+/** Asserts that a run waiting on a lone background agent, named in its note as `waitingOn` or not, stays Waiting well past BACKGROUND_GONE_MS and is not prompted. */
+async function assertWaitsOnAgent(waitingOn: string | undefined): Promise<void> {
+  const run = await idleWith({ transcript: agentStarted, screen: LONE_AGENT_PANE, ...(waitingOn === undefined ? {} : { waitingOn }) });
+  await run.advance(BACKGROUND_GONE_MS * 3);
+  assert.deepEqual([run.note()?.waiting, run.note()?.stalled, runStatus(run.entry(KEY))], [true, undefined, "waiting"], `Waiting on its agent (waitingOn: ${waitingOn ?? "none"})`);
+  assert.equal(run.prompts().length, 0, "not prompted");
+}
+
+/** NBF-1 wrote `working` (naming `waitingOn`, when given) and went idle with `transcript` on disk and `screen` on its pane, and the board made its first pass. */
+async function idleWith({ transcript, screen, waitingOn }: Idle) {
+  const run = await liveRuns([KEY], 1);
+  if (transcript === null) rmSync(join(run.root, "transcripts", "-ticket-folder", `session-${herdrName(KEY)}.jsonl`));
+  else run.write(KEY, `${transcript.join("\n")}\n`);
+  const outcome = join(ticketDir(run.settings, KEY), "outcome.json");
+  writeFileSync(outcome, JSON.stringify({ kind: "working", reason: "the check is running", ...(waitingOn === undefined ? {} : { waitingOn }) }));
+  utimesSync(outcome, new Date(run.now()), new Date(run.now()));
+  run.herdr.screens.set(PANE_ID, screen);
+  run.status(KEY, "idle");
+  await run.advance(0);
+  const note = () => run.entry(KEY).working;
+  const gonePrompts = () => run.prompts().filter((args) => args.at(-1) === GONE_PROMPT);
+  return { ...run, note, gonePrompts };
+}
+
 test("HEY-94: CONTROL: a run whose transcript shows its background agent running and whose pane counts none stays Waiting, with a note that names a job or none", async () => {
-  for (const waitingOn of [WAITING_ON, undefined]) {
-    const run = await idleWith({ transcript: agentStarted, screen: LONE_AGENT_PANE, ...(waitingOn === undefined ? {} : { waitingOn }) });
-    await run.advance(BACKGROUND_GONE_MS * 3);
-    assert.deepEqual([run.note()?.waiting, run.note()?.stalled, runStatus(run.entry(KEY))], [true, undefined, "waiting"], `Waiting on its agent (waitingOn: ${waitingOn ?? "none"})`);
-    assert.equal(run.prompts().length, 0, "not prompted");
-  }
+  await assertWaitsOnAgent(WAITING_ON);
+  await assertWaitsOnAgent(undefined);
 });
 
 test("HEY-94: CONTROL: with no transcript found, a pane with no count keeps today's behaviour: Waiting until the deadline for a named job, and Stalled for a note that names none", async () => {

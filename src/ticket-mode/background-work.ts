@@ -189,6 +189,12 @@ function notificationOf(record: Record<string, unknown>): { id: string; body: st
   return id === undefined ? null : { id, body: text };
 }
 
+/** Whether a `pane`'s status line counts any background work running, of any kind: the worker is waiting on it, not idle. PURE. */
+export function paneShowsBackground(pane: string): boolean {
+  const { shells, monitors, tasks } = paneBackgroundWork(pane);
+  return shells + monitors + tasks > 0;
+}
+
 /**
  * The background work a `pane`'s status line counts: `⏵⏵ bypass permissions on · 1 shell, 1 monitor` (verified on a live pane, 2026-10-17), and
  * `· 2 background tasks` when a background agent runs with a shell or a Monitor (read on Claude Code 2.1.347, 2026-12-15), whose kinds the line does not
@@ -202,10 +208,4 @@ export function paneBackgroundWork(pane: string): PaneBackgroundWork {
     return matches.length === 0 ? 0 : Number.parseInt(matches[matches.length - 1][1], 10);
   };
   return { shells: count(/[·,]\s*(\d+) shells?\b/g), monitors: count(/[·,]\s*(\d+) monitors?\b/g), tasks: count(/[·,]\s*(\d+) background tasks?\b/g) };
-}
-
-/** Whether a `pane`'s status line counts any background work running, of any kind: the worker is waiting on it, not idle. PURE. */
-export function paneShowsBackground(pane: string): boolean {
-  const { shells, monitors, tasks } = paneBackgroundWork(pane);
-  return shells + monitors + tasks > 0;
 }

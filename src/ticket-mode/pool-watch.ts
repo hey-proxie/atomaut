@@ -489,7 +489,6 @@ async function watchStall(ctx: PoolContext, entry: Entry, seen: string): Promise
   const find = () => store.get().entries.find((e) => e.ticket.key === entry.ticket.key)?.working;
   const before = find();
   const wasResumed = before?.resumed === true;
-  // A declared wait ignores background work (`watchWorking`), so its transcript is not read for it.
   const background = seen === "working" || before?.waits !== undefined ? null : await runBackground(ctx, entry);
   if (before !== undefined && (seen === "idle" || seen === "done")) pollWhenDue(waitPolls, name, before, now, waitSeamsOf(ctx, entry, before));
   const judged = before === undefined ? null : judgedWait(waitPolls, name, before);
@@ -538,9 +537,9 @@ async function wakeWorker(ctx: PoolContext, entry: Entry, note: WorkingNote, wok
 }
 
 /**
- * The background work a run has, as the board's {@link Background}: what its transcript shows when it has one (`live`, or `over`), else what its pane shows. A
- * transcript is read first because the pane cannot say: a background agent alone leaves no count on the status line. Null when neither can be read, so the
- * thirty-minute rule decides alone.
+ * The background work the run `entry` has, as the board's {@link Background}: what its transcript shows when it has one (`live`, or `over`), else what its pane shows,
+ * read through `ctx`. A transcript is read first because the pane cannot say: a background agent alone leaves no count on the status line. Null when neither can be
+ * read, so the thirty-minute rule decides alone. A declared wait ignores it, so `watchStall` does not ask.
  */
 async function runBackground(ctx: PoolContext, entry: Entry): Promise<Background> {
   return (await transcriptBackground(ctx, entry)) ?? paneBackground(ctx, entry);

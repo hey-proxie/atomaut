@@ -70,13 +70,13 @@ export function fakeHerdr(status: Map<string, string>) {
   return { run, calls, closing, screens, envs, sessionless, loseSessions, restoreWithoutEnvironment };
 }
 
-/** The pane a `herdr pane read <pane>` names: the board reads a pane's status line this way, and an agent's screen is the same pane's. */
+/** The pane a `herdr pane read <pane>` call names in `args`: the board reads a pane's status line this way, and an agent's screen is the same pane's. PURE. */
 function paneReadOf(args: readonly string[]): string | undefined {
   const at = args.indexOf("pane");
   return at !== -1 && args[at + 1] === "read" ? args[at + 2] : undefined;
 }
 
-/** The agent target of an `agent <verb> <target>` call, or undefined for any other call. PURE. */
+/** The agent target of an `agent <verb> <target>` call in `args`, or undefined for any other call. PURE. */
 function agentTargetOf(args: readonly string[]): string | undefined {
   const at = args.indexOf("agent");
   return at !== -1 && TARGETED.includes(args[at + 1] ?? "") ? args[at + 2] : undefined;
