@@ -12,14 +12,15 @@ import { fakeServers } from "./fake-servers.ts";
 import { create, createVoiceProvider, onboardSteps, pair } from "./index.ts";
 import { readMicrophoneState } from "./microphone-state.ts";
 import { realSleep } from "./seams.ts";
+import { LEAD_IN_MS } from "./tts.ts";
 import { voiceSettings } from "./settings.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "voice-plugin-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 let next = 0;
 
-/** A player, `child`, takes 3 ms for each byte, so that the longest reply plays for longer than the contract's interrupt deadline. */
-const playMs = (child: Started) => Buffer.concat(child.input).length * 3;
+/** A player, `child`, takes 3 ms for each byte of speech after the lead-in's silence, so that the longest reply plays for longer than the contract's interrupt deadline. */
+const playMs = (child: Started) => (Buffer.concat(child.input).length - (24_000 * LEAD_IN_MS / 1000) * 2) * 3;
 
 const freshStateDir = () => join(scratch, `state-${next++}`);
 

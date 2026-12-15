@@ -10,7 +10,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import type { ReadableStream } from "node:stream/web";
+import { type ReadableStream, TransformStream } from "node:stream/web";
 
 import type { HelperClient } from "./helper-client.ts";
 import { REPLY_FILE, TEMPORARY_PREFIX } from "./reply-file.ts";
@@ -21,6 +21,13 @@ const TTS_TIMEOUT_MS = 60_000;
 const PCM_RATE = 24_000;
 const FFPLAY_ARGS = Object.freeze(["-nodisp", "-autoexit", "-loglevel", "quiet", "-f", "s16le", "-sample_rate", String(PCM_RATE), "-ch_layout", "mono", "-i", "-"]);
 const PRIVATE_FILE = 0o600;
+/**
+ * Silence a streamed reply begins with. Kokoro's audio starts on the first phoneme, and the first part of a sound can be lost while the output wakes: a device or an ffplay that opens its audio device for this
+ * reply, and the voice helper's engine, which reconnects its player for each sound and runs voice processing (echo cancelling) on the output. Lost silence is nothing; a lost first word was the reply's start
+ * "cut off" (seen live, 2026-12-15, with `capture: "helper"` and `duplex: "full"`).
+ */
+export const LEAD_IN_MS = 250;
+const LEAD_IN = new Uint8Array((PCM_RATE * LEAD_IN_MS / 1000) * 2);
 
 /** `helper` is the voice helper that plays every sound when the project's `capture` is `"helper"`; absent, `ffplay` or `afplay` does. */
 export type Synthesis = Readonly<{
@@ -45,7 +52,12 @@ async function streamToHelper(reply: Reply, helper: HelperClient): Promise<void>
   const { body } = await speechOf(reply, "pcm");
   if (body === null) throw new Error("the speech server sent no audio");
   const { signal, holdHelper } = reply.playback;
-  await helper.playStream(body as ReadableStream<Uint8Array>, PCM_RATE, { signal, onPlaying: holdHelper });
+  await helper.playStream(afterLeadIn(body as ReadableStream<Uint8Array>), PCM_RATE, { signal, onPlaying: holdHelper });
+}
+
+/** `audio`, after `LEAD_IN_MS` of silence. A web stream still, so that cancelling what reads it cancels `audio`, as it did before. */
+function afterLeadIn(audio: ReadableStream<Uint8Array>): ReadableStream<Uint8Array> {
+  return audio.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({ start: (controller) => { controller.enqueue(LEAD_IN); } }));
 }
 
 /** Plays the sound file at `path` in the voice `helper`, to its end or until `playback` is cut. */
@@ -69,7 +81,7 @@ async function playAndFeed(child: Child, body: ReadableStream, playback: Playbac
 }
 
 async function feed(child: Child, body: ReadableStream, signal: AbortSignal): Promise<void> {
-  if (child.stdin !== null) await pipeline(Readable.fromWeb(body), child.stdin, { signal });
+  if (child.stdin !== null) await pipeline(Readable.fromWeb(afterLeadIn(body as ReadableStream<Uint8Array>)), child.stdin, { signal });
 }
 
 function rethrowUnlessCut(reason: unknown, signal: AbortSignal): void {
