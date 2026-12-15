@@ -5,6 +5,6 @@ Acceptance:
 npx rstest run --config scripts/rstest/rstest.config.ts src/messaging/ticket-host-delivery.test.ts src/messaging/reply-cli.test.ts src/messaging/config.test.ts src/messaging/listen.test.ts src/prompt-session-live.test.ts src/seat-drain.test.ts
 ```
 
-Mutation: put the `SESSIONS_FILE` constant back in `src/ticket-mode/seat-prompt/handoff-queue.ts`, and the first case of `ticket-host-delivery.test.ts` fails with `ProjectDeclarationRefusal`; make `sessionsFile()` answer the project's file on a ticket-only host, and the idle-liaison case fails with a `/clear` in the herdr calls; make `chairman:reply` read `project.json` again, and the reply cases fail with "messaging is OFF".
+Mutation: put the `SESSIONS_FILE` constant back in `src/ticket-mode/seat-prompt/handoff-queue.ts`, and the import case of `ticket-host-delivery.test.ts` fails with `ProjectDeclarationRefusal`; set `"persistent": false` in `src/ticket-mode/liaison/sessions.json`, and the idle-liaison case fails with a `/clear` in the herdr calls; make `chairman:reply` read `<cwd>/.agent-org/project.json` again, and the reply cases fail with "messaging is OFF".
 
 Consumer-declaration: none -- no host file key or contract changes; `tickets.messaging` is read where HEY-102 declared it.
