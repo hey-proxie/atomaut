@@ -13,16 +13,6 @@ export const gitIn = (cwd: string): (args: string[]) => string => (args) => exec
 const TOOL_SRC = fileURLToPath(new URL("..", import.meta.url));
 
 /**
- * THE RELEASE A VERSION FOLDER IS NAMED FOR, when the tool at `src` (a `src` directory) runs from `<tool>/versions/<name>/src`, as every unit does through `<tool>/current` (HEY-110). That folder is
- * not a git checkout, so `git tag --points-at HEAD` there fails; its name is the version. Null for a checkout. Spelled out here, and not read through `versionNameOf`, because `install/tool-versions.ts`
- * would put the install paths in the closure of every tick (see the head of this file).
- */
-export function versionFolderOf(src: string): string | null {
-  const root = dirname(src);
-  return basename(dirname(root)) === "versions" ? basename(root) : null;
-}
-
-/**
  * The line a tick prints FIRST, so a journal read says which version made each decision: `agent-org vX.Y.Z`. A checkout at no release says so and
  * names its commit, and one whose version cannot be read says that; it never throws, because a tick must not fail on the line that reports on it.
  */
@@ -54,4 +44,14 @@ export function liveToolVersion(run?: (args: string[]) => string): string | null
   const folder = run === undefined ? versionFolderOf(TOOL_SRC) : null;
   if (folder !== null) return isReleaseTag(folder) ? folder : null;
   return (run ?? gitIn(TOOL_SRC))(["tag", "--points-at", "HEAD"]).split("\n").filter(isReleaseTag).toSorted(compareReleaseTags).at(-1) ?? null;
+}
+
+/**
+ * THE RELEASE A VERSION FOLDER IS NAMED FOR, when the tool at `src` (a `src` directory) runs from `<tool>/versions/<name>/src`, as every unit does through `<tool>/current` (HEY-110). That folder is
+ * not a git checkout, so `git tag --points-at HEAD` there fails; its name is the version. Null for a checkout. Spelled out here, and not read through `versionNameOf`, because `install/tool-versions.ts`
+ * would put the install paths in the closure of every tick (see the head of this file).
+ */
+export function versionFolderOf(src: string): string | null {
+  const root = dirname(src);
+  return basename(dirname(root)) === "versions" ? basename(root) : null;
 }

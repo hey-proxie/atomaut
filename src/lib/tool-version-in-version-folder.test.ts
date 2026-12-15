@@ -15,7 +15,7 @@ import { versionFolderOf } from "./tool-version.ts";
 const MODULES = ["tool-version.ts", "git-env.ts", "release-tag.ts"];
 const PROGRAM = 'import { liveToolVersion, toolVersionLine } from "./tool-version.ts"; console.log(JSON.stringify([liveToolVersion(), toolVersionLine()]));';
 
-/** What `liveToolVersion()` and `toolVersionLine()` answer for the tool copied into `<root>/tool/versions/<folder>/src/lib`, run in a directory that is no git repository. */
+/** What `liveToolVersion()` and `toolVersionLine()` answer for the tool copied into a version folder named `folder`, `<root>/tool/versions/<folder>/src/lib`, run in a directory that is no git repository. */
 function readFrom(folder: string): [string | null, string] {
   const root = tmpDir("tool-version-folder-");
   const lib = join(root, "tool", "versions", folder, "src", "lib");
