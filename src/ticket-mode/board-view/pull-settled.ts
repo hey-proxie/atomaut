@@ -3,6 +3,7 @@
 //
 // Split from `pull-status-and-notes.ts`, whose public API is at the 50 members a module may export: `runStatus` reads both, and the card's reason line and the queue's next-step sweep read
 // {@link completedEarly}. The page loads this folder as one script (`boardViewScript`), so a name is exported once, here.
+import { canonicalPull } from "./pull-url.ts";
 import { pullsOf, type RunStatus, type ViewEntry } from "./view-types-and-filters.ts";
 
 /**
@@ -26,7 +27,15 @@ export function completedEarly(entry: ViewEntry): boolean {
  * was: its result's, or the round's it answered. Never every pull request the ticket links, since an earlier run's merged one is not this run's work (A11-153).
  */
 export function settledByPulls(entry: ViewEntry): RunStatus | null {
-  const states = pullsOf(entry).map(({ url }) => entry.pullStates?.[url]);
+  const states = pullsOf(entry).map(({ url }) => stateOf(entry, url));
   if (states.length === 0 || !states.every((state) => state === "merged" || state === "closed")) return null;
   return states.includes("merged") ? "completed" : "cancelled";
+}
+
+/** The state `entry` recorded for the pull request at `url`: by its address as recorded, else by its canonical one, so a record made under another spelling of the address still reads. PURE. */
+function stateOf(entry: ViewEntry, url: string): string | undefined {
+  const exact = entry.pullStates?.[url];
+  if (exact !== undefined || entry.pullStates === undefined) return exact;
+  const canonical = canonicalPull(url);
+  return Object.entries(entry.pullStates).find(([recorded]) => canonicalPull(recorded) === canonical)?.[1];
 }

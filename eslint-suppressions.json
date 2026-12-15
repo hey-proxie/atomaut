@@ -20995,12 +20995,6 @@
   "src/ticket-mode/pool-blocker-cleared.test.ts": {
     "clean-code-book/ai-no-inline-comments": {
       "count": 5
-    },
-    "clean-code-book/error-handling-is-one-thing": {
-      "count": 2
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 6
     }
   },
   "src/ticket-mode/pool-blocker-cleared.ts": {

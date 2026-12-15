@@ -9,6 +9,7 @@
 import type { CodeHost, PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool-context.ts";
+import { parsePull } from "../board-view/pull-url.ts";
 import { heldBy } from "../pool-standoff.ts";
 import { reviewedRepositoriesOf, warmOrigins } from "../reviewer-port.ts";
 import { repositoryLead, ticketlessLead, ticketlessSignal } from "./detect.ts";
@@ -47,7 +48,7 @@ async function repositorySignals(sweep: Sweep, repository: string): Promise<Boar
   const urls = await sweep.ctx.codeHost.openPullUrlsOf(repository);
   if (urls === null) return sweep.last.filter(({ reason }) => reason.startsWith(repositoryLead(repository)));
   const signals: BoardSignal[] = [];
-  for (const url of urls) signals.push(...signalOf(sweep, url, await readPull(sweep, url)));
+  for (const url of urls) signals.push(...signalOf(sweep, url, await readPull(sweep, url, repository)));
   return signals;
 }
 
@@ -58,16 +59,25 @@ function signalOf(sweep: Sweep, url: string, reading: PullReading): BoardSignal[
 }
 
 /**
- * What the pull request at `url` comes to on the sweep's board `ctx`: no signal when a ticket holds it, its author is outside the org or it is a draft; else its signal from its review state and its feedback, read leaving
+ * What the pull request at `url` of `repository` comes to on the sweep's board `ctx`: no signal when a ticket holds it, at `url` or at the address `repository` gives it (the name it had before a transfer), its author is outside the org or it is a draft; else its signal from its review state and its feedback, read leaving
  * out `self`, the board's own account. Unknown when a read answered "could not ask", or `self` could not be read for the feedback.
  */
-async function readPull({ ctx, self }: Sweep, url: string): Promise<PullReading> {
-  if (heldBy(ctx, url) !== undefined) return { signal: null };
+async function readPull({ ctx, self }: Sweep, url: string, repository: string): Promise<PullReading> {
+  if (heldBy(ctx, url) !== undefined || heldBy(ctx, configuredUrl(repository, url)) !== undefined) return { signal: null };
   const state = await ctx.codeHost.readReviewState(url);
   if (state === null) return "unknown";
   if (state.trust !== "inside" || state.view.isDraft === true) return { signal: null };
   const feedback = await feedbackOf(ctx.codeHost, url, self);
   return feedback === "unknown" ? "unknown" : { signal: ticketlessSignal({ url, state, feedback }, ctx.now()) };
+}
+
+/**
+ * The address of the pull request at `url` under the name the board reads `repository` by (its clone's origin), which a run recorded the pull request under before the repository was transferred (HEY-108). `url` itself when it
+ * is no pull request address. PURE.
+ */
+function configuredUrl(repository: string, url: string): string {
+  const number = parsePull(url)?.number;
+  return number === undefined ? url : `https://github.com/${repository}/pull/${number}`;
 }
 
 /** The feedback on the pull request at `url` through `codeHost`, leaving out what `self` wrote, or unknown when `self` or the feedback could not be read. */
