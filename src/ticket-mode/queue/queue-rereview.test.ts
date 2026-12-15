@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { finishedWith, ticketOf } from "../kept-pulls-fixture.ts";
 import { emptyQueue } from "../queue.ts";
 import { enqueue, find, replace, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
-import { bodyAnswersBlock, countRereview, rereviewAtCap, mayRereview } from "./queue-rereview.ts";
+import { bodyAnswersBlock, countRereview, rereviewAtCap, mayRereview, mayRereviewDecision } from "./queue-rereview.ts";
 import { markRunning, markStarting, MAX_FEEDBACK_ROUNDS } from "./queue-transitions.ts";
 
 const KEY = "A11-253";
@@ -100,4 +100,15 @@ test("A11-274: a finished run with no round left is handed back once, whatever o
   assert.equal(rereviewAtCap(handed, KEY, "again", LATER), handed, "once");
   const waiting = queueOf(live("running", { waiting: true, rounds: MAX_FEEDBACK_ROUNDS }));
   assert.equal(rereviewAtCap(waiting, KEY, "answered", NOW), waiting);
+});
+
+test("HEY-100: a person's answer is reviewed for any run whose worker is not working, with no round left and handed back, unless it waits on a ticket", () => {
+  const spent = { rounds: MAX_FEEDBACK_ROUNDS, handedBack: "the reviewer asks for a decision" };
+  assert.equal(mayRereviewDecision(entryOf(finished({ kind: "ready-pr", prs: PRS }, ENDED, spent))), true);
+  assert.equal(mayRereviewDecision(live("running", { waiting: true, ...spent })), true);
+  assert.equal(mayRereviewDecision(live("running", { working: { reason: "step 2", at: ENDED, idleSince: IDLE }, ...spent })), true);
+  assert.equal(mayRereviewDecision(live("running")), false, "a worker at work");
+  assert.equal(mayRereviewDecision(live("queued")), false);
+  assert.equal(mayRereviewDecision(live("starting")), false);
+  assert.equal(mayRereviewDecision(entryOf(finished({ kind: "ready-pr", prs: PRS }, ENDED, { waitingOnTicket: { key: "A11-9", reason: "it blocks this one", since: ENDED } }))), false);
 });

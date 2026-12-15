@@ -49,9 +49,10 @@ export function pullTools(deps: PullToolDeps): Tool[] {
       description: "Read one pull request through the board's code host, as the workers' GitHub identity: its body, reviews, inline comments (and whether each thread is resolved), changed files, checks, merge state, "
         + "and the newest open pull requests of its repository that change the same files. Concise by default; detail: true answers the whole record as JSON." }, (args) => readPull(deps, args)),
     actionTool({ name: "review", title: "Review a pull request", annotations: DESTROYS_ON_HOST,
-      inputSchema: objectSchema({ pull: PULL_SCHEMA, restart: { type: "boolean", description: "true retires the reviewer this pull request has, and starts another: for one that started and never posted its review" }, confirm: CONFIRM_SCHEMA }, ["pull", "confirm"]),
+      inputSchema: objectSchema({ pull: PULL_SCHEMA, restart: { type: "boolean", description: "true retires the reviewer this pull request has, and starts another: for one that started and never posted its review, or for a head whose verdict is needs a decision, which is then reviewed again" }, confirm: CONFIRM_SCHEMA }, ["pull", "confirm"]),
       description: "Start the board's reviewer on a pull request's current head, as the board's own sweep does; the verdict posts as a review on the pull request. Nothing is started for a head that has a review, a reviewer already, "
-        + "or checks that have not settled green: the answer says which. restart: true retires a reviewer that is stuck (on a dialog, say) and starts another; a reviewer that is working is not retired. A call that times out goes on at the board: call again without restart to see. Needs confirm: true." },
+        + "or checks that have not settled green: the answer says which. restart: true retires a reviewer that is stuck (on a dialog, say) and starts another; a reviewer that is working is not retired. "
+        + "restart: true on a head whose verdict is needs a decision starts a re-review that reads the ticket's Decisions; an approved or changes-requested head is left alone. A call that times out goes on at the board: call again without restart to see. Needs confirm: true." },
     (args) => startReview(deps, args)),
     actionTool({ name: "close_pr", title: "Close a pull request", annotations: DESTROYS_ON_HOST,
       inputSchema: objectSchema({ pull: PULL_SCHEMA, key: { ...KEY_SCHEMA, description: "the ticket whose Decisions hold the decision to close, and receive the carry-over" },

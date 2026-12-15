@@ -40,6 +40,10 @@ export function resultOf(file: AnswersFile, keys: readonly string[], ask: string
   return file.answers.find((answer) => keys.includes(answer.key) && answer.ask === ask && answer.at === at)?.result ?? null;
 }
 
+/** The answers of `file` given for a run of any of `keys` after the time `since`, oldest first. PURE. */
+export const answersSince = (file: AnswersFile, keys: readonly string[], since: number): AnswerRecord[] =>
+  file.answers.filter((answer) => keys.includes(answer.key) && answer.answeredAt > since).sort((a, b) => a.answeredAt - b.answeredAt);
+
 /** The answers on disk, or none when there is no file. A file that cannot be read THROWS: read as no answers, it would be written over, and every answer in it lost. */
 export function loadAnswers(path: string): AnswersFile {
   if (!existsSync(path)) return { answers: [] };

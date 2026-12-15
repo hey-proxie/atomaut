@@ -218,7 +218,7 @@ const answeredAskWords = (roleFile: string): string => `Review it per ${roleFile
   + "`convinced`, `not convinced`, or `needs a decision` again when the decision is still owed.";
 
 /**
- * The prompt of a re-review of a head that has this reviewer's `not convinced` review, or its `needs a decision` comment (`askedDecision`), and no new commit (A11-156, A11-235), in this order: what this is and what changed since the review (the description, the ticket's Decisions, a reply, or any of them) with the
+ * The prompt of a re-review of a head that has this reviewer's `not convinced` review, or its `needs a decision` comment (`askedDecision`), and no new commit (A11-156, A11-235), in this order: what this is and what changed since the review (the description, the ticket's Decisions, a reply, any of them, or nothing when a person asked by hand) with the
  * instruction to review the whole diff again, `diff`, the pull request's own diff (A11-375), the description's changed lines, the lines of the ticket's Decisions that changed (A11-250), the replies since the review, the claims of a person's decision the ticket does not record, the ticket's decisions and the rule that they come first (A11-213), the plan's decisions and the order of authority (A11-257), the ticket's Done-when (or the plan step), the word that names the ticket (A11-274), the CI cost rule (A11-261), the rule for a Before-merge line no branch can meet (A11-275),
  * the post-merge rule, and how the verdict posts. The verdict door refuses a second review at an equal patch except an approval that names the standing block on a line after the verdict line (agent-org#514), so a `not convinced` verdict is the expected end and not a failure; the door keeps the refused verdict file, and the board records it (A11-290).
  */
@@ -231,9 +231,12 @@ export function rereviewWords({ number, head, pr, roleFile, replies, body, decid
   const planAmended = planChanged !== undefined && planChanged.length > 0;
   // What answered the review since: the description, the ticket's Decisions, a reply, or any of them together.
   const answers = [...(edited ? ["the pull request's description has been edited"] : []), ...(decisionsChanged ? ["the ticket's Decisions have changed"] : []), ...(planAmended ? ["the planner amended a decision of the plan"] : []), ...(replies.length > 0 ? ["a reply has been posted to it"] : [])];
+  const [since, check] = answers.length === 0
+    ? ["nothing new has been written since that review, and a person asked for the head to be read again. Read the ticket's Decisions below as they stand now", ": check whether your finding still holds"]
+    : [`since that review ${answers.join(" and ")}, and the head is yours to read once more with the answer`, ", not only the answer: check that the answer settles your finding"];
   return [
-    `This is a re-review of #${number} (${pr}) at \`${shortHead}\`. The head has no new commit since your \`${askedDecision ? "needs a decision" : "not convinced"}\` review, "${standing}"; since that review ${answers.join(" and ")}, and the head is yours to read once more with the answer. `
-    + "Review the whole diff again, not only the answer: check that the answer settles your finding, and that the rest of the diff still meets the contract below.",
+    `This is a re-review of #${number} (${pr}) at \`${shortHead}\`. The head has no new commit since your \`${askedDecision ? "needs a decision" : "not convinced"}\` review, "${standing}"; ${since}. `
+    + `Review the whole diff again${check}, and that the rest of the diff still meets the contract below.`,
     ...diffWordsOf(diff),
     ...(edited ? [`The description's lines that changed since your last review ("-" is a line it no longer has, "+" a line it now has):\n\n${bodyLines(body)}`] : []),
     ...(decisionsChanged ? [`The ticket's Decisions changed since your review ("-" is a line it no longer has, "+" a line it now has):\n\n${bodyLines(decided)}`] : []),
