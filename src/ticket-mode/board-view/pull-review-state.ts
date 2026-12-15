@@ -5,8 +5,8 @@
 // it read as a `PullRead`; this turns that into the line the run row and the "Pull requests" section show. It imports nothing: the pool calls it, and the
 // page only prints the text it returns.
 
-/** A verdict word the reviewer's reviews carry: its approval, its requested changes, or a review a person dismissed. */
-export type ReviewWord = "approved" | "changes requested" | "dismissed";
+/** A verdict word the reviewer's reviews carry: its approval, its requested changes, its `needs a decision` comment (HEY-82), or a review a person dismissed. */
+export type ReviewWord = "approved" | "changes requested" | "needs a decision" | "dismissed";
 
 /**
  * What the pool read about one open pull request at its current head: the head, whether its checks have settled green, whether a reviewer is live for
@@ -28,6 +28,8 @@ export type PullRead = Readonly<{
   rereview?: boolean;
   unclaimed?: Readonly<{ reason: string; started: boolean }>;
   dialog?: string;
+  /** The reviewer's `needs a decision` verdict a person has yet to answer (HEY-82), its whole text; absent on a look that finds none. */
+  decision?: string;
 }>;
 
 /** The line a pull request's review reads while its reviewer is stopped on a dialog the board cannot answer (A11-221), `first` being the dialog's first line. */

@@ -858,3 +858,21 @@ test("A11-221: a Codex config that cannot be used refuses the start, naming the 
   assert.deepEqual(made.statuses(), [], "no claim is written");
   assert.equal(made.herd.calls.some((args) => args.includes("prompt")), false);
 });
+
+test("HEY-82: a `needs a decision` verdict file is found and posted again with the door's word `needs-decision`", async () => {
+  await loadReviewerGate();
+  const { tree, file } = verdictTree("reviewer-asks-", `${verdictLine(H1, "needs a decision")}\n\nReading 1 and Reading 2\n`);
+  assert.equal(verdictFileIn(tree, 7, H1), file);
+  const doorCalls: string[][] = [];
+  const made = verdictPort(tree, { door: async (_path, args) => { doorCalls.push(args); } });
+  assert.deepEqual(await made.port.repostVerdict({ pr: PR_URL, head: H1 }, file), { posted: true });
+  assert.deepEqual(doorCalls, [["7", "needs-decision", file]]);
+});
+
+test("HEY-82: a re-review of a head the reviewer asked a decision on is prompted as one, not as a re-review of a block", async () => {
+  await loadReviewerGate();
+  const asked = review("a11ign-reviewer", "COMMENTED", "h1", Date.now() - 30 * 60_000);
+  const { port, prompted } = startingPort({ reviews: [asked], statuses: [FIRST_CLAIM(), { ...BLOCK_STATUS(), description: `needs-decision by work at ${at(Date.now() - 30 * 60_000)}` }] });
+  assert.deepEqual(await port.start({ pr: PR_URL, head: "h1" }, { doneWhen: null, rereview: { replies: [REPLY], askedDecision: true } }), { label: "reviewer-7" });
+  assert.ok(prompted().includes("since your `needs a decision` review"), prompted());
+});

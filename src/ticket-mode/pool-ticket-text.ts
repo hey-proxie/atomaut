@@ -12,6 +12,7 @@ import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, w
 import { basename, join } from "node:path";
 import { type Entry } from "./queue/queue-entries-and-outcomes.ts";
 import { ticketTextRead } from "./queue/queue-held-text.ts";
+import type { PullRead } from "./board-view/pull-review-state.ts";
 import { openPulls } from "./board-view/view-types-and-filters.ts";
 import { type Learned, markTicketChanged, type PlannedAgainst, recordBlockerDeclared, recordLearned, recordTicketChange, replan, type TicketChange } from "./queue/queue-ticket-text.ts";
 import { declaredByBlockerPull } from "./queue/queue-declarations.ts";
@@ -270,9 +271,12 @@ const changeOf = (ctx: PoolContext, from: string, to: string): TicketChange => (
 /** Whether this machine can write a stale plan again: it has a planner, and the tracker detaches a plan. */
 const canReplan = (ctx: PoolContext): boolean => ctx.settings.planner !== null && ctx.source.detachPlan !== undefined;
 
-/** Whether a finished run holds an open pull request whose head the reviewer has blocked (A11-250): a change to its ticket's Decisions may answer that block, so the run's copy of the text is kept current. */
+/** Whether the reviewer waits on the ticket's Decisions for the head `read` found: it blocked it, or asks a decision on it (HEY-82), posted or not. PURE. */
+const awaitsDecisions = (read: PullRead | undefined): boolean => read?.verdict === "changes requested" || read?.verdict === "needs a decision" || read?.decision !== undefined;
+
+/** Whether a finished run holds an open pull request whose head the reviewer has blocked (A11-250) or asks a decision on (HEY-82): a change to its ticket's Decisions may answer that, so the run's copy of the text is kept current. */
 const holdsBlockedPull = (ctx: PoolContext, entry: Entry): boolean =>
-  entry.phase === "finished" && openPulls(entry).some(({ url }) => ctx.pullReads.get(url)?.verdict === "changes requested");
+  entry.phase === "finished" && openPulls(entry).some(({ url }) => awaitsDecisions(ctx.pullReads.get(url)));
 
 /**
  * Check the description of every queued and live run's ticket in one request, and act on a change (A11-167): a queued run whose plan was stamped with another hash is marked stale (and the mark goes when the

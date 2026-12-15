@@ -133,7 +133,7 @@ function claimsAfter(standing: Claim[], { description, created }: ClaimEntry): C
 export function describedClaimOf(description: string): ClaimDescription | null {
   const claim = /^claimed by (\S+) at \S+, lease \d+ min$/.exec(description);
   if (claim !== null) return { kind: "claim", instance: claim[1] };
-  const finished = /^(convinced|not-convinced) by (\S+) at \S+$/.exec(description);
+  const finished = /^(convinced|not-convinced|needs-decision) by (\S+) at \S+$/.exec(description);
   if (finished !== null) return { kind: "finished", instance: finished[2], verdict: finished[1] };
   const released = /^released by (\S+) at \S+$/.exec(description);
   return released === null ? null : { kind: "released", instance: released[1] };

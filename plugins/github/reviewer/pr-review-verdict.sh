@@ -23,7 +23,9 @@
 # (#3020: review 14:05:49Z, 63 characters; comment 14:06:28Z, 505). The gate reads a verdict from a review body as
 # well as a comment (`verdictBearers` in review-verdict.ts), which is what made the second write unnecessary.
 #
-# Usage: pr-review-verdict <pr-number> <convinced|not-convinced> <verdict-comment-file>
+# Usage: pr-review-verdict <pr-number> <convinced|not-convinced|needs-decision> <verdict-comment-file>
+#        `needs-decision` (HEY-82) posts a COMMENT review, which neither approves nor blocks: the only objection is a departure from a plan decision whose premise the pull request shows is false, and a person
+#        decides. It is refused over a standing review at an equal patch as `not-convinced` is, and its file is kept the same way; a standing COMMENT refuses nothing, so the next verdict posts.
 # Exit:  0  the review posted (attribution is best-effort and never changes this)
 #        2  a malformed call, or an environment failure offered as a verdict (nothing was sent to `gh` for either)
 #        3  REFUSED: the pull request already has a verdict at an equal patch (a11ign#3050) -- an APPROVED or CHANGES_REQUESTED review whose
@@ -83,7 +85,8 @@ n="${1:-}"; verdict="${2:-}"; file="${3:-}"
 case "$verdict" in
   convinced) flag=--approve ;;
   not-convinced) flag=--request-changes ;;
-  *) echo "pr-review-verdict: verdict must be convinced or not-convinced, got '$verdict'" >&2; exit 2 ;;
+  needs-decision) flag=--comment ;;
+  *) echo "pr-review-verdict: verdict must be convinced, not-convinced or needs-decision, got '$verdict'" >&2; exit 2 ;;
 esac
 [[ -s "$file" ]] || { echo "pr-review-verdict: verdict comment file '$file' is missing or empty" >&2; exit 2; }
 body="$(<"$file")"

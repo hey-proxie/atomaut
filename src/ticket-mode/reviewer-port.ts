@@ -10,6 +10,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { repositoryOfClone } from "../declared-clone.ts";
+import { reviewVerdict as verdictOfBody, type Verdict } from "../review-verdict.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { realExecAsync } from "../plugins/real-seams.ts";
 import type { ReviewWord } from "./board-view/pull-review-state.ts";
@@ -96,13 +97,28 @@ export const newestReviewOn = (reviews: readonly Review[], head: string): Review
 
 /**
  * The reviewer's verdict on `head`: the newest review it posted on that commit, `convinced` for an approval and `not-convinced` for requested
- * changes; null while it has not posted one. A review on an earlier head says nothing about this one.
+ * changes, or `needs-decision` while {@link decisionVerdict} stands; null while it has not posted one. A review on an earlier head says nothing about this one.
  */
-export function reviewVerdict(reviews: readonly Review[], head: string): "convinced" | "not-convinced" | null {
+export function reviewVerdict(reviews: readonly Review[], head: string): Verdict | null {
+  if (decisionVerdict(reviews, head) !== null) return "needs-decision";
   const newest = newestReviewOn(reviews, head);
   if (newest === undefined) return null;
   return newest.state === "APPROVED" ? "convinced" : newest.state === "CHANGES_REQUESTED" ? "not-convinced" : null;
 }
+
+/**
+ * The reviewer's standing `needs a decision` verdict on `head` among `reviews` (HEY-82): its newest such review there, else null. An approval or requested changes posted after it take its place; any other comment does not. PURE.
+ */
+export function decisionVerdict(reviews: readonly Review[], head: string): Review | null {
+  const ruling = reviews.filter((r) => r.commit === head && r.author === REVIEWER_LOGIN && (r.state === "APPROVED" || r.state === "CHANGES_REQUESTED" || asksForDecision(r))).sort((a, b) => b.at - a.at)[0];
+  return ruling !== undefined && asksForDecision(ruling) ? ruling : null;
+}
+
+/** Whether `review` is the reviewer's `needs a decision` verdict (HEY-82): GitHub has no fourth review event, so the door posts it as a comment and only its opening line tells it from another. PURE. */
+const asksForDecision = (review: Review): boolean => review.author === REVIEWER_LOGIN && review.state === "COMMENTED" && verdictOfBody(review.body ?? "").verdict === "needs-decision";
+
+/** The review of the reviewer's on `head`, among `reviews`, that something new with no commit may answer: its block ({@link standingBlock}), or its `needs a decision` ({@link decisionVerdict}), else null. PURE. */
+export const answerableReview = (reviews: readonly Review[], head: string): Review | null => standingBlock(reviews, head) ?? decisionVerdict(reviews, head);
 
 /**
  * The reviewer's block on `head`: its newest review there when that review asked for changes, else null (A11-156). A reply to a review that is not the newest answers nothing, so only the
@@ -119,7 +135,7 @@ export function standingBlock(reviews: readonly Review[], head: string): Review 
  * nothing about this one.
  */
 export function reviewPostedAt(reviews: readonly Review[], head: string): boolean {
-  return reviews.some((r) => r.author === REVIEWER_LOGIN && r.commit === head && (r.state === "APPROVED" || r.state === "CHANGES_REQUESTED" || r.state === "DISMISSED"));
+  return reviews.some((r) => r.author === REVIEWER_LOGIN && r.commit === head && (r.state === "APPROVED" || r.state === "CHANGES_REQUESTED" || r.state === "DISMISSED" || asksForDecision(r)));
 }
 
 /** The words a reviewer's review states read as on the board (A11-119). A review in any other state is no verdict. */
@@ -132,9 +148,15 @@ export function reviewWordAt(reviews: readonly Review[], head: string): ReviewWo
 
 /** The newest review the reviewer posted that `keep` accepts, as its head and its word, or null when there is none. */
 function reviewWordOf(reviews: readonly Review[], keep: (review: Review) => boolean): Readonly<{ head: string; word: ReviewWord }> | null {
-  const newest = reviews.filter((r) => r.author === REVIEWER_LOGIN && Object.hasOwn(REVIEW_WORDS, r.state) && keep(r)).sort((a, b) => b.at - a.at)[0];
-  return newest === undefined ? null : { head: newest.commit, word: REVIEW_WORDS[newest.state] };
+  const newest = reviews.flatMap((review) => {
+    const word = review.author === REVIEWER_LOGIN && keep(review) ? wordOf(review) : null;
+    return word === null ? [] : [{ head: review.commit, word, at: review.at }];
+  }).sort((a, b) => b.at - a.at)[0];
+  return newest === undefined ? null : { head: newest.head, word: newest.word };
 }
+
+/** The word `review` reads as, or null for one that is no verdict. */
+const wordOf = (review: Review): ReviewWord | null => (asksForDecision(review) ? "needs a decision" : REVIEW_WORDS[review.state] ?? null);
 
 /** The newest word of the reviewer's review on a head other than `head`, with that head, or null (A11-119). */
 export function earlierReviewWord(reviews: readonly Review[], head: string): Readonly<{ head: string; word: ReviewWord }> | null {
@@ -236,7 +258,7 @@ export type Repost = { attempts: number; reason?: string; fresh?: true; retryAt?
  * with (A11-290), kept the same way: a planner's amendment of a decision is a new decision too, and a look without it is never re-reviewed for the plan. `decided` is the lines of the ticket's Decisions that changed and so summoned this re-review (A11-290),
  * absent for a start no Decisions change summoned: a re-review that stays not convinced after them is a stand-off the planner is shown at once.
  */
-export type Look = { at: number; body: string; decisions?: string; plan?: string; decided?: string };
+export type Look = { at: number; body: string; decisions?: string; plan?: string; decided?: string; asked?: string };
 
 /**
  * What herdr's refusals to start the reviewer for one `url@head` have come to (A11-241): herdr's reason for the last one, and how many in a row gave that same reason. A different reason starts the count again at 1.
@@ -293,7 +315,7 @@ export function readReviewerMemory(path: string): { memory: ReviewerMemory; unre
     // `looks` is absent in a file written before A11-235 (and a look has no `decisions` before A11-250), and a look that is not the right shape is left out like a `seen` entry: the head then has none, and is re-reviewed by a reply only.
     const lookOf = (value: unknown): value is Look => value !== null && typeof value === "object" && Number.isFinite((value as Look).at) && typeof (value as Look).body === "string"
       && ((value as Look).decisions === undefined || typeof (value as Look).decisions === "string") && ((value as Look).plan === undefined || typeof (value as Look).plan === "string")
-      && ((value as Look).decided === undefined || typeof (value as Look).decided === "string");
+      && ((value as Look).decided === undefined || typeof (value as Look).decided === "string") && ((value as Look).asked === undefined || typeof (value as Look).asked === "string");
     // `refusals` is absent in a file written before A11-241, and in one for a pool whose starts herdr never refused. One that is not the right shape is left out like a `look`: its head is then refused again from a count of 1.
     const refusalOf = (value: unknown): value is StartRefusal => value !== null && typeof value === "object" && typeof (value as StartRefusal).reason === "string"
       && Number.isInteger((value as StartRefusal).count) && (value as StartRefusal).count >= 1;

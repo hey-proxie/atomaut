@@ -7,6 +7,7 @@
 // EACH TRANSITION THAT RECORDS ONE LOGS IT ON A CHANGE IT ALREADY DETECTS, through {@link logEvent}, and a transition that is not given a time logs nothing, so the pure transitions the board and the tests share keep their
 // old signatures. Every call the pool and the server make gives it.
 import { countAutoAnswer, countNeedsYou, countPersonAnswer } from "./interventions.ts";
+import type { Verdict } from "../../review-verdict.ts";
 import type { Queue } from "./queue-entries-and-outcomes.ts";
 
 /** The most events kept for one ticket: its last ones. */
@@ -69,10 +70,10 @@ type EventBody =
   | Readonly<{ kind: "pr-opened"; url: string }>
   | Readonly<{ kind: "verdict"; url: string; head: string; review: "approved" | "changes-requested" }>
   /**
-   * What a re-review of a blocked head came to when the verdict door refused it for an equal patch (A11-290): `not-convinced` is "rereview: still not convinced", and `convinced` an approval the door refused. `reasons` is the re-reviewer's
+   * What a re-review of a blocked head came to when the verdict door refused it for an equal patch (A11-290): `not-convinced` is "rereview: still not convinced", `convinced` an approval the door refused, and `needs-decision` (HEY-82) a decision a person owes. `reasons` is the re-reviewer's
    * verdict file, cut to {@link REREVIEW_REASONS_MAX} characters.
    */
-  | Readonly<{ kind: "rereview"; url: string; head: string; verdict: "convinced" | "not-convinced"; reasons: string }>
+  | Readonly<{ kind: "rereview"; url: string; head: string; verdict: Verdict; reasons: string }>
   /** What the board did with a stand-off (A11-290): routed it to the `planner` (the deciding agent) or the `worker`, or the deciding agent `decided` it (`detail` says how), or it was `settled` with no person: the head moved on or was approved after it. The board `contested` one itself (A11-553) when the worker answered a stale block with a reply and no push, and `recorded` the deciding agent's decision in the ticket's Decisions. */
   | Readonly<{ kind: "standoff"; url: string; head: string; step: "planner" | "worker" | "decided" | "settled" | "contested" | "recorded"; detail: string | null }>
   /** What the board did at the round cap (A11-343): routed the run to the `planner`, the planner `decided` to start one more round (`detail` is its Decision), marked the run `waiting` on a ticket, or the wait `resumed` as that ticket's pull request merged. */

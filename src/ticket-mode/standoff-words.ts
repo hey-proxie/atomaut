@@ -4,6 +4,7 @@
 // THE COMMENT OPENS `rereview:` AND NEVER AS A VERDICT. The gate reads a comment as a verdict only when it opens `Review of` or `Re-read of` (`review-verdict.ts`, `CONVENTION_OPENER`), so this one is read as none, and it is posted by the board's
 // own account, which is the account whose replies start a re-review: {@link isRereviewComment} is how a reply reader leaves it out.
 import { pullLabel } from "./board-view/pull-label.ts";
+import type { Verdict } from "../review-verdict.ts";
 import type { PlannerDecision, Standoff } from "./queue/standoff-types.ts";
 
 /** How a comment that records a refused re-review starts. */
@@ -14,10 +15,12 @@ export const isRereviewComment = (text: string): boolean => text.trimStart().toL
 
 const quoted = (text: string): string => text.trim().split("\n").map((line) => `> ${line}`.trimEnd()).join("\n");
 
+/** The words that open the record of a refused re-review, by its verdict. */
+const REREVIEW_WORDS: Readonly<Record<Verdict, string>> = { "not-convinced": "still not convinced", convinced: "convinced, but the verdict door refused it", "needs-decision": "needs a decision" };
+
 /** The comment recorded on the pull request for a re-review the verdict door refused at `head`: the word first, then the re-reviewer's verdict and reasons as it wrote them. */
-export function rereviewComment(head: string, verdict: "convinced" | "not-convinced", reasons: string): string {
-  const word = verdict === "not-convinced" ? "still not convinced" : "convinced, but the verdict door refused it";
-  return `${REREVIEW_OPENER} ${word} at \`${head.slice(0, 8)}\`\n\nThe re-review of this head ended, and the verdict door refused a second review at an equal patch, so the standing review stays as it is. `
+export function rereviewComment(head: string, verdict: Verdict, reasons: string): string {
+  return `${REREVIEW_OPENER} ${REREVIEW_WORDS[verdict]} at \`${head.slice(0, 8)}\`\n\nThe re-review of this head ended, and the verdict door refused a second review at an equal patch, so the standing review stays as it is. `
     + `The re-reviewer's verdict and reasons, as it wrote them:\n\n${quoted(reasons)}`;
 }
 

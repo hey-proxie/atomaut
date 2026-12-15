@@ -330,3 +330,14 @@ test("agent-org#1381: a reply by another account opens in prose, so it is no ver
   const pr = { author: PR_AUTHOR, comments: [commentBy("reviewer-1352", "2026-10-02T16:00:00Z", REFUSAL_1352)], reviews: [] };
   assert.equal(verdictAmong(pr, [HEAD_WITH_REFUSAL_AND_REPLY]).verdict, "not-convinced", "over the gate's own read of a comment, too");
 });
+
+test("HEY-82: `needs a decision` is a verdict in the opener's verdict place, and only there", () => {
+  const opener = "**Review of #7 at `a1b2c3d4`, by reviewer-7: needs a decision (CI run 41)**";
+  const read = reviewVerdict(`${opener}\n\nReading 1 (hold the plan): be convinced by the records.`);
+  assert.deepEqual([read.verdict, read.word, read.head, read.author], ["needs-decision", "needs a decision", "a1b2c3d4", "reviewer-7"], "the readings under it, which may say `convinced`, do not decide it");
+  assert.equal(reviewVerdict("Review of #7 at `a1b2c3d4`: needs-a-decision").verdict, "needs-decision");
+  assert.equal(reviewVerdict("Review of #7 at `a1b2c3d4`, by r: not convinced: this needs a decision").verdict, "not-convinced");
+  assert.equal(reviewVerdict("This needs a decision: needs a decision").verdict, "none", "a comment that opens as no verdict");
+  assert.equal(reviewVerdict("Review of #7 at `a1b2c3d4`: the plan needs a decision").verdict, "unrecognised");
+  assert.equal(verdictAtHead({ comments: [{ body: opener, review: true }], head: "a1b2c3d4" }).verdict, "needs-decision");
+});
