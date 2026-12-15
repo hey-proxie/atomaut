@@ -27,7 +27,8 @@ test("the walk names the bound names of an import written after a /* in a string
 });
 
 test("the walk follows no import that a comment holds", () => {
-  const root = tree({ "ghost.ts": "", "entry.ts": `/* ${importReached.replaceAll("reached", "ghost")} */\n// ${importReached.replaceAll("reached", "ghost")}\n` });
+  const importGhost = importReached.replaceAll("reached", "ghost");
+  const root = tree({ "ghost.ts": "", "entry.ts": `/* ${importGhost} */\n// ${importGhost}\n` });
   assert.deepEqual(localImports(join(root, "entry.ts")), []);
   assert.deepEqual(importedNamesFor(join(root, "entry.ts"), join(root, "ghost.ts")), []);
 });
