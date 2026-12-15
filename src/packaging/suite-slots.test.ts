@@ -20,7 +20,7 @@ let counter = 0;
 const fresh = (name: string): string => { counter += 1; const dir = join(scratch, `${name}-${counter}`); mkdirSync(dir, { recursive: true }); return dir; };
 const quick = { pollMs: 15, write: () => {}, output: "ignore" as const };
 /** The environment of a run on this host: no `CI`, and not already inside a slot (the suite entry sets `SLOT_ENV` for the tests it runs). */
-const env = (extra: Record<string, string | undefined> = {}) => ({ ...process.env, CI: undefined, [SLOT_ENV]: undefined, ...extra });
+const env = (extra: Record<string, string | undefined> = {}) => ({ ...process.env, CI: undefined, [SLOT_ENV]: undefined, AGENT_ORG_TICKET: undefined, ...extra });
 const until = async (what: string, test: () => boolean, ms = 5000): Promise<void> => {
   const stop = Date.now() + ms;
   while (!test()) {
@@ -66,8 +66,8 @@ describe("done-when 4: the third contender waits for a slot (2 slots, the contro
     assert.equal(existsSync(started), false, "the third suite has not started while both slots are held");
     assert.equal(messages.length, 1, "it said so ONCE at the start, not on every poll");
     assert.match(messages[0], /all 2 slots/);
-    assert.match(messages[0], /slot 0: pid \d+, `a`/);
-    assert.match(messages[0], /slot 1: pid \d+, `b`/);
+    assert.match(messages[0], /slot 0: pid \d+, `no ticket · a`/);
+    assert.match(messages[0], /slot 1: pid \d+, `no ticket · b`/);
     holderA.release();
     assert.equal(await third, 7, "the waiter ran in the freed slot and the command's own status came back");
     assert.equal(existsSync(started), true);
@@ -79,7 +79,7 @@ describe("done-when 4: the third contender waits for a slot (2 slots, the contro
     const dir = fresh("killed");
     const [holderA, holderB] = [await hold(dir, "a"), await hold(dir, "b")];
     const [pid, , label] = readFileSync(join(dir, "slot-0.lock"), "utf8").trim().split("\t");
-    const [killed, kept] = label === "a" ? [holderA, holderB] : [holderB, holderA];
+    const [killed, kept] = label === "no ticket · a" ? [holderA, holderB] : [holderB, holderA];
     const third = runUnderSlot({ command: "true", dir, env: env(), ...quick });
     await new Promise((done) => setTimeout(done, 150));
     process.kill(Number(pid), "SIGKILL");
@@ -154,7 +154,7 @@ describe("a11ign/a11ign#3664: a run that had to wait leaves a record that outliv
     assert.equal(cwd, scratch);
     assert.equal(waited, "15000", "milliseconds from its first try to the slot it got");
     assert.match(slot, /^[01]$/);
-    assert.equal(label, "third");
+    assert.equal(label, "no ticket · third");
     assert.match(messages[0], /all 2 slots/, "the same wait the message told the waiter about");
     holderB.release();
     await Promise.all([holderA.done, holderB.done]);
@@ -188,7 +188,7 @@ describe("a11ign/a11ign#3664: a run that had to wait leaves a record that outliv
     assert.equal(await secondWaiter, 0);
     refilled.release();
     await Promise.all([refilled.done, holders[1].done]);
-    assert.deepEqual(waits(dir).map((fields) => fields[5]), ["first-waiter", "second-waiter"]);
+    assert.deepEqual(waits(dir).map((fields) => fields[5]), ["no ticket · first-waiter", "no ticket · second-waiter"]);
 
     const blocked = fresh("waits-unwritable");
     const held = [await hold(blocked, "a"), await hold(blocked, "b")];

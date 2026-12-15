@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { defineToolchainConfig } from "@a11ign/toolchain/rstest-config";
+import { holdSuiteSlot } from "../src/suite-slot-hold.ts";
 
 const root = fileURLToPath(new URL("./", import.meta.url));
 
@@ -13,6 +14,8 @@ const project = { root, globals: true, testTimeout: 30_000, hookTimeout: 60_000 
 /** NO RUN SEES THE MACHINE'S LIVE HOST (HEY-74): the root suite's two entries, in every project. `../src/test-host.ts` says why. */
 const hostSetup = fileURLToPath(new URL("../src/test-host-setup.ts", import.meta.url));
 const hosted = { ...project, globalSetup: [fileURLToPath(new URL("../src/test-host.ts", import.meta.url))], setupFiles: [hostSetup] };
+
+await holdSuiteSlot({ label: `rstest (${root})` });
 
 export default {
   ...defineToolchainConfig({ root, include: ["src/**/*.test.{ts,tsx}", "dev/**/*.test.ts", "test/**/*.test.ts"] }),
