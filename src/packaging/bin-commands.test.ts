@@ -16,7 +16,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -134,3 +134,32 @@ for (const [what, argv, pattern] of [
     }
   });
 }
+
+/** What `agent-org messaging:check` does with `flags`, run in a new project whose `messaging` key names the voice and nothing else. */
+function checkVoiceProject(...flags: string[]) {
+  const project = mkdtempSync(join(tmpdir(), "bin-commands-"));
+  try {
+    return runCheckIn(project, flags);
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+  }
+}
+
+function runCheckIn(project: string, flags: string[]) {
+  mkdirSync(join(project, ".agent-org"));
+  writeFileSync(join(project, ".agent-org", "project.json"), JSON.stringify({ messaging: { provider: "voice" } }));
+  return spawnSync(process.execPath, [BIN, "messaging:check", ...flags], { cwd: project, encoding: "utf8", env: { ...process.env, AGENT_ORG_HOST: "" } });
+}
+
+test("HEY-85: `messaging:check` is a command, as the board's fix line and docs/messaging.md say: run in a voice project, it says there is no chairman file to have", () => {
+  const run = checkVoiceProject();
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(run.stdout, /^chairman file: none \(the provider voice declares its identity\)$/m);
+});
+
+test("HEY-85: `messaging:check` REFUSES a mistyped flag, and does not check the current directory in its place", () => {
+  const run = checkVoiceProject("--rot=/elsewhere");
+  assert.equal(run.status, REFUSED, run.stdout);
+  assert.match(run.stderr, /agent-org messaging:check: unknown flag --rot\b.*did you mean --root/);
+  assert.equal(run.stdout, "", "a refusal ran the check");
+});
