@@ -132,7 +132,7 @@ async function readTranscript(ctx: PoolContext, path: string): Promise<Transcrip
 }
 
 /** Remember `value` under `key`, forgetting the oldest entry past {@link REMEMBERED}. */
-function remember<V>(map: Map<string, V>, key: string, value: V): void {
+export function remember<V>(map: Map<string, V>, key: string, value: V): void {
   map.delete(key);
   map.set(key, value);
   if (map.size > REMEMBERED) map.delete(map.keys().next().value as string);
@@ -145,7 +145,7 @@ function memoryOf(ctx: PoolContext): TranscriptMemory {
 }
 
 /** The transcript of the run's Claude session, or null when herdr names none or Claude Code has not written one yet. A session not found is looked for again after {@link MISS_RETRY_MS}. */
-function transcriptOf(ctx: PoolContext, entry: Entry): string | null {
+export function transcriptOf(ctx: PoolContext, entry: Entry): string | null {
   const id = entry.workspace === undefined ? undefined : ctx.claudeSessions.get(entry.workspace);
   if (id === undefined) return null;
   const { paths, misses } = memoryOf(ctx);

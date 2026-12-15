@@ -57,12 +57,13 @@ The cards name the cycle: a ticket in one reads `in a wait cycle: A11-229 → A1
 | --- | --- |
 | Waiting, inside the deadline (declared) | status **Waiting**, never In progress or Working. `Waiting on fleet job fj-123 (4 of 6 pages, about 20 min), until 16:30`; several items joined with `; `: `Waiting on fleet job fj-1 (done); CI run a11ign/x#9 (running, 3 of 5 jobs), until 16:30`; an unreadable item `(could not read it: <why>)`. The deadline is the `until` the outcome gave, else 3 hours after it (`board-view/wait-deadline.ts`), and a wait past it still says when it was due. Never Stalled, however long it has been idle. |
 | Waiting on its own shell or Monitor (undeclared), inside the deadline | status **Waiting**: `Waiting on background work for 54 min: <waitingOn or reason>, until 16:30` (A11-236) |
+| Waiting on its own shell or Monitor (undeclared), its transcript shows the work ended 3 minutes ago | `Stalled: background work gone since it said: <reason>`, status In progress, and the worker is prompted once (HEY-94) |
 | Woken, no newer outcome yet | its reason, as any `working` note |
 | Past the deadline, woken, still idle | `Stalled: waited past <deadline> on <what was pending> since it said: <reason>` |
 | Declared a wait that had already ended | `Stalled: re-declared a wait that had already ended: <items> since it said: <reason>` |
 | Its wake prompt was refused 3 times | `Stalled: could not wake the worker: <herdr's reason> since it said: <reason>` |
 
-A11-85's rule (a pane that shows no background work for 3 minutes marks the run Stalled and prompts the worker once) still holds for an undeclared wait. A declared wait ignores the pane: the worker has nothing of its own running, and an empty pane is expected.
+A11-85's rule (3 minutes with no background work marks the run Stalled and prompts the worker once) still holds for an undeclared wait. The board reads the run's transcript first, with the same `liveBackgroundWork` the Stop hook uses (`transcript-background.ts`), because the pane cannot show a background agent alone and counts `2 background tasks` without saying what they are; the pane is the fallback when no transcript is found. An undeclared wait whose transcript shows no shell, Monitor or agent running for 3 minutes is Stalled (`background work gone`), however long its note's deadline still has to run. A wait that only the pane reads as empty keeps waiting until its deadline, since the pane may be blind to an agent. A declared wait ignores both: the worker has nothing of its own running, and an empty pane is expected.
 
 ## Where it lives
 

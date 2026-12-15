@@ -1,6 +1,6 @@
 /**
- * @file A leaf of ticket mode, run by no command: the background work a worker's session has running, read from its transcript (the stop hook) or its
- * pane (the board). PURE.
+ * @file A leaf of ticket mode, run by no command: the background work a worker's session has running, read from its transcript (the stop hook, and the
+ * board's {@link ./transcript-background.ts}) or its pane (the board's fallback, when no transcript is found). PURE.
  *
  * CLAUDE CODE WAKES A SESSION ONLY FOR WORK IT STARTED ITSELF: a Bash call with `run_in_background` or one it moved to the background, a Monitor, or a
  * background agent. A process the worker detached on its own (`nohup`, `&`, `setsid`, a unit) wakes nothing when it ends, which is the A11-31 case, so
@@ -10,8 +10,11 @@
 /** The background work a transcript shows as started and not yet ended: the ids of its shells, monitors and agents, in the order they started. */
 export type LiveBackgroundWork = Readonly<{ shells: readonly string[]; monitors: readonly string[]; agents: readonly string[] }>;
 
-/** The background work a pane's status line counts, `· 1 shell, 1 monitor`: zero for each kind the line does not show. */
-export type PaneBackgroundWork = Readonly<{ shells: number; monitors: number }>;
+/**
+ * The background work a pane's status line counts: `· 1 shell, 1 monitor`, or `· 2 background tasks` once an agent runs beside a shell, which does not say
+ * the kinds (`tasks`). Zero for each kind the line does not show.
+ */
+export type PaneBackgroundWork = Readonly<{ shells: number; monitors: number; tasks: number }>;
 
 type Kind = "shell" | "monitor" | "agent";
 
@@ -186,14 +189,23 @@ function notificationOf(record: Record<string, unknown>): { id: string; body: st
   return id === undefined ? null : { id, body: text };
 }
 
+/** Whether a `pane`'s status line counts any background work running, of any kind: the worker is waiting on it, not idle. PURE. */
+export function paneShowsBackground(pane: string): boolean {
+  const { shells, monitors, tasks } = paneBackgroundWork(pane);
+  return shells + monitors + tasks > 0;
+}
+
 /**
- * The background work a `pane`'s status line counts: `⏵⏵ bypass permissions on · 1 shell, 1 monitor` (verified on a live pane, 2026-10-17). Zero for
- * each kind the pane does not show, so a pane with no background work reads as zero, and a pane that cannot be read is the caller's to judge.
+ * The background work a `pane`'s status line counts: `⏵⏵ bypass permissions on · 1 shell, 1 monitor` (verified on a live pane, 2026-10-17), and
+ * `· 2 background tasks` when a background agent runs with a shell or a Monitor (read on Claude Code 2.1.347, 2026-12-15), whose kinds the line does not
+ * say. A background agent ALONE leaves no count on the status line (it shows only as a row below), so a pane that counts none may still have an agent
+ * running: the transcript is the board's first source. Zero for each kind the pane does not show, so a pane with no background work reads as zero, and a
+ * pane that cannot be read is the caller's to judge.
  */
 export function paneBackgroundWork(pane: string): PaneBackgroundWork {
   const count = (pattern: RegExp) => {
     const matches = [...pane.matchAll(pattern)];
     return matches.length === 0 ? 0 : Number.parseInt(matches[matches.length - 1][1], 10);
   };
-  return { shells: count(/[·,]\s*(\d+) shells?\b/g), monitors: count(/[·,]\s*(\d+) monitors?\b/g) };
+  return { shells: count(/[·,]\s*(\d+) shells?\b/g), monitors: count(/[·,]\s*(\d+) monitors?\b/g), tasks: count(/[·,]\s*(\d+) background tasks?\b/g) };
 }
