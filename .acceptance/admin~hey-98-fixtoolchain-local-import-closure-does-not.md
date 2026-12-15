@@ -7,7 +7,7 @@ node -p "require('./ui/node_modules/@a11ign/toolchain/package.json').version" | 
 grep -q '"@a11ign/toolchain": "^0.17.3"' package.json
 grep -q '"@a11ign/toolchain": "0.17.3"' ui/package.json
 head -3 src/lib/local-import-closure.ts | grep -q 'at 0.17.3'
-! head -6 src/lib/local-import-closure.ts | grep 'CHANGED FROM' | grep -q 'HEY-88\|HEY-99'
+head -6 src/lib/local-import-closure.ts | grep 'CHANGED FROM' | grep -vq 'HEY-88\|HEY-99'
 pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/packaging/bootstrap-copies-match-toolchain.test.ts src/lib/local-import-closure-strings.test.ts src/lib/blank-comments.test.ts
 ```
 
