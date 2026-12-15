@@ -75,10 +75,10 @@ function mute(stream: NodeJS.WriteStream, keep: (chunk: string) => void): () => 
   return () => { Object.assign(stream, { write }); };
 }
 
-/** A state directory holding what {@link writePause} writes for `pause`. */
-function pausedDir(pause: Parameters<typeof writePause>[1] = {}): string {
+/** A state directory holding what {@link writePause} writes under `options`. */
+function pausedDir(options: Parameters<typeof writePause>[1] = {}): string {
   const dir = stateDir();
-  writePause(dir, pause);
+  writePause(dir, options);
   return dir;
 }
 
