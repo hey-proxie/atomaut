@@ -57,7 +57,8 @@ export function interruptSession({ label, run = (args) => herdrRun(args, HERDR_T
   if (label !== RECIPIENT) return { outcome: "refused", error: `only the ${RECIPIENT} can be interrupted, not "${label}"` };
   const asked = attempt(() => {
     const seatSession = session ?? homeSeatSession();
-    return escapeWorking(label, (agents ?? (() => readAgents(run, { session: seatSession })))(), run, seatSession);
+    const roster = agents ?? (() => readAgents(run, { session: seatSession }));
+    return escapeWorking(label, roster(), run, seatSession);
   });
   return asked.ok ? asked.value : { outcome: "failed", error: describeError(asked.error) };
 }
