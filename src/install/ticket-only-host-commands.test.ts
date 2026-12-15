@@ -25,6 +25,7 @@ import { hostInstallUpkeep } from "./host-install.ts";
 
 const CHECKOUT = fileURLToPath(new URL("../..", import.meta.url));
 const LISTEN = fileURLToPath(new URL("../messaging/listen.ts", import.meta.url));
+const WATCH = fileURLToPath(new URL("../messaging/watch.ts", import.meta.url));
 const SERVICE_CLI = fileURLToPath(new URL("./service-cli.ts", import.meta.url));
 
 const scratch = mkdtempSync(join(tmpdir(), "ticket-only-host-commands-"));
@@ -74,6 +75,14 @@ function runOnHost(program: string, args: string[], host: string) {
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
 }
 
+/** A new directory whose `.agent-org/project.json` is not a declaration: what a blank checkout root would be read against. */
+function directoryHoldingAProjectFile(): string {
+  const cwd = join(scratch, `cwd-${written++}`);
+  mkdirSync(join(cwd, ".agent-org"), { recursive: true });
+  writeFileSync(join(cwd, ".agent-org", "project.json"), "not a declaration");
+  return cwd;
+}
+
 /**
  * The environment a child runs in: this process's, without a ticket run's variable, with the host file named and `HOME` in the scratch directory.
  * @param host the host file's path
@@ -100,6 +109,13 @@ test("HEY-101: messaging:listen on a ticket-only host answers OFF and does not r
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /messaging: OFF \(this is a ticket-only host/);
   assert.doesNotMatch(result.stderr, PRIMARY_REFUSAL);
+});
+
+test("HEY-101: messaging:watch on a ticket-only host is OFF and reads no project from the directory it runs in", () => {
+  const cwd = directoryHoldingAProjectFile();
+  const result = spawnSync(process.execPath, [WATCH], { encoding: "utf8", env: childEnv(hostFile(TICKET_ONLY)), cwd, stdio: ["ignore", "pipe", "pipe"], timeout: 60_000 });
+  assert.equal(result.status, 0, result.stderr);
+  assert.doesNotMatch(result.stderr, /project\.json|REFUSED/);
 });
 
 test("HEY-101: start and status on a ticket-only host never refuse for the primary", () => {

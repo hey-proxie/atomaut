@@ -66,7 +66,7 @@ import { FAILURE_LEDGER_FILE, recordFailures, type FailureEvent } from "../failu
 import { readUnitsDeclaration, stateEntryPath } from "../host-config.ts";
 import { CANARY_STATE_FILE } from "../org-health/claim-and-tick-readings.ts";
 import { machineryFlagOn, parseCanaryState } from "../org-health/fleet-build-readings.ts";
-import { HOME_CHECKOUT, homeProjectDeclaration } from "../project-config.ts";
+import { HOME_CHECKOUT, homeProjectDeclaration, TICKET_ONLY_CHECKOUT } from "../project-config.ts";
 import { completionPath } from "../lib/tick-completion.ts";
 import { settingsRootOf } from "../lib/settings-root.ts";
 import { isBrokenRed } from "../red-pr.ts";
@@ -226,6 +226,8 @@ export async function main(deps: {
     out?: (line: string) => void; err?: (line: string) => void; refusesAskingAnnouncements?: boolean;
 } = {}): Promise<number> {
   const { root, env, home, now, github, readers, watchReaders, providers, fetch: fetchImpl, out, err, refusesAskingAnnouncements } = { ...DEFAULT_DEPS(), ...deps };
+  const hasNoProjectToWatch = root === TICKET_ONLY_CHECKOUT;
+  if (hasNoProjectToWatch) return EXIT.ok;
   const config = loadConfig(root, home, err);
   if (config === null) return EXIT.refused;
   // OFF IS SILENT AND CONSTRUCTS NOTHING: no reader, no provider, no ledger directory.
