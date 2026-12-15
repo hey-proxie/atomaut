@@ -86,6 +86,7 @@ function runMove(run: ViewEntry, status: RunStatus, entries: readonly ViewEntry[
  * another ticket or a pull request, like a finished run the planner marked as waiting on a ticket (`waitingOnTicket`, A11-343), moves only when that ticket does, as a Blocked run does. PURE.
  */
 function waitingMove(run: ViewEntry, entries: readonly ViewEntry[]): RunMove {
+  if (run.phase !== "finished" && run.loginHeld !== undefined) return { moves: false, on: " for the Claude login on this host" };
   const held = run.allowance;
   if (run.phase !== "finished" && held !== undefined) return { moves: true, on: ` for its Claude allowance, until ${dayOf(held.until, held.since)}${clockOf(held.until)}` };
   const note = run.working;

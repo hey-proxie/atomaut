@@ -18,6 +18,7 @@ import { LEGACY_TMP_ROOT } from "./legacy-tmp.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { hostFilePath } from "./settings.ts";
 import { log } from "./pool-state.ts";
+import { loginSentence } from "./claude-login.ts";
 
 /** The least time between two reads of the host: the instance ticks every 30 s, and a request to the board wakes a tick sooner. */
 export const HOST_ALERTS_EVERY_MS = 60_000;
@@ -183,7 +184,7 @@ export function refreshHostAlerts(ctx: PoolContext): void {
 /** Recompute the alerts: a condition keeps the time it began at while it holds, and one that no longer holds is forgotten, so a later return begins again. */
 function settle(ctx: PoolContext): void {
   const { hostAlerts: state } = ctx;
-  const conditions = [...readingConditions(state.reading, ctx.deps.hostAlertReads?.unitPrefix), ...serveConditions(ctx)];
+  const conditions = [...readingConditions(state.reading, ctx.deps.hostAlertReads?.unitPrefix), ...serveConditions(ctx), ...loginConditions(ctx)];
   const began = state.since;
   state.since = new Map();
   state.alerts = conditions.map(({ id, sentence, at }): HostAlert => {
@@ -208,6 +209,12 @@ function writersSentence(writers: readonly TmpWriter[] | null): string {
   if (writers === null) return "";
   if (writers.length === 0) return " Nothing in it was modified in the last hour: it is all old.";
   return ` Entries modified in the last hour start with ${writers.map(({ prefix, count }) => `${prefix} (${count.toLocaleString("en-US")})`).join(", ")}.`;
+}
+
+/** The alert the expired Claude login of the host raises in the pool `ctx` (HEY-120): the ticket's own sentence, from when the board first held on it, which goes when the hold does. PURE. */
+function loginConditions(ctx: PoolContext): readonly Condition[] {
+  const hold = ctx.store.get().claudeLogin;
+  return hold === undefined ? [] : [{ id: "claude-login", at: hold.since, sentence: loginSentence(hold.host) }];
 }
 
 /** The alerts the exposure's last check raises: a serve that is not in place and could not be put back, and a port another entry holds, which the board leaves alone. Each is the service's and clears when its serve is present. PURE. */

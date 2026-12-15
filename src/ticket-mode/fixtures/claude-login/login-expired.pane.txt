@@ -1,0 +1,18 @@
+╭─── Claude Code v2.1.347 ─────────────────────────────────────────────────────╮
+│                                │ Tips for getting started                    │
+│          Welcome back!         │ Run /init to create a CLAUDE.md file with   │
+│                                │ instructions for Claude                     │
+│            ▐▛███▜▌             │                                             │
+│           ▝▜█████▛▘            │                                             │
+│             ▘▘ ▝▝              │                                             │
+│                                │                                             │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+> Read /home/ai/.local/state/agent-org/tickets/A11-622/brief.md and follow it.
+
+  ⎿  Please run /login · this login reached its time limit and cannot be renewed. Run `claude auth login`, or use `claude setup-token` and set CLAUDE_CODE_OAUTH_TOKEN for unattended jobs
+
+────────────────────────────────────────────────────────────────────────────────
+>
+────────────────────────────────────────────────────────────────────────────────
+  ? for shortcuts

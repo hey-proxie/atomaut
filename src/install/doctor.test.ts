@@ -209,7 +209,7 @@ test("A11-144: a provider row fails when a check it summarises fails, with that 
 test("doctor passes every check on a working install, and never prints the key", async () => {
   const checks = await diagnose(deps());
   assert.deepEqual(checks.map(({ name, ok }) => [name, ok]), [
-    ["node", true], ["pnpm", true], ["launcher", true], ["agent-org command", true], ["host file", true], ["herdr", true], ["herdr claude integration", true], ["herdr codex integration", true], ["herdr opencode integration", true], ["herdr version", true], ["ticket writer", true], ["instance service", true],
+    ["node", true], ["pnpm", true], ["launcher", true], ["agent-org command", true], ["host file", true], ["herdr", true], ["herdr claude integration", true], ["herdr codex integration", true], ["herdr opencode integration", true], ["herdr version", true], ["claude login", true], ["claude token", true], ["ticket writer", true], ["instance service", true],
     ["instance answering", true], ["herdr service", true], ["herdr scope", true], ["ui service", true], ["ui answering", true], ["ui build", true], ["terminal address", true], ["terminal service", true],
     ["terminal answering", true], ["tracker key", true], ["linear mcp", true], ["linear calls", true], ["tracker states", true], ["ticket label", true], ["dependency epic", true], ["tracker (linear)", true], ["gh wrapper", true], ["gh stack", true], ["code host (github)", true],
     ["publisher (none)", true], ["reviewer (none)", true], ["local ports", true], ["local terminal", true], ["exposure (local)", true], ["messaging (none)", true], ["pairing", true],
@@ -217,6 +217,14 @@ test("doctor passes every check on a working install, and never prints the key",
   ]);
   assert.ok(!report(checks).includes(KEY));
   assert.match(report(checks), /ok {4}ui answering: http:\/\/127\.0\.0\.1:4801 answers/);
+});
+
+test("HEY-120: doctor has a `claude login` row and a `claude token` row, each a warning on an install where claude cannot be read and no token is set, and neither fails it", async () => {
+  const rows = byName(await diagnose(deps()));
+  assert.deepEqual([rows["claude login"].ok, rows["claude login"].warning, rows["claude login"].fix], [true, true, "run `claude auth login` on this host"]);
+  assert.deepEqual([rows["claude token"].ok, rows["claude token"].warning], [true, true]);
+  const expired = byName(await diagnose(deps({ exec: (file, args) => (file === "claude" && args[0] === "auth" ? { status: 1, stdout: JSON.stringify({ loggedIn: false }), stderr: "" } : execOf()(file, args)) })));
+  assert.deepEqual([expired["claude login"].ok, expired["claude login"].fix], [false, "run `claude auth login` on this host"], "an expired login fails the doctor, as it stops every worker");
 });
 
 test("doctor's pairing check says how to pair a new device for the board and for the terminal, and always passes", async () => {

@@ -229,6 +229,11 @@ export type Entry = Readonly<{
    */
   allowance?: Readonly<{ text: string; until: number; since: number }>;
   /**
+   * Set while the run's pane is at Claude Code's login screen (HEY-120): when the board first held it. The run reads Waiting: Claude login, and is never given a fresh agent or ended for it: the login is the host's, not the run's.
+   * Dropped when its agent works again, or when the host's login works again and the run is queued again (`login-restored`).
+   */
+  loginHeld?: Readonly<{ since: number }>;
+  /**
    * The Claude Code safety prompt the pool last answered No to on this run (A11-174): the command it asked about, its warning, the subagent that raised it (absent for the main agent, A11-209), when, how many the run has had
    * answered (bounded), and whether the agent has been told yet (herdr refuses a message to an agent that still reads blocked). Dropped when the run ends.
    */
@@ -587,6 +592,11 @@ export type Queue = Readonly<{ entries: readonly Entry[]; max: number; paused: b
    * lapses at its reset by itself, and a later reset read from another run replaces it. Unset until a run is first refused.
    */
   allowance?: Readonly<{ text: string; until: number }>;
+  /**
+   * The host's Claude login as the board last saw it expired (HEY-120, `claude-login.ts`): since when, where it was seen (`check`: the login status said so; `pane`: a worker's pane is at the login screen), and the host. Until it
+   * works again no run starts, since it would open at `/login` as well. Unlike the allowance it does not lapse by itself: a person logs in, and the board drops it when a read says the login works. Kept on the queue, as `allowance` is, so a restart does not start runs into it.
+   */
+  claudeLogin?: Readonly<{ since: number; via: "check" | "pane"; host: string }>;
   /**
    * The repositories the board holds, by clone key (HEY-109, `repo-holds/holds.ts`): a queued run whose repository is held stays queued, with the hold's sentence on its card. Kept on the queue, as `allowance` is, so a restart does not forget
    * that a run's push was refused: the point is that no new run spends hours of work it cannot push. Unset until a repository is held.
