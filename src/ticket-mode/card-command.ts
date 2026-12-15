@@ -70,7 +70,7 @@ export function cardOf(queue: Queue, key: string, now: number): Card | null {
   return { key, status, label, line: lines.length === 0 ? null : lines.join(NOTE_JOIN) };
 }
 
-/** The queue of the board `env` names: its ticket host, as `ticket:worktree` reads it, since the shell's profile may name another in `AGENT_ORG_HOST`. */
+/** The queue of the board `env` names: its ticket host comes first, since the shell's profile may name another in `AGENT_ORG_HOST`. */
 function boardQueue(env: NodeJS.ProcessEnv): Queue {
   const settings = hostSettingsOf(env);
   return loadQueue(queueFileOf(settings), settings.max);
