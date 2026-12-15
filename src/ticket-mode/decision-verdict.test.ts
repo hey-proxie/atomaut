@@ -35,6 +35,24 @@ test("HEY-82: a run's note covers each open pull request whose verdict asks, and
   assert.equal(decisionNoteOf(entry, new Map([[URL, read("one")], [second, read("two")]])), `${decisionVerdictNote(URL, HEAD, "one")}\n\n${decisionVerdictNote(second, HEAD, "two")}`);
 });
 
+/** A run holding `URL`, whose watch recorded `pullHeads` for it (absent when none is given). */
+const entryWithHeads = (pullHeads?: Record<string, { head: string; approved: boolean; review?: "approved" | "none" | "changes-requested" }>) =>
+  ({ phase: "finished", outcome: { kind: "ready-pr", prs: [{ repo: "r", url: URL }] }, ...(pullHeads === undefined ? {} : { pullHeads }) }) as unknown as Parameters<typeof decisionNoteOf>[0];
+const asking = new Map([[URL, { head: HEAD, decision: "the question" } as PullRead]]);
+
+test("HEY-118: a note stands while the watch's record of the head holds no approval, and goes once it does", () => {
+  const asked = decisionVerdictNote(URL, HEAD, "the question");
+  assert.equal(decisionNoteOf(entryWithHeads(), asking), asked, "no record yet: the look's reading stands");
+  assert.equal(decisionNoteOf(entryWithHeads({ [URL]: { head: HEAD, approved: false } }), asking), asked, "a record with no review");
+  assert.equal(decisionNoteOf(entryWithHeads({ [URL]: { head: HEAD, approved: false, review: "none" } }), asking), asked, "none at the head");
+  assert.equal(decisionNoteOf(entryWithHeads({ [URL]: { head: HEAD, approved: true, review: "approved" } }), asking), null, "an approval at the head answers the question");
+  assert.equal(decisionNoteOf(entryWithHeads({ [URL]: { head: HEAD, approved: false, review: "changes-requested" } }), asking), asked, "a block at the head may be the one the question was asked over, so it answers nothing");
+});
+
+test("HEY-118: a note goes when the watch has recorded another head than the one the verdict was read at", () => {
+  assert.equal(decisionNoteOf(entryWithHeads({ [URL]: { head: "ffffffff", approved: false, review: "none" } }), asking), null);
+});
+
 test("HEY-82: the note takes a stale block's place and no other hand-back's, and clears only its own", () => {
   const queueWith = (handedBack?: string): Queue => ({ entries: [{ ticket: { key: "A-1", url: "u", title: "t", description: "" }, phase: "finished", outcome: { kind: "ready-pr", prs: [{ repo: "r", url: URL }] }, ...(handedBack === undefined ? {} : { handedBack }) }] }) as unknown as Queue;
   const held = (queue: Queue) => queue.entries[0].handedBack;

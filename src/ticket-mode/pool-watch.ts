@@ -181,6 +181,7 @@ async function watchEach(ctx: PoolContext): Promise<void> {
   const foreign = foreignRedsOf(ctx, reads.map(({ entry, reads: pulls }) => ({ entry, open: pulls.filter((pull): pull is { url: string; read: PullFeedback } => pull.read?.state === "open") })));
   let queued = false;
   const recorded: string[] = [];
+  const ended = new Map<string, EndedPull>();
   for (const { entry: read, reads: pulls } of reads) {
     // Each run is looked at as the queue holds it when its turn comes, and again after the reads that take time below: a run that was stopped, dismissed or handed a round meanwhile is not acted on from the copy this watch began with (A11-356).
     const first = finishedNow(ctx, read);
@@ -194,6 +195,7 @@ async function watchEach(ctx: PoolContext): Promise<void> {
     }
     const readable = pulls.filter((pull): pull is { url: string; read: PullFeedback } => pull.read !== null);
     const open = readable.filter(({ read }) => read.state === "open");
+    noteEnded(ended, readable);
     const afterHeads = await recordRead(ctx, entry, readable);
     if (afterHeads === undefined) continue;
     entry = afterHeads;
@@ -239,7 +241,7 @@ async function watchEach(ctx: PoolContext): Promise<void> {
     }
     if (await resumeUnwatched(ctx, entry, readable, checks, removals)) queued = true;
   }
-  flagRecorded(ctx, recorded);
+  flagRecorded(ctx, recorded, ended);
   if (queued) void tick(ctx);
 }
 
@@ -769,13 +771,13 @@ function ageCiHolds(ctx: PoolContext): void {
   if (after !== before) ctx.store.set(after);
 }
 
-/** After every run's round was decided: a run that was handed a round has left `finished`, and a note does not change what the watch decided for the run. */
-function flagRecorded(ctx: PoolContext, keys: readonly string[]): void {
+/** After every run's round was decided: a run that was handed a round has left `finished`, and a note does not change what the watch decided for the run. `ended` is the pull requests this watch read as merged or closed, which the read notes leave out (HEY-118). */
+function flagRecorded(ctx: PoolContext, keys: readonly string[], ended: ReadonlyMap<string, EndedPull>): void {
   for (const key of keys) {
-    flagReadNote(ctx, key, DECISION_NOTE);
+    flagReadNote(ctx, { key, ended }, DECISION_NOTE);
     flagStaleBlock(ctx, key);
     flagMerge(ctx, key);
-    flagReadNote(ctx, key, DIALOG_NOTE);
+    flagReadNote(ctx, { key, ended }, DIALOG_NOTE);
   }
 }
 
@@ -1045,18 +1047,41 @@ const DECISION_NOTE: ReadNote = { noteOf: decisionNoteOf, record: recordDecision
 /** A reviewer stopped on a dialog it cannot answer (A11-221): the card quotes the dialog's first line. */
 const DIALOG_NOTE: ReadNote = { noteOf: reviewerDialogNote, record: (queue, { key, note, now }) => recordReviewerDialog(queue, key, note, now) };
 
+/** How a pull request the watch read as no longer open ended. */
+type EndedPull = "merged" | "closed";
+
+/** A run the watch flags, and the pull requests this watch read as merged or closed (HEY-118): the board's own read of a pull request is authoritative for whether it is still open, where the tracker's link can lag or be missing. */
+type FlaggedRun = Readonly<{ key: string; ended: ReadonlyMap<string, EndedPull> }>;
+
+/** Add to `ended` each pull request of `readable` that the watch read as merged or closed. */
+function noteEnded(ended: Map<string, EndedPull>, readable: readonly { url: string; read: PullFeedback }[]): void {
+  for (const { url, read } of readable) {
+    if (read.state !== "open") ended.set(url, read.state);
+  }
+}
+
 /**
- * Flag the finished run `key` with what the pool `ctx` read of its open pull requests (A11-221, HEY-82): the note becomes its `handedBack`, so the board reads Needs you, and it goes again at the first look that reads nothing to say on any of them,
- * or when the pool has no reviewer, since no look is then to come. A pull request the pool has not read yet (a restart) leaves the note as it is. Written only when it changes. `noteOf` and `record` say which note.
+ * Flag the finished run `run` (its `key`, and the pull requests this watch read as merged or closed) with what the pool `ctx` read of its open pull requests (A11-221, HEY-82): the note becomes its `handedBack`, so the board reads Needs you, and it goes again at the first look that reads nothing to say on any of them,
+ * or when the pool has no reviewer, since no look is then to come. A pull request the pool has not read yet (a restart) leaves the note as it is, unless this watch read it merged or closed (`run.ended`, HEY-118): such a pull request owes no verdict and no
+ * dialog, and is left out of the note. Written only when it changes. `noteOf` and `record` say which note.
  */
-function flagReadNote(ctx: PoolContext, key: string, { noteOf, record }: ReadNote): void {
+function flagReadNote(ctx: PoolContext, run: FlaggedRun, { noteOf, record }: ReadNote): void {
   const { pullReads, store } = ctx;
-  const entry = store.get().entries.find((e) => e.ticket.key === key);
+  const entry = store.get().entries.find((e) => e.ticket.key === run.key);
   if (entry === undefined) return;
-  const note = noteOf(entry, pullReads);
-  if (note === null && ctx.reviewer !== undefined && openPulls(entry).some(({ url }) => !pullReads.has(url))) return;
-  const next = record(store.get(), { key, note, now: ctx.now() });
-  if (next.entries.find((e) => e.ticket.key === key)?.handedBack !== entry.handedBack) update(ctx, () => next);
+  const live = withEnded(entry, run.ended);
+  const note = noteOf(live, pullReads);
+  if (note === null && ctx.reviewer !== undefined && openPulls(live).some(({ url }) => !pullReads.has(url))) return;
+  const next = record(store.get(), { key: run.key, note, now: ctx.now() });
+  if (next.entries.find((e) => e.ticket.key === run.key)?.handedBack !== entry.handedBack) update(ctx, () => next);
+}
+
+/**
+ * The run `entry` with the pull requests in `ended` marked merged or closed in its `pullStates`, for a note's computation only and never stored. A pull request the tracker already settled keeps what it says.
+ */
+function withEnded(entry: Entry, ended: ReadonlyMap<string, EndedPull>): Entry {
+  const unsettled = [...ended].filter(([url]) => entry.pullStates?.[url] === undefined);
+  return unsettled.length === 0 ? entry : { ...entry, pullStates: { ...entry.pullStates, ...Object.fromEntries(unsettled) } };
 }
 
 /**

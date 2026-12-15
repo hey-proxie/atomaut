@@ -267,3 +267,55 @@ for (const [who, asked] of [["the board's own round", false], ["the deciding age
     assertAsksPerson(entry(), url);
   });
 }
+
+/** The reviewer's approval of the head, made at `at`, added to the reviews of `pull` as the code host lists them and its feedback read says them. */
+const approveAt = (pull: { reviews: unknown; view?: unknown }, at: number): void => {
+  const approval = { author: REVIEWER_LOGIN, state: "APPROVED", commit: HEAD, at, body: "**Review of #1: convinced (CI run 42)**\n\nThe question is answered.\n" };
+  Object.assign(pull, { reviews: [...(pull.reviews as readonly unknown[]), approval] });
+};
+
+test("HEY-118: an approval at the same head after a needs-a-decision clears the card at the next watch, with no reviewer look in between", async () => {
+  const { pool, pull, entry } = await standoffRun({ plan: PLAN, first: NEEDS_DECISION });
+  await pool.watchFeedback();
+  await settled();
+  assert.equal(isDecisionVerdictNote(entry().handedBack), true);
+  assert.equal(runStatus(entry()), "needs-you");
+
+  await pool.watchFeedback();
+  await settled();
+  assert.equal(isDecisionVerdictNote(entry().handedBack), true, "control: with no approval the card stays");
+
+  clock.ms += MINUTE;
+  approveAt(pull, clock.ms);
+  await pool.watchFeedback();
+  await settled();
+  assert.equal(isDecisionVerdictNote(entry().handedBack), false, entry().handedBack);
+  assert.notEqual(runStatus(entry()), "needs-you");
+});
+
+test("HEY-118: the pull request merging clears the card although the tracker still lists it open", async () => {
+  const { pool, host, url, entry } = await standoffRun({ plan: PLAN, first: NEEDS_DECISION });
+  await pool.watchFeedback();
+  await settled();
+  assert.equal(isDecisionVerdictNote(entry().handedBack), true);
+
+  host.pullAt(url)!.state = "merged";
+  await pool.reviewNewHeads();
+  assert.equal(entry().pullStates?.[url], undefined, "the tracker has not said it merged");
+  await pool.watchFeedback();
+  await settled();
+  assert.equal(isDecisionVerdictNote(entry().handedBack), false, entry().handedBack);
+  assert.notEqual(runStatus(entry()), "needs-you");
+});
+
+test("HEY-118: a pull request that is open and not read yet keeps the card, as the restart guard intends", async () => {
+  const { fixture, pool, host, reviewer, entry } = await standoffRun({ plan: PLAN, first: NEEDS_DECISION });
+  await pool.watchFeedback();
+  await settled();
+  assert.equal(isDecisionVerdictNote(entry().handedBack), true);
+
+  const restarted = fixture.restart({ codeHost: host, reviewer });
+  await restarted.watchFeedback();
+  await settled();
+  assert.equal(isDecisionVerdictNote(entry().handedBack), true, "no look has read the pull request since the restart, and it is still open");
+});
