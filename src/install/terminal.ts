@@ -15,12 +15,12 @@
 import { isAbsolute, join } from "node:path";
 import type { Env } from "./paths.ts";
 import { resolveProviders } from "../ticket-mode/providers.ts";
+import { DEFAULT_HERDR_SESSION, HERDR_SESSION_NAME } from "../seat-session.ts";
 import { pluginEntries } from "./herdr-plugins.ts";
 
 /** The plugin, as `herdr plugin install` takes it: its GitHub repository. `plugins.json` is read by that source, never by the manifest id, which a release can rename (A11-287). */
 export const TERMINAL_PLUGIN = "devswha/herdr-web-ui";
 export const DEFAULT_TERMINAL_PORT = 7318;
-export const DEFAULT_HERDR_SESSION = "tickets";
 
 /** The socket of the herdr session `session`: `<herdr>/sessions/<session>/herdr.sock`. */
 export const herdrSocket = (env: Env, home: string, session: string) => join(herdrConfigDir(env, home), "sessions", session, "herdr.sock");
@@ -80,7 +80,7 @@ export function effectiveTerminal(stored: string | null, tailnetAddress: string 
 export function terminalTarget(host: unknown): { session: string; port: number } {
   const tickets = typeof host === "object" && host !== null && !Array.isArray(host) ? (host as Record<string, unknown>).tickets : undefined;
   const block = typeof tickets === "object" && tickets !== null && !Array.isArray(tickets) ? (tickets as Record<string, unknown>) : {};
-  const session = typeof block.herdrSession === "string" && /^[A-Za-z0-9_-]+$/.test(block.herdrSession) ? block.herdrSession : DEFAULT_HERDR_SESSION;
+  const session = typeof block.herdrSession === "string" && HERDR_SESSION_NAME.test(block.herdrSession) ? block.herdrSession : DEFAULT_HERDR_SESSION;
   return { session, port: loopbackPort(exposureTerminal(host)) ?? DEFAULT_TERMINAL_PORT };
 }
 

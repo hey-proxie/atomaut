@@ -60,3 +60,22 @@ export async function messagingRefusal(text: string, path: string): Promise<stri
     return refusalOf(error);
   }
 }
+
+/**
+ * A ticket-only host's `tickets.messaging` key, in the host file whose text is `text` at `path`, as the messaging reader reads it (HEY-102), or null when it accepts it, or when the host is not ticket-only: it
+ * has no such source, and the tickets reader refuses the key there.
+ */
+export const ticketHostMessagingRefusal = (text: string, path: string): Promise<string | null> => refusalOfAsync(async () => {
+  const { refuseTicketHostMessaging } = await import("../messaging/config.ts");
+  refuseTicketHostMessaging(text, path);
+});
+
+/** The message `read` refuses with, or null when it reads. */
+async function refusalOfAsync(read: () => Promise<void>): Promise<string | null> {
+  try {
+    await read();
+    return null;
+  } catch (error) {
+    return refusalOf(error);
+  }
+}

@@ -28,13 +28,14 @@ import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
 import { LISTENER_REFUSED_EXIT_ENV } from "../install/listener-service.ts";
+import { hostFilePath } from "../install/paths.ts";
 import { toolVersionLine } from "../lib/tool-version.ts";
 import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT } from "../project-config.ts";
 import { ANSWER_PREFIX } from "../project-vocabulary.ts";
 import { createAnswers } from "./answers.ts";
 import type { Answered, GithubWriter } from "./answers.ts";
 import { interruptSession } from "../interrupt-session.ts";
-import { MessagingConfigRefusal, type MessagingOn, readMessagingConfig } from "./config.ts";
+import { MessagingConfigRefusal, type MessagingOn, readMessagingConfig, readTicketHostMessagingConfig, TICKET_HOST_SETS_MESSAGING, ticketHostSetsMessaging } from "./config.ts";
 import { createConverse, heardFrom, inboundRef, notReached, RECIPIENT } from "./converse.ts";
 import { createGithubWriter } from "./github-writer.ts";
 import { createInbound } from "./inbound.ts";
@@ -426,16 +427,32 @@ async function listenOrReport(deps: Parameters<typeof main>[0], resolved: Listen
 
 /** Listens when `resolved` says messaging is on and its writes have an account; `deps` are what `listen` is handed. */
 async function listenWhenConfigured(deps: Parameters<typeof main>[0], resolved: ListenerDeps): Promise<number> {
-  const { root, home, out, env, github } = resolved;
-  if (root === TICKET_ONLY_CHECKOUT) return exitSaying(EXIT.ok, out, "messaging: OFF (this is a ticket-only host: it declares no project, so there is no project.json `messaging` key); nothing to listen for");
-  const config = readMessagingConfig(root, { home });
+  const { env, github } = resolved;
+  const config = configOrExit(resolved);
   // OFF IS SILENT AND CONSTRUCTS NOTHING: no secret is read, no lock taken, no directory made.
-  if (!config.enabled) return exitSaying(EXIT.ok, out, "messaging: OFF (no `messaging` key in .agent-org/project.json); nothing to listen for");
+  if (typeof config === "number") return config;
   if (github === undefined && !accountIsDeclared(env)) {
     return exitRefusing("messaging:listen: no GitHub account is declared (GH_CONFIG_DIR, or an agent workspace); refusing to write as whoever `gh` last logged in as (#1967)", resolved);
   }
   await listen(deps, config);
   return EXIT.ok;
+}
+
+/**
+ * The messaging to listen for, or the exit code of a listener that has nothing to run. A host with a project reads its project's `messaging` key, and an absent key is OFF. A ticket-only host (HEY-102; its
+ * checkout is the blank {@link TICKET_ONLY_CHECKOUT}) has no project: it reads `tickets.messaging` of its host file, and an ABSENT key is a refusal that says where messaging is set, because a ticket-only
+ * host runs the listener only when someone asked for messaging, and a silent OFF would hide the setup that is missing. `resolved` says where the host file is and where its words go.
+ */
+function configOrExit(resolved: ListenerDeps): MessagingOn | number {
+  const { root, home, out, env } = resolved;
+  if (root !== TICKET_ONLY_CHECKOUT) {
+    const config = readMessagingConfig(root, { home });
+    return config.enabled ? config : exitSaying(EXIT.ok, out, "messaging: OFF (no `messaging` key in .agent-org/project.json); nothing to listen for");
+  }
+  const hostPath = hostFilePath(env, home);
+  if (!ticketHostSetsMessaging(hostPath)) return exitRefusing(`messaging:listen: ${hostPath}: tickets.messaging: not set. ${TICKET_HOST_SETS_MESSAGING}`, resolved);
+  const config = readTicketHostMessagingConfig(hostPath, { home });
+  return config.enabled ? config : exitSaying(EXIT.ok, out, `messaging: OFF (\`tickets.messaging.enabled\` is false in ${hostPath}); nothing to listen for`);
 }
 
 /** The line for `error` on `streams` and its exit code; what is not an `Error` is thrown on. */

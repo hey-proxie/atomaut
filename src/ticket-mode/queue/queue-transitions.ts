@@ -1,4 +1,4 @@
-import { openPulls, type CheckHead, type StackBaseRecord } from "../board-view/view-types-and-filters.ts";
+import { openPulls, pullsOf, type CheckHead, type StackBaseRecord } from "../board-view/view-types-and-filters.ts";
 import { listedOpenPulls } from "../board-view/listed-pulls.ts";
 import { overlapWait } from "../board-view/overlap-hold.ts";
 import { reservedBy } from "../board-view/overlap-reserve.ts";
@@ -518,11 +518,11 @@ const isUnsettled = (entry: Entry): boolean => !SETTLED.has(entry.trackerState ?
  */
 const completedBeforeMerge = (entry: Entry): boolean => entry.partial !== undefined && entry.trackerState === "completed" && entry.completedBy === undefined && settledByPulls(entry) === null;
 
-/** Record the state of each finished run's pull requests, for each run the tracker named. */
+/** Record the state of each finished run's pull requests, for each run the tracker named. A pull request the run holds that has ended keeps its state when the tracker leaves it out ({@link endedAndUnread}). */
 export function recordPullStates(queue: Queue, pulls: ReadonlyMap<string, Readonly<Record<string, PullState>>>, now?: number): Queue {
   const recorded = { ...queue, entries: queue.entries.map((entry) => {
     const states = pulls.get(entry.ticket.key);
-    return entry.phase === "finished" && states !== undefined ? { ...entry, pullStates: states } : entry;
+    return entry.phase === "finished" && states !== undefined ? { ...entry, pullStates: { ...endedAndUnread(entry, states), ...states } } : entry;
   }) };
   // A pull request that turns merged is logged once: it was not merged in the record before, and the log has not seen it merge.
   return queue.entries.reduce<Queue>((next, entry) => {
@@ -531,6 +531,16 @@ export function recordPullStates(queue: Queue, pulls: ReadonlyMap<string, Readon
       && !logHas(next, entry.ticket.key, (event) => event.kind === "merged" && event.url === url));
     return turned.reduce<Queue>((logged, [url]) => logEvent(logged, entry.ticket.key, now, { kind: "merged", url }), next);
   }, recorded);
+}
+
+/**
+ * The states `entry` recorded for pull requests it holds that the tracker's `read` leaves out and that have ended: a pull request the tracker never links (one the board found by name, from a repository that was transferred) is
+ * settled by what the board read of it, and the tracker's next answer must not unsettle it. An `open` state is not kept: it is read again. PURE.
+ */
+function endedAndUnread(entry: Entry, read: Readonly<Record<string, PullState>>): Readonly<Record<string, PullState>> {
+  const held = pullsOf(entry).map(({ url }) => url);
+  const unread = Object.entries(entry.pullStates ?? {}).filter(([url, state]) => (state === "merged" || state === "closed") && held.includes(url) && read[url] === undefined);
+  return Object.fromEntries(unread);
 }
 
 /**

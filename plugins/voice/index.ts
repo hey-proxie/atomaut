@@ -190,7 +190,7 @@ function withHelperOrRow(ports: CheckPorts, deps: PluginDeps): Readonly<{ ports:
   try {
     return { ports: { ...ports, helper: voiceHelperOf(deps) } };
   } catch (error) {
-    return { row: { name: "voice helper", ok: false, detail: reasonOf(error), fix: "correct messaging.capture, or the state directory the helper's socket lives in" } };
+    return { row: { name: "voice helper", ok: false, detail: reasonOf(error), fix: "correct the capture setting (`agent-org plugin config voice capture=<value>`), or the state directory the helper's socket lives in" } };
   }
 }
 
@@ -199,7 +199,7 @@ function settingsOrRow(given: PluginSettings): Readonly<{ settings: VoiceSetting
   try {
     return { settings: voiceSettings(given) };
   } catch (error) {
-    return { row: { name: "voice settings", ok: false, detail: reasonOf(error), fix: "correct that key of `messaging` in project.json" } };
+    return { row: { name: "voice settings", ok: false, detail: reasonOf(error), fix: "correct that setting: `agent-org plugin config voice <key>=<value>`" } };
   }
 }
 

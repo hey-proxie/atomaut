@@ -57,7 +57,7 @@ export type Checked = Readonly<{ checks: Readonly<Record<string, readonly Plugin
 export const CHECK_MS = 10_000;
 
 const NOT_READ: MessagingState = { provider: null, why: "the host file is refused, so project.json is not read" };
-const MESSAGING_FIX = "fix the messaging key of project.json: `agent-org messaging:check` says what is wrong with it";
+const MESSAGING_FIX = "fix the messaging key: the project's project.json (`agent-org messaging:check` says what is wrong with it), or on a ticket-only host the tickets.messaging key of its host file (the refusal names the key)";
 
 /**
  * agent-org's own release, `vX.Y.Z`: the name of the version folder it runs from (A11-169), else read off the checkout's tags. A checkout at no release says so, and one whose version cannot be

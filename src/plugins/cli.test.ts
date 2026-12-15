@@ -90,7 +90,7 @@ test("`plugin list` shows each concern in order with the plugin enabled for it, 
     "publisher: slack (from tickets.providers.publish)",
     "reviewer: none (no block: the default, none, which starts no reviewer, applies)",
     "exposure: tailscale (from tickets.providers.exposure)",
-    "messaging: none (this machine declares no project, so messaging is not configured)",
+    "messaging: none (host.json's tickets.messaging is not set, so messaging is off)",
   ]);
   assert.match(out, /^ {2}fake-reviewer +available +contract 2\.3 +fake/m);
   assert.match(out, /^ {2}fake-publisher +available +contract 1\.1 +fake/m);
@@ -345,7 +345,7 @@ test("A11-162: uninstalling the messaging plugin removes the whole messaging key
   assert.equal((await host.run("uninstall", "telegram")).err, "agent-org plugin: telegram is not installed: run `agent-org plugin install telegram`");
 });
 
-test("A11-162: the messaging plugin cannot be changed on a machine that declares no project, and a fake is not installable", async () => {
+test("A11-162, HEY-102: a messaging plugin that tickets.messaging does not name is not installed, so it cannot be disabled, and a fake is not installable", async () => {
   const host = scratch();
   const disabled = await host.run("disable", "telegram");
   const fake = await host.run("install", "fake-messaging");

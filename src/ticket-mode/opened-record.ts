@@ -4,7 +4,7 @@
 // A RUN THAT WROTE `working` HAS NO OUTCOME THAT LISTS ITS PULL REQUESTS, so the board knew none of the ones it had opened: toolchain#60, opened by A11-254's worker in another repository, had a review asking for changes and nothing watched it.
 // The PostToolUse hook appends the address a creating command printed to `opened-pulls.jsonl` beside the outcome file; the board reads it on every watch and keeps the addresses on the run (`Entry.opened`). Only the hook writes the file.
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { userInfo } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { OPENED_FILE } from "./worker-files.ts";
 
@@ -52,8 +52,8 @@ export function recordOpenedPull(ticketDir: string, pull: OpenedPull): void {
   appendFileSync(join(ticketDir, OPENED_FILE), `${JSON.stringify(pull)}\n`);
 }
 
-/** The board's own state directory on this machine: where a test must never write. */
-const liveStateDir = (): string => join(homedir(), ".local", "state", "agent-org");
+/** The board's own state directory on this machine: where a test must never write. The account's home, not `HOME`, which a test run replaces (A11-587). */
+const liveStateDir = (): string => join(userInfo().homedir, ".local", "state", "agent-org");
 
 /** Whether `path` is the live state directory or inside it. */
 function insideLiveState(path: string): boolean {

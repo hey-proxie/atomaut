@@ -10,6 +10,8 @@
  *     `AGENT_ORG_HOST` on purpose finds the fixture before it reaches the instance service's unit. The host declares a `stateDir` of the run's too,
  *     and the environment names it for a host a test writes itself (`lib/test-run-state.ts`): with none, every reader of the org's state resolves to
  *     the machine's `~/.cache/a11ign` (HEY-96).
+ *   - THE HOME (A11-587): `HOME` is an empty directory of the run's too, and a ticket run's variables (`AGENT_ORG_TICKET`, `GH_CONFIG_DIR`) are taken out. On the
+ *     agents host a test run otherwise read the machine's `~/.cache/a11ign` (its canary turns the gate's flags ON) and ran as the ticket worker; CI has neither.
  *   - THE SENTINEL: the files of the live host are fingerprinted before and after, and a run during which one changed fails. It only reads. It is what
  *     catches a write through a path the override did not cover.
  *
@@ -27,14 +29,36 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sandboxGitEnv } from "./lib/git-env.ts";
+import { browsersPath } from "./lib/playwright-browsers-path.ts";
 import { DECLARATION_IN_SETTINGS, SETTINGS_FOLDER, settingsRootsIn } from "./lib/settings-root.ts";
-import { TEST_MACHINE_HOME_ENV, TEST_STATE_DIR_ENV } from "./lib/test-run-state.ts";
+import { TEST_RUN_HOME_ENV, TEST_STATE_DIR_ENV } from "./lib/test-run-state.ts";
 import { cloneProjectTree, namedTreeIn, PROJECT_TREE_ENV, ProjectTreeRefusal } from "./test-host-project-tree.ts";
 
 /** The host file the run laid. A process whose `AGENT_ORG_HOST` is this one already has its fixture, so it lays nothing and watches nothing of it. */
 export const TEST_HOST_LAID_ENV = "AGENT_ORG_TEST_HOST_LAID";
 /** A ticket worker's other name for the live host file (`ticket-mode/worktree-command.ts`): taken out of a test run, not replaced. */
 const TICKET_HOST_ENV = "AGENT_ORG_TICKET_HOST";
+/**
+ * A TICKET RUN'S VARIABLES THAT NEVER REACH A TEST (A11-587), taken out of the run's environment and never replaced. CI has none of them. A test that finds
+ * `AGENT_ORG_TICKET` runs `project-config.ts` in ticket-only mode, and one that finds `GH_CONFIG_DIR` runs its `gh` as the workers' account.
+ */
+const TICKET_RUN_ENV = [TICKET_HOST_ENV, "AGENT_ORG_TICKET", "GH_CONFIG_DIR"] as const;
+/**
+ * WHAT A RUN READS FROM THE MACHINE'S HOME THAT IS NOT THE MACHINE'S STATE (A11-587): variable -> the path under the machine's home that it names when the
+ * caller names none. They are caches the run reads, and a `HOME` of the run's own would hide them: `pnpm --offline` finds neither its corepack copy nor its
+ * store, which fails `installed-layout.test.ts` and `release-dry-run.test.ts`. pnpm 12 reads `pnpm_config_*` and ignores `npm_config_*` (HEY-111), so both are named. PLAYWRIGHT'S BROWSERS (HEY-111) are the same: it looks for them under `HOME`, so
+ * the `ui` page tests found no Chromium in the run's empty home (`Executable doesn't exist at .../user-home/.cache/ms-playwright`). `giveRunHome` names where
+ * they are under the machine's home, from `browsersPath`, as the one answer to where that is. `A11Y_PRIVATE_TMP_BASE` is where `private-tmp.ts` makes the run's
+ * temporary directories, which #3849's tmpfiles rule ages out from there only.
+ */
+const KEPT_UNDER_MACHINE_HOME: ReadonlyArray<readonly [string, readonly string[]]> = [
+  ["A11Y_PRIVATE_TMP_BASE", [".cache", "a11ign", "tmp"]],
+  ["COREPACK_HOME", [".cache", "node", "corepack"]],
+  ["npm_config_store_dir", [".local", "share", "pnpm", "store"]],
+  ["npm_config_cache_dir", [".cache", "pnpm"]],
+  ["pnpm_config_store_dir", [".local", "share", "pnpm", "store"]],
+  ["pnpm_config_cache_dir", [".cache", "pnpm"]],
+];
 const TOOL_ROOT = fileURLToPath(new URL("../", import.meta.url));
 const FIXTURE_PROJECT = "src/packaging/fixtures/project-tree";
 
@@ -58,7 +82,7 @@ export default async function setup(): Promise<() => void> {
 /** The `node --import` entry: unless `env` already names the laid host, watch the live one, lay a fixture, and check and remove it when the process exits. */
 export async function preloadTestHost(env: NodeJS.ProcessEnv = process.env): Promise<void> {
   if (env[TEST_HOST_LAID_ENV] && env[TEST_HOST_LAID_ENV] === env.AGENT_ORG_HOST) {
-    Reflect.deleteProperty(env, TICKET_HOST_ENV);
+    dropTicketRunVariables(env);
     return;
   }
   const changed = await watchRun(env);
@@ -173,8 +197,36 @@ function layTestHostIn(scratch: string, env: NodeJS.ProcessEnv): void {
   mkdirSync(home);
   writeFileSync(join(home, "host-file"), `${hostFile}\n`);
   Object.assign(env, { AGENT_ORG_HOST: hostFile, AGENT_ORG_HOME: home, [TEST_HOST_LAID_ENV]: hostFile, AGENT_ORG_UNDER_TEST: "1" });
+  giveRunHome(env, join(scratch, "user-home"));
   giveRunStateDir(env, hostFile, join(scratch, "state"));
-  Reflect.deleteProperty(env, TICKET_HOST_ENV);
+  dropTicketRunVariables(env);
+}
+
+/** Take a ticket run's variables out of `env`. */
+function dropTicketRunVariables(env: NodeJS.ProcessEnv): void {
+  for (const name of TICKET_RUN_ENV) Reflect.deleteProperty(env, name);
+}
+
+/**
+ * Make `home`, a new empty directory, the `HOME` of `env`'s run, as CI's runner home holds no a11ign state: the `stateEntryPath` fallback, the readers of
+ * `~/.cache/a11ign` and `~/.config/systemd/user` then find nothing of the machine's. What the run reads from the machine's own home stays where it was
+ * (`KEPT_UNDER_MACHINE_HOME`, and Playwright's browsers), unless the caller named it.
+ */
+function giveRunHome(env: NodeJS.ProcessEnv, home: string): void {
+  const machine = env.HOME ?? homedir();
+  const kept = KEPT_UNDER_MACHINE_HOME.filter(([name]) => !env[name]).map(([name, path]) => [name, join(machine, ...path)] as const);
+  mkdirSync(home);
+  Object.assign(env, Object.fromEntries(kept), browsersUnderMachineHome(env, machine), { HOME: home });
+}
+
+/**
+ * `PLAYWRIGHT_BROWSERS_PATH` for a run whose `HOME` is not the machine's (HEY-111): the default folder under `machine`, the machine's home, so the page tests find the Chromium
+ * installed there. Nothing, when `env` already says where Playwright looks and the run's `HOME` does not change that: a named folder (`0` is its folder inside
+ * its own package), `npm_config_playwright_browsers_path`, or, on Linux, `XDG_CACHE_HOME`.
+ */
+function browsersUnderMachineHome(env: NodeJS.ProcessEnv, machine: string): { PLAYWRIGHT_BROWSERS_PATH?: string } {
+  const decided = env.PLAYWRIGHT_BROWSERS_PATH || env.npm_config_playwright_browsers_path || (process.platform === "linux" && env.XDG_CACHE_HOME);
+  return decided ? {} : { PLAYWRIGHT_BROWSERS_PATH: browsersPath(env, machine, process.platform) };
 }
 
 /**
@@ -197,7 +249,7 @@ function nameCheckout(hostFile: string, checkout: string): void {
 function giveRunStateDir(env: NodeJS.ProcessEnv, hostFile: string, stateDir: string): void {
   mkdirSync(stateDir);
   amendHost(hostFile, (host) => ({ ...host, stateDir }));
-  Object.assign(env, { [TEST_STATE_DIR_ENV]: stateDir, [TEST_MACHINE_HOME_ENV]: env.HOME ?? homedir() });
+  Object.assign(env, { [TEST_STATE_DIR_ENV]: stateDir, [TEST_RUN_HOME_ENV]: env.HOME ?? homedir() });
 }
 
 /** Rewrite the host file at `hostFile` as `amend` of what it declares. */

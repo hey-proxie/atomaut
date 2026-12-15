@@ -377,22 +377,23 @@ export const MAX_LISTED_DECISIONS = 40;
  * @param [deps] `goneSeats` is `deliver`'s (#3568), passed straight through; `clock` is
  *   `deliver`'s last-order record (#3440), passed straight through; `sleep` is `deliver`'s clear settle,
  *   passed straight through (#2546); `contextRoot` is `deliver`'s compact-check transcript root, the same way (#2688);
- *   `checkout` is the seam a live reviewer's re-point reads, the same way (#3031: a handoff now reaches one)
+ *   `checkout` is the seam a live reviewer's re-point reads, the same way (#3031: a handoff now reaches one);
+ *   `session` is the herdr session the seat is cleared and prompted in, `deliver`'s, `org` by default (HEY-103)
  * @returns `ids` is every
  *   order a delivery CARRIED, which is what the caller subtracts before calling anything still stale; `settled` and `goneSeats` are `deliver`'s (#3568)
  */
 export function deliverHandoffs(handoffs: { id: string; session: string; prompt: string; queuedAt?: number; decision?: boolean; }[], agents: { label: string; status: string; }[], roster: string[],
   { run = defaultRun, queuePath, drop = dropHandoffs, now = Date.now(),
-    budget = HANDOFF_BATCH_BYTES, unavailable, sleep, contextRoot, checkout, clock, goneSeats }: {
+    budget = HANDOFF_BATCH_BYTES, unavailable, sleep, contextRoot, checkout, clock, goneSeats, session }: {
           run?: (args: string[]) => string; queuePath?: string; drop?: typeof dropHandoffs;
           now?: number; budget?: number; unavailable?: (label: string) => string | null;
           sleep?: (ms: number) => void; contextRoot?: string; checkout?: CheckoutDeps; clock?: OrderClock;
-          goneSeats?: ReadonlyMap<string, string>;
+          goneSeats?: ReadonlyMap<string, string>; session?: string;
       } = {}): { sent: string[]; refused: string[]; settled: string[]; goneSeats: Map<string, string>; ids: string[]; busied: Set<string>; } {
   const batches = handoffBatches(handoffs, { now, budget, roster });
   const landed: string[] = [];
   const { sent, refused, settled, goneSeats: gone } = deliver(batches, agents, roster,
-    { run, record: (key) => landed.push(key), unavailable, sleep, contextRoot, checkout, clock, goneSeats });
+    { run, record: (key) => landed.push(key), unavailable, sleep, contextRoot, checkout, clock, goneSeats, session });
   // THE BATCH IS WHAT WAS ACCEPTED; THE IDS ARE WHAT IT COVERED. `record` fires on the causeKey, because
   // that is the seam `deliver` offers, so the ids to retire come back through the batch that carried
   // them -- and a batch nobody accepted retires nothing, which is the assertion this whole queue is for.

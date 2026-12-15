@@ -103,6 +103,8 @@ test("a pull request GitHub does not say is null, never a reading: no head, an a
   assert.equal(await answering("[]", 1).openPullUrlsOf("a/b"), null);
   assert.equal(await answering("not json").openPullUrlsOf("a/b"), null);
   assert.deepEqual(await answering(listAnswer([pullNode({ number: 3, url: "https://github.com/a/b/pull/3" })])).openPullUrlsOf("a/b"), ["https://github.com/a/b/pull/3"]);
+  assert.deepEqual(await answering(listAnswer([pullNode({ number: 2311, url: "https://github.com/hey-proxie/atomaut/pull/2311" })])).openPullUrlsOf("a11ign/agent-org"), ["https://github.com/hey-proxie/atomaut/pull/2311"],
+    "HEY-108: GitHub's own address for a transferred repository's pull request, not the clone's configured name");
 });
 
 test("the port's operations that ticket mode does not call are honest: no change is read, no review requested, and a subscription delivers nothing", async () => {
@@ -188,7 +190,7 @@ test("A11-119: a repository's open pull request urls are listed, and an unanswer
     return answer();
   } })).openPullUrlsOf("a11ign/control");
   const ok = (stdout: string) => () => ({ status: 0, stdout, stderr: "" });
-  assert.deepEqual(await listed(ok(listAnswer([pullNode({ number: 119 })]))), ["https://github.com/a11ign/control/pull/119"]);
+  assert.deepEqual(await listed(ok(listAnswer([pullNode({ number: 119, url: "https://github.com/a11ign/control/pull/119" })]))), ["https://github.com/a11ign/control/pull/119"]);
   assert.deepEqual(await listed(ok(listAnswer([]))), [], "none open is a reading");
   assert.equal(await listed(() => ({ status: 1, stdout: "", stderr: "gh exited 1" })), null, "a refused gh is no reading");
   assert.equal(await listed(ok("not json")), null);

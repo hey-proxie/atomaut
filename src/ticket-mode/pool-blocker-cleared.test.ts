@@ -5,66 +5,10 @@
 // A needs-human about something unrelated to a pull request is left as it is. Every test runs the real pool over the contract's in-memory tracker and code host.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { poolFixture } from "./pool-fixture.ts";
-import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
-import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import type { PullState, TicketSource } from "./source.ts";
-import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
+import { closed, kept, logged, parkedNeedsHuman, PR, QUESTION, run, seedMerged, world } from "./pool-blocker-cleared.test.support.ts";
+import { fakeTicket } from "../plugins/fakes/tracker.ts";
 import { runStatus } from "./board-view/pull-status-and-notes.ts";
 import { reasonOf } from "./board-view/run-reason.ts";
-
-const PR = "https://github.com/a11ign/agent-org/pull/1885";
-const QUESTION = "the reviewer's CHANGES_REQUESTED at e0adb383 stands: a person must dismiss that review so the merge can proceed";
-
-/** NBF-1 over the in-memory tracker, in progress, with the operations the sweep uses. */
-function world() {
-  const tracker = createFakeTracker([fakeTicket("NBF-1", { status: "In Progress", statusType: "started" })]);
-  const { assigned, read, download, keywords, stateTypes, pullStates, claim, claims, complete, comment, moveToWorkingState } = tracker;
-  const source: TicketSource = { assigned, read, download, keywords, stateTypes, pullStates, claim, claims, complete, comment, moveToWorkingState };
-  const made = poolFixture({ keys: ["NBF-1"] });
-  const codeHost = createFakeCodeHost();
-  return { ...made, tracker, codeHost, pool: made.restart({ source, codeHost }) };
-}
-
-type World = ReturnType<typeof world>;
-
-type Parked = Readonly<{ reason?: string; held?: boolean; state?: PullState; body?: string | null }>;
-
-/**
- * NBF-1's run, finished `needs-human` and parked in workspace w1, as `end` leaves it. It holds the pull request at {@link PR} as a round's `review` (A11-248's shape), unless `held` is false; the tracker links it in `state`,
- * and the code host holds its merged `body` (none for `null`).
- */
-function parkedNeedsHuman({ store, tracker, codeHost }: World, { reason = QUESTION, held = true, state = "merged", body = "Refs NBF-1\n\nPartial: step 1 of 2: the board releases it; step 2 remains" }: Parked = {}): void {
-  const [entry] = store.get().entries;
-  if (body !== null) seedMerged(codeHost, PR, body);
-  store.set({ ...store.get(), entries: [{ ...entry, phase: "finished", workspace: "w1", pane: "w1:p1", finishedAt: 100, outcome: { kind: "needs-human", reason },
-    ...(held ? { review: [{ repo: "agent-org", url: PR }] } : {}) }] });
-  tracker.linkPull("NBF-1", PR, state);
-}
-
-/** The pull request at `url`, as the code host holds it once it merged, with `body`. */
-function seedMerged(codeHost: World["codeHost"], url: string, body: string): void {
-  const [, repository, number] = /github\.com\/(.+)\/pull\/(\d+)$/.exec(url)!;
-  codeHost.seedPull(repository, Number(number), { state: "merged", findings: { title: `Pull request ${number}`, number: Number(number), body, sections: [] } });
-}
-
-const run = ({ store }: World): Entry => store.get().entries[0];
-/** The run as the sweep leaves it, less what every sweep records (the tracker's state and the pull requests' states): so a run left alone compares equal to itself. */
-const kept = ({ store }: World): string => JSON.stringify((({ trackerState: _state, pullStates: _pulls, ...rest }) => rest)(store.get().entries[0]));
-const closed = ({ herdr }: World): string[][] => herdr.calls.filter((args) => args.includes("workspace") && args.includes("close"));
-
-/** What the board writes to its log while `act` runs. */
-async function logged(act: () => Promise<void>): Promise<string[]> {
-  const lines: string[] = [];
-  const write = process.stderr.write.bind(process.stderr);
-  process.stderr.write = ((chunk: string | Uint8Array) => { lines.push(String(chunk)); return true; }) as typeof process.stderr.write;
-  try {
-    await act();
-  } finally {
-    process.stderr.write = write;
-  }
-  return lines;
-}
 
 test("A11-258: a needs-human run whose pull request merged with Partial is released, its next step is queued in the same sweep, and its card says the blocker cleared", async () => {
   const made = world();
@@ -127,7 +71,7 @@ test("A11-258: a pull request the reason names that already stood merged when fi
 
 test("A11-258: a needs-human about something unrelated to its pull requests is left alone: no pull request held or named, even with a merged one linked to the ticket", async () => {
   const made = world();
-  parkedNeedsHuman(made, { held: false, state: "merged", body: "Closes NBF-1", reason: "which of the two colours should the empty state use?" });
+  parkedNeedsHuman(made, { held: false, state: "merged", body: "Refs NBF-9", reason: "which of the two colours should the empty state use?" });
   const before = kept(made);
   await made.pool.refreshTracker();
   assert.equal(kept(made), before, "still parked, with its question, and nothing queued or completed");

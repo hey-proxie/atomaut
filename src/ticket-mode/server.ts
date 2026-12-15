@@ -611,8 +611,9 @@ async function queueActionRoute(board: Board, method: string, path: string, body
     // A person's decision appended to the ticket's Decisions with no run waiting on one (A11-467): the tracker is written, and the queue is not.
     if (verb === "decision") return decisionRoute({ source: board.source, now }, key, body);
     if (verb === "amend") store.set(amend(store.get(), key, validChange(body, ["model", "effort"])));
-    // The pool's, like Dismiss: a queued run's ticket is put back before the run leaves the queue.
-    if (verb === "remove") await pool.remove(key);
+    // The pool's, like Dismiss: a queued run's ticket is put back before the run leaves the queue, and a run that is not queued is a 409 that says why, not a 200 over an unchanged run (HEY-107).
+    const notRemoved = verb === "remove" ? await refusalOf(() => pool.remove(key)) : undefined;
+    if (notRemoved !== undefined) return notRemoved;
     // The pool's, like Respond: a parked run's workspace is closed first, a `wrong-repo` naming the organisation's repository is queued there, and a run that cannot be retried is a 409 that says why, not a 200 (A11-355).
     if (verb === "retry") {
       if (pool.retry === undefined) throw new Error("this board takes no retry");
@@ -643,6 +644,16 @@ async function queueActionRoute(board: Board, method: string, path: string, body
     return [200, queueView(board)];
   }
   return undefined;
+}
+
+/** Run `act`: the 409 that says why when it refuses, or undefined when it did what was asked. */
+async function refusalOf(act: () => Promise<void>): Promise<[number, unknown] | undefined> {
+  try {
+    await act();
+    return undefined;
+  } catch (error) {
+    return [409, { error: String((error as Error)?.message ?? error) }];
+  }
 }
 
 /**
