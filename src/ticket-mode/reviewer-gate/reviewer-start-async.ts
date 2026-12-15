@@ -10,7 +10,7 @@
 
 import { closeReviewerAsync } from "./reviewer-workspaces.ts";
 import { type CheckoutDeps, reviewTreeLocation, reviewRepoRootOf, reviewRefsOf } from "./review-checkout.ts";
-import { type LinkResult, REAL_LINK_FS, type LinkFs, unlinkModules, reviewDependencyStep, linkReviewDependencies, withOwnSources, linkCloneEntries } from "./review-links.ts";
+import { type LinkResult, REAL_LINK_FS, type LinkFs, unlinkModules, reviewDependencyStep, linkReviewDependencies, withOwnSources, linkCloneEntries, keyedPlan } from "./review-links.ts";
 import type { ExecOptions } from "../../plugins/manifest.ts";
 import { GIT_TIMEOUT_MS, TREE_INSTALL_TIMEOUT_MS, REVIEW_GIT, checkoutMismatch, OUTSIDE_CHECKOUT_NOTE, linkedCheckout, checkoutRefusal, baseNameRefusal, reviewDiffRefusal, changedPathsOf, removalLine, uncommittedPathsIn, UNCOMMITTED_STATUS, mintedRefusal, tokenIsStale, mintEnvironment, mintRefusal, tokenCacheRefusal } from "./reviewer-start-steps.ts";
 import { sandboxGitEnv } from "../../lib/git-env.ts";
@@ -20,7 +20,7 @@ import { pnpmCliInvocation } from "../../lib/npm-cli-executable.ts";
 import { INSIDE, type ReviewTrust, OUTSIDE } from "../../review-trust.ts";
 import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from "node:fs";
 import { REVIEW_CHECKOUT_ROOT, reviewCheckoutPath, type ReviewerApp, APP_TOKEN_SCRIPT, reviewerTokenDir, APP_TOKEN_MINT_TIMEOUT_MS } from "./reviewer-environment.ts";
-import { keyedPlan, clearedBeforeInstall, installArgs, installFailed, installFinished, uiSteps, uiStepFailed } from "./review-install.ts";
+import { clearedBeforeInstall, installArgs, installFailed, installFinished, uiSteps, uiStepFailed } from "./review-install.ts";
 import type { ReviewDiff } from "./review-diff.ts";
 import { recordRemoval } from "../../worktree-removal.ts";
 import type { Depth } from "../../review-depth.ts";

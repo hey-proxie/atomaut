@@ -476,8 +476,7 @@ const EXEMPT: Record<string, string> = {
 };
 // 3 before a11ign#5152 split `work-gate.ts`: its readers of the rollup were ONE file, which imported the decider for `redPrFacts`; they are four modules now.
 // Fourteen (A11-160 step 5 adds the contract's `QueuePull` type and the fake that serves it, in two files): the readers of the rollup now sit in `work-gate/`, `org-health/` and `org-retro/` files, and four of them read pending or shadow state, not red.
-// Fifteen (A11-160 step 8: the fake code host's messaging reads carry the seeded rollup of an open pull request, a second fake file beside the merge queue's).
-// Sixteen (HEY-91: the reviewer gate's readings moved out of row mode into a file of their own; the same readings, in one more file, and the two they left still read the rollup).
+// Fifteen (A11-160 step 8: the fake code host's messaging reads carry the seeded rollup of an open pull request, a second fake file beside the merge queue's). Sixteen (HEY-91: the reviewer gate's readings moved out of row mode into a file of their own; the same readings, in one more file, and the two they left still read the rollup).
 const EXEMPT_CEILING = 16;
 
 /** What makes a module a reader of red: the rollup itself, a red conclusion spelt out, or the decider's own vocabulary. */

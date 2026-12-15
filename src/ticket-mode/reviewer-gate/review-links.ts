@@ -5,7 +5,6 @@
  */
 
 import { existsSync, readFileSync, mkdirSync, readdirSync, lstatSync, readlinkSync, symlinkSync, rmSync } from "node:fs";
-import { keyedPlan } from "./review-install.ts";
 import { join, relative, dirname, resolve } from "node:path";
 import { firstLine } from "../../herdr-agents.ts";
 
@@ -71,6 +70,15 @@ function anyDeclaresDependencies(fs: LinkFs, path: string, dirs: string[]): bool
     const declared = declaredPackages(fs, `${path}/packages/${dir}`);
     return "packages" in declared && Object.keys(declared.packages).length > 0;
   });
+}
+
+/** What {@link linkKeyedDependencies} does before it installs or links: the answer when the manifest cannot be read, else the names the tree declares and those the clone lacks. */
+export function keyedPlan(fs: LinkFs, path: string, repoRoot: string): { answer: LinkResult; } | { names: string[]; missing: string[]; modules: string; } {
+  const modules = `${repoRoot}/node_modules`;
+  const declared = declaredPackages(fs, path);
+  if ("unreadable" in declared) return { answer: declared.unreadable };
+  const names = Object.keys(declared.packages);
+  return { names, missing: names.filter((name) => !fs.existsSync(`${modules}/${name}`)), modules };
 }
 
 /**

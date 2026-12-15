@@ -23999,7 +23999,7 @@
       "count": 1
     },
     "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 37
+      "count": 34
     }
   },
   "src/ticket-mode/reviewer-gate/review-links.ts": {
@@ -24010,7 +24010,7 @@
       "count": 3
     },
     "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 27
+      "count": 30
     },
     "clean-code-book/max-block-statements": {
       "count": 5

@@ -13,13 +13,13 @@ import { tokenIsStale, mintEnvironment, mintRefusal, tokenCacheRefusal, TREE_INS
 import { mkdirSync, mkdtempSync, renameSync, rmSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync, execFileSync } from "node:child_process";
-import { type TreeInstall, keyedPlan, clearedBeforeInstall, installArgs, installFailed, installFinished } from "./ticket-mode/reviewer-gate/review-install.ts";
+import { type TreeInstall, clearedBeforeInstall, installArgs, installFailed, installFinished } from "./ticket-mode/reviewer-gate/review-install.ts";
 import { pnpmCliInvocation } from "./lib/npm-cli-executable.ts";
 import { recordRemoval } from "./worktree-removal.ts";
 import { type CheckoutDeps, reviewRepoRootOf, reviewRefsOf, reviewTreeLocation } from "./ticket-mode/reviewer-gate/review-checkout.ts";
 import { firstLine, openPane, closedNote, herdrRun } from "./herdr-agents.ts";
 import { INSIDE, type ReviewTrust, OUTSIDE } from "./review-trust.ts";
-import { type TreeAndClone, type LinkResult, unlinkModules, REAL_LINK_FS, reviewDependencyStep, linkReviewDependencies, withOwnSources, type LinkFs, linkCloneEntries } from "./ticket-mode/reviewer-gate/review-links.ts";
+import { type TreeAndClone, type LinkResult, unlinkModules, REAL_LINK_FS, reviewDependencyStep, linkReviewDependencies, withOwnSources, type LinkFs, linkCloneEntries, keyedPlan } from "./ticket-mode/reviewer-gate/review-links.ts";
 import type { Depth } from "./review-depth.ts";
 import { type ReviewerEntry, reviewerToStart, paneEnvironment, startInvocation, startRefusal } from "./ticket-mode/reviewer-gate/reviewer-invocation.ts";
 import { sandboxGitEnv } from "./lib/git-env.ts";

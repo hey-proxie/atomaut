@@ -195,12 +195,3 @@ function clearDanglingLinks(fs: LinkFs, modules: string): void {
     if (fs.lstatSync(link, { throwIfNoEntry: false })?.isSymbolicLink() && !fs.existsSync(link)) fs.rmSync(link, { force: true });
   }
 }
-
-/** What {@link linkKeyedDependencies} does before it installs or links: the answer when the manifest cannot be read, else the names the tree declares and those the clone lacks. */
-export function keyedPlan(fs: LinkFs, path: string, repoRoot: string): { answer: LinkResult; } | { names: string[]; missing: string[]; modules: string; } {
-  const modules = `${repoRoot}/node_modules`;
-  const declared = declaredPackages(fs, path);
-  if ("unreadable" in declared) return { answer: declared.unreadable };
-  const names = Object.keys(declared.packages);
-  return { names, missing: names.filter((name) => !fs.existsSync(`${modules}/${name}`)), modules };
-}

@@ -44,10 +44,12 @@ export async function loadReviewerGate(): Promise<void> {
   if (gate !== null) return;
   // The host file's module is read only once the gate's own modules have loaded: it is one of them (`reviewer-environment` imports it), so
   // it is already loaded then, and a host with no `primary` keeps the refusal the declaration names, not this one.
-  gate = await Promise.all([import("../reviewer-gate-sync.ts"), import("./reviewer-gate/reviewer-start-async.ts"), import("./reviewer-gate/reviewer-environment.ts"), import("./reviewer-gate/reviewer-workspaces.ts"), import("../review-trust.ts"), import("../project-config.ts"), import("../project-identity.ts"), import("./reviewer-gate/verdict-orders.ts"), import("../reviewer-door-path.ts")]).then(
-    async ([sync, startAsync, environment, workspaces, trust, config, identity, orders, doorPath]) => ({ ok: true as const, modules: { wake: { ...sync, ...startAsync, ...environment, ...workspaces }, trust: { ...trust, runDoorAsync: startAsync.runDoorAsync }, config, identity, orders, doorPath, host: await import("../host-config.ts") } }),
-    (refusal: unknown) => ({ ok: false as const, refusal }),
-  );
+  gate = await Promise.all([import("../reviewer-gate-sync.ts"), import("./reviewer-gate/reviewer-start-async.ts"), import("./reviewer-gate/reviewer-environment.ts"), import("./reviewer-gate/reviewer-workspaces.ts"), import("../review-trust.ts"), import("../project-config.ts"), import("../project-identity.ts"), import("./reviewer-gate/verdict-orders.ts"), import("../reviewer-door-path.ts"), import("./reviewer-gate/gate-declarations.ts")]).then(
+    async ([sync, startAsync, environment, workspaces, trust, config, identity, orders, doorPath, declarations]) => {
+      declarations.refuseUnreadableRoles();
+      return { ok: true as const, modules: { wake: { ...sync, ...startAsync, ...environment, ...workspaces }, trust: { ...trust, runDoorAsync: startAsync.runDoorAsync }, config, identity, orders, doorPath, host: await import("../host-config.ts") } };
+    },
+  ).catch((refusal: unknown) => ({ ok: false as const, refusal }));
 }
 
 /** Why the gate does not load on this host, or null when it does. A machine that asks for reviewers starts none while this is set. Needs `loadReviewerGate` first. */
