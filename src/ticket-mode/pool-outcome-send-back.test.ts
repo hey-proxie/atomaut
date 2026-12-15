@@ -160,6 +160,16 @@ test("A11-489: the kinds a review round, a round-cap or stand-off planner and a 
   assert.deepEqual(offered, [true, true, true, true]);
 });
 
+test("HEY-83: a round that answers a review is told it may also wait, as its brief offers, and a stand-off's planner is not", () => {
+  const made = poolFixture({ keys: [KEY] });
+  const ctx = { settings: made.settings } as Parameters<typeof outcomeKindsOf>[0];
+  const answering = { ...made.entry(KEY), review: [PR], feedback: "a review asks for changes" };
+  const kinds = outcomeKindsOf(ctx, answering) ?? [];
+  assert.deepEqual(kinds, ["reviewed", "working", "needs-human"]);
+  assert.ok(readFileSync(new URL("./worker-files.ts", import.meta.url), "utf8").includes(listedIn(kinds)));
+  assert.deepEqual(outcomeKindsOf(ctx, { ...answering, standoff: { stage: "planner" } as Entry["standoff"] }), ["reviewed", "needs-human"]);
+});
+
 test("A11-489: the prompt is one line naming the refusal and the kinds", () => {
   assert.equal(refusedOutcomePrompt({ refusal: "the worker wrote published,\nwhich this run cannot end on" }, ["reviewed", "needs-human"]),
     "The board cannot end this run on the outcome you wrote: the worker wrote published, which this run cannot end on. This run can end on: reviewed, needs-human. Decide which fits, write the outcome file again in the shape your brief shows, as the last thing you do.");

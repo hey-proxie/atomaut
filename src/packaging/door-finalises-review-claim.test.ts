@@ -16,6 +16,9 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { skipUnlessProgram } from "../lib/needs-program.ts";
+
+const NEEDS_JQ = skipUnlessProgram("jq", "the stand-in gh applies the door's --jq filters with it");
 
 const DOOR = fileURLToPath(new URL("../../plugins/github/reviewer/pr-review-verdict.sh", import.meta.url));
 const HEAD = "f3879426aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -61,7 +64,7 @@ esac
   }
 }
 
-test("A11-149: a posted approval sets the head's claim to `convinced by` the instance that posted it, at the head", () => {
+test("A11-149: a posted approval sets the head's claim to `convinced by` the instance that posted it, at the head", { skip: NEEDS_JQ }, () => {
   const run = runDoor({ verdict: "convinced", instance: "work" });
   assert.equal(run.status, 0, run.stderr);
   assert.ok(run.calls.some((call) => call.startsWith("pr review 7")), "the review posted");
@@ -70,7 +73,7 @@ test("A11-149: a posted approval sets the head's claim to `convinced by` the ins
   assert.match(writes[0], new RegExp(`--method POST repos/${REPO}/statuses/${HEAD} --silent -f state=success -f context=agent-org/review -f description=convinced by work at \\S+`));
 });
 
-test("A11-149: a posted request for changes sets the claim to `not-convinced by` the instance, and the post is unchanged", () => {
+test("A11-149: a posted request for changes sets the claim to `not-convinced by` the instance, and the post is unchanged", { skip: NEEDS_JQ }, () => {
   const run = runDoor({ verdict: "not-convinced", instance: "laptop" });
   assert.equal(run.status, 0, run.stderr);
   assert.ok(run.calls.some((call) => call.startsWith("pr review 7") && call.includes("--request-changes")), "the request for changes posted");
@@ -78,14 +81,14 @@ test("A11-149: a posted request for changes sets the claim to `not-convinced by`
   assert.match(claimWrites(run.calls)[0], /description=not-convinced by laptop at /);
 });
 
-test("A11-149: a door run with no instance named writes no claim, and posts as before", () => {
+test("A11-149: a door run with no instance named writes no claim, and posts as before", { skip: NEEDS_JQ }, () => {
   const run = runDoor({ verdict: "convinced" });
   assert.equal(run.status, 0, run.stderr);
   assert.ok(run.calls.some((call) => call.startsWith("pr review 7")), "the review posted");
   assert.deepEqual(claimWrites(run.calls), [], "no claim is written");
 });
 
-test("A11-149: a claim write that fails is said, and the review still posted and the door exits 0", () => {
+test("A11-149: a claim write that fails is said, and the review still posted and the door exits 0", { skip: NEEDS_JQ }, () => {
   const run = runDoor({ verdict: "convinced", instance: "work", failClaim: true });
   assert.equal(run.status, 0, run.stderr);
   assert.ok(run.calls.some((call) => call.startsWith("pr review 7")), "the review posted");

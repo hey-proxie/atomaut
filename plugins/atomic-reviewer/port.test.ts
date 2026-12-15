@@ -706,13 +706,15 @@ test("a verdict of a cloned-only reviewer is posted through the door with its re
 test("a repository neither declared nor cloned, or cloned under another owner, is refused, and the refusal names the project's declaration and the host's clones", async () => {
   await loadReviewerGate();
   const made = clonedPort(new Map());
-  for (const pr of [`https://github.com/someone-else/plugin/pull/7`, `https://github.com/${OWNER}/not-cloned/pull/7`]) {
-    const refusal = refusalOf(await made.port.start({ pr, head: "h1" }));
-    assert.match(refusal, /project\.json/, `${pr} names the project's declaration`);
-    assert.match(refusal, /host\.json/, `${pr} names the host's clones`);
-  }
+  for (const pr of [`https://github.com/someone-else/plugin/pull/7`, `https://github.com/${OWNER}/not-cloned/pull/7`]) assertNamesDeclarationAndClones(refusalOf(await made.port.start({ pr, head: "h1" })), pr);
   assert.deepEqual(made.checkouts, [], "nothing is checked out for a refused repository");
 });
+
+/** Asserts that the `refusal` of the pull request `pr` names the project's declaration and the host's clones. */
+function assertNamesDeclarationAndClones(refusal: string, pr: string): void {
+  assert.match(refusal, /project\.json/, `${pr} names the project's declaration`);
+  assert.match(refusal, /host\.json/, `${pr} names the host's clones`);
+}
 
 test("A11-259: a clone whose name is not a reviewer key as it stands gets one made from it, and its checkout is made in the clone", async () => {
   await loadReviewerGate();
@@ -855,4 +857,22 @@ test("A11-221: a Codex config that cannot be used refuses the start, naming the 
   assert.deepEqual(made.events, ["trust /repos/alpha (0 claim statuses)"]);
   assert.deepEqual(made.statuses(), [], "no claim is written");
   assert.equal(made.herd.calls.some((args) => args.includes("prompt")), false);
+});
+
+test("HEY-82: a `needs a decision` verdict file is found and posted again with the door's word `needs-decision`", async () => {
+  await loadReviewerGate();
+  const { tree, file } = verdictTree("reviewer-asks-", `${verdictLine(H1, "needs a decision")}\n\nReading 1 and Reading 2\n`);
+  assert.equal(verdictFileIn(tree, 7, H1), file);
+  const doorCalls: string[][] = [];
+  const made = verdictPort(tree, { door: async (_path, args) => { doorCalls.push(args); } });
+  assert.deepEqual(await made.port.repostVerdict({ pr: PR_URL, head: H1 }, file), { posted: true });
+  assert.deepEqual(doorCalls, [["7", "needs-decision", file]]);
+});
+
+test("HEY-82: a re-review of a head the reviewer asked a decision on is prompted as one, not as a re-review of a block", async () => {
+  await loadReviewerGate();
+  const asked = review("a11ign-reviewer", "COMMENTED", "h1", Date.now() - 30 * 60_000);
+  const { port, prompted } = startingPort({ reviews: [asked], statuses: [FIRST_CLAIM(), { ...BLOCK_STATUS(), description: `needs-decision by work at ${at(Date.now() - 30 * 60_000)}` }] });
+  assert.deepEqual(await port.start({ pr: PR_URL, head: "h1" }, { doneWhen: null, rereview: { replies: [REPLY], askedDecision: true } }), { label: "reviewer-7" });
+  assert.ok(prompted().includes("since your `needs a decision` review"), prompted());
 });

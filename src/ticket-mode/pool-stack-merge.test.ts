@@ -33,7 +33,7 @@ function world(over: { run?: (urls: readonly string[]) => Entry; codeHost?: (hos
   const run = over.run?.(urls) ?? finishedRun(urls, { [BOTTOM]: ready(BOTTOM_HEAD), [ABOVE]: ready(ABOVE_HEAD) });
   let queue: Queue = { entries: [run] } as unknown as Queue;
   const clock = { at: 1_000_000 };
-  const ctx = { codeHost: over.codeHost?.(host) ?? host, store: { get: () => queue, set: (next: Queue) => { queue = next; } }, now: () => clock.at, stackMergeAsked: new Map() } as unknown as PoolContext;
+  const ctx = { codeHost: over.codeHost?.(host) ?? host, store: { get: () => queue, set: (next: Queue) => { queue = next; } }, now: () => clock.at, stackMergeAsked: new Map(), mergeFlows: new Map() } as unknown as PoolContext;
   const entry = (): Entry => queue.entries[0];
   return { host, ctx, clock, entry, queue: () => queue, sweep: () => retargetStacked(ctx) };
 }

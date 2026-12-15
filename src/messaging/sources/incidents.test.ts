@@ -46,9 +46,9 @@ describe("trunk red, held down for 30 minutes (done-when 1)", () => {
   async function observedAfter(...minutes: number[]) {
     const run = messenger();
     const red = [trunkRun("failure", NOW), trunkRun("success", NOW - HOUR)];
-    for (const m of minutes) {
-      run.set(NOW + m * MINUTE);
-      await run.tick(trunkRedEvents(red, NOW + m * MINUTE));
+    for (const minute of minutes) {
+      run.set(NOW + minute * MINUTE);
+      await run.tick(trunkRedEvents(red, NOW + minute * MINUTE));
     }
     return run;
   }
@@ -174,8 +174,7 @@ describe("the gate crashing (done-when 5)", () => {
   test("POSITIVE CONTROL: 63 ticks that COMPLETE (the record moving with the unit) are never an incident", () => {
     for (let index = 1; index <= TICKS; index += 1) {
       const started = NOW + index * TICK_INTERVAL_MS;
-      const [event] = gateCrashEvents(reading({ lastRunAt: started + CRASH_START_MS, lastRecordAt: started + CRASH_START_MS }), started + OBSERVE_MS, config);
-      assert.equal(event.resolved, true, `interval ${index}`);
+      assert.equal(gateCrashEvents(reading({ lastRunAt: started + CRASH_START_MS, lastRecordAt: started + CRASH_START_MS }), started + OBSERVE_MS, config)[0].resolved, true, `interval ${index}`);
     }
   });
 
@@ -518,11 +517,7 @@ describe("a sent incident says what it MEANS and what is being DONE (a11ign/a11i
 
   test("(4) a duration nobody could read is `not known`, never a short one, and the cleared message is still sent", async () => {
     const lines: string[] = /** @type {string[]} */ ([]);
-    for (const readers of [{}, { readEpisodeStart: () => null }, { readEpisodeStart: () => { throw new Error("ledger: EACCES"); } }]) {
-      const { events } = await observeIncidents({ now: () => NOW, log: (line) => lines.push(line), readers: { ...green, ...readers } });
-      assert.equal(events.length, 5);
-      for (const event of events) assert.match(String(event.text), /\nLasted: not known\.$/);
-    }
+    for (const readers of [{}, { readEpisodeStart: () => null }, { readEpisodeStart: () => { throw new Error("ledger: EACCES"); } }]) await assertLastedNotKnown(readers, lines);
     assert.match(lines[0], /^cannot-ask episode-start incident:[a-z-]+: .*EACCES/);
   });
 
@@ -565,3 +560,9 @@ describe("a sent incident says what it MEANS and what is being DONE (a11ign/a11i
     assert.match(run.provider.sent[0].text, /Impact: Nothing can merge\.\nBeing done: nobody has picked this up yet\./);
   });
 });
+
+async function assertLastedNotKnown(readers: Record<string, unknown>, lines: string[]) {
+  const { events } = await observeIncidents({ now: () => NOW, log: (line) => lines.push(line), readers: { ...green, ...readers } });
+  assert.equal(events.length, 5);
+  for (const event of events) assert.match(String(event.text), /\nLasted: not known\.$/);
+}

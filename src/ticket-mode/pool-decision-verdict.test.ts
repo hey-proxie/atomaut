@@ -1,0 +1,269 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- the code host, the reviewer, herdr and the clock are all injected fakes; nothing is spawned
+/** module: HEY-82 -- a pull request that departs from a plan decision whose premise it shows is false gets `needs a decision`, and the board asks a person with both readings instead of looping on a block (A11-583, three rounds) */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { tmpDir } from "../lib/tmp-fixture.ts";
+import { decisionRoute } from "./decision-route.ts";
+import { ticketReadOf } from "./ticket-read.ts";
+import { runStatus } from "./board-view/pull-status-and-notes.ts";
+import { isDecisionVerdictNote } from "./decision-verdict.ts";
+import { MAX_FEEDBACK_ROUNDS } from "./queue/queue-transitions.ts";
+import { reasonOf } from "./board-view/run-reason.ts";
+import { logOf } from "./queue/run-log.ts";
+import { clock, HEAD, MINUTE, PLANNER, refusedFile, settled, standoffRun, trackerWith } from "./pool-standoff-fixture.ts";
+import { readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath, reviewVerdict, writeReviewerMemory } from "./reviewer-port.ts";
+
+const PLAN = "# Plan\n\n## Decisions made without a person\n\n- Technical: no new fleet capture is needed; the round-1 fleet records already hold the speech.\n";
+
+/** The two readings a `needs a decision` verdict carries, under its quoted decision. */
+const READINGS = [
+  "> no new fleet capture is needed; the round-1 fleet records already hold the speech",
+  "Reading 1 (hold the plan): score the speech in the round-1 records. They were never committed (README, `captures/`), so it cannot be met.",
+  "Reading 2 (accept the departure): record `the speech is scored from a fresh fleet capture`; the README documents the loss and the capture.",
+].join("\n\n");
+
+/** The departing pull request's own description: why the decision's premise is false. */
+const DEPARTURE = "The round-1 fleet records were never committed and are lost, so this takes a fresh fleet capture. See the README.";
+
+const NEEDS_DECISION = { state: "COMMENTED", body: `**Review of #1 at \`${HEAD}\`, by reviewer-1: needs a decision (CI run 41)**\n\n${READINGS}\n` };
+
+const assertAsksPerson = (entry: Parameters<typeof runStatus>[0], url: string) => {
+  assert.equal(runStatus(entry), "needs-you");
+  const card = reasonOf(entry).line ?? "";
+  assert.ok(card.startsWith(`The reviewer asks for a decision on ${url} at \`${HEAD}\`: `), card);
+  assert.ok(card.includes("Reading 1 (hold the plan)"), card);
+  assert.ok(card.includes("Reading 2 (accept the departure)"), card);
+  assert.ok(card.includes("no new fleet capture is needed"), card);
+};
+
+test("HEY-82: a documented departure from a plan decision reads needs-a-decision and raises a Needs-you card with both readings, and no round", async () => {
+  const { fixture, pool, pull, url, entry, reviewer } = await standoffRun({ plan: PLAN, first: NEEDS_DECISION, pullBody: DEPARTURE, tickets: { plan: PLANNER.plan } });
+  assert.ok(reviewer.briefs[0]?.planDecisions?.includes("no new fleet capture is needed"), "the reviewer is briefed with the decision the pull request departs from");
+  assert.equal(reviewVerdict(pull.reviews, HEAD), "needs-decision");
+
+  await pool.watchFeedback();
+  await settled();
+  assertAsksPerson(entry(), url);
+  assert.equal(entry().phase, "finished", "no worker round: a worker cannot change the plan");
+  assert.equal(logOf(fixture.store.get(), "NBF-1").filter(({ kind }) => kind === "needs-you").length, 1);
+  assert.deepEqual(reviewer.reposted, [], "the comment is the posted verdict, so nothing is posted again");
+  assert.deepEqual(reviewer.reprompted, []);
+  assert.equal(reviewer.started.length, 1, "and no second reviewer is started for the head");
+
+  clock.ms += 600 * MINUTE;
+  await pool.reviewNewHeads();
+  await pool.watchFeedback();
+  await settled();
+  assertAsksPerson(entry(), url);
+  assert.equal(logOf(fixture.store.get(), "NBF-1").filter(({ kind }) => kind === "needs-you").length, 1);
+});
+
+test("HEY-82: the card goes when the head moves", async () => {
+  const { pool, host, url, entry } = await standoffRun({ plan: PLAN, first: NEEDS_DECISION });
+  await pool.watchFeedback();
+  await settled();
+  assert.equal(runStatus(entry()), "needs-you");
+
+  const pull = host.pullAt(url)!;
+  pull.head = "h2";
+  await pool.reviewNewHeads();
+  await pool.watchFeedback();
+  await settled();
+  assert.equal(entry().handedBack, undefined);
+});
+
+test("HEY-82: the person's Decision clears the card and has the head reviewed again, told that its own review was a comment", async () => {
+  const description = "## Why\n\nScore it.";
+  const { fixture, pool, entry, reviewer, decide } = await standoffRun({ plan: PLAN, first: NEEDS_DECISION, descriptions: { "NBF-1": description }, tracker: trackerWith(description) });
+  await pool.watchFeedback();
+  await settled();
+
+  await decide(`${description}\n\n## Decisions\n\n- The speech is scored from a fresh fleet capture.`);
+  assert.equal(reviewer.started.length, 2);
+  assert.equal(reviewer.briefs.at(-1)?.rereview?.askedDecision, true);
+  assert.ok(JSON.stringify(fixture.store.get()).includes("the request for a decision was answered"), "the round says what was answered, which was no block");
+  await pool.watchFeedback();
+  await settled();
+  assert.equal(entry().handedBack, undefined);
+});
+
+const DESCRIPTION = "## Why\n\nScore it.";
+const ANSWER = "The speech is scored from a fresh fleet capture.";
+
+/** `add_decision` as the board serves it: the `tracker` alone is written, and the run's copy of the ticket is not touched. */
+async function addDecision(tracker: ReturnType<typeof trackerWith>): Promise<void> {
+  const [status] = await decisionRoute({ source: tracker, now: () => clock.ms }, "NBF-1", { text: ANSWER });
+  assert.equal(status, 200);
+}
+
+/** A run whose card asks the decision, over a tracker that holds its ticket. */
+async function askedRun() {
+  const tracker = trackerWith(DESCRIPTION);
+  const run = await standoffRun({ plan: PLAN, first: NEEDS_DECISION, descriptions: { "NBF-1": DESCRIPTION }, tracker });
+  await run.pool.watchFeedback();
+  await settled();
+  assert.equal(isDecisionVerdictNote(run.entry().handedBack), true);
+  return { ...run, tracker };
+}
+
+const decidedLines = (brief: { rereview?: { decisions?: readonly { text: string }[] } } | undefined): string => (brief?.rereview?.decisions ?? []).map(({ text }) => text).join("\n");
+
+for (const [which, briefed] of [["the board also starts a round that meets it", true], ["no round is due", false]] as const) {
+  test(`HEY-82: a Decision added with add_decision clears the card and has the head reviewed again with it, when ${which}`, async () => {
+    const { fixture, pool, entry, reviewer, tracker } = await askedRun();
+    if (briefed) fixture.store.set({ ...fixture.store.get(), entries: [{ ...entry(), briefedAgainst: ticketReadOf({ description: DESCRIPTION }, 0) }] });
+    await addDecision(tracker);
+    await pool.refreshTracker();
+    await settled();
+    assert.equal(entry().phase, briefed ? "queued" : "finished");
+    if (briefed) fixture.store.set({ ...fixture.store.get(), entries: [{ ...entry(), phase: "finished", finishedAt: clock.ms }] });
+
+    await pool.reviewNewHeads();
+    assert.equal(reviewer.started.length, 2);
+    assert.ok(decidedLines(reviewer.briefs.at(-1)).includes(ANSWER), "the re-review is told the Decision");
+    await pool.watchFeedback();
+    await settled();
+    assert.equal(isDecisionVerdictNote(entry().handedBack), false, entry().handedBack);
+  });
+}
+
+test("HEY-82: a question first asked of a look that knew no Decisions is still answered by the Decision added after it", async () => {
+  const { fixture, host, reviewer, url, entry, tracker } = await askedRun();
+  const path = reviewerMemoryPath(fixture.settings.stateDir);
+  const { memory } = readReviewerMemory(path);
+  delete memory.looks.get(`${url}@${HEAD}`)!.decisions;
+  writeReviewerMemory(path, memory);
+  const pool = fixture.restart({ codeHost: host, reviewer, source: tracker });
+  await pool.reviewNewHeads();
+
+  await addDecision(tracker);
+  await pool.refreshTracker();
+  await pool.reviewNewHeads();
+  assert.equal(reviewer.started.length, 2);
+  await pool.watchFeedback();
+  await settled();
+  assert.equal(isDecisionVerdictNote(entry().handedBack), false, entry().handedBack);
+});
+
+/** A block at `h1`, then a rebase that keeps the patch, where the re-reader's `needs a decision` at `h2` is refused by the door for good: the card is up and the person has not answered. */
+async function refusedAfterRebase() {
+  const tracker = trackerWith(DESCRIPTION);
+  const { fixture, pool, pull, url, entry, reviewer } = await standoffRun({ plan: PLAN, descriptions: { "NBF-1": DESCRIPTION }, tracker });
+  pull.head = "h2";
+  await pool.reviewNewHeads();
+  assert.equal(reviewer.started.length, 2, "the new head gets a reviewer");
+  const file = join(tmpDir("asks-verdict-"), "refused-verdict.md");
+  writeFileSync(file, NEEDS_DECISION.body.replace(`\`${HEAD}\``, "`h2`"));
+  Object.assign(reviewer, { repostVerdict: async () => ({ refusal: "a second review at an equal patch", final: true }) });
+  reviewer.wrote({ pr: url, head: "h2" }, file);
+
+  await pool.reviewNewHeads();
+  await pool.watchFeedback();
+  await settled();
+  assert.ok(entry().handedBack?.startsWith(`The reviewer asks for a decision on ${url} at \`h2\`: `), entry().handedBack);
+  const reposts = () => readReviewerMemory(reviewerMemoryPath(fixture.settings.stateDir)).memory.reposts.get(`${url}@h2`);
+  return { fixture, pool, url, entry, reviewer, tracker, reposts };
+}
+
+test("HEY-82: after a rebase that keeps the patch, a `needs a decision` the door refuses still reaches the person, and nothing is retried until they answer", async () => {
+  const { pool, entry, reviewer, tracker, reposts } = await refusedAfterRebase();
+  clock.ms += 600 * MINUTE;
+  await pool.reviewNewHeads();
+  await pool.watchFeedback();
+  await settled();
+  assert.equal(reviewer.started.length, 2, "another reviewer would only ask the same");
+  assert.equal(isDecisionVerdictNote(entry().handedBack), true);
+  assert.equal(reposts()?.retryAt, undefined, "and none is announced while the person has not answered");
+
+  await addDecision(tracker);
+  await pool.refreshTracker();
+  await pool.reviewNewHeads();
+  await pool.watchFeedback();
+  await settled();
+  assert.equal(isDecisionVerdictNote(entry().handedBack), false, entry().handedBack);
+  await pool.reviewNewHeads();
+  assert.equal(reviewer.started.length, 3, "and the head is reviewed again, with the answer");
+  assert.ok(reviewer.briefs.at(-1)?.decisions?.includes(ANSWER));
+});
+
+test("HEY-82: a fresh reviewer that cannot be started after the answer is tried again after the usual wait, not on every sweep", async () => {
+  const { pool, reviewer, tracker, reposts } = await refusedAfterRebase();
+  clock.ms += 600 * MINUTE;
+  await addDecision(tracker);
+  await pool.refreshTracker();
+  await pool.reviewNewHeads();
+  Object.assign(reviewer, { start: async () => ({ refusal: "herdr said no" }) });
+  await pool.reviewNewHeads();
+  assert.ok((reposts()?.retryAt ?? 0) > clock.ms, `${reposts()?.retryAt} is not later than ${clock.ms}`);
+});
+
+test("HEY-82: once the person has decided the card does not come back, and the head is reviewed again with no round left (HEY-100)", async () => {
+  const description = "## Why\n\nScore it.";
+  const { pool, entry, reviewer, decide } = await standoffRun({ plan: PLAN, first: NEEDS_DECISION, rounds: MAX_FEEDBACK_ROUNDS, descriptions: { "NBF-1": description }, tracker: trackerWith(description) });
+  await pool.watchFeedback();
+  await settled();
+  assert.equal(isDecisionVerdictNote(entry().handedBack), true);
+
+  await decide(`${description}\n\n## Decisions\n\n- The speech is scored from a fresh fleet capture.`);
+  assert.equal(reviewer.started.length, 2);
+  await pool.watchFeedback();
+  await settled();
+  assert.equal(isDecisionVerdictNote(entry().handedBack), false, entry().handedBack);
+  assert.equal(entry().rounds, MAX_FEEDBACK_ROUNDS);
+});
+
+test("HEY-82: a re-review the door refuses as needs-a-decision raises the card, opens no stand-off, and never reaches the deciding agent", async () => {
+  const { pool, host, url, entry, startRereview, refuseRereview, reviewer } = await standoffRun({ plan: PLAN, tickets: PLANNER });
+  await startRereview("The records were lost, so I took a fresh capture; the README documents it.");
+  assert.equal(reviewer.briefs.at(-1)?.rereview?.askedDecision, undefined, "the standing review is a block");
+  await refuseRereview(refusedFile("needs a decision", READINGS));
+
+  await pool.watchFeedback();
+  await settled();
+  assertAsksPerson(entry(), url);
+  assert.equal(entry().standoff, undefined);
+  assert.ok(host.pullAt(url)!.replies.length >= 1);
+  assert.ok(host.calls.some((call) => call.startsWith("commentOnPull")), `the refused verdict is on the pull request: ${host.calls.join(", ")}`);
+  const scan = reviewer.verdictFileOf.bind(reviewer);
+  let scans = 0;
+  Object.assign(reviewer, { verdictFileOf: (ref: Parameters<typeof scan>[0]) => { scans += 1; return scan(ref); } });
+
+  clock.ms += 600 * MINUTE;
+  await pool.reviewNewHeads();
+  await pool.watchFeedback();
+  await settled();
+  assert.equal(entry().standoff, undefined);
+  assert.equal(entry().phase, "finished");
+  assertAsksPerson(entry(), url);
+  assert.equal(scans, 0, "the card is read from what was kept, not from the reviewer's checkout on every sweep");
+});
+
+test("HEY-82: a comment of another account, or a comment of the reviewer's that is no verdict, asks nothing", () => {
+  const review = (author: string, body: string) => ({ author, state: "COMMENTED", commit: HEAD, at: 1, body });
+  assert.equal(reviewVerdict([review("someone", NEEDS_DECISION.body)], HEAD), null);
+  assert.equal(reviewVerdict([review(REVIEWER_LOGIN, "This needs a decision, I think.")], HEAD), null);
+  assert.equal(reviewVerdict([review(REVIEWER_LOGIN, NEEDS_DECISION.body)], HEAD), "needs-decision");
+});
+
+for (const [who, asked] of [["the board's own round", false], ["the deciding agent", true]] as const) {
+  test(`HEY-82: a block that has stood past the stale limit, with a decision asked over it, is not sent to ${who}`, async () => {
+    const { fixture, pool, url, entry, startRereview, refuseRereview, reply } = await standoffRun({ plan: PLAN, tickets: PLANNER });
+    await pool.watchFeedback();
+    await settled();
+    if (asked) fixture.store.set({ ...fixture.store.get(), entries: [{ ...entry(), blockAsked: { [url]: HEAD } }] });
+    clock.ms += 2 * MINUTE;
+    reply("The block is wrong: the records are gone.", 31);
+    await startRereview("The records were lost, so I took a fresh capture; the README documents it.");
+    await refuseRereview(refusedFile("needs a decision", READINGS));
+
+    clock.ms += 600 * MINUTE;
+    await pool.watchFeedback();
+    await settled();
+    assert.equal(entry().phase, "finished");
+    assert.equal(entry().standoff, undefined);
+    assertAsksPerson(entry(), url);
+  });
+}

@@ -14,6 +14,7 @@ import { regionEntries } from "./engineer-route.ts";
 import { splitRegionEntry } from "./region-paths.ts";
 import type { Gh } from "./ci-failure-class.ts";
 import { rows } from "./plugins/rows.ts";
+export { depthEffort } from "./ticket-mode/reviewer-gate/reviewer-invocation.ts";
 
 export const DEPTHS = Object.freeze(["light", "normal", "full"] as const);
 export type Depth = (typeof DEPTHS)[number];
@@ -51,12 +52,12 @@ const QUESTIONS: Record<string, Question> = {
   deletesCode: { type: "choice", instructions: "Does this change mainly delete code, rather than add or alter it?", criteria: YES_NO, fallback: "no" },
 };
 
-const trimmed = (s: DepthState) => ({
-  paths: s.paths.slice(0, MAX_PATHS).map((p) => p.slice(0, MAX_TEXT)),
-  pathCount: s.paths.length,
-  added: s.added,
-  removed: s.removed,
-  title: s.title.slice(0, MAX_TEXT),
+const trimmed = (state: DepthState) => ({
+  paths: state.paths.slice(0, MAX_PATHS).map((p) => p.slice(0, MAX_TEXT)),
+  pathCount: state.paths.length,
+  added: state.added,
+  removed: state.removed,
+  title: state.title.slice(0, MAX_TEXT),
 });
 
 /** A claim the provider cannot make: it says docs-only of a diff that holds a path code knows is not. The answer is dropped, so the depth falls to `normal`. */
@@ -80,9 +81,9 @@ export async function reviewDepth(state: DepthState, deps: DecisionDeps): Promis
 }
 
 /** Light only when the provider says docs or tests only AND no observable change; a deletion that changes behaviour is the risky case. Code, not the provider, composes the depth. */
-function compose(a: Record<"docsOrTestsOnly" | "changesBehaviour" | "deletesCode", unknown>): Depth {
-  if (a.docsOrTestsOnly === "yes" && a.changesBehaviour === "no") return "light";
-  if (a.changesBehaviour === "yes" && a.deletesCode === "yes") return "full";
+function compose(answers: Record<"docsOrTestsOnly" | "changesBehaviour" | "deletesCode", unknown>): Depth {
+  if (answers.docsOrTestsOnly === "yes" && answers.changesBehaviour === "no") return "light";
+  if (answers.changesBehaviour === "yes" && answers.deletesCode === "yes") return "full";
   return "normal";
 }
 
@@ -97,12 +98,6 @@ export function fullByCode({ paths, closesPaths = [] }: Pick<DepthState, "paths"
 const FILES_PAGE = 100;
 /** A row a body closes, in the full form a pull request is held to (`Closes a11ign/a11ign#4888`, #2995) or the bare `#n`, which is a row of the pull request's OWN repository. */
 const CLOSES = /\bcloses?:?\s+(?:([\w.-]+\/[\w.-]+))?#(\d+)/gi;
-
-/** The effort a reviewer of this depth is STARTED with, or `undefined` for the profile's own: `light` is low, `normal` is the profile's, `full` is high. */
-export function depthEffort(depth: Depth | undefined): string | undefined {
-  if (depth === "light") return "low";
-  return depth === "full" ? "high" : undefined;
-}
 
 /** The paths a row's Region names, without the repository prefix (`agent-org:src/x.ts` is `src/x.ts`). */
 const regionPaths = (body: string): string[] => regionEntries(body).map((entry) => splitRegionEntry(entry).path);

@@ -41,6 +41,24 @@ const leaving = (over: Partial<Outgoing> = {}, left: Left[] = [], hostPath = "")
   return { machineName: null, release: () => ({ ok: true, detail: "" }), ...over };
 };
 
+/** Switching to `local` from a host whose terminal is `terminal` leaves `expected` as the exposure's terminal. */
+async function assertTerminalAfterSwitch(terminal: string, expected: string | undefined): Promise<void> {
+  const host = scratch(SWITCHED.replace(TERMINAL_ON_TAILNET, terminal), undefined, leavingTailscale([]));
+  const result = await host.run("enable", "local");
+  assert.equal(result.status, 0, result.err);
+  assert.equal(JSON.parse(host.text()).tickets.providers.exposure.terminal, expected, terminal);
+}
+
+/** `command` on the enabled tailscale releases it while the host file is as it was, and says so. */
+async function assertReleasedFirst(command: string): Promise<void> {
+  const released: string[] = [];
+  const host = scratch(SWITCHED, undefined, leavingTailscale(released));
+  const result = await host.run(command, "tailscale");
+  assert.equal(result.status, 0, result.err);
+  assert.deepEqual(released, [SWITCHED], `${command}: released before the file changed`);
+  assert.match(result.out, /took this board's tailscale serve entries off the tailnet/);
+}
+
 /** A scratch host file holding `initial`, and a runner of one command against it that captures what it says. `outgoing` answers for a plugin the command leaves. */
 function scratch(initial: string = HOST, project?: string, outgoing?: (hostPath: string, left: Left[]) => ReturnType<typeof leaving>) {
   const dir = mkdtempSync(join(tmpdir(), "plugin-cli-"));
@@ -74,15 +92,16 @@ test("`plugin list` shows each concern in order with the plugin enabled for it, 
     "exposure: tailscale (from tickets.providers.exposure)",
     "messaging: none (this machine declares no project, so messaging is not configured)",
   ]);
-  assert.match(out, /^ {2}fake-reviewer +available +contract 2\.2 +fake/m);
-  for (const fake of ["fake-publisher", "fake-messaging"]) assert.match(out, new RegExp(`^  ${fake} +available +contract 1\\.1 +fake`, "m"), fake);
+  assert.match(out, /^ {2}fake-reviewer +available +contract 2\.3 +fake/m);
+  assert.match(out, /^ {2}fake-publisher +available +contract 1\.1 +fake/m);
+  assert.match(out, /^ {2}fake-messaging +available +contract 1\.2 +fake/m, "the messaging contract is 1.2 since HEY-68");
   assert.match(out, /^ {2}fake-exposure +available +contract 1\.2 +fake/m, "the exposure's unserve names the caller's loopback port since A11-279");
   assert.match(out, /^ {2}slack +enabled +contract 1\.1 +plugins\/slack$/m, "the publisher is a bundled package since A11-161");
-  assert.match(out, /^ {2}atomic +available +contract 2\.2 +plugins\/atomic-reviewer$/m, "and so is the reviewer, whose folder is not its name");
-  assert.match(out, /^ {2}fake-tracker +available +contract 1\.12 +fake/m);
-  assert.match(out, /^ {2}fake-codeHost +available +contract 4\.8 +fake/m);
-  assert.match(out, /^ {2}linear +enabled +contract 1\.12 +plugins\/linear$/m);
-  assert.match(out, /^ {2}github +enabled +contract 4\.8 +plugins\/github$/m, "the code host is the bundled github, enabled by the default");
+  assert.match(out, /^ {2}atomic +available +contract 2\.3 +plugins\/atomic-reviewer$/m, "and so is the reviewer, whose folder is not its name");
+  assert.match(out, /^ {2}fake-tracker +available +contract 1\.14 +fake/m);
+  assert.match(out, /^ {2}fake-codeHost +available +contract 4\.9 +fake/m);
+  assert.match(out, /^ {2}linear +enabled +contract 1\.14 +plugins\/linear$/m);
+  assert.match(out, /^ {2}github +enabled +contract 4\.9 +plugins\/github$/m, "the code host is the bundled github, enabled by the default");
   assert.match(out, /^ {2}local +available +contract 1\.1 +plugins\/local$/m, "local is a bundled plugin since A11-162");
   assert.match(out, /^ {2}tailscale +enabled +contract 1\.2 +plugins\/tailscale$/m);
   assert.match(out, /^ {2}telegram +available +contract 1\.1 +plugins\/telegram$/m, "and so is telegram, which no project here enables");
@@ -98,11 +117,19 @@ test("`plugin list` reads messaging from the project's project.json, and says it
   assert.match(out, /^ {2}fake-messaging +available/m);
 });
 
+type Scratch = ReturnType<typeof scratch>;
+
+/** Runs the command `argv`, which `host` must refuse, and answers what it said on stderr. */
+async function refusalSaid(host: Scratch, ...argv: string[]): Promise<string> {
+  const { status, err } = await host.run(...argv);
+  assert.equal(status, 1, argv.join(" "));
+  return err;
+}
+
 test("disabling the only tracker or the only code host is refused by name, and the file is not touched", async () => {
   const host = scratch();
   for (const [name, sentence] of [["linear", "linear is the only tracker, and exactly one tracker must be enabled"], ["github", "github is the only code host, and exactly one code host must be enabled"]]) {
-    const { status, err } = await host.run("disable", name);
-    assert.equal(status, 1, name);
+    const err = await refusalSaid(host, "disable", name);
     assert.ok(err.includes(sentence), err);
   }
   assert.equal(host.text(), HOST);
@@ -138,8 +165,7 @@ test("enabling a plugin that is on, or disabling one that is off, says so and wr
 test("enable and disable are refused by name for a plugin no block names", async () => {
   const host = scratch();
   for (const command of ["enable", "disable"]) {
-    const { status, err } = await host.run(command, "atomic");
-    assert.equal(status, 1);
+    const err = await refusalSaid(host, command, "atomic");
     assert.equal(err, "agent-org plugin: atomic is not installed: run `agent-org plugin install atomic`");
   }
   assert.equal((await host.run("enable", "no-such-plugin")).err, "agent-org plugin: no plugin is named no-such-plugin: `agent-org plugin list` shows the plugins");
@@ -175,8 +201,7 @@ test("install over a block that names another plugin is refused unless --replace
 test("a fake is neither installed nor enabled on a host, though the reader would accept it: it has no code to run, so the start would be refused", async () => {
   const host = scratch();
   for (const argv of [["install", "fake-tracker", "--replace"], ["enable", "fake-tracker"]]) {
-    const { status, err } = await host.run(...argv);
-    assert.equal(status, 1, argv.join(" "));
+    const err = await refusalSaid(host, ...argv);
     assert.match(err, /fake-tracker is an in-memory tracker for core's tests: it runs no host, so it cannot be installed or enabled/);
   }
   assert.equal(host.text(), HOST);
@@ -241,8 +266,7 @@ test("a write is refused while the concern is read from an old key, naming `agen
   const host = scratch(old);
   assert.match((await host.run("list")).out, /^publisher: slack \(from aliases \(tickets\.publish\)\)$/m);
   for (const argv of [["disable", "slack"], ["enable", "slack"], ["uninstall", "slack"], ["install", "slack", "--set", `run=${RUN}`], ["config", "slack", "model=sonnet"]]) {
-    const { status, err } = await host.run(...argv);
-    assert.equal(status, 1, argv.join(" "));
+    const err = await refusalSaid(host, ...argv);
     assert.match(err, /publisher settings are still read from old keys: run `agent-org doctor --fix` to move them to tickets\.providers\.publish, then try again/);
   }
   assert.equal(host.text(), old);
@@ -276,6 +300,21 @@ test("A11-162: messaging is written to the project's project.json through the Se
   assert.match(shown.out, new RegExp(`^messaging\\.tokenFile: ${JSON.stringify(TOKEN).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "m"), "a secret file is shown by its path");
   assert.doesNotMatch(shown.out, /summary/, "summary is the core's, not a setting of the plugin");
 });
+
+for (const [argv, label] of [[["enable", "voice"], "`enable voice`"], [["install", "voice", "--replace"], "`install voice --replace`"]] as const) {
+  test(`HEY-70: ${label} on a telegram project drops telegram's files and keeps core's own messaging settings`, async () => {
+    const core = { summary: { at: "08:00" }, milestones: "docs/milestones.json", liveDelivery: ["liaison"] };
+    const project = scratch(projectOf({ ...MESSAGING, ...core }));
+    const host = scratch(HOST, project.hostPath);
+    const switched = await host.run(...argv);
+    assert.equal(switched.status, 0, switched.err);
+    assert.deepEqual(JSON.parse(project.text()).messaging, { provider: "voice", enabled: true, ...core });
+    assert.doesNotMatch(switched.out, /dropping[^\n]*(summary|milestones|liveDelivery)/);
+    const back = await host.run("install", "telegram", "--replace", "--set", `tokenFile=${TOKEN}`, "--set", `chairmanFile=${CHAIRMAN}`);
+    assert.equal(back.status, 0, back.err);
+    assert.deepEqual(JSON.parse(project.text()).messaging, { provider: "telegram", enabled: true, ...core, tokenFile: TOKEN, chairmanFile: CHAIRMAN });
+  });
+}
 
 test("A11-162: installing the messaging plugin writes the provider, enabled and the settings given, and the messaging reader refuses what it does not accept", async () => {
   const project = scratch(projectOf());
@@ -377,10 +416,7 @@ test("A11-162: `enable local` on a host whose exposure is tailscale switches the
 
 test("A11-162: a terminal on this machine's loopback, or on another machine, survives a switch: only the outgoing plugin's own address is dropped", async () => {
   for (const [terminal, kept] of [["http://127.0.0.1:7318/?ws={workspace}&pane={pane}", true], ["https://elsewhere.example:9444/?ws={workspace}&pane={pane}", true], [TERMINAL_ON_TAILNET, false]] as const) {
-    const host = scratch(SWITCHED.replace(TERMINAL_ON_TAILNET, terminal), undefined, leavingTailscale([]));
-    const result = await host.run("enable", "local");
-    assert.equal(result.status, 0, result.err);
-    assert.equal(JSON.parse(host.text()).tickets.providers.exposure.terminal, kept ? terminal : undefined, terminal);
+    await assertTerminalAfterSwitch(terminal, kept ? terminal : undefined);
   }
 });
 
@@ -399,14 +435,7 @@ test("A11-162: a release that cannot refuses the switch by name, and nothing is 
 });
 
 test("A11-162: disable and uninstall of the enabled tailscale release it first, and enabling it back after a disable releases nothing", async () => {
-  for (const command of ["disable", "uninstall"]) {
-    const released: string[] = [];
-    const host = scratch(SWITCHED, undefined, leavingTailscale(released));
-    const result = await host.run(command, "tailscale");
-    assert.equal(result.status, 0, result.err);
-    assert.deepEqual(released, [SWITCHED], `${command}: released before the file changed`);
-    assert.match(result.out, /took this board's tailscale serve entries off the tailnet/);
-  }
+  for (const command of ["disable", "uninstall"]) await assertReleasedFirst(command);
   const released: string[] = [];
   const host = scratch(SWITCHED, undefined, leavingTailscale(released));
   await host.run("disable", "tailscale");
@@ -536,7 +565,7 @@ test("A11-161: `plugin list` shows slack and atomic as bundled plugins, from the
   const host = scratch(WITH_REVIEWER);
   const { out } = await host.run("list");
   for (const line of [/^publisher: slack \(from tickets\.providers\.publish\)$/m, /^reviewer: atomic \(from tickets\.providers\.reviewer\)$/m, /^ {2}slack +enabled +contract 1\.1 +plugins\/slack$/m,
-    /^ {2}atomic +enabled +contract 2\.2 +plugins\/atomic-reviewer$/m]) assert.match(out, line);
+    /^ {2}atomic +enabled +contract 2\.3 +plugins\/atomic-reviewer$/m]) assert.match(out, line);
 });
 
 test("A11-161: the publisher is switched off and on, keeping its settings, and each change is read back from the file", async () => {

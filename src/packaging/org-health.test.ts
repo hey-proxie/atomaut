@@ -21,6 +21,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { workGateSource } from "../lib/work-gate-source.ts";
+import { blankComments } from "../lib/blank-comments.ts";
 
 // --- (#3233) THE PROJECT THIS FILE RUNS AGAINST IS A RECORDED ONE, NOT A11IGN'S CHECKOUT ---
 //
@@ -325,15 +326,15 @@ test("two tripped signals are TWO orders, each carrying the other, and unknowns 
 
 test("the tick SAYS each unknown on stderr and does not say a tripped signal; it never throws", () => {
   const said: string[] = [];
-  const orders = orgHealthTick(quiet({ lastMergedAt: null, refusals: null, drift: null }) as never, { readRefusals: () => [], log: (l) => said.push(l) });
+  const orders = orgHealthTick(quiet({ lastMergedAt: null, refusals: null, drift: null }) as never, { readRefusals: () => [], log: (line) => said.push(line) });
   assert.deepEqual(orders, [], "three unknowns and one clear: nothing to offer");
   assert.equal(said.length, 3);
   assert.match(said.join(""), /org-health: no-merge-while-work-exists UNKNOWN -- the last merge could not be read.*not read as clear/);
   const tripped: string[] = [];
-  assert.equal(orgHealthTick(quiet({ lastMergedAt: NOW - 4 * HOUR_MS }) as never, { readRefusals: () => [], log: (l) => tripped.push(l) }).length, 1);
+  assert.equal(orgHealthTick(quiet({ lastMergedAt: NOW - 4 * HOUR_MS }) as never, { readRefusals: () => [], log: (line) => tripped.push(line) }).length, 1);
   assert.deepEqual(tripped, [], "a tripped signal's report is its order: a line written every tick would be offered by repeating-lines as a fault");
   const broke: string[] = [];
-  assert.deepEqual(orgHealthTick(quiet({ redPrs: [null] }) as never, { readRefusals: () => [], log: (l) => broke.push(l) }), []);
+  assert.deepEqual(orgHealthTick(quiet({ redPrs: [null] }) as never, { readRefusals: () => [], log: (line) => broke.push(line) }), []);
   assert.match(broke.join(""), /org-health: could not run/);
 });
 
@@ -464,6 +465,7 @@ const EXEMPT: Record<string, string> = {
   "work-gate/causes/org-health-github-incident.ts": "reads a FAILED job's own conclusion to tell a runner that never started from a red check; it names one job's failure, not how many PRs are red (a11ign#5152)",
   "work-gate/pr-orders.ts": "the order assembly that calls the red-only logic: who is asked, not how many are red (`HOLD_RED_JOBS` is pinned equal to red-pr.ts's in org-retro.test.ts)",
   "work-gate/pr-orders/pr-gate-readings.ts": "the order logic (`redOnlyFromAHold` asks `isHeldRed`, #2993; the rest is who is asked, not how many are red), `HOLD_RED_JOBS` pinned equal to red-pr.ts's in org-retro.test.ts",
+  "ticket-mode/reviewer-gate/verdict-orders.ts": "the settled-green and blocking-checks readings the reviewer's gate takes, moved out of `work-gate/pr-state.ts` and `work-gate/pr-orders.ts` (HEY-91): they ask whether checks have SETTLED and word a reviewer's order, and count and age no red PR",
   "org-health/board-truth-and-access-readings.ts": "its `CirclePr` type names the rollup field so the circle reader can carry it; it reads no verdict and counts no red PR",
   "org-retro/retro-window-and-journal-patterns.ts": "`checksPendingOf` asks whether a PR's checks are still RUNNING from its newest run per name; it counts no red PR",
   "plugins/contracts/code-host-rows.ts": "its `QueuePull` type names the rollup field so the merge queue's dispatcher (`merge-queue.ts`, exempt above) can read it off the code host's open pull requests; it reads no verdict and counts no red PR (A11-160)",
@@ -474,11 +476,9 @@ const EXEMPT: Record<string, string> = {
 };
 // 3 before a11ign#5152 split `work-gate.ts`: its readers of the rollup were ONE file, which imported the decider for `redPrFacts`; they are four modules now.
 // Fourteen (A11-160 step 5 adds the contract's `QueuePull` type and the fake that serves it, in two files): the readers of the rollup now sit in `work-gate/`, `org-health/` and `org-retro/` files, and four of them read pending or shadow state, not red.
-// Fifteen (A11-160 step 8: the fake code host's messaging reads carry the seeded rollup of an open pull request, a second fake file beside the merge queue's).
-const EXEMPT_CEILING = 15;
+// Fifteen (A11-160 step 8: the fake code host's messaging reads carry the seeded rollup of an open pull request, a second fake file beside the merge queue's). Sixteen (HEY-91: the reviewer gate's readings moved out of row mode into a file of their own; the same readings, in one more file, and the two they left still read the rollup).
+const EXEMPT_CEILING = 16;
 
-/** Code with every `//`, `/* *\/` comment removed, so a header that NAMES `statusCheckRollup` does not enlist its file. */
-const codeOf = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "").replace(/\s\/\/\s.*$/gm, "");
 /** What makes a module a reader of red: the rollup itself, a red conclusion spelt out, or the decider's own vocabulary. */
 const READS_RED = /\bstatusCheckRollup\b|["'](?:FAILURE|TIMED_OUT|STARTUP_FAILURE)["']|\b(?:redChecks|brokenChecks|isBrokenRed)\b/;
 /** `brokenChecks` IS the decider (`isBrokenRed` is its `.length > 0`), so importing either is asking `red-pr.ts` rather than re-deciding. */
@@ -486,7 +486,7 @@ const IMPORTS_DECIDER = /import\s*\{[^}]*\b(?:isBrokenRed|brokenChecks)\b[^}]*\}
 
 /** `null` when the module is not a reader of red or is on the decider; otherwise WHY it is an offender. */
 function redOffence(file: string, source: string): string | null {
-  const code = codeOf(source);
+  const code = blankComments(source);
   if (!READS_RED.test(code) || IMPORTS_DECIDER.test(code) || file in EXEMPT) return null;
   return `${file} reads red state and neither imports isBrokenRed from red-pr.ts nor is exempt with a reason`;
 }
@@ -498,7 +498,7 @@ function agentOrgModules(): { file: string; source: string }[] {
 
 test("#2956 ONE DECIDER: every agent-org module that reads red PR state imports `isBrokenRed` or is exempt WITH A REASON; the exemptions only shrink", () => {
   const modules = agentOrgModules();
-  const readers = modules.filter((m) => READS_RED.test(codeOf(m.source))).map((m) => m.file);
+  const readers = modules.filter((m) => READS_RED.test(blankComments(m.source))).map((m) => m.file);
   // A module split into a directory of its own (`org-retro.ts` and `org-retro/`) is in the population through any of its files.
   for (const control of ["org-retro.ts", "org-health.ts"]) {
     const stem = control.replace(/\.ts$/, "");
@@ -517,6 +517,8 @@ test("#2956 ONE DECIDER, both directions: a fixture module with its own FAILURE 
   assert.equal(redOffence("fixture-comment-only.mjs", comment), null, "a comment that NAMES the rollup does not enlist the file");
   const decided = `import { isBrokenRed } from "./red-pr.ts";\nexport const count = (prs) => prs.filter(isBrokenRed).length; // statusCheckRollup\n`;
   assert.equal(redOffence("fixture-decided.mjs", decided), null, "the remedy, applied, stops the complaint");
+  const afterAGlob = `// see agent/*\n${own}/* the closer */\n`;
+  assert.match(redOffence("fixture-glob.mjs", afterAGlob) ?? "", /reads red state/, "a block opener inside a line comment hides no code (HEY-81)");
 });
 
 // --- the gate as a process
@@ -534,7 +536,7 @@ const STATUS_SUMMARIES = {
     incidents: [{ id: "stubincident01", name: "Incident with Actions, Pull Requests and Issues", status: "investigating", components: STATUS_COMPONENTS("degraded_performance") }] },
 };
 
-const ordersOf = (ran: ReturnType<typeof gateAsAProcess>) => ran.stdout.split("\n").filter(Boolean).map((l) => JSON.parse(l) as Order);
+const ordersOf = (ran: ReturnType<typeof gateAsAProcess>) => ran.stdout.split("\n").filter(Boolean).map((line) => JSON.parse(line) as Order);
 
 /** The real gate with a stub `gh` that answers the two list reads with `[]` and REFUSES every other call, no journal, and githubstatus.com answering `status`. */
 function gateAsAProcess(status: keyof typeof STATUS_SUMMARIES = "operational") {

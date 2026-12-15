@@ -15,7 +15,7 @@ import { create, doctorChecks, keep, onboardSteps } from "./index.ts";
 test("the registry finds the plugin as the bundled code host github, from its manifest alone", () => {
   const plugin = pluginNamed(defaultCatalog(), "github");
   assert.ok(plugin !== undefined);
-  assert.deepEqual([plugin.concern, plugin.where, plugin.contract, plugin.entry], ["codeHost", "bundled", "4.8", "index.ts"]);
+  assert.deepEqual([plugin.concern, plugin.where, plugin.contract, plugin.entry], ["codeHost", "bundled", "4.9", "index.ts"]);
   assert.deepEqual(plugin.tooling, { mcpServers: [], connectors: [], skills: [] }, "workers need nothing beyond the gh they already have");
   assert.deepEqual(defaultCatalog().refusals, []);
 });
@@ -77,4 +77,12 @@ test("github is the only code host: disabling it is refused by name, and importi
   assert.deepEqual(imported.refusals, []);
   assert.deepEqual(imported.modules.map(({ plugin }) => plugin.name).sort(), ["github", "linear", "local"], "the default host also enables the bundled exposure (A11-162), which an update imports to ask what it keeps");
   assert.equal(created, 3);
+});
+
+test("HEY-8: the doctor rows list the declared project's boards and each declared App on each owner of its code repositories", async () => {
+  const deps = fakePluginDeps({
+    declaredProject: async () => ({ tracker: [{ key: "", repo: "acme/app", board: { owner: "acme", number: 1 } }], code: [{ repo: "acme/app" }, { repo: "other/lib" }] }),
+  });
+  const rows = await doctorChecks({ identity: { reviewer: { mode: "github-apps", appId: "1", keyPath: "/keys/reviewer.pem" } } }, deps);
+  assert.deepEqual(rows.map(({ name }) => name).filter((name) => /^(project board |app \S+ on )/.test(name)), ["project board acme#1", "app reviewer on acme", "app reviewer on other"]);
 });

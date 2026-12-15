@@ -20,7 +20,7 @@ import { attemptAsync } from "../lib/attempt.ts";
 
 /** Record the board's resume of a run, from the pane it is now in. PURE. */
 const recordRestored = (workspace: string, pane: string, note: ResumeNote) => (queue: Queue, key: string): Queue =>
-  replace(queue, key, ({ idleSince: _idle, ...entry }) => ({ ...entry, workspace, pane, resume: note }));
+  replace(queue, key, ({ idleSince: _idle, idleBackground: _busy, ...entry }) => ({ ...entry, workspace, pane, resume: note }));
 
 /**
  * Start again every run the watch queued because its pane lost the environment the board set at start ({@link resumeOrReseat}), one after the other: the starts are slow, and each is a herdr workspace of its own.

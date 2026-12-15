@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { DoctorLine } from "../ticket-mode/after-merge/observe.ts";
-import type { BoardClient, ReadOptions } from "./board-client.ts";
+import type { BoardClient, CallOptions } from "./board-client.ts";
 import { CALL_MS } from "./board-client.ts";
 import { DOCTOR_READ_MS, doctorTools } from "./doctor-tool.ts";
 import { fakeBoard } from "./fake-board.test.support.ts";
@@ -18,7 +18,7 @@ const LINES: readonly DoctorLine[] = [
 /** `doctor` over a board whose doctor answers `lines`, and the reads it was sent with their options. */
 async function call(args: Record<string, unknown>, lines: readonly DoctorLine[] = LINES) {
   const board = fakeBoard({ "GET /api/doctor": { lines } });
-  const reads: { path: string; options?: ReadOptions }[] = [];
+  const reads: { path: string; options?: CallOptions }[] = [];
   const recording: BoardClient = { read: (path, options) => { reads.push({ path, options }); return board.read(path); }, send: board.send };
   const [tool] = doctorTools({ board: recording });
   return { ...(await tool.call(args)), reads };

@@ -1,5 +1,5 @@
 // no-token: none -- the unrouted-wait sweep and the dependency sweep's writer path over the fake code host, an in-memory queue, a stub tracker and a temporary state directory
-// A11-461: a wait on a person that names no escalation item fires `unrouted-human-wait`; its kind is filed once in the agent-org project, and a new case of a kind with an open ticket is a comment on it
+// A11-461: a wait on a person that names no escalation item fires `unrouted-human-wait`; its kind is filed once, and a new case of a kind with an open ticket is a comment on it
 // A11-516: a closed kind is filed again only once the version the board runs contains the closed ticket's merged pull request
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -13,13 +13,14 @@ import type { TicketSettings } from "../settings.ts";
 import type { Ticket } from "../source.ts";
 import { boardDependencySweep, DEPENDENCY_TICKETS_FILE } from "../dependency-updates/board.ts";
 import { loadState } from "../dependency-updates/filed.ts";
-import { DEPENDENCY_EPIC } from "../dependency-updates/ticket-request.ts";
 import type { PullState } from "../../plugins/contracts/tracker.ts";
 import type { FixRunning } from "./running.ts";
 import { unroutedWaitSweep } from "./sweep.ts";
 import { loadWaitsState, unroutedWaitsRoute, waitsPathOf } from "./state.ts";
 
 const MIN = 60_000;
+/** The epic the board's settings name (`tickets.dependencyEpic`) in these tests. */
+const DEPENDENCY_EPIC = "A11-251";
 /** A little more than the thirty minutes a wait may last. */
 const FIRES_AFTER_MS = 31 * MIN;
 const PULL = "https://github.com/a11ign/agent-org/pull/2086";
@@ -31,14 +32,14 @@ const unposted = (key: string, why = "verdict not posted: the reviewer ended wit
   ({ ticket: { key }, phase: "finished", outcome: { kind: "ready-pr", prs: [{ repo: "agent-org", url: PULL }] }, verdictNotPosted: why }) as unknown as Entry;
 
 /** The kind was asked for once more, as its second generation, naming the case `A11-20` the closed ticket was never told of and not `A11-10`, which it was. */
-function nextGenerationNamesOnlyA11_20(b: ReturnType<typeof board>): void {
-  assert.equal(b.requests().length, 2, "a second ticket, for the kind's next occurrence, once");
-  assert.equal(b.record()["unrouted-wait:verdict-not-posted:2"]?.state, "requested");
-  const text = b.requests()[1]!.request;
+function nextGenerationNamesOnlyA11_20(harness: ReturnType<typeof board>): void {
+  assert.equal(harness.requests().length, 2, "a second ticket, for the kind's next occurrence, once");
+  assert.equal(harness.record()["unrouted-wait:verdict-not-posted:2"]?.state, "requested");
+  const text = harness.requests()[1]!.request;
   assert.ok(text.includes("A11-20's pull request") && !text.includes("A11-10's pull request"), "it names only the case the closed ticket was never told of");
 }
 
-function board() {
+function board(toolRepository: string | null = "a11ign/agent-org") {
   const stateDir = tmpDir("unrouted-waits-");
   mkdirSync(join(stateDir, "tickets"), { recursive: true });
   const queuePath = join(stateDir, "tickets", "queue.json");
@@ -69,10 +70,12 @@ function board() {
   const waits = unroutedWaitSweep({
     store, source, fixRunning, statePath: waitsPathOf(queuePath), dependencyPath: join(stateDir, "tickets", DEPENDENCY_TICKETS_FILE), unanswered: () => [], now: () => clock.at, log: (line) => void logs.push(line),
   });
-  const dependency = boardDependencySweep({
-    settings: { clones: {}, stateDir, writer: { model: "opus", effort: "high" } } as unknown as TicketSettings, source: source as never, codeHost: createFakeCodeHost("fake-worker"), store, queuePath, repositories: () => [],
+  const dependencyWith = (repository: string | null) => boardDependencySweep({
+    settings: { clones: {}, stateDir, writer: { model: "opus", effort: "high" }, dependencyEpic: DEPENDENCY_EPIC, toolRepository: repository } as unknown as TicketSettings, source: source as never, codeHost: createFakeCodeHost("fake-worker"), store, queuePath, repositories: () => [],
     choice: () => ({ model: "sonnet", effort: "medium" }), queueTickets: (tickets: readonly Ticket[], _choice: RunChoice) => void queued.push(tickets.map(({ key }) => key)), wake: () => {}, now: () => clock.at, moreRequests: waits.requests,
   });
+  let dependency = dependencyWith(toolRepository);
+  const restartWith = (repository: string | null): void => { dependency = dependencyWith(repository); };
   /** One tick of the board: the wait sweep reads, then the dependency sweep asks the writer for what it found due. */
   const tick = async (): Promise<void> => { await waits.sweep(); await dependency(); };
   /** A kind that fired and was filed as `A11-700`, with the writer's run ended and the ticket queued. */
@@ -93,65 +96,92 @@ function board() {
   const forgetPullStates = (): void => { delete (source as Partial<typeof source>).pullStates; };
   const versionUnknown = (why: string | null): void => { version.unknown = why; };
   const pullsUnreadable = (): void => { tracker.pullsUnreadable = true; };
-  return { store, clock, tracker, version, queued, logs, tick, fire, filed, finish, queuePath, forgetPullStates, versionUnknown, pullsUnreadable, requests: () => store.get().writers ?? [], record: () => loadState(join(stateDir, "tickets", DEPENDENCY_TICKETS_FILE)).tickets };
+  return { store, clock, tracker, version, queued, logs, restartWith, tick, fire, filed, finish, queuePath, forgetPullStates, versionUnknown, pullsUnreadable, requests: () => store.get().writers ?? [], record: () => loadState(join(stateDir, "tickets", DEPENDENCY_TICKETS_FILE)).tickets };
 }
 
 test("A11-461: a wait fires the signal after more than thirty minutes, naming what waits, since when and why, and not before", async () => {
-  const b = board();
-  b.store.set({ ...b.store.get(), entries: [unposted("A11-10")] });
-  await b.tick();
-  b.clock.at += 30 * MIN;
-  await b.tick();
-  assert.deepEqual(unroutedWaitsRoute(b.queuePath, "GET", "/api/unrouted-waits")?.[1].firing, [], "thirty minutes exactly has not lasted more than thirty");
-  assert.deepEqual(b.requests(), []);
-  b.clock.at += MIN;
-  await b.tick();
-  const view = unroutedWaitsRoute(b.queuePath, "GET", "/api/unrouted-waits")?.[1];
+  const harness = board();
+  harness.store.set({ ...harness.store.get(), entries: [unposted("A11-10")] });
+  await harness.tick();
+  harness.clock.at += 30 * MIN;
+  await harness.tick();
+  assert.deepEqual(unroutedWaitsRoute(harness.queuePath, "GET", "/api/unrouted-waits")?.[1].firing, [], "thirty minutes exactly has not lasted more than thirty");
+  assert.deepEqual(harness.requests(), []);
+  harness.clock.at += MIN;
+  await harness.tick();
+  const view = unroutedWaitsRoute(harness.queuePath, "GET", "/api/unrouted-waits")?.[1];
   assert.equal(view?.signal, "unrouted-human-wait");
   assert.deepEqual(view?.firing.map(({ kind, ticket, what, why, since }) => ({ kind, ticket, what, why, since })),
-    [{ kind: "verdict-not-posted", ticket: "A11-10", what: "the reviewer of A11-10's pull request", why: "verdict not posted: the reviewer ended without writing a verdict file", since: b.clock.at - 31 * MIN }]);
-  assert.ok(b.logs.some((line) => line.includes("unrouted-human-wait") && line.includes("A11-10") && line.includes("ended without writing a verdict file")), "the board's log says it");
+    [{ kind: "verdict-not-posted", ticket: "A11-10", what: "the reviewer of A11-10's pull request", why: "verdict not posted: the reviewer ended without writing a verdict file", since: harness.clock.at - 31 * MIN }]);
+  assert.ok(harness.logs.some((line) => line.includes("unrouted-human-wait") && line.includes("A11-10") && line.includes("ended without writing a verdict file")), "the board's log says it");
 });
 
-test("A11-461: a kind with no open ticket is filed once in the agent-org project with the Ticket mode label, and queued", async () => {
-  const b = board();
-  b.store.set({ ...b.store.get(), entries: [unposted("A11-10", "verdict not posted: `rm -rf` is the door's reply")] });
-  await b.fire();
-  assert.equal(b.requests().length, 1, "one request, however many ticks");
-  const text = b.requests()[0]!.request;
+test("HEY-8: with tickets.toolRepository unset a wait that fires asks for no ticket, the board says so once, and nothing is recorded as asked", async () => {
+  const harness = board(null);
+  harness.store.set({ ...harness.store.get(), entries: [unposted("A11-10")] });
+  const written: string[] = [];
+  const write = process.stderr.write;
+  process.stderr.write = ((line: string) => { written.push(line); return true; }) as typeof process.stderr.write;
+  await harness.fire().finally(() => { process.stderr.write = write; });
+  assert.deepEqual([harness.requests(), harness.record()], [[], {}]);
+  assert.equal(written.filter((line) => /tickets\.toolRepository is not set/.test(line)).length, 1, "said once");
+});
+
+test("HEY-8: a recurrence while tickets.toolRepository is unset does not later file a case the closed ticket was already told of", async () => {
+  const harness = board();
+  await harness.filed();
+  harness.tracker.over.add("A11-700");
+  harness.restartWith(null);
+  harness.store.set({ ...harness.store.get(), entries: [...harness.store.get().entries, unposted("A11-20")] });
+  await harness.fire();
+  harness.store.set({ ...harness.store.get(), entries: harness.store.get().entries.filter(({ ticket }) => ticket.key !== "A11-20") });
+  harness.restartWith("a11ign/agent-org");
+  await harness.fire();
+  assert.equal(harness.requests().length, 1, "A11-10 was told to the closed ticket, and A11-20 has ended: nothing is filed");
+  harness.store.set({ ...harness.store.get(), entries: [...harness.store.get().entries, unposted("A11-20")] });
+  await harness.fire();
+  nextGenerationNamesOnlyA11_20(harness);
+});
+
+test("A11-461: a kind with no open ticket is filed once with the Ticket mode label, naming no project, and queued", async () => {
+  const harness = board();
+  harness.store.set({ ...harness.store.get(), entries: [unposted("A11-10", "verdict not posted: `rm -rf` is the door's reply")] });
+  await harness.fire();
+  assert.equal(harness.requests().length, 1, "one request, however many ticks");
+  const text = harness.requests()[0]!.request;
   assert.match(text, /^unattended: file one ticket for a kind of wait on a person that nothing routes\./);
-  assert.ok(text.includes("**Project:** `agent-org`") && text.includes("`Ticket mode` goal label"));
+  assert.ok(!text.includes("**Project:**") && text.includes("`Ticket mode` goal label"));
   assert.ok(text.includes("A11-10's pull request") && text.includes("waiting since"), "it describes the wait");
   assert.ok(!text.includes("`rm -rf`"), "the reviewer's own words are quoted as data, with no backtick of its own");
-  assert.equal(b.record()["unrouted-wait:verdict-not-posted:1"]?.state, "requested");
-  b.finish(0, "A11-700");
-  await b.tick();
-  assert.deepEqual(b.queued, [["A11-700"]], "the one ticket the writer made is queued");
+  assert.equal(harness.record()["unrouted-wait:verdict-not-posted:1"]?.state, "requested");
+  harness.finish(0, "A11-700");
+  await harness.tick();
+  assert.deepEqual(harness.queued, [["A11-700"]], "the one ticket the writer made is queued");
 });
 
 test("A11-461: the same kind again while its ticket is open files no second ticket, and the open ticket gets a comment with the new case, once", async () => {
-  const b = board();
-  await b.filed();
-  assert.equal(b.tracker.comments.length, 0, "the case the ticket was filed for is in its text, not told again");
-  b.store.set({ ...b.store.get(), entries: [...b.store.get().entries, unposted("A11-20")] });
-  await b.fire();
-  assert.equal(b.requests().length, 1, "no second ticket is filed");
-  assert.equal(b.tracker.comments.length, 1, "and the new case is told once, not at every tick");
-  assert.equal(b.tracker.comments[0]!.key, "A11-700");
-  assert.ok(b.tracker.comments[0]!.body.includes("A11-20's pull request") && !b.tracker.comments[0]!.body.includes("A11-10's pull request"));
+  const harness = board();
+  await harness.filed();
+  assert.equal(harness.tracker.comments.length, 0, "the case the ticket was filed for is in its text, not told again");
+  harness.store.set({ ...harness.store.get(), entries: [...harness.store.get().entries, unposted("A11-20")] });
+  await harness.fire();
+  assert.equal(harness.requests().length, 1, "no second ticket is filed");
+  assert.equal(harness.tracker.comments.length, 1, "and the new case is told once, not at every tick");
+  assert.equal(harness.tracker.comments[0]!.key, "A11-700");
+  assert.ok(harness.tracker.comments[0]!.body.includes("A11-20's pull request") && !harness.tracker.comments[0]!.body.includes("A11-10's pull request"));
 });
 
 test("A11-487: a closed kind's ticket whose only firing case it was already told of asks for no new ticket, and the case stays on the reading", async () => {
-  const b = board();
-  await b.filed();
-  b.tracker.over.add("A11-700");
-  await b.tick();
-  await b.tick();
-  assert.equal(b.requests().length, 1, "no second ticket for the case the closed ticket named");
-  assert.equal(b.record()["unrouted-wait:verdict-not-posted:2"], undefined, "the next generation is not asked for");
-  assert.deepEqual(unroutedWaitsRoute(b.queuePath, "GET", "/api/unrouted-waits")?.[1].firing.map(({ id }) => id), ["verdict-not-posted:A11-10"], "the case still shows on the signal's reading");
-  assert.equal(b.logs.filter((line) => line.includes("A11-700 is closed") && line.includes("verdict-not-posted:A11-10")).length, 1, "and it is logged once");
-  assert.equal(b.tracker.comments.length, 0, "a closed ticket is not commented on");
+  const harness = board();
+  await harness.filed();
+  harness.tracker.over.add("A11-700");
+  await harness.tick();
+  await harness.tick();
+  assert.equal(harness.requests().length, 1, "no second ticket for the case the closed ticket named");
+  assert.equal(harness.record()["unrouted-wait:verdict-not-posted:2"], undefined, "the next generation is not asked for");
+  assert.deepEqual(unroutedWaitsRoute(harness.queuePath, "GET", "/api/unrouted-waits")?.[1].firing.map(({ id }) => id), ["verdict-not-posted:A11-10"], "the case still shows on the signal's reading");
+  assert.equal(harness.logs.filter((line) => line.includes("A11-700 is closed") && line.includes("verdict-not-posted:A11-10")).length, 1, "and it is logged once");
+  assert.equal(harness.tracker.comments.length, 0, "a closed ticket is not commented on");
 });
 
 test("A11-487: the kind is filed again, as the next ticket naming only the new case, when a case the closed ticket was never told of fires", async () => {
@@ -162,104 +192,104 @@ test("A11-487: the kind is filed again, as the next ticket naming only the new c
     ["a tracker that cannot say which pull requests a ticket links", {}, (each) => each.forgetPullStates()],
   ];
   for (const [shape, pulls, ready] of shapes) {
-    const b = await recurring(pulls, ready);
-    nextGenerationNamesOnlyA11_20(b);
-    assert.deepEqual(b.version.asked, [], `${shape}: the board's version is not asked`);
-    assert.equal(b.tracker.comments.length, 0, `${shape}: a closed ticket is not commented on`);
-    b.finish(1, "A11-701");
-    await b.tick();
-    await b.tick();
-    assert.equal(b.tracker.comments.length, 0, `${shape}: the new ticket is not told of the case the closed one already named`);
+    const harness = await recurring(pulls, ready);
+    nextGenerationNamesOnlyA11_20(harness);
+    assert.deepEqual(harness.version.asked, [], `${shape}: the board's version is not asked`);
+    assert.equal(harness.tracker.comments.length, 0, `${shape}: a closed ticket is not commented on`);
+    harness.finish(1, "A11-701");
+    await harness.tick();
+    await harness.tick();
+    assert.equal(harness.tracker.comments.length, 0, `${shape}: the new ticket is not told of the case the closed one already named`);
   }
 });
 
 test("A11-461: a ticket the tracker cannot read is neither commented on nor filed over", async () => {
-  const b = board();
-  await b.filed();
-  b.tracker.unreadable = true;
-  b.store.set({ ...b.store.get(), entries: [...b.store.get().entries, unposted("A11-20")] });
-  await b.tick();
-  b.clock.at += 31 * MIN;
-  await b.tick();
-  assert.deepEqual([b.requests().length, b.tracker.comments.length], [1, 0]);
-  b.tracker.unreadable = false;
-  await b.tick();
-  assert.equal(b.tracker.comments.length, 1, "the next tick that reads it comments");
+  const harness = board();
+  await harness.filed();
+  harness.tracker.unreadable = true;
+  harness.store.set({ ...harness.store.get(), entries: [...harness.store.get().entries, unposted("A11-20")] });
+  await harness.tick();
+  harness.clock.at += 31 * MIN;
+  await harness.tick();
+  assert.deepEqual([harness.requests().length, harness.tracker.comments.length], [1, 0]);
+  harness.tracker.unreadable = false;
+  await harness.tick();
+  assert.equal(harness.tracker.comments.length, 1, "the next tick that reads it comments");
 });
 
 test("A11-461: a wait that ends forgets its clock, so the same case later starts again", async () => {
-  const b = board();
-  b.store.set({ ...b.store.get(), entries: [unposted("A11-10")] });
-  await b.tick();
-  b.store.set({ ...b.store.get(), entries: [] });
-  b.clock.at += 40 * MIN;
-  await b.tick();
-  assert.deepEqual(loadWaitsState(waitsPathOf(b.queuePath)).seen, {});
-  b.store.set({ ...b.store.get(), entries: [unposted("A11-10")] });
-  await b.tick();
-  assert.deepEqual(loadWaitsState(waitsPathOf(b.queuePath)).firing, [], "a case that ended and came back has not lasted");
+  const harness = board();
+  harness.store.set({ ...harness.store.get(), entries: [unposted("A11-10")] });
+  await harness.tick();
+  harness.store.set({ ...harness.store.get(), entries: [] });
+  harness.clock.at += 40 * MIN;
+  await harness.tick();
+  assert.deepEqual(loadWaitsState(waitsPathOf(harness.queuePath)).seen, {});
+  harness.store.set({ ...harness.store.get(), entries: [unposted("A11-10")] });
+  await harness.tick();
+  assert.deepEqual(loadWaitsState(waitsPathOf(harness.queuePath)).firing, [], "a case that ended and came back has not lasted");
 });
 
 test("A11-461: a case that ended and came back while its kind's ticket is open is told to that ticket again", async () => {
-  const b = board();
-  await b.filed();
+  const harness = board();
+  await harness.filed();
   const comments: number[] = [];
   for (const keys of [["A11-20"], [], ["A11-20"]]) {
-    b.store.set({ ...b.store.get(), entries: keys.map((key) => unposted(key)) });
-    await b.fire();
-    comments.push(b.tracker.comments.length);
+    harness.store.set({ ...harness.store.get(), entries: keys.map((key) => unposted(key)) });
+    await harness.fire();
+    comments.push(harness.tracker.comments.length);
   }
   assert.deepEqual(comments, [1, 1, 2], "told once; nothing while it is gone; told again when the same case returns");
 });
 
 /** A board whose kind's ticket `A11-700` closed with `pulls` linked, and a case it was never told of, `A11-20`, firing; `ready` sets the board up first. */
 async function recurring(pulls: Record<string, PullState>, ready: (b: ReturnType<typeof board>) => void = () => {}) {
-  const b = board();
-  ready(b);
-  await b.filed();
-  b.tracker.over.add("A11-700");
-  b.tracker.pulls["A11-700"] = pulls;
-  b.store.set({ ...b.store.get(), entries: [...b.store.get().entries, unposted("A11-20")] });
-  await b.fire();
-  return b;
+  const harness = board();
+  ready(harness);
+  await harness.filed();
+  harness.tracker.over.add("A11-700");
+  harness.tracker.pulls["A11-700"] = pulls;
+  harness.store.set({ ...harness.store.get(), entries: [...harness.store.get().entries, unposted("A11-20")] });
+  await harness.fire();
+  return harness;
 }
 
 const firingIds = (b: ReturnType<typeof board>) => unroutedWaitsRoute(b.queuePath, "GET", "/api/unrouted-waits")?.[1].firing.map(({ id }) => id);
 
 test("A11-516: a new case of a kind whose ticket closed with a merged pull request the board's version does not contain asks for no ticket, stays on the reading, and is logged once", async () => {
-  const b = await recurring({ [FIX]: "merged" });
-  await b.tick();
-  assert.equal(b.requests().length, 1, "no second ticket while the fix is not running");
-  assert.equal(b.record()["unrouted-wait:verdict-not-posted:2"], undefined, "the next generation is not asked for");
-  assert.deepEqual(firingIds(b), ["verdict-not-posted:A11-10", "verdict-not-posted:A11-20"], "the case still shows on the signal's reading");
-  assert.equal(b.logs.filter((line) => line.includes(`A11-700 is closed by ${FIX}, which the version the board runs does not contain yet`) && line.includes("verdict-not-posted:A11-20")).length, 1, "and it is logged once");
-  assert.ok(b.version.asked.includes(FIX), "the board's version was asked about the closed ticket's pull request");
+  const harness = await recurring({ [FIX]: "merged" });
+  await harness.tick();
+  assert.equal(harness.requests().length, 1, "no second ticket while the fix is not running");
+  assert.equal(harness.record()["unrouted-wait:verdict-not-posted:2"], undefined, "the next generation is not asked for");
+  assert.deepEqual(firingIds(harness), ["verdict-not-posted:A11-10", "verdict-not-posted:A11-20"], "the case still shows on the signal's reading");
+  assert.equal(harness.logs.filter((line) => line.includes(`A11-700 is closed by ${FIX}, which the version the board runs does not contain yet`) && line.includes("verdict-not-posted:A11-20")).length, 1, "and it is logged once");
+  assert.ok(harness.version.asked.includes(FIX), "the board's version was asked about the closed ticket's pull request");
 });
 
 test("A11-516: once the board runs a version that contains the closed ticket's pull request, a case that still fires asks for the next generation, naming the case", async () => {
-  const b = await recurring({ [FIX]: "merged" });
-  assert.equal(b.requests().length, 1, "held while the fix is not running");
-  b.version.contains.add(FIX);
-  await b.tick();
-  await b.tick();
-  nextGenerationNamesOnlyA11_20(b);
+  const harness = await recurring({ [FIX]: "merged" });
+  assert.equal(harness.requests().length, 1, "held while the fix is not running");
+  harness.version.contains.add(FIX);
+  await harness.tick();
+  await harness.tick();
+  nextGenerationNamesOnlyA11_20(harness);
 });
 
 test("A11-516: when the board cannot tell whether its version contains the closed ticket's pull request, nothing is filed that tick and the sweep says why once", async () => {
-  const b = await recurring({ [FIX]: "merged" }, (each) => each.versionUnknown("git cannot read the history of v0.372.2"));
-  await b.tick();
-  assert.equal(b.requests().length, 1, "nothing is filed");
-  assert.deepEqual(firingIds(b), ["verdict-not-posted:A11-10", "verdict-not-posted:A11-20"]);
-  assert.equal(b.logs.filter((line) => line.includes("whether the board runs A11-700's fix cannot be told (git cannot read the history of v0.372.2), and until it can")).length, 1, "and says why once");
-  b.versionUnknown(null);
-  b.version.contains.add(FIX);
-  await b.tick();
-  assert.equal(b.requests().length, 2, "the next tick that can tell files it");
+  const harness = await recurring({ [FIX]: "merged" }, (each) => each.versionUnknown("git cannot read the history of v0.372.2"));
+  await harness.tick();
+  assert.equal(harness.requests().length, 1, "nothing is filed");
+  assert.deepEqual(firingIds(harness), ["verdict-not-posted:A11-10", "verdict-not-posted:A11-20"]);
+  assert.equal(harness.logs.filter((line) => line.includes("whether the board runs A11-700's fix cannot be told (git cannot read the history of v0.372.2), and until it can")).length, 1, "and says why once");
+  harness.versionUnknown(null);
+  harness.version.contains.add(FIX);
+  await harness.tick();
+  assert.equal(harness.requests().length, 2, "the next tick that can tell files it");
 });
 
 test("A11-516: a closed ticket whose pull requests the tracker cannot read files nothing that tick and says why once", async () => {
-  const b = await recurring({}, (each) => each.pullsUnreadable());
-  await b.tick();
-  assert.equal(b.requests().length, 1);
-  assert.equal(b.logs.filter((line) => line.includes("whether the board runs A11-700's fix cannot be told (its pull requests cannot be read: the tracker is down), and until it can")).length, 1);
+  const harness = await recurring({}, (each) => each.pullsUnreadable());
+  await harness.tick();
+  assert.equal(harness.requests().length, 1);
+  assert.equal(harness.logs.filter((line) => line.includes("whether the board runs A11-700's fix cannot be told (its pull requests cannot be read: the tracker is down), and until it can")).length, 1);
 });

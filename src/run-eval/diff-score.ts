@@ -29,9 +29,7 @@ export function readDiff(diff: string): ReadDiff {
   let inHunk = false;
   for (const line of diff.split("\n")) {
     if (line.startsWith("diff --git ")) {
-      const path = headerPath(line);
-      lines = path === null ? null : (files.get(comparedPath(path)) ?? []);
-      if (path !== null) files.set(comparedPath(path), lines as string[]);
+      lines = openFileOfHeader(files, line);
       inHunk = false;
     } else if (line.startsWith("@@")) {
       inHunk = true;
@@ -41,6 +39,16 @@ export function readDiff(diff: string): ReadDiff {
     }
   }
   return files;
+}
+
+/** The list in `files` that the changed lines under the `diff --git` header `line` go to, added when new, or null when it names no path. */
+function openFileOfHeader(files: Map<string, string[]>, line: string): string[] | null {
+  const path = headerPath(line);
+  if (path === null) return null;
+  const compared = comparedPath(path);
+  const lines = files.get(compared) ?? [];
+  files.set(compared, lines);
+  return lines;
 }
 
 /** The path a file is compared under: its folder, for a file its author names. PURE. */
@@ -54,13 +62,13 @@ export function comparedPath(path: string): string {
  * compare; a worker that changed nothing against a merged diff that changed something scores 0. PURE.
  */
 export function similarity(worker: ReadDiff, merged: ReadDiff): number | null {
-  const a = lineCounts(worker);
-  const b = lineCounts(merged);
+  const workerLines = lineCounts(worker);
+  const mergedLines = lineCounts(merged);
   let shared = 0;
   let either = 0;
-  for (const key of new Set([...a.keys(), ...b.keys()])) {
-    shared += Math.min(a.get(key) ?? 0, b.get(key) ?? 0);
-    either += Math.max(a.get(key) ?? 0, b.get(key) ?? 0);
+  for (const key of new Set([...workerLines.keys(), ...mergedLines.keys()])) {
+    shared += Math.min(workerLines.get(key) ?? 0, mergedLines.get(key) ?? 0);
+    either += Math.max(workerLines.get(key) ?? 0, mergedLines.get(key) ?? 0);
   }
   return either === 0 ? null : shared / either;
 }

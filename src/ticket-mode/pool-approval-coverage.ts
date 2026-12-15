@@ -31,7 +31,7 @@ import { heldBy } from "./pool-standoff.ts";
 import { log, messageOf } from "./pool-state.ts";
 import { repositoryLead } from "./ticketless-pulls/detect.ts";
 import { reviewedRepositories, type WatchedRepositories } from "./ticketless-pulls/sweep.ts";
-import { REVIEWER_LOGIN, reviewPostedAt, reviewVerdict } from "./reviewer-port.ts";
+import { isReviewerAuthor, reviewPostedAt, reviewVerdict } from "./reviewer-port.ts";
 
 /** The job that runs `merge-guard --ci-gate`, and so holds the refusal. */
 const REFUSAL_JOB = "deliberateRefusals";
@@ -279,7 +279,7 @@ function isCovered(pull: Looked, approval: Review): boolean {
 
 /** The newest approval the reviewer posted on any commit of `reviews`, or null when it posted none. PURE. */
 function newestApproval(reviews: readonly Review[]): Review | null {
-  const approvals = reviews.filter((review) => review.author === REVIEWER_LOGIN && review.state === "APPROVED");
+  const approvals = reviews.filter((review) => isReviewerAuthor(review.author) && review.state === "APPROVED");
   return approvals.reduce<Review | null>((newest, review) => (newest === null || review.at > newest.at ? review : newest), null);
 }
 

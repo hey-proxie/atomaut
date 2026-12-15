@@ -12,7 +12,9 @@ import { join } from "node:path";
 import type { StackBase } from "./board-view/pull-status-and-notes.ts";
 import { neverFinishes } from "./board-view/waits-on.ts";
 import type { OverlapStackRecord } from "./board-view/overlap-stack.ts";
-import type { MergedStep } from "./board-view/plan-steps.ts";
+import type { MergedStep, StepBase } from "./board-view/plan-steps.ts";
+import { isStackedOnOpenStep } from "./board-view/step-stack.ts";
+import { stackedStepText } from "./stacked-step-text.ts";
 import type { DenyRule } from "./settings.ts";
 import type { PullRequest, WriterForm, WriterMode } from "./queue/queue-entries-and-outcomes.ts";
 import type { TicketWriterMode } from "./queue/writer-modes.ts";
@@ -31,6 +33,7 @@ import { BLOCKED_BY_RULE } from "./plan-blockers.ts";
 import { AFTER_MERGE_CHECKS_RULE } from "./after-merge/plan-section.ts";
 import { CHECK_CHANGED_RULE, heldText, PUSH_ONCE_RULE } from "./ci-spend/rules.ts";
 import { END_AT_PUSH } from "./ci-wait.ts";
+import { LIVE_HOST_RULE } from "./live-host-rule.ts";
 import { openDecisionOf, sectionsNeeded } from "./open-decisions.ts";
 import { claimsText, type HeldClaim } from "./path-claims.ts";
 import { PLANNER_TICKET_DECISIONS, RELAY_DECISION, TICKET_DECISIONS } from "./brief-decisions.ts";
@@ -540,14 +543,15 @@ const DESIGN_CHECK_DONE = "7. If a design gate asks for a design check, do it: r
  * waited on, and `stackedOn` the ones it starts on top of. `drafts` false (`tickets.drafts`) has the worker open its pull requests ready for review.
  * `prReview` is the skill `tickets.prReview` names, which the worker runs on its whole diff before any push or pull request, or null for none.
  * `keywords` are the two words the tracker reads a pull request's body by (`source.ts`), which the brief names; a source without its own gets the defaults.
+ * `stepBase` is the open pull request of the step before this run's, when the run is stacked on it (A11-557): the brief then says so, and how to make the worktree and open the pull request on it.
  * `numberedSteps` is true when the run's plan numbers its steps, which has the worker write the step it is on in its outcome file (A11-219).
  * `localReviewCommand` is the command that runs the reviewer on the worker's local diff (`ticket:review-local`), given when the machine has `tickets.localReview: true` (A11-440); absent, the brief asks for no such review.
  * `replaced` is why the board replaced the run's agent with this fresh one (A11-490), when it did: the brief opens with it, and with where the earlier agent's work is.
  */
-export function briefText({ ticket, folder, ticketDir, attachments, parent = null, blockers = [], stackedOn = [], overlapStack, steps = [], clones, worktreeCommand, prOpenCommand, notes,
+export function briefText({ ticket, folder, ticketDir, attachments, parent = null, blockers = [], stackedOn = [], overlapStack, steps = [], stepBase, clones, worktreeCommand, prOpenCommand, notes,
   connectors = [], planned = false, drafts = true, designTools = false, capture = false, prReview = null, keywords = DEFAULT_KEYWORDS, repo = null, read, comments, findings = [], closed = [], numberedSteps = false, opened = [], held, lost, replaced, localReviewCommand, lessons = [] }: {
   ticket: Ticket; folder: string; ticketDir: string; attachments: readonly string[]; parent?: ParentTicket | null; blockers?: readonly Blocker[];
-  stackedOn?: readonly StackBase[]; overlapStack?: OverlapStackRecord; steps?: readonly MergedStep[]; clones: Readonly<Record<string, string>>; worktreeCommand: string; prOpenCommand: string; notes?: string;
+  stackedOn?: readonly StackBase[]; overlapStack?: OverlapStackRecord; steps?: readonly MergedStep[]; stepBase?: StepBase; clones: Readonly<Record<string, string>>; worktreeCommand: string; prOpenCommand: string; notes?: string;
   connectors?: readonly string[]; planned?: boolean; drafts?: boolean; designTools?: boolean; capture?: boolean; prReview?: string | null; keywords?: Keywords; repo?: string | null;
   read?: TicketRead; comments?: CommentsRead; findings?: readonly Finding[]; closed?: readonly KeptClosedWork[]; numberedSteps?: boolean; opened?: readonly OpenedPull[]; held?: string;
   /** When the board found the run lost in a restart and queued it again (A11-279), for the section that says its worktree holds the earlier run's work. */
@@ -564,6 +568,8 @@ export function briefText({ ticket, folder, ticketDir, attachments, parent = nul
 ${heldText(held)}${lostText(lost)}${replacedText(replaced)}You are an unattended worker. Nobody will answer you in this run. Decide anything that is not on the escalation list yourself, in line with the plan and the ticket's Decisions, and list each such choice under "Decisions made without a person" in the pull request body. End with \`needs-human\` only for an item on the list, naming its id.
 
 ${WORKER_DECISIONS}
+
+${PLAN_DEVIATION}
 
 ${TICKET_DECISIONS}
 
@@ -582,7 +588,7 @@ ${ticketCommentsText(comments, ticket, "pull request")}
 ## Files from the ticket
 
 ${filesText(attachments)}
-${parentText(parent)}${blockersText(blockers.filter(({ key }) => !stacked.has(key)), findings)}${stackText(stackedOn, worktreeCommand, drafts ? STACK_OPENED_AS_DRAFT : STACK_OPENED_READY, overlapStack)}${stepsText(steps)}${openedText(opened)}${closedWorkText(closed, "pull request")}
+${parentText(parent)}${blockersText(blockers.filter(({ key }) => !stacked.has(key)), findings)}${stackText(stackedOn, worktreeCommand, drafts ? STACK_OPENED_AS_DRAFT : STACK_OPENED_READY, overlapStack)}${stepsText(steps, { base: stepBase, worktreeCommand, opening: drafts ? STACK_OPENED_AS_DRAFT : STACK_OPENED_READY })}${openedText(opened)}${closedWorkText(closed, "pull request")}
 ## Where the work lands: you decide
 
 You are in this ticket's own folder, \`${folder}\`. These are the repositories on this machine, checked out by the person you work for. Read them, but never commit or change branches in them:
@@ -592,6 +598,8 @@ ${repos}
 1. From the ticket, decide which repository the fix belongs in. ${repo === null ? "" : `The ticket's plan, project or an earlier run names \`${repo}\`, so its work lands there unless it belongs in another of these repositories: then name that one. `}A ticket may name a repository that has since been retired or moved into another one: check where the code lives now, and use that. If the fix belongs in none of these (a backend service, a plugin, another team's code), change nothing and write a \`wrong-repo\` outcome naming where it belongs. When it belongs in another repository of the organisation, name it as \`owner/repo\`: the board clones it if this machine has not, and starts you again there, so nothing is asked of a person.
 2. Make your worktree there with \`${worktreeCommand} <repo>\`. It creates \`${folder}/<repo>\` on the ticket's branch \`${ticket.branch}\`, from the repository's default branch, and on a retry it gives you back the one an earlier run made: continue from its commits rather than starting again. Run it once per repository you change; most tickets need one.
 3. Work, commit and push only inside those worktrees. Read each repository's \`CLAUDE.md\` and \`AGENTS.md\` before you change anything, and use the install, test, typecheck and lint commands they give, scoped to the package you change. ${CHECK_CHANGED_RULE} ${PUSH_ONCE_RULE}
+
+${LIVE_HOST_RULE}
 ${lessonsText(lessons, "worker")}
 ## What to do
 
@@ -686,11 +694,12 @@ function plannedText({ planned }: { planned: boolean; }): string {
 
 /**
  * The section naming the plan steps already merged, or nothing for a run that is not a later step (A11-168). The board queued this run when a `Partial` pull request of the
- * ticket merged: its worktree is the earlier step's branch, whose pull request is merged, so the worker brings the default branch into it and opens a NEW pull request.
+ * ticket merged: its worktree is the earlier step's branch, whose pull request is merged, so the worker brings the default branch into it and opens a NEW pull request. A run stacked on the open pull request of the step before it (`stack`, A11-557) is given {@link stackedStepText} instead.
  */
-function stepsText(steps: readonly MergedStep[]): string {
+function stepsText(steps: readonly MergedStep[], stack: Readonly<{ base: StepBase | undefined; worktreeCommand: string; opening: string }>): string {
   const last = steps.at(-1);
   if (last === undefined) return "";
+  if (stack.base !== undefined && isStackedOnOpenStep({ stepBase: stack.base })) return stackedStepText({ steps, base: stack.base, worktreeCommand: stack.worktreeCommand, opening: stack.opening });
   const merged = steps.map(({ step, of, prs, counted }) => `- step ${step} of ${of}: ${prs.join(", ") || "no pull request recorded"}${counted ? " (counted by the board: the Partial line named no step)" : ""}`).join("\n");
   const counting = last.counted
     ? `\nThe Partial line of step ${last.step}'s pull request named no step, so the board counted it as step ${last.step} of ${last.of}. Check the merged pull requests above against the plan before you start, do the first step none of them did, and name it \`step <N> of <M>\` in your \`Partial:\` line.\n`
@@ -844,10 +853,10 @@ ${connectorsText(connectors)}${reviewNotes?.trim() ? `\n## How this machine revi
 Write \`${ticketDir}/${OUTCOME_FILE}\` as the last thing you do, with exactly one of:
 
 \`\`\`json
-${outcomeExamples(["reviewed", "needs-human"])}
+${round.answersReview === true ? outcomeExamples(["reviewed", "working", "needs-human"]) : outcomeExamples(["reviewed", "needs-human"])}
 \`\`\`
 
-${round.reviewed}${change === null ? "" : ` ${DECISIONS_REVIEWED}`} A person may answer you here after a \`needs-human\` outcome. If one does, carry on with what they said, and write the outcome file again as the last thing you do.
+${round.answersReview === true ? `${UNMEETABLE_FINDING}\n\n${PLAN_DEVIATION}\n\n` : ""}${round.reviewed}${change === null ? "" : ` ${DECISIONS_REVIEWED}`} A person may answer you here after a \`needs-human\` outcome. If one does, carry on with what they said, and write the outcome file again as the last thing you do.
 `;
 }
 
@@ -873,7 +882,24 @@ Check your pull requests against the new text, and say in your reply what the ch
 `;
 }
 
-type Round = Readonly<{ title: string; opening: string; steps: string; reviewed: string }>;
+/** `answersReview` marks a round that answers a review: it is told what to do with a finding it cannot meet, and may end `working` to ask. */
+type Round = Readonly<{ title: string; opening: string; steps: string; reviewed: string; answersReview?: true }>;
+
+/**
+ * What a worker does before it pushes a departure from a decision of the plan (HEY-82). On A11-583 the worker found a decision's premise false, took another way and said so in a README, and the reviewer blocked three rounds on the departure:
+ * only the ticket's Decisions bind the reviewer, so the departure is asked of a person, who records it there.
+ */
+export const PLAN_DEVIATION = "When your change departs from a decision of the plan, for example because you found its premise false, do not push it yet. First raise it as a session ask: write a `working` outcome whose `waitingOn` is "
+  + "`[{ \"session\": \"Decide on <KEY>'s plan decision \\\"<the decision quoted>\\\": the worker found <the evidence>. To accept the departure, record it with add_decision <KEY> \\\"<the decision line you propose>\\\" in agent-org mcp; to keep the plan, answer so and the worker meets the decision as written.\", \"escalation\": \"contradicts\" }]`, "
+  + "with an `until`, and end your turn. Push once the board wakes you with the answer, following it. A note in the README or the pull request body alone does not record a departure. A departure the ticket's Decisions already record needs no ask.";
+
+/**
+ * What a feedback round does with a finding it cannot meet (HEY-83). On A11-583 the finding asked for records that no longer existed, and the worker ended its round with nothing pushed and nothing said. A review a reply can answer is still
+ * disputed by one (A11-257); what no reply or change can settle is asked of the person's session, which keeps the run and wakes the same worker with the answer.
+ */
+export const UNMEETABLE_FINDING = "A finding you cannot meet is not a reason to end the round. That is one whose premise is false (it asks for something that does not exist or cannot be made), or one that is right about a problem you can only fix by departing from a decision of the plan or the ticket. "
+  + "Raise it as a session ask: write a `working` outcome with an `until`, whose `waitingOn` is `[{ \"session\": \"<the finding quoted, the conflict, each option with what it means for the pull request, and the option you recommend>\", \"escalation\": \"contradicts\" }]`, and end your turn; the board wakes you with the answer. "
+  + "A review that only asks for what a decision already rules out, or that you judge wrong, is still answered by the reply that disputes it. Never write `reviewed` while a finding is neither fixed and pushed nor answered with a reply.";
 
 /**
  * What a round does with a review that requests changes against a decision (A11-257, which replaced A11-213's stop). A11-213 ended the round `needs-human` so the request reached a person; with the plan's decisions binding the reviewer too,
@@ -949,7 +975,8 @@ function answerRound(who: string, why: string, merge: string | null, prReview: s
     title,
     opening: [`${first} ${who} You are unattended: nobody will answer a question, so decide, do the work, and end by writing the outcome file below.`, ...rest].join("\n\n"),
     steps: [...(merge === null ? [] : [merge]), ...(check === null ? [] : [check]), ...items].map((item, index) => `${index + 1}. ${item}`).join("\n"),
-    reviewed: `Write \`reviewed\` once every finding is answered and what it needed is pushed. The checks on your push are the board's to watch, not yours to wait for. ${REVIEWED_DISPUTED}`,
+    reviewed: `Write \`reviewed\` once every finding is answered and what it needed is pushed. The checks on your push are the board's to watch, not yours to wait for. ${REVIEWED_DISPUTED} A \`reviewed\` that pushes nothing and replies nothing on a pull request the reviewer still blocks is read as the round having stopped, and goes to a person.`,
+    answersReview: true,
   };
 }
 

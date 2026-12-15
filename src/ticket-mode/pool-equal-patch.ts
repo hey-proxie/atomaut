@@ -8,7 +8,7 @@
 // re-reads the pull request and trusts nothing the ask says). The board never merges. Only an approval is carried, never a block: a block at an equal patch keeps the re-review and stand-off paths (A11-156, A11-290).
 import { log, messageOf } from "./pool-state.ts";
 import { type PoolContext } from "./pool-context.ts";
-import { type Carried, REVIEWER_LOGIN, type ReviewState, reviewPostedAt } from "./reviewer-port.ts";
+import { type Carried, isReviewerAuthor, reviewerLogin, type ReviewState, reviewPostedAt } from "./reviewer-port.ts";
 import { STACK_MERGE_ASK_AGAIN_MS, stackMergeRequestOf } from "./stack-merge.ts";
 
 /**
@@ -33,7 +33,7 @@ const askedOf = (ctx: PoolContext): Asked => {
  * asks the code host nothing.
  */
 const mayCarry = (state: ReviewState): boolean =>
-  !reviewPostedAt(state.reviews, state.head) && state.reviews.some((review) => review.author === REVIEWER_LOGIN && review.state === "APPROVED" && review.commit !== state.head);
+  !reviewPostedAt(state.reviews, state.head) && state.reviews.some((review) => isReviewerAuthor(review.author) && review.state === "APPROVED" && review.commit !== state.head);
 
 /**
  * Whether the head of `state` carries the reviewer's approval from an earlier commit with an equal patch, recording the carry when the code host says one stands and asking the arm bot once for it (see the module's header). A head
@@ -96,7 +96,7 @@ async function armCarriedHead(ctx: PoolContext, url: string, head: string, carri
  * review to need not be the one its opener named). A person who dismissed it, or a ruleset that did, takes the carry back, so the head is reviewed as any head with no verdict is.
  */
 function stillStands(state: ReviewState): boolean {
-  const own = state.reviews.filter((review) => review.author === REVIEWER_LOGIN && review.state !== "COMMENTED").sort((a, b) => b.at - a.at);
+  const own = state.reviews.filter((review) => isReviewerAuthor(review.author) && review.state !== "COMMENTED").sort((a, b) => b.at - a.at);
   return own[0]?.state !== "DISMISSED" && mayCarry(state);
 }
 
@@ -111,7 +111,7 @@ async function standingApproval(ctx: PoolContext, url: string, head: string, key
   if (read === undefined || none.has(key) || askedLately) return null;
   let answer: Awaited<ReturnType<typeof read>>;
   try {
-    answer = await read(url, head, REVIEWER_LOGIN);
+    answer = await read(url, head, reviewerLogin());
   } catch (err) {
     log(`${url}: whether an approval stands at an equal patch of ${head.slice(0, 8)} could not be read (${messageOf(err)}); a later look asks again`);
     answer = null;

@@ -12,25 +12,32 @@
  * `*.test.mjs` files too. `root` is this file's repository root, not the working directory, because the `gate` job runs it from the project's
  * root with the tool laid out at `packages/agent-org`.
  *
- * THE WORKER CAP IS THE PACKAGE'S: half the cores per run, and rstest's default in CI. #3536 holds the host to two slotted suites, so two runs
- * of eight workers are the 16 cores; a run that takes no slot (a bare `rstest run`) is a further eight.
+ * THE WORKER CAP IS THE PACKAGE'S: half the cores per run, and rstest's default in CI. #3536 holds the host to two suites, so two runs
+ * of eight workers are the 16 cores. The slot is taken HERE, before a worker is started (HEY-55), because every run of this suite loads this file,
+ * however it was started: `pnpm test`, a bare `rstest run`, or `check:changed`, which is already in one.
  */
 import { fileURLToPath } from "node:url";
 import { defineToolchainConfig } from "@a11ign/toolchain/rstest-config";
+import { holdSuiteSlot } from "../../src/suite-slot-hold.ts";
 
 // A11-84: A TEST RUN MAY NOT WRITE THE REAL HOME'S BIN DIRECTORY. `writeGhWrapper` (src/host-units.ts) refuses a `gh` target inside the account's `.local/bin` while
 // this is set, and it is set here, in the process rstest starts its workers from, so every worker and every child a test spawns inherits it. A test takes its bin
 // directory from a fixture, and `src/packaging/tests-never-write-the-real-bin-dir.test.ts` reads the test files to hold it to that.
 process.env.AGENT_ORG_UNDER_TEST ??= "1";
 
+const root = fileURLToPath(new URL("../../", import.meta.url));
+
+await holdSuiteSlot({ label: `rstest (${root})` });
+
 export default {
   ...defineToolchainConfig({
-    root: fileURLToPath(new URL("../../", import.meta.url)),
+    root,
     include: ["src/**/*.test.ts", "src/**/*.test.mjs", "plugins/**/*.test.ts"],
   }),
   // EVERY RUN HAS A PRIVATE `TMPDIR` (a11ign/a11ign#3854, from the #3846 incident): the globalSetup makes `~/.cache/a11ign/tmp/run-*`, each test file's worker
   // points `TMPDIR` at its own directory inside it, and the teardown names the files that left something and removes the run. Both paths are relative to `root`.
-  globalSetup: ["src/private-tmp.ts"],
-  // EVERY TEST IS OFF THE NETWORK (`src/offline-fetch.ts`), after its TMPDIR is set.
-  setupFiles: ["src/private-tmp-setup.ts", "src/offline-setup.ts"],
+  /** NO RUN SEES THE MACHINE'S LIVE HOST (HEY-74, `src/test-host.ts`): the second globalSetup lays a fixture host and names it in `AGENT_ORG_HOST`, whatever the caller had. */
+  globalSetup: ["src/private-tmp.ts", "src/test-host.ts"],
+  // EVERY TEST IS OFF THE NETWORK (`src/offline-fetch.ts`), after its TMPDIR is set. The first entry takes the live host out before anything else loads.
+  setupFiles: ["src/test-host-setup.ts", "src/private-tmp-setup.ts", "src/offline-setup.ts"],
 };

@@ -82,22 +82,43 @@ export async function runCommand({ name, argv, options = {}, deps = {}, perform 
         name: string; argv: string[]; options?: Record<string, { type: "string"; }>; deps?: Partial<ReturnType<typeof DEFAULT_DEPS>>;
         perform: (job: { values: Record<string, any>; row: RowRef; ref: string; text: string; ledger: Ledger; github: GithubWriter; }) => Promise<Outcome>;
     }): Promise<number> {
-  const { root, env, home, now, stdin, github, out, err } = { ...DEFAULT_DEPS(), ...deps };
+  const resolved = { ...DEFAULT_DEPS(), ...deps };
   try {
-    const { values } = parseArgs({ args: argv, options: { row: { type: "string" }, message: { type: "string" }, ...options } });
-    if (typeof values.message !== "string" || values.message === "") throw new Refusal("--message=<the chairman's message ref> is required");
-    if (!readMessagingConfig(resolve(root), { home }).enabled) throw new Refusal("messaging is OFF (no `messaging` key in .agent-org/project.json); nothing was written");
-    if (!accountIsDeclared(env)) throw new Refusal("no GitHub account is declared (GH_CONFIG_DIR, or an agent workspace); refusing to write as whoever `gh` last logged in as (#1967)");
-    const row = rowFrom(values.row, trackerRepo(resolve(root)));
-    const ledger = createLedger({ path: defaultLedgerPath(home), now });
-    const outcome = await perform({ values, row, ref: values.message, text: await stdin(), ledger, github: github ?? createGithubWriter() });
-    (outcome.outcome === "done" || outcome.outcome === "already" ? out : err)(`${name}: ${outcome.say}`);
-    return { done: EXIT.ok, already: EXIT.ok, refused: EXIT.refused, failed: EXIT.failed }[outcome.outcome];
+    return await performAndSay({ name, argv, options, perform }, resolved);
   } catch (error) {
-    if (!(error instanceof Error)) throw error;
-    err(`${name}: ${error instanceof MessagingConfigRefusal ? "MALFORMED -- " : ""}${describeError(error)}`);
-    return exitCodeFor(error);
+    return reportFailure(error, { name, err: resolved.err });
   }
+}
+
+type Command = Omit<Parameters<typeof runCommand>[0], "deps" | "options"> & { options: Record<string, { type: "string"; }>; };
+type CommandDeps = ReturnType<typeof DEFAULT_DEPS>;
+
+/** Reads the arguments of `command`, performs it on the host `deps` describe, says its outcome and returns its exit code. */
+async function performAndSay(command: Command, deps: CommandDeps): Promise<number> {
+  const { home, now, stdin, github, out, err } = deps;
+  const { values, ref, row } = readCommandLine(command, deps);
+  const ledger = createLedger({ path: defaultLedgerPath(home), now });
+  const outcome = await command.perform({ values, row, ref, text: await stdin(), ledger, github: github ?? createGithubWriter() });
+  (outcome.outcome === "done" || outcome.outcome === "already" ? out : err)(`${command.name}: ${outcome.say}`);
+  return { done: EXIT.ok, already: EXIT.ok, refused: EXIT.refused, failed: EXIT.failed }[outcome.outcome];
+}
+
+/** The flags of `command`, with the message ref and the row they name; refuses a host, as `deps` describe it, that cannot record. */
+function readCommandLine(command: Command, deps: CommandDeps) {
+  const { argv, options } = command;
+  const { root, env, home } = deps;
+  const { values } = parseArgs({ args: argv, options: { row: { type: "string" }, message: { type: "string" }, ...options } });
+  if (typeof values.message !== "string" || values.message === "") throw new Refusal("--message=<the chairman's message ref> is required");
+  if (!readMessagingConfig(resolve(root), { home }).enabled) throw new Refusal("messaging is OFF (no `messaging` key in .agent-org/project.json); nothing was written");
+  if (!accountIsDeclared(env)) throw new Refusal("no GitHub account is declared (GH_CONFIG_DIR, or an agent workspace); refusing to write as whoever `gh` last logged in as (#1967)");
+  return { values, ref: values.message, row: rowFrom(values.row, trackerRepo(resolve(root))) };
+}
+
+/** The line for `error`, on the stream and under the command name `to` gives, and its exit code; what is not an `Error` is thrown on. */
+function reportFailure(error: unknown, to: { name: string; err: (line: string) => void; }): number {
+  if (!(error instanceof Error)) throw error;
+  to.err(`${to.name}: ${error instanceof MessagingConfigRefusal ? "MALFORMED -- " : ""}${describeError(error)}`);
+  return exitCodeFor(error);
 }
 
 function rowFrom(value: string | undefined, repo: string): RowRef {
@@ -131,16 +152,20 @@ export function createRecorder({ ledger, github }: { ledger: Ledger; github: Git
 /**
  * Is `ref` a message the ledger took in, and (when `text` is given) are those its words? Every refusal says which, so the liaison is told what to mend.
  * `text` null: the words are not the chairman's (a brief), so only the ref is checked.
+ * A message heard from a provider's identity (`from`) is refused unless `unverified` says to accept it: nobody checked who spoke, so it cannot stand for
+ * the chairman's approval or be recorded as his words.
  */
-export function checkMessage(lines: Record<string, any>[], { ref, text }: { ref: string; text: string | null; }): { ok: true; at: string; words: string | null; } | { ok: false; why: string; } {
+export function checkMessage(lines: Record<string, any>[], { ref, text, unverified }: { ref: string; text: string | null; unverified?: "accept"; }): { ok: true; at: string; words: string | null; from: string | null; } | { ok: false; why: string; } {
   const converse = lines.find((line) => line.direction === "in" && line.origin === "converse" && line.messageRef === ref);
   if (converse === undefined) return { ok: false, why: `no message from the chairman with ref ${ref} is in the ledger, so nothing can be recorded from it` };
-  if (text === null) return { ok: true, at: converse.ts, words: null };
+  const from = typeof converse.from === "string" ? converse.from : null;
+  if (from !== null && unverified !== "accept") return { ok: false, why: `message ${ref} was heard from ${from} and nobody verified who spoke, so it cannot stand for the chairman's word; ask him to say it in a message that verifies him` };
+  if (text === null) return { ok: true, at: converse.ts, words: null, from };
   if (text.trim() === "") return { ok: false, why: `no words were given on stdin: pass message ${ref} exactly as the chairman wrote it` };
-  const receipt = lines.find((line) => line.direction === "in" && line.origin === undefined && line.updateId === converse.updateId && line.kind === "message");
+  const receipt = lines.find((line) => line.direction === "in" && line.origin === undefined && line.updateId === converse.updateId && line.kind === "message" && line.from === converse.from);
   if (typeof receipt?.sha256 !== "string") return { ok: false, why: `the ledger holds no hash of message ${ref} (it may have been withheld as a secret), so its words cannot be checked` };
   const words = wordsHashing(text, receipt.sha256);
-  return words === null ? { ok: false, why: `the text given is not the words of message ${ref} (its hash differs from the ledger's), so it was not recorded` } : { ok: true, at: converse.ts, words };
+  return words === null ? { ok: false, why: `the text given is not the words of message ${ref} (its hash differs from the ledger's), so it was not recorded` } : { ok: true, at: converse.ts, words, from };
 }
 
 /**

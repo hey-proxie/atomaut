@@ -28,13 +28,10 @@ import { afterMergeChecksPath, changeChecks, loadChecks, saveChecks } from "./st
  * is filed; and each close not posted yet is posted on its ticket. A file that cannot be read changes nothing, and is logged.
  */
 export async function syncAfterMergeChecks(ctx: PoolContext): Promise<void> {
-  const { settings, store, now } = ctx;
+  const { settings, now } = ctx;
   const path = afterMergeChecksPath(settings.stateDir);
   const swept = await attemptAsync(async () => {
-    const runs = store.get().entries;
-    const planned = plansOf(ctx, ticketsToSeed(loadChecks(path), runs));
-    const seeded = changeChecks(path, (before) => pruneChecks(seedChecks(before, runs, now(), planned), now(), listedIds(runs)));
-    await closeWhatTheBoardSaw(ctx, path, seeded);
+    await closeWhatTheBoardSaw(ctx, path, seedListedChecks(ctx));
     changeChecks(path, (before) => markOverdue(markShownToPerson(before, now()), now()));
     queueCheckRuns(ctx, installedReader(ctx));
     fileFollowUps(ctx, followUpsSaid);
@@ -42,6 +39,21 @@ export async function syncAfterMergeChecks(ctx: PoolContext): Promise<void> {
     await postCloses(ctx, path, unpostedChecks(loadChecks(path)).map(({ id }) => id));
   });
   if (!swept.ok) log(`the After-merge checks in ${path} could not be swept: ${messageOf(swept.error)}`);
+}
+
+/**
+ * Copy every After-merge line a run of `ctx` listed that has no check yet into one, with what its ticket's plan says of it, and drop the closed checks no run lists any more. Returns the file as it now is, and THROWS when it
+ * cannot be read. The comment that lists a merged run's checks calls it first, so it can say who runs each (HEY-25).
+ */
+export function seedListedChecks(ctx: PoolContext): ChecksFile {
+  const { settings, store, now } = ctx;
+  const path = afterMergeChecksPath(settings.stateDir);
+  const runs = store.get().entries;
+  const planned = plansOf(ctx, ticketsToSeed(loadChecks(path), runs));
+  return changeChecks(path, (before) => {
+    const seeded = seedChecks(before, runs, now(), planned);
+    return pruneChecks(seeded, now(), listedIds(seeded, runs));
+  });
 }
 
 /** The checks whose follow-up could not be filed, said once. */

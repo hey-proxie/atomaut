@@ -16,6 +16,9 @@ import { main, runAutoUpdateNow, SERVICE_NAMES, ServiceRefusal, startService, TO
 
 const done = (stdout = ""): RunResult => ({ status: 0, stdout, stderr: "" });
 
+/** The services `unitFor` writes on a Linux host: the listener is a macOS service, and `listener-service.test.ts` checks its plist. */
+const LINUX_SERVICES = SERVICE_NAMES.filter((service) => service !== "listener");
+
 /** The unit text with the section `[Unit]` and the `[Service]` lines, as systemd reads them. */
 const lines = (text: string) => text.split("\n");
 
@@ -42,12 +45,8 @@ test("the herdr unit is refused, naming the fix, when herdr is not on PATH", () 
 test("the instance and the terminal Want= and start After= herdr, and no unit names it in Requires=, BindsTo= or PartOf=", () => {
   const { services, files } = setup();
   files.set(join(services.home, ".config", "herdr", "plugins.json"), JSON.stringify([{ plugin_id: "devswha.herdr-web-ui", plugin_root: "/opt/plugin" }]));
-  for (const name of ["instance", "terminal"] as const) {
-    const text = unitFor(name, services).text;
-    assert.match(text, /^Wants=agent-org-herdr\.service$/m, `${name} starts herdr`);
-    assert.match(text, /^After=network-online\.target agent-org-herdr\.service$/m, `${name} starts after herdr`);
-  }
-  for (const name of SERVICE_NAMES) {
+  for (const name of ["instance", "terminal"] as const) assertStartsAfterHerdr(name, unitFor(name, services).text);
+  for (const name of LINUX_SERVICES) {
     const unit = unitFor(name, services);
     for (const text of [unit.text, unit.companion?.text ?? ""]) {
       assert.doesNotMatch(text, /^(Requires|BindsTo|PartOf|Requisite|Upholds)=.*herdr/m, `${name}: a restart of it must not reach herdr`);
@@ -57,9 +56,14 @@ test("the instance and the terminal Want= and start After= herdr, and no unit na
   assert.doesNotMatch(unitFor("ui", services).text, /agent-org-herdr/, "the ui does not need herdr");
 });
 
+function assertStartsAfterHerdr(name: string, text: string): void {
+  assert.match(text, /^Wants=agent-org-herdr\.service$/m, `${name} starts herdr`);
+  assert.match(text, /^After=network-online\.target agent-org-herdr\.service$/m, `${name} starts after herdr`);
+}
+
 test("herdr is not a service an update restarts", () => {
   assert.equal((TOOL_SERVICES as readonly string[]).includes("herdr"), false);
-  assert.deepEqual([...TOOL_SERVICES], ["instance", "ui"]);
+  assert.deepEqual([...TOOL_SERVICES], ["instance", "ui", "listener"]);
   assert.ok((SERVICE_NAMES as readonly string[]).includes("herdr"));
 });
 

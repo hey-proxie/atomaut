@@ -24,6 +24,10 @@ import { dirname, join, relative } from "node:path";
 import { after, describe, test, test as skippableTest } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { ACCOUNT_LIMIT_FILE, ACCOUNT_LIMIT_FLAG, writeAccountLimits } from "../account-limit.ts";
+import { withMachineryFlag } from "../org-health.ts";
+import { CANARY_STATE_FILE } from "../org-health/claim-and-tick-readings.ts";
+import { emptyCanaryState } from "../org-health/fleet-build-readings.ts";
 import { ACKNOWLEDGEMENT, CHAIRMAN_SENDER, FALLBACK_RECIPIENT, PASSED_REFUSED, PASSED_SEAT_ABSENT, RECIPIENT, SOURCE_LINE, buttonOrderText, createConverse, notReached, provenanceText } from "./converse.ts";
 import { createFakeProvider } from "./fake-provider.ts";
 import { createInbound } from "./inbound.ts";
@@ -159,8 +163,8 @@ function provenanceCases({ test, label }: CaseKit): void {
   });
 }
 
-/** One run: an inbound over a real ledger, the module over a queue file, a fake provider as the chairman's phone. `queue` undefined is the REAL port. */
-function harness({ queue, roster = ROSTER, send } = /** @type {Record<string, any>} */ ({})) {
+/** One run: an inbound over a real ledger, the module over a queue file, a fake provider as the chairman's phone. `queue` undefined is the REAL port, and `live` and `until` are the module's. */
+function harness({ queue, roster = ROSTER, send, live, until } = /** @type {Record<string, any>} */ ({})) {
   nextDir += 1;
   const dir = join(scratch, `run-${nextDir}`);
   delivered.length = 0;
@@ -174,7 +178,7 @@ function harness({ queue, roster = ROSTER, send } = /** @type {Record<string, an
   const events: string[]|undefined = /** @type {string[]} */ ([]);
   const said = recordingQueue(queue, events);
   const tellChairman = send ?? ((message: any) => provider.send(message));
-  const converse = createConverse({ chairman: CHAIRMAN, queuePath, ledger, send: (message) => { events.push(`send: ${message.text}`); return tellChairman(message); }, agents: () => roster, now: () => clock.at, queue: said.port });
+  const converse = createConverse({ chairman: CHAIRMAN, queuePath, ledger, send: (message) => { events.push(`send: ${message.text}`); return tellChairman(message); }, agents: () => roster, now: () => clock.at, queue: said.port, live, until });
   /** @param {unknown} update @returns {any} the accepted value `handle` minted for it */
   const accept = (update: unknown): any => {
     const action = inbound.handle(update);
@@ -204,15 +208,20 @@ function recordingQueue(queue: Record<string, any> | undefined, events = /** @ty
       const original = process.stderr.write;
       words = "";
       process.stderr.write = /** @type {any} */ ((chunk: any) => { words += String(chunk); return true; });
-      try {
-        return queue.promptOrQueue(order);
-      } finally {
-        process.stderr.write = original;
-        process.stderr.write(words);
-      }
+      return thenReplayStderr(() => queue.promptOrQueue(order), original, () => words);
     },
   });
   return { port, words: () => words };
+}
+
+/** Runs `order`, then puts `original` back and writes through it what `heard` says was printed meanwhile. */
+function thenReplayStderr<T>(order: () => T, original: typeof process.stderr.write, heard: () => string): T {
+  try {
+    return order();
+  } finally {
+    process.stderr.write = original;
+    process.stderr.write(heard());
+  }
 }
 
 /** Orders that went with a caution, a dispatch that throws, and a button's order to an idle seat. */
@@ -309,11 +318,12 @@ function promptingSeats({ test, ready }: CaseKit): void {
 
 /** @param {string} path @param {number} count a queue already holding `count` orders for `session` (the liaison unless said) @param {string} [session] */
 function fillQueue(path: string, count: number, session: string = RECIPIENT) {
-  for (let index = 0; index < count; index += 1) {
-    const prompt = `earlier order ${index}`;
-    const id = `handoff/${session}/${createHash("sha256").update(prompt).digest("hex").slice(0, 8)}`;
-    appendFileSync(path, `${JSON.stringify({ id, session, prompt, queuedAt: START - 60_000, decision: false })}\n`);
-  }
+  for (let index = 0; index < count; index += 1) queueEarlierOrder(path, session, `earlier order ${index}`);
+}
+
+function queueEarlierOrder(path: string, session: string, prompt: string) {
+  const id = `handoff/${session}/${createHash("sha256").update(prompt).digest("hex").slice(0, 8)}`;
+  appendFileSync(path, `${JSON.stringify({ id, session, prompt, queuedAt: START - 60_000, decision: false })}\n`);
 }
 
 /** A button's order to the liaison when its queue refuses, and the unverified cases. */
@@ -423,12 +433,7 @@ function inboundAndPresses({ test, ready, queue }: CaseKit): void {
 /** What the chairman is told after a reroute, a double refusal, or the liaison taking it. */
 function reportedToChairman({ test, ready }: CaseKit): void {
   test("done-when 2: what he is told after \"Got it\" for a rerouted message holds none of the queue's words, a handoff, a path, an error class or a session he does not know", async () => {
-    for (const setup of [() => ready({ roster: WITHOUT_LIAISON }), () => { const run = ready(); fillQueue(run.queuePath, DEEP); return run; }]) {
-      const run = setup();
-      await run.converse.forward(run.accept(chairmanUpdate(5)));
-      assert.equal(run.provider.sent.length, 2);
-      plain(run.provider.sent[1].text);
-    }
+    for (const setup of [() => ready({ roster: WITHOUT_LIAISON }), () => { const run = ready(); fillQueue(run.queuePath, DEEP); return run; }]) await assertToldPlainly(setup());
     assert.equal(PASSED_SEAT_ABSENT, "The liaison isn't running; I've passed this to ceo.");
     assert.throws(() => plain("NOT PROMPTED, AND NOT QUEUED: no session named \"liaison\""), "the matcher notices the old refusal text (it can fail)");
     assert.throws(() => plain("sent to worker-7"), "and a session he does not know");
@@ -439,18 +444,7 @@ function reportedToChairman({ test, ready }: CaseKit): void {
     const full = ready();
     fillQueue(full.queuePath, DEEP);
     fillQueue(full.queuePath, DEEP, FALLBACK_RECIPIENT);
-    for (const run of [absent, full]) {
-      const before = run.queued().length;
-      const result = await run.converse.forward(run.accept(chairmanUpdate(5)));
-      assert.equal(result.outcome, "refused");
-      assert.equal(run.queued().length, before, "nothing was queued for anybody");
-      assert.deepEqual(run.provider.sent.map((message) => message.text), [ACKNOWLEDGEMENT, notReached()]);
-      plain(run.provider.sent[1].text);
-      assert.match(run.provider.sent[1].text, /nothing was delivered\. Please send it again\.$/);
-      const line = run.ledgerLines().find((candidate) => candidate.origin === "converse");
-      assert.ok(line, "the ledger holds the converse line");
-      assert.deepEqual([line.verdict, line.taker, line.handoff, line.refusals.length], ["refused", null, null, 2], "both refusals are kept in the ledger");
-    }
+    for (const run of [absent, full]) await assertMessageLost(run);
   });
 
   test("done-when 2, the POSITIVE CONTROL: the liaison present -- one message, one acknowledgement and no extra message, nothing for ceo", async () => {
@@ -464,6 +458,25 @@ function reportedToChairman({ test, ready }: CaseKit): void {
     assert.deepEqual([line.verdict, line.taker, line.refusals], ["queued", RECIPIENT, []]);
     assert.ok(!run.queued()[0].prompt.includes("came to you"), "no reroute line when the liaison took it");
   });
+}
+
+async function assertToldPlainly(run: ReturnType<typeof harness>) {
+  await run.converse.forward(run.accept(chairmanUpdate(5)));
+  assert.equal(run.provider.sent.length, 2);
+  plain(run.provider.sent[1].text);
+}
+
+async function assertMessageLost(run: ReturnType<typeof harness>) {
+  const before = run.queued().length;
+  const result = await run.converse.forward(run.accept(chairmanUpdate(5)));
+  assert.equal(result.outcome, "refused");
+  assert.equal(run.queued().length, before, "nothing was queued for anybody");
+  assert.deepEqual(run.provider.sent.map((message) => message.text), [ACKNOWLEDGEMENT, notReached()]);
+  plain(run.provider.sent[1].text);
+  assert.match(run.provider.sent[1].text, /nothing was delivered\. Please send it again\.$/);
+  const line = run.ledgerLines().find((candidate) => candidate.origin === "converse");
+  assert.ok(line, "the ledger holds the converse line");
+  assert.deepEqual([line.verdict, line.taker, line.handoff, line.refusals.length], ["refused", null, null, 2], "both refusals are kept in the ledger");
 }
 
 /** The liaison's queue refuses (seat absent, inbox full, or a queue that says QUEUED and holds nothing): the message goes to ceo, with the reason. */
@@ -585,6 +598,81 @@ describe("real queue (prompt-session.ts)", () => {
   const port = session && wake ? { promptOrQueue: session.promptOrQueue, run: recordingHerdr, NOT_QUEUED_PREFIX: session.NOT_QUEUED_PREFIX, attributed: session.attributed, EXIT: session.EXIT, STANCE: session.STANCE,
     handoffId: wake.handoffId, readHandoffs: wake.readHandoffs, delivery: { sleep: () => {}, checkout: FAKE_CHECKOUT, contextRoot: scratch }, realPort: true } : null;
   cases(/** @type {any} */ (port ?? fakeQueue), "real", skipReason);
+
+  skippableTest("HEY-69: with live delivery on, a message for a working liaison is typed into its seat, and nothing is queued", { skip: skipReason }, async () => {
+    const run = harness({ queue: port, roster: ROSTER, live: [RECIPIENT] });
+    const result = await run.converse.forward(run.accept(chairmanUpdate(1)));
+    assert.equal(result.outcome, "delivered");
+    assert.deepEqual(run.delivered().map((sent) => sent.label), [RECIPIENT]);
+    assert.deepEqual(run.queued(), []);
+  });
+
+  skippableTest("HEY-79: during the account's Claude pause a message for the liaison is queued and not typed, whether it is idle or live", { skip: skipReason }, async () => {
+    for (const roster of [IDLE_ROSTER, ROSTER]) await assertHeldByPause(harness({ queue: port, roster, live: [RECIPIENT] }));
+  });
+});
+
+/** Records a pause beside the queue of `run`, flag on, then forwards a message: it must be queued for the liaison with nothing typed. */
+async function assertHeldByPause(run: ReturnType<typeof harness>): Promise<void> {
+  const dir = dirname(run.queuePath);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, CANARY_STATE_FILE), JSON.stringify(withMachineryFlag(emptyCanaryState(), { name: ACCOUNT_LIMIT_FLAG, on: true })));
+  writeAccountLimits(join(dir, ACCOUNT_LIMIT_FILE), { [homedir()]: { limitedUntil: Date.now() + 3_600_000, seenOn: "ceo", text: "You've hit your session limit" } });
+  assert.equal((await run.converse.forward(run.accept(chairmanUpdate(1)))).outcome, "queued");
+  assert.deepEqual(run.delivered(), []);
+  assert.deepEqual(run.queued().map((entry) => entry.session), [RECIPIENT]);
+}
+
+/** The fake queue, with each order's `live` and each drain it was asked for recorded. */
+function liveRecording() {
+  const asked: [string, boolean][] = [];
+  const drains: [string, string][] = [];
+  const untils: (AbortSignal | undefined)[] = [];
+  const queue = {
+    ...fakeQueue,
+    promptOrQueue: (order: Record<string, any>) => { asked.push([order.label, order.live]); return fakeQueue.promptOrQueue(order); },
+    drainWhenFree: (recipient: string, path: string, until?: AbortSignal) => { drains.push([recipient, path]); untils.push(until); },
+  };
+  return { queue, asked, drains, untils };
+}
+
+describe("HEY-69: who is typed into while working, and what is drained when it is queued", () => {
+  test("with `live` naming the liaison, the queue is told `live` for the liaison and not for ceo", async () => {
+    const seen = liveRecording();
+    const run = harness({ queue: seen.queue, roster: WITHOUT_LIAISON, live: [RECIPIENT] });
+    await run.converse.forward(run.accept(chairmanUpdate(1)));
+    assert.deepEqual(seen.asked, [[RECIPIENT, true], [FALLBACK_RECIPIENT, false]]);
+    assert.deepEqual(seen.drains, [], "ceo's queued message is left to the tick");
+  });
+
+  test("without it, `live` is false for both", async () => {
+    const seen = liveRecording();
+    const run = harness({ queue: seen.queue, roster: WITHOUT_LIAISON });
+    await run.converse.forward(run.accept(chairmanUpdate(1)));
+    assert.deepEqual(seen.asked, [[RECIPIENT, false], [FALLBACK_RECIPIENT, false]]);
+  });
+
+  test("a message queued for the liaison asks for its drain once, at the queue it was written to", async () => {
+    const seen = liveRecording();
+    const run = harness({ queue: seen.queue, roster: ROSTER });
+    assert.equal((await run.converse.forward(run.accept(chairmanUpdate(1)))).outcome, "queued");
+    assert.deepEqual(seen.drains, [[RECIPIENT, run.queuePath]]);
+  });
+
+  test("the drain is told when to give up, by the module's `until`", async () => {
+    const seen = liveRecording();
+    const { signal } = new AbortController();
+    const run = harness({ queue: seen.queue, roster: ROSTER, until: signal });
+    await run.converse.forward(run.accept(chairmanUpdate(1)));
+    assert.deepEqual(seen.untils, [signal]);
+  });
+
+  test("a message typed into an idle liaison asks for no drain", async () => {
+    const seen = liveRecording();
+    const run = harness({ queue: seen.queue, roster: IDLE_ROSTER });
+    assert.equal((await run.converse.forward(run.accept(chairmanUpdate(1)))).outcome, "delivered");
+    assert.deepEqual(seen.drains, []);
+  });
 });
 
 describe("the queue file, when the listener names none", () => {
@@ -664,8 +752,8 @@ describe("done-when 1: no queue entry is ever addressed to anyone but the liaiso
     assert.match(code, /export const FALLBACK_RECIPIENT = "ceo";/);
     assert.equal((code.match(/\.promptOrQueue\(/g) ?? []).length, 1, "one call to the queue: `promptOrQueue`, which delivers to an idle seat and queues for a busy one");
     assert.deepEqual(code.match(/\blabel: [^,;]+,/g), ["label: recipient,"], "the call's label is a parameter; no other `label:` is passed anywhere");
-    assert.equal([...code.matchAll(/(?<!function )\bdispatch\(q, recipient, /g)].length, 1, "dispatch is reached only through attempt");
-    const attempts = [...code.matchAll(/(?<!function )\battempt\(q, (\w+), /g)].map((match) => match[1]);
+    assert.equal([...code.matchAll(/(?<!function )\bdispatch\(queuePort, recipient, /g)].length, 1, "dispatch is reached only through attempt");
+    const attempts = [...code.matchAll(/(?<!function )\battempt\(queuePort, (\w+), /g)].map((match) => match[1]);
     assert.deepEqual(attempts, ["RECIPIENT", "FALLBACK_RECIPIENT"], "attempt is reached twice, the liaison first and the fallback second, by the constants");
     assert.equal([...code.matchAll(/(?<!function )\bsubmit\(await port\(\), /g)].length, 2, "submit is reached twice: once for a message, once for a button, and neither names a recipient");
     assert.equal((code.match(/"ceo"/g) ?? []).length, 1, "ceo is named once, as the fallback constant, and nowhere else");

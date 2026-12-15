@@ -15,14 +15,13 @@
 // the graph misses is caught there; `check:changed` is the fast check, not the gate.
 import { readFileSync, statSync } from "node:fs";
 import { dirname, join, posix, relative, resolve, sep } from "node:path";
-// The tool's own comment stripper (blanks to whitespace of the same length), so a path or an import inside a comment is not an edge.
-import { stripComments } from "../../src/lib/local-import-closure.ts";
+import { blankComments } from "../../src/lib/blank-comments.ts";
 
 /** Every file mapped to the files that import it directly, all paths relative to the repository root with `/` separators. */
 export type ImporterMap = ReadonlyMap<string, readonly string[]>;
 
-/** The files a graph is built from: their repo-relative path and their text with comments blanked. */
-export interface SourceText { path: string; text: string }
+/** The files a graph is built from: their repo-relative path, their text with comments blanked, and the text as written, for what parses it. */
+export interface SourceText { path: string; text: string; raw: string }
 
 /** How a file reaches a changed one: the changed file it started from, and the files between (importer first, the changed file last). */
 export interface Reach { changed: string; via: readonly string[]; kind: "imports" | "names" }
@@ -44,14 +43,15 @@ const toRepoPath = (root: string, absolute: string): string => relative(root, ab
 const isFile = (path: string): boolean => statSync(path, { throwIfNoEntry: false })?.isFile() === true;
 
 /**
- * Read every file in `paths` (repo-relative) with its comments blanked. A path with no file is skipped: `git ls-files` lists a tracked file deleted in the working tree, and its importers are
+ * Read every file in `paths` (repo-relative), as written and with its comments blanked. A path with no file is skipped: `git ls-files` lists a tracked file deleted in the working tree, and its importers are
  * reached through the specifier they keep. Any other failure (permission, a directory, an I/O error) THROWS, naming the path: a file the graph could not read looks like a file with no imports,
  * and the tests that import the changed file through it would be left out without a word.
  */
 export function loadSources(root: string, paths: readonly string[]): SourceText[] {
   return paths.flatMap((path) => {
     try {
-      return [{ path, text: stripComments(readFileSync(join(root, path), "utf8")) }];
+      const raw = readFileSync(join(root, path), "utf8");
+      return [{ path, text: blankComments(raw), raw }];
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
       throw new Error(`check:changed cannot read ${path}, so the import graph would silently omit its imports: ${(error as Error).message}`, { cause: error });
@@ -112,16 +112,17 @@ export function filesReaching(importers: ImporterMap, sources: readonly SourceTe
 
 /** Walk the importers breadth-first from `seed`, recording for each file reached the chain that reached it. */
 function walkImporters(importers: ImporterMap, seed: string, firstHop: readonly string[], reached: Map<string, Reach>, kind: Reach["kind"]): void {
-  let frontier: Array<{ file: string; via: readonly string[] }> = firstHop.map((file) => ({ file, via: [seed] }));
-  while (frontier.length > 0) {
-    const next: typeof frontier = [];
-    for (const { file, via } of frontier) {
-      if (reached.has(file)) continue;
-      reached.set(file, { changed: seed, via, kind });
-      for (const importer of importers.get(file) ?? []) next.push({ file: importer, via: [file, ...via] });
-    }
-    frontier = next;
-  }
+  let frontier: Hop[] = firstHop.map((file) => ({ file, via: [seed] }));
+  while (frontier.length > 0) frontier = frontier.flatMap((hop) => visit(importers, hop, { reached, changed: seed, kind }));
+}
+
+type Hop = Readonly<{ file: string; via: readonly string[] }>;
+type Walk = Readonly<{ reached: Map<string, Reach>; changed: string; kind: Reach["kind"] }>;
+
+function visit(importers: ImporterMap, { file, via }: Hop, { reached, changed, kind }: Walk): Hop[] {
+  if (reached.has(file)) return [];
+  reached.set(file, { changed, via, kind });
+  return (importers.get(file) ?? []).map((importer) => ({ file: importer, via: [file, ...via] }));
 }
 
 /** The sources whose text names `path` as a string, other than `path` itself: a test that reads a file by its path covers a change to it. */

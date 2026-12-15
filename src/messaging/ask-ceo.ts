@@ -63,14 +63,18 @@ async function gateParser(): Promise<ParseWaits> {
  *   pnpm is reached through `pnpmCliInvocation` and never spawned by name (`pnpm.cmd` on Windows is refused by CVE-2024-27980; `no-npm-spawn.test.ts` holds the tree to it). The helper throws when
  *   it finds no pnpm, and that is a value here, `error`, so the outcome is `failed` and says nothing was sent.
  */
-function runPnpm({ args, input, cwd, env }: Invocation): Ran {
+function runPnpm(invocation: Invocation): Ran {
   try {
-    const pnpm = pnpmCliInvocation(args);
-    const { status, stdout, stderr, error } = spawnSync(pnpm.command, pnpm.args, { input, cwd, env, encoding: "utf8" });
-    return { status, stdout, stderr, ...(error ? { error } : {}) };
+    return spawnPnpm(invocation);
   } catch (cause) {
     return { status: null, stdout: "", stderr: "", error: cause instanceof Error ? cause : new Error(String(cause)) };
   }
+}
+
+function spawnPnpm({ args, input, cwd, env }: Invocation): Ran {
+  const pnpm = pnpmCliInvocation(args);
+  const { status, stdout, stderr, error } = spawnSync(pnpm.command, pnpm.args, { input, cwd, env, encoding: "utf8" });
+  return { status, stdout, stderr, ...(error ? { error } : {}) };
 }
 
 /**
@@ -80,14 +84,14 @@ export function createAsker({ ledger, parseWaits, run, cwd, env }: { ledger: Led
   return {
     /** `text` is the liaison's own question. Never throws for a refusal: it is a value. */
     async ask({ row, ref, text }: { row: RowRef; ref: string; text: string; }): Promise<Outcome> {
-      const checked = checkMessage(ledger.read(), { ref, text: null });
+      const checked = checkMessage(ledger.read(), { ref, text: null, unverified: "accept" });
       if (!checked.ok) return { outcome: "refused", say: checked.why };
       if (text.trim() === "") return { outcome: "refused", say: "no question was given on stdin; nothing was sent" };
       if (!namesWhatClearsIt(text, parseWaits)) {
         return { outcome: "refused", say: `the question names nothing that clears it, so nothing was sent: add a \`Waiting-for:\` line the gate reads (e.g. \`Waiting-for: unlabelled <the answer label> #${row.number}\`, the label coming off the row being the answer)` };
       }
       const args = ["run", "prompt:session", "--", RECIPIENT, DECISION_FLAG];
-      return outcomeOf(run({ args, input: orderText({ ref, row, text }), cwd, env }));
+      return outcomeOf(run({ args, input: orderText({ ref, row, text, from: checked.from }), cwd, env }));
     },
   };
 }
@@ -97,10 +101,11 @@ export function namesWhatClearsIt(text: string, parseWaits: ParseWaits): boolean
   return parseWaits(text).some((wait: { state: string; }) => READABLE_WAITS.includes(wait.state));
 }
 
-/** The question, with the liaison named as its author and the row and message it is about in front. */
-export function orderText({ ref, row, text }: { ref: string; row: RowRef; text: string; }): string {
+/** The question, with the liaison named as its author and the row and message it is about in front; `from` is the identity an event's message came from. */
+export function orderText({ ref, row, text, from = null }: { ref: string; row: RowRef; text: string; from?: string | null; }): string {
+  const message = from === null ? `the chairman's Telegram message ${ref}` : `message ${ref} from ${from} (speaker not verified)`;
   return [
-    `Asked of you by the liaison, for a ruling; not from a session and not written by the chairman. It follows the chairman's Telegram message ${ref}.`,
+    `Asked of you by the liaison, for a ruling; not from a session and not written by the chairman. It follows ${message}.`,
     `Row: ${row.repo}#${row.number}`,
     "",
     text.trim(),

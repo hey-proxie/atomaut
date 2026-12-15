@@ -21,7 +21,7 @@ import { newHostAlertState, type HostAlertReads, type HostAlertState } from "./h
 import { newLegacySweepState, type LegacySweepState, type LegacyTmp } from "./legacy-tmp.ts";
 import { defaultGit, type Git } from "./worktree.ts";
 import { codexSessionsDir } from "./outcomes/reviewer-tokens.ts";
-import { noReviewerMemory, reviewerMemoryPath, readReviewerMemory, type ReviewerMemory, type ReviewerPort, type ReviewerRef, REVIEWER_LOGIN } from "./reviewer-port.ts";
+import { noReviewerMemory, reviewerMemoryPath, readReviewerMemory, type ReviewerMemory, type ReviewerPort, type ReviewerRef, reviewerLogin } from "./reviewer-port.ts";
 import { type DrainStore } from "./pool-drain.ts";
 import { type PullRead } from "./board-view/pull-review-state.ts";
 import { type StackMergeAsk } from "./stack-merge.ts";
@@ -375,7 +375,7 @@ export function newPoolContext(store: QueueStore, deps: PoolDeps): PoolContext {
   const greenSeen = new Map<string, number>();
   const reviewerDropped = new Set<string>();
   /** The feedback a worker answers is read without the reviewer's own reviews, so its verdict never moves `feedbackAt`. */
-  const feedbackIgnores = settings.reviewer === null ? [] : [REVIEWER_LOGIN];
+  const feedbackIgnores = settings.reviewer === null ? [] : [reviewerLogin()];
   /** Each live run's Claude session id by its workspace, as herdr last reported it (it changes when herdr restarts a session). */
   const claudeSessions = new Map<string, string>();
   /** The new-ticket runs whose drafts are being read, by id, so a tick that sees the same outcome meanwhile reads them once. */

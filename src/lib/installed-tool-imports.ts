@@ -12,7 +12,7 @@
 // module adds the one edge kind it does not have and leaves its resolution of relative specifiers to it.
 import { readFileSync, statSync } from "node:fs";
 import { dirname, join, parse, resolve } from "node:path";
-import { stripComments } from "./local-import-closure.ts";
+import { blankComments } from "./blank-comments.ts";
 
 const TOOL_PACKAGE = "agent-org";
 const TOOL_IMPORT = new RegExp(String.raw`import\s+(?:([^;]*?)\s+from\s+)?['"](${TOOL_PACKAGE}/[^'"]+)['"]`
@@ -26,11 +26,11 @@ const TOOL_IMPORT = new RegExp(String.raw`import\s+(?:([^;]*?)\s+from\s+)?['"]($
  * @returns {{ target: string, names: string[] }[]}
  */
 export function toolImports(file: string): { target: string; names: string[]; }[] {
-  const src = stripComments(readFileSync(file, "utf8"));
+  const src = blankComments(readFileSync(file, "utf8"));
   const out = /** @type {{ target: string, names: string[] }[]} */ ([]);
-  for (const m of src.matchAll(TOOL_IMPORT)) {
-    const target = installedFile(dirname(file), m[2] ?? m[3]);
-    if (target !== null) out.push({ target, names: m[1] ? boundNames(m[1]) : [] });
+  for (const match of src.matchAll(TOOL_IMPORT)) {
+    const target = installedFile(dirname(file), match[2] ?? match[3]);
+    if (target !== null) out.push({ target, names: match[1] ? boundNames(match[1]) : [] });
   }
   return out;
 }
@@ -62,9 +62,10 @@ function boundNames(clause: string): string[] {
  * @returns {string | null}
  */
 function installedFile(from: string, specifier: string): string | null {
-  for (let dir = resolve(from); ; dir = dirname(dir)) {
-    const candidate = join(dir, "node_modules", specifier);
-    if (statSync(candidate, { throwIfNoEntry: false })?.isFile()) return candidate;
+  const candidateIn = (dir: string) => join(dir, "node_modules", specifier);
+  let dir = resolve(from);
+  for (; !statSync(candidateIn(dir), { throwIfNoEntry: false })?.isFile(); dir = dirname(dir)) {
     if (dir === parse(dir).root) return null;
   }
+  return candidateIn(dir);
 }

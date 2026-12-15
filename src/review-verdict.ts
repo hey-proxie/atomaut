@@ -42,6 +42,17 @@ import { createHash } from "node:crypto";
  */
 const WORDS = /\b(un-?convinced|not[\s-]+(?:\w+[\s-]+){0,3}convinced|convinced)\b/i;
 
+/**
+ * `needs a decision` (HEY-82), READ IN THE OPENER'S OWN VERDICT PLACE ALONE, right after its first colon: unlike `convinced`, the words are ordinary prose anywhere else ("this needs a decision").
+ * It is neither an approval nor a block: the reviewer would block only on a departure from a plan decision whose premise the pull request shows is false, which no worker can resolve.
+ */
+const NEEDS_DECISION = /^[^:]*:[\s*]*(needs[\s-]+a[\s-]+decision)\b/i;
+
+/** The verdicts a review can carry; `unrecognised` and `none` are not verdicts. */
+export type Verdict = "convinced" | "not-convinced" | "needs-decision";
+
+const VERDICTS: ReadonlySet<string> = new Set<Verdict>(["convinced", "not-convinced", "needs-decision"]);
+
 /** An opener that says a comment is a VERDICT at all. Three are in use; the fourth is already coming. */
 const OPENER = /\b(?:Review|Re-read)\s+(?:of|at)\b/i;
 
@@ -128,9 +139,9 @@ export function refusalLiftedAt(pr: any, oid: string | null | undefined): boolea
  */
 export function headMatches(stated: string | null, actual: string) {
   if (!stated || !actual) return false;
-  const a = stated.toLowerCase();
-  const b = actual.toLowerCase();
-  return a.startsWith(b) || b.startsWith(a);
+  const statedLower = stated.toLowerCase();
+  const actualLower = actual.toLowerCase();
+  return statedLower.startsWith(actualLower) || actualLower.startsWith(statedLower);
 }
 
 /**
@@ -188,11 +199,11 @@ export function refusalLifted({ refused, failingThen, failingNow }: { refused: b
  * shorter being a prefix of the longer is the whole test; equality would find nothing.
  *
  * @param {{ comments: { body: string, id?: number | string }[], head: string, prAuthor?: string | null }} q
- * @returns {{ verdict: "convinced" | "not-convinced" | null, by: string | null,
+ * @returns {{ verdict: Verdict | null, by: string | null,
  *             byIsAuthor: boolean | null, id: number | string | null, examined: number }}
  */
 export function verdictAtHead({ comments, head, prAuthor = null }: { comments: { body: string; id?: number | string; author?: string | null; review?: boolean; }[]; head: string; prAuthor?: string | null; }): {
-    verdict: "convinced" | "not-convinced" | null; by: string | null;
+    verdict: Verdict | null; by: string | null;
     byIsAuthor: boolean | null; id: number | string | null; examined: number;
 } {
   const examined = comments?.length ?? 0;
@@ -202,17 +213,17 @@ export function verdictAtHead({ comments, head, prAuthor = null }: { comments: {
   // NEWEST WINS. `reviewer.md` settles a re-review by the LAST verdict at the head ("a PR you reviewed
   // earlier whose head has moved since is not done"), and a reviewer who writes `not-convinced` and then
   // `convinced` at the same head has changed their mind, not written two verdicts.
-  for (let i = comments.length - 1; i >= 0; i -= 1) {
-    const c = comments[i];
-    const parsed = verdictHereAt(c, head, prAuthor);
+  for (let commentIndex = comments.length - 1; commentIndex >= 0; commentIndex -= 1) {
+    const comment = comments[commentIndex];
+    const parsed = verdictHereAt(comment, head, prAuthor);
     if (!parsed) continue;
     return {
-      verdict: parsed.verdict as "convinced" | "not-convinced" | null,
+      verdict: parsed.verdict as Verdict,
       by: parsed.author,
       // `null`, NOT `false`, when the opener named nobody -- see the header. This is the field callers get
       // wrong, so it is the one that refuses to guess.
       byIsAuthor: parsed.author === null || prAuthor === null ? null : parsed.author === prAuthor,
-      id: c?.id ?? null,
+      id: comment?.id ?? null,
       examined,
     };
   }
@@ -229,7 +240,7 @@ export function verdictAtHead({ comments, head, prAuthor = null }: { comments: {
  */
 function verdictHereAt(comment: any, head: string, prAuthor: string | null) {
   const parsed = reviewVerdict(comment?.body ?? "");
-  if (parsed.verdict !== "convinced" && parsed.verdict !== "not-convinced") return null;
+  if (!VERDICTS.has(parsed.verdict)) return null;
   if (!headMatches(parsed.head, head)) return null;
   if (comment?.review === true) return parsed;
   const opener = openerLine(comment?.body ?? "") ?? "";
@@ -263,24 +274,26 @@ function openerLine(text: string): string | null {
  * `head` and `author` come from the opener line only (#1259) and are `null` when that line does not carry them.
  *
  * @param {string} body
- * @returns {{ verdict: "convinced" | "not-convinced" | "unrecognised" | "none", word: string | null,
+ * @returns {{ verdict: Verdict | "unrecognised" | "none", word: string | null,
  *             head: string | null, author: string | null }}
  */
 export function reviewVerdict(body: string): {
-    verdict: "convinced" | "not-convinced" | "unrecognised" | "none"; word: string | null;
+    verdict: Verdict | "unrecognised" | "none"; word: string | null;
     head: string | null; author: string | null;
 } {
   const text = typeof body === "string" ? body : "";
   const opener = openerLine(text);
   const head = opener ? firstCapture(opener, [HEAD_AFTER_AT, HEAD]) : null;
   const author = opener ? firstCapture(opener, [AUTHOR_IN_CONVENTION, AUTHOR]) : null;
-  const m = WORDS.exec(text);
-  if (m) {
-    const word = m[0].toLowerCase().replace(/\s+/g, " ");
+  const asked = opener ? NEEDS_DECISION.exec(opener) : null;
+  if (asked) return { verdict: "needs-decision", word: asked[1], head, author };
+  const match = WORDS.exec(text);
+  if (match) {
+    const word = match[0].toLowerCase().replace(/\s+/g, " ");
     // NEGATION IS A SEPARATE MECHANISM FROM THE BOUNDARY, and conflating them is how one gets fixed by
     // breaking the other. `\bconvinced\b` is TRUE for "not convinced yet" and correctly so -- the word IS
     // present. What decides the verdict is which of the three alternatives above matched.
-    return { verdict: word === "convinced" ? "convinced" : "not-convinced", word: m[0], head, author };
+    return { verdict: word === "convinced" ? "convinced" : "not-convinced", word: match[0], head, author };
   }
   return OPENER.test(text)
     ? { verdict: "unrecognised", word: null, head, author }
@@ -290,8 +303,8 @@ export function reviewVerdict(body: string): {
 /** @param {string} line @param {RegExp[]} patterns @returns {string | null} the first pattern's capture that matches */
 function firstCapture(line: string, patterns: RegExp[]): string | null {
   for (const pattern of patterns) {
-    const m = pattern.exec(line);
-    if (m) return m[1];
+    const match = pattern.exec(line);
+    if (match) return match[1];
   }
   return null;
 }

@@ -31,7 +31,7 @@
 // nothing to name the release by. A refusal there is the storm again for every such checkout, and a guard that cannot stand behind a verdict does not refuse on it; it logs
 // the rule files `origin/main` has that this checkout lacks, so the fail-open is never silent.
 //
-// A LEAF MODULE: its imports are `local-import-closure.ts`, `git-env.ts` and `release-tag.ts`, which import nothing but `node:` builtins (the last nothing at all).
+// A LEAF MODULE: its imports are `local-import-closure.ts`, `git-env.ts` and `release-tag.ts`, which reach nothing but `node:` builtins and `blank-comments.ts`, a module with no imports.
 // `row-claim.ts` is reachable from a pre-install entry, so a package specifier here would die with
 // ERR_MODULE_NOT_FOUND before `pnpm install` -- `pre-install-import-graph.test.ts` is what proves it.
 import { execFileSync } from "node:child_process";
@@ -107,9 +107,7 @@ export function staleRuleReason({ repoRoot, entry, run, files, compare, log = lo
       + "  try again.";
   }
   if (behind === 0) {
-    // NOT REFUSED, AND NOT SILENT: main holds rule files no release has, so no checkout the host can start holds them either.
-    const unreleased = unreleasedFiles({ repoRoot: root, files: spec, release, run });
-    if (unreleased.length > 0) log(`stale-rule-guard: origin/main holds ${unreleased.length} rule file(s) that ${release.replace("refs/tags/", "")} does not (${unreleased.join(", ")}); not refusing, the host cannot run them yet.`);
+    noteUnreleased({ root, spec, run, log }, release);
     return null;
   }
   // NAMES WHAT MOVED, not what was searched. A refusal listing the whole pathspec makes the reader compare
@@ -121,6 +119,12 @@ export function staleRuleReason({ repoRoot, entry, run, files, compare, log = lo
     + "  A refusal printed from a retired rule names a policy the org no longer has -- measured on\n"
     + "  2026-09-12, when a claim was refused by BOTH halves of a sentence describing rules that had been\n"
     + "  replaced four minutes apart. Update this checkout and ask again.";
+}
+
+/** NOT REFUSED, AND NOT SILENT: main holds rule files the newest `release` does not, so no checkout the host can start holds them either. `log` is given those of `spec` in `root`, as `run` reads them. */
+function noteUnreleased({ root, spec, run, log }: { root: string; spec: string[]; run?: (args: string[]) => string; log: (line: string) => void; }, release: string): void {
+  const unreleased = unreleasedFiles({ repoRoot: root, files: spec, release, run });
+  if (unreleased.length > 0) log(`stale-rule-guard: origin/main holds ${unreleased.length} rule file(s) that ${release.replace("refs/tags/", "")} does not (${unreleased.join(", ")}); not refusing, the host cannot run them yet.`);
 }
 
 /**

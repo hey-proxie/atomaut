@@ -14,6 +14,7 @@ import type { RunEvent } from "./queue/run-log.ts";
 import type { ReadBoard } from "./read-routes.ts";
 import { ciViewOf } from "./ci-spend/view.ts";
 import { afterMergeQueueView, afterMergeTicketView } from "./after-merge/route.ts";
+import { idleFillQueueView } from "./idle-fill/figures.ts";
 import type { TicketCheck } from "./board-view.ts";
 import type { Ticket } from "./source.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
@@ -24,8 +25,8 @@ import { withoutKeys } from "../lib/without-keys.ts";
  */
 export const LIST_FIELDS = [
   "ticket", "phase", "outcome", "waiting", "prompt", "allowance", "declined", "trackerState", "pullStates", "queuedAt", "startedAt", "finishedAt", "workspace", "pane", "blockers", "model", "effort", "pathsFailure", "pathsRetryAt", "blockersReadAt", "blockersFailure", "toolVersion",
-  "stoppedForUpdate", "stoppedForBlocker", "ciHold", "resume", "sessionWait", "sessionNote", "overlapOverride", "waitSince", "overlapSince", "reservedSince", "repos", "plan", "planned", "ticketChange", "ticketChanges", "learned", "review", "batch", "talkFrom",
-  "blockersDeclared", "talk", "partial", "declared", "partialOverruled", "steps", "completedBy", "reopenFailure", "afterMerge", "planSteps", "plannedRepo", "projectRepo", "paths", "regionPaths", "generated", "overlapStack", "pushed", "committedFiles", "stepPaths", "pullFiles", "waitMerged",
+  "stoppedForUpdate", "stoppedForBlocker", "ciHold", "resume", "idleSince", "idleBackground", "sessionWait", "sessionNote", "overlapOverride", "waitSince", "overlapSince", "reservedSince", "repos", "plan", "planned", "ticketChange", "ticketChanges", "learned", "review", "batch", "talkFrom",
+  "blockersDeclared", "talk", "partial", "declared", "partialOverruled", "steps", "stepBase", "completedBy", "reopenFailure", "afterMerge", "planSteps", "plannedRepo", "projectRepo", "paths", "regionPaths", "generated", "overlapStack", "pushed", "committedFiles", "stepPaths", "pullFiles", "waitMerged",
   "published", "worker", "handedBack", "readopted", "lostInRestart", "working", "verdictNotPosted", "reviewerRefused", "retargets", "stackBase", "checkHeads", "queueHeads", "cancelledRerunStopped", "outcomeHeads", "outcomeBlocks", "pullHeads", "tokens", "waitingOnTicket", "opened", "crashRetry", "autoAnswer", "brokenBlockers", "cycleRound",
 ] as const satisfies readonly (keyof Entry)[];
 
@@ -79,7 +80,7 @@ export function queueView(board: ViewBoard) {
   // `publishWhen`: when a run can be published here (`tickets.providers.publish.when`), so the page ticks the runs `queuePublish` accepts. `live`: every live run by the rule `update` counts them by, writer runs of
   // every mode and the publish run among them, which `agent-org mcp`'s `restart_board` refuses to restart under (A11-504).
   return { ...queue, entries, live: liveRunsOf(board.store.get()), publishWhen: board.settings.publishWhen, openedPullLog: openedPullLog(stored.runLog), writers: (queue.writers ?? []).filter(isTicketWriter).map(shownWriter), held: board.pool.held?.() ?? null, pulls: board.pool.pullReviews?.() ?? {}, claimWarning: board.pool.claimWarning?.() ?? null, hostAlerts: board.pool.hostAlerts?.() ?? [], update: board.update(),
-    ...afterMergeQueueView(board.settings.stateDir, (board.now ?? Date.now)()) };
+    ...afterMergeQueueView(board.settings.stateDir, (board.now ?? Date.now)()), ...idleFillQueueView(board.settings, (board.now ?? Date.now)()) };
 }
 
 /** The events of each run's log that say the board opened a pull request for it, by ticket key: the whole of the log the Runs page reads (`unlistedPulls`, A11-286), which is the run's own page's to read in full. */

@@ -3,7 +3,7 @@
 //
 // WHEN THE MEMBER BELOW A STACKED PULL REQUEST MERGES, THE BOARD MERGES THE DEFAULT BRANCH INTO IT, NEVER BY A REBASE AND NEVER BY A FORCE-PUSH. The house rules forbid both (as A11-150 settled for a moved blocker branch, `stack-rebase.ts`), so the
 // merge is the code host's `updateBranch`: GitHub's own merge of a pull request's base into its branch, as the workers' account, refused when the head moved since it was read. A11-106 has moved the pull request's base to the default branch by then,
-// so only the bottom open member is merged into here. The members above it follow when its branch moves: `rebaseStacked` merges a moved blocker branch into the run stacked on it.
+// so only the bottom open member is merged into here. The members above it follow when its branch moves: `rebaseStacked` merges a moved blocker branch into the run stacked on it, and `pool-follow-below.ts` does it for a stack the board found (HEY-89).
 //
 // A MEMBER LEFT WITH NOTHING OF ITS OWN IS CLOSED. When everything a member held merged with the member below it, merging the default branch in leaves its pull request with no changes: the files it changes are none, or only the scaffolding every worker's pull request
 // carries (`SCAFFOLD_DIRS`). The board closes it with a comment, once the read of its files is one it can trust (`emptyMember`).
@@ -45,7 +45,7 @@ const CLOSED = /^#(\d+) closed: everything it held merged with #(\d+)/;
 const EMPTY = /^#(\d+) has no changes of its own after #(\d+) merged(, and closing it failed: |: close it, because this code host cannot)/;
 
 /** The number a pull request's address ends in. PURE. */
-const numberOf = (url: string): string => url.replace(/\/+$/, "").split("/").pop() ?? url;
+export const numberOf = (url: string): string => url.replace(/\/+$/, "").split("/").pop() ?? url;
 
 /**
  * What the board does for one pull request above a member that merged. It asks for a restack once for each merged member below. Otherwise it asks for nothing and keeps the restack note it wrote before: a "restacked" note stays true, and a note about
@@ -107,8 +107,13 @@ export const isEmptyMemberNote = (note: string): boolean => EMPTY.test(note);
  * including a refusal, which the board tries again. PURE.
  */
 export function restackedAfter(note: string, url: string): string | null {
+  return AFTER_MERGED.exec(note)?.[2] === COULD_NOT ? null : memberNamedBy(note, url);
+}
+
+/** The merged member that `note`, any restack note about `url`, names, a refusal's included (HEY-44), or null as for {@link restackedAfter}. PURE. */
+export function memberNamedBy(note: string, url: string): string | null {
   const found = AFTER_MERGED.exec(note);
-  const [number, merged] = found !== null && found[2] !== COULD_NOT ? [found[1], found[4]] : emptyOf(note);
+  const [number, merged] = found === null ? emptyOf(note) : [found[1], found[4]];
   if (number !== numberOf(url) || merged === undefined) return null;
   return url.replace(/\/pull\/\d+\/?$/, `/pull/${merged}`);
 }

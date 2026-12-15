@@ -4,7 +4,7 @@
 //
 // POSITIVE CONTROLS (the vacuity failure from both sides): every "no order" assertion has a twin that DOES order, so `ciHealthOrders` is
 // not vacuous; `NO COMMENT` and `SILENT` each have a case a function returning `PRESENT` would turn RED on; and the project-script pin
-// names its own skip and asserts it did not skip when the host names a checkout that has the script. Mutations, both directions, are
+// names its own skip and asserts it did not skip when a checkout is named on purpose (HEY-76). Mutations, both directions, are
 // pasted in the pull request.
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
@@ -18,6 +18,7 @@ import { homeHostConfig } from "./host-config.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow, type FakeRowsWorld } from "./plugins/fakes/code-host-rows.ts";
+import { PROJECT_TREE_ENV } from "./test-host-project-tree.ts";
 
 const MONDAY_SLOT = { minute: 43, hour: 6, weekday: 1 };
 const SLOT_AT = "2026-10-05T06:43:00.000Z";
@@ -219,7 +220,7 @@ test("the declaration names the workflow and the issue beside each tracker's rep
 // ---- the pin against the project's own script
 // The heading rule is DERIVED from `scripts/ci-health.ts`, so a change to it there must not leave this module looking for a heading
 // nobody writes. Read as TEXT (importing it would need that project's node_modules). A host naming no checkout with the script is a
-// skip that says so; the second test asserts the skip is not the ordinary case.
+// skip that says so; the second test fails such a skip when a checkout was named on purpose.
 
 const SCRIPT = (() => {
   try {
@@ -232,7 +233,9 @@ const SCRIPT = (() => {
   }
 })();
 
-test("the heading, the seven-day window and the already-posted rule are still the script's", { skip: SCRIPT === null ? "the host names no primary checkout with scripts/ci-health.ts" : false }, () => {
+const HOW_TO_RUN_THE_PIN = `run the pin with ${PROJECT_TREE_ENV}=<a checkout of the project> (docs/project-tree-dependency.md)`;
+
+test("the heading, the seven-day window and the already-posted rule are still the script's", { skip: SCRIPT === null ? `the host names no primary checkout with scripts/ci-health.ts: ${HOW_TO_RUN_THE_PIN}` : false }, () => {
   assert.ok(SCRIPT);
   assert.match(SCRIPT.text, /commentHeading = \(\{ date \}(?:: \{[^}]*\})?\) => `## CI health, week of \$\{date\}`/);
   assert.match(SCRIPT.text, /const WINDOW_DAYS = 7;/);
@@ -240,9 +243,13 @@ test("the heading, the seven-day window and the already-posted rule are still th
   assert.match(SCRIPT.text, /const date = window\.since\.slice\(0, "YYYY-MM-DD"\.length\);/);
 });
 
-// #1650: the fixture project has no scripts/ci-health.ts, so the pin above skips there, and this meta test skips with it: the named reason is the missing script, not the host.
-test("the script pin RAN: under the acceptance command's AGENT_ORG_HOST the project's script is found", { skip: process.env.AGENT_ORG_HOST ? (SCRIPT === null ? "#1650: AGENT_ORG_HOST names a checkout with no scripts/ci-health.ts (the fixture project), so the pin above skips there by design" : false) : "AGENT_ORG_HOST is unset, so the pin above may legitimately skip" }, () => {
-  assert.ok(SCRIPT, "AGENT_ORG_HOST is set but its primary checkout has no scripts/ci-health.ts: the pin above skipped");
+/**
+ * #1650, HEY-76: the runner serves the fixture project, which has no scripts/ci-health.ts, so the pin above skips unless a checkout is named on
+ * purpose. Named, a skip of the pin is a failure. The variable is in the next test's NAME because rstest lists a skipped test by name and drops its reason.
+ */
+const PIN_NOT_ASKED_FOR = `${PROJECT_TREE_ENV} is unset, so the runner serves the fixture project, which has no scripts/ci-health.ts: ${HOW_TO_RUN_THE_PIN}`;
+test(`the script pin RAN: the checkout ${PROJECT_TREE_ENV} names has the project's script`, { skip: process.env[PROJECT_TREE_ENV] ? false : PIN_NOT_ASKED_FOR }, () => {
+  assert.ok(SCRIPT, `${PROJECT_TREE_ENV} is set but the checkout it names has no scripts/ci-health.ts: the pin above skipped`);
 });
 
 // ---- #4080: every declared tracker is read, not the first

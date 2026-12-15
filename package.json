@@ -6,7 +6,7 @@
   "description": "An AI agent organisation as a tool: rows, claims, the board, the merge queue and the wake gate, run against the repository it is installed in.",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/a11ign/agent-org.git"
+    "url": "git+https://github.com/hey-proxie/atomaut.git"
   },
   "bin": {
     "agent-org": "src/bin.ts"
@@ -31,9 +31,9 @@
     "node": ">=24"
   },
   "dependencies": {
-    "@a11ign/toolchain": "^0.16.0",
+    "@a11ign/toolchain": "^0.17.1",
     "@clack/prompts": "1.9.0",
-    "playwright-core": "1.65.1",
+    "playwright-core": "1.65.2",
     "smol-toml": "1.9.1"
   },
   "devDependencies": {
@@ -41,9 +41,9 @@
     "@rstest/core": "^0.12.6",
     "@types/node": "^25.9.12",
     "eslint": "10.16.0",
-    "eslint-plugin-astro": "3.2.2",
+    "eslint-plugin-astro": "3.2.3",
     "eslint-plugin-clean-code-book": "file:vendor/eslint-plugin-clean-code-book-0.0.0-main.5e93434.tgz",
-    "eslint-plugin-jsdoc": "65.4.2",
+    "eslint-plugin-jsdoc": "65.7.3",
     "jiti": "2.7.0",
     "typescript": "^6.0.3",
     "typescript-eslint": "8.74.0",
@@ -53,7 +53,7 @@
     "typescript": "^6.0.3"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit -p tsconfig.json --incremental --tsBuildInfoFile node_modules/.cache/tsc/typecheck.tsbuildinfo",
+    "typecheck": "node src/suite-slot-hold.ts low -- tsc --noEmit -p tsconfig.json --incremental --tsBuildInfoFile node_modules/.cache/tsc/typecheck.tsbuildinfo",
     "check:changed": "node scripts/check-changed.ts",
     "lint": "node scripts/lint.ts",
     "test": "node scripts/test-entry.ts",
@@ -73,7 +73,8 @@
     "chairman:correct": "node src/messaging/correct.ts",
     "chairman:ask-ceo": "node src/messaging/ask-ceo.ts",
     "chairman:watch": "node src/messaging/watch-list.ts",
-    "chairman:queue": "node src/messaging/session-queue.ts"
+    "chairman:queue": "node src/messaging/session-queue.ts",
+    "interrupt:session": "node src/interrupt-session.ts"
   },
   "files": [
     "src",

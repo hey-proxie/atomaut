@@ -69,6 +69,18 @@ test("board_status says the board is up, its version, slots, runs, why each queu
   ].join("\n"));
 });
 
+test("A11-559: board_status says the idle fill's count of the day beside its cap, that the cap is reached, or that it is off, and nothing when the board sends none", async () => {
+  const line = async (idleFill?: { on: boolean; count: number; cap: number }) => {
+    const queue = { ...(ROUTES["GET /api/queue"] as object), ...(idleFill === undefined ? {} : { idleFill }) };
+    const { text } = await call("board_status", {}, { ...ROUTES, "GET /api/queue": queue });
+    return text.split("\n").filter((each) => each.startsWith("Idle fill"));
+  };
+  assert.deepEqual(await line({ on: true, count: 4, cap: 10 }), ["Idle fill: 4 of 10 today"]);
+  assert.deepEqual(await line({ on: true, count: 10, cap: 10 }), ["Idle fill: cap reached"]);
+  assert.deepEqual(await line({ on: false, count: 0, cap: 10 }), ["Idle fill: off"]);
+  assert.deepEqual(await line(), []);
+});
+
 /** board_status's four host lines (A11-478) for `host`. */
 async function hostLinesOf(host: HostRead): Promise<string[]> {
   const { text } = await call("board_status", {}, { ...ROUTES, "GET /api/host": host });
@@ -83,6 +95,12 @@ test("A11-478: a host within its cores says only its load, and a service that is
     "Host: load 3.1 (1 min) of 16 cores",
     "Services: TERMINAL stopped, AUTO-UPDATE unknown (systemctl: Failed to connect to bus), WATCHDOG not registered, herdr running, instance running, ui running",
   ]);
+});
+
+test("HEY-71: the voice listener is not listed on a host that never started it, and is listed first when it is registered and stopped", async () => {
+  const withListener = (state: "not-registered" | "stopped") => ({ ...HOST, services: [...HOST.services, { name: "listener" as const, state }] });
+  assert.equal((await hostLinesOf(withListener("not-registered")))[1], "Services: herdr running, instance running, ui running, terminal running, auto-update running, watchdog running");
+  assert.equal((await hostLinesOf(withListener("stopped")))[1], "Services: LISTENER stopped, herdr running, instance running, ui running, terminal running, auto-update running, watchdog running");
 });
 
 test("A11-478: the version and auto-update lines say the newest release, the main channel, and a status that is missing or unreadable", async () => {

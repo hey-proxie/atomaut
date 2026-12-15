@@ -25,7 +25,8 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve, sep } from "node:path";
-import { defaultCatalog, pluginsOfConcern } from "../plugins/registry.ts";
+import { folderOf, settingsRootOf, type DeclaredFolders } from "../lib/settings-root.ts";
+import { blockSettings, defaultCatalog, pluginNamed, pluginsOfConcern } from "../plugins/registry.ts";
 
 export const PROJECT_FILE = ".agent-org/project.json";
 /** Where a secret reference may point, relative to the home directory. */
@@ -35,7 +36,17 @@ export const knownProviders = (): readonly string[] => pluginsOfConcern(defaultC
 /** The field defaults of a summary that is DECLARED. It is not what an absent `summary` key means: that is no summary at all. */
 export const DEFAULT_SUMMARY = Object.freeze({ at: "08:00", timezone: "Europe/London" });
 
-const ALLOWED_KEYS = new Set(["provider", "enabled", "tokenFile", "chairmanFile", "announcementsFile", "summary", "milestones"]);
+/**
+ * Core's own keys are these two and `CORE_MESSAGING_SETTINGS`. A PROVIDER BRINGS ITS OWN KEYS (HEY-70): beside core's, `messaging` takes what the named plugin's manifest declares and nothing else.
+ * `tokenFile` and `chairmanFile` are required of a provider that declares them and `null` for one that does not (a voice keeps no secret). Its other keys reach it unread.
+ */
+const CORE_KEYS = ["provider", "enabled"];
+/** Core's settings, beside the two keys that name the provider and switch it: they stay when `agent-org plugin` changes the provider. */
+export const CORE_MESSAGING_SETTINGS: readonly string[] = ["summary", "milestones", "liveDelivery"];
+/** The provider settings core reads itself, as confined paths. */
+const FILE_KEYS = ["tokenFile", "chairmanFile", "announcementsFile"];
+/** The recipients `liveDelivery` may name. `ceo`, the fallback, is never typed into mid-turn. */
+const LIVE_RECIPIENTS: readonly string[] = ["liaison"];
 const ALLOWED_SUMMARY_KEYS = new Set(["at", "timezone"]);
 const TIME_OF_DAY = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -53,41 +64,54 @@ export class MessagingConfigRefusal extends Error {
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
 export type MessagingOff = { enabled: false };
-export type MessagingOn = { enabled: true; provider: string; tokenFile: string; chairmanFile: string; announcementsFile: string | null; summary: { at: string; timezone: string } | null; milestones: string | null };
+export type MessagingOn = {
+  enabled: true; provider: string; tokenFile: string | null; chairmanFile: string | null; announcementsFile: string | null; summary: { at: string; timezone: string } | null; milestones: string | null;
+  liveDelivery: readonly string[];
+  /** The provider's own keys as the file holds them, for the plugin to read and refuse. */
+  plugin: Readonly<Record<string, unknown>>;
+};
 
 /**
- * Read `<root>/.agent-org/project.json`'s `messaging` key. An unreadable or unparseable file is a refusal and not "off": the file
+ * Read the `messaging` key of the declaration of the project checked out at `root`: `<root>/.agent-org/project.json`, or the same file under the
+ * settings root the host file declares for that checkout (HEY-2, `settingsRootOf`). An unreadable or unparseable file is a refusal and not "off": the file
  * that says whether to message the chairman being unreadable is not the same fact as its saying no.
  */
-export function readMessagingConfig(root: string, { home, read = readFileSync }: { home?: string; read?: typeof readFileSync; } = {}): MessagingOff | MessagingOn {
-  const path = join(root, PROJECT_FILE);
-  let text: string;
+export function readMessagingConfig(root: string, { home, read = readFileSync, env = process.env }: { home?: string; read?: typeof readFileSync; env?: Record<string, string | undefined>; } = {}): MessagingOff | MessagingOn {
+  const settings = settingsRootOf(root, { env, read: (path) => String(read(path, "utf8")) });
+  const path = join(settings, PROJECT_FILE);
+  return parseMessagingConfig(parsedDeclaration(declarationText(path, read), path), { home, source: path, root, settings });
+}
+
+function declarationText(path: string, read: typeof readFileSync): string {
   try {
-    text = String(read(path, "utf8"));
+    return String(read(path, "utf8"));
   } catch (cause) {
     throw new MessagingConfigRefusal("(file)", "the declaration cannot be read", path, { cause });
   }
-  let parsed: unknown;
+}
+
+function parsedDeclaration(text: string, path: string): unknown {
   try {
-    parsed = JSON.parse(text);
+    return JSON.parse(text);
   } catch (cause) {
     throw new MessagingConfigRefusal("(file)", "it is not valid JSON", path, { cause });
   }
-  return parseMessagingConfig(parsed, { home, source: path, root });
 }
 
 /**
  * PURE: a test drives every refusal with a plain object. `parsed` is the whole parsed `project.json`;
- * `home` is where `~` and the secret directory are anchored, `root` where `milestones` is.
+ * `home` is where `~` and the secret directory are anchored, `root` (the checkout) where a `milestones` file of the repository is, and `settings` (the
+ * settings root, `root` unless it is kept apart) where one under `.agent-org/` is.
  */
-export function parseMessagingConfig(parsed: unknown, { home = homedir(), source = PROJECT_FILE, root = process.cwd() }: { home?: string; source?: string; root?: string; } = {}): MessagingOff | MessagingOn {
+export function parseMessagingConfig(parsed: unknown, { home = homedir(), source = PROJECT_FILE, root = process.cwd(), settings = root }: { home?: string; source?: string; root?: string; settings?: string; } = {}): MessagingOff | MessagingOn {
   if (!isObject(parsed)) throw new MessagingConfigRefusal("(file)", "it must be a JSON object", source);
   const document = parsed;
   if (!Object.hasOwn(document, "messaging")) return { enabled: false };
   const key = document.messaging;
   if (!isObject(key)) throw new MessagingConfigRefusal("messaging", `it must be an object, not ${describe(key)}`, source);
   const holder = key;
-  refuseUnknownKeys(holder, ALLOWED_KEYS, "messaging", source);
+  const declared = declaredSettings(holder.provider);
+  refuseUnknownKeys(holder, new Set([...CORE_KEYS, ...CORE_MESSAGING_SETTINGS, ...declared]), "messaging", source);
   if (holder.enabled !== undefined && typeof holder.enabled !== "boolean") {
     throw new MessagingConfigRefusal("messaging.enabled", `it must be true or false, not ${describe(holder.enabled)}`, source);
   }
@@ -95,13 +119,24 @@ export function parseMessagingConfig(parsed: unknown, { home = homedir(), source
   const config: MessagingOn = {
     enabled: true,
     provider: readProvider(holder.provider, source),
-    tokenFile: readSecretReference(holder.tokenFile, "messaging.tokenFile", home, source),
-    chairmanFile: readSecretReference(holder.chairmanFile, "messaging.chairmanFile", home, source),
+    tokenFile: declared.includes("tokenFile") ? readSecretReference(holder.tokenFile, "messaging.tokenFile", home, source) : null,
+    chairmanFile: declared.includes("chairmanFile") ? readSecretReference(holder.chairmanFile, "messaging.chairmanFile", home, source) : null,
     announcementsFile: readOptionalSecretReference(holder.announcementsFile, "messaging.announcementsFile", home, source),
     summary: readSummary(holder.summary, source),
-    milestones: readMilestonesPath(holder.milestones, root, source),
+    milestones: readMilestonesPath(holder.milestones, { checkout: root, settings }, source),
+    liveDelivery: readLiveDelivery(holder.liveDelivery, source),
+    plugin: Object.fromEntries(declared.filter((name) => !FILE_KEYS.includes(name) && holder[name] !== undefined).map((name) => [name, holder[name]])),
   };
   return holder.enabled === false ? { enabled: false } : config;
+}
+
+/**
+ * The settings the manifest of `provider` declares. For a name that is no provider, every provider's, so that a misspelt key is still the one named, and `readProvider` then
+ * refuses the name.
+ */
+function declaredSettings(provider: unknown): string[] {
+  const named = typeof provider === "string" && knownProviders().includes(provider) ? [provider] : knownProviders();
+  return [...new Set(named.flatMap((name) => blockSettings(pluginNamed(defaultCatalog(), name)!)))];
 }
 
 /** A name for the type, for a message that must say what it found instead. */
@@ -169,12 +204,16 @@ function readTimezone(timezone: unknown, source: string) {
   if (typeof timezone !== "string" || timezone === "") {
     throw new MessagingConfigRefusal("messaging.summary.timezone", `it must be a non-empty string, not ${describe(timezone)}`, source);
   }
+  refuseUnknownTimezone(timezone, source);
+  return timezone;
+}
+
+function refuseUnknownTimezone(timezone: string, source: string): void {
   try {
     new Intl.DateTimeFormat("en-GB", { timeZone: timezone });
   } catch (cause) {
     throw new MessagingConfigRefusal("messaging.summary.timezone", `\`${timezone}\` is not a timezone this runtime knows`, source, { cause });
   }
-  return timezone;
 }
 
 function readSummaryTime(at: unknown, source: string): string {
@@ -185,13 +224,30 @@ function readSummaryTime(at: unknown, source: string): string {
 }
 
 /**
+ * OPT-IN (HEY-69): an absent `value` is `[]`, and no seat is typed into mid-turn. Each name must be one of {@link LIVE_RECIPIENTS}; a refusal names
+ * the file `source`.
+ */
+function readLiveDelivery(value: unknown, source: string): readonly string[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) {
+    throw new MessagingConfigRefusal("messaging.liveDelivery", `it must be an array of recipient names, not ${describe(value)}`, source);
+  }
+  const unknown = value.find((name) => !LIVE_RECIPIENTS.includes(name));
+  if (unknown !== undefined) {
+    throw new MessagingConfigRefusal("messaging.liveDelivery", `${JSON.stringify(unknown)} takes no live delivery (known: ${LIVE_RECIPIENTS.join(", ")})`, source);
+  }
+  return value;
+}
+
+/**
  * THE MILESTONES FILE IS OPT-IN: an absent key is `null`. A present one is a path inside the project, resolved against its root.
  */
-function readMilestonesPath(value: unknown, root: string, source: string): string | null {
+function readMilestonesPath(value: unknown, folders: Readonly<DeclaredFolders>, source: string): string | null {
   if (value === undefined) return null;
   if (typeof value !== "string" || value === "") {
     throw new MessagingConfigRefusal("messaging.milestones", `it must be a non-empty path, not ${describe(value)}`, source);
   }
+  const root = folderOf(value, folders);
   const resolved = resolve(root, value);
   if (!resolved.startsWith(resolve(root) + sep)) {
     throw new MessagingConfigRefusal("messaging.milestones", `\`${value}\` is not a file inside the project (the declaration is the project's own and is read from there)`, source);

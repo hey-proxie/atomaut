@@ -261,7 +261,7 @@ test("A11-286: a failure of the watch that runs again once the files are listed 
   const { host, fixture, entry, head } = world({ queue });
   host.branchUpdates.answers.set(URL, { kind: "conflict" });
   let reads = 0;
-  const failing = fixture.restart({ codeHost: { ...host, readPullFeedback: async (...args: Parameters<typeof host.readPullFeedback>) => { reads += 1; if (reads > 1) throw new Error("gh exploded\nsecond line"); return await host.readPullFeedback(...args); } } });
+  const failing = fixture.restart({ codeHost: { ...host, readPullFeedback: async (...args: Parameters<typeof host.readPullFeedback>) => { if (args[1] !== "") reads += 1; if (reads > 1) throw new Error("gh exploded\nsecond line"); return await host.readPullFeedback(...args); } } });
   const said = await logged(async () => {
     await failing.watchFeedback();
     await until(() => reads > 1, "the second watch ran");

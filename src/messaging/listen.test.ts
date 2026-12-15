@@ -23,11 +23,14 @@ import { fileURLToPath } from "node:url";
 const HOST_FILE = join(homedir(), "repos", "a11y-witness", ".agent-org", "host.json");
 if (!process.env.AGENT_ORG_HOST && existsSync(HOST_FILE)) process.env.AGENT_ORG_HOST = HOST_FILE;
 
-const { clearKeyboardOf, createForwarder, tellingWhenUndelivered, retryUndeliveredNotices, startNoticeRetries, NOTICE_MAX_TRIES, main, verifyingReaders, EXIT, USAGE } = await import("./listen.ts");
+const { clearKeyboardOf, createForwarder, tellingWhenUndelivered, retryUndeliveredNotices, startNoticeRetries, NOTICE_MAX_TRIES, main, verifyingReaders, EXIT, USAGE, ROOM_CHAIRMAN, roomChairman } = await import("./listen.ts");
 const { createConverse, notReached } = await import("./converse.ts");
 const { createInbound } = await import("./inbound.ts");
 const { createLedger, readLedgerLines } = await import("./ledger.ts");
 const { createFakeProvider } = await import("./fake-provider.ts");
+const { createIntentHandler } = await import("./intent.ts");
+const { checkMessage } = await import("./record.ts");
+const { verifyApproval } = await import("./session-queue.ts");
 
 const CHAIRMAN = Object.freeze({ userId: 4242, chatId: 4242 });
 /** The message id of a request the organisation sent: a reply to it is an answer, and a reply to anything else is conversation. */
@@ -305,12 +308,13 @@ function telegram(/** @type {unknown[]} */ updates: unknown[]) {
   /** @type {string[]} */ const said: string[] = [];
   let polls = 0;
   const reply = (/** @type {unknown} */ result: unknown) => ({ ok: true, json: async () => ({ ok: true, result }) });
+  const nextPoll = () => {
+    polls += 1;
+    if (polls > 1) controller.abort();
+    return polls === 1 ? updates : [];
+  };
   const fetch = async (/** @type {string} */ url: string, /** @type {{ body: string }} */ init: { body: string; }) => {
-    if (url.endsWith("/getUpdates")) {
-      polls += 1;
-      if (polls > 1) controller.abort();
-      return reply(polls === 1 ? updates : []);
-    }
+    if (url.endsWith("/getUpdates")) return reply(nextPoll());
     if (url.endsWith("/sendMessage")) said.push(JSON.parse(init.body).text);
     return reply(url.endsWith("/sendMessage") ? { message_id: 700 + said.length } : true);
   };
@@ -358,24 +362,28 @@ describe("the default onForward, through main() (done-when 1 and 2, running)", (
     const control = await run([]);
     assert.ok(control.reached > 0, `a plain run never reached the fake: ${control.err.join("\n")}`);
 
-    for (const argv of [["--help"], ["-h"]]) {
-      const help = await run(argv);
-      assert.equal(help.reached, 0, `${argv.join(" ")} reached Telegram`);
-      assert.deepEqual(help.out, [USAGE]);
-      assert.deepEqual(help.err, []);
-      assert.equal(help.code, EXIT.ok);
-    }
-    for (const argv of [["--no-such-flag"], ["--root=/elsewhere"], ["stray"], ["--no-such-flag", "--help"]]) {
-      const refused = await run(argv);
-      assert.equal(refused.reached, 0, `${argv.join(" ")} reached Telegram`);
-      assert.deepEqual(refused.out, []);
-      assert.match(refused.err.join("\n"), new RegExp(argv[0].replace(/^-+/, "").replace(/=.*/, "")));
-      assert.match(refused.err.join("\n"), /usage: messaging:listen/);
-      assert.equal(refused.code, EXIT.refused, `${argv.join(" ")} did not exit with the refused code`);
-    }
+    for (const argv of [["--help"], ["-h"]]) assertHelpOnly(argv, await run(argv));
+    for (const argv of [["--no-such-flag"], ["--root=/elsewhere"], ["stray"], ["--no-such-flag", "--help"]]) assertFlagRefused(argv, await run(argv));
   });
 
 });
+
+type FlagRun = { code: number; out: string[]; err: string[]; reached: number; };
+
+function assertHelpOnly(argv: string[], help: FlagRun) {
+  assert.equal(help.reached, 0, `${argv.join(" ")} reached Telegram`);
+  assert.deepEqual(help.out, [USAGE]);
+  assert.deepEqual(help.err, []);
+  assert.equal(help.code, EXIT.ok);
+}
+
+function assertFlagRefused(argv: string[], refused: FlagRun) {
+  assert.equal(refused.reached, 0, `${argv.join(" ")} reached Telegram`);
+  assert.deepEqual(refused.out, []);
+  assert.match(refused.err.join("\n"), new RegExp(argv[0].replace(/^-+/, "").replace(/=.*/, "")));
+  assert.match(refused.err.join("\n"), /usage: messaging:listen/);
+  assert.equal(refused.code, EXIT.refused, `${argv.join(" ")} did not exit with the refused code`);
+}
 
 describe("the default onForward, through main() (done-when 1 and 2, running)", () => {
   test("a queue that will not load is told to the chairman through the running listener, and the next update is still handled", async () => {
@@ -390,16 +398,16 @@ describe("the default onForward, through main() (done-when 1 and 2, running)", (
   });
 });
 
-const X = "zq-fake-value-0";
+const FAKE_VALUE = "zq-fake-value-0";
 const MIXED = "Aq9Zx7Lm2Kp4Vb8Nc3Jd5Hs6";
 const GITHUB = ["gh", "p_", "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"].join("");
 /** Each of these holds a credential of the row's classes 1 to 3, and each needs the real classifier to refuse it. */
 const CREDENTIAL_MESSAGES = [
-  `My password is: ${X}`, `password is ${X}`, `password: ${X}`, `password = ${X}`, `pw: ${X}`, `pwd=${X}`, `here's my password ${X}`, `my password ${X}`,
-  `${X} is my password`, GITHUB, ["xox", "b-1234567890-abcdefghijkl"].join(""), ["AK", "IA", "ABCDEFGHIJKLMNOP"].join(""), MIXED, `look: ${MIXED} thanks`,
+  `My password is: ${FAKE_VALUE}`, `password is ${FAKE_VALUE}`, `password: ${FAKE_VALUE}`, `password = ${FAKE_VALUE}`, `pw: ${FAKE_VALUE}`, `pwd=${FAKE_VALUE}`, `here's my password ${FAKE_VALUE}`, `my password ${FAKE_VALUE}`,
+  `${FAKE_VALUE} is my password`, GITHUB, ["xox", "b-1234567890-abcdefghijkl"].join(""), ["AK", "IA", "ABCDEFGHIJKLMNOP"].join(""), MIXED, `look: ${MIXED} thanks`,
 ];
 /** What of the value must appear nowhere afterwards: the whole, and a piece too long to be a coincidence. */
-const FRAGMENTS = [X, "zq-fake", "fake-value", GITHUB.slice(0, 20), MIXED, MIXED.slice(4, 14), "abcdefghijkl", "ABCDEFGHIJKLMNOP"];
+const FRAGMENTS = [FAKE_VALUE, "zq-fake", "fake-value", GITHUB.slice(0, 20), MIXED, MIXED.slice(4, 14), "abcdefghijkl", "ABCDEFGHIJKLMNOP"];
 
 /** The running loop over real `createInbound`, the real forwarder and the real `converse`, with a recorder at every port that leaves the process. */
 async function run(/** @type {string[]} */ texts: string[]) {
@@ -449,22 +457,7 @@ describe("#3442: a credential reaches neither the queue, the answers path, the l
 
   test("every credential message: the queue port is never called, `answers` never sees it, the one reply carries no replyTo, and nothing is written with any part of it", async () => {
     assert.equal(CREDENTIAL_MESSAGES.length, 14, "the population is not empty");
-    for (const text of CREDENTIAL_MESSAGES) {
-      const result = await run([text]);
-      const label = text.replace(X, "<X>").slice(0, 30);
-      assert.deepEqual(result.queue, [], `the queue was called for ${label}`);
-      assert.deepEqual(result.toAnswers, [], `answers read ${label}`);
-      assert.equal(result.wire.deleted.length, 1, `${label} was not deleted from the chat`);
-      assert.equal(result.wire.sent.length, 1, `${label}: exactly one reply`);
-      assert.equal(Object.hasOwn(result.wire.sent[0], "replyTo") && result.wire.sent[0].replyTo !== undefined, false, `the reply to ${label} quotes the message`);
-      for (const fragment of FRAGMENTS) {
-        assert.ok(!result.ledgerText.includes(fragment), `the ledger holds ${fragment} after ${label}`);
-        assert.ok(!JSON.stringify(result.wire).includes(fragment), `the chat was sent ${fragment} after ${label}`);
-      }
-      const lines = result.ledgerText.trim().split("\n").map((line) => JSON.parse(line));
-      assert.equal(lines.length, 1, "one line: the verdict, and nothing from converse");
-      assert.ok(["drop", "withhold"].includes(lines[0].verdict) && lines[0].sha256 === null, `${label}: ${lines[0].verdict}, hash ${lines[0].sha256}`);
-    }
+    for (const text of CREDENTIAL_MESSAGES) assertCredentialDropped(text, await run([text]));
   });
 
   test("a withheld message is told once and the same message resent with 'not a secret' is queued", async () => {
@@ -476,12 +469,34 @@ describe("#3442: a credential reaches neither the queue, the answers path, the l
   });
 
   test("a credential and a benign message in one batch: only the benign one is queued", async () => {
-    const result = await run([`password: ${X}`, "how is the queue today?"]);
+    const result = await run([`password: ${FAKE_VALUE}`, "how is the queue today?"]);
     assert.equal(result.queue.length, 1);
     assert.equal(result.toAnswers.length, 1);
-    assert.ok(!JSON.stringify(result.queue).includes(X));
+    assert.ok(!JSON.stringify(result.queue).includes(FAKE_VALUE));
   });
 });
+
+type CredentialRun = Awaited<ReturnType<typeof run>>;
+
+function assertCredentialDropped(text: string, result: CredentialRun) {
+  const label = text.replace(FAKE_VALUE, "<X>").slice(0, 30);
+  assert.deepEqual(result.queue, [], `the queue was called for ${label}`);
+  assert.deepEqual(result.toAnswers, [], `answers read ${label}`);
+  assert.equal(result.wire.deleted.length, 1, `${label} was not deleted from the chat`);
+  assert.equal(result.wire.sent.length, 1, `${label}: exactly one reply`);
+  assert.equal(Object.hasOwn(result.wire.sent[0], "replyTo") && result.wire.sent[0].replyTo !== undefined, false, `the reply to ${label} quotes the message`);
+  assertNoFragmentIn(result, label);
+  const lines = result.ledgerText.trim().split("\n").map((line) => JSON.parse(line));
+  assert.equal(lines.length, 1, "one line: the verdict, and nothing from converse");
+  assert.ok(["drop", "withhold"].includes(lines[0].verdict) && lines[0].sha256 === null, `${label}: ${lines[0].verdict}, hash ${lines[0].sha256}`);
+}
+
+function assertNoFragmentIn(result: CredentialRun, label: string) {
+  for (const fragment of FRAGMENTS) {
+    assert.ok(!result.ledgerText.includes(fragment), `the ledger holds ${fragment} after ${label}`);
+    assert.ok(!JSON.stringify(result.wire).includes(fragment), `the chat was sent ${fragment} after ${label}`);
+  }
+}
 
 describe("the unit and the source", () => {
   test("the chairman-listen unit sets AGENT_ORG_HOST to the project's host.json (done-when 3)", () => {
@@ -571,5 +586,129 @@ describe("(#3646) the walk-through's readers are handed the fleet-watch files an
 
   test("CONTROL: the program passes what `hostFiles` named, and not nothing (the readers above would refuse if it did not)", () => {
     assert.match(SOURCE, /createWatchReaders\(trackerRepo\(root\), now, await hostFiles\(/);
+  });
+});
+
+describe("HEY-69: what the listener wires", () => {
+  test("converse gets the project's `liveDelivery`, and the listener's default seat port is `interrupt:session` for the liaison", () => {
+    assert.match(SOURCE, /createConverse\(\{[^}]*live: config\.liveDelivery, until: ending\.signal \}\)/);
+    assert.match(SOURCE, /interruptSeat: \(\) => interruptSession\(\{ label: RECIPIENT \}\)/);
+  });
+
+  test("the drain's waits are ended when the listener ends, however the polling ended", () => {
+    assert.match(SOURCE, /keepStop\(endingWaits\(ending, startNoticeRetries\(/);
+    assert.match(SOURCE, /ending\.abort\(\);\s*return stop\(\);/);
+    assert.match(SOURCE, /until: ending\.signal/);
+  });
+});
+
+describe("HEY-68: messaging contract 1.2 in the running listener", () => {
+  test("HEY-68: intents reach onIntent and never the queue", async () => {
+    const { ledger, inbound } = core();
+    const provider = createFakeProvider({ interruptible: true });
+    const queue = recordingQueue();
+    const forwarded: unknown[] = [];
+    for (const kind of ["stop", "wake", "sleep"] as const) provider.receiveIntent(kind);
+    const offsets = { read: () => undefined, write: () => {} };
+    let seatInterrupts = 0;
+    const onIntent = createIntentHandler({ provider, ledger, log: () => {}, interruptSeat: () => { seatInterrupts += 1; return { outcome: "interrupted" }; } });
+    await provider.listen({ inbound, offsets, chairman: CHAIRMAN, sleep: async () => {}, onForward: (accepted) => { forwarded.push(accepted); }, onIntent });
+    assert.deepEqual(ledger.read().map((line) => [line.direction, line.kind, line.intent]), [["in", "intent", "stop"], ["in", "intent", "wake"], ["in", "intent", "sleep"]]);
+    assert.equal(provider.interrupts, 1);
+    assert.equal(seatInterrupts, 1);
+    assert.deepEqual([queue.calls, forwarded, provider.sent], [[], [], []]);
+  });
+
+  test("an inbound event from the provider's identity is queued for the liaison, saying nobody verified who spoke", async () => {
+    const { ledger } = core();
+    const provider = createFakeProvider({ identity: { from: "room" } });
+    const inbound = createInbound({ ledger, chairman: CHAIRMAN, identity: provider.identity });
+    const queue = recordingQueue();
+    const conversation = createConverse({ chairman: CHAIRMAN, ledger, send: (message) => provider.send(message), queue: queue.port, queuePath: "/nowhere/queue.jsonl", agents: () => [{ label: "liaison", status: "idle" }] });
+    provider.receiveEvent({ id: 1, from: "room", kind: "message", text: "what is ready" });
+    const offsets = { read: () => undefined, write: () => {} };
+    await provider.listen({ inbound, offsets, chairman: CHAIRMAN, sleep: async () => {}, onForward: async (accepted) => { await conversation.forward(accepted); } });
+    assert.equal(queue.calls.length, 1);
+    assert.equal(queue.calls[0].sender, "chairman via room");
+    assert.match(queue.calls[0].text, /NOT verified/);
+    assert.match(queue.calls[0].text, /^Message: event-1 \(event 1\)$/m);
+    assert.doesNotMatch(queue.calls[0].text, /Telegram/);
+    assert.equal(provider.sent[0].replyTo, "event-1");
+
+    const lines = ledger.read();
+    for (const text of ["what is ready", null]) {
+      const refused = checkMessage(lines, { ref: "event-1", text });
+      assert.match(!refused.ok ? refused.why : "accepted", /nobody verified who spoke/);
+    }
+    assert.equal(verifyApproval(lines, { ref: "event-1", words: "what is ready" }).ok, false, "it approves nothing in the chairman's queue");
+    const asked = checkMessage(lines, { ref: "event-1", text: null, unverified: "accept" });
+    assert.equal(asked.ok && asked.from, "room", "and ceo can still be asked about it");
+    assert.equal(checkMessage(lines, { ref: "1", text: null }).ok, false, "no Telegram ref names it");
+  });
+
+  test("an identity's message the queue could not take is ledgered under its own ref, as unverified", async () => {
+    const { ledger } = core();
+    const inbound = createInbound({ ledger, chairman: CHAIRMAN, identity: { from: "room" } });
+    const action = inbound.accept({ id: 2, from: "room", kind: "message", text: "what is ready" });
+    assert.ok(action.action === "forward");
+    const told: unknown[] = [];
+    const forward = tellingWhenUndelivered({ ledger, send: async (message) => { told.push(message.replyTo); return { messageRef: "n-1" }; }, converse: () => { throw new Error("no queue"); } });
+    await assert.rejects(forward(action.accepted), /could not be reached/);
+    const line = ledger.read().at(-1);
+    assert.deepEqual([line?.messageRef, line?.from, told], ["event-2", "room", ["event-2"]]);
+  });
+
+  test("the listener hands its provider the intent handler, checks events against its identity, and sends a spoken one the spoken form", () => {
+    assert.match(SOURCE, /onIntent: createIntentHandler\(\{ provider, ledger, log: err, interruptSeat: deps\.interruptSeat \}\)/);
+    assert.match(SOURCE, /createInbound\(\{ ledger, chairman, identity: provider\.identity \}\)/);
+    assert.match(SOURCE, /const send = speaking\(provider\.capabilities, /);
+  });
+});
+
+/**
+ * A project whose messaging is the voice, and a PATH whose `ffmpeg` hands over one recorded utterance and then keeps the microphone open. The listener is the real one
+ * of the real plugin; only the program on the PATH and `fetch` (the transcription server) are fixtures. The PATH holds the shell's own tools beside it and no
+ * more, so a Mac's `afplay` is not found and no test run makes a sound.
+ */
+function voiceInstallation() {
+  nextDir += 1;
+  const home = join(scratch, `home-${nextDir}`);
+  const root = join(scratch, `root-${nextDir}`);
+  const bin = join(scratch, `bin-${nextDir}`);
+  for (const directory of [home, join(root, ".agent-org"), bin]) mkdirSync(directory, { recursive: true });
+  writeFileSync(join(root, ".agent-org", "project.json"), JSON.stringify({ schema: 1, messaging: { provider: "voice" } }));
+  const tone = Buffer.alloc(16_000 * 2);
+  for (let sample = 0; sample < 16_000; sample += 1) tone.writeInt16LE(sample % 2 === 0 ? 8000 : -8000, sample * 2);
+  writeFileSync(join(bin, "audio.pcm"), Buffer.concat([tone, Buffer.alloc(32_000)]));
+  writeFileSync(join(bin, "ffmpeg"), `#!/bin/sh\ncat '${join(bin, "audio.pcm")}'\nexec sleep 30\n`, { mode: 0o700 });
+  const path = process.env.PATH;
+  process.env.PATH = `${bin}:/bin`;
+  return { home, root, state: join(home, ".local", "state", "agent-org", "messaging"), restorePath: () => { process.env.PATH = path; } };
+}
+
+describe("HEY-70: a provider with an identity and no chairman file", () => {
+  test("the voice listens with no chairman file, forwards what follows the wake phrase, and keeps its offset apart from Telegram's", { timeout: 20_000 }, async () => {
+    const { home, root, state, restorePath } = voiceInstallation();
+    mkdirSync(state, { recursive: true });
+    writeFileSync(join(state, "offset.json"), JSON.stringify({ offset: 41 }));
+    const telegramOffset = readFileSync(join(state, "offset.json"), "utf8");
+    const controller = new AbortController();
+    const fetch = async () => new Response(JSON.stringify({ text: "Hey Claude, what is ready?" }));
+    const forwarded: Record<string, any>[] = [];
+    const lines: string[] = [];
+    const code = await main({
+      root, home, env, github, fetch: fetch as typeof globalThis.fetch, signal: controller.signal, err: (line) => lines.push(line),
+      onForward: (accepted) => { forwarded.push(accepted); controller.abort(); },
+    }).finally(restorePath);
+    assert.equal(code, EXIT.ok, lines.join("\n"));
+    assert.deepEqual(forwarded.map(({ text, from, chatId }) => [text, from, chatId]), [["what is ready?", "voice:room", ROOM_CHAIRMAN.chatId]]);
+    assert.equal(readFileSync(join(state, "offset.json"), "utf8"), telegramOffset, "Telegram asked for updates from a voice event id would never be given one again");
+    assert.equal(existsSync(join(state, "offset-voice.json")), true);
+  });
+
+  test("a provider with neither a chairman file nor an identity is refused, naming it", () => {
+    assert.throws(() => roomChairman({ provider: "mute" }, {}),
+      (error: Error & { refusal?: boolean }) => error.refusal === true && error.message === "messaging.provider mute has no chairman file and declares no identity");
+    assert.equal(roomChairman({ provider: "voice" }, { identity: { from: "room" } }), ROOM_CHAIRMAN);
   });
 });

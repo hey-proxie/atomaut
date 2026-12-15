@@ -178,6 +178,46 @@ test("A11-279: a run whose pane shows background work running is not idle, howev
   run.status.set(herdrName("NBF-1"), "idle");
   for (let i = 0; i < 25; i += 1) await run.advance(MIN);
   assert.deepEqual([run.entry("NBF-1").phase, run.resumes("w1:p1").length], ["running", 0]);
+  assert.equal(run.entry("NBF-1").idleBackground, true, "HEY-5: kept on the run, so needs_attention does not list it as idle");
+  run.status.set(herdrName("NBF-1"), "working");
+  await run.advance(MIN);
+  assert.deepEqual([run.entry("NBF-1").idleSince, run.entry("NBF-1").idleBackground], [undefined, undefined], "both go when it works again");
+});
+
+test("HEY-5: a run that ends while its pane is read for background work is not marked as waiting on any", async () => {
+  const run = await liveRuns(["NBF-1"]);
+  run.herdr.screens.set("w1:p1", "> \n  ⏵⏵ bypass permissions on · 1 shell");
+  run.status.set(herdrName("NBF-1"), "idle");
+  await run.advance(MIN);
+  const herdr = run.herdr.run;
+  run.herdr.run = (args: string[]) => {
+    const isIdleWatchRead = args[3] === "read" && !args.includes("--lines");
+    if (isIdleWatchRead) void run.pool.stop("NBF-1");
+    return herdr(args);
+  };
+  await run.advance(IDLE_RESUME_MS);
+  assert.deepEqual([run.entry("NBF-1").phase, run.entry("NBF-1").idleBackground], ["finished", undefined]);
+});
+
+test("HEY-5: a run a person types into while its pane is read is not sent the resume prompt as well", async () => {
+  let fake: { run: (args: string[]) => string } | undefined;
+  let duringRead: (() => Promise<unknown>) | undefined;
+  const herdrAsync = async (args: string[]): Promise<string> => {
+    const act = args[2] === "agent" && args[3] === "read" ? duringRead : undefined;
+    if (act !== undefined) {
+      duringRead = undefined;
+      await act();
+    }
+    return fake!.run(args);
+  };
+  const run = await liveRuns(["NBF-1"], { herdrAsync, wait: async () => {} }, (herdr) => { fake = herdr; });
+  run.status.set(herdrName("NBF-1"), "idle");
+  await run.advance(MIN);
+  duringRead = () => run.pool.typeIntoPane("NBF-1", { kind: "text", text: "go on" });
+  await run.advance(IDLE_RESUME_MS);
+  assert.ok(run.prompts("w1:p1").includes("go on"), "the person's text reached the pane");
+  assert.deepEqual(run.resumes("w1:p1"), []);
+  assert.equal(run.entry("NBF-1").resume, undefined);
 });
 
 test("A11-279: a resume prompt herdr refuses is on the card, is not counted as the run's one resume, and is tried again", async () => {

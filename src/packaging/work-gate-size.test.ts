@@ -17,6 +17,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { blankComments } from "../lib/blank-comments.ts";
 
 const SRC = fileURLToPath(new URL("..", import.meta.url));
 const ENTRY = join(SRC, "work-gate.ts");
@@ -50,7 +51,7 @@ function causeCouplings(file: string, source: string, entry: string = ENTRY, cau
 
 /** The module specifiers `source` imports or re-exports from, static or dynamic, with comments removed so a header that quotes an import does not enlist the file. */
 function specifiersOf(source: string): string[] {
-  const code = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  const code = blankComments(source);
   return [...code.matchAll(/\b(?:from\s*|import\s*\(\s*|import\s+)["']([^"']+)["']/g)].map((m) => m[1]!);
 }
 

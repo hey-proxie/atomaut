@@ -1,5 +1,5 @@
 // @ts-check
-// module: the code host contract, version 4.8 -- what ticket mode asks of the place pull requests live (A11-158)
+// module: the code host contract, version 4.9 -- what ticket mode asks of the place pull requests live (A11-158)
 //
 // A TYPE FILE: it imports nothing at run time. It is SYNCHRONOUS, because the readers of it are, EXCEPT THE READS THE INSTANCE'S LOOP MAKES ON A SWEEP (contract 2.0), THE REVIEW CLAIM'S TWO CALLS (3.0) AND THE OPERATIONS IT MAKES ON AN EVENT (4.0), which answer a promise: the ticket port's gate (`ticket-port/port.ts`) and ticket
 // mode's injected `gh: (args) => string` (`pool-context.ts`). It is written from the GitHub operations ticket mode makes today, and carries `CodeHostPort`'s four
@@ -74,8 +74,8 @@ import type { RepoPathRead } from "./code-host-repo-path.ts";
 
 export type { ChangeFacts, ChangeRef, CodeHostEvent, CodeHostEventKind, CodeHostPort, CodeHostRows };
 
-/** The code host contract's version, `<major>.<minor>`: a minor only adds, and a major breaks (`src/plugins/version.ts`). */
-export const CODE_HOST_CONTRACT_VERSION = "4.8";
+/** The code host contract's version, `<major>.<minor>`: a minor only adds, and a major breaks (`src/plugins/version.ts`). 4.9 (HEY-82) adds the optional `Review.body`. */
+export const CODE_HOST_CONTRACT_VERSION = "4.9";
 
 /** The account the host's dependency bot opens its pull requests as (contract 1.19): the only author {@link CodeHost.openDependencyPulls} returns. */
 export const DEPENDENCY_PULL_AUTHOR = "dependabot[bot]";
@@ -242,7 +242,8 @@ export type ReviewTrust = "inside" | "outside";
  * reviewer is told they are red. Absent when none, or when the host does not say.
  */
 export type ReviewState = Readonly<{ head: string; trust: ReviewTrust; reviews: readonly Review[]; settled: boolean; unrequiredRed?: readonly string[]; view: Readonly<Record<string, any>> }>;
-export type Review = Readonly<{ author: string; state: string; commit: string; at: number }>;
+/** One review of a pull request. `body` (contract 4.9, HEY-82) is its text, by which a `needs a decision` COMMENTED review is told from any other comment; a plugin of 4.8 gives none, and the board then reads no such verdict. */
+export type Review = Readonly<{ author: string; state: string; commit: string; at: number; body?: string }>;
 
 /** What a stack retarget sweep reads and moves: the open pull requests of a run, the bases it stacked on, and the default branch of each repository. */
 export type RetargetRequest = Readonly<{

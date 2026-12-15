@@ -10,7 +10,7 @@
  *   2. a walk of the tool's `src` finds NO quoted status word, `lane:`/`session:`/`answer:` prefix
  *      or milestone title as a real CODE literal outside the vocabulary module -- the ratchet ADR 0040
  *      measured at 43 files and this row promised to end at 0. Comments are stripped first, this repo's own
- *      convention (`local-import-closure.ts`'s `stripComments`): a comment MENTIONING a word is not the
+ *      convention (`lib/blank-comments.ts`'s `blankComments`): a comment MENTIONING a word is not the
  *      same defect as CODE reading it. The collisions that are not vocabulary are declared below with
  *      their reasons, and since #3232 the invariant is judged against the base the change merges into:
  *      a hit this change ADDS must be declared, and one it removes passes (`lib/pin-ratchet.ts`).
@@ -33,7 +33,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
-import { stripComments } from "../lib/local-import-closure.ts";
+import { blankComments } from "../lib/blank-comments.ts";
 import { judgePin, type Declaration } from "../lib/pin-ratchet.ts";
 import { TOOL_ROOT } from "./copied-tool-fixture.ts";
 import {
@@ -158,10 +158,14 @@ const DECLARED_NON_VOCABULARY_HITS: Declaration[] = [
   // A11-144: Linear's state TYPE for work begun, which Pick reads off a ticket to mark it taken. It is the tracker's own word, not a board label, and the
   // board's `started` label of claim-labels.ts is a different fact that happens to spell the same.
   ...nonVocabulary("ticket-mode/pick-taken.ts", ['"started"'], "Linear's state type for work begun, read from the tracker, not a board label"),
+  ...nonVocabulary("ticket-mode/idle-fill/detect.ts", ['"backlog"'], "Linear's state type for a ticket not yet begun, read from the tracker (A11-559), not the backlog label"),
+  ...nonVocabulary("plugins/conformance/tracker.ts", ['"backlog"'], "Linear's state type for a ticket not yet begun, which the contract suite expects of labelled() (A11-559), not the backlog label"),
+  ...nonVocabulary("ticket-mode/idle-fill/sweep.ts", ['"started"'], "the kind of a run's `started` event in its log, read to see how its last run ended (A11-559), not a board label"),
   // A11-347: the same tracker state type, read off a blocker the queue recorded; `board-view/` imports nothing from outside itself, so it keeps its own copy of `pick-taken.ts`'s.
   ...nonVocabulary("ticket-mode/board-view/idle-blocker.ts", ['"started"'], "Linear's state type for work begun, read from the tracker, not a board label"),
   ...nonVocabulary("ticket-mode/board-view/overlap-stack.ts", ['"started"'], "Linear's state type for work begun, as a run it stacks on stands in for a blocker the tracker lists (A11-374), not a board label"),
   ...nonVocabulary("ticket-mode/board-view/waits-on.ts", ['"started"'], "Linear's state type for work begun, on the blocker the overlap stack stands in for (A11-374), not a board label"),
+  ...nonVocabulary("plugins/contracts/tracker.ts", ['"started"'], "the state type the contract's setup creates a state with (HEY-8), the tracker's own word, not a board label"),
   // A11-420: `POST /api/writer`'s `after` value for "Keep in backlog", the New ticket dialog's choice to leave a request's tickets unqueued, not the backlog label.
   ...nonVocabulary("ticket-mode/server.ts", ['"backlog"'], "the after value of a new-ticket request that keeps its tickets unqueued (A11-420), not the backlog label"),
   // A11-219: the `started` KIND of a run's event log (the run was started), the timeline's own word for it, not the board label.
@@ -192,6 +196,7 @@ const DECLARED_NON_VOCABULARY_HITS: Declaration[] = [
   // English word "answer:" (`REFUSED_CLAIM_IS_AN_ANSWER`: "...that is an answer: report it and stop...").
   ...nonVocabulary("wake/fyi-queue.ts", ['"blocked"'], "an agent's `herdr` status, and `claim-stall.ts`'s `why: \"blocked\"` consumed (`releaseHeadline`)"),
   ...nonVocabulary("wake/exit-and-limits.ts", ['"blocked"'], "an agent's `herdr` status, and `claim-stall.ts`'s `why: \"blocked\"` consumed (`releaseHeadline`)"),
+  ...nonVocabulary("interrupt-session.ts", ['"blocked"'], "an agent's `herdr` status, and the command's outcome of the same name, never the `blocked` label"),
   ...nonVocabulary("wake/fyi-delivery-and-limits.ts", ['"blocked"'], "an agent's `herdr` status, and `claim-stall.ts`'s `why: \"blocked\"` consumed (`releaseHeadline`)"),
   ...nonVocabulary("wake/ci-class-and-spares.ts", ['"blocked"'], "an agent's `herdr` status, and `claim-stall.ts`'s `why: \"blocked\"` consumed (`releaseHeadline`)"),
   ...nonVocabulary("wake/fyi-queue.ts", ['"answer:'], "prose that starts a string segment with the English word (`REFUSED_CLAIM_IS_AN_ANSWER`)"),
@@ -286,7 +291,7 @@ function walkForVocabularyHits(dir: string, exclude: Set<string>): Record<string
 
 /** Every CODE (never comment) hit of the scan pattern in one file's text. */
 function vocabularyHitsIn(text: string): string[] {
-  return [...stripComments(text).matchAll(VOCAB_HIT_PATTERN)].map((m) => m[0]);
+  return [...blankComments(text).matchAll(VOCAB_HIT_PATTERN)].map((m) => m[0]);
 }
 
 test("#2619 ACCEPTANCE, MUTATION TARGET: a walk of the tool's src finds no vocabulary literal in "
@@ -405,8 +410,8 @@ function refusalOf(parsed: unknown): ProjectDeclarationRefusal {
 }
 
 test("POSITIVE CONTROL: the unmutated base of every refusal below is ACCEPTED", () => {
-  const v = parseVocabulary(VALID_VOCABULARY);
-  assert.equal(v.labels.backlog, "backlog");
+  const vocabulary = parseVocabulary(VALID_VOCABULARY);
+  assert.equal(vocabulary.labels.backlog, "backlog");
 });
 
 test("a MISSING field is refused naming that field", () => {
@@ -436,8 +441,8 @@ test("a MISSING field is refused naming that field", () => {
 });
 
 test("`resources` is OPTIONAL and an ABSENT list reads as empty -- a project with no fleet or lab has none of its own", () => {
-  const v = parseVocabulary(withoutField("vocabulary.resources"));
-  assert.deepEqual(v.resources, []);
+  const vocabulary = parseVocabulary(withoutField("vocabulary.resources"));
+  assert.deepEqual(vocabulary.resources, []);
 });
 
 test("a MISTYPED field is refused naming that field", () => {

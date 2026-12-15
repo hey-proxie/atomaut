@@ -6,7 +6,7 @@ After A11-356 (ADR 0015), the board's sweeps read GitHub without holding the loo
 
 Reviewer contract 2.0: every port call that spawns a program answers a promise. These are `start`, `live`, `settled`, `close`, `retire`, `listedPulls`, `repostVerdict`, `reprompt` and `unblock`. `verdictFileOf` reads files only and stays synchronous. Code host contract 3.0: `readReviewClaims` and `writeReviewClaim` answer a promise and run through `deps.execAsync`. `claimHead` awaits its `read` and `write`. The port runs in the board's own process, so the instances it has seen and the heads it started stay in memory. A start, a close or a retire in flight holds its seat: a second call for that seat is refused (a start, a retire) or answers busy (a close) until the first settles. The git work against one clone is done one call after another, as it was when a start was one block, so two starts in one repository do not run `git fetch` and `git worktree add` at the same time.
 
-The gate's checkout, install, mint, spawn and close steps get async forms for the port (`src/wake/reviewer-start-async.ts`). The synchronous forms stay for row mode, which ADR 0002 keeps. The pure parts are shared, and a parity test holds the two forms to the same program calls and answers.
+The gate's checkout, install, mint, spawn and close steps get async forms for the port (`src/ticket-mode/reviewer-gate/reviewer-start-async.ts`). The synchronous forms stay for row mode, which ADR 0002 keeps. The pure parts are shared, and a parity test holds the two forms to the same program calls and answers.
 
 ## Considered options
 

@@ -31,6 +31,7 @@ import { STATUS, deliveredTimestamps, deliveryLine, describeError, foldLedger, a
 import type { KeyRecord, createLedger } from "./ledger.ts";
 import { AUDIENCE, AUDIENCES } from "./provider-contract.ts";
 import { createRateLimiter, DEFAULT_RATE } from "./rate-limit.ts";
+import { inFormFor, spokenForm } from "./spoken.ts";
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 3_600_000;
@@ -125,24 +126,30 @@ export function createMessenger({ provider, ledger, now, config: overrides, refu
     async tick(events: unknown[]): Promise<Decision[]> {
       const decisions = await flushDigest(ctx);
       for (const raw of events) {
-        let event;
-        try {
-          event = normalizeEvent(raw);
-        } catch (error) {
-          // A malformed event is a watcher bug and must be loud, but it must not stop the well-formed ones behind it.
-          const rawKey = (raw as { key?: unknown } | null | undefined)?.key;
-          const key = typeof rawKey === "string" ? rawKey : null;
-          record({ key, status: STATUS.invalid, error: describeError(error) });
-          decisions.push({ key: key ?? "", action: "invalid" });
-          continue;
-        }
-        decisions.push(await observeOne(ctx, event));
+        const read = readEvent(raw);
+        decisions.push("event" in read ? await observeOne(ctx, read.event) : recordInvalid(ctx, raw, read.error));
       }
       // After every event, so the list is written ONCE for the pass and from the set the pass left (#4745).
       decisions.push(...await asks.syncList());
       return decisions;
     },
   };
+}
+
+function readEvent(raw: unknown): { event: MessagingEvent; } | { error: unknown; } {
+  try {
+    return { event: normalizeEvent(raw) };
+  } catch (error) {
+    return { error };
+  }
+}
+
+/** A malformed `raw` event is a watcher bug and must be loud (`error` says why, `record` writes it), but it must not stop the well-formed ones behind it. */
+function recordInvalid({ record }: Effects, raw: unknown, error: unknown): Decision {
+  const rawKey = (raw as { key?: unknown } | null | undefined)?.key;
+  const key = typeof rawKey === "string" ? rawKey : null;
+  record({ key, status: STATUS.invalid, error: describeError(error) });
+  return { key: key ?? "", action: "invalid" };
 }
 
 /** Returns the ONE digest line, once the hour has room for it. */
@@ -153,7 +160,7 @@ async function flushDigest(ctx: Effects): Promise<Decision[]> {
   const key = `${DIGEST_KEY_PREFIX}${new Date(now()).toISOString()}`;
   // The digest is ONE message over both audiences (the ledger's `pending` does not hold which each entry was for), so it goes where
   // every message could always go: the chairman's chat. Splitting it by audience is a ledger change, which this row's Region excludes.
-  const message = { text: composeDigest(held as Parameters<typeof composeDigest>[0], maxText), silent: false, audience: AUDIENCE.ask };
+  const message = inFormFor(ctx.provider.capabilities, { text: composeDigest(held as Parameters<typeof composeDigest>[0], maxText), silent: false, audience: AUDIENCE.ask });
   const { status } = await attemptSend(ctx, key, message, { kind: "digest", covers: held.map((entry) => entry.key), audience: AUDIENCE.ask });
   return [{ key, action: status === STATUS.sent ? "digest-sent" : `digest-${status}` }];
 }
@@ -166,16 +173,20 @@ export function composeDigest(entries: { kind: string; text: string; key: string
   const head = `${entries.length} notification${entries.length === 1 ? "" : "s"} held back by the hourly cap:`;
   const lines = [head];
   for (const [index, entry] of entries.entries()) {
-    const line = `- ${entry.kind === "cleared" ? "cleared: " : ""}${fit(entry.text.split("\n")[0], DIGEST_ENTRY_LIMIT)}`;
-    const after = entries.length - index - 1;
-    const trailer = after > 0 ? [overflowLine(after)] : [];
-    if ([...lines, line, ...trailer].join("\n").length > maxText) {
-      lines.push(overflowLine(entries.length - index));
-      return fit(lines.join("\n"), maxText);
-    }
-    lines.push(line);
+    lines.push(digestEntryLine(entry));
+    if (overflows(lines, entries.length - index - 1, maxText)) return fit([...lines.slice(0, -1), overflowLine(entries.length - index)].join("\n"), maxText);
   }
   return fit(lines.join("\n"), maxText);
+}
+
+function digestEntryLine({ kind, text }: { kind: string; text: string; }): string {
+  return `- ${kind === "cleared" ? "cleared: " : ""}${fit(text.split("\n")[0], DIGEST_ENTRY_LIMIT)}`;
+}
+
+/** Whether `lines`, followed by the line saying that `after` more are left, is longer than `maxText` */
+function overflows(lines: string[], after: number, maxText: number): boolean {
+  const trailer = after > 0 ? [overflowLine(after)] : [];
+  return [...lines, ...trailer].join("\n").length > maxText;
 }
 
 function overflowLine(count: number): string {
@@ -188,23 +199,39 @@ function fit(body: string, maxText: number): string {
 
 /** Asks the rate limiter, then the provider. */
 async function attemptSend(ctx: Effects, key: string, message: Record<string, any>, extra: Record<string, unknown>): Promise<{ status: string; line: Record<string, any>; }> {
-  const { limiter, record, provider } = ctx;
-  const gate = limiter.tryAcquire();
-  if (!gate.ok) {
-    const status = gate.reason === "hourly-cap" ? STATUS.digested : STATUS.deferred;
-    return { status, line: record({ key, status, reason: gate.reason, ...extra }) };
-  }
+  const gate = ctx.limiter.tryAcquire();
+  if (!gate.ok) return recordHeldBack(ctx, gate.reason, { key, extra });
+  return sendOrRecordFailure(ctx, message, { key, extra });
+}
+
+type Attempted = { key: string; extra: Record<string, unknown>; };
+type SendResult = { status: string; line: Record<string, any>; };
+
+function recordHeldBack({ record }: Effects, reason: "rate" | "hourly-cap", { key, extra }: Attempted): SendResult {
+  const status = reason === "hourly-cap" ? STATUS.digested : STATUS.deferred;
+  return { status, line: record({ key, status, reason, ...extra }) };
+}
+
+async function sendOrRecordFailure(ctx: Effects, message: Record<string, any>, { key, extra }: Attempted): Promise<SendResult> {
   try {
-    const result = await provider.send(message);
-    if (typeof result?.messageRef !== "string" || result.messageRef === "") throw new Error("provider returned no messageRef");
-    limiter.noteDelivered();
-    // `silent` is what the provider says it APPLIED, not what was asked: a bot cannot read `disable_notification` back, so this line is
-    // the only evidence "was it silent" will ever have. A provider that returns none is `null` (unknown), never `false` (loud).
-    const silent = typeof result.silent === "boolean" ? result.silent : null;
-    return { status: STATUS.sent, line: record({ key, status: STATUS.sent, providerMessageId: result.messageRef, silent, ...extra }) };
+    return await sendAndRecord(ctx, message, { key, extra });
   } catch (error) {
-    return { status: STATUS.failed, line: record({ key, status: STATUS.failed, error: describeError(error), ...extra }) };
+    return { status: STATUS.failed, line: ctx.record({ key, status: STATUS.failed, error: describeError(error), ...extra }) };
   }
+}
+
+/**
+ * Sends `message` by `provider`, tells the `limiter`, and has `record` write the line for `key`, with `extra`. `silent` is what the provider says it APPLIED, not what was asked: a bot
+ * cannot read `disable_notification` back, so this line is the only evidence "was it silent" will ever have. A provider that returns none
+ * is `null` (unknown), never `false` (loud).
+ */
+async function sendAndRecord({ provider, limiter, record }: Effects, message: Record<string, any>, { key, extra }: Attempted): Promise<SendResult> {
+  const result = await provider.send(message);
+  if (typeof result?.messageRef !== "string" || result.messageRef === "") throw new Error("provider returned no messageRef");
+  limiter.noteDelivered();
+  const silent = typeof result.silent === "boolean" ? result.silent : null;
+  const cut = result.interrupted === true ? { interrupted: true } : {};
+  return { status: STATUS.sent, line: record({ key, status: STATUS.sent, providerMessageId: result.messageRef, silent, ...cut, ...extra }) };
 }
 
 async function observeOne(ctx: Effects, event: MessagingEvent): Promise<Decision> {
@@ -267,12 +294,13 @@ async function deliver(ctx: Effects, event: MessagingEvent, plan: Extract<Plan, 
   const asked = audience === AUDIENCE.ask;
   const refusal = asked ? refusalFor({ key: event.key, rowLess: policy.rowLess }) : null;
   if (refusal !== null) return refuse(ctx, event, refusal);
+  const told = provider.capabilities.spoken === true ? spokenEvent(event) : event;
   if (asked && plan.kind === "cleared") {
-    const ticked = await tickInPlace(ctx, event);
+    const ticked = await tickInPlace(ctx, told);
     if (ticked !== null) return ticked;
   }
   const known = state.get(event.key);
-  const text = composeText(event, plan, maxText, config.reminders.max);
+  const text = composeText(told, plan, maxText, config.reminders.max);
   // A "cleared" notice replies under the message it clears, EXCEPT in the one-way channel (an announcement with a destination of its own):
   // there the "Cleared: ..." stands alone and carries the text that says what it clears. With one destination the announcement is in the
   // chairman's chat, as it always was, and threads as it always did.
@@ -285,14 +313,22 @@ async function deliver(ctx: Effects, event: MessagingEvent, plan: Extract<Plan, 
     replyTo: repliesUnderOriginal ? known.messageRef : undefined,
     ...buttonsFor(event, plan, provider.capabilities),
   };
-  // The ledger keeps the text AS SENT, link and all: what the chairman was shown is the one thing a later reading must not have to rebuild.
+  // The ledger keeps the text AS SENT: what the chairman was shown is the one thing a later reading must not have to rebuild.
   // An ask also keeps its record (`asks.ts`): which ask, which row, and for a clearing the outcome it ended with.
   const askRecord = asked ? askFields(asks.state, { key: event.key, kind: plan.kind, rowLess: policy.rowLess }) : {};
-  const outcome = plan.kind === "cleared" ? { outcome: firstLineOf(event.text) } : {};
+  const outcome = plan.kind === "cleared" ? { outcome: firstLineOf(told.text) } : {};
   const extra = { kind: plan.kind, stateHash: stateFingerprint(event), reminder: plan.reminder ?? null, text, audience, ...askRecord, ...outcome };
   const { status } = await attemptSend(ctx, event.key, message, extra);
-  const spoken = { first: "sent", update: "updated", reminder: "reminded", cleared: "cleared" }[plan.kind];
-  return { key: event.key, action: status === STATUS.sent ? spoken : status };
+  const action = { first: "sent", update: "updated", reminder: "reminded", cleared: "cleared" }[plan.kind];
+  return { key: event.key, action: status === STATUS.sent ? action : status };
+}
+
+/**
+ * `event` as a voice can say it (messaging contract 1.2): its text without URLs, and no links. A text that was nothing but a link is named by its key,
+ * since a provider refuses an empty one and the event would fail on every tick. The event as observed stays what is judged and fingerprinted.
+ */
+function spokenEvent(event: MessagingEvent): MessagingEvent {
+  return { ...event, text: spokenForm(event.text) || event.key, links: [] };
 }
 
 /**

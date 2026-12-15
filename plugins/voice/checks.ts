@@ -1,0 +1,116 @@
+// @ts-check
+/**
+ * module: the voice plugin's doctor rows: each server that must answer and each program that must run, by name (HEY-70)
+ *
+ * A server is up when it answers at all. The microphone rows are two, because macOS gives the microphone to a PROGRAM and the doctor and the listener service are two programs (HEY-71):
+ * - `voice microphone` records three seconds into memory and drops them, so it tests the grant of the program that runs doctor, your terminal. macOS does not fail a program it has not granted: it hands
+ *   over exact zeros, so a recording of nothing but zeros is a missing grant.
+ * - `voice listener microphone` reads what the running listener wrote about its own microphone (`microphone-state.ts`), so it tests the grant of the node the service runs.
+ */
+import { join } from "node:path";
+
+import type { PluginCheck, PluginDeps } from "../../src/plugins/manifest.ts";
+import { captureArgs } from "./capture.ts";
+import { HELPER_PROTOCOL_VERSION, type HelperClient } from "./helper-client.ts";
+import { readMicrophoneState } from "./microphone-state.ts";
+import { answers, speechServers, type Server } from "./servers-ready.ts";
+import type { VoiceSettings } from "./settings.ts";
+
+const PROBE_TIMEOUT_MS = 3000;
+const MICROPHONE_TIMEOUT_MS = 10_000;
+/** How long the doctor listens: the three seconds the ticket calls digital silence. */
+const RECORD_SECONDS = "3";
+/** A recording of nothing but zero bytes: `execAsync` reads the output as UTF-8, where each zero byte is U+0000. */
+const ONLY_ZEROS = /^\u0000+$/;
+const MICROPHONE_SETTINGS = "System Settings › Privacy & Security › Microphone";
+
+const ok = (name: string, detail: string): PluginCheck => ({ name, ok: true, detail, fix: null });
+const failed = (name: string, detail: string, fix: string): PluginCheck => ({ name, ok: false, detail, fix });
+
+/** What the rows ask of the machine besides `deps`: where a player is, whether a process is still there, and the voice helper when the project's `capture` is `"helper"`. */
+export type CheckPorts = Readonly<{ findProgram: (name: string) => string | null; isAlive: (pid: number) => boolean; helper?: HelperClient }>;
+
+/**
+ * The rows for `settings`, probed through `deps` and `ports`. With the voice helper (HEY-72) ffmpeg, ffplay and afplay are not used, so their rows are not shown; the `voice helper` row is shown instead, and the
+ * `voice listener microphone` row names the helper app, which holds the grant.
+ */
+export async function voiceChecks(settings: VoiceSettings, deps: Pick<PluginDeps, "fetch" | "execAsync" | "readFile" | "stateDir" | "mode">, ports: CheckPorts): Promise<PluginCheck[]> {
+  const [whisper, kokoro] = speechServers(settings);
+  const [whisperRow, kokoroRow, rest] = await Promise.all([
+    serverRow(whisper, "sttUrl", deps.fetch),
+    serverRow(kokoro, "ttsUrl", deps.fetch),
+    ports.helper === undefined ? ffmpegRows(settings, deps, ports) : helperRows(deps, { helper: ports.helper, isAlive: ports.isAlive }),
+  ]);
+  return [whisperRow, kokoroRow, ...rest];
+}
+
+/** The rows of a project that records with ffmpeg and plays with ffplay or afplay: the recording of `settings` made through `deps`, and what `ports` find of the listener and the player. */
+async function ffmpegRows(settings: VoiceSettings, deps: Pick<PluginDeps, "execAsync" | "readFile" | "stateDir">, ports: CheckPorts): Promise<PluginCheck[]> {
+  const recording = await recordingRows(settings, deps);
+  return [...recording, listenerMicrophoneRow(deps, ports.isAlive, "node"), playerRow(ports.findProgram)];
+}
+
+/** The rows of a project that records and plays with the voice helper of `ports`, probed through `deps`. */
+async function helperRows(deps: Pick<PluginDeps, "execAsync" | "mode" | "readFile" | "stateDir">, ports: Readonly<{ helper: HelperClient; isAlive: (pid: number) => boolean }>): Promise<PluginCheck[]> {
+  return [await voiceHelperRow(deps, ports.helper), listenerMicrophoneRow(deps, ports.isAlive, "VoiceHelper")];
+}
+
+/** Whether `server` answers `fetchImpl`; `setting` is the key of `messaging` that says where it listens. */
+async function serverRow(server: Server, setting: "sttUrl" | "ttsUrl", fetchImpl: typeof fetch): Promise<PluginCheck> {
+  const { name, url } = server;
+  if (await answers(server, fetchImpl, AbortSignal.timeout(PROBE_TIMEOUT_MS))) return ok(`voice ${name}`, `${name} answers at ${url}`);
+  return failed(`voice ${name}`, `${name} is not answering at ${url}`, `start ${name}, or point messaging.${setting} in project.json at where it listens`);
+}
+
+/** The ffmpeg row, and the microphone's when there is an ffmpeg to open it with, for the device of `settings`, run through `deps`. */
+async function recordingRows(settings: VoiceSettings, deps: Pick<PluginDeps, "execAsync">): Promise<PluginCheck[]> {
+  const version = await deps.execAsync("ffmpeg", ["-version"], { timeoutMs: PROBE_TIMEOUT_MS });
+  if (version.status !== 0) return [failed("voice ffmpeg", "ffmpeg not found on PATH", "install ffmpeg (brew install ffmpeg)")];
+  return [ok("voice ffmpeg", "ffmpeg runs"), await microphoneRow(settings.inputDevice, deps)];
+}
+
+/** Records three seconds from `device` through `deps`, so the program ends by itself. Nothing but zeros is a microphone macOS has not granted to the program that runs this. */
+async function microphoneRow(device: string, deps: Pick<PluginDeps, "execAsync">): Promise<PluginCheck> {
+  const recorded = await deps.execAsync("ffmpeg", captureArgs(device, ["-t", RECORD_SECONDS]), { timeoutMs: MICROPHONE_TIMEOUT_MS });
+  const isOpened = recorded.status === 0 && recorded.stdout.length > 0;
+  if (isOpened && ONLY_ZEROS.test(recorded.stdout)) {
+    return failed("voice microphone", `the microphone input :${device} gives only digital silence: macOS has not granted the microphone to the program that runs doctor (your terminal app)`,
+      `${MICROPHONE_SETTINGS}: turn on your terminal app`);
+  }
+  if (isOpened) return ok("voice microphone", `the microphone input :${device} records`);
+  return failed("voice microphone", `the microphone input :${device} could not be opened`,
+    "allow the microphone for the program that runs the listener, or set messaging.inputDevice to a device `ffmpeg -f avfoundation -list_devices true -i \"\"` lists");
+}
+
+/** What the running listener says about its own microphone, read through `deps` and told alive or gone by `isAlive`: it runs under the grant of its `program` (node, or the voice helper), which doctor's recording cannot vouch for. */
+function listenerMicrophoneRow(deps: Pick<PluginDeps, "readFile" | "stateDir">, isAlive: (pid: number) => boolean, program: "node" | "VoiceHelper"): PluginCheck {
+  const name = "voice listener microphone";
+  const heard = readMicrophoneState(join(deps.stateDir, "voice"), deps.readFile);
+  if (heard === null) return ok(name, "the listener service has not opened the microphone yet");
+  const { binary, pid } = heard;
+  if (heard.state === "hearing") return ok(name, isAlive(pid) ? `the listener (${binary}) hears the microphone` : `the last listener (${binary}) heard the microphone; it is not running`);
+  if (!isAlive(pid)) return ok(name, "the last listener heard only silence; it is not running");
+  return failed(name, `the listener (${binary}) hears only digital silence: macOS has not granted it the microphone`,
+    `${MICROPHONE_SETTINGS}: turn on ${program} (${binary}). If it is not listed, run \`agent-org stop listener; agent-org start listener\` with the Mac unlocked and allow the prompt`);
+}
+
+const BUILD_HELPER = "build and sign it on this Mac: sh plugins/voice/helper/build.sh";
+
+/** Whether the voice `helper` is built and signed (`deps` read the app and run `codesign`), speaks this plugin's protocol and, when it runs, has the microphone. It starts nothing: a doctor row does not open an app. */
+async function voiceHelperRow(deps: Pick<PluginDeps, "execAsync" | "mode">, helper: HelperClient): Promise<PluginCheck> {
+  const name = "voice helper";
+  if (deps.mode(helper.app) === null) return failed(name, `${helper.app} is not there`, BUILD_HELPER);
+  const verified = await deps.execAsync("codesign", ["--verify", "--strict", helper.app], { timeoutMs: PROBE_TIMEOUT_MS });
+  if (verified.status !== 0) return failed(name, `${helper.app} does not pass codesign --verify: ${verified.stderr.trim() || "it could not run"}`, BUILD_HELPER);
+  const status = await helper.running().catch(() => null);
+  if (status === null) return ok(name, `${helper.app} is built and signed; it is not running, and starts when the listener or a reply needs it`);
+  if (status.version !== HELPER_PROTOCOL_VERSION) return failed(name, `the running helper speaks protocol ${status.version}, and this plugin ${HELPER_PROTOCOL_VERSION}`, `rebuild it, and quit the old one: sh plugins/voice/helper/build.sh`);
+  if (status.microphone === "denied") return failed(name, "macOS has denied the microphone to the voice helper", `${MICROPHONE_SETTINGS}: turn on VoiceHelper`);
+  return ok(name, `the helper runs (protocol ${status.version}) and the microphone is ${status.microphone}`);
+}
+
+function playerRow(findProgram: (name: string) => string | null): PluginCheck {
+  const player = findProgram("ffplay") ?? findProgram("afplay");
+  return player === null ? failed("voice player", "neither ffplay nor afplay is on PATH", "install ffmpeg (brew install ffmpeg), which brings ffplay")
+    : ok("voice player", `replies are played by ${player}`);
+}

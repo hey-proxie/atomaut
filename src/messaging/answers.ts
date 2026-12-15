@@ -49,6 +49,7 @@
 import type { Readers } from "./placeholders.ts";
 import type { Walk } from "./sources/requests.ts";
 import type { WalkReply } from "./walk.ts";
+import { PROVENANCE } from "./answer-provenance.ts";
 import { FALLBACK_RECIPIENT, RECIPIENT } from "./converse.ts";
 import { actionData, isAccepted, optionData, parseButtonData } from "./inbound.ts";
 import { describeError, STATUS } from "./ledger.ts";
@@ -68,7 +69,7 @@ const ORDER_LOST = `I couldn't pass that to the ${RECIPIENT} or to ${FALLBACK_RE
 /** How long `later` holds a request's reminders back. */
 export const SNOOZE_MS = 24 * 60 * 60 * 1000;
 const MAX_ASK_QUOTED = 500;
-export const PROVENANCE = "Chairman answered via Telegram, verified id";
+export { PROVENANCE };
 
 /**
  * What a request message's button carries as `callback_data`. Only the option id: the row comes from the ledger, so the 64 bytes
@@ -345,12 +346,7 @@ async function orderLiaison({ orders, ledger }: PressDeps, { accepted, request, 
   if (orders === undefined) return reply(accepted, "no-liaison", request, "I cannot reach the liaison from here. Nothing was sent.");
   const where = walkStep === undefined ? name : `step ${walkStep} of ${stepCount} of ${name}`;
   const lead = step === "explain" ? `the chairman asked for more on ${where}` : `the chairman is stuck at ${where}`;
-  let result: { queued: boolean; say: string; handoff: string | null; taker?: string | null; told?: string | null; };
-  try {
-    result = await orders.liaison({ text: `${lead}:\n\n${quoted(askOf(sent))}`, messageRef: ref });
-  } catch (error) {
-    result = { queued: false, say: describeError(error), handoff: null };
-  }
+  const result = await sendOrder(orders, { lead, sent, ref });
   if (!result.queued) {
     ledger.append({ direction: ANSWER_DIRECTION, request, messageRef: ref, step: "failed", failedStep: step, via: "button", error: result.say });
     return reply(accepted, "order-refused", request, ORDER_LOST);
@@ -358,6 +354,14 @@ async function orderLiaison({ orders, ledger }: PressDeps, { accepted, request, 
   ledger.append({ direction: ANSWER_DIRECTION, request, messageRef: ref, step, via: "button", handoff: result.handoff, taker: result.taker ?? RECIPIENT, ...(walkStep === undefined ? {} : { walkStep }) });
   if (result.told) return reply(accepted, "asked-fallback", request, result.told);
   return reply(accepted, "asked", request, step === "explain" ? `Asked the liaison for more on ${name}.` : `Told the liaison you are stuck at ${name}.`);
+}
+
+async function sendOrder(orders: Orders, { lead, sent, ref }: { lead: string; sent: Record<string, any>; ref: string; }): ReturnType<Orders["liaison"]> {
+  try {
+    return await orders.liaison({ text: `${lead}:\n\n${quoted(askOf(sent))}`, messageRef: ref });
+  } catch (error) {
+    return { queued: false, say: describeError(error), handoff: null };
+  }
 }
 
 /**

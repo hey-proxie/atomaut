@@ -5,11 +5,12 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../src/lib/tmp-fixture.ts";
 import type { Ticket } from "../../src/plugins/contracts/tracker.ts";
+import type { PickScope } from "../../src/ticket-mode/settings.ts";
 import { depsFor } from "../../src/plugins/loader.ts";
 import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
 import { createCallLedger, type CallLedger } from "../../src/ticket-mode/call-outcomes.ts";
 import { ATTEMPT_MS, RETRY_WAITS_MS, createOutsideClient } from "../../src/ticket-mode/outside-client.ts";
-import { LINEAR_API, completionOf, downloadName, linearSource, pickQuery, scopedQuery, pullState, uploadLinks } from "./linear.ts";
+import { LINEAR_API, completionOf, downloadName, labelledQuery, linearSource, pickQuery, scopedQuery, pullState, uploadLinks } from "./linear.ts";
 
 const node = (identifier: string, extra: Record<string, unknown> = {}) => ({
   identifier, title: `Title ${identifier}`, description: null, url: `https://linear.app/x/issue/${identifier}`, branchName: identifier.toLowerCase(),
@@ -20,18 +21,6 @@ const attached = (...nodes: { url: string; title: string }[]) => ({ data: { issu
 
 /** The GraphQL request a recorded call sent, read back as its query and variables. */
 const queried = (requests: { init: RequestInit }[]): { query: string; variables: Record<string, unknown> } => JSON.parse(String(requests[0].init.body));
-
-/** A Linear that answers GraphQL from `pages` in order, and recording every request. */
-function linear(pages: unknown[], uploads: Record<string, { status: number; body?: string; type?: string }> = {}) {
-  const requests: { url: string; init: RequestInit }[] = [];
-  const fetch = (async (url: string, init: RequestInit = {}) => {
-    requests.push({ url, init });
-    if (url === LINEAR_API) return new Response(JSON.stringify(pages.shift()), { status: 200 });
-    const upload = uploads[url] ?? { status: 404 };
-    return new Response(upload.body ?? "", { status: upload.status, headers: { "content-type": upload.type ?? "image/png" } });
-  }) as typeof globalThis.fetch;
-  return { fetch, requests };
-}
 
 test("assigned() reads every page of the key's own open tickets, each with its assignee, sending the key and nothing else", async () => {
   const { fetch, requests } = linear([
@@ -131,11 +120,11 @@ test("a ticket carries its parent's key, and null when it has none", async () =>
 });
 
 test("download() fetches each Linear upload the description links to, with the key, and skips one that will not load", async () => {
-  const a = "https://uploads.linear.app/org/a/one";
-  const b = "https://uploads.linear.app/org/b/two.jpg";
-  const ticket = { key: "NBF-1", description: `![one](${a}) text ![two](${b}) again ${a} and https://example.com/not-ours.png` } as Ticket;
-  assert.deepEqual(uploadLinks(ticket.description), [a, b], "each upload once, in order, and only Linear's");
-  const { fetch, requests } = linear([attached()], { [a]: { status: 200, body: "PNG", type: "image/png" }, [b]: { status: 403 } });
+  const loadable = "https://uploads.linear.app/org/a/one";
+  const refused = "https://uploads.linear.app/org/b/two.jpg";
+  const ticket = { key: "NBF-1", description: `![one](${loadable}) text ![two](${refused}) again ${loadable} and https://example.com/not-ours.png` } as Ticket;
+  assert.deepEqual(uploadLinks(ticket.description), [loadable, refused], "each upload once, in order, and only Linear's");
+  const { fetch, requests } = linear([attached()], { [loadable]: { status: 200, body: "PNG", type: "image/png" }, [refused]: { status: 403 } });
   const dir = tmpDir("ticket-linear-download-");
   const paths = await linearSource({ key: "k", fetch }).download(ticket, dir);
   assert.equal(paths.length, 1);
@@ -304,8 +293,7 @@ test("attachPlan() uploads each file to the address Linear signs, without the ke
   await linearSource({ key: "lin_api_secret", fetch }).attachPlan!("NBF-1", files, "Planned");
   const puts = requests.filter((r) => r.init.method === "PUT");
   assert.deepEqual(puts.map((r) => r.url), ["https://storage.example/upload-1?sig=1", "https://storage.example/upload-2?sig=1"]);
-  for (const put of puts) {
-    const headers = put.init.headers as Record<string, string>;
+  for (const headers of puts.map((put) => put.init.headers as Record<string, string>)) {
     assert.equal(headers.Authorization, undefined, "the key never goes to the storage address");
     assert.equal(headers["x-goog-content-length-range"], "1,100", "the headers Linear signed are sent as they are");
   }
@@ -328,13 +316,16 @@ test("attachPlan() attaches nothing twice, so a cut-off attempt can be repeated"
 });
 
 test("attachPlan() leaves a started ticket's state alone, and any state when the planner names none", async () => {
-  for (const [type, state] of [["started", "Planned"], ["backlog", null]] as const) {
-    const [plan] = planFiles();
-    const { fetch, requests } = linear([planning(type), signed(1), done], { "https://storage.example/upload-1?sig=1": { status: 200 } });
-    await linearSource({ key: "k", fetch }).attachPlan!("NBF-1", [plan], state);
-    assert.equal(requests.some((r) => r.url === LINEAR_API && /issueUpdate/.test(String(r.init.body))), false, `${type}, ${state}`);
-  }
+  for (const [type, state] of [["started", "Planned"], ["backlog", null]] as const) await assertStateLeftAlone(type, state);
 });
+
+/** Checks that attaching a plan to a ticket in a `type` state, with the planner naming `state`, moves nothing. */
+async function assertStateLeftAlone(type: string, state: string | null): Promise<void> {
+  const [plan] = planFiles();
+  const { fetch, requests } = linear([planning(type), signed(1), done], { "https://storage.example/upload-1?sig=1": { status: 200 } });
+  await linearSource({ key: "k", fetch }).attachPlan!("NBF-1", [plan], state);
+  assert.equal(requests.some((r) => r.url === LINEAR_API && /issueUpdate/.test(String(r.init.body))), false, `${type}, ${state}`);
+}
 
 test("attachPlan() says so when the storage refuses an upload, and attaches nothing for it", async () => {
   const [plan] = planFiles();
@@ -376,21 +367,27 @@ const working = (type: string, name: string) => ({ data: { issues: { nodes: [{
 }] } } });
 
 test("moveToWorkingState() moves a ticket not yet started, a planned one included, to the working state, and says what it moved from", async () => {
-  for (const [type, name] of [["unstarted", "Planned"], ["backlog", "Backlog"], ["triage", "Triage"]]) {
-    const { fetch, requests } = linear([working(type, name), done]);
-    assert.deepEqual(await linearSource({ key: "k", fetch }).moveToWorkingState!("NBF-1", "In Progress"), { moved: { from: name, to: "In Progress" }, note: null }, type);
-    const update = requests.map((r) => JSON.parse(String(r.init.body))).find((b) => /issueUpdate/.test(b.query));
-    assert.deepEqual(update?.variables, { id: "uuid-1", stateId: "s-progress" }, type);
-  }
+  for (const [type, name] of [["unstarted", "Planned"], ["backlog", "Backlog"], ["triage", "Triage"]]) await assertMovedToWorking(type, name);
 });
 
+/** Checks that a ticket in the state `name`, of `type`, is moved to In Progress. */
+async function assertMovedToWorking(type: string, name: string): Promise<void> {
+  const { fetch, requests } = linear([working(type, name), done]);
+  assert.deepEqual(await linearSource({ key: "k", fetch }).moveToWorkingState!("NBF-1", "In Progress"), { moved: { from: name, to: "In Progress" }, note: null }, type);
+  const update = requests.map((r) => JSON.parse(String(r.init.body))).find((b) => /issueUpdate/.test(b.query));
+  assert.deepEqual(update?.variables, { id: "uuid-1", stateId: "s-progress" }, type);
+}
+
 test("moveToWorkingState() leaves a ticket already started or finished where it is, and records no move", async () => {
-  for (const [type, name] of [["started", "In Review"], ["completed", "Done"]]) {
-    const { fetch, requests } = linear([working(type, name)]);
-    assert.deepEqual(await linearSource({ key: "k", fetch }).moveToWorkingState!("NBF-1", "In Progress"), { moved: null, note: null });
-    assert.equal(requests.length, 1, `${type}: only read`);
-  }
+  for (const [type, name] of [["started", "In Review"], ["completed", "Done"]]) await assertNotMovedToWorking(type, name);
 });
+
+/** Checks that a ticket in the state `name`, of `type`, is only read. */
+async function assertNotMovedToWorking(type: string, name: string): Promise<void> {
+  const { fetch, requests } = linear([working(type, name)]);
+  assert.deepEqual(await linearSource({ key: "k", fetch }).moveToWorkingState!("NBF-1", "In Progress"), { moved: null, note: null });
+  assert.equal(requests.length, 1, `${type}: only read`);
+}
 
 test("moveToWorkingState() keeps the ticket's state when its team has no state of that name, and says so", async () => {
   const { fetch, requests } = linear([working("unstarted", "Planned")]);
@@ -406,12 +403,15 @@ test("restoreState() moves a ticket back to the state the board moved it out of,
 });
 
 test("restoreState() leaves a ticket a person has moved since where it is, and changes nothing", async () => {
-  for (const [type, name] of [["completed", "Done"], ["started", "In Review"]]) {
-    const { fetch, requests } = linear([working(type, name)]);
-    assert.equal(await linearSource({ key: "k", fetch }).restoreState!("NBF-1", { from: "Planned", to: "In Progress" }), null, name);
-    assert.equal(requests.length, 1, `${name}: only read`);
-  }
+  for (const [type, name] of [["completed", "Done"], ["started", "In Review"]]) await assertNotRestored(type, name);
 });
+
+/** Checks that restoring leaves a ticket a person moved to `name`, of `type`, where it is. */
+async function assertNotRestored(type: string, name: string): Promise<void> {
+  const { fetch, requests } = linear([working(type, name)]);
+  assert.equal(await linearSource({ key: "k", fetch }).restoreState!("NBF-1", { from: "Planned", to: "In Progress" }), null, name);
+  assert.equal(requests.length, 1, `${name}: only read`);
+}
 
 test("restoreState() keeps the ticket where it is when its team has no state it came from, and says so", async () => {
   const { fetch, requests } = linear([working("started", "In Progress")]);
@@ -451,10 +451,11 @@ const blocked = (...blockers: string[]) => ({ data: { issues: { nodes: [{ id: "u
   ...blockers.map((identifier) => ({ type: "blocks", issue: { identifier } })),
   { type: "related", issue: { identifier: "NBF-3" } },
 ] } }] } } });
-const created = (success: boolean) => ({ data: { issueRelationCreate: { success } } });
+const created = { data: { issueRelationCreate: { success: true } } };
+const notCreated = { data: { issueRelationCreate: { success: false } } };
 
 test("addBlockers() records each blocker Linear does not have yet as blocking the ticket, on the blocker, with the blocked ticket as the related one", async () => {
-  const { fetch, requests } = linear([blocked("NBF-1"), { data: { k0: { nodes: [{ id: "uuid-2" }] }, k1: { nodes: [{ id: "uuid-3" }] } } }, created(true), created(true)]);
+  const { fetch, requests } = linear([blocked("NBF-1"), { data: { k0: { nodes: [{ id: "uuid-2" }] }, k1: { nodes: [{ id: "uuid-3" }] } } }, created, created]);
   await linearSource({ key: "k", fetch }).addBlockers!("NBF-4", ["NBF-1", "NBF-2", "NBF-3", "NBF-2"]);
   const bodies = requests.map((r) => JSON.parse(String(r.init.body)));
   assert.match(bodies[0].query, /inverseRelations\(includeArchived: true\) \{ nodes \{ type issue \{ identifier \} \} \}/, "it reads what Linear has first, archived blockers included");
@@ -471,7 +472,7 @@ test("addBlockers() makes nothing when Linear has every relation already, so a c
 });
 
 test("addBlockers() is refused when Linear answers success false, and when it has no ticket by either key", async () => {
-  await assert.rejects(linearSource({ key: "k", fetch: linear([blocked(), { data: { k0: { nodes: [{ id: "uuid-2" }] } } }, created(false)]).fetch }).addBlockers!("NBF-4", ["NBF-2"]),
+  await assert.rejects(linearSource({ key: "k", fetch: linear([blocked(), { data: { k0: { nodes: [{ id: "uuid-2" }] } } }, notCreated]).fetch }).addBlockers!("NBF-4", ["NBF-2"]),
     /Linear did not record that NBF-2 blocks NBF-4/);
   await assert.rejects(linearSource({ key: "k", fetch: linear([{ data: { issues: { nodes: [] } } }]).fetch }).addBlockers!("NBF-404", ["NBF-2"]), /Linear matched no ticket for NBF-404 \(filter: team key NBF, number 404, archived tickets included\)/);
   await assert.rejects(linearSource({ key: "k", fetch: linear([blocked(), { data: { k0: { nodes: [] } } }]).fetch }).addBlockers!("NBF-4", ["NBF-404"]), /Linear matched no ticket for NBF-404 \(filter: team key NBF, number 404, archived tickets included\)/);
@@ -489,31 +490,52 @@ const FIELDS = "identifier title description updatedAt url branchName priority s
 test("with no tickets.pick, the Pick view reads the key's own open tickets, the same request for the default and for a source built without the setting", async () => {
   const before = `query($after: String) { viewer { assignedIssues(first: 100, after: $after, filter: { state: { type: { nin: ["completed", "canceled", "duplicate"] } } }) {
             nodes { ${FIELDS} } pageInfo { hasNextPage endCursor } } } }`;
-  for (const source of [(fetch: typeof globalThis.fetch) => linearSource({ key: "k", fetch }), (fetch: typeof globalThis.fetch) => linearSource({ key: "k", fetch, pick: "assigned" })]) {
-    const { fetch, requests } = linear([{ data: { viewer: { assignedIssues: { nodes: [node("NBF-1")], pageInfo: { hasNextPage: false, endCursor: null } } } } }]);
-    assert.deepEqual((await source(fetch).assigned()).map((t) => t.key), ["NBF-1"]);
-    assert.equal(String(requests[0].init.body), JSON.stringify({ query: before, variables: { after: null } }), "the same request, byte for byte");
-  }
+  for (const source of [(fetch: typeof globalThis.fetch) => linearSource({ key: "k", fetch }), (fetch: typeof globalThis.fetch) => linearSource({ key: "k", fetch, pick: "assigned" })]) await assertAsksForOwnTickets(source, before);
 });
+
+/** Checks that the Pick view's list of the `source` is asked for with the query `before`. */
+async function assertAsksForOwnTickets(source: (fetch: typeof globalThis.fetch) => ReturnType<typeof linearSource>, before: string): Promise<void> {
+  const { fetch, requests } = linear([{ data: { viewer: { assignedIssues: { nodes: [node("NBF-1")], pageInfo: { hasNextPage: false, endCursor: null } } } } }]);
+  assert.deepEqual((await source(fetch).assigned()).map((t) => t.key), ["NBF-1"]);
+  assert.equal(String(requests[0].init.body), JSON.stringify({ query: before, variables: { after: null } }), "the same request, byte for byte");
+}
 
 test("A11-69: a team or a project lists every open ticket of it, whoever it is assigned to, a page at a time, with the name sent as a variable", async () => {
   for (const [pick, filter, variables] of [
     [{ team: "A11" }, "team: { key: { eq: $team } }", { team: "A11" }],
     [{ project: "Witness \"GA\"" }, "project: { name: { eq: $project } }", { project: "Witness \"GA\"" }],
   ] as const) {
-    const { fetch, requests } = linear([
-      { data: { issues: { nodes: [node("A11-1"), node("A11-2")], pageInfo: { hasNextPage: true, endCursor: "c1" } } } },
-      { data: { issues: { nodes: [node("A11-3")], pageInfo: { hasNextPage: false, endCursor: null } } } },
-    ]);
-    const tickets = await linearSource({ key: "k", fetch, pick }).assigned();
-    assert.deepEqual(tickets.map((t) => t.key), ["A11-1", "A11-2", "A11-3"]);
-    const [first, second] = requests.map(({ init }) => JSON.parse(String(init.body)));
-    assert.ok(first.query.includes(`issues(first: 100, after: $after, filter: { ${filter}, state: { type: { nin: ["completed", "canceled", "duplicate"] } } })`), first.query);
-    assert.equal(first.query.includes("viewer"), false, "not the key's own tickets");
-    assert.equal(first.query.includes("Witness"), false, "the name is never written into the query");
-    assert.deepEqual([first.variables, second.variables], [{ ...variables, after: null }, { ...variables, after: "c1" }]);
+    await assertListsWholeScope(pick, { filter, variables });
   }
   assert.equal(pickQuery({ team: "A11" }).text.includes(FIELDS), true, "the same fields as the key's own list");
+});
+
+/** Checks that `pick` lists both pages of its open tickets, asked with `filter` and its name sent in `variables`. */
+async function assertListsWholeScope(pick: PickScope, { filter, variables }: { filter: string; variables: Record<string, string> }): Promise<void> {
+  const { fetch, requests } = linear([
+    { data: { issues: { nodes: [node("A11-1"), node("A11-2")], pageInfo: { hasNextPage: true, endCursor: "c1" } } } },
+    { data: { issues: { nodes: [node("A11-3")], pageInfo: { hasNextPage: false, endCursor: null } } } },
+  ]);
+  const tickets = await linearSource({ key: "k", fetch, pick }).assigned();
+  assert.deepEqual(tickets.map((t) => t.key), ["A11-1", "A11-2", "A11-3"]);
+  const [first, second] = requests.map(({ init }) => JSON.parse(String(init.body)));
+  assert.ok(first.query.includes(`issues(first: 100, after: $after, filter: { ${filter}, state: { type: { nin: ["completed", "canceled", "duplicate"] } } })`), first.query);
+  assert.equal(first.query.includes("viewer"), false, "not the key's own tickets");
+  assert.equal(first.query.includes("Witness"), false, "the name is never written into the query");
+  assert.deepEqual([first.variables, second.variables], [{ ...variables, after: null }, { ...variables, after: "c1" }]);
+}
+
+test("detachPlan() removes a plan's upload as it comes to it, so one attachment Linear sends malformed does not keep the ones before it", async () => {
+  const attachments = [{ id: "a-1", url: "https://uploads.linear.app/org/asset-1", title: "plan.md" }, { id: "a-2", url: null, title: "plan.md" }];
+  const { fetch, requests } = linear([{ data: { issues: { nodes: [{ attachments: { nodes: attachments } }] } } }, { data: { attachmentDelete: { success: true } } }]);
+  await assert.rejects(linearSource({ key: "k", fetch }).detachPlan!("NBF-1", ["plan.md"]), TypeError);
+  assert.equal(requests.filter((r) => /attachmentDelete/.test(String(r.init.body))).length, 1);
+});
+
+test("people() counts each page as it arrives, so a page it cannot count ends the read before the next is asked for", async () => {
+  const { fetch, requests } = linear([{ data: { issues: { nodes: [{}], pageInfo: { hasNextPage: true, endCursor: "c1" } } } }]);
+  await assert.rejects(linearSource({ key: "k", fetch }).people!(), TypeError);
+  assert.equal(requests.length, 1);
 });
 
 test("A11-108: me() names the key's person by id and name, or by email when Linear has no name", async () => {
@@ -550,12 +572,15 @@ test("A11-92: complete() takes the completed state listed first by position when
 });
 
 test("A11-92: complete() leaves a ticket Linear or a person has finished, canceled or marked a duplicate alone, with no move and no comment", async () => {
-  for (const type of ["completed", "canceled", "duplicate"]) {
-    const { fetch, requests } = linear([finishable(type, "Done")]);
-    assert.equal(await linearSource({ key: "k", fetch }).complete!("NBF-1", "c"), null, type);
-    assert.equal(requests.length, 1, `${type}: only read`);
-  }
+  for (const type of ["completed", "canceled", "duplicate"]) await assertNotCompleted(type);
 });
+
+/** Checks that completing a ticket already in a `type` state only reads it. */
+async function assertNotCompleted(type: string): Promise<void> {
+  const { fetch, requests } = linear([finishable(type, "Done")]);
+  assert.equal(await linearSource({ key: "k", fetch }).complete!("NBF-1", "c"), null, type);
+  assert.equal(requests.length, 1, `${type}: only read`);
+}
 
 test("A11-92: complete() says so, and moves and posts nothing, when its team has no completed state", async () => {
   const { fetch, requests } = linear([finishable("started", "In Progress", [])]);
@@ -703,6 +728,27 @@ test("scopedQuery: a person's id is a variable and never in the text; Unassigned
   for (const query of [person, nobody, everyone]) assert.ok(query.text.includes('nin: ["completed", "canceled", "duplicate"]'), "finished tickets are never offered");
 });
 
+test("A11-559: labelled() asks for the label as a variable and for the backlog and unstarted state types, reads every page, and maps createdAt", async () => {
+  const { fetch, requests } = linear([
+    { data: { issues: { nodes: [node("NBF-1", { createdAt: "2026-12-01T09:00:00.000Z", labels: { nodes: [{ name: "Ticket mode", parent: null }] } })], pageInfo: { hasNextPage: true, endCursor: "c1" } } } },
+    { data: { issues: { nodes: [node("NBF-2")], pageInfo: { hasNextPage: false, endCursor: null } } } },
+  ]);
+  const found = await linearSource({ key: "k", fetch }).labelled!("Ticket mode");
+  assert.deepEqual(found.map((ticket) => [ticket.key, ticket.createdAt, ticket.labels?.map((label) => label.name)]), [["NBF-1", "2026-12-01T09:00:00.000Z", ["Ticket mode"]], ["NBF-2", undefined, []]], "createdAt is mapped when Linear gives it");
+  const first = queried(requests);
+  assert.deepEqual(first.variables, { after: null, label: "Ticket mode" }, "the label is a variable");
+  assert.ok(first.query.includes('state: { type: { in: ["backlog", "unstarted"] } }') && first.query.includes("labels: { name: { eqIgnoreCase: $label } }") && !first.query.includes("Ticket mode"), "only tickets that have not started, and the label is not in the text");
+  assert.ok(first.query.includes("createdAt") && first.query.includes("labels(first: 50)") && first.query.includes("children(first: 50"), "the labels, the open sub-issues and the creation time come in the same request");
+  assert.equal(JSON.parse(String(requests[1].init.body)).variables.after, "c1", "the second page starts where the first ended");
+  assert.equal(requests.length, 2, "one request for each page, none for each ticket");
+});
+
+test("A11-559: labelledQuery takes the label as a variable and filters on the backlog and unstarted state types alone", () => {
+  assert.ok(labelledQuery().includes("labels: { name: { eqIgnoreCase: $label } }"), "the label is a variable, matched whatever its case");
+  assert.ok(labelledQuery().includes('state: { type: { in: ["backlog", "unstarted"] } }'), "and the state filter is these two types");
+  assert.ok(!labelledQuery().includes("Ticket mode"), "no label is written into the text");
+});
+
 test("scoped() reads one page of a scope with the cursor of the next, and the last page has none", async () => {
   const { fetch, requests } = linear([
     { data: { issues: { nodes: [node("NBF-1", { assignee: { id: "u-7", name: "Ana Ruiz" } })], pageInfo: { hasNextPage: true, endCursor: "c1" } } } },
@@ -752,12 +798,15 @@ test("a Linear project has no field called summary: its short text is `descripti
   await linearSource({ key: "k", fetch: team.fetch, pick: { team: "NBF" } }).assigned();
   const people = linear([{ data: { issues: { nodes: [node("NBF-1")], pageInfo: { hasNextPage: false, endCursor: null } } } }]);
   await linearSource({ key: "k", fetch: people.fetch }).scoped!("anyone", null);
-  for (const { requests } of [listing, one, summaries, team, people]) {
-    const text = JSON.parse(String(requests[0].init.body)).query as string;
-    assert.equal(bare.test(text), false, `a bare \`summary\` field in: ${text.slice(0, 80)}`);
-    assert.ok(!text.includes("project {") || text.includes("summary: description"), "a project's text is read as `summary: description`");
-  }
+  for (const { requests } of [listing, one, summaries, team, people]) assertNoBareSummary(requests, bare);
 });
+
+/** Checks that the first query of `requests` names no field `bare` matches, and reads a project's text under its alias. */
+function assertNoBareSummary(requests: ReturnType<typeof linear>["requests"], bare: RegExp): void {
+  const text = JSON.parse(String(requests[0].init.body)).query as string;
+  assert.equal(bare.test(text), false, `a bare \`summary\` field in: ${text.slice(0, 80)}`);
+  assert.ok(!text.includes("project {") || text.includes("summary: description"), "a project's text is read as `summary: description`");
+}
 
 const claimed = (id: string, ...comments: { body: string; createdAt: string }[]) => ({ data: { issues: { nodes: [{ id, comments: { nodes: comments } }] } } });
 const claimComment = (claimant: string, createdAt: string) => ({ body: `agent-org: claimed by ${claimant}`, createdAt });
@@ -816,13 +865,6 @@ const sleeping = () => { const waits: number[] = []; return { waits, sleep: asyn
 
 type BoardSeams = Readonly<{ sleep?: (ms: number) => Promise<void>; ledger?: CallLedger; attemptMs?: number; stateDir?: string; log?: (line: string) => void; now?: () => number }>;
 
-/** The Linear source the board builds for `request`: the outside client the loader gives a tracker (A11-436), over its own ledger, with its waits and its attempt time as seams. */
-function boardSource(request: typeof globalThis.fetch, seams: BoardSeams = {}) {
-  const { sleep = sleeping().sleep, ledger = createCallLedger(() => 1_000), attemptMs, ...source } = seams;
-  const client = createOutsideClient({ ledger, sleep, ...(attemptMs === undefined ? {} : { attemptMs: { ...ATTEMPT_MS, linear: attemptMs } }) });
-  return linearSource({ key: "k", fetch: request, outside: depsFor("tracker", fakePluginDeps({ fetch: request }), client).outside, ...source });
-}
-
 test("A11-359: a call that fails with fetch failed is tried again on a new connection after a short wait, and the answer of the retry is the call's", async () => {
   const { fetch, calls } = dropping(1, staleSocket(), FOUND);
   const { waits, sleep } = sleeping();
@@ -858,12 +900,7 @@ test("A11-359: a call whose connection never answers is dropped after its time a
 });
 
 test("A11-359: Linear's 429 and 5xx answers are tried again, and a 4xx and an error in a 200 are not", async () => {
-  for (const status of [429, 500, 502, 503]) {
-    const answers = [new Response("busy", { status }), new Response(JSON.stringify(FOUND), { status: 200 })];
-    const fetch = (async () => answers.shift()) as unknown as typeof globalThis.fetch;
-    assert.equal((await boardSource(fetch).read("NBF-1"))?.title, "Title NBF-1", `after a ${status}`);
-    assert.equal(answers.length, 0);
-  }
+  for (const status of [429, 500, 502, 503]) await assertTriedAgain(status);
   let calls = 0;
   const unauthorised = (async () => { calls += 1; return new Response(JSON.stringify({ errors: [{ message: "Authentication required" }] }), { status: 401 }); }) as unknown as typeof globalThis.fetch;
   await assert.rejects(boardSource(unauthorised).read("NBF-1"), /Authentication required/);
@@ -872,6 +909,14 @@ test("A11-359: Linear's 429 and 5xx answers are tried again, and a 4xx and an er
   await assert.rejects(boardSource(stuck).read("NBF-1"), /Linear answered 503/);
   assert.equal(calls, 5, "a 503 that goes on is the caller's after four calls");
 });
+
+/** Checks that a call answered with `status` is made again and then answered. */
+async function assertTriedAgain(status: number): Promise<void> {
+  const answers = [new Response("busy", { status }), new Response(JSON.stringify(FOUND), { status: 200 })];
+  const fetch = (async () => answers.shift()) as unknown as typeof globalThis.fetch;
+  assert.equal((await boardSource(fetch).read("NBF-1"))?.title, "Title NBF-1", `after a ${status}`);
+  assert.equal(answers.length, 0);
+}
 
 test("A11-345: an error that is not fetch failed is not sent again", async () => {
   const { fetch, calls } = dropping(1, new RangeError("bad"), FOUND);
@@ -1033,3 +1078,22 @@ test("readComments() names an integration with no name as such, and says so when
   const gone = linear([{ data: { issues: { nodes: [{ id: "uuid-7", comments: commentPage([], "c1") }] } } }, { data: { issue: null } }]);
   await assert.rejects(linearSource({ key: "k", fetch: gone.fetch }).readComments!("ABC-7"), /ABC-7 was gone from Linear while its comments were read/);
 });
+
+/** A Linear that answers GraphQL from `pages` in order, and recording every request. */
+function linear(pages: unknown[], uploads: Record<string, { status: number; body?: string; type?: string }> = {}) {
+  const requests: { url: string; init: RequestInit }[] = [];
+  const fetch = (async (url: string, init: RequestInit = {}) => {
+    requests.push({ url, init });
+    if (url === LINEAR_API) return new Response(JSON.stringify(pages.shift()), { status: 200 });
+    const upload = uploads[url] ?? { status: 404 };
+    return new Response(upload.body ?? "", { status: upload.status, headers: { "content-type": upload.type ?? "image/png" } });
+  }) as typeof globalThis.fetch;
+  return { fetch, requests };
+}
+
+/** The Linear source the board builds for `request`: the outside client the loader gives a tracker (A11-436), over its own ledger, with its waits and its attempt time as seams. */
+function boardSource(request: typeof globalThis.fetch, seams: BoardSeams = {}) {
+  const { sleep = sleeping().sleep, ledger = createCallLedger(() => 1_000), attemptMs, ...source } = seams;
+  const client = createOutsideClient({ ledger, sleep, ...(attemptMs === undefined ? {} : { attemptMs: { ...ATTEMPT_MS, linear: attemptMs } }) });
+  return linearSource({ key: "k", fetch: request, outside: depsFor("tracker", fakePluginDeps({ fetch: request }), client).outside, ...source });
+}

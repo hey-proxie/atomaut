@@ -31,7 +31,7 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { HOME_CHECKOUT, ProjectDeclarationRefusal, TICKET_ONLY_CHECKOUT } from "./project-config.ts";
+import { HOME_PROJECT, ProjectDeclarationRefusal, TICKET_ONLY_CHECKOUT, oneFolder, type HomeProject } from "./project-config.ts";
 import { GROUPS, CauseDeclarationRefusal, declareCause, declaredCauses, causesOf, judgmentCausesOf,
   startCausesOf, profilesOf } from "./cause-shape.ts";
 
@@ -51,11 +51,15 @@ const require = createRequire(import.meta.url);
  * Reads `.agent-org/project.json` a second time rather than teaching `project-config.ts`'s strict reader
  * a field it does not otherwise need -- `project-vocabulary.ts`'s `homeVocabulary` makes the identical
  * choice, for the identical reason.
- * @param {string} root @returns {ReturnType<typeof declareCause>[]}
+ *
+ * The declaration is a settings file (read under the settings root); the plugin is the project's CODE, which imports the project's own modules, so its
+ * `.agent-org/<module>` is read in the CHECKOUT even when the settings are kept apart from it (HEY-2). With the settings inside the checkout both are one folder, as before.
+ * @param {string | HomeProject} where the project's checkout (one folder), or both its folders @returns {ReturnType<typeof declareCause>[]}
  */
-export function projectCauseDeclarations(root: string = HOME_CHECKOUT): ReturnType<typeof declareCause>[] {
-  if (root === TICKET_ONLY_CHECKOUT) return [];
-  const path = `${root}/${SOURCE}`;
+export function projectCauseDeclarations(where: string | Readonly<HomeProject> = HOME_PROJECT): ReturnType<typeof declareCause>[] {
+  const { checkout, settings } = typeof where === "string" ? oneFolder(where) : where;
+  if (settings === TICKET_ONLY_CHECKOUT) return [];
+  const path = `${settings}/${SOURCE}`;
   let text: string;
   try {
     text = readFileSync(path, "utf8");
@@ -70,7 +74,7 @@ export function projectCauseDeclarations(root: string = HOME_CHECKOUT): ReturnTy
   }
   const modulePath = parseProjectCauseModule(parsed);
   if (modulePath === undefined) return [];
-  const resolved = join(root, ".agent-org", modulePath);
+  const resolved = join(checkout, ".agent-org", modulePath);
   const imported = require(resolved);
   if (!Array.isArray(imported.causeDeclarations)) {
     throw new ProjectDeclarationRefusal("causes.module", `${resolved} must export a \`causeDeclarations\` array`, path);

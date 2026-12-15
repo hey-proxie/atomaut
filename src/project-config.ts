@@ -22,8 +22,12 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sandboxGitEnv } from "./lib/git-env.ts";
+import { folderOf } from "./lib/settings-root.ts";
+
+export { SETTINGS_FOLDER } from "./lib/settings-root.ts";
 
 export const PROJECT_DECLARATION_PATH = ".agent-org/project.json";
+
 /** The only `schema` this reader understands. An unknown one REFUSES: it is the one version coupling (ADR 0040, decision 3). */
 export const SUPPORTED_SCHEMA = 1;
 
@@ -141,23 +145,37 @@ export const HOST_DECLARATION = ".agent-org/host.json";
  *     15:23Z to about 17:40Z: 63 ticks died on `ENOENT: open '<home>/.agent-org/project.json'`, a file nobody wrote, with the variable that was
  *     missing nowhere in the message). The same rule the set-but-unusable case already keeps (chairman, 2026-09-24: no fallback): only a
  *     repository that HOLDS the declaration answers, and nothing is guessed from where the tool sits.
- * `packaging/installed-layout.test.ts` carries one table: which layout answers what.
- * @param {{ env?: Record<string, string | undefined>, toolDir?: string, beside?: string, cwd?: string }} [where]
- * @returns {string}
+ * `packaging/installed-layout.test.ts` carries one table: which layout answers what. `where` is `resolveHomeProject`'s, and the answer is that project's checkout.
  */
-export function resolveHomeCheckout({
+export function resolveHomeCheckout(where: { env?: Record<string, string | undefined>; toolDir?: string; beside?: string; cwd?: string; } = {}): string {
+  return resolveHomeProject(where).checkout;
+}
+
+/**
+ * The two folders of the project the tool serves (HEY-2): `checkout`, the repository its work is done in, and `settings`, the root its `.agent-org/`
+ * settings are read from. They are one folder unless the host file's primary project names `settings` apart from its `checkout` (settings kept on
+ * the person's machine, `~/.agent-org/projects/<id>/` by convention); every layout without a host file has one folder, as before.
+ */
+export type HomeProject = { checkout: string, settings: string };
+
+/**
+ * `resolveHomeCheckout`'s rule, answering both folders. The settings root is the host file's `projects[].settings` when the primary project names
+ * one, and its checkout otherwise, so a settings folder inside the repository keeps working as it always has. A test names `env`, `toolDir`, `beside`
+ * and `cwd`; each defaults to this process's.
+ */
+export function resolveHomeProject({
   env = process.env,
   toolDir = dirname(fileURLToPath(import.meta.url)),
   beside = resolve(dirname(fileURLToPath(import.meta.url)), "../../.."),
   cwd = process.cwd(),
-}: { env?: Record<string, string | undefined>; toolDir?: string; beside?: string; cwd?: string; } = {}): string {
+}: { env?: Record<string, string | undefined>; toolDir?: string; beside?: string; cwd?: string; } = {}): HomeProject {
   const host = env[HOST_ENV];
-  if (host !== undefined && host !== "" && isTicketOnlyRun(host, env)) return TICKET_ONLY_CHECKOUT;
-  if (host !== undefined && host !== "") return primaryCheckout(host);
-  if (isInstalled(toolDir)) return installedProject(cwd);
-  if (existsSync(join(beside, PROJECT_DECLARATION_PATH))) return beside;
+  if (host !== undefined && host !== "" && isTicketOnlyRun(host, env)) return oneFolder(TICKET_ONLY_CHECKOUT);
+  if (host !== undefined && host !== "") return primaryProject(host);
+  if (isInstalled(toolDir)) return oneFolder(installedProject(cwd));
+  if (existsSync(join(beside, PROJECT_DECLARATION_PATH))) return oneFolder(beside);
   const top = gitToplevel(cwd);
-  if (top !== null && existsSync(join(top, PROJECT_DECLARATION_PATH))) return top;
+  if (top !== null && existsSync(join(top, PROJECT_DECLARATION_PATH))) return oneFolder(top);
   const named = hostDeclaringClone(cwd);
   throw new ProjectDeclarationRefusal(HOST_ENV, `it is ${host === undefined ? "unset" : "empty"}, and the checkout it would have guessed, \`${beside}\`, holds no \`${PROJECT_DECLARATION_PATH}\``
     + ` (the tool is not inside a project, and \`${cwd}\` is not inside a repository that holds one).`
@@ -165,6 +183,9 @@ export function resolveHomeCheckout({
     + (named === null ? "" : ` (this repository is a clone that the host declaration \`${named}\` names in its \`clones\`, so set \`${HOST_ENV}=${named}\`)`),
   "the tool's checkout resolution");
 }
+
+/** A project whose settings sit inside its `checkout`, as every project's did before HEY-2. */
+export const oneFolder = (checkout: string): HomeProject => ({ checkout, settings: checkout });
 
 /**
  * The host declaration whose `clones` map names THIS repository's checkout, or `null` (#1433). It is read only to NAME the file: nothing is resolved from
@@ -246,12 +267,12 @@ export function isTicketOnlyRun(hostPath: string, env: Record<string, string | u
 }
 
 /**
- * The `checkout` of the host file's `primary` project. Read here, minimally, and not through `host-config.ts` (a cycle, and
+ * The `checkout` and `settings` of the host file's `primary` project. Read here, minimally, and not through `host-config.ts` (a cycle, and
  * that reader checks far more than a checkout needs). EVERY failure REFUSES naming the host file and what is wrong: a host
  * file that is set and unusable is never answered with the directory three levels up (chairman, 2026-09-24: no fallback).
- * @param {string} hostPath @returns {string}
+ * `settings` is optional (absent is the checkout), and a present one must be an absolute path, as `checkout` must. `hostPath` is the host file.
  */
-function primaryCheckout(hostPath: string): string {
+function primaryProject(hostPath: string): HomeProject {
   let host: unknown;
   try {
     host = JSON.parse(readFileSync(hostPath, "utf8"));
@@ -259,6 +280,11 @@ function primaryCheckout(hostPath: string): string {
     const unreadable = cause instanceof Error && "code" in cause;
     throw new ProjectDeclarationRefusal(HOST_ENV, unreadable ? "the host file cannot be read" : "the host file is not valid JSON", hostPath, { cause });
   }
+  return primaryEntryFolders(host, hostPath);
+}
+
+/** The two folders the primary entry of the parsed host file `host` names, each refused by field name when it is not an absolute path; `hostPath` is the file's path, for the refusal. */
+function primaryEntryFolders(host: unknown, hostPath: string): HomeProject {
   if (!isObject(host)) throw new ProjectDeclarationRefusal("primary", `the host file must be a JSON object, not ${describe(host)}`, hostPath);
   const primary = requiredString(host, "primary", "", hostPath);
   const projects = Array.isArray(host.projects) ? host.projects : [];
@@ -266,7 +292,10 @@ function primaryCheckout(hostPath: string): string {
   if (!isObject(entry)) throw new ProjectDeclarationRefusal("primary", `\`${primary}\` is not one of \`projects\``, hostPath);
   const checkout = requiredString(entry, "checkout", `projects[${primary}].`, hostPath);
   if (!isAbsolute(checkout)) throw new ProjectDeclarationRefusal("checkout", `it must be an absolute path, not ${JSON.stringify(checkout)}`, hostPath);
-  return checkout;
+  if (!Object.hasOwn(entry, "settings")) return oneFolder(checkout);
+  const settings = requiredString(entry, "settings", `projects[${primary}].`, hostPath);
+  if (!isAbsolute(settings)) throw new ProjectDeclarationRefusal("settings", `it must be an absolute path, not ${JSON.stringify(settings)}`, hostPath);
+  return { checkout, settings };
 }
 
 /** @param {Record<string, unknown>} holder @param {string} name @param {string} path @param {string} source */
@@ -287,8 +316,30 @@ function requiredField(holder: Record<string, unknown>, name: string, path: stri
   return holder[name];
 }
 
-/** The checkout this process serves, resolved once at import (see `resolveHomeCheckout`). */
-export const HOME_CHECKOUT = resolveHomeCheckout();
+/** The project this process serves, resolved once at import (see `resolveHomeProject`). */
+export const HOME_PROJECT: Readonly<HomeProject> = Object.freeze(resolveHomeProject());
+/** The checkout this process serves: the repository its work, its git and its repository files are in. */
+export const HOME_CHECKOUT = HOME_PROJECT.checkout;
+/** The root this process reads the project's settings (`.agent-org/`) from: `HOME_CHECKOUT` unless the host file names `projects[].settings`. */
+export const HOME_SETTINGS = HOME_PROJECT.settings;
+
+/**
+ * Where a path a project names is (HEY-2): one under `.agent-org/` is a settings file and is in the settings root; any other relative path names a file of
+ * the repository and is in the checkout. An absolute path is itself. `relative` is the path as the project names it, and `project` the two folders (this process's by default).
+ */
+export function projectPath(relative: string, project: Readonly<HomeProject> = HOME_PROJECT): string {
+  if (isAbsolute(relative)) return relative;
+  return join(folderOf(relative, project), relative);
+}
+
+/**
+ * A settings file (a role brief, a roster's `brief`) as a process working in the checkout names it in a prompt or an order: `relative`, which is
+ * relative to the settings root, unchanged while the settings are inside the checkout, as it always was, and absolute when they are kept apart from
+ * it (HEY-2), since no checkout and no worktree of it holds them. `project` is the two folders (this process's by default).
+ */
+export function settingsFileFromCheckout(relative: string, project: Readonly<HomeProject> = HOME_PROJECT): string {
+  return project.settings !== project.checkout && !isAbsolute(relative) ? join(project.settings, relative) : relative;
+}
 
 let homeProject: Readonly<ProjectDeclaration> | undefined;
 
@@ -304,15 +355,24 @@ export function declaredCodeOrNone(): readonly CodeRepository[] {
   }
 }
 
+/**
+ * The tool's own repository as `entries` (a declaration's `tracker` or `code` list) declare it under the key `agent-org`, or null when they do not: a project without that entry, or a ticket-only run, whose one
+ * entry is blank (HEY-8). A caller does nothing with null, and never puts another project's repository in its place. The list is an argument, so an operation given a declaration reads that one and no other.
+ */
+export function toolRepoIn(entries: readonly { key: string; repo: string }[]): string | null {
+  const repo = entries.find((entry) => entry.key === "agent-org")?.repo;
+  return repo === undefined || repo === "" ? null : repo;
+}
+
 /** The declaration of the project this tool is running in, read once. @returns {Readonly<ProjectDeclaration>} */
 export function homeProjectDeclaration(): Readonly<ProjectDeclaration> {
   if (HOME_CHECKOUT === TICKET_ONLY_CHECKOUT) return TICKET_ONLY_DECLARATION;
-  homeProject ??= readProjectDeclaration(HOME_CHECKOUT);
+  homeProject ??= readProjectDeclaration(HOME_SETTINGS);
   return homeProject;
 }
 
 /**
- * Read the declaration of the project checked out at `root`. An absent file is REFUSED naming the path; it is never
+ * Read the declaration of the project whose settings root is `root`. An absent file is REFUSED naming the path; it is never
  * answered with a project the caller did not declare.
  * @param {string} root @returns {Readonly<ProjectDeclaration>}
  */

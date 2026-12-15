@@ -1,4 +1,4 @@
-import type { MergedStep } from "./plan-steps.ts";
+import type { MergedStep, StepBase } from "./plan-steps.ts";
 import type { RerunRecord } from "./check-rerun-record.ts";
 import type { QueueHead } from "./queue-head.ts";
 import type { CancelledStop } from "./cancelled-rerun-words.ts";
@@ -57,6 +57,9 @@ export type ViewEntry = Readonly<{
   ciHold?: Readonly<{ reason: string; released?: true }>;
   /** What the run's and the ticket's pushes cost in CI, as the server reads it from the workflow runs of the ticket's branch (A11-261). Absent until the board has read a run. */
   ci?: CiView;
+  /** When a running run's agent was first seen idle at its prompt (A11-279), and whether its pane showed background work when the board last looked: `needs_attention` lists an idle one (HEY-5). */
+  idleSince?: number;
+  idleBackground?: true;
   /** The board's last resume prompt to a running run (A11-279): when, after a restart or an idle spell since `idleSince`, and herdr's refusal when it would not take it. */
   resume?: Readonly<{ at: number; after: "restart" | "idle"; idleSince?: number; refused?: string; environment?: "restored" | "missing" }>;
   /** Set while a re-review at an unchanged head stays not convinced (A11-290): what the reviewer, the worker and the planner last said, and where it stands. The stale-block flag waits for it, and says it. */
@@ -107,6 +110,8 @@ export type ViewEntry = Readonly<{
   partialOverruled?: PartialOverruled;
   /** The plan steps of this ticket whose pull requests merged, in order, with the pull requests that finished each: the run is the next step (A11-168). */
   steps?: readonly MergedStep[];
+  /** The open pull request of the step before this run's, which the run is stacked on (A11-557). */
+  stepBase?: StepBase;
   /** Set when a person moved the ticket to its completed state while the run's work was partial: the person's move wins and the run reads Completed (A11-178). */
   completedBy?: "person";
   /** Why the board could not put back a ticket the tracker's integration completed while the run's work was partial: the card flags the run (A11-178). */
@@ -298,8 +303,8 @@ export const QUEUE_CHILDREN_TITLE = "Queue this ticket's open sub-issues, in the
 
 /** What a parent's row says of its open sub-issues. PURE. */
 export const childrenNote = (ticket: ViewTicket): string => {
-  const n = openChildCount(ticket);
-  return `Parent · ${n} open sub-issue${n === 1 ? "" : "s"}`;
+  const openCount = openChildCount(ticket);
+  return `Parent · ${openCount} open sub-issue${openCount === 1 ? "" : "s"}`;
 };
 
 /** The Pick list's filters. An empty set, an empty search or no plan filter keeps every ticket. */
@@ -394,9 +399,9 @@ export const inProject = <T extends ViewTicket>(tickets: readonly T[], project: 
   tickets.filter((t) => project !== null && projectOf(t) === project);
 
 /** The Pick list's order: the workflow's, then by priority (urgent first, none last). */
-const pickOrder = (a: ViewTicket, b: ViewTicket): number => {
+const pickOrder = (first: ViewTicket, second: ViewTicket): number => {
   const rank = (p: number) => (p === 0 ? 5 : p);
-  return a.statusOrder - b.statusOrder || rank(a.priority) - rank(b.priority);
+  return first.statusOrder - second.statusOrder || rank(first.priority) - rank(second.priority);
 };
 
 /** The tree's heads grouped by their own status, in the Pick list's order. A ticket under a head shows in the head's group, whatever its status. */

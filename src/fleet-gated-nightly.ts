@@ -41,10 +41,11 @@ import { realpathSync } from "node:fs";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { gh, REPO } from "./board-data.ts";
 import { rows } from "./plugins/rows.ts";
-import { promptable, clearThenPrompt, PROMPT_REFUSED_PREFIX } from "./prompt-session.ts";
+import { allowanceRead, promptable, clearThenPrompt, PROMPT_REFUSED_PREFIX } from "./prompt-session.ts";
 import { readAgents } from "./herdr-agents.ts";
 import { herdrRun } from "./herdr-agents.ts";
 import { FLEET_GATED_SELECTOR } from "./work-gate/causes/rows-fleet-batch.ts";
+import { REVIEWER_STATE_DIR } from "./work-gate/vocabulary.ts";
 
 // #914 -- the standing-responsibility record this firing discharges (product-manager's 2026-09-20T08:34:20Z
 // ruling: #914 stays open as the record; #1830 is what performs it). Kept as a string, matching `gh`'s
@@ -66,6 +67,8 @@ const defaultHerdrRun = (args: string[]) => herdrRun(args);
 const LIMIT = 500;
 
 export type FiringResult = { kind: "cannot-ask", message: string } | { kind: "quiet", comment: string } | { kind: "not-woken", comment: string, why: string } | { kind: "woke", comment: string, wakeReport: string | null };
+
+type WakeSeams = { herdrRun: (args: string[]) => string; allowance: (label: string) => string | null; sleep: ((ms: number) => void) | undefined; };
 
 function main() {
   refuseUnknownFlags([], { entry: import.meta.url,
@@ -98,18 +101,19 @@ function main() {
  * and the wake to `orchestrator` -- were not (reviewer-2 proved it on PR #1844 by swapping the real #914
  * comment for a print and showing the acceptance command still passed).
  *
- * Returns a tagged result rather than performing any I/O itself beyond the code host's rows and `herdrRun`, so
- * `main` is a thin projection onto stdout/stderr/exit code and every branch below is assertable without a real
- * code host or `herdr` in the loop.
+ * Returns a tagged result rather than printing or exiting, so `main` is a thin projection onto stdout/stderr/exit code.
+ * Its reads and writes go through the code host's rows, `herdrRun` and `allowance` (by default the state directory and the
+ * seat's transcript), so every branch below is assertable without a real code host or `herdr` in the loop.
  *
- * @param {{ herdrRun?: (args: string[]) => string,
+ * @param {{ herdrRun?: (args: string[]) => string, stateDir?: string, allowance?: (label: string) => string | null,
  *           now?: () => string, sleep?: (ms: number) => void }} [deps]
+ *   `allowance` is why a seat is out of usage allowance, or `null`: {@link allowanceRead} by default, over `herdrRun` and the pause the tick records in `stateDir`.
  *   `sleep` is the clear's settle ({@link clearThenPrompt}): real by default, injected by a test that is not about it (#2546)
  * @returns {FiringResult}
  */
-export function performFiring({ herdrRun = defaultHerdrRun,
-  now = () => new Date().toISOString(), sleep }: {
-        herdrRun?: (args: string[]) => string;
+export function performFiring({ herdrRun = defaultHerdrRun, stateDir = REVIEWER_STATE_DIR,
+  allowance = allowanceRead(herdrRun, stateDir), now = () => new Date().toISOString(), sleep }: {
+        herdrRun?: (args: string[]) => string; stateDir?: string; allowance?: (label: string) => string | null;
         now?: () => string; sleep?: (ms: number) => void;
     } = {}): FiringResult {
   let issues: { number: number; comments: unknown[]; }[];
@@ -130,12 +134,20 @@ export function performFiring({ herdrRun = defaultHerdrRun,
 
   if (issues.length === 0) return { kind: "quiet", comment };
 
-  const why = promptable(SESSION, readAgents(herdrRun));
+  return wakeSeat(comment, issues, { herdrRun, allowance, sleep });
+}
+
+/**
+ * The wake half of a firing: types the order naming `issues` into `orchestrator` through `herdrRun`, cleared first, unless the seat may not be
+ * prompted or `allowance` refuses it; `sleep` is the clear's settle. `comment` is what #914 was already told, carried into the result.
+ */
+function wakeSeat(comment: string, issues: { number: number; }[], { herdrRun, allowance, sleep }: WakeSeams): FiringResult {
+  const why = promptable(SESSION, readAgents(herdrRun)) ?? allowance(SESSION);
   if (why) {
-    // NOT FATAL: the examined-count comment already landed, which is this firing's own contract with
-    // #914. A session that cannot be prompted right now (busy, or `herdr` unreachable) is reported to the
-    // journal for a human to notice, the same as `work-tick.ts`'s own BLOCKED report -- not escalated
-    // into "the firing failed", because it did not.
+    // NOT FATAL: the #914 comment already landed, which is this firing's own contract. A seat that is busy,
+    // unreachable, or out of usage allowance itself or through the account's pause (HEY-86: an order typed
+    // then is answered with the limit message and offered to nobody again) is reported to the journal for a
+    // human to notice, as `work-tick.ts`'s own BLOCKED report is -- not escalated into "the firing failed".
     return { kind: "not-woken", comment, why };
   }
   const wakeReport = clearThenPrompt(herdrRun, SESSION, wakeText(issues), { sleep });
@@ -176,7 +188,7 @@ export function examinedComment(issues: { number: number; }[], firedAtIso: strin
   const numbers = issues.map((i) => `#${i.number}`).join(", ");
   return `Nightly fleet-gated firing (#1830) at ${firedAtIso}: examined ${issues.length} row(s) `
     + "open with `fleet-gated`"
-    + (issues.length > 0 ? ` -- ${numbers}. Waking \`${SESSION}\` to work through them by row.`
+    + (issues.length > 0 ? ` -- ${numbers}. \`${SESSION}\` is to be woken to work through them by row, if it can take a prompt.`
       : ", none open right now. Nobody woken.");
 }
 

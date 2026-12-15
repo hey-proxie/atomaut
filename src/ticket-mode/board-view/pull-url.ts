@@ -6,3 +6,8 @@ export function parsePull(url: string): Readonly<{ repo: string; number: string 
   const match = /^https:\/\/github\.com\/[^/]+\/([^/]+)\/pull\/(\d+)\/?$/.exec(url);
   return match === null ? null : { repo: match[1], number: match[2] };
 }
+
+/** The `owner/name` of the pull request at `url`, or null for any other URL. PURE. */
+export function repositorySlugOf(url: string): string | null {
+  return /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/\d+/.exec(url)?.[1] ?? null;
+}

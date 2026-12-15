@@ -32,6 +32,14 @@ describe("the Timeline's rows", () => {
     ]);
   });
 
+  it("word a run the board queued to fill an idle slot as that, and a run a person queued as Queued (A11-559)", () => {
+    const rows = rowsOf([
+      { at: NOW - 50 * MINUTE, kind: "queued", model: "sonnet", effort: "high", planFirst: false, by: "board", reason: "idle-fill" },
+      { at: NOW - 40 * MINUTE, kind: "queued", model: "opus", effort: "high", planFirst: false },
+    ], { phase: "queued" });
+    expect(rows.map(({ text, when }) => [text, when])).toEqual([["Queued", "40 min ago · opus/high"], ["Queued by the board to fill an idle slot", "50 min ago · sonnet/high"]]);
+  });
+
   it("word every other kind of event, and a failed run in red", () => {
     const rows = rowsOf([
       { at: NOW - 9 * MINUTE, kind: "round", cause: "checks", reason: "lint is red" },
@@ -57,6 +65,16 @@ describe("the Timeline's rows", () => {
       ["Changes requested at abcdef0", "a11ign/lab #150 · 8 min ago", "amber"],
       ["Fixing red checks", "9 min ago · lint is red", "amber"],
     ]);
+  });
+
+  it("HEY-82: a refused re-review that asks for a decision reads as one, not as an approval the door refused", () => {
+    const refused = (verdict: "not-convinced" | "convinced" | "needs-decision"): RunEvent => ({ at: NOW - MINUTE, kind: "rereview", url: "https://github.com/o/r/pull/7", head: "a1b2c3d4", verdict, reasons: "why" });
+    expect((["needs-decision", "convinced", "not-convinced"] as const).map((verdict) => rowsOf([refused(verdict)])[0]?.text)).toEqual(["rereview: needs a decision", "rereview: convinced, but the door refused it", "rereview: still not convinced"]);
+  });
+
+  it("say what a person typed into the run's terminal (HEY-5)", () => {
+    const rows = rowsOf([{ at: NOW - 3 * MINUTE, kind: "pane-input", by: "person", sent: "text \"continue\"" }]);
+    expect(rows.map(({ text, when, tone }) => [text, when, tone])).toEqual([["Typed into its terminal", "3 min ago · text \"continue\"", "grey"]]);
   });
 
   it("show the newest Started of a run still going in amber, and say a rebuilt event is from the run's times", () => {

@@ -4,10 +4,11 @@
 import { readAgentsAsync } from "../herdr-agents.ts";
 import { herdrRefusal } from "./pool-herdr.ts";
 import { log, messageOf, missedAgain, publishPlace, runMembers, runPlace, sameRun, update, updateEach, writerPlace } from "./pool-state.ts";
-import { close, end, headCommitsOf, pullFilesOf, pullHeadsOf, recordWrittenStep, resettleRefusedPlans, settle } from "./pool-settle.ts";
+import { close, end, headCommitsOf, pullFilesOf, pullHeadsOf, recordWrittenStep, resettleRefusedPlans, settle, isRoundBeingChecked } from "./pool-settle.ts";
 import { worktreesIn } from "./pool-paths.ts";
 import { checkRound, conflictRound, feedbackRound, markResumed, observe, observePublish, recordCheckHeads, recordPullFiles, recordRepos, recordStackBase, roundsLeft, unpark, watchWorking } from "./queue/queue-transitions.ts";
 import { conflictRoundLeft, type ConflictOn } from "./queue/queue-conflict-rounds.ts";
+import { standingFindings } from "./pool-feedback-round-end.ts";
 import { answerStartDialog, fill } from "./pool-start.ts";
 import { closeWorkspaceLater } from "./pool-close.ts";
 import { refreshStartReads } from "./pool-start-reads.ts";
@@ -40,6 +41,8 @@ import { moveOutcomeHeads, recordBlockAsked, recordOutcomeHeads, recordPullHeads
 import { blockRoundLine, blocksToAnswer, isStaleBlockNote, type StaleBlock, staleBlockNote, stampedBlocks } from "./board-view/stale-block.ts";
 import { isReviewerDialogNote, reviewerDialogNote } from "./board-view/reviewer-dialog-note.ts";
 import { recordReviewerDialog } from "./queue/queue-reviewer-dialog.ts";
+import { decisionNoteOf, isDecisionVerdictNote } from "./decision-verdict.ts";
+import { type Noted, recordDecisionVerdict } from "./queue/queue-decision-verdict.ts";
 import { holdStarts, observeWriter, releaseStarts, writerResumed, writerWaiting } from "./queue.ts";
 import { openPulls, type PullHead } from "./board-view/view-types-and-filters.ts";
 import type { PullFeedback } from "../plugins/contracts/code-host.ts";
@@ -160,7 +163,7 @@ const WATCHING = new WeakMap<object, Promise<void>>();
 
 /** {@link watchFeedback}, one pass. */
 async function watchEach(ctx: PoolContext): Promise<void> {
-  const { codeHost, now, store } = ctx;
+  const { codeHost, store } = ctx;
   // What each ticket's pushes cost in CI is read on the same cadence, whether or not a pull request is finished: a live worker's pushes are the ones that cost (A11-261). It never throws and the watch does not wait for it.
   void watchCiSpend(ctx);
   clearOverStaleBlocks(ctx);
@@ -228,11 +231,7 @@ async function watchEach(ctx: PoolContext): Promise<void> {
       if (lines.length === 0 && routeStandoff(ctx, entry.ticket.key)) queued = true;
       else if (lines.length === 0) recordWithoutRound(ctx, entry, checks, removals);
       else {
-        recordQueueAnswer(ctx, entry, removals.heads);
-        if (blocks.length > 0) update(ctx, (queue) => recordBlockAsked(queue, entry.ticket.key, Object.fromEntries(blocks.map(({ url, head }) => [url, head]))));
-        // A round that answers only checks which count toward no cap (A11-343) is not one of the board's own rounds, and a run that has used them goes to the planner and not to a person.
-        update(ctx, (queue) => feedbackRound(queue, entry.ticket.key, lines.join("\n"), now(), checks.heads, conflictAware(ctx, checksRoundOptions(checks, lines), { readable, lines })));
-        queued = true;
+        if (await queueFeedbackRound(ctx, entry, { lines, blocks, reviewer, checks, removals, readable })) queued = true;
       }
       continue;
     }
@@ -404,7 +403,7 @@ async function watchRunning(ctx: PoolContext, status: ReadonlyMap<string, string
     if ((seen === "idle" || seen === "done") && outcomeWritten(dir)) {
       settle(ctx, current, parseOutcome(readFileSync(outcomePath, "utf8"), { talk: current.talk === true }));
       // A run still running after its outcome was read wrote `working`: its idle clock runs, and may mark it stalled. A decline it was not yet told of is told now, not to a run that just ended.
-      if (sameRun(ctx, current)) {
+      if (sameRun(ctx, current) && !isRoundBeingChecked(ctx, current)) {
         // A run resumed this pass already has the one prompt it needs: its wake and its decline wait for a status read after it (A11-279). One out of allowance is not stalled, nor idle at a prompt (A11-434).
         if (resumed.has(name) || outOfAllowance) continue;
         // A plan attach or a result write being tried again keeps its retry note on the card for minutes: the stall watch must not read that as an agent gone quiet, nor prompt the agent (A11-216, A11-304).
@@ -761,9 +760,10 @@ function ageCiHolds(ctx: PoolContext): void {
 /** After every run's round was decided: a run that was handed a round has left `finished`, and a note does not change what the watch decided for the run. */
 function flagRecorded(ctx: PoolContext, keys: readonly string[]): void {
   for (const key of keys) {
+    flagReadNote(ctx, key, DECISION_NOTE);
     flagStaleBlock(ctx, key);
     flagMerge(ctx, key);
-    flagReviewerDialog(ctx, key);
+    flagReadNote(ctx, key, DIALOG_NOTE);
   }
 }
 
@@ -805,14 +805,40 @@ function sayPartialFiles(entry: Entry, open: readonly { url: string; read: PullF
 
 /**
  * The stale blocks of run `key` that the board starts a round for in this watch (A11-352, {@link blocksToAnswer}), read from the heads this watch has just recorded. A pull request the reviewer's own line in `asked` already names is answered
- * by that round, and one whose head a re-review is under way for is left to the reviewer, whose verdict may lift the block or open a stand-off. PURE apart from the read of the queue.
+ * by that round, and one whose head a re-review is under way for is left to the reviewer, whose verdict may lift the block or open a stand-off. One the reviewer asks a decision over is left to the person. PURE apart from the read of the queue.
  */
 function blocksToAskNow(ctx: PoolContext, key: string, asked: readonly string[]): readonly StaleBlock[] {
   const current = ctx.store.get().entries.find((each) => each.ticket.key === key);
   if (current === undefined) return [];
-  const rereviewing = ({ url, head }: StaleBlock): boolean => ctx.pullReads.get(url)?.rereview === true && ctx.pullReads.get(url)?.head === head;
+  const rereviewing = ({ url, head }: StaleBlock): boolean => {
+    const read = ctx.pullReads.get(url);
+    return read?.head === head && (read.rereview === true || read.decision !== undefined);
+  };
   return blocksToAnswer(current, ctx.now()).filter((block) => !asked.some((line) => line.includes(block.url)) && !rereviewing(block));
 }
+
+/** What one pass of the watch read that a feedback round is queued from. */
+type RoundToQueue = Readonly<{
+  lines: readonly string[]; blocks: readonly StaleBlock[]; reviewer: readonly string[]; checks: CheckAnswer; removals: QueueAnswer; readable: readonly { url: string; read: PullFeedback }[];
+}>;
+
+/**
+ * Queue the round that answers `lines` for the finished run of `entry`, over the pool `ctx`, and record what it answers; false when the run moved on while the findings were read, so that no block is marked as asked with no round queued.
+ * `blocks` are the stale ones the board asks about itself and `reviewer` the lines its reviewer asks with; `checks`, `removals` and `readable` are what the pass read.
+ */
+async function queueFeedbackRound(ctx: PoolContext, entry: Entry, { lines, blocks, reviewer, checks, removals, readable }: RoundToQueue): Promise<boolean> {
+  const findings = await standingFindings(ctx, blockedByRound(entry, reviewer, blocks));
+  if (finishedNow(ctx, entry) === undefined) return false;
+  recordQueueAnswer(ctx, entry, removals.heads);
+  if (blocks.length > 0) update(ctx, (queue) => recordBlockAsked(queue, entry.ticket.key, Object.fromEntries(blocks.map(({ url, head }) => [url, head]))));
+  // A round that answers only checks which count toward no cap (A11-343) is not one of the board's own rounds, and a run that has used them goes to the planner and not to a person.
+  update(ctx, (queue) => feedbackRound(queue, entry.ticket.key, lines.join("\n"), ctx.now(), checks.heads, { ...conflictAware(ctx, checksRoundOptions(checks, lines), { readable, lines }), findings }));
+  return true;
+}
+
+/** The pull requests of `entry` whose block a round asks the worker to answer: those a line of the `reviewer` names, and those of the stale `blocks`. PURE. */
+const blockedByRound = (entry: Entry, reviewer: readonly string[], blocks: readonly StaleBlock[]): string[] =>
+  openPulls(entry).map(({ url }) => url).filter((url) => blocks.some((block) => block.url === url) || reviewer.some((line) => line.includes(`${url} at `)));
 
 /** Whether the round's only feedback is the red checks that count toward no cap (A11-343): nothing else (a review, a conflict, a removal) asks for it. PURE. */
 const answersOnlyUncounted = (checks: CheckAnswer, lines: readonly string[]): boolean => checks.uncounted && lines.length === 1 && lines[0] === checks.feedback;
@@ -901,7 +927,7 @@ async function recordHeads(ctx: PoolContext, entry: Entry, readable: readonly { 
 const MERGE_FLOW_TTL_MS = 10 * 60_000;
 
 /** Whether `repository` can merge a pull request by itself, as the code host last said within {@link MERGE_FLOW_TTL_MS}, read now when it did not (A11-291). Undefined for a host that cannot be asked, and null for a repository it could not read: neither is "no flow". */
-async function mergeFlowOf(ctx: PoolContext, repository: string): Promise<MergeFlow | null | undefined> {
+export async function mergeFlowOf(ctx: PoolContext, repository: string): Promise<MergeFlow | null | undefined> {
   const { codeHost, mergeFlows, now } = ctx;
   if (codeHost.readMergeFlow === undefined) return undefined;
   const known = mergeFlows.get(repository);
@@ -956,7 +982,7 @@ function headUpdatedFromMain(ctx: PoolContext, entry: Entry, url: string): strin
 }
 
 /**
- * Clear the stale-block note (A11-213), the merge note (A11-291) and the reviewer-dialog note (A11-221) of a finished run that has no pull request left open, or whose ticket the tracker settled: the watch below reads only runs with an open pull request, so a pull
+ * Clear the stale-block note (A11-213), the merge note (A11-291), the reviewer-dialog note (A11-221) and the decision note (HEY-82) of a finished run that has no pull request left open, or whose ticket the tracker settled: the watch below reads only runs with an open pull request, so a pull
  * request merged or closed since the note was set would leave it on the card. The status is already Completed or Cancelled; this keeps the card from quoting a block that is gone.
  */
 function clearOverStaleBlocks(ctx: PoolContext): void {
@@ -965,6 +991,7 @@ function clearOverStaleBlocks(ctx: PoolContext): void {
     if (over && isStaleBlockNote(entry.handedBack)) update(ctx, (queue) => recordStaleBlock(queue, entry.ticket.key, null, ctx.now()));
     if (over && entry.mergeNote !== undefined) update(ctx, (queue) => recordMergeNote(queue, entry.ticket.key, null, ctx.now()));
     if (over && isReviewerDialogNote(entry.handedBack)) update(ctx, (queue) => recordReviewerDialog(queue, entry.ticket.key, null, ctx.now()));
+    if (over && isDecisionVerdictNote(entry.handedBack)) update(ctx, (queue) => recordDecisionVerdict(queue, { key: entry.ticket.key, note: null, now: ctx.now() }));
   }
 }
 
@@ -997,18 +1024,26 @@ function flagHandedBack(ctx: PoolContext, key: string, record: (queue: Queue, en
   if (next.entries.find((e) => e.ticket.key === key)?.handedBack !== entry.handedBack) update(ctx, () => next);
 }
 
+/** A note the pool's looks at a run's pull requests put on it: how it is written from what was read of them, and how the queue records it. */
+type ReadNote = Readonly<{ noteOf: (entry: Entry, reads: PoolContext["pullReads"]) => string | null; record: (queue: Queue, noted: Noted) => Queue }>;
+
+/** A decision the reviewer asks for (HEY-82). It is flagged ahead of the stale block: a block with a decision asked over it reads as the decision, not as nobody answering it. */
+const DECISION_NOTE: ReadNote = { noteOf: decisionNoteOf, record: recordDecisionVerdict };
+
+/** A reviewer stopped on a dialog it cannot answer (A11-221): the card quotes the dialog's first line. */
+const DIALOG_NOTE: ReadNote = { noteOf: reviewerDialogNote, record: (queue, { key, note, now }) => recordReviewerDialog(queue, key, note, now) };
+
 /**
- * Flag a finished run whose open pull request has a reviewer stopped on a dialog the board cannot answer (A11-221): the note becomes its `handedBack`, so the board reads Needs you and quotes the dialog's first line, and it goes
- * again at the first look that finds no dialog on any of the run's open pull requests, or when the pool has no reviewer. A pull request the pool has not read yet (a restart) leaves the note as it is. Written only when it changes.
+ * Flag the finished run `key` with what the pool `ctx` read of its open pull requests (A11-221, HEY-82): the note becomes its `handedBack`, so the board reads Needs you, and it goes again at the first look that reads nothing to say on any of them,
+ * or when the pool has no reviewer, since no look is then to come. A pull request the pool has not read yet (a restart) leaves the note as it is. Written only when it changes. `noteOf` and `record` say which note.
  */
-function flagReviewerDialog(ctx: PoolContext, key: string): void {
+function flagReadNote(ctx: PoolContext, key: string, { noteOf, record }: ReadNote): void {
   const { pullReads, store } = ctx;
   const entry = store.get().entries.find((e) => e.ticket.key === key);
   if (entry === undefined) return;
-  const note = reviewerDialogNote(entry, pullReads);
-  // With no reviewer there is nothing to wait on and no look to come: the note goes. Otherwise a pull request not read yet keeps it.
+  const note = noteOf(entry, pullReads);
   if (note === null && ctx.reviewer !== undefined && openPulls(entry).some(({ url }) => !pullReads.has(url))) return;
-  const next = recordReviewerDialog(store.get(), key, note, ctx.now());
+  const next = record(store.get(), { key, note, now: ctx.now() });
   if (next.entries.find((e) => e.ticket.key === key)?.handedBack !== entry.handedBack) update(ctx, () => next);
 }
 

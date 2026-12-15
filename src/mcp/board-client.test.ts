@@ -1,7 +1,7 @@
 // no-token: none -- the board is a fake on 127.0.0.1, and the cap is pure; no real instance is reached
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { boardClientOf, BoardRefusal, BoardUnreachable, PAGE_SERVICE } from "./board-client.ts";
+import { boardClientOf, BoardRefusal, BoardUnreachable, CALL_MS, PAGE_SERVICE } from "./board-client.ts";
 import { capText, fitLines } from "./cap.ts";
 import { serveFakeBoard } from "./fake-board.test.support.ts";
 
@@ -10,10 +10,7 @@ const KEY = "a".repeat(48);
 test("the client sends the key and a JSON body, and answers the route's JSON", async () => {
   const board = await serveFakeBoard({ "GET /api/queue": { entries: [] }, "POST /api/paused": (body) => [200, { paused: body.paused }] }, KEY);
   try {
-    const client = boardClientOf(board.port, KEY);
-    assert.deepEqual(await client.read("/api/queue"), { entries: [] });
-    assert.deepEqual(await client.send("/api/paused", { paused: true }), { paused: true });
-    assert.deepEqual(board.calls.map(({ method, path, body }) => ({ method, path, body })), [{ method: "GET", path: "/api/queue", body: {} }, { method: "POST", path: "/api/paused", body: { paused: true } }]);
+    await assertKeyedCallsAnswered(board);
   } finally {
     await board.close();
   }
@@ -27,6 +24,18 @@ test("a refusal carries the board's own sentence and status; a wrong key is the 
     await assert.rejects(boardClientOf(board.port, "b".repeat(48)).read("/api/queue"), /^Error: this server answers only to its key$/);
   } finally {
     await board.close();
+  }
+});
+
+test("HEY-5: a write is given up after the time it names, as a read is", async () => {
+  const silent = ((_url: string, init: Readonly<{ signal: AbortSignal }>) => new Promise<never>((_done, reject) => init.signal.addEventListener("abort", () => reject(init.signal.reason)))) as unknown as typeof fetch;
+  const alive = setTimeout(() => {}, CALL_MS);
+  const asked = performance.now();
+  try {
+    await assert.rejects(boardClientOf(1, KEY, { request: silent }).send("/api/pulls/review", {}, { timeoutMs: 10 }), BoardUnreachable);
+    assert.ok(performance.now() - asked < CALL_MS / 2, "given up after the time the call named, not the ordinary call's");
+  } finally {
+    clearTimeout(alive);
   }
 });
 
@@ -51,3 +60,11 @@ test("capText cuts on a character boundary and says what it cut; fitLines keeps 
   const newest = fitLines("head", lines, 120, { fromEnd: true });
   assert.match(newest, /^head\nand \d+ more: call again with detail: true for all of them\n.*line 49$/s);
 });
+
+/** A read and a write of `board` answer its JSON, and it saw both with their bodies. */
+async function assertKeyedCallsAnswered(board: Awaited<ReturnType<typeof serveFakeBoard>>): Promise<void> {
+  const client = boardClientOf(board.port, KEY);
+  assert.deepEqual(await client.read("/api/queue"), { entries: [] });
+  assert.deepEqual(await client.send("/api/paused", { paused: true }), { paused: true });
+  assert.deepEqual(board.calls.map(({ method, path, body }) => ({ method, path, body })), [{ method: "GET", path: "/api/queue", body: {} }, { method: "POST", path: "/api/paused", body: { paused: true } }]);
+}

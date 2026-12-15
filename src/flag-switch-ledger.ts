@@ -26,7 +26,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sandboxGitEnv } from "./lib/git-env.ts";
 import { hostConfigPath, stateEntryPath } from "./host-config.ts";
-import { HOME_CHECKOUT } from "./project-config.ts";
+import { HOME_SETTINGS } from "./project-config.ts";
 import { CLAIM_LABEL, READY_LABEL } from "./claim-labels.ts";
 import { CANARY_STATE_FILE } from "./org-health/claim-and-tick-readings.ts";
 import { emptyCanaryState, parseCanaryState, type CanaryState } from "./org-health/fleet-build-readings.ts";
@@ -112,13 +112,13 @@ export const readFlagSwitchesFor = (openRows: readonly OpenRow[] | null, deps: O
  * THE COUNT: the tool's shipped flags read against the declarations, and the canary-homed ones against the canary state. `unknown` names the file that could not be parsed, or that
  * `src/` could not be listed. A tree that holds NO flag is `unknown` too, not clean: this registry has held seven or more since 2026-10-12, so none found is a walk that did not work
  * (`copyDriftReading`'s rule for an empty discovery).
- * @param projectRoot the checkout whose `.agent-org/` holds the project's declarations
+ * @param projectRoot the settings root whose `.agent-org/` holds the project's declarations (the checkout unless the host keeps them apart, HEY-2)
  * @param hostPath the host declaration, `$AGENT_ORG_HOST` or the file beside the checkout
  * @param canary the canary state, or `{ unknown }` when it could not be read; by default the file `machinery-flag.ts` reads
  * @param openRows the open rows (`readOpenRows`), or `null` when the read was refused
  * @param now the time of the read, in epoch milliseconds
  */
-export function readFlagLedger({ toolRoot = TOOL_ROOT, projectRoot = HOME_CHECKOUT, hostPath = hostConfigPath(), read = (path) => readFileSync(path, "utf8"), list = listDirectory, merge = (flag) => mergeOf(flag, { toolRoot }),
+export function readFlagLedger({ toolRoot = TOOL_ROOT, projectRoot = HOME_SETTINGS, hostPath = hostConfigPath(), read = (path) => readFileSync(path, "utf8"), list = listDirectory, merge = (flag) => mergeOf(flag, { toolRoot }),
   canary = () => readCanaryState(stateEntryPath(CANARY_STATE_FILE)), openRows = null, listOwed = liveOwedRows, now = Date.now() }:
   { toolRoot?: string; projectRoot?: string; hostPath?: string; read?: (path: string) => string; list?: (dir: string) => { name: string; directory: boolean; }[]; merge?: (flag: ShippedFlag) => { mergedAt: string | null; pr: number | null; };
     canary?: () => CanaryState | { unknown: string; }; openRows?: readonly OpenRow[] | null; listOwed?: (repo: string, label: string) => OpenRow[] | { refused: string; }; now?: number; } = {}): FlagLedger {

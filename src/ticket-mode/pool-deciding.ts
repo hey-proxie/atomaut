@@ -8,7 +8,7 @@ import { moveBriefing, recordAnswer } from "./queue/queue-answer.ts";
 import { type Entry, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { contestOpened, type Decided, decisionRecorded } from "./queue/queue-standoff.ts";
 import type { PlannerDecision } from "./queue/standoff-types.ts";
-import { replyAuthorsOf, REVIEWER_LOGIN, type ReviewState } from "./reviewer-port.ts";
+import { isReviewerAuthor, replyAuthorsOf, type ReviewState } from "./reviewer-port.ts";
 import { standoffDecisionText, isRereviewComment } from "./standoff-words.ts";
 import { overrideRefusal } from "./standoff-override.ts";
 import { descriptionHash, ticketReadOf } from "./ticket-read.ts";
@@ -97,12 +97,12 @@ async function writeUnrecordedDecision(ctx: PoolContext, entry: Entry): Promise<
 /**
  * A STALE BLOCK THE WORKER ANSWERED WITH A REPLY AND NO PUSH IS A STAND-OFF. The board asked the worker to answer a block that stood past the limit (A11-352), the worker replied and pushed nothing, and the block stands at the same head: the worker kept its code, so it either disputes a
  * decision or says the review is wrong, and only the deciding agent settles either (A11-534 reached the chairman this way). The board reads the worker's replies since the block, opens the stand-off for the head with `contested`, and the next route sends it to the deciding agent at once.
- * With no reply, replies that cannot be read, or a block whose text is not the reviewer's own and cannot be read (a person's block, or a host that gave none), nothing is opened and the run reads Needs you as before: the deciding agent is never asked to settle a review nobody could read. A head that holds a stand-off is not contested again. `ctx` is the pool and `entry` the run.
+ * A block the reviewer asks a decision over (HEY-82) is a person's to settle, and is not contested. With no reply, replies that cannot be read, or a block whose text is not the reviewer's own and cannot be read (a person's block, or a host that gave none), nothing is opened and the run reads Needs you as before: the deciding agent is never asked to settle a review nobody could read. A head that holds a stand-off is not contested again. `ctx` is the pool and `entry` the run.
  */
 async function openContestedStandoff(ctx: PoolContext, entry: Entry): Promise<void> {
   const [block] = contestedBlocks(entry, ctx.now());
   const since = block === undefined ? undefined : entry.pullHeads?.[block.url]?.blockedSince;
-  if (block === undefined || since === undefined) return;
+  if (block === undefined || since === undefined || ctx.pullReads.get(block.url)?.decision !== undefined) return;
   const replies = await repliesSince(ctx, block.url, since);
   const review = replies === null || replies.length === 0 ? null : await reviewTextOf(ctx, block.url);
   if (replies === null || review === null) return;
@@ -132,7 +132,7 @@ async function repliesSince(ctx: PoolContext, url: string, since: number): Promi
 export function blockTextOf(state: ReviewState): string | null {
   const reviews: unknown = state.view.reviews;
   if (!Array.isArray(reviews)) return null;
-  const mine = reviews.filter((review: any) => review?.state === "CHANGES_REQUESTED" && String(review?.author?.login ?? review?.author ?? "").toLowerCase().startsWith(REVIEWER_LOGIN));
+  const mine = reviews.filter((review: any) => review?.state === "CHANGES_REQUESTED" && isReviewerAuthor(String(review?.author?.login ?? review?.author ?? "")));
   const body: unknown = mine.at(-1)?.body;
   return typeof body === "string" && body.trim() !== "" ? body.trim() : null;
 }

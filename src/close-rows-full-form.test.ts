@@ -2,10 +2,10 @@
 // closes it (read on a draft PR: `closingIssuesReferences` reported it). This file pins the three readers that had to accept it:
 // the template and `pr:open` (done-when 1), the CLOSES MISMATCH guard (2) and the row closer (3, held by the plugin's process test). Done-when 4 is a real merge.
 //
-// RUN FROM THIS CHECKOUT ALONE: `node --test src/close-rows-full-form.test.ts`. The modules under test read the project's declaration
-// at import, and a bare checkout of the tool has none beside it, so this points `AGENT_ORG_HOST` at the host file the project carries
-// (`A11IGN_CHECKOUT`, the primary checkout on this host by default) BEFORE importing them. Inside the project's own tree there is
-// nothing to point at and nothing is set.
+// RUN FROM THIS CHECKOUT ALONE: `node --import ./src/test-host-setup.ts --test src/close-rows-full-form.test.ts`. The preload gives the modules under test,
+// which read the project's declaration at import, the fixture project's host (HEY-74). Without it the block below points `AGENT_ORG_HOST` at the host file
+// a project carries (`A11IGN_CHECKOUT`, the primary checkout on this host by default) when the shell names none, BEFORE importing them. Inside the project's
+// own tree there is nothing to point at and nothing is set.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
@@ -36,10 +36,10 @@ test("the project's tracker is the repository these cases are written against", 
 
 // ---- done-when 1: the template and `pr:open` write the full form
 
-test("done-when 1: the pull request template asks for the full form, and a filled one reads as a row of the tracker", (t) => {
+test("done-when 1: the pull request template asks for the full form, and a filled one reads as a row of the tracker", (context) => {
   const path = resolve(SRC, "../.github/PULL_REQUEST_TEMPLATE.md");
   // The project's CI copies only `src` beside its own tree, where there is no template to read: said, never passed silently.
-  if (!existsSync(path)) return t.skip("the template is not beside the tool in this tree");
+  if (!existsSync(path)) return context.skip("the template is not beside the tool in this tree");
   const template = readFileSync(path, "utf8");
   assert.match(template, /^Closes a11ign\/a11ign#$/m);
   assert.doesNotMatch(template, /^Row:/m, "the old line named no closing keyword, so nothing was ever closed by it");

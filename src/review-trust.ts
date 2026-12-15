@@ -19,7 +19,6 @@ import { declaredGhAccount } from "./gh-identity.ts";
 import { REVIEWER_GH_CONFIG_DIR } from "./reviewer-gh-config-dir.ts";
 import { GITHUB_ROLES, homeHostConfig, roleIdentity, type HostConfig } from "./host-config.ts";
 import { DEPENDENCY_BOT_LOGIN } from "./dependency-bot-login.ts";
-import { CHAIRMAN_LOGINS } from "./work-gate/vocabulary.ts";
 
 export const INSIDE = "inside" as const;
 export const OUTSIDE = "outside" as const;
@@ -44,7 +43,6 @@ export const COPILOT_AGENT_LOGIN = /^(?:app\/)?copilot-swe-agent(?:\[bot\])?$/i;
  * itself opened is the org's own work. It is `/home/agent/reviewer/gh` on the host, as `wake.ts` names it.
  */
 export { REVIEWER_GH_CONFIG_DIR } from "./reviewer-gh-config-dir.ts";
-
 
 /**
  * The logins the host declares as its own, in the two shapes `gh pr list --json author` spells them: `exact` names an account and
@@ -128,12 +126,12 @@ export function isDeclaredLogin(login: string, declared: DeclaredIdentities): bo
  */
 export function outsideReviewArgs(args: readonly string[]): string[] {
   const kept: string[] = [];
-  for (let i = 0; i < args.length; i++) {
-    if (args[i] === "-c" && /^sandbox_mode=/.test(args[i + 1] ?? "")) {
-      i++;
+  for (let argIndex = 0; argIndex < args.length; argIndex++) {
+    if (args[argIndex] === "-c" && /^sandbox_mode=/.test(args[argIndex + 1] ?? "")) {
+      argIndex++;
       continue;
     }
-    kept.push(args[i]);
+    kept.push(args[argIndex]);
   }
   return [...kept, "-c", 'sandbox_mode="read-only"'];
 }
@@ -260,17 +258,24 @@ export function outsideVerdictBlock(paneText: string | null, pr: number | string
   const begin = new RegExp(`^BEGIN REVIEW VERDICT #${pr} at ([0-9a-f]{40})$`);
   const end = `END REVIEW VERDICT #${pr}`;
   let found: OutsideVerdict | null = null;
-  for (let i = 0; i < lines.length; i++) {
-    const opened = begin.exec(control(lines[i]));
+  for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+    const opened = begin.exec(control(lines[lineIndex]));
     if (opened === null) continue;
-    const closing = lines.findIndex((line, at) => at > i && control(line) === end);
+    const closing = lines.findIndex((line, at) => at > lineIndex && control(line) === end);
     if (closing === -1) continue;
-    const inner = lines.slice(i + 1, closing).filter((line) => line !== "");
+    const inner = lines.slice(lineIndex + 1, closing).filter((line) => line !== "");
     const word = /^verdict: (convinced|not-convinced)$/.exec(inner[0] ?? "");
     const body = inner.slice(1).join("\n").trim();
     if (word === null || body === "") continue;
     found = { head: opened[1], verdict: word[1] as OutsideVerdict["verdict"], body };
-    i = closing;
+    lineIndex = closing;
   }
   return found;
 }
+
+/**
+ * #3390: THE CHAIRMAN'S OWN GITHUB LOGIN. A comment from it after the label went on is an answer. The org's accounts are deliberately
+ * absent: `ceo` recording an answer is the half-finished state this check catches, and it is recognised by the provenance line instead.
+ * A renamed account reads as "never answered" until this moves, which is the quiet direction, so a rename is a row to file.
+ */
+export const CHAIRMAN_LOGINS = Object.freeze(["DanBeckDev"]);

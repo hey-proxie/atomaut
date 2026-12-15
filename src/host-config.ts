@@ -18,8 +18,9 @@
 // A LEAF, like `project-config.ts`: `node:fs`, `node:path` and that module only.
 import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
-import { HOME_CHECKOUT, PROJECT_DECLARATION_PATH, SUPPORTED_SCHEMA, TICKET_ONLY_CHECKOUT } from "./project-config.ts";
+import { HOME_CHECKOUT, HOME_SETTINGS, PROJECT_DECLARATION_PATH, SUPPORTED_SCHEMA, TICKET_ONLY_CHECKOUT } from "./project-config.ts";
 import { LATEST, isToolVersion } from "./lib/release-tag.ts";
+import { testRunStateDir } from "./lib/test-run-state.ts";
 import { resolveProviders, type Setting } from "./ticket-mode/providers.ts";
 import { TicketSettingsRefusal } from "./ticket-mode/settings-refusal.ts";
 
@@ -38,7 +39,18 @@ export const TEMPLATE_SUFFIX = ".in";
 
 export type LeadsWorkspace = { id: string, role: string };
 export type GhDirectories = { workers: string, leads: string, leadsHeader: string[], leadsWorkspaces: LeadsWorkspace[] };
-export type HostProject = { id: string, checkout: string };
+/**
+ * `settings` is the root of the project's `.agent-org/` settings when it is kept apart from its `checkout` (HEY-2), and ABSENT (the key is not there) when it
+ * is not, so a host that declares none parses as it always did; every reader takes `settings ?? checkout`.
+ */
+export type HostProject = { id: string, checkout: string, settings?: string };
+/** The root the settings of `project`, a host project, are read from: its declared `settings`, else its `checkout` (HEY-2). */
+export const settingsOf = (project: Readonly<HostProject>): string => project.settings ?? project.checkout;
+/** The settings root of the primary project of `host`, or `undefined` when `primary` names none of its projects. */
+export const primarySettingsOf = (host: Readonly<HostConfig>): string | undefined => {
+  const primary = host.projects.find((project) => project.id === host.primary);
+  return primary === undefined ? undefined : settingsOf(primary);
+};
 /**
  * `tool`, `stateDir` and `clones` are ABSENT (the key is not there, never `undefined`) on a host that has not moved to decision 3's installed form, and a11ign's `host.json` is exactly that host until #2623 cuts over.
  * `triage` is the one key that `parseHostConfig` ALWAYS sets (a hand-built `HostConfig` in a test may leave it out, hence the `?`), `{ provider: "none" }` when the declaration has none, because "no triage" is a value the
@@ -124,10 +136,10 @@ const UNIT_SAFE_PATH = /^[A-Za-z0-9_./@+:=,-]+$/;
 let homeHost: Readonly<HostConfig> | undefined;
 
 /**
- * @param {string} [root] the project's checkout @param {(path: string, encoding: "utf8") => string} [read]
+ * @param {string} [root] the project's settings root @param {(path: string, encoding: "utf8") => string} [read]
  * @returns {Readonly<UnitsDeclaration>}
  */
-export function readUnitsDeclaration(root: string = HOME_CHECKOUT, read: (path: string, encoding: "utf8") => string = readFileSync): Readonly<UnitsDeclaration> {
+export function readUnitsDeclaration(root: string = HOME_SETTINGS, read: (path: string, encoding: "utf8") => string = readFileSync): Readonly<UnitsDeclaration> {
   return readDeclaration(join(root, PROJECT_DECLARATION_PATH), read, parseUnitsDeclaration);
 }
 
@@ -211,11 +223,11 @@ function readDeclaration<T>(path: string, read: (path: string, encoding: "utf8")
 const NOT_A_COMMAND = /[\n\r%$;\\"'`|&<>]/;
 
 /**
- * @param {string} checkout the project's checkout @param {(path: string, encoding: "utf8") => string} [read]
+ * @param {string} settings the project's settings root @param {(path: string, encoding: "utf8") => string} [read]
  * @returns {string | null}
  */
-export function readBeforeTick(checkout: string, read: (path: string, encoding: "utf8") => string = readFileSync): string | null {
-  return readDeclaration(join(checkout, PROJECT_DECLARATION_PATH), read, parseBeforeTick);
+export function readBeforeTick(settings: string, read: (path: string, encoding: "utf8") => string = readFileSync): string | null {
+  return readDeclaration(join(settings, PROJECT_DECLARATION_PATH), read, parseBeforeTick);
 }
 
 /**
@@ -303,6 +315,7 @@ function eventReceiverValues(host: HostConfig): Record<string, string> {
  * `stateFilePath`'s answer; a host that declares none gets `${HOME}/.cache/a11ign`, BYTE-IDENTICAL to the string those readers spelled,
  * so the running unit is unchanged until its `host.json` says otherwise (#2623's cut-over). `name` is `""` for the directory itself.
  * UNDER `$A11IGN_SHADOW_STATE_DIR` (the candidate gate, #2623 done-when 6) the answer is the runner's COPY, ahead of both, and `host.json` is not read.
+ * IN A TEST RUN a host that declares none gets the run's directory in place of the machine's `${HOME}/.cache/a11ign` (`lib/test-run-state.ts`, HEY-96).
  * @param {string} name @param {{ host?: HostConfig, home?: string | undefined, env?: Record<string, string | undefined> }} [where]
  */
 export function stateEntryPath(name: string, { host, home = process.env.HOME, env = process.env }: { host?: HostConfig; home?: string | undefined; env?: Record<string, string | undefined>; } = {}) {
@@ -310,7 +323,8 @@ export function stateEntryPath(name: string, { host, home = process.env.HOME, en
   if (copy !== undefined) return name === "" ? copy : join(copy, name);
   const declared = host ?? (HOME_CHECKOUT === TICKET_ONLY_CHECKOUT ? undefined : homeHostConfig());
   if (declared?.stateDir !== undefined) return name === "" ? declared.stateDir : stateFilePath(declared, name);
-  return name === "" ? `${home}/${UNDECLARED_STATE_DIR}` : `${home}/${UNDECLARED_STATE_DIR}/${name}`;
+  const directory = testRunStateDir(home, env) ?? `${home}/${UNDECLARED_STATE_DIR}`;
+  return name === "" ? directory : `${directory}/${name}`;
 }
 
 /** The host this tool is running on, read once. @returns {Readonly<HostConfig>} */
@@ -445,7 +459,9 @@ function readProjects(host: Record<string, unknown>, source: string): HostProjec
     const id = requiredString(project, "id", at, source);
     if (id === "" || seen.has(id)) throw new HostConfigRefusal(`${at}id`, id === "" ? "it is empty" : `\`${id}\` is declared twice`, source);
     seen.add(id);
-    return { id, checkout: requiredPath(project, "checkout", at, source) };
+    const checkout = requiredPath(project, "checkout", at, source);
+    const settings = optionalPath(project, "settings", at, source);
+    return settings === undefined ? { id, checkout } : { id, checkout, settings };
   });
 }
 
@@ -681,8 +697,9 @@ function readToolVersion(host: Record<string, unknown>, tool: string | undefined
  */
 function checkToolForm(tool: string, projects: HostProject[], source: string) {
   if (!UNIT_SAFE_PATH.test(tool)) throw new HostConfigRefusal("tool", `it is written into unit lines, so it may not hold a space or a systemd specifier, not ${JSON.stringify(tool)}`, source);
-  projects.forEach(({ id, checkout }, index) => {
+  projects.forEach(({ id, checkout, settings }, index) => {
     if (!UNIT_SAFE_PATH.test(checkout)) throw new HostConfigRefusal(`projects[${index}].checkout`, `it is written into a unit line once \`tool\` is set, so it may not hold a space or a systemd specifier, not ${JSON.stringify(checkout)}`, source);
+    if (settings !== undefined && !UNIT_SAFE_PATH.test(settings)) throw new HostConfigRefusal(`projects[${index}].settings`, `it is written into a unit line once \`tool\` is set, so it may not hold a space or a systemd specifier, not ${JSON.stringify(settings)}`, source);
     if (tool === checkout || tool.startsWith(`${checkout}/`)) {
       throw new HostConfigRefusal("tool", `it is inside the checkout of project \`${id}\` (${checkout}); the tool is installed beside the projects it serves, never in one`, source);
     }

@@ -5,11 +5,12 @@
 // requests that were never queued. `/api/interventions` counts the times a person stepped in, but only for the kinds of wait the board already knows; these were silent. This reads the queue for the kinds a person is waited on in
 // without the escalation list naming them, and a wait of more than {@link WAIT_LIMIT_MS} is the health signal {@link UNROUTED_WAIT_SIGNAL} (`sweep.ts`). Fixing each kind is its own ticket: this makes them visible and filed.
 //
-// A CASE HAS A STABLE `id`, so the sweep can remember when it first saw one. Where the board already records when a wait began (`waitSince`, `unmergedSince`, a working note's `at`) that is `since`; for the rest `since` is null
+// A CASE HAS A STABLE `id`, so the sweep can remember when it first saw one. Where the board already records when a wait began (`waitSince`, `unmergedSince` or a later `armAskedAt`, a working note's `at`) that is `since`; for the rest `since` is null
 // and the sweep's own first sight stands in for it.
 import { escalationItem, type EscalationItem } from "../escalation.ts";
 import { verdictNote, workStatus } from "../board-view/pull-status-and-notes.ts";
 import { holderMove, waitTarget } from "../board-view/long-waits.ts";
+import type { QueueHead } from "../board-view/queue-head.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { WaitingRun } from "../session-answers.ts";
@@ -102,8 +103,16 @@ function approvedUnqueued(entries: readonly Entry[]): WaitCase[] {
   return entries.filter((entry) => entry.phase === "finished").flatMap((entry) => openPulls(entry).flatMap(({ url }): WaitCase[] => {
     const head = entry.pullHeads?.[url];
     if (head?.unmergedSince === undefined || head.notMerging?.startsWith("auto-merge is on") === true) return [];
-    return [{ kind: "approved-unqueued", id: `approved-unqueued:${url}`, ticket: keyOf(entry), what: `${url}, approved with green checks`, why: head.notMerging ?? "it is not in the merge queue, and no auto-merge puts it there", since: head.unmergedSince }];
+    return [{ kind: "approved-unqueued", id: `approved-unqueued:${url}`, ticket: keyOf(entry), what: `${url}, approved with green checks`, why: head.notMerging ?? "it is not in the merge queue, and no auto-merge puts it there", since: approvedWaitSince(entry.queueHeads?.[url], head.head, head.unmergedSince) }];
   }));
+}
+
+/**
+ * Since when the approved pull request at `head`, unmerged since `unmergedSince`, has waited on a person: from the board's ask of the arm bot where `record` says it made one at this `head` (HEY-56), since the arm bot has its own time to
+ * arm it; else from `unmergedSince`. An ask made before the pull request last became ready (a check went red and green again since) says nothing of this wait. PURE.
+ */
+function approvedWaitSince(record: QueueHead | undefined, head: string, unmergedSince: number): number {
+  return record?.head === head && record.armAskedAt !== undefined ? Math.max(record.armAskedAt, unmergedSince) : unmergedSince;
 }
 
 /**

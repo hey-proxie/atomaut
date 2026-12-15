@@ -1,0 +1,40 @@
+// @ts-check
+/**
+ * module: the note a reviewer's `needs a decision` verdict leaves on its run (HEY-82) -- PURE
+ *
+ * A DEPARTURE FROM A PLAN DECISION WHOSE PREMISE IS FALSE IS A PERSON'S TO SETTLE: no worker can change the plan, so a block over it loops (A11-583, three rounds). The reviewer's verdict quotes the decision and gives two readings, and the run that
+ * holds the pull request gets this note as its `handedBack`, so the board reads Needs you with both readings in its reason. The person answers with `add_decision` on the ticket, and the note goes once they have, or once the head moves or a newer
+ * verdict stands.
+ */
+import type { PullRead } from "./board-view/pull-review-state.ts";
+import { openPulls, type ViewEntry } from "./board-view/view-types-and-filters.ts";
+
+/** The most of a verdict the note quotes, in characters: a decision and two short readings. The whole verdict is on the pull request. */
+export const DECISION_NOTE_CHARS = 1200;
+
+/** How a decision note reads once written: the board recognises its own `handedBack` by this form, as it does a stale block's, and clears no other. */
+export const DECISION_VERDICT_LINE = /^The reviewer asks for a decision on \S+ at `[^`]*`: /;
+
+/** Whether `text` is a decision note the board wrote. PURE. */
+export const isDecisionVerdictNote = (text: string | undefined): boolean => text !== undefined && DECISION_VERDICT_LINE.test(text);
+
+/** The note for the verdict `body` on the pull request at `url` and its `head`: the sentence that names them, then the verdict quoted. PURE. */
+export const decisionVerdictNote = (url: string, head: string, body: string): string =>
+  `The reviewer asks for a decision on ${url} at \`${head.slice(0, 8)}\`: \n\n${cutAtLine(body.trim()).split("\n").map((line) => `> ${line}`.trimEnd()).join("\n")}`;
+
+/** `text` cut to {@link DECISION_NOTE_CHARS} at the end of a line, saying that it was; a first line that long is cut where it stands. PURE. */
+function cutAtLine(text: string): string {
+  if (text.length <= DECISION_NOTE_CHARS) return text;
+  const kept = text.slice(0, DECISION_NOTE_CHARS);
+  const end = kept.lastIndexOf("\n");
+  return `${end > 0 ? kept.slice(0, end) : kept}\n[cut: the whole verdict is on the pull request]`;
+}
+
+/** The note for the run `entry`, one part for each of its open pull requests whose verdict asks for a decision, or null when none does. `reads` is what the pool read of each pull request (`pullReads`). PURE. */
+export function decisionNoteOf(entry: ViewEntry, reads: ReadonlyMap<string, PullRead>): string | null {
+  const asked = openPulls(entry).flatMap(({ url }) => {
+    const read = reads.get(url);
+    return read?.decision === undefined ? [] : [decisionVerdictNote(url, read.head, read.decision)];
+  });
+  return asked.length === 0 ? null : asked.join("\n\n");
+}

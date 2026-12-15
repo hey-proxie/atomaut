@@ -20,6 +20,7 @@ import { isPlanning, log, runMembers, runPlace, sameRun, updateEach } from "./po
 import { isCapPlanner } from "./queue/queue-cap.ts";
 import { type Entry, type Queue, replace } from "./queue/queue-entries-and-outcomes.ts";
 import { OUTCOME_FILE } from "./worker-files.ts";
+import { answersFeedback } from "./feedback-round-end.ts";
 
 /** The file in a run's folder that says the board has sent a refused outcome back to the run's worker: the refusal's words and when. */
 export const OUTCOME_SENT_BACK_FILE = "outcome-sent-back.json";
@@ -38,6 +39,9 @@ const PLANNING_KINDS: readonly OutcomeKind[] = ["planned", "needs-human"];
 
 /** The kinds a review round's brief offers, the round-cap and stand-off planners' too. */
 const REVIEW_KINDS: readonly OutcomeKind[] = ["reviewed", "needs-human"];
+
+/** The kinds the brief of a round that answers a review offers: it may also wait on the person's session (HEY-83). */
+const ANSWER_KINDS: readonly OutcomeKind[] = ["reviewed", "working", "needs-human"];
 
 /** The kinds a work run's brief offers, after its pull request kind. */
 const WORK_KINDS: readonly OutcomeKind[] = ["wrong-repo", "done", "checked", "needs-human", "working"];
@@ -59,12 +63,12 @@ export async function sendBackBeforeParking(ctx: PoolContext, entry: Entry, refu
 
 /**
  * The outcome kinds `entry`'s brief tells its worker it can end on, as the brief's own `outcomeExamples` list them, or null for a talk session, which gets no send-back. The cap and stand-off planners are review rounds
- * whose brief offers what a review round's does. `ctx` gives the machine's settings: whether it keeps drafts, and whether it plans. PURE over the entry and the settings.
+ * whose brief offers what a review round's does, and a round that answers a review offers `working` too. `ctx` gives the machine's settings: whether it keeps drafts, and whether it plans. PURE over the entry and the settings.
  */
 export function outcomeKindsOf(ctx: PoolContext, entry: Entry): readonly OutcomeKind[] | null {
   if (entry.talk === true) return null;
   if (isPlanning(ctx, entry) || entry.cycleRound !== undefined) return PLANNING_KINDS;
-  if (entry.review !== undefined || isCapPlanner(entry)) return REVIEW_KINDS;
+  if (entry.review !== undefined || isCapPlanner(entry)) return answersFeedback(entry) ? ANSWER_KINDS : REVIEW_KINDS;
   return [ctx.settings.drafts ? "draft-pr" : "ready-pr", ...WORK_KINDS];
 }
 

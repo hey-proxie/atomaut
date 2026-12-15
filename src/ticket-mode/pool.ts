@@ -107,7 +107,9 @@ import { cloneMissing } from "./pool-org-repos.ts";
 import { closesSettledWithin } from "./pool-close.ts";
 import { answer, type Answer } from "./pool-answer.ts";
 import { readPaneTail } from "./pool-pane-read.ts";
+import { type PaneInput, typeIntoPane } from "./pool-pane-input.ts";
 import { close } from "./pool-settle.ts";
+import { reviewByHand } from "./pool-review-by-hand.ts";
 import { tick, watchFeedback } from "./pool-watch.ts";
 import { watchKeptPulls } from "./pool-base-merge.ts";
 import { reconcile } from "./pool-readopt.ts";
@@ -150,6 +152,8 @@ export function createPool(store: QueueStore, deps: PoolDeps) {
     answer: (key: string, given: Answer) => answer(ctx, key, given),
     /** The last `lines` lines of the terminal of `key`'s run, read only, for the person's `pane` tool (A11-479); null when the board has no run of `key`. */
     readPane: (key: string, lines: number) => readPaneTail(ctx, key, lines),
+    typeIntoPane: (key: string, input: PaneInput) => typeIntoPane(ctx, key, input),
+    review: (url: string, how: Readonly<{ restart: boolean }>) => reviewByHand(ctx, url, how),
     remove: (key: string) => remove(ctx, key),
     reconcile: () => reconcile(ctx),
     ensureSession: () => ensureSession(ctx),

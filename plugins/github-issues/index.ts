@@ -19,8 +19,12 @@ export function create(settings: PluginSettings, deps: PluginDeps): TicketSource
   return issuesSource({ owner: read.owner, repo: read.repo, prefix: read.prefix, client, pick: deps.pick, readFile: deps.readFile });
 }
 
-/** The rows doctor shows for the plugin: the settings and the token. */
-export const doctorChecks = (settings: PluginSettings, deps: PluginDeps): readonly PluginCheck[] => [tokenCheck(settings, deps)];
+/** This tracker has no `setup` (tracker contract 1.14, HEY-8), so doctor cannot check or create what the board needs of it: said as a warning, which fails no install. */
+const UNCHECKED_SETUP: PluginCheck = Object.freeze({ name: "tracker states", ok: true, warning: true, detail: "this tracker cannot be checked: it has no setup operations",
+  fix: "check by hand that the states and labels its settings name are there" });
+
+/** The rows doctor shows for the plugin: the settings and the token, and that the rest cannot be checked. */
+export const doctorChecks = (settings: PluginSettings, deps: PluginDeps): readonly PluginCheck[] => [tokenCheck(settings, deps), UNCHECKED_SETUP];
 
 /** Onboard asks nothing for it yet: a person sets `repo` and the token as README.md says. */
 export const onboardSteps = [];

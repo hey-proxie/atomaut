@@ -321,8 +321,8 @@ async function liveUses(): Promise<Set<string>> {
     if (homeHostConfig().triage?.provider !== "jev") return new Set();
     const { decisionSwitchesPath, readSwitches } = await import("./decision-provider.ts");
     const { processState } = await import("./triage-provider.ts");
-    const { HOME_CHECKOUT } = await import("./project-config.ts");
-    const switches = readSwitches(decisionSwitchesPath(HOME_CHECKOUT), { diagnostic: () => {}, state: processState, read: readFileSync });
+    const { HOME_SETTINGS } = await import("./project-config.ts");
+    const switches = readSwitches(decisionSwitchesPath(HOME_SETTINGS), { diagnostic: () => {}, state: processState, read: readFileSync });
     return new Set(Object.entries(switches).filter(([, on]) => on === true).map(([use]) => use));
   } catch {
     // A declaration that cannot be read is a host with no provider to improve: this use is optional, and the tick's other reads say what is wrong with the host.

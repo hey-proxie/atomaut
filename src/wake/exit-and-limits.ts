@@ -1,23 +1,25 @@
 import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { scopesOf } from "../work-gate/vocabulary.ts";
 import { ORDER_STALL_MINUTES } from "../org-health/thresholds.ts";
 import type { CanaryState } from "../org-health/fleet-build-readings.ts";
 import { REVIEWER_STATE_DIR } from "../work-gate/vocabulary.ts";
-import { homeProjectDeclaration } from "../project-config.ts";
-import { REPO } from "../project-identity.ts";
 import { rows } from "../plugins/rows.ts";
-import { accountLimitFlag, tickAccountLimit, type AccountLimit } from "../account-limit.ts";
+import { accountLimitFlag, pauseRefusal, tickAccountLimit, type AccountLimit } from "../account-limit.ts";
 import { lastSaidIn, spentIn } from "../account-limit-message.ts";
 
 // The message and its reset are read in one leaf, which ticket mode reads too (A11-434); re-exported here so the gate's importers keep their names.
 export { LIMIT_UNREADABLE_HOLD_MS, lastSaidIn, limitResetAt } from "../account-limit-message.ts";
 import { isLimitMenu } from "../worker-state.ts";
+import { reviewerInstance } from "../review-attribution.ts";
 import { inBuildReason, isInBuild, unansweredRefusal, lookupHeldRows } from "../row-claim/own-pr-health-rule.ts";
 import { SPARE_FAMILIES, familyMember } from "../arm-pr.ts";
 import { assertNoLeakInArgv } from "../lib/leak-patterns.ts";
-import { herdrAgentName, herdrRun, firstLine } from "../herdr-agents.ts";
+import { herdrAgentName, firstLine } from "../herdr-agents.ts";
+import { defaultRun } from "../reviewer-gate-sync.ts";
+import { codeRepositoryOf } from "../ticket-mode/reviewer-gate/repository-scopes.ts";
+export { defaultRun } from "../reviewer-gate-sync.ts";
+export { codeRepositoryOf } from "../ticket-mode/reviewer-gate/repository-scopes.ts";
 
 /**
  * `0` QUIET nothing to deliver; `1` ATTENTION an order had nowhere to go; `2` CANNOT_ASK herdr did not
@@ -93,6 +95,15 @@ export function transcriptOf(sessionId: string, home: string): string | null {
     if (existsSync(candidate)) return candidate;
   }
   return null;
+}
+
+/**
+ * Why a seat is not to be prompted for allowance, or `null`: the one rule the tick, the early drain and `prompt:session` ask. While the account's `pause`
+ * holds, every Claude seat is refused for it (agent-org#1307) without being asked; a Codex reviewer is not a Claude seat. Otherwise the seat answers for
+ * itself, through `unavailable`.
+ */
+export function allowanceRefusal(pause: AccountLimit | null, unavailable: (label: string) => string | null = unavailableReason): (label: string) => string | null {
+  return (label) => pause !== null && reviewerInstance(label) === null ? pauseRefusal(pause) : unavailable(label);
 }
 
 /**
@@ -196,8 +207,6 @@ function resetPassed(label: string, { run, home, now }: { run: (args: string[]) 
     return false;
   }
 }
-
-export const defaultRun = (args: string[]) => herdrRun(args);
 
 /** `gh`, for the escalation half -- a different binary from `herdr`, so a different runner: the code host's own, which runs the program as the process's account and cuts a call at 30 s. */
 export const defaultGh = (args: string[]) => rows().ownRun(args);
@@ -510,14 +519,6 @@ export function redPullRequestOf(order: Pick<Enrichable, "cause" | "causeKey">):
   const key = (match?.[1] ?? "").replace(/#$/, "");
   const repo = match === null ? null : codeRepositoryOf(key);
   return match === null || repo === null ? null : { key, repo, number: Number(match[2]), head8: match[3], refail: match[4] !== undefined };
-}
-
-/**
- * The code repository a KEY names in the project's declaration, or `null` for a key it does not declare -- which the caller
- * reads as "cannot tell", never as the primary's repository.
- */
-export function codeRepositoryOf(key: string): string | null {
-  return key === "" ? REPO : scopesOf([homeProjectDeclaration()]).find((scope) => scope.key === key)?.code?.repo ?? null;
 }
 
 /**

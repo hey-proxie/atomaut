@@ -14,7 +14,7 @@
 // Telegram, so it is the chat's and not the organisation's, and a press the organisation never drew must reach nothing. What each word MEANS is
 // `answers.ts`'s; this module only says which words exist.
 //
-// **THE ACCEPTED VALUE IS BRANDED, AND ONLY `handle` MINTS ONE.** (b): "there is no code path from a chat message to a worker", and the
+// **THE ACCEPTED VALUE IS BRANDED, AND ONLY `handle` AND `accept` MINT ONE.** (b): "there is no code path from a chat message to a worker", and the
 // function that writes a chairman-attributed row comment (row 9) accepts only what `isAccepted(value, chairman)` says this module minted
 // FOR THAT CHAIRMAN. Three things carry that, and each closes a hole the one before leaves:
 //   * a module-private Symbol is the brand (a copy made with `{ ...value }` or a JSON round trip does not carry it), and a module-private
@@ -37,6 +37,7 @@
 
 import { createHash } from "node:crypto";
 import { classifyText, VERDICT } from "./classify.ts";
+import type { InboundEvent } from "./provider-contract.ts";
 
 const BRAND = Symbol("chairman-accepted-update");
 /** What was minted, and for whom. */
@@ -55,6 +56,8 @@ export const DROP_REASON = Object.freeze({
   forwarded: "forwarded",
   notText: "not-text",
   unknownCallbackData: "unknown-callback-data",
+  noIdentity: "no-identity",
+  wrongIdentity: "wrong-identity",
 });
 
 const OPTION_PREFIX = "ans:";
@@ -129,6 +132,8 @@ function safeId(value: unknown): number | null {
 export type Facts = {
   updateId: number | null; userId: number | null; chatId: number | null; chatType: string | null; kind: string | null;
   length: number | null; sha256: string | null;
+  /** The provider's declared identity, on an `InboundEvent`'s line only. */
+  from?: string | null;
 };
 export type Acceptance = { ok: true; accepted: Readonly<Record<string, any>>; facts: Facts } | { ok: false; reason: string; facts: Facts };
 
@@ -141,16 +146,21 @@ export type Handled =
   | { action: "reply"; reason: string; text: string; chatId: number; deleteMessage: { chatId: number; messageId: number | null } | null };
 
 /**
- * `ledger` is `createLedger(...)` from ./ledger.ts (its `append` and `read`). Its `now` stamps the lines, so a test owns the clock.
+ * `ledger` is `createLedger(...)` from ./ledger.ts (its `append` and `read`). Its `now` stamps the lines, so a test owns the clock. `identity` is the
+ * provider's, which `accept` checks an `InboundEvent` against; with none, every event is dropped.
  */
-export function createInbound({ ledger, chairman }: {
+export function createInbound({ ledger, chairman, identity }: {
         ledger: { append: (entry: Record<string, unknown>) => Record<string, any>; read: () => Record<string, any>[]; };
         chairman: { userId: number; chatId: number; };
+        identity?: Readonly<{ from: string }>;
     }) {
   checkedChairman({ chairman });
   // THE LEDGER IS THE MEMORY (as in the core): a listener that restarts and is handed the same batch again acts on none of it twice.
   const lines = ledger.read();
-  const seen = new Set(lines.filter((line) => line.direction === "in" && Number.isSafeInteger(line.updateId)).map((line) => line.updateId));
+  const taken = lines.filter((line) => line.direction === "in" && Number.isSafeInteger(line.updateId));
+  const seen = new Set(taken.filter((line) => line.from === undefined).map((line) => line.updateId));
+  const heard = new Set(taken.filter((line) => line.from !== undefined).map((line) => line.updateId));
+  const declared = typeof identity?.from === "string" && identity.from !== "" ? identity.from : null;
   // The same memory for a chat: a restart, or Telegram repeating a post, writes no second line for a chat already recorded.
   const knownChats = new Set(chatsSeen(lines).map((chat) => chat.chatId));
 
@@ -165,14 +175,14 @@ export function createInbound({ ledger, chairman }: {
     // A withheld message is a secret nobody is sure of, so it is handled as one: no hash in its line, and it is deleted from the chat.
     const secret = result.verdict === VERDICT.drop || result.verdict === VERDICT.withhold;
     record(facts, { verdict: result.verdict, reason: result.reason, hashed: !secret });
-    const deleteMessage = secret ? { chatId: accepted.chatId, messageId: accepted.messageId } : null;
+    const deleteMessage = secret && accepted.from === undefined ? { chatId: accepted.chatId, messageId: accepted.messageId } : null;
     return { action: "reply", reason: result.reason, text: result.reply, chatId: accepted.chatId, deleteMessage };
   }
 
   function record(facts: Facts, { verdict, reason, hashed = true }: { verdict: string; reason: string | null; hashed?: boolean; }) {
     // The line is written BEFORE the caller is told what to do: a crash between the two loses one message and never repeats one.
     ledger.append(inboundLine({ ...facts, verdict, reason, hashed }));
-    if (facts.updateId !== null) seen.add(facts.updateId);
+    if (facts.updateId !== null) (facts.from === undefined ? seen : heard).add(facts.updateId);
   }
 
   /** A drop, with the hash of the data `facts` already holds. */
@@ -192,6 +202,13 @@ export function createInbound({ ledger, chairman }: {
   }
 
   return {
+    accept(event: InboundEvent | unknown): Handled {
+      const updateId = isObject(event) ? safeId(event.id) : null;
+      if (updateId !== null && heard.has(updateId)) return { action: "replayed", updateId };
+      const acceptance = acceptEvent(event, { declared, chairman });
+      if (acceptance.ok) return classified(acceptance.accepted, acceptance.facts);
+      return dropped(acceptance.facts, acceptance.reason);
+    },
     handle(update: unknown): Handled {
       const updateId = isObject(update) ? safeId(update.update_id) : null;
       if (updateId !== null && seen.has(updateId)) return { action: "replayed", updateId };
@@ -205,10 +222,36 @@ export function createInbound({ ledger, chairman }: {
 }
 
 /**
- * The line for one verdict. Ids are recorded only when they are integers; the content only as a length and (but for a secret) a hash.
+ * The line for one verdict. Ids are recorded only when they are integers; the content only as a length and (but for a secret) a hash; `from` only for an event.
  */
-function inboundLine({ updateId, userId, chatId, chatType, kind, length, sha256, verdict, reason, hashed }: Facts & { verdict: string; reason: string | null; hashed: boolean; }) {
-  return { direction: "in", updateId, verdict, reason, kind, userId, chatId, chatType, length, sha256: hashed ? sha256 : null };
+function inboundLine({ updateId, userId, chatId, chatType, kind, length, sha256, from, verdict, reason, hashed }: Facts & { verdict: string; reason: string | null; hashed: boolean; }) {
+  return { direction: "in", updateId, verdict, reason, kind, userId, chatId, chatType, length, sha256: hashed ? sha256 : null, ...(from === undefined ? {} : { from }) };
+}
+
+/**
+ * The identity check for an `InboundEvent`, the counterpart of `acceptUpdate`, for a provider with no user and chat id: the `event`'s `from` must be the
+ * `declared` one. What it mints is for `chairman`, so `isAccepted` and everything after it are unchanged, and also carries `from`: no user or chat was
+ * checked. The line's `from` is the DECLARED identity, never the event's, since what a drop claimed to be is a stranger's text. A button press gets no
+ * `messageId`, so it can point at no message the organisation sent.
+ */
+function acceptEvent(event: unknown, { declared, chairman }: { declared: string | null; chairman: { userId: number; chatId: number; }; }): Acceptance {
+  const content = eventContent(event);
+  const updateId = isObject(event) ? safeId(event.id) : null;
+  const facts: Facts = { updateId, userId: null, chatId: null, chatType: null, kind: content?.kind ?? null, from: declared, ...describeContent(content?.words) };
+  if (updateId === null || content === null) return { ok: false, reason: DROP_REASON.malformed, facts };
+  if (declared === null) return { ok: false, reason: DROP_REASON.noIdentity, facts };
+  if ((event as Record<string, unknown>).from !== declared) return { ok: false, reason: DROP_REASON.wrongIdentity, facts };
+  const { kind, words } = content;
+  const said = kind === "button" ? { messageId: null, data: words, callbackQueryId: null } : { messageId: updateId, text: words };
+  return { ok: true, facts, accepted: Object.freeze({ kind, updateId, userId: chairman.userId, chatId: chairman.chatId, replyToMessageId: null, from: declared, ...said }) };
+}
+
+/** The kind of `event` and its words (a message's text, a button's data), or null when it is not a well-formed event. */
+function eventContent(event: unknown): { kind: "message" | "button"; words: string; } | null {
+  if (!isObject(event) || typeof event.from !== "string") return null;
+  if (event.kind !== "message" && event.kind !== "button") return null;
+  const words = event.kind === "message" ? event.text : event.data;
+  return typeof words === "string" && words !== "" ? { kind: event.kind, words } : null;
 }
 
 /**

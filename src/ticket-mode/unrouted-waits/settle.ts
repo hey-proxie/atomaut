@@ -21,6 +21,9 @@ const isOver = (ticket: Ticket | null): boolean => ticket === null || OVER.has(t
 /** The first line of an error's message, for a log line. */
 export const firstLine = (err: unknown): string => String((err as Error)?.message ?? err).split("\n")[0] ?? "";
 
+/** The `cases` no closed ticket of their kind was told of, by the kind's `record`: the only ones the generation it owes may name. PURE. */
+const untoldOf = (record: KindRecord, cases: readonly FiringWait[]): readonly FiringWait[] => cases.filter(({ id }) => !(record.told ?? []).includes(id));
+
 /** What settling a kind needs: the sweep's dependencies, where it puts the requests due, and how it says a line once. */
 export type Settling = Readonly<{ deps: WaitSweepDeps; ask: (request: TicketRequest) => void; sayOnce: (line: string) => void }>;
 
@@ -37,13 +40,14 @@ export function kindSettler({ deps, ask, sayOnce }: Settling): (kind: WaitKind, 
 
   /** The request for `kind` at `generation`, which records the cases its text names when the text is built, after `told`: the cases a closed ticket of the kind was told of, which the new one is not told of again (A11-487). */
   const requestFor = (kind: WaitKind, generation: number, cases: readonly FiringWait[], told: readonly string[] = []): TicketRequest =>
-    waitTicketRequest(waitKey(kind, generation), kind, cases, deps.now, (ids) => { if (recordOf(kind).generation === generation) setRecord(kind, { generation, reported: [...told, ...ids] }); });
+    waitTicketRequest(waitKey(kind, generation), kind, cases, deps.now, (ids) => { if (recordOf(kind).generation === generation) setRecord(kind, { generation, reported: [...told, ...ids], told }); });
 
   async function settleKind(kind: WaitKind, cases: readonly FiringWait[]): Promise<void> {
     const record = recordOf(kind);
     const entry = loadDependencyState(deps.dependencyPath).tickets[waitKey(kind, record.generation)];
     if (entry === undefined || entry.state === "failed") {
-      ask(requestFor(kind, record.generation, cases));
+      const owed = untoldOf(record, cases);
+      if (owed.length > 0) ask(requestFor(kind, record.generation, owed, record.told));
     } else if (entry.state === "filed") {
       let ticket: Ticket | null;
       try {
@@ -77,7 +81,7 @@ export function kindSettler({ deps, ask, sayOnce }: Settling): (kind: WaitKind, 
       return;
     }
     const next = record.generation + 1;
-    setRecord(kind, { generation: next, reported: record.reported });
+    setRecord(kind, { generation: next, reported: record.reported, told: record.reported });
     ask(requestFor(kind, next, fresh, record.reported));
   }
 

@@ -25,6 +25,7 @@ import { registerSpawn } from "../wake/fyi-delivery-and-limits.ts";
 import { PRIMARY_CHECKOUT } from "../wake/fyi-queue.ts";
 import { startedPanes, STUB_STARTED_PANE } from "./started-pane.ts";
 import { hostConfigPath } from "../host-config.ts"; // #850: the pane carries the host the gate resolved
+import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
 /** #2546: a test that is not ABOUT the clear's five-second settle does not wait it; `wake-clear-settle.test.ts` pins the delay. */
 const noSettle = () => {};
 const deliver: typeof settlingDeliver = (orders, agents, roster, deps) => settlingDeliver(orders, agents, roster, { ...deps, sleep: noSettle });
@@ -82,7 +83,7 @@ const HOUR = 3_600_000;
 function finishedSpare(over: Record<string, unknown> = {}) {
   const status = String(over.status ?? "idle");
   const herdr = teardownHerdr([{ label: "worker-4", workspace_id: "wD", agent_status: status },
-    { label: "worker-tooling", workspace_id: "w9", agent_status: "idle" }], over.refuseClose === true);
+    { label: "worker-tooling", workspace_id: "w9", agent_status: "idle" }], { refuseClose: over.refuseClose === true });
   const cycles: unknown[] = [];
   const warned: string[] = [];
   const listed = agents({ "worker-4": status, "worker-tooling": "idle" });
@@ -90,14 +91,14 @@ function finishedSpare(over: Record<string, unknown> = {}) {
     spares: spareInstances(listed), registry: { "worker-4": { spawnedAt: T0 - 5 * HOUR, rows: [2323] } },
     now: T0, run: herdr.run, heldRows: () => [] as number[] | null, rowState: () => "CLOSED" as string | null,
     worktrees: () => [] as { path: string; clean: boolean | "unknown"; merge: "merged" | "not-merged" | "unknown" }[],
-    record: (c: unknown) => cycles.push(c), warn: (l: string) => warned.push(l), ...over,
+    record: (c: unknown) => cycles.push(c), warn: (line: string) => warned.push(line), ...over,
   };
   return { got: endFinishedSpares(listed, deps as never), herdr, cycles, warned };
 }
 
 /** herdr for the teardown: lists one workspace per entry of `workspaces` and records every call. */
 function teardownHerdr(workspaces: { label: string; workspace_id: string; agent_status: string }[],
-  refuseClose = false) {
+  { refuseClose = false }: { refuseClose?: boolean } = {}) {
   const calls: string[] = [];
   const run = (args: string[]) => {
     const said = args.join(" ");
@@ -292,9 +293,9 @@ test("#2323 (4): the spawn's workspace carries GH_CONFIG_DIR=/home/agent/workers
   assert.deepEqual(spawnEnvironment(), { GH_CONFIG_DIR: "/home/agent/workers/gh", AGENT_ORG_HOST: hostConfigPath() });
   assert.deepEqual(spawnEnvironment({ GH_CONFIG_DIR: "/home/agent/leads/gh" }), { GH_CONFIG_DIR: "/home/agent/leads/gh", AGENT_ORG_HOST: hostConfigPath() });
 
-  const h = recordingHerdr();
-  deliver([ROW_ORDER], NOBODY, ROSTER, { run: h.run });
-  assert.deepEqual(h.said("workspace create"),
+  const herdr = recordingHerdr();
+  deliver([ROW_ORDER], NOBODY, ROSTER, { run: herdr.run });
+  assert.deepEqual(herdr.said("workspace create"),
     [`--session org workspace create --label worker-capture --no-focus --env GH_CONFIG_DIR=/home/agent/workers/gh --env AGENT_ORG_HOST=${hostConfigPath()}`],
     "through the production entry: the env is on the call that creates the shell the agent starts in");
   const over = recordingHerdr();
@@ -349,7 +350,7 @@ test("#2323 THE TICK: a QUIET gate still ends a finished spare -- work-tick call
     chmodSync(join(dir, "gh"), STUB_MODE);
     writeFileSync(sparePathsFrom(ledger).registry, JSON.stringify({ "worker-4": { spawnedAt: T0, rows: [4242424] } }));
     const ran = spawnSync(process.execPath, [TICK_ENTRY, `--ledger=${ledger}`], { encoding: "utf8",
-      env: { ...process.env, HOME: dir, PATH: `${dir}:${process.env.PATH ?? ""}`, A11Y_HOST_LOAD: "0", GH_CONFIG_DIR: "" } });
+      env: { ...process.env, HOME: dir, AGENT_ORG_HOST: hostFileWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}`, A11Y_HOST_LOAD: "0", GH_CONFIG_DIR: "" } });
 
     assert.match(readFileSync(log, "utf8"), /workspace close wD/, `the tick closed the finished spare; got ${ran.stderr}`);
     assert.match(ran.stderr, /ENDED worker-4 \(#4242424, clean\)/);
@@ -384,7 +385,7 @@ test("#2323 THE WAKE ENTRY: a spawn is REGISTERED, so the teardown can tell a fi
     const ran = spawnSync(process.execPath, [WAKE_ENTRY, `--ledger=${ledger}`, "--roster=worker-4",
       `--worktrees-dir=${join(dir, "repos")}`], {
       input: `${JSON.stringify(ROW_ORDER)}\n`, encoding: "utf8",
-      env: { ...process.env, HOME: dir, PATH: `${dir}:${process.env.PATH ?? ""}`, A11Y_HOST_LOAD: "0", GH_CONFIG_DIR: "" } });
+      env: { ...process.env, HOME: dir, AGENT_ORG_HOST: hostFileWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}`, A11Y_HOST_LOAD: "0", GH_CONFIG_DIR: "" } });
     assert.match(ran.stdout, /WOKE worker-4 <- engineers\/ready-row-unclaimed\/2131 \(STARTED sonnet\/high\)/, ran.stderr);
     // #2405: the claim's `git fetch` runs in the primary the flag moved, not the host's -- which a CI runner has not got
     // (`spawnSync git ENOENT`, 2026-09-24), and which this run would otherwise pass on by finding on a host that has.

@@ -28,14 +28,14 @@ test("A11-163: the health lists every concern in the order tracker, code host, p
   const health = healthOf(FRESH);
   assert.deepEqual(health.concerns.map(({ concern }) => concern), ["tracker", "codeHost", "publisher", "reviewer", "exposure", "messaging"]);
   assert.deepEqual(health.concerns.map(({ label }) => label), ["tracker", "code host", "publisher", "reviewer", "exposure", "messaging"]);
-  assert.deepEqual(health.concerns.flatMap(({ plugins }) => plugins.map(({ name }) => name)), ["github-issues", "linear", "github", "slack", "atomic", "local", "tailscale", "telegram"]);
+  assert.deepEqual(health.concerns.flatMap(({ plugins }) => plugins.map(({ name }) => name)), ["github-issues", "linear", "github", "slack", "atomic", "local", "tailscale", "telegram", "voice"]);
   assert.equal(health.concerns.flatMap(({ plugins }) => plugins).some(({ name }) => name.startsWith("fake-")), false);
 });
 
 test("A11-163: a row shows the name, agent-org's own version, the contract version and the state, and where its code lives", () => {
   const health = healthOf(FRESH);
   const linear = pluginOf(health, "linear");
-  assert.deepEqual([linear.name, linear.version, linear.contract, linear.state, linear.where], ["linear", VERSION, "1.12", "enabled", "plugins/linear"]);
+  assert.deepEqual([linear.name, linear.version, linear.contract, linear.state, linear.where], ["linear", VERSION, "1.14", "enabled", "plugins/linear"]);
   assert.deepEqual([pluginOf(health, "github").state, pluginOf(health, "github").version], ["enabled", VERSION], "the bundled package.json's 0.0.0 is not shown");
   assert.equal(pluginOf(health, "slack").where, "plugins/slack", "the publisher is a bundled package");
   assert.equal(pluginOf(health, "atomic").where, "plugins/atomic-reviewer", "the reviewer's folder is not its name: it is `atomic`, which live host files name");
@@ -68,7 +68,7 @@ test("A11-163: a required concern with no plugin running says the board cannot r
   assert.equal(concernOf(health, "codeHost").empty, null);
   const none = concernOf(healthOf(FRESH), "publisher").empty;
   assert.deepEqual(none, { text: "None", commands: ["agent-org plugin install slack"] });
-  assert.deepEqual(concernOf(healthOf(FRESH), "messaging").empty, { text: "None", commands: ["agent-org plugin install telegram"] });
+  assert.deepEqual(concernOf(healthOf(FRESH), "messaging").empty, { text: "None", commands: ["agent-org plugin install telegram", "agent-org plugin install voice"] });
   const empty = healthOf({ tickets: { providers: { ...FRESH.tickets.providers, publish: { provider: "slack", enabled: false, run: "post {prs} into {dir}" } } } });
   assert.deepEqual(concernOf(empty, "publisher").empty, { text: "None", commands: ["agent-org plugin enable slack"] }, "a disabled plugin is enabled, not installed again");
 });
@@ -208,7 +208,7 @@ test("A11-163: doctor's sections are the plugins a block names and any that fail
   const health = healthOf({ tickets: { providers: { ...FRESH.tickets.providers, exposure: { provider: "tailscale", enabled: false } } } });
   const tracker = concernOf(health, "tracker");
   assert.deepEqual(sectionPlugins(tracker).map(({ name }) => name), ["linear"]);
-  assert.equal(sectionHeader(tracker.label, sectionPlugins(tracker)[0]), "tracker: linear (enabled, contract 1.12, plugins/linear)");
+  assert.equal(sectionHeader(tracker.label, sectionPlugins(tracker)[0]), "tracker: linear (enabled, contract 1.14, plugins/linear)");
   assert.deepEqual(sectionPlugins(concernOf(health, "exposure")).map(({ name }) => name), ["tailscale"], "a disabled plugin still has its section");
   assert.deepEqual(sectionPlugins(concernOf(health, "publisher")), [], "an optional concern with none has no plugin section");
 });
@@ -232,13 +232,16 @@ test("A11-163: a value filled into a command is one word of it: a path with a sp
 test("A11-163: every secret command the shipped plugins show parses in the shells a person may have: zsh reads `read -p` as a coprocess, so none uses it", () => {
   const commands = defaultCatalog().plugins.flatMap((plugin) => Object.values(plugin.settings)).flatMap((entry) => (entry.setCommand === undefined ? [] : [entry.setCommand]));
   assert.ok(commands.length >= 6);
-  for (const command of commands) {
-    assert.doesNotMatch(command, /\bread\b[^;)]*\s-[a-z]*[ps]/, `a prompt is printed, not read with -p: ${command}`);
-    const text = command.replace(/\{value\|([^}]*)\}/g, "$1");
-    const probes = { sh: spawnSync("sh", ["-n", "-c", text], { encoding: "utf8" }), bash: spawnSync("bash", ["-n", "-c", text], { encoding: "utf8" }), zsh: spawnSync("zsh", ["-n", "-c", text], { encoding: "utf8" }) };
-    for (const [shell, probe] of Object.entries(probes)) if (probe.error === undefined) assert.equal(probe.status, 0, `${shell} parses ${command}: ${probe.stderr}`);
-  }
+  for (const command of commands) assertParsedByEveryShell(command);
 });
+
+/** `command` prompts without `read -p`, and each shell that is installed parses it. */
+function assertParsedByEveryShell(command: string): void {
+  assert.doesNotMatch(command, /\bread\b[^;)]*\s-[a-z]*[ps]/, `a prompt is printed, not read with -p: ${command}`);
+  const text = command.replace(/\{value\|([^}]*)\}/g, "$1");
+  const probes = { sh: spawnSync("sh", ["-n", "-c", text], { encoding: "utf8" }), bash: spawnSync("bash", ["-n", "-c", text], { encoding: "utf8" }), zsh: spawnSync("zsh", ["-n", "-c", text], { encoding: "utf8" }) };
+  for (const [shell, probe] of Object.entries(probes)) if (probe.error === undefined) assert.equal(probe.status, 0, `${shell} parses ${command}: ${probe.stderr}`);
+}
 
 test("A11-163: the answer sent to the page carries the plugin the messaging key names and whether it is on, and none of the key's settings", () => {
   const messaging: MessagingState = { provider: "telegram", enabled: true, settings: { tokenFile: "~/.config/agent-org/bot.token", pasted: "123:SECRET-TOKEN" } };

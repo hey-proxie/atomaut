@@ -226,8 +226,7 @@ describe("thirteen events in an hour send 12 messages and ONE digest naming the 
     const events = [];
     for (let number = 1; number <= 13; number += 1) {
       events.push(request(100 + number, { firstSeenAt: run.clock.now() }));
-      await run.tick(events);
-      run.clock.advance(3 * MINUTE);
+      await tickThenWait(run, events);
     }
     assert.equal(run.provider.sent.length, 12, "within the hour the digest has no room either");
     run.clock.set(START + HOUR);
@@ -437,10 +436,7 @@ describe("the planner and the composers", () => {
     const whole = composeText(brief, { action: "send", kind: "first" }, 10_000, 3);
     assert.equal(whole, `${lines.join("\n")}\n${link}`, "POSITIVE CONTROL: with room, the text is the brief then the link, unchanged");
     for (const plan of [{ action: "send", kind: "first" }, { action: "send", kind: "update" }, { action: "send", kind: "reminder", reminder: 2 }]) {
-      const cut = composeText(brief, /** @type {any} */ (plan), 200, 3);
-      assert.ok(cut.length <= 200, `${plan.kind}: ${cut.length} characters`);
-      assert.equal(cut.split("\n").at(-1), link, `${plan.kind}: the link is the last line, whole`);
-      assert.ok(cut.includes("…"), `${plan.kind}: the text is what gave way`);
+      assertCutKeepsLink(composeText(brief, /** @type {any} */ (plan), 200, 3), plan.kind, link);
     }
     assert.ok(composeText(brief, { action: "send", kind: "first" }, 200, 3).startsWith("What is happening: worker 4 is off\n"));
   });
@@ -532,9 +528,9 @@ describe("the audience guard refuses an announcement that asks, before any send 
   testEach("an announcement that asks is refused, however the rest reads", [
     { name: "a line ends in '?'", key: "incident:fix", text: "Trunk is red again.\nIs it fixed?" },
     { name: "a request marker outside a release key", key: "incident:rota", text: "rota gap, needs:chairman today" },
-  ], async (c) => {
+  ], async (scenario) => {
     const run = harness({ refuses: true });
-    const [decision] = await run.tick([announcement({ key: c.key, text: c.text })]);
+    const [decision] = await run.tick([announcement({ key: scenario.key, text: scenario.text })]);
     assert.equal(decision.action, "invalid");
     assert.equal(run.provider.sent.length, 0);
   });
@@ -587,8 +583,7 @@ describe("the audience guard refuses an announcement that asks, before any send 
     const event = announcement({ key: "incident:power", text: "Can you power it on?" });
     const actions: string[] = [];
     for (let tick = 0; tick < 5; tick += 1) {
-      const [decision] = await run.tick([event]);
-      actions.push(decision.action);
+      actions.push(await actionOfTick(run, event));
       run.clock.advance(MINUTE);
     }
     assert.deepEqual(actions, ["invalid", "duplicate", "duplicate", "duplicate", "duplicate"]);
@@ -612,5 +607,64 @@ describe("the audience guard refuses an announcement that asks, before any send 
     assert.equal(run.misuses.length, 1);
     assert.equal(run.misuses[0].classKey, MESSAGING_AUDIENCE_MISUSE_KIND);
     assert.match(run.misuses[0].ref, /^incident:power announcement-question "Can you power it on\?"$/);
+  });
+});
+
+async function tickThenWait(run: ReturnType<typeof harness>, events: unknown[]) {
+  await run.tick(events);
+  run.clock.advance(3 * MINUTE);
+}
+
+function assertCutKeepsLink(cut: string, kind: string, link: string) {
+  assert.ok(cut.length <= 200, `${kind}: ${cut.length} characters`);
+  assert.equal(cut.split("\n").at(-1), link, `${kind}: the link is the last line, whole`);
+  assert.ok(cut.includes("…"), `${kind}: the text is what gave way`);
+}
+
+async function actionOfTick(run: ReturnType<typeof harness>, event: unknown) {
+  const [decision] = await run.tick([event]);
+  return decision.action;
+}
+
+describe("HEY-68: a spoken provider is sent what can be said", () => {
+  test("an event goes out without its URLs and links, and the ledger holds what was said", async () => {
+    const run = harness({ capabilities: { spoken: true } });
+    const [decision] = await run.tick([request(1, { text: "row 1 needs you, see https://example.test/1" })]);
+    assert.equal(decision.action, "sent");
+    assert.equal(run.provider.sent[0].text, "row 1 needs you, see");
+    assert.equal(run.lines()[0].text, "row 1 needs you, see");
+    const written = harness();
+    await written.tick([request(1, { text: "row 1 needs you, see https://example.test/1" })]);
+    assert.equal(written.provider.sent[0].text, "row 1 needs you, see https://example.test/1\nhttps://example.test/1", "a written provider is sent what it always was");
+  });
+
+  test("a text that was nothing but a link is named by its key, and not refused on every tick", async () => {
+    const run = harness({ capabilities: { spoken: true } });
+    const [decision] = await run.tick([request(2, { text: "https://example.test/2" })]);
+    assert.equal(decision.action, "sent");
+    assert.equal(run.provider.sent[0].text, "request:a11ign/a11ign#2");
+  });
+
+  test("a cleared notice says its outcome without the URL", async () => {
+    const run = harness({ capabilities: { spoken: true } });
+    await run.tick([request(3)]);
+    await tickAt(run, START + MINUTE, [request(3, { resolved: true, text: "done in https://example.test/pull/3" })]);
+    assert.equal(run.provider.sent[1].text, "Cleared: done in");
+    assert.equal(run.lines()[1].outcome, "done in");
+  });
+
+  test("a spoken provider keeps no pinned list and ticks nothing, though it says it can edit and pin", async () => {
+    const run = harness({ capabilities: { spoken: true, edit: true, pin: true } });
+    await run.tick([request(4)]);
+    assert.equal(run.provider.sent.length, 1);
+    assert.deepEqual(run.provider.pinned, []);
+  });
+
+  test("a send an interrupt cut short is ledgered as sent and interrupted", async () => {
+    const run = harness();
+    const send = run.provider.send;
+    run.provider.send = async (message) => ({ ...(await send(message)), interrupted: true });
+    await run.tick([request(5)]);
+    assert.deepEqual([run.lines()[0].status, run.lines()[0].interrupted], ["sent", true]);
   });
 });

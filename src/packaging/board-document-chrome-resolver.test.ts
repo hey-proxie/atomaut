@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { resolveChromeBinary } from "../board-document.ts";
+import { blankComments } from "../lib/blank-comments.ts";
 
 const SCRIPT = fileURLToPath(new URL("../board-document.ts", import.meta.url));
 
@@ -31,14 +32,14 @@ function probeThisMachine(): { found: string } | { missing: string } {
   }
 }
 
-test("resolveChromeBinary finds the real Chrome on THIS machine, with no overrides", (t) => {
+test("resolveChromeBinary finds the real Chrome on THIS machine, with no overrides", (context) => {
   // Not mocked, deliberately: this is the one assertion that exercises the actual default candidate list against actual
   // disk state. A host with none SKIPS, naming what is missing; on CI (`CI=true`, GitHub's documented default on its
   // runners) absence is a FAILURE, so a runner image that loses Chrome fails here rather than skipping. An override
   // that points at nothing is a misconfiguration, never a missing browser, so it is never skipped either.
   const probe = probeThisMachine();
   if ("missing" in probe && process.env.CI !== "true" && !process.env.BOARD_DOCUMENT_CHROME) {
-    t.skip(`no Chrome on this machine -- ${probe.missing} Not run, and not a pass; with CI=true this absence fails.`);
+    context.skip(`no Chrome on this machine -- ${probe.missing} Not run, and not a pass; with CI=true this absence fails.`);
     return;
   }
   const found = resolveChromeBinary();
@@ -98,8 +99,7 @@ test("REFUSES with a readable sentence naming the env var, never a raw ENOENT, w
  * cannot see "this call site stopped calling the resolver".
  */
 test("main()'s PDF path actually CALLS resolveChromeBinary(), rather than hardcoding a path at the call site", () => {
-  const code = readFileSync(SCRIPT, "utf8")
-    .replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+  const code = blankComments(readFileSync(SCRIPT, "utf8"));
   const chromeAssignment = code.match(/\bchrome\s*=\s*([^;]+);/);
   assert.ok(chromeAssignment, "no `chrome = ...` assignment found in board-document.ts -- the call site "
     + "moved or was renamed, and this scan needs updating rather than silently examining nothing");

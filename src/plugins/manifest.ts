@@ -19,7 +19,7 @@ import type { PublishResult, PublishedPull } from "./contracts/publisher.ts";
 import type { TrackerWriting } from "./contracts/tracker.ts";
 import type { EscalationId } from "../ticket-mode/escalation.ts";
 import type { Edit } from "../ticket-mode/json-edit.ts";
-import type { ReviewDiff } from "../wake/review-diff.ts";
+import type { ReviewDiff } from "../ticket-mode/reviewer-gate/review-diff.ts";
 
 export type { ReviewDiff };
 
@@ -29,8 +29,8 @@ export type RepairResult = Readonly<{ ok: boolean; line: string }>;
 /** The items of the escalation list a row's fix can need a person for (A11-500): a person's login or a secret (`access`), or a pinned tool or machine setup (`frozen`). */
 export type PersonItem = Extract<EscalationId, "access" | "frozen">;
 
-/** What a repair runs that the runner holds back in some places (A11-500): `agent-org update`, a restart of what live runs use, or a start of a service that is not running. */
-export type RepairRuns = "update" | "restart" | "start";
+/** What a repair runs that the runner holds back in some places (A11-500): `agent-org update`, a plugin install, a restart of what live runs use, or a start of a service that is not running. */
+export type RepairRuns = "update" | "install" | "restart" | "start";
 
 /**
  * What a failing or warning row's fix does when no person runs it (A11-500): `doctor --fix` and the update service run it through `repairAll` (`install/doctor-repair.ts`). `says` is the one line printed before it
@@ -38,28 +38,42 @@ export type RepairRuns = "update" | "restart" | "start";
  * run by the update itself, one that restarts what live runs use (the herdr move, a running instance) is not run while a run is live, and one that starts a service that is not running (`start`) is not run
  * by the update, since a stopped or unregistered service may be a person's choice. `preview` is what `--dry-run` prints in place of `says`, for a repair that can say exactly what it would change.
  * It never throws: a repair that cannot finish answers `ok: false` with the reason.
+ *
+ * `creates` (HEY-8) names what a repair makes in a service a person or a team shares, such as `the state "Planned" (unstarted) in Linear team HEY`. Such a repair runs only where a person consented:
+ * `doctor --fix`, or onboarding, which asks first (a profile run is the consent). The update never runs it. `atOnboarding` marks a repair that writes only a setting onboarding would write itself, which onboarding runs
+ * without asking.
  */
-export type Repair = Readonly<{ item: PersonItem; says: string }>
-  | Readonly<{ item?: undefined; says: string; runs?: RepairRuns; run: () => Promise<RepairResult>; preview?: () => Promise<RepairResult> }>;
+export type Repair = Readonly<{ item: PersonItem; says: string }> | RunnableRepair;
+
+/** A {@link Repair} that has something to run. */
+export type RunnableRepair = Readonly<{ item?: undefined; says: string; runs?: RepairRuns; creates?: string; atOnboarding?: true; run: () => Promise<RepairResult>; preview?: () => Promise<RepairResult> }>;
 
 /**
  * What a plugin's doctor rows build their repairs with (A11-500), since a plugin imports core's types only (ADR 0001): core's own repairs, so a plugin's repair runs as a core row's does and two rows with the same fix run
  * it once. `agentOrg` is the repair that runs `agent-org <args>` with this copy of the tool; `guarded` makes a repair of work that may throw, its throw the failed line; `moveAside` renames a file to
  * `<path>.unreadable-<UTC time>` and answers the new path; `editHostFile` makes the edits asked of the host file as it reads now, keeping the old file beside it, and answers that backup's path (null when it asks
- * none). The last two THROW with the reason, inside `guarded`.
+ * none). `editProjectFile` (HEY-8) does the same to the project's declaration, checked by its reader. The last three THROW with the reason, inside `guarded`.
  */
 export type PluginRepairs = Readonly<{
   agentOrg: (args: readonly string[], runs?: RepairRuns) => Repair;
-  guarded: (says: string, work: () => Promise<string> | string) => Repair;
+  guarded: (says: string, work: () => Promise<string> | string) => RunnableRepair;
   moveAside: (path: string) => string;
   editHostFile: (edits: (host: Readonly<Record<string, unknown>>) => readonly Edit[]) => string | null;
+  editProjectFile: (edits: (project: Readonly<Record<string, unknown>>) => readonly Edit[]) => Promise<string | null>;
+}>;
+
+/** What the project's declaration says of its repositories and their boards, as a code host's doctor rows read it (HEY-8). */
+export type DeclaredProject = Readonly<{
+  tracker: readonly Readonly<{ key: string; repo: string; board: Readonly<{ owner: string; number: number }> }>[];
+  code: readonly Readonly<{ repo: string }>[];
 }>;
 
 /**
- * One doctor row a plugin reports: its name, whether it passed, what it found and, when it failed, the one thing to do, and the repair that does it (A11-500). The same shape as `Check` in `install/doctor.ts`, which a
+ * One doctor row a plugin reports: its name, whether it passed, what it found and, when it failed, the one thing to do, and the repair that does it (A11-500). A row that passes and `warning`s is worth a
+ * person's attention and does not fail the install (HEY-8). The same shape as `Check` in `install/doctor.ts`, which a
  * plugin may not import.
  */
-export type PluginCheck = Readonly<{ name: string; ok: boolean; detail: string; fix: string | null; repair?: Repair }>;
+export type PluginCheck = Readonly<{ name: string; ok: boolean; detail: string; fix: string | null; warning?: true; repair?: Repair }>;
 
 /**
  * What a plugin's workers need on a host: the MCP servers, the connector allow-list patterns (anchored at `^mcp__`) and the Claude Code skills. `connectorServers` names the MCP
@@ -82,6 +96,8 @@ export type ManifestData = Readonly<{
   description: string;
   /** What onboard says once the plugin is set up, as a person reads it ("Linear connected as the tracker", A11-222); absent, onboard says the description. */
   setUp?: string;
+  /** A messaging plugin whose provider declares `capabilities.spoken` (messaging contract 1.2), said here so that it is known without building one. */
+  spoken?: boolean;
   /** The entry module's path inside the plugin's directory, or null for a plugin whose code is not a bundled module. */
   entry: string | null;
   settings: Readonly<Record<string, SchemaEntry>>;
@@ -111,10 +127,11 @@ export type ExecResult = Readonly<{ status: number | null; stdout: string; stder
  * variables taken OFF it first (the git variables a hook sets, which would aim a program started from a worktree at the wrong repository).
  * `killSignal` is what a program that runs past `timeoutMs` is stopped with (SIGTERM unless a plugin asks for SIGKILL, for a program that has hung), and `maxBuffer` the most it may print.
  * `cwd` is the directory it runs in, and `input` the text written to its standard input (A11-160: a comment body that must not travel in an argument list). `countedByCaller` says the run is an attempt of a call
- * the board's outside client ({@link PluginDeps.outside}) makes and counts once, so core's `exec` does not count it in the call figure again (A11-436).
+ * the board's outside client ({@link PluginDeps.outside}) makes and counts once, so core's `exec` does not count it in the call figure again (A11-436). `signal` stops the program when it aborts,
+ * for a caller that waits on a program and may itself end first (HEY-69).
  */
 export type ExecOptions = Readonly<{ inherit?: boolean; timeoutMs?: number; env?: Readonly<Record<string, string>>; withoutEnv?: readonly string[]; killSignal?: "SIGKILL"; maxBuffer?: number; cwd?: string; input?: string;
-  countedByCaller?: boolean }>;
+  countedByCaller?: boolean; signal?: AbortSignal }>;
 
 /**
  * How a reviewer judges a pull request, as the gate's modules decide it: the `--json` fields it reads by, whether the author is the org's own, and whether the checks settled green.
@@ -136,8 +153,8 @@ export type ReviewJudge = Readonly<{
 export type CodeHostPolicy = Readonly<{
   /** The checks of a pull request, from the rollup of its runs and contexts, that are red, each with when it failed (epoch ms, or NaN). */
   redChecksOf(pr: Readonly<{ rollup: readonly unknown[]; labels: readonly unknown[] }>): readonly Readonly<{ name: string; failedAt: number }>[];
-  /** Whether check run `a` is at least as new as `b`, which decides the newest run of a check name. */
-  isAtLeastAsNew(a: Readonly<Record<string, unknown>>, b: Readonly<Record<string, unknown>>): boolean;
+  /** Whether check run `candidate` is at least as new as `baseline`, which decides the newest run of a check name. */
+  isAtLeastAsNew(candidate: Readonly<Record<string, unknown>>, baseline: Readonly<Record<string, unknown>>): boolean;
   review(): ReviewJudge;
   /**
    * The identities core writes and reads the review claim's commit status as (A11-172), each with the code host role it acts as, the access it needs (`write` to post a claim and its release, `read` to
@@ -353,6 +370,13 @@ export type PluginDeps = Readonly<{
   /** GETs `/` of a host and port (an exposure's doctor check asks whether a served port answers): the status, or null when nothing answered. A fake answers null. */
   probe: (request: ProbeRequest) => Promise<number | null>;
   pick: PickScope;
+  /** The board's `tickets.dependencyEpic` (HEY-8), which a tracker's doctor rows check: the epic's key, or null or absent when it is unset. A board setting, not one of the tracker block's. */
+  dependencyEpic?: string | null;
+  /**
+   * The project's declaration as it reads now (HEY-8), which a code host's doctor rows check against the code host, or null where it cannot be read (doctor's own row says why). Read on each call, so a
+   * repair's write is seen. Given only by `agent-org doctor` on a host that declares a project: absent, a code host checks nothing of it.
+   */
+  declaredProject?: () => Promise<DeclaredProject | null>;
   /** The host's checkouts by repository name (`host.json`'s `clones`), which a code host asks the remote of. Empty on a host that names none. */
   clones: Readonly<Record<string, string>>;
   /** What core decides about what a code host reports (A11-160). */

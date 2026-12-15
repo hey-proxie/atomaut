@@ -117,9 +117,7 @@ const seams = (over: Record<string, unknown> = {}) => {
 test("(1503 d) the verdict: an ineligible pull request makes no checkout and runs nothing; every doubt is not-run, never pass; a checkout is always released", () => {
   for (const [why, pr] of [["fork", agentPr({ isCrossRepository: true })], ["branch", agentPr({ headRefName: "feature/x" })], ["stranger", agentPr({ author: { login: "x" } })], ["unread", agentPr({ isCrossRepository: undefined })]] as const) {
     const { calls, base } = seams();
-    const verdict = treeWideGuardVerdict(pr, base);
-    assert.equal(verdict.kind, "not-run", why);
-    assert.deepEqual(calls, [], `${why}: nothing was checked out, discovered or run`);
+    assert.deepEqual([treeWideGuardVerdict(pr, base).kind, calls], ["not-run", []], `${why}: nothing was checked out, discovered or run`);
   }
   const happy = seams();
   const pass = treeWideGuardVerdict(agentPr(), happy.base);
@@ -146,14 +144,14 @@ test("(1503 d) the verdict: an ineligible pull request makes no checkout and run
 });
 
 test("(1503 e) two families gate one arming: the first that is not a pass wins, a pass needs every family at ONE head, and no family is no verdict", () => {
-  const v = (kind: OrgSideVerdict["kind"], head: string | null, why: string): OrgSideVerdict => ({ kind, head, lines: [], why });
+  const verdict = (kind: OrgSideVerdict["kind"], head: string | null, why: string): OrgSideVerdict => ({ kind, head, lines: [], why });
   assert.equal(firstRefusalOf([]), null, "both switched off: the org said nothing");
-  assert.equal(firstRefusalOf([v("pass", HEAD, "a")])?.why, "a");
-  assert.equal(firstRefusalOf([v("pass", HEAD, "a"), v("fail", HEAD, "g")])?.why, "g", "one family failing refuses");
-  assert.equal(firstRefusalOf([v("not-run", HEAD, "n"), v("fail", HEAD, "g")])?.why, "n", "the first refusal is the one named");
-  assert.equal(firstRefusalOf([v("pass", HEAD, "a"), v("pass", HEAD, "g")])?.kind, "pass");
-  assert.equal(firstRefusalOf([v("pass", HEAD, "a"), v("pass", "2222", "g")])?.kind, "not-run", "passes at two heads are not one pass");
-  const gated = acceptanceGateOf([1, 2], { prOf: (n) => ({ headRefOid: HEAD, n }) as any, gateOf: (pr: any) => (pr.n === 1 ? firstRefusalOf([v("pass", HEAD, "a"), v("pass", HEAD, "g")]) : firstRefusalOf([v("pass", HEAD, "a"), v("fail", HEAD, "tree-wide guards FAILED")])) });
+  assert.equal(firstRefusalOf([verdict("pass", HEAD, "a")])?.why, "a");
+  assert.equal(firstRefusalOf([verdict("pass", HEAD, "a"), verdict("fail", HEAD, "g")])?.why, "g", "one family failing refuses");
+  assert.equal(firstRefusalOf([verdict("not-run", HEAD, "n"), verdict("fail", HEAD, "g")])?.why, "n", "the first refusal is the one named");
+  assert.equal(firstRefusalOf([verdict("pass", HEAD, "a"), verdict("pass", HEAD, "g")])?.kind, "pass");
+  assert.equal(firstRefusalOf([verdict("pass", HEAD, "a"), verdict("pass", "2222", "g")])?.kind, "not-run", "passes at two heads are not one pass");
+  const gated = acceptanceGateOf([1, 2], { prOf: (n) => ({ headRefOid: HEAD, n }) as any, gateOf: (pr: any) => (pr.n === 1 ? firstRefusalOf([verdict("pass", HEAD, "a"), verdict("pass", HEAD, "g")]) : firstRefusalOf([verdict("pass", HEAD, "a"), verdict("fail", HEAD, "tree-wide guards FAILED")])) });
   assert.deepEqual(gated.armable, [1]);
   assert.match(gated.withheld[0].why, /tree-wide guards FAILED/);
 });
@@ -192,8 +190,7 @@ test("(1580 a) the flag is `outside.guards`, and only a literal true turns it on
 test("(1580 b) OFF the home does nothing: the verdict is never asked for; ON, the same seam is called once", () => {
   for (const switches of [{}, { [OUTSIDE_GUARDS_FLAG]: false }, undefined]) {
     const { calls, verdictOf } = verdictFor("fail");
-    assert.deepEqual(shadowGuardsVerdict(agentPr(), { switches, verdictOf }), { on: false });
-    assert.equal(calls.length, 0);
+    assert.deepEqual([shadowGuardsVerdict(agentPr(), { switches, verdictOf }), calls.length], [{ on: false }, 0]);
   }
   const { calls, verdictOf } = verdictFor("pass");
   assert.equal(shadowGuardsVerdict(agentPr(), { switches: ON, verdictOf }).on, true, "CONTROL");
@@ -205,9 +202,7 @@ test("(1580 c) ON is SHADOW: a failing verdict blocks nothing, and is compared w
     ["fail", "pass", "disagree"], ["pass", null, "not-compared"], ["not-run", "pass", "not-compared"]];
   for (const [kind, job, agreement] of cases) {
     const shadow = shadowGuardsVerdict(agentPr(), { switches: ON, job, verdictOf: verdictFor(kind).verdictOf });
-    assert.ok(shadow.on);
-    assert.equal(shadow.blocks, false, "a shadow verdict holds nothing, even a fail");
-    assert.equal(shadow.agreement, agreement, `${kind} vs ${job}`);
+    assert.deepEqual(shadow.on && [shadow.blocks, shadow.agreement], [false, agreement], `${kind} vs ${job}: a shadow verdict holds nothing, even a fail`);
   }
 });
 

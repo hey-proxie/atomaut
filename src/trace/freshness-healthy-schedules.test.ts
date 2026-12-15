@@ -70,36 +70,13 @@ type Schedule = {
 function schedule(seed: number): Schedule {
   const rand = prng(seed);
   const int = (lo: number, hi: number) => lo + Math.floor(rand() * (hi - lo + 1));
-  const lines: Line[] = [];
-  const restarts: { at: number; silence: number }[] = [];
-  let clock = START;
-  let id = 0;
-  let last = START;
+  const writing: Writing = { seed, int, lines: [], id: 0, last: START };
+  const restarts: Schedule["restarts"] = [];
   for (let cycle = 0; cycle < CYCLES; cycle += 1) {
-    if (cycle > 0) {
-      const quiet = int(0, 30 * 60) * 1000;
-      clock = last + quiet;
-      restarts.push({ at: clock, silence: quiet });
-    }
-    const count = int(1, 100);
-    const span = int(0, 10 * 60) * 1000;
-    const offsets = Array.from({ length: count }, () => int(0, span)).sort((a, b) => a - b);
-    for (const [index, offset] of offsets.entries()) {
-      const at = clock + offset;
-      id += 1;
-      // Every tool result follows the assistant message that called the tool, as Claude Code writes it: a result with no message before it is not a turn. And a burst ends on
-      // an assistant message: Claude Code answers every tool result, so a result that ends a burst would be a quiet of up to thirty minutes after an unanswered tool call, which is
-      // a stall and not healthy work. The result lands a second after its call, so it is written only when the next message comes after that second: a result in the same
-      // second as the burst's last message would sort after it and end the burst on a user record (seed 183).
-      lines.push({ at, text: block(iso(at), `msg_${seed}_${id}`) });
-      last = Math.max(last, at);
-      if (id % 4 === 0 && index < offsets.length - 1 && offsets[index + 1] > offset + 1000) {
-        lines.push({ at: at + 1000, text: toolResult(iso(at + 1000)) });
-        last = Math.max(last, at + 1000);
-      }
-    }
-    clock = last;
+    const clock = cycle > 0 ? restartAfterQuiet(writing.last, int, restarts) : START;
+    writeBurst(writing, clock);
   }
+  const { lines, last } = writing;
   const finishedAt = rand() < 0.3 ? last : null;
   if (finishedAt !== null) {
     let at = finishedAt;
@@ -112,39 +89,73 @@ function schedule(seed: number): Schedule {
   return { seed, lines, finishedAt, coldAt, restarts, end };
 }
 
+type Harness = ReturnType<typeof driver>;
+type Writing = { seed: number; int: (lo: number, hi: number) => number; lines: Line[]; id: number; last: number };
+
+function restartAfterQuiet(after: number, int: Writing["int"], restarts: Schedule["restarts"]) {
+  const quiet = int(0, 30 * 60) * 1000;
+  restarts.push({ at: after + quiet, silence: quiet });
+  return after + quiet;
+}
+
+function writeBurst(accumulator: Writing, clock: number) {
+  const count = accumulator.int(1, 100);
+  const span = accumulator.int(0, 10 * 60) * 1000;
+  const offsets = Array.from({ length: count }, () => accumulator.int(0, span)).sort((a, b) => a - b);
+  for (const [index, offset] of offsets.entries()) {
+    // Every tool result follows the assistant message that called the tool, as Claude Code writes it: a result with no message before it is not a turn. And a burst ends on
+    // an assistant message: Claude Code answers every tool result, so a result that ends a burst would be a quiet of up to thirty minutes after an unanswered tool call, which is
+    // a stall and not healthy work. The result lands a second after its call, so it is written only when the next message comes after that second: a result in the same
+    // second as the burst's last message would sort after it and end the burst on a user record (seed 183).
+    writeMessage(accumulator, clock + offset);
+    if (accumulator.id % 4 === 0 && index < offsets.length - 1 && offsets[index + 1] > offset + 1000) writeToolResult(accumulator, clock + offset + 1000);
+  }
+}
+
+function writeMessage(accumulator: Writing, at: number) {
+  accumulator.id += 1;
+  accumulator.lines.push({ at, text: block(iso(at), `msg_${accumulator.seed}_${accumulator.id}`) });
+  accumulator.last = Math.max(accumulator.last, at);
+}
+
+function writeToolResult(accumulator: Writing, at: number) {
+  accumulator.lines.push({ at, text: toolResult(iso(at)) });
+  accumulator.last = Math.max(accumulator.last, at);
+}
+
 /** A mulberry32 generator: the same seed gives the same schedule on every run, so a failing seed replays. */
 function prng(seed: number) {
   let state = seed >>> 0;
   return () => {
     state = (state + 0x6d2b79f5) >>> 0;
-    let t = state;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    let scrambled = state;
+    scrambled = Math.imul(scrambled ^ (scrambled >>> 15), scrambled | 1);
+    scrambled ^= scrambled + Math.imul(scrambled ^ (scrambled >>> 7), scrambled | 61);
+    return ((scrambled ^ (scrambled >>> 14)) >>> 0) / 4294967296;
   };
 }
 
 /** Drives one schedule: the writer appends every line written by `now`, the ingest runs, and the check reads the store with the same `now`. */
-function driver(s: Schedule) {
-  const w = world(s.seed);
-  if (s.coldAt !== null) oldRollout(w.codexRoot);
-  let pending = [...s.lines];
+function driver(timetable: Schedule) {
+  const disk = world(timetable.seed);
+  if (timetable.coldAt !== null) oldRollout(disk.codexRoot);
+  let pending = [...timetable.lines];
   let written = START;
   /** Appends every line written by `now` to the transcript, and sets its mtime to the newest of them, as a real write does. */
   const write = (now: number) => {
     const due: Line[] = [];
     while (pending.length > 0 && pending[0].at <= now) due.push(pending.shift() as Line);
     if (due.length === 0) return;
-    appendFileSync(w.transcript, `${due.map((line) => line.text).join("\n")}\n`);
+    appendFileSync(disk.transcript, `${due.map((line) => line.text).join("\n")}\n`);
     written = Math.max(written, ...due.map((line) => line.at));
-    utimesSync(w.transcript, new Date(written), new Date(written));
+    utimesSync(disk.transcript, new Date(written), new Date(written));
   };
   const queue = (lines: Line[]) => {
     pending = [...pending, ...lines].sort((a, b) => a.at - b.at);
   };
-  const ingest = (now: number) => ingestTranscripts({ root: w.root, codexRoot: w.codexRoot, since: 0, ledger: [], rowRepo: ROW_REPO, storePath: w.storePath, now });
-  const check = (now: number): Freshness => storeFreshness({ storePath: w.storePath, now, roots: [{ dir: w.root, depth: 1 }] });
-  return { w, write, queue, ingest, check };
+  const ingest = (now: number) => ingestTranscripts({ root: disk.root, codexRoot: disk.codexRoot, since: 0, ledger: [], rowRepo: ROW_REPO, storePath: disk.storePath, now });
+  const check = (now: number): Freshness => storeFreshness({ storePath: disk.storePath, now, roots: [{ dir: disk.root, depth: 1 }] });
+  return { disk, write, queue, ingest, check };
 }
 
 /** A scratch world: a projects directory with one transcript, a store and (beside it) a state, all under one temporary directory. */
@@ -171,37 +182,39 @@ function oldRollout(codexRoot: string) {
 
 for (const seed of SEEDS) {
   test(`seed ${seed}: a healthy schedule read through the real ingest is never STALE at a post-ingest tick`, () => {
-    const s = schedule(seed);
-    const d = driver(s);
-    for (let now = FIRST_TICK; now <= s.end + TICK; now += TICK) {
-      if (now === s.coldAt) {
-        rmSync(d.w.statePath, { force: true });
-        rmSync(d.w.storePath, { force: true });
-      }
-      d.write(now);
-      d.ingest(now);
-      const reading = d.check(now);
-      assert.equal(reading.stale, false, `seed ${seed}, tick ${iso(now)}${s.coldAt === now ? " (cold start)" : ""}: ${freshnessLine(reading)}`);
-    }
+    const timetable = schedule(seed);
+    const harness = driver(timetable);
+    for (let now = FIRST_TICK; now <= timetable.end + TICK; now += TICK) assertFreshAtTick(harness, timetable, now);
   });
 }
 
 test("POSITIVE CONTROL: with ingest stopped for fifteen minutes while messages keep arriving, every schedule is STALE at the fifteen-minute mark", () => {
-  for (const seed of SEEDS) {
-    const s = schedule(seed);
-    const d = driver(s);
-    const stop = FIRST_TICK + 3 * TICK;
-    d.write(stop);
-    d.ingest(stop);
-    // a message every two minutes after the stop: at stop+15m the newest message at least ten minutes old is the one written at stop+4m (or a schedule's message just after it), which is
-    // owed a turn and has none, and the ones from stop+6m to stop+10m are past the hold-back, so the session is working
-    const keepAlive: Line[] = Array.from({ length: 8 }, (_, k) => ({ at: stop + (k + 1) * 2 * MINUTE, text: block(iso(stop + (k + 1) * 2 * MINUTE), `keep_${seed}_${k}`) }));
-    d.queue(keepAlive);
-    d.write(stop + 15 * MINUTE);
-    const reading = d.check(stop + 15 * MINUTE);
-    assert.equal(reading.working, true, `seed ${seed}: messages kept arriving, so a session is working at the fifteen-minute mark`);
-    assert.equal(reading.stale, true, `seed ${seed}: ingest was stopped for fifteen minutes, and messages written after the stop are owed turns: ${freshnessLine(reading)}`);
-    assert.equal(reading.unmet.length, 1, `seed ${seed}: one transcript, so one owed message`);
-    assert.ok(reading.unmet[0].at >= stop + 4 * MINUTE && reading.unmet[0].at <= stop + 5 * MINUTE, `seed ${seed}: the owed message is the newest ten minutes old, written after the stop: ${reading.unmet[0].at - stop}ms after it`);
-  }
+  for (const seed of SEEDS) assertStaleAfterIngestStops(seed, driver(schedule(seed)));
 });
+
+function assertFreshAtTick(harness: Harness, timetable: Schedule, now: number) {
+  if (now === timetable.coldAt) {
+    rmSync(harness.disk.statePath, { force: true });
+    rmSync(harness.disk.storePath, { force: true });
+  }
+  harness.write(now);
+  harness.ingest(now);
+  const reading = harness.check(now);
+  assert.equal(reading.stale, false, `seed ${timetable.seed}, tick ${iso(now)}${timetable.coldAt === now ? " (cold start)" : ""}: ${freshnessLine(reading)}`);
+}
+
+function assertStaleAfterIngestStops(seed: number, harness: Harness) {
+  const stop = FIRST_TICK + 3 * TICK;
+  harness.write(stop);
+  harness.ingest(stop);
+  // a message every two minutes after the stop: at stop+15m the newest message at least ten minutes old is the one written at stop+4m (or a schedule's message just after it), which is
+  // owed a turn and has none, and the ones from stop+6m to stop+10m are past the hold-back, so the session is working
+  const keepAlive: Line[] = Array.from({ length: 8 }, (_, k) => ({ at: stop + (k + 1) * 2 * MINUTE, text: block(iso(stop + (k + 1) * 2 * MINUTE), `keep_${seed}_${k}`) }));
+  harness.queue(keepAlive);
+  harness.write(stop + 15 * MINUTE);
+  const reading = harness.check(stop + 15 * MINUTE);
+  assert.equal(reading.working, true, `seed ${seed}: messages kept arriving, so a session is working at the fifteen-minute mark`);
+  assert.equal(reading.stale, true, `seed ${seed}: ingest was stopped for fifteen minutes, and messages written after the stop are owed turns: ${freshnessLine(reading)}`);
+  assert.equal(reading.unmet.length, 1, `seed ${seed}: one transcript, so one owed message`);
+  assert.ok(reading.unmet[0].at >= stop + 4 * MINUTE && reading.unmet[0].at <= stop + 5 * MINUTE, `seed ${seed}: the owed message is the newest ten minutes old, written after the stop: ${reading.unmet[0].at - stop}ms after it`);
+}

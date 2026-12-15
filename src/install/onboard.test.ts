@@ -23,6 +23,10 @@ import type { CopyComparison } from "./tool-copy.ts";
 import type { ProfileRepo } from "./onboard-profile.ts";
 import { fakeAgentOrgPlugins } from "../plugins/fakes/doctor-seam.ts";
 import { PLAYWRIGHT_CLI, type ChromiumReport } from "./chromium.ts";
+import { editHostFile, type RepairSeams } from "./doctor-repair.ts";
+import { parseProjectDeclaration } from "../project-config.ts";
+import { editProjectDeclaration } from "../ticket-mode/settings-edit.ts";
+import { newTeam, stubLinear } from "../../plugins/linear/stub.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { PassThrough, Writable } from "node:stream";
 import { clackPrompts, PromptCancelled, type Prompts } from "./prompts.ts";
@@ -58,6 +62,56 @@ const profileOf = (repo: ProfileRepo) => ({
   conventions: { plugin: PLUGIN, marketplace: REPO }, repos: [repo],
 });
 
+const TRACKER_ROWS = ["tracker states", "ticket label", "dependency epic"];
+
+/**
+ * A fake home for HEY-8's offers: the doctor is the real one, the Linear plugin's rows and repairs are the real ones, and Linear is a stub workspace whose one team is `team`. `confirm` answers each offer, `over`
+ * replaces onboard's deps, and `refuse` names a mutation the workspace refuses. The fake onboard keeps the key it was given in memory, so the doctor's readings of it are answered here. `startedOn` holds the epic the host file named each time the board's instance was started,
+ * which is what the running board has read. `machine` answers what else the doctor and its repairs see of the machine at `home`.
+ */
+function newTrackerTeam({ confirm, over = {}, team = newTeam("ZZ"), refuse, machine = () => ({}) }: { confirm?: boolean | "cancel"; over?: Partial<OnboardDeps>; team?: ReturnType<typeof newTeam>; refuse?: string;
+  machine?: (home: string, doctor: DoctorDeps) => Partial<DoctorDeps & { seams: Partial<RepairSeams> }> }) {
+  const world = stubLinear({ teams: [team], ...(refuse === undefined ? {} : { refuse }) });
+  const offered: string[] = [];
+  let home = "";
+  const rows: Check[][] = [];
+  const plugin = pluginWorld(() => home);
+  const answers: string[] = [];
+  const green = (): DoctorDeps => {
+    const doctor = greenDoctor(home);
+    return { ...doctor, exec: (file, args) => (file === "security" ? { status: 0, stdout: KEY, stderr: "" } : doctor.exec(file, args)) };
+  };
+  const keyOrFile = (path: string): string => (path.endsWith("linear.key") ? KEY : readFileSync(path, "utf8"));
+  const realDoctor = async (): Promise<Check[]> => {
+    const seams = { editHostFile: (edits) => editHostFile(join(home, ".agent-org", "host.json"), edits, new Date()) } as Pick<RepairSeams, "editHostFile"> as RepairSeams;
+    const doctor = green();
+    const { seams: more = {}, ...seen } = machine(home, doctor);
+    rows.push(await diagnose({ ...doctor, readFile: keyOrFile, fetch: world.fetch, repairs: { ...seams, ...more }, ...seen }));
+    return rows.at(-1)!;
+  };
+  const prompts: Prompts = { ...NO_PROMPTS, confirm: async ({ message, initial }) => {
+    offered.push(`${message} [${initial ? "yes" : "no"}]`);
+    if (confirm === "cancel") throw new PromptCancelled();
+    if (confirm === undefined) throw new Error(`nothing is asked of this run: ${message}`);
+    return confirm;
+  } };
+  const base = deps({ platform: "linux", diagnose: realDoctor, prompts, fetch: linearKnowsTheKey, ...over }, answers, plugin.runOver);
+  home = base.home;
+  const pem = join(home, "example-reviewer.pem");
+  writeFileSync(pem, PEM);
+  answers.push(pem);
+  base.stored.set("keychain:agent-org-linear", KEY);
+  mkdirSync(join(home, ".agent-org"), { recursive: true });
+  writeFileSync(join(home, ".agent-org", "host.json"), JSON.stringify({ tickets: { pick: { team: "ZZ" }, providers: { tracker: { provider: "linear", workingState: "In Progress", plannedState: "Planned" } } } }));
+  const tracker = () => rows.at(-1)!.filter(({ name }) => TRACKER_ROWS.includes(name)).map(({ name, ok: passed, warning }) => [name, passed, warning ?? false]);
+  const startedOn: unknown[] = [];
+  const watched: OnboardDeps = { ...base.deps, startServices: (names) => {
+    if (names.includes("instance")) startedOn.push(hostOf(home).tickets.dependencyEpic ?? null);
+    return base.deps.startServices(names);
+  } };
+  return { ...base, deps: watched, world, offered, rows, tracker, startedOn };
+}
+
 /**
  * A stand-in for `claude` and `gh` for the example plugin: the marketplace and the install record live in the fake home, as Claude Code keeps them. `homeOf`
  * is read when a program runs, since the home is made by `deps` after this is.
@@ -74,17 +128,19 @@ function pluginWorld(homeOf: () => string) {
       marketplaces.push({ name: "example-marketplace", source: "github", repo: REPO });
       return OK;
     }
-    if (line === `claude plugin install ${PLUGIN} --scope user`) {
-      const home = homeOf();
-      const installPath = join(home, ".claude", "plugins", "cache", "example", "1.0.0");
-      mkdirSync(join(installPath, ".claude-plugin"), { recursive: true });
-      writeFileSync(join(installPath, ".claude-plugin", "plugin.json"), JSON.stringify(MANIFEST));
-      mkdirSync(join(home, ".claude", "plugins"), { recursive: true });
-      writeFileSync(join(home, ".claude", "plugins", "installed_plugins.json"), JSON.stringify({ version: 2, plugins: { [PLUGIN]: [{ scope: "user", installPath }] } }));
-    }
+    if (line === `claude plugin install ${PLUGIN} --scope user`) recordInstall(homeOf());
     return OK;
   };
   return { calls, runOver };
+}
+
+/** Writes the example plugin and its install record into `home`, as Claude Code's install does. */
+function recordInstall(home: string): void {
+  const installPath = join(home, ".claude", "plugins", "cache", "example", "1.0.0");
+  mkdirSync(join(installPath, ".claude-plugin"), { recursive: true });
+  writeFileSync(join(installPath, ".claude-plugin", "plugin.json"), JSON.stringify(MANIFEST));
+  mkdirSync(join(home, ".claude", "plugins"), { recursive: true });
+  writeFileSync(join(home, ".claude", "plugins", "installed_plugins.json"), JSON.stringify({ version: 2, plugins: { [PLUGIN]: [{ scope: "user", installPath }] } }));
 }
 
 /** Both Chromium builds start, which is what onboard finds on a machine that can capture: the default of these tests. */
@@ -179,16 +235,19 @@ test("a Linear key flag replaces the key the host file holds, as it always has; 
 });
 
 test("onboard ends with a clear line that this machine is set up and the commands to run next, whether or not services start", async () => {
-  for (const start of [true, false]) {
-    const { deps: onboardDeps, repo, stored, printed } = deps();
-    stored.set("keychain:agent-org-linear", KEY);
-    await onboard(options({ repos: [`netbox=${repo}`], keychain: "agent-org-linear", start }), onboardDeps);
-    const end = printed.slice(printed.indexOf("agent-org is set up on this machine."));
-    assert.deepEqual(end, ["agent-org is set up on this machine.", "\nNext:", ...(start ? ["  open the board        http://127.0.0.1:4748/"] : []),
-      "  agent-org ticket:pair pair a browser with the board (add --terminal for the worker terminal)", "  agent-org doctor      check everything works"], `start ${start}`);
-    assert.ok(!printed.some((line) => line.includes("to pair a new device")), "the old sentence is replaced by the Next: block");
-  }
+  await assertEndsWithNext({ start: true }, ["  open the board        http://127.0.0.1:4748/"]);
+  await assertEndsWithNext({ start: false }, []);
 });
+
+async function assertEndsWithNext(services: { start: boolean }, boardRows: readonly string[]): Promise<void> {
+  const { deps: onboardDeps, repo, stored, printed } = deps();
+  stored.set("keychain:agent-org-linear", KEY);
+  await onboard(options({ repos: [`netbox=${repo}`], keychain: "agent-org-linear", ...services }), onboardDeps);
+  const end = printed.slice(printed.indexOf("agent-org is set up on this machine."));
+  assert.deepEqual(end, ["agent-org is set up on this machine.", "\nNext:", ...boardRows,
+    "  agent-org ticket:pair pair a browser with the board (add --terminal for the worker terminal)", "  agent-org doctor      check everything works"], `start ${services.start}`);
+  assert.ok(!printed.some((line) => line.includes("to pair a new device")), "the old sentence is replaced by the Next: block");
+}
 
 test("a doctor check that only warns is drawn as a ! line with its fix, and does not make the machine incomplete", async () => {
   const warned: Check[] = [{ name: "ui build", ok: true, detail: "no build is installed", fix: "run `pnpm ui:build`", warning: true }];
@@ -219,27 +278,35 @@ test("an unattended onboard whose profile names a reviewer App with no key says 
 });
 
 test("a doctor check that fails ends onboard with its ✗ line and fix, and says the machine is not fully set up; the full report is for --verbose", async () => {
-  const failing: Check[] = [{ name: "instance", ok: true, detail: "running", fix: null }, { name: "board key", ok: false, detail: "no key is set", fix: "run `agent-org ticket:pair`" }];
   for (const verbose of [false, true]) {
-    const { deps: onboardDeps, repo, stored, printed } = deps({ diagnose: async () => failing });
-    stored.set("keychain:agent-org-linear", KEY);
-    await onboard(options({ repos: [`netbox=${repo}`], keychain: "agent-org-linear", verbose }), onboardDeps);
-    assert.ok(printed.includes("  ✗ board key: no key is set") && printed.includes("    run `agent-org ticket:pair`"), printed.join("\n"));
-    assert.ok(printed.includes("agent-org is not fully set up: 1 step above needs fixing."));
-    assert.ok(!printed.includes("agent-org is set up on this machine."));
+    const printed = await assertFailedCheckSaid({ verbose });
     assert.equal(printed.some((line) => line.includes("instance: running") || line.startsWith("instance")), verbose, "the whole report only with --verbose");
   }
 });
 
+/** Onboards a machine with one failing check, printing as `output` says, and asserts how the failure is said. @returns everything printed */
+async function assertFailedCheckSaid(output: { verbose: boolean }): Promise<string[]> {
+  const failing: Check[] = [{ name: "instance", ok: true, detail: "running", fix: null }, { name: "board key", ok: false, detail: "no key is set", fix: "run `agent-org ticket:pair`" }];
+  const { deps: onboardDeps, repo, stored, printed } = deps({ diagnose: async () => failing });
+  stored.set("keychain:agent-org-linear", KEY);
+  await onboard(options({ repos: [`netbox=${repo}`], keychain: "agent-org-linear", ...output }), onboardDeps);
+  assert.ok(printed.includes("  ✗ board key: no key is set") && printed.includes("    run `agent-org ticket:pair`"), printed.join("\n"));
+  assert.ok(printed.includes("agent-org is not fully set up: 1 step above needs fixing."));
+  assert.ok(!printed.includes("agent-org is set up on this machine."));
+  return printed;
+}
+
 test("onboard never prints the key: not when it reads one, and not when it stores one from a hidden prompt", async () => {
-  for (const source of [{ keychain: undefined, keyFile: undefined }, { keychain: undefined, keyFile: "~/.agent-org/linear.key" }]) {
-    const { deps: onboardDeps, repo, printed, stored } = deps({ interactive: true });
-    await onboard(options({ repos: [repo], ...source }), onboardDeps);
-    assert.equal(stored.size, 1, "a key was stored");
-    assert.ok(printed.length > 0);
-    for (const line of printed) assert.ok(!line.includes(KEY), `printed the key: ${line}`);
-  }
+  for (const source of [{ keychain: undefined, keyFile: undefined }, { keychain: undefined, keyFile: "~/.agent-org/linear.key" }]) await assertKeyNeverPrinted(source);
 });
+
+async function assertKeyNeverPrinted(source: { keychain: string | undefined; keyFile: string | undefined }): Promise<void> {
+  const { deps: onboardDeps, repo, printed, stored } = deps({ interactive: true });
+  await onboard(options({ repos: [repo], ...source }), onboardDeps);
+  assert.equal(stored.size, 1, "a key was stored");
+  assert.ok(printed.length > 0);
+  for (const line of printed) assert.ok(!line.includes(KEY), `printed the key: ${line}`);
+}
 
 test("onboard asks for repositories at a terminal, names a bare path after its directory, and does not start with --no-start", async () => {
   const answers: string[] = [];
@@ -551,7 +618,10 @@ test("A11-145: a host that sets codeHost.stack to false is not asked for the sta
 });
 
 // A11-145: the profile path. Onboard asks only for the secrets, and writes what the profile names, with the App's key copied beside the host file.
-/** The doctor's readings of the fake home, each green: what `agent-org doctor` asks, answered for a machine with every secret and install in place. */
+/**
+ * The doctor's readings of the fake `home`, each green: what `agent-org doctor` asks, answered for a machine with every secret and install in place. Linear is a stub workspace whose one team is set up and has the
+ * label Ticket mode, so nothing reaches the network.
+ */
 function greenDoctor(home: string): DoctorDeps {
   return {
     env: { HOME: home }, home, nodeVersion: () => "v24.21.0", which: () => "/usr/local/bin/tool", readFile: (path) => readFileSync(path, "utf8"),
@@ -569,8 +639,7 @@ function greenDoctor(home: string): DoctorDeps {
     mode: () => 0o600, serviceState: () => "running", answers: async () => true, healthy: async () => true, unitProblem: () => null,
     pnpmVersion: () => ({ version: "10.34.5", via: "npm exec" as const }),
     probe: async () => 200,
-    // Linear as the tracker's `ticket label` row asks it (A11-500): the workspace's one team, whose label is Ticket mode. Nothing reaches the network.
-    fetch: async (_url, init) => new Response(JSON.stringify({ data: String(init?.body).includes("issueLabels") ? { issueLabels: { nodes: [{ name: "Ticket mode", isGroup: false }] } } : { teams: { nodes: [{ id: "t1", key: "FAKE" }] } } }), { status: 200 }),
+    fetch: stubLinear({ teams: [{ ...newTeam("FAKE"), states: [...newTeam("FAKE").states, { name: "Planned", type: "unstarted" }], labels: [{ name: "Ticket mode", isGroup: false }] }] }).fetch,
     hostPlace: async () => ({ kind: "no-project" }), platform: "linux", arch: "x64",
     herdrPlace: () => ({ kind: "unit", where: "/user.slice/agent-org-herdr.service" }), updateStatus: () => ({ kind: "absent" }),
     herdrIntegrations: () => ({ status: 0, stdout: "claude: current (v10)\ncodex: current (v8)\n", stderr: "" }), herdrVersion: () => "herdr 0.9.3", herdrPlugins: () => null, exists: () => true, herdrStatus: () => ({ kind: "absent" }),
@@ -945,6 +1014,17 @@ test("A11-184: a web UI release tag that cannot be read fails the terminal step,
 
 // A11-186: at a terminal, with no --repo, the repositories are picked from the folder onboard runs in and from the code host.
 
+async function assertRefusedBeforeAsking(text: string, said: RegExp): Promise<void> {
+  const answers = ["ZZ", "none", "none", "none", "local"];
+  const { deps: onboardDeps, home, asked, written } = laptop({}, answers);
+  mkdirSync(join(home, ".agent-org"), { recursive: true });
+  writeFileSync(join(home, ".agent-org", "host.json"), text);
+  await assert.rejects(onboard(options({ profile: "new-laptop", start: false }), onboardDeps), (error: unknown) => error instanceof OnboardRefusal && said.test(error.message));
+  assert.deepEqual(asked, [], "no profile question was asked");
+  assert.deepEqual(written, []);
+  assert.ok(!existsSync(join(home, ".agent-org", "profiles", "new-laptop.json")));
+}
+
 /** The folder onboard runs in, with two checkouts the code host knows. */
 function laptop(over: Partial<OnboardDeps> = {}, answers: string[] = []) {
   const world = deps({ interactive: true, platform: "linux", prompts: pressEnter(), ...over }, answers);
@@ -1108,14 +1188,7 @@ test("A11-186: with --repo at a terminal the picker is not used", async () => {
 
 test("A11-186: a host file that is not JSON, or cannot be read, refuses an absent profile before anything is asked or written", async () => {
   for (const [text, said] of [["{ not json", /is not valid JSON, so onboard will not write over it/], ["[1]", /does not hold a JSON object/]] as const) {
-    const answers = ["ZZ", "none", "none", "none", "local"];
-    const { deps: onboardDeps, home, asked, written } = laptop({}, answers);
-    mkdirSync(join(home, ".agent-org"), { recursive: true });
-    writeFileSync(join(home, ".agent-org", "host.json"), text);
-    await assert.rejects(onboard(options({ profile: "new-laptop", start: false }), onboardDeps), (error: unknown) => error instanceof OnboardRefusal && said.test(error.message));
-    assert.deepEqual(asked, [], "no profile question was asked");
-    assert.deepEqual(written, []);
-    assert.ok(!existsSync(join(home, ".agent-org", "profiles", "new-laptop.json")));
+    await assertRefusedBeforeAsking(text, said);
   }
   const { deps: onboardDeps, home, written } = laptop({ readFile: (path) => { if (path.endsWith("host.json")) throw new Error("EACCES: permission denied"); return readFileSync(path, "utf8"); } });
   mkdirSync(join(home, ".agent-org"), { recursive: true });
@@ -1260,7 +1333,7 @@ test("A11-285: on a host that declares no project, onboard writes the shim and r
   const seen: string[] = [];
   const diagnoseSeen = async () => { seen.push(existsSync(world.shim) ? "shim there" : "no shim"); return world.doctorRow(); };
   await world.run({ diagnose: diagnoseSeen });
-  assert.deepEqual(seen, ["shim there"], "the shim is written before doctor reads");
+  assert.deepEqual(seen, ["no shim", "shim there"], "the reading onboard reports is made with the shim written; the one before it only asks what to create (HEY-8)");
   assert.equal(readFileSync(world.shim, "utf8"), shimTextFor(world.tool));
   assert.equal(statSync(world.shim).mode & 0o777, 0o755);
   assert.ok(world.printed.some((line) => line.includes("The agent-org command installed")), world.printed.join("\n"));
@@ -1309,4 +1382,136 @@ test("A11-285: on an org host, whose launcher host:install owns, onboard writes 
   bare.stored.set("keychain:agent-org-linear", KEY);
   await onboard(options({ repos: [`netbox=${bare.repo}`], keychain: "agent-org-linear", start: false }), { ...bare.deps, diagnose: async () => [] });
   assert.equal(existsSync(join(bare.home, ".local", "bin", "agent-org")), false, "no current link, so a shim would run nothing");
+});
+
+const EVERY_TRACKER_ROW_OK = TRACKER_ROWS.map((name) => [name, true, false]);
+const OFFERS = [
+  'Create the state "Planned" (unstarted) in Linear team ZZ? [yes]',
+  'Create the label "Ticket mode" in Linear team ZZ? [yes]',
+  'Create the epic "Dependency updates" in Linear team ZZ? [yes]',
+];
+const byFlags = (repo: string) => options({ repos: [`netbox=${repo}`], keychain: "agent-org-linear" });
+
+test("HEY-8: onboarding at a terminal asks for each thing the new team lacks, default yes, and a yes leaves every tracker row ok", async () => {
+  const run = newTrackerTeam({ confirm: true, over: { interactive: true, ask: async () => "" } });
+  await onboard(byFlags(run.repo), run.deps);
+  assert.deepEqual(run.offered, OFFERS);
+  assert.deepEqual(run.tracker(), EVERY_TRACKER_ROW_OK);
+  assert.equal(hostOf(run.home).tickets.dependencyEpic, "ZZ-1");
+  assert.equal(hostOf(run.home).tickets.providers.tracker.ticketLabel, "Ticket mode");
+  assert.ok(run.printed.includes('  ✓ created the state "Planned" (unstarted) in Linear team ZZ'), run.printed.join("\n"));
+  assert.equal(run.rows.length, 2, "the rows are read again after what was made");
+  assert.deepEqual(run.printed.filter((line) => line.includes("tracker states")), [], "and only the second reading is said");
+  assert.deepEqual(run.startedOn, ["ZZ-1"], "the board is started once, on the host file that names what was made, so it is not restarted and probed while it comes up");
+});
+
+test("HEY-8: a declined offer makes nothing and leaves its row failing, with its fix", async () => {
+  const run = newTrackerTeam({ confirm: false, over: { interactive: true, ask: async () => "" } });
+  await onboard(byFlags(run.repo), run.deps);
+  assert.deepEqual(run.offered, OFFERS);
+  assert.deepEqual(run.world.mutations(), []);
+  assert.deepEqual(run.tracker(), [["tracker states", false, false], ["ticket label", false, false], ["dependency epic", true, true]]);
+  assert.ok(run.printed.some((line) => line.includes("run `agent-org doctor --fix`, which creates what is missing")), run.printed.join("\n"));
+  assert.deepEqual(run.startedOn, [null]);
+});
+
+test("HEY-8: a stopped question asks nothing more, and onboarding still ends with its report", async () => {
+  const run = newTrackerTeam({ confirm: "cancel", over: { interactive: true, ask: async () => "" } });
+  await onboard(byFlags(run.repo), run.deps);
+  assert.equal(run.offered.length, 1);
+  assert.deepEqual(run.world.mutations(), []);
+  assert.ok(run.printed.some((line) => line.startsWith("agent-org is not fully set up")), run.printed.join("\n"));
+});
+
+test("HEY-8: without a terminal or a profile nothing is created, since nobody consented", async () => {
+  const run = newTrackerTeam({});
+  await onboard(byFlags(run.repo), run.deps);
+  assert.deepEqual([run.offered, run.world.mutations()], [[], []]);
+});
+
+/** What a profile run does not ask for, put in the new machine's `home`: the tracker's key and the App's. */
+function seedNewMachine(home: string): void {
+  writeFileSync(join(home, ".agent-org", "linear.key"), KEY, { mode: 0o600 });
+  mkdirSync(join(home, ".agent-org", "apps"), { recursive: true });
+  writeFileSync(join(home, ".agent-org", "apps", "example-reviewer.pem"), PEM, { mode: 0o600 });
+}
+
+test("HEY-8: a profile run creates what an empty team lacks without asking, and no doctor row is left failing", async () => {
+  const run = newTrackerTeam({});
+  seedNewMachine(run.home);
+  seedProfile(run.home, run.repo);
+  await onboard(options({ profile: "example-laptop" }), run.deps);
+  assert.deepEqual(run.offered, []);
+  assert.deepEqual(run.tracker(), EVERY_TRACKER_ROW_OK);
+  assert.deepEqual(run.rows.at(-1)!.filter(({ ok: passed }) => !passed), [], "doctor exits 0: no row fails");
+});
+
+/**
+ * A project at `home` whose declaration names a board its organisation `acme` does not hold: what the doctor reads of it, the write its repair makes, and GitHub as `gh` and the minter answer for it, over `doctor`.
+ * `boards` lists what GitHub holds.
+ */
+function projectWithoutABoard() {
+  const boards: string[] = [];
+  let projectPath = "";
+  const graphql = (query: string): unknown => {
+    if (query.includes("repositoryOwner")) return { repositoryOwner: { __typename: "Organization", id: "O_1" } };
+    if (query.includes("createProjectV2")) {
+      boards.push("acme#1");
+      return { createProjectV2: { projectV2: { number: 1 } } };
+    }
+    return { organization: { projectsV2: { nodes: [] }, projectV2: boards.length === 0 ? null : { id: "P_1" } } };
+  };
+  const machine = (home: string, doctor: DoctorDeps) => {
+    projectPath = join(home, "project.json");
+    if (!existsSync(projectPath)) {
+      writeFileSync(projectPath, JSON.stringify({ schema: 1, tracker: [{ key: "", repo: "acme/app", board: { owner: "acme", number: 7 } }], code: [{ key: "", repo: "acme/app" }] }));
+    }
+    return {
+      hostPlace: async () => ({ kind: "skipped" as const }),
+      declaredProject: async () => parseProjectDeclaration(readFileSync(projectPath, "utf8"), projectPath),
+      exec: ((file, args, options) => {
+        const query = args.find((arg) => arg.startsWith("query="));
+        if (file === "gh" && query !== undefined) return { status: 0, stdout: JSON.stringify({ data: graphql(query) }), stderr: "" };
+        if (file === "node" && args[1] === "installed") return { status: 0, stdout: JSON.stringify({ appSlug: "example-reviewer", missing: [] }), stderr: "" };
+        return doctor.exec(file, args, options);
+      }) as DoctorDeps["exec"],
+      seams: { editProjectFile: (edits: Parameters<RepairSeams["editProjectFile"]>[0]) => editProjectDeclaration({ hostPath: join(home, ".agent-org", "host.json"), projectPath }, edits) },
+    };
+  };
+  return { boards, machine, declaredBoard: () => JSON.parse(readFileSync(projectPath, "utf8")).tracker[0].board };
+}
+
+test("HEY-8: a profile run on an empty team and an organisation with no project board reaches doctor exit 0 through onboarding alone", async () => {
+  const github = projectWithoutABoard();
+  const run = newTrackerTeam({ machine: github.machine });
+  seedNewMachine(run.home);
+  seedProfile(run.home, run.repo);
+  const hostFile = join(run.home, ".agent-org", "host.json");
+  const host = hostOf(run.home);
+  host.tickets.providers.codeHost = { provider: "github", identity: { reviewer: { mode: "github-apps", slug: "example-reviewer", appId: "111", keyPath: join(run.home, "example-reviewer.pem") } } };
+  writeFileSync(hostFile, JSON.stringify({ ...host, primary: "app", projects: [{ id: "app", checkout: run.repo }] }));
+  await onboard(options({ profile: "example-laptop" }), run.deps);
+  const [before, after] = [run.rows[0], run.rows.at(-1)!];
+  assert.deepEqual(before.filter(({ name }) => name.startsWith("project board ")).map(({ name, ok: passed }) => [name, passed]), [["project board acme#7", false]]);
+  assert.deepEqual(after.filter(({ name }) => name.startsWith("project board ") || name.startsWith("app ")).map(({ name, ok: passed }) => [name, passed]),
+    [["project board acme#1", true], ["app reviewer on acme", true]], "the board is there under the number GitHub gave, read from the declaration as it now is");
+  assert.deepEqual(github.boards, ["acme#1"]);
+  assert.deepEqual(github.declaredBoard(), { owner: "acme", number: 1 });
+  assert.deepEqual(after.filter(({ ok: passed }) => !passed), [], "doctor exits 0: no row fails");
+});
+
+test("HEY-8: a team that already has a Ticket mode label gets the setting written without a question", async () => {
+  const team = { ...newTeam("ZZ"), labels: [{ name: "Ticket mode", isGroup: false }] };
+  const run = newTrackerTeam({ team, confirm: false, over: { interactive: true, ask: async () => "" } });
+  await onboard(byFlags(run.repo), run.deps);
+  assert.equal(hostOf(run.home).tickets.providers.tracker.ticketLabel, "Ticket mode");
+  assert.ok(!run.offered.some((message) => message.includes("label")), run.offered.join("\n"));
+});
+
+test("HEY-8: a creation Linear refuses is said with its reason, and onboarding goes on to the rest", async () => {
+  const run = newTrackerTeam({ refuse: "workflowStateCreate" });
+  seedProfile(run.home, run.repo);
+  await onboard(options({ profile: "example-laptop" }), run.deps);
+  assert.deepEqual(run.world.teams[0].labels.map(({ name }) => name), ["Ticket mode"]);
+  assert.ok(run.printed.some((line) => line.includes("Could not repair tracker states")), run.printed.join("\n"));
 });

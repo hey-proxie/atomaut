@@ -25,6 +25,7 @@ import {
   type AppIdentity, type Fetch,
 } from "./app-token.ts";
 import { createWrapper, wrapperRoles } from "./wrapper.ts";
+import { errorsDuring, stdoutDuring } from "./output-capture.test.support.ts";
 
 const { privateKey, publicKey } = generateKeyPairSync("rsa", {
   modulusLength: 2048, privateKeyEncoding: { type: "pkcs1", format: "pem" }, publicKeyEncoding: { type: "spki", format: "pem" },
@@ -428,26 +429,13 @@ test("A11-172: `app-token.ts permissions <role>` prints the grant as JSON for th
   const keyPath = join(dir, "reviewer.pem");
   writeFileSync(keyPath, privateKey);
   const env = { A11Y_APP_ID: "123456", A11Y_APP_KEY_PATH: keyPath, A11Y_APP_INSTALLATION_ID: "42" };
-  const written: string[] = [];
-  const write = process.stdout.write;
-  process.stdout.write = ((chunk: string) => { written.push(String(chunk)); return true; }) as typeof process.stdout.write;
-  let code: number;
-  try {
-    code = await permissionsMain(["reviewer"], env, { fetch: githubWithInstallation().fetch, now: () => NOW });
-  } finally {
-    process.stdout.write = write;
-  }
+  const { code, written } = await stdoutDuring(() => permissionsMain(["reviewer"], env, { fetch: githubWithInstallation().fetch, now: () => NOW }));
   assert.equal(code, 0);
   assert.deepEqual(JSON.parse(written.join("")), { permissions: { contents: "read", statuses: "write" }, appSlug: "a11ign-reviewer", htmlUrl: "https://github.com/organizations/a11ign/settings/installations/42" });
-  const errors: string[] = [];
-  const error = console.error;
-  console.error = (line: string) => { errors.push(String(line)); };
-  try {
+  const errors = await errorsDuring(async () => {
     assert.equal(await permissionsMain(["reviewer"], { ...env, A11Y_APP_KEY_PATH: join(dir, "missing.pem") }, { fetch: githubWithInstallation().fetch }), 1);
     assert.equal(await permissionsMain(["nobody"], env, {}), 2);
     assert.equal(await permissionsMain(["reviewer"], { A11Y_APP_ID: "1" }, {}), 2);
-  } finally {
-    console.error = error;
-  }
+  });
   assert.match(errors[0], /app token: key: .*missing\.pem cannot be read/);
 });

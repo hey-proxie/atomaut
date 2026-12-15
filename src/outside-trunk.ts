@@ -27,7 +27,7 @@ import { decisionSwitchesPath, readSwitches } from "./decision-provider.ts";
 import { stateEntryPath } from "./host-config.ts";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { sandboxGitEnv } from "./lib/git-env.ts";
-import { HOME_CHECKOUT, homeProjectDeclaration } from "./project-config.ts";
+import { HOME_CHECKOUT, HOME_SETTINGS, homeProjectDeclaration } from "./project-config.ts";
 import { printDiagnostic, processState } from "./triage-provider.ts";
 
 /** The key in `.agent-org/decisions.json`. Absent is off; the revert is that key set to `false`, and the project's own jobs run either way. */
@@ -90,7 +90,7 @@ export function liveDeps(over: Partial<Pick<OutsideTrunkDeps, "switches" | "forc
   const say = over.say ?? printDiagnostic;
   const statePath = (): string => process.env[STATE_PATH_ENV] ?? stateEntryPath("outside-trunk");
   return {
-    switches: over.switches ?? readSwitches(decisionSwitchesPath(HOME_CHECKOUT), { diagnostic: say, state: processState, read: readFileSync }),
+    switches: over.switches ?? readSwitches(decisionSwitchesPath(HOME_SETTINGS), { diagnostic: say, state: processState, read: readFileSync }),
     force: over.force,
     now: Date.now(),
     say,
@@ -192,7 +192,7 @@ function main(): void {
   refuseUnknownFlags(["--force"], { entry: import.meta.url, command: "agent-org outside-trunk [--force]" });
   const deps = liveDeps({ force: process.argv.includes("--force"), say: (line) => console.log(line) });
   const result = outsideTrunk(deps);
-  if (!result.ran) console.log(`outside-trunk: nothing ran (${result.why}${result.why === "off" ? `: ${OUTSIDE_TRUNK_SWITCH} is not true in ${decisionSwitchesPath(HOME_CHECKOUT)}` : ""})`);
+  if (!result.ran) console.log(`outside-trunk: nothing ran (${result.why}${result.why === "off" ? `: ${OUTSIDE_TRUNK_SWITCH} is not true in ${decisionSwitchesPath(HOME_SETTINGS)}` : ""})`);
   process.exit(exitCodeOf(result));
 }
 

@@ -2,11 +2,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { COMMANDS } from "../commands.ts";
 import { createFakeExposure } from "../plugins/fakes/exposure.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
+import { addRelease } from "./terminal-release-fixture.ts";
 import { activeForMs, main, reapplyServes, registerService, reloadService, runWithin, ServiceRefusal, servicePath, serviceState, serviceStateAsync, startService, stopService, unitFor, unitProblem, type RunResult, type ServiceDeps } from "./service.ts";
 import { TAILSCALE_UNDER_TESTS } from "../plugins/real-seams.ts";
 import { TAILSCALE_MISSING } from "../../plugins/tailscale/tailnet.ts";
@@ -14,6 +15,65 @@ import { TAILSCALE_MISSING } from "../../plugins/tailscale/tailnet.ts";
 type Answer = (args: string[]) => RunResult;
 const done = (stdout = ""): RunResult => ({ status: 0, stdout, stderr: "" });
 const absent: RunResult = { status: 113, stdout: "", stderr: "Could not find service" };
+
+/** `withTerminal` on `platform` with `answers`, with the plugin in a temporary folder that holds a release and no `node_modules` or `dist`, on the machine's real files for it. */
+function withRelease(platform: NodeJS.Platform, answers: Record<string, Answer> = {}) {
+  const made = withTerminal(platform, {}, answers);
+  const root = tmpDir("service-plugin-");
+  const env = { PATH: "/opt/bin:/usr/bin", AGENT_ORG_HOME: join(made.home, ".agent-org") };
+  made.files.set(join(made.home, ".config", "herdr", "plugins.json"), JSON.stringify([{ plugin_id: "devswha.ovis", plugin_root: root, source: { owner: "devswha", repo: "herdr-web-ui" } }]));
+  addRelease(root, "0.5.16-aaaa");
+  const serviceDeps: ServiceDeps = { ...made.deps, env, exists: (path) => made.files.has(path) || existsSync(path) };
+  return { ...made, deps: serviceDeps, root, staged: join(made.home, ".agent-org", "terminal", "releases", "0.5.16-aaaa") };
+}
+
+test("HEY-78: the terminal unit of a plugin with a release runs the staged copy, and needs no bun", async () => {
+  const made = withRelease("linux");
+  made.files.delete(join(made.home, ".bun", "bin", "bun"));
+  const unit = unitFor("terminal", made.deps);
+  assert.ok(unit.text.includes(`ExecStart="${made.staged}/bin/ovis-launcher" "${made.staged}/ovis-server" "launch-plan"`), unit.text);
+  assert.ok(unit.text.includes(`WorkingDirectory=${made.staged}`));
+  assert.equal(existsSync(made.staged), false, "naming the unit copies nothing: `status` and `doctor` ask for it too");
+  await startService("terminal", made.deps);
+  assert.equal(existsSync(join(made.staged, "bin", "ovis-launcher")), true, "writing it does");
+  assert.equal(made.files.get(unit.path), unit.text);
+});
+
+test("HEY-78: the terminal unit of a release with no launcher runs the staged server's supervisor", () => {
+  const made = withRelease("linux");
+  rmSync(join(made.root, ".ovis", "server", "bin", "bin", "ovis-launcher"));
+  const unit = unitFor("terminal", made.deps);
+  assert.ok(unit.text.includes(`ExecStart="${made.staged}/ovis-server" "supervisor"`), unit.text);
+});
+
+test("HEY-78: reloading the terminal copies the release its unit names", () => {
+  const made = withRelease("linux");
+  reloadService("terminal", made.deps);
+  assert.equal(readFileSync(join(made.staged, "ovis-server"), "utf8"), "0.5.16-aaaa ovis-server");
+});
+
+test("HEY-78: a bin link that leads outside releases/ gives no unit, rather than one that runs the unbuilt source", async () => {
+  const made = withRelease("linux");
+  const link = join(made.root, ".ovis", "server", "bin");
+  const elsewhere = addRelease(tmpDir("service-other-plugin-"), "0.5.16-bbbb");
+  rmSync(link);
+  symlinkSync(elsewhere, link);
+  await assert.rejects(startService("terminal", made.deps), /has no prebuilt release and no build/);
+});
+
+test("HEY-78: a plugin with neither a release nor a build gets no unit, yet a registered terminal can still be asked about and stopped", async () => {
+  const made = withRelease("linux", { "systemctl --user": (args) => done(args[1] === "is-active" ? "active\n" : "") });
+  rmSync(join(made.root, ".ovis"), { recursive: true });
+  const unit = unitFor("terminal", made.deps);
+  made.files.set(unit.path, "the unit of the release it had");
+  const refused = /has no prebuilt release and no build, so the terminal service has nothing to run\. Run `agent-org doctor --fix`/;
+  await assert.rejects(startService("terminal", made.deps), refused);
+  assert.throws(() => reloadService("terminal", made.deps), refused);
+  assert.equal(made.files.get(unit.path), "the unit of the release it had");
+  assert.equal(serviceState("terminal", made.deps), "running");
+  await stopService("terminal", made.deps);
+  assert.ok(made.calls.includes("systemctl --user disable --now agent-org-terminal.service"));
+});
 
 test("the instance service's systemd unit runs ticket:serve with the host file, from this node", () => {
   const { deps: serviceDeps, home } = deps("linux");
@@ -184,7 +244,13 @@ function withTerminal(platform: NodeJS.Platform, host: Record<string, unknown> =
   made.files.set(join(made.home, ".agent-org", "host.json"), JSON.stringify({ clones: { a: "/src/a" }, ...host }));
   made.files.set(join(made.home, ".config", "herdr", "plugins.json"), JSON.stringify([{ plugin_id: "devswha.herdr-web-ui", plugin_root: ROOT }]));
   made.files.set(join(made.home, ".bun", "bin", "bun"), "");
+  addSourceBuild(made.files, ROOT);
   return made;
+}
+
+/** Adds to `files` the folders a source build leaves in the plugin's `root`, without which the terminal service has nothing to run. */
+function addSourceBuild(files: Map<string, string>, root: string): void {
+  for (const folder of ["node_modules", "dist"]) files.set(join(root, folder), "");
 }
 
 function deps(platform: NodeJS.Platform, answers: Record<string, Answer> = {}, overrides: Partial<ServiceDeps> = {}) {
@@ -258,7 +324,10 @@ test("start, stop and status take the terminal by name", async () => {
 });
 
 test("A11-184: reloading the terminal writes its unit from the plugin_root installed now and restarts it: on systemd after a daemon-reload, on launchd by booting the agent out and in", () => {
-  const moved = (made: ReturnType<typeof withTerminal>) => made.files.set(join(made.home, ".config", "herdr", "plugins.json"), JSON.stringify([{ plugin_id: "devswha.herdr-web-ui", plugin_root: "/h/plugins/devswha.herdr-web-ui-NEW" }]));
+  const moved = (made: ReturnType<typeof withTerminal>) => {
+    made.files.set(join(made.home, ".config", "herdr", "plugins.json"), JSON.stringify([{ plugin_id: "devswha.herdr-web-ui", plugin_root: "/h/plugins/devswha.herdr-web-ui-NEW" }]));
+    addSourceBuild(made.files, "/h/plugins/devswha.herdr-web-ui-NEW");
+  };
   const linux = withTerminal("linux");
   moved(linux);
   const unit = unitFor("terminal", linux.deps);
@@ -378,18 +447,19 @@ test("a loaded unit, and any unit under launchd, has no load problem", () => {
 });
 
 test("the terminal refuses, naming the host file, one it cannot read or that is not a JSON object, and never falls back to tickets on 7318", async () => {
-  for (const [text, reason] of [[null, /cannot be read/], ["{ not json", /is not valid JSON/], ["[1]", /does not hold a JSON object/]] as const) {
-    const made = withTerminal("linux");
-    const hostFile = join(made.home, ".agent-org", "host.json");
-    if (text === null) made.files.delete(hostFile);
-    else made.files.set(hostFile, text);
-    assert.throws(() => unitFor("terminal", made.deps), (err: Error) => reason.test(err.message) && err.message.includes(hostFile));
-    const errors: string[] = [];
-    assert.equal(await main(["start", "terminal"], made.deps, { log: () => {}, error: (line: string) => errors.push(line) }), 2);
-    assert.ok(!made.files.has(join(made.home, ".config", "systemd", "user", "agent-org-terminal.service")), "no unit is written on the defaults");
-    assert.equal(serviceState("terminal", made.deps), "not-registered");
-  }
+  for (const [text, reason] of [[null, /cannot be read/], ["{ not json", /is not valid JSON/], ["[1]", /does not hold a JSON object/]] as const) await assertTerminalRefuses(withTerminal("linux"), [text, reason]);
 });
+
+async function assertTerminalRefuses(made: ReturnType<typeof deps>, [text, reason]: readonly [string | null, RegExp]) {
+  const hostFile = join(made.home, ".agent-org", "host.json");
+  if (text === null) made.files.delete(hostFile);
+  else made.files.set(hostFile, text);
+  assert.throws(() => unitFor("terminal", made.deps), (err: Error) => reason.test(err.message) && err.message.includes(hostFile));
+  const errors: string[] = [];
+  assert.equal(await main(["start", "terminal"], made.deps, { log: () => {}, error: (line: string) => errors.push(line) }), 2);
+  assert.ok(!made.files.has(join(made.home, ".config", "systemd", "user", "agent-org-terminal.service")), "no unit is written on the defaults");
+  assert.equal(serviceState("terminal", made.deps), "not-registered");
+}
 
 // THE EXPOSURE (A11-162; `tickets.serve` is its alias for tailscale): the page and the terminal are served by the Tailscale plugin with `tailscale serve`, never Funnel, and nothing else on the host is named.
 const STATUS = JSON.stringify({ BackendState: "Running", Self: { DNSName: "agents.tail1234.ts.net.", TailscaleIPs: ["100.64.0.7"] } });
@@ -572,15 +642,19 @@ test("A11-279: the service's own run refuses `tailscale` under the test runner, 
   const log = join(dir, "calls.log");
   writeFileSync(join(dir, "tailscale"), `#!/bin/sh\necho "$*" >> "${log}"\n`);
   chmodSync(join(dir, "tailscale"), 0o755);
+  withFirstOnPath(dir, () => assert.deepEqual(runWithin("tailscale", ["serve", "status", "--json"], 5_000), { status: null, stdout: "", stderr: TAILSCALE_UNDER_TESTS }));
+  assert.equal(existsSync(log) ? readFileSync(log, "utf8") : "", "", "the stand-in recorded no call");
+});
+
+function withFirstOnPath(dir: string, check: () => void) {
   const previousPath = process.env.PATH;
-  process.env.PATH = `${dir}:${previousPath ?? ""}`;
   try {
-    assert.deepEqual(runWithin("tailscale", ["serve", "status", "--json"], 5_000), { status: null, stdout: "", stderr: TAILSCALE_UNDER_TESTS });
+    process.env.PATH = `${dir}:${previousPath ?? ""}`;
+    check();
   } finally {
     process.env.PATH = previousPath;
   }
-  assert.equal(existsSync(log) ? readFileSync(log, "utf8") : "", "", "the stand-in recorded no call");
-});
+}
 
 // ---- A11-279: the serves are checked and put back after a start, not only at `agent-org start`
 
@@ -613,6 +687,7 @@ function onTailnet(tickets: Record<string, unknown>, answers: { status?: RunResu
   made.files.set(join(made.home, ".agent-org", "host.json"), JSON.stringify({ clones: { a: "/src/a" }, tickets }));
   made.files.set(join(made.home, ".config", "herdr", "plugins.json"), JSON.stringify([{ plugin_id: "devswha.herdr-web-ui", plugin_root: ROOT }]));
   made.files.set(join(made.home, ".bun", "bin", "bun"), "");
+  addSourceBuild(made.files, ROOT);
   return { ...made, calls, tailscale: () => calls.filter((call) => call.startsWith("tailscale")) };
 }
 const serveCalls = (t: ReturnType<typeof onTailnet>) => t.tailscale().filter((call) => call.includes("--bg") || call.includes(" off") || call.includes("reset"));
@@ -679,19 +754,23 @@ test("A11-279: a serve tailscale refuses is a refused check that says how to all
 });
 
 test("A11-478: serviceStateAsync reads what serviceState reads with its one call made asynchronously, and never calls the synchronous run", async () => {
-  for (const [platform, file, answer, interval] of [["linux", "systemctl", "active\n", false], ["darwin", "launchctl", "state = running\n", false], ["darwin", "launchctl", "", true]] as const) {
-    const made = deps(platform, { [`${file} ${file === "systemctl" ? "--user" : "print"}`]: () => done(answer) });
-    const name = interval ? "auto-update" : "instance";
-    made.files.set(unitFor(name, made.deps).path, "unit");
-    const sync = serviceState(name, made.deps);
-    made.calls.length = 0;
-    const asked: string[] = [];
-    const state = await serviceStateAsync(name, made.deps, async (called, args) => { asked.push([called, ...args].join(" ")); return done(answer); });
-    assert.deepEqual([state, sync], ["running", "running"], `${platform} ${name}`);
-    assert.deepEqual(made.calls, [], "no synchronous call");
-    assert.equal(asked.length, 1);
-    assert.ok(asked[0].startsWith(file));
-  }
+  for (const probe of [["linux", "systemctl", "active\n", false], ["darwin", "launchctl", "state = running\n", false], ["darwin", "launchctl", "", true]] as const) await assertAsyncReadMatches(probe);
   const { deps: bare } = deps("linux");
   assert.equal(await serviceStateAsync("ui", bare, async () => assert.fail("a service with no unit file is not asked about")), "not-registered");
 });
+
+type ProbeCase = readonly [platform: "linux" | "darwin", file: "systemctl" | "launchctl", answer: string, interval: boolean];
+
+async function assertAsyncReadMatches([platform, file, answer, interval]: ProbeCase) {
+  const made = deps(platform, { [`${file} ${file === "systemctl" ? "--user" : "print"}`]: () => done(answer) });
+  const name = interval ? "auto-update" : "instance";
+  made.files.set(unitFor(name, made.deps).path, "unit");
+  const sync = serviceState(name, made.deps);
+  made.calls.length = 0;
+  const asked: string[] = [];
+  const state = await serviceStateAsync(name, made.deps, async (called, args) => { asked.push([called, ...args].join(" ")); return done(answer); });
+  assert.deepEqual([state, sync], ["running", "running"], `${platform} ${name}`);
+  assert.deepEqual(made.calls, [], "no synchronous call");
+  assert.equal(asked.length, 1);
+  assert.ok(asked[0].startsWith(file));
+}

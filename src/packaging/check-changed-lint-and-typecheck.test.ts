@@ -78,17 +78,17 @@ test("changing eslint.config.ts to make a cached file fail shows the failure, an
 });
 
 test("changing a plugin's version, with the config text the same, shows the failure the new plugin finds", { timeout: ESLINT_TIMEOUT_MS }, () => {
-  const rule = (reports: boolean): string => `export default { rules: { "needs-no-debugger": { create: (context) => ({ DebuggerStatement: (node) => { if (${reports}) context.report({ node, message: "plugin says no" }); } }) } } };\n`;
+  const rule = ({ reports }: { reports: boolean }): string => `export default { rules: { "needs-no-debugger": { create: (context) => ({ DebuggerStatement: (node) => { if (${reports}) context.report({ node, message: "plugin says no" }); } }) } } };\n`;
   const config = 'import fake from "eslint-plugin-fake";\nexport default [{ files: ["**/*.ts"], plugins: { fake }, rules: { "fake/needs-no-debugger": "error" } }];\n';
   const root = lintProject(config);
-  const plugin = (version: string, reports: boolean): Tree => ({
+  const plugin = (version: string, { reports }: { reports: boolean }): Tree => ({
     "node_modules/eslint-plugin-fake/package.json": JSON.stringify({ name: "eslint-plugin-fake", version, type: "module", main: "index.js" }),
-    "node_modules/eslint-plugin-fake/index.js": rule(reports),
+    "node_modules/eslint-plugin-fake/index.js": rule({ reports }),
   });
-  write(root, plugin("1.0.0", false));
+  write(root, plugin("1.0.0", { reports: false }));
   assert.equal(lint(root).status, 0);
   const before = lintCacheKey(root);
-  write(root, plugin("1.1.0", true));
+  write(root, plugin("1.1.0", { reports: true }));
   assert.notEqual(lintCacheKey(root), before);
   lintAndExpectFailure(root, /plugin says no/);
 });
@@ -141,8 +141,9 @@ const typecheck = (root: string) => spawnSync("node", [TSC_ENTRY, ...typecheckFl
 /** The flags of this repository's `typecheck` script, which the cases below run as written. */
 function typecheckFlags(): string[] {
   const script = (JSON.parse(readFileSync(join(REPO, "package.json"), "utf8")) as { scripts: Record<string, string> }).scripts.typecheck;
-  assert.match(script, /^tsc /);
-  return script.split(" ").slice(1);
+  const lowPriority = "node src/suite-slot-hold.ts low -- tsc ";
+  assert.ok(script.startsWith(lowPriority), script);
+  return script.slice(lowPriority.length).split(" ");
 }
 
 test("the typecheck script runs incrementally and keeps its build info under node_modules/.cache", () => {

@@ -14,6 +14,7 @@ import { readEach } from "./pool-reads.ts";
 import { askUpdate } from "./pool-checks.ts";
 import { baseMergeLines, type BaseMerge } from "./pool-outcome.ts";
 import { baseMergeWords } from "./board-view/base-merge-words.ts";
+import { isRestackProblemNote } from "./stack-restack.ts";
 import { isParked, resumesOnConflict } from "./board-view/pull-status-and-notes.ts";
 import { parsePull } from "./board-view/pull-url.ts";
 import { CONCLUDED, openPulls } from "./board-view/view-types-and-filters.ts";
@@ -25,6 +26,7 @@ import { readFeedbackOf } from "./read-feedback.ts";
 import type { PullFeedback } from "../plugins/contracts/code-host.ts";
 import { find, replace, reviewRound, SETTLED, type Entry, type PullRequest, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { conflictFields, conflictRoundFeedback, conflictRoundLeft, type ConflictOn } from "./queue/queue-conflict-rounds.ts";
+import { isRoundBelow, onStepBelow } from "./queue/queue-stacked-step.ts";
 import { type BaseMergeStep, logEvent, shortReason } from "./queue/run-log.ts";
 import { conflictLine } from "./worker-files.ts";
 
@@ -142,15 +144,18 @@ function startRound(ctx: PoolContext, key: string, ready: readonly OpenPull[]): 
 }
 
 /**
- * The round that merges the base into pull requests of the ticket's earlier steps that conflict (A11-286), ahead of whatever the ticket was queued for. PURE.
+ * The round that merges the base into pull requests of the ticket's earlier steps that conflict (A11-286), ahead of whatever the ticket was queued for. A step stacked on the open pull request below it, queued and never started, has no branch of its own yet: its round works on the lower step's branch (A11-557); one that has run or started holds its own branch in its worktree, and is answered as it always was. PURE.
  * A queued entry is replaced by a review round over `pulls`, and itself stashed as the round's `afterRound`; a finished one is replaced by a review round over its own open pull requests and `pulls`, as the A11-89 round is. The round counts as
  * not one of the board's own, unless its base has not moved since the last conflict round on a pull request (A11-374), and logs a `round` of cause `conflict`. The queue as it was when the run cannot take one: it is gone, it holds a workspace, it is a round already, or its base did not move and the board's rounds are used up.
  */
 export function keptPullRound(queue: Queue, key: string, pulls: readonly PullRequest[], feedback: string, now: number, on: ConflictOn): Queue {
   const entry = find(queue, key);
   if (entry === undefined || !takesRound(entry) || !conflictRoundLeft(entry, on)) return queue;
+  const { stepBase } = entry;
+  const below = stepBase !== undefined && entry.phase === "queued" && stepBase.started !== true && pulls.some(({ url }) => url === stepBase.url);
   const review = [...(entry.phase === "finished" ? openPulls(entry) : []), ...pulls].filter(({ url }, at, all) => all.findIndex((pull) => pull.url === url) === at);
-  const round: Entry = { ...reviewRound(entry, review, now), feedback: conflictRoundFeedback(queue, entry, on, feedback), ...conflictFields(entry, on), ...(entry.phase === "queued" ? { afterRound: entry } : {}) };
+  const made: Entry = { ...reviewRound(entry, review, now), feedback: conflictRoundFeedback(queue, entry, on, feedback), ...conflictFields(entry, on), ...(entry.phase === "queued" ? { afterRound: entry } : {}) };
+  const round = below ? onStepBelow(made, stepBase) : made;
   const queued = { ...queue, entries: [...queue.entries.filter((e) => e.ticket.key !== key), round] };
   return logEvent(queued, key, now, { kind: "round", cause: "conflict", reason: shortReason(round.feedback ?? feedback) });
 }
@@ -164,7 +169,7 @@ function roundFeedback(ctx: PoolContext, ready: readonly OpenPull[]): string {
  * What the board does about one open pull request of `entry`'s ticket that conflicts with its base or is behind it. Answers once the update was asked and its outcome recorded ({@link BaseMerge}), so the caller's pass sees the record: null when no files are to be listed, and otherwise the listing of a real conflict's files, which
  * settles once the record says what is decided, and which the caller answers by deciding the round again.
  *
- * It does nothing for a pull request that is not open, one the host does not say the head of, one in the merge queue, one of a run stacked in its repository (its restack keeps it current), a host that cannot update a branch, and a pull
+ * It does nothing for a pull request that is not open, one the host does not say the head of, one in the merge queue, one of a run stacked in its repository (its restack keeps it current), one whose card says what its restack could not do (HEY-44: a hand-made stack's member is asked about once), a host that cannot update a branch, and a pull
  * request it has done its part for at this head. A run that holds a workspace is not pushed to: the pull request is recorded as waiting, once, and answered when the run ends. Otherwise the host merges the base in: `updated` is recorded and the
  * armed auto-merge carries on from the new head; `conflict` starts the listing of the files; `up-to-date` means the read was stale and records nothing, so the next head is looked at; a refusal is said once and asked again on the next sweep.
  */
@@ -174,7 +179,7 @@ export async function mergeBaseInto(ctx: PoolContext, entry: Entry, pull: OpenPu
   const kind = needOf(read);
   if (kind === null || head === null || ctx.codeHost.updateBranch === undefined) return null;
   const repo = parsePull(url)?.repo;
-  if (repo === undefined || entry.stackBase?.repo === repo) return null;
+  if (repo === undefined || entry.stackBase?.repo === repo || isRestackProblemNote(entry.retargets?.[url] ?? "")) return null;
   const known = ctx.baseMerges.get(url);
   const unmoved = acceptedButUnmoved(ctx, known, head);
   if (unmoved && kind === "merging") return listingOf(ctx, entry, { url, read: { ...read, head } });
@@ -337,5 +342,5 @@ export function restoreAfterRound(queue: Queue, key: string, now: number): Queue
   // What the conflict round counted of the pull requests' conflicts is kept with it (A11-374): the step it held back was queued before them.
   const conflicts = { ...(entry.conflictRounds === undefined ? {} : { conflictRounds: entry.conflictRounds }), ...(entry.conflictBase === undefined ? {} : { conflictBase: entry.conflictBase }) };
   const restored = replace(queue, key, () => ({ ...stashed, ...(rounds === undefined ? {} : { rounds }), ...conflicts, queuedAt: now }));
-  return logEvent(restored, key, now, { kind: "requeued", why: "conflict-round" });
+  return logEvent(restored, key, now, { kind: "requeued", why: isRoundBelow(entry, stashed) ? "step-round" : "conflict-round" });
 }

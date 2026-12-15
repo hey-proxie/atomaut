@@ -2,7 +2,7 @@
 // COPIED FROM `@a11ign/toolchain/lib/local-import-closure` at 0.7.1 (first copied from `packages/guards/src/local-import-closure.ts` at bb8dfa7fb, #2658, child 3g of #69; ADR 0040, decision 4): the tick's own copy, so
 // `work-gate.ts`, `work-tick.ts` and `wake.ts` run before any install (the ceo, agent-org#522). a11ign#4718 (25f0e9b3e) moved the original to the toolchain, which ships it COMPILED, so the two are never compared by text.
 // COMPARED IN `src/packaging/bootstrap-copies-match-toolchain.test.ts` (agent-org#715): by exported names and by behaviour, against the toolchain version `package.json` declares. org-health reads that test before it calls this pair compared.
-// CHANGED FROM THE ORIGINAL: NOTHING but this header.
+// CHANGED FROM THE ORIGINAL, 15 NAMED LINES: the two `matchAll` loops' variable `m` is now `match` (A11-528), and `importedNamesFor`'s and `namesFromClause`'s loops, whose bodies now resolve in `moduleFileOf` and read trimmed parts (A11-524), and the import from `blank-comments.ts` with the two lines of `localImports` and `importedNamesFor` that read through it (HEY-88, HEY-99).
 // ==== end of copy header ====
 // @ts-check
 // THE LOCAL-IMPORT CLOSURE WALK, SHARED -- #621. Lifted out of `packaging/gh-token-jobs.test.ts`'s own
@@ -19,21 +19,22 @@
 // different shape is not the same defect and is not merged here.
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { blankComments, isJsxFile } from "./blank-comments.ts";
 
 /**
  * Every local (relative) import/dynamic-import a module names, resolved to absolute file paths that
  * exist on disk. Bare specifiers (package imports) are out of scope -- they are not part of a repo-local
  * closure walk, and `.mjs`/`.ts`/`.js`/`index.ts` are tried in that order for an extensionless specifier.
- * Comments are stripped before scanning -- see `stripComments`'s own header for why that is load-bearing
- * here, not merely tidy.
+ * Comments are blanked before scanning, by `blankComments`: the `stripComments` below takes a `/*` inside a string for a comment and hid every
+ * import up to the next closer (HEY-88). Why blanking is load-bearing here is in `stripComments`'s own header.
  * @param {string} file
  * @returns {string[]}
  */
 export function localImports(file: string): string[] {
-  const src = stripComments(readFileSync(file, "utf8"));
+  const src = blankComments(readFileSync(file, "utf8"), { jsx: isJsxFile(file) });
   const out = /** @type {string[]} */ ([]);
-  for (const m of src.matchAll(/(?:from|import)\s*\(?\s*['"](\.[^'"]+)['"]/g)) {
-    const raw = resolve(dirname(file), m[1]);
+  for (const match of src.matchAll(/(?:from|import)\s*\(?\s*['"](\.[^'"]+)['"]/g)) {
+    const raw = resolve(dirname(file), match[1]);
     for (const cand of [raw, `${raw}.ts`, `${raw}.mjs`, `${raw}.js`, join(raw, "index.ts")]) {
       if (existsSync(cand) && !cand.endsWith("/")) { out.push(cand); break; }
     }
@@ -108,7 +109,7 @@ export function stripComments(text: string): string {
  * @returns {string[]}
  */
 export function importedNamesFor(file: string, target: string): string[] {
-  const src = stripComments(readFileSync(file, "utf8"));
+  const src = blankComments(readFileSync(file, "utf8"), { jsx: isJsxFile(file) });
   const names = /** @type {string[]} */ ([]);
   // `[^;]*?` -- NEVER `[\s\S]*?` -- for the clause: a bare-specifier statement earlier in the file
   // (`import { test } from "node:test";`) fails the later `.startsWith(".")` check below, and an
@@ -116,15 +117,16 @@ export function importedNamesFor(file: string, target: string): string[] {
   // satisfies the whole match, silently absorbing every import between the two into one clause -- which
   // is how this returned `"test"` instead of `"collect"` on `board-style.test.ts`'s first real run. Each
   // import statement here ends in `;`, so bounding the clause to it keeps one match to one statement.
-  for (const m of src.matchAll(/import\s+([^;]*?)\s+from\s+['"]([^'"]+)['"]/g)) {
-    if (!m[2].startsWith(".")) continue;
-    const raw = resolve(dirname(file), m[2]);
-    const resolved = [raw, `${raw}.ts`, `${raw}.mjs`, `${raw}.js`, join(raw, "index.ts")]
-      .find((cand) => existsSync(cand) && !cand.endsWith("/"));
-    if (resolved !== target) continue;
-    names.push(...namesFromClause(m[1]));
+  for (const match of src.matchAll(/import\s+([^;]*?)\s+from\s+['"]([^'"]+)['"]/g)) {
+    if (match[2].startsWith(".") && moduleFileOf(file, match[2]) === target) names.push(...namesFromClause(match[1]));
   }
   return names;
+}
+
+function moduleFileOf(file: string, specifier: string): string | undefined {
+  const raw = resolve(dirname(file), specifier);
+  return [raw, `${raw}.ts`, `${raw}.mjs`, `${raw}.js`, join(raw, "index.ts")]
+    .find((cand) => existsSync(cand) && !cand.endsWith("/"));
 }
 
 /**
@@ -136,9 +138,7 @@ export function importedNamesFor(file: string, target: string): string[] {
 function namesFromClause(clause: string): string[] {
   const names = /** @type {string[]} */ ([]);
   const braceMatch = /\{([^}]*)\}/.exec(clause);
-  for (const part of (braceMatch ? braceMatch[1].split(",") : [])) {
-    const trimmed = part.trim();
-    if (!trimmed) continue;
+  for (const trimmed of (braceMatch ? braceMatch[1].split(",") : []).map((part) => part.trim()).filter(Boolean)) {
     const asMatch = /\bas\s+(\S+)/.exec(trimmed);
     names.push(asMatch ? asMatch[1] : trimmed.split(/\s+/)[0]);
   }

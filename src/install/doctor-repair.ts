@@ -58,12 +58,17 @@ export type RepairSeams = Readonly<{
    * `edits` asks for none; THROWS with the reason.
    */
   editHostFile: (edits: (host: Readonly<Record<string, unknown>>) => readonly Edit[]) => string | null;
+  /** {@link RepairSeams.editHostFile} for the project's declaration (HEY-8), refused when its reader refuses the result, with the old file kept at `project.json.bak`. */
+  editProjectFile: (edits: (project: Readonly<Record<string, unknown>>) => readonly Edit[]) => Promise<string | null>;
   /** Fetches the running release's missing UI build, as `doctor --fix` always has: the line to say, and whether it failed. */
   fetchUiBuild: () => { line: string; failed: boolean };
   /** Clones the repository `owner/name` beside the machine's other clones and records it in the host file's `clones`, and answers the key; THROWS with the reason. */
   cloneRepository: (fullName: string, clones: Readonly<Record<string, string>>) => Promise<string>;
-  /** Installs bun when this machine has none, then reinstalls the herdr plugin `repo` (`owner/repo`) where it is and makes the terminal run it, as the update moves one (A11-469), and answers what it did; THROWS with the reason. */
-  reinstallHerdrPlugin: (repo: string) => Promise<string>;
+  /**
+   * Installs bun when this machine has none, then reinstalls the herdr plugin `repo` (`owner/repo`) where it is, or moves it to `tag`, and makes the terminal run it, as the update moves one (A11-469), and
+   * answers what it did; THROWS with the reason.
+   */
+  reinstallHerdrPlugin: (repo: string, tag?: string) => Promise<string>;
 }>;
 
 /** A row that the runner looks at: one that failed, or one that warns. */
@@ -129,19 +134,24 @@ export async function repairAll(rows: readonly RepairableRow[], options: RepairO
   let live: boolean | undefined;
   const asked: RepairOptions = { ...options, runsLive: () => (live ??= options.runsLive()) };
   for (const row of rows) {
-    const { repair } = row;
-    if (repair === undefined || !needsFix(row)) continue;
-    const held = decided.has(repair.says) ? decided.get(repair.says)! : heldBack(repair, asked);
-    if (held !== null) {
-      lines.push(`${held}: ${row.name}: ${repair.says}`);
-      decided.set(repair.says, held);
-      continue;
-    }
-    if (repair.item !== undefined || decided.has(repair.says)) continue;
-    decided.set(repair.says, null);
-    lines.push(options.dryRun ? await previewed(row.name, repair) : await attempted(row.name, repair));
+    const line = await repairLine(row, decided, asked);
+    if (line !== null) lines.push(line);
   }
   return lines;
+}
+
+/** The line for `row`, or null when it has none: `decided` holds why each fix before it was held back, and `options` say who is running them. */
+function repairLine(row: RepairableRow, decided: Map<string, string | null>, options: RepairOptions): string | Promise<string> | null {
+  const { repair } = row;
+  if (repair === undefined || !needsFix(row)) return null;
+  const held = decided.has(repair.says) ? decided.get(repair.says)! : heldBack(repair, options);
+  if (held !== null) {
+    decided.set(repair.says, held);
+    return `${held}: ${row.name}: ${repair.says}`;
+  }
+  if (repair.item !== undefined || decided.has(repair.says)) return null;
+  decided.set(repair.says, null);
+  return options.dryRun ? previewed(row.name, repair) : attempted(row.name, repair);
 }
 
 /** Runs `repair` and answers its line; a repair that throws is a failed line. */
@@ -157,10 +167,12 @@ async function previewed(name: string, repair: Runnable): Promise<string> {
   return `would repair ${name}: ${preview.line}`;
 }
 
-/** Why a repair is not run here, or null when it runs. */
+/** Why a repair is not run here, or null when it runs. The update runs none that creates something in a shared service (`Repair.creates`, HEY-8): `doctor --fix` and onboarding do. */
 function heldBack(repair: Repair, { context, runsLive }: RepairOptions): string | null {
   if (repair.item !== undefined) return `left for a person (${repair.item})`;
+  if (repair.creates !== undefined && context === "update") return "left for `agent-org doctor --fix`, since the update creates nothing a person has not asked for";
   if (repair.runs === "update" && context === "update") return "left to the update that is running now";
+  if (repair.runs === "install" && context === "update") return "left to `agent-org doctor --fix`, since the update installs a plugin only once per release";
   if (repair.runs === "restart" && runsLive()) return "waits until no run is live, since it restarts what the live runs use";
   if (repair.runs === "start" && context === "update") return "left as it is by the update, since a service that is not running may be a person's choice (`agent-org stop`, an onboard opt-out); `agent-org doctor --fix` starts it";
   return null;
@@ -192,17 +204,22 @@ export function realRepairSeams({ env, home, platform, arch }: Readonly<{ env: E
       if (underTests(env)) throw new Error(UNDER_TESTS);
       return editHostFile(hostFilePath(env, home, readOrNull), edits, new Date());
     },
+    editProjectFile: async (edits) => {
+      if (underTests(env)) throw new Error(UNDER_TESTS);
+      const { editProjectDeclaration } = await import("../ticket-mode/settings-edit.ts");
+      return editProjectDeclaration({ hostPath: hostFilePath(env, home, readOrNull) }, edits);
+    },
     fetchUiBuild: () => (underTests(env) ? { line: UNDER_TESTS, failed: true } : fetchMissingUiBuild(TOOL_ROOT)),
     cloneRepository: (fullName, clones) => {
       if (underTests(env)) return Promise.reject(new Error(UNDER_TESTS));
       const name = fullName.slice(fullName.indexOf("/") + 1);
       return ensureCloned({ name, fullName }, { clones, recordClone: () => {}, hostFile: hostFilePath(env, home, readOrNull), codeHost: loadedCodeHost(env), git: defaultGit });
     },
-    reinstallHerdrPlugin: async (repo) => {
+    reinstallHerdrPlugin: async (repo, tag) => {
       if (underTests(env)) throw new Error(UNDER_TESTS);
       const bun = await ensureBun(realBunDeps({ home, env, platform, arch }));
       const { herdrPluginWiring } = await importUpdate();
-      const did = reinstallPlugin(herdrPluginWiring(defaultServiceDeps()), repo);
+      const did = reinstallPlugin(herdrPluginWiring(defaultServiceDeps()), repo, tag);
       return bun.installed ? `installed bun at ${bun.path}; ${did}` : did;
     },
   };

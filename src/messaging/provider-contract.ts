@@ -39,32 +39,51 @@
 // A check that does not apply (a provider that declares no `replies` is not asked to reply) is reported in `skipped` WITH its reason
 // and never as a pass, and a provider's own test asserts what ran, so "the checks all skipped" is not a green result.
 
+import { TimeLimitError, withinTime } from "../install/time-limit.ts";
+import { spokenForm } from "./spoken.ts";
+
 /**
  * What a provider declares it can do. `silent`, `buttons`, `replies` and `conversation` are the four every provider states; the rest are optional, and an
- * absent `edit` or `pin` is false. `maxText` is the longest text `send` takes whole.
+ * absent `edit` or `pin` is false. `maxText` is the longest text `send` takes whole. `spoken` (1.2) is a provider that says its text aloud, and `duplex`
+ * (1.2) whether it listens while it speaks (`full`) or not (`half`): core only reads the first.
  */
-export type MessagingCapabilities = { silent?: boolean; buttons?: boolean; replies?: boolean; conversation?: boolean; maxText?: number; ratePerSecond?: number; destinations?: number; edit?: boolean; pin?: boolean };
+export type MessagingCapabilities = { silent?: boolean; buttons?: boolean; replies?: boolean; conversation?: boolean; maxText?: number; ratePerSecond?: number; destinations?: number; edit?: boolean; pin?: boolean; spoken?: boolean; duplex?: "half" | "full" };
+
+/** The intents a provider can tell core (1.2): stop the output now, wake, and go to sleep. */
+export const INTENT_KINDS = Object.freeze(["stop", "wake", "sleep"] as const);
+export type Intent = Readonly<{ kind: (typeof INTENT_KINDS)[number] }>;
+
+/**
+ * An inbound event in no provider's shape (1.2): what a provider with an `identity` hands `inbound.accept`. `id` is a safe integer the provider never
+ * uses twice, across restarts too (core deduplicates on it against the events in its whole ledger). `from` must equal `identity.from`. Its ref, which
+ * `send` is handed as `replyTo`, is `event-<id>`.
+ */
+export type InboundEvent = Readonly<{ id: number; from: string } & ({ kind: "message"; text: string } | { kind: "button"; data: string })>;
 
 /**
  * What a provider that listens is given to run its inbound loop (messaging contract 1.1, A11-162): the core's `inbound` (`handle` writes the ledger line and says what to do with an
  * update), the offset store the provider asks from and moves, the chairman's ids, what to do with an update the core forwards, the clock, a signal that ends the loop and a log. It
  * RETURNS when `signal` aborts and THROWS an error that carries `refusal: true` for a failure restarting cannot mend (two pollers on one bot), and whatever else cannot be retried past.
+ *
+ * 1.2: `inbound.accept` takes an `InboundEvent` (core always provides it), and `onIntent` takes a stop, wake or sleep. An intent goes THERE and never
+ * through `onForward`, which leads to the liaison's queue. A provider calls it as soon as it hears it, without waiting for an `onForward` in flight.
  */
 export type ListenOptions = Readonly<{
-  inbound: { handle: (update: unknown) => any };
+  inbound: { handle: (update: unknown) => any; accept?: (event: InboundEvent) => any };
   offsets: { read: () => number | undefined; write: (offset: number) => void };
   chairman: { userId: number; chatId: number };
   onForward?: (accepted: Readonly<Record<string, any>>) => Promise<void> | void;
+  onIntent?: (intent: Intent) => Promise<void> | void;
   sleep: (ms: number) => Promise<void>;
   signal?: AbortSignal;
   log?: (line: string) => void;
 }>;
 
-/** The messaging contract's provider (A11-158): the shape `runProviderConformance` checks, written as a type. `poll`, `edit` and `pin` are opt-in, and so are the two of 1.1 (A11-162). */
+/** The messaging contract's provider (A11-158): the shape `runProviderConformance` checks, written as a type. `poll`, `edit` and `pin` are opt-in, and so are the two of 1.1 (A11-162) and the two of 1.2 (HEY-68). */
 export interface MessagingProvider {
   id: string;
   capabilities: MessagingCapabilities;
-  send(message: { text: string; silent?: boolean; actions?: unknown[]; replyTo?: string; audience?: string }): Promise<{ messageRef: string; silent: boolean; audience: string }>;
+  send(message: { text: string; silent?: boolean; actions?: unknown[]; replyTo?: string; audience?: string }): Promise<{ messageRef: string; silent: boolean; audience: string; interrupted?: boolean }>;
   poll?(cursor: number | undefined, signal?: AbortSignal): Promise<{ updates: Record<string, any>[]; cursor: number | undefined }>;
   edit?(request: { messageRef: string; text: string; audience?: string }): Promise<{ messageRef: string; unchanged: boolean }>;
   pin?(request: { messageRef: string; audience?: string }): Promise<{ messageRef: string }>;
@@ -72,13 +91,26 @@ export interface MessagingProvider {
   clearKeyboard?(messageRef: string): Promise<void>;
   /** 1.1. Runs the inbound loop (see {@link ListenOptions}). Present on a provider created for conversation. */
   listen?(options: ListenOptions): Promise<void>;
+  /**
+   * 1.2. Stops output now, and resolves once it has stopped; with nothing in flight it resolves too. A `send` it cuts settles: prefer resolving it with
+   * `interrupted: true`, since core takes a rejection as not delivered and may send that text again.
+   */
+  interrupt?(): Promise<void>;
+  /** 1.2. Who the provider vouches is speaking: an `InboundEvent`'s `from` must equal it. */
+  identity?: Readonly<{ from: string }>;
 }
 
 const CONTRACT_TEXT = "conformance probe";
 const POLL_DEADLINE_MS = 1000;
+export const INTERRUPT_DEADLINE_MS = 1000;
+/** A spoken send takes as long as saying it does, so the one after an interrupt is given longer: it only has to prove the provider is not wedged. */
+const AFTER_INTERRUPT_DEADLINE_MS = 5000;
+const DUPLEX_MODES: readonly unknown[] = Object.freeze(["half", "full"]);
+/** One text for each thing a spoken provider refuses. */
+const WRITTEN_PROBES = Object.freeze(["see https://example.com", "ok\n\nas of 14:05Z"]);
 const BOOLEAN_CAPABILITIES = Object.freeze(["silent", "buttons", "replies", "conversation"]);
 /** Declared only by a provider that can do them: absent is false, so these are checked WHEN present and asked for only when `true`. */
-const OPTIONAL_BOOLEAN_CAPABILITIES = Object.freeze(["edit", "pin"]);
+const OPTIONAL_BOOLEAN_CAPABILITIES = Object.freeze(["edit", "pin", "spoken"]);
 
 /** Who a message is for. `ask` needs the chairman; `announcement` is told to him and asks nothing. The only two there are. */
 export const AUDIENCE = Object.freeze({ ask: "ask", announcement: "announcement" });
@@ -99,6 +131,37 @@ export class ConformanceError extends Error {
     this.passed = passed;
     this.skipped = skipped;
   }
+}
+
+/** Both directions for each probe of `provider`: the written text is refused, and what core would send in its place is taken. */
+async function checkSpokenForm(provider: any) {
+  await sendOk(provider, { text: CONTRACT_TEXT });
+  for (const written of WRITTEN_PROBES) {
+    expect({ condition: await rejects(() => provider.send({ text: written })) }, `a spoken provider accepted ${JSON.stringify(written)}, which cannot be spoken`);
+    await sendOk(provider, { text: spokenForm(written) });
+  }
+}
+
+/** A send of `maxText` characters is the longest one `provider` can be in the middle of, so that is the one interrupted. */
+async function checkInterrupt(provider: any) {
+  expect({ condition: typeof provider.interrupt === "function" }, "interrupt is declared and is not a function");
+  const cut = settlement(() => provider.send({ text: "x".repeat(provider.capabilities.maxText) }), INTERRUPT_DEADLINE_MS);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const stopped = await settlement(() => provider.interrupt(), INTERRUPT_DEADLINE_MS);
+  expect({ condition: stopped === "resolved" }, `interrupt() with a send in flight ${stopped}, and must resolve within ${INTERRUPT_DEADLINE_MS} ms`);
+  expect({ condition: await cut !== "timed-out" }, `a send of maxText characters had not settled ${INTERRUPT_DEADLINE_MS} ms after it was interrupted`);
+  const again = await settlement(() => provider.interrupt(), INTERRUPT_DEADLINE_MS);
+  expect({ condition: again === "resolved" }, `a second interrupt() with nothing in flight ${again}`);
+  const next = await settlement(() => sendOk(provider, { text: CONTRACT_TEXT }), AFTER_INTERRUPT_DEADLINE_MS);
+  expect({ condition: next === "resolved" }, `a send after an interrupt ${next}`);
+}
+
+type Settlement = "resolved" | "rejected" | "timed-out";
+
+/** How `action` ends, waiting no longer than `deadlineMs`. It is started at once. */
+function settlement(action: () => Promise<unknown>, deadlineMs: number): Promise<Settlement> {
+  const ended = withinTime(deadlineMs, "a provider call", (async () => action())());
+  return ended.then((): Settlement => "resolved", (error: unknown): Settlement => (error instanceof TimeLimitError ? "timed-out" : "rejected"));
 }
 
 /** @param {() => Promise<unknown>} action @returns {Promise<boolean>} whether it rejected */
@@ -141,6 +204,7 @@ const ALWAYS: Record<string, (provider: any) => Promise<void> | void> = {
       "capabilities.ratePerSecond, when declared, must be a positive number");
     expect({ condition: caps.destinations === undefined || (Number.isInteger(caps.destinations) && caps.destinations >= 1 && caps.destinations <= MAX_DESTINATIONS) },
       `capabilities.destinations, when declared, must be an integer from 1 to ${MAX_DESTINATIONS}`);
+    expect({ condition: caps.duplex === undefined || DUPLEX_MODES.includes(caps.duplex) }, 'capabilities.duplex, when declared, must be "half" or "full"');
   },
   async "send-returns-message-ref"(provider) {
     await sendOk(provider, { text: CONTRACT_TEXT });
@@ -256,6 +320,26 @@ const CONDITIONAL: Record<string, { applies: (provider: any) => boolean; reason:
     applies: (provider) => provider.capabilities.conversation === true,
     reason: "capabilities.conversation is not declared",
     run: checkPoll,
+  },
+  "spoken-form-is-enforced": {
+    applies: (provider) => provider.capabilities.spoken === true,
+    reason: "capabilities.spoken is not declared",
+    run: checkSpokenForm,
+  },
+  "interrupt-stops-a-send": {
+    applies: (provider) => provider.interrupt !== undefined,
+    reason: "interrupt is not declared",
+    run: checkInterrupt,
+  },
+  "duplex-declares-interrupt": {
+    applies: (provider) => provider.capabilities.duplex !== undefined,
+    reason: "capabilities.duplex is not declared",
+    run: async (provider) => expect({ condition: typeof provider.interrupt === "function" }, "capabilities.duplex is declared and interrupt is not a function: a provider that talks must be stoppable"),
+  },
+  "identity-shape": {
+    applies: (provider) => provider.identity !== undefined,
+    reason: "identity is not declared",
+    run: async (provider) => expect({ condition: typeof provider.identity?.from === "string" && provider.identity.from !== "" }, "identity.from must be a non-empty string"),
   },
 };
 

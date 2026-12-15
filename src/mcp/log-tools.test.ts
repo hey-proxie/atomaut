@@ -44,26 +44,18 @@ test("A11-478 done-when, before merge: board_log {kind: \"fill\", since: \"1h\"}
   const path = `/api/board-log?since=${NOW - HOUR}&kind=fill`;
   const served = await serveFakeBoard({ [`GET ${path}`]: () => route(path) }, KEY);
   try {
-    const tool = boardTools(boardClientOf(served.port, KEY), () => NOW).find(({ name }) => name === "board_log")!;
-    const answer = await tool.call({ kind: "fill", since: "1h" });
-    assert.deepEqual(answer, { text: [
-      `3 fill lines since 2026-12-04T20:01Z (${SOURCE}), newest last:`,
-      "20:55Z [instance] fill: 3 queued, and the host's load is past its 16 cores",
-      "20:58Z [instance] fill: 4 queued, and the host's load is past its 16 cores",
-      "21:01Z [instance] fill: 1 queued with free slots, and none starts: A11-451 (blockers unread: not read yet)",
-    ].join("\n") });
-    assert.deepEqual(served.calls.map(({ path: sent }) => sent), [path]);
+    await assertFillLinesAnswered(served, path);
   } finally {
     await served.close();
   }
 });
 
-test("board_log reads the last hour of every kind when given no arguments, and refuses a kind that is not one of the five", async () => {
+test("board_log reads the last hour of every kind when given no arguments, and refuses a kind that is not one of the six", async () => {
   const { text, calls } = await call({}, { lines: [line(NOW - 60_000, "github: sweep made 4 calls")], unknownTimes: 0, source: "journalctl …", cut: null });
   assert.deepEqual(calls, [{ method: "GET", path: `/api/board-log?since=${NOW - HOUR}` }]);
   assert.equal(text, "1 line since 2026-12-04T20:01Z (journalctl …), newest last:\n21:00Z [instance] github: sweep made 4 calls");
   const refused = await call({ kind: "warn" }, [200, {}]);
-  assert.deepEqual([refused.text, refused.isError, refused.calls], ["kind must be one of fill, watchdog, reviewer, start, error", true, []]);
+  assert.deepEqual([refused.text, refused.isError, refused.calls], ["kind must be one of fill, watchdog, reviewer, start, error, operator", true, []]);
 });
 
 test("the concise answer keeps within 2 KB by dropping the oldest lines, cuts each line to 200 characters, and says how many it dropped", async () => {
@@ -107,3 +99,16 @@ test("board_log is read-only", () => {
   const [tool] = logTools({ board: fakeBoard({}), now: () => NOW });
   assert.deepEqual([tool.name, tool.annotations?.readOnlyHint, tool.annotations?.openWorldHint], ["board_log", true, false]);
 });
+
+/** `board_log {kind: "fill"}` over `served` answers the recorded journal's fill lines, asking only for `path`. */
+async function assertFillLinesAnswered(served: Awaited<ReturnType<typeof serveFakeBoard>>, path: string): Promise<void> {
+  const tool = boardTools(boardClientOf(served.port, KEY), () => NOW).find(({ name }) => name === "board_log")!;
+  const answer = await tool.call({ kind: "fill", since: "1h" });
+  assert.deepEqual(answer, { text: [
+    `3 fill lines since 2026-12-04T20:01Z (${SOURCE}), newest last:`,
+    "20:55Z [instance] fill: 3 queued, and the host's load is past its 16 cores",
+    "20:58Z [instance] fill: 4 queued, and the host's load is past its 16 cores",
+    "21:01Z [instance] fill: 1 queued with free slots, and none starts: A11-451 (blockers unread: not read yet)",
+  ].join("\n") });
+  assert.deepEqual(served.calls.map(({ path: sent }) => sent), [path]);
+}

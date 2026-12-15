@@ -1,0 +1,133 @@
+// @ts-check
+/** The voice helper's source, build and signing step, checked on a machine that has no Mac, no Swift and no microphone: `build.sh` runs against stand-ins for the programs it calls. */
+import { after, test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { HELPER_PROTOCOL_VERSION } from "./helper-client.ts";
+
+const helper = new URL("./helper/", import.meta.url).pathname;
+const workflow = new URL("../../.github/workflows/voice-helper.yml", import.meta.url).pathname;
+const read = (name: string) => readFileSync(join(helper, name), "utf8");
+const scratch = mkdtempSync(join(tmpdir(), "voice-helper-build-"));
+after(() => rmSync(scratch, { recursive: true, force: true }));
+let next = 0;
+
+/** Stand-ins for a Mac with Swift, which `uname` says it is: `swiftc` writes the file it is asked for, `codesign` says what it was given and succeeds, `shasum` is the system's sha256sum. */
+const mac = (uname = "Darwin") => standIns({
+  uname: `echo ${uname}`,
+  swiftc: 'echo "swiftc $*" >> CALLS; while [ "$1" != "-o" ]; do shift; done; echo binary > "$2"',
+  codesign: 'echo "codesign $*" >> CALLS',
+  shasum: "exec sha256sum",
+});
+
+/** A directory of stand-in `programs`: each is a shell script, whose text is `body`. `calls` is where every one of them writes its name and arguments. */
+function standIns(programs: Record<string, string>) {
+  const directory = join(scratch, `bin-${next++}`);
+  const calls = join(directory, "calls.log");
+  mkdirSync(directory);
+  writeFileSync(calls, "");
+  for (const [name, body] of Object.entries(programs)) {
+    writeFileSync(join(directory, name), `#!/bin/sh\n${body.replaceAll("CALLS", calls)}\n`);
+    chmodSync(join(directory, name), 0o755);
+  }
+  return { directory, calls: () => readFileSync(calls, "utf8").split("\n").filter((line) => line !== "") };
+}
+
+const PATH_OF_PLAIN_TOOLS = "/usr/bin:/bin";
+
+function build(world: { directory: string }, env: Record<string, string> = {}, path = `${world.directory}:${PATH_OF_PLAIN_TOOLS}`) {
+  const installTo = join(scratch, "installed");
+  return spawnSync("/bin/sh", [join(helper, "build.sh")], { encoding: "utf8", env: { PATH: path, HOME: scratch, TMPDIR: scratch, VOICE_HELPER_INSTALL_DIR: installTo, ...env } });
+}
+
+test("build.sh is valid POSIX sh", () => {
+  const checked = spawnSync("/bin/sh", ["-n", join(helper, "build.sh")], { encoding: "utf8" });
+  assert.deepEqual([checked.status, checked.stderr], [0, ""]);
+});
+
+test("build.sh refuses a machine that is not a Mac, by name", () => {
+  const refused = build(mac("Linux"));
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /VoiceHelper\.app is a macOS app, and this machine is Linux/);
+});
+
+test("build.sh refuses a Mac with no swiftc, and says to install the Xcode command line tools", () => {
+  const world = standIns({ uname: "echo Darwin" });
+  const refused = build(world, {}, world.directory);
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /swiftc is not installed: install the Xcode command line tools with 'xcode-select --install'/);
+});
+
+test("it builds the one source file, and signs ad hoc with the hardened runtime, the microphone entitlement and the bundle id", () => {
+  const world = mac();
+  const built = build(world);
+  assert.equal(built.status, 0, built.stderr);
+  const [compile, sign, verify] = world.calls();
+  assert.match(compile, new RegExp(`^swiftc -O -swift-version 5 -o .*/VoiceHelper\\.app/Contents/MacOS/VoiceHelper ${helper}VoiceHelper\\.swift$`));
+  assert.match(sign, new RegExp(`^codesign --force --options runtime --entitlements ${helper}VoiceHelper\\.entitlements --identifier io\\.github\\.agent-org\\.voice-helper --sign - .*/VoiceHelper\\.app$`));
+  assert.match(verify, /^codesign --verify --strict /);
+  assert.ok(existsSync(join(scratch, "installed", "VoiceHelper.app", "Contents", "Info.plist")));
+  assert.ok(existsSync(join(scratch, "installed", "VoiceHelper.app", "Contents", "MacOS", "VoiceHelper")));
+});
+
+test("the installed app is in the user's Library, which an agent-org update does not change, unless a folder is named", () => {
+  const world = mac();
+  const home = join(scratch, "a-home");
+  mkdirSync(home);
+  const built = build(world, { HOME: home, VOICE_HELPER_INSTALL_DIR: "" });
+  assert.equal(built.status, 0, built.stderr);
+  assert.ok(existsSync(join(home, "Library", "Application Support", "agent-org", "VoiceHelper.app", "Contents", "MacOS", "VoiceHelper")));
+});
+
+test("run again with nothing changed it does nothing, so that the grant stays; a new identity, or a changed source, builds and signs again", () => {
+  rmSync(join(scratch, "installed"), { recursive: true, force: true });
+  const world = mac();
+  assert.equal(build(world).status, 0);
+  const afterFirst = world.calls().length;
+  const again = build(world);
+  assert.match(again.stdout, /VoiceHelper\.app is up to date .* the microphone grant stays/);
+  assert.deepEqual(world.calls().slice(afterFirst).map((call) => call.split(" ").slice(0, 2).join(" ")), ["codesign --verify"], "it only verified the signature");
+  const named = build(world, { VOICE_HELPER_SIGN_IDENTITY: "Apple Development: Someone (ABCDE12345)" });
+  assert.equal(named.status, 0, named.stderr);
+  assert.match(world.calls().at(-2) ?? "", /--sign Apple Development: Someone \(ABCDE12345\) /);
+  const stamped = readFileSync(join(scratch, "installed", "VoiceHelper.app", "Contents", "Resources", "source.sha256"), "utf8").trim();
+  assert.match(stamped, /^[0-9a-f]{64}$/);
+});
+
+test("Info.plist asks for the microphone with a reason, is an agent app with no Dock icon, and has the bundle id the signature names", () => {
+  const plist = read("Info.plist");
+  assert.match(plist, /<key>NSMicrophoneUsageDescription<\/key>\s*<string>[^<]+microphone[^<]*<\/string>/);
+  assert.match(plist, /<key>LSUIElement<\/key>\s*<true\/>/);
+  assert.match(plist, /<key>CFBundleIdentifier<\/key>\s*<string>io\.github\.agent-org\.voice-helper<\/string>/);
+  assert.match(plist, /<key>CFBundleExecutable<\/key>\s*<string>VoiceHelper<\/string>/);
+});
+
+test("the entitlements are the microphone's and no more, which the hardened runtime needs", () => {
+  const entitlements = read("VoiceHelper.entitlements");
+  assert.deepEqual([...entitlements.matchAll(/<key>([^<]+)<\/key>/g)].map(([, key]) => key), ["com.apple.security.device.audio-input"]);
+});
+
+test("the Swift protocol version is the plugin's, so a helper built from another checkout is refused by name", () => {
+  assert.match(read("VoiceHelper.swift"), new RegExp(`^let protocolVersion = ${HELPER_PROTOCOL_VERSION}$`, "m"));
+});
+
+test("the helper's socket is the user's alone, a stale one is removed, and it quits when idle", () => {
+  const source = read("VoiceHelper.swift");
+  assert.match(source, /unlink\(path\)\n/, "a stale socket at the path is removed first");
+  assert.match(source, /umask\(0o177\)/);
+  assert.match(source, /chmod\(path, 0o600\)/);
+  assert.match(source, /let idleQuitSeconds = 60\.0/);
+  assert.match(source, /setVoiceProcessingEnabled\(true\)/);
+});
+
+test("the workflow builds on macOS only for a change to the helper, and never for a draft, and is not a required check", () => {
+  const text = readFileSync(workflow, "utf8");
+  assert.match(text, /paths:\n\s+- "plugins\/voice\/helper\/\*\*"/);
+  assert.match(text, /if: github\.event\.pull_request\.draft == false/);
+  assert.match(text, /runs-on: macos-latest/);
+  assert.match(text, /types: \[opened, synchronize, reopened, ready_for_review\]/);
+  assert.match(text, /sh plugins\/voice\/helper\/build\.sh/);
+});

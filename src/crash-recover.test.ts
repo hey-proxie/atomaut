@@ -10,7 +10,7 @@ import { after, test } from "node:test";
 
 import { sandboxGitEnv } from "./lib/git-env.ts";
 import {
-  crashRecoverEnabled, detectUncleanBoot, emptyGitFiles, lastTurnProfiles, planPaneActions, recover, repairGit, repeatCrash, restoreTruncated, resumeCommand,
+  crashRecoverEnabled, detectUncleanBoot, emptyGitFiles, lastTurnProfiles, planPaneActions, recover, recoveredFolders, repairGit, repeatCrash, restoreTruncated, resumeCommand, wakeCeoThrough,
   withLaunchFlags, writeFileAtomic, type HerdrAgent, type Ports,
 } from "./crash-recover.ts";
 import { withoutKeys } from "./lib/without-keys.ts";
@@ -44,13 +44,13 @@ const agent = (name: string, over: Partial<HerdrAgent> = {}): HerdrAgent => ({
   name, pane_id: `p-${name}`, agent: null, agent_session: { agent: "claude", value: "11111111-2222-3333-4444-555555555555" }, ...over,
 });
 
-function ports(over: Partial<Omit<Ports, "checkouts">> & { checkouts: string[]; agents?: HerdrAgent[]; unclean?: boolean }): { p: Ports; calls: string[][]; said: string[]; woke: string[] } {
+function ports(over: Partial<Omit<Ports, "checkouts">> & { checkouts: string[]; agents?: HerdrAgent[]; unclean?: boolean }): { deps: Ports; calls: string[][]; said: string[]; woke: string[] } {
   const calls: string[][] = [];
   const said: string[] = [];
   const woke: string[] = [];
   let seen: { id: string; at: number }[] = [];
   const rest = withoutKeys(over, "checkouts", "agents", "unclean");
-  const p: Ports = {
+  const deps: Ports = {
     now: () => 1_000_000, pstoreIds: () => (over.unclean ? ["1791741935"] : []), readPstore: () => "a\nb\nlast words\n", journalText: () => "",
     git, checkouts: () => over.checkouts, asideDir: join(over.checkouts[0], "..", "aside"), seenPath: "", readSeen: () => seen, writeSeen: (s) => { seen = s; },
     herdrAgents: () => over.agents ?? [], herdr: (a) => { calls.push(a); },
@@ -59,7 +59,7 @@ function ports(over: Partial<Omit<Ports, "checkouts">> & { checkouts: string[]; 
     resetFailed: () => { calls.push(["reset-failed"]); }, announce: (t) => { said.push(t); }, fileIncident: () => {}, wakeCeo: (t) => { woke.push(t); }, log: () => {},
     ...rest,
   } as Ports;
-  return { p, calls, said, woke };
+  return { deps, calls, said, woke };
 }
 
 test("a 0-byte tracked file that is non-empty at HEAD is restored; a file empty at HEAD, and an untracked empty file, are not", () => {
@@ -134,7 +134,7 @@ test("the production launch wiring takes the host path from host-config.ts, so a
   writeFileSync(join(tool, "src/wake/release-line-and-seats.ts"), "export {};\n");
   writeFileSync(join(tool, "src/worker-profile.ts"), "export {};\n");
   writeFileSync(join(tool, "src/host-config.ts"), "export function hostConfigPath() { return \"/fixture/tool/host.json\"; }\n");
-  const wired = withLaunchFlags(ports({ checkouts: [tool] }).p, tool);
+  const wired = withLaunchFlags(ports({ checkouts: [tool] }).deps, tool);
   await wired.prepare();
   assert.equal(wired.hostPath(), "/fixture/tool/host.json", "the path comes from the tool's own host-config.ts, not a second copy of the resolution");
 });
@@ -142,8 +142,8 @@ test("the production launch wiring takes the host path from host-config.ts, so a
 test("recover on an unclean boot restores, resumes with role flags, closes reviewers, resets failed units and announces once", async () => {
   const { clone } = fixture();
   writeFileSync(join(clone, "project.json"), "");
-  const { p, calls, said } = ports({ checkouts: [clone], unclean: true, agents: [agent("ceo"), agent("worker-7"), agent("reviewer-3", { agent_session: { agent: "codex", value: "z" } })] });
-  const report = await recover(p);
+  const { deps, calls, said } = ports({ checkouts: [clone], unclean: true, agents: [agent("ceo"), agent("worker-7"), agent("reviewer-3", { agent_session: { agent: "codex", value: "z" } })] });
+  const report = await recover(deps);
   assert.deepEqual(report.restored, ["clone:project.json"]);
   assert.deepEqual(calls.map((c) => c.slice(0, 2).join(" ")), ["pane run", "pane run", "pane close", "reset-failed"]);
   assert.match(calls[0][3], /--seat-flags$/);
@@ -156,8 +156,8 @@ test("recover on an unclean boot restores, resumes with role flags, closes revie
 test("recover on a clean boot does nothing, even with a truncated file and a dead pane present (the twin of the case above)", async () => {
   const { clone } = fixture();
   writeFileSync(join(clone, "project.json"), "");
-  const { p, calls, said } = ports({ checkouts: [clone], unclean: false, agents: [agent("ceo")] });
-  const report = await recover(p);
+  const { deps, calls, said } = ports({ checkouts: [clone], unclean: false, agents: [agent("ceo")] });
+  const report = await recover(deps);
   assert.deepEqual(calls, []);
   assert.deepEqual(said, []);
   assert.equal(report.detection.unclean, false);
@@ -177,12 +177,29 @@ test("a second hard crash inside seven days wakes ceo; a first one, or two a mon
   assert.equal(repeatCrash([30 * DAY], 31 * DAY), false);
   const { clone } = fixture();
   const first = ports({ checkouts: [clone], unclean: true });
-  first.p.readSeen = () => [{ id: "1790893277", at: 1_000_000 - 4 * DAY }];
-  await recover(first.p);
+  first.deps.readSeen = () => [{ id: "1790893277", at: 1_000_000 - 4 * DAY }];
+  await recover(first.deps);
   assert.equal(first.woke.length, 1);
   const lone = ports({ checkouts: [clone], unclean: true });
-  await recover(lone.p);
+  await recover(lone.deps);
   assert.equal(lone.woke.length, 0);
+});
+
+/** A tool folder whose `bin.ts` notes its arguments beside itself and exits with the number its order's text names. */
+function toolExitingAsTold(): string {
+  const tool = mkdtempSync(join(tmpdir(), "crash-wake-"));
+  made.push(tool);
+  mkdirSync(join(tool, "src"), { recursive: true });
+  writeFileSync(join(tool, "src/bin.ts"), "import { writeFileSync } from \"node:fs\";\nwriteFileSync(new URL(\"args\", import.meta.url), JSON.stringify(process.argv.slice(2)));\nprocess.exit(Number(process.argv[4]));\n");
+  return tool;
+}
+
+test("HEY-79: waking ceo with an order `prompt:session` queued is no failure, and one it refused is", () => {
+  const tool = toolExitingAsTold();
+  wakeCeoThrough(tool, tool, "0");
+  wakeCeoThrough(tool, tool, "2");
+  assert.deepEqual(JSON.parse(readFileSync(join(tool, "src/args"), "utf8")), ["prompt:session", "ceo", "2", "--needs-decision"]);
+  assert.throws(() => wakeCeoThrough(tool, tool, "1"), (error: { status?: number }) => error.status === 1);
 });
 
 test("the flag is on unless it is exactly false; a torn trace line is skipped; an atomic write leaves the whole file", () => {
@@ -194,4 +211,11 @@ test("the flag is on unless it is exactly false; a torn trace line is skipped; a
   writeFileAtomic(join(dir, "state.json"), "{}\n");
   assert.equal(readFileSync(join(dir, "state.json"), "utf8"), "{}\n");
   assert.deepEqual(readdirSync(dir), ["state.json"], "no temp file left behind");
+});
+
+test("HEY-2: a crash recovery repairs the settings folder a host keeps apart from the checkout, and each folder once", () => {
+  assert.deepEqual(recoveredFolders({ tool: "/t", projects: [{ checkout: "/repos/w", settings: "/home/a/.agent-org/projects/w" }] }),
+    ["/repos/w", "/home/a/.agent-org/projects/w", "/t"], "the settings folder holds project.json, the file a crash truncated");
+  assert.deepEqual(recoveredFolders({ tool: "/t", projects: [{ checkout: "/repos/w" }] }), ["/repos/w", "/t"], "CONTROL: one folder, as before");
+  assert.deepEqual(recoveredFolders({}), [], "a host that names neither has nothing to repair");
 });

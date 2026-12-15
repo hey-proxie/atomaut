@@ -18,12 +18,13 @@ import { writeJsonObject } from "../../claim-stall.ts";
 import { requiredWhenNeeded, greenUnarmedOrders, type UnarmedFacts, reviewBlockedOrders, stalledPrOrders, STALL_REASONS_WITHOUT_A_CAUSE, ownerOfPr, ROW_REVIEW_SKILL_FLAG, PR_OWNER_ROUTING_FLAG, SAME_HEAD_REFAIL_FLAG, acceptanceGateOf, firstRefusalOf, treeWideGuardVerdict, settleOutsideArm, settleOutsideRefusals } from "../pr-orders/pr-gate-readings.ts";
 import { perPullRequestOrders, OWNERLESS_ASK_FLAG, ownerlessRedPrs, ownerlessAsks, ownerlessUnarmedOrders, withholdOutsideFollowUps, routeDeadOwnerRefusals, reviewOnlyRefs } from "../pr-orders.ts";
 import { SESSION_PR_OUTSIDE_FLAG, sessionPrVerdictWakes } from "../outside-session-pr.ts";
+import { allSlotsHeld } from "../../suite-slot-hold.ts";
 import { treeWideGuardFilesIn, runTreeWideGuards, outsideGuardsOn, shadowGuardsVerdict, guardSweepJobOf, namedJobOf } from "../../lib/tree-wide-guard-org-side.ts";
 import { outsideOwnedPathsOn, ownedPathsVerdict, ownedPathsJobOf, shadowOwnedPathsVerdict } from "../../owned-path-signoff.ts";
 import { readFileSync } from "node:fs";
 import { newestPerName } from "../../newest-check-run.ts";
 import { decisionSwitchesPath, readSwitches } from "../../decision-provider.ts";
-import { HOME_CHECKOUT } from "../../project-config.ts";
+import { HOME_SETTINGS } from "../../project-config.ts";
 import { printDiagnostic, processState } from "../../triage-provider.ts";
 import { checkoutPullRequestMerge, orgSideAcceptanceEligibility, orgSideAcceptanceVerdict, installPullRequestCheckout, releasePullRequestCheckout, outsideAcceptanceOn, shadowAcceptanceVerdict, type OrgSideVerdict } from "../../acceptance-commands.ts";
 import { labJobFinishedOrders, readLabJobRecords, readDispatchedLabJobs } from "../lab-job-orders.ts";
@@ -53,9 +54,10 @@ import { epicOrders, finishedEpicOrders } from "../causes/rows-epics.ts";
 import { fleetBatchOrders } from "../causes/rows-fleet-batch.ts";
 import { type BoardFacts, readRowsOffBoard, rowOffBoardOrders } from "../causes/rows-off-board.ts";
 import { type OfferHierarchy, chairmanRowsOf, hierarchyOrders, offeredByShare, productRegionsOf, rowOrders } from "../causes/rows-offer.ts";
-import { blockerClearedOrders, hostDriftOrders, hostUnitsEntry, rowsWithOpenPr, trackerReadings } from "../../work-gate.ts";
+import { blockerClearedOrders, hostDriftOrders, rowsWithOpenPr, trackerReadings } from "../../work-gate.ts";
 import { type ArmingPort, MAX_ROW_ORDERS_PER_TICK, NOT_STARTABLE, REVIEWER_STATE_DIR, type Scope, type ScopeRepository, aimOf, comparablePrFiles, declaredBlockers, labelsOf, ownerOf, sessionOf, tagged } from "../vocabulary.ts";
 import { attempt } from "../../lib/attempt.ts";
+import { commandProgram } from "../../command-program.ts";
 
 /**
  * THE GATE COULD SEE A ROW BECOME RUNNABLE AND HAD NOBODY TO TELL -- #2027.
@@ -205,7 +207,7 @@ export function prOwnerRoutingFlagOn({ asked }: { asked?: boolean; } = {}, read:
 }
 
 export function readHostDrift(): { unit: string; problem: string; detail: string; }[] | null {
-  const run = spawnSync(process.execPath, [hostUnitsEntry(), "--json"], { encoding: "utf8" });
+  const run = spawnSync(process.execPath, [commandProgram("host:check"), "--json"], { encoding: "utf8" });
   if (run.status !== 0 || typeof run.stdout !== "string") return null;
   try {
     const parsed = JSON.parse(run.stdout);
@@ -964,7 +966,7 @@ function armOne(number: number, scope: string, portFor: (scope: string) => Armin
 }
 
 /** agent-org#1580: the switches of the project this tool serves; absent or unusable is `{}`, which is every flag off. */
-const outsideSwitchesOfHome = () => readSwitches(decisionSwitchesPath(HOME_CHECKOUT), { diagnostic: printDiagnostic, state: processState, read: readFileSync });
+const outsideSwitchesOfHome = () => readSwitches(decisionSwitchesPath(HOME_SETTINGS), { diagnostic: printDiagnostic, state: processState, read: readFileSync });
 
 /** agent-org#1502: where the org-side acceptance gate is switched ON. OPT-IN, unlike `GREEN_UNARMED_SWITCH_ENV`: it runs a command the pull request names, on the host. */
 export const ACCEPTANCE_GATE_SWITCH_ENV = "A11IGN_PR_ACCEPTANCE_BY_GATE";
@@ -1020,6 +1022,7 @@ export function gateUnarmedOnAcceptance(unarmed: number[], { openPrs, scope, env
     const known = remembered[key];
     if (known !== undefined && (known.kind === "pass" || known.kind === "fail")) return known;
     if (ran >= MAX_ACCEPTANCE_RUNS_PER_TICK) return { kind: "not-run", head: String(pr.headRefOid), lines: [], why: deferredWhy };
+    if (allSlotsHeld(env)) return { kind: "not-run", head: String(pr.headRefOid), lines: [], why: "deferred to a later tick (every test suite slot on this host is held)" };
     ran++;
     const verdict = produce(pr);
     if (verdict.kind !== "not-run") keepVerdict(key, verdict, pr.number);

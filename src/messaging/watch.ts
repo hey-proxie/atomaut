@@ -68,6 +68,7 @@ import { CANARY_STATE_FILE } from "../org-health/claim-and-tick-readings.ts";
 import { machineryFlagOn, parseCanaryState } from "../org-health/fleet-build-readings.ts";
 import { HOME_CHECKOUT, homeProjectDeclaration } from "../project-config.ts";
 import { completionPath } from "../lib/tick-completion.ts";
+import { settingsRootOf } from "../lib/settings-root.ts";
 import { isBrokenRed } from "../red-pr.ts";
 import type { AsyncRowsRun } from "../plugins/contracts/code-host-rows-facts.ts";
 import { rows } from "../plugins/rows.ts";
@@ -255,10 +256,15 @@ async function buildProvider({ config, providers, fetch: fetchImpl, err }: { con
   try {
     return await providers[config.provider](config, { fetch: fetchImpl, log: err });
   } catch (error) {
-    if (!(error instanceof SecretFileRefusal)) throw error;
-    err(`messaging:watch: ${error.message}`);
-    return null;
+    return reportRefusal(error, SecretFileRefusal, err);
   }
+}
+
+/** Says an `expected` refusal on `err` and returns null; any other `error` is thrown on. */
+function reportRefusal(error: unknown, expected: new (...args: any[]) => Error, err: (line: string) => void): null {
+  if (!(error instanceof expected)) throw error;
+  err(`messaging:watch: ${error.message}`);
+  return null;
 }
 
 /**
@@ -299,7 +305,7 @@ async function runSystemctl(argv: string[]): Promise<string> {
 /** The work-tick unit's name, or undefined after saying why not. */
 function workTickUnit(root: string, err: (line: string) => void): string | undefined {
   try {
-    return `${readUnitsDeclaration(root).prefix}work-tick.service`;
+    return `${readUnitsDeclaration(settingsRootOf(root)).prefix}work-tick.service`;
   } catch (error) {
     err(`messaging:watch: the work-tick unit's name is unknown, so incident:gate-crash cannot ask: ${describeError(error)}`);
     return undefined;
@@ -327,17 +333,16 @@ function loadConfig(root: string, home: string, err: (line: string) => void): Re
   try {
     return readMessagingConfig(resolve(root), { home });
   } catch (error) {
-    if (!(error instanceof MessagingConfigRefusal)) throw error;
-    err(`messaging:watch: ${error.message}`);
-    return null;
+    return reportRefusal(error, MessagingConfigRefusal, err);
   }
 }
 
 /**
- * Every repository the project declares as code, each once: the packages whose releases the chairman is told about.
+ * Every repository the project declares as code, each once: the packages whose releases the chairman is told about. `root` is the checkout, and the
+ * declaration is under its settings root (HEY-2).
  */
 export function declaredCodeRepos(root: string): string[] {
-  const declared = JSON.parse(readFileSync(join(root, PROJECT_FILE), "utf8"))?.code;
+  const declared = JSON.parse(readFileSync(join(settingsRootOf(root), PROJECT_FILE), "utf8"))?.code;
   const repos = Array.isArray(declared) ? declared.map((entry) => entry?.repo).filter((repo) => typeof repo === "string" && /^[\w.-]+\/[\w.-]+$/.test(repo)) : [];
   return [...new Set(repos)];
 }
@@ -409,20 +414,24 @@ function alreadyNoted(history: Record<string, any>[], note: Note): boolean {
   return history.some((line) => line.status === "invalid" && line.kind === "source-note" && line.key === note.key && line.error === note.reason);
 }
 
-async function gather(context: SourceContext, sources: readonly Source[]): Promise<{ events: Record<string, unknown>[]; notes: Note[]; failures: string[]; }> {
-  const events: Record<string, unknown>[] = [];
-  const notes: Note[] = [];
-  const failures: string[] = [];
+async function gather(context: SourceContext, sources: readonly Source[]): Promise<Gathered> {
+  const gathered: Gathered = { events: [], notes: [], failures: [] };
   for (const source of sources) {
     try {
-      const observed = await source.observe(context);
-      events.push(...observed.events);
-      notes.push(...observed.notes);
+      await observeInto(gathered, source, context);
     } catch (error) {
-      failures.push(`${source.name}: ${describeError(error)}`);
+      gathered.failures.push(`${source.name}: ${describeError(error)}`);
     }
   }
-  return { events, notes, failures };
+  return gathered;
+}
+
+type Gathered = { events: Record<string, unknown>[]; notes: Note[]; failures: string[]; };
+
+async function observeInto({ events, notes }: Gathered, source: Source, context: SourceContext) {
+  const observed = await source.observe(context);
+  events.push(...observed.events);
+  notes.push(...observed.notes);
 }
 
 /**

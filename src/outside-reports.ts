@@ -26,7 +26,7 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { isAbsolute, join, normalize } from "node:path";
 import { pathToFileURL } from "node:url";
 import { decisionSwitchesPath, readSwitches } from "./decision-provider.ts";
-import { HOME_CHECKOUT, PROJECT_DECLARATION_PATH } from "./project-config.ts";
+import { HOME_PROJECT, PROJECT_DECLARATION_PATH, type HomeProject } from "./project-config.ts";
 import { printDiagnostic, processState } from "./triage-provider.ts";
 
 /** The key in `.agent-org/decisions.json`. Absent is off; the revert is that key set to `false`, and the project's own jobs run either way. */
@@ -73,18 +73,22 @@ function main(): void {
     process.exit(CANNOT_RUN);
   }
   const result = outsideReport(name, extra, liveDeps((line) => console.log(line)));
-  if (!result.ran) console.log(`outside-reports: nothing ran (${result.why}${result.why === "off" ? `: ${OUTSIDE_REPORTS_SWITCH} is not true in ${decisionSwitchesPath(HOME_CHECKOUT)}` : result.detail === undefined ? "" : `: ${result.detail}`})`);
+  if (!result.ran) console.log(`outside-reports: nothing ran (${result.why}${result.why === "off" ? `: ${OUTSIDE_REPORTS_SWITCH} is not true in ${decisionSwitchesPath(HOME_PROJECT.settings)}` : result.detail === undefined ? "" : `: ${result.detail}`})`);
   process.exit(exitCodeOf(result));
 }
 
-/** The live reads: the project's checkout (`root`, the home checkout unless a test names another), its declaration, and its script as a child run there. */
-export function liveDeps(say: (line: string) => void = printDiagnostic, root: string = HOME_CHECKOUT): OutsideReportsDeps {
+/**
+ * The live reads: the project's switches and declaration from its settings root, and its script, a file of the repository, run as a child in its checkout
+ * (`project`, the home project unless a test names another; HEY-2).
+ */
+export function liveDeps(say: (line: string) => void = printDiagnostic, project: Readonly<HomeProject> = HOME_PROJECT): OutsideReportsDeps {
+  const root = project.checkout;
   return {
-    switches: readSwitches(decisionSwitchesPath(root), { diagnostic: say, state: processState, read: readFileSync }),
+    switches: readSwitches(decisionSwitchesPath(project.settings), { diagnostic: say, state: processState, read: readFileSync }),
     onRunner: process.env.GITHUB_ACTIONS === "true",
     say,
     declaration: () => {
-      try { return readFileSync(join(root, PROJECT_DECLARATION_PATH), "utf8"); } catch { return null; }
+      try { return readFileSync(join(project.settings, PROJECT_DECLARATION_PATH), "utf8"); } catch { return null; }
     },
     scriptExists: (script) => existsSync(join(root, script)),
     run: (declared, extra) => {

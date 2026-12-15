@@ -19,14 +19,15 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Blocker, PRIORITIES, type Ticket, type TicketSource, type TrackerWriting } from "../contracts/tracker.ts";
+import { type Blocker, PRIORITIES, type Ticket, type TicketSource, type TrackerSetup, type TrackerWriting } from "../contracts/tracker.ts";
 import { createdKeyOf } from "../../ticket-mode/writer.ts";
 import { type Conditional, type ConformanceResult, expect, hasFunctions, isObject, isString, runChecks } from "./suite.ts";
 
 /**
- * What the caller has seeded: the key of a ticket the tracker holds, a key it holds none of, a second ticket the write checks may relate to the first, and a closed ticket the archive check may archive (contract 1.11).
+ * What the caller has seeded: the key of a ticket the tracker holds, a key it holds none of, a second ticket the write checks may relate to the first, a closed ticket the archive check may archive (contract 1.11), and the key of a team the setup
+ * checks may create a state, a label and an epic in (contract 1.14).
  */
-export type TrackerProbe = Readonly<{ known: string; missing: string; other?: string; closed?: string }>;
+export type TrackerProbe = Readonly<{ known: string; missing: string; other?: string; closed?: string; team?: string }>;
 type Subject = Readonly<{ source: TicketSource; probe: TrackerProbe; writing?: TrackerWriting }>;
 
 const REQUIRED_OPERATIONS = ["assigned", "read", "download"] as const;
@@ -134,6 +135,15 @@ const CONDITIONAL: Readonly<Record<string, Conditional<Subject>>> = {
     const page = await source.scoped?.("anyone", null);
     expect(isObject(page) && Array.isArray(page.tickets) && (page.next === null || isString(page.next)), "scoped() must resolve { tickets, next }, with next null at the end");
   }),
+  "labelled lists tickets that have not started, each as the board reads a ticket": optional("labelled", async ({ source }) => {
+    const found = await source.labelled?.("Ticket mode");
+    expect(Array.isArray(found), "labelled() must resolve a list");
+    found.forEach((ticket, index) => {
+      expectTicket(ticket, `labelled()[${index}]`);
+      expect(ticket.statusType === undefined || ticket.statusType === "backlog" || ticket.statusType === "unstarted", `labelled()[${index}] must not have started or finished, not be ${ticket.statusType}`);
+      expect(ticket.createdAt === undefined || (isString(ticket.createdAt) && !Number.isNaN(Date.parse(ticket.createdAt))), `labelled()[${index}].createdAt must be an ISO time when it is given`);
+    });
+  }),
   "projects lists the open projects by id and name": optional("projects", async ({ source }) => {
     const listed = await source.projects?.();
     expect(Array.isArray(listed) && listed.every((project) => isObject(project) && isString(project.id) && isString(project.name)), "projects() must resolve [{ id, name }]");
@@ -164,12 +174,7 @@ const CONDITIONAL: Readonly<Record<string, Conditional<Subject>>> = {
     for (const comment of read.comments as unknown[]) {
       expect(isObject(comment) && isString(comment.author) && isString(comment.body) && isString(comment.createdAt) && !Number.isNaN(Date.parse(comment.createdAt)), "readComments() must give each comment as { author, createdAt, body }, the time an ISO time");
     }
-    let refused = false;
-    try {
-      await source.readComments!(probe.missing);
-    } catch {
-      refused = true;
-    }
+    const refused = await throws(() => source.readComments!(probe.missing));
     expect(refused, `readComments() must throw for ${probe.missing}, which the tracker has none of`);
   }),
   "detachPlan of a title the ticket has no attachment under changes nothing and is no error": optional("detachPlan", async ({ source, probe }) => {
@@ -205,12 +210,7 @@ const CONDITIONAL: Readonly<Record<string, Conditional<Subject>>> = {
     expect(isObject(undone) && ["integration", "person", "unknown", "none"].includes(String(undone.by)), "undoAutomaticCompletion() must resolve { reopened, by, note }, by one of integration, person, unknown or none");
     expect(undone.reopened === null || undone.by === "integration", "only a completion by the integration is moved back: reopened is null for every other");
     expect(undone.note === null || isString(undone.note), "the note is text or null");
-    let refused = false;
-    try {
-      await source.undoAutomaticCompletion!(probe.missing, "undone by the conformance suite");
-    } catch {
-      refused = true;
-    }
+    const refused = await throws(() => source.undoAutomaticCompletion!(probe.missing, "undone by the conformance suite"));
     expect(refused, `undoAutomaticCompletion() must throw for ${probe.missing}, which the tracker has none of`);
   }),
   "updateTicketText writes the fields it is given and no others": optional("updateTicketText", async ({ source, probe }) => {
@@ -262,12 +262,7 @@ const CONDITIONAL: Readonly<Record<string, Conditional<Subject>>> = {
   },
   "comment posts on a ticket in any state, and is refused for a key the tracker has none of": optional("comment", async ({ source, probe }) => {
     await source.comment!(probe.known, "commented by the conformance suite");
-    let refused = false;
-    try {
-      await source.comment!(probe.missing, "commented by the conformance suite");
-    } catch {
-      refused = true;
-    }
+    const refused = await throws(() => source.comment!(probe.missing, "commented by the conformance suite"));
     expect(refused, `comment() must throw for ${probe.missing}, which the tracker has none of`);
   }),
   "complete finishes a ticket once and leaves a finished one alone": optional("complete", async ({ source, probe }) => {
@@ -400,6 +395,44 @@ const UPKEEP: Readonly<Record<string, Conditional<Subject>>> = {
   },
 };
 
+/** A name no tracker holds yet for `what` a check creates. */
+const newName = (what: string): string => `Conformance ${what} ${Date.now().toString(36)}`;
+
+/** A check of contract 1.14's setup, which `run`s against the team the probe names and writes to it. */
+const setupCheck = (run: (setup: TrackerSetup, team: string, source: TicketSource) => Promise<void>): Conditional<Subject> => ({
+  applies: ({ source, probe }) => source.setup !== undefined && probe.team !== undefined,
+  reason: "the tracker has no setup, which is optional (contract 1.14), or the probe names no team",
+  run: ({ source, probe }) => run(source.setup!, probe.team!, source),
+});
+
+/** Contract 1.14's setup (HEY-8): a state, a label and an epic it created are read back. */
+const SETUP: Readonly<Record<string, Conditional<Subject>>> = {
+  "setup.createState makes a state that setup.states reads back with its type": setupCheck(async (setup, team) => {
+    const name = newName("state");
+    await setup.createState(team, name, "unstarted");
+    expect((await setup.states(team)).some((state) => state.name === name && state.type === "unstarted"), `states(${team}) must list ${name} as unstarted once it is created`);
+  }),
+  "setup.createLabel makes a label that setup.labels reads back": setupCheck(async (setup, team) => {
+    const name = newName("label");
+    await setup.createLabel(team, name);
+    expect((await setup.labels(team)).includes(name), `labels(${team}) must list ${name} once it is created`);
+  }),
+  "setup.createEpic makes a ticket that read gives back by its key, with its title and no label": setupCheck(async (setup, team, source) => {
+    const title = newName("epic");
+    const { key } = await setup.createEpic(team, { title, description: "Made by the tracker contract suite." });
+    const read = await source.read(key);
+    expectTicket(read, `read(${key}) after createEpic`);
+    expect((read as Ticket).title === title, `read(${key}) must give the epic's title`);
+    expect(((read as Ticket).labels ?? []).length === 0, `${key} must carry no label, so the board never picks it`);
+  }),
+  "setup.findEpic gives the key of an open epic of the title, and null for a title the team has none of": setupCheck(async (setup, team) => {
+    const title = newName("sought epic");
+    expect((await setup.findEpic(team, title)) === null, `findEpic(${team}) must be null for a title no ticket has`);
+    const { key } = await setup.createEpic(team, { title, description: "Made by the tracker contract suite." });
+    expect((await setup.findEpic(team, title))?.key === key, `findEpic(${team}) must give ${key}, the epic just created with that title`);
+  }),
+};
+
 /**
  * Runs every check against `source`, so one run reports EVERY way a tracker is wrong. `writing` is the plugin's manifest data (contract 1.1); the checks of it are skipped without.
  * @throws ContractError listing each failed check
@@ -408,6 +441,6 @@ export function runTrackerConformance(source: TicketSource, probe: TrackerProbe,
   return runChecks("tracker", { source, probe, writing }, {
     shape: ({ source: candidate }) => expect(hasFunctions(candidate, REQUIRED_OPERATIONS), `a tracker is an object with ${REQUIRED_OPERATIONS.join(", ")} functions`),
     always: ALWAYS,
-    conditional: { ...CONDITIONAL, ...WRITING, ...FILING, ...UPKEEP },
+    conditional: { ...CONDITIONAL, ...WRITING, ...FILING, ...UPKEEP, ...SETUP },
   });
 }

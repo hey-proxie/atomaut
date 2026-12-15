@@ -109,16 +109,15 @@ export function lookupOwnPrComments(prNumber: number, { run, repo = REPO }: { ru
  * @returns {string | null}
  */
 export function findMeasurementComment(comments: readonly string[]): string | null {
-  for (const body of comments) {
-    if (typeof body !== "string") continue;
-    if (!body.includes(MEASUREMENT_MARKER)) continue;
-    const lower = body.toLowerCase();
-    if (!lower.includes("outside") || !lower.includes("diff")) continue;
-    const hasListedAssertion = body.split("\n").some((line) => /^\s*-\s+\S/.test(line));
-    if (!hasListedAssertion) continue;
-    return body;
-  }
-  return null;
+  return comments.find(isMeasurementComment) ?? null;
+}
+
+/** Whether `body` carries the marker, says the assertions sit outside the diff, and lists at least one. */
+function isMeasurementComment(body: string): boolean {
+  if (typeof body !== "string" || !body.includes(MEASUREMENT_MARKER)) return false;
+  const lower = body.toLowerCase();
+  if (!lower.includes("outside") || !lower.includes("diff")) return false;
+  return body.split("\n").some((line) => /^\s*-\s+\S/.test(line));
 }
 
 /**
@@ -130,8 +129,8 @@ export function parseBlockedByFlag(value: string | undefined): number | null {
   if (typeof value !== "string") return null;
   const match = value.match(/^#?(\d+)$/);
   if (!match) return null;
-  const n = Number(match[1]);
-  return Number.isInteger(n) && n > 0 ? n : null;
+  const blockerNumber = Number(match[1]);
+  return Number.isInteger(blockerNumber) && blockerNumber > 0 ? blockerNumber : null;
 }
 
 /**

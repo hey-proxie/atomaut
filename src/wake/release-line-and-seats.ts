@@ -13,7 +13,7 @@ import { redRunOfHead, rerunFailedJobsOf } from "../ticket-port/ci-reads.ts";
 import { agentTierProfile, namesAgent } from "../agent-label.ts";
 import { haikuTierProfile, type TierProfile } from "../worker-profile.ts";
 import { readWithFirstWaveTogether, runBatch } from "../work-gate/reads/read-memo-and-exit.ts";
-import { HOME_CHECKOUT, homeProjectDeclaration } from "../project-config.ts";
+import { HOME_CHECKOUT, HOME_SETTINGS, homeProjectDeclaration, settingsFileFromCheckout } from "../project-config.ts";
 import { REPO } from "../project-identity.ts";
 import { withOrchestratorOneShot } from "../orchestrator-one-shot.ts";
 import { withCeoOneShot } from "../ceo-one-shot.ts";
@@ -24,7 +24,8 @@ import { sandboxGitEnv } from "../lib/git-env.ts";
 import { readAgents, listingIsComplete, absentSeats, REFUSAL_EXCERPT, firstLine, herdrReason, agentStartArgs, openPane, closedNote } from "../herdr-agents.ts";
 import { persistentEntries, type PersistentEntry } from "../project-roles.ts";
 import { liveToolVersion } from "../lib/tool-version.ts";
-import { readState as readSelftestState, selftestPaths, worthAChild } from "../messaging/selftest.ts";
+import { readState as readSelftestState, selftestPaths, worthAChild } from "../messaging/selftest-state.ts";
+import { commandProgram } from "../command-program.ts";
 import { rows } from "../plugins/rows.ts";
 import type { SpareCycle } from "./fyi-delivery-and-limits.ts";
 import { SESSIONS_FILE, handoffQueuePath, ledgerPathFrom, queueHandoff } from "./seat-reset.ts";
@@ -117,7 +118,7 @@ function startSeat(run: (args: string[]) => string, { name, brief, refusal, ...l
   const pane = openPane(run, name, env, checkout);
   if ("refusal" in pane) return `SEAT NOT STARTED ${name}: ${pane.refusal}`;
   try {
-    run(agentStartArgs(name, "claude", pane.pane, [seatFirstPrompt(name, brief), ...seatStartFlags(launch)]));
+    run(agentStartArgs(name, "claude", pane.pane, [seatFirstPrompt(name, settingsFileFromCheckout(brief)), ...seatStartFlags(launch)]));
   } catch (err) {
     return `SEAT NOT STARTED ${name}: herdr refused to start it (${herdrReason(err)})${closedNote(run, pane.workspace)}`;
   }
@@ -144,7 +145,7 @@ export function seatStartFlags({ model, effort, autocompact }: { model?: string;
 /**
  * What a seat is told when the organisation starts it: who it is, and the brief to read. Nothing else, because the brief says what the seat
  * is for and the orders that follow carry the rest through {@link addressed}.
- *  @param brief the roster's `brief`, relative to the checkout the seat starts in
+ *  @param brief the roster's `brief`, as the seat names it from the checkout it starts in (`settingsFileFromCheckout`)
  */
 export function seatFirstPrompt(name: string, brief: string) {
   return `You are \`${name}\`, an org session in this repository. Use that name wherever a command asks which session you are `
@@ -165,7 +166,7 @@ const SELFTEST_STEP_TIMEOUT_MS = 120_000;
  * @param [deps] `ask` is the question, injectable for a test
  * @returns one line per thing worth a journal read; `[]` when the self-test had nothing to say
  */
-export function checkChairmanPath({ spawn = spawnSync, program = fileURLToPath(new URL("../messaging/selftest.ts", import.meta.url)), queueFile = handoffQueuePath(ledgerPathFrom([])), now = Date.now(),
+export function checkChairmanPath({ spawn = spawnSync, program = commandProgram("messaging:selftest"), queueFile = handoffQueuePath(ledgerPathFrom([])), now = Date.now(),
   ask = () => worthAChild({ state: readSelftestState(selftestPaths(homedir()).state), current: liveToolVersion(), now }) }: { spawn?: typeof spawnSync; program?: string; queueFile?: string; now?: number; ask?: () => ReturnType<typeof worthAChild>; } = {}): string[] {
   // A QUIET TICK STARTS NO PROCESS (a tick that does nothing is pinned at one `node` by `work-tick-cost.test.ts`): the question is answered from the state file and the tag.
   let asked: ReturnType<typeof worthAChild>;
@@ -484,7 +485,7 @@ export const REBUILD_CHECK_SWITCH = "worktree.rebuildCheck";
  * Whether the rebuild check is ON. `readSwitches` types its keys as decision uses and this key is not one, so the key is read by name here; the file's
  * contract (booleans only) is what makes that safe.
  */
-export function rebuildCheckOn(path: string = decisionSwitchesPath(PRIMARY_CHECKOUT)): boolean {
+export function rebuildCheckOn(path: string = decisionSwitchesPath(HOME_SETTINGS)): boolean {
   const switches: Record<string, unknown> = readSwitches(path, { diagnostic: printDiagnostic, state: processState, read: readFileSync });
   return switches[REBUILD_CHECK_SWITCH] === true;
 }
@@ -611,8 +612,8 @@ export function spawnClaimer({ exec = defaultExec, exists = existsSync, worktree
  * verdict, so the FIRST line names the snapshot and not the refusal.
  */
 export function verdictLine(output: string) {
-  const lines = output.split("\n").map((l) => l.trim()).filter(Boolean);
-  const found = lines.find((l) => /NOT CLAIMED|REFUSED|COULD NOT|PARTIALLY WRITTEN|fatal:|error:/i.test(l));
+  const lines = output.split("\n").map((line) => line.trim()).filter(Boolean);
+  const found = lines.find((line) => /NOT CLAIMED|REFUSED|COULD NOT|PARTIALLY WRITTEN|fatal:|error:/i.test(line));
   return (found ?? lines[lines.length - 1] ?? "no output").slice(0, REFUSAL_EXCERPT * 2);
 }
 
@@ -748,7 +749,7 @@ export const ROUTE_AHEAD = 3;
  * it is read from THAT tracker, filed under its keyed ref and logged under `row-<key>-<n>`, so it neither takes nor gives the route of the first tracker's row of the same number.
  * A row that cannot be read or routed is simply absent, and then {@link tierOfRow} does what it did before. Never throws: the route lowers cost and must not cost a start.
  */
-export async function routesForStarts(orders: readonly { causeKey: string }[], { host, ledgerPath, readRow = readRowForTier, route = routeEngineer, projectDir = PRIMARY_CHECKOUT, switchPath }: {
+export async function routesForStarts(orders: readonly { causeKey: string }[], { host, ledgerPath, readRow = readRowForTier, route = routeEngineer, projectDir = HOME_SETTINGS, switchPath }: {
   host: Parameters<typeof routeEngineer>[1]["host"]; ledgerPath: string; readRow?: (row: number, key?: string) => RowForTier; route?: typeof routeEngineer; projectDir?: string; switchPath?: string;
 }): Promise<Map<RouteKey, Routed>> {
   const refs = orders.map(rowRefOfOrder).filter((ref): ref is RowRef => ref !== null).slice(0, ROUTE_AHEAD);
@@ -791,7 +792,7 @@ async function routeOfRead(ref: RowRef, read: RowForTier, routing: StartRouting)
 export const ENRICH_AHEAD = 3;
 export type EnrichDeps = { host: Parameters<typeof routeEngineer>[1]["host"]; ledgerPath: string; projectDir?: string; gh?: Gh };
 
-export const enrichDecisionDeps = ({ host, ledgerPath, projectDir = PRIMARY_CHECKOUT }: EnrichDeps, id: string) =>
+export const enrichDecisionDeps = ({ host, ledgerPath, projectDir = HOME_SETTINGS }: EnrichDeps, id: string) =>
   ({ host, switchesPath: decisionSwitchesPath(projectDir), logPath: decisionLogPathFrom(ledgerPath), id });
 
 /**

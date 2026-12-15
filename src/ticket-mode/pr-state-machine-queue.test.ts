@@ -153,10 +153,10 @@ class QueueWorld {
       }
       case "record-flakes": return { on: "flakes-written", then: step.then };
       case "ask-arm-bot": {
-        if (this.#refuses()) return { on: "armed", record: step.record, because: step.because, refused: "HTTP 500" };
+        if (this.#refuses()) return { on: "armed", record: step.record, because: step.because, refused: "HTTP 500", now: this.#now };
         count(this.#asks, this.#head);
         this.#arm();
-        return { on: "armed", record: step.record, because: step.because, refused: null };
+        return { on: "armed", record: step.record, because: step.because, refused: null, now: this.#now };
       }
       case "hold": {
         if (this.#refuses()) return { on: "held", record: step.record, count: step.count, then: step.then, why: "HTTP 502" };

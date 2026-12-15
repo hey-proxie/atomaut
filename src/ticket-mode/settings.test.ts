@@ -50,6 +50,8 @@ test("the `tickets` block and `stateDir` override the defaults", () => {
     writer: null,
     preflight: [],
     workingState: null,
+    dependencyEpic: null,
+    toolRepository: null,
     connectors: [],
     publish: null,
     drafts: true,
@@ -69,6 +71,8 @@ test("the `tickets` block and `stateDir` override the defaults", () => {
     overlapReserveMinutes: 30,
     stallTimeoutHours: { run: 3, pull: 3 },
     filing: { afterHours: 6, dailyCap: 10 },
+    idleFill: { enabled: true, perDay: 10 },
+    operator: { enabled: true, runsPerDay: 24, actionsPerRun: 8, model: "haiku", maxBudgetUsd: 0.5 },
     suggestMinSample: 20,
     evalTokenCap: 300_000_000,
     ciBudgetMinutes: 300,
@@ -162,6 +166,13 @@ test("a machine names the state a ticket moves to as a worker starts it, and an 
   assert.equal(parseTicketSettings({ clones }, "/home/me").workingState, null, "none by default, so no ticket is moved");
   assert.throws(() => parseTicketSettings({ clones, tickets: { workingState: " " } }, "/home/me"), /tickets\.workingState/);
   assert.equal(parseTicketSettings({ clones, tickets: { workingState: " In Progress " } }, "/home/me").workingState, "In Progress", "spaces around the name are dropped");
+});
+
+test("HEY-8: a machine names the dependency epic and the tool's repository, neither by default, and another shape is refused by its name", () => {
+  const named = parseTicketSettings({ clones, tickets: { dependencyEpic: "ENG-12", toolRepository: "acme/tool.kit" } }, "/home/me");
+  assert.deepEqual([named.dependencyEpic, named.toolRepository], ["ENG-12", "acme/tool.kit"]);
+  for (const bad of ["", "ENG 12", 12, null]) assert.throws(() => parseTicketSettings({ clones, tickets: { dependencyEpic: bad } }, "/home/me"), /tickets\.dependencyEpic/, String(bad));
+  for (const bad of ["", "tool", "a/b/c", "acme/ tool", 3, null]) assert.throws(() => parseTicketSettings({ clones, tickets: { toolRepository: bad } }, "/home/me"), /tickets\.toolRepository/, String(bad));
 });
 
 test("a machine names how a person's chosen pull requests are published, on haiku at low effort unless it says otherwise, with connectors of its own", () => {
@@ -389,6 +400,50 @@ test("A11-554: tickets.filing refuses 0 hours, a cap that is no whole number of 
   for (const bad of [0, -1, "6", null, Number.NaN, Number.POSITIVE_INFINITY, true]) assert.equal(refusedAt({ afterHours: bad }), "tickets.filing.afterHours", `afterHours: ${String(bad)}`);
   for (const bad of [-1, 1.5, "10", null, Number.NaN, true]) assert.equal(refusedAt({ dailyCap: bad }), "tickets.filing.dailyCap", `dailyCap: ${String(bad)}`);
   for (const shape of [6, "6", null, [], { hours: 6 }, { afterHours: 6, other: 1 }]) assert.equal(refusedAt(shape), "tickets.filing", JSON.stringify(shape));
+});
+
+test("A11-559: tickets.idleFill defaults to on and 10 runs a day, and each is set on its own", () => {
+  assert.deepEqual(parseTicketSettings({ clones }, "/home/me").idleFill, { enabled: true, perDay: 10 });
+  assert.deepEqual(parseTicketSettings({ clones, tickets: { idleFill: { enabled: false } } }, "/home/me").idleFill, { enabled: false, perDay: 10 }, "one setting turns it off");
+  assert.deepEqual(parseTicketSettings({ clones, tickets: { idleFill: { perDay: 3 } } }, "/home/me").idleFill, { enabled: true, perDay: 3 });
+});
+
+test("A11-559: tickets.idleFill refuses a perDay of 0 or 1.5, an enabled of \"yes\", and a shape that is no { enabled, perDay }, each by its name", () => {
+  const refusedAt = (idleFill: unknown): string | null => {
+    try {
+      parseTicketSettings({ clones, tickets: { idleFill } }, "/home/me");
+      return null;
+    } catch (err) {
+      return err instanceof TicketSettingsRefusal ? err.field : String(err);
+    }
+  };
+  for (const bad of [0, -1, 1.5, "10", null, Number.NaN, true]) assert.equal(refusedAt({ perDay: bad }), "tickets.idleFill.perDay", `perDay: ${String(bad)}`);
+  for (const bad of ["yes", 1, null, "true"]) assert.equal(refusedAt({ enabled: bad }), "tickets.idleFill.enabled", `enabled: ${String(bad)}`);
+  for (const shape of [10, "on", null, [], { cap: 10 }, { perDay: 10, other: 1 }]) assert.equal(refusedAt(shape), "tickets.idleFill", JSON.stringify(shape));
+});
+
+test("A11-555: tickets.operator defaults to on, 24 runs a day, 8 actions a run, haiku and 50 cents, and each is set on its own", () => {
+  assert.deepEqual(parseTicketSettings({ clones }, "/home/me").operator, { enabled: true, runsPerDay: 24, actionsPerRun: 8, model: "haiku", maxBudgetUsd: 0.5 });
+  assert.deepEqual(parseTicketSettings({ clones, tickets: { operator: { enabled: false } } }, "/home/me").operator, { enabled: false, runsPerDay: 24, actionsPerRun: 8, model: "haiku", maxBudgetUsd: 0.5 });
+  assert.deepEqual(parseTicketSettings({ clones, tickets: { operator: { runsPerDay: 0, actionsPerRun: 3, model: "sonnet", maxBudgetUsd: 1.25 } } }, "/home/me").operator,
+    { enabled: true, runsPerDay: 0, actionsPerRun: 3, model: "sonnet", maxBudgetUsd: 1.25 }, "0 runs a day is the cap that runs none");
+});
+
+test("A11-555: tickets.operator refuses a value of the wrong kind, and a shape that is no operator object, each by its name", () => {
+  const refusedAt = (operator: unknown): string | null => {
+    try {
+      parseTicketSettings({ clones, tickets: { operator } }, "/home/me");
+      return null;
+    } catch (err) {
+      return err instanceof TicketSettingsRefusal ? err.field : String(err);
+    }
+  };
+  for (const bad of ["yes", 1, null]) assert.equal(refusedAt({ enabled: bad }), "tickets.operator.enabled", `enabled: ${JSON.stringify(bad)}`);
+  for (const bad of [-1, 1.5, "24", null, Number.NaN]) assert.equal(refusedAt({ runsPerDay: bad }), "tickets.operator.runsPerDay", `runsPerDay: ${String(bad)}`);
+  for (const bad of [0, -1, 2.5, "8", null]) assert.equal(refusedAt({ actionsPerRun: bad }), "tickets.operator.actionsPerRun", `actionsPerRun: ${String(bad)}`);
+  for (const bad of ["", "two words", "--help", 5, null]) assert.equal(refusedAt({ model: bad }), "tickets.operator.model", `model: ${JSON.stringify(bad)}`);
+  for (const bad of [0, -0.5, "0.5", null, Number.NaN]) assert.equal(refusedAt({ maxBudgetUsd: bad }), "tickets.operator.maxBudgetUsd", `maxBudgetUsd: ${String(bad)}`);
+  for (const shape of [true, "on", null, [], { budget: 1 }, { enabled: true, other: 1 }, { constructor: 1 }, { toString: 1 }]) assert.equal(refusedAt(shape), "tickets.operator", JSON.stringify(shape));
 });
 
 // A11-90: the longest the hourly auto-update waits for a live run, in whole hours.

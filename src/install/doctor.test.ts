@@ -28,6 +28,7 @@ import type { HerdrPlace } from "./herdr-place.ts";
 import type { RunVersion } from "../ticket-mode/queue/queue-pins.ts";
 import { createTailscale, freshState, type TailscaleState } from "../../plugins/tailscale/stub.ts";
 import type { HerdrStatusFile } from "./herdr-upkeep.ts";
+import { releaseLink } from "./terminal-release-fixture.ts";
 import type { ShellReading } from "./shell-command.ts";
 import type { ServiceName, ServiceState } from "./service.ts";
 
@@ -37,7 +38,7 @@ const UNIT_PLACE: HerdrPlace = { kind: "unit", where: "/user.slice/agent-org-her
 const HOUR = 3600e3;
 const TERMINAL = "http://127.0.0.1:7318/?ws={workspace}&pane={pane}&view=terminal";
 // The provider blocks (A11-144): the tracker and the exposure named, each with its own settings, so no alias is read.
-const HOST = JSON.stringify({ clones: { netbox: "/src/netbox" }, tickets: { providers: { tracker: { provider: "linear", key: { keychain: "agent-org-linear" }, ticketLabel: "Ticket mode" },
+const HOST = JSON.stringify({ clones: { netbox: "/src/netbox" }, tickets: { dependencyEpic: "FAKE-1", providers: { tracker: { provider: "linear", key: { keychain: "agent-org-linear" }, ticketLabel: "Ticket mode" },
   exposure: { provider: "local", port: 4800, uiPort: 4801, terminal: TERMINAL } } } });
 /** The same host file with a `primary` project, which is the host that installs the `gh` wrapper. */
 const HOST_WITH_PROJECT = JSON.stringify({ ...JSON.parse(HOST), primary: "p", projects: [] });
@@ -50,21 +51,25 @@ const GH_LISTING = "gh stack  github/gh-stack  v0.2.1\n";
 const ORGANISATION = ["a11ign/nbl-ui-netbox"];
 type Answer = { status: number | null; stdout: string; stderr: string };
 /** The GitHub CLI as the doctor tests see it: the extension is `listing`, and a repository's stacks answer `stacks` (a function of the repository). */
-const ghFake = (listing = GH_LISTING, stacks: (repo: string) => Answer = () => ({ status: 0, stdout: "[]", stderr: "" }), mergeFlow: (repo: string) => { autoMerge: boolean; workflow: boolean } | null = () => ({ autoMerge: true, workflow: true })) =>
+const ghFake = (listing = GH_LISTING, stacks: (repo: string) => Answer = () => ({ status: 0, stdout: "[]", stderr: "" }), mergeFlow: MergeFlow = () => ({ autoMerge: true, workflow: true })) =>
   (args: readonly string[]): Answer => {
     if (args[0] === "extension") return { status: 0, stdout: listing, stderr: "" };
-    // A11-291, A11-274: the merge flow's one read, of the organisation's repositories: the setting, the default branch, the arm workflow's file and, with it, the merge queue ruleset requiring `gate`.
-    if (args[1] === "graphql") {
-      const owner = /organization\(login: "([^"]+)"\)/.exec(args.find((arg) => arg.startsWith("query=")) ?? "")?.[1];
-      const nodes = ORGANISATION.filter((repo) => repo.startsWith(`${owner}/`)).map((repo) => {
-        const flow = mergeFlow(repo);
-        return flow === null ? { name: repo.split("/")[1] } : { name: repo.split("/")[1], isArchived: false, autoMergeAllowed: flow.autoMerge, isPrivate: false, defaultBranchRef: { name: "main" }, object: flow.workflow ? { __typename: "Blob" } : null, bot: null,
-          rulesets: { nodes: flow.workflow ? [{ enforcement: "ACTIVE", rules: { nodes: [{ type: "MERGE_QUEUE" }, { type: "REQUIRED_STATUS_CHECKS", parameters: { requiredStatusChecks: [{ context: "gate" }] } }] } }] : [] } };
-      });
-      return { status: 0, stdout: JSON.stringify({ data: { organization: { repositories: { pageInfo: { hasNextPage: false }, nodes } } } }), stderr: "" };
-    }
+    if (args[1] === "graphql") return mergeFlowAnswer(args, mergeFlow);
     return stacks(args[1].split("/").slice(1, 3).join("/"));
   };
+
+type MergeFlow = (repo: string) => { autoMerge: boolean; workflow: boolean } | null;
+
+/** A11-291, A11-274: the merge flow's one read, of the organisation `args` names: the setting, the default branch, the arm workflow's file and, with it, the merge queue ruleset requiring `gate`, each as `mergeFlow` says. */
+function mergeFlowAnswer(args: readonly string[], mergeFlow: MergeFlow): Answer {
+  const owner = /organization\(login: "([^"]+)"\)/.exec(args.find((arg) => arg.startsWith("query=")) ?? "")?.[1];
+  const nodes = ORGANISATION.filter((repo) => repo.startsWith(`${owner}/`)).map((repo) => {
+    const flow = mergeFlow(repo);
+    return flow === null ? { name: repo.split("/")[1] } : { name: repo.split("/")[1], isArchived: false, autoMergeAllowed: flow.autoMerge, isPrivate: false, defaultBranchRef: { name: "main" }, object: flow.workflow ? { __typename: "Blob" } : null, bot: null,
+      rulesets: { nodes: flow.workflow ? [{ enforcement: "ACTIVE", rules: { nodes: [{ type: "MERGE_QUEUE" }, { type: "REQUIRED_STATUS_CHECKS", parameters: { requiredStatusChecks: [{ context: "gate" }] } }] } }] : [] } };
+  });
+  return { status: 0, stdout: JSON.stringify({ data: { organization: { repositories: { pageInfo: { hasNextPage: false }, nodes } } } }), stderr: "" };
+}
 
 /** The reviewer's helpers as a doctor test sees them: the gate loads (or refuses with `refusal`), and no module is read. */
 const gateLoads = (refusal: string | null = null): ReviewerHelpers => ({ ...gateHelpers(), loadGate: async () => undefined, gateRefusal: () => refusal });
@@ -77,10 +82,11 @@ const integrationsSaying = (stdout: string): DoctorDeps["herdrIntegrations"] => 
 const CODEX_HOME = tmpDirForFile("doctor-codex-");
 writeFileSync(join(CODEX_HOME, "config.toml"), '[projects."/src/netbox"]\ntrust_level = "trusted"\n');
 
-/** Linear as the tracker's `ticket label` row asks it (A11-500): the workspace's one team, FAKE, whose labels are `labels`. Nothing reaches the network. */
+/** Linear as the tracker's rows ask it (A11-500, HEY-8): the workspace's one team, FAKE, whose labels are `labels`, and the ticket FAKE-1, which {@link HOST} names as the dependency epic. Nothing reaches the network. */
 const linearLabels = (labels: readonly string[] = ["Ticket mode"]): typeof fetch => async (_url, init) => {
   const { query } = JSON.parse(String(init?.body)) as { query: string };
-  const data = query.includes("issueLabels") ? { issueLabels: { nodes: labels.map((name) => ({ name, isGroup: false })) } } : { teams: { nodes: [{ id: "t1", key: "FAKE" }] } };
+  const data = query.includes("issueLabels") ? { issueLabels: { nodes: labels.map((name) => ({ name, isGroup: false })) } }
+    : query.includes("issues(") ? { issues: { nodes: [{ id: "uuid-FAKE-1" }] } } : { teams: { nodes: [{ id: "t1", key: "FAKE" }] } };
   return new Response(JSON.stringify({ data }), { status: 200 });
 };
 
@@ -205,7 +211,7 @@ test("doctor passes every check on a working install, and never prints the key",
   assert.deepEqual(checks.map(({ name, ok }) => [name, ok]), [
     ["node", true], ["pnpm", true], ["launcher", true], ["agent-org command", true], ["host file", true], ["herdr", true], ["herdr claude integration", true], ["herdr codex integration", true], ["herdr opencode integration", true], ["herdr version", true], ["ticket writer", true], ["instance service", true],
     ["instance answering", true], ["herdr service", true], ["herdr scope", true], ["ui service", true], ["ui answering", true], ["ui build", true], ["terminal address", true], ["terminal service", true],
-    ["terminal answering", true], ["tracker key", true], ["linear mcp", true], ["linear calls", true], ["ticket label", true], ["tracker (linear)", true], ["gh wrapper", true], ["gh stack", true], ["code host (github)", true],
+    ["terminal answering", true], ["tracker key", true], ["linear mcp", true], ["linear calls", true], ["tracker states", true], ["ticket label", true], ["dependency epic", true], ["tracker (linear)", true], ["gh wrapper", true], ["gh stack", true], ["code host (github)", true],
     ["publisher (none)", true], ["reviewer (none)", true], ["local ports", true], ["local terminal", true], ["exposure (local)", true], ["messaging (none)", true], ["pairing", true],
     ["auto-update service", true], ["watchdog service", true], ["update lag", true], ["flaky tests", true], ["chromium", true], ["chromium headless shell", true],
   ]);
@@ -620,13 +626,15 @@ test("doctor passes the gh wrapper check as not applicable on a host that declar
 });
 
 test("doctor does not skip the gh wrapper check on a host file that is not accepted, and says the host file is wrong", async () => {
-  for (const unaccepted of ["{}", "not json"]) {
-    let asked = false;
-    const checks = byName(await diagnose(deps({ readFile: () => unaccepted, hostPlace: async () => { asked = true; return { kind: "unreadable", reason: "x" }; } })));
-    assert.equal(checks["host file"].ok, false, unaccepted);
-    assert.equal(asked, true, `${unaccepted}: the place is still asked`);
-  }
+  for (const unaccepted of ["{}", "not json"]) await assertPlaceStillAsked(unaccepted);
 });
+
+async function assertPlaceStillAsked(unaccepted: string): Promise<void> {
+  let asked = false;
+  const checks = byName(await diagnose(deps({ readFile: () => unaccepted, hostPlace: async () => { asked = true; return { kind: "unreadable", reason: "x" }; } })));
+  assert.equal(checks["host file"].ok, false, unaccepted);
+  assert.equal(asked, true, `${unaccepted}: the place is still asked`);
+}
 
 test("doctor says a gh wrapper is not a pass when reading the host's place throws, and still prints the rest of the report", async () => {
   const checks = await diagnose(deps({ readFile: () => HOST_WITH_PROJECT, hostPlace: async () => { throw new Error("field `primary` REFUSED: it is missing\nsecond line"); } }));
@@ -642,7 +650,7 @@ test("doctor says a gh wrapper it could not check is not a pass", async () => {
 });
 
 /** A host file whose `tickets` block is `tickets`, over the ports and key every doctor test here uses. */
-const hostWith = (tickets: Record<string, unknown>) => JSON.stringify({ clones: { netbox: "/src/netbox" }, tickets: { port: 4800, uiPort: 4801, linearKey: { keychain: "agent-org-linear" }, ...tickets } });
+const hostWith = (tickets: Record<string, unknown>) => JSON.stringify({ clones: { netbox: "/src/netbox" }, tickets: { port: 4800, uiPort: 4801, linearKey: { keychain: "agent-org-linear" }, dependencyEpic: "FAKE-1", ...tickets } });
 
 test("A11-94: doctor says whether the ticket writer is configured, and fails one that cannot read a Linear ticket to check for duplicates", async () => {
   const writer = { run: "Run the a11ign:create-ticket skill for this request: {request}, in {dir}." };
@@ -909,7 +917,7 @@ test("A11-169: doctor says a breaking update that is draining, and fails a drain
 // A11-158: agent-org plugins. The doctor names each plugin and whether it is disabled, says what the registry refused and which plugin implements a contract major agent-org does not read,
 // runs the doctor checks of an enabled bundled plugin, and says what the project's messaging key holds.
 const PUBLISH = { provider: "slack", run: "post {prs} into {dir}", connectors: ["^mcp__chat__send"] };
-const hostWithProviders = (providers: Record<string, unknown>): string => JSON.stringify({ clones: { netbox: "/src/netbox" }, tickets: { providers: { ...JSON.parse(HOST).tickets.providers, ...providers } } });
+const hostWithProviders = (providers: Record<string, unknown>): string => JSON.stringify({ clones: { netbox: "/src/netbox" }, tickets: { dependencyEpic: "FAKE-1", providers: { ...JSON.parse(HOST).tickets.providers, ...providers } } });
 
 /** The catalog a test reads: this checkout's plugins and the fakes, with `plugins` in place of the one of the same name. */
 function catalogWith(plugins: readonly CatalogPlugin[], refusals: Catalog["refusals"] = []): Catalog {
@@ -1032,63 +1040,74 @@ test("A11-162: a messaging key the reader or the loader refuses is one failing r
 test("A11-162 done-when: `agent-org plugin enable local` takes a served board off the tailnet through the real plugin, and doctor is green before and after, asking Tailscale nothing after", async () => {
   const dir = mkdtempSync(join(tmpdir(), "switch-"));
   try {
-    // A `tailscale` on PATH that holds its serve config in a file, so the command (a process of its own, for the real loader) and this test see one machine.
-    const bin = join(dir, "bin");
-    mkdirSync(bin);
-    writeFileSync(join(bin, "tailscale"), `#!/bin/sh\nexec "${process.execPath}" "${fileURLToPath(new URL("../../plugins/tailscale/stub.ts", import.meta.url))}" "$@"\n`, { mode: 0o755 });
-    const stateFile = join(dir, "tailscale.json");
-    // The real loader's `exec` refuses `tailscale` under the test runner (A11-279): this test opts in on purpose, for the stand-in first on PATH.
-    const environment = { PATH: `${bin}:${process.env.PATH ?? ""}`, TAILSCALE_STUB_STATE: stateFile, [TAILSCALE_OPT_IN_ENV]: "1" };
-    const tailscale = (...args: string[]) => spawnSync("tailscale", args, { env: { ...process.env, ...environment }, encoding: "utf8" });
-    const held = () => Object.keys(JSON.parse(readFileSync(stateFile, "utf8")).web as Record<string, unknown>);
-    // The host: its exposure block names tailscale, over the ports and terminal the doctor tests use; the board is served as `agent-org start ui` and `start terminal` serve it.
-    const hostPath = join(dir, "host.json");
-    const served = JSON.parse(HOST);
-    served.tickets.providers.exposure = { ...served.tickets.providers.exposure, provider: "tailscale" };
-    writeFileSync(hostPath, JSON.stringify(served));
-    assert.equal(tailscale("serve", "--bg", "--https=9443", "http://127.0.0.1:4801").status, 0);
-    assert.equal(tailscale("serve", "--bg", "--https=9444", "http://127.0.0.1:7318").status, 0);
-    const doctorOver = async (hostText: string, state: ReturnType<typeof freshState>, over: Partial<DoctorDeps> = {}) => {
-      const programs = execOf();
-      const stub = createTailscale(state);
-      return diagnose(deps({ readFile: () => hostText, exec: (file, args) => (file === "tailscale" ? stub(file, args) : programs(file, args)), ...over }));
-    };
-    const before = await doctorOver(readFileSync(hostPath, "utf8"), JSON.parse(readFileSync(stateFile, "utf8")), { probe: async () => 200 });
-    assert.deepEqual(before.filter((check) => !check.ok), [], "POSITIVE CONTROL: doctor is green while the board is served on the tailnet, so the green after is not an inert harness");
-    assert.equal(byName(before)["exposure (tailscale)"].ok, true);
-    assert.deepEqual(held().sort(), ["agents.tail1234.ts.net:9443", "agents.tail1234.ts.net:9444"]);
-
-    const lines: string[] = [];
-    const saved = { PATH: process.env.PATH, TAILSCALE_STUB_STATE: process.env.TAILSCALE_STUB_STATE, [TAILSCALE_OPT_IN_ENV]: process.env[TAILSCALE_OPT_IN_ENV] };
-    Object.assign(process.env, environment);
-    let status: number;
-    try {
-      status = await runPlugin(["enable", "local"], { hostPath, catalog: defaultCatalog(), log: (line) => lines.push(line), error: (line) => lines.push(line) });
-    } finally {
-      process.env.PATH = saved.PATH;
-      for (const name of ["TAILSCALE_STUB_STATE", TAILSCALE_OPT_IN_ENV] as const) {
-        if (saved[name] === undefined) delete process.env[name];
-        else process.env[name] = saved[name];
-      }
-    }
-    assert.equal(status, 0, lines.join("\n"));
-    assert.match(lines.join("\n"), /took this board's tailscale serve entries off the tailnet: ui \(port 9443\), terminal \(port 9444\)/);
-    assert.deepEqual(held(), [], "both of this board's entries are gone from the tailnet");
-    assert.equal(JSON.parse(readFileSync(hostPath, "utf8")).tickets.providers.exposure.provider, "local");
-    assert.match(lines.join("\n"), /run `agent-org start instance`, `agent-org start ui` and `agent-org start terminal`/, "the restart it names");
-
-    // The restart and the doctor ask Tailscale nothing: it is not the exposure now.
-    const after = JSON.parse(readFileSync(stateFile, "utf8"));
-    const calls = after.calls.length;
-    const green = await doctorOver(readFileSync(hostPath, "utf8"), freshState(after));
-    assert.deepEqual(green.filter((check) => !check.ok), [], "doctor is green once the exposure is local");
-    assert.equal(byName(green)["exposure (local)"].ok, true);
-    assert.equal(byName(green).tailscale, undefined, "and says nothing of the tailnet");
-    assert.equal(after.calls.length, calls);
+    await assertSwitchToLocalIsGreen(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+async function assertSwitchToLocalIsGreen(dir: string): Promise<void> {
+  // A `tailscale` on PATH that holds its serve config in a file, so the command (a process of its own, for the real loader) and this test see one machine.
+  const bin = join(dir, "bin");
+  mkdirSync(bin);
+  writeFileSync(join(bin, "tailscale"), `#!/bin/sh\nexec "${process.execPath}" "${fileURLToPath(new URL("../../plugins/tailscale/stub.ts", import.meta.url))}" "$@"\n`, { mode: 0o755 });
+  const stateFile = join(dir, "tailscale.json");
+  // The real loader's `exec` refuses `tailscale` under the test runner (A11-279): this test opts in on purpose, for the stand-in first on PATH.
+  const environment = { PATH: `${bin}:${process.env.PATH ?? ""}`, TAILSCALE_STUB_STATE: stateFile, [TAILSCALE_OPT_IN_ENV]: "1" };
+  const tailscale = (...args: string[]) => spawnSync("tailscale", args, { env: { ...process.env, ...environment }, encoding: "utf8" });
+  const held = () => Object.keys(JSON.parse(readFileSync(stateFile, "utf8")).web as Record<string, unknown>);
+  // The host: its exposure block names tailscale, over the ports and terminal the doctor tests use; the board is served as `agent-org start ui` and `start terminal` serve it.
+  const hostPath = join(dir, "host.json");
+  const served = JSON.parse(HOST);
+  served.tickets.providers.exposure = { ...served.tickets.providers.exposure, provider: "tailscale" };
+  writeFileSync(hostPath, JSON.stringify(served));
+  assert.equal(tailscale("serve", "--bg", "--https=9443", "http://127.0.0.1:4801").status, 0);
+  assert.equal(tailscale("serve", "--bg", "--https=9444", "http://127.0.0.1:7318").status, 0);
+  const doctorOver = async (hostText: string, state: ReturnType<typeof freshState>, over: Partial<DoctorDeps> = {}) => {
+    const programs = execOf();
+    const stub = createTailscale(state);
+    return diagnose(deps({ readFile: () => hostText, exec: (file, args) => (file === "tailscale" ? stub(file, args) : programs(file, args)), ...over }));
+  };
+  const before = await doctorOver(readFileSync(hostPath, "utf8"), JSON.parse(readFileSync(stateFile, "utf8")), { probe: async () => 200 });
+  assert.deepEqual(before.filter((check) => !check.ok), [], "POSITIVE CONTROL: doctor is green while the board is served on the tailnet, so the green after is not an inert harness");
+  assert.equal(byName(before)["exposure (tailscale)"].ok, true);
+  assert.deepEqual(held().sort(), ["agents.tail1234.ts.net:9443", "agents.tail1234.ts.net:9444"]);
+
+  const lines: string[] = [];
+  const status = await withProcessEnv(environment, () => runPlugin(["enable", "local"], { hostPath, catalog: defaultCatalog(), log: (line) => lines.push(line), error: (line) => lines.push(line) }));
+  assert.equal(status, 0, lines.join("\n"));
+  assert.match(lines.join("\n"), /took this board's tailscale serve entries off the tailnet: ui \(port 9443\), terminal \(port 9444\)/);
+  assert.deepEqual(held(), [], "both of this board's entries are gone from the tailnet");
+  assert.equal(JSON.parse(readFileSync(hostPath, "utf8")).tickets.providers.exposure.provider, "local");
+  assert.match(lines.join("\n"), /run `agent-org start instance`, `agent-org start ui` and `agent-org start terminal`/, "the restart it names");
+
+  // The restart and the doctor ask Tailscale nothing: it is not the exposure now.
+  const after = JSON.parse(readFileSync(stateFile, "utf8"));
+  const calls = after.calls.length;
+  const green = await doctorOver(readFileSync(hostPath, "utf8"), freshState(after));
+  assert.deepEqual(green.filter((check) => !check.ok), [], "doctor is green once the exposure is local");
+  assert.equal(byName(green)["exposure (local)"].ok, true);
+  assert.equal(byName(green).tailscale, undefined, "and says nothing of the tailnet");
+  assert.equal(after.calls.length, calls);
+}
+
+function withProcessEnv(environment: Record<string, string>, work: () => Promise<number>): Promise<number> {
+  const saved = { PATH: process.env.PATH, TAILSCALE_STUB_STATE: process.env.TAILSCALE_STUB_STATE, [TAILSCALE_OPT_IN_ENV]: process.env[TAILSCALE_OPT_IN_ENV] };
+  Object.assign(process.env, environment);
+  return restoringProcessEnv(saved, work);
+}
+
+async function restoringProcessEnv(saved: Record<string, string | undefined>, work: () => Promise<number>): Promise<number> {
+  try {
+    return await work();
+  } finally {
+    process.env.PATH = saved.PATH;
+    for (const name of ["TAILSCALE_STUB_STATE", TAILSCALE_OPT_IN_ENV] as const) {
+      if (saved[name] === undefined) delete process.env[name];
+      else process.env[name] = saved[name];
+    }
+  }
+}
 
 // ---- A11-163: one section per plugin
 
@@ -1100,19 +1119,21 @@ test("A11-163: doctor prints a section per agent-org plugin in concern order, ea
   const lines = linesOf(checks);
   const headers = lines.filter((line) => /^[a-z][a-z ]*: /.test(line) && !/^(?:ok|FAIL) /.test(line));
   assert.deepEqual(headers, [
-    "tracker: linear (enabled, contract 1.12, plugins/linear)",
-    "code host: github (enabled, contract 4.8, plugins/github)",
+    "tracker: linear (enabled, contract 1.14, plugins/linear)",
+    "code host: github (enabled, contract 4.9, plugins/github)",
     "publisher: none",
     "reviewer: none",
     "exposure: local (enabled, contract 1.1, plugins/local)",
     "messaging: none",
   ]);
-  const tracker = lines.indexOf("tracker: linear (enabled, contract 1.12, plugins/linear)");
+  const tracker = lines.indexOf("tracker: linear (enabled, contract 1.14, plugins/linear)");
   assert.match(lines[tracker + 1], /^ {2}ok {4}tracker key: /, "the plugin's own checks are indented beneath its header");
   assert.match(lines[tracker + 2], /^ {2}ok {4}linear mcp: /);
   assert.match(lines[tracker + 3], /^ {2}ok {4}linear calls: /, "A11-359: the board's calls to Linear are the plugin's third row");
-  assert.match(lines[tracker + 4], /^ {2}ok {4}ticket label: Ticket mode, which team FAKE has$/, "A11-500: the label `file_ticket` files with is the fourth");
-  assert.match(lines[tracker + 5], /^ {2}ok {4}tracker \(linear\): /, "and the concern's row that summarises them closes the section");
+  assert.match(lines[tracker + 4], /^ {2}ok {4}tracker states: no planned or working state is set, so none is checked$/, "HEY-8: the team's states are the fourth");
+  assert.match(lines[tracker + 5], /^ {2}ok {4}ticket label: Ticket mode, which team FAKE has$/, "A11-500: the label `file_ticket` files with is the fifth");
+  assert.match(lines[tracker + 6], /^ {2}ok {4}dependency epic: FAKE-1, which the tracker has$/, "HEY-8: the epic of the board's own tickets is the sixth");
+  assert.match(lines[tracker + 7], /^ {2}ok {4}tracker \(linear\): /, "and the concern's row that summarises them closes the section");
   assert.match(lines[tracker - 1], /^ok {4}terminal answering: /, "the machine's checks stand outside the sections, before them");
   // A11-500: `repairAll` lets the first row that carries a fix decide it, so the service rows, which read each service's state, must come before the plugins' rows that carry the same start.
   const firstSectioned = checks.findIndex(({ section }) => section !== undefined);
@@ -1138,12 +1159,12 @@ test("A11-163: a plugin that failed to load is a FAIL row in its own section wit
   const plugins = fakeAgentOrgPlugins({ catalog: () => catalogWith([bundled]), load: async () => ({ loaded: [], unbuilt: [], refusals: [refusal] }) });
   const checks = await diagnose(deps({ readFile: () => hostWithProviders({ tracker: { provider: "fake-tracker" } }), agentOrgPlugins: plugins }));
   const lines = linesOf(checks);
-  const at = lines.indexOf("tracker: fake-tracker (failed, contract 1.12, plugins/fake-tracker)");
+  const at = lines.indexOf("tracker: fake-tracker (failed, contract 1.14, plugins/fake-tracker)");
   assert.notEqual(at, -1, `the header says failed: ${lines.filter((line) => /^tracker/.test(line)).join(" / ")}`);
   assert.equal(lines[at + 1], `  FAIL  plugin fake-tracker: ${refusal.why}`);
   assert.equal(lines[at + 2], "        fix: update agent-org, or the plugin");
   assert.match(lines[at + 3], /^ {2}FAIL {2}tracker \(fake-tracker\): /, "the concern's row fails with it");
-  assert.ok(lines.includes("code host: github (enabled, contract 4.8, plugins/github)"), "the code host's section is untouched");
+  assert.ok(lines.includes("code host: github (enabled, contract 4.9, plugins/github)"), "the code host's section is untouched");
   assert.equal(checks.every((check) => check.ok), false, "a failing plugin fails the run");
   assert.equal((await diagnose(deps())).every((check) => check.ok), true, "and a working install is still green");
 });
@@ -1279,16 +1300,18 @@ test("A11-223: doctor reports herdr's version against the one this release pins:
 });
 
 test("A11-223: a herdr newer or older than the pin is a warning with the pinned step, never `herdr update`, and the exit code is unchanged", async () => {
-  for (const [printed, detail] of [["herdr 0.9.5", "herdr 0.9.5, this release pins 0.9.3"], ["herdr 0.9.1", "herdr 0.9.1, this release pins 0.9.3"]] as const) {
-    const checks = await diagnose(deps({ herdrStatus: () => SEEN, herdrVersion: () => printed }));
-    const row = byName(checks)["herdr version"];
-    assert.deepEqual([row.ok, row.warning, row.detail], [true, true, detail]);
-    assert.equal(row.fix, PINNED_STEP(LINUX_HAND));
-    assert.ok(!(row.fix ?? "").includes("herdr update"));
-    assert.ok(checks.every((check) => check.ok), "nothing else fails, so doctor exits 0");
-    assert.match(report(checks), new RegExp(`^WARN {2}herdr version: ${detail.replaceAll(".", "\\.")}\\n {6}fix: at a quiet moment`, "m"));
-  }
+  for (const [printed, detail] of [["herdr 0.9.5", "herdr 0.9.5, this release pins 0.9.3"], ["herdr 0.9.1", "herdr 0.9.1, this release pins 0.9.3"]] as const) await assertPinWarning(printed, detail);
 });
+
+async function assertPinWarning(printed: string, detail: string): Promise<void> {
+  const checks = await diagnose(deps({ herdrStatus: () => SEEN, herdrVersion: () => printed }));
+  const row = byName(checks)["herdr version"];
+  assert.deepEqual([row.ok, row.warning, row.detail], [true, true, detail]);
+  assert.equal(row.fix, PINNED_STEP(LINUX_HAND));
+  assert.ok(!(row.fix ?? "").includes("herdr update"));
+  assert.ok(checks.every((check) => check.ok), "nothing else fails, so doctor exits 0");
+  assert.match(report(checks), new RegExp(`^WARN {2}herdr version: ${detail.replaceAll(".", "\\.")}\\n {6}fix: at a quiet moment`, "m"));
+}
 
 test("A11-223: the pinned step names the build of the machine doctor runs on", async () => {
   const mac = byName(await diagnose(deps({ herdrVersion: () => "herdr 0.9.5", platform: "darwin", arch: "arm64" })))["herdr version"];
@@ -1356,19 +1379,39 @@ test("A11-287: a step the last update recorded as not taking for the newest rele
   const old = JSON.stringify([copy("devswha.herdr-web-ui", "v0.4.13", 1)]);
   const row = (await herdrRows({ herdrStatus: () => newestSeen("v0.4.16", failed), herdrPlugins: () => old }))[WEB];
   assert.deepEqual([row.ok, row.detail], [false, "at v0.4.13, the newest release is v0.4.16, and `herdr plugin install devswha/herdr-web-ui --ref v0.4.16 -y` did not take: error: bun install failed"]);
-  assert.equal(row.fix, "run `herdr plugin install devswha/herdr-web-ui --ref v0.4.16 -y` by hand and read its output; `agent-org update` tries it again each run, and stops reporting this once it takes");
+  assert.equal(row.fix, "run `herdr plugin install devswha/herdr-web-ui --ref v0.4.16 -y` by hand and read its output; `agent-org update` does not run it again for this release, and stops reporting this once it takes");
+  const taken = (await herdrRows({ herdrStatus: () => newestSeen("v0.4.16", failed), herdrPlugins: () => web("v0.4.16") }))[WEB];
+  assert.deepEqual([taken.ok, taken.detail], [true, "at v0.4.16, which is the newest release"], "HEY-78: the plugin is there and built, by a repair or a hand fix, so the record of its install is over");
+  const past = (await herdrRows({ herdrStatus: () => newestSeen("v0.4.16", failed), herdrPlugins: () => web("v0.4.17") }))[WEB];
+  assert.equal(past.ok, true, "nor is one moved past it, which a repair would move back");
   const newer = (await herdrRows({ herdrStatus: () => newestSeen("v0.4.17", failed), herdrPlugins: () => old }))[WEB];
   assert.deepEqual([newer.ok, newer.warning], [true, true], "a newer release is out: the update tries it, so this is the ordinary warning");
 });
 
 test("A11-500: an installed herdr plugin whose folder has no node_modules or no dist fails, whatever release it is at (A11-469)", async () => {
-  const gone = (missing: readonly string[]) => (path: string) => !missing.some((folder) => path === `/h/p/devswha.herdr-web-ui-1/${folder}`);
+  const gone = (missing: readonly string[]) => (path: string) => !path.includes("/.ovis/") && !missing.some((folder) => path === `/h/p/devswha.herdr-web-ui-1/${folder}`);
   const both = (await herdrRows({ herdrStatus: () => SEEN, herdrPlugins: () => web("v0.4.13"), exists: gone(["node_modules", "dist"]) }))[WEB];
-  assert.deepEqual([both.ok, both.detail, both.fix], [false, "at v0.4.13, and its folder /h/p/devswha.herdr-web-ui-1 has no node_modules and no dist, so it cannot run", "run `agent-org doctor --fix`, which installs bun when this machine has none and reinstalls it; `agent-org update` reinstalls it too where bun is installed"]);
+  assert.deepEqual([both.ok, both.detail, both.fix], [false, "at v0.4.13, and its folder /h/p/devswha.herdr-web-ui-1 has no prebuilt release (.ovis/server/bin) and no node_modules/dist, so it cannot run", "run `agent-org doctor --fix`, which installs bun when this machine has none and reinstalls it; `agent-org update` tries that once per release where bun is installed"]);
+  const released = (await herdrRows({ herdrStatus: () => SEEN, herdrPlugins: () => web("v0.4.13"), exists: (path) => !/\/(node_modules|dist|from-source)$/.test(path), realpath: releaseLink }))[WEB];
+  assert.deepEqual([released.ok, released.warning], [true, undefined], "HEY-78: a prebuilt release needs no node_modules and no dist");
   const dist = (await herdrRows({ herdrStatus: () => SEEN, herdrPlugins: () => web("v0.4.12"), exists: gone(["dist"]) }))[WEB];
   assert.deepEqual([dist.ok, dist.detail], [false, "at v0.4.12, and its folder /h/p/devswha.herdr-web-ui-1 has no dist, so it cannot run"], "the missing build is the row, not the warning that it is behind");
   const built = (await herdrRows({ herdrStatus: () => SEEN, herdrPlugins: () => web("v0.4.13") }))[WEB];
   assert.deepEqual([built.ok, built.warning], [true, undefined]);
+});
+
+test("HEY-87: doctor shows the herdr plugin copies row among the herdr rows, only when herdr is on PATH, and says nothing when the machine keeps no copies by folder", async () => {
+  const copies = { dir: "/h/.config/herdr/plugins/github-installations", left: [3, 4, 5].map((n) => ({ path: `/h/.config/herdr/plugins/github-installations/devswha.ovis/${n}-0`, plugin: "devswha.ovis" })), untracked: 0, bytes: 3 * 1024 ** 3, unreadable: [] };
+  const row = (await herdrRows({ herdrPluginCopies: () => copies }))["herdr plugin copies"];
+  assert.deepEqual([row.ok, row.warning, row.detail], [true, true, "3 plugin copies herdr has not freed take 3.0 GB (devswha.ovis)"]);
+  assert.match(row.fix ?? "", /`agent-org stop herdr` then `agent-org start herdr`/);
+  assert.equal(row.repair, undefined, "doctor --fix never restarts herdr");
+  const unreadable = await herdrRows({ herdrPluginCopies: () => ({ ...copies, left: [], bytes: 0, unreadable: [{ path: copies.dir, why: "EACCES" }] }) });
+  assert.deepEqual([unreadable["herdr plugin copies"], unreadable["herdr plugin installations"].warning], [undefined, true], "an installations folder that cannot be read is a warning, not an empty count");
+  assert.equal((await herdrRows({ herdrPluginCopies: () => null }))["herdr plugin copies"], undefined, "herdr before 0.9.5");
+  assert.equal((await herdrRows({}))["herdr plugin copies"], undefined, "no reading given");
+  const noHerdr = await herdrRows({ which: (name) => (name === "herdr" ? null : `/home/me/.local/bin/${name}`), herdrIntegrations: () => { throw new Error("not asked"); }, herdrPluginCopies: () => { throw new Error("not asked"); } });
+  assert.equal(noHerdr["herdr plugin copies"], undefined, "herdr is not on PATH");
 });
 
 test("A11-184: a herdr status file that cannot be read fails one row, with the command that writes it again", async () => {
@@ -1563,12 +1606,14 @@ test("A11-292: doctor fails a declared key that does not round-trip through a re
   const keys: DoctorDeps["declaredRepositories"] = async () => [{ key: ".github", repo: "a11ign/.github" }, { key: "lab-2", repo: "a11ign/lab" }, { key: "Lab", repo: "a11ign/Lab" }];
   const rows = cloneRows(await diagnose(deps({ readFile: () => withClones({ ".github": "/c/github", "lab-2": "/c/lab", Lab: "/c/Lab" }), declaredRepositories: keys })));
   assert.equal(rows.length, 3);
-  for (const row of rows) {
-    assert.equal(row.ok, false, row.name);
-    assert.match(row.detail, /does not survive a reviewer's label: `reviewer-.+-1` reads back as no reviewer, so no pull request of a11ign\/.+ is reviewed$/);
-    assert.match(row.fix ?? "", /^give a11ign\/.+ a key of lower-case letters, digits and hyphens that does not end in `-<digits>`, in `code` of project.json$/);
-  }
+  for (const row of rows) assertKeyRefused(row);
 });
+
+function assertKeyRefused(row: Awaited<ReturnType<typeof diagnose>>[number]): void {
+  assert.equal(row.ok, false, row.name);
+  assert.match(row.detail, /does not survive a reviewer's label: `reviewer-.+-1` reads back as no reviewer, so no pull request of a11ign\/.+ is reviewed$/);
+  assert.match(row.fix ?? "", /^give a11ign\/.+ a key of lower-case letters, digits and hyphens that does not end in `-<digits>`, in `code` of project.json$/);
+}
 
 test("A11-292: doctor asks the project's repositories only of a host that has a project, and says when the declaration cannot be read", async () => {
   assert.deepEqual(cloneRows(await diagnose(deps({ readFile: () => HOST, declaredRepositories: DECLARED }))), [], "a ticket-only host declares no repository");
@@ -1577,13 +1622,15 @@ test("A11-292: doctor asks the project's repositories only of a host that has a 
 });
 
 test("A11-292: the doctor and onboard import on a machine where no project resolves, so the doctor can still say so", () => {
-  for (const file of ["doctor.ts", "onboard.ts"]) {
-    const url = new URL(`./${file}`, import.meta.url).href;
-    const imported = spawnSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(url)});`],
-      { env: { PATH: process.env.PATH ?? "", HOME: "/nonexistent", AGENT_ORG_HOST: "/nonexistent/host.json" }, encoding: "utf8", cwd: "/" });
-    assert.equal(imported.status, 0, `${file}: ${imported.stderr.split("\n").find((line) => /Error|REFUSED/.test(line)) ?? imported.stderr}`);
-  }
+  for (const file of ["doctor.ts", "onboard.ts"]) assertImportsWithNoProject(file);
 });
+
+function assertImportsWithNoProject(file: string): void {
+  const url = new URL(`./${file}`, import.meta.url).href;
+  const imported = spawnSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(url)});`],
+    { env: { PATH: process.env.PATH ?? "", HOME: "/nonexistent", AGENT_ORG_HOST: "/nonexistent/host.json" }, encoding: "utf8", cwd: "/" });
+  assert.equal(imported.status, 0, `${file}: ${imported.stderr.split("\n").find((line) => /Error|REFUSED/.test(line)) ?? imported.stderr}`);
+}
 
 // A11-298: a queued run that has waited more than two hours on the same ticket is listed, with what it waits on and whether that ticket can move.
 const longWait = (key: string, on: string, { moves, kind = "files" }: { moves: boolean; kind?: "blocker" | "files" }) => ({ key, on, kind, since: Date.UTC(2026, 9, 25, 13, 0, 0), holder: { moves, words: `${on} is ${moves ? "In progress" : "Blocked"}, so it ${moves ? "can" : "cannot"} move by itself` } });
@@ -1685,9 +1732,10 @@ function recordingSeams(host = HOST): { calls: string[]; seams: RepairSeams } {
       installHerdr: async () => { calls.push("install herdr"); return { path: "/home/me/.local/bin/herdr", version: "0.9.3" }; },
       moveAside: (path) => { calls.push(`move aside ${path}`); return `${path}.aside`; },
       editHostFile: (edits) => { const made = edits(JSON.parse(host) as Record<string, unknown>); calls.push(`edit host ${JSON.stringify(made)}`); return made.length === 0 ? null : "/home/me/host.json.before"; },
+      editProjectFile: async () => { calls.push("edit project"); return "/repo/.agent-org/project.json.bak"; },
       fetchUiBuild: () => { calls.push("fetch ui build"); return { line: "fetched", failed: false }; },
       cloneRepository: async (repo) => { calls.push(`clone ${repo}`); return repo.split("/")[1]; },
-      reinstallHerdrPlugin: async (repo) => { calls.push(`reinstall herdr plugin ${repo}`); return `reinstalled ${repo}`; },
+      reinstallHerdrPlugin: async (repo, tag) => { calls.push(`reinstall herdr plugin ${repo}${tag === undefined ? "" : ` at ${tag}`}`); return `reinstalled ${repo}`; },
     },
   };
 }
@@ -1728,16 +1776,18 @@ test("A11-500: herdr's integrations are installed as the update installs them, a
   assert.deepEqual(unlisted.calls, [], "the unlisted opencode integration warns and repairs nothing");
 });
 
-test("A11-500: a herdr plugin whose build is gone is reinstalled, and a step the update recorded as failing runs the update, which tries it again", async () => {
-  const unbuilt = await repairedOn({ herdrPlugins: () => web("v0.4.13"), exists: (path) => !path.endsWith("/dist") });
+test("A11-500, HEY-78: a herdr plugin whose build is gone is reinstalled, and so is one whose install the update recorded as failing, which the update holds; a failed restart runs the update", async () => {
+  const unbuilt = await repairedOn({ herdrPlugins: () => web("v0.4.13"), exists: (path) => !path.includes("/.ovis/") && !path.endsWith("/dist") });
   assert.deepEqual(unbuilt.calls, ["reinstall herdr plugin devswha/herdr-web-ui"]);
   assert.deepEqual(unbuilt.lines, ["repaired herdr plugin devswha/herdr-web-ui: reinstalled devswha/herdr-web-ui"]);
-  const inUpdate = await repairedOn({ herdrPlugins: () => web("v0.4.13"), exists: (path) => !path.endsWith("/dist") }, { context: "update" });
+  const inUpdate = await repairedOn({ herdrPlugins: () => web("v0.4.13"), exists: (path) => !path.includes("/.ovis/") && !path.endsWith("/dist") }, { context: "update" });
   assert.deepEqual(inUpdate.calls, [], "the update's own upkeep reinstalls it: no second build in the same run");
-  assert.match(inUpdate.lines.join("\n"), /^left to the update that is running now: herdr plugin devswha\/herdr-web-ui: /);
+  assert.match(inUpdate.lines.join("\n"), /^left to `agent-org doctor --fix`, since the update installs a plugin only once per release: herdr plugin devswha\/herdr-web-ui: /);
   const failed = { command: "herdr plugin install devswha/herdr-web-ui --ref v0.4.13 -y", tag: "v0.4.13", output: "error: bun install failed", at: "2026-10-25T09:50:00.000Z" };
   const recorded = await repairedOn({ herdrPlugins: () => web("v0.4.12"), herdrStatus: () => newestSeen("v0.4.13", failed) });
-  assert.deepEqual(recorded.calls, ["agent-org update"]);
+  assert.deepEqual(recorded.calls, ["reinstall herdr plugin devswha/herdr-web-ui at v0.4.13"], "the update does not install the same release again, so the repair does");
+  const restart = { ...failed, command: "agent-org start terminal" };
+  assert.deepEqual((await repairedOn({ herdrPlugins: () => web("v0.4.13"), herdrStatus: () => newestSeen("v0.4.13", restart) })).calls, ["agent-org update"]);
 });
 
 test("A11-500: herdr at another version than its pin is frozen, and left for a person", async () => {
@@ -1829,11 +1879,11 @@ test("A11-500: a passing row carries no repair, and a reader given no seams gets
 
 test("A11-500: a host file edit never writes a provider block with no provider: with none, the repair fails and says onboard writes it", async () => {
   const writer = { run: "Run the a11ign:create-ticket skill for this request: {request}, in {dir}." };
-  const noBlock = JSON.stringify({ clones: { netbox: "/src/netbox" }, tickets: { writer, providers: { exposure: { provider: "local", port: 4800, uiPort: 4801 } } } });
+  const noBlock = JSON.stringify({ clones: { netbox: "/src/netbox" }, tickets: { writer, dependencyEpic: "FAKE-1", providers: { exposure: { provider: "local", port: 4800, uiPort: 4801 } } } });
   const { calls, lines } = await repairedOn({ readFile: (path) => (path.endsWith("host.json") ? noBlock : HOST) }, { host: noBlock });
   assert.ok(lines.some((line) => line.startsWith("could not repair ticket writer: the host file has no tracker block that names its provider")), lines.join("\n"));
   assert.deepEqual(calls, [`edit host ${JSON.stringify([{ path: ["tickets", "providers", "exposure", "terminal"], value: TERMINAL }])}`], "only the terminal is written: the exposure block names its provider");
-  const noExposure = JSON.stringify({ clones: { netbox: "/src/netbox" }, tickets: { providers: { tracker: { provider: "linear", key: { keychain: "agent-org-linear" }, ticketLabel: "Ticket mode" } } } });
+  const noExposure = JSON.stringify({ clones: { netbox: "/src/netbox" }, tickets: { dependencyEpic: "FAKE-1", providers: { tracker: { provider: "linear", key: { keychain: "agent-org-linear" }, ticketLabel: "Ticket mode" } } } });
   const terminal = await repairedOn({ readFile: (path) => (path.endsWith("host.json") ? noExposure : HOST) }, { host: noExposure });
   assert.ok(terminal.lines.some((line) => line.startsWith("could not repair terminal address: the host file has no exposure block that names its provider")), terminal.lines.join("\n"));
   assert.ok(!terminal.calls.some((call) => call.startsWith("edit host")));
@@ -1894,4 +1944,17 @@ test("A11-500: a host file the reader refuses still carries the old keys' move, 
   const checks = byName(await diagnose(deps({ readFile: () => "{ not json", repairs: seams })));
   assert.equal(checks["host file"].ok, false);
   assert.equal(checks["host file"].repair?.says, "move the old keys into tickets.providers, keeping the old host file beside it");
+});
+
+test("HEY-74: doctor's report carries a warning, right after the host file row, for a settings folder whose project.json is not committed", async () => {
+  const host = JSON.stringify({ ...JSON.parse(HOST_WITH_PROJECT), projects: [{ id: "p", checkout: "/src/p", settings: "/settings/p" }] });
+  const asked: string[] = [];
+  const checks = await diagnose(deps({ readFile: () => host, git: async (root, args) => {
+    asked.push(root);
+    return { status: 0, stdout: args.includes("rev-parse") ? "true\n" : " M .agent-org/project.json\n" };
+  } }));
+  const at = checks.findIndex((check) => check.name === "settings p");
+  assert.equal(checks[at - 1].name, "host file");
+  assert.deepEqual([checks[at].ok, checks[at].warning, checks[at].detail], [true, true, "settings changed and not committed: review with git diff"]);
+  assert.deepEqual([...new Set(asked)], ["/settings/p"]);
 });

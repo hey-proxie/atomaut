@@ -43,8 +43,8 @@
 // A TYPE FILE: it imports nothing at run time. The atomic reviewer (`plugins/atomic-reviewer`, A11-161) implements it; `ticket-mode/reviewer-port.ts` re-exports these types,
 // so no caller changed when the contract moved. A machine with no enabled reviewer plugin starts none: "none" is the absence of one.
 
-/** The reviewer contract's version, `<major>.<minor>`: a minor only adds, and a major breaks (`src/plugins/version.ts`). 2.1 (A11-496) adds the optional `text` and `trust` of a `stuck` {@link ReviewerDialog}. 2.2 (A11-549) adds the optional `approvalOnlyRed` of a {@link ReviewBrief}. */
-export const REVIEWER_CONTRACT_VERSION = "2.2";
+/** The reviewer contract's version, `<major>.<minor>`: a minor only adds, and a major breaks (`src/plugins/version.ts`). 2.1 (A11-496) adds the optional `text` and `trust` of a `stuck` {@link ReviewerDialog}. 2.2 (A11-549) adds the optional `approvalOnlyRed` of a {@link ReviewBrief}. 2.3 (HEY-82) adds the optional `rereview.askedDecision` of a {@link ReviewBrief}. */
+export const REVIEWER_CONTRACT_VERSION = "2.3";
 
 /** A pull request at one head: its url, and the commit the reviewer reads and the verdict is on. */
 export type ReviewerRef = Readonly<{ pr: string; head: string }>;
@@ -59,7 +59,7 @@ export type ReviewBodyLine = Readonly<{ kind: "removed" | "added"; text: string 
  * What the pool tells a reviewer beyond the pull request (A11-156). `doneWhen` is the ticket's Done-when section, both parts, or null when the pool holds no ticket for the pull request (one a person
  * opened, or a run since removed): then the pull request body is the only copy of the contract the reviewer has. `rereview` is present when the head already has this reviewer's review that asked for
  * changes and something has answered it with no new commit (A11-235): a trusted account has replied to it, or the pull request description changed since the reviewer's last look (`body`, contract 1.5, the changed lines;
- * absent when it did not change). `replies` may then be empty. The reviewer reads the answer and still reviews the whole diff, and its approval names the standing review.
+ * absent when it did not change). `replies` may then be empty. It is present too when a person asked by hand for a `needs a decision` head to be read again (HEY-100), and then nothing may have answered. The reviewer reads the answer and still reviews the whole diff, and its approval names the standing review.
  * `step` is present when the pull request's body says `Partial: step N of M` (A11-175): the pull request is one step of the ticket's plan, `section` is that step's text of the plan, or null when the pool
  * could not find it. The reviewer holds the pull request to that step, and the ticket's Done-when is for the last step.
  * `decisions` is present when the ticket states explicit decisions (A11-213), as the ticket words them, and absent when the pool holds no ticket or it states none: they override a general direction the reviewer holds.
@@ -70,9 +70,10 @@ export type ReviewBodyLine = Readonly<{ kind: "removed" | "added"; text: string 
  * `rereview.planDecisions` (contract 1.10, A11-290) is the lines of the plan's decisions that changed since the reviewer's last look at the head, absent when they did not change.
  * `rereview.decisions` (contract 1.7, A11-250) is the lines of those decisions that changed since the reviewer's last look at the head, absent when they did not change; `rereview.unsupported` (contract 1.7) is each reply or new
  * description line that claims a person decided something and does not link the ticket's decisions, absent when none does.
+ * `rereview.askedDecision` (contract 2.3, HEY-82) is true when the review being answered is the reviewer's own `needs a decision` comment and not a block: the verdict door refuses no second verdict over it. A reviewer of 2.2 ignores it and is told of a block.
  * `approvalOnlyRed` (contract 2.2, A11-549) is true when the head's checks have not settled green and the only red among them is the refusal that its approval does not cover it: the reviewer is started for it, and told that its verdict is what clears that red. Absent otherwise.
  */
-export type ReviewBrief = Readonly<{ doneWhen: string | null; decisions?: string; planDecisions?: string; escalation?: string; closedWork?: string; step?: ReviewStep; closing?: ReviewClosing; approvalOnlyRed?: true; rereview?: Readonly<{ replies: readonly ReviewerReply[]; body?: readonly ReviewBodyLine[]; decisions?: readonly ReviewBodyLine[]; planDecisions?: readonly ReviewBodyLine[]; unsupported?: readonly string[] }> }>;
+export type ReviewBrief = Readonly<{ doneWhen: string | null; decisions?: string; planDecisions?: string; escalation?: string; closedWork?: string; step?: ReviewStep; closing?: ReviewClosing; approvalOnlyRed?: true; rereview?: Readonly<{ replies: readonly ReviewerReply[]; body?: readonly ReviewBodyLine[]; decisions?: readonly ReviewBodyLine[]; planDecisions?: readonly ReviewBodyLine[]; unsupported?: readonly string[]; askedDecision?: true }> }>;
 
 /** The plan step a pull request finishes: step `step` of `of`, and the plan's text for it, or null when the pool found none. */
 export type ReviewStep = Readonly<{ step: number; of: number; section: string | null }>;

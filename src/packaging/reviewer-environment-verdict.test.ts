@@ -21,6 +21,9 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { skipUnlessProgram } from "../lib/needs-program.ts";
+
+const NEEDS_JQ = skipUnlessProgram("jq", "the stand-in gh applies the door's --jq filters with it");
 
 const DOOR = fileURLToPath(new URL("../../plugins/github/reviewer/pr-review-verdict.sh", import.meta.url));
 const SKILL = fileURLToPath(new URL("../skills/row-review/SKILL.md", import.meta.url));
@@ -62,7 +65,7 @@ esac
   }
 }
 
-test("#1398 POSITIVE CONTROL: an (environment) verdict that quotes its command is posted", () => {
+test("#1398 POSITIVE CONTROL: an (environment) verdict that quotes its command is posted", { skip: NEEDS_JQ }, () => {
   const { status, posted, stderr } = runDoor("not-convinced", ENVIRONMENT_OPENER, QUOTED_COMMAND);
   assert.equal(status, 0, stderr);
   assert.equal(posted.length, 1, "the review posted");
@@ -83,7 +86,7 @@ test("#1398 REFUSED: a bare tag in backticks is not a quoted command", () => {
   assert.deepEqual(posted, []);
 });
 
-test("#1398 CONTROL: a convinced verdict that only uses the word (environment) is not refused", () => {
+test("#1398 CONTROL: a convinced verdict that only uses the word (environment) is not refused", { skip: NEEDS_JQ }, () => {
   const opener = `**Review of #7 at \`${HEAD.slice(0, 8)}\`, by reviewer-7: convinced (environment is fine, CI run 41).**`;
   const { status, posted, stderr } = runDoor("convinced", opener, NO_COMMAND);
   assert.equal(status, 0, stderr);

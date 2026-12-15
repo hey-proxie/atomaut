@@ -6,12 +6,14 @@
 //
 // ASYNCHRONOUS, because a fetch of a large repository takes seconds and the pool runs inside the board's server, which must keep answering.
 //
-// A BRANCH THAT ALREADY EXISTS IS NOT REUSED. It is somebody's work (an earlier run, or a person's), and a worker started on it would build on
-// commits nobody briefed it about. The caller reports it and starts nothing.
+// A BRANCH WHOSE FOLDER IS GONE IS ATTACHED AGAIN (HEY-84): the branch asked for is the ticket's own, so what it holds is an earlier run's work,
+// which the command names to the worker. A branch checked out somewhere else is in use there, and is refused.
+import { isStepBranch } from "./board-view/plan-steps.ts";
 import { execFile } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { sandboxGitEnv } from "../lib/git-env.ts";
+import { realLocation } from "../lib/real-location.ts";
 
 /** `git` run in `cwd`. Every call names its checkout: a `git` that names none asks whichever repository the process is in. */
 export type Git = (cwd: string, args: string[]) => Promise<string>;
@@ -21,12 +23,17 @@ export const defaultGit: Git = (cwd, args) => new Promise((resolve, reject) => {
   execFile("git", args, { cwd, encoding: "utf8", env: sandboxGitEnv() }, (err, stdout, stderr) => (err ? reject(Object.assign(err, { stdout, stderr })) : resolve(stdout)));
 });
 
-/** A worktree made or reused: its repository, path and base branch, and, when it was made from a stacked branch (`from`), the commit it was branched at. */
-export type Prepared = Readonly<{ repo: string; path: string; base: string; sha?: string }>;
+/**
+ * A worktree made or reused: its repository, path and base branch; when it was made from a stacked branch (`from`), the commit it was branched at;
+ * and when it was attached to a branch that already existed, how many commits that branch holds and `origin/<base>` does not (`reattached`), how
+ * many it lacks of them (`behind`), and the ref a deleted folder's detached HEAD was kept on (`pinned`).
+ */
+export type Prepared = Readonly<{ repo: string; path: string; base: string; sha?: string; reattached?: number; behind?: number; pinned?: string }>;
 
 /**
  * A worktree of `clone` at `path` on a new `branch`, from the remote's default branch, freshly fetched, or from the remote's branch `from`, such
- * as the branch of a ticket this one is stacked on. REFUSES, starting nothing, when the branch already exists in the clone or the path is taken.
+ * as the branch of a ticket this one is stacked on. A `branch` the clone already has is attached as it is ({@link reattachWorktree}).
+ * REFUSES, starting nothing, when the path is taken or the branch is checked out elsewhere.
  */
 export async function addWorktree({ repo, clone, path, branch, from }: { repo: string; clone: string; path: string; branch: string; from?: string },
   git: Git = defaultGit): Promise<Prepared> {
@@ -34,12 +41,59 @@ export async function addWorktree({ repo, clone, path, branch, from }: { repo: s
   const base = from ?? parseDefaultBranch(await git(clone, ["ls-remote", "--symref", "origin", "HEAD"]));
   await git(clone, ["fetch", "--quiet", "origin", base]);
   const exists = await git(clone, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`]).then(() => true, () => false);
-  if (exists) throw new Error(`${repo}: branch ${branch} already exists in ${clone}; it is earlier work, so it is not reused`);
+  if (exists) return reattachWorktree({ repo, clone, path, branch, base }, git);
   await git(clone, ["worktree", "add", "--quiet", "-b", branch, path, `origin/${base}`]);
   // Recorded only for a stacked branch: the commit the worktree was branched at, which a later rebase is made from (`stack-rebase.ts`).
   if (from === undefined) return { repo, path, base };
   const sha = (await git(clone, ["rev-parse", `origin/${base}`])).trim();
   return { repo, path, base, sha };
+}
+
+/**
+ * A worktree of `repo` at `path` on the `branch` that `clone` already has, after the folder an earlier run worked in was removed, made through `git`.
+ * The branch is attached as it is, and counted against `base`. A folder deleted behind git's back is still registered, and `add` refuses its path
+ * until that one registration is dropped. No `--force`: git itself refuses a locked registration.
+ */
+async function reattachWorktree({ repo, clone, path, branch, base }: { repo: string; clone: string; path: string; branch: string; base: string }, git: Git): Promise<Prepared> {
+  const registered = await registeredWorktrees(clone, git);
+  const here = realLocation(path);
+  const elsewhere = registered.find((tree) => tree.branch === branch && realLocation(tree.path) !== here);
+  if (elsewhere) throw new Error(`${repo}: branch ${branch} is checked out at ${elsewhere.path}, so it is not attached at ${path}`);
+  const stale = registered.find((tree) => realLocation(tree.path) === here);
+  const pinned = stale === undefined ? undefined : await dropRegistration(clone, stale, git);
+  await git(clone, ["worktree", "add", "--quiet", path, branch]);
+  const reattached = await countCommits(clone, `origin/${base}..refs/heads/${branch}`, git);
+  const behind = await countCommits(clone, `refs/heads/${branch}..origin/${base}`, git);
+  return { repo, path, base, reattached, ...(behind > 0 ? { behind } : {}), ...(pinned === undefined ? {} : { pinned }) };
+}
+
+/** A worktree a clone has registered: its folder, the commit it is on, and the branch, or none when its HEAD is detached. */
+type Registered = Readonly<{ path: string; head: string; branch: string | undefined }>;
+
+/** The worktrees `clone` has registered, read through `git`, whether or not their folders are still there. */
+async function registeredWorktrees(clone: string, git: Git): Promise<Registered[]> {
+  const blocks = (await git(clone, ["worktree", "list", "--porcelain"])).split("\n\n").filter((block) => block.startsWith("worktree "));
+  return blocks.map((block) => ({
+    path: block.slice("worktree ".length, block.indexOf("\n")),
+    head: /^HEAD (\S+)$/m.exec(block)?.[1] ?? "",
+    branch: /^branch refs\/heads\/(.+)$/m.exec(block)?.[1],
+  }));
+}
+
+/**
+ * Unregister the worktree `tree`, whose folder is gone, from `clone`, through `git`. A detached HEAD is held by that registration alone, so its
+ * commit is first put on a ref, which is returned.
+ */
+async function dropRegistration(clone: string, tree: Registered, git: Git): Promise<string | undefined> {
+  const pinned = tree.branch === undefined ? `refs/salvage/detached-${tree.head}` : undefined;
+  if (pinned !== undefined) await git(clone, ["update-ref", pinned, tree.head]);
+  await git(clone, ["worktree", "remove", tree.path]);
+  return pinned;
+}
+
+/** How many commits `range` holds in `clone`, asked through `git`. */
+async function countCommits(clone: string, range: string, git: Git): Promise<number> {
+  return Number((await git(clone, ["rev-list", "--count", range])).trim());
 }
 
 /** The remote's default branch, e.g. `develop`, from `ls-remote --symref origin HEAD`. PURE over that command's output. */
@@ -51,12 +105,29 @@ export function parseDefaultBranch(lsRemote: string): string {
 
 /**
  * The worktree an earlier run of the same ticket left, to continue in on a retry: it must be at `path` and on `branch`. Throws when it is not,
- * because then it is not that run's.
+ * because then it is not that run's. A worktree on the branch `from`, which a step stacked on it is made from, is moved to `branch` ({@link advanceWorktree}).
  */
-export async function reuseWorktree({ repo, clone, path, branch }: { repo: string; clone: string; path: string; branch: string }, git: Git = defaultGit): Promise<Prepared> {
+export async function reuseWorktree({ repo, clone, path, branch, from }: { repo: string; clone: string; path: string; branch: string; from?: string }, git: Git = defaultGit): Promise<Prepared> {
   const on = (await git(path, ["rev-parse", "--abbrev-ref", "HEAD"])).trim();
+  if (on !== branch && isStepOn(branch, from, on)) return advanceWorktree({ repo, clone, path, branch, from }, git);
   if (on !== branch) throw new Error(`${repo}: ${path} is on ${on}, not ${branch}, so it is not this ticket's earlier run`);
   return { repo, path, base: parseDefaultBranch(await git(clone, ["ls-remote", "--symref", "origin", "HEAD"])) };
+}
+
+/** Whether `branch` is the branch of a plan step stacked on `from` (A11-557), and the worktree is still on `from`, the branch it is made from: `on`. PURE. */
+const isStepOn = (branch: string, from: string | undefined, on: string): from is string => isStepBranch(branch) && on === from;
+
+/**
+ * The worktree an earlier step of the ticket left, at `path` on the branch `from`, moved to a new branch `branch` made from the remote's `from` in `clone` (A11-557), through `git`. A STEP STACKED ON THE STEP BEFORE IT works in the folder that step used, on a branch of its own.
+ * REFUSES, changing nothing, when the worktree holds uncommitted work, which the earlier step's worker did not finish, or when `branch` exists in the clone already, since it is earlier work that is not reused. `repo` names the repository in the refusal.
+ */
+async function advanceWorktree({ repo, clone, path, branch, from }: { repo: string; clone: string; path: string; branch: string; from: string }, git: Git): Promise<Prepared> {
+  if ((await git(path, ["status", "--porcelain"])).trim() !== "") throw new Error(`${repo}: ${path} holds uncommitted work on ${from}, so ${branch} is not made from it`);
+  await git(clone, ["fetch", "--quiet", "origin", from]);
+  const exists = await git(clone, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`]).then(() => true, () => false);
+  if (exists) throw new Error(`${repo}: branch ${branch} already exists in ${clone}; it is earlier work, so it is not reused`);
+  await git(path, ["checkout", "--quiet", "-b", branch, `origin/${from}`]);
+  return { repo, path, base: from, sha: (await git(path, ["rev-parse", `origin/${from}`])).trim() };
 }
 
 /** Where a ticket's worktree for one repository goes: `<root>/<ticket>/<repo>`, so one ticket's repositories sit side by side. */

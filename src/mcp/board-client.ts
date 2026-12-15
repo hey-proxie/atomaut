@@ -21,16 +21,16 @@ export class BoardRefusal extends Error {
   }
 }
 
-/** How long a read may take, when it is not {@link CALL_MS}: the doctor's read waits for the doctor, which takes minutes (A11-504). */
-export type ReadOptions = Readonly<{ timeoutMs?: number }>;
+/** How long a call may take, when it is not {@link CALL_MS}: the doctor's read waits for the doctor, which takes minutes (A11-504), and a review's write for a reviewer to start (HEY-5). */
+export type CallOptions = Readonly<{ timeoutMs?: number }>;
 
 /** What the tools ask of the board: a read, and a write with a JSON body. Each answers the route's JSON, or throws {@link BoardRefusal} or {@link BoardUnreachable}. */
 export type BoardClient = Readonly<{
-  read(path: string, options?: ReadOptions): Promise<unknown>;
-  send(path: string, body: Readonly<Record<string, unknown>>): Promise<unknown>;
+  read(path: string, options?: CallOptions): Promise<unknown>;
+  send(path: string, body: Readonly<Record<string, unknown>>, options?: CallOptions): Promise<unknown>;
 }>;
 
-/** How long one call may take before it is given up as not answering, unless the read names its own. */
+/** How long one call may take before it is given up as not answering, unless the call names its own. */
 export const CALL_MS = 20_000;
 
 type Fetch = (url: string, init: RequestInit) => Promise<Response>;
@@ -61,34 +61,42 @@ export function readBoardClients(env: Record<string, string | undefined> = proce
 export function boardClientOf(port: number, key: string, { request = fetch, service = BOARD_SERVICE }: ClientOptions = {}): BoardClient {
   const base = `http://127.0.0.1:${port}`;
   async function call(method: "GET" | "POST", path: string, body?: Readonly<Record<string, unknown>>, timeoutMs: number = CALL_MS): Promise<unknown> {
-    let response: Response;
-    try {
-      response = await request(`${base}${path}`, {
-        method, signal: AbortSignal.timeout(timeoutMs),
-        headers: { "x-ticket-token": key, ...(body === undefined ? {} : { "content-type": "application/json" }) },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      });
-    } catch (error) {
-      const cause = (error as { cause?: { code?: string } })?.cause?.code ?? (error as Error)?.message ?? String(error);
-      throw new BoardUnreachable(`${service.what} at ${base} is not answering (${cause}): is ${service.command} running?`);
-    }
+    const response = await responseOrUnreachable(() => request(`${base}${path}`, {
+      method, signal: AbortSignal.timeout(timeoutMs),
+      headers: { "x-ticket-token": key, ...(body === undefined ? {} : { "content-type": "application/json" }) },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    }), { service, base });
     if (!response.ok) throw await refusalOf(response);
     return response.json();
   }
-  return { read: (path, options) => call("GET", path, undefined, options?.timeoutMs), send: (path, body) => call("POST", path, body) };
+  return { read: (path, options) => call("GET", path, undefined, options?.timeoutMs), send: (path, body, options) => call("POST", path, body, options?.timeoutMs) };
+}
+
+/** What `send` answers; THROWS {@link BoardUnreachable}, naming the `service` at `base`, when it gets no response. */
+async function responseOrUnreachable(send: () => Promise<Response>, { service, base }: Readonly<{ service: Service; base: string }>): Promise<Response> {
+  try {
+    return await send();
+  } catch (error) {
+    const cause = (error as { cause?: { code?: string } })?.cause?.code ?? (error as Error)?.message ?? String(error);
+    throw new BoardUnreachable(`${service.what} at ${base} is not answering (${cause}): is ${service.command} running?`);
+  }
 }
 
 /** The sentence a failed response carries: its `error`, else its text, else its status. */
 async function refusalOf(response: Response): Promise<BoardRefusal> {
   const text = await response.text().catch(() => "");
-  let said = text.trim();
+  const said = errorSentenceOf(text);
+  return new BoardRefusal(response.status, said === "" ? `the board answered ${response.status}` : said);
+}
+
+/** The `error` string of a JSON body; any other `text`, JSON or not, is the reason as it came, trimmed. PURE. */
+function errorSentenceOf(text: string): string {
   try {
     const parsed = JSON.parse(text) as { error?: unknown };
-    if (typeof parsed?.error === "string") said = parsed.error;
+    return typeof parsed?.error === "string" ? parsed.error : text.trim();
   } catch {
-    // Not JSON: the text as it came is the reason.
+    return text.trim();
   }
-  return new BoardRefusal(response.status, said === "" ? `the board answered ${response.status}` : said);
 }
 
 /** The sentence an agent is answered with for a call that failed: the board's own, or why it was not reached. */

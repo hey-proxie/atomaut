@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { CHECK_CHANGED_RULE, PUSH_ONCE_RULE } from "../ticket-mode/ci-spend/rules.ts";
 import { escalationList } from "../ticket-mode/escalation.ts";
 import { END_AT_PUSH } from "../ticket-mode/ci-wait.ts";
+import { LIVE_HOST_RULE } from "../ticket-mode/live-host-rule.ts";
 import { agentOrgHome, type Env } from "./paths.ts";
 
 export const WORKER_NOTES = `# Worker house rules
@@ -18,6 +19,7 @@ export const WORKER_NOTES = `# Worker house rules
 - **Identity.** Every \`gh\` call goes out as the GitHub login this machine's \`gh\` uses. Never set \`GH_TOKEN\` by hand.
 - **Toolchain and pushes.** ${PUSH_ONCE_RULE}
 - **Checks while you work.** ${CHECK_CHANGED_RULE}
+- **The live host file.** ${LIVE_HOST_RULE}
 - **After a push.** ${END_AT_PUSH}
 - **Releases.** A change to a published package carries a changeset. A change with no release says \`no-release: <reason>\` in the pull request body.
 - **Acceptance.** A pull request carries \`.acceptance/<branch>.md\`. It says what the change does and gives an \`Acceptance:\` bash block that proves it. The reviewer runs that block.
@@ -77,21 +79,22 @@ export function houseNotes({ env, home, keys, exists, read, profile = {} }: Read
   env: Env; home: string; keys: Readonly<Record<string, unknown>>; exists: (path: string) => boolean; read: (path: string) => string;
   profile?: Readonly<Partial<Record<"worker" | "review", string>>>;
 }>): HouseNotes {
-  const writes: { path: string; text: string }[] = [];
-  const named: Partial<Record<NoteKey, string>> = {};
-  const lines: string[] = [];
-  for (const { key, file, shipped, profile: profileKey } of NOTES) {
-    const path = join(agentOrgHome(env, home), file);
-    if (keys[key] !== undefined) {
-      lines.push(`tickets.${key} is named already: its notes are left as they are`);
-    } else if (exists(path)) {
-      lines.push(`${path} exists, so it is kept and not overwritten, and tickets.${key} is not set`);
-    } else {
-      const from = profile[profileKey];
-      writes.push({ path, text: from === undefined ? shipped : read(from) });
-      named[key] = path;
-      lines.push(`wrote ${path}${from === undefined ? "" : `, copied from ${from}`}, and named it under tickets.${key}`);
-    }
-  }
-  return { writes, keys: named, lines };
+  const done = NOTES.map((note) => noteDone(note, join(agentOrgHome(env, home), note.file), { keys, exists, read, profile }));
+  return {
+    writes: done.flatMap(({ write }) => write ?? []),
+    keys: Object.fromEntries(done.flatMap(({ key, write }) => (write === undefined ? [] : [[key, write.path]]))),
+    lines: done.map(({ line }) => line),
+  };
+}
+
+/** What is done about one note: the line that says it, and the file to write when it is written. */
+type NoteDone = Readonly<{ key: NoteKey; line: string; write?: Readonly<{ path: string; text: string }> }>;
+
+function noteDone(note: (typeof NOTES)[number], path: string, { keys, exists, read, profile = {} }: Omit<Parameters<typeof houseNotes>[0], "env" | "home">): NoteDone {
+  const { key } = note;
+  if (keys[key] !== undefined) return { key, line: `tickets.${key} is named already: its notes are left as they are` };
+  if (exists(path)) return { key, line: `${path} exists, so it is kept and not overwritten, and tickets.${key} is not set` };
+  const from = profile[note.profile];
+  const write = { path, text: from === undefined ? note.shipped : read(from) };
+  return { key, line: `wrote ${path}${from === undefined ? "" : `, copied from ${from}`}, and named it under tickets.${key}`, write };
 }

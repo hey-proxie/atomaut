@@ -4,10 +4,10 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { agentOrgCommand } from "../acceptance-commands/suite-and-checkout-commands.ts";
 import { COMMANDS, FIXED_ARGS } from "../commands.ts";
-import { HOME_CHECKOUT, PROJECT_DECLARATION_PATH, ProjectDeclarationRefusal } from "../project-config.ts";
+import { HOME_CHECKOUT, HOME_SETTINGS, PROJECT_DECLARATION_PATH, ProjectDeclarationRefusal } from "../project-config.ts";
 import { roleBriefPath } from "../project-roles.ts";
 import { installedToolLink, toolDir } from "../install/tool-versions.ts";
-import { HostConfigRefusal, LONG_RUNNING_TEMPLATES, TEMPLATE_SUFFIX, homeHostConfig, leadsWorkspacesText, readBeforeTick, readUnitsDeclaration, renderTemplate, renderedName, templateValues } from "../host-config.ts";
+import { HostConfigRefusal, LONG_RUNNING_TEMPLATES, TEMPLATE_SUFFIX, homeHostConfig, hostConfigPath, primarySettingsOf, settingsOf, leadsWorkspacesText, readBeforeTick, readUnitsDeclaration, renderTemplate, renderedName, templateValues } from "../host-config.ts";
 
 /**
  * Where the TOOL keeps the units and scripts it ships: the unit templates (each a service and a timer, #2620, child 3f of #69). The `gh` routing wrapper and the scripts that run `gh` (the board-report dispatcher and the
@@ -38,9 +38,10 @@ const TOOL_SRC = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 /**
  * Where the PROJECT keeps the units that are its own -- a11ign's corpus and fleet clocks -- read beside the tool's, so `host:check`
- * and `host:install` see one set (#2620; ADR 0040, decision 9). They are plain files, named by the project and copied verbatim.
+ * and `host:install` see one set (#2620; ADR 0040, decision 9). They are plain files, named by the project and copied verbatim, and
+ * settings files like the rest of `.agent-org/`, so they are under the settings root (HEY-2).
  */
-export const PROJECT_UNITS_DIR = join(REPO_ROOT, ".agent-org/units");
+export const PROJECT_UNITS_DIR = join(HOME_SETTINGS, ".agent-org/units");
 
 // --- #2620: THE PARTITION OF WHAT THE HOST DIRECTORY HELD, recorded once, WHERE THIS FILE READS IT
 //
@@ -188,17 +189,17 @@ const OTHER_TOOL_FORMS: Readonly<Record<string, ReadonlyArray<readonly [RegExp, 
   ],
   "board-report.service.in": [
     [/^ExecStart=\/usr\/bin\/bash packages\/agent-org\/plugins\/github\/host\/board-report-dispatch\.sh$/m,
-      "Environment=AGENT_ORG_PROJECT=$CHECKOUT/.agent-org/project.json\nExecStart=/usr/bin/bash plugins/github/host/board-report-dispatch.sh"],
+      "Environment=AGENT_ORG_PROJECT=$SETTINGS/.agent-org/project.json\nExecStart=/usr/bin/bash plugins/github/host/board-report-dispatch.sh"],
   ],
   // THE WEEKLY TOKEN-EFFICIENCY POST (a11ign/a11ign#3627): the same two lines as the board dispatcher, for the same reason (the script reads `$AGENT_ORG_PROJECT`).
   "trace-weekly.service.in": [
     [/^ExecStart=\/usr\/bin\/bash packages\/agent-org\/plugins\/github\/host\/trace-weekly-post\.sh$/m,
-      "Environment=AGENT_ORG_PROJECT=$CHECKOUT/.agent-org/project.json\nExecStart=/usr/bin/bash plugins/github/host/trace-weekly-post.sh"],
+      "Environment=AGENT_ORG_PROJECT=$SETTINGS/.agent-org/project.json\nExecStart=/usr/bin/bash plugins/github/host/trace-weekly-post.sh"],
   ],
   // THE DAILY MANAGER-SPEND POST (a11ign/a11ign#4505, agent-org#912): the same two lines as the weekly report's, for the same reason (the script reads `$AGENT_ORG_PROJECT`).
   "manager-spend-post.service.in": [
     [/^ExecStart=\/usr\/bin\/bash packages\/agent-org\/plugins\/github\/host\/manager-spend-post\.sh$/m,
-      "Environment=AGENT_ORG_PROJECT=$CHECKOUT/.agent-org/project.json\nExecStart=/usr/bin/bash plugins/github/host/manager-spend-post.sh"],
+      "Environment=AGENT_ORG_PROJECT=$SETTINGS/.agent-org/project.json\nExecStart=/usr/bin/bash plugins/github/host/manager-spend-post.sh"],
   ],
   // THE /TMP FIXTURE JANITOR (a11ign/a11ign#3849): run from the tool's checkout, like the prune above it.
   "tmp-prune.service.in": [
@@ -313,7 +314,7 @@ export function namesIn(dir: string, read: typeof readdirSync): string[] {
  * says whether to install it could not be read is the failure this module exists to refuse.
  * @param {string} [root] @param {typeof readFileSync} [read] @returns {Set<string>}
  */
-export function declaredProjectKeys(root: string = REPO_ROOT, read: typeof readFileSync = readFileSync): Set<string> {
+export function declaredProjectKeys(root: string = HOME_SETTINGS, read: typeof readFileSync = readFileSync): Set<string> {
   const path = join(root, ".agent-org/project.json");
   try {
     const parsed = JSON.parse(String(read(path, "utf8")));
@@ -347,7 +348,7 @@ export function leadsDirectory({ host }: ShippedDeps = {}) {
  * @param {string} unit @param {ShippedDeps} [deps] @returns {string | null}
  */
 export function shippedUnitText(unit: string, deps: ShippedDeps = {}): string | null {
-  const { toolDir, projectDir, read, values, host, beforeTicks } = shippedContext(deps);
+  const { toolDir, projectDir, read, values, host, beforeTicks, hostFile } = shippedContext(deps);
   const plain = textOf(join(toolDir, unit), read);
   if (plain !== null) return plain;
   const prefix = values().prefix;
@@ -358,7 +359,17 @@ export function shippedUnitText(unit: string, deps: ShippedDeps = {}): string | 
   const { tool } = host();
   if (tool === undefined) return rendered;
   const { checkout } = values();
-  return toolForm(shipped, rendered, { tool, checkout, beforeTicks: beforeTicks(), repo: readProjectRepo(checkout, read) });
+  const settings = primarySettingsOf(host()) ?? checkout;
+  const installed = toolForm(shipped, rendered, { tool, checkout, settings, beforeTicks: beforeTicks(), repo: readProjectRepo(settings, read) });
+  return settings === checkout ? installed : namingHostFile(installed, checkout, hostFile());
+}
+
+/**
+ * The installed `text` with every line that tells a service the host file is in `checkout` naming `hostFile` instead, the file the installer read
+ * (HEY-2): a project whose settings are kept apart from its checkout has no host file in the repository, so a unit pointed there would refuse.
+ */
+function namingHostFile(text: string, checkout: string, hostFile: string): string {
+  return text.replaceAll(`Environment=${HOST_ENV}=${checkout}/.agent-org/host.json`, `Environment=${HOST_ENV}=${hostFile}`);
 }
 
 /**
@@ -366,12 +377,13 @@ export function shippedUnitText(unit: string, deps: ShippedDeps = {}): string | 
  * runs from the tool's checkout and is told where the host's declaration is, because the tool resolves its project from that and
  * REFUSES without it, and which repository `gh` asks about (`GH_REPO`), because its working directory is no longer the project's (measured 2026-10-02: `node src/work-gate.ts` from the checkout, with no `AGENT_ORG_HOST`, died on
  * `<home>/.agent-org/project.json`). A template this does not know is returned as it rendered: a timer names no path of its own.
+ * `settings` is the project's settings root, where its declaration is (its checkout unless the host keeps them apart, HEY-2).
  * @param {string} shipped the template's name @param {string} rendered @param {{ tool: string, checkout: string, beforeTicks: BeforeTick[], repo?: string | null }} where
  */
-export function toolForm(shipped: string, rendered: string, { tool, checkout, beforeTicks, repo = null }: { tool: string; checkout: string; beforeTicks: BeforeTick[]; repo?: string | null; }) {
+export function toolForm(shipped: string, rendered: string, { tool, checkout, settings = checkout, beforeTicks, repo = null }: { tool: string; checkout: string; settings?: string; beforeTicks: BeforeTick[]; repo?: string | null; }) {
   const body = shipped === WORK_TICK_TEMPLATE ? workTickToolForm(rendered, tool, beforeTicks)
     : Object.hasOwn(OTHER_TOOL_FORMS, shipped)
-      ? OTHER_TOOL_FORMS[shipped].reduce((text, [anchor, line]) => replaceOnce(text, anchor, line.replaceAll("$CHECKOUT", checkout)),
+      ? OTHER_TOOL_FORMS[shipped].reduce((text, [anchor, line]) => replaceOnce(text, anchor, line.replaceAll("$SETTINGS", settings).replaceAll("$CHECKOUT", checkout)),
         replaceOnce(rendered, /^WorkingDirectory=.*$/m, `WorkingDirectory=${tool}`))
       : rendered;
   if (body === rendered) return body;
@@ -444,10 +456,10 @@ function beforeTickCommand(tool: string, command: string) {
  * declaration names none. Lenient about the REST of the file on purpose: this is read beside `beforeTick` and must not be the second place
  * a half-written declaration is refused for an unrelated field; a value that IS there but is not a `owner/name` slug is refused, since it
  * is written into a unit line.
- * @param {string} checkout @param {typeof readFileSync} read @returns {string | null}
+ * @param {string} settings @param {typeof readFileSync} read @returns {string | null}
  */
-export function readProjectRepo(checkout: string, read: typeof readFileSync): string | null {
-  const path = join(checkout, PROJECT_DECLARATION_PATH);
+export function readProjectRepo(settings: string, read: typeof readFileSync): string | null {
+  const path = join(settings, PROJECT_DECLARATION_PATH);
   const parsed = JSON.parse((read as (p: string, e: "utf8") => string)(path, "utf8"));
   const repo = Array.isArray(parsed?.code) ? parsed.code[0]?.repo : undefined;
   if (repo === undefined) return null;
@@ -464,7 +476,7 @@ export function readProjectRepo(checkout: string, read: typeof readFileSync): st
  */
 export function shippedContext({ shippedDir, projectUnitsDir, read = readFileSync, host, units, env = process.env }: ShippedDeps = {}): {
     toolDir: string; projectDir: string | null; read: typeof readFileSync; values: () => Record<string, string>; host: () => HostConfig;
-    beforeTicks: () => BeforeTick[];
+    beforeTicks: () => BeforeTick[]; hostFile: () => string;
 } {
   let values: Record<string, string> | undefined;
   const toolDir = shippedDir ?? SHIPPED_DIR;
@@ -475,6 +487,7 @@ export function shippedContext({ shippedDir, projectUnitsDir, read = readFileSyn
     host: () => host ?? homeHostConfig(),
     values: () => (values ??= withTool(host ?? homeHostConfig(), templateValues(host ?? homeHostConfig(), units ?? readUnitsDeclaration()), env)),
     beforeTicks: () => beforeTicksOf(host ?? homeHostConfig(), read),
+    hostFile: () => hostConfigPath({ env }),
   };
 }
 
@@ -485,11 +498,13 @@ export function shippedContext({ shippedDir, projectUnitsDir, read = readFileSyn
  * @param {HostConfig} host @param {typeof readFileSync} read @returns {BeforeTick[]}
  */
 function beforeTicksOf(host: HostConfig, read: typeof readFileSync): BeforeTick[] {
-  return host.projects.flatMap(({ id, checkout }) => {
-    const command = readBeforeTick(checkout, (read as (path: string, encoding: "utf8") => string));
+  return host.projects.flatMap((project) => {
+    const { id, checkout } = project;
+    const settings = settingsOf(project);
+    const command = readBeforeTick(settings, (read as (path: string, encoding: "utf8") => string));
     if (command === null) return [];
     if (namesToolCommand(command) && id !== host.primary) {
-      throw new HostConfigRefusal("beforeTick", `\`${command}\` runs the tool, which serves the host's primary project (\`${host.primary}\`) and not \`${id}\``, join(checkout, PROJECT_DECLARATION_PATH));
+      throw new HostConfigRefusal("beforeTick", `\`${command}\` runs the tool, which serves the host's primary project (\`${host.primary}\`) and not \`${id}\``, join(settings, PROJECT_DECLARATION_PATH));
     }
     return [{ checkout, command }];
   });
@@ -544,23 +559,34 @@ const SEAT_LABEL = /^[A-Za-z0-9._-]+$/;
  * @param {ShippedDeps} [deps] @returns {string[] | null}
  */
 export function autoMemorySeatLabels({ projectRoot, read = readFileSync }: ShippedDeps = {}): string[] | null {
-  let path: string;
+  const roster = rosterFileOf(projectRoot);
+  if ("labels" in roster) return roster.labels;
+  return seatLabelsIn(roster.path, read);
+}
+
+function rosterFileOf(projectRoot: string | undefined): { path: string } | { labels: [] | null } {
   try {
-    path = roleBriefPath("sessions.json", projectRoot).absolute;
+    return { path: roleBriefPath("sessions.json", projectRoot).absolute };
   } catch (cause) {
     const declaresNone = cause instanceof ProjectDeclarationRefusal && cause.field === "roles" && cause.message.includes("it is missing");
-    return declaresNone ? [] : null;
+    return { labels: declaresNone ? [] : null };
   }
+}
+
+function seatLabelsIn(path: string, read: typeof readFileSync): string[] | null {
   try {
-    const roster = JSON.parse(String(read(path, "utf8"))) as { live?: unknown };
-    if (!Array.isArray(roster.live)) return null;
-    return (roster.live as { name?: unknown, spare?: unknown, family?: unknown }[])
-      .filter((entry) => entry.spare !== true && entry.family === undefined)
-      .map((entry) => entry.name)
-      .filter((name): name is string => typeof name === "string" && SEAT_LABEL.test(name) && name !== SEAT_KEEPING_AUTO_MEMORY);
+    return liveSeatLabels(JSON.parse(String(read(path, "utf8"))));
   } catch {
     return null;
   }
+}
+
+function liveSeatLabels(roster: { live?: unknown }): string[] | null {
+  if (!Array.isArray(roster.live)) return null;
+  return (roster.live as { name?: unknown, spare?: unknown, family?: unknown }[])
+    .filter((entry) => entry.spare !== true && entry.family === undefined)
+    .map((entry) => entry.name)
+    .filter((name): name is string => typeof name === "string" && SEAT_LABEL.test(name) && name !== SEAT_KEEPING_AUTO_MEMORY);
 }
 
 /**
@@ -632,18 +658,20 @@ export const identityDeclarations = (unitText: string | null) => environmentDecl
  * @param {string | null} unitText @param {string} variable @returns {{value: string, line: string}[]}
  */
 export function environmentDeclarations(unitText: string | null, variable: string): { value: string; line: string; }[] {
-  const declared = [];
+  let declared: { value: string; line: string }[] = [];
   for (const line of logicalLines(unitText)) {
     const assignment = /^Environment\s*=(.*)$/.exec(line);
-    if (!assignment) continue;
-    const words = systemdWords(assignment[1]);
-    if (words.length === 0) { declared.length = 0; continue; }
-    for (const word of words) {
-      const eq = word.indexOf("=");
-      if (eq > 0 && word.slice(0, eq) === variable) declared.push({ value: word.slice(eq + 1), line });
-    }
+    if (assignment) declared = declaredAfter(declared, { words: systemdWords(assignment[1]), line }, variable);
   }
   return declared;
+}
+
+function declaredAfter(declared: { value: string; line: string }[], { words, line }: { words: string[]; line: string }, variable: string): { value: string; line: string }[] {
+  if (words.length === 0) return [];
+  return [...declared, ...words.flatMap((word) => {
+    const eq = word.indexOf("=");
+    return eq > 0 && word.slice(0, eq) === variable ? [{ value: word.slice(eq + 1), line }] : [];
+  })];
 }
 
 /**
@@ -655,19 +683,22 @@ export function environmentDeclarations(unitText: string | null, variable: strin
  * @param {string} text @returns {string[]}
  */
 function systemdWords(text: string): string[] {
-  const words = [];
-  let word = null;
-  let quote = null;
-  for (let charIndex = 0; charIndex < text.length; charIndex++) {
-    const char = text[charIndex];
-    if (char === "\\" && charIndex + 1 < text.length) { word = (word ?? "") + escapedCharacter(text[++charIndex]); continue; }
-    if (quote !== null) { if (char === quote) quote = null; else word += char; continue; }
-    if (char === '"' || char === "'") { quote = char; word ??= ""; continue; }
-    if (/\s/.test(char)) { if (word !== null) words.push(word); word = null; continue; }
-    word = (word ?? "") + char;
-  }
-  if (word !== null) words.push(word);
-  return words;
+  let scan: UnitScan = { words: [], word: null, quote: null, next: 0 };
+  while (scan.next < text.length) scan = readUnitChar(text, scan);
+  return scan.word === null ? scan.words : [...scan.words, scan.word];
+}
+
+type UnitScan = { words: string[]; word: string | null; quote: string | null; next: number };
+
+function readUnitChar(text: string, scan: UnitScan): UnitScan {
+  const { words, word, quote, next } = scan;
+  const char = text[next];
+  if (char === "\\" && next + 1 < text.length) return { ...scan, word: (word ?? "") + escapedCharacter(text[next + 1]), next: next + 2 };
+  const advanced = { ...scan, next: next + 1 };
+  if (quote !== null) return char === quote ? { ...advanced, quote: null } : { ...advanced, word: (word ?? "") + char };
+  if (char === '"' || char === "'") return { ...advanced, quote: char, word: word ?? "" };
+  if (/\s/.test(char)) return { ...advanced, words: word === null ? words : [...words, word], word: null };
+  return { ...advanced, word: (word ?? "") + char };
 }
 
 /**
@@ -685,16 +716,14 @@ function escapedCharacter(char: string): string {
  * @param {string | null | undefined} unitText @returns {string[]}
  */
 function logicalLines(unitText: string | null | undefined): string[] {
-  const lines = [];
   let pending = "";
-  for (const raw of String(unitText ?? "").split("\n")) {
+  const joined = String(unitText ?? "").split("\n").map((raw) => {
     const line = (pending + raw).trim();
-    if (line.endsWith("\\")) { pending = `${line.slice(0, -1)} `; continue; }
-    pending = "";
-    if (line !== "" && !/^[#;]/.test(line)) lines.push(line);
-  }
-  if (pending.trim() !== "") lines.push(pending.trim());
-  return lines;
+    pending = line.endsWith("\\") ? `${line.slice(0, -1)} ` : "";
+    return pending === "" ? line : "";
+  });
+  const lines = joined.filter((line) => line !== "" && !/^[#;]/.test(line));
+  return pending.trim() === "" ? lines : [...lines, pending.trim()];
 }
 
 /** Node's inline-code options: what follows is CODE to evaluate (a unit's load check, `node -e "import('./x.ts')"`), so there is no script file to name. */
@@ -766,20 +795,8 @@ export function programCandidates(command: string, { repoRoot = REPO_ROOT,
   /** @param {string} text */
   const follow = (text: string) => {
     for (const stage of String(text).split(/\|\||&&|[|;]/)) {
-      const argv = stage.trim().split(/\s+/).filter(Boolean);
-      const tool = basename(argv[0] ?? "");
-      // node's own leading options (`--import=<preload>`, #3038) are not the script; `bash -c` stays unread, as `isPath` says.
-      const script = tool === "node" ? scriptOfNode(argv.slice(1)) : argv[1];
-      // The project's scripts run the tool through its one bin (`agent-org worktrees:prune`, #2975), which is the table's program, not a path.
-      const command = agentOrgCommand([tool, ...argv.slice(1)]);
-      if (command !== null && Object.hasOwn(COMMANDS, command)) entries.push(resolve(TOOL_SRC, (COMMANDS as Record<string, string>)[command]));
-      else if ((tool === "node" || SHELLS.has(tool)) && isPath(script)) {
-        // systemd expands `%h` (and `$HOME`) in ExecStart before anything runs, so the file it starts is under the home, not the WorkingDirectory (#1112).
-        const path = expandLeadingHome(script, home);
-        entries.push(resolve(repoRoot, path));
-        if (cwd !== undefined) entries.push(resolve(cwd, path));
-      }
-      else if (PACKAGE_RUNNERS.has(tool) && argv[1] === "run" && argv[2]) followScript(argv[2]);
+      const runs = stageRuns(stage, { repoRoot, cwd, home });
+      if ("script" in runs) followScript(runs.script); else entries.push(...runs.files);
     }
   };
   /** @param {string} name */
@@ -790,6 +807,28 @@ export function programCandidates(command: string, { repoRoot = REPO_ROOT,
   };
   follow(command);
   return [...new Set(entries)];
+}
+
+type ScriptBases = { repoRoot: string; cwd: string | undefined; home: string };
+
+type StageRuns = { files: string[] } | { script: string };
+
+function stageRuns(stage: string, bases: ScriptBases): StageRuns {
+  const argv = stage.trim().split(/\s+/).filter(Boolean);
+  const tool = basename(argv[0] ?? "");
+  // node's own leading options (`--import=<preload>`, #3038) are not the script; `bash -c` stays unread, as `isPath` says.
+  const script = tool === "node" ? scriptOfNode(argv.slice(1)) : argv[1];
+  // The project's scripts run the tool through its one bin (`agent-org worktrees:prune`, #2975), which is the table's program, not a path.
+  const command = agentOrgCommand([tool, ...argv.slice(1)]);
+  if (command !== null && Object.hasOwn(COMMANDS, command)) return { files: [resolve(TOOL_SRC, (COMMANDS as Record<string, string>)[command])] };
+  if ((tool === "node" || SHELLS.has(tool)) && isPath(script)) return { files: scriptPaths(script, bases) };
+  return PACKAGE_RUNNERS.has(tool) && argv[1] === "run" && argv[2] ? { script: argv[2] } : { files: [] };
+}
+
+function scriptPaths(script: string, { repoRoot, cwd, home }: ScriptBases): string[] {
+  // systemd expands `%h` (and `$HOME`) in ExecStart before anything runs, so the file it starts is under the home, not the WorkingDirectory (#1112).
+  const path = expandLeadingHome(script, home);
+  return [resolve(repoRoot, path), ...(cwd === undefined ? [] : [resolve(cwd, path)])];
 }
 
 /**

@@ -20,6 +20,7 @@ import { realExecAsync } from "../plugins/real-seams.ts";
 import { dirname, join } from "node:path";
 import { herdrReason, readAgentsAsync, rootPaneOf, type ListedAgent } from "../herdr-agents.ts";
 import { HERDR_UNIT } from "../install/herdr-place.ts";
+import { IDLE_RESUME_MS } from "./idle-limit.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { type RunPlace } from "./pool-paths.ts";
 import { log, runMembers, runPlace, updateEach } from "./pool-state.ts";
@@ -37,8 +38,7 @@ import { lostKeys, runEnvOf } from "./run-env.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
 import { attempt, messageOf } from "../lib/attempt.ts";
 
-/** How long a running run's agent may sit idle at a prompt with no outcome before the board resumes it, and as long again after that before it is handed to a person: the ticket's ten minutes. */
-export const IDLE_RESUME_MS = 10 * 60_000;
+export { IDLE_RESUME_MS };
 
 /** The file in the state folder that holds what the board last read of a restart. */
 export const RESTARTS_FILE = "restarts.json";
@@ -105,6 +105,9 @@ const stillResumable = (ctx: PoolContext, entry: Entry): boolean => {
   const held = ctx.store.get().entries.find((e) => e.ticket.key === entry.ticket.key);
   return held !== undefined && resumable(held);
 };
+
+/** Whether the run of `entry`, as `ctx` holds it now, has the idle clock it had at `since`: a person's typing (HEY-5) clears it while herdr is asked, and the run is then not resumed as well. */
+const stillIdleSince = (ctx: PoolContext, entry: Entry, since: number): boolean => ctx.store.get().entries.find((e) => e.ticket.key === entry.ticket.key)?.idleSince === since;
 
 /**
  * After a restart, every running run whose agent is idle (or done) at a prompt, or whose pane shows it was interrupted, and that has written no outcome but a `working` note, is sent the resume prompt once, in the same
@@ -353,9 +356,12 @@ export async function watchIdle(ctx: PoolContext, entry: Entry, seen: string): P
   const resume = ctx.store.get().entries.find((e) => e.ticket.key === current.ticket.key)?.resume;
   const spent = spentResume(resume);
   const from = Math.max(since, spent ? resume.at : 0);
-  if (now - from < IDLE_RESUME_MS || refusedJustNow(resume, now) || (await backgroundRuns(ctx, place))) return;
+  if (now - from < IDLE_RESUME_MS || refusedJustNow(resume, now)) return;
+  const background = await backgroundRuns(ctx, place);
   // The pane was read without holding the loop (A11-282): the run may have ended or been stopped while herdr answered.
-  if (!stillResumable(ctx, current)) return;
+  if (!stillResumable(ctx, current) || !stillIdleSince(ctx, current, since)) return;
+  updateEach(ctx, runMembers(ctx, current), background ? markBackground : unmarkBackground);
+  if (background) return;
   if (!spent) return resumeOrReseat(ctx, current, place, { at: now, after: "idle", idleSince: since });
   if (freshAgentOnce(ctx, current, { site: "idle-after-resume", why: "it sat idle at a prompt after the board's resume prompt" })) return;
   end(ctx, current, { kind: "needs-human", reason: escalationReason(undefined, `idle at a prompt since ${utcClock(since)}; the board's resume prompt at ${utcClock(resume.at)} did not start it`) });
@@ -409,11 +415,17 @@ export function reseatMoved(ctx: PoolContext, agents: readonly ListedAgent[]): v
 /** A run first seen idle at a prompt: its idle clock starts at `since`. PURE. */
 const idleFrom = (since: number) => (queue: Queue, key: string): Queue => replace(queue, key, (entry) => ({ ...entry, idleSince: since }));
 
-/** A run seen working, or waiting, has no idle clock. Written only when it had one. PURE. */
-const idleCleared = (queue: Queue, key: string): Queue => replace(queue, key, (entry) => {
+/** A run seen working, waiting, or answered by a person (HEY-5), has no idle clock. Written only when it had one. PURE. */
+export const idleCleared = (queue: Queue, key: string): Queue => replace(queue, key, (entry) => {
   if (entry.idleSince === undefined) return entry;
-  return withoutKeys(entry, "idleSince");
+  return withoutKeys(entry, "idleSince", "idleBackground");
 });
+
+/** An idle run whose pane showed background work: kept on the run, so `needs_attention` does not list it as idle (HEY-5). Written only when it was not marked: `queue` with the run of `key` so marked. PURE. */
+const markBackground = (queue: Queue, key: string): Queue => replace(queue, key, (entry) => (entry.idleBackground === true ? entry : { ...entry, idleBackground: true }));
+
+/** An idle run whose pane shows no background work now. Written only when it was marked: `queue` with the run of `key` so unmarked. PURE. */
+const unmarkBackground = (queue: Queue, key: string): Queue => replace(queue, key, (entry) => (entry.idleBackground === true ? withoutKeys(entry, "idleBackground") : entry));
 
 /** A run's resume is over ({@link resumeOver}): it is spent, and its card no longer says it. PURE. */
 const dropResume = (queue: Queue, key: string): Queue => replace(queue, key, (entry) => {

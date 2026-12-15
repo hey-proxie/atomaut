@@ -1,0 +1,82 @@
+// @ts-check
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { FRAME_MS, FRAME_SAMPLES, levelDb, VAD } from "./levels.ts";
+import type { Segment } from "./utterance.ts";
+import { Vad } from "./vad.ts";
+
+/** A frame whose RMS level is `db` dBFS. */
+function frameAt(db: number): Int16Array {
+  const amplitude = Math.round(32_768 * 10 ** (db / 20));
+  return Int16Array.from({ length: FRAME_SAMPLES }, (_, at) => (at % 2 === 0 ? amplitude : -amplitude));
+}
+const QUIET = frameAt(-70);
+const SPEECH = frameAt(-20);
+
+/** Pushes `count` copies of `frame` into `vad`, in the way `options` say, and returns the segments that ended. */
+function push(vad: Vad, frame: Int16Array, { count, ...options }: { count: number; overPlayback?: boolean }): Segment[] {
+  return Array.from({ length: count }, () => vad.push(frame, options)).filter((segment) => segment !== null);
+}
+const framesOf = (ms: number) => Math.ceil(ms / FRAME_MS);
+
+test("levelDb reads the RMS level in dBFS", () => {
+  assert.equal(Math.round(levelDb(frameAt(-20))), -20);
+  assert.equal(levelDb(new Int16Array(FRAME_SAMPLES)), -Infinity);
+});
+
+test("an utterance ends after 700 ms of silence and carries 300 ms from before it began", () => {
+  const vad = new Vad();
+  assert.deepEqual(push(vad, QUIET, { count: 50 }), []);
+  assert.deepEqual(push(vad, SPEECH, { count: 20 }), []);
+  assert.equal(vad.active, true);
+  assert.deepEqual(push(vad, QUIET, { count: framesOf(VAD.endSilenceMs) - 1 }), [], "not before the silence is long enough");
+  const [segment] = push(vad, QUIET, { count: 1 });
+  assert.equal(vad.active, false);
+  assert.equal(segment.voicedMs, 20 * FRAME_MS);
+  assert.equal(segment.samples.length, (framesOf(VAD.preRollMs) + 20 + framesOf(VAD.endSilenceMs)) * FRAME_SAMPLES);
+});
+
+test("two loud frames do not start an utterance, and a level between the thresholds neither starts nor ends one", () => {
+  const vad = new Vad();
+  push(vad, SPEECH, { count: VAD.startFrames - 1 });
+  push(vad, QUIET, { count: 1 });
+  push(vad, frameAt(-48), { count: 20 });
+  assert.equal(vad.active, false, "-48 dBFS is below the start threshold");
+  push(vad, SPEECH, { count: VAD.startFrames });
+  assert.deepEqual(push(vad, frameAt(-48), { count: 100 }), [], "and above the end threshold");
+  assert.equal(vad.active, true);
+});
+
+test("an utterance is cut at 30 s", () => {
+  const [segment] = push(new Vad(), SPEECH, { count: framesOf(VAD.maxMs) + 10 });
+  assert.equal(segment.voicedMs, framesOf(VAD.maxMs) * FRAME_MS);
+});
+
+test("a blip is dropped, and so is an utterance too quiet to be worth transcribing", () => {
+  const vad = new Vad();
+  push(vad, SPEECH, { count: 5 });
+  assert.deepEqual(push(vad, QUIET, { count: 30 }), [], "150 ms");
+  push(vad, frameAt(-43), { count: 20 });
+  assert.deepEqual(push(vad, QUIET, { count: 30 }), [], "loud enough to start, below the energy gate");
+  push(vad, frameAt(-38), { count: 20 });
+  assert.equal(push(vad, QUIET, { count: 30 }).length, 1);
+});
+
+test("over a playing reply both thresholds are raised, and the segment says it began over it", () => {
+  const vad = new Vad();
+  push(vad, frameAt(-35), { count: 20, overPlayback: true });
+  assert.equal(vad.active, false);
+  push(vad, SPEECH, { count: 20, overPlayback: true });
+  const [segment] = push(vad, QUIET, { count: 30, overPlayback: true });
+  assert.equal(segment.overPlayback, true);
+});
+
+test("reset forgets the utterance in progress and the pre-roll", () => {
+  const vad = new Vad();
+  push(vad, SPEECH, { count: 20 });
+  vad.reset();
+  assert.equal(vad.active, false);
+  push(vad, SPEECH, { count: 10 });
+  const [segment] = push(vad, QUIET, { count: 30 });
+  assert.equal(segment.samples.length, (10 + framesOf(VAD.endSilenceMs)) * FRAME_SAMPLES);
+});

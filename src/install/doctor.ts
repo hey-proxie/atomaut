@@ -29,7 +29,7 @@ import { type ConcernEntry, type PluginEntry, type PluginHealth, sectionHeader, 
 import { readPluginHealth, toolVersionOf } from "../plugins/health-read.ts";
 import { type LoadResult, loadEnabled } from "../plugins/loader.ts";
 import { messagingChecksOfFile, messagingStateOfFile } from "../plugins/messaging-state.ts";
-import type { Catalog, HostPlaceReading, PluginDeps, PluginRepairs, ProbeRequest, Repair, RepairResult, RepairRuns, ReviewerHelpers } from "../plugins/manifest.ts";
+import type { Catalog, DeclaredProject, HostPlaceReading, PluginDeps, PluginRepairs, ProbeRequest, Repair, RepairResult, RepairRuns, ReviewerHelpers } from "../plugins/manifest.ts";
 import { defaultCatalog, trackerWritingOf } from "../plugins/registry.ts";
 import { publishingHelpers } from "../plugins/publishing-helpers.ts";
 import { gateHelpers } from "../plugins/reviewing-gate.ts";
@@ -45,11 +45,12 @@ import { loadWatches, reliabilityWatchesPath } from "../ticket-mode/reliability/
 import type { Watch } from "../ticket-mode/reliability/watch.ts";
 import { viewOfFile, watchdogPath, type WatchdogView } from "../ticket-mode/watchdog-record.ts";
 import { type MessagingState, sourceWords } from "../plugins/view.ts";
-import { describeMoves, planHostFix, writeHostFix } from "./migrate-host.ts";
+import { describeMoves, planHostFix, writeHostFix, type HostFix } from "./migrate-host.ts";
 import { runPreflights, shellPreflight, type PreflightExec } from "../ticket-mode/preflight.ts";
 import { hostFactsOf, type HostFacts, notProvidedWhy, providesSkill, type SkillRef, skillRefs } from "../ticket-mode/plugin-contract.ts";
 import { pluginProblems, type PluginContract, type PluginProblems } from "../ticket-mode/plugins.ts";
 import { hostFilePath, readOrNull, TOOL_ROOT, type Env } from "./paths.ts";
+import { type GitRead, realGit, uncommittedSettingsChecks } from "./settings-uncommitted.ts";
 import { existsSync as pathExists } from "node:fs";
 import { ticketFolder } from "../ticket-mode/ticket-paths.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
@@ -57,10 +58,12 @@ import { compareReleaseTags, isReleaseTag } from "../lib/release-tag.ts";
 import { COREPACK_FIXES, pinnedPnpm, type PnpmRunner, TOOL_PNPM_VERSION } from "./pnpm.ts";
 import { defaultServiceDeps, serviceState, unitProblem, type RunResult, type ServiceName, type ServiceState } from "./service.ts";
 import { unknownToHerdr } from "./herdr-status.ts";
-import { HERDR_INTEGRATIONS, HERDR_PLUGINS, type HerdrIntegration, herdrBehind, herdrStatusPath, herdrVersionOf, integrationInstallCommand, integrationStates, isBehind, describeInstalled, describeMissing, missingBuild, pluginEntries, pluginInstallCommand, pluginUninstallCommand, readHerdrStatus, runHerdr, type HerdrStatusFile, type InstalledPlugin } from "./herdr-upkeep.ts";
+import { HERDR_INTEGRATIONS, HERDR_PLUGINS, type HerdrIntegration, herdrBehind, herdrStatusPath, herdrVersionOf, integrationInstallCommand, integrationStates, isBehind, describeInstalled, describeMissing, isInstallCommand, missingBuild, pluginEntries, pluginInstallCommand, pluginUninstallCommand, readHerdrStatus, runHerdr, type HerdrStatusFile, type InstalledPlugin } from "./herdr-upkeep.ts";
 import { HOUR_MS, readUpdateStatus, updateStatusPath, type StatusFile } from "./update-safety.ts";
 import { hostHerdrPlace, type HerdrPlace } from "./herdr-place.ts";
-import { agentOrgRepair, guardedRepair, needsFix, programRepair, realRepairSeams, repairAll, type RepairSeams } from "./doctor-repair.ts";
+import { type HerdrCopies, herdrCopiesChecks, readHerdrCopies } from "./herdr-copies.ts";
+import type { PluginFiles } from "./terminal-release.ts";
+import { agentOrgRepair, guardedRepair, messageOf, needsFix, programRepair, realRepairSeams, repairAll, type RepairSeams } from "./doctor-repair.ts";
 import type { Edit } from "../ticket-mode/json-edit.ts";
 import { readLiveRuns } from "./instance-queue.ts";
 import { handInstallCommand, TOOL_HERDR_VERSION } from "./herdr-install.ts";
@@ -98,6 +101,8 @@ export type UiBuildReading = Readonly<{ found: string | null; declared: boolean;
 export type DoctorDeps = Readonly<{
   /** Runs one `tickets.preflight` command; a shell when absent. A test injects one so no process runs. */
   preflight?: PreflightExec;
+  /** Reads a project's settings folder with `git` (HEY-74); `git` itself when absent. */
+  git?: GitRead;
   env: Env;
   home: string;
   /** `node --version` of the `node` on PATH, or null when there is none. */
@@ -141,8 +146,12 @@ export type DoctorDeps = Readonly<{
   herdrVersion: () => string | null;
   /** The text of herdr's `plugins.json`, or null. */
   herdrPlugins: () => string | null;
-  /** Whether a path exists: a herdr plugin's root is looked in for the folders its build leaves (A11-500, A11-469). */
+  /** The plugin copies herdr has not freed yet (HEY-87), or null when herdr keeps none by folder. Absent: doctor says nothing of them. A test injects them, so no folder is read. */
+  herdrPluginCopies?: () => HerdrCopies | null;
+  /** Whether a path exists: a herdr plugin's root is looked in for its release and the folders its build leaves (A11-500, A11-469, HEY-78). */
   exists: (path: string) => boolean;
+  /** The real path of a path, which says what a plugin's `bin` link names; the default is this machine's. */
+  realpath?: PluginFiles["realpath"];
   /** The newest herdr version and plugin tags the last `agent-org update` saw: nothing yet, a status, or a file that cannot be read (A11-184). */
   herdrStatus: () => HerdrStatusFile;
   /** The record of a breaking update that is draining: none, a drain, or a file that cannot be read (A11-169). */
@@ -172,6 +181,8 @@ export type DoctorDeps = Readonly<{
   reviewing: ReviewerHelpers;
   /** The code repositories the project declares (`code` in `project.json`). REJECTS with the reader's refusal when the declaration cannot be read, which a machine with no project does as it is imported (A11-292). */
   declaredRepositories: () => Promise<readonly DeclaredRepository[]>;
+  /** The project's declaration, read now (HEY-8), which the code host's rows check the boards and the Apps' installations of. Absent: they check nothing of it. A test injects one, so no `project.json` is read. */
+  declaredProject?: () => Promise<DeclaredProject>;
   /**
    * The live repositories of the organisation the host file holds no clone of, by `owner/name`, or why the organisation could not be listed (A11-355). Absent: doctor asks nothing of the organisation. A test injects one, so no `gh` runs.
    * The default asks the code host, as the account doctor runs as.
@@ -277,6 +288,7 @@ const pluginRepairsOf = (seams: RepairSeams): PluginRepairs => ({
   guarded: guardedRepair,
   moveAside: seams.moveAside,
   editHostFile: seams.editHostFile,
+  editProjectFile: seams.editProjectFile,
 });
 
 /** The plugin a block names, if the concern has one in force: the one section its provider row summarises. */
@@ -299,6 +311,27 @@ const registrySection = (health: PluginHealth): Check[] => under("refused by the
  */
 /** What git says when the code host refuses the account a clone: not found (a private repository it cannot see), denied, or an authentication failure. */
 const REFUSED_BY_HOST = /not found|denied|permission|authentication|could not read username|\b40[13]\b/i;
+
+/** `agent-org doctor`: the report, after the repairs when `--fix` asks for them. */
+async function doctorCommand(): Promise<void> {
+  const { values } = parseArgs({ args: process.argv.slice(2), options: { fix: { type: "boolean" }, "dry-run": { type: "boolean" } }, strict: true });
+  if (values["dry-run"] === true && values.fix !== true) {
+    console.error("doctor: --dry-run says what --fix would repair, so it needs --fix");
+    process.exit(2);
+  }
+  const deps = defaultDoctorDeps();
+  if (values.fix === true) await repairFailingRows(deps, { dryRun: values["dry-run"] === true });
+  const checks = await diagnose(deps);
+  console.log(report(checks));
+  process.exitCode = checks.every((check) => check.ok) ? 0 : 1;
+}
+
+/** A11-500: the repair of every failing row of `deps`, after which the caller diagnoses again for the report; with `dryRun` the process ends here. A queue that cannot be read is taken as live, so the herdr move waits. */
+async function repairFailingRows(deps: DoctorDeps, { dryRun }: { dryRun: boolean }): Promise<void> {
+  const lines = await repairAll(await diagnose(deps), { context: "doctor", dryRun, runsLive: () => (readLiveRuns() ?? 1) > 0 });
+  console.log(lines.length === 0 ? "nothing to repair" : lines.join("\n"));
+  if (dryRun) process.exit(0);
+}
 
 /** Every check, in the order a person fixes them. */
 export async function diagnose(deps: DoctorDeps): Promise<Check[]> {
@@ -324,6 +357,7 @@ export async function diagnose(deps: DoctorDeps): Promise<Check[]> {
       : ok("launcher", launcher),
     withRepair(judgeShellCommand(deps.shellCommand(), shellContext(deps.env, deps.home, hostText(deps))), toolRepair(deps, ["command:check", "--fix"])),
     host,
+    ...await uncommittedSettingsChecks(hostText(deps), deps.git ?? realGit),
     ...aliasChecks(settings, deps),
     ...(noProject ? [] : await repositoryCloneChecks(settings, deps)),
     ...organisationCloneCheck(settings, deps),
@@ -368,13 +402,15 @@ function aliasChecks(settings: TicketSettings | null, deps: DoctorDeps): Check[]
 
 /** The host file's path, as every reader finds it. */
 function hostPathOf(deps: DoctorDeps): string {
-  return hostFilePath(deps.env, deps.home, (file) => {
-    try {
-      return deps.readFile(file);
-    } catch {
-      return null;
-    }
-  });
+  return hostFilePath(deps.env, deps.home, (file) => textOrNull(deps, file));
+}
+
+function textOrNull(deps: DoctorDeps, file: string): string | null {
+  try {
+    return deps.readFile(file);
+  } catch {
+    return null;
+  }
 }
 
 /** The old keys' repair (A11-144): each moved into its provider block, the old file kept beside it. One repair for every alias row, so it runs once. `--dry-run` previews the moves and the diff. */
@@ -391,14 +427,10 @@ function aliasRepair(path: string): Repair {
  * row says what is still to come and does not stop an install. A list the code host would not give is said too, and a row that finds none missing is green.
  */
 function organisationCloneCheck(settings: TicketSettings | null, deps: DoctorDeps): Check[] {
-  if (settings === null || deps.unclonedRepositories === undefined) return [];
+  const list = deps.unclonedRepositories?.bind(deps);
+  if (settings === null || list === undefined) return [];
   const name = "organisation clones";
-  let reading: ReturnType<NonNullable<DoctorDeps["unclonedRepositories"]>>;
-  try {
-    reading = deps.unclonedRepositories(settings.clones);
-  } catch (err) {
-    reading = { unreadable: String((err as Error)?.message ?? err).split("\n")[0] };
-  }
+  const reading = listingOf(() => list(settings.clones));
   if ("unreadable" in reading) {
     // The listing runs as the code host's account: a refusal is its login's to mend (A11-500).
     return [withRepair(warned(name, `the organisation's repositories could not be listed (${reading.unreadable}), so doctor cannot say which have no clone`, "run `gh auth status`, and check the code host plugin in the host file"),
@@ -407,6 +439,17 @@ function organisationCloneCheck(settings: TicketSettings | null, deps: DoctorDep
   if (reading.uncloned.length === 0) return [ok(name, "every live repository of the organisation has a clone")];
   return [warned(name, `${reading.uncloned.length} live ${reading.uncloned.length === 1 ? "repository" : "repositories"} of the organisation ${reading.uncloned.length === 1 ? "has" : "have"} no clone: ${reading.uncloned.join(", ")}`,
     "the board clones each one on its next sweep (every few minutes), and the moment a plan or a worker names it")];
+}
+
+type CloneListing = ReturnType<NonNullable<DoctorDeps["unclonedRepositories"]>>;
+
+/** What `list` answers, or an unreadable listing that says why it threw. */
+function listingOf(list: () => CloneListing): CloneListing {
+  try {
+    return list();
+  } catch (err) {
+    return { unreadable: messageOf(err) };
+  }
 }
 
 /**
@@ -430,13 +473,18 @@ async function cloneKeyChecks(settings: TicketSettings | null, deps: DoctorDeps)
  */
 async function repositoryCloneChecks(settings: TicketSettings | null, deps: DoctorDeps): Promise<Check[]> {
   if (settings === null) return [];
-  let code: readonly DeclaredRepository[];
-  try {
-    code = await deps.declaredRepositories();
-  } catch (err) {
-    return [failed("repository clones", `the project's repositories cannot be read (${String((err as Error)?.message ?? err).split("\n")[0]})`, "fix project.json, or set AGENT_ORG_HOST to the host file of the project")];
-  }
+  const read = await declaredOrWhy(deps);
+  if ("why" in read) return [failed("repository clones", `the project's repositories cannot be read (${read.why})`, "fix project.json, or set AGENT_ORG_HOST to the host file of the project")];
+  const { code } = read;
   return code.filter(({ key }) => key !== "").map((declared) => cloneCheckOf(declared, code, settings.clones, deps.repairs));
+}
+
+async function declaredOrWhy(deps: DoctorDeps): Promise<{ code: readonly DeclaredRepository[] } | { why: string }> {
+  try {
+    return { code: await deps.declaredRepositories() };
+  } catch (err) {
+    return { why: messageOf(err) };
+  }
 }
 
 /** The row for one declared repository: its key must read back from the reviewer's label, and a clone must be listed under the key or the repository's name. */
@@ -590,10 +638,19 @@ function hostText(deps: DoctorDeps): string | null {
 async function pluginHealthOf(settings: TicketSettings | null, deps: DoctorDeps, place: HostPlaceReading): Promise<PluginHealth> {
   const { catalog, load, messaging, messagingChecks } = deps.agentOrgPlugins;
   const pluginDeps: PluginDeps = { env: deps.env, stateDir: settings?.stateDir ?? "", log: () => undefined, fetch: deps.fetch, exec: deps.exec, execAsync: deps.execAsync ?? ((file, args, options) => Promise.resolve(deps.exec(file, args, options))), readFile: deps.readFile, mode: deps.mode, probe: deps.probe, messaging: messagingHelpers(),
-    pick: settings?.pick ?? "assigned", clones: settings?.clones ?? {}, policy: corePolicy(undefined, settings === null ? [] : reviewClaimIdentities(settings)), publishing: publishingHelpers(), reviewing: deps.reviewing, rows: coreRowsHelpers, place: () => Promise.resolve(place),
-    ...(deps.repairs === undefined ? {} : { repairs: pluginRepairsOf(deps.repairs) }) };
+    pick: settings?.pick ?? "assigned", dependencyEpic: settings?.dependencyEpic ?? null, clones: settings?.clones ?? {}, policy: corePolicy(undefined, settings === null ? [] : reviewClaimIdentities(settings)), publishing: publishingHelpers(), reviewing: deps.reviewing, rows: coreRowsHelpers, place: () => Promise.resolve(place),
+    ...(deps.repairs === undefined ? {} : { repairs: pluginRepairsOf(deps.repairs) }), ...declarationFor(settings, place, deps) };
   return readPluginHealth({ catalog: catalog(), providers: settings?.providers ?? providersOfText(hostText(deps)), blocks: settings === null ? ["codeHost"] : PROVIDER_BLOCKS, deps: pluginDeps, load,
     version: toolVersionOf(), messaging: { state: messaging, checks: messagingChecks } });
+}
+
+/**
+ * The declaration a plugin's rows read (HEY-8), from `declaredProject`, for `settings` of a host file that was accepted and whose `place` says it declares a project: any other host has none to check, and one
+ * that cannot be read has its own row.
+ */
+function declarationFor(settings: TicketSettings | null, place: HostPlaceReading, { declaredProject }: DoctorDeps): Pick<PluginDeps, "declaredProject"> {
+  if (settings === null || place.kind === "no-project" || declaredProject === undefined) return {};
+  return { declaredProject: () => declaredProject().catch(() => null) };
 }
 
 /**
@@ -604,15 +661,15 @@ function flakyTestsCheck(settings: TicketSettings | null, deps: DoctorDeps): Che
   if (settings === null) return null;
   const { limit, days, tests, unreadable } = deps.flakes(settings.stateDir);
   // An unreadable log is not an empty one: no flake is recorded over it. The repair moves it aside, so the board starts a new one (A11-500).
-  if (unreadable !== undefined) {
-    const path = flakesPath(settings.stateDir);
-    const { repairs } = deps;
-    return withRepair(failed("flaky tests", unreadable, `mend or move ${path}: the board records no flake while it cannot be read, and the list of flaky tests is unknown`),
-      repairs === undefined ? undefined : guardedRepair(`move ${path} aside, so the board starts a new flake log`, () => `moved ${path} to ${repairs.moveAside(path)}`));
-  }
+  if (unreadable !== undefined) return unreadableFlakesCheck(flakesPath(settings.stateDir), unreadable, deps.repairs);
   if (tests.length === 0) return ok("flaky tests", `no test has flaked ${limit} times in ${days} days`);
   const detail = tests.map(({ test, count, check }) => `${test} (${check}) flaked ${count} times`).join("; ");
   return warned("flaky tests", detail, `a test that flakes ${limit} times in ${days} days needs a fix: the chairman's session files a ticket for each one listed (${flakesPath(settings.stateDir)} holds the runs)`);
+}
+
+function unreadableFlakesCheck(path: string, unreadable: string, repairs: RepairSeams | undefined): Check {
+  return withRepair(failed("flaky tests", unreadable, `mend or move ${path}: the board records no flake while it cannot be read, and the list of flaky tests is unknown`),
+    repairs === undefined ? undefined : guardedRepair(`move ${path} aside, so the board starts a new flake log`, () => `moved ${path} to ${repairs.moveAside(path)}`));
 }
 
 /**
@@ -743,23 +800,29 @@ function writingOf(settings: TicketSettings): ReturnType<typeof trackerWritingOf
  * board keeps `clones` and `tickets` and installs no `gh` wrapper, which is rendered from the project's `host.json`. A file that failed any step is not that:
  * the check says why.
  */
-function hostCheck(deps: DoctorDeps): { check: Check; settings: TicketSettings | null; noProject: boolean } {
+function hostCheck(deps: DoctorDeps): HostReading {
   const path = hostPathOf(deps);
-  let text: string;
-  try {
-    text = deps.readFile(path);
-  } catch {
-    return { check: failed("host file", `${path} cannot be read`, "run `agent-org onboard`"), settings: null, noProject: false };
-  }
+  const text = textOrNull(deps, path);
+  if (text === null) return { check: failed("host file", `${path} cannot be read`, "run `agent-org onboard`"), settings: null, noProject: false };
+  return parsedHostCheck(deps, path, text);
+}
+
+type HostReading = { check: Check; settings: TicketSettings | null; noProject: boolean };
+
+function parsedHostCheck(deps: DoctorDeps, path: string, text: string): HostReading {
   try {
     const parsed: unknown = JSON.parse(text);
-    const settings = parseTicketSettings(parsed, deps.home, undefined, deps.agentOrgPlugins.catalog());
-    return { check: ok("host file", `${path}: ${Object.keys(settings.clones).length} repositories`), settings, noProject: !Object.hasOwn(parsed as object, "primary") };
+    return acceptedHost(deps, path, parsed);
   } catch (err) {
     // A file the reader refuses may still hold old keys, which the move plans from the raw JSON, as `--fix` always did (A11-144).
     const refused = failed("host file", `${path}: ${(err as Error).message}`, `fix the field it names, or run \`agent-org onboard\``);
     return { check: withRepair(refused, deps.repairs === undefined ? undefined : aliasRepair(path)), settings: null, noProject: false };
   }
+}
+
+function acceptedHost(deps: DoctorDeps, path: string, parsed: unknown): HostReading {
+  const settings = parseTicketSettings(parsed, deps.home, undefined, deps.agentOrgPlugins.catalog());
+  return { check: ok("host file", `${path}: ${Object.keys(settings.clones).length} repositories`), settings, noProject: !Object.hasOwn(parsed as object, "primary") };
 }
 
 /** Install and update run one pinned pnpm through corepack beside node, a corepack on PATH, or `npm exec`; a machine where none can start it can install nothing. */
@@ -1005,7 +1068,7 @@ const pinnedHerdrStep = (deps: DoctorDeps): string =>
  */
 function herdrUpkeepChecks(deps: DoctorDeps): Check[] {
   const status = deps.herdrStatus();
-  const rows = [...herdrIntegrationChecks(deps), ...herdrVersionCheck(deps, status), ...herdrPluginChecks(deps, status)];
+  const rows = [...herdrIntegrationChecks(deps), ...herdrVersionCheck(deps, status), ...herdrPluginChecks(deps, status), ...herdrCopiesChecks(deps.herdrPluginCopies?.() ?? null)];
   return status.kind === "unreadable"
     ? [...rows, withRepair(failed("herdr status", `the herdr status file cannot be read: ${status.why}`, "run `agent-org update`, which writes the file again, or check its permissions"), updateRepair(deps))]
     : rows;
@@ -1059,7 +1122,7 @@ function herdrVersionCheck(deps: DoctorDeps, status: HerdrStatusFile): Check[] {
 
 /**
  * One row for each plugin of `HERDR_PLUGINS` that herdr lists (A11-287). It FAILS when the plugin's build is gone from its folder (A11-469: herdr lists it, and it cannot run), and while the last `agent-org update`
- * recorded a step that did not take for the newest release (the update said so once, and tries it again each run); it WARNS when the plugin is behind that release or an older copy of it is still listed, and is ok
+ * recorded a step that did not take for the newest release (the update said so once); it WARNS when the plugin is behind that release or an older copy of it is still listed, and is ok
  * at the newest release with one copy. A plugin that is not installed has no row.
  */
 function herdrPluginChecks(deps: DoctorDeps, status: HerdrStatusFile): Check[] {
@@ -1067,28 +1130,42 @@ function herdrPluginChecks(deps: DoctorDeps, status: HerdrStatusFile): Check[] {
     const found = pluginEntries(deps.herdrPlugins(), repo);
     if (found === null) return [];
     const [name, at] = [`herdr plugin ${repo}`, describeInstalled(found.current)];
-    const missing = missingBuild(found.current, deps.exists);
+    const missing = missingBuild(found.current, deps);
     if (missing.length > 0) return [unbuiltCheck({ repo, copy: found.current, missing }, deps)];
     const recorded = status.kind === "status" ? status.status.plugins.find((entry) => entry.repo === repo) : undefined;
     const stale = herdrStaleCheck(name, at, found.stale);
     if (recorded === undefined) return [stale ?? ok(name, `at ${at}; the newest release is not known until \`agent-org update\` has run`)];
     if (!("newest" in recorded)) return [stale ?? ok(name, `at ${at}; the newest release could not be read: ${recorded.why}`)];
-    if (recorded.failed?.tag === recorded.newest) return [failedStepCheck({ name, where: `at ${at}, the newest release is ${recorded.newest}` }, recorded.failed, deps)];
+    if (recorded.failed !== undefined && stillOwed(recorded.failed, recorded.newest, found.current)) return [failedStepCheck({ repo, name, where: `at ${at}, the newest release is ${recorded.newest}` }, recorded.failed, deps)];
     if (isBehind(found.current, recorded.newest)) return [warned(name, `at ${at}, the newest release is ${recorded.newest}`, `run \`agent-org update\`, which moves it, or \`${pluginInstallCommand(repo, recorded.newest)}\``)];
     return [stale ?? ok(name, `at ${at}, which is the newest release`)];
   });
 }
 
+/** Whether `step`, recorded as not taking, is still to be taken for `newest`. An install is over once `copy`, which the caller found built, is at that release: a repair or a hand fix took. */
+const stillOwed = (step: Readonly<{ command: string; tag: string }>, newest: string, copy: InstalledPlugin): boolean => step.tag === newest && (!isInstallCommand(step.command) || isBehind(copy, newest));
+
 /**
- * The row of a plugin step the last update recorded as not taking for the newest release, with the plugin `where` it is. The update tries the step again each run (A11-500), so its repair is `agent-org update`.
- * @param plugin the row's `name`, and `where` the plugin is with its newest release
- * @param step the recorded step: its `command`, and herdr's `output`
+ * The row of a plugin step the last update recorded as not taking for the newest release, with the plugin `where` it is. The update tries a restart or an uninstall again each run (A11-500), so their repair is
+ * `agent-org update`; it does not run an install again for the release (HEY-78), so that repair installs it here.
+ * @param plugin the plugin as `repo`, the row's `name`, and `where` the plugin is with its newest release
+ * @param step the recorded step: its `command`, the release `tag` it was for, and herdr's `output`
  * @param deps what the repair runs on
  */
-function failedStepCheck(plugin: Readonly<{ name: string; where: string }>, step: Readonly<{ command: string; output: string }>, deps: DoctorDeps): Check {
-  const [{ name, where }, { command, output }] = [plugin, step];
-  const row = failed(name, `${where}, and \`${command}\` did not take: ${output.split("\n").at(-1)}`, `run \`${command}\` by hand and read its output; \`agent-org update\` tries it again each run, and stops reporting this once it takes`);
-  return withRepair(row, updateRepair(deps));
+function failedStepCheck(plugin: Readonly<{ repo: string; name: string; where: string }>, step: Readonly<{ command: string; tag: string; output: string }>, deps: DoctorDeps): Check {
+  const [{ repo, name, where }, { command, tag, output }] = [plugin, step];
+  const installs = isInstallCommand(command);
+  const next = installs ? "`agent-org update` does not run it again for this release" : "`agent-org update` tries it again each run";
+  const row = failed(name, `${where}, and \`${command}\` did not take: ${output.split("\n").at(-1)}`, `run \`${command}\` by hand and read its output; ${next}, and stops reporting this once it takes`);
+  return withRepair(row, installs ? installRepair(deps, repo, tag) : updateRepair(deps));
+}
+
+/** The repair, run with `deps`, that installs the plugin `repo` at `tag`, or repairs the release it is on. It is held inside the update, which has its own rule for when it installs. */
+function installRepair(deps: DoctorDeps, repo: string, tag?: string): Repair | undefined {
+  const { repairs } = deps;
+  if (repairs === undefined) return undefined;
+  const install = guardedRepair(`reinstall the herdr plugin ${repo}, installing bun first when this machine has none`, () => repairs.reinstallHerdrPlugin(repo, tag));
+  return { ...install, runs: "install" };
 }
 
 /**
@@ -1099,11 +1176,8 @@ function failedStepCheck(plugin: Readonly<{ name: string; where: string }>, step
  */
 function unbuiltCheck(plugin: Readonly<{ repo: string; copy: InstalledPlugin; missing: readonly string[] }>, deps: DoctorDeps): Check {
   const { repo, copy, missing } = plugin;
-  const row = failed(`herdr plugin ${repo}`, `at ${describeInstalled(copy)}, and its folder ${copy.root} has ${describeMissing(missing)}, so it cannot run`, "run `agent-org doctor --fix`, which installs bun when this machine has none and reinstalls it; `agent-org update` reinstalls it too where bun is installed");
-  const { repairs } = deps;
-  if (repairs === undefined) return row;
-  const reinstall = guardedRepair(`reinstall the herdr plugin ${repo}, installing bun first when this machine has none`, () => repairs.reinstallHerdrPlugin(repo));
-  return withRepair(row, { ...reinstall, runs: "update" });
+  const row = failed(`herdr plugin ${repo}`, `at ${describeInstalled(copy)}, and its folder ${copy.root} has ${describeMissing(missing)}, so it cannot run`, "run `agent-org doctor --fix`, which installs bun when this machine has none and reinstalls it; `agent-org update` tries that once per release where bun is installed");
+  return withRepair(row, installRepair(deps, repo));
 }
 
 /** The warning for older copies of a plugin that a renamed manifest id left listed, or undefined when there are none. */
@@ -1223,10 +1297,8 @@ const rowText = ({ name, ok: passed, detail, fix, warning }: Check): string => {
  */
 export function report(checks: readonly Check[]): string {
   const lines: string[] = [];
-  let open: string | undefined;
-  for (const check of checks) {
-    if (check.section !== open && check.section !== undefined) lines.push(check.section);
-    open = check.section;
+  for (const [index, check] of checks.entries()) {
+    if (check.section !== checks[index - 1]?.section && check.section !== undefined) lines.push(check.section);
     lines.push(...rowText(check).split("\n").map((line) => (check.section === undefined ? line : `  ${line}`)));
   }
   return lines.join("\n");
@@ -1240,24 +1312,25 @@ const ANSWER_TIMEOUT_MS = 2000;
  * and moving nothing leaves that row failed, so it is not said to be repaired (A11-500).
  */
 async function fixHostFile(path: string, { dryRun, now }: { dryRun: boolean; now: Date }): Promise<{ lines: string[]; refused: boolean }> {
-  let text: string;
-  try {
-    text = readFileSync(path, "utf8");
-  } catch {
-    return { lines: [`${path} cannot be read`], refused: true };
-  }
-  let fix: Awaited<ReturnType<typeof planHostFix>>;
-  try {
-    fix = await planHostFix(text);
-  } catch (err) {
-    return { lines: [`${path} is not a host file doctor can migrate: ${(err as Error).message}`], refused: true };
-  }
+  const text = readOrNull(path);
+  if (text === null) return { lines: [`${path} cannot be read`], refused: true };
+  const fix = await plannedOrWhy(text);
+  if (fix.kind === "unplanned") return { lines: [`${path} is not a host file doctor can migrate: ${fix.reason}`], refused: true };
   if (fix.kind === "nothing") return { lines: [`${path}: ${fix.reason}; nothing is written`], refused: true };
   if (fix.kind === "refused") return { lines: [`${path}: ${fix.reason}`], refused: true };
   const moves = describeMoves(fix.moves).map((line) => `  ${line}`);
   if (dryRun) return { lines: [`${path}: would move, and nothing is written:`, ...moves, "diff:", ...fix.lines], refused: false };
   const backup = writeHostFix(path, text, fix.text, statSync(path).mode & 0o777, now);
   return { lines: [`${path}: moved, and the old file is kept at ${backup}:`, ...moves], refused: false };
+}
+
+/** The move planned for a host file's `text`, or `unplanned` with the reason the planner threw. */
+async function plannedOrWhy(text: string): Promise<HostFix | { kind: "unplanned"; reason: string }> {
+  try {
+    return await planHostFix(text);
+  } catch (err) {
+    return { kind: "unplanned", reason: (err as Error).message };
+  }
 }
 
 /** The doctor's readings of this machine, each the real one: what `agent-org doctor` asks, and what onboard asks when it ends (A11-145). */
@@ -1274,15 +1347,7 @@ export function defaultDoctorDeps(): DoctorDeps {
     serviceState: (name) => serviceState(name, services), answers: (port) => answers(port),
     healthy: (port) => answers(port, "/api/health", { healthy: true }),
     unitProblem: (name) => unitProblem(name, services),
-    pnpmVersion: () => {
-      try {
-        const { command, args, via } = pinnedPnpm(["--version"]);
-        const result = spawnSync(command, args, { encoding: "utf8", timeout: 120_000, env: { ...process.env, COREPACK_ENABLE_DOWNLOAD_PROMPT: "0" } });
-        return { version: result.status === 0 ? result.stdout.trim() : null, via };
-      } catch {
-        return { version: null, via: null };
-      }
-    },
+    pnpmVersion: pinnedPnpmReading,
     probe: realProbe, fetch: (input, init) => fetch(input, init),
     hostPlace: realPlace,
     platform: process.platform,
@@ -1296,6 +1361,10 @@ export function defaultDoctorDeps(): DoctorDeps {
       return result.status === 0 ? result.stdout.trim() : null;
     },
     herdrPlugins: () => readOrNull(join(herdrConfigDir(process.env, homedir()), "plugins.json")),
+    herdrPluginCopies: () => {
+      const configDir = herdrConfigDir(process.env, homedir());
+      return readHerdrCopies(configDir, readOrNull(join(configDir, "plugins.json")));
+    },
     exists: existsSync,
     herdrStatus: () => readHerdrStatus(herdrStatusPath(process.env, homedir())),
     drain: () => readDrain(drainPath(process.env, homedir())),
@@ -1319,6 +1388,7 @@ export function defaultDoctorDeps(): DoctorDeps {
       return "unreadable" in organisation ? organisation : { uncloned: unclonedOf(organisation.repositories, clones, codeHost).map(({ fullName }) => fullName) };
     },
     declaredRepositories: async () => (await import("../project-config.ts")).homeProjectDeclaration().code, cloneRemotes: (clones) => warmOrigins(clones),
+    declaredProject: readDeclarationNow,
     reviewerRefusals: (stateDir) => [...readReviewerMemory(reviewerMemoryPath(stateDir)).memory.refusals].map(([key, { count, reason }]) => ({ ...splitHeadKey(key), count, reason })),
     flakes: (stateDir) => flakesViewOf(flakesPath(stateDir), Date.now()),
     chromium: () => chromiumReport(), ...boardHealthReaders(), reliabilityWatches: reliabilityWatchesOf,
@@ -1333,6 +1403,26 @@ export function defaultDoctorDeps(): DoctorDeps {
   };
 }
 
+/** The project's declaration, read now and not by `homeProjectDeclaration`, which reads it once: the diagnosis after a repair must see the board number it wrote (HEY-8). */
+async function readDeclarationNow(): Promise<DeclaredProject> {
+  const { HOME_SETTINGS, readProjectDeclaration } = await import("../project-config.ts");
+  return readProjectDeclaration(HOME_SETTINGS);
+}
+
+function pinnedPnpmReading(): ReturnType<DoctorDeps["pnpmVersion"]> {
+  try {
+    const { command, args, via } = pinnedPnpm(["--version"]);
+    return { version: versionPrintedBy(command, args), via };
+  } catch {
+    return { version: null, via: null };
+  }
+}
+
+function versionPrintedBy(command: string, args: readonly string[]): string | null {
+  const result = spawnSync(command, args, { encoding: "utf8", timeout: 120_000, env: { ...process.env, COREPACK_ENABLE_DOWNLOAD_PROMPT: "0" } });
+  return result.status === 0 ? result.stdout.trim() : null;
+}
+
 /** What doctor reads of the board's health (A11-363): the figures the instance serves, and the watchdog's record in the state directory. */
 function boardHealthReaders(): Pick<DoctorDeps, "boardFigures" | "watchdog"> {
   return {
@@ -1345,8 +1435,7 @@ function boardHealthReaders(): Pick<DoctorDeps, "boardFigures" | "watchdog"> {
 async function boardFiguresOf(port: number): Promise<HealthFigures | null> {
   try {
     const response = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(ANSWER_TIMEOUT_MS) });
-    if (!response.ok) return null;
-    return ((await response.json()) as { figures?: HealthFigures | null }).figures ?? null;
+    return response.ok ? ((await response.json()) as { figures?: HealthFigures | null }).figures ?? null : null;
   } catch {
     return null;
   }
@@ -1393,20 +1482,5 @@ function localReleaseTags(): string[] {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  const { values } = parseArgs({ args: process.argv.slice(2), options: { fix: { type: "boolean" }, "dry-run": { type: "boolean" } }, strict: true });
-  if (values["dry-run"] === true && values.fix !== true) {
-    console.error("doctor: --dry-run says what --fix would repair, so it needs --fix");
-    process.exit(2);
-  }
-  const deps = defaultDoctorDeps();
-  if (values.fix === true) {
-    // A11-500: the repair of every failing row, then the report diagnosed again. A queue that cannot be read is taken as live, so the herdr move waits.
-    const dryRun = values["dry-run"] === true;
-    const lines = await repairAll(await diagnose(deps), { context: "doctor", dryRun, runsLive: () => (readLiveRuns() ?? 1) > 0 });
-    console.log(lines.length === 0 ? "nothing to repair" : lines.join("\n"));
-    if (dryRun) process.exit(0);
-  }
-  const checks = await diagnose(deps);
-  console.log(report(checks));
-  process.exitCode = checks.every((check) => check.ok) ? 0 : 1;
+  await doctorCommand();
 }

@@ -1,22 +1,22 @@
 // no-token: none -- the fake tracker holds tickets in memory, and the suite writes only into a scratch folder
 import { test } from "node:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import assert from "node:assert/strict";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { runTrackerConformance } from "../conformance/tracker.ts";
 import { ContractError } from "../conformance/suite.ts";
 import type { TicketSource } from "../contracts/tracker.ts";
 import { createFakeTracker, FAKE_TRACKER_WRITING, fakeTicket } from "./tracker.ts";
 
 const seeded = () => createFakeTracker([fakeTicket("FAKE-1"), fakeTicket("FAKE-2"), fakeTicket("FAKE-3", { status: "Done", statusType: "completed" })]);
-const probe = { known: "FAKE-1", missing: "FAKE-404", other: "FAKE-2", closed: "FAKE-3" };
+const probe = { known: "FAKE-1", missing: "FAKE-404", other: "FAKE-2", closed: "FAKE-3", team: "FAKE" };
 
 test("the fake tracker passes the tracker contract suite, and the checks that ran are the ones asserted", async () => {
   const { passed, skipped } = await runTrackerConformance(seeded(), probe, FAKE_TRACKER_WRITING);
   assert.deepEqual(passed, [
     "shape", "assigned lists tickets", "read answers a ticket by its key", "read answers null for a key the tracker has none of", "download returns the paths it fetched",
-    "viewer names the person whose key this is", "me names the person by id and name", "people counts who holds the open tickets", "scoped pages a scope's tickets",
+    "viewer names the person whose key this is", "me names the person by id and name", "people counts who holds the open tickets", "scoped pages a scope's tickets", "labelled lists tickets that have not started, each as the board reads a ticket",
     "projects lists the open projects by id and name", "projectPage pages a project's tickets", "search of no words finds nothing",
     "stateTypes answers a Map of the keys it knows",
     "texts answers each key's description and updatedAt, as read gives the description, and leaves out a key with no ticket",
@@ -37,6 +37,9 @@ test("the fake tracker passes the tracker contract suite, and the checks that ra
     "search with closed of no words finds nothing",
     "activeTicketCount answers a count, and a limit or null", "closedTickets lists closed tickets that closed before the time asked, each with its open sub-issues counted",
     "archive of a closed ticket leaves it read by key and out of the closed list, and archiving it again is no error",
+    "setup.createState makes a state that setup.states reads back with its type", "setup.createLabel makes a label that setup.labels reads back",
+    "setup.createEpic makes a ticket that read gives back by its key, with its title and no label",
+    "setup.findEpic gives the key of an open epic of the title, and null for a title the team has none of",
   ]);
   assert.deepEqual(skipped, [], "the fake has every optional operation and declares its writing, so nothing is skipped");
 });
@@ -85,15 +88,11 @@ test("a thing with no read is not a tracker, and nothing else is run", async () 
 test("download writes the files a ticket holds, with their text, into the folder it is given, and a ticket the fake holds nothing of has none", async () => {
   const fake = seeded();
   fake.attach("FAKE-1", "attachment-1-FAKE-1-0001-plan-x.md", "## Paths\n\n- `a:b.ts`\n");
-  const dir = mkdtempSync(join(tmpdir(), "fake-tracker-"));
-  try {
-    const paths = await fake.download(fakeTicket("FAKE-1"), dir);
-    assert.deepEqual(paths, [join(dir, "attachment-1-FAKE-1-0001-plan-x.md")]);
-    assert.equal(readFileSync(paths[0], "utf8"), "## Paths\n\n- `a:b.ts`\n");
-    assert.deepEqual(await fake.download(fakeTicket("FAKE-404"), dir), [], "a ticket never seeded has no files, so a core test that queues any ticket and downloads for it works");
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  const dir = tmpDir("fake-tracker-");
+  const paths = await fake.download(fakeTicket("FAKE-1"), dir);
+  assert.deepEqual(paths, [join(dir, "attachment-1-FAKE-1-0001-plan-x.md")]);
+  assert.equal(readFileSync(paths[0], "utf8"), "## Paths\n\n- `a:b.ts`\n");
+  assert.deepEqual(await fake.download(fakeTicket("FAKE-404"), dir), [], "a ticket never seeded has no files, so a core test that queues any ticket and downloads for it works");
 });
 
 test("A11-173: comment posts one comment on a ticket in any state, moves nothing, and is refused for a ticket the tracker has none of", async () => {
@@ -135,4 +134,19 @@ test("A11-207: a tracker whose blockers give a title for a pull request the bloc
   const lying: TicketSource = { ...fake, blockers: async (keys) => new Map(keys.map((key) => [key, [{ key: "FAKE-2", state: "unstarted", status: "Todo", pulls: {}, titles: { "https://github.com/a11ign/x/pull/9": "feat: x" } }]])) };
   await assert.rejects(runTrackerConformance(lying, probe, FAKE_TRACKER_WRITING), (error: unknown) => error instanceof ContractError
     && error.failures.some(({ check }) => check === "a blocker's titles, when it gives any, are text for pull requests it links"));
+});
+
+test("HEY-8: the fake's setup refuses a team it has none of and a name its team already has, and a state it made can be moved to", async () => {
+  const fake = createFakeTracker([fakeTicket("FAKE-1")]);
+  await assert.rejects(fake.setup!.states("NONE"), /no team "NONE"/);
+  await assert.rejects(fake.setup!.createState("FAKE", "todo", "unstarted"), /the state todo is there already/);
+  await assert.rejects(fake.setup!.createLabel("FAKE", "Ticket mode"), /the label Ticket mode is there already/);
+  await fake.setup!.createState("FAKE", "Planned", "unstarted");
+  assert.deepEqual(await fake.setState!("FAKE-1", "Planned"), { from: "Todo", to: "Planned" });
+  assert.equal(fake.ticketOf("FAKE-1")?.statusType, "unstarted");
+});
+
+test("HEY-8: a closed ticket of the title is no epic to reuse", async () => {
+  const fake = createFakeTracker([fakeTicket("FAKE-1", { title: "Dependency updates", status: "Done", statusType: "completed" })]);
+  assert.equal(await fake.setup!.findEpic("FAKE", "Dependency updates"), null);
 });

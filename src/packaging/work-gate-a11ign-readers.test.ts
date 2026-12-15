@@ -6,8 +6,9 @@
  * read a fact that tree cannot supply -- its git index (`declaredRegionFiles` reads `git ls-files`, and the Acceptance
  * copies the tree without staging it), a11ign's roster (`worker-capture`), its CI job names (`ci.yml`), its shipped units,
  * or the text of a role brief. Each is moved here whole, byte-for-byte, with the reader named in
- * `docs/project-tree-dependency.md`. Against a11ign's checkout they run in the default suite; against the fixture each one skips with
- * the reason `SKIP_FIXTURE` names (#1651), and nothing is weakened.
+ * `docs/project-tree-dependency.md`. Against a11ign's checkout they run; against the fixture each one skips with
+ * the reason `SKIP_FIXTURE` names (#1651), and nothing is weakened. The runner serves the fixture whatever `AGENT_ORG_HOST` names (HEY-74,
+ * `src/test-host.ts`), so they run only when `AGENT_ORG_TEST_PROJECT_TREE` names a11ign's checkout (HEY-76).
  */
 /**
  * #912: THE TICK IS A SCRIPT, AND THESE ARE THE ANSWERS IT MUST NOT GET WRONG.
@@ -42,6 +43,7 @@ import { trackedTopLevelDirs } from "../region-paths.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
+import { PROJECT_TREE_ENV } from "../test-host-project-tree.ts";
 // #5050: the gate remembers a rate-limit refusal for the PROCESS, and a test here fakes one (`rate limited`), so without this every later list read answers `null`
 // with no call made -- a failure far from its cause.
 beforeEach(() => forgetRefusedReads());
@@ -51,9 +53,17 @@ afterEach(() => forgetActivation());
  * #1651: these subtests read a11ign's own checkout -- its roster, its cause plugins, its CI job names, its shipped host units and its role
  * briefs (docs/project-tree-dependency.md, row 1651). The fixture project carries none of them, so they skip there and run wherever the
  * tracked `packages/` tree is present.
+ *
+ * HEY-76: a checkout named on purpose that is not a11ign's would skip every one of them and pass, so the "RAN" test below fails there instead. The
+ * variable is in that test's NAME because rstest lists a skipped test by name and drops its reason.
  */
-const SKIP_FIXTURE = trackedTopLevelDirs().includes("packages") ? false
-  : "the fixture project is not a11ign's checkout: these read a11ign's roster (worker-capture, worker-5, worker-2879), its fleet-batch-due cause, its ci.yml, its shipped host units or a role brief, none of which the fixture tree carries";
+const NOT_A11IGN = "the fixture project is not a11ign's checkout: these read a11ign's roster (worker-capture, worker-5, worker-2879), its fleet-batch-due cause, its ci.yml, its shipped host units or a role brief, none of which the fixture tree carries"
+  + `: run these with ${PROJECT_TREE_ENV}=<a checkout of the project> (docs/project-tree-dependency.md)`;
+const SKIP_FIXTURE = trackedTopLevelDirs().includes("packages") ? false : NOT_A11IGN;
+
+test(`the a11ign readers RAN: the checkout ${PROJECT_TREE_ENV} names carries packages/`, { skip: process.env[PROJECT_TREE_ENV] ? false : `${PROJECT_TREE_ENV} is unset: ${NOT_A11IGN}` }, () => {
+  assert.ok(trackedTopLevelDirs().includes("packages"), `${PROJECT_TREE_ENV} is set but the checkout it names tracks no packages/: the a11ign readers skipped`);
+});
 // #2182: the SHIPPED reader that decides whether a delivered cause is still live, imported so this file
 // can assert what the membership BUYS rather than only that the name is in the list. `wake.ts` runs
 // nothing on import (its `main()` is behind an `import.meta.url` guard) and these three are pure, so this
@@ -221,7 +231,9 @@ const HELD_REGION = SHARED_FILE;
 const edgeRow = (n: number, ...blockers: number[]) =>
   ({ number: n, labels: [{ name: "in-progress" }], blockedBy: { nodes: blockers.map((number) => ({ number, state: "OPEN" })) } });
 /** #2376's shape: a HELD pull request on the region, closing `closes`. */
-const heldPrClosing = (closes: number[], held = true) => ({ ...prClosingRow(2376, closes, HELD_REGION), held });
+const heldPrClosing = (closes: number[]) => ({ ...prClosingRow(2376, closes, HELD_REGION), held: true });
+/** The same pull request on the same region with no `hold:` label on it. */
+const unheldPrClosing = (closes: number[]) => ({ ...prClosingRow(2376, closes, HELD_REGION), held: false });
 const shelved = (row: unknown, prFiles: { number: number; files: string[]; changedFiles: number }[], openRows: unknown[]) =>
   partitionUnclaimed([row], prFiles, { openRows }).blocked.map((b: { number: number }) => b.number);
 
@@ -238,11 +250,11 @@ test("#2493 NEGATIVES, through the gate: no edge, an edge to another row, no hol
   const row = regionRow(2399, HELD_REGION);
   assert.deepEqual(shelved(row, [heldPrClosing([2359])], [edgeRow(2359)]), [2399], "held, no edge");
   assert.deepEqual(shelved(row, [heldPrClosing([2359])], [edgeRow(2359, 2084)]), [2399], "an edge to ANOTHER row");
-  assert.deepEqual(shelved(row, [heldPrClosing([2359], false)], [edgeRow(2359, 2399)]), [2399], "an edge but no `hold:`");
+  assert.deepEqual(shelved(row, [unheldPrClosing([2359])], [edgeRow(2359, 2399)]), [2399], "an edge but no `hold:`");
   assert.deepEqual(shelved(row, [heldPrClosing([2359])], []), [2399], "the closed row is not among those read: not excluded");
   assert.deepEqual(partitionUnclaimed([row], [heldPrClosing([2359])]).blocked.map((b: { number: number }) => b.number),
     [2399], "`openRows` absent excludes nothing, so every caller that does not pass it is unchanged");
-  assert.match(partitionUnclaimed([row], [heldPrClosing([2359], false)], { openRows: [edgeRow(2359, 2399)] }).blocked[0].reason,
+  assert.match(partitionUnclaimed([row], [unheldPrClosing([2359])], { openRows: [edgeRow(2359, 2399)] }).blocked[0].reason,
     /overlaps #2376/);
 });
 

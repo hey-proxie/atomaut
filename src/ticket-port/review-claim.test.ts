@@ -142,14 +142,18 @@ test("a gh run with the reviewer's environment sees it laid over this process's 
   const dir = tmpDir("review-claim-gh-");
   writeFileSync(join(dir, "gh"), "#!/bin/sh\necho \"$AGENT_ORG_GH_ROLE $*\"\n");
   chmodSync(join(dir, "gh"), 0o755);
+  withFirstOnPath(dir, () => assert.equal(ghWith({ AGENT_ORG_GH_ROLE: "reviewer" })(["api", "x"]), "reviewer api x\n"));
+});
+
+function withFirstOnPath(dir: string, work: () => void): void {
   const saved = process.env.PATH;
-  process.env.PATH = `${dir}:${saved}`;
   try {
-    assert.equal(ghWith({ AGENT_ORG_GH_ROLE: "reviewer" })(["api", "x"]), "reviewer api x\n");
+    process.env.PATH = `${dir}:${saved}`;
+    work();
   } finally {
     process.env.PATH = saved;
   }
-});
+}
 
 test("A11-149: a release cancels its instance's own claim, so the head is free for the next instance at once", async () => {
   const released = { id: 2, description: releasedDescriptionOf({ instance: "work", now: NOW }), created: NOW };
@@ -278,4 +282,11 @@ test("A11-379: the protocol awaits each call before it makes the next: the read,
   steps.push("the caller goes on");
   assert.deepEqual(await answered, { outcome: "won", tookOver: null });
   assert.deepEqual(steps, ["the caller goes on", "read 0", "write", "read 1"], "the caller ran while the first read was pending, and the calls came one after another");
+});
+
+test("HEY-82: the door's `needs-decision` ends the claim as a verdict does, and a re-review claims the head again after it", async () => {
+  const asked = { id: 2, description: `needs-decision by work at ${at(NOW - 30 * 60_000)}`, created: NOW - 30 * 60_000 };
+  const head = headOf([claimOf("work", NOW - 40 * 60_000, 1), asked]);
+  assert.equal((await claimHead({ ...claimAs("work", NOW), read: head.read, write: head.write })).outcome, "finished");
+  assert.deepEqual(await claimHead({ ...claimAs("work", NOW), read: head.read, write: head.write, rereview: true }), { outcome: "won", tookOver: null });
 });

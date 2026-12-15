@@ -1,7 +1,8 @@
 import { extractLabeledSection } from "../region-paths.ts";
 import { readFileSync, statSync } from "node:fs";
 import { basename, delimiter, join } from "node:path";
-import { localImports, importedNamesFor, stripComments } from "../lib/local-import-closure.ts";
+import { blankComments } from "../lib/blank-comments.ts";
+import { localImports, importedNamesFor } from "../lib/local-import-closure.ts";
 import { toolImports } from "../lib/installed-tool-imports.ts";
 import { tryResolveTypescript, type TypescriptResolution } from "../lib/resolve-typescript.ts";
 import { RESOURCES, FLEET_QUESTION, ACCEPTANCE_FIELD } from "../project-vocabulary.ts";
@@ -220,18 +221,17 @@ function withoutScopeDisclaimer(section: string): string {
 /** The section's lines minus each block that opens at a `marker` line and runs as far as `endsLazyBlock` lets it; fences are kept whole. */
 function withoutLazyBlocks(section: string, marker: RegExp): string {
   let inFence = false;
-  let inBlock = false;
-  let afterBlank = false;
+  let block = { open: false, afterBlank: false };
   return section.split(/\r\n|\r|\n/).filter((line) => {
     const isFence = /^\s*(```|~~~)/.test(line);
     if (isFence) inFence = !inFence;
     // A fence, opening or closing, ENDS the block (#1914's review): the line after a closing fence is not the bullet's continuation.
-    if (isFence) inBlock = false;
+    if (isFence) block.open = false;
     if (inFence || isFence) return true;
-    if (marker.test(line)) { inBlock = true; afterBlank = false; return false; }
-    if (line.trim() === "") { afterBlank = inBlock; return true; }
-    if (inBlock && !endsLazyBlock(line, { afterBlank })) return false;
-    inBlock = false;
+    if (marker.test(line)) { block = { open: true, afterBlank: false }; return false; }
+    if (line.trim() === "") { block.afterBlank = block.open; return true; }
+    if (block.open && !endsLazyBlock(line, block)) return false;
+    block.open = false;
     return true;
   }).join("\n");
 }
@@ -495,21 +495,19 @@ export function handRunDeclaration(body: string | null | undefined): string | nu
  */
 export function handRunEvidence(body: string | null | undefined): string | null {
   const lines = String(body ?? "").split(/\r\n|\r|\n/);
-  const collected = [];
   let inside = false;
-  for (const line of lines) {
+  const collected = lines.flatMap((line) => {
     const trimmed = line.trim();
     const header = handRunOutputHeader(trimmed);
     if (header.matched) {
       inside = true;
-      if (header.inline !== "") collected.push(header.inline);
-      continue;
+      return header.inline === "" ? [] : [header.inline];
     }
     // #438's stop rule, unchanged: a section ends where the next one begins, whether that is a markdown
     // heading or another field's bare header.
     if (inside && (/^#{1,6}\s/.test(trimmed) || isSectionHeaderLine(trimmed))) inside = false;
-    if (inside) collected.push(line);
-  }
+    return inside ? [line] : [];
+  });
   const text = collected.join("\n");
   return pastedSomething(text) ? text.trim() : null;
 }
@@ -705,11 +703,11 @@ const WRITE_CALL_PATTERN = /\b(?:mkdirSync|writeFileSync|createWriteStream)\s*\(
 // a spawn -- and it was STILL wrong on its first run: this file's own comments, describing the patterns in
 // prose, contain the literal identifiers `GH_TOKEN`, `RUNS_ROOT`/`A11Y_RUNS_ROOT` and
 // `--is-shallow-repository`, so `acceptance-commands.test.ts` (which imports this file) derived `token`
-// from ITS OWN closure walking back into the module that defines the check. `stripCommentsForMatching`
-// below is the fix: patterns run against comment-stripped text, so describing an operation in prose can
+// from ITS OWN closure walking back into the module that defines the check. `blankComments`
+// (`../lib/blank-comments.ts`) is the fix: patterns run against comment-stripped text, so describing an operation in prose can
 // never again be mistaken for performing it. Caught by #419 form 4's own pre-existing test -- a file
 // naming ITSELF as an Acceptance command must still run, and it stopped running the moment this landed.
-// #621, SECOND-ORDER SELF-REFERENCE: `stripComments` alone is not enough for a pattern whose OWN REGEX
+// #621, SECOND-ORDER SELF-REFERENCE: `blankComments` alone is not enough for a pattern whose OWN REGEX
 // LITERAL spells the exact identifier it searches for -- that text is real CODE, not a comment, so it
 // survives stripping and matches itself every time this file is walked as part of its own test's closure.
 // Measured live: `\bRUNS_ROOT|A11Y_RUNS_ROOT\b` and `--is-shallow-repository` both self-matched on THIS
@@ -904,7 +902,7 @@ function noTokenRemedy(hit: { requirement: string; chain: string[]; wrongDeclara
   if (!fn || !isFile(entry)) return "";
   const text = readFileSync(entry, "utf8");
   if (noTokenHeaders(text).length > 0) return "";
-  if (!noTokenDeclarationHolds(stripComments(text), fn)) return "";
+  if (!noTokenDeclarationHolds({ codeOnly: blankComments(text), fileName: entry }, fn)) return "";
   return `. This file never calls \`${fn}\` itself, so if every input it passes is injected AND reaching `
     + `\`${fn}\` is not part of what this file tests, it may declare \`// no-token: ${fn}\` on its first `
     + "line -- #827's mechanism, verified against this file's own code rather than trusted. A CONSUMER "
@@ -933,11 +931,27 @@ export function isFile(path: string): boolean {
  * substance while its check kept passing. So the name as the WHOLE quoted first argument of a spawn is a use
  * too. It stays a SHAPE, never a mention: `gh` in prose, in an identifier, or as a later argument to a spawn
  * of another command still holds.
+ *
+ * A CALL SPELLED INSIDE A STRING IS A MENTION (HEY-81). The command of a spawn is itself a string, so the spawn is matched in the whole text and counts where the spawning
+ * call is outside every string. `calleeName` is the name declared; `memo` carries the parser that says which text of `entry` is a string, and keeps the parse.
  */
-function noTokenDeclarationHolds(entryCodeOnly: string, calleeName: string) {
-  const called = new RegExp(`\\b${calleeName}\\s*\\(`).test(entryCodeOnly);
-  const spawned = new RegExp(`\\b(?:${DECLARED_SPAWNS.join("|")})\\s*\\(\\s*(['"\`])${calleeName}\\1`).test(entryCodeOnly);
-  return !called && !spawned;
+function noTokenDeclarationHolds(entry: EntryCode, calleeName: string, memo: ClosureMemo = createClosureMemo()) {
+  const outsideStrings = withoutStringContent(entry, memo);
+  const called = new RegExp(`\\b${calleeName}\\s*\\(`).test(outsideStrings);
+  const spawns = entry.codeOnly.matchAll(new RegExp(`\\b(?:${DECLARED_SPAWNS.join("|")})\\s*\\(\\s*(['"\`])${calleeName}\\1`, "g"));
+  return !called && ![...spawns].some((spawn) => outsideStrings[spawn.index] !== " ");
+}
+
+/** An entry's text with its comments blanked, and the file it is: the name says which grammar (`.tsx`, say) the parser reads it by. */
+type EntryCode = Readonly<{ codeOnly: string; fileName: string; }>;
+
+/**
+ * `codeOnly`, the code of the entry at `fileName`, with its strings' content blanked by the parser `memo` holds. With no parser to say which text that is, it is left whole,
+ * so a call in a string reads as a use: the safe direction.
+ */
+function withoutStringContent({ codeOnly, fileName }: EntryCode, memo: ClosureMemo): string {
+  const { typescript: ts } = loadResolution(memo);
+  return ts === null ? codeOnly : blankStringContent(ts, parsedSource(memo, ts, fileName, codeOnly), codeOnly);
 }
 
 /**
@@ -994,21 +1008,8 @@ export function deriveClosureRequirements(entry: string, memo: ClosureMemo = cre
   let exemptCorpus = false;
   // #827: the `token` counterpart, decided ONCE before the walk starts (see `NO_TOKEN_DECLARATION`'s header for
   // why token's declaration is checked at the entry rather than incrementally like `// writes:` is).
-  let exemptToken = false;
-  if (isFile(entry)) {
-    const entryText = readFileSync(entry, "utf8");
-    const entryCodeOnly = stripComments(entryText);
-    const headers = noTokenHeaders(entryText);
-    const unreadable = headers.find((h) => h.fn === null);
-    const wrong = headers.find((h) => h.fn !== null && !noTokenDeclarationHolds(entryCodeOnly, h.fn));
-    if (unreadable) {
-      found.set("token", { requirement: "token", file: entry, line: unreadable.line, chain: [entry], malformedDeclaration: true });
-    } else if (wrong) {
-      found.set("token", { requirement: "token", file: entry, line: wrong.line, chain: [entry], wrongDeclaration: true });
-    } else if (headers.length > 0) {
-      exemptToken = true;
-    }
-  }
+  const { exemptToken, refused } = entryTokenDeclaration(entry, memo);
+  if (refused) found.set("token", refused);
   /**
    * One match, classified and recorded -- extracted from the walk so that loop stays readable (#967: it
    * crossed the complexity budget when the top-level scope was added, which is the budget doing its job).
@@ -1068,6 +1069,18 @@ export function deriveClosureRequirements(entry: string, memo: ClosureMemo = cre
   return [...found.values()];
 }
 
+function entryTokenDeclaration(entry: string, memo: ClosureMemo): { exemptToken: boolean; refused: ClosureHit | null; } {
+  if (!isFile(entry)) return { exemptToken: false, refused: null };
+  const entryText = readFileSync(entry, "utf8");
+  const entryCodeOnly = blankComments(entryText);
+  const headers = noTokenHeaders(entryText);
+  const unreadable = headers.find((h) => h.fn === null);
+  const wrong = headers.find((h) => h.fn !== null && !noTokenDeclarationHolds({ codeOnly: entryCodeOnly, fileName: entry }, h.fn, memo));
+  if (unreadable) return { exemptToken: false, refused: { requirement: "token", file: entry, line: unreadable.line, chain: [entry], malformedDeclaration: true } };
+  if (wrong) return { exemptToken: false, refused: { requirement: "token", file: entry, line: wrong.line, chain: [entry], wrongDeclaration: true } };
+  return { exemptToken: headers.length > 0, refused: null };
+}
+
 /**
  *
  * @returns the declared path (e.g. `runs/git-fixture-cache`), or null if undeclared.
@@ -1096,13 +1109,12 @@ function lineNumberOf(text: string, index: number): number {
 }
 
 function sourceOf(memo: ClosureMemo, file: string): { text: string; codeOnly: string; } {
-  let held = memo.sources.get(file);
-  if (held === undefined) {
-    const text = readFileSync(file, "utf8");
-    held = { text, codeOnly: stripComments(text) };
-    memo.sources.set(file, held);
-  }
-  return held;
+  const held = memo.sources.get(file);
+  if (held !== undefined) return held;
+  const text = readFileSync(file, "utf8");
+  const read = { text, codeOnly: blankComments(text) };
+  memo.sources.set(file, read);
+  return read;
 }
 
 function loadResolution(memo: ClosureMemo): TypescriptResolution {
@@ -1164,14 +1176,14 @@ function parsedSource(memo: ClosureMemo, ts: typeof import("typescript"), file: 
  * of it runs.
  */
 function referencedNames(ts: typeof import("typescript"), source: import("typescript").SourceFile, kept: Set<string> | null): Set<string> {
-  const names: Set<string> = new Set();
-  for (const { identifiers, isGuard, functionName, isFunction } of topLevelStatements(ts, source)) {
-    if (kept !== null && isGuard) continue;
-    const isUnreachedFunction = kept !== null && isFunction && !(functionName !== null && kept.has(functionName));
-    if (isUnreachedFunction) continue;
-    for (const identifier of identifiers) names.add(identifier);
-  }
-  return names;
+  const scanned = topLevelStatements(ts, source).filter((statement) => isScanned(statement, kept));
+  return new Set(scanned.flatMap(({ identifiers }) => [...identifiers]));
+}
+
+function isScanned({ isGuard, functionName, isFunction }: StatementFacts, kept: Set<string> | null): boolean {
+  if (kept === null) return true;
+  if (isGuard) return false;
+  return !isFunction || (functionName !== null && kept.has(functionName));
 }
 
 function topLevelStatements(ts: typeof import("typescript"), source: import("typescript").SourceFile) {
@@ -1255,7 +1267,7 @@ function blankStringContent(ts: typeof import("typescript"), source: import("typ
  * and a wrong one fails in the direction that looks like success -- the #731 trap, one layer over.
  *
  * OFFSETS ARE PRESERVED: a body is replaced by spaces of the same length, keeping newlines, exactly as
- * `stripComments` does. So `lineNumberOf` still reports the real line of whatever survives.
+ * `blankComments` does. So `lineNumberOf` still reports the real line of whatever survives.
  *
  * @param codeOnly the file's text, comments already stripped
  * @param fileName for the parser's diagnostics only
@@ -1291,10 +1303,10 @@ function blankUnkept(ts: typeof import("typescript"), source: import("typescript
     const isDeclarationWithBody = body && (ts.isFunctionDeclaration(node) || ts.isMethodDeclaration(node)
       || ts.isConstructorDeclaration(node) || ts.isGetAccessorDeclaration(node)
       || ts.isSetAccessorDeclaration(node));
+    // KEPT when something that runs reaches it by name (#1636): the importer's names, and what those reach.
+    const isReached = ts.isFunctionDeclaration(node) && node.name !== undefined && kept.has(node.name.text);
     if (isDeclarationWithBody) {
-      // KEPT when something that runs reaches it by name (#1636): the importer's names, and what those reach.
-      const reached = ts.isFunctionDeclaration(node) && node.name && kept.has(node.name.text);
-      if (!reached) bodies.push([node.getStart(source), node.getEnd()]);
+      if (!isReached) bodies.push([node.getStart(source), node.getEnd()]);
       return;
     }
     // An expression's BODY only: what surrounds it may be top-level code that really does run, as in

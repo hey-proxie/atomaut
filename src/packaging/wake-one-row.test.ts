@@ -25,6 +25,7 @@ import { endFinishedSpares } from "../wake/ci-class-and-spares.ts";
 import { readSpareCycles, sparePathsFrom } from "../wake/session-endings.ts";
 import { registerSpawn, settleAbsentInstance } from "../wake/fyi-delivery-and-limits.ts";
 import { startedPanes, STUB_STARTED_PANE } from "./started-pane.ts";
+import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
 
 const T0 = Date.UTC(2026, 8, 25, 0, 0, 0);
 const STUB_MODE = 0o755;
@@ -262,7 +263,7 @@ function tickWith(registry: Record<string, unknown> | null, listed: string) {
     if (registry !== null) writeFileSync(sparePathsFrom(ledger).registry, `${JSON.stringify(registry)}\n`);
     const ran = spawnSync(process.execPath, [WAKE_ENTRY, `--ledger=${ledger}`, `--worktrees-dir=${join(dir, "repos")}`], {
       input: `${JSON.stringify(ROW_ORDER)}\n`, encoding: "utf8",
-      env: { ...process.env, HOME: dir, PATH: `${dir}:${process.env.PATH ?? ""}`, A11Y_HOST_LOAD: "0" } });
+      env: { ...process.env, HOME: dir, AGENT_ORG_HOST: hostFileWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}`, A11Y_HOST_LOAD: "0" } });
     const read = (path: string) => { try { return readFileSync(path, "utf8"); } catch { return ""; } };
     return { ran, atClaim: read(seen), cycles: readSpareCycles(sparePathsFrom(ledger).cycles),
       registry: JSON.parse(read(sparePathsFrom(ledger).registry) || "{}") as Record<string, { rows: number[] }> };
@@ -270,19 +271,19 @@ function tickWith(registry: Record<string, unknown> | null, listed: string) {
     rmSync(dir, { recursive: true, force: true });
   }
 }
-const IDLE_WORKER_4 = '{"label":"worker-4","workspace_id":"wD","agent_status":"idle"}';
-const IDLE_WORKER_2407 = '{"label":"worker-2407","workspace_id":"wD","agent_status":"idle"}';
+const IDLE_SPARE_WORKER_4 = '{"label":"worker-4","workspace_id":"wD","agent_status":"idle"}';
+const IDLE_ROW_SPARE = '{"label":"worker-2407","workspace_id":"wD","agent_status":"idle"}';
 
 test("#2407 THE WAKE ENTRY (router): an idle spare with a recorded row is skipped and the row's own address is started", () => {
-  const spent = tickWith({ "worker-4": { spawnedAt: 1, rows: [2378] } }, IDLE_WORKER_4);
+  const spent = tickWith({ "worker-4": { spawnedAt: 1, rows: [2378] } }, IDLE_SPARE_WORKER_4);
   assert.match(spent.ran.stdout, /WOKE worker-2407 <- engineers\/ready-row-unclaimed\/2407 \(STARTED/, spent.ran.stderr);
   assert.ok(!/WOKE worker-4/.test(spent.ran.stdout), "the spent instance is not woken for a new row");
   // The control is the spare NAMED FOR THE ROW (agent-org#459: a spare is typed only its own row), nothing recorded and nothing held.
-  const control = tickWith({ "worker-2407": { spawnedAt: 1, rows: [] } }, IDLE_WORKER_2407);
+  const control = tickWith({ "worker-2407": { spawnedAt: 1, rows: [] } }, IDLE_ROW_SPARE);
   assert.match(control.ran.stdout, /WOKE worker-2407 <- engineers\/ready-row-unclaimed\/2407 \(no clear\)\n/,
     `the control: nothing recorded and nothing held, so the idle spare takes the row; got ${control.ran.stderr}`);
   // And an idle spare named for ANOTHER row, with nothing recorded, is not typed this one: the row starts its own address.
-  const other = tickWith({ "worker-4": { spawnedAt: 1, rows: [] } }, IDLE_WORKER_4);
+  const other = tickWith({ "worker-4": { spawnedAt: 1, rows: [] } }, IDLE_SPARE_WORKER_4);
   assert.match(other.ran.stdout, /WOKE worker-2407 <- engineers\/ready-row-unclaimed\/2407 \(STARTED/, other.ran.stderr);
   assert.ok(!/WOKE worker-4 /.test(other.ran.stdout), "the idle spare that is for no row is not typed the row");
 });

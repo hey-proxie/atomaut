@@ -1,14 +1,10 @@
-// `messaging:listen` (a11ign/a11ign#2907): THE LONG-RUNNING PROGRAM THE `chairman-listen` UNIT RUNS. It reads the chairman's ids and the bot
-// token from their files, takes the single-instance lock, and hands Telegram's updates to the inbound core until it is told to stop.
+// `messaging:listen` (a11ign/a11ign#2907): THE LONG-RUNNING PROGRAM THE `chairman-listen` UNIT RUNS. It reads the ids and the token its provider
+// keeps in files, takes the single-instance lock, and hands what the provider hears to the inbound core until it is told to stop.
 // `poll.ts` is the loop; this file is everything that has to be true BEFORE the loop starts, and the exit code after it.
 //
-// **ONE LISTENER, AND TWO THINGS ENFORCE IT.** The lock file here refuses a second instance on this host, naming the pid that holds it; a
+// **ONE LISTENER, AND TWO THINGS ENFORCE IT.** The lock file (`listener-lock.ts`) refuses a second instance on this host, naming the pid that holds it; a
 // `409 Conflict` from Telegram refuses one anywhere else (another host with the same token, a `messaging:pair` still running). Neither is
 // retried: a listener that waits for the other to stop is a second poller the moment it does.
-//
-// **A LOCK THAT OUTLIVES ITS HOLDER MUST NOT LOCK THE HOST OUT.** The file names the pid AND the process's start time, so after a crash
-// (`Restart=on-failure` restarts the unit with the old file still there) or a reboot that gave the pid to somebody else, the lock is
-// recognised as stale and taken over.
 //
 // **NOTHING IS SENT TO A WORKER FROM HERE.** `handle` says `forward` for an accepted message and `createForwarder` hands it to `answers.ts`
 // (#2908), which checks it with `isAccepted` and writes the chairman-attributed comment and the labels; the chairman is told what happened.
@@ -26,61 +22,56 @@
 // does not have, config, secrets, no chairman paired yet, the lock, a 409). The unit does not restart a 2: a refusal does not mend itself, and restarting one
 // that is a 409 makes this listener the second poller in a fight.
 
-import { closeSync, mkdirSync, openSync, readFileSync, unlinkSync, writeSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
+import { LISTENER_REFUSED_EXIT_ENV } from "../install/listener-service.ts";
 import { toolVersionLine } from "../lib/tool-version.ts";
 import { HOME_CHECKOUT } from "../project-config.ts";
 import { ANSWER_PREFIX } from "../project-vocabulary.ts";
 import { createAnswers } from "./answers.ts";
 import type { Answered, GithubWriter } from "./answers.ts";
+import { interruptSession } from "../interrupt-session.ts";
 import { MessagingConfigRefusal, type MessagingOn, readMessagingConfig } from "./config.ts";
-import { createConverse, notReached } from "./converse.ts";
+import { createConverse, heardFrom, inboundRef, notReached, RECIPIENT } from "./converse.ts";
 import { createGithubWriter } from "./github-writer.ts";
 import { createInbound } from "./inbound.ts";
+import { createIntentHandler } from "./intent.ts";
 import { createLedger, describeError } from "./ledger.ts";
+import { acquireLock, ListenerLockHeld } from "./listener-lock.ts";
 import { createOffsetStore } from "./offsets.ts";
 import { messagingListener } from "./plugin.ts";
 import type { MessagingProvider } from "./provider-contract.ts";
 import { SecretFileRefusal } from "./secret.ts";
+import { speaking } from "./spoken.ts";
 import { accountIsDeclared, defaultLedgerPath, readChairman, trackerRepo } from "./state.ts";
 import type { Readers } from "./placeholders.ts";
 import { createWatchReaders, hostFiles } from "./watch-list.ts";
 import { attemptAsync } from "../lib/attempt.ts";
 
+export { acquireLock, ListenerLockHeld, processStart } from "./listener-lock.ts";
+
 export const EXIT = Object.freeze({ ok: 0, failed: 1, refused: 2 });
 
 export const USAGE = [
   "usage: messaging:listen [-h | --help]",
-  "  Long-running: polls Telegram for the chairman's messages and hands them to the inbound core. One listener per bot; the `chairman-listen` unit runs it.",
+  "  Long-running: hands what the project's provider hears (Telegram's updates, or a microphone) to the inbound core. One listener per host; the `chairman-listen` unit runs it.",
   "  It takes no flags but --help: the project comes from $AGENT_ORG_HOST, and a second instance is refused.",
   "  -h, --help    print this and exit: nothing is read, no lock is taken and no request is made",
 ].join("\n");
 const LOCK_FILE = "listener.lock";
 const OFFSET_FILE = "offset.json";
-const LOCK_FILE_MODE = 0o600;
-const STATE_DIRECTORY_MODE = 0o700;
-/** Field 22 of `/proc/<pid>/stat` is the start time. Everything up to the command's closing parenthesis is skipped, since a command may hold spaces, so the
- * array begins at field 3 (the state) and field 22 is index 22 - 3 = 19. It was 20, which is field 23, the virtual size: a different number that passed every test that injects it. */
-const START_TIME_FIELD = 19;
+/**
+ * A PROVIDER WITH AN `identity` NEEDS NO CHAIRMAN FILE (HEY-70): it vouches for who speaks, so the listener mints for these ids, which name no account.
+ * `inbound` needs integers, and `accept` checks the identity and not these.
+ */
+export const ROOM_CHAIRMAN = Object.freeze({ userId: 1, chatId: 1 });
 
 /** The label that wakes `ceo` with the answer: the vocabulary's answer prefix and the session, never a literal (`project-vocabulary.test.ts` refuses one). */
 const ANSWER_LABEL = `${ANSWER_PREFIX}ceo`;
 const WRITE_FAILED_TEXT = "Could not reach GitHub to record that. Nothing was written; do it again to retry.";
-
-/** The lock is held by a live listener. `holder` is its pid. */
-export class ListenerLockHeld extends Error {
-  holder: number;
-
-  constructor(path: string, holder: number) {
-    super(`another messaging:listen is running here (pid ${holder}, lock ${path}): one listener per bot; stop it first`);
-    this.name = "ListenerLockHeld";
-    this.holder = holder;
-  }
-}
 
 /**
  * What a caller may leave out. A spread and not parameter defaults, as `watch.ts` does. `root` is `HOME_CHECKOUT` and NOT `process.cwd()` (#3485): the unit in
@@ -96,6 +87,7 @@ const DEFAULT_DEPS = () => ({
   github: undefined as GithubWriter | undefined,
   readers: undefined as Readers | undefined,
   env: process.env as Record<string, string | undefined>,
+  interruptSeat: () => interruptSession({ label: RECIPIENT }),
 });
 
 type NoticeSend = (message: { text: string; replyTo?: string; }) => Promise<{ messageRef: string; }>;
@@ -114,33 +106,77 @@ type NoticeLedger = { read: () => Record<string, any>[]; append: (entry: Record<
 type Unsent = { updateId: unknown; messageRef: string; tries: number; };
 
 async function listen(deps: Parameters<typeof main>[0], config: MessagingOn): Promise<void> {
-  const { root, home, now, fetch: fetchImpl, sleep, err, signal, onForward, converse, github, readers } = { ...DEFAULT_DEPS(), ...deps };
-  const chairman = readChairman(config.chairmanFile);
-  const state = stateDirectory(home);
+  const resolved = { ...DEFAULT_DEPS(), ...deps };
+  const paired = config.chairmanFile === null ? null : readChairman(config.chairmanFile);
+  const state = stateDirectory(resolved.home);
   const lock = acquireLock(join(state, LOCK_FILE));
   let stopRetries = async () => {};
   try {
-    const ledger = createLedger({ path: defaultLedgerPath(home), now });
-    const inbound = createInbound({ ledger, chairman });
-    // The listening provider of the plugin the project names (A11-162): it reads the token and the chairman's chat id as the listener always did, and not the announcements channel.
-    const provider = await messagingListener(config, { fetch: fetchImpl, sleep, log: err });
-    const send = (message: { text: string; replyTo?: string; }) => provider.send(message);
-    // The queue is `prompt:session`'s own, at the path it and the gate resolve from no `--ledger`: a message for the liaison lands where the liaison's next wake reads it.
-    const conversation = createConverse({ chairman, ledger, send, now });
-    // `explain` and `stuck` order the liaison through the one module that queues (`converse.ts`); nothing else here can.
-    const verifying = readers ?? (github === undefined ? await verifyingReaders({ root, now, err }) : undefined);
-    const answers = createAnswers({ ledger, github: github ?? createGithubWriter(), chairman, answerLabel: ANSWER_LABEL, now, readers: verifying, orders: { liaison: (order) => conversation.orderLiaison(order) } });
-    if (provider.listen === undefined) throw new Error(`messaging.provider ${config.provider} cannot listen: its plugin offers no inbound loop`);
-    const stopping = stoppableBy(signal);
-    stopRetries = startNoticeRetries({ ledger, send, now, log: err, signal: stopping });
-    await provider.listen({
-      inbound, offsets: createOffsetStore(join(state, OFFSET_FILE), { log: err }), chairman, sleep, log: err, signal: stopping,
-      onForward: onForward ?? createForwarder({ answers, send, converse: tellingWhenUndelivered({ ledger, send, converse: converse ?? conversation.forward }), log: err, clearKeyboard: clearKeyboardOf(provider) }),
-    });
+    await pollForMessages({ config, paired, state, keepStop: (stop) => { stopRetries = stop; } }, resolved);
   } finally {
     await stopRetries();
     lock.release();
   }
+}
+
+type ListenerDeps = ReturnType<typeof DEFAULT_DEPS>;
+type Chairman = ReturnType<typeof readChairman>;
+
+/** The polling itself, with the `config`, the `paired` chairman (null with no chairman file) and `state` directory `listen` read. `keepStop` is handed the notice retries' stop as soon as they start, so `listen`'s `finally` stops them, and the drain's waits, however the polling ends; `deps` are `main`'s, with the defaults in. */
+async function pollForMessages({ config, paired, state, keepStop }: { config: MessagingOn; paired: Chairman | null; state: string; keepStop: (stop: () => Promise<void>) => void; }, deps: ListenerDeps): Promise<void> {
+  const { now, sleep, err, signal, onForward, converse } = deps;
+  const { ledger, chairman, inbound, provider, send, conversation, answers, ending } = await wireListener({ config, paired }, deps);
+  if (provider.listen === undefined) throw new Error(`messaging.provider ${config.provider} cannot listen: its plugin offers no inbound loop`);
+  const stopping = stoppableBy(signal);
+  keepStop(endingWaits(ending, startNoticeRetries({ ledger, send, now, log: err, signal: stopping })));
+  await provider.listen({
+    inbound, offsets: createOffsetStore(join(state, offsetFileOf(config, provider)), { log: err }), chairman, sleep, log: err, signal: stopping,
+    onIntent: createIntentHandler({ provider, ledger, log: err, interruptSeat: deps.interruptSeat }),
+    onForward: onForward ?? createForwarder({ answers, send, converse: tellingWhenUndelivered({ ledger, send, converse: converse ?? conversation.forward }), log: err, clearKeyboard: clearKeyboardOf(provider) }),
+  });
+}
+
+/** A `provider` with an `identity` numbers its own events, far above Telegram's update ids, so the one `config` names keeps its offset apart: Telegram asked from it would forget every update. */
+function offsetFileOf(config: MessagingOn, provider: Pick<MessagingProvider, "identity">): string {
+  return provider.identity === undefined ? OFFSET_FILE : `offset-${config.provider}.json`;
+}
+
+/** `stop`, after ending the drain's waits through `ending`: a `herdr agent wait` left running would keep a listener that has ended alive. */
+function endingWaits(ending: AbortController, stop: () => Promise<void>): () => Promise<void> {
+  return () => {
+    ending.abort();
+    return stop();
+  };
+}
+
+/**
+ * The ledger, the provider and the two consumers of what comes in, built in this order from `config`, the `paired` chairman and `deps`; `ending` ends a drain's wait. The provider is the listening one of the plugin the project
+ * names (A11-162): it reads the token and the chairman's chat id as the listener always did, and not the announcements channel. The queue is `prompt:session`'s own, at the path it and the
+ * gate resolve from no `--ledger`: a message for the liaison lands where the liaison's next wake reads it.
+ */
+async function wireListener({ config, paired }: { config: MessagingOn; paired: Chairman | null; }, deps: ListenerDeps) {
+  const ending = new AbortController();
+  const ledger = createLedger({ path: defaultLedgerPath(deps.home), now: deps.now });
+  const provider = await messagingListener(config, { fetch: deps.fetch, sleep: deps.sleep, log: deps.err });
+  const chairman = paired ?? roomChairman(config, provider);
+  const inbound = createInbound({ ledger, chairman, identity: provider.identity });
+  const send = speaking(provider.capabilities, (message: { text: string; replyTo?: string; actions?: { label: string; data: string; }[]; }) => provider.send(message));
+  const conversation = createConverse({ chairman, ledger, send, now: deps.now, live: config.liveDelivery, until: ending.signal });
+  const answers = await listenerAnswers({ ledger, chairman, conversation }, deps);
+  return { ledger, chairman, inbound, provider, send, conversation, answers, ending };
+}
+
+/** The ids of a listener whose `config` names no chairman file. REFUSES a `provider` that declares no identity either: nothing would say who is speaking. */
+export function roomChairman(config: Pick<MessagingOn, "provider">, provider: Pick<MessagingProvider, "identity">): Chairman {
+  if (provider.identity !== undefined) return ROOM_CHAIRMAN;
+  throw Object.assign(new Error(`messaging.provider ${config.provider} has no chairman file and declares no identity`), { refusal: true });
+}
+
+/** The answers path over `ledger` for `chairman`. `explain` and `stuck` order the liaison through the one module that queues (`conversation`, from `converse.ts`); nothing else here can. `deps` bring a test's own `github` and `readers`. */
+async function listenerAnswers({ ledger, chairman, conversation }: { ledger: ReturnType<typeof createLedger>; chairman: Chairman; conversation: ReturnType<typeof createConverse>; }, deps: ListenerDeps) {
+  const { root, now, err, github, readers } = deps;
+  const verifying = readers ?? (github === undefined ? await verifyingReaders({ root, now, err }) : undefined);
+  return createAnswers({ ledger, github: github ?? createGithubWriter(), chairman, answerLabel: ANSWER_LABEL, now, readers: verifying, orders: { liaison: (order) => conversation.orderLiaison(order) } });
 }
 
 /**
@@ -177,15 +213,9 @@ export function createForwarder({ answers, send, converse, log, clearKeyboard }:
         clearKeyboard?: (messageRef: string) => Promise<void>;
     }): (accepted: Readonly<Record<string, any>>) => Promise<void> {
   return async (accepted) => {
-    let result: Answered | null = null;
-    try {
-      result = await answers.answer(accepted);
-    } catch (error) {
-      // The update is in the ledger already, so it will not come again; the chairman is told, and the next press resumes from the last step recorded.
-      log(`messaging:listen: update ${accepted.updateId} could not be answered: ${error instanceof Error ? error.message : String(error)}`);
-      await send({ text: WRITE_FAILED_TEXT });
-      return;
-    }
+    const answered = await attemptAsync(() => answers.answer(accepted));
+    if (!answered.ok) return tellNotWritten({ updateId: accepted.updateId, error: answered.error }, { send, log });
+    const result = answered.value;
     if (result.action !== "reply") return converse(accepted);
     if (result.clearKeyboard !== null && clearKeyboard !== undefined) {
       await clearKeyboard(result.clearKeyboard).catch((error) => log(`messaging:listen: could not take the keyboard off message ${result.clearKeyboard}: ${error instanceof Error ? error.message : String(error)}`));
@@ -193,6 +223,12 @@ export function createForwarder({ answers, send, converse, log, clearKeyboard }:
     const sent = await send({ text: result.text, ...(result.actions === undefined ? {} : { actions: result.actions }) });
     result.recordSent?.(String(sent?.messageRef));
   };
+}
+
+/** `failure` is the update that could not be answered. It is in the ledger already, so it will not come again; the chairman is told through `ports`, and the next press resumes from the last step recorded. */
+async function tellNotWritten(failure: { updateId: unknown; error: unknown; }, ports: { send: (message: { text: string; }) => Promise<unknown>; log: (line: string) => void; }): Promise<void> {
+  ports.log(`messaging:listen: update ${failure.updateId} could not be answered: ${failure.error instanceof Error ? failure.error.message : String(failure.error)}`);
+  await ports.send({ text: WRITE_FAILED_TEXT });
 }
 
 /** The forwarder's `clearKeyboard` for a provider: the provider's own (messaging contract 1.1), and nothing to do for one without it, which draws no keyboards. */
@@ -233,16 +269,19 @@ export function startNoticeRetries({ signal, every = NOTICE_RETRY_EVERY_MS, ...p
 export async function retryUndeliveredNotices({ ledger, send, now, log }: {
         ledger: NoticeLedger; send: NoticeSend; now: () => number; log: (line: string) => void;
     }): Promise<void> {
-  for (const unsent of undeliveredNotices(ledger.read(), now())) {
-    const attempt = unsent.tries + 1;
-    const ack = await sendNotice(send, unsent.messageRef);
-    ledger.append({
-      direction: "out", origin: NOTICE_ORIGIN, updateId: unsent.updateId, messageRef: unsent.messageRef, ackRef: ack.ref, attempt,
-      error: ack.error === null ? null : describeError(ack.error),
-    });
-    if (ack.ref === null && attempt >= NOTICE_MAX_TRIES) {
-      log(`messaging:listen: the chairman's message ${String(unsent.updateId)} was not delivered and could not be acknowledged after ${NOTICE_MAX_TRIES} tries`);
-    }
+  for (const unsent of undeliveredNotices(ledger.read(), now())) await retryNotice(unsent, { ledger, send, log });
+}
+
+/** One more try at the notice `unsent` names, written to the ledger of `ports`; the last failed try is said on their journal. */
+async function retryNotice(unsent: Unsent, ports: { ledger: NoticeLedger; send: NoticeSend; log: (line: string) => void; }): Promise<void> {
+  const attemptNumber = unsent.tries + 1;
+  const ack = await sendNotice(ports.send, unsent.messageRef);
+  ports.ledger.append({
+    direction: "out", origin: NOTICE_ORIGIN, updateId: unsent.updateId, messageRef: unsent.messageRef, ackRef: ack.ref, attempt: attemptNumber,
+    error: ack.error === null ? null : describeError(ack.error),
+  });
+  if (ack.ref === null && attemptNumber >= NOTICE_MAX_TRIES) {
+    ports.log(`messaging:listen: the chairman's message ${String(unsent.updateId)} was not delivered and could not be acknowledged after ${NOTICE_MAX_TRIES} tries`);
   }
 }
 
@@ -287,9 +326,9 @@ export function tellingWhenUndelivered({ ledger, send, converse }: {
         converse: (accepted: Readonly<Record<string, any>>) => Promise<unknown> | unknown;
     }): (accepted: Readonly<Record<string, any>>) => Promise<void> {
   async function refuse(accepted: Readonly<Record<string, any>>, cause: unknown): Promise<never> {
-    const ack = await sendNotice(send, String(accepted.messageId));
+    const ack = await sendNotice(send, inboundRef(accepted));
     ledger.append({
-      direction: "in", origin: "converse", updateId: accepted.updateId, messageRef: String(accepted.messageId), verdict: "refused", handoff: null,
+      direction: "in", origin: "converse", updateId: accepted.updateId, messageRef: inboundRef(accepted), ...heardFrom(accepted), verdict: "refused", handoff: null,
       ackRef: ack.ref, error: describeError(cause),
     });
     if (ack.error !== null) throw new Error("the queue could not be reached and the chairman could not be told", { cause: ack.error });
@@ -322,80 +361,6 @@ export function stateDirectory(home: string): string {
   return dirname(defaultLedgerPath(home));
 }
 
-/**
- * Takes the lock or throws `ListenerLockHeld`. Created exclusively (`wx`), so two instances starting together cannot both succeed on a
- * fresh file; a stale file is removed and the exclusive create tried once more. Two instances racing for the SAME stale file are the
- * one gap, and Telegram's 409 is what closes it.
- */
-export function acquireLock(path: string, { pid = process.pid, exists = pidExists, startOf = processStart }: { pid?: number; exists?: (pid: number) => boolean; startOf?: (pid: number) => string | null; } = {}): { path: string; release: () => void; } {
-  mkdirSync(dirname(path), { recursive: true, mode: STATE_DIRECTORY_MODE });
-  for (const attempt of [1, 2]) {
-    try {
-      const descriptor = openSync(path, "wx", LOCK_FILE_MODE);
-      try {
-        writeSync(descriptor, `${pid} ${startOf(pid) ?? ""}\n`);
-      } finally {
-        closeSync(descriptor);
-      }
-      return { path, release: () => releaseLock(path, pid) };
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-      const holder = readLock(path);
-      if (holder !== null && holderIsLive(holder, { exists, startOf })) throw new ListenerLockHeld(path, holder.pid);
-      if (attempt === 2) throw new Error(`${path}: could not take the lock after clearing a stale one`, { cause: error });
-      unlinkSync(path);
-    }
-  }
-  throw new Error(`${path}: unreachable`);
-}
-
-/** Who the lock file names, or null when it names nobody readable. */
-function readLock(path: string): { pid: number; start: string | null; } | null {
-  let text;
-  try {
-    text = readFileSync(path, "utf8");
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw error;
-  }
-  const [pidText, start] = text.trim().split(" ");
-  const pid = Number(pidText);
-  return Number.isSafeInteger(pid) && pid > 0 ? { pid, start: start ?? null } : null;
-}
-
-/** Removes the lock only while it is still this process's: a successor's is not ours to delete. */
-function releaseLock(path: string, pid: number) {
-  if (readLock(path)?.pid === pid) unlinkSync(path);
-}
-
-/** When the process started, as the kernel counts it; null where the kernel does not say (not Linux, or no such process). */
-export function processStart(pid: number): string | null {
-  try {
-    const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
-    return stat.slice(stat.lastIndexOf(")") + 2).split(" ")[START_TIME_FIELD] ?? null;
-  } catch {
-    // No /proc, or no such pid: either way there is no start time to compare, and the pid alone decides.
-    return null;
-  }
-}
-
-/** Whether a process with this pid exists; one we may not signal still exists. */
-function pidExists(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "EPERM";
-  }
-}
-
-function holderIsLive({ pid, start }: { pid: number; start: string | null; }, { exists, startOf }: { exists: (pid: number) => boolean; startOf: (pid: number) => string | null; }): boolean {
-  if (!exists(pid)) return false;
-  const current = startOf(pid);
-  // A start time that differs means the pid was handed to a different process since: the holder is gone.
-  return start === null || current === null || start === current;
-}
-
 /** Returns the exit code. */
 export async function main(deps: {
     root?: string; home?: string; now?: () => number; fetch?: typeof fetch; signal?: AbortSignal; sleep?: (ms: number) => Promise<void>;
@@ -403,37 +368,81 @@ export async function main(deps: {
     converse?: (accepted: Readonly<Record<string, any>>) => Promise<void> | void; github?: GithubWriter; readers?: Readers;
     env?: Record<string, string | undefined>; argv?: string[];
 } = {}): Promise<number> {
-  const { root, home, out, err, env, github } = { ...DEFAULT_DEPS(), ...deps };
+  const resolved = { ...DEFAULT_DEPS(), ...deps };
   // THE FLAGS ARE READ BEFORE ANYTHING ELSE (a11ign/agent-org#513): `--help` once ran the poller, which Telegram answers with a 409 to the listener that is already running.
+  return exitForFlags(deps.argv ?? [], resolved) ?? await listenOrReport(deps, resolved);
+}
+
+/** The exit code when the flags in `argv` already decide it (`--help`, or one this command does not have), written through `streams`; undefined to carry on. */
+function exitForFlags(argv: string[], streams: Streams): number | undefined {
   try {
-    const { values } = parseArgs({ args: deps.argv ?? [], options: { help: { type: "boolean", short: "h" } } });
-    if (values.help === true) {
-      out(USAGE);
-      return EXIT.ok;
-    }
+    return exitForHelp(argv, streams.out);
   } catch (error) {
-    if (!(error instanceof TypeError)) throw error;
-    err(`messaging:listen: ${error.message}\n${USAGE}`);
-    return EXIT.refused;
+    return refuseFlags(error, streams);
   }
+}
+
+/** The ok exit code once `--help` in `argv` has printed the usage on `out`; undefined without it. Throws on a flag this command does not have. */
+function exitForHelp(argv: string[], out: (line: string) => void): number | undefined {
+  const { values } = parseArgs({ args: argv, options: { help: { type: "boolean", short: "h" } } });
+  if (values.help !== true) return undefined;
+  return exitSaying(EXIT.ok, out, USAGE);
+}
+
+/** Says on `streams` which flag `parseArgs` rejected; any other `error` is thrown on. */
+function refuseFlags(error: unknown, streams: Streams): number {
+  if (!(error instanceof TypeError)) throw error;
+  return exitRefusing(`messaging:listen: ${error.message}\n${USAGE}`, streams);
+}
+
+/** What `main` writes to and reads its environment from. */
+type Streams = { out: (line: string) => void; err: (line: string) => void; env: Record<string, string | undefined>; };
+
+/**
+ * Says `line`, a refusal, on `err`, and returns its exit code: `refused`, or `ok` where `env` has `AGENT_ORG_REFUSED_EXIT` at `0`, after saying so, so the log tells why the listener ended.
+ * THAT IS HOW A REFUSAL IS NOT RESTARTED UNDER LAUNCHD (HEY-71): launchd has no `RestartPreventExitStatus=`, and `KeepAlive { SuccessfulExit = false }` restarts every non-zero exit, so a 2 would start again
+ * every ten seconds. The macOS `listener` service sets the variable; the systemd unit and a hand run do not. A crash or a failure (1, a signal) is restarted, which is what a restart can mend.
+ */
+function exitRefusing(line: string, { err, env }: Streams): number {
+  err(line);
+  if (env[LISTENER_REFUSED_EXIT_ENV] !== "0") return EXIT.refused;
+  return exitSaying(EXIT.ok, err, "messaging:listen: refused; exiting 0 so launchd does not restart a refusal");
+}
+
+/** Writes `line` with `say` and returns `code`. */
+function exitSaying(code: number, say: (line: string) => void, line: string): number {
+  say(line);
+  return code;
+}
+
+/** Listens, and turns a failure into its line on the journal and its exit code. `deps` are `main`'s as given, `resolved` the same with the defaults in. */
+async function listenOrReport(deps: Parameters<typeof main>[0], resolved: ListenerDeps): Promise<number> {
   try {
-    const config = readMessagingConfig(root, { home });
-    // OFF IS SILENT AND CONSTRUCTS NOTHING: no secret is read, no lock taken, no directory made.
-    if (!config.enabled) {
-      out("messaging: OFF (no `messaging` key in .agent-org/project.json); nothing to listen for");
-      return EXIT.ok;
-    }
-    if (github === undefined && !accountIsDeclared(env)) {
-      err("messaging:listen: no GitHub account is declared (GH_CONFIG_DIR, or an agent workspace); refusing to write as whoever `gh` last logged in as (#1967)");
-      return EXIT.refused;
-    }
-    await listen(deps, config);
-    return EXIT.ok;
+    return await listenWhenConfigured(deps, resolved);
   } catch (error) {
-    if (!(error instanceof Error)) throw error;
-    err(`messaging:listen: ${error instanceof MessagingConfigRefusal ? "MALFORMED -- " : ""}${error.message}`);
-    return exitCodeFor(error);
+    return reportFailure(error, resolved);
   }
+}
+
+/** Listens when `resolved` says messaging is on and its writes have an account; `deps` are what `listen` is handed. */
+async function listenWhenConfigured(deps: Parameters<typeof main>[0], resolved: ListenerDeps): Promise<number> {
+  const { root, home, out, env, github } = resolved;
+  const config = readMessagingConfig(root, { home });
+  // OFF IS SILENT AND CONSTRUCTS NOTHING: no secret is read, no lock taken, no directory made.
+  if (!config.enabled) return exitSaying(EXIT.ok, out, "messaging: OFF (no `messaging` key in .agent-org/project.json); nothing to listen for");
+  if (github === undefined && !accountIsDeclared(env)) {
+    return exitRefusing("messaging:listen: no GitHub account is declared (GH_CONFIG_DIR, or an agent workspace); refusing to write as whoever `gh` last logged in as (#1967)", resolved);
+  }
+  await listen(deps, config);
+  return EXIT.ok;
+}
+
+/** The line for `error` on `streams` and its exit code; what is not an `Error` is thrown on. */
+function reportFailure(error: unknown, streams: Streams): number {
+  if (!(error instanceof Error)) throw error;
+  const line = `messaging:listen: ${error instanceof MessagingConfigRefusal ? "MALFORMED -- " : ""}${error.message}`;
+  if (exitCodeFor(error) === EXIT.refused) return exitRefusing(line, streams);
+  return exitSaying(EXIT.failed, streams.err, line);
 }
 
 /** The exit code: a refusal that restarting cannot mend is `refused`, anything else `failed`. */

@@ -80,6 +80,13 @@ export type TicketSettings = Readonly<{
   /** The tracker state a ticket moves to when a worker starts implementing it, if it has not started, or null to leave its state alone. */
   workingState: string | null;
   /**
+   * The key of the tracker's ticket that dependency updates belong to (`tickets.dependencyEpic`): every ticket the board files of its own accord goes to its team. Null or absent, the board asks for none (HEY-8). Optional,
+   * so a settings object made by hand (a test's) leaves it off.
+   */
+  dependencyEpic?: string | null;
+  /** The repository (`owner/name`) the tool's own defects are filed against (`tickets.toolRepository`). Null or absent, the board asks for no such ticket (HEY-8). */
+  toolRepository?: string | null;
+  /**
    * The tracker states that mark a ticket as held by another instance in Pick (A11-144): a ticket in one, with no run here, is taken. Absent, the working
    * and planned states the tracker sets; `[]` takes none of them, though a started state is always taken.
    */
@@ -171,6 +178,15 @@ export type TicketSettings = Readonly<{
    * (6 by default), and `dailyCap`, the tickets the board and the workers file together per UTC day (10 by default).
    */
   filing: FilingSettings;
+  /**
+   * Whether the board fills idle slots from the ready backlog, and how many runs it queues that way in a UTC day at most (A11-559): on by default, 10 a day. `enabled: false` is the one switch that turns it off.
+   */
+  idleFill: IdleFillSettings;
+  /**
+   * The operator run (A11-555): a scheduled, capped one-shot session that works the routine items of `needs_attention`. On by default; `runsPerDay` UTC-day runs at most, `actionsPerRun` actions a run at most, on `model`,
+   * and a session may spend `maxBudgetUsd` at most.
+   */
+  operator: OperatorSettings;
   /** How many decided past runs of one model and effort, of a kind, the queue footer needs before it suggests them (A11-435, `suggest-model.ts`). */
   suggestMinSample: number;
   /** The tokens one worker eval run may spend before it stops at the next ticket (A11-431, `run-eval.ts`). {@link DEFAULT_EVAL_TOKEN_CAP} by default. */
@@ -403,6 +419,8 @@ export function parseTicketSettings(host: unknown, home: string = homedir(), mac
     writer: writerOf(tickets.writer),
     preflight: preflightOf(tickets.preflight),
     workingState: stateName(workingState.value, workingState.at),
+    dependencyEpic: ticketKeyOf(tickets.dependencyEpic),
+    toolRepository: repositoryNameOf(tickets.toolRepository),
     takenStates: takenStatesOf(takenSetting.value, takenSetting.at, defaultTakenStates(workingState.value, plannedSetting.value)),
     connectors: Object.freeze([...connectorPatterns(trackerConnectors.value, trackerConnectors.at), ...otherConnectors]),
     publish: publisherOf(publish),
@@ -490,6 +508,20 @@ function stateName(value: unknown, field: string): string | null {
   return value.trim();
 }
 
+/** `value` of `tickets.dependencyEpic`: a ticket's key as the tracker spells it, one word; null when absent. Whether the tracker has that ticket is the board's to read. */
+function ticketKeyOf(value: unknown): string | null {
+  if (value === undefined) return null;
+  if (typeof value !== "string" || !/^\S+$/.test(value)) throw new TicketSettingsRefusal("tickets.dependencyEpic", `must be a ticket's key, such as "ENG-12", not ${JSON.stringify(value)}`);
+  return value;
+}
+
+/** `value` of `tickets.toolRepository`: `owner/name`; null when absent. */
+function repositoryNameOf(value: unknown): string | null {
+  if (value === undefined) return null;
+  if (typeof value !== "string" || !/^[\w.-]+\/[\w.-]+$/.test(value)) throw new TicketSettingsRefusal("tickets.toolRepository", `must be a repository as "owner/name", not ${JSON.stringify(value)}`);
+  return value;
+}
+
 /**
  * A planner needs the plan pattern, which is how the board knows which tickets already have a plan. This is the `planner` extension point's host key: whether
  * the skill it names is one a plugin provides is checked by `contractRows` (A11-139), not here, so this reader asks only the shape. Its state is the
@@ -565,8 +597,8 @@ function word(value: unknown, field: string, fallback: string): string {
 function connectorPatterns(value: unknown, list = "tickets.connectors"): readonly string[] {
   if (value === undefined) return [];
   if (!Array.isArray(value)) throw new TicketSettingsRefusal(list, `must be a list, each ${CONNECTOR_SHAPE}`);
-  return Object.freeze(value.map((pattern: unknown, i) => {
-    const field = `${list}[${i}]`;
+  return Object.freeze(value.map((pattern: unknown, index) => {
+    const field = `${list}[${index}]`;
     if (typeof pattern !== "string" || !pattern.startsWith("^mcp__")) throw new TicketSettingsRefusal(field, `must be ${CONNECTOR_SHAPE}, not ${JSON.stringify(pattern)}`);
     refuseUnlessRegularExpression(pattern, field);
     return pattern;
@@ -613,8 +645,8 @@ function publishWhenOf(publish: BlockReport): PublishWhen {
 function reviewCommentsOf(value: unknown): readonly ReviewCommentMatcher[] {
   if (value === undefined) return [];
   if (!Array.isArray(value)) throw new TicketSettingsRefusal("tickets.reviewComments", `must be a list of ${REVIEW_COMMENT_SHAPE}, not ${JSON.stringify(value)}`);
-  return Object.freeze(value.map((matcher: unknown, i) => {
-    const field = `tickets.reviewComments[${i}]`;
+  return Object.freeze(value.map((matcher: unknown, index) => {
+    const field = `tickets.reviewComments[${index}]`;
     if (!isObject(matcher)) throw new TicketSettingsRefusal(field, `must be ${REVIEW_COMMENT_SHAPE}`);
     if (typeof matcher.author !== "string" || matcher.author.trim() === "") throw new TicketSettingsRefusal(`${field}.author`, "must be the login of the account that posts the review comment");
     if (typeof matcher.startsWith !== "string" || matcher.startsWith.trim() === "") throw new TicketSettingsRefusal(`${field}.startsWith`, "must be the text the review comment's body starts with, not blank");
@@ -625,8 +657,8 @@ function reviewCommentsOf(value: unknown): readonly ReviewCommentMatcher[] {
 function denyRules(value: unknown): readonly DenyRule[] {
   if (value === undefined) return [];
   if (!Array.isArray(value)) throw new TicketSettingsRefusal("tickets.deny", `must be a list of ${DENY_RULE_SHAPE}`);
-  return Object.freeze(value.map((rule: unknown, i) => {
-    const field = `tickets.deny[${i}]`;
+  return Object.freeze(value.map((rule: unknown, index) => {
+    const field = `tickets.deny[${index}]`;
     const isDenyRule = (candidate: unknown): candidate is { pattern: string; reason: string } => isObject(candidate) && typeof candidate.pattern === "string"
       && candidate.pattern !== "" && typeof candidate.reason === "string" && candidate.reason !== "";
     if (!isDenyRule(rule)) {
@@ -769,6 +801,18 @@ export const DEFAULT_STALL_TIMEOUT_HOURS = 3;
 /** How long a detector item is held before the board files it, and how many tickets agents file in a day (A11-554). */
 export type FilingSettings = Readonly<{ afterHours: number; dailyCap: number }>;
 
+/** What `tickets.idleFill` names (A11-559): see {@link TicketSettings.idleFill}. */
+export type IdleFillSettings = Readonly<{ enabled: boolean; perDay: number }>;
+
+/** The idle fill's defaults, when `tickets.idleFill` names none of a key (A11-559): on, and 10 runs a UTC day. */
+export const DEFAULT_IDLE_FILL: IdleFillSettings = Object.freeze({ enabled: true, perDay: 10 });
+
+/** What `tickets.operator` names (A11-555): see {@link TicketSettings.operator}. */
+export type OperatorSettings = Readonly<{ enabled: boolean; runsPerDay: number; actionsPerRun: number; model: string; maxBudgetUsd: number }>;
+
+/** The operator run's defaults, when `tickets.operator` names none of a key (A11-555): on, 24 runs a UTC day, 8 actions a run, Haiku, and $0.50 a session. */
+export const DEFAULT_OPERATOR: OperatorSettings = Object.freeze({ enabled: true, runsPerDay: 24, actionsPerRun: 8, model: "haiku", maxBudgetUsd: 0.5 });
+
 /** The minutes a queued run waits on overlap before it holds a reservation, when `tickets.overlapReserveMinutes` names none (A11-556). */
 export const DEFAULT_OVERLAP_RESERVE_MINUTES = 30;
 
@@ -779,12 +823,12 @@ export const DEFAULT_FILING_AFTER_HOURS = 6;
 export const DEFAULT_FILING_DAILY_CAP = 10;
 
 /** The whole-number limits on a worker's run, in the order they are checked: its idle time, the runs a suggestion needs (A11-435), an eval run's tokens (A11-431), its CI budget and how long an update may wait for it. */
-function workerLimitsOf(tickets: Readonly<Record<string, unknown>>): Pick<TicketSettings, "stallMinutes" | "overlapReserveMinutes" | "stallTimeoutHours" | "filing" | "suggestMinSample" | "evalTokenCap" | "ciBudgetMinutes" | "updateMaxDeferHours"> {
+function workerLimitsOf(tickets: Readonly<Record<string, unknown>>): Pick<TicketSettings, "stallMinutes" | "overlapReserveMinutes" | "stallTimeoutHours" | "filing" | "idleFill" | "operator" | "suggestMinSample" | "evalTokenCap" | "ciBudgetMinutes" | "updateMaxDeferHours"> {
   return {
     stallMinutes: positiveInteger(tickets.stallMinutes, "tickets.stallMinutes", 30),
     overlapReserveMinutes: positiveInteger(tickets.overlapReserveMinutes, "tickets.overlapReserveMinutes", DEFAULT_OVERLAP_RESERVE_MINUTES),
     stallTimeoutHours: stallTimeoutOf(tickets.stallTimeoutHours),
-    filing: filingOf(tickets.filing),
+    filing: filingOf(tickets.filing), idleFill: idleFillOf(tickets.idleFill), operator: operatorSettingsOf(tickets.operator),
     suggestMinSample: positiveInteger(tickets.suggestMinSample, "tickets.suggestMinSample", 20),
     evalTokenCap: positiveInteger(tickets.evalTokenCap, "tickets.evalTokenCap", DEFAULT_EVAL_TOKEN_CAP),
     ciBudgetMinutes: nonNegativeInteger(tickets.ciBudgetMinutes, "tickets.ciBudgetMinutes", DEFAULT_CI_BUDGET_MINUTES),
@@ -837,7 +881,64 @@ function filingHours(value: unknown): number {
   return value;
 }
 
-/** A whole number of 0 or more read from the host file, or `fallback` when the key is absent: for a setting where 0 is "off". */
+/**
+ * `tickets.idleFill`: absent, or an object with an optional `enabled` (a boolean) and an optional `perDay` (a whole number of 1 or more). Any other key, a value that is not an object, and a value of the wrong kind are each refused
+ * by name (A11-559).
+ * @param value the setting as the host file holds it
+ */
+function idleFillOf(value: unknown): IdleFillSettings {
+  const field = "tickets.idleFill";
+  if (value === undefined) return DEFAULT_IDLE_FILL;
+  if (!isObject(value) || Object.keys(value).some((key) => key !== "enabled" && key !== "perDay")) throw new TicketSettingsRefusal(field, `must be { "enabled": <true|false>, "perDay": <runs> }, each optional, not ${JSON.stringify(value)}`);
+  if (value.enabled !== undefined && typeof value.enabled !== "boolean") throw new TicketSettingsRefusal(`${field}.enabled`, `must be true or false, not ${JSON.stringify(value.enabled)}`);
+  return Object.freeze({ enabled: value.enabled ?? DEFAULT_IDLE_FILL.enabled, perDay: positiveInteger(value.perDay, `${field}.perDay`, DEFAULT_IDLE_FILL.perDay) });
+}
+
+/**
+ * `tickets.operator`: absent, or an object with optional `enabled` (a boolean), `runsPerDay` (a whole number of 0 or more; 0 runs none), `actionsPerRun` (a whole number above 0), `model` (one word) and `maxBudgetUsd` (a number above 0). An
+ * other key, a value that is not an object, and a value of the wrong kind are each refused by name (A11-555).
+ * @param value the setting as the host file holds it
+ */
+function operatorSettingsOf(value: unknown): OperatorSettings {
+  if (value === undefined) return DEFAULT_OPERATOR;
+  const given = operatorBlock(value);
+  return Object.freeze({
+    enabled: operatorEnabled(given.enabled),
+    runsPerDay: nonNegativeInteger(given.runsPerDay, "tickets.operator.runsPerDay", DEFAULT_OPERATOR.runsPerDay),
+    actionsPerRun: positiveInteger(given.actionsPerRun, "tickets.operator.actionsPerRun", DEFAULT_OPERATOR.actionsPerRun),
+    model: operatorModel(given.model),
+    maxBudgetUsd: operatorBudget(given.maxBudgetUsd),
+  });
+}
+
+/** `value` as the object `tickets.operator` is, with only the operator's own keys; REFUSES naming `tickets.operator` for anything else. */
+function operatorBlock(value: unknown): Readonly<Record<string, unknown>> {
+  if (isObject(value) && Object.keys(value).every((key) => Object.hasOwn(DEFAULT_OPERATOR, key))) return value;
+  throw new TicketSettingsRefusal("tickets.operator", `must be { "enabled": <true|false>, "runsPerDay": <runs>, "actionsPerRun": <actions>, "model": "<model>", "maxBudgetUsd": <dollars> }, each optional, not ${JSON.stringify(value)}`);
+}
+
+/** `tickets.operator.enabled`: the `value` as a boolean, or on when it is absent. */
+function operatorEnabled(value: unknown): boolean {
+  if (value === undefined) return DEFAULT_OPERATOR.enabled;
+  if (typeof value !== "boolean") throw new TicketSettingsRefusal("tickets.operator.enabled", `must be true or false, not ${JSON.stringify(value)}`);
+  return value;
+}
+
+/** `tickets.operator.model`: the `value` as one word `claude --model` takes (a letter or digit first, then letters, digits, `.`, `_` or `-`), or {@link DEFAULT_OPERATOR}'s when it is absent. */
+function operatorModel(value: unknown): string {
+  if (value === undefined) return DEFAULT_OPERATOR.model;
+  if (typeof value !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(value)) throw new TicketSettingsRefusal("tickets.operator.model", `must be one word, such as "haiku" or "sonnet", not ${JSON.stringify(value)}`);
+  return value;
+}
+
+/** `tickets.operator.maxBudgetUsd`: the `value` as a number of dollars above 0, or {@link DEFAULT_OPERATOR}'s when it is absent. */
+function operatorBudget(value: unknown): number {
+  if (value === undefined) return DEFAULT_OPERATOR.maxBudgetUsd;
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) throw new TicketSettingsRefusal("tickets.operator.maxBudgetUsd", `must be a number of dollars above 0, not ${JSON.stringify(value)}`);
+  return value;
+}
+
+/** A whole number of 0 or more read from the host file as `value`, named `field` when refused, or `fallback` when the key is absent: for a setting where 0 is "off". */
 function nonNegativeInteger(value: unknown, field: string, fallback: number): number {
   if (value === undefined) return fallback;
   if (!Number.isInteger(value) || (value as number) < 0) throw new TicketSettingsRefusal(field, `must be a whole number of 0 or more, not ${JSON.stringify(value)}`);

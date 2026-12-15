@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { REPO } from "../project-identity.ts";
-import { HOME_CHECKOUT, PROJECT_DECLARATION_PATH } from "../project-config.ts";
+import { HOME_SETTINGS, PROJECT_DECLARATION_PATH } from "../project-config.ts";
 import { SESSION_PREFIX } from "../project-vocabulary.ts";
 import { testsFirstReadsOf, type TestsFirstFacts } from "../ticket-port/tests-first-reads.ts";
 import { lookup } from "./lookups.ts";
@@ -66,10 +66,10 @@ export function closedRowsOf(prBody: string, repo: string = REPO): { number: num
   return [...seen.values()];
 }
 
-/** The flag as this checkout's declaration says it. A checkout with no declaration is a project that never declared it: OFF. */
-export function readTestsFirstFlag(checkout: string = HOME_CHECKOUT): boolean {
+/** The flag as the declaration under `settings` (the project's settings root) says it. A root with no declaration is a project that never declared it: OFF. */
+export function readTestsFirstFlag(settings: string = HOME_SETTINGS): boolean {
   try {
-    return testsFirstFlagOf(readFileSync(join(checkout, PROJECT_DECLARATION_PATH), "utf8"));
+    return testsFirstFlagOf(readFileSync(join(settings, PROJECT_DECLARATION_PATH), "utf8"));
   } catch (cause) {
     if ((cause as NodeJS.ErrnoException).code === "ENOENT") return false;
     throw cause;
@@ -108,17 +108,15 @@ function testsFirstValue(body: string): string | null {
   const lines = body.split(/\r\n|\r|\n/);
   for (const [index, line] of lines.entries()) {
     const found = TESTS_FIRST_HEADING.exec(line) ?? TESTS_FIRST_INLINE.exec(line);
-    if (!found) continue;
-    const inline = (found[1] ?? "").trim();
-    if (inline.length > 0) return inline;
-    const rest: string[] = [];
-    for (const later of lines.slice(index + 1)) {
-      if (MARKDOWN_HEADING.test(later)) break;
-      rest.push(later);
-    }
-    return rest.join("\n");
+    if (found) return (found[1] ?? "").trim() || textBeforeNextHeading(lines.slice(index + 1));
   }
   return null;
+}
+
+/** `lines` up to the first markdown heading, joined. PURE. */
+function textBeforeNextHeading(lines: readonly string[]): string {
+  const heading = lines.findIndex((line) => MARKDOWN_HEADING.test(line));
+  return lines.slice(0, heading === -1 ? lines.length : heading).join("\n");
 }
 
 /**

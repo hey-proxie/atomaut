@@ -14,7 +14,7 @@ import { requeueForUpdate } from "./queue/queue-pins.ts";
 import { recordPullHeads, recordStaleBlock } from "./queue/queue-pull-heads.ts";
 import { replan } from "./queue/queue-ticket-text.ts";
 import { talk } from "./queue/talk.ts";
-import { GONE_LOGS_MAX, RUN_LOG_MAX, logEvent, logOf, shortReason, type RunEvent } from "./queue/run-log.ts";
+import { GONE_LOGS_MAX, RUN_LOG_MAX, logEvent, logOf, markQueuedBy, shortReason, type RunEvent } from "./queue/run-log.ts";
 import { emptyQueue, loadQueue, saveQueue } from "./queue.ts";
 import type { Ticket } from "./source.ts";
 
@@ -32,8 +32,8 @@ const kinds = (queue: Queue, key = "A"): string[] => logOf(queue, key).map((even
 const bodies = (queue: Queue, key = "A") => logOf(queue, key).map(({ at: _at, ...body }) => body);
 
 /** Ticket A queued at 1 on a queue of two slots, started at 2 with the worker, and finished at 3 on `outcome`. */
-function finishedA(outcome: Outcome = ready, planFirst = false): Queue {
-  const queued = enqueue(emptyQueue(2), [ticket("A")], choice, 1, planFirst ? { keys: new Set(["A"]), choice: { model: "opus", effort: "max" } } : null);
+function finishedA(outcome: Outcome = ready): Queue {
+  const queued = enqueue(emptyQueue(2), [ticket("A")], choice, 1, null);
   return finish(markRunning(markStarting(queued, "A", 2, worker), "A", "w1", "w1:p1"), "A", outcome, 3);
 }
 
@@ -251,4 +251,12 @@ test("a queued run the pool removes is logged as removed", async () => {
   const made = poolFixture({ now: () => 100 });
   await made.pool.remove("NBF-1");
   assert.deepEqual(logOf(made.store.get(), "NBF-1"), [{ at: 0, kind: "queued", model: "sonnet", effort: "high", planFirst: false }, { at: 100, kind: "removed" }]);
+});
+
+test("A11-559: markQueuedBy marks the newest queued event of each key it is given, and no other", () => {
+  const first = enqueue(enqueue(emptyQueue(2), [ticket("A11-1")], choice, 1), [ticket("A11-2")], choice, 2);
+  const marked = markQueuedBy(first, ["A11-1"], { by: "board", reason: "idle-fill" });
+  assert.deepEqual(logOf(marked, "A11-1"), [{ at: 1, kind: "queued", model: "opus", effort: "high", planFirst: false, by: "board", reason: "idle-fill" }]);
+  assert.deepEqual(logOf(marked, "A11-2"), logOf(first, "A11-2"));
+  assert.deepEqual(markQueuedBy(first, ["A11-9"], { by: "board", reason: "idle-fill" }), first, "a key with no log is left alone");
 });

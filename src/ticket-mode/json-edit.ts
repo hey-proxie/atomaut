@@ -5,8 +5,8 @@
 // indentation and the file's last newline would not survive. Here the text outside the changed span is copied as it is. After the edits, the new
 // text is parsed and compared with the old value with exactly the asked changes made, so a bug in the splice cannot reach a file.
 //
-// PATHS ARE OBJECT KEYS. A list is changed as a whole, so a path never names an element. A path through a key the file does not hold adds the key, and
-// the rest of the path under it, at the end of its object, indented as its siblings are.
+// PATHS ARE OBJECT KEYS AND LIST INDICES. A path through a key the file does not hold adds the key, and the rest of the path under it, at the end of its
+// object, indented as its siblings are. An index names an element the list holds (HEY-8): none is added or removed by path.
 import { isDeepStrictEqual } from "node:util";
 
 /** One change: the value at `path` becomes `value`, or the key at `path` is removed with its separator. */
@@ -14,8 +14,8 @@ export type Edit = Readonly<{ path: readonly string[]; value: unknown }> | Reado
 
 /** A key of an object in the text, with where its member starts and the value it holds. */
 type Member = { key: string; keyStart: number; value: Node };
-/** A value's span in the text, and for an object, its members in order. */
-type Node = { start: number; end: number; members?: Member[] };
+/** A value's span in the text; for an object, its members in order, and for a list, its items. */
+type Node = { start: number; end: number; members?: Member[]; items?: Node[] };
 /** How the text is laid out: its line end, and the indentation one level of nesting adds. */
 type Layout = { eol: string; unit: string };
 
@@ -62,14 +62,16 @@ function editOnce(text: string, edit: Edit): string {
   for (let depth = 0; depth < path.length - 1; depth++) {
     const member = memberNamed(object, path[depth], path);
     if (member === undefined) {
+      refuseListChange(object, path);
       // A key the file does not hold: a removal has nothing to remove, and a change adds the rest of the path under it.
       return "remove" in edit ? text : addMember(text, object, { path: path.slice(depth), value: edit.value }, layout);
     }
-    if (member.value.members === undefined) throw new Error(`${path.slice(0, depth + 1).join(".")} is not an object, so ${path.join(".")} cannot be set inside it`);
+    if (member.value.members === undefined && member.value.items === undefined) throw new Error(`${path.slice(0, depth + 1).join(".")} is not an object, so ${path.join(".")} cannot be set inside it`);
     object = member.value;
   }
   const last = path[path.length - 1];
   const member = memberNamed(object, last, path);
+  if ("remove" in edit || member === undefined) refuseListChange(object, path);
   if ("remove" in edit) {
     if (member === undefined) return text;
     return removeMember(text, object, member);
@@ -81,32 +83,39 @@ function editOnce(text: string, edit: Edit): string {
   return addMember(text, object, { path: [last], value: edit.value }, layout);
 }
 
-/** The value that starts at `at`, with its span and, for an object, its members. The text is valid JSON, so this reads it without checking it again. */
+/** THROWS when `node` is a list: the change at `path` would add an element or remove one. */
+function refuseListChange(node: Node, path: readonly string[]): void {
+  if (node.items !== undefined) throw new Error(`${path.join(".")} would add to a list or remove from it, which is changed as a whole`);
+}
+
+/** The value that starts at `at`, with its span and, for an object or a list, what it holds. The text is valid JSON, so this reads it without checking it again. */
 function parseNode(text: string, at: number): Node {
   const start = skip(text, at);
   if (text[start] === "{") {
     const members: Member[] = [];
-    let i = skip(text, start + 1);
-    if (text[i] === "}") return { start, end: i + 1, members };
+    let cursor = skip(text, start + 1);
+    if (text[cursor] === "}") return { start, end: cursor + 1, members };
     for (;;) {
-      const keyStart = i;
-      const keyEnd = stringEnd(text, i);
+      const keyStart = cursor;
+      const keyEnd = stringEnd(text, cursor);
       const key = JSON.parse(text.slice(keyStart, keyEnd)) as string;
       const value = parseNode(text, skip(text, keyEnd) + 1);
       members.push({ key, keyStart, value });
-      i = skip(text, value.end);
-      if (text[i] !== ",") return { start, end: i + 1, members };
-      i = skip(text, i + 1);
+      cursor = skip(text, value.end);
+      if (text[cursor] !== ",") return { start, end: cursor + 1, members };
+      cursor = skip(text, cursor + 1);
     }
   }
   if (text[start] === "[") {
-    let i = skip(text, start + 1);
-    if (text[i] === "]") return { start, end: i + 1 };
+    const items: Node[] = [];
+    let cursor = skip(text, start + 1);
+    if (text[cursor] === "]") return { start, end: cursor + 1, items };
     for (;;) {
-      const item = parseNode(text, i);
-      i = skip(text, item.end);
-      if (text[i] !== ",") return { start, end: i + 1 };
-      i = skip(text, i + 1);
+      const item = parseNode(text, cursor);
+      items.push(item);
+      cursor = skip(text, item.end);
+      if (text[cursor] !== ",") return { start, end: cursor + 1, items };
+      cursor = skip(text, cursor + 1);
     }
   }
   if (text[start] === "\"") return { start, end: stringEnd(text, start) };
@@ -118,16 +127,16 @@ function parseNode(text: string, at: number): Node {
 
 /** The index after the string that starts at `at`, honouring its escapes. The text is valid JSON, so the closing quote is there. */
 function stringEnd(text: string, at: number): number {
-  let i = at + 1;
-  while (text[i] !== "\"") i += text[i] === "\\" ? 2 : 1;
-  return i + 1;
+  let cursor = at + 1;
+  while (text[cursor] !== "\"") cursor += text[cursor] === "\\" ? 2 : 1;
+  return cursor + 1;
 }
 
 /** The index after the whitespace that starts at `at`. */
 function skip(text: string, at: number): number {
-  let i = at;
-  while (i < text.length && WHITESPACE.includes(text[i])) i++;
-  return i;
+  let cursor = at;
+  while (cursor < text.length && WHITESPACE.includes(text[cursor])) cursor++;
+  return cursor;
 }
 
 /** The layout the file uses: its line end, and the leading whitespace of its first indented line, which is a child of its root. Two spaces when it has none. */
@@ -135,8 +144,12 @@ function layoutOf(text: string): Layout {
   return { eol: text.includes("\r\n") ? "\r\n" : "\n", unit: /^[ \t]+(?=\S)/m.exec(text)?.[0] ?? "  " };
 }
 
-/** The members of `node` named `key`, refusing a key the object holds twice, which a parse would keep only the last of. */
+/** The members of `node` named `key`, refusing a key the object holds twice, which a parse would keep only the last of. In a list, `key` is the element's index. */
 function memberNamed(node: Node, key: string, path: readonly string[]): Member | undefined {
+  if (node.items !== undefined) {
+    const item = /^\d+$/.test(key) ? node.items[Number(key)] : undefined;
+    return item === undefined ? undefined : { key, keyStart: item.start, value: item };
+  }
   const found = (node.members ?? []).filter((member) => member.key === key);
   if (found.length > 1) throw new Error(`the key ${path.join(".")} appears ${found.length} times in its object`);
   return found[0];

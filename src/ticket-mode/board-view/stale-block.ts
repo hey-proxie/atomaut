@@ -37,7 +37,7 @@ export function stampedBlocks(heads: Readonly<Record<string, PullHead>>, before:
 }
 
 /** Whether the stand-off is for pull request `url` at `head`. PURE. */
-const isStandoffOf = (standoff: ViewStandoff | undefined, url: string, head: string): standoff is ViewStandoff => standoff?.url === url && standoff.head === head;
+export const isStandoffOf = (standoff: ViewStandoff | undefined, url: string, head: string): standoff is ViewStandoff => standoff?.url === url && standoff.head === head;
 
 /** The longest a quoted line of the stand-off is in the note, in characters. */
 const SAID_CHARS = 200;

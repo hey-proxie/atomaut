@@ -23,14 +23,79 @@ The rest of `messaging:watch`, its unit and `correct.ts` are ADR 0019's to decid
 
 ## Providers are agent-org plugins (A11-162)
 
-A provider is an **agent-org plugin** of the messaging concern: a code module behind the messaging contract (`src/plugins/contracts/messaging.ts`, version 1.1), in `plugins/<name>`. Telegram is
+A provider is an **agent-org plugin** of the messaging concern: a code module behind the messaging contract (`src/plugins/contracts/messaging.ts`, version 1.2), in `plugins/<name>`. Telegram is
 `plugins/telegram`, which holds `send.ts`, `poll.ts` and `pair.ts`. The core imports none of it: `plugin.ts` looks `messaging.provider` up in the registry and builds the provider through the
-plugin's `create(settings, deps)`, with the secret helpers the plugin cannot import (`deps.messaging`), and `src/plugins/boundary.test.ts` refuses `api.telegram.org` anywhere else. The plugin's settings
-(`tokenFile`, `chairmanFile`, `announcementsFile`) stay in the project's `messaging` key, with `provider` and `enabled` (absent is true; `false` reads as OFF and keeps every setting). `agent-org plugin
-install|enable|disable|uninstall|config telegram` writes that key through the Settings page's own path, and `agent-org doctor` shows the plugin's rows: the token file is readable by no one else, and the
-chairman has paired (NOT YET PAIRED is not a failure; the row names `agent-org messaging:pair`). The 1.1 contract adds what a provider that listens needs: `listen` (the inbound loop, given the core's
-`inbound`, the offset file the core keeps, the chairman's ids, the clock and a signal) and `clearKeyboard`, and an error with `refusal: true` is a failure restarting cannot mend (two pollers on one bot).
-`messaging:pair` is the core's command; the step that talks to Telegram is the plugin's `pair`. A second provider is a new directory in `plugins/`, passing `runMessagingConformance`.
+plugin's `create(settings, deps)`, with the secret helpers the plugin cannot import (`deps.messaging`), and `src/plugins/boundary.test.ts` refuses `api.telegram.org` anywhere else. A provider brings
+its own keys (HEY-70). Core's are `provider`, `enabled` (absent is true; `false` reads as OFF and keeps every setting), `summary`, `milestones` and `liveDelivery`. Beside them the project's `messaging`
+key takes what the named plugin's manifest declares under `agentOrg.settings`, and any other key is refused by name (an underscore-prefixed one is prose). Telegram's are `tokenFile`, `chairmanFile` and
+`announcementsFile`. `tokenFile` and `chairmanFile` are required only of a provider that declares them. `agent-org plugin install|enable|disable|uninstall|config <provider>` writes that key through the
+Settings page's own path, and `agent-org doctor` shows the plugin's own rows. Telegram's say whether the token file is readable by no one else and whether the chairman has paired (NOT YET PAIRED is not a
+failure; the row names `agent-org messaging:pair`). The 1.1 contract adds what a provider that listens needs: `listen` (the inbound loop, given the core's `inbound`, the offset file the core keeps,
+the chairman's ids, the clock and a signal) and `clearKeyboard`, and an error with `refusal: true` is a failure restarting cannot mend (two pollers on one bot). `messaging:pair` is the core's command;
+the step that talks to Telegram is the plugin's `pair`. A further provider is a new directory in `plugins/`, passing `runMessagingConformance`.
+
+**`voice`** is the second provider (`plugins/voice`, contract 1.2, spoken). Turn it on with `"messaging": { "provider": "voice", "liveDelivery": ["liaison"] }`, or with
+`agent-org plugin install voice --replace` over a Telegram project, which drops Telegram's files and keeps `summary`, `milestones` and `liveDelivery`. It declares no `tokenFile` and no `chairmanFile`,
+so there is nothing to pair. Its `identity` names the room and no person, and it needs no chairman file: `agent-org messaging:check`, run in the project, reads
+`chairman file: none (the provider voice declares its identity)`. A provider with an `identity` keeps its own offset file, `offset-<provider>.json` (here `offset-voice.json`), apart from Telegram's
+`offset.json`. Voice numbers its events from the clock, far above Telegram's update ids, so Telegram, asked from such an offset, would skip every update.
+[`plugins/voice/README.md`](../plugins/voice/README.md) has its settings, what it needs on the machine and how to talk to it.
+
+## Contract 1.2: what a voice provider needs (HEY-68)
+
+1.2 only adds. A provider that declares none of it, Telegram today, behaves as before, and each new conformance check is listed as skipped with its reason.
+
+| Member | What it says | What the suite checks |
+| --- | --- | --- |
+| `capabilities.spoken` | The provider says its text aloud. | It refuses a URL and a trailing `as of HH:MMZ` stamp, and takes the same text without them (`spoken-form-is-enforced`). |
+| `capabilities.duplex` | `half` or `full`: whether it listens while it speaks. Core does not read it. | A provider that declares it has `interrupt` (`duplex-declares-interrupt`). |
+| `interrupt()` | Stops output now. | A send of `maxText` characters settles within a second of it, and the next send still goes (`interrupt-stops-a-send`). |
+| `identity: { from }` | Who the provider vouches is speaking. | `from` is a non-empty string (`identity-shape`). |
+| `send` result `interrupted` | An interrupt cut this send short. | Nothing. Core writes it on the ledger line. |
+| `ListenOptions.onIntent`, `inbound.accept` | Where intents and events are handed to core. | Nothing. |
+
+**Spoken form.** For a spoken provider core removes URLs, links and trailing stamps from everything it sends: events, the digest, answers to the chairman and `chairman:reply`. The reply's ledger line keeps the time of the reads and the values. "Short" is the provider's `maxText`: core's own messages are cut to it, and a reply over it is refused so that the writer shortens it. A spoken provider keeps no pinned list of asks and no ticks. Its manifest says `"agentOrg": { "spoken": true }`, so `chairman:reply --dry-run` knows before it builds one; core refuses a spoken provider whose manifest does not.
+
+**Interrupt.** A `send` that is cut should resolve with `interrupted: true`. It may reject, but core takes a rejection as not delivered and may send that text again. The suite cannot tell an `interrupt` that does nothing from one that works when a send of `maxText` characters ends within a second.
+
+**Intents.** `onIntent({ kind })` takes `stop`, `wake` and `sleep`. None of them is a message: none reaches the liaison's queue, and each is one ledger line with no content (`direction: "in", kind: "intent"`). `stop` calls `interrupt` and then stops the liaison's turn (HEY-69, below). `wake` and `sleep` are only written down; what they change is the provider's own. A provider calls `onIntent` as soon as it hears one, without waiting for a message it handed over earlier.
+
+**Events and identity.** A voice provider has no user id and chat id. It declares `identity`, and hands `inbound.accept` an event: `{ id, from, kind: "message", text }` or `{ id, from, kind: "button", data }`. `from` must equal `identity.from`, and `id` must be a safe integer the provider never uses twice, across restarts too. The message's ref, in the liaison's order, in `send`'s `replyTo` and in `chairman:reply --to`, is `event-<id>`, so it never names a Telegram message. The words pass the same credential classifier. A voice provider has no speaker verification, so its identity is whoever is in the room: enabling one lets anybody within earshot queue a message for the liaison. So the order the liaison reads says the speaker was not verified, and those words never stand for the chairman's: `chairman:record`, `chairman:correct`, `chairman:queue add` and `chairman:watch add` refuse their ref. `chairman:ask-ceo` takes it, and says in the question that nobody verified who spoke. An event names no earlier message, so it cannot answer a request: nothing said aloud is written to GitHub as the chairman's answer by the listener. `ListenOptions.chairman` is unchanged, and core mints an accepted event for that chairman.
+
+## Live delivery and the stop path (HEY-69)
+
+A spoken correction is no use minutes late, and before HEY-69 a message for a working liaison waited for the next `work:tick` (every 2 minutes, longer under load).
+
+**Live delivery** is off unless a project turns it on:
+
+```json
+"messaging": { "liveDelivery": ["liaison"] }
+```
+
+`liaison` is the only name it takes; any other value is refused by name. With it on, a chat message (or a button's order) for a liaison that herdr reports `working` is typed into its seat at once with one `herdr agent prompt`, and Claude Code folds it into the running turn. Nothing is cleared or compacted first, since that would wipe the work the message is about. This is the one exception to the rule that typing into a live turn interleaves with it ([ADR 0020](adr/0020-a-live-seat-takes-chat-while-busy.md)): no other seat gets it, `ceo` included, and no command-line flag asks for it. An idle liaison is prompted as before. A `blocked` one, or a prompt herdr refuses, is queued. A seat or an account out of its usage allowance is typed into by neither path, for this or any other `prompt:session` order: the order is queued, and the tick (or, for the liaison, the early drain below) delivers it once the allowance is back. A message typed live overtakes orders already queued for the liaison, so it says how many are still to come, and that they are older.
+
+**The fallback.** When a message for the liaison is queued (live delivery off, or not usable), the listener waits for the seat with `herdr agent wait` (`idle` or `done`, for at most 10 minutes, without blocking its loop) and then runs the tick's own delivery over the liaison's queued orders: the same batching, keep-or-clear and drop. An account or a seat out of its usage allowance is left queued, as the tick leaves it. A wait that times out or a herdr that fails is one line in the journal, and the tick delivers as it always did; a listener that stops ends its waits. A tick that delivers the same entry at the same moment can make the liaison read it twice, and the second copy, sent on what the tick read before the first, can land in the running turn even with live delivery off. That is accepted rather than locked against.
+
+**`interrupt:session liaison`** (`pnpm run interrupt:session liaison`, or `agent-org interrupt:session liaison`) sends Escape to the liaison, and takes no other name. It prints what it did:
+
+| Outcome | When | Exit |
+| --- | --- | --- |
+| `interrupted` | the liaison was `working` and was sent Escape | 0 |
+| `not-working` | it was `idle` or `done`; nothing sent | 0 |
+| `blocked` | it was at a menu, which Escape would dismiss; nothing sent | 0 |
+| `absent` | herdr lists no liaison | 2 |
+| `refused` | another name | 2 |
+| `failed` | herdr could not be asked or reports the seat `unknown`, or the send failed | 1 |
+
+**The stop path.** A `stop` intent never reaches the queue or the classifier. It calls the provider's `interrupt()` first, to stop the speech, and then interrupts the liaison, whether or not the first worked. The ledger line holds no words: `{ direction: "in", kind: "intent", intent: "stop", interrupted, seat }`, where `interrupted` is the provider's and `seat` is the outcome above, with `error` when either failed. A liaison that is `absent` or `failed` is also said in the journal.
+
+### What Escape cancels
+
+Observed on the agents host with Claude Code 2.1.346 under herdr 0.9.3, on a throwaway agent (never a seat of the org):
+
+- **The turn stops, a running tool call included.** A foreground command was killed at once, the transcript said `Interrupted`, and the agent read `done` within a second. The conversation is kept, so the next message continues it.
+- **A background command goes on.** One started with `run_in_background` ran to its end after the Escape.
+- **A message typed mid-turn and not yet taken in is not dropped.** It becomes the next turn as soon as the interrupt lands. So after "stop", a liaison still answers what was typed into it just before. Likewise an order queued for it is delivered once the stop has made it free.
 
 ## Decision 1. A provider-free core, and optional providers
 
@@ -55,7 +120,8 @@ decision 8).
   actions, replyTo }) -> { messageRef }, poll?(cursor, signal) -> { updates, cursor } }`. One exported `runProviderConformance(provider)`;
   **every provider's own test calls it**, and it is the only definition of "a provider".
 - **Optional and off by default:** the `messaging` key in `.agent-org/project.json` (`provider`, `tokenFile`, `chairmanFile`,
-  `summary: { at: "08:00", timezone: "Europe/London" }`), read like `causes`. **Absent means nothing is constructed, no unit is
+  `summary: { at: "08:00", timezone: "Europe/London" }`), read like `causes`. Since HEY-70 a provider's own keys come from its plugin's manifest, and `tokenFile`
+  and `chairmanFile` are Telegram's ("Providers are agent-org plugins", above). **Absent means nothing is constructed, no unit is
   installed and `host:check` is silent.** **The daily summary is opt-in and OFF** (chairman, 2026-10-04, `a11ign/a11ign#3410`: he does not want a daily
   message): an absent `summary` key is no summary at all, and a PRESENT one (`summary: {}` is enough) keeps the 08:00 London defaults. A summary that is
   declared is idempotent per LOCAL date (DST-correct, via `Intl`) and is sent silent.
@@ -432,8 +498,8 @@ What the design defends, and against whom:
 
 Each is a decision a later row may revisit, and each is pinned by a test.
 
-- **The update shape is Telegram's** (`update_id`, `message`, `callback_query`). It is the only provider; a second one would normalise
-  into this shape in its own poll.
+- **The update shape is Telegram's** (`update_id`, `message`, `callback_query`). A provider with an `identity` (`voice`) hands `inbound.accept`
+  an event instead ("Contract 1.2", above).
 - **A drop is a value, never a throw**, and a stranger's drop is **not answered**: the bot says nothing to someone who is not the
   chairman. Only an accepted message that is dropped or refused gets a reply (`action: "reply"`), and only a SECRET also asks the
   caller to delete the message (`deleteMessage`). A refusal is not deleted: the chairman's own sentence is not a leak.

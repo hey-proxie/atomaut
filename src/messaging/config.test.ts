@@ -80,6 +80,29 @@ describe("milestones is opt-in, a path inside the project (a11ign/a11ign#3414)",
   }
 });
 
+/** A `liveDelivery` of `names` reads back as written. */
+function assertLiveDelivery(names: string[]): void {
+  const config = parse(documentWith({ ...VALID, liveDelivery: names }));
+  assert.ok(config.enabled);
+  assert.deepEqual(config.liveDelivery, names);
+}
+
+describe("HEY-69: liveDelivery is off unless the project names the liaison", () => {
+  test("no `liveDelivery` key reads back empty", () => {
+    const config = parse(documentWith(VALID));
+    assert.ok(config.enabled);
+    assert.deepEqual(config.liveDelivery, []);
+  });
+
+  test("[\"liaison\"] is read, and so is an empty list", () => {
+    for (const names of [["liaison"], []]) assertLiveDelivery(names);
+  });
+
+  for (const [name, value] of ([["ceo, the fallback", ["ceo"]], ["a second name beside the liaison", ["liaison", "worker-1"]], ["a string", "liaison"], ["null", null], ["a number in the list", [1]]] as [string, unknown][])) {
+    test(`${name} is refused, naming messaging.liveDelivery`, () => assertRefusedAt(documentWith({ ...VALID, liveDelivery: value }), /^messaging\.liveDelivery$/));
+  }
+});
+
 describe("summary is opt-in, its field defaults and its refusals (done-when 4)", () => {
   test("a config with NO summary key reads back with no summary: the summary is opt-in (chairman, 2026-10-04)", () => {
     const config = parse(documentWith(VALID));
@@ -119,9 +142,9 @@ describe("summary is opt-in, its field defaults and its refusals (done-when 4)",
 });
 
 describe("A11-162: the providers are the messaging plugins of the registry, and `enabled` is the plugin's switch", () => {
-  test("the known providers are read from the catalog: the bundled telegram, and no fake, which runs nothing", () => {
-    assert.deepEqual(knownProviders(), ["telegram"]);
-    assert.throws(() => parse(documentWith({ ...VALID, provider: "fake-messaging" })), /`fake-messaging` is not a provider \(known: telegram\)/);
+  test("the known providers are read from the catalog: the bundled telegram and voice, and no fake, which runs nothing", () => {
+    assert.deepEqual(knownProviders(), ["telegram", "voice"]);
+    assert.throws(() => parse(documentWith({ ...VALID, provider: "fake-messaging" })), /`fake-messaging` is not a provider \(known: telegram, voice\)/);
   });
 
   test("`enabled` absent is on, true is on, and false is off with every setting kept for the next `enable`: the switch and the settings are different things", () => {
@@ -147,7 +170,7 @@ describe("a malformed key is a NAMED refusal, never a silent off", () => {
 
   test("an empty object is refused for its missing provider, not read as off", () => assertRefusedAt(documentWith({}), /^messaging\.provider$/));
   test("an unknown provider is refused by name, with the messaging plugins the registry holds", () => {
-    assert.throws(() => parse(documentWith({ ...VALID, provider: "carrier-pigeon" })), /`carrier-pigeon` is not a provider \(known: telegram\)/);
+    assert.throws(() => parse(documentWith({ ...VALID, provider: "carrier-pigeon" })), /`carrier-pigeon` is not a provider \(known: telegram, voice\)/);
   });
   test("a misspelt key is refused, naming it", () => assertRefusedAt(documentWith({ ...VALID, tokenfile: "x" }), /^messaging\.tokenfile$/));
   test("a missing tokenFile is refused", () => assertRefusedAt(documentWith({ provider: "telegram", chairmanFile: VALID.chairmanFile }), /^messaging\.tokenFile$/));
@@ -158,6 +181,39 @@ describe("a malformed key is a NAMED refusal, never a silent off", () => {
   }
 
   test("a document that is not an object is refused", () => assertRefusedAt([], /^\(file\)$/));
+});
+
+describe("HEY-70: a provider brings its own keys, and needs only the files it declares", () => {
+  const VOICE = { provider: "voice", sttUrl: "http://127.0.0.1:9000/v1", duplex: "full", inputDevice: 1, wakePhrases: ["hey there"] };
+
+  test("`provider: \"voice\"` is on with no tokenFile and no chairmanFile, and its own keys are passed through as written", () => {
+    const config = parse(documentWith({ ...VOICE, _why: "prose", liveDelivery: ["liaison"] }));
+    assert.ok(config.enabled);
+    assert.deepEqual([config.provider, config.tokenFile, config.chairmanFile, config.announcementsFile], ["voice", null, null, null]);
+    assert.deepEqual(config.plugin, { sttUrl: "http://127.0.0.1:9000/v1", duplex: "full", inputDevice: 1, wakePhrases: ["hey there"] });
+    assert.deepEqual(config.liveDelivery, ["liaison"], "core's own keys are still core's");
+  });
+
+  test("telegram has no key of its own beyond its files, and still refuses the voice's `sttUrl` as unknown", () => {
+    const config = parse(documentWith(VALID));
+    assert.ok(config.enabled);
+    assert.deepEqual(config.plugin, {});
+    assertRefusedAt(documentWith({ ...VALID, sttUrl: "http://127.0.0.1:2022/v1" }), /^messaging\.sttUrl$/);
+  });
+
+  test("a key the voice does not declare is refused by name, a secret's file included, with the keys it does take", () => {
+    assertRefusedAt(documentWith({ ...VOICE, tokenFile: VALID.tokenFile }), /^messaging\.tokenFile$/);
+    assert.throws(() => parse(documentWith({ ...VOICE, stturl: "x" })), /messaging\.stturl: unknown key \(known: provider, enabled, summary, milestones, liveDelivery, sttUrl, ttsUrl, voice,/);
+  });
+
+  test("messaging:check names the files a voice does not have, and fails on neither", () => {
+    const root = projectRoot("voice-check", documentWith({ provider: "voice" }));
+    const { exitCode, lines } = runMessagingCheck({ root, home: HOME });
+    assert.equal(exitCode, 0);
+    assert.deepEqual(lines.slice(1), [
+      "token file: none (the provider voice keeps no secret)", "chairman file: none (the provider voice declares its identity)", "no network call was made",
+    ]);
+  });
 });
 
 /** A project root holding `document`. */
@@ -247,8 +303,8 @@ describe("reading the file, and messaging:check", () => {
 
   test("check makes no network call", () => {
     const real = globalThis.fetch;
-    globalThis.fetch = (() => { throw new Error("messaging:check reached the network"); }) as typeof fetch;
     try {
+      globalThis.fetch = (() => { throw new Error("messaging:check reached the network"); }) as typeof fetch;
       assert.equal(runMessagingCheck({ root: projectRoot("check-net", documentWith(VALID)), home: HOME }).exitCode, 0);
     } finally {
       globalThis.fetch = real;

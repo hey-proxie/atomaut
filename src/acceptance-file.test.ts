@@ -222,6 +222,16 @@ test("the pure reader: the file's name is the branch's with `/` as `~`, and only
   assert.equal(sourceLine({ kind: "body", text: "", why: "no-file", author: "dependabot[bot]" }), "ACCEPTANCE-SOURCE: body (exempt author dependabot[bot]; this pull request adds no file under .acceptance/; agent-org#519)");
 });
 
+test("HEY-2: a board capture committed under .acceptance/captures/ is not a second acceptance file", () => {
+  const capture = ".acceptance/captures/settings-machine.png";
+  const read = (path: string) => (path === FILE ? acceptanceText(PASSING) : "");
+  const withCapture = resolveAcceptanceSource({ body: "b", added: [FILE, capture], read });
+  assert.deepEqual(withCapture, { kind: "file", path: FILE, text: acceptanceText(PASSING) }, "the branch's file is the source; the capture is not a duplicate");
+  assert.equal(resolveAcceptanceSource({ body: "b", added: [capture], read }).kind, "refused", "a capture alone is no acceptance file");
+  assert.equal(resolveAcceptanceSource({ body: "b", added: [FILE, ".acceptance/agent~other-2.md"], read }).kind, "duplicate", "CONTROL: two files at the top are still a duplicate");
+  assert.ok(isAcceptancePath(capture), "the capture is still an acceptance path, outside every Region and owner");
+});
+
 test("the reader is importable through the declared public interface, and not only through src/", async () => {
   const specifier = "agent-org/acceptance-file";
   const viaInterface = await import(specifier);

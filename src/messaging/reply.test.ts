@@ -164,12 +164,7 @@ describe("done-when 2: a reader that fails REFUSES the send and names the placeh
   });
 
   test("a reader that answers with nothing is a failure too: a blank render would read as 'nothing to report'", async () => {
-    for (const empty of ["", "   ", null, undefined]) {
-      const { reply, provider } = harness({ pr: async (number) => /** @type {any} */ ({ number, state: empty, review: "x" }) });
-      const result = await reply.send("{{pr:1.state}}");
-      assert.equal(result.outcome, "refused", `a ${JSON.stringify(empty)} state refuses`);
-      assert.deepEqual(provider.sent, []);
-    }
+    for (const empty of ["", "   ", null, undefined]) await assertEmptyStateRefused(empty);
   });
 
   test("a reader's reason is redacted: a token in an error message does not reach the caller's refusal", async () => {
@@ -190,6 +185,13 @@ describe("done-when 2: a reader that fails REFUSES the send and names the placeh
     assert.equal(provider.sent.length, 1);
   });
 });
+
+async function assertEmptyStateRefused(empty: string | null | undefined) {
+  const { reply, provider } = harness({ pr: async (number) => /** @type {any} */ ({ number, state: empty, review: "x" }) });
+  const result = await reply.send("{{pr:1.state}}");
+  assert.equal(result.outcome, "refused", `a ${JSON.stringify(empty)} state refuses`);
+  assert.deepEqual(provider.sent, []);
+}
 
 describe("done-when 3: a claim in free text is refused, and the same sentence through placeholders passes", () => {
   test("'#2881 is merged' with no placeholder is refused, with both claims named, and nothing is sent", async () => {
@@ -577,5 +579,57 @@ describe("#3565: a refusal reads the row itself and names the fix with its value
     const { reply, calls } = harness(closedRow);
     await reply.send("#1 #2 #3 #4 #5 #6 #7 #8");
     assert.equal(calls.issue, 5);
+  });
+});
+
+describe("HEY-68: a spoken reply", () => {
+  const TEXT = "{{ready.count}} are ready, see https://example.test/board.";
+
+  function said({ spoken, maxText }: { spoken?: boolean; maxText?: number }) {
+    const provider = createFakeProvider();
+    const ledger = createLedger({ path: join(scratch, `ledger-${nextLedger += 1}.jsonl`), now: () => NOW });
+    const { readers } = fixtureReaders();
+    const reply = createReply({ send: (message) => provider.send(message), ledger, readers, now: () => NOW, spoken, maxText });
+    return { provider, ledger, reply };
+  }
+
+  test("goes out with no stamp and no URL, and the ledger line keeps the time of the reads and the values", async () => {
+    const run = said({ spoken: true });
+    await run.reply.send(TEXT);
+    assert.equal(run.provider.sent[0].text, "7 are ready, see.");
+    const [line] = run.ledger.read();
+    assert.deepEqual([line.spoken, line.asOf, line.text, line.values], [true, new Date(NOW).toISOString(), "7 are ready, see.", { "{{ready.count}}": "7" }]);
+  });
+
+  test("a written reply is unchanged", async () => {
+    const run = said({});
+    await run.reply.send(TEXT);
+    assert.equal(run.provider.sent[0].text, `7 are ready, see https://example.test/board.\n\n${STAMP}`);
+    assert.equal("spoken" in run.ledger.read()[0], false);
+  });
+
+  test("over maxText is refused, saying to shorten it, and nothing is sent", async () => {
+    const run = said({ spoken: true, maxText: 10 });
+    const result = await run.reply.send(TEXT);
+    assert.ok(result.outcome === "refused");
+    assert.equal(result.problems[0].reason, "the reply is 17 characters once the facts are in, over the 10 a spoken reply may be, so shorten it");
+    assert.deepEqual([run.provider.sent, run.ledger.read()], [[], []]);
+  });
+
+  test("that is nothing but a link is refused rather than sent empty", async () => {
+    const run = said({ spoken: true });
+    const result = await run.reply.send("https://example.test/board");
+    assert.ok(result.outcome === "refused");
+    assert.match(result.problems[0].reason, /nothing to say aloud/);
+    assert.deepEqual(run.provider.sent, []);
+  });
+
+  test("cut short by an interrupt is ledgered as replied and interrupted", async () => {
+    const run = said({ spoken: true });
+    const send = run.provider.send;
+    run.provider.send = async (message) => ({ ...(await send(message)), interrupted: true });
+    await run.reply.send("All quiet.");
+    const [line] = run.ledger.read();
+    assert.deepEqual([line.status, line.interrupted], ["replied", true]);
   });
 });

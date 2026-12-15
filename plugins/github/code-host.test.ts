@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
 import type { PluginDeps } from "../../src/plugins/manifest.ts";
 import { corePolicy } from "../../src/plugins/policy.ts";
-import { REVIEW_PULL_FIELDS, settledGreenOf, unrequiredRedOf } from "../../src/work-gate/pr-orders.ts";
+import { REVIEW_PULL_FIELDS, settledGreenOf, unrequiredRedOf } from "../../src/ticket-mode/reviewer-gate/verdict-orders.ts";
 import { createCodeHost } from "./code-host.ts";
 import { VIEW_FIELDS } from "./reviews.ts";
 
@@ -56,7 +56,7 @@ test("a read of a pull request's review state is judged by the policy from the p
   const state = await host.readReviewState(URL);
   assert.equal(asked.length, 1, "one call: the repository's snapshot");
   assert.deepEqual(asked[0].slice(0, 2), ["api", "graphql"]);
-  assert.deepEqual([state?.head, state?.trust, state?.settled, state?.reviews, state?.view.number], [HEAD, "outside", true, [{ author: "a11ign-reviewer", state: "APPROVED", commit: HEAD, at: Date.parse(at(5)) }], 806]);
+  assert.deepEqual([state?.head, state?.trust, state?.settled, state?.reviews, state?.view.number], [HEAD, "outside", true, [{ author: "a11ign-reviewer", state: "APPROVED", commit: HEAD, at: Date.parse(at(5)), body: "ok" }], 806]);
   assert.deepEqual(state?.view.reviews, [{ author: { login: "a11ign-reviewer" }, state: "APPROVED", body: "ok", commit: { oid: HEAD }, submittedAt: at(5) }], "the reviews of the view carry their text, which the stand-off reads the reviewer's block from");
   assert.deepEqual(judged[0].author, { login: "app/dependabot", is_bot: true }, "a bot author is spelled as `gh pr view --json author` spells it, which the org's declared identities are written for");
 });
@@ -120,13 +120,18 @@ function hostAnswering(answer: (args: readonly string[]) => string) {
   const asked: string[][] = [];
   const host = createCodeHost(fake({ exec: (_file, args) => {
     asked.push([...args]);
-    try {
-      return { status: 0, stdout: answer(args), stderr: "" };
-    } catch (cause) {
-      return { status: 1, stdout: "", stderr: (cause as Error).message };
-    }
+    return ranAsGh(answer, args);
   } }), { sleep: () => undefined, error: () => undefined });
   return { host, asked };
+}
+
+/** What `gh` run with `args` leaves when `answer` answers its stdout, or fails with its message as stderr. */
+function ranAsGh(answer: (args: readonly string[]) => string, args: readonly string[]) {
+  try {
+    return { status: 0, stdout: answer(args), stderr: "" };
+  } catch (cause) {
+    return { status: 1, stdout: "", stderr: (cause as Error).message };
+  }
 }
 
 const ARM_REF = { host: "github", id: "a11ign/agent-org#7" };

@@ -32,13 +32,14 @@
 // **A RUNNER IS NOT THIS HOST.** With `CI` set the command runs as it is: no slot and no renice.
 //
 // THE TWO ENTRY POINTS: `pnpm run verify` (the project's `scripts/verify.mjs` calls {@link runUnderSlot} on ITSELF, so the whole run takes one slot however many steps it runs beside each
-// other), and the full agent-org suite, `node src/suite-slots.ts suite`, which did not exist as one command. `node src/suite-slots.ts run -- <command>` is the same for any other full run.
+// other), and the full agent-org suite, `node src/suite-slots.ts suite`, which did not exist as one command. `node src/suite-slots.ts run -- <command>` is the same for any other full run. An rstest run of this repository takes its slot from its own config instead (`src/suite-slot-hold.ts`, HEY-55).
 
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { accessSync, appendFileSync, constants, mkdirSync, readFileSync } from "node:fs";
 import { constants as osConstants } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { labelWithTicket, lockFileOf, recordRun, SLOT_ENV, WAITS_LOG } from "./suite-slot-record.ts";
 
 /** How many full suites may run at once on this host. DERIVED, and changed only by a reading: 16 cores, load over 16 in 26 of 36 `sar` samples with 4 to 14 test processes alive, and one full suite measured at 5 children at one moment. */
 export const SLOT_COUNT = 2;
@@ -50,10 +51,7 @@ export const IONICE_CLASS = 3;
 export const WAIT_POLL_MS = 1000;
 /** How often a waiting suite says it is still waiting. */
 export const WAIT_REPORT_MS = 60_000;
-/** The record of runs that had to wait, inside the slot directory: one tab-separated line per wait, appended when the waiter gets its slot. */
-export const WAITS_LOG = "waits.log";
-/** Set in the environment of a command that is running in a slot, to the slot's number: how a script that re-runs itself under a slot knows it already is. */
-export const SLOT_ENV = "AGENT_ORG_SUITE_SLOT";
+export { SLOT_ENV, WAITS_LOG };
 /** Names the directory holding the slots, for a test or an operator; by default a directory under `/tmp` (see {@link slotDirectory}). */
 export const SLOT_DIR_ENV = "AGENT_ORG_SUITE_SLOT_DIR";
 /**
@@ -63,11 +61,11 @@ export const SLOT_DIR_ENV = "AGENT_ORG_SUITE_SLOT_DIR";
  */
 const SHARED_TMP = "/tmp";
 /** `flock`'s own exit code for "the lock is held" (`--conflict-exit-code`): a command that exits it is still told apart, because `held` is read from the command having started, not from this code. */
-const CONFLICT_EXIT = 200;
+export const CONFLICT_EXIT = 200;
 /** What the holder script exits when the lock file cannot be opened: a refusal, and not a held slot. */
-const REFUSED_EXIT = 201;
+export const REFUSED_EXIT = 201;
 /** Owner only: the directory sits in a world-writable `/tmp`, and nobody else has a reason to take or read a slot. */
-const SLOT_DIR_MODE = 0o700;
+export const SLOT_DIR_MODE = 0o700;
 const LABEL_LIMIT = 120;
 const MS_PER_SECOND = 1000;
 const SECONDS_PER_MINUTE = 60;
@@ -99,7 +97,7 @@ const onRunner = (env: Record<string, string | undefined>): boolean => Boolean(e
 const exitStatus = (code: number | null, signal: NodeJS.Signals | null): number => (signal ? SIGNAL_EXIT_BASE + (osConstants.signals[signal] ?? 0) : (code ?? 1));
 
 /** @param {string} text @returns {string} one line, cut short: what a slot's record and a waiter's message say a command is */
-const oneLine = (text: string): string => text.replace(/\s+/g, " ").trim().slice(0, LABEL_LIMIT);
+export const oneLine = (text: string): string => text.replace(/\s+/g, " ").trim().slice(0, LABEL_LIMIT);
 
 /** @param {Record<string, string | undefined>} env @returns {boolean} whether this process is already running in a slot, so a script that re-runs itself under one does not do it twice */
 export const insideSlot = (env: Record<string, string | undefined> = process.env): boolean => env[SLOT_ENV] !== undefined;
@@ -154,30 +152,53 @@ export async function runUnderSlot({ command, args = [], env = process.env, cwd,
   const tools = requiredTools(env);
   const slotDir = dir ?? slotDirectory(env);
   mkdirSync(slotDir, { recursive: true, mode: SLOT_DIR_MODE });
-  const named = oneLine(label ?? [command, ...args].join(" "));
-  const began = now();
-  let reportedAt: number | null = null;
+  const named = oneLine(labelWithTicket(label ?? [command, ...args].join(" "), env));
+  const wait = waitReport({ slotDir, slots, write, reportMs, now });
   for (;;) {
     for (let index = 0; index < slots; index += 1) {
-      const onStart = () => { if (reportedAt !== null) recordWait({ slotDir, index, waited: now() - began, label: named, cwd, at: now(), write }); };
+      const onStart = (pid: number) => {
+        const waited = wait.waited();
+        if (waited !== null) recordWait({ slotDir, index, waited, label: named, cwd, at: now(), write });
+        recordRun({ slotDir, slot: index, slots, pid, label: named, at: now(), write });
+      };
       const outcome = await tryOnce({ index, tools, dir: slotDir, command, args, label: named, since: now(), env, cwd, output, onStart });
       if (outcome.held) return outcome.status;
     }
-    if (reportedAt === null || now() - reportedAt >= reportMs) {
-      write(waitingMessage({ slotDir, slots, waited: now() - began, now: now() }));
-      reportedAt = now();
-    }
+    wait.say();
     await sleep(pollMs);
   }
 }
 
 /** @param {{ command: string, args: string[], env: Record<string, string | undefined>, cwd?: string, output: "inherit" | "ignore" }} run @returns {Promise<number>} */
-function runAsIs({ command, args, env, cwd, output }: { command: string; args: string[]; env: Record<string, string | undefined>; cwd?: string; output: "inherit" | "ignore"; }): Promise<number> {
+export function runAsIs({ command, args, env, cwd, output }: { command: string; args: string[]; env: Record<string, string | undefined>; cwd?: string; output: "inherit" | "ignore"; }): Promise<number> {
   return new Promise((settle, fail) => {
     const child = spawn(command, args, { cwd, env, stdio: output });
-    child.on("error", fail);
-    child.on("close", (code, signal) => settle(exitStatus(code, signal)));
+    const stopForwarding = forwardSignals(child);
+    child.on("error", (cause) => { stopForwarding(); fail(cause); });
+    child.on("close", (code, signal) => { stopForwarding(); settle(exitStatus(code, signal)); });
   });
+}
+
+/** Send this process's signals on to `child`, until the answer is called. */
+function forwardSignals(child: ChildProcess): () => void {
+  const forward = (signal: NodeJS.Signals) => child.kill(signal);
+  for (const signal of SIGNALS) process.on(signal, forward);
+  return () => { for (const signal of SIGNALS) process.off(signal, forward); };
+}
+
+/** A wait for a slot: `say` that all are held, and `waited`, the milliseconds since it began, or null while nothing has been said. */
+export interface WaitReport { say: () => void; waited: () => number | null }
+
+/** The report of a wait for the `slots` in `slotDir` on the clock `now`, written with `write` at the first `say` and then once every `reportMs`. */
+export function waitReport({ slotDir, slots, write, reportMs, now }: { slotDir: string; slots: number; write: (text: string) => void; reportMs: number; now: () => number }): WaitReport {
+  const began = now();
+  let reportedAt: number | null = null;
+  const say = () => {
+    if (reportedAt !== null && now() - reportedAt < reportMs) return;
+    write(waitingMessage({ slotDir, slots, waited: now() - began, now: now() }));
+    reportedAt = now();
+  };
+  return { say, waited: () => (reportedAt === null ? null : now() - began) };
 }
 
 /** @param {{ slotDir: string, slots: number, waited: number, now: number }} wait @returns {string} what a queued run prints: which slots are held, by what, and how long it has waited */
@@ -187,26 +208,33 @@ function waitingMessage({ slotDir, slots, waited, now }: { slotDir: string; slot
 }
 
 /** @param {number} ms @returns {string} `4m12s` */
-function span(ms: number): string {
+export function span(ms: number): string {
   const seconds = Math.max(0, Math.floor(ms / MS_PER_SECOND));
   return `${Math.floor(seconds / SECONDS_PER_MINUTE)}m${String(seconds % SECONDS_PER_MINUTE).padStart(2, "0")}s`;
 }
 
 /**
- * Who holds slot `index`, as the holder recorded it. The record is informational: the LOCK is the truth, and a record left by a holder that died is shown as unreadable
- * rather than as a holder, because its pid is gone.
+ * Who holds slot `index`, as the holder recorded it. The record is informational: the LOCK is the truth. A pid that cannot be seen from here is said to be so, and the label is
+ * still shown: the holder may be in another pid namespace (a reviewer's sandbox hides the host's processes, and the host's from it), or the record is a dead holder's and the
+ * one that has just taken the slot has not written its own.
  * @param {string} dir @param {number} index @param {number} now @returns {string}
  */
 export function describeSlot(dir: string, index: number, now: number): string {
   let record = "";
   try {
-    record = readFileSync(join(dir, `slot-${index}.lock`), "utf8");
+    record = readFileSync(lockFileOf(dir, index), "utf8");
   } catch {
     // No record is a held slot whose holder has not written one yet (or one held by a plain `flock`): said as such.
   }
   const [pid, since, label] = record.trim().split("\t");
-  if (!pid || !alive(Number(pid))) return `slot ${index}: held (no live record of by whom)`;
-  return `slot ${index}: pid ${pid}, \`${label}\`, running ${span(now - Number(since))}`;
+  if (!label) return `slot ${index}: held (no live record of by whom)`;
+  return heldBy({ index, pid, label, age: span(now - Number(since)) });
+}
+
+/** What is said of slot `index`, whose record says the process `pid` took it `age` ago as `label`. */
+function heldBy({ index, pid, label, age }: { index: number; pid: string; label: string; age: string }): string {
+  if (alive(Number(pid))) return `slot ${index}: pid ${pid}, \`${label}\`, running ${age}`;
+  return `slot ${index}: held, last recorded ${age} ago for \`${label}\` (pid ${pid} is not visible from here)`;
 }
 
 /** @param {number} pid @returns {boolean} whether a process with this id exists */
@@ -224,7 +252,7 @@ function alive(pid: number): boolean {
  * is the point, and the record is how it is read afterwards.
  * @param {{ slotDir: string, index: number, waited: number, label: string, cwd?: string, at: number, write: (text: string) => void }} wait
  */
-function recordWait({ slotDir, index, waited, label, cwd, at, write }: { slotDir: string; index: number; waited: number; label: string; cwd?: string; at: number; write: (text: string) => void; }) {
+export function recordWait({ slotDir, index, waited, label, cwd, at, write }: { slotDir: string; index: number; waited: number; label: string; cwd?: string; at: number; write: (text: string) => void; }) {
   const where = (cwd ?? process.cwd()).replace(/\s/g, " ");
   const line = `${[new Date(at).toISOString(), process.pid, where, waited, index, label].join("\t")}\n`;
   try {
@@ -272,26 +300,24 @@ export function findOnPath(name: string, pathVar: string | undefined): string | 
 /**
  * One try at slot `index`: start the command under `flock` and, if the slot was free, run it to its end.
  * @param {{ index: number, tools: { flock: string, nice: string, ionice: string }, dir: string, command: string, args: string[], label: string, since: number,
- *   env: Record<string, string | undefined>, cwd?: string, output: "inherit" | "ignore", onStart: () => void }} attempt `onStart` is called once, when the command has started in the slot
+ *   env: Record<string, string | undefined>, cwd?: string, output: "inherit" | "ignore", onStart: (pid: number) => void }} attempt `onStart` is called once, when the command has started in the slot
  * @returns {Promise<{ held: false } | { held: true, status: number }>}
  */
 function tryOnce({ index, tools, dir, command, args, label, since, env, cwd, output, onStart }: {
         index: number; tools: { flock: string; nice: string; ionice: string; }; dir: string; command: string; args: string[]; label: string; since: number;
-        env: Record<string, string | undefined>; cwd?: string; output: "inherit" | "ignore"; onStart: () => void;
+        env: Record<string, string | undefined>; cwd?: string; output: "inherit" | "ignore"; onStart: (pid: number) => void;
     }): Promise<{ held: false; } | { held: true; status: number; }> {
-  const lockFile = join(dir, `slot-${index}.lock`);
+  const lockFile = lockFileOf(dir, index);
   return new Promise((settle, fail) => {
     let started = false;
     const child = spawn("/bin/sh", ["-c", HOLDER_SCRIPT, "suite-slot",
       lockFile, String(since), label, tools.flock, tools.nice, String(NICE_LEVEL), tools.ionice, String(IONICE_CLASS), command, ...args],
     { cwd, env: { ...env, [SLOT_ENV]: String(index) }, stdio: [output, output, output, "pipe"] });
     child.stdio[3]?.on("data", () => {
-      if (!started) onStart();
+      if (!started) onStart(child.pid as number);
       started = true;
     });
-    const forward = (signal: NodeJS.Signals) => child.kill(signal);
-    for (const signal of SIGNALS) process.on(signal, forward);
-    const stopForwarding = () => { for (const signal of SIGNALS) process.off(signal, forward); };
+    const stopForwarding = forwardSignals(child);
     child.on("error", (cause) => { stopForwarding(); fail(new SuiteSlotRefusal(`suite-slots: could not start /bin/sh: ${cause.message}`)); });
     child.on("close", (code, signal) => {
       stopForwarding();

@@ -63,9 +63,9 @@ function seedWorld(world: FakeRowsWorld): void {
  *   under each ref, which is what `--to` is checked against (`ledger` in the result is what the command wrote AFTER those); with `fetch` given and no `providers`, the command builds the
  *   REAL Telegram provider, which is how the secret-file wiring is exercised; otherwise it is handed `provider`
  */
-async function run(argv: string[], { messaging = true, env = { GH_CONFIG_DIR: "/workers/gh" }, stdin = "", seed = seedWorld, provider = createFakeProvider(), providers, fetch, inbound = [], ...where }: {
+async function run(argv: string[], { messaging = true, env = { GH_CONFIG_DIR: "/workers/gh" }, stdin = "", seed = seedWorld, provider = createFakeProvider(), providers, fetch, inbound = [], spoken, ...where }: {
     messaging?: boolean; env?: Record<string, string | undefined>; stdin?: string; seed?: (world: FakeRowsWorld) => void; provider?: ReturnType<typeof createFakeProvider>;
-    providers?: Record<string, any>; fetch?: typeof fetch; home?: string; root?: string; wakeLedgerPath?: () => Promise<string>; inbound?: string[];
+    providers?: Record<string, any>; fetch?: typeof fetch; home?: string; root?: string; wakeLedgerPath?: () => Promise<string>; inbound?: string[]; spoken?: boolean;
 } = {}) {
   const fixture = project({ messaging });
   messagingHost(REPO, seed);
@@ -75,7 +75,7 @@ async function run(argv: string[], { messaging = true, env = { GH_CONFIG_DIR: "/
   const code = await main(argv, {
     root, home, env, now: () => NOW, gh: noGh, systemctl: fixtureSystemctl, readStdin: async () => stdin, ...(where.wakeLedgerPath === undefined ? {} : { wakeLedgerPath: where.wakeLedgerPath }),
     ...(fetch === undefined ? { providers: providers ?? { telegram: () => provider } } : { fetch }),
-    out: (line) => out.push(line), err: (line) => err.push(line),
+    out: (line) => out.push(line), err: (line) => err.push(line), ...(spoken === undefined ? {} : { isSpoken: () => spoken }),
   });
   return { code, out: out.join("\n"), err: err.join("\n"), provider, ledger: readLedgerLines(defaultLedgerPath(home)).slice(inbound.length), ledgerPath: defaultLedgerPath(home) };
 }
@@ -144,10 +144,10 @@ testEach("done-when 2 and the refusals to start: exit 2, the reason on stderr, n
     options: { env: {} },
     reason: /no GitHub account is declared/,
   },
-], async (c) => {
-  const { code, err, provider, ledgerPath } = await run(c.argv, c.options);
+], async (scenario) => {
+  const { code, err, provider, ledgerPath } = await run(scenario.argv, scenario.options);
   assert.equal(code, EXIT.refused);
-  assert.match(err, c.reason);
+  assert.match(err, scenario.reason);
   assert.deepEqual(provider.sent, []);
   assert.equal(existsSync(ledgerPath), false);
 });
@@ -237,10 +237,10 @@ describe("#3411 `--to` records the inbound message a reply answers, and refuses 
       inbound: ["77"],
       reason: /REFUSED --to 999/,
     },
-  ], async (c) => {
-    const { code, err, provider, ledger } = await run(c.argv, { inbound: c.inbound });
+  ], async (scenario) => {
+    const { code, err, provider, ledger } = await run(scenario.argv, { inbound: scenario.inbound });
     assert.equal(code, EXIT.refused);
-    assert.match(err, c.reason);
+    assert.match(err, scenario.reason);
     assert.deepEqual(provider.sent, []);
     assert.deepEqual(ledger, []);
   });
@@ -286,12 +286,7 @@ describe("#3564 text that looks like a flag is refused, and `--dry-run` does eve
   });
 
   test("CONTROL: ordinary text still sends, and so do a spaced `--` and a rule of dashes, which are prose and not flags", async () => {
-    for (const text of ["as of now", "Thanks -- noted", "---", "wait -- or not"]) {
-      const { code, provider, ledger } = await run(["--", text]);
-      assert.equal(code, EXIT.ok, text);
-      assert.deepEqual(provider.sent.map((message) => message.text), [`${text}\n\n${STAMP}`]);
-      assert.equal(ledger.length, 1);
-    }
+    for (const text of ["as of now", "Thanks -- noted", "---", "wait -- or not"]) assertSentAsWritten(text, await run(["--", text]));
   });
 
   test("`--dry-run` on a sendable text prints it with what each placeholder resolved to, exits 0, calls no provider and leaves the ledger as it was", async () => {
@@ -324,6 +319,14 @@ describe("#3564 text that looks like a flag is refused, and `--dry-run` does eve
     assert.match(err, /messaging is OFF/);
   });
 });
+
+type CliRun = Awaited<ReturnType<typeof run>>;
+
+function assertSentAsWritten(text: string, { code, provider, ledger }: CliRun) {
+  assert.equal(code, EXIT.ok, text);
+  assert.deepEqual(provider.sent.map((message) => message.text), [`${text}\n\n${STAMP}`]);
+  assert.equal(ledger.length, 1);
+}
 
 describe("the real Telegram provider, built from the configured secret files, with a fake `fetch`", () => {
   /** @param {{ok?: boolean}} [options] @returns {{fetch: typeof fetch, calls: {url: string, body: any}[]}} */
@@ -381,15 +384,7 @@ describe("#3446 the fleet-watch files and the gate record reach the readers, so 
   function withHostFiles({ files = true, gate = true }: { files?: boolean; gate?: boolean; } = {}) {
     const fixture = project();
     const wakeLedger = join(fixture.root, "..", "state", "wake-ledger");
-    if (files) {
-      const wroteAt = NOW - 10 * MINUTE;
-      const stamp = { captures: 0, seenAt: wroteAt, lastRoseAt: null, rises: [] };
-      const [statePath, capturesPath] = ["fleet-watch-state.json", "fleet-captures-state.json"].map((name) => join(fixture.root, "runs", name));
-      mkdirSync(join(fixture.root, "runs"), { recursive: true });
-      writeFileSync(statePath, JSON.stringify({}));
-      writeFileSync(capturesPath, JSON.stringify({ since: 1, workers: { "worker-a": stamp } }));
-      for (const path of [statePath, capturesPath]) utimesSync(path, wroteAt / 1000, wroteAt / 1000);
-    }
+    if (files) writeFleetWatchFiles(fixture.root, NOW - 10 * MINUTE);
     if (gate) writeCompletion(completionPath(wakeLedger), { at: NOW - 4 * MINUTE, exit: 0 });
     return { root: fixture.root, home: fixture.home, wakeLedgerPath: async () => wakeLedger };
   }
@@ -425,6 +420,15 @@ describe("#3446 the fleet-watch files and the gate record reach the readers, so 
     assert.equal(fleetOnly.provider.sent[0].text, `Up: worker-a (fleet-watch poll 10m ago).\n\n${STAMP}`);
   });
 });
+
+function writeFleetWatchFiles(root: string, wroteAt: number) {
+  const stamp = { captures: 0, seenAt: wroteAt, lastRoseAt: null, rises: [] };
+  const [statePath, capturesPath] = ["fleet-watch-state.json", "fleet-captures-state.json"].map((name) => join(root, "runs", name));
+  mkdirSync(join(root, "runs"), { recursive: true });
+  writeFileSync(statePath, JSON.stringify({}));
+  writeFileSync(capturesPath, JSON.stringify({ since: 1, workers: { "worker-a": stamp } }));
+  for (const path of [statePath, capturesPath]) utimesSync(path, wroteAt / 1000, wroteAt / 1000);
+}
 
 const SHARED_HELPERS = ["defaultLedgerPath", "accountIsDeclared", "trackerRepo", "readChairman"];
 
@@ -547,5 +551,44 @@ describe("#3565 a refusal for a '#N' prints the corrected text with the row's va
     assert.match(err, /the reader returned "closed" for #3542, not "merged"/);
     assert.doesNotMatch(err, /corrected, send this instead/);
     assert.deepEqual(provider.sent, []);
+  });
+});
+
+describe("HEY-68: `chairman:reply` over a spoken provider", () => {
+  const TEXT = "{{ready.count}} rows are ready, see https://example.test/board.";
+  const spokenProvider = (capabilities: Record<string, unknown> = {}) => createFakeProvider({ capabilities: { spoken: true, ...capabilities } });
+
+  test("is sent the spoken text, and a written provider today's", async () => {
+    const spoken = await run([TEXT], { provider: spokenProvider() });
+    assert.equal(spoken.code, EXIT.ok, spoken.err);
+    assert.equal(spoken.provider.sent[0].text, "2 rows are ready, see.");
+    const written = await run([TEXT]);
+    assert.equal(written.provider.sent[0].text, `2 rows are ready, see https://example.test/board.\n\n${STAMP}`);
+  });
+
+  test("is held to a spoken provider's maxText, and a written one's longer maxText does not lengthen a reply", async () => {
+    const short = await run([TEXT], { provider: spokenProvider({ maxText: 10 }) });
+    assert.equal(short.code, EXIT.refused);
+    assert.match(short.err, /over the 10 a spoken reply may be/);
+    const long = "a".repeat(5000);
+    const written = await run([long], { provider: createFakeProvider({ capabilities: { maxText: 20_000 } }) });
+    assert.equal(written.code, EXIT.refused);
+    assert.match(written.err, /over the 4096 the provider carries/);
+  });
+
+  test("`--dry-run` prints the spoken text for a provider its manifest says is spoken", async () => {
+    const provider = spokenProvider();
+    const { code, out } = await run(["--dry-run", TEXT], { provider, spoken: true });
+    assert.equal(code, EXIT.ok);
+    assert.match(out, /would send:\n2 rows are ready, see\.\n/);
+    assert.deepEqual(provider.sent, []);
+  });
+});
+
+describe("HEY-68: a provider that states no capabilities", () => {
+  test("is still sent to", async () => {
+    const provider = createFakeProvider();
+    const result = await run(["All quiet."], { provider: { ...provider, capabilities: undefined as unknown as typeof provider.capabilities } });
+    assert.equal(result.code, EXIT.ok, result.err);
   });
 });

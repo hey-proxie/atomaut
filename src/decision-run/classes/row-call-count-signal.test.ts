@@ -26,7 +26,7 @@ after(() => rmSync(ROOT, { recursive: true, force: true }));
 let made = 0;
 const fresh = (): string => { const dir = join(ROOT, `case-${made += 1}`); mkdirSync(dir, { recursive: true }); return dir; };
 
-const REF: ItemRef = { tracker: ROW_TRACKER, scope: ROW_SCOPE, id: 4242 };
+const REF: ItemRef = { tracker: ROW_TRACKER, scope: ROW_SCOPE!, id: 4242 };
 const itemOf = (over: Partial<TicketItem> = {}): TicketItem => ({
   ref: REF, title: "A long row", body: "Region: one module.", state: "in-progress", flags: [],
   relations: { blockedBy: [], parent: null, children: [], linkedChanges: [], notBefore: null, waitingFor: [] },

@@ -3,13 +3,14 @@
 //
 // THE ATOMIC REVIEWER IS A PLUGIN (`plugins/atomic-reviewer`, A11-161). Its port -- `start` a reviewer for one pull request at one head, `live`, `close`, `retire` and the rest, which
 // start the gate's codex reviewer in the tickets' herdr session -- moved there with its seats, claims and verdict files. What stays here is what the org's own reviewer shares with it and the
-// pool needs whichever reviewer runs: THE GATE (`wake/*`, `review-trust.ts`, `work-gate/pr-orders.ts`, `project-config.ts`, the door path and `host-config.ts`), loaded once and handed to the
+// pool needs whichever reviewer runs: THE GATE (`reviewer-gate/`, `reviewer-gate-sync.ts`, `review-trust.ts`, `project-config.ts`, the door path and `host-config.ts`), loaded once and handed to the
 // plugin through `deps.reviewing` (`src/plugins/reviewing-helpers.ts`); the pool's own memory of its reviewers (`readReviewerMemory`, `writeReviewerMemory`); and the readers of a reviewer's
-// reviews, which the pool and the board's lines use. The reviewer posts as `a11ign-reviewer`, and its verdict is what the pool reads back to decide whether the worker goes round again.
+// reviews, which the pool and the board's lines use. The reviewer posts as the reviewer App the host declares (`a11ign-reviewer` when it declares none), and its verdict is what the pool reads back to decide whether the worker goes round again.
 
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { repositoryOfClone } from "../declared-clone.ts";
+import { reviewVerdict as verdictOfBody, type Verdict } from "../review-verdict.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { realExecAsync } from "../plugins/real-seams.ts";
 import type { ReviewWord } from "./board-view/pull-review-state.ts";
@@ -17,6 +18,7 @@ import type { Review, ReviewState } from "../plugins/contracts/code-host.ts";
 import type { ReviewJudge } from "../plugins/manifest.ts";
 import type { ReviewerRef, ReviewerPort, ReviewerSettled, RepostAnswer, PromptAnswer, CloseAnswer, RetireAnswer } from "../plugins/contracts/reviewer.ts";
 import { isReviewerStart, type ReviewerStart } from "./reviewer-restarts.ts";
+import type { ReviewerApp } from "./reviewer-gate/reviewer-environment.ts";
 
 // THE PORT IS THE REVIEWER CONTRACT'S (`src/plugins/contracts/reviewer.ts`, A11-158); its types are re-exported here, so no caller changes.
 export type { ReviewState, ReviewerRef, ReviewerPort, ReviewerSettled, RepostAnswer, PromptAnswer, CloseAnswer, RetireAnswer };
@@ -26,9 +28,9 @@ export type { ReviewState, ReviewerRef, ReviewerPort, ReviewerSettled, RepostAns
  * (`plugins/manifest.ts`), the part of each it calls, with a signature of its own; `reviewing-helpers.ts` is where the two are held to each other.
  */
 type ReviewerGate = {
-  wake: typeof import("../wake/reviewer-tokens-and-checkouts.ts") & typeof import("../wake/ci-class-and-spares.ts") & typeof import("../wake/pull-request-spawn-orders.ts") & typeof import("../wake/seat-reset.ts") & typeof import("../wake/reviewer-start-async.ts");
-  trust: typeof import("../review-trust.ts") & Pick<typeof import("../wake/reviewer-start-async.ts"), "runDoorAsync">; config: typeof import("../project-config.ts");
-  identity: typeof import("../project-identity.ts"); orders: typeof import("../work-gate/pr-orders.ts"); doorPath: typeof import("../reviewer-door-path.ts"); host: typeof import("../host-config.ts");
+  wake: typeof import("../reviewer-gate-sync.ts") & typeof import("./reviewer-gate/reviewer-start-async.ts") & typeof import("./reviewer-gate/reviewer-environment.ts") & typeof import("./reviewer-gate/reviewer-workspaces.ts");
+  trust: typeof import("../review-trust.ts") & Pick<typeof import("./reviewer-gate/reviewer-start-async.ts"), "runDoorAsync">; config: typeof import("../project-config.ts");
+  identity: typeof import("../project-identity.ts"); orders: typeof import("./reviewer-gate/verdict-orders.ts"); doorPath: typeof import("../reviewer-door-path.ts"); host: typeof import("../host-config.ts");
 };
 
 /** What `loadReviewerGate` found: the modules, or the refusal that keeps them from loading on this host. Null until it has run. */
@@ -41,12 +43,41 @@ let gate: { ok: true; modules: ReviewerGate } | { ok: false; refusal: unknown } 
  */
 export async function loadReviewerGate(): Promise<void> {
   if (gate !== null) return;
-  // The host file's module is read only once the gate's own modules have loaded: it is one of them (`pull-request-spawn-orders` imports it), so
+  // The host file's module is read only once the gate's own modules have loaded: it is one of them (`reviewer-environment` imports it), so
   // it is already loaded then, and a host with no `primary` keeps the refusal the declaration names, not this one.
-  gate = await Promise.all([import("../wake/reviewer-tokens-and-checkouts.ts"), import("../wake/ci-class-and-spares.ts"), import("../wake/pull-request-spawn-orders.ts"), import("../wake/seat-reset.ts"), import("../wake/reviewer-start-async.ts"), import("../review-trust.ts"), import("../project-config.ts"), import("../project-identity.ts"), import("../work-gate/pr-orders.ts"), import("../reviewer-door-path.ts")]).then(
-    async ([tokens, withCiFailure, spawnOrder, reset, startAsync, trust, config, identity, orders, doorPath]) => ({ ok: true as const, modules: { wake: { ...tokens, ...withCiFailure, ...spawnOrder, ...reset, ...startAsync }, trust: { ...trust, runDoorAsync: startAsync.runDoorAsync }, config, identity, orders, doorPath, host: await import("../host-config.ts") } }),
+  gate = await importReviewerGate().then(
+    (modules) => ({ ok: true as const, modules }),
     (refusal: unknown) => ({ ok: false as const, refusal }),
   );
+  if (gate.ok) takeReviewerApp(gate.modules.wake.reviewerAppOf());
+}
+
+/** The gate's modules, or a throw of why this host cannot have them. */
+async function importReviewerGate(): Promise<ReviewerGate> {
+  const [[sync, startAsync, environment, workspaces], [trust, config, identity, orders, doorPath], declarations] = await Promise.all([importSteps(), importReadings(), import("./reviewer-gate/gate-declarations.ts")]);
+  declarations.refuseUnreadableRoles();
+  return { wake: { ...sync, ...startAsync, ...environment, ...workspaces }, trust: { ...trust, runDoorAsync: startAsync.runDoorAsync }, config, identity, orders, doorPath, host: await import("../host-config.ts") };
+}
+
+/** The modules of a reviewer's start and end, which `ReviewerGate.wake` is made of. */
+function importSteps() {
+  return Promise.all([
+    import("../reviewer-gate-sync.ts"),
+    import("./reviewer-gate/reviewer-start-async.ts"),
+    import("./reviewer-gate/reviewer-environment.ts"),
+    import("./reviewer-gate/reviewer-workspaces.ts"),
+  ]);
+}
+
+/** The modules the gate reads a project and a pull request through. */
+function importReadings() {
+  return Promise.all([
+    import("../review-trust.ts"),
+    import("../project-config.ts"),
+    import("../project-identity.ts"),
+    import("./reviewer-gate/verdict-orders.ts"),
+    import("../reviewer-door-path.ts"),
+  ]);
 }
 
 /** Why the gate does not load on this host, or null when it does. A machine that asks for reviewers starts none while this is set. Needs `loadReviewerGate` first. */
@@ -57,8 +88,29 @@ export function reviewerRefusal(): string | null {
   return refusal instanceof Error ? refusal.message.split("\n")[0] : String(refusal);
 }
 
-/** The account the gate's reviewer posts as. Its reviews are the reviewer's, never the feedback a worker answers. */
+/** The account the gate's reviewer posts as on a host that declares no reviewer App. */
 export const REVIEWER_LOGIN = "a11ign-reviewer";
+
+/** The account of this host's reviewer, as {@link takeReviewerApp} last took it. */
+let declaredLogin = REVIEWER_LOGIN;
+
+/**
+ * Takes the reviewer's account from the App the host declares (HEY-100): its slug, else {@link REVIEWER_LOGIN}. `loadReviewerGate` takes the host's own; a test takes another.
+ *
+ * @param declared what the host declares of the reviewer's App
+ */
+export function takeReviewerApp(declared: ReviewerApp): void {
+  declaredLogin = ("app" in declared ? declared.app?.slug : undefined) ?? REVIEWER_LOGIN;
+}
+
+/** The account the gate's reviewer posts as here. Its reviews are the reviewer's, never the feedback a worker answers. */
+export const reviewerLogin = (): string => declaredLogin;
+
+/** The account name of `login`, under either spelling GitHub gives an App's: `<slug>[bot]` and `app/<slug>`. */
+const accountNameOf = (login: string): string => login.toLowerCase().replace(/^app\//, "").replace(/\[bot\]$/, "");
+
+/** Whether `login` is the reviewer's account, however GitHub spells it. PURE but for the account taken. */
+export const isReviewerAuthor = (login: string): boolean => accountNameOf(login) === accountNameOf(declaredLogin);
 
 /**
  * The accounts whose reply to a block counts as one (A11-156): the board's own account, which is the run's worker, and the logins the org declares for its people (`declaredIdentities` of
@@ -67,7 +119,7 @@ export const REVIEWER_LOGIN = "a11ign-reviewer";
  */
 export function replyAuthorsOf(ownLogin: string): string[] {
   const { exact } = reviewerGate().trust.declaredIdentities();
-  return [...new Set([ownLogin, ...exact])].filter((login) => login !== REVIEWER_LOGIN);
+  return [...new Set([ownLogin, ...exact])].filter((login) => !isReviewerAuthor(login));
 }
 
 /** The gate's modules, once `loadReviewerGate` has read them (the reviewer plugin is handed them through `deps.reviewing`). Throws the refusal when they do not load on this host. */
@@ -92,17 +144,32 @@ export function gateReviewJudge(): ReviewJudge {
 
 /** The newest review the reviewer posted on `head`, whatever its state, or undefined when it has posted none there. */
 export const newestReviewOn = (reviews: readonly Review[], head: string): Review | undefined =>
-  reviews.filter((r) => r.author === REVIEWER_LOGIN && r.commit === head).sort((a, b) => b.at - a.at)[0];
+  reviews.filter((r) => isReviewerAuthor(r.author) && r.commit === head).sort((a, b) => b.at - a.at)[0];
 
 /**
  * The reviewer's verdict on `head`: the newest review it posted on that commit, `convinced` for an approval and `not-convinced` for requested
- * changes; null while it has not posted one. A review on an earlier head says nothing about this one.
+ * changes, or `needs-decision` while {@link decisionVerdict} stands; null while it has not posted one. A review on an earlier head says nothing about this one.
  */
-export function reviewVerdict(reviews: readonly Review[], head: string): "convinced" | "not-convinced" | null {
+export function reviewVerdict(reviews: readonly Review[], head: string): Verdict | null {
+  if (decisionVerdict(reviews, head) !== null) return "needs-decision";
   const newest = newestReviewOn(reviews, head);
   if (newest === undefined) return null;
   return newest.state === "APPROVED" ? "convinced" : newest.state === "CHANGES_REQUESTED" ? "not-convinced" : null;
 }
+
+/**
+ * The reviewer's standing `needs a decision` verdict on `head` among `reviews` (HEY-82): its newest such review there, else null. An approval or requested changes posted after it take its place; any other comment does not. PURE.
+ */
+export function decisionVerdict(reviews: readonly Review[], head: string): Review | null {
+  const ruling = reviews.filter((r) => r.commit === head && isReviewerAuthor(r.author) && (r.state === "APPROVED" || r.state === "CHANGES_REQUESTED" || asksForDecision(r))).sort((a, b) => b.at - a.at)[0];
+  return ruling !== undefined && asksForDecision(ruling) ? ruling : null;
+}
+
+/** Whether `review` is the reviewer's `needs a decision` verdict (HEY-82): GitHub has no fourth review event, so the door posts it as a comment and only its opening line tells it from another. PURE. */
+const asksForDecision = (review: Review): boolean => isReviewerAuthor(review.author) && review.state === "COMMENTED" && verdictOfBody(review.body ?? "").verdict === "needs-decision";
+
+/** The review of the reviewer's on `head`, among `reviews`, that something new with no commit may answer: its block ({@link standingBlock}), or its `needs a decision` ({@link decisionVerdict}), else null. PURE. */
+export const answerableReview = (reviews: readonly Review[], head: string): Review | null => standingBlock(reviews, head) ?? decisionVerdict(reviews, head);
 
 /**
  * The reviewer's block on `head`: its newest review there when that review asked for changes, else null (A11-156). A reply to a review that is not the newest answers nothing, so only the
@@ -119,7 +186,7 @@ export function standingBlock(reviews: readonly Review[], head: string): Review 
  * nothing about this one.
  */
 export function reviewPostedAt(reviews: readonly Review[], head: string): boolean {
-  return reviews.some((r) => r.author === REVIEWER_LOGIN && r.commit === head && (r.state === "APPROVED" || r.state === "CHANGES_REQUESTED" || r.state === "DISMISSED"));
+  return reviews.some((r) => isReviewerAuthor(r.author) && r.commit === head && (r.state === "APPROVED" || r.state === "CHANGES_REQUESTED" || r.state === "DISMISSED" || asksForDecision(r)));
 }
 
 /** The words a reviewer's review states read as on the board (A11-119). A review in any other state is no verdict. */
@@ -132,9 +199,15 @@ export function reviewWordAt(reviews: readonly Review[], head: string): ReviewWo
 
 /** The newest review the reviewer posted that `keep` accepts, as its head and its word, or null when there is none. */
 function reviewWordOf(reviews: readonly Review[], keep: (review: Review) => boolean): Readonly<{ head: string; word: ReviewWord }> | null {
-  const newest = reviews.filter((r) => r.author === REVIEWER_LOGIN && Object.hasOwn(REVIEW_WORDS, r.state) && keep(r)).sort((a, b) => b.at - a.at)[0];
-  return newest === undefined ? null : { head: newest.commit, word: REVIEW_WORDS[newest.state] };
+  const newest = reviews.flatMap((review) => {
+    const word = isReviewerAuthor(review.author) && keep(review) ? wordOf(review) : null;
+    return word === null ? [] : [{ head: review.commit, word, at: review.at }];
+  }).sort((a, b) => b.at - a.at)[0];
+  return newest === undefined ? null : { head: newest.head, word: newest.word };
 }
+
+/** The word `review` reads as, or null for one that is no verdict. */
+const wordOf = (review: Review): ReviewWord | null => (asksForDecision(review) ? "needs a decision" : REVIEW_WORDS[review.state] ?? null);
 
 /** The newest word of the reviewer's review on a head other than `head`, with that head, or null (A11-119). */
 export function earlierReviewWord(reviews: readonly Review[], head: string): Readonly<{ head: string; word: ReviewWord }> | null {
@@ -202,6 +275,20 @@ export function reviewedRepositoriesOf(clones: Clones, remote: OriginReader): st
   return [...new Set([identity.REPO, ...config.homeProjectDeclaration().code.map((declared) => declared.repo), ...repositoriesOfClones(clones, remote).map(({ repository }) => repository)])];
 }
 
+/**
+ * What a start of a reviewer by hand says, here and through the board's `review` (HEY-5): the seat, the head, a claim it took over, and why it has none (A11-172), since nothing on GitHub shows that. PURE.
+ *
+ * @param launched what the reviewer answered the start with
+ * @param url the pull request's address
+ * @param head the head it was started at
+ */
+export function startedWords(launched: Readonly<{ label: string; tookOver?: string | null; unclaimed?: string }>, url: string, head: string): string {
+  const { label, tookOver, unclaimed } = launched;
+  const takeover = tookOver ? `; ${tookOver}` : "";
+  const claimless = unclaimed === undefined ? "" : `; started without a claim on GitHub, because no other instance is seen: ${unclaimed}`;
+  return `started ${label} for ${url} at ${head.slice(0, 8)}${takeover}${claimless}; its verdict posts as a review on the pull request`;
+}
+
 /** Where a pool keeps what it remembers of its reviewers: `tickets/reviewers.json` under the state directory. */
 export function reviewerMemoryPath(stateDir: string): string {
   return join(stateDir, "tickets", "reviewers.json");
@@ -222,7 +309,7 @@ export type Repost = { attempts: number; reason?: string; fresh?: true; retryAt?
  * with (A11-290), kept the same way: a planner's amendment of a decision is a new decision too, and a look without it is never re-reviewed for the plan. `decided` is the lines of the ticket's Decisions that changed and so summoned this re-review (A11-290),
  * absent for a start no Decisions change summoned: a re-review that stays not convinced after them is a stand-off the planner is shown at once.
  */
-export type Look = { at: number; body: string; decisions?: string; plan?: string; decided?: string };
+export type Look = { at: number; body: string; decisions?: string; plan?: string; decided?: string; asked?: string };
 
 /**
  * What herdr's refusals to start the reviewer for one `url@head` have come to (A11-241): herdr's reason for the last one, and how many in a row gave that same reason. A different reason starts the count again at 1.
@@ -279,7 +366,7 @@ export function readReviewerMemory(path: string): { memory: ReviewerMemory; unre
     // `looks` is absent in a file written before A11-235 (and a look has no `decisions` before A11-250), and a look that is not the right shape is left out like a `seen` entry: the head then has none, and is re-reviewed by a reply only.
     const lookOf = (value: unknown): value is Look => value !== null && typeof value === "object" && Number.isFinite((value as Look).at) && typeof (value as Look).body === "string"
       && ((value as Look).decisions === undefined || typeof (value as Look).decisions === "string") && ((value as Look).plan === undefined || typeof (value as Look).plan === "string")
-      && ((value as Look).decided === undefined || typeof (value as Look).decided === "string");
+      && ((value as Look).decided === undefined || typeof (value as Look).decided === "string") && ((value as Look).asked === undefined || typeof (value as Look).asked === "string");
     // `refusals` is absent in a file written before A11-241, and in one for a pool whose starts herdr never refused. One that is not the right shape is left out like a `look`: its head is then refused again from a count of 1.
     const refusalOf = (value: unknown): value is StartRefusal => value !== null && typeof value === "object" && typeof (value as StartRefusal).reason === "string"
       && Number.isInteger((value as StartRefusal).count) && (value as StartRefusal).count >= 1;

@@ -14,6 +14,7 @@ import { respondRefusal } from "./queue-respond-refusal.ts";
 import { capPlannerRound, type RoundOptions } from "./queue-cap.ts";
 import { MAX_FEEDBACK_ROUNDS, roundsLeft } from "./queue-round-cap.ts";
 import { conflictFields, conflictRoundFeedback, conflictRoundLeft, type ConflictOn } from "./queue-conflict-rounds.ts";
+import { countedFindings, type Finding, spentFindingNote } from "./queue-finding-rounds.ts";
 import { logEvent, logHas, shortReason, type RoundCause } from "./run-log.ts";
 import { pathsUnread } from "./start-reads.ts";
 import { declaredMark, repeatOf, undeclaredMark } from "../wait-on/wait-note.ts";
@@ -21,6 +22,7 @@ import type { Judged } from "../wait-on/wait-verdict.ts";
 import type { Wait } from "../wait-on/wait-types.ts";
 import { BACKGROUND_GONE, BACKGROUND_GONE_MS, LIVE, SETTLED, find, isLive, replace, reviewRound, reviewable, type Background, type Entry, type Outcome, type PublishRun, type PullRequest, type Queue, type WorkingNote, writerLive } from "./queue-entries-and-outcomes.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
+import { onStepBranches } from "./queue-step-branches.ts";
 
 /**
  * A person asked the worker to answer the current feedback on a finished run's open pull requests, whatever its outcome ended on: Ready to merge, Published,
@@ -41,7 +43,7 @@ export function respond(queue: Queue, key: string, now: number, foundOnHost: rea
   const recorded = openPulls(entry);
   if (entry.outcome?.kind === "draft-pr") return approve(queue, key, now);
   const conflict = conflictToCarry(entry);
-  const queued = { ...queue, entries: [...queue.entries.filter((e) => e.ticket.key !== key), { ...reviewRound(entry, recorded.length > 0 ? recorded : found, now), asked: true, ...(conflict === null ? {} : { conflict }) }] };
+  const queued = { ...queue, entries: [...queue.entries.filter((e) => e.ticket.key !== key), { ...reviewRound(withoutKeys(entry, "findingRounds"), recorded.length > 0 ? recorded : found, now), asked: true, ...(conflict === null ? {} : { conflict }) }] };
   return loggedPersonRound(queued, entry, "respond", now, conflict === null ? null : shortReason(conflict));
 }
 
@@ -54,7 +56,7 @@ export function respond(queue: Queue, key: string, now: number, foundOnHost: rea
 export function approve(queue: Queue, key: string, now: number): Queue {
   const entry = find(queue, key);
   if (entry === undefined || entry.outcome?.kind !== "draft-pr" || !reviewable(entry)) return queue;
-  const queued = { ...queue, entries: [...queue.entries.filter((e) => e.ticket.key !== key), reviewRound(entry, listedOpenPulls(entry), now)] };
+  const queued = { ...queue, entries: [...queue.entries.filter((e) => e.ticket.key !== key), reviewRound(withoutKeys(entry, "findingRounds"), listedOpenPulls(entry), now)] };
   return loggedPersonRound(queued, entry, "approve", now, null);
 }
 
@@ -102,13 +104,19 @@ export { MAX_FEEDBACK_ROUNDS, roundsLeft };
  * the end, as a review round that answers it, resuming the same worker. `heads` is what the board has answered the red checks at, which the round records
  * (A11-154). After {@link MAX_FEEDBACK_ROUNDS} such rounds since a person last
  * approved, the next trigger goes to the cap round's deciding agent (A11-343), whether or not this machine configures a planner (A11-495). A run the board does not watch
- * ({@link isWatched}) is left alone.
+ * ({@link isWatched}) is left alone. A finding the round answers that has had its rounds hands the run to a person, before the cap on all the board's rounds and its deciding agent are looked at (HEY-83).
  */
 export function feedbackRound(queue: Queue, key: string, feedback: string, now: number, heads?: CheckHeads, options?: RoundOptions): Queue {
   const entry = find(queue, key);
   if (entry === undefined || entry.phase !== "finished" || !isWatched(entry)) return queue;
-  return roundOrHandBack(queue, withHeads(entry, heads), feedback, now, "feedback", options);
+  const { findings = [] } = options ?? {};
+  const headed = withHeads(entry, heads);
+  const spent = spentFindingNote(headed.findingRounds, findings);
+  return spent === null ? roundOrHandBack(queue, withFindings(headed, findings), feedback, now, "feedback", options) : handBack(queue, headed, { handedBack: spent, now });
 }
+
+/** `entry` with a round counted for each of `findings`, or as it is when the round answers none. PURE. */
+const withFindings = (entry: Entry, findings: readonly Finding[]): Entry => (findings.length === 0 ? entry : { ...entry, findingRounds: countedFindings(entry.findingRounds, findings) });
 
 
 /** What the board has answered the red checks of a run's pull requests at, by URL (A11-154). */
@@ -130,7 +138,11 @@ function roundOrHandBack(queue: Queue, entry: Entry, feedback: string, now: numb
   if (rounds < MAX_FEEDBACK_ROUNDS) return queueRound(queue, entry, feedback, now, cause);
   // The cap is not on the escalation list: a deciding agent reads the rounds and decides, on any machine (A11-495), and a person is asked only by an item of the list (A11-343).
   if (isWatched(entry)) return capPlannerRound(queue, entry, feedback, now);
-  const handedBack = `The pull requests keep getting feedback: the board answered ${rounds} rounds on its own and stopped. Respond to review starts another. The latest: ${feedback}`;
+  return handBack(queue, entry, { handedBack: `The pull requests keep getting feedback: the board answered ${rounds} rounds on its own and stopped. Respond to review starts another. The latest: ${feedback}`, now });
+}
+
+/** `queue` with the run of `entry` handed to a person with `handedBack`, which logs at `now` that it needs them when the words are new (A11-219). PURE. */
+function handBack(queue: Queue, entry: Entry, { handedBack, now }: Readonly<{ handedBack: string; now: number }>): Queue {
   const handed = replace(queue, entry.ticket.key, (e) => ({ ...e, handedBack, ...(entry.checkHeads === undefined ? {} : { checkHeads: entry.checkHeads }) }));
   return entry.handedBack === handedBack ? handed : logEvent(handed, entry.ticket.key, now, { kind: "needs-you", reason: shortReason(handedBack) ?? handedBack });
 }
@@ -402,7 +414,7 @@ function ended(entry: Entry, outcome: Outcome, now: number, { tokens, session, o
   // The heads of its pull requests belong to the outcome it replaces: the end of this run records its own (A11-153).
   // The idle clock and the board's resume prompt (A11-279) are a running run's too.
   // So is a hold on the spent allowance (A11-434): a run that ended is not waiting on it.
-  const kept = withoutKeys(entry, "session", "working", "declined", "prompt", "partial", "talk", "talkFrom", "outcomeHeads", "outcomeBlocks", "pullHeads", "sessionNote", "handedBack", "stoppedForUpdate", "idleSince", "resume", "allowance");
+  const kept = withoutKeys(entry, "session", "working", "declined", "prompt", "partial", "talk", "talkFrom", "outcomeHeads", "outcomeBlocks", "pullHeads", "sessionNote", "handedBack", "stoppedForUpdate", "idleSince", "idleBackground", "resume", "allowance");
   // A talk session that ends on a pull request outcome is that run again, not a review round: the list it borrowed to keep them linked goes.
   const borrowed = entry.talk && entry.talkFrom?.review === undefined && (outcome.kind === "draft-pr" || outcome.kind === "ready-pr");
   const unborrowed = withoutKeys(kept, "review");
@@ -458,9 +470,9 @@ export function batchPlanDone(queue: Queue, key: string, repo: string | null, wa
 export function planDone(queue: Queue, key: string, { unattended = true, now }: { unattended?: boolean; now?: number } = {}): Queue {
   // The choice it was planned with and what its blockers gave its planner are kept (A11-167): a plan that goes stale is written again on the same choice, and the findings are not read twice. What their pull requests declared is kept too (A11-206), so a run does not wait a sweep for it again.
   // A stale plan written again leaves a run that had these before it: the record of the move it made, the plan steps merged and the overlap a person started it past (A11-167). The fallbacks the board took are kept, so none is taken twice (A11-490).
-  const planned = replace(queue, key, ({ ticket, repos, model, effort, queuedAt, blockers, plan, learned, blockersDeclared, plannedAgainst, movedFrom, steps, overlapOverride, brokenBlockers, fallbacks }) =>
+  const planned = replace(queue, key, ({ ticket, repos, model, effort, queuedAt, blockers, plan, learned, blockersDeclared, plannedAgainst, movedFrom, steps, stepBase, overlapOverride, brokenBlockers, fallbacks }) =>
     ({ ticket, repos, model, effort, ...(unattended ? { planned: true } : {}), ...(plan ? { plannedWith: plan } : {}), ...(learned ? { learned } : {}), ...(blockersDeclared ? { blockersDeclared } : {}), ...(plannedAgainst ? { plannedAgainst } : {}),
-      ...(movedFrom ? { movedFrom } : {}), ...(steps ? { steps } : {}), ...(overlapOverride ? { overlapOverride } : {}), ...(brokenBlockers ? { brokenBlockers } : {}), ...(fallbacks ? { fallbacks } : {}), phase: "queued", queuedAt, ...(blockers ? { blockers } : {}) }));
+      ...(movedFrom ? { movedFrom } : {}), ...(steps ? { steps } : {}), ...(stepBase ? { stepBase } : {}), ...(overlapOverride ? { overlapOverride } : {}), ...(brokenBlockers ? { brokenBlockers } : {}), ...(fallbacks ? { fallbacks } : {}), phase: "queued", queuedAt, ...(blockers ? { blockers } : {}) }));
   const entry = find(queue, key);
   // The plan is attached to the ticket's own page, so that is the link (the tracker contract does not return the attachment's address).
   return entry === undefined ? planned : logEvent(planned, key, now, { kind: "planned", link: entry.ticket.url ?? null });
@@ -584,7 +596,7 @@ export function recordBlockers(queue: Queue, blockers: ReadonlyMap<string, reado
     const found = blockers.get(entry.ticket.key);
     if (entry.phase !== "queued" || found === undefined) return entry;
     const rest = withoutKeys(entry, "blockersFailure", "blockersReadAt");
-    return { ...rest, blockers: found.map((blocker) => withKnownHead(blocker, entry.blockers)), ...(readAt === undefined ? {} : { blockersReadAt: readAt }) };
+    return { ...rest, blockers: onStepBranches(found.map((blocker) => withKnownHead(blocker, entry.blockers)), queue.entries), ...(readAt === undefined ? {} : { blockersReadAt: readAt }) };
   }) };
 }
 

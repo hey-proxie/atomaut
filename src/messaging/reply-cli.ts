@@ -31,12 +31,12 @@ import { pathToFileURL } from "node:url";
 import { parseArgs, promisify } from "node:util";
 
 import { completionPath } from "../lib/tick-completion.ts";
-import { MessagingConfigRefusal, readMessagingConfig } from "./config.ts";
+import { MessagingConfigRefusal, type MessagingOn, readMessagingConfig } from "./config.ts";
 import { createLedger, describeError, readLedgerLines } from "./ledger.ts";
 import { createGhReaders } from "./placeholders.ts";
 import type { AsyncRowsRun } from "../plugins/contracts/code-host-rows-facts.ts";
 import { rows } from "../plugins/rows.ts";
-import { pluginProviders } from "./plugin.ts";
+import { isSpokenProvider, pluginProviders } from "./plugin.ts";
 import { createReply, prepareReply } from "./reply.ts";
 import { SecretFileRefusal } from "./secret.ts";
 import { accountIsDeclared, defaultLedgerPath, trackerRepo } from "./state.ts";
@@ -70,7 +70,7 @@ const PROVIDERS: Record<string, (config: import("./config.ts").MessagingOn, deps
 /** What a caller may leave out. A spread and not parameter defaults, as `watch.ts` does. */
 const DEFAULT_DEPS = () => ({
   root: process.cwd(), env: process.env as Record<string, string | undefined>, home: homedir(), now: Date.now, fetch: globalThis.fetch,
-  providers: PROVIDERS, readStdin, wakeLedgerPath: hostWakeLedgerPath, gh: guardedGh, systemctl: guardedRunner("systemctl", assertReadOnlySystemctl),
+  providers: PROVIDERS, isSpoken: isSpokenProvider, readStdin, wakeLedgerPath: hostWakeLedgerPath, gh: guardedGh, systemctl: guardedRunner("systemctl", assertReadOnlySystemctl),
   out: (line: string) => console.log(line), err: (line: string) => console.error(line),
 });
 
@@ -110,39 +110,85 @@ export function assertReadOnlySystemctl(argv: readonly string[]) {
  * Returns the exit code
  */
 export async function main(argv: string[], deps: Partial<ReturnType<typeof DEFAULT_DEPS>> = {}): Promise<number> {
-  const { root, env, home, now, fetch: fetchImpl, providers, readStdin: stdin, wakeLedgerPath, gh, systemctl, out, err } = { ...DEFAULT_DEPS(), ...deps };
+  const resolved = { ...DEFAULT_DEPS(), ...deps };
   try {
-    const { text: given, replyTo, dryRun: isDryRun } = parseCommandLine(argv);
-    const text = given ?? await stdin();
-    const flag = flagShapedWord(text);
-    if (flag !== undefined) {
-      err(flagRefusal(flag));
-      return EXIT.refused;
-    }
-    const config = readMessagingConfig(resolve(root), { home });
-    if (!config.enabled) {
-      err("chairman:reply: messaging is OFF (no `messaging` key in .agent-org/project.json); nothing was sent");
-      return EXIT.refused;
-    }
-    if (!accountIsDeclared(env)) {
-      err("chairman:reply: no GitHub account is declared (GH_CONFIG_DIR, or an agent workspace); refusing to read as whoever `gh` last logged in as (#1967)");
-      return EXIT.refused;
-    }
-    if (!isKnownInbound(replyTo, defaultLedgerPath(home))) {
-      err(`chairman:reply: REFUSED --to ${replyTo}: no message from the chairman with that ref is in the ledger, so the reply would answer nothing; nothing was sent`);
-      return EXIT.refused;
-    }
-    const readers = createGhReaders({ gh, systemctl, repo: trackerRepo(resolve(root)), ...await hostFiles({ root: resolve(root), wakeLedger: () => wakeLedgerPath({ home, env }), err }), now });
-    // A dry run builds NO provider: that reads the token and the chairman's chat id, and a probe has no business holding either.
-    if (isDryRun) return await dryRun(text, { readers, now }, { out, err });
-    const provider = await providers[config.provider](config, { fetch: fetchImpl });
-    const reply = createReply({ send: (message) => provider.send(message), ledger: createLedger({ path: defaultLedgerPath(home), now }), readers, now });
-    return report(await reply.send(text, { replyTo }), { out, err });
+    return await replyFromCommandLine(argv, resolved);
   } catch (error) {
-    if (!(error instanceof Error)) throw error;
-    err(`chairman:reply: ${error instanceof MessagingConfigRefusal ? "MALFORMED -- " : ""}${describeError(error)}`);
-    return exitCodeFor(error);
+    return reportFailure(error, resolved.err);
   }
+}
+
+type CommandDeps = ReturnType<typeof DEFAULT_DEPS>;
+
+/** What `main` does with `argv` and `deps` once nothing throws. A dry run builds no written provider: that reads the token and the chairman's chat id, and a probe has no business holding either. */
+async function replyFromCommandLine(argv: string[], deps: CommandDeps): Promise<number> {
+  const { readStdin: stdin, now, out, err } = deps;
+  const { text: given, replyTo, dryRun: isDryRun } = parseCommandLine(argv);
+  const text = given ?? await stdin();
+  const start = checkStart({ text, replyTo }, deps);
+  if ("refusal" in start) return refuseSaying(err, start.refusal);
+  const readers = await commandReaders(deps);
+  if (isDryRun) return await dryRun(text, { readers, now, ...await dryRunLimits(start.config, deps) }, { out, err });
+  return await sendChecked({ text, replyTo }, { config: start.config, readers }, deps);
+}
+
+/** The configuration to send `message` under, or why the command refuses to start, as `deps` find the host. */
+function checkStart(message: { text: string; replyTo: string | undefined; }, deps: CommandDeps): { config: MessagingOn; } | { refusal: string; } {
+  const { root, env, home } = deps;
+  const flag = flagShapedWord(message.text);
+  if (flag !== undefined) return { refusal: flagRefusal(flag) };
+  const config = readMessagingConfig(resolve(root), { home });
+  if (!config.enabled) return { refusal: "chairman:reply: messaging is OFF (no `messaging` key in .agent-org/project.json); nothing was sent" };
+  if (!accountIsDeclared(env)) return { refusal: "chairman:reply: no GitHub account is declared (GH_CONFIG_DIR, or an agent workspace); refusing to read as whoever `gh` last logged in as (#1967)" };
+  if (!isKnownInbound(message.replyTo, defaultLedgerPath(home))) {
+    return { refusal: `chairman:reply: REFUSED --to ${message.replyTo}: no message from the chairman with that ref is in the ledger, so the reply would answer nothing; nothing was sent` };
+  }
+  return { config };
+}
+
+/** Writes `line` with `err` and returns the refused code. */
+function refuseSaying(err: (line: string) => void, line: string): number {
+  err(line);
+  return EXIT.refused;
+}
+
+/** The readers over the host `deps` describe. */
+async function commandReaders(deps: CommandDeps) {
+  const { root, env, home, now, wakeLedgerPath, gh, systemctl, err } = deps;
+  return createGhReaders({ gh, systemctl, repo: trackerRepo(resolve(root)), ...await hostFiles({ root: resolve(root), wakeLedger: () => wakeLedgerPath({ home, env }), err }), now });
+}
+
+/** Builds the provider the configuration in `checked` names, sends `message` through the checks with its readers, and reports what became of it on the streams of `deps`. */
+async function sendChecked(message: { text: string; replyTo: string | undefined; }, checked: { config: MessagingOn; readers: Parameters<typeof prepareReply>[1]["readers"]; }, deps: CommandDeps): Promise<number> {
+  const { home, now, out, err } = deps;
+  const provider = await configuredProvider(checked.config, deps);
+  const reply = createReply({ send: (outgoing) => provider.send(outgoing), ledger: createLedger({ path: defaultLedgerPath(home), now }), readers: checked.readers, now, ...replyLimits(provider.capabilities ?? {}) });
+  return report(await reply.send(message.text, { replyTo: message.replyTo }), { out, err });
+}
+
+/** The provider `config` names, built by one of the `providers` over `fetchImpl`. */
+function configuredProvider(config: MessagingOn, { providers, fetch: fetchImpl }: CommandDeps) {
+  return providers[config.provider](config, { fetch: fetchImpl });
+}
+
+/**
+ * What a reply to a provider with these `spoken` and `maxText` capabilities is held to. A written one keeps `reply.ts`'s own limit, since a provider may
+ * declare a longer `maxText` than a reply should be.
+ */
+function replyLimits({ spoken, maxText }: { spoken?: boolean; maxText?: number; }): { spoken?: boolean; maxText?: number; } {
+  return spoken === true ? { spoken, maxText } : {};
+}
+
+/** `replyLimits` for a dry run of `config`. It builds the provider only when `deps` find its manifest says spoken, so a probe of a written one holds no token. */
+async function dryRunLimits(config: MessagingOn, deps: CommandDeps): Promise<ReturnType<typeof replyLimits>> {
+  return deps.isSpoken(config.provider) ? replyLimits((await configuredProvider(config, deps)).capabilities) : {};
+}
+
+/** The line for `error` on `err` and its exit code; what is not an `Error` is thrown on. */
+function reportFailure(error: unknown, err: (line: string) => void): number {
+  if (!(error instanceof Error)) throw error;
+  err(`chairman:reply: ${error instanceof MessagingConfigRefusal ? "MALFORMED -- " : ""}${describeError(error)}`);
+  return exitCodeFor(error);
 }
 
 /** The exit code: a refusal that retrying cannot mend (usage, config, secrets) is `refused`, anything else `failed` */
@@ -199,7 +245,7 @@ async function dryRun(text: string, deps: Parameters<typeof prepareReply>[1], { 
   return EXIT.ok;
 }
 
-/** What `--dry-run` prints for a text that WOULD send: the stamped text, then what each placeholder resolved to. */
+/** What `--dry-run` prints for a text that WOULD send: the text as it would go, then what each placeholder resolved to. */
 function dryRunLines({ text, values }: Extract<Awaited<ReturnType<typeof prepareReply>>, { outcome: "checked"; }>): string[] {
   const resolved = Object.entries(values).map(([placeholder, value]) => `chairman:reply:   ${placeholder} = ${value}`);
   return ["chairman:reply: dry run, would send:", text, ...resolved, "chairman:reply: dry run: nothing was sent and nothing was written to the ledger"];

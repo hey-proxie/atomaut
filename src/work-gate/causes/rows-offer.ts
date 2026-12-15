@@ -5,7 +5,7 @@ import { declaredRegionFiles, regionCovers, splitRegionEntry } from "../../regio
 import { hostConfigPath } from "../../host-config.ts";
 import { SIGNALS as ORG_HEALTH_SIGNALS } from "../../org-health/thresholds.ts";
 import { REPO } from "../../project-identity.ts";
-import { homeProjectDeclaration } from "../../project-config.ts";
+import { homeProjectDeclaration, toolRepoIn } from "../../project-config.ts";
 import { SESSION_PREFIX } from "../../project-vocabulary.ts";
 import { recordEmergencyPriority } from "../../failure-recorders.ts";
 import { readJsonObject } from "../../claim-stall/stall-causes-and-claim-readings.ts";
@@ -265,9 +265,6 @@ export const SHARE_LINE_FILE = "product-share-line.json";
 
 export const SHARE_LINE_REMINDER_MS = 24 * 60 * 60 * 1000;
 
-/** The tool's own repository: releasable, and not product (agent-org is the org's, not the thing the org ships). */
-const TOOL_REPO = "a11ign/agent-org";
-
 /**
  * #4524: THE FLOOR BINDS PLAIN WORK ONLY. A `priority:chairman` row and a `priority` row are offered whatever the share is (the chairman's choice, of the three
  * options put to him, for `priority`), and the floor above is applied to the REST. With nothing else on offer the floor is not asked at all: its
@@ -313,12 +310,14 @@ function offeredByFloor(offerable: any[], { starts, declaration, shareLog = (lin
 
 /**
  * The `{ key, paths }` a Region entry is judged against: each `dora` repository but the tool's and those declared `adopterFacing: false`, under the key `code` gives it.
+ * The tool's is the one `code` declares under its key: releasable, and not product (agent-org is the org's, not the thing the org ships). Where `code` declares none, no repository is left out for it.
  * THE ONE PLACE `adopterFacing` IS READ FOR THE SHARE (#4399, `ceo` on #4378): a repository whose releasable change reaches no outside adopter contributes no product path, so a row whose every Region
  * entry sits under one reads `org`, while ONE entry under an adopter-facing repository keeps it `product` (`rowKind` reads `some`). An entry that omits the key is adopter-facing, as before.
  * A `dora` repository `code` does not declare has no key a Region entry could carry, so it is left out rather than guessed.
  */
 export function productRegionsOf({ code, dora }: { code: { key: string; repo: string; }[]; dora: { repo: string; releasablePaths: string[]; adopterFacing?: boolean; }[]; }): { key: string; paths: string[]; }[] {
-  return dora.filter((entry) => entry.repo !== TOOL_REPO && entry.adopterFacing !== false).flatMap((entry) => {
+  const toolRepo = toolRepoIn(code);
+  return dora.filter((entry) => entry.repo !== toolRepo && entry.adopterFacing !== false).flatMap((entry) => {
     const key = code.find((repository) => repository.repo === entry.repo)?.key;
     return key === undefined ? [] : [{ key, paths: entry.releasablePaths }];
   });

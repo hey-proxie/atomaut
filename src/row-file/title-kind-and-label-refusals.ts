@@ -160,13 +160,19 @@ export function kindLabelOf(filedArgv: string[]): string | null {
  * @param {string[]} argv @returns {string | null}
  */
 export function milestoneFromArgv(argv: string[]): string | null {
-  for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i];
-    if (arg.startsWith("--milestone=")) return arg.slice("--milestone=".length) || null;
-    const isMilestoneWithValue = (arg === "--milestone" || arg === "-m") && (argv[i + 1] ?? "").length > 0;
-    if (isMilestoneWithValue) return argv[i + 1];
+  for (let argIndex = 0; argIndex < argv.length; argIndex += 1) {
+    const value = milestoneAt(argv, argIndex);
+    if (value !== undefined) return value || null;
   }
   return null;
+}
+
+/** The milestone the argument at `argIndex` of `argv` names, empty for a bare `--milestone=`, or `undefined` when it is no milestone argument. */
+function milestoneAt(argv: string[], argIndex: number): string | undefined {
+  const arg = argv[argIndex];
+  if (arg.startsWith("--milestone=")) return arg.slice("--milestone=".length);
+  const isMilestoneWithValue = (arg === "--milestone" || arg === "-m") && (argv[argIndex + 1] ?? "").length > 0;
+  return isMilestoneWithValue ? argv[argIndex + 1] : undefined;
 }
 
 /**
@@ -186,15 +192,9 @@ export function labelsOutOfRelease(argv: string[], outOfReleaseLabel: string = O
 /** @param {string[]} argv @returns {boolean} */
 export function declaresRelease(argv: string[]): boolean {
   if (labelsOutOfRelease(argv)) return true;
-  for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i];
-    // `--milestone=X`, `--milestone X`, `-m X`: a flag with no value declares nothing, which is why the
-    // VALUE is checked rather than the flag's presence. An empty `--milestone=` is the same as none.
-    if (arg.startsWith("--milestone=") && arg.slice("--milestone=".length).length > 0) return true;
-    const isMilestoneWithValue = (arg === "--milestone" || arg === "-m") && (argv[i + 1] ?? "").length > 0;
-    if (isMilestoneWithValue) return true;
-  }
-  return false;
+  // `--milestone=X`, `--milestone X`, `-m X`: a flag with no value declares nothing, which is why the
+  // VALUE is checked rather than the flag's presence. An empty `--milestone=` is the same as none.
+  return argv.some((_arg, argIndex) => Boolean(milestoneAt(argv, argIndex)));
 }
 
 
@@ -206,12 +206,16 @@ export function declaresRelease(argv: string[]): boolean {
  */
 export function openMilestones({ run = defaultRun, repo = REPO }: { run?: typeof defaultRun; repo?: string; } = {}): string[] | null {
   try {
-    const { argumentsRunOf, milestoneTitlesOf } = rows();
-    const titles = milestoneTitlesOf({ repo, run: argumentsRunOf(run) });
+    const titles = milestoneTitlesIn(repo, run);
     return titles.length > 0 ? titles : null;
   } catch {
     return null; // CANNOT_ASK on the suggestion, never on the rule
   }
+}
+
+function milestoneTitlesIn(repo: string, run: typeof defaultRun): string[] {
+  const { argumentsRunOf, milestoneTitlesOf } = rows();
+  return milestoneTitlesOf({ repo, run: argumentsRunOf(run) });
 }
 
 /**
@@ -285,13 +289,13 @@ export function labelValuesFromArgv(argv: string[]): string[] {
  */
 function labelOccurrences(argv: string[]): { start: number; span: 1 | 2; values: string[]; }[] {
   const found: { start: number; span: 1 | 2; values: string[]; }[] = [];
-  for (let i = 0; i < argv.length; i += 1) {
-    const inline = /^(?:--label|-l)=(.*)$/s.exec(argv[i]);
+  for (let argIndex = 0; argIndex < argv.length; argIndex += 1) {
+    const inline = /^(?:--label|-l)=(.*)$/s.exec(argv[argIndex]);
     if (inline) {
-      found.push({ start: i, span: 1, values: splitLabels(inline[1]) });
-    } else if ((argv[i] === "--label" || argv[i] === "-l") && i + 1 < argv.length) {
-      found.push({ start: i, span: 2, values: splitLabels(argv[i + 1]) });
-      i += 1;
+      found.push({ start: argIndex, span: 1, values: splitLabels(inline[1]) });
+    } else if ((argv[argIndex] === "--label" || argv[argIndex] === "-l") && argIndex + 1 < argv.length) {
+      found.push({ start: argIndex, span: 2, values: splitLabels(argv[argIndex + 1]) });
+      argIndex += 1;
     }
   }
   return found;
@@ -306,15 +310,18 @@ function labelOccurrences(argv: string[]): { start: number; span: 1 | 2; values:
 export function withoutLabels(argv: string[], drop: readonly string[]): string[] {
   const out = [];
   let next = 0;
-  for (const { start, span, values } of labelOccurrences(argv)) {
-    out.push(...argv.slice(next, start));
-    const kept = values.filter((value) => !drop.some((dropped) => sameLabel(dropped, value)));
-    if (kept.length === values.length) out.push(...argv.slice(start, start + span));
-    else if (kept.length > 0) out.push("--label", kept.join(","));
-    next = start + span;
+  for (const occurrence of labelOccurrences(argv)) {
+    out.push(...argv.slice(next, occurrence.start), ...occurrenceWithout(argv, occurrence, drop));
+    next = occurrence.start + occurrence.span;
   }
   out.push(...argv.slice(next));
   return out;
+}
+
+function occurrenceWithout(argv: string[], { start, span, values }: ReturnType<typeof labelOccurrences>[number], drop: readonly string[]): string[] {
+  const kept = values.filter((value) => !drop.some((dropped) => sameLabel(dropped, value)));
+  if (kept.length === values.length) return argv.slice(start, start + span);
+  return kept.length > 0 ? ["--label", kept.join(",")] : [];
 }
 
 /**
@@ -460,15 +467,15 @@ export function unverifiedFilingFields(after: {
   // `gh` accepting `--label` is not evidence the label is on the row, and this pair is exactly the pair
   // the tracker compares. Half of it landing silently is the drift, not a smaller version of it.
   const releaseLabel = expected.releaseLabel ?? null;
-  if (releaseLabel !== null && !after.labels.some((l) => sameLabel(l, releaseLabel))) {
+  if (releaseLabel !== null && !after.labels.some((label) => sameLabel(label, releaseLabel))) {
     missing.push(`the \`${releaseLabel}\` label`);
   }
   const kindLabel = expected.kindLabel ?? null;
-  if (kindLabel !== null && !after.labels.some((l) => sameLabel(l, kindLabel))) {
+  if (kindLabel !== null && !after.labels.some((label) => sameLabel(label, kindLabel))) {
     missing.push(`the \`${kindLabel}\` label`); // #4123: the mark that makes the closing pull request owe a `Class:` line
   }
-  const missingLanes = expected.laneLabels.filter((l) => !after.labels.includes(l));
-  if (missingLanes.length > 0) missing.push(`${missingLanes.map((l) => `\`${l}\``).join("/")} label(s)`);
+  const missingLanes = expected.laneLabels.filter((label) => !after.labels.includes(label));
+  if (missingLanes.length > 0) missing.push(`${missingLanes.map((label) => `\`${label}\``).join("/")} label(s)`);
   if (expected.session !== null && (after.body === null || filedByLine(after.body) !== expected.session)) {
     missing.push("the Filed-by line");
   }
@@ -534,9 +541,9 @@ export function parentRef(parent: string, repo: string): { repo: string; number:
 /** The `--parent` value in either spelling `gh` takes (`--parent=X`, `--parent X`), or `null`; the last one given wins, as `gh` takes it. @param {string[]} argv @returns {string | null} */
 export function parentFromArgv(argv: string[]): string | null {
   let found: string | null = null;
-  argv.forEach((arg, i) => {
+  argv.forEach((arg, argIndex) => {
     if (arg.startsWith("--parent=")) found = arg.slice("--parent=".length);
-    else if (arg === "--parent") found = argv[i + 1] ?? "";
+    else if (arg === "--parent") found = argv[argIndex + 1] ?? "";
   });
   return found;
 }

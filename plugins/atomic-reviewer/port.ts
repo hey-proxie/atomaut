@@ -8,7 +8,7 @@
 // one is running for that head. It also `close`s a reviewer once its verdict is posted, `retire`s a pull request's reviewer and checkout once the pull request has merged or closed, and lists
 // (`listedPulls`) the reviewer workspaces the session holds, for one a `ticket:review` start left that the pool does not remember. The adapter starts the gate's own reviewer, `spawnReviewer` in
 // `wake.ts`, with its trust rules (`review-trust.ts`) and its verdict door, in the tickets' herdr session. Nothing here copies that code: THE GATE STAYS CORE'S, shared with the org's own
-// reviewer, and reaches this plugin through `deps.reviewing` (a plugin imports core's types only, ADR 0001). The reviewer posts as `a11ign-reviewer`.
+// reviewer, and reaches this plugin through `deps.reviewing` (a plugin imports core's types only, ADR 0001). The reviewer posts as the reviewer App the host declares (`a11ign-reviewer` when it declares none).
 import { closeSync, existsSync, openSync, readdirSync, readSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { ListedAgent } from "../../src/herdr-agents.ts";
@@ -17,7 +17,7 @@ import type { CloseAnswer, PromptAnswer, RepostAnswer, RetireAnswer, ReviewBrief
 import type { DoorRunAsync, ReviewDiff, ReviewerBoard, ReviewerGate, ReviewerHelpers } from "../../src/plugins/manifest.ts";
 import type { Ensured } from "./codex-trust.ts";
 import { approvalOnlyRedWords, reviewDiffWords, reviewWords, rereviewWords } from "./prompt.ts";
-import { answerDialog, readPaneDialog } from "./reviewer-dialog.ts";
+import { answerDialog, readPaneDialog, type PaneDialog } from "./reviewer-dialog.ts";
 
 /** The cause the reviewer is started for: the gate's `draft-awaiting-verdict`, the one a ready pull request is reviewed under. */
 export const REVIEW_CAUSE = "draft-awaiting-verdict";
@@ -177,21 +177,44 @@ function cloneKeysOf(context: Context): ReadonlyMap<string, string> {
  * when there is none.
  */
 export function verdictFileIn(tree: string, number: number, head: string, verdict: ReviewerBoard["verdict"]): string | null {
-  let found: { path: string; at: number } | null = null;
-  for (const path of [...filesIn(tree), ...foldersIn(tree).flatMap(filesIn)]) {
-    const line = firstLineOfFile(path);
-    if (line === null || !line.startsWith(`**Review of #${number} at `)) continue;
-    const read = verdict.reviewVerdict(line);
-    if ((read.verdict !== "convinced" && read.verdict !== "not-convinced") || !verdict.headMatches(read.head, head)) continue;
-    let at: number;
-    try {
-      at = statSync(path).mtimeMs;
-    } catch {
-      continue;  // removed since it was listed: not a file to post
-    }
-    if (found === null || at > found.at) found = { path, at };
-  }
+  let found: VerdictFile | null = null;
+  for (const path of [...filesIn(tree), ...foldersIn(tree).flatMap(filesIn)]) found = newerOf(found, verdictFileOf(path, { number, head, verdict }));
   return found?.path ?? null;
+}
+
+/** The verdicts the door posts (`pr-review-verdict.sh`), each the word the parser reads. */
+const DOOR_WORDS = ["convinced", "not-convinced", "needs-decision"] as const;
+type DoorWord = (typeof DOOR_WORDS)[number];
+
+/** `verdict` as the door's word, or null when the door posts no such verdict. */
+const doorWordOf = (verdict: string): DoorWord | null => DOOR_WORDS.find((word) => word === verdict) ?? null;
+
+/** A verdict file and when it was last written, in milliseconds. */
+type VerdictFile = { path: string; at: number };
+
+/** The verdict file at `path` for pull request `number` at `head`, read through `verdict`, or null when it is not one, or has been removed since it was listed (not a file to post). */
+function verdictFileOf(path: string, { number, head, verdict }: { number: number; head: string; verdict: ReviewerBoard["verdict"] }): VerdictFile | null {
+  const line = firstLineOfFile(path);
+  if (line === null || !line.startsWith(`**Review of #${number} at `)) return null;
+  const read = verdict.reviewVerdict(line);
+  if (doorWordOf(read.verdict) === null || !verdict.headMatches(read.head, head)) return null;
+  const at = modifiedAt(path);
+  return at === null ? null : { path, at };
+}
+
+/** The newer of the verdict files `known` and `candidate`, either of which may be null: `known` when they are as new. */
+function newerOf(known: VerdictFile | null, candidate: VerdictFile | null): VerdictFile | null {
+  if (candidate === null) return known;
+  return known === null || candidate.at > known.at ? candidate : known;
+}
+
+/** When the file at `path` was last modified, in milliseconds, or null when it cannot be read. */
+function modifiedAt(path: string): number | null {
+  try {
+    return statSync(path).mtimeMs;
+  } catch {
+    return null;
+  }
 }
 
 /** The first line of a file, read from its first 512 bytes, or null when it cannot be read. */
@@ -199,13 +222,18 @@ function firstLineOfFile(path: string): string | null {
   let fd: number | null = null;
   try {
     fd = openSync(path, "r");
-    const buffer = Buffer.alloc(512);
-    return buffer.subarray(0, readSync(fd, buffer, 0, buffer.length, 0)).toString("utf8").split("\n", 1)[0];
+    return firstLineOfDescriptor(fd);
   } catch {
     return null;
   } finally {
     if (fd !== null) closeSync(fd);
   }
+}
+
+/** The first line of the open file `fd`, read from its first 512 bytes. */
+function firstLineOfDescriptor(fd: number): string {
+  const buffer = Buffer.alloc(512);
+  return buffer.subarray(0, readSync(fd, buffer, 0, buffer.length, 0)).toString("utf8").split("\n", 1)[0];
 }
 
 /** The files directly in `dir`, by path, and none when it cannot be listed. */
@@ -271,6 +299,11 @@ async function startReviewerOnce(context: Context, ref: ReviewerRef, brief: Revi
  */
 async function holdingSeat<T>(context: Context, label: string, doing: SeatWork, work: () => Promise<T>): Promise<T> {
   context.holding.set(label, doing);
+  return runReleasingSeat(context, label, work);
+}
+
+/** Runs `work`, then lets the seat `label` go from `context`'s `holding`, whether `work` returned or threw. */
+async function runReleasingSeat<T>(context: Context, label: string, work: () => Promise<T>): Promise<T> {
   try {
     return await work();
   } finally {
@@ -340,9 +373,13 @@ async function trustCodexFor(context: Context, { pr, tree }: { pr: string; tree:
  */
 async function releaseClaim(context: Context, seat: Seat, { pr, head, tree }: { pr: string; head: string; tree: string }): Promise<void> {
   const pull = pullOf(pr);
-  if (pull === null) return;
+  if (pull !== null) await writeClaimRelease(context, seat, { repo: pull.repository, sha: head, tree });
+}
+
+/** Writes the release of this instance's claim for `seat` under `context`, on the `target`'s `sha` in its `repo`, as its `tree` mints the token. A release that cannot be written is left to expire with its lease. */
+async function writeClaimRelease(context: Context, seat: Seat, target: { repo: string; sha: string; tree: string }): Promise<void> {
   try {
-    await claimWriterOf(context, seat, { repo: pull.repository, sha: head, tree })(boardOf(context).claims.releasedDescriptionOf({ instance: boardOf(context).instance, now: nowOf(context) }));
+    await claimWriterOf(context, seat, target)(boardOf(context).claims.releasedDescriptionOf({ instance: boardOf(context).instance, now: nowOf(context) }));
   } catch {
     // Left to expire with its lease, as the comment above says.
   }
@@ -459,7 +496,7 @@ function promptWords(context: Context, seat: { label: string; key: string }, { s
   const { orders } = gateOf(context);
   const pr = { ...state.view, repoKey: seat.key };
   if (brief?.rereview !== undefined) {
-    return rereviewWords({ number: Number(state.view.number), head, pr: url, roleFile: orders.reviewerRoleFile(pr), replies: brief.rereview.replies, ...(brief.rereview.body === undefined ? {} : { body: brief.rereview.body }), ...(brief.rereview.decisions === undefined ? {} : { decided: brief.rereview.decisions }), ...(brief.rereview.planDecisions === undefined ? {} : { planChanged: brief.rereview.planDecisions }), ...(brief.rereview.unsupported === undefined ? {} : { unsupported: brief.rereview.unsupported }), doneWhen: brief.doneWhen, ...(brief.decisions === undefined ? {} : { decisions: brief.decisions }), ...(brief.planDecisions === undefined ? {} : { planDecisions: brief.planDecisions }), ...(brief.escalation === undefined ? {} : { escalation: brief.escalation }), ...(brief.step === undefined ? {} : { step: brief.step }), ...(brief.closing === undefined ? {} : { closing: brief.closing }), ...(state.unrequiredRed === undefined ? {} : { unrequiredRed: state.unrequiredRed }), diff });
+    return rereviewWords({ number: Number(state.view.number), head, pr: url, roleFile: orders.reviewerRoleFile(pr), replies: brief.rereview.replies, ...(brief.rereview.body === undefined ? {} : { body: brief.rereview.body }), ...(brief.rereview.decisions === undefined ? {} : { decided: brief.rereview.decisions }), ...(brief.rereview.planDecisions === undefined ? {} : { planChanged: brief.rereview.planDecisions }), ...(brief.rereview.unsupported === undefined ? {} : { unsupported: brief.rereview.unsupported }), ...(brief.rereview.askedDecision === undefined ? {} : { askedDecision: brief.rereview.askedDecision }), doneWhen: brief.doneWhen, ...(brief.decisions === undefined ? {} : { decisions: brief.decisions }), ...(brief.planDecisions === undefined ? {} : { planDecisions: brief.planDecisions }), ...(brief.escalation === undefined ? {} : { escalation: brief.escalation }), ...(brief.step === undefined ? {} : { step: brief.step }), ...(brief.closing === undefined ? {} : { closing: brief.closing }), ...(state.unrequiredRed === undefined ? {} : { unrequiredRed: state.unrequiredRed }), diff });
   }
   const gateWords = `${orders.awaitingVerdictPrompt(pr, orders.reviewHeadsOf(state.view, head, "settled"))}${approvalOnlyRedWords(brief)}`;
   return reviewWords(`${gateWords}\n\n${reviewDiffWords(diff)}`, brief, state.unrequiredRed);
@@ -536,21 +573,30 @@ async function unblockReviewer(context: Context, { pr, head }: ReviewerRef): Pro
   const agents = await listedOf(context);
   if (agents === null) return { unread: `herdr did not list the ${board.session} session` };
   if (!agents.some((agent) => agent.label === seat.label && agent.status === BLOCKED_STATUS)) return null;
-  let pane: string;
-  try {
-    pane = await board.runAsync(["--session", board.session, "agent", "read", board.herdr.agentName(seat.label), "--source", "visible"]);
-  } catch (err) {
-    return { unread: `${seat.label}'s pane could not be read (${board.herdr.firstLine(err)})` };
-  }
+  const pane = await readPane(board, seat.label);
+  if (typeof pane !== "string") return pane;
   const seen = readPaneDialog(pane, board.herdr.readDialogLines);
-  if (seen === null) return null;
-  const key = `${seat.label}@${head}`;
+  return seen === null ? null : answerSeenDialog(context, { board, label: seat.label, head, seen });
+}
+
+/** What herdr shows, through `board`, of the visible pane of the agent `label`, or the `unread` that says why it could not be read. */
+async function readPane(board: ReviewerBoard, label: string): Promise<string | { unread: string }> {
+  try {
+    return await board.runAsync(["--session", board.session, "agent", "read", board.herdr.agentName(label), "--source", "visible"]);
+  } catch (err) {
+    return { unread: `${label}'s pane could not be read (${board.herdr.firstLine(err)})` };
+  }
+}
+
+/** Answers the dialog `seen` in the pane of the seat `label` at `head`, pressing through `board`, and counts the answer in `context` when a key was tried. */
+async function answerSeenDialog(context: Context, { board, label, head, seen }: { board: ReviewerBoard; label: string; head: string; seen: PaneDialog }): Promise<ReviewerDialog> {
+  const key = `${label}@${head}`;
   const answers = context.trustAnswers.get(key) ?? 0;
   const codex = context.seams.codexTrust;
   let pressed = false;
   const answer = await answerDialog({ seen, answers,
     ensure: codex?.ensure ?? (() => ({ kind: "refused", file: "", reason: "the port is given no Codex trust to ask" })),
-    press: () => { pressed = true; return pressEnter(board, seat.label); } });
+    press: () => { pressed = true; return pressEnter(board, label); } });
   // An answer is counted when a key was tried, so a press herdr keeps refusing does not go on for ever.
   if (pressed) context.trustAnswers.set(key, answers + 1);
   return answer;
@@ -575,6 +621,11 @@ async function repostReviewerVerdict(context: Context, { pr, head }: ReviewerRef
   // The token first: the door posts as the reviewer App, and a token that is stale or missing is the failure this repost is for.
   const minted = await mintOf(context, tree);
   if (minted !== null) return { refusal: minted, final: false };
+  return postThroughDoor(context, { seat, pr, word, file, tree });
+}
+
+/** Posts the verdict `word` in `file` for the pull request `pr` through `context`'s reviewer door, run in the checkout `tree` as the reviewer of `seat`. */
+async function postThroughDoor(context: Context, { seat, pr, word, file, tree }: { seat: Seat; pr: string; word: string; file: string; tree: string }): Promise<RepostAnswer> {
   const { wake, doorPath } = gateOf(context);
   try {
     await doorOf(context)(doorPath.reviewerDoorPath(), [String(seat.number), word, file], wake.reviewerEnvironment(seat.label, repostEnvOf(context, seat, pr), tree));
@@ -670,13 +721,24 @@ async function retireHeld(context: Context, seat: Seat, pr: string): Promise<Ret
   const left = await onClone(context, seat, () => removeCheckoutOf(context)({ pr: seat.number, session: seat.label, key: seat.key, ...rootOf(seat) }));
   if (left !== null) return { refusal: `no retire for ${pr}: ${left}` };
   board.heads.delete(seat.label);
+  forgetTrustAnswers(context, seat.label);
   // The discard is reported only once it has happened: a removal that fails keeps the tree and says nothing was discarded.
   return { retired: true, report: discardReport({ label: seat.label, pr, head, path, paths: uncommitted.paths }) };
+}
+
+/** Forgets how often a trust dialog was answered for the seat `label`, in `context`: the reviewer started after a retire has its own (HEY-5). */
+function forgetTrustAnswers(context: Context, label: string): void {
+  for (const key of [...context.trustAnswers.keys()]) if (key.startsWith(`${label}@`)) context.trustAnswers.delete(key);
 }
 
 /** The uncommitted paths in a checkout, none when it is gone. A `status` that fails is a refusal: a tree that could not be read is kept, never removed. */
 async function uncommittedOf(context: Context, path: string): Promise<{ paths: string[] } | { refusal: string }> {
   if (!existsOf(context)(path)) return { paths: [] };
+  return readUncommittedPaths(context, path);
+}
+
+/** The uncommitted paths in the checkout at `path`, asked through `context`, or the refusal when `status` fails. */
+async function readUncommittedPaths(context: Context, path: string): Promise<{ paths: string[] } | { refusal: string }> {
   try {
     return { paths: await uncommittedPathsOf(context)(path) };
   } catch (err) {
@@ -721,13 +783,12 @@ function reviewerTokenMintOf(context: Context): (tree: string) => Promise<string
 }
 
 /** The verdict word of a verdict file whose opener is a verdict for `head`, and null for any other file (A11-83). */
-function verdictWordOf(context: Context, file: string, head: string): "convinced" | "not-convinced" | null {
+function verdictWordOf(context: Context, file: string, head: string): DoorWord | null {
   const line = firstLineOfFile(file);
   if (line === null) return null;
   const { verdict } = boardOf(context);
   const read = verdict.reviewVerdict(line);
-  if (read.verdict !== "convinced" && read.verdict !== "not-convinced") return null;
-  return verdict.headMatches(read.head, head) ? read.verdict : null;
+  return verdict.headMatches(read.head, head) ? doorWordOf(read.verdict) : null;
 }
 
 /** The door's last line for a failed post, without its prefix: the reason the verdict is not on the pull request (A11-83). */

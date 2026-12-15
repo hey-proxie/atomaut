@@ -19,6 +19,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { skipUnlessProgram } from "../lib/needs-program.ts";
+
+const NEEDS_JQ = skipUnlessProgram("jq", "the stand-in gh applies the door's --jq filters with it");
 
 const DOOR = fileURLToPath(new URL("../../plugins/github/reviewer/pr-review-verdict.sh", import.meta.url));
 const PROJECT_CONFIG = fileURLToPath(new URL("../project-config.ts", import.meta.url));
@@ -242,7 +245,9 @@ const CASES: Record<string, Case> = {
   "(e) GH_REPO unset: a declaration that cannot be read refuses, exit 2, and sends nothing": refusesWithoutADeclaration,
 };
 
-for (const [name, assertCase] of Object.entries(CASES)) test(name, () => assertCase(DOOR));
+/** The cases that end before the door reads anything, so they run with no `jq`. */
+const CASES_WITHOUT_JQ: ReadonlySet<Case> = new Set([namingNothingIsMalformed, refusesWithoutADeclaration]);
+for (const [name, assertCase] of Object.entries(CASES)) test(name, { skip: CASES_WITHOUT_JQ.has(assertCase) ? false : NEEDS_JQ }, () => assertCase(DOOR));
 
 test("the new code is its own: not 0, and none of the codes the door already had", () => {
   for (const other of [0, EXIT_MALFORMED, EXIT_SECOND_REVIEW, EXIT_UNDETERMINED]) assert.notEqual(EXIT_HEAD_MOVED, other);
@@ -280,7 +285,7 @@ test("every mutant's marker is in the door exactly once, so none mutates nothing
   for (const { name, from } of MUTANTS) assert.equal(source.split(from).length - 1, 1, `${name}: marker not found exactly once`);
 });
 
-test("each mutant breaks exactly the cases that guard its place, and the cases pass on the real door", () => {
+test("each mutant breaks exactly the cases that guard its place, and the cases pass on the real door", { skip: NEEDS_JQ }, () => {
   const source = readFileSync(DOOR, "utf8");
   const dir = mkdtempSync(join(tmpdir(), "door-mutant-"));
   try {

@@ -24,7 +24,6 @@ import { openBlockers } from "./causes/rows-amended.ts";
 import { rowKind, productRegionsOf } from "./causes/rows-offer.ts";
 import { redSinceOf } from "../org-health/overdue-readings.ts";
 import { declaredRegionFiles, regionCovers, splitRegionEntry } from "../region-paths.ts";
-import { ORG_TRACKER_REPO } from "../row-tracker.ts";
 import { READY_LABEL, CLAIM_LABEL } from "../claim-labels.ts";
 import { claimRecordOf } from "../claim-record.ts";
 import { idleClaimantReading } from "../idle-claimant.ts";
@@ -46,7 +45,7 @@ import { holdersOf, holdExcused } from "../pr-hold-state.ts";
 import { withoutHold } from "../red-pr.ts";
 import { subjectRef, subjectMention } from "../review-attribution.ts";
 import { readRulings, unreadableLine, rulingTick } from "../ruling-record.ts";
-import { homeProjectDeclaration } from "../project-config.ts";
+import { homeProjectDeclaration, toolRepoIn } from "../project-config.ts";
 import { readReleaseFacts, registryDistTags, remoteTagExists, splitHeldOnSatisfied, heldOnSatisfiedOrders, umbrellaEdges, umbrellaEdgeOrders } from "./held-on-satisfied-orders.ts";
 import { referencesOf, waitItemOf, staleWaits, bareWaits, manualWaits, parseWaits, liftableHolds, isItemWait } from "../wait-condition.ts";
 import { stallReasonOf, ownerOfPr, reviewGateOf } from "./pr-orders/pr-gate-readings.ts";
@@ -221,7 +220,7 @@ export function rulingOrdersNow({ prsRead, openRowsRead, now }: { prsRead: any[]
 export function readRefFacts({ refs, open, run, limit = MAX_WAIT_READS }: { refs: { key: string; repo: string | null; number: number; }[]; open: any[]; run: (args: string[]) => string; limit?: number; }): import("../wait-condition.ts").WaitFacts {
   const known: Record<string, import("../wait-condition.ts").RefFact> = {};
   // An item of another repository is held under `owner/repo#n`, so `#148` of `agent-org` cannot answer for `#148` of the first repository (#3479).
-  for (const raw of open) known[raw.repoKey && raw.repo ? `${raw.repo}#${Number(raw.number)}` : `#${Number(raw.number)}`] = { state: "open", labels: (raw.labels ?? []).map((l: any) => String(l?.name ?? l)),
+  for (const raw of open) known[raw.repoKey && raw.repo ? `${raw.repo}#${Number(raw.number)}` : `#${Number(raw.number)}`] = { state: "open", labels: (raw.labels ?? []).map((label: any) => String(label?.name ?? label)),
     resolvedAt: null, changedAt: epochOrNull(raw.updatedAt) };
   const items_: Record<string, import("../wait-condition.ts").RefFact> = {};
   let spent = 0;
@@ -247,7 +246,7 @@ export function readWaitRef(ref: { repo: string | null; number: number; }, run: 
  * REQUEST's issue record only, and it is what tells a merge from a close.
  */
 export function refFactOf(raw: any): import("../wait-condition.ts").RefFact | null {
-  const labels = (raw?.labels ?? []).map((l: any) => String(l?.name ?? l));
+  const labels = (raw?.labels ?? []).map((label: any) => String(label?.name ?? label));
   const changedAt = epochOrNull(raw?.updated_at);
   if (raw?.state === "open") return { state: "open", labels, resolvedAt: null, changedAt };
   if (raw?.state !== "closed") return null;
@@ -337,7 +336,7 @@ export function readBoardTruthAudit({ openRowsRead, claimedComments, waitFacts, 
 export function boardRowsOf(openRowsRead: any[], claimedComments: any[] | null | undefined): { openRows: any[]; commentsComplete: boolean; } {
   const byNumber = new Map((claimedComments ?? []).map((r) => [r.number, r.comments]));
   const openRows = openRowsRead.map((row) => ({ ...row, state: "OPEN", comments: byNumber.get(row.number) ?? [] }));
-  const claimed = openRows.filter((row) => row.labels.some((l: { name: string; }) => (l.name ?? l) === CLAIM_LABEL));
+  const claimed = openRows.filter((row) => row.labels.some((label: { name: string; }) => (label.name ?? label) === CLAIM_LABEL));
   return { openRows, commentsComplete: claimed.every((row) => byNumber.has(row.number)) };
 }
 
@@ -804,7 +803,7 @@ export function engineerSeats(openRows: any[], path: string = roleBriefPath("ses
   try {
     const { live } = JSON.parse(readFileSync(path, "utf8"));
     const standing = live.filter((s: any) => s.role === "engineer" && s.family === undefined).map((s: any) => s.name);
-    const spawned = openRows.flatMap((row) => labelsOf(row).filter((l) => l.startsWith(SESSION_PREFIX)).map((l) => l.slice(SESSION_PREFIX.length)))
+    const spawned = openRows.flatMap((row) => labelsOf(row).filter((label) => label.startsWith(SESSION_PREFIX)).map((label) => label.slice(SESSION_PREFIX.length)))
       .filter((name) => familyNumber(name) !== null);
     return [...new Set([...standing, ...spawned])];
   } catch {
@@ -886,7 +885,7 @@ function orgEntryReason(entry: string, declaration: { code: { key: string; repo:
   if (dora?.adopterFacing === false && dora.releasablePaths.some((releasable) => regionCovers(releasable, path))) {
     return `\`${entry}\` lies under a releasable path of ${repo}, which is declared \`adopterFacing: false\` in the project declaration`;
   }
-  if (repo === ORG_TRACKER_REPO) return `\`${entry}\` is in ${repo}, the tool itself, which is released but is not what the project ships`;
+  if (repo === toolRepoIn(declaration.code)) return `\`${entry}\` is in ${repo}, the tool itself, which is released but is not what the project ships`;
   return `\`${entry}\` lies under no releasable path of an adopter-facing repository`;
 }
 
@@ -914,10 +913,10 @@ function clockRowOf(row: any, now: number): import("../org-health/fleet-build-re
 function clockRowState(row: any, now: number): Omit<import("../org-health/fleet-build-readings.ts").ClockRow, "epic"> {
   const labels = labelsOf(row);
   const createdAt = epochOrNull(row.createdAt);
-  const claimed = labels.some((l) => l.startsWith(SESSION_PREFIX)) || labels.includes(CLAIM_LABEL);
+  const claimed = labels.some((label) => label.startsWith(SESSION_PREFIX)) || labels.includes(CLAIM_LABEL);
   if (claimed) return { number: row.number, createdAt, claimed, state: "claimed", owes: "its claimant" };
   const idle = idleWithOpenRowsReading({ now, engineers: [], openRows: [row] });
-  const lane = labels.filter((l) => l.startsWith(LANE_PREFIX)).map((l) => l.slice(LANE_PREFIX.length)).find((owner) => owner !== "any");
+  const lane = labels.filter((label) => label.startsWith(LANE_PREFIX)).map((label) => label.slice(LANE_PREFIX.length)).find((owner) => owner !== "any");
   const finding = idle?.kind === "idle" ? idle.findings[0] : undefined;
   if (finding === undefined) {
     const date = notBeforeDate(row.body);
@@ -991,8 +990,8 @@ export function liftResolvedHolds(stale: import("../wait-condition.ts").StaleWai
  */
 export function applyHoldLifts({ lifts, remaining }: { lifts: import("../wait-condition.ts").HoldLift[]; remaining: import("../wait-condition.ts").StaleWait[]; }, { release = releaseHoldViaModule, log = (line) => process.stderr.write(line) }: { release?: typeof releaseHoldViaModule; log?: (line: string) => void; } = {}): import("../wait-condition.ts").StaleWait[] {
   const failed = lifts.filter(({ item, holders }) => !holders.map((session) => release(item.number, session, item.repoKey)).every(Boolean));
-  for (const { item, holders } of lifts.filter((l) => !failed.includes(l))) log(`DID lift-hold pr-${subjectRef(item.repoKey, item.number)} (${holders.join(", ")}) -- its Waiting-for is true; no session woken\n`);
-  return [...remaining, ...failed.flatMap((l) => l.stale)];
+  for (const { item, holders } of lifts.filter((lift) => !failed.includes(lift))) log(`DID lift-hold pr-${subjectRef(item.repoKey, item.number)} (${holders.join(", ")}) -- its Waiting-for is true; no session woken\n`);
+  return [...remaining, ...failed.flatMap((failedLift) => failedLift.stale)];
 }
 
 /**

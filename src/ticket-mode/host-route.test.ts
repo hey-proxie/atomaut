@@ -26,6 +26,7 @@ test("the host's load, cores, each service's state and the update status are rea
     services: [
       { name: "herdr", state: "running" }, { name: "instance", state: "running" }, { name: "ui", state: "running" }, { name: "terminal", state: "stopped" },
       { name: "auto-update", state: "running" }, { name: "watchdog", state: "unknown", why: "did not answer within 5 s" },
+      { name: "listener", state: "running" },
     ],
     update: { kind: "status", status: STATUS },
   });

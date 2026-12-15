@@ -63,6 +63,43 @@ The tool reads `.agent-org/project.json` of the project it serves, and never ans
 | monorepo (`packages/agent-org/src`) | the repository root | the host file's primary project |
 | the tool's own checkout | REFUSED naming `AGENT_ORG_HOST` | the host file's primary project |
 
+### Settings kept on this machine, apart from the repository
+
+A project's settings (its `.agent-org/`: `project.json`, the roles and their memories, `decisions.json`, `seats.json`, the failure classes) need not be committed to the
+repository they point into. Keep them in a folder on this machine, by convention `~/.agent-org/projects/<id>/`, the way Claude Code keeps `~/.claude`, and name that folder
+in the host file beside the checkout:
+
+```json
+{ "primary": "atomaut",
+  "projects": [{ "id": "atomaut", "settings": "/home/ai/.agent-org/projects/atomaut", "checkout": "/home/ai/repos/atomaut" }] }
+```
+
+`settings` holds `.agent-org/project.json` at `<settings>/.agent-org/project.json`. With no `settings` the settings are the checkout's own `.agent-org/`, as before, so a project whose
+settings are committed in its repository changes nothing. Which folder a path is read in:
+
+| a path that | is read in | for example |
+|---|---|---|
+| starts with `.agent-org/` | the settings folder | `roles.dir`, a lane file at `.agent-org/lane-ownership.json` |
+| is any other relative path | the checkout: it names a file of the repository | `units.reports` scripts, `docs/lane-ownership.json`, `teamAccess.declaration`, `dora` releasable paths, `messaging.milestones` |
+| is absolute | itself | |
+
+A role's brief (`roles.dir` and a seat's `brief` in `seats.json`) is a settings file wherever it is: it is read in the settings folder, and a seat started in the
+checkout is given its absolute path. Two exceptions follow from what the files are. The plugin `causes.module` names is the project's code, which imports the project's own modules, so it is read in the
+checkout's `.agent-org/` even when the settings are kept apart. Git, worktrees, `beforeTick` and every unit's `WorkingDirectory` are the checkout's: `primary:update` fetches and
+moves the checkout, never the settings folder, which needs no remote.
+
+**Changing the settings with review and history.** Make the settings folder a git repository (`git init` in it). The board reads the files as they are on disk and never
+pushes, so the folder is one of two things:
+
+- **a local history**: the folder has no remote. A person or an agent changes a file and commits it there (`git -C ~/.agent-org/projects/<id> commit`); `git log` and `git diff` in the
+  folder are the history, and `git revert` undoes a change.
+- **a settings repository**: the folder is a clone of a private repository that holds only the settings. An agent changes them the way it changes any repository, on a branch
+  with a pull request that is reviewed before it merges, and the folder is brought up to date with `git -C ~/.agent-org/projects/<id> pull --ff-only` after the merge.
+
+A settings folder kept apart from the checkout needs the installed form (`tool` in the host file): its report units then read the declaration from the settings folder
+(`AGENT_ORG_PROJECT=<settings>/.agent-org/project.json`), and every unit is told the host file the installer read (`$AGENT_ORG_HOST`), not one in the repository,
+which holds none. A host with no `tool` runs those units in the checkout, which holds no declaration.
+
 ## Which GitHub account each role calls as
 
 `gh` calls are made by four roles: the **scheduler** (the gate, the tick and the `host:*` scripts: a process outside any agent workspace), the **workers** (engineer sessions), the
@@ -91,6 +128,13 @@ field name when `host.json` is read. A role outside any agent workspace is the s
 The wrapper that routes each role, the minter that mints its token and the checks of both are the GitHub plugin's (`plugins/github`, the code host): `agent-org doctor` shows `gh wrapper`,
 `wrapper roles` (the roles the installed wrapper routes to an App, against the roles `host.json` declares) and `app token <role>` under the code host's section, on a ticket-only host too, and
 `agent-org onboard` copies the reviewer App's key into place as the plugin's step.
+
+On a host that declares a project, the same section also shows what the board needs of GitHub. `project board <owner>#<number>` is one row per board a `tracker[]` entry of `project.json` declares. When GitHub
+has no such board, `doctor --fix` and onboarding create one, titled with the repository's name, and write the number GitHub gave into `project.json`; an open project of that title is taken instead of making a
+second. An organisation's board is read and created as the scheduler App (it needs Projects: read and write), and as the workers' `gh` account where there is no scheduler App; a person's own board is always
+read with the `gh` account (`gh auth refresh -s project`). GitHub may answer for a private board the account was not given as it does for a missing one, so on a host with no scheduler App give the `gh` account access to
+the board before running a profile, which creates without asking. `app <role> on <owner>` is one row per App `host.json` declares and owner of a `code[]` repository. It only reports: installing an App is done in the
+browser, at the link the row gives.
 
 How it behaves:
 

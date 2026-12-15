@@ -18,6 +18,7 @@ import type { ServiceCall } from "../../src/plugins/manifest.ts";
 import type { PickScope } from "../../src/ticket-mode/settings.ts";
 import { upkeepOf } from "./archive.ts";
 import { callLog, describeCounts, type CallLog } from "./call-log.ts";
+import { linearSetup, OPEN } from "./setup.ts";
 import { type LinearCalls, trackerWritesOf } from "./tracker-writes.ts";
 import type { Assignee, AutomaticCompletionUndo, Blocker, People, ScopePage, Keywords, PullState, StateMove, Ticket, TicketLabel, TicketSource, TicketText, TrackerProject, TicketComment, TicketComments, SearchOptions } from "../../src/plugins/contracts/tracker.ts";
 
@@ -66,7 +67,7 @@ const FILE_NAME = /^[\w.-]+\.\w{1,8}$/;
 type Fetch = typeof fetch;
 
 type IssueNode = {
-  identifier: string; title: string; description: string | null; updatedAt: string; url: string; branchName: string; priority: number;
+  identifier: string; title: string; description: string | null; updatedAt: string; createdAt?: string; url: string; branchName: string; priority: number;
   state: { name: string; position: number; type: string }; team: { key: string }; project: { name: string; summary: string | null } | null; assignee: Assignee | null; parent: { identifier: string } | null;
   /** Absent from an answer to a query that did not ask for it: such a ticket is read as having none. */
   children?: { nodes: { identifier: string }[] };
@@ -107,9 +108,6 @@ type Connection = { nodes: IssueNode[]; pageInfo: { hasNextPage: boolean; endCur
 /** How the Pick view's list is read: the query, its variables beside the page cursor `after`, and where the page sits in the answer. */
 export type PickQuery = Readonly<{ text: string; variables: Readonly<Record<string, string>>; page: (data: unknown) => Connection }>;
 
-/** The state filter every list shares: no ticket finished, canceled, or a duplicate, which Linear types on its own. */
-const OPEN = 'state: { type: { nin: ["completed", "canceled", "duplicate"] } }';
-
 /** Pages of the people read, which carry only the assignee, so a page can be large. */
 const PEOPLE_PAGE = 250;
 
@@ -129,13 +127,18 @@ const answered = (message: string, status: number): Error => Object.assign(new E
 const once: ServiceCall = async (attempt, options = {}) => {
   try {
     const value = await attempt(new AbortController().signal);
-    options.onAttempt?.({ failed: false, failure: null, kind: null, threw: false, retryInMs: null });
-    return value;
+    return reportAnswered(value, options.onAttempt);
   } catch (err) {
     options.onAttempt?.({ failed: true, failure: err, kind: null, threw: true, retryInMs: null });
     throw err;
   }
 };
+
+/** Reports to `onAttempt` that an attempt answered, and passes its `value` on. */
+function reportAnswered<T>(value: T, onAttempt: NonNullable<Parameters<ServiceCall>[1]>["onAttempt"]): T {
+  onAttempt?.({ failed: false, failure: null, kind: null, threw: false, retryInMs: null });
+  return value;
+}
 
 /** The reason an attempt that did not answer failed, such as `ECONNRESET`: the code `fetch failed` carries in its cause, the status Linear answered with, or the error's own message. */
 const reasonOf = (err: unknown): string => {
@@ -197,7 +200,7 @@ const pageOf = (issues: Connection): ScopePage => ({ tickets: issues.nodes.map(t
 
 function toTicket(node: IssueNode): Ticket {
   return Object.freeze({
-    key: node.identifier, title: node.title, description: node.description ?? "", updatedAt: node.updatedAt, url: node.url, branch: node.branchName,
+    key: node.identifier, title: node.title, description: node.description ?? "", updatedAt: node.updatedAt, ...(node.createdAt === undefined ? {} : { createdAt: node.createdAt }), url: node.url, branch: node.branchName,
     status: node.state.name, statusType: node.state.type, statusOrder: node.state.position, team: node.team.key, project: node.project?.name ?? null, projectSummary: node.project?.summary ?? null, priority: node.priority,
     assignee: node.assignee ?? null, parent: node.parent?.identifier ?? null,
     children: (node.children?.nodes ?? []).map(({ identifier }) => identifier),
@@ -273,15 +276,15 @@ async function setState(client: Client, identifier: string, id: string, stateId:
   if (!issueUpdate.success) throw new Error(`Linear did not move ${identifier} to ${state}`);
 }
 
-/** How long a doctor row's call to Linear may take: the `ticket label` row makes two, and the board's page gives a plugin's checks ten seconds in all (`CHECK_MS`, `health-read.ts`). */
+/** How long a doctor row's call to Linear may take: the tracker's rows make a few, side by side, and the board's page gives a plugin's checks ten seconds in all (`CHECK_MS`, `health-read.ts`). */
 const ROW_CALL_MS = 4_000;
 
 /**
- * The calls to Linear a doctor row makes with `key` over `request` (A11-500): each made once, cut at {@link ROW_CALL_MS}, and written to no call log, since doctor's own reads are not the board's calls whose rate the
- * `linear calls` row reports.
+ * The calls to Linear a doctor row makes with `key` over `request` (A11-500): each made once, cut at `cutMs` ({@link ROW_CALL_MS} unless a repair's write says longer), and written to no call log, since doctor's own reads
+ * are not the board's calls whose rate the `linear calls` row reports.
  */
-export const rowCalls = ({ key, request }: Readonly<{ key: string; request: Fetch }>): LinearCalls =>
-  callsOf({ key, request, outside: (attempt) => attempt(AbortSignal.timeout(ROW_CALL_MS)), log: () => undefined, calls: callLog({ stateDir: "" }) });
+export const rowCalls = ({ key, request, cutMs = ROW_CALL_MS }: Readonly<{ key: string; request: Fetch; cutMs?: number }>): LinearCalls =>
+  callsOf({ key, request, outside: (attempt) => attempt(AbortSignal.timeout(cutMs)), log: () => undefined, calls: callLog({ stateDir: "" }) });
 
 /**
  * The Linear source. `fetch` is the transport every call goes through: the board gives one that opens a connection for each call (`src/fresh-fetch.ts`). `outside` is the board's outside client, which times,
@@ -295,6 +298,8 @@ export function linearSource({ key, fetch: request = fetch, outside = once, pick
     // A person's writes through the board's MCP server (contract 1.10, A11-476) and the upkeep of contract 1.11 (A11-535), beside the words a pull request body is read by.
     keywords: KEYWORDS, ...trackerWritesOf(callsOf(client), { ticketLabel, pick }), ...upkeepOf(callsOf(client)),
 
+    setup: linearSetup(callsOf(client), pick),
+
     async assigned() {
       return assignedTickets(client, pick);
     },
@@ -302,6 +307,8 @@ export function linearSource({ key, fetch: request = fetch, outside = once, pick
     people: () => peopleOf(client),
 
     scoped: (scope, after) => scopedPage(client, scope, after),
+
+    labelled: (label) => labelledOf(client, label),
 
     // The project picker and the search (contract 1.9, A11-378).
     projects: () => projectsOf(client), projectPage: (project, after) => projectPageOf(client, project, after), search: (text, options = {}) => searchOf(client, text, options),
@@ -403,15 +410,20 @@ async function searchOf(client: Client, text: string, options: SearchOptions): P
 
 /** The open projects, by name (A11-378): Linear leaves archived ones out of `projects`, and a completed or canceled one is left out here. Read a page at a time. */
 async function projectsOf(client: Client): Promise<TrackerProject[]> {
-  const text = `query($after: String) { projects(first: ${PROJECT_PAGE}, after: $after) { nodes { id name completedAt canceledAt } pageInfo { hasNextPage endCursor } } }`;
   const projects: TrackerProject[] = [];
   let after: string | null = null;
   do {
-    const answer: { projects: { nodes: ProjectNode[]; pageInfo: { hasNextPage: boolean; endCursor: string | null } } } = await query(client, text, { after });
-    for (const { id, name, completedAt, canceledAt } of answer.projects.nodes) if (completedAt === null && canceledAt === null) projects.push({ id, name });
-    after = answer.projects.pageInfo.hasNextPage ? answer.projects.pageInfo.endCursor : null;
+    after = await collectProjects(client, after, projects);
   } while (after !== null);
   return projects.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Reads with `client` the page of projects `after` the cursor, adds the open ones to `projects`, and answers the next cursor, or null after the last page. */
+async function collectProjects(client: Client, after: string | null, projects: TrackerProject[]): Promise<string | null> {
+  const text = `query($after: String) { projects(first: ${PROJECT_PAGE}, after: $after) { nodes { id name completedAt canceledAt } pageInfo { hasNextPage endCursor } } }`;
+  const answer: { projects: { nodes: ProjectNode[]; pageInfo: { hasNextPage: boolean; endCursor: string | null } } } = await query(client, text, { after });
+  for (const { id, name, completedAt, canceledAt } of answer.projects.nodes) if (completedAt === null && canceledAt === null) projects.push({ id, name });
+  return answer.projects.pageInfo.hasNextPage ? answer.projects.pageInfo.endCursor : null;
 }
 
 /** One page of the open tickets of the project named `project` (A11-378): the query `tickets.pick` reads a project with, the name passed as a variable. */
@@ -448,6 +460,28 @@ export function pickQuery(scope: PickScope): PickQuery {
   };
 }
 
+/** The state types of a ticket that has not started: Backlog and Todo. */
+const NOT_STARTED = '"backlog", "unstarted"';
+
+/**
+ * The query the open tickets that carry a label and have not started are read with (contract 1.13, A11-559): the label passed as a variable, never written into the query's text, each ticket with the time it was created. PURE.
+ */
+export const labelledQuery = (): string =>
+  `query($after: String, $label: String!) { issues(first: ${PAGE}, after: $after, filter: { labels: { name: { eqIgnoreCase: $label } }, state: { type: { in: [${NOT_STARTED}] } } }) {
+            nodes { ${ISSUE_FIELDS} createdAt } pageInfo { hasNextPage endCursor } } }`;
+
+/**
+ * Every open ticket of the workspace that carries `label` and has not started, a page at a time (contract 1.13, A11-559): the source's `labelled`.
+ * @param client the Linear client
+ * @param label the label's name
+ * @param after the cursor of the page to read, none for the first
+ */
+async function labelledOf(client: Client, label: string, after: string | null = null): Promise<Ticket[]> {
+  const { issues } = await query<{ issues: Connection }>(client, labelledQuery(), { after, label });
+  const tickets = issues.nodes.map(toTicket);
+  return issues.pageInfo.hasNextPage ? [...tickets, ...(await labelledOf(client, label, issues.pageInfo.endCursor))] : tickets;
+}
+
 /** One page of a scope's tickets, with the cursor of the next. */
 async function scopedPage(client: Client, scope: string, after: string | null): Promise<ScopePage> {
   const list = scopedQuery(scope);
@@ -472,38 +506,57 @@ export function scopedQuery(scope: string): { text: string; variables: Record<st
  * Who holds the open tickets: each assignee with the count of their open tickets, and how many have none. Read a page at a time.
  */
 async function peopleOf(client: Client): Promise<People> {
-  const text = `query($after: String) { issues(first: ${PEOPLE_PAGE}, after: $after, filter: { ${OPEN} }) { nodes { assignee { id name } } pageInfo { hasNextPage endCursor } } }`;
-  const held = new Map<string, { id: string; name: string; count: number }>();
-  let unassigned = 0;
-  let total = 0;
+  const held: HeldTickets = new Map();
   let after: string | null = null;
   do {
-    const answer: { issues: { nodes: { assignee: Assignee | null }[]; pageInfo: { hasNextPage: boolean; endCursor: string | null } } } = await query(client, text, { after });
-    const { issues } = answer;
-    for (const { assignee } of issues.nodes) {
-      total += 1;
-      if (assignee === null) unassigned += 1;
-      else held.set(assignee.id, { id: assignee.id, name: assignee.name, count: (held.get(assignee.id)?.count ?? 0) + 1 });
-    }
-    after = issues.pageInfo.hasNextPage ? issues.pageInfo.endCursor : null;
+    after = await countPage(client, after, held);
   } while (after !== null);
-  return { people: [...held.values()], unassigned, total };
+  return peopleIn(held);
+}
+
+/** How many tickets each assignee holds, by their id; the tickets nobody holds are under null. */
+type HeldTickets = Map<string | null, { assignee: Assignee | null; count: number }>;
+
+/** Reads with `client` the page of open tickets `after` the cursor, counts each into `held`, and answers the next cursor, or null after the last page. */
+async function countPage(client: Client, after: string | null, held: HeldTickets): Promise<string | null> {
+  const text = `query($after: String) { issues(first: ${PEOPLE_PAGE}, after: $after, filter: { ${OPEN} }) { nodes { assignee { id name } } pageInfo { hasNextPage endCursor } } }`;
+  const { issues }: { issues: { nodes: { assignee: Assignee | null }[]; pageInfo: { hasNextPage: boolean; endCursor: string | null } } } = await query(client, text, { after });
+  for (const { assignee } of issues.nodes) countTicket(held, assignee);
+  return issues.pageInfo.hasNextPage ? issues.pageInfo.endCursor : null;
+}
+
+/** Counts into `held` one ticket of `assignee`, or of nobody when it is null. */
+function countTicket(held: HeldTickets, assignee: Assignee | null): void {
+  const id = assignee === null ? null : assignee.id;
+  held.set(id, { assignee, count: (held.get(id)?.count ?? 0) + 1 });
+}
+
+/** Each person of `held` with how many of the tickets are theirs, how many tickets have none, and how many there are. PURE. */
+function peopleIn(held: HeldTickets): People {
+  const people = [...held.values()].flatMap(({ assignee, count }) => (assignee === null ? [] : [{ id: assignee.id, name: assignee.name, count }]));
+  const unassigned = held.get(null)?.count ?? 0;
+  return { people, unassigned, total: people.reduce((sum, { count }) => sum + count, unassigned) };
 }
 
 async function downloadTicket(client: Client, ticket: Ticket, dir: string): Promise<string[]> {
-  const { key } = client;
   const linked = uploadLinks(ticket.description);
   const attached = (await attachedUploads(client, ticket.key)).filter(({ url }) => !linked.includes(url));
   const files = [...linked.map((url) => ({ url, title: null })), ...attached];
   const paths: string[] = [];
-  for (const [index, { url, title }] of files.entries()) {
-    const response = await send(client, url, { headers: { Authorization: key } });
-    if (!response.ok) continue;
-    const path = join(dir, downloadName(index + 1, url, title, response.headers.get("content-type") ?? ""));
-    writeFileSync(path, Buffer.from(await response.arrayBuffer()));
-    paths.push(path);
+  for (const [index, file] of files.entries()) {
+    const path = await downloadUpload(client, { ...file, position: index + 1 }, dir);
+    if (path !== null) paths.push(path);
   }
   return paths;
+}
+
+/** Saves the `upload`, fetched by `client`, in `dir` under its download name, and answers the path, or null when Linear's storage refuses it. */
+async function downloadUpload(client: Client, upload: Readonly<{ url: string; title: string | null; position: number }>, dir: string): Promise<string | null> {
+  const response = await send(client, upload.url, { headers: { Authorization: client.key } });
+  if (!response.ok) return null;
+  const path = join(dir, downloadName(upload.position, upload.url, upload.title, response.headers.get("content-type") ?? ""));
+  writeFileSync(path, Buffer.from(await response.arrayBuffer()));
+  return path;
 }
 
 /** Every Linear upload a description links to, once each, in the order they appear. PURE. */
@@ -511,11 +564,11 @@ export function uploadLinks(description: string): string[] {
   return [...new Set(description.match(UPLOADS) ?? [])];
 }
 
-/** The name the `n`th download is saved as: its attachment title when that names a file, or else `attachment-<n>` and an extension. PURE. */
-export function downloadName(n: number, link: string, title: string | null, contentType: string): string {
-  if (title !== null && FILE_NAME.test(title)) return `attachment-${n}-${title}`;
+/** The name the `position`th download is saved as: its attachment title when that names a file, or else `attachment-<position>` and an extension. PURE. */
+export function downloadName(position: number, link: string, title: string | null, contentType: string): string {
+  if (title !== null && FILE_NAME.test(title)) return `attachment-${position}-${title}`;
   const extension = extname(new URL(link).pathname) || (contentType.startsWith("image/") ? `.${contentType.slice(6).split(";")[0]}` : "");
-  return `attachment-${n}${extension}`;
+  return `attachment-${position}${extension}`;
 }
 
 /** The uploads attached to a ticket. */
@@ -531,31 +584,38 @@ async function commentsOn(client: Client, identifier: string): Promise<TicketCom
   const comments = commentsOfPage(found.comments);
   let { pageInfo } = found.comments;
   for (let pages = 1; pageInfo.hasNextPage && pages < COMMENT_PAGES; pages += 1) {
-    const { issue: next }: { issue: { comments: CommentPage } | null } = await query(client,
-      `query($id: String!, $after: String) { issue(id: $id) { comments(first: ${PAGE}, after: $after) { ${COMMENT_FIELDS} } } }`, { id: found.id, after: pageInfo.endCursor });
-    if (next === null) throw new Error(`${identifier} was gone from Linear while its comments were read`);
-    comments.push(...commentsOfPage(next.comments));
-    ({ pageInfo } = next.comments);
+    pageInfo = await collectComments(client, { id: found.id, identifier, after: pageInfo.endCursor }, comments);
   }
   return { comments, complete: !pageInfo.hasNextPage };
+}
+
+/** Reads with `client` the page of the `ticket`'s comments after its cursor, adds them to `comments`, and answers where that page ends. Throws when the ticket is gone. */
+async function collectComments(client: Client, ticket: Readonly<{ id: string; identifier: string; after: string | null }>, comments: TicketComment[]): Promise<CommentPage["pageInfo"]> {
+  const { issue: next }: { issue: { comments: CommentPage } | null } = await query(client,
+    `query($id: String!, $after: String) { issue(id: $id) { comments(first: ${PAGE}, after: $after) { ${COMMENT_FIELDS} } } }`, { id: ticket.id, after: ticket.after });
+  if (next === null) throw new Error(`${ticket.identifier} was gone from Linear while its comments were read`);
+  comments.push(...commentsOfPage(next.comments));
+  return next.comments.pageInfo;
 }
 
 /** `fields` of each ticket `keys` names, by key, in one request per batch, each key an aliased read by team and number as `issue` does it. */
 async function eachIssue<T>(client: Client, keys: readonly string[], fields: string): Promise<Map<string, T>> {
   const found = new Map<string, T>();
   const parsed = keys.map((key) => [key, TICKET_KEY.exec(key)] as const).filter((pair): pair is readonly [string, RegExpExecArray] => pair[1] !== null);
-  for (let start = 0; start < parsed.length; start += STATE_BATCH) {
-    const batch = parsed.slice(start, start + STATE_BATCH);
-    const params = batch.map((_, i) => `$t${i}: String!, $n${i}: Float!`).join(", ");
-    const reads = batch.map((_, i) => `k${i}: issues(first: 1, includeArchived: true, filter: { team: { key: { eq: $t${i} } }, number: { eq: $n${i} } }) { nodes { ${fields} } }`).join(" ");
-    const variables = Object.fromEntries(batch.flatMap(([, parts], i) => [[`t${i}`, parts[1].toUpperCase()], [`n${i}`, Number(parts[2])]]));
-    const data: Record<string, { nodes: T[] }> = await query(client, `query(${params}) { ${reads} }`, variables);
-    batch.forEach(([key], i) => {
-      const [node] = data[`k${i}`]?.nodes ?? [];
-      if (node !== undefined) found.set(key, node);
-    });
-  }
+  for (let start = 0; start < parsed.length; start += STATE_BATCH) await collectIssues(client, { batch: parsed.slice(start, start + STATE_BATCH), fields }, found);
   return found;
+}
+
+/** Reads with `client` the `fields` of every ticket of the `batch` in one request, and puts each one Linear has into `found` under its key. */
+async function collectIssues<T>(client: Client, { batch, fields }: Readonly<{ batch: readonly (readonly [string, RegExpExecArray])[]; fields: string }>, found: Map<string, T>): Promise<void> {
+  const params = batch.map((_, slot) => `$t${slot}: String!, $n${slot}: Float!`).join(", ");
+  const reads = batch.map((_, slot) => `k${slot}: issues(first: 1, includeArchived: true, filter: { team: { key: { eq: $t${slot} } }, number: { eq: $n${slot} } }) { nodes { ${fields} } }`).join(" ");
+  const variables = Object.fromEntries(batch.flatMap(([, parts], slot) => [[`t${slot}`, parts[1].toUpperCase()], [`n${slot}`, Number(parts[2])]]));
+  const data: Record<string, { nodes: T[] }> = await query(client, `query(${params}) { ${reads} }`, variables);
+  batch.forEach(([key], slot) => {
+    const [node] = data[`k${slot}`]?.nodes ?? [];
+    if (node !== undefined) found.set(key, node);
+  });
 }
 
 async function claimsOf(client: Client, keys: readonly string[]): Promise<ReadonlyMap<string, string>> {
@@ -690,10 +750,14 @@ async function detachPlanOf(client: Client, identifier: string, titles: readonly
   if (found === null) throw new Error(noMatchFor(identifier));
   const named = new Set(titles);
   for (const { id, url, title } of found.attachments.nodes) {
-    if (!url.startsWith(UPLOAD_ORIGIN) || !named.has(title)) continue;
-    const { attachmentDelete }: { attachmentDelete: { success: boolean } } = await query(client, "mutation($id: String!) { attachmentDelete(id: $id) { success } }", { id });
-    if (!attachmentDelete.success) throw new Error(`Linear did not remove ${title} from ${identifier}`);
+    if (url.startsWith(UPLOAD_ORIGIN) && named.has(title)) await deleteAttachment(client, id, `${title} from ${identifier}`);
   }
+}
+
+/** Deletes with `client` the attachment `id`, which `what` names for the error when Linear does not remove it. */
+async function deleteAttachment(client: Client, id: string, what: string): Promise<void> {
+  const { attachmentDelete }: { attachmentDelete: { success: boolean } } = await query(client, "mutation($id: String!) { attachmentDelete(id: $id) { success } }", { id });
+  if (!attachmentDelete.success) throw new Error(`Linear did not remove ${what}`);
 }
 
 /** Each key's description and `updatedAt`, in the batched requests `stateTypes` uses (A11-167). */
@@ -766,15 +830,17 @@ async function addBlockersTo(client: Client, identifier: string, blockerKeys: re
   const missing = [...new Set(blockerKeys)].filter((key) => !already.has(key));
   if (missing.length === 0) return;
   const ids = await eachIssue<{ id: string }>(client, missing, "id");
-  for (const key of missing) {
-    const blocker = ids.get(key);
-    if (blocker === undefined) throw new Error(noMatchFor(key));
-    // "A blocks B" is stored on A, with B as the related issue: the same relation `blockers` reads back from B.
-    const { issueRelationCreate }: { issueRelationCreate: { success: boolean } } = await query(client,
-      "mutation($issueId: String!, $relatedIssueId: String!) { issueRelationCreate(input: { issueId: $issueId, relatedIssueId: $relatedIssueId, type: blocks }) { success } }",
-      { issueId: blocker.id, relatedIssueId: found.id });
-    if (!issueRelationCreate.success) throw new Error(`Linear did not record that ${key} blocks ${identifier}`);
-  }
+  for (const key of missing) await recordBlocker(client, { key, found: ids.get(key) }, { id: found.id, identifier });
+}
+
+/** Records through `client` that the ticket `blocker` names blocks the `blocked` one. Throws when Linear has no such ticket or does not record it. */
+async function recordBlocker(client: Client, blocker: Readonly<{ key: string; found: { id: string } | undefined }>, blocked: Readonly<{ id: string; identifier: string }>): Promise<void> {
+  if (blocker.found === undefined) throw new Error(noMatchFor(blocker.key));
+  // "A blocks B" is stored on A, with B as the related issue: the same relation `blockers` reads back from B.
+  const { issueRelationCreate }: { issueRelationCreate: { success: boolean } } = await query(client,
+    "mutation($issueId: String!, $relatedIssueId: String!) { issueRelationCreate(input: { issueId: $issueId, relatedIssueId: $relatedIssueId, type: blocks }) { success } }",
+    { issueId: blocker.found.id, relatedIssueId: blocked.id });
+  if (!issueRelationCreate.success) throw new Error(`Linear did not record that ${blocker.key} blocks ${blocked.identifier}`);
 }
 
 async function assignedTickets(client: Client, pick: PickScope): Promise<Ticket[]> {
@@ -782,11 +848,17 @@ async function assignedTickets(client: Client, pick: PickScope): Promise<Ticket[
   const tickets: Ticket[] = [];
   let after: string | null = null;
   do {
-    const page = list.page(await query<unknown>(client, list.text, { ...list.variables, after }));
-    tickets.push(...page.nodes.map(toTicket));
-    after = page.pageInfo.hasNextPage ? page.pageInfo.endCursor : null;
+    after = await collectTickets(client, { list, after }, tickets);
   } while (after !== null);
   return tickets;
+}
+
+/** Reads with `client` the page of the `asked` list after its cursor, adds its tickets to `tickets`, and answers the next cursor, or null after the last page. */
+async function collectTickets(client: Client, asked: Readonly<{ list: PickQuery; after: string | null }>, tickets: Ticket[]): Promise<string | null> {
+  const { list, after } = asked;
+  const page = pageOf(list.page(await query<unknown>(client, list.text, { ...list.variables, after })));
+  tickets.push(...page.tickets);
+  return page.next;
 }
 
 /** The key's person: their id, and the name Linear has for them, or their email when it has none. */

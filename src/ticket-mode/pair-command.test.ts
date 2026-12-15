@@ -1,11 +1,45 @@
 // no-token: gh -- the board is a fetch handed in, and the key a file in a temporary directory
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { existsSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
+import { pluginRelease, stageRelease } from "../install/terminal-release.ts";
+import { addRelease } from "../install/terminal-release-fixture.ts";
 import { boardKey, boardKeyPath } from "./board-key.ts";
 import { type Exposed, exposedBy, pairingCode, runOnThisTerminal, runPair, terminalPair, type PairDeps, type TerminalDeps } from "./pair-command.ts";
 import { createFakeExposure } from "../plugins/fakes/exposure.ts";
 import { parseTicketSettings, type TicketSettings } from "./settings.ts";
+
+/** A machine with no bun whose web UI has a prebuilt release, and the command `ticket:pair` would run on it. */
+function releasedDevice() {
+  const root = tmpDir("pair-plugin-");
+  const home = tmpDir("pair-home-");
+  const release = realpathSync(addRelease(root, "0.5.16-aaaa"));
+  const device: TerminalDeps = {
+    env: { PATH: "/usr/bin" }, home, exists: existsSync,
+    read: (path) => (path.endsWith("plugins.json") ? JSON.stringify([{ plugin_id: "devswha.ovis", plugin_root: root, source: { owner: "devswha", repo: "herdr-web-ui" } }]) : null),
+  };
+  const argvOf = () => (terminalPair(withTerminal({ served: false }), 7318, device) as { argv: string[] }).argv;
+  return { root, home, release, device, argvOf };
+}
+
+test("HEY-78: ticket:pair runs a release's own `plugin pair`, from the copy the service runs when it has made one, and needs no bun", () => {
+  const { home, release, argvOf } = releasedDevice();
+  assert.deepEqual(argvOf(), [join(release, "ovis-server"), "plugin", "pair"]);
+  const staged = stageRelease({ directory: release, name: "0.5.16-aaaa", launcher: true }, {}, home);
+  assert.deepEqual(argvOf(), [join(staged, "ovis-server"), "plugin", "pair"]);
+});
+
+test("HEY-78: ticket:pair still runs the copy's server when the release has gained a launcher the copy lacks, since pairing starts nothing", () => {
+  const { root, home, release, device, argvOf } = releasedDevice();
+  const launcher = join(release, "bin", "ovis-launcher");
+  rmSync(launcher);
+  const staged = stageRelease(pluginRelease(root, device)!, {}, home);
+  writeFileSync(launcher, "", { mode: 0o755 });
+  assert.equal(existsSync(join(staged, "bin", "ovis-launcher")), false, "the copy was made before the release had one");
+  assert.deepEqual(argvOf(), [join(staged, "ovis-server"), "plugin", "pair"]);
+});
 
 function machine() {
   const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: tmpDir("ticket-pair-"), tickets: { uiPort: 4848 } });
@@ -42,7 +76,7 @@ const TERMINAL = "http://127.0.0.1:7318/?ws={workspace}&pane={pane}&view=termina
 const PLUGINS = JSON.stringify([{ plugin_id: "devswha.herdr-web-ui", plugin_root: "/h/.config/herdr/plugins/github/devswha.herdr-web-ui-1" }]);
 
 /** Settings with a terminal on this machine, and the tailscale exposure when `served` (the exposure itself is `pairDeps`'s: what the plugin says is its own). */
-function withTerminal(served: boolean, terminal: string | null = TERMINAL): TicketSettings {
+function withTerminal({ served }: { served: boolean }, terminal: string | null = TERMINAL): TicketSettings {
   return parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: tmpDir("ticket-pair-term-"), tickets: { uiPort: 4848, ...(terminal === null ? {} : { terminal }), ...(served ? { serve: "tailscale" } : {}) } });
 }
 
@@ -76,7 +110,7 @@ function pairDeps(over: Partial<PairDeps> = {}, exposed: Exposed = loopback) {
 
 test("ticket:pair --terminal runs the plugin's own pair with the terminal service's environment, and types no path", async () => {
   const { deps, ran, out } = pairDeps();
-  assert.equal(await runPair("terminal", withTerminal(false), deps), 0);
+  assert.equal(await runPair("terminal", withTerminal({ served: false }), deps), 0);
   assert.equal(ran.length, 1);
   assert.deepEqual(ran[0].argv, ["/h/.bun/bin/bun", "/h/.config/herdr/plugins/github/devswha.herdr-web-ui-1/scripts/plugin.ts", "pair"]);
   assert.equal(ran[0].cwd, "/h/.config/herdr/plugins/github/devswha.herdr-web-ui-1");
@@ -93,7 +127,7 @@ test("ticket:pair --terminal runs the plugin's own pair with the terminal servic
 
 test("ticket:pair with no flag prints the board's code alone when the terminal is not served for this instance", async () => {
   const { deps, ran, out, err } = pairDeps();
-  assert.equal(await runPair("both", withTerminal(false), deps), 0);
+  assert.equal(await runPair("both", withTerminal({ served: false }), deps), 0);
   assert.equal(ran.length, 0, "the plugin is not run");
   assert.deepEqual(out, ["ABCD-EFGH\n  type it into http://127.0.0.1:4848/ within 10 minutes. It works once.\n"]);
   assert.deepEqual(err, []);
@@ -101,7 +135,7 @@ test("ticket:pair with no flag prints the board's code alone when the terminal i
 
 test("ticket:pair on an exposure that serves the terminal prints the board's code, then the terminal's, and the address to open", async () => {
   const { deps, ran, out } = pairDeps({}, tailnet());
-  assert.equal(await runPair("both", withTerminal(true), deps), 0);
+  assert.equal(await runPair("both", withTerminal({ served: true }), deps), 0);
   assert.equal(ran.length, 1);
   assert.equal(out[0], "ABCD-EFGH\n  type it into http://127.0.0.1:4848/ within 10 minutes. It works once.\n");
   assert.equal(out[1], "  open https://agents.tail1234.ts.net:9444/ within 10 minutes, and enter the code there. It works once.\n");
@@ -109,14 +143,14 @@ test("ticket:pair on an exposure that serves the terminal prints the board's cod
 
 test("ticket:pair --board prints the board's code and never runs the plugin, even when the terminal is served", async () => {
   const { deps, ran, out } = pairDeps({}, tailnet());
-  assert.equal(await runPair("board", withTerminal(true), deps), 0);
+  assert.equal(await runPair("board", withTerminal({ served: true }), deps), 0);
   assert.equal(ran.length, 0);
   assert.equal(out.length, 1);
 });
 
 test("ticket:pair with the terminal down exits 1 with the fix, after the board's code is printed", async () => {
   const { deps, out, err } = pairDeps({ run: async () => 1 }, tailnet());
-  assert.equal(await runPair("both", withTerminal(true), deps), 1);
+  assert.equal(await runPair("both", withTerminal({ served: true }), deps), 1);
   assert.match(out[0], /^ABCD-EFGH/, "the board's code is still printed");
   assert.match(err.join(""), /agent-org start terminal/);
   assert.match(err.join(""), /ticket:pair --terminal/);
@@ -124,42 +158,42 @@ test("ticket:pair with the terminal down exits 1 with the fix, after the board's
 
 test("ticket:pair names what is missing for a terminal that cannot pair: onboard, bun, or the plugin", async () => {
   const noPlugin = pairDeps({ terminal: () => ({ env: {}, home: "/h", read: () => null, exists: () => true }) });
-  assert.equal(await runPair("terminal", withTerminal(false), noPlugin.deps), 1);
+  assert.equal(await runPair("terminal", withTerminal({ served: false }), noPlugin.deps), 1);
   assert.match(noPlugin.err.join(""), /herdr web ui is not installed: run `agent-org onboard`/);
   const noBun = pairDeps({ terminal: () => ({ env: { PATH: "/usr/bin" }, home: "/h", read: () => PLUGINS, exists: () => false }) });
-  assert.equal(await runPair("terminal", withTerminal(false), noBun.deps), 1);
+  assert.equal(await runPair("terminal", withTerminal({ served: false }), noBun.deps), 1);
   assert.match(noBun.err.join(""), /bun is not installed/);
 });
 
 test("ticket:pair --terminal refuses a terminal another machine serves, and names where to run it; a served board names it too, an unserved one says nothing", async () => {
   const remote = "https://other.example.ts.net:9444/?ws={workspace}&pane={pane}&view=terminal";
   const asked = pairDeps({}, tailnet());
-  assert.equal(await runPair("terminal", withTerminal(true, remote), asked.deps), 1);
+  assert.equal(await runPair("terminal", withTerminal({ served: true }, remote), asked.deps), 1);
   assert.equal(asked.ran.length, 0);
   assert.match(asked.err.join(""), /another machine serves: run `agent-org ticket:pair --terminal` there/);
   const unserved = pairDeps();
-  assert.equal(await runPair("both", withTerminal(false, remote), unserved.deps), 0, "a code for the board is still printed and no failure is counted");
+  assert.equal(await runPair("both", withTerminal({ served: false }, remote), unserved.deps), 0, "a code for the board is still printed and no failure is counted");
   assert.equal(unserved.out.length, 1, "a plain board says nothing about a terminal another machine serves");
   assert.equal(unserved.ran.length, 0);
   const served = pairDeps({}, tailnet());
-  assert.equal(await runPair("both", withTerminal(true, remote), served.deps), 0);
+  assert.equal(await runPair("both", withTerminal({ served: true }, remote), served.deps), 0);
   assert.match(served.out.join(""), /which another machine serves: run `agent-org ticket:pair --terminal` there/, "a served board names where the terminal is paired");
   assert.equal(served.ran.length, 0);
 });
 
 test("ticket:pair says a terminal that is not set up is set up with onboard, and prints the board's code first", async () => {
   const { deps, out, err } = pairDeps({}, tailnet());
-  assert.equal(await runPair("both", withTerminal(true, null), deps), 0);
+  assert.equal(await runPair("both", withTerminal({ served: true }, null), deps), 0);
   assert.match(out[0], /^ABCD-EFGH/);
   assert.equal(err.length, 0, "no terminal is wanted without tickets.terminal");
   const forced = pairDeps();
-  assert.equal(await runPair("terminal", withTerminal(false, null), forced.deps), 1);
+  assert.equal(await runPair("terminal", withTerminal({ served: false }, null), forced.deps), 1);
   assert.match(forced.err.join(""), /tickets.terminal is not set.*run `agent-org onboard`/);
 });
 
 test("ticket:pair keeps the board's code when the board is not running, and still pairs the terminal", async () => {
   const { deps, ran, err } = pairDeps({ board: async () => { throw new Error("no board page answers on 127.0.0.1:4848: start it with agent-org ticket:ui"); } }, tailnet());
-  assert.equal(await runPair("both", withTerminal(true), deps), 1);
+  assert.equal(await runPair("both", withTerminal({ served: true }), deps), 1);
   assert.equal(ran.length, 1, "the terminal's code is still asked for");
   assert.match(err.join(""), /start it with agent-org ticket:ui/);
 });
@@ -167,7 +201,7 @@ test("ticket:pair keeps the board's code when the board is not running, and stil
 test("ticket:pair pairs this machine's own terminal when tickets.terminal is its tailnet address, which the service listens on the default port of", async () => {
   const own = "https://agents.tail1234.ts.net:9444/?ws={workspace}&pane={pane}&view=terminal";
   const { deps, ran, out } = pairDeps({}, tailnet());
-  assert.equal(await runPair("both", withTerminal(true, own), deps), 0);
+  assert.equal(await runPair("both", withTerminal({ served: true }, own), deps), 0);
   assert.equal(ran.length, 1, "the plugin is run, on the port the service listens on");
   assert.equal(ran[0].env.PORT, "7318");
   assert.equal(out[1], "  open https://agents.tail1234.ts.net:9444/ within 10 minutes, and enter the code there. It works once.\n");
@@ -175,7 +209,7 @@ test("ticket:pair pairs this machine's own terminal when tickets.terminal is its
 
 test("terminalPair finds the plugin in the root herdr's plugins.json names, under XDG's config directory when it is set", () => {
   const xdg: TerminalDeps = { env: { XDG_CONFIG_HOME: "/x", PATH: "/usr/bin" }, home: "/h", read: (path) => (path === "/x/herdr/plugins.json" ? PLUGINS : null), exists: (path) => path === "/h/.bun/bin/bun" };
-  const program = terminalPair(withTerminal(false), 7318, xdg);
+  const program = terminalPair(withTerminal({ served: false }), 7318, xdg);
   assert.equal(typeof program, "object");
   assert.deepEqual((program as { argv: string[] }).argv, ["/h/.bun/bin/bun", "/h/.config/herdr/plugins/github/devswha.herdr-web-ui-1/scripts/plugin.ts", "pair"]);
   assert.equal((program as { environment: Record<string, string> }).environment.HERDR_SOCKET, "/x/herdr/sessions/tickets/herdr.sock", "the socket is under XDG's herdr directory");
@@ -184,12 +218,12 @@ test("terminalPair finds the plugin in the root herdr's plugins.json names, unde
 test("ticket:pair says so, rather than blaming another machine, when the exposure cannot name this machine to tell its terminal apart", async () => {
   const own = "https://agents.tail1234.ts.net:9444/?ws={workspace}&pane={pane}&view=terminal";
   const unreadable = pairDeps({}, tailnet(null));
-  assert.equal(await runPair("both", withTerminal(true, own), unreadable.deps), 0);
+  assert.equal(await runPair("both", withTerminal({ served: true }, own), unreadable.deps), 0);
   assert.equal(unreadable.ran.length, 0);
   assert.match(unreadable.out.join(""), /this machine's name cannot be read from the exposure/);
   assert.doesNotMatch(unreadable.out.join(""), /another machine/);
   const pairing = pairDeps({}, tailnet(null));
-  assert.equal(await runPair("terminal", withTerminal(true, own), pairing.deps), 1);
+  assert.equal(await runPair("terminal", withTerminal({ served: true }, own), pairing.deps), 1);
   assert.match(pairing.err.join(""), /cannot be read.*ticket:pair` again/);
 });
 

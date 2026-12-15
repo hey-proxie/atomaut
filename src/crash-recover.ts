@@ -87,7 +87,7 @@ const EMPTY_REPORT = (detection: Detection): Report => ({ detection, restored: [
 // --- THE REAL PORTS AND THE ENTRY POINT
 const PSTORE_DIR = "/var/lib/systemd/pstore";
 
-type HostFile = { tool?: string; projects?: { checkout: string }[]; crashRecover?: boolean };
+export type HostFile = { tool?: string; projects?: { checkout: string; settings?: string }[]; crashRecover?: boolean };
 
 export async function main(): Promise<number> {
   const home = homedir();
@@ -117,11 +117,11 @@ export function withLaunchFlags(ports: Ports, tool: string): Ports {
     },
     hostPath: () => hostConfig.hostConfigPath(),
     flagsFor: (action) => {
-      const p = action.profile;
-      if (action.role === "seat") return release.seatStartFlags({ model: p.model, effort: p.effort, autocompact: p.autocompact });
-      const model = p.model ?? "sonnet";
+      const launch = action.profile;
+      if (action.role === "seat") return release.seatStartFlags({ model: launch.model, effort: launch.effort, autocompact: launch.autocompact });
+      const model = launch.model ?? "sonnet";
       const window = /haiku/.test(model) ? profile.HAIKU_AUTOCOMPACT_WINDOW_TOKENS : profile.AUTOCOMPACT_WINDOW_TOKENS;
-      return profile.agentArgs({ kind: "claude", model, effort: p.effort ?? "high", autocompactWindow: window }, {});
+      return profile.agentArgs({ kind: "claude", model, effort: launch.effort ?? "high", autocompactWindow: window }, {});
     },
   };
 }
@@ -138,18 +138,18 @@ async function realPorts(host: HostFile, home: string): Promise<Ports> {
   const stateDir = join(home, ".cache/a11ign");
   const seenPath = join(stateDir, "crash-recover-seen.json");
   const primary = host.projects?.[0]?.checkout ?? "";
+  const settings = host.projects?.[0]?.settings ?? primary;
   const tool = host.tool ?? "";
   const herdrOrg = (args: string[]) => herdrRun(["--session", "org", ...args], 320_000);
   const run = (cmd: string, args: string[]) => { try { return execFileSync(cmd, args, { encoding: "utf8", timeout: 60_000 }); } catch { return ""; } };
   const failureLog = join(stateDir, "failure-ledger");
-  const wakeCommand = (verb: string, args: string[]) => execFileSync("node", [join(tool, "src/bin.ts"), verb, ...args], { cwd: primary, timeout: 120_000 });
   return {
     now: () => Date.now(),
     pstoreIds: () => { try { return readdirSync(PSTORE_DIR).filter((n) => /^\d+$/.test(n)); } catch { return []; } },
     readPstore: (id) => { try { return readFileSync(join(PSTORE_DIR, id, "dmesg.txt"), "utf8"); } catch { return ""; } },
     journalText: () => run("journalctl", ["--user", "-b", "-1", "--no-pager", "-n", "200"]) + run("journalctl", ["-b", "0", "--no-pager", "-g", UNCLEAN_MARK]),
     git: realGit,
-    checkouts: () => [primary, tool].filter(Boolean),
+    checkouts: () => recoveredFolders(host),
     asideDir: join(home, `crash-${new Date().toISOString().slice(0, 10)}`),
     seenPath,
     readSeen: () => readJson(seenPath, []),
@@ -157,7 +157,7 @@ async function realPorts(host: HostFile, home: string): Promise<Ports> {
     herdrAgents: () => JSON.parse(herdrOrg(["agent", "list"])).result.agents,
     herdr: (args) => { herdrOrg(args); },
     seatProfiles: () => {
-      const roster = readJson<{ live?: ({ name: string } & LaunchProfile)[] }>(join(primary, ".agent-org/roles/sessions.json"), {});
+      const roster = readJson<{ live?: ({ name: string } & LaunchProfile)[] }>(join(settings, ".agent-org/roles/sessions.json"), {});
       return new Map((roster.live ?? []).map((s) => [s.name, { model: s.model, effort: s.effort, autocompact: s.autocompact }]));
     },
     traced: () => { try { return lastTurnProfiles(readFileSync(join(stateDir, "trace/events.ndjson"), "utf8")); } catch { return new Map(); } },
@@ -165,15 +165,44 @@ async function realPorts(host: HostFile, home: string): Promise<Ports> {
     flagsFor: () => [],
     hostPath: () => undefined,
     resetFailed: () => { execFileSync("systemctl", ["--user", "reset-failed"], { timeout: 30_000 }); },
-    announce: (text) => { wakeCommand("chairman:reply", [text]); },
+    announce: (text) => { runToolVerb(tool, primary, ["chairman:reply", text]); },
     fileIncident: (title, body) => {
       mkdirSync(stateDir, { recursive: true });
       writeFileAtomic(join(stateDir, `crash-incident-${Date.now()}.txt`), `${title}\n\n${body}\n`);
       recordFailures({ logPath: failureLog, events: [{ classKey: HARD_CRASH_CLASS, ref: title }], now: Date.now() });
     },
-    wakeCeo: (text) => { wakeCommand("prompt:session", ["ceo", text, "--needs-decision"]); },
+    wakeCeo: (text) => { wakeCeoThrough(tool, primary, text); },
     log: (line) => process.stderr.write(`crash-recover: ${line}\n`),
   };
+}
+
+/** `prompt:session`'s exit code for an order it queued, as `prompt-session.ts`'s `EXIT` names it: not imported, because importing it reads the host's declaration. */
+const PROMPT_QUEUED = 2;
+
+/**
+ * Orders `ceo` to act on `text` through the `tool`'s own `prompt:session`, run in `cwd`. An order it queued is sent (HEY-79: a busy `ceo`, or one out of
+ * usage allowance), since the tick delivers it, so that exit code is no failure.
+ */
+export function wakeCeoThrough(tool: string, cwd: string, text: string): void {
+  try {
+    runToolVerb(tool, cwd, ["prompt:session", "ceo", text, "--needs-decision"]);
+  } catch (error) {
+    if ((error as { status?: number }).status !== PROMPT_QUEUED) throw error;
+  }
+}
+
+/** One command of the tool at `tool`, its name and arguments in `args`, run in `cwd`. Throws when it exits other than 0. */
+function runToolVerb(tool: string, cwd: string, args: string[]): void {
+  execFileSync("node", [join(tool, "src/bin.ts"), ...args], { cwd, timeout: 120_000 });
+}
+
+/**
+ * The git folders a crash recovery repairs, from `host`: the primary checkout, its settings folder when the host keeps it apart (HEY-2: it holds
+ * `project.json`, the file the 2026-10-11 crash left at 0 bytes), and the tool, each once.
+ */
+export function recoveredFolders(host: HostFile): string[] {
+  const project = host.projects?.[0];
+  return [...new Set([project?.checkout, project?.settings, host.tool])].filter((folder): folder is string => Boolean(folder));
 }
 
 // --- ATOMIC WRITES (row item 2)
@@ -252,13 +281,13 @@ export async function recover(ports: Ports): Promise<Report> {
   return report;
 }
 
-export function announcement(r: Report): string {
-  const gitMoved = r.git.reduce((n, g) => n + g.moved, 0);
+export function announcement(report: Report): string {
+  const gitMoved = report.git.reduce((n, g) => n + g.moved, 0);
   return [
-    `The agents host restarted after an unclean shutdown (${r.detection.reasons.join("; ")}).`,
-    `Restored ${r.restored.length} truncated file(s); moved ${gitMoved} empty git file(s) aside${r.git.some((g) => g.fsck === "failed") ? " (fsck FAILED on some)" : ""}.`,
-    `Resumed ${r.resumed.length} pane(s), closed ${r.closed.length} reviewer pane(s), could not resume ${r.skipped.length}.`,
-    r.repeat ? "This is the second hard crash in seven days." : "",
+    `The agents host restarted after an unclean shutdown (${report.detection.reasons.join("; ")}).`,
+    `Restored ${report.restored.length} truncated file(s); moved ${gitMoved} empty git file(s) aside${report.git.some((g) => g.fsck === "failed") ? " (fsck FAILED on some)" : ""}.`,
+    `Resumed ${report.resumed.length} pane(s), closed ${report.closed.length} reviewer pane(s), could not resume ${report.skipped.length}.`,
+    report.repeat ? "This is the second hard crash in seven days." : "",
   ].filter(Boolean).join("\n");
 }
 
@@ -387,16 +416,16 @@ function shellWord(text: string): string {
 export function planPaneActions({ agents, seatProfiles, traced }: {
   agents: HerdrAgent[]; seatProfiles: ReadonlyMap<string, LaunchProfile>; traced: ReadonlyMap<string, LaunchProfile>;
 }): PaneAction[] {
-  return agents.filter((a) => !a.agent).map((a): PaneAction => {
-    if (a.name.startsWith("reviewer-")) return { kind: "close", name: a.name, paneId: a.pane_id };
-    const session = a.agent_session;
+  return agents.filter((a) => !a.agent).map((agent): PaneAction => {
+    if (agent.name.startsWith("reviewer-")) return { kind: "close", name: agent.name, paneId: agent.pane_id };
+    const session = agent.agent_session;
     if (session?.agent !== "claude" || !SHA_PATTERN.test(session.value ?? "")) {
-      return { kind: "skip", name: a.name, why: `no resumable claude session (${session?.agent ?? "none"} ${session?.value ?? ""})`.trim() };
+      return { kind: "skip", name: agent.name, why: `no resumable claude session (${session?.agent ?? "none"} ${session?.value ?? ""})`.trim() };
     }
     const sessionId = session.value as string;
-    if (SEATS.includes(a.name)) return { kind: "resume", name: a.name, paneId: a.pane_id, sessionId, role: "seat", profile: seatProfiles.get(a.name) ?? {} };
-    if (a.name.startsWith("worker-")) return { kind: "resume", name: a.name, paneId: a.pane_id, sessionId, role: "worker", profile: traced.get(sessionId) ?? {} };
-    return { kind: "skip", name: a.name, why: "not a seat, a worker or a reviewer" };
+    if (SEATS.includes(agent.name)) return { kind: "resume", name: agent.name, paneId: agent.pane_id, sessionId, role: "seat", profile: seatProfiles.get(agent.name) ?? {} };
+    if (agent.name.startsWith("worker-")) return { kind: "resume", name: agent.name, paneId: agent.pane_id, sessionId, role: "worker", profile: traced.get(sessionId) ?? {} };
+    return { kind: "skip", name: agent.name, why: "not a seat, a worker or a reviewer" };
   });
 }
 

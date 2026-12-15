@@ -10,15 +10,20 @@ import { ConformanceError, runProviderConformance } from "./provider-contract.ts
 import { FULL_CAPABILITIES, createFakeProvider } from "./fake-provider.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
 
+/** The checks of messaging contract 1.2 (HEY-68), sorted. */
+const CHECKS_OF_1_2 = ["duplex-declares-interrupt", "identity-shape", "interrupt-stops-a-send", "spoken-form-is-enforced"];
+/** What is in `skipped` besides 1.2's checks, which have their own tests below. */
+const skippedBefore12 = (skipped: { check: string; reason: string }[]) => skipped.filter(({ check }) => !CHECKS_OF_1_2.includes(check));
+
 /** @param {unknown} provider @returns {Promise<string[]>} the names of the checks that failed */
 async function failedChecks(provider: unknown): Promise<string[]> {
   try {
     await runProviderConformance(provider);
+    return [];
   } catch (error) {
     assert.ok(error instanceof ConformanceError, `expected a ConformanceError, got ${error}`);
     return error.failures.map((failure: { check: any; }) => failure.check);
   }
-  return [];
 }
 
 /** A provider with one behaviour broken, wrapping a working fake. @param {(real: any) => {id?: string, send?: (message: {text: string, silent?: boolean}) => Promise<unknown>, poll?: unknown, capabilities?: unknown, edit?: unknown, pin?: unknown}} override */
@@ -28,14 +33,15 @@ function broken(override: (real: any) => { id?: string; send?: (message: { text:
 }
 
 test("the fake provider passes, and every check actually RAN (so 'passes' is not 'skipped everything')", async () => {
-  const { passed, skipped } = await runProviderConformance(createFakeProvider());
+  const everything = createFakeProvider({ capabilities: { spoken: true, duplex: "full" }, interruptible: true, identity: { from: "room" } });
+  const { passed, skipped } = await runProviderConformance(everything);
   assert.deepEqual(skipped, []);
   assert.deepEqual(passed.sort(), [
     "actions-are-accepted", "announcement-refuses-actions", "announcement-reply-to-follows-its-destination", "audience-is-honoured",
-    "capabilities-shape", "edit-changes-a-sent-message", "edit-refuses-empty-and-overlong-text",
-    "empty-text-is-refused", "identity", "max-text-is-accepted-at-the-limit",
+    "capabilities-shape", "duplex-declares-interrupt", "edit-changes-a-sent-message", "edit-refuses-empty-and-overlong-text",
+    "empty-text-is-refused", "identity", "identity-shape", "interrupt-stops-a-send", "max-text-is-accepted-at-the-limit",
     "max-text-is-enforced", "message-refs-are-distinct", "pin-is-accepted", "poll-returns-updates-and-honours-abort", "reply-to-is-accepted",
-    "send-returns-message-ref", "silent-is-honoured", "unknown-audience-is-refused",
+    "send-returns-message-ref", "silent-is-honoured", "spoken-form-is-enforced", "unknown-audience-is-refused",
   ]);
 });
 
@@ -43,7 +49,7 @@ test("a provider that declares fewer capabilities passes, and the checks it is n
   const plain = createFakeProvider({ capabilities: { silent: false, buttons: false, replies: false, conversation: false } });
   const { passed, skipped } = await runProviderConformance(plain);
   assert.ok(passed.includes("silent-is-honoured"), "a provider that cannot be silent must say so, and is held to saying it");
-  assert.deepEqual(skipped.map((entry) => entry.check).sort(), [
+  assert.deepEqual(skippedBefore12(skipped).map((entry) => entry.check).sort(), [
     "actions-are-accepted", "announcement-refuses-actions", "announcement-reply-to-follows-its-destination",
     "poll-returns-updates-and-honours-abort", "reply-to-is-accepted",
   ]);
@@ -54,12 +60,12 @@ test("a provider that declares neither edit nor pin passes, and their three chec
   const neither = createFakeProvider({ capabilities: { edit: false, pin: false } });
   const { passed, skipped } = await runProviderConformance(neither);
   const asked = ["edit-changes-a-sent-message", "edit-refuses-empty-and-overlong-text", "pin-is-accepted"];
-  assert.deepEqual(skipped.map((entry) => entry.check).sort(), asked);
-  assert.deepEqual(skipped.map((entry) => entry.reason).sort(), ["capabilities.edit is not declared", "capabilities.edit is not declared", "capabilities.pin is not declared"]);
+  assert.deepEqual(skippedBefore12(skipped).map((entry) => entry.check).sort(), asked);
+  assert.deepEqual(skippedBefore12(skipped).map((entry) => entry.reason).sort(), ["capabilities.edit is not declared", "capabilities.edit is not declared", "capabilities.pin is not declared"]);
   for (const check of asked) assert.equal(passed.includes(check), false, `${check} was skipped and must not also be a pass`);
   // A provider written before the two capabilities existed declares neither key at all, and is held to the same.
   const older = withoutKeys(FULL_CAPABILITIES, "edit", "pin");
-  assert.deepEqual((await runProviderConformance(broken(() => ({ capabilities: older })))).skipped.map((entry) => entry.check).sort(), asked);
+  assert.deepEqual(skippedBefore12((await runProviderConformance(broken(() => ({ capabilities: older })))).skipped).map((entry) => entry.check).sort(), asked);
 });
 
 test("FAILS a provider that declares edit and cannot, that says an edit changed nothing, or that names another message", async () => {
@@ -156,4 +162,67 @@ test("one run reports EVERY way a provider is wrong, not just the first", async 
   for (const check of ["silent-is-honoured", "message-refs-are-distinct", "max-text-is-enforced", "empty-text-is-refused"]) {
     assert.ok(failed.includes(check), `${check} missing from ${failed}`);
   }
+});
+
+test("1.2: a provider with no 1.2 member passes, each new check skipped with its reason", async () => {
+  const { passed, skipped } = await runProviderConformance(createFakeProvider());
+  assert.deepEqual(skipped, [
+    { check: "spoken-form-is-enforced", reason: "capabilities.spoken is not declared" },
+    { check: "interrupt-stops-a-send", reason: "interrupt is not declared" },
+    { check: "duplex-declares-interrupt", reason: "capabilities.duplex is not declared" },
+    { check: "identity-shape", reason: "identity is not declared" },
+  ]);
+  for (const check of CHECKS_OF_1_2) assert.equal(passed.includes(check), false, `${check} was skipped and must not also be a pass`);
+});
+
+/** A send of `maxText` characters takes this long, longer than the suite waits for an interrupted one. */
+const SLOW_SEND_MS = 1500;
+
+test("1.2: spoken and interrupt are checked, and each runs on a provider that declares it", async () => {
+  const voice = createFakeProvider({ capabilities: { spoken: true }, interruptible: true, sendMs: SLOW_SEND_MS });
+  const { passed } = await runProviderConformance(voice);
+  assert.ok(passed.includes("spoken-form-is-enforced") && passed.includes("interrupt-stops-a-send"), passed.join(", "));
+  assert.equal(voice.interrupts, 2, "once with a send in flight and once with none");
+});
+
+test("1.2: a provider that ignores spoken fails, and so does one that refuses what core would say in its place", async () => {
+  const deaf = createFakeProvider();
+  assert.deepEqual(await failedChecks({ ...deaf, capabilities: { ...deaf.capabilities, spoken: true } }), ["spoken-form-is-enforced"]);
+  const voice = createFakeProvider({ capabilities: { spoken: true } });
+  const urlsOnly = { ...voice, send: (message: Parameters<typeof voice.send>[0]) => (message.text.includes("as of") ? deaf.send(message) : voice.send(message)) };
+  assert.deepEqual(await failedChecks(urlsOnly), ["spoken-form-is-enforced"], "it takes the stamp");
+  const overStrict = { ...voice, send: (message: Parameters<typeof voice.send>[0]) => (message.text === "see" ? Promise.reject(new Error("too short")) : voice.send(message)) };
+  assert.deepEqual(await failedChecks(overStrict), ["spoken-form-is-enforced"]);
+});
+
+test("1.2: a provider whose interrupt does not stop a send fails", async () => {
+  const unstoppable = createFakeProvider({ interruptible: true, sendMs: SLOW_SEND_MS });
+  assert.deepEqual(await failedChecks({ ...unstoppable, interrupt: async () => {} }), ["interrupt-stops-a-send"]);
+});
+
+test("1.2: an interrupt that rejects, that fails with nothing in flight, or that wedges the provider fails", async () => {
+  const fake = () => createFakeProvider({ interruptible: true });
+  assert.deepEqual(await failedChecks({ ...fake(), interrupt: async () => { throw new Error("nothing to stop"); } }), ["interrupt-stops-a-send"]);
+  let calls = 0;
+  assert.deepEqual(await failedChecks({ ...fake(), interrupt: async () => { if ((calls += 1) > 1) throw new Error("idle"); } }), ["interrupt-stops-a-send"]);
+  const real = fake();
+  let wedged = false;
+  const stuck = { ...real, interrupt: async () => { wedged = true; }, send: (message: Parameters<typeof real.send>[0]) => (wedged ? Promise.reject(new Error("wedged")) : real.send(message)) };
+  assert.ok((await failedChecks(stuck)).includes("interrupt-stops-a-send"));
+  assert.deepEqual(await failedChecks({ ...fake(), interrupt: "stop" }), ["interrupt-stops-a-send"]);
+});
+
+test("1.2: duplex needs interrupt, identity needs a from, and spoken and duplex have shapes", async () => {
+  assert.deepEqual(await failedChecks(createFakeProvider({ capabilities: { duplex: "half" } })), ["duplex-declares-interrupt"]);
+  assert.deepEqual(await failedChecks(createFakeProvider({ capabilities: { duplex: "both" as "full" }, interruptible: true })), ["capabilities-shape"]);
+  assert.deepEqual(await failedChecks(createFakeProvider({ capabilities: { spoken: "yes" as unknown as boolean } })), ["capabilities-shape"]);
+  for (const identity of [{ from: "" }, {}, "room"]) {
+    assert.deepEqual(await failedChecks({ ...createFakeProvider(), identity }), ["identity-shape"], JSON.stringify(identity));
+  }
+});
+
+test("a poll that throws where it is called, or answers without a promise, still fails the poll check", async () => {
+  const fake = () => createFakeProvider();
+  assert.deepEqual(await failedChecks({ ...fake(), poll: () => { throw new Error("boom"); } }), ["poll-returns-updates-and-honours-abort"]);
+  assert.deepEqual(await failedChecks({ ...fake(), poll: () => ({ updates: [] }) }), ["poll-returns-updates-and-honours-abort"]);
 });

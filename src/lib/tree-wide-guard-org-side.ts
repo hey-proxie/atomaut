@@ -4,18 +4,18 @@
 // IMPORTS the marker (`./tree-wide-guard.ts`) and CALLS it, on every pull request, whether or not `ts` ran. What is left marked in a project after its guards are sorted
 // (product invariants become plain tests or lint, dead ones go) is the population the org runs for an agent pull request; a guard "declares its own
 // membership" exactly as it did, so the tool names no project file. The discovery is the product's own `treeWideGuardFiles` read over a checkout that is
-// NOT the process's cwd, which the toolchain's `walkTree` cannot do (it walks cwd). The comment-stripper is `local-import-closure.ts`'s, which is the one the
-// product's own discovery uses, so a file is classified as the sweep classified it.
+// NOT the process's cwd, which the toolchain's `walkTree` cannot do (it walks cwd). Comments are blanked by `./blank-comments.ts`, which reads strings and regex
+// literals, so a `/*` inside one does not hide the marker's call from this discovery.
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { stripComments } from "./local-import-closure.ts";
+import { blankComments } from "./blank-comments.ts";
 import { sandboxGitEnv } from "./git-env.ts";
 import { pnpmCliInvocation } from "./npm-cli-executable.ts";
 import { isBrokenRed } from "../red-pr.ts";
 
 /** The marker's specifiers: the toolchain's, and the tool's own declared export a travelling guard may still import. Read off COMMENT-STRIPPED source, so a
- *  specifier spelled in a comment or a string is not a declaration. */
+ *  specifier spelled in a comment is not a declaration. */
 const MARKER_SPECIFIER = /\b(?:from|import)\s*\(?\s*['"](?:@a11ign\/toolchain\/lib\/tree-wide-guard|agent-org\/tree-wide-guard)['"]/;
 /** Imported is not used: the call is what declares (the product's own distinction, for a canonical helper pulled in and never called). */
 const MARKER_CALL = /\bdeclareTreeWideGuard\(/;
@@ -28,7 +28,7 @@ export function treeWideGuardFilesIn(cwd: string, { lsFiles = () => execFileSync
 
 /** Does this source import the marker AND call it. Pure, so the positive and the negative control are both a string. */
 export function declaresTreeWideGuard(source: string): boolean {
-  const code = stripComments(source);
+  const code = blankComments(source);
   return MARKER_SPECIFIER.test(code) && MARKER_CALL.test(code);
 }
 
@@ -65,27 +65,35 @@ export function runTreeWideGuards(files: string[], cwd: string, { env = process.
   const text = `${result.stdout ?? ""}\n${result.stderr ?? ""}`;
   const all = text.split("\n");
   const settled = !timedOut && result.error === undefined && result.status === 0;
-  const lines: string[] = [];
-  let ok: boolean;
-  let ran: number;
-  if (rstest) {
-    const verdict = /^VERDICT (\w+): (\d+) tests? in (\d+) files?/m.exec(text);
-    ran = Number(verdict?.[2] ?? 0);
-    ok = settled && verdict?.[1] === "pass" && ran >= 1 && Number(verdict?.[3]) === files.length;
-    lines.push(...all.filter((line) => /^(VERDICT|FAIL|✖|\s*(AssertionError|Error))/.test(line)).slice(0, 40));
-    if (verdict === null && lines.length === 0) lines.push("no VERDICT line: an unread verdict is not a pass");
-    if (settled && !ok && verdict?.[1] === "pass") lines.push(`FAIL: ${ran} test(s) in ${verdict?.[3]} of ${files.length} guard file(s): a guard that ran nothing is not a pass`);
-  } else {
-    ran = Number(/^ℹ tests (\d+)$/m.exec(text)?.[1] ?? 0);
-    const failed = Number(/^ℹ fail (\d+)$/m.exec(text)?.[1] ?? 0);
-    const fileLevel = new Set(all.filter((line) => /^✔ \S+\.[cm]?[jt]s( \(|$)/.test(line)).map((line) => line.slice(2).replace(/ \([\d.]+m?s\)$/, "")));
-    const ranNothing = files.filter((file) => [...fileLevel].some((name) => file === name || file.endsWith(`/${name}`) || name.endsWith(`/${file}`)));
-    lines.push(...all.filter((line) => /^(✖|ℹ (tests|pass|fail))/.test(line)).slice(0, 40));
-    ok = settled && failed === 0 && ran >= 1 && ranNothing.length === 0;
-    if (settled && failed === 0 && !ok) lines.push(`FAIL: ${ranNothing.length === 0 ? "no test ran" : `${ranNothing.join(", ")} ran nothing`}: a guard that ran nothing is not a pass`);
-  }
+  const output: RunnerOutput = { text, all, settled, files };
+  const { ok, ran, lines } = rstest ? rstestReading(output) : nodeTestReading(output);
   if (!ok && lines.length === 0) lines.push(`exit ${String(result.status)}${timedOut ? " (timed out)" : ""}${result.error === undefined ? "" : `: ${result.error.message.slice(0, 160)}`}`);
   return { ok, lines, ran, timedOut };
+}
+
+/** What the runner printed (`text`, and `all` its lines), whether the process `settled` with exit 0, and the guard `files` it was given. */
+type RunnerOutput = { text: string; all: string[]; settled: boolean; files: string[] };
+type Reading = Pick<GuardRun, "ok" | "ran" | "lines">;
+
+function rstestReading({ text, all, settled, files }: RunnerOutput): Reading {
+  const verdict = /^VERDICT (\w+): (\d+) tests? in (\d+) files?/m.exec(text);
+  const ran = Number(verdict?.[2] ?? 0);
+  const ok = settled && verdict?.[1] === "pass" && ran >= 1 && Number(verdict?.[3]) === files.length;
+  const lines = all.filter((line) => /^(VERDICT|FAIL|✖|\s*(AssertionError|Error))/.test(line)).slice(0, 40);
+  if (verdict === null && lines.length === 0) lines.push("no VERDICT line: an unread verdict is not a pass");
+  if (settled && !ok && verdict?.[1] === "pass") lines.push(`FAIL: ${ran} test(s) in ${verdict?.[3]} of ${files.length} guard file(s): a guard that ran nothing is not a pass`);
+  return { ok, ran, lines };
+}
+
+function nodeTestReading({ text, all, settled, files }: RunnerOutput): Reading {
+  const ran = Number(/^ℹ tests (\d+)$/m.exec(text)?.[1] ?? 0);
+  const failed = Number(/^ℹ fail (\d+)$/m.exec(text)?.[1] ?? 0);
+  const fileLevel = new Set(all.filter((line) => /^✔ \S+\.[cm]?[jt]s( \(|$)/.test(line)).map((line) => line.slice(2).replace(/ \([\d.]+m?s\)$/, "")));
+  const ranNothing = files.filter((file) => [...fileLevel].some((name) => file === name || file.endsWith(`/${name}`) || name.endsWith(`/${file}`)));
+  const lines = all.filter((line) => /^(✖|ℹ (tests|pass|fail))/.test(line)).slice(0, 40);
+  const ok = settled && failed === 0 && ran >= 1 && ranNothing.length === 0;
+  if (settled && failed === 0 && !ok) lines.push(`FAIL: ${ranNothing.length === 0 ? "no test ran" : `${ranNothing.join(", ")} ran nothing`}: a guard that ran nothing is not a pass`);
+  return { ok, ran, lines };
 }
 
 /**

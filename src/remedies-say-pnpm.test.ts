@@ -26,7 +26,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { pnpmDrift } from "./host-pnpm.ts";
-import { stripComments } from "./lib/local-import-closure.ts";
+import { blankComments } from "./lib/blank-comments.ts";
 
 const TOOL_ROOT = fileURLToPath(new URL("../", import.meta.url));
 
@@ -49,8 +49,8 @@ const EXEMPT: Record<string, { lines: number; why: string }> = {
   "src/install/doctor.ts": { lines: 3, why: "the pnpm row (A11-185) names the `npm exec` runner it tried and the `npm install -g corepack` fix, which a machine with no corepack needs" },
   "src/update-primary.ts": { lines: 2, why: "records: names `npm ci` as the one command the primary must never run (it deletes `node_modules` from under every worktree)" },
   "src/acceptance-commands/acceptance-report-and-closure.ts": { lines: 1, why: "recognisers: the closure reader matches `npm test` and `npx`/`npm` as command words in an Acceptance, which it reads and never runs" },
-  "src/wake/reviewer-tokens-and-checkouts.ts": { lines: 2, why: "records: #2376 again -- the reviewer checkout's comment on the `npx` that died writing `~/.npm`, and the npm cache text the checkout prints" },
-  "src/wake/pull-request-spawn-orders.ts": { lines: 1, why: "records: #2376, a reviewer's `npx` died writing `~/.npm`; the sentence is about what npx did" },
+  "src/ticket-mode/reviewer-gate/review-links.ts": { lines: 2, why: "records: #2376 again -- the comment on the reviewer checkout's links, about the `npx` that died writing `~/.npm` and runs with them" },
+  "src/ticket-mode/reviewer-gate/reviewer-environment.ts": { lines: 1, why: "records: #2376, a reviewer's `npx` died writing `~/.npm`; the sentence is about what npx did" },
   "src/haiku-brief.ts": { lines: 1, why: "records: Anthropic's published Haiku 5.5 text, copied verbatim and sha256-pinned (`wake-haiku-brief.test.ts`); its `e.g. npm install` is an example in their sentence, not a remedy the tool prints" },
   "host/board-report.service.in": { lines: 2, why: "digest-pinned unit bytes (`host-project-paths.test.ts`): comment lines, see the header" },
   "host/work-tick.service.in": { lines: 1, why: "digest-pinned unit bytes (`host-project-paths.test.ts`): a comment line, see the header" },
@@ -104,7 +104,7 @@ test("the real source tree names no npm command outside the pinned exemptions, a
 
 test("at least 50 printed remedies are found in the real tree, so a tree whose strings were lost is not an empty pass", () => {
   const remedies = toolFiles().filter((path) => /\.(mjs|ts)$/.test(path))
-    .flatMap((path) => [...stripComments(read(path)).matchAll(/\bpnpm run [\w:-]+/g)].map((match) => `${path}: ${match[0]}`));
+    .flatMap((path) => [...blankComments(read(path)).matchAll(/\bpnpm run [\w:-]+/g)].map((match) => `${path}: ${match[0]}`));
   assert.ok(remedies.length >= 50, `${remedies.length} printed \`pnpm run <script>\` commands found in code (comments stripped); the tree prints well over 50`);
   assert.ok(remedies.some((remedy) => /work-gate\.ts: pnpm run host:install/.test(remedy)), "and the sample includes the remedy the gate prints");
 });

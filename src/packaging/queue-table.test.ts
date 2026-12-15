@@ -296,7 +296,7 @@ test("MUTATION TARGET: the compressor is read by LABEL, never by field position"
     "Pageouts:                              10614194.",
   ].join("\n");
 
-  const positional = Number(stat.split("\n").find((l) => l.includes("compressor"))!.split(/\s+/)[2]);
+  const positional = Number(stat.split("\n").find((line) => line.includes("compressor"))!.split(/\s+/)[2]);
   assert.ok(Number.isNaN(positional) || positional === 0,
     "the third field of that line is the word `by` -- this is the read that reported zero on a host "
     + "holding 12 GB, and the reason the parser must be labelled");
@@ -315,9 +315,9 @@ test("the page size comes from vm_stat's own header, never a hard-coded 4096", (
 });
 
 test("an unreadable host is CANNOT-ASK, never a healthy default", () => {
-  const v = renderHost(null);
-  assert.match(v.lines[0], /could not read/);
-  assert.equal(v.incomplete, true);
+  const rendered = renderHost(null);
+  assert.match(rendered.lines[0], /could not read/);
+  assert.equal(rendered.incomplete, true);
 });
 
 test("section 5 is always present, like the other four", () => {
@@ -561,6 +561,7 @@ test("#681 gitProcessCount: pgrep's exit 1 is a real ZERO, and any other failure
  * blocking nothing, which is the class this section exists to surface.**
  */
 import { mergeCommitsOnMain } from "../queue-table.ts";
+import { blankComments } from "../lib/blank-comments.ts";
 
 test("#737 mergeCommitsOnMain reads the FIRST-PARENT chain and names the PR each merge carries", () => {
   const log = [
@@ -816,7 +817,7 @@ test("#1405 wiring: collect() reads the budget LAST through the live runner, and
   const body = (name: string) => {
     const start = source.indexOf(`function ${name}(`);
     assert.ok(start >= 0, `function ${name} is in the script`);
-    return source.slice(start, source.indexOf("\n}\n", start)).replace(/\/\/.*$/gm, "");
+    return blankComments(source.slice(start, source.indexOf("\n}\n", start)));
   };
   assert.match(body("collect"), /return \{ \.\.\.data, budget: apiBudget\(\{ run: ghHeaders \}\), spent: ghCallsMade\(\) \};/);
   assert.doesNotMatch(`${body("render")}${body("withBudget")}`, /apiBudget\(|ghCallsMade\(|ghHeaders|execFileSync/,
@@ -1081,7 +1082,7 @@ const AUTO_MERGE_FIELDS = /auto_merge|autoMergeRequest|mergeQueueEntry/;
 
 /** The code of `source` with comments, `armedState`'s body and `QUEUE_QUERY`'s string removed. */
 function codeOutsideArmedState(source: string): string {
-  const uncommented = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+  const uncommented = blankComments(source);
   const start = uncommented.indexOf("export function armedState(");
   assert.ok(start >= 0, "armedState is in the script");
   const end = uncommented.indexOf("\n}\n", start);

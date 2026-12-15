@@ -1,0 +1,128 @@
+// @ts-check
+/**
+ * module: the voice provider's `send` and `interrupt`: a text to its spoken form, queued, and played (HEY-70)
+ *
+ * Core hands a spoken provider its spoken form already (`src/messaging/spoken.ts`); this refuses a text that still holds a URL or a trailing stamp, as the
+ * contract asks, and then takes out what only reads well on a screen. The two patterns are copies of core's, since a plugin imports core's types only.
+ */
+import { ACKNOWLEDGEMENT, AUDIENCE_OF_NONE, AUDIENCES } from "./contract-constants.ts";
+import type { SpeechQueue } from "./queue.ts";
+import { discardReplyFile } from "./reply-file.ts";
+import type { Sleep } from "./seams.ts";
+import { finished, playFileInHelper, speakAloud, type Synthesis } from "./tts.ts";
+import { inTurn, inTurnNow, type Outcome, type Play } from "./turn.ts";
+
+export const MAX_TEXT = 600;
+const STOP_POLL_MS = 20;
+const STOP_WAIT_MS = 500;
+
+const URL_IN_TEXT = /https?:\/\/[^\s<>]*[^\s<>.,;:!?'")\]}]/i;
+const TRAILING_STAMP = /(?:(?:^|\n)[ \t]*as of \d{2}:\d{2}Z)+\s*$/;
+const ISO_STAMP = /\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?/g;
+const CLOCK = /(?:\bas of )?\b(?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?Z?\b/gi;
+
+export const EARCONS = Object.freeze({ wake: "Pop", ack: "Tink", sleep: "Bottle" });
+export type Earcon = keyof typeof EARCONS;
+
+/** `text` as it is to be said: no markdown, no address and no time stamp, on any line. Empty when there is nothing left to say. */
+export function spokenWords(text: string): string {
+  return text
+    .replace(/\[([^\]]*)\](?:\([^)]*\))?/g, "$1")
+    .replace(/\bwww\.[^\s<>]*[^\s<>.,;:!?'")\]}]/gi, "")
+    .replace(ISO_STAMP, "").replace(CLOCK, "")
+    .replace(/^[ \t]*(?:#{1,6}|[-+*])[ \t]+/gm, "")
+    .replace(/[`*~]+/g, "").replace(/(?<![\p{L}\p{N}])_+|_+(?![\p{L}\p{N}])/gu, "")
+    .replace(/\(\s*\)/g, "").replace(/[ \t]+/g, " ").replace(/ +([.,;:!?])/g, "$1").replace(/ *\n\s*/g, "\n")
+    .trim();
+}
+
+export type SpeakerPorts = Readonly<{
+  queue: SpeechQueue; synthesis: Synthesis; sleep: Sleep; now: () => number; log: (line: string) => void;
+  settings: Readonly<{ earcons: boolean; speak: boolean }>;
+  /** Whether the microphone is in the middle of an utterance: no earcon is played over it. */
+  isHearing: () => boolean;
+}>;
+
+export type Sent = { messageRef: string; silent: boolean; audience: string; interrupted?: boolean };
+
+export class Speaker {
+  readonly #ports: SpeakerPorts;
+  #sent = 0;
+
+  constructor(ports: SpeakerPorts) {
+    this.#ports = ports;
+  }
+
+  /** Says the text of `message`. The listener's fixed acknowledgement is a sound and not a sentence. */
+  async send(message: Readonly<{ text: string; audience?: string }>): Promise<Sent> {
+    const result = this.#resultOf(message);
+    if (message.text === ACKNOWLEDGEMENT) {
+      await this.earcon("ack");
+      return result;
+    }
+    const { interrupted } = await this.#say(spokenWords(message.text));
+    return interrupted ? { ...result, interrupted } : result;
+  }
+
+  /** Stops what is playing and drops everything queued, in every process. A sound the voice helper plays is stopped by telling the helper: the pid on record is its sender's, which is not to be killed. */
+  async interrupt(): Promise<void> {
+    const player = this.#ports.queue.clear();
+    if (player === null) return;
+    const { helper } = this.#ports.synthesis;
+    if (player.helper === true) await helper?.stop();
+    else await stopPlayer(player.pid, this.#ports);
+    if (player.file !== undefined) discardReplyFile(player.file);
+  }
+
+  /** Plays the macOS system sound for `name`, unless something else is playing. It never rejects: a sound that cannot be played is logged, and nothing else depends on it. */
+  async earcon(name: Earcon): Promise<void> {
+    const { settings, synthesis, isHearing, log } = this.#ports;
+    const play = earconPlayer(`/System/Library/Sounds/${EARCONS[name]}.aiff`, synthesis);
+    if (!settings.earcons || play === null || isHearing()) return;
+    await inTurnNow(this.#ports, play).catch((error: unknown) => log(`voice: the ${name} sound did not play: ${String(error)}`));
+  }
+
+  /** What `send` answers for a message of `text` to `audience`. THROWS for one that cannot be said. */
+  #resultOf({ text, audience = AUDIENCE_OF_NONE }: Readonly<{ text: string; audience?: string }>): Sent {
+    const refusal = refusalOf(text) ?? (AUDIENCES.includes(audience) ? null : `${JSON.stringify(audience)} is not an audience`);
+    if (refusal !== null) throw new TypeError(`voice: ${refusal}`);
+    this.#sent += 1;
+    return { messageRef: `voice-${this.#ports.now()}-${this.#sent}`, silent: false, audience };
+  }
+
+  /** Says `words`, or logs them when the project turned speech off. */
+  async #say(words: string): Promise<Outcome> {
+    const { settings, synthesis, log } = this.#ports;
+    if (words !== "" && settings.speak) return inTurn(this.#ports, (playback) => speakAloud(words, synthesis, playback));
+    if (words !== "") log(`voice: not spoken: ${words}`);
+    return { interrupted: false };
+  }
+}
+
+/** How the sound file at `file` is played with `synthesis`: by the voice helper when there is one, else by `afplay`; null when there is no way to play it. */
+function earconPlayer(file: string, synthesis: Synthesis): Play | null {
+  const { helper, findProgram, processes } = synthesis;
+  if (helper !== undefined) return (playback) => playFileInHelper(file, helper, playback);
+  const afplay = findProgram("afplay");
+  return afplay === null ? null : (playback) => finished(processes.spawn(afplay, [file], { stdio: "ignore" }), "afplay", playback);
+}
+
+/** Why `text` cannot be sent, or null. */
+function refusalOf(text: unknown): string | null {
+  if (typeof text !== "string" || text === "") return "there is no text to say";
+  if (text.length > MAX_TEXT) return `the text is ${text.length} characters, over the ${MAX_TEXT} a spoken message may be`;
+  return URL_IN_TEXT.test(text) || TRAILING_STAMP.test(text) ? "the text holds a URL or a time stamp, which cannot be spoken" : null;
+}
+
+/** Kills the player `pid` through `ports` and waits for it to be gone. */
+async function stopPlayer(pid: number, ports: SpeakerPorts): Promise<void> {
+  const { processes } = ports.synthesis;
+  processes.signal(pid, "SIGTERM");
+  await waitWhileAlive(pid, ports);
+  if (processes.isAlive(pid)) processes.signal(pid, "SIGKILL");
+}
+
+async function waitWhileAlive(pid: number, ports: SpeakerPorts): Promise<void> {
+  const { processes } = ports.synthesis;
+  for (let waited = 0; processes.isAlive(pid) && waited < STOP_WAIT_MS; waited += STOP_POLL_MS) await ports.sleep(STOP_POLL_MS);
+}

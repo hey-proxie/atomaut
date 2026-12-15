@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CI_COST_RULE } from "./ci-rule.ts";
-import { closedWorkWords, closingWords, DECISION_RULE, decisionWords, EQUAL_PATCH_RULE, IMPOSSIBLE_BEFORE_MERGE_RULE, NO_SECTION_LINE, NO_TICKET_LINE, PLAN_DECISION_RULE, planDecisionWords, POST_MERGE_RULE, RATCHET_RULE, rereviewWords, REVIEW_DIFF_LIST_LIMIT, reviewDiffRule, reviewDiffWords, reviewWords, UNSUPPORTED_RULE, unrequiredRedWords } from "./prompt.ts";
+import { closedWorkWords, closingWords, DECISION_RULE, decisionWords, EQUAL_PATCH_RULE, IMPOSSIBLE_BEFORE_MERGE_RULE, NO_SECTION_LINE, NO_TICKET_LINE, PLAN_DECISION_RULE, PLAN_DEVIATION_RULE, planDecisionWords, POST_MERGE_RULE, RATCHET_RULE, rereviewWords, REVIEW_DIFF_LIST_LIMIT, reviewDiffRule, reviewDiffWords, reviewWords, UNSUPPORTED_RULE, unrequiredRedWords } from "./prompt.ts";
 
 const GATE = "Ready (not a draft) #7 at `h1` has settled green checks and no verdict at that head. Review it per .agent-org/roles/reviewer.md and post the verdict as it says.";
 const DONE_WHEN = "## Done-when\n\n### Before merge\n\n- a test\n\n### After merge (who runs it)\n\n- the chairman, after 0.9.0";
@@ -206,17 +206,20 @@ const ESCALATION = "Only these reach a person (the escalation list). Each has an
 test("A11-257: a reviewer does not re-raise a planned decision: the first review, the reprompt and the re-review carry the plan's decisions, the order of authority and the note-not-finding rule", () => {
   const first = reviewWords(GATE, { doneWhen: DONE_WHEN, decisions: DECISION, planDecisions: PLAN_DECISIONS, escalation: ESCALATION });
   const again = rereviewWords({ ...REREVIEW, replies: REPLY, decisions: DECISION, planDecisions: PLAN_DECISIONS, escalation: ESCALATION });
-  for (const [which, words] of [["a first review and a reprompt", first], ["a re-review", again]] as const) {
-    assert.ok(words.includes(`The plan's decisions, as the board read them:\n\n${PLAN_DECISIONS}`), `${which} quotes the plan's decisions`);
-    assert.ok(words.includes(PLAN_DECISION_RULE), `${which} carries the rule`);
-    assert.ok(words.includes(ESCALATION), `${which} carries the escalation list the decisions cannot override`);
-    const order = [DECISION_RULE, "The plan's decisions, as the board read them", PLAN_DECISION_RULE, ESCALATION, POST_MERGE_RULE].map((part) => words.indexOf(part));
-    assert.ok(order.every((at) => at >= 0) && order.every((at, i) => i === 0 || at > order[i - 1]), `${which}: the ticket's decisions, then the plan's, then the list, then the post-merge rule: ${order}`);
-  }
+  for (const [which, words] of [["a first review and a reprompt", first], ["a re-review", again]] as const) assertCarriesPlanDecisions(which, words);
   assert.match(PLAN_DECISION_RULE, /you do not request changes on a point a decision settled/);
   assert.match(PLAN_DECISION_RULE, /write a "Note \(not a finding\)" in your review body that quotes the decision and says why, and approve on that point/);
   assert.match(PLAN_DECISION_RULE, /in a first review, a reprompt and a re-review/);
 });
+
+/** Asserts that the prompt `words` of `which` quotes the plan's decisions and the rule, carries the escalation list, and puts them in the order of authority. */
+function assertCarriesPlanDecisions(which: string, words: string): void {
+  assert.ok(words.includes(`The plan's decisions, as the board read them:\n\n${PLAN_DECISIONS}`), `${which} quotes the plan's decisions`);
+  assert.ok(words.includes(PLAN_DECISION_RULE), `${which} carries the rule`);
+  assert.ok(words.includes(ESCALATION), `${which} carries the escalation list the decisions cannot override`);
+  const order = [DECISION_RULE, "The plan's decisions, as the board read them", PLAN_DECISION_RULE, ESCALATION, POST_MERGE_RULE].map((part) => words.indexOf(part));
+  assert.ok(order.every((at) => at >= 0) && order.every((at, i) => i === 0 || at > order[i - 1]), `${which}: the ticket's decisions, then the plan's, then the list, then the post-merge rule: ${order}`);
+}
 
 test("A11-257: the reviewer's order of authority is stated: the ticket's Decisions (latest first), the plan's decisions, the plan's text, its own rules; a plan line a ticket Decision contradicts is no finding", () => {
   assert.match(PLAN_DECISION_RULE, /1\. the ticket's Decisions, the latest entry first; 2\. the plan's decisions; 3\. the plan's text; 4\. your own general rules, your role file and the gate's rules among them\./);
@@ -272,15 +275,18 @@ const REFS_SENTENCE = `Other pull requests of this ticket are still open: ${OPEN
 const CLOSES_SENTENCE = `Every other pull request of this ticket has merged (${OPEN_SIBLING}, ${MERGED_SIBLING}), and this is the last step. It names the ticket \`Closes A11-253\`, with no \`Partial:\` line. \`Refs A11-253\` here is a finding.`;
 
 test("A11-274: each word's sentence is in the first review's prompt and in the re-review's, after the Done-when and before the CI cost rule", () => {
-  for (const [closing, sentence] of [[REFS, REFS_SENTENCE], [CLOSES, CLOSES_SENTENCE]] as const) {
-    const first = reviewWords(GATE, { doneWhen: DONE_WHEN, closing });
-    const again = rereviewWords({ number: 7, head: "a1b2c3d4e5f6", pr: "u", roleFile: "r.md", replies: [], body: [{ kind: "added", text: "Closes A11-253" }], doneWhen: DONE_WHEN, closing });
-    for (const words of [first, again]) {
-      assert.ok(words.includes(sentence), closing.word);
-      assert.ok(words.indexOf(DONE_WHEN) < words.indexOf(sentence) && words.indexOf(sentence) < words.indexOf(CI_COST_RULE), `${closing.word}: in its place`);
-    }
-  }
+  for (const [closing, sentence] of [[REFS, REFS_SENTENCE], [CLOSES, CLOSES_SENTENCE]] as const) assertSentenceInBothPrompts(closing, sentence);
 });
+
+/** Asserts that `sentence`, the one for the closing word of `closing`, is in the first review's prompt and the re-review's, after the Done-when and before the CI cost rule. */
+function assertSentenceInBothPrompts(closing: typeof REFS | typeof CLOSES, sentence: string): void {
+  const first = reviewWords(GATE, { doneWhen: DONE_WHEN, closing });
+  const again = rereviewWords({ number: 7, head: "a1b2c3d4e5f6", pr: "u", roleFile: "r.md", replies: [], body: [{ kind: "added", text: "Closes A11-253" }], doneWhen: DONE_WHEN, closing });
+  for (const words of [first, again]) {
+    assert.ok(words.includes(sentence), closing.word);
+    assert.ok(words.indexOf(DONE_WHEN) < words.indexOf(sentence) && words.indexOf(sentence) < words.indexOf(CI_COST_RULE), `${closing.word}: in its place`);
+  }
+}
 
 test("A11-274: a Refs with no sibling open is for a step that is not the plan's last, and a Closes with none merged says no other is open", () => {
   assert.equal(closingWords({ key: "A11-1", word: "refs", open: [], merged: [] }), "This pull request finishes a step that is not the plan's last, so `Refs A11-1` with a `Partial:` line is right. Do not ask for `Closes A11-1`.");
@@ -336,4 +342,34 @@ test("A11-375: above the limit the prompt gives the count and the command that l
 
 test("A11-375: a re-review given no diff is the one it was", () => {
   assert.equal(rereviewWords({ number: 7, head: HEAD, pr: "https://github.com/o/r/pull/7", roleFile: "r.md", replies: [], doneWhen: DONE_WHEN }).includes("own diff"), false);
+});
+
+test("HEY-82: a first review and a re-review of a pull request with plan decisions (a reprompt is worded by the same functions) say when the verdict is `needs a decision`, with both readings", () => {
+  const first = reviewWords(GATE, { doneWhen: DONE_WHEN, planDecisions: PLAN_DECISIONS });
+  const again = rereviewWords({ ...REREVIEW, replies: REPLY, planDecisions: PLAN_DECISIONS });
+  for (const words of [first, again]) assert.ok(words.includes(PLAN_DEVIATION_RULE), words);
+  assert.match(PLAN_DEVIATION_RULE, /your verdict is `needs a decision`, not `not convinced`/);
+  assert.match(PLAN_DEVIATION_RULE, /`pr-review-verdict <n> needs-decision <file>`/);
+  assert.match(PLAN_DEVIATION_RULE, /by <name>: needs a decision`/);
+  assert.match(PLAN_DEVIATION_RULE, /Reading 1 \(hold the plan\):.*Reading 2 \(accept the departure\):/);
+  assert.match(PLAN_DEVIATION_RULE, /A departure from the ticket's own Decisions is never this verdict/);
+  assert.equal(reviewWords(GATE, { doneWhen: DONE_WHEN }).includes(PLAN_DEVIATION_RULE), false, "a plan with no decision has none to depart from");
+});
+
+test("HEY-82: the re-review of a head this reviewer asked a decision on says it was a comment the door counts for nothing, not a block", () => {
+  const words = rereviewWords({ ...REREVIEW, replies: REPLY, askedDecision: true });
+  assert.ok(words.includes("since your `needs a decision` review"), words);
+  assert.ok(words.includes("so the door takes your verdict at this patch"), words);
+  assert.doesNotMatch(words, /Corrects review:|refused by the door/);
+  const blocked = rereviewWords({ ...REREVIEW, replies: REPLY });
+  assert.ok(blocked.includes("since your `not convinced` review"), blocked);
+  assert.match(blocked, /A `needs a decision` verdict is refused at this patch the same way: leave its file where it is/);
+});
+
+test("HEY-100: a re-review a person asked for with nothing new written says so, and one with a reply names it", () => {
+  const ask = { number: 7, head: "a1b2c3d4e5f6", pr: "https://github.com/o/r/pull/7", roleFile: "r.md", doneWhen: null, askedDecision: true } as const;
+  const bare = rereviewWords({ ...ask, replies: [] });
+  assert.ok(bare.includes("nothing new has been written since that review, and a person asked for the head to be read again"), bare);
+  assert.ok(!bare.includes("since that review ,"), bare);
+  assert.ok(rereviewWords({ ...ask, replies: [{ author: "w", url: "u", text: "t" }] }).includes("since that review a reply has been posted to it"));
 });

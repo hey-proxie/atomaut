@@ -32,9 +32,21 @@ export class MessagingPluginRefusal extends Error {}
 
 /** The provider that also listens (`listen`, messaging contract 1.1), for the listener: it reads the token and the chairman's chat id, and not the announcements channel, since a listener never announces. */
 export async function messagingListener(config: MessagingOn, context: MessagingContext = {}): Promise<MessagingProvider> {
-  const { module } = await loadMessagingModule(config.provider, context);
-  return module.create(pluginSettingsOf({ ...config, announcementsFile: null }, { conversation: true }), messagingPluginDeps(context)) as MessagingProvider;
+  return builtProvider(config.provider, pluginSettingsOf({ ...config, announcementsFile: null }, { conversation: true }), context);
 }
+
+/** The provider the plugin named `name` builds from `settings` in `context`. REFUSES a spoken one whose manifest does not say so, which `chairman:reply --dry-run` would show as written text. */
+async function builtProvider(name: string, settings: PluginSettings, context: MessagingContext): Promise<MessagingProvider> {
+  const { plugin, module } = await loadMessagingModule(name, context);
+  const provider = module.create(settings, messagingPluginDeps(context)) as MessagingProvider;
+  if (provider.capabilities?.spoken === true && plugin.spoken !== true) {
+    throw new MessagingPluginRefusal(`the messaging plugin ${name} was refused: its provider is spoken and its manifest does not say "agentOrg.spoken": true`);
+  }
+  return provider;
+}
+
+/** Whether the manifest of the plugin named `name` in `catalog` says its provider is spoken: read without building it. */
+export const isSpokenProvider = (name: string, catalog: Catalog = defaultCatalog()): boolean => pluginNamed(catalog, name)?.spoken === true;
 
 /** The plugin a configuration names, and its module: REFUSED by name when it is not a bundled plugin. */
 export async function loadMessagingModule(provider: string, { catalog = defaultCatalog(), importModule }: Pick<MessagingContext, "catalog" | "importModule"> = {}): Promise<Readonly<{ plugin: CatalogPlugin; module: PluginModule }>> {
@@ -42,16 +54,21 @@ export async function loadMessagingModule(provider: string, { catalog = defaultC
   if (plugin === undefined || plugin.concern !== "messaging" || plugin.where !== "bundled") {
     throw new MessagingPluginRefusal(`messaging.provider ${JSON.stringify(provider)} is not a messaging plugin this checkout runs: \`agent-org plugin list\` shows them`);
   }
+  return { plugin, module: await importOrRefuse(plugin, provider, importModule) };
+}
+
+/** The module of `plugin`, which the configuration names `provider`, imported with `importModule`: a loader's refusal is this one's. */
+async function importOrRefuse(plugin: CatalogPlugin, provider: string, importModule: MessagingContext["importModule"]): Promise<PluginModule> {
   try {
-    return { plugin, module: await importPlugin(plugin, importModule) };
+    return await importPlugin(plugin, importModule);
   } catch (error) {
     throw new MessagingPluginRefusal(`the messaging plugin ${provider} was refused: ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 
-/** The settings the plugin takes from a configuration: the files its `messaging` key names, already resolved. `summary` and `milestones` are the core's and are not given. */
+/** The settings the plugin takes from a configuration: its own keys, and the files its `messaging` key names, already resolved. `summary` and `milestones` are the core's and are not given. */
 export function pluginSettingsOf(config: MessagingOn, extra: PluginSettings = {}): PluginSettings {
-  return { tokenFile: config.tokenFile, chairmanFile: config.chairmanFile, announcementsFile: config.announcementsFile, ...extra };
+  return { ...config.plugin, tokenFile: config.tokenFile, chairmanFile: config.chairmanFile, announcementsFile: config.announcementsFile, ...extra };
 }
 
 /** The deps a messaging plugin runs with: the real programs and files, the caller's `fetch`, clock and log, and the secret helpers. */
@@ -76,6 +93,5 @@ export function pluginProviders({ announcements = true }: Readonly<{ announcemen
  * moment of building.
  */
 export async function messagingProvider(config: MessagingOn, context: MessagingContext = {}): Promise<MessagingProvider> {
-  const { module } = await loadMessagingModule(config.provider, context);
-  return module.create(pluginSettingsOf(config), messagingPluginDeps(context)) as MessagingProvider;
+  return builtProvider(config.provider, pluginSettingsOf(config), context);
 }

@@ -1,0 +1,21 @@
+/**
+ * no-token: none -- copies files into a temporary directory; nothing here reaches `gh`, `herdr` or `git`
+ *
+ * HEY-96: a copy of the tool never reads the run's state directory, and is never left to the machine's `HOME`.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { tmpDir } from "../lib/tmp-fixture.ts";
+import { copyToolAndProject, toolFile } from "./copied-tool-fixture.ts";
+
+const stateDirOf = (hostFile: string | undefined): unknown => (JSON.parse(readFileSync(hostFile ?? "", "utf8")) as { stateDir?: unknown }).stateDir;
+
+test("HEY-96: a copy's host declares no `stateDir`, and the copy is the `HOME` it is run with unless its caller names another", () => {
+  assert.ok(stateDirOf(process.env.AGENT_ORG_HOST), "POSITIVE CONTROL: the run's host, which the copy's is made from, declares one");
+  const root = tmpDir("copied-tool-state-");
+  const entry = toolFile("src/lib/git-env.ts");
+  const { env } = copyToolAndProject(entry, [entry], root);
+  assert.equal(stateDirOf(env.AGENT_ORG_HOST), undefined);
+  assert.equal(env.HOME, root);
+});

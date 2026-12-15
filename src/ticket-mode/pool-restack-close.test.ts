@@ -183,6 +183,41 @@ test("A11-248: after a restart a read that still shows the head from before the 
   assert.equal(closes(), 1, "it is closed once a head past the restack reads empty twice");
 });
 
+test("HEY-90: an empty member of a run a person stopped is left open", async () => {
+  const { host, pool, next, closes, restacked, emptied } = world();
+  await restacked();
+  emptied();
+  Object.assign(next(), { outcome: { kind: "stopped" }, opened: [{ repo: "agent-org", url: NEXT }] });
+  await pool.retargetStacked();
+  await pool.retargetStacked();
+  await assertKeptOpen({ host, next, closes });
+});
+
+test("HEY-90: after a restart, a ticket the tracker settles while the member's files are read has nothing merged into its branch", async () => {
+  const { host, next, restacked, emptied, fixture } = world();
+  await restacked();
+  emptied();
+  const restarted = fixture.restart({ codeHost: { ...host, readPullFeedback: async (url, account) => {
+    Object.assign(next(), { trackerState: "completed" });
+    return host.readPullFeedback(url, account);
+  } } });
+  const askedBefore = host.branchUpdates.asked.length;
+  await restarted.retargetStacked();
+  assert.equal(host.branchUpdates.asked.length, askedBefore);
+});
+
+test("HEY-90: an empty member whose ticket the tracker settles while its files are read is left open", async () => {
+  let settling = false;
+  const { host, pool, next, closes, emptyOnce } = world({ codeHost: (fake) => ({ ...fake, readPullFeedback: async (url, account) => {
+    if (settling) Object.assign(next(), { trackerState: "completed" });
+    return fake.readPullFeedback(url, account);
+  } }) });
+  await emptyOnce();
+  settling = true;
+  await pool.retargetStacked();
+  await assertKeptOpen({ host, next, closes });
+});
+
 test("A11-248: a member whose restack conflicted is never closed, whatever its files", async () => {
   const { host, pool, next, closes, emptied } = world({ next: { rounds: 3, conflictBase: { [NEXT]: `merged ${BOTTOM}` } } });
   host.branchUpdates.answers.set(NEXT, { kind: "conflict" });
@@ -240,10 +275,10 @@ test("A11-248: a member another run is stacked on is not closed, so that run kee
 
 test("A11-248: a member that is closed is not handed to the arm bot, and one the board could not close still is, as before", async () => {
   /** The reviewer approves the restacked head after the board has read the member empty once. */
-  const approved = (w: ReturnType<typeof world>) => {
+  const approved = (scene: ReturnType<typeof world>) => {
     const ready = { pullHeads: { [NEXT]: { head: MERGED_IN_HEAD, approved: true, review: "approved" as const, red: [], pending: [] } }, outcomeHeads: { [NEXT]: MERGED_IN_HEAD } };
-    w.fixture.store.set({ ...w.fixture.store.get(), entries: w.fixture.store.get().entries.map((entry) => (entry.ticket.key === "A11-2" ? { ...entry, ...ready } : entry)) });
-    w.host.stackMerges.facts.set(NEXT, { stacked: true });
+    scene.fixture.store.set({ ...scene.fixture.store.get(), entries: scene.fixture.store.get().entries.map((entry) => (entry.ticket.key === "A11-2" ? { ...entry, ...ready } : entry)) });
+    scene.host.stackMerges.facts.set(NEXT, { stacked: true });
   };
   const closed = world();
   await closed.emptyOnce();

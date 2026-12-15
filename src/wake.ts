@@ -39,7 +39,6 @@ import { DEFAULT_CAPS, ESCALATION_KIND, ESCALATION_USE, claimFacts, escalationLo
 import { decisionLogPathFrom, decisionSwitchesPath } from "./decision-provider.ts";
 import { JUDGMENT_CAUSES } from "./cause-declaration.ts";
 import { readReviewerRegistry } from "./work-gate/causes/org-health-reviewer-auth.ts";
-import { reviewerInstance } from "./review-attribution.ts";
 import { SIGNALS } from "./org-health/thresholds.ts";
 import { orderStallReading, panePromptReading } from "./org-health/overdue-readings.ts";
 import { orgHealthOrders } from "./org-health/fleet-build-readings.ts";
@@ -47,7 +46,7 @@ import { REPO } from "./project-identity.ts";
 import { rows } from "./plugins/rows.ts";
 import { roleBriefPath } from "./project-roles.ts";
 import { serveOrdersByRun } from "./serve-by-run.ts";
-import { pauseRefusal, type AccountLimit } from "./account-limit.ts";
+import type { AccountLimit } from "./account-limit.ts";
 import { createOrchestratorOneShot } from "./orchestrator-one-shot.ts";
 import { createCeoOneShot } from "./ceo-one-shot.ts";
 import { spawnMemoryGate } from "./spawn-memory-floor.ts";
@@ -58,8 +57,9 @@ import { drainNow, escalationMemory, exitCannotAsk, keptClaimsPath, memoised, pe
 import { CONTEXT_ACTION, MAX_DELIVERIES, TRANSCRIPT_READER, newestTranscriptRead, registerSpawn, settleAbsentInstance, type LaunchFacts } from "./wake/fyi-delivery-and-limits.ts";
 import { claimOrdersIn, claimOrdersPath, deferralAges, escalateStuck, instanceCounts, orderClockIn, readDeferralHistory, readHostLoad, readLedgerDeliveries, readTextOrNull, refusalReport, stalledOrdersOf, startBudgetDeferrals } from "./wake/merge-queue-wait.ts";
 import { START_BUDGET_MS, reviewerAppOf, rosterFrom, spawnEnvironment, spawnWorker, type ClaimedRow, type ReviewerEntry, type SpawnClaimer } from "./wake/pull-request-spawn-orders.ts";
-import { EXIT, SPAWN_CAUSES, defaultGh, defaultRun, guardedGh, limitMenuTick, unavailableReason } from "./wake/exit-and-limits.ts";
-import { HOST_REPOS, PRIMARY_CHECKOUT, backlogReport, deliver, dropExpiredFyis, foldFyis, handoffBacklog, promptTarget, retireRiddenFyis, ridingGateOrders, staleReport, trackerRepositoryOf, wakeIdOf } from "./wake/fyi-queue.ts";
+import { EXIT, SPAWN_CAUSES, defaultGh, defaultRun, guardedGh, limitMenuTick, allowanceRefusal } from "./wake/exit-and-limits.ts";
+import { HOME_SETTINGS } from "./project-config.ts";
+import { HOST_REPOS, backlogReport, deliver, dropExpiredFyis, foldFyis, handoffBacklog, promptTarget, retireRiddenFyis, ridingGateOrders, staleReport, trackerRepositoryOf, wakeIdOf } from "./wake/fyi-queue.ts";
 import { layoutUnder, readRowForTier, rebuildCheckOn, routesForStarts, sayClaimRefusal, sayToolchainRefusal, spawnClaimability, spawnClaimer, type RouteKey, withOneShotLanes, worktreeToolchainReason } from "./wake/release-line-and-seats.ts";
 import { RESET, VOIDED, deliveryCounts, handoffQueuePath, isLeadSeat, ledgerPathFrom, nothingToDeliver, parseOrders, readHandoffs, undelivered } from "./wake/seat-reset.ts";
 import { WAKE_TTL_MS, deliverHandoffs, dropUnknownHandoffs, endedRuns, holderOf, ledgerLine, readLedger, sparePathsFrom } from "./wake/session-endings.ts";
@@ -132,7 +132,7 @@ async function main() {
   // agent-org#1412: with no pause in force, a seat parked on the limit menu whose reset has passed is freed (`esc`), so it can take work again (`limitMenuTick`).
   const accountPause = limitMenuTick(agents);
   const escalated = performEscalations(agents.map((a) => a.label), { run: defaultRun, gh: defaultGh, post: guardedGh, ledgerPath, worktreesDir: hostLayout.worktreesDir, launch: hostLayout,
-    haikuDefault: { on: haikuDefaultOn({ switchesPath: decisionSwitchesPath(PRIMARY_CHECKOUT) }), refused: (label) => instanceRefused(label) }, accountPause });
+    haikuDefault: { on: haikuDefaultOn({ switchesPath: decisionSwitchesPath(HOME_SETTINGS) }), refused: (label) => instanceRefused(label) }, accountPause });
   for (const line of escalated.lines) process.stdout.write(`${line}\n`);
 
   const { waiting, fyis, backlog } = queuedWorkOf(handoffs, agents, { roster, ledgerPath, queuePath, accountPause });
@@ -142,7 +142,7 @@ async function main() {
   // AUTHORED ORDERS FIRST. One has already been refused once and has been waiting since; a derived cause
   // has not, and will be re-derived unchanged by the next tick if it loses the session to this one.
   // agent-org#1307: WHILE THE PAUSE HOLDS, A HANDOFF TO A CLAUDE SEAT IS REFUSED AS AN OUT-OF-ALLOWANCE SEAT IS; a Codex reviewer is not a Claude seat.
-  const unavailable = memoised((label) => accountPause !== null && reviewerInstance(label) === null ? pauseRefusal(accountPause) : unavailableReason(label));
+  const unavailable = memoised(allowanceRefusal(accountPause));
   const clock = orderClockIn(join(dirname(ledgerPath), "last-order"));
   const handed = deliverHandoffs(waiting, agents, roster, { queuePath, unavailable, clock, goneSeats: released });
   // STALE MEANS STILL WAITING, so it is asked AFTER the delivery and against what the delivery carried.
@@ -176,10 +176,10 @@ async function main() {
   // agent-org#904: AN ORDER WHOSE CLASS THE PROJECT SET TO `run` IS SERVED HERE, BEFORE `deliver`, because `deliver` is synchronous and a run is not. A project with no `.agent-org/seats.json`,
   // or whose classes are all `seat`, gets an empty map after one file read, and `deliver` below is then called exactly as it was.
   const served = await serveOrdersByRun(ready, {
-    ledgerPath, projectDir: PRIMARY_CHECKOUT, gh: guardedGh,
+    ledgerPath, projectDir: HOME_SETTINGS, gh: guardedGh,
     scopeOf: (key) => (key === "" ? REPO : trackerRepositoryOf(key)),
     roleBrief: readRoleBrief,
-    decisionDeps: { host, switchesPath: decisionSwitchesPath(PRIMARY_CHECKOUT), logPath: decisionLogPathFrom(ledgerPath) }, accountPause,
+    decisionDeps: { host, switchesPath: decisionSwitchesPath(HOME_SETTINGS), logPath: decisionLogPathFrom(ledgerPath) }, accountPause,
   });
   // A SEAT THE FIRST DELIVERY FOUND ENDED IS ENDED FOR THE SECOND (#3568): one `agent_not_found` per label per tick, not one per order.
   // agent-org#1348: a live reviewer's token is refreshed BEFORE it expires, so `plugins/github/wrapper/gh` in its sandbox never has to mint with the key. An outside

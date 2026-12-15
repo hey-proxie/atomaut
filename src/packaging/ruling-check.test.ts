@@ -24,6 +24,7 @@ import { REPO } from "../project-identity.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
+import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
 
 afterEach(() => forgetActivation());
 
@@ -84,9 +85,9 @@ test("#2997: swept, the same ruling PASSES and the tick marks it took-effect, on
   const failing = rulingTick({ stateDir: dir, world: worldOf(swept()), now: at("2026-10-02T10:45:00Z"), comment: (_i, line) => comments.push(line) });
   assert.deepEqual(failing, []);
   assert.deepEqual(readRulings(dir).rulings.map((r) => [r.id, r.resolved]), [[id, true]]);
-  assert.equal(readFileSync(join(dir, RULINGS_FILE), "utf8").split("\n").filter((l) => l.includes("took-effect")).length, 1);
+  assert.equal(readFileSync(join(dir, RULINGS_FILE), "utf8").split("\n").filter((line) => line.includes("took-effect")).length, 1);
   rulingTick({ stateDir: dir, world: worldOf(swept()), now: at("2026-10-02T10:50:00Z"), comment: () => assert.fail("a resolved ruling is not read") });
-  assert.equal(readFileSync(join(dir, RULINGS_FILE), "utf8").split("\n").filter((l) => l.includes("took-effect")).length, 1);
+  assert.equal(readFileSync(join(dir, RULINGS_FILE), "utf8").split("\n").filter((line) => line.includes("took-effect")).length, 1);
 }));
 
 test("#2997 AN EMPTINESS THAT CAN BE NON-EMPTY: the same predicates over an empty population pass, and the failing fixture is NOT empty (the control)", () => {
@@ -99,7 +100,7 @@ test("#2997 AN EMPTINESS THAT CAN BE NON-EMPTY: the same predicates over an empt
 test("#2997 GRACE: a failing check inside its grace offers nothing and posts nothing; past it, one order per tick-HOUR and one comment ever", () => scratch((dir) => {
   const { id } = record(dir) as { id: string };
   const comments: [number, string][] = [];
-  const tick = (iso: string) => rulingTick({ stateDir: dir, world: worldOf(staleState()), now: at(iso), comment: (i, l) => comments.push([i, l]) });
+  const tick = (iso: string) => rulingTick({ stateDir: dir, world: worldOf(staleState()), now: at(iso), comment: (i, text) => comments.push([i, text]) });
   assert.equal(DEFAULT_GRACE_MINUTES, 20);
   assert.deepEqual(tick("2026-10-02T10:59:00Z"), [], "19 minutes in: inside the grace");
   assert.deepEqual(comments, []);
@@ -122,7 +123,7 @@ test("#2997: a comment that cannot be posted is retried next tick, and the order
   record(dir);
   const lines: string[] = [];
   let calls = 0;
-  const tick = (iso: string) => rulingTick({ stateDir: dir, world: worldOf(staleState()), now: at(iso), log: (l) => lines.push(l),
+  const tick = (iso: string) => rulingTick({ stateDir: dir, world: worldOf(staleState()), now: at(iso), log: (line) => lines.push(line),
     comment: () => { if (++calls === 1) throw new Error("HTTP 502"); } });
   assert.equal(tick("2026-10-02T11:01:00Z").length, 1);
   assert.match(lines.join("\n"), /could not post on #2988/);
@@ -190,7 +191,7 @@ test("#2997: recording is idempotent, and a record that cannot be read is said s
   assert.equal(readFileSync(join(dir, RULINGS_FILE), "utf8").split("\n").filter(Boolean).length, 1);
   appendFileSync(join(dir, RULINGS_FILE), "{not json\n");
   const lines: string[] = [];
-  assert.deepEqual(rulingTick({ stateDir: dir, world: worldOf(staleState()), now: at("2026-10-02T15:00:00Z"), comment: () => {}, log: (l) => lines.push(l) }), []);
+  assert.deepEqual(rulingTick({ stateDir: dir, world: worldOf(staleState()), now: at("2026-10-02T15:00:00Z"), comment: () => {}, log: (line) => lines.push(line) }), []);
   assert.match(lines.join("\n"), /could not be read, so no ruling was checked/);
   assert.equal(readRulings(dir).status, "unreadable");
 }));
@@ -211,14 +212,14 @@ test("#2997 THE GATE: a rulings.jsonl it cannot read is SAID (through `rulingOrd
   appendFileSync(join(dir, RULINGS_FILE), "{not json\n");
   const { world, run } = codeHost();
   const lines: string[] = [];
-  assert.deepEqual(rulingOrdersNow({ prsRead: [], openRowsRead: [], now: at("2026-10-02T12:00:00Z") }, { stateDir: dir, run, log: (l) => lines.push(l) }), []);
+  assert.deepEqual(rulingOrdersNow({ prsRead: [], openRowsRead: [], now: at("2026-10-02T12:00:00Z") }, { stateDir: dir, run, log: (line) => lines.push(line) }), []);
   assert.match(lines.join("\n"), /could not be read, so no ruling was checked/);
   assert.deepEqual(world.calls, []);
   assert.deepEqual(world.rows.get(2988)!.comments, [], "and nothing is posted");
 }));
 
 test("#2997 THE CLI: `--on 2988 --check ...` records; no check is refused with exit 1 and nothing written", () => scratch((home) => {
-  const env = { PATH: process.env.PATH ?? "", HOME: home, ...(process.env.AGENT_ORG_HOST && { AGENT_ORG_HOST: process.env.AGENT_ORG_HOST }) };
+  const env = { PATH: process.env.PATH ?? "", HOME: home, AGENT_ORG_HOST: hostFileWithoutStateDir() };
   const state = join(home, ".cache", "a11ign");
   const refused = spawnSync(process.execPath, [RECORD_CLI, "--session=ceo", "--on", "2988"], { encoding: "utf8", env });
   assert.equal(refused.status, 1);

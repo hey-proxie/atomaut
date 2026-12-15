@@ -1,0 +1,12 @@
+# RECONSTRUCTION, not a capture: Claude Code's one-time "Bypass Permissions mode" warning, as HEY-2's runs sat on it on 2026-12-13, with the two choices `agent-tool-update.test.ts` records (HEY-5).
+ WARNING: Claude Code running in Bypass Permissions mode
+
+ In Bypass Permissions mode, Claude Code will not ask for your approval before running potentially dangerous commands.
+ This mode should only be used in a sandboxed container/VM that has restricted internet access.
+
+ By proceeding, you accept all responsibility for actions taken while running in Bypass Permissions mode.
+
+ ❯ 1. No, exit
+   2. Yes, I accept
+
+ Enter to confirm · Esc to cancel

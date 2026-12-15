@@ -11,21 +11,11 @@ import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
 import type { TicketSource } from "../../src/plugins/contracts/tracker.ts";
 import type { ServiceCall } from "../../src/plugins/manifest.ts";
 import { FAKE_REPO, type FakeIssue, fakeGitHub, fakeIssue } from "./fake-github.ts";
-import { create } from "./index.ts";
+import { create, doctorChecks } from "./index.ts";
 import { numberOf, priorityOf, stateOf, ticketLabelsOf } from "./mapping.ts";
 
 const TOKEN_FILE = "/k/token";
 const PLAN = "/plans/A-0001-plan-x.md";
-
-function sourceOver(issues: FakeIssue[], milestones: { number: number; title: string; description: string | null }[] = []): { source: TicketSource; github: ReturnType<typeof fakeGitHub> } {
-  const github = fakeGitHub(issues, milestones);
-  const files: Record<string, string> = { [TOKEN_FILE]: "ghp_x\n", [PLAN]: "# The plan\n" };
-  const readFile = (path: string): string => {
-    if (path in files) return files[path];
-    throw new Error(`ENOENT: ${path}`);
-  };
-  return { source: create({ repo: FAKE_REPO, token: { path: TOKEN_FILE } }, fakePluginDeps({ fetch: github.fetch, readFile })), github };
-}
 
 test("the mapping: a state label, a closing reason, a priority label and a label group each read as Linear's", () => {
   assert.equal(stateOf({ state: "open", state_reason: null }, []).name, "Backlog", "an open issue with no state label is in Backlog");
@@ -69,16 +59,21 @@ test("a plan is kept as a comment once, moves a Backlog ticket to the planned st
   const ticket = await source.read("GH-1");
   assert.deepEqual([ticket?.status, ticket?.uploads], ["Planned", ["A-0001-plan-x.md"]]);
   assert.deepEqual((await source.readComments!("GH-1")).comments, [], "a plan comment is a file, not discussion");
+  await assertDownloadsPlan(source, ticket!);
+  await source.detachPlan!("GH-1", ["A-0001-plan-x.md"]);
+  assert.deepEqual((await source.read("GH-1"))?.uploads, []);
+});
+
+/** Downloads the plan of `ticket` from `source` into a directory of its own, checks that it is the one file attached, and removes the directory. */
+async function assertDownloadsPlan(source: ReturnType<typeof sourceOver>["source"], ticket: Parameters<ReturnType<typeof sourceOver>["source"]["download"]>[0]): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(), "github-issues-"));
   try {
-    const [path, ...rest] = await source.download(ticket!, dir);
+    const [path, ...rest] = await source.download(ticket, dir);
     assert.deepEqual([readFileSync(path, "utf8"), rest], ["# The plan\n", []]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-  await source.detachPlan!("GH-1", ["A-0001-plan-x.md"]);
-  assert.deepEqual((await source.read("GH-1"))?.uploads, []);
-});
+}
 
 test("undoAutomaticCompletion reopens an issue GitHub closed from a commit, in its labelled state, and leaves a person's closing alone", async () => {
   const byCommit = { event: "closed", commit_id: "abc123", actor: { type: "User" } };
@@ -137,4 +132,20 @@ test("every call goes through the board's outside client (A11-436), which owns t
   await source.comment!("GH-1", "a note");
   assert.equal(calls.length, github.requests.length, "no request bypasses the client");
   assert.deepEqual(calls.map(({ once }) => once), github.requests.map(({ method }) => method === "POST"), "a POST is made once, every other call may be tried again");
+});
+
+function sourceOver(issues: FakeIssue[], milestones: { number: number; title: string; description: string | null }[] = []): { source: TicketSource; github: ReturnType<typeof fakeGitHub> } {
+  const github = fakeGitHub(issues, milestones);
+  const files: Record<string, string> = { [TOKEN_FILE]: "ghp_x\n", [PLAN]: "# The plan\n" };
+  const readFile = (path: string): string => {
+    if (path in files) return files[path];
+    throw new Error(`ENOENT: ${path}`);
+  };
+  return { source: create({ repo: FAKE_REPO, token: { path: TOKEN_FILE } }, fakePluginDeps({ fetch: github.fetch, readFile })), github };
+}
+
+test("HEY-8: GitHub Issues has no setup operations, so doctor warns that the tracker cannot be checked and offers nothing", async () => {
+  const rows = await doctorChecks({ repo: FAKE_REPO, token: { path: "/no/token" } }, fakePluginDeps({ readFile: () => "ghp_x" }));
+  assert.deepEqual(rows.at(-1), { name: "tracker states", ok: true, warning: true, detail: "this tracker cannot be checked: it has no setup operations", fix: "check by hand that the states and labels its settings name are there" });
+  assert.equal(create({ repo: FAKE_REPO, token: { path: "/no/token" } }, fakePluginDeps({ readFile: () => "ghp_x" })).setup, undefined);
 });

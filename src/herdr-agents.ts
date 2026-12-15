@@ -70,10 +70,10 @@ const defaultRunAsync = (args: string[]) => herdrRunAsync(args);
 /**
  * {@link herdrRun} without holding the loop (A11-379): the same program, bound and stderr rule, run through `realExecAsync` so the event loop goes on while herdr answers. It resolves stdout. A non-zero exit, a
  * timeout or a herdr that cannot start rejects with {@link herdrAnswer}'s error. It is made once and counted by `realExecAsync`, outside the board's client: the pool's own herdr calls go through that client
- * (`ticket-mode/pool-herdr.ts`).
+ * (`ticket-mode/pool-herdr.ts`). An aborted `signal` stops the program, and the call rejects.
  */
-export async function herdrRunAsync(args: string[], timeout: number = 30_000): Promise<string> {
-  return herdrAnswer(args, await realExecAsync("herdr", args, { timeoutMs: timeout }));
+export async function herdrRunAsync(args: string[], timeout: number = 30_000, signal?: AbortSignal): Promise<string> {
+  return herdrAnswer(args, await realExecAsync("herdr", args, { timeoutMs: timeout, signal }));
 }
 
 /**
@@ -409,7 +409,7 @@ const paneRefusal = (label: string, err: unknown) => ({ refusal: `herdr could no
 export function herdrReason(err: unknown, max: number = REFUSAL_EXCERPT) {
   const stderr = (err as any)?.stderr;
   const line = (typeof stderr === "string" || Buffer.isBuffer(stderr) ? String(stderr) : "")
-    .split("\n").map((l) => l.trim()).find((l) => l !== "");
+    .split("\n").map((stderrLine) => stderrLine.trim()).find((stderrLine) => stderrLine !== "");
   return line === undefined ? firstLine(err, max) : line.slice(0, max);
 }
 
