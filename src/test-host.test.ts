@@ -86,6 +86,8 @@ test("A11-587: what the run reads from the machine's home that is not its state 
   assert.equal(env.A11Y_PRIVATE_TMP_BASE, join(machine, ".cache", "a11ign", "tmp"));
   assert.equal(env.npm_config_store_dir, join(machine, ".local", "share", "pnpm", "store"));
   assert.equal(env.npm_config_cache_dir, join(machine, ".cache", "pnpm"));
+  assert.equal(env.pnpm_config_store_dir, join(machine, ".local", "share", "pnpm", "store"), "HEY-111: pnpm 12 reads its own prefix, not npm_config_*");
+  assert.equal(env.pnpm_config_cache_dir, join(machine, ".cache", "pnpm"), "HEY-111: pnpm 12 reads its own prefix, not npm_config_*");
   assert.equal(env.COREPACK_HOME, "/named/corepack", "a name the caller gave is not replaced");
   remove();
   const unnamed: NodeJS.ProcessEnv = { HOME: machine };
