@@ -58,7 +58,7 @@ function runChild(code: string, root: string, host: string): Promise<ChildRun> {
   const out = { stdout: "", stderr: "" };
   child.stdout.on("data", (chunk) => { out.stdout += chunk; });
   child.stderr.on("data", (chunk) => { out.stderr += chunk; });
-  return new Promise((done) => child.on("exit", (code) => done({ code, ...out, loadedRowMode: existsSync(log) && readFileSync(log, "utf8").length > 0 })));
+  return new Promise((done) => child.on("exit", (status) => done({ code: status, ...out, loadedRowMode: existsSync(log) && readFileSync(log, "utf8").length > 0 })));
 }
 
 const importOf = (file: string): string => JSON.stringify(pathToFileURL(join(SRC, file)).href);
