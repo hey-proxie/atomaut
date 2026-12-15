@@ -12,7 +12,7 @@ import { mergeNote, notMergingLine } from "../ticket-mode/board-view/not-merging
 import { outOfQueuePulls, outOfQueueWords, type OutOfQueuePull } from "../ticket-mode/board-view/out-of-queue.ts";
 import { conflictNote, conflictingPulls } from "../ticket-mode/board-view/pull-conflict.ts";
 import { pullLabel } from "../ticket-mode/board-view/pull-label.ts";
-import { runStatus, waitsOn } from "../ticket-mode/board-view/pull-status-and-notes.ts";
+import { isParked, runStatus, waitsOn } from "../ticket-mode/board-view/pull-status-and-notes.ts";
 import { cancelledStopNote, reasonOf } from "../ticket-mode/board-view/run-reason.ts";
 import { afterMergeOf, remainingStepOf, type PlanStep } from "../ticket-mode/board-view/plan-steps.ts";
 import { openPulls, type ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
@@ -245,8 +245,9 @@ function needsYouItems(entries: readonly ViewEntry[], now: number): AttentionIte
 /** The tool call that starts the plan step a finished run left: `queue` queues it, where `retry` would only make the run's pull requests again (HEY-106). */
 const QUEUE_ACT = (key: string): string => `queue(keys: ["${key}"])`;
 
-/** The plan step that remains behind the card's `line` for `entry`, when that line is the stall of a merged partial pull request (`afterMergeOf`) and the plan still has a step after it ({@link remainingStepOf}); else null. PURE. */
+/** The plan step that remains behind the card's `line` for `entry`, when that line is the stall of a merged partial pull request (`afterMergeOf`) and the plan still has a step after it ({@link remainingStepOf}); else null. A parked run is released first, and `queue` starts none. PURE. */
 function remainderBehind(entry: ViewEntry, line: string | null): PlanStep | null {
+  if (isParked(entry)) return null;
   const after = afterMergeOf(entry);
   return after !== null && "stalled" in after && line?.includes(after.stalled) === true ? remainingStepOf(entry) : null;
 }

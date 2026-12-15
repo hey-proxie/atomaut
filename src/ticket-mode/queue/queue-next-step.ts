@@ -7,7 +7,7 @@
 // A TICKET THE TRACKER'S OWN INTEGRATION COMPLETED ON THAT MERGE (A11-178) is put back first, so the step is queued: {@link earlyCompletions} are the runs to ask the tracker about, and {@link earlyCompletionComment} is what the board posts when it puts one back.
 import { isParked } from "../board-view/pull-status-and-notes.ts";
 import { completedEarly, settledByPulls } from "../board-view/pull-settled.ts";
-import { afterMergeOf, afterPartialMerge, isStepMerging, mergedUrlsOf, remainingStepOf, stepBranchOf, stepNamed, type MergedStep, type PlanStep, type StepBase } from "../board-view/plan-steps.ts";
+import { afterMergeOf, afterPartialMerge, mergedUrlsOf, remainingStepOf, stepBranchOf, stepNamed, type MergedStep, type PlanStep, type StepBase } from "../board-view/plan-steps.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import { find, replace, SETTLED, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
@@ -69,11 +69,13 @@ export function queueNextStep(queue: Queue, key: string, step: MergedStep, now: 
 function nextStepRun(entry: Entry, next: Readonly<{ step: MergedStep; base: StepBase | undefined }>, now: number): Entry {
   const { step, base } = next;
   const { ticket: own, repos, model, effort, planned, paths, stepPaths, plannedRepo, projectRepo, planSteps, brokenBlockers } = entry;
-  // The step that merged may already be in the record, open: a round on its pull request carried it along while the step above it waited (HEY-106). The merged record replaces it, so the step is recorded once.
-  const steps = (entry.steps ?? []).filter((recorded) => !isStepMerging(recorded, step.step, step.prs));
+  // The step that finished may already be in the record: open, when a round on its pull request carried it along while the step above it waited (HEY-106), or merged on other pull requests. One record of it stays, with every pull request it merged on.
+  const recorded = (entry.steps ?? []).filter((each) => each.step === step.step);
+  const finished: MergedStep = { ...step, prs: [...new Set([...recorded.flatMap(({ prs }) => prs), ...step.prs])] };
+  const steps = [...(entry.steps ?? []).filter((each) => each.step !== step.step), finished];
   const ticket = base === undefined ? own : { ...own, branch: stepBranchOf(base.branch, step.step + 1) };
   return { ticket, repos, model, effort, ...(base === undefined ? {} : { stepBase: base }), ...(planned ? { planned } : {}), ...(brokenBlockers ? { brokenBlockers } : {}), ...(paths ? { paths } : {}), ...(stepPaths ? { stepPaths } : {}), ...(plannedRepo !== undefined ? { plannedRepo } : {}),
-    ...(projectRepo !== undefined ? { projectRepo } : {}), ...(planSteps !== undefined ? { planSteps } : {}), steps: [...steps, step], phase: "queued", queuedAt: now };
+    ...(projectRepo !== undefined ? { projectRepo } : {}), ...(planSteps !== undefined ? { planSteps } : {}), steps, phase: "queued", queuedAt: now };
 }
 
 /** Drop the declaration of what remains of `key`'s ticket (A11-173): a worker's `done` says nothing remains to build, and a round that ends as `reviewed` instead keeps it unless this is called. */

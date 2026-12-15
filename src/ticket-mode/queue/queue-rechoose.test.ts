@@ -89,11 +89,10 @@ const partlyMerged = (over: Partial<Entry> = {}): Queue => replace(finishedWith(
 }) as typeof entry);
 
 test("HEY-106: queue on a finished ticket with a step left queues that step, on the choice it has, and says which step", () => {
-  const earlier = { step: 1, of: 2, prs: [OTHER_PR] };
-  const stalled = partlyMerged({ steps: [earlier] });
+  const stalled = partlyMerged({ steps: [{ step: 1, of: 2, prs: [OTHER_PR] }] });
   const stall = afterMergeOf(find(stalled, KEY)!);
   assert.deepEqual(stall, { stalled: "Partial merged: step 1 of 2. What remains is step 2. Step 1 is not after step 1: nothing was queued" }, "POSITIVE CONTROL: the board stalled on it");
-  for (const [from, steps] of [[partlyMerged(), [{ step: 1, of: 2, prs: [STEP_ONE_PR] }]], [stalled, [earlier, { step: 1, of: 2, prs: [STEP_ONE_PR] }]]] as const) {
+  for (const [from, steps] of [[partlyMerged(), [{ step: 1, of: 2, prs: [STEP_ONE_PR] }]], [stalled, [{ step: 1, of: 2, prs: [OTHER_PR, STEP_ONE_PR] }]]] as const) {
     const { queue, choices } = queueOnChoice(from, { ...request([ticketOf(KEY)]), keepExisting: true });
     const entry = find(queue, KEY)!;
     assert.deepEqual(choices, [{ key: KEY, outcome: "next-step", ...SONNET, step: { step: 2, of: 2 } }]);

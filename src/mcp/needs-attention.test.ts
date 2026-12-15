@@ -119,9 +119,15 @@ test("HEY-106: a finished run stalled with a plan step left names that step and 
   assert.equal(item.act, "queue(keys: [\"A11-589\"])");
 });
 
+test("HEY-106: a parked finished run stalled with a step left is not told to queue, which starts none while its workspace is held", () => {
+  const item = needsYouItemOf({ ...STALLED_589, workspace: "w9", pane: "w9-1" });
+  assert.doesNotMatch(item.reason, /What remains is step \d+ of \d+: queue/);
+  assert.doesNotMatch(item.act, /queue\(/);
+});
+
 test("HEY-106: a finished run stalled with no step left, or with no stall, keeps the act it had", () => {
   const last = needsYouItemOf({ ...STALLED_589, partial: "step 2 of 2: the docs" });
-  assert.doesNotMatch(last.reason, /What remains/);
+  assert.doesNotMatch(last.reason, /What remains is step \d+ of \d+: queue/);
   assert.match(last.act, /^record the person's decision/);
   const plain = needsYouItemOf(NEEDS_YOU);
   assert.match(plain.act, /^record the person's decision/);

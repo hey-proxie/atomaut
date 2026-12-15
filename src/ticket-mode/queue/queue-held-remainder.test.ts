@@ -6,7 +6,7 @@ import { fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import { afterMergeOf, afterPartialMerge, remainingStepOf } from "../board-view/plan-steps.ts";
 import { reasonOf } from "../board-view/run-reason.ts";
 import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
-import { nextStepRuns, queueNextStep, remainingStepRun } from "./queue-next-step.ts";
+import { earlyCompletionComment, nextStepRuns, queueNextStep, remainingStepRun } from "./queue-next-step.ts";
 
 const REPO = "a11ign";
 const STEP_ONE_PR = fakePullUrl(`a11ign/${REPO}`, 5776);
@@ -99,4 +99,16 @@ test("HEY-106: nothing remains of the plan's last step, a plan with no steps, a 
   assert.equal(remainingStepOf(heldRemainder({ declared: undefined })), null, "its merged bodies not read");
   assert.equal(remainingStepOf(heldRemainder({ trackerState: "completed" })), null, "a ticket the tracker is done with");
   assert.equal(remainingStepRun(heldRemainder({ workspace: "w1", pane: "w1:p1" })), null, "a parked run is released first");
+});
+
+test("HEY-106: queuing the step past a stall records the step that finished once, with every pull request it merged on", () => {
+  const behind = heldRemainder({ partial: "step 1 of 3", steps: [{ step: 1, of: 3, prs: [OTHER_PR] }, { step: 2, of: 3, prs: [BLOCKER_PR] }] });
+  assert.deepEqual(remainingStepOf(behind), { step: 3, of: 3 });
+  const queued = queueNextStep(queueOf(behind), "A11-589", remainingStepRun(behind)!, 200);
+  assert.deepEqual(entryOf(queued, "A11-589").steps, [{ step: 1, of: 3, prs: [OTHER_PR] }, { step: 2, of: 3, prs: [BLOCKER_PR, STEP_ONE_PR] }], "step 2 stays one record");
+});
+
+test("HEY-106: the comment on a ticket the tracker completed early says the step that remains when the record held the merged step open", () => {
+  const completed = heldRemainder({ trackerState: "completed" });
+  assert.match(earlyCompletionComment(completed), /merged as step 1 of 2 .*Remaining: step 2 of 2\.$/);
 });
