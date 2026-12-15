@@ -36,7 +36,7 @@ microphone is switched on on purpose. The log is `~/.agent-org/logs/listener.log
   stopped until the next `agent-org start listener`.
 - **It waits for Whisper and Kokoro** (`com.voicemode.whisper` and `com.voicemode.kokoro`), for up to 60 s, before it opens the microphone. After 60 s it ends, and launchd starts it again.
 - **`agent-org stop listener`** is the hard mute: the agent is stopped and disabled, the microphone is closed, and it does not return at login until you run `agent-org start listener` again.
-- **It shows that it is listening** twice. While `ffmpeg` records, macOS shows its orange microphone indicator in the menu bar. And the first time a listener hears the microphone it plays the `Bottle` sound, the one that
+- **It shows that it is listening** twice. While `ffmpeg` records, macOS shows its orange microphone indicator in the menu bar. And each time the service starts (at login, after a crash or an update) and first hears the microphone, it plays the `Bottle` sound, the one that
   means listening and asleep until it hears "hey Claude". `"earcons": false` silences the sound, and not the indicator.
 
 ### The microphone grant
@@ -54,6 +54,8 @@ Either fails with `only digital silence` and says where to turn it on: **System 
 
 The grant is given the first time, by a prompt, when the service starts with the Mac unlocked and you allow it. If no prompt came and `node` is not in the list, run `agent-org stop listener; agent-org start listener` with the
 Mac unlocked.
+
+A microphone that really is all zeros, such as a headset muted by its own switch, is told the same way, since nothing tells it from a missing grant: the log and the doctor row say so, and the listener hears again 30 s after it is unmuted.
 
 **Which node holds it.** The service runs `node` itself, and for Homebrew the path that does not change with an upgrade, `/opt/homebrew/opt/node/bin/node` (`<prefix>/opt/node@22/bin/node` for a versioned formula), when that
 file is there. Any other node, such as one from nvm, is run by the path it has, which holds its version: **each upgrade of that node is a new program to macOS, and the grant goes**. Install node with Homebrew, or expect

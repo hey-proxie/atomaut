@@ -166,3 +166,16 @@ test("HEY-71: it opens no microphone until Whisper and Kokoro answer, and then i
   await world.microphone();
   await world.stop();
 });
+
+test("HEY-71: with speak off the listener does not wait for Kokoro, which it is never asked", async () => {
+  const asked: string[] = [];
+  const answering = (async (url: string) => {
+    asked.push(url);
+    if (url.includes(":8880")) throw new TypeError("Kokoro is down");
+    return new Response("{}");
+  }) as typeof fetch;
+  const world = listening({ speak: false }, { fetch: answering });
+  await world.microphone();
+  assert.deepEqual(asked.filter((url) => url.includes(":8880")), [], "Kokoro was not even asked");
+  await world.stop();
+});

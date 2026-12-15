@@ -19,7 +19,7 @@ import { recordMicrophoneState } from "./microphone-state.ts";
 import { SpeechQueue } from "./queue.ts";
 import { reasonOf } from "./reason.ts";
 import { type Processes, realProcesses, realSleep, type Sleep } from "./seams.ts";
-import { speechServers, waitForServers } from "./servers-ready.ts";
+import { type Server, speechServers, waitForServers } from "./servers-ready.ts";
 import { MAX_TEXT, Speaker } from "./send.ts";
 import { type VoiceSettings, voiceSettings } from "./settings.ts";
 import { createTranscriber } from "./stt.ts";
@@ -71,8 +71,14 @@ function speakerOf(options: VoiceOptions, shared: Shared): Speaker {
  */
 async function listenWith(listening: ListenOptions, parts: Readonly<{ options: VoiceOptions; shared: Shared; speaker: Speaker }>): Promise<void> {
   const { options } = parts;
-  await waitForServers(speechServers(options.settings), { fetch: options.fetch, sleep: listening.sleep, now: options.now, log: options.log, signal: listening.signal });
+  await waitForServers(serversNeeded(options.settings), { fetch: options.fetch, sleep: listening.sleep, now: options.now, log: options.log, signal: listening.signal });
   return runListener(listening, portsOf(listening, parts));
+}
+
+/** The servers the listener of `settings` cannot do without: Whisper always, and Kokoro unless `speak` is off, when replies are only logged and it is never asked. */
+function serversNeeded(settings: VoiceSettings): readonly Server[] {
+  const [whisper, kokoro] = speechServers(settings);
+  return settings.speak ? [whisper, kokoro] : [whisper];
 }
 
 /** What the inbound loop of `listening` is given for the provider built from `parts`: the microphone, Whisper, the speaker, and what the microphone tells. */

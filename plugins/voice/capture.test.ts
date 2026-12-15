@@ -83,7 +83,7 @@ test("100 frames of nothing but zeros, 3 s, end the run, say which program lacks
   await running(processes.started, 2);
   assert.equal(processes.isAlive(first.pid as number), false, "the run that heard nothing is killed");
   assert.deepEqual(told, ["silent"]);
-  assert.deepEqual(slept, [SILENT_RETRY_MS], "30 s, and not the second a failed ffmpeg waits");
+  assert.equal(slept.reduce((sum, piece) => sum + piece, 0), SILENT_RETRY_MS, "30 s, and not the second a failed ffmpeg waits");
   assert.deepEqual(logged, ["voice: the microphone gives digital silence: macOS has not granted the microphone to /opt/homebrew/opt/node/bin/node"]);
   assert.equal(frames.length, SILENT_FRAMES - 1, "the frames before the hundredth were passed on, as the VAD hears them");
   controller.abort();
@@ -94,7 +94,7 @@ test("the same silence in the next run says nothing new, and the process is neve
   const { processes, controller, told, logged, slept, done } = watched();
   for (const run of [1, 2]) (await running(processes.started, run)).stdout.write(framesOf(SILENT_FRAMES, 0));
   await running(processes.started, 3);
-  assert.deepEqual([told, logged.length, slept], [["silent"], 1, [SILENT_RETRY_MS, SILENT_RETRY_MS]]);
+  assert.deepEqual([told, logged.length, slept.reduce((sum, piece) => sum + piece, 0)], [["silent"], 1, 2 * SILENT_RETRY_MS]);
   controller.abort();
   await done;
 });
@@ -132,7 +132,19 @@ test("it works as before with no one listening for silence or hearing", async ()
   const { processes, controller, slept, done } = capture();
   (await running(processes.started, 1)).stdout.write(framesOf(SILENT_FRAMES, 0));
   await running(processes.started, 2);
-  assert.deepEqual(slept, [SILENT_RETRY_MS]);
+  assert.equal(slept.reduce((sum, piece) => sum + piece, 0), SILENT_RETRY_MS);
   controller.abort();
   await done;
+});
+
+test("a stop during the 30 s wait ends it at once, not after the whole of it", async () => {
+  const controller = new AbortController();
+  const slept: number[] = [];
+  const processes = new FakeProcesses();
+  const done = (async () => {
+    for await (const frame of captureFrames({ device: "0", processes, signal: controller.signal, log: () => {}, sleep: async (ms) => { slept.push(ms); if (slept.length === 3) controller.abort(); } })) void frame;
+  })();
+  (await running(processes.started, 1)).stdout.write(framesOf(SILENT_FRAMES, 0));
+  await done;
+  assert.deepEqual(slept, [1000, 1000, 1000], "three pieces of a second, and then the abort");
 });

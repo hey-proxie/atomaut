@@ -20,6 +20,8 @@ export const RESTART_AFTER_MS = 1000;
 export const SILENT_FRAMES = 100;
 /** How long after digital silence the microphone is opened again. */
 export const SILENT_RETRY_MS = 30_000;
+/** A long rest is slept in pieces of this length, so that a stop does not wait on the whole of it: a timer outlives the signal, and launchd kills a process that is slow to end. */
+const REST_PIECE_MS = 1000;
 
 /** The arguments that record from `device` as 16-bit mono PCM on standard output, until it is stopped or for as long as `limit` says. */
 export const captureArgs = (device: string, limit: readonly string[] = []): string[] => [
@@ -92,9 +94,14 @@ async function* runThenRest(capture: Capture, microphone: Microphone): AsyncGene
 
 /** Waits before `capture` starts ffmpeg again, saying first how it `ended` unless that was digital silence, which was said when it began. */
 async function restAfter(ended: Ended, capture: Capture): Promise<void> {
-  if (ended.silent) return capture.sleep(SILENT_RETRY_MS);
+  if (ended.silent) return restFor(SILENT_RETRY_MS, capture);
   capture.log(`voice: ${ended.text}; starting it again in ${RESTART_AFTER_MS / 1000} s`);
-  await capture.sleep(RESTART_AFTER_MS);
+  await restFor(RESTART_AFTER_MS, capture);
+}
+
+/** Sleeps `ms`, in pieces, and stops at once when the signal of `capture` aborts. */
+async function restFor(ms: number, capture: Capture): Promise<void> {
+  for (let rested = 0; rested < ms && !isAborted(capture.signal); rested += REST_PIECE_MS) await capture.sleep(Math.min(REST_PIECE_MS, ms - rested));
 }
 
 /** The frames of one run of ffmpeg for `capture`, which `microphone` ends for digital silence; returns how it ended. */
