@@ -61,6 +61,17 @@ test("HEY-17: the verifier's brief says how to ask which UI the board serves, an
   assert.ok(paragraph.split("\n\n")[0].includes("It is read-only"), "and that it only reads, in the same paragraph");
 });
 
+test("HEY-22: the verifier's brief says how to ask what a page left open showed through an update, that the read changes nothing, and that no page reported is not passed", () => {
+  const brief = verifierBriefSections(check("A11-217#1", { runner: "agent", line: "The next auto-update shows Updating, then Back, on a page left open." }), "/d");
+  const paragraph = brief.slice(brief.indexOf("run `agent-org ticket:page-reports`")).split("\n\n")[0];
+  assert.ok(brief.includes("run `agent-org ticket:page-reports`"), "the command");
+  assert.ok(paragraph.includes("It is read-only and needs no board key"), "and that it only reads, in the same paragraph");
+  assert.ok(paragraph.includes("no page reported the update"), "what it says when none did");
+  assert.ok(paragraph.includes("end on `cannot-run-here` with `needs: \"open-board-page\"`, never `passed`"), "which is not verified, and never passed");
+  assert.ok(paragraph.includes("`Back only`"), "and what a page that showed no Updating says");
+  assert.deepEqual(verifyOutcomeOf({ kind: "cannot-run-here", needs: "open-board-page", evidence: "no page reported the update to v0.324.0" }), { kind: "cannot-run-here", needs: "open-board-page", evidence: "no page reported the update to v0.324.0" }, "the outcome the brief names is one the board reads");
+});
+
 // --- THE MIGRATION ---
 
 const ENTRIES = { kind: "migrated", checks: [

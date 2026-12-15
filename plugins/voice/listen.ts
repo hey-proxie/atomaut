@@ -27,13 +27,15 @@ export const IDENTITY = Object.freeze({ from: "voice:room" });
 export const ECHO_TAIL_MS = 300;
 /** A wake or stop phrase is short: a sleeping listener, and one hearing over a playing reply, transcribe nothing longer. */
 export const SHORT_UTTERANCE_MS = 2500;
+/** The pause that ends an utterance while asleep: what it was for every utterance before `endSilenceMs` was a setting. */
+export const ASLEEP_END_SILENCE_MS = 700;
 /** Somebody who talks over a playing sound for this long, at the raised threshold, is not an echo or a cough: the sound is cut. */
 export const BARGE_IN_MS = 300;
 const MS_PER_SECOND = 1000;
 const MICROSECONDS_PER_MS = 1000;
 
 export type ListenerPorts = Readonly<{
-  settings: Pick<VoiceSettings, "capture" | "duplex" | "sleepAfterSeconds" | "wakePhrases" | "stopPhrases">;
+  settings: Pick<VoiceSettings, "capture" | "duplex" | "sleepAfterSeconds" | "wakePhrases" | "stopPhrases" | "endSilenceMs">;
   frames: AsyncIterable<Int16Array>;
   transcribe: Transcriber;
   queue: Pick<SpeechQueue, "isBusy" | "isPlaying">;
@@ -99,10 +101,18 @@ class Listener {
     if (this.#ports.queue.isPlaying()) this.#lastPlayed = at;
     const overPlayback = at - this.#lastPlayed < ECHO_TAIL_MS;
     if (overPlayback && this.#ports.settings.duplex === "half") return this.#hearNothing();
-    const segment = this.#vad.push(frame, { overPlayback });
+    const segment = this.#vad.push(frame, { overPlayback, endSilenceMs: this.#endSilenceMs() });
     if (segment !== null) this.#take(segment, { hasCut: this.#hasBargedIn });
     this.#bargeInWhenTalkedOver();
     if (!this.#vad.active) this.#hasBargedIn = false;
+  }
+
+  /**
+   * The pause that ends the utterance about to begin. Awake it is the `endSilenceMs` setting, so a pause for thought does not cut a sentence. ASLEEP it stays `ASLEEP_END_SILENCE_MS`: only a short utterance is
+   * transcribed there, and "hey Claude", a pause, then a question would otherwise be one utterance too long to be heard as the wake phrase.
+   */
+  #endSilenceMs(): number {
+    return this.#isAwake ? this.#ports.settings.endSilenceMs : ASLEEP_END_SILENCE_MS;
   }
 
   #hearNothing(): void {

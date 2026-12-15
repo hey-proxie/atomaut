@@ -47,6 +47,7 @@ import { answeringRunnerWith, asyncRunnerWith, runnerWith } from "./rows/runners
 import { createWrapper } from "./wrapper.ts";
 import { readArtifactFile } from "./artifacts.ts";
 import { recentWorkflowRuns } from "./workflow-runs.ts";
+import { createStackSettleReader } from "./stack-settles.ts";
 
 /** The verdict door and the program that installs it, shipped beside this file. */
 const VERDICT_DOOR: VerdictDoor = {
@@ -70,6 +71,7 @@ export function createCodeHost(rawDeps: PluginDeps, settle: ArmMergeSeams = {}, 
   const restAsync = conditionalReads(ghAsync, counter);
   const snapshots = createPullSnapshots({ gh: ghAsync, now });
   const reviews = createReviewReads({ snapshots, now });
+  const stackSettles = createStackSettleReader(ghAsync);
   /** The account `gh` acts as does not change while the board runs, so a login that was read is kept. */
   let ownLogin: string | null = null;
   /** The repository (`owner/name`) of the pull request at `url`, or none for an address that is no pull request. */
@@ -106,6 +108,7 @@ export function createCodeHost(rawDeps: PluginDeps, settle: ArmMergeSeams = {}, 
     readCiRun: (repository, runId) => readCiRunAsync(repository, runId, ghAsync),
     readBranchCi: (repository, branch, settled) => readBranchCi(repository, branch, settled, restAsync),
     recentWorkflowRuns: (repository, limit) => recentWorkflowRuns(repository, limit, restAsync),
+    readStackSettles: (repository, since) => stackSettles(repository, since),
     readArtifactFile: (repository, artifactName, fileName) => readArtifactFile({ repository, artifactName, fileName }, ghAsync),
     readCheckLog: (detailsUrl) => readCheckLogAsync(detailsUrl, ghAsync, deps.log),
     rerunFailedChecks: (detailsUrls) => writingAsync(rerunRepositories(detailsUrls), () => rerunFailedChecksAsync(detailsUrls, ghAsync)),

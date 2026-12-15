@@ -91,6 +91,8 @@ To see what the board shows for a ticket's card, run \`agent-org ticket:card <KE
 
 To see which UI the board serves at \`/\`, run \`agent-org ticket:ui-served\` (add \`--json\` for the fields). It is read-only: it reads the files the board serves from, prints the build's folder, the release it came from and its root page's title and the title of the page the root sends the browser to (\`Atomaut\` in it says the build is Atomaut), says whether \`/next\` leads to \`/\`, and changes nothing, so it needs no board key. It answers for the tool folder it runs from, which a board that has not restarted since an update may not be serving yet: say in the evidence which folder it named. Without the key the board's own pages show a run only the pairing page, so do not look there.
 
+To see what a page left open on the board showed through an update, run \`agent-org ticket:page-reports\` (add \`--json\` for the fields). It is read-only and needs no board key. It prints, for the update to the version this host runs, each page that reported: its name, the versions, and when it showed Updating, Slow and Back. A page reports only once it is Back, so a page closed while Updating is not in it, and a page that says \`Back only\` did not show Updating. If it says no page reported the update, the check is not verified: end on \`cannot-run-here\` with \`needs: "open-board-page"\`, never \`passed\`.
+
 Then end on one of four outcomes:
 
 - \`passed\`: you saw what the line says is true. The evidence is one line of at most 300 characters saying what you saw and where.

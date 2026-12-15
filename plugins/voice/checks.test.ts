@@ -7,6 +7,7 @@ import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
 import { after } from "node:test";
 import { rmSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { NO_SOUND_DEVICE } from "./capture.ts";
 import { FakeHelper, type FakeHelperOptions, shortDirectory } from "./fake-helper.ts";
 import { helperAppAt } from "./helper-client.ts";
 import { doctorChecks } from "./index.ts";
@@ -55,7 +56,7 @@ test("all is well: each server answers, ffmpeg runs, the microphone records, the
     ["voice Whisper", true, null], ["voice Kokoro", true, null], ["voice ffmpeg", true, null], ["voice microphone", true, null], ["voice listener microphone", true, null], ["voice player", true, null],
   ]);
   assert.deepEqual(world.asked.sort(), ["http://127.0.0.1:2022/v1/models", "http://127.0.0.1:8880/v1/audio/voices"]);
-  assert.deepEqual(world.ran[1].slice(world.ran[1].indexOf("-i"), world.ran[1].indexOf("-ar")), ["-i", ":0", "-t", "3"], "three seconds of the microphone");
+  assert.deepEqual(world.ran[1].slice(world.ran[1].indexOf("-i"), world.ran[1].indexOf("-ar")), ["-i", ":default", "-t", "3"], "three seconds of the input System Settings picks, not avfoundation's device 0");
 });
 
 test("Whisper down is named, and Kokoro down is named, each alone", async () => {
@@ -78,12 +79,12 @@ test("a setting that would be refused is one failed row saying why, and nothing 
   assert.deepEqual([world.asked, world.ran], [[], []]);
 });
 
-test("a microphone that gives only digital silence fails, naming the grant of the program that runs doctor", async () => {
+test("a microphone that gives only digital silence fails, naming the device, the grant of the program that runs doctor, and a device that sends no sound", async () => {
   const checks = await doctorChecks({}, deps({ silent: true }).deps);
   const row = checks.find(({ name }) => name === "voice microphone");
   assert.equal(row?.ok, false);
-  assert.equal(row?.detail, "the microphone input :0 gives only digital silence: macOS has not granted the microphone to the program that runs doctor (your terminal app)");
-  assert.equal(row?.fix, "System Settings › Privacy & Security › Microphone: turn on your terminal app");
+  assert.equal(row?.detail, `the microphone input :default gives only digital silence: macOS has not granted the microphone to the program that runs doctor (your terminal app), or ${NO_SOUND_DEVICE}`);
+  assert.equal(row?.fix, "System Settings › Privacy & Security › Microphone: turn on your terminal app; if it is on, set inputDevice to a device that sends sound");
   assert.deepEqual(checks.filter(({ ok }) => !ok).map(({ name }) => name), ["voice microphone"], "nothing else is blamed");
 });
 
@@ -91,7 +92,7 @@ test("a recording with one sample of sound is a microphone that hears, and an em
   const world = deps();
   const noisy = fakePluginDeps({ ...world.deps, execAsync: async (_file, args) => ({ status: 0, stdout: args[0] === "-version" ? "ffmpeg" : `${"\u0000".repeat(95_999)}\u0001`, stderr: "" }) });
   assert.deepEqual((await doctorChecks({}, noisy)).filter(({ ok }) => !ok), []);
-  assert.deepEqual(await failing({ microphone: false }), ["the microphone input :0 could not be opened"], "no output is not silence: it is a microphone that did not open");
+  assert.deepEqual(await failing({ microphone: false }), ["the microphone input :default could not be opened"], "no output is not silence: it is a microphone that did not open");
 });
 
 /** The pid of a process that has ended: no pid a test makes up is certain to be free. */
@@ -104,7 +105,7 @@ function endedPid(): number {
 test("a listener that hears only silence, and is still running, fails the doctor row naming its node and the grant", async () => {
   const [row] = (await doctorChecks({}, deps({ listener: stateFile("silent", process.pid) }).deps)).filter(({ name }) => name === "voice listener microphone");
   assert.equal(row.ok, false);
-  assert.equal(row.detail, `the listener (${LISTENER}) hears only digital silence: macOS has not granted it the microphone`);
+  assert.equal(row.detail, `the listener (${LISTENER}) hears only digital silence: macOS has not granted it the microphone, or its input device sends no sound`);
   assert.equal(row.fix, `System Settings › Privacy & Security › Microphone: turn on node (${LISTENER}). If it is not listed, run \`agent-org stop listener; agent-org start listener\` with the Mac unlocked and allow the prompt`);
 });
 
@@ -165,11 +166,11 @@ test("HEY-72: an app that is not built, or whose signature does not verify, fail
 
 test("HEY-72: a helper that runs says its protocol and the microphone's state; one that is denied the microphone, or of another protocol, fails", async () => {
   const row = async (running: FakeHelperOptions) => (await doctorChecks({ capture: "helper" }, withHelper({ running }).world)).find(({ name }) => name === "voice helper");
-  assert.deepEqual([(await row({}))?.ok, (await row({}))?.detail], [true, "the helper runs (protocol 1) and the microphone is granted"]);
+  assert.deepEqual([(await row({}))?.ok, (await row({}))?.detail], [true, "the helper runs (protocol 2) and the microphone is granted"]);
   const denied = await row({ microphone: "denied" });
   assert.deepEqual([denied?.ok, denied?.detail, denied?.fix], [false, "macOS has denied the microphone to the voice helper", "System Settings › Privacy & Security › Microphone: turn on VoiceHelper"]);
   const old = await row({ version: 9 });
-  assert.deepEqual([old?.ok, old?.detail], [false, "the running helper speaks protocol 9, and this plugin 1"]);
+  assert.deepEqual([old?.ok, old?.detail], [false, "the running helper speaks protocol 9, and this plugin 2"]);
 });
 
 test("HEY-72: a listener that hears only silence through the helper is told to turn on VoiceHelper, by its path, and not node", async () => {
@@ -177,7 +178,7 @@ test("HEY-72: a listener that hears only silence through the helper is told to t
   const listener: MicrophoneState = { state: "silent", binary: app, pid: process.pid, at: "2026-12-15T07:00:00.000Z" };
   const row = (await doctorChecks({ capture: "helper" }, withHelper({ listener }).world)).find(({ name }) => name === "voice listener microphone");
   assert.equal(row?.ok, false);
-  assert.equal(row?.detail, `the listener (${app}) hears only digital silence: macOS has not granted it the microphone`);
+  assert.equal(row?.detail, `the listener (${app}) hears only digital silence: macOS has not granted it the microphone, or its input device sends no sound`);
   assert.match(row?.fix ?? "", new RegExp(`^System Settings › Privacy & Security › Microphone: turn on VoiceHelper \\(${app.replaceAll("(", "\\(")}\\)\\.`));
 });
 

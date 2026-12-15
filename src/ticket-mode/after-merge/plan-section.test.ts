@@ -90,6 +90,14 @@ test("A11-302: the windowed specs are read from Observe, Pass and Window, and a 
   assert.match(afterMergeChecksRefusal([planWith(`${AGENT_OWNED}\n- \`${OWNERLESS}\`\n  - Runner: board\n  - Observe: doctor here node\n  - Pass: present\n  - Evidence: x`)], TICKET, []) ?? "", /the window is missing/);
 });
 
+test("HEY-23: a plan's After-merge section may name `stack-merge <owner/repo>` with Pass: present and a window, and the plan check refuses it with no repository or with Pass: absent, naming the form", () => {
+  const section = (observe: string, extra: string) => planWith(`${AGENT_OWNED}\n- \`${OWNERLESS}\`\n  - Runner: board\n  - Observe: ${observe}\n${extra}  - Evidence: the pull request that passed it\n`);
+  const refusal = (observe: string, extra: string) => afterMergeChecksRefusal([section(observe, extra)], TICKET, []) ?? "";
+  assert.equal(afterMergeChecksRefusal([section("`stack-merge a11ign/agent-org`", "  - Pass: present\n  - Window: 30d\n")], TICKET, []), null);
+  assert.match(refusal("stack-merge", "  - Pass: present\n  - Window: 30d\n"), /is not `stack-merge <owner\/repo>`/);
+  assert.match(refusal("stack-merge a11ign/agent-org", "  - Pass: absent\n  - Window: 30d\n"), /`stack-merge` needs `Pass: present`, not "absent"/);
+});
+
 test("A11-277: each of the four observe specs is read, and a malformed argument is not", () => {
   const spec = (observe: string) => {
     const read = plannedChecks([planWith(`- \`${OWNERLESS}\`\n  - Runner: board\n  - Observe: ${observe}\n  - Evidence: x`)]);
@@ -116,10 +124,11 @@ test("A11-277: a line the board moved names who runs it, so it needs no section 
   assert.equal(afterMergeChecksRefusal([NO_SECTION], moved, []), null);
 });
 
-test("A11-302: the planner's rule names the section, its fields, the three runners, the nine observe specs, and refuses the session", () => {
+test("A11-302: the planner's rule names the section, its fields, the three runners, the ten observe specs, and refuses the session", () => {
   for (const words of [AFTER_MERGE_CHECKS_HEADING, "`- Runner: board`, `agent` or `person`", "- Escalation: <id>", "- Observe: <spec>", "- Pass: absent | present", "- Window: <30m | 6h | 7d>", "- Evidence:",
     "sweep-ticket [<repo>:<package>]", "review <pull request URL>", "queue-merge <owner/repo>", "wake [fleetJob|ciRun|pullRequest|ticket]",
-    "run-log <event kind> [<text>]", "merge-queue <owner/repo> [<failed job>]", "ci-history <owner/repo> <workflow> [<branch>]", "doctor <host> <check>", "release-assets <owner/repo> <asset> [<count>]"]) {
+    "run-log <event kind> [<text>]", "merge-queue <owner/repo> [<failed job>]", "ci-history <owner/repo> <workflow> [<branch>]", "doctor <host> <check>", "release-assets <owner/repo> <asset> [<count>]", "stack-merge <owner/repo>",
+    "(`run-log`, `merge-queue`, `ci-history`, `doctor`, `release-assets`, `stack-merge`)"]) {
     assert.ok(AFTER_MERGE_CHECKS_RULE.includes(words), words);
   }
   assert.match(AFTER_MERGE_CHECKS_RULE, /The org verifies its own work: `session` is not a runner, and the board sends the plan back if it names it or names the chairman's session in any field/);

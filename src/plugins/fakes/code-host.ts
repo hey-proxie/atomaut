@@ -8,6 +8,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { attempt } from "../../lib/attempt.ts";
 import { branchCiOf, type FakeBranchCi, type FakeWorkflowRuns, workflowRunsOf } from "./code-host-ci.ts";
+import { type FakeStackSettles, stackSettlesOf } from "./code-host-stack-settles.ts";
 import { createFakeRows, emptyRowsWorld } from "./code-host-rows.ts";
 import { pullRecordsOf } from "./code-host-pull-record.ts";
 import { type FakeRepoPaths, repoPathsOf } from "./code-host-repo-path.ts";
@@ -164,11 +165,12 @@ export function createFakeCodeHost(login: string | null = "fake-worker") {
   const ciRuns: FakeCiRuns = { runs: new Map(), asked: [] };
   const branchCi: FakeBranchCi = { runs: new Map(), asked: [] };
   const workflowRuns: FakeWorkflowRuns = { runs: new Map(), asked: [] };
+  const stackSettles: FakeStackSettles = { settles: new Map(), asked: [], refusal: null };
   const queues: FakeQueues = { failures: new Map(), holdRefusal: null, held: new Set(), holds: [] };
   const repoPaths: FakeRepoPaths = { answers: new Map(), asked: [] };
   const names = new Map<string, string | null>();
   const host: CodeHost = {
-    ...readsOf(pulls, repositories, defaultBranches, login, calls), ...repositoryNamesOf(names, calls), ...actionsOf(pulls, subscribers, { armed, reviewRequests }), ...checksAndClaimsOf(checksAndClaims, calls), ...branchUpdatesOf(branchUpdates, pulls, calls), ...closesOf(closes, pulls, calls), ...commentsOf(comments, pulls, calls, login), ...stackMergesOf(stackMerges, pulls, calls), ...equalPatchesOf(pulls, calls), ...ciRunsOf(ciRuns, calls), ...branchCiOf(branchCi, calls), ...workflowRunsOf(workflowRuns, calls), ...closedWorkOf(pulls, calls), ...pullRecordsOf(pulls, calls), ...repoPathsOf(repoPaths, calls), ...queuesOf(queues, pulls, calls), ...mergeFlowsOf(mergeFlows, calls),
+    ...readsOf(pulls, repositories, defaultBranches, login, calls), ...repositoryNamesOf(names, calls), ...actionsOf(pulls, subscribers, { armed, reviewRequests }), ...checksAndClaimsOf(checksAndClaims, calls), ...branchUpdatesOf(branchUpdates, pulls, calls), ...closesOf(closes, pulls, calls), ...commentsOf(comments, pulls, calls, login), ...stackMergesOf(stackMerges, pulls, calls), ...equalPatchesOf(pulls, calls), ...ciRunsOf(ciRuns, calls), ...branchCiOf(branchCi, calls), ...workflowRunsOf(workflowRuns, calls), ...stackSettlesOf(stackSettles, calls), ...closedWorkOf(pulls, calls), ...pullRecordsOf(pulls, calls), ...repoPathsOf(repoPaths, calls), ...queuesOf(queues, pulls, calls), ...mergeFlowsOf(mergeFlows, calls),
     sweepRetargets: sweepOf(pulls, retargets), wrapper: wrapperOf(wrapperState), verdictDoor: FAKE_DOOR, rows: createFakeRows(rowsWorld), repositories: repositoriesOf(repositoriesWorld, calls),
     repoViewArgs: (repo) => ["fake-repo-view", repo], repoCloneArgs: (remote, path) => ["fake-repo-clone", remote, path],
   };
@@ -191,6 +193,7 @@ export function createFakeCodeHost(login: string | null = "fake-worker") {
     branchCi,
     /** The newest workflow runs the fake says each repository holds, by `owner/name`, and the reads it was asked for, for a test to seed and read (see {@link FakeWorkflowRuns}). */
     workflowRuns,
+    stackSettles,
     /** The failing runs behind removals from the merge queue the fake can find, and the holds it was asked for, for a test to seed and read (see {@link FakeQueues}). */
     queues,
     repoPaths,

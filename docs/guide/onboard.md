@@ -53,6 +53,24 @@ A `ticket:*` command started with no `AGENT_ORG_HOST` gets that path. With no `G
 file declares (`<gh.workers>/gh`). The instance, ui and auto-update units carry the same account. So `ssh <machine> agent-org ticket:remote-info`
 and a `ticket:*` command from a plain shell read what the services read.
 
+## Reading onboard's flow without running it
+
+`agent-org onboard:transcript <dir>` writes what `agent-org onboard` shows a person, from its first line to its last, for Linux and for macOS: `<dir>/onboard-linux.txt` and `<dir>/onboard-macos.txt`. It
+prints the two paths, one per line. It runs the real `onboard` twice (Linux on x86_64, macOS on arm64, with the same answers each time) against a stand-in machine: the real prompts are driven with the keys a terminal sends,
+the code host and Linear are stand-ins whose key is the fixed fake `lin_api_TRANSCRIPT_FAKE_KEY`, and every program (`security`, `gh`, `claude`, `herdr`, `systemctl`, `launchctl`, `tailscale`) answers from memory. **It changes nothing on
+the machine:** it starts no program and writes only in `<dir>` (made when absent; the two files are replaced and nothing else there is touched) and in a temporary home it removes. The two transcripts differ in one
+sentence, the one that says where the Linear key is kept (`the macOS Keychain`, or `a private file, ~/.agent-org/linear.key, readable only by you`). A transcript shows wording, order and ending only: not the macOS
+Keychain prompt, launchd or a real Linear key. It exits 1 with the reason and the screen so far when the flow fails or a question is not drawn, or onboard does not end after its last answer, within 5 seconds, and 2 for a missing directory or more than one.
+
+## Seeing onboard install herdr without a bare machine
+
+`agent-org onboard:herdr-check <dir>` runs onboard's first step, the herdr step, on a scratch machine that has no herdr, and reads doctor's herdr rows there. `<dir>` must be absent or empty (a herdr left in it would make
+onboard skip the install). The machine is `<dir>/machine`: its home, and a PATH of two folders inside it, so the herdr on the host's PATH cannot hide the install, and the host's `HERDR_INSTALL_DIR` is ignored. The step is the real
+one: it downloads the pinned herdr from `https://herdr.dev/latest.json`, checks its SHA-256, and puts it at `<dir>/machine/.local/bin/herdr`. It prints onboard's own `✓ Installed herdr v0.9.3` and its `at` line,
+what the scratch binary prints for `--version`, and doctor's `herdr` and `herdr version` rows. **It touches nothing but `<dir>`:** the host's herdr, services and panes, and its shell rc files, are left as they were. Only those two
+doctor rows are read, because a scratch machine runs no services. It exits 0 when herdr was installed and both rows are ok. It exits 1 when the download or the check is refused (onboard's `✗ herdr was not installed: <why>` and the hand
+command are printed, and no row) or a row is not ok, and 2 for a missing directory, more than one, a directory that is not empty, or one whose name holds the PATH separator. The scratch binary runs with the scratch PATH, home and XDG folders, and none of the host's `HERDR_*` variables.
+
 ## The project is the repository you run it in
 
 The tool reads `.agent-org/project.json` of the project it serves, and never answers with another project's values. Which project that is:

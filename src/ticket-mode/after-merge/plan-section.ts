@@ -9,7 +9,7 @@ import { afterMergeLines } from "../done-when.ts";
 import { ESCALATION_IDS } from "../escalation.ts";
 import { isBoardMoved, type Move } from "../after-merge-move.ts";
 import { linesOf, sectionEnd, type Line } from "../ticket-decisions.ts";
-import { OBSERVE_FORMS, parseObserve, parseWindow } from "./observe.ts";
+import { OBSERVE_FORMS, parseObserve, parseWindow, WINDOWED_KINDS } from "./observe.ts";
 import { lineKey, namesLine, needsPlannedRunner, type PlannedCheck, type Runner } from "./checks.ts";
 
 /** The plan section the planner names each After-merge check's runner in. */
@@ -66,7 +66,8 @@ export const AFTER_MERGE_CHECKS_RULE = "When the ticket's Done-when has `### Aft
   + `list them in a plan section \`${AFTER_MERGE_CHECKS_HEADING}\`, one bullet per line, as \`\` - \`<the After-merge line, quoted exactly>\` \`\`, with these bullets indented under it: `
   + "`- Runner: board`, `agent` or `person`; `- Escalation: <id>`, for a `person` runner, the id of the escalation list's item the check needs the person for; "
   + `\`- Observe: <spec>\`, for a \`board\` runner only, one of ${OBSERVE_FORMS.map((form) => `\`${form}\``).join(", ")}; `
-  + "`- Pass: absent | present` and `- Window: <30m | 6h | 7d>`, for the windowed specs (`run-log`, `merge-queue`, `ci-history`, `doctor`, `release-assets`); an `agent` check that cannot be run until some time after release (\"7 days after release\") takes `- Window:` alone, and the board does not start its verifier run until the window has ended; "
+  + `\`- Pass: absent | present\` and \`- Window: <30m | 6h | 7d>\`, for the windowed specs (${WINDOWED_KINDS.map((kind) => `\`${kind}\``).join(", ")}); `
+  + "an `agent` check that cannot be run until some time after release (\"7 days after release\") takes `- Window:` alone, and the board does not start its verifier run until the window has ended; "
   + `and \`- Evidence: <one line of at most ${PLANNED_EVIDENCE_CHARS} characters saying what would close it>\`, always. `
   + "The org verifies its own work: `session` is not a runner, and the board sends the plan back if it names it or names the chairman's session in any field. "
   + "`board` is for a check the board sees by itself, and it never needs a person: it names its source in `Observe:`, a pass condition and a window. A week-long check (\"for a week, no X happens\") is a `board` check with `Pass: absent` and `Window: 7d`: it passes when the window closes clean, and fails on the first breach, citing the event. "

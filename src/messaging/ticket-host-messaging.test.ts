@@ -6,7 +6,7 @@
  * A ticket-only host (`hasTicketOnlyShape`) has no project, so there was no `project.json` to hold `provider: "voice"`. Its messaging is the `tickets.messaging` key of its host file, read
  * by the one parser the project's key goes through. Each test is one acceptance scenario of the ticket:
  *
- *  1. `tickets.messaging` naming voice and `liveDelivery: ["liaison"]` is what `messaging:listen` reads.
+ *  1. `tickets.messaging` naming voice and `liveDelivery: ["liaison"]` is what `messaging:listen` reads, and it listens with no GitHub account declared: the host's services declare none, and its listener writes nothing to GitHub.
  *  2. A ticket-only host with no `tickets.messaging`: `messaging:listen` refuses by name and says where messaging is set.
  *  3. A setting the provider refuses is refused with the project key's own reason, naming `tickets.messaging.<field>`.
  *  4. Doctor's four voice rows run on a ticket-only host and fail by name as on a project host, and no fix line names `project.json`.
@@ -17,7 +17,7 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { attempt } from "../lib/attempt.ts";
 import { messagingChecksOfFile, messagingStateOf, messagingStateOfFile } from "../plugins/messaging-state.ts";
 import { runPlugin } from "../plugins/cli.ts";
@@ -27,7 +27,7 @@ import { parseTicketSettings } from "../ticket-mode/settings.ts";
 import { ticketHostMessagingRefusal } from "../ticket-mode/settings-verdict.ts";
 import { recordMicrophoneState } from "../../plugins/voice/microphone-state.ts";
 import { MessagingConfigRefusal, parseMessagingConfig, readMessagingConfig, readTicketHostMessagingConfig } from "./config.ts";
-import { main } from "./listen.ts";
+import { listenerGithub, main, stateDirectory } from "./listen.ts";
 import { loadMessagingModule, messagingPluginDeps, pluginSettingsOf } from "./plugin.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "ticket-host-messaging-"));
@@ -71,12 +71,20 @@ function projectHost(projectMessaging: unknown, ticketsMessaging?: unknown): { h
   return { hostPath, checkout };
 }
 
-/** What `messaging:listen` says and exits with, on the ticket-only host `hostPath`, with the environment `env` besides the host file (no GitHub account unless it holds one). */
-async function listenOn(hostPath: string, env: Record<string, string | undefined> = {}) {
+/** What `messaging:listen` says and exits with, on the ticket-only host `hostPath` with its `HOME` at `home`, with the environment `env` besides the host file (no GitHub account unless it holds one). */
+async function listenOn(hostPath: string, env: Record<string, string | undefined> = {}, home = freshDirectory()) {
   const out: string[] = [];
   const err: string[] = [];
-  const status = await main({ root: TICKET_ONLY_CHECKOUT, home: freshDirectory(), env: { AGENT_ORG_HOST: hostPath, ...env }, out: (line) => out.push(line), err: (line) => err.push(line) });
+  const status = await main({ root: TICKET_ONLY_CHECKOUT, home, env: { AGENT_ORG_HOST: hostPath, ...env }, out: (line) => out.push(line), err: (line) => err.push(line) });
   return { status, out: out.join("\n"), err: err.join("\n") };
+}
+
+/** A `HOME` whose messaging state directory is a file, so a listener that gets as far as its lock fails there (exit 1) before it loads a provider or opens a microphone. */
+function homeWithNoStateDirectory(): string {
+  const home = freshDirectory();
+  mkdirSync(dirname(stateDirectory(home)), { recursive: true });
+  writeFileSync(stateDirectory(home), "not a directory");
+  return home;
 }
 
 /** The refusal `read` throws; the test fails when it does not refuse, or refuses with anything else. */
@@ -92,10 +100,26 @@ test("HEY-102 acceptance 1: tickets.messaging naming voice and liveDelivery liai
   const config = readTicketHostMessagingConfig(hostPath, { home: freshDirectory() });
   assert.deepEqual(config, { enabled: true, provider: "voice", tokenFile: null, chairmanFile: null, announcementsFile: null, summary: null, milestones: null, liveDelivery: ["liaison"], plugin: {} });
   assert.equal((await loadMessagingModule("voice")).plugin.name, "voice", "the provider the config names is the voice plugin");
-  const listened = await listenOn(hostPath);
-  assert.equal(listened.status, 2, "with no GitHub account declared, messaging:listen stops after it has read the config");
-  assert.match(listened.err, /no GitHub account is declared/);
+  const listened = await listenOn(hostPath, {}, homeWithNoStateDirectory());
+  assert.equal(listened.status, 1, `it goes on past the config to take its lock, which this HOME's state directory fails: ${listened.err}`);
+  assert.doesNotMatch(listened.err, /no GitHub account is declared/, "a ticket-only host's listener is not refused for the account its services do not declare");
   assert.doesNotMatch(`${listened.out}\n${listened.err}`, /OFF|tickets\.messaging/);
+});
+
+test("a ticket-only host's listener with no GitHub account starts with a GitHub that refuses every call by #1967, and is never handed the gh of whoever last logged in", async () => {
+  const github = listenerGithub({ root: TICKET_ONLY_CHECKOUT, env: {} });
+  const row = { repo: "o/r", number: 1 };
+  for (const call of [() => github.readRow(row), () => github.comment(row, "x"), () => github.removeLabel(row, "l"), () => github.addLabel(row, "l")]) {
+    await assert.rejects(call, /no GitHub account is declared .*refusing to write as whoever `gh` last logged in as \(#1967\)/);
+  }
+});
+
+test("a host with a project and no GitHub account is still refused before it listens (#1967)", async () => {
+  const { hostPath, checkout } = projectHost({ provider: "voice" });
+  const err: string[] = [];
+  const status = await main({ root: checkout, home: freshDirectory(), env: { AGENT_ORG_HOST: hostPath }, out: () => {}, err: (line) => err.push(line) });
+  assert.equal(status, 2, err.join("\n"));
+  assert.match(err.join("\n"), /no GitHub account is declared/);
 });
 
 test("HEY-102 acceptance 2: a ticket-only host with no tickets.messaging makes messaging:listen refuse by name, and say where messaging is set", async () => {

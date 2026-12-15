@@ -46,6 +46,8 @@ When a week of replies in the log reads well, let it speak.
 - Remove `speak` from `messaging` in `project.json` (or set it `true`), then run `agent-org stop listener` and `agent-org start listener`.
 - On the laptop's speakers, `duplex` is `half` by default: the microphone is ignored while a reply plays, and stopping by voice during a reply does not work there. **Keep "Claude stop" in Voice Control as the stop path.**
 - Optional: build the voice helper with `sh plugins/voice/helper/build.sh` and set `"capture": "helper"`. After that, stop and barge-in work over a reply, and Step 4 can drop "Claude stop". The README's "Speakers: the voice helper" has the build and its checks.
+- If a sentence reaches the liaison in pieces when you pause mid-sentence, raise `endSilenceMs` (1500 ms by default): `agent-org plugin config voice endSilenceMs=2000`, then restart the listener. Each piece is a turn of its own, so the liaison answers half a question.
+- If the sounds are a bother, set `earcons` to `false`, and `ack` to `spoken` to still hear that a message was taken ("Got it.", "On it.", "One sec."): `agent-org plugin config voice earcons=false ack=spoken`.
 - Stop using VoiceMode's `converse` loop for chat. Keep the VoiceMode plugin for one-off "speak this".
 
 **Check:** say "hey Claude" and a question, and hear a short answer with no path, table or time read out. Say "Claude stop" during a reply, and it stops.
@@ -75,6 +77,8 @@ A ticket-only host is a host file with a `tickets` block, no `primary` and no pr
 ```
 
 **How the seat starts.** There is no tick to start the liaison, so the board does. About once a minute, the board reads `tickets.messaging` from the host file. When messaging is on and there is no `liaison` in the host's herdr session (`tickets.herdrSession`, which is `tickets` unless you set it), it opens a workspace labelled `liaison` there and starts Claude in it with the board's tools. If the seat dies, the next minute's sweep closes what is left of it and starts it again. When messaging is off, or `agent-org plugin disable voice` has switched it off, the next sweep closes the seat, even while it is working, because nobody is listening for its reply. The board does not start a seat on a host with a project. The seat's brief and roster ship with the tool, so there is nothing to write and nothing to edit. Its board tools are the ones `agent-org mcp` serves, run from the installed `agent-org`, which is how it answers "what is the board doing". `tickets.herdrSession` is read when the board and the listener start, so after changing it restart the board and run `agent-org stop listener` and `agent-org start listener`.
+
+**No GitHub account to declare.** On a host with a project the listener refuses to start without a declared GitHub account (`GH_CONFIG_DIR`), because it writes the answers to requests on their rows (#1967). A ticket-only host has no rows, so its listener writes nothing to GitHub, and `agent-org start listener` needs no `GH_CONFIG_DIR`, as the host's other services do not. If a write ever reached it, it would be refused and never made as whoever `gh` last logged in as.
 
 **How to check it.**
 

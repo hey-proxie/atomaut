@@ -6,20 +6,29 @@
  */
 import type { PluginSettings } from "../../src/plugins/manifest.ts";
 import { wordsOf } from "./intent.ts";
+import { FRAME_MS, VAD } from "./levels.ts";
 
 export type Duplex = "half" | "full";
 /** Where the microphone's frames and the speaker come from: `ffmpeg` and `ffplay`/`afplay` (the default), or the signed voice helper, which cancels echo on speakers (HEY-72). */
 export type CaptureSource = "ffmpeg" | "helper";
+/** How a message the listener took is acknowledged: the `Tink` sound (as `earcons` allows), a short spoken phrase, or nothing. */
+export type Ack = "earcon" | "spoken" | "off";
 
 export type VoiceSettings = Readonly<{
   sttUrl: string; ttsUrl: string; voice: string; inputDevice: string; capture: CaptureSource; wakePhrases: readonly string[]; stopPhrases: readonly string[];
   sleepAfterSeconds: number; duplex: Duplex; earcons: boolean; speak: boolean;
+  endSilenceMs: number; ack: Ack;
 }>;
 
+/**
+ * `inputDevice` is avfoundation's alias `default`, the input System Settings › Sound picks, and NOT an index: avfoundation numbers devices in the order it finds them, so `0` can be a
+ * Continuity iPhone microphone, which sends exact zeros while the Mac's own microphone is `1` (found live on a ticket host, 2026-12-15).
+ */
 export const DEFAULTS: VoiceSettings = Object.freeze({
-  sttUrl: "http://127.0.0.1:2022/v1", ttsUrl: "http://127.0.0.1:8880/v1", voice: "af_heart", inputDevice: "0", capture: "ffmpeg",
+  sttUrl: "http://127.0.0.1:2022/v1", ttsUrl: "http://127.0.0.1:8880/v1", voice: "af_heart", inputDevice: "default", capture: "ffmpeg",
   wakePhrases: Object.freeze(["hey claude"]), stopPhrases: Object.freeze(["stop", "stop claude", "claude stop"]),
   sleepAfterSeconds: 120, duplex: "half", earcons: true, speak: true,
+  endSilenceMs: VAD.endSilenceMs, ack: "earcon",
 });
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "[::1]", "localhost"]);
@@ -52,6 +61,16 @@ function secondsOf(name: string, value: unknown): number {
   return Number.isFinite(value) && (value as number) > 0 ? value as number : refuse(name, "must be a positive number of seconds");
 }
 
+/** `value` as the setting `name`: a pause long enough to be more than one frame and shorter than the longest utterance, which ends whatever the silence. */
+function pauseOf(name: string, value: unknown): number {
+  const isPause = Number.isFinite(value) && (value as number) >= FRAME_MS && (value as number) < VAD.maxMs;
+  return isPause ? value as number : refuse(name, `must be a number of milliseconds from ${FRAME_MS} to under ${VAD.maxMs}`);
+}
+
+function ackOf(name: string, value: unknown): Ack {
+  return value === "earcon" || value === "spoken" || value === "off" ? value : refuse(name, 'must be "earcon", "spoken" or "off"');
+}
+
 function duplexOf(name: string, value: unknown): Duplex {
   return value === "half" || value === "full" ? value : refuse(name, 'must be "half" or "full"');
 }
@@ -67,6 +86,7 @@ function switchOf(name: string, value: unknown): boolean {
 const READERS: { [Name in keyof VoiceSettings]: (name: string, value: unknown) => VoiceSettings[Name] } = {
   sttUrl: endpointOf, ttsUrl: endpointOf, voice: textOf, inputDevice: deviceOf, capture: captureOf, wakePhrases: phrasesOf, stopPhrases: phrasesOf,
   sleepAfterSeconds: secondsOf, duplex: duplexOf, earcons: switchOf, speak: switchOf,
+  endSilenceMs: pauseOf, ack: ackOf,
 };
 
 /**

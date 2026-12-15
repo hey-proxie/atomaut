@@ -362,8 +362,7 @@ export async function diagnose(deps: DoctorDeps): Promise<Check[]> {
     ...(noProject ? [] : await repositoryCloneChecks(settings, deps)),
     ...organisationCloneCheck(settings, deps),
     ...(noProject ? [] : await cloneKeyChecks(settings, deps)),
-    herdr === null ? withRepair(failed("herdr", "`herdr` is not on PATH", `run \`agent-org onboard\`, which installs herdr ${TOOL_HERDR_VERSION}, or by hand: \`${handInstallCommand(deps.platform, deps.arch, deps.env)}\``), herdrInstallRepair(deps))
-      : ok("herdr", herdr),
+    herdrRow(herdr, deps),
     ...(herdr === null ? [] : herdrUpkeepChecks(deps)),
     writerCheck(settings, plugins, deps),
     ...pluginChecks(settings, plugins),
@@ -843,8 +842,28 @@ function nodeCheck(deps: DoctorDeps): Check {
   return major >= MIN_NODE_MAJOR ? ok("node", version) : failed("node", `${version} is older than ${MIN_NODE_MAJOR}`, install);
 }
 
+/**
+ * The `herdr` row: the path of the `herdr` on PATH (`found`), or the failure that onboard and `doctor --fix` mend.
+ * @param found where `which("herdr")` found it, or null
+ * @param deps the platform, CPU and environment the hand command names, and the repairs that install herdr
+ */
+function herdrRow(found: string | null, deps: Pick<DoctorDeps, "platform" | "arch" | "env" | "repairs">): Check {
+  if (found !== null) return ok("herdr", found);
+  return withRepair(failed("herdr", "`herdr` is not on PATH", `run \`agent-org onboard\`, which installs herdr ${TOOL_HERDR_VERSION}, or by hand: \`${handInstallCommand(deps.platform, deps.arch, deps.env)}\``), herdrInstallRepair(deps));
+}
+
+/**
+ * The `herdr` row and the `herdr version` row, read the way `diagnose` reads them and with no status file (HEY-19): what the rest of the report says of herdr is not asked. A herdr that is not on PATH is
+ * the `herdr` row alone, as in the report.
+ * @param deps the PATH lookup, the version of `herdr` read now, and the platform, CPU and environment the hand command names
+ */
+export function herdrRows(deps: Pick<DoctorDeps, "which" | "herdrVersion" | "platform" | "arch" | "env">): Check[] {
+  const found = deps.which("herdr");
+  return [herdrRow(found, deps), ...(found === null ? [] : herdrVersionCheck(deps, { kind: "absent" }))];
+}
+
 /** herdr's repair when it is missing (A11-500): the herdr this release pins, put in place as onboard puts it. */
-function herdrInstallRepair(deps: DoctorDeps): Repair | undefined {
+function herdrInstallRepair(deps: Pick<DoctorDeps, "repairs">): Repair | undefined {
   const { repairs } = deps;
   if (repairs === undefined) return undefined;
   return guardedRepair(`install herdr ${TOOL_HERDR_VERSION}, the version this release pins`, async () => {
@@ -1057,7 +1076,7 @@ const warned = (name: string, detail: string, fix: string): Check => ({ name, ok
  * What a person does to bring herdr to the version this release pins: restarting it ends every pane, so `agent-org update` never does it (A11-184, ADR 0004). Not `herdr update`, which installs the
  * newest version and not the pin (A11-223).
  */
-const pinnedHerdrStep = (deps: DoctorDeps): string =>
+const pinnedHerdrStep = (deps: Pick<DoctorDeps, "platform" | "arch" | "env">): string =>
   `at a quiet moment, with no live run on the board, run \`${handInstallCommand(deps.platform, deps.arch, deps.env)}\`, then \`agent-org stop herdr\` and \`agent-org start herdr\`: every pane restarts once`;
 
 /**
@@ -1109,7 +1128,7 @@ function integrationsRepair(names: readonly HerdrIntegration[], deps: DoctorDeps
 }
 
 /** herdr's version against the one this release pins (A11-223): a different one, older or newer, warns. The newest release the last `agent-org update` saw is told for information only. */
-function herdrVersionCheck(deps: DoctorDeps, status: HerdrStatusFile): Check[] {
+function herdrVersionCheck(deps: Pick<DoctorDeps, "herdrVersion" | "platform" | "arch" | "env">, status: HerdrStatusFile): Check[] {
   const name = "herdr version";
   const installed = herdrVersionOf(deps.herdrVersion() ?? "");
   if (installed === null) return [ok(name, "herdr's version could not be read")];

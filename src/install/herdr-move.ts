@@ -20,6 +20,8 @@ export type MoveDeps = Readonly<{
   wait: (ms: number) => Promise<void>;
   /** How long the unit's start may take, in ms. Default 60 s; a test passes a short one. */
   limitMs?: number;
+  /** Starts the herdr unit. Default `startService("herdr", services)`; the transcript passes one that never settles, to show the move's time-out (HEY-20). */
+  start?: (services: ServiceDeps) => Promise<Started>;
 }>;
 
 const STOP_TRIES = 20;
@@ -48,9 +50,11 @@ export async function startHerdr({ move }: { move: boolean }, deps: MoveDeps, sa
     throw new ServiceRefusal(`the herdr server for session ${session} runs outside agent-org-herdr.service (${whereOf(place)}), and moving it ends every pane and agent in it: ${running(deps.liveRuns())}. `
       + "Run `agent-org start herdr --move` at a quiet moment");
   }
-  if (!move) return bounded(limitMs, "starting the herdr unit", startService("herdr", deps.services));
+  if (!move) return bounded(limitMs, "starting the herdr unit", startUnit(deps));
   return moveHerdr({ session, place, outside }, deps, say);
 }
+
+const startUnit = (deps: MoveDeps): Promise<Started> => (deps.start ?? ((services) => startService("herdr", services)))(deps.services);
 
 function whereOf(place: HerdrPlace): string {
   return place.kind === "instance" || place.kind === "elsewhere" || place.kind === "unit" ? place.where : place.kind;
@@ -80,7 +84,7 @@ async function moveHerdr({ session, place, outside }: { session: string; place: 
     report(STEP.stop, `stopped the herdr server that ran outside the unit (${whereOf(place)}); herdr restores its workspaces when the unit's server is up`);
   });
   const started = await step(STEP.start, "starting the unit", `Run \`agent-org status herdr\` and read ${logHint}`, async () => {
-    const result = await bounded(limitMs, "starting the herdr unit", startService("herdr", deps.services));
+    const result = await bounded(limitMs, "starting the herdr unit", startUnit(deps));
     report(STEP.start, `started the herdr unit (${result.manager} ${result.id}), logging to ${logHint}`);
     return result;
   });

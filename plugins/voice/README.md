@@ -56,7 +56,8 @@ involved, so there are two grants and two doctor rows:
 | `voice listener microphone` | the `node` that runs the service | the running listener says so in `<state>/voice/microphone.json` |
 
 Either fails with `only digital silence` and says where to turn it on: **System Settings › Privacy & Security › Microphone**. The listener checks for itself too: after 3 s of nothing but zeros it logs
-`the microphone gives digital silence: macOS has not granted the microphone to <node>`, and tries the microphone again every 30 s, so a grant given in System Settings is picked up without a restart.
+`the microphone input :<device> gives digital silence: macOS has not granted the microphone to <node>, or that device sends no sound ...`, and tries the microphone again every 30 s, so a grant given in System Settings is picked up without a restart.
+A device that sends no sound gives the same zeros: a Continuity iPhone microphone does, so when the grant is on, set `inputDevice` to the Mac's own (`agent-org plugin config voice inputDevice=default`, or its name as ffmpeg lists it).
 
 The grant is given the first time, by a prompt, when the service starts with the Mac unlocked and you allow it. If no prompt came and `node` is not in the list, run `agent-org stop listener; agent-org start listener` with the
 Mac unlocked.
@@ -70,11 +71,16 @@ file is there. Any other node, such as one from nvm, is run by the path it has, 
 ## Talking to it
 
 - **Wake:** start with "hey Claude" ("Cloud", "Clod" and "Claud" are taken as "Claude"). What follows in the same breath is your first message.
+- **Pause:** a message ends when you are silent for `endSilenceMs` (1.5 s). A shorter pause, for thought in the middle of a sentence, does not cut the sentence: it reaches the liaison as one message.
+  If yours still arrive in pieces, raise it (`agent-org plugin config voice endSilenceMs=2000`); lower it for quicker answers. A stop phrase also waits for this pause. Asleep, 0.7 s still ends
+  what you say, so "hey Claude", a pause, then your question wakes it and sends the question, and is not joined into one utterance too long to be heard asleep.
 - **Sleep:** say "goodbye Claude" or "bye Claude", or say nothing for `sleepAfterSeconds`.
 - **Stop:** say "stop", "stop Claude" or "Claude stop", as the whole utterance. It kills the speech, drops what was queued and interrupts the liaison. A message the liaison received just before
   the stop becomes its next turn, so it may still answer what you said before.
 
-A short sound says it woke, took your message, or went to sleep. It is left out while something else is playing.
+A short sound says it woke, took your message, or went to sleep. It is left out while something else is playing. To hear that your message was taken in words instead of the
+`Tink` sound, set `ack` to `spoken` (`agent-org plugin config voice ack=spoken`): it says "Got it.", "On it." or "One sec.", a different one each time, through Kokoro like a reply, and a stop or
+talking over it cuts it. It is left out, as the sound is, while you are still talking or something else plays. `ack: "off"` acknowledges nothing; `earcons: false` does not silence a spoken one.
 
 The liaison is told that each spoken message will be heard, so it answers short, without tables, paths or time stamps.
 
@@ -104,7 +110,8 @@ It signs ad hoc, which needs no certificate; to use an Apple Development identit
 
 **The one microphone grant.** The first time the listener starts, macOS asks to let **VoiceHelper** use the microphone; allow it. It is the only grant: the listener's `node` and your terminal need none. It is under
 **System Settings › Privacy & Security › Microphone**, as `VoiceHelper`. If it was denied, the listener hears only silence, says so on its log naming `VoiceHelper.app`, and `agent-org doctor` fails `voice helper` and
-`voice listener microphone` with where to turn it on.
+`voice listener microphone` with where to turn it on. If it is granted and the listener still hears only silence, the log says so instead of blaming the grant, and names the input the helper
+recorded from: set `inputDevice` to the Mac's own microphone.
 
 **When a rebuild asks for the grant again.** macOS ties the grant to the app's signature, and an ad-hoc signature changes with the source. So `build.sh` does nothing when the source, `Info.plist`, entitlements and identity are the same as the
 installed app's, and an `agent-org update` never rebuilds it: **the grant stays until you change `plugins/voice/helper/`** (or the identity), and then you allow it once more. A running helper of the old build ends 60 s after the listener
@@ -118,6 +125,8 @@ stops: run `agent-org stop listener`, wait a minute, and `agent-org start listen
   it sends no stop unless you said one. It works asleep too, and then only "hey Claude" or a stop phrase does anything.
 - The helper starts when the listener, or a reply from another process, first needs it, through `open`, and **opens the microphone only while a listener reads it**: `agent-org stop listener` is still the hard mute. It quits 60 s after its last connection.
 - It talks over a Unix socket at `<state>/voice/helper.sock`, readable by you alone. Its path must be under 104 bytes (macOS's limit), which a long state directory can break: the plugin then says so by name.
+- **It records from `inputDevice`**, read as ffmpeg reads it: `default` is the input System Settings › Sound picks, a number is an index in `ffmpeg -f avfoundation -list_devices true -i ""`'s list,
+  and anything else is the start of a device's name. Before protocol 2 it let voice processing pick its own input, which on a Mac that lists a Continuity iPhone microphone first recorded only silence.
 - A helper built from another checkout (another protocol number) is refused by name, with "rebuild it".
 
 ## Settings
@@ -129,11 +138,13 @@ All are keys of `messaging`.
 | `sttUrl` | `http://127.0.0.1:2022/v1` | the transcription server |
 | `ttsUrl` | `http://127.0.0.1:8880/v1` | the speech server |
 | `voice` | `af_heart` | a Kokoro voice |
-| `inputDevice` | `0` | the `avfoundation` audio device (`ffmpeg -f avfoundation -list_devices true -i ""` lists them); not used with `capture: "helper"` |
+| `inputDevice` | `default` | the `avfoundation` audio device, by name or index (`ffmpeg -f avfoundation -list_devices true -i ""` lists them); `default` is the input System Settings › Sound picks. An index is the order avfoundation finds devices in, so `0` can be a Continuity iPhone microphone, which sends no sound. With `capture: "helper"` the helper records from it too |
 | `capture` | `ffmpeg` | `ffmpeg` (ffmpeg records, ffplay or afplay speak) or `helper` (the signed `VoiceHelper.app` does both, with echo cancellation: see "Speakers: the voice helper") |
 | `wakePhrases` | `["hey claude"]` | what wakes it, at the start of an utterance |
 | `stopPhrases` | `["stop", "stop claude", "claude stop"]` | what stops it, as a whole utterance |
 | `sleepAfterSeconds` | `120` | the quiet after which it sleeps |
+| `ack` | `earcon` | how a message it took is acknowledged: `earcon` (the `Tink` sound, as `earcons` allows), `spoken` (a short phrase) or `off` |
+| `endSilenceMs` | `1500` | the pause, in milliseconds (30 to under 30000), that ends what you are saying |
 | `duplex` | `half`, and `full` with `capture: "helper"` | `half` or `full` |
 | `earcons` | `true` | the short sounds |
 | `speak` | `true` | `false` writes replies to the log instead of saying them |

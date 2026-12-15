@@ -7,7 +7,7 @@
  * or speaks another protocol is a refusal too.
  *
  * A MICROPHONE MACOS HAS NOT GRANTED DOES NOT FAIL: avfoundation then records exact zeros (HEY-71). So `SILENT_FRAMES` frames of nothing but zeros (3 s) are
- * a missing grant, said once on the log and to `onSilence`; the run is ended and a new one is started after `SILENT_RETRY_MS`, so a grant given in System Settings
+ * a missing grant, or a device that sends no sound (a Continuity iPhone microphone), said once on the log and to `onSilence`; the run is ended and a new one is started after `SILENT_RETRY_MS`, so a grant given in System Settings
  * is picked up with no restart, and the service is never restarted in a loop. A real microphone has a noise floor, so a frame with any sample is hearing:
  * `onHearing` is told once per change, not per frame.
  */
@@ -25,6 +25,8 @@ export const RESTART_AFTER_MS = 1000;
 export const SILENT_FRAMES = 100;
 /** How long after digital silence the microphone is opened again. */
 export const SILENT_RETRY_MS = 30_000;
+/** The other cause of zeros, which a grant does not mend: said by the log and by doctor's rows. */
+export const NO_SOUND_DEVICE = "that device sends no sound (a Continuity iPhone microphone does): set inputDevice to the Mac's own, `agent-org plugin config voice inputDevice=default`";
 /** A long rest is slept in pieces of this length, so that a stop does not wait on the whole of it: a timer outlives the signal, and launchd kills a process that is slow to end. */
 const REST_PIECE_MS = 1000;
 
@@ -33,12 +35,15 @@ export const captureArgs = (device: string, limit: readonly string[] = []): stri
   "-hide_banner", "-loglevel", "error", "-f", "avfoundation", "-i", `:${device}`, ...limit, "-ar", String(SAMPLE_RATE), "-ac", "1", "-f", "s16le", "-",
 ];
 
+/** What the capture asks of the voice helper: its microphone, and, when it can, what it says of its grant and its input. */
+export type CaptureHelper = Pick<HelperClient, "capture"> & Partial<Pick<HelperClient, "running">>;
+
 export type Capture = Readonly<{
   device: string; processes: Processes; sleep: Sleep; log: (line: string) => void; signal?: AbortSignal;
   /** The program macOS gives the microphone to, as the log names it when the microphone gives silence. */
   binary?: string;
   /** The voice helper that records instead of ffmpeg, when the project's `capture` is `"helper"`. */
-  helper?: Pick<HelperClient, "capture">;
+  helper?: CaptureHelper;
   /** Told when the microphone turns to digital silence, and when it hears again after that or for the first time. */
   onSilence?: () => void;
   onHearing?: () => void;
@@ -89,9 +94,29 @@ class Microphone {
   #say(): void {
     if (this.#state === "silent") return;
     this.#state = "silent";
-    this.#capture.log(`voice: the microphone gives digital silence: macOS has not granted the microphone to ${this.#capture.binary ?? "the program that runs the listener"}`);
+    const { helper } = this.#capture;
+    if (helper === undefined) this.#capture.log(silenceLine(this.#capture));
+    else void helperSilenceLine(this.#capture, helper).then((line) => this.#capture.log(line));
     this.#capture.onSilence?.();
   }
+}
+
+/** What the log says of digital silence from ffmpeg in `capture`. It names its device, since a device that sends no sound (a Continuity iPhone microphone) gives the same zeros as a missing grant. */
+function silenceLine(capture: Capture): string {
+  return `voice: the microphone input :${capture.device} gives digital silence: ${grantLine(capture)}, or ${NO_SOUND_DEVICE}`;
+}
+
+const grantLine = (capture: Capture): string => `macOS has not granted the microphone to ${capture.binary ?? "the program that runs the listener"}`;
+
+/**
+ * What the log says of digital silence from the voice `helper` of `capture`. **A HELPER MACOS HAS GRANTED IS NOT BLAMED FOR ITS GRANT:** it says so in `status`, and then the zeros are the input it recorded
+ * from (seen live: granted, and zeros, on a Mac whose first input is a Continuity iPhone microphone), so the line names that input and the setting. A helper that cannot say is blamed as before.
+ */
+async function helperSilenceLine(capture: Capture, helper: CaptureHelper): Promise<string> {
+  const status = await helper.running?.().catch(() => null) ?? null;
+  if (status?.microphone !== "granted") return `voice: the microphone gives digital silence: ${grantLine(capture)}`;
+  const input = status.input ?? `:${capture.device}`;
+  return `voice: the voice helper's input ${input} gives digital silence, though macOS has granted it the microphone: ${NO_SOUND_DEVICE.replace("that device", "that input")}`;
 }
 
 const isAborted = (signal: AbortSignal | undefined): boolean => signal?.aborted === true;
@@ -116,7 +141,7 @@ async function restFor(ms: number, capture: Capture): Promise<void> {
 
 /** The frames of one run of the recorder for `capture`, which `microphone` ends for digital silence; returns how it ended. */
 async function* oneRun(capture: Capture, microphone: Microphone): AsyncGenerator<Int16Array, Ended> {
-  const recorder = capture.helper === undefined ? ffmpegRecorder(capture) : helperRecorder(capture.helper, capture.signal);
+  const recorder = capture.helper === undefined ? ffmpegRecorder(capture) : helperRecorder(capture.helper, capture);
   try {
     const isSilent = yield* framesUntilSilent(recorder.chunks, microphone);
     return isSilent ? { text: "the microphone gives digital silence", silent: true } : { text: await recorder.ending(), silent: false };
@@ -144,18 +169,18 @@ function ffmpegRecorder(capture: Capture): Recorder {
   return { chunks: child.stdout ?? Readable.from([]), ending, release: killOnAbort(child, capture.signal) };
 }
 
-/** Records from the voice `helper`, until `signal` aborts or the run is released. */
-function helperRecorder(helper: Pick<HelperClient, "capture">, signal: AbortSignal | undefined): Recorder {
+/** Records from the voice `helper`, from `device`, until `signal` aborts or the run is released. */
+function helperRecorder(helper: CaptureHelper, { signal, device }: Pick<Capture, "signal" | "device">): Recorder {
   const released = new AbortController();
   let ended = "the voice helper stopped sending audio";
   const cut = signal === undefined ? released.signal : AbortSignal.any([signal, released.signal]);
-  return { chunks: recordedBy(helper, cut, (why) => { ended = why; }), ending: () => Promise.resolve(ended), release: () => { released.abort(); } };
+  return { chunks: recordedBy({ helper, device }, cut, (why) => { ended = why; }), ending: () => Promise.resolve(ended), release: () => { released.abort(); } };
 }
 
-/** The chunks of the voice `helper` until `cut` aborts. A helper that cannot be reached ends them, and `ended` is told why; one that refuses (`refusal: true`: not built, another protocol) is thrown. */
-async function* recordedBy(helper: Pick<HelperClient, "capture">, cut: AbortSignal, ended: (why: string) => void): AsyncGenerator<Buffer> {
+/** The chunks of the voice `helper` recording `device` until `cut` aborts. A helper that cannot be reached ends them, and `ended` is told why; one that refuses (`refusal: true`: not built, another protocol) is thrown. */
+async function* recordedBy({ helper, device }: Readonly<{ helper: CaptureHelper; device: string }>, cut: AbortSignal, ended: (why: string) => void): AsyncGenerator<Buffer> {
   try {
-    yield* helper.capture(cut);
+    yield* helper.capture(cut, device);
   } catch (error) {
     if ((error as { refusal?: boolean }).refusal === true) throw error;
     ended(`the voice helper could not record: ${reasonOf(error)}`);

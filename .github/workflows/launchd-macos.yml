@@ -1,0 +1,55 @@
+# launchd-macos -- the instance service registered three times against REAL launchd, on a GitHub-hosted Mac (HEY-21, for A11-224)
+#
+# WHAT IT PROVES: `src/install/service-launchd.test.ts` stubs `launchctl`, so the suite cannot say that launchd accepts what A11-224's `start` sends it. This runs the real `agent-org start instance`
+# three times and reads `launchctl print` after each: a first registration, a repeat with the same plist (`kickstart -k`), and a repeat with a changed plist (`bootout`, wait, `bootstrap`; the
+# tool root differs, so the plist's program path does). It then stops the service and checks the label is gone. A runner with no gui domain for its user fails the job and names the domain; it never
+# passes without having run a registration. The steps are `.github/scripts/launchd-macos-check.ts`, whose logic `src/packaging/launchd-macos-check.test.ts` drives on Linux against a fake launchd.
+# Its result on `main` is what the board reads for A11-224's After-merge check: the newest run at or after a release commit is green, and its log has the three `run N of 3` lines.
+#
+# NOT PART OF `gate`, AND NOT REQUIRED: macOS minutes cost about ten times Linux's (A11-260, A11-261), and a required check would put every pull request on a Mac runner. It runs nightly, on request,
+# and on a pull request that changes the launchd service code, the check script or this file (the `paths:` below). It is not one of `ci.yml`'s jobs, and a `paths:` filter cannot skip a check
+# nothing requires. A DRAFT pull request skips the job, so a draft spends no macOS minutes; marking it ready starts the run.
+#
+# NO DEPENDENCY INSTALL: the registration reads no package (`agent-org start` runs from `src/` on node alone), so the job installs nothing, and the Linux pins in `ci.yml`'s `suite` install
+# (a native binding for linux-x64, the test runner) are not for a Mac.
+name: launchd-macos
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * *"   # nightly, off the hour, and away from project-tree-tests' Monday 07:23
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - src/install/service.ts
+      - src/install/service-cli.ts
+      - src/install/service-refusal.ts
+      - src/install/paths.ts
+      - src/install/tool-versions.ts
+      - src/install/command-guard.ts
+      - src/bin.ts
+      - .github/scripts/launchd-macos-check.ts
+      - .github/workflows/launchd-macos.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('launchd-macos-{0}', github.event.pull_request.number) || format('launchd-macos-run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  launchd:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    # `macos-latest`, not a pinned image: the check is about launchd on the macOS the org's Macs run, and a pinned label stops working when GitHub retires it.
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.21.0
+      - name: Register the instance service three times against real launchd, then stop it
+        run: node .github/scripts/launchd-macos-check.ts

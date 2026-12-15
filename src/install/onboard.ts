@@ -174,6 +174,9 @@ export class OnboardRefusal extends Error {}
 /** The deps of one run: the injected ones, and the output every step speaks through (A11-222). */
 type Session = OnboardDeps & Readonly<{ say: OnboardOutput }>;
 
+/** What onboard's herdr step reads of the machine (HEY-19): the part of `OnboardDeps` it touches, and the output it speaks through. */
+export type HerdrStepDeps = Pick<OnboardDeps, "which" | "exists" | "env" | "home" | "platform" | "arch" | "installHerdr" | "putOnPath"> & Readonly<{ say: OnboardOutput }>;
+
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const expandHome = (path: string, home: string) => (path === "~" || path.startsWith("~/") ? join(home, path.slice(1)) : path);
 const firstLine = (result: RunResult) => (result.stderr || result.stdout).trim().split("\n")[0] || `exit ${result.status}`;
@@ -459,7 +462,7 @@ function sayServices(outcomes: readonly ServiceOutcome[], say: OnboardOutput): v
  * Stop onboard because herdr is not here (A11-223): a ✗ line with why and the exact command to run by hand, then a refusal that says how far onboard got (`stopped`). herdr runs every
  * worker's terminal, so nothing that needs it is set up or started without it.
  */
-function refuseWithoutHerdr(why: string, stopped: string, deps: Session): never {
+function refuseWithoutHerdr(why: string, stopped: string, deps: Pick<HerdrStepDeps, "platform" | "arch" | "env" | "say">): never {
   const command = handInstallCommand(deps.platform, deps.arch, deps.env);
   deps.say.failed(`herdr was not installed: ${why}`, `Run this, then run \`agent-org onboard\` again:\n${command}`);
   throw new OnboardRefusal(`stopped at herdr, ${stopped}`);
@@ -811,7 +814,7 @@ function installLibraries(deps: Session): string[] {
  * herdr, the first step (A11-223): when it is not on PATH, install the version this release pins, and say so in one line. It runs before the profile, the clones, the plugin steps and every write, since
  * the terminal, the integrations and the services all call herdr. A herdr at another version is left alone: replacing it ends live panes, so doctor warns and a person applies the pinned step.
  */
-async function ensureHerdr(deps: Session): Promise<void> {
+async function ensureHerdr(deps: HerdrStepDeps): Promise<void> {
   if (deps.which("herdr") !== null) return;
   // A herdr already in the install dir, which PATH does not reach, is not replaced (it may be newer, or running): its directory is put on PATH instead.
   const there = join(herdrInstallDir(deps.env, deps.home), "herdr");
@@ -824,8 +827,20 @@ async function ensureHerdr(deps: Session): Promise<void> {
   if (!onPath) deps.say.note(pathNote(dir));
 }
 
+/**
+ * Onboard's herdr step on its own (HEY-19), the very `ensureHerdr` that `onboard()` runs first, speaking through `onboardOutput` over `deps.out` as onboard does.
+ * @param deps what the step reads of the machine, and `out`, where it says its lines
+ * @param options the output's style
+ * @param options.color draw ✓ and ✗ in colour
+ * @param options.verbose show the detail lines (`at <path>`)
+ * @throws OnboardRefusal after the ✗ line and the hand command, when herdr cannot be put in place
+ */
+export async function herdrStep(deps: Omit<HerdrStepDeps, "say"> & Pick<OnboardDeps, "out">, { color, verbose }: Readonly<{ color: boolean; verbose: boolean }>): Promise<void> {
+  await ensureHerdr({ ...deps, say: onboardOutput(deps.out, { verbose, color }) });
+}
+
 /** Install the pinned herdr, or stop onboard with the reason and the hand command. A failure that is not a refusal is a bug, and is not dressed as one. */
-async function installOrRefuse(deps: Session): Promise<{ path: string; version: string }> {
+async function installOrRefuse(deps: HerdrStepDeps): Promise<{ path: string; version: string }> {
   try {
     return await deps.installHerdr();
   } catch (err) {
@@ -1007,8 +1022,12 @@ async function ask(question: string): Promise<string> {
   }
 }
 
-/** The first executable called `name` on PATH, or null. */
-const whichOn = (name: string, env: Env): string | null => (env.PATH ?? "").split(delimiter).filter((dir) => dir !== "")
+/**
+ * The first executable called `name` on the PATH of `env`, or null.
+ * @param name the program's file name
+ * @param env the environment whose `PATH` is searched, not this process's
+ */
+export const whichOn = (name: string, env: Env): string | null => (env.PATH ?? "").split(delimiter).filter((dir) => dir !== "")
   .map((dir) => join(dir, name)).find((path) => existsSync(path)) ?? null;
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {

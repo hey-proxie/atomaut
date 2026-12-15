@@ -16,6 +16,21 @@ test("the manifest's defaults are the plugin's", () => {
   }
 });
 
+test("the default microphone is avfoundation's `default`, the input System Settings picks, and never an index, which can be a Continuity iPhone microphone", () => {
+  assert.equal(voiceSettings({}).inputDevice, "default");
+  assert.equal(voiceSettings({ inputDevice: "MacBook Pro Microphone" }).inputDevice, "MacBook Pro Microphone", "a device named as ffmpeg lists it is used as given");
+});
+
+test("ack defaults to earcon, today's Tink, and takes spoken or off", () => {
+  assert.equal(voiceSettings({}).ack, "earcon");
+  assert.deepEqual(["spoken", "off"].map((ack) => voiceSettings({ ack }).ack), ["spoken", "off"]);
+});
+
+test("endSilenceMs defaults to 1500 ms, and a pause in range is used as given", () => {
+  assert.equal(voiceSettings({}).endSilenceMs, 1500);
+  assert.equal(voiceSettings({ endSilenceMs: 2000 }).endSilenceMs, 2000);
+});
+
 test("a given setting is used, a trailing slash is dropped, and a device index may arrive as a number", () => {
   const read = voiceSettings({ sttUrl: "http://localhost:9000/v1/", ttsUrl: "http://[::1]:8880/v1", inputDevice: 1, duplex: "full", speak: false, sleepAfterSeconds: 5 });
   assert.deepEqual([read.sttUrl, read.ttsUrl, read.inputDevice, read.duplex, read.speak, read.sleepAfterSeconds], ["http://localhost:9000/v1", "http://[::1]:8880/v1", "1", "full", false, 5]);
@@ -35,7 +50,7 @@ test("a refused setting says restarting cannot mend it, so the listener exits as
 test("a malformed setting is refused by name and never read as its default", () => {
   const wrong: [string, unknown][] = [
     ["voice", ""], ["inputDevice", -1], ["inputDevice", null], ["wakePhrases", []], ["wakePhrases", "hey claude"], ["stopPhrases", ["..."]],
-    ["sleepAfterSeconds", 0], ["sleepAfterSeconds", "120"], ["duplex", "both"], ["earcons", "true"], ["speak", 0],
+    ["sleepAfterSeconds", 0], ["sleepAfterSeconds", "120"], ["endSilenceMs", 0], ["endSilenceMs", "1500"], ["endSilenceMs", 30_000], ["ack", "tink"], ["ack", true], ["duplex", "both"], ["earcons", "true"], ["speak", 0],
   ];
   for (const [name, value] of wrong) assert.throws(() => voiceSettings({ [name]: value }), new RegExp(`^TypeError: voice: messaging\\.${name} `), `${name}=${JSON.stringify(value)}`);
 });
