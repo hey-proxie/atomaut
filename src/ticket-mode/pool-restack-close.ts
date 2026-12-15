@@ -67,8 +67,12 @@ async function confirmRestack(ctx: PoolContext, entry: Entry, { url, done, head 
   return null;
 }
 
-/** A merge pushed to a finished run's pull request moves its head: the head the run ended at moves with it, so the push is not read as a person's (A11-153). */
+/**
+ * A merge pushed to a finished run's pull request moves its head: the head the run ended at moves with it, so the push is not read as a person's (A11-153). The host answers before it has merged, so the head read here can still be `from`: the merge is
+ * recorded as the board's own (A11-286), and the watch moves the head once it has moved.
+ */
 export async function followHead(ctx: PoolContext, key: string, url: string, from: string): Promise<void> {
+  ctx.baseMerges.set(url, { head: from, step: "behind", at: ctx.now() });
   const to = (await ctx.codeHost.stackMergeFactsOf?.(url))?.head;
   if (to !== undefined && to !== from) update(ctx, (queue) => moveOutcomeHeads(queue, key, from, to));
 }
