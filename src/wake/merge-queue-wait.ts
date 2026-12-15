@@ -21,6 +21,7 @@ import { handoffBacklog, prepareContext, readAgent } from "./fyi-queue.ts";
 import { ESCALATED, RESET, SESSIONS_FILE, VOIDED, ledgerKeyOf } from "./seat-reset.ts";
 import { CONTEXT_ACTION, MAX_DELIVERIES, NO_CLOCK, TRANSCRIPT_READER, newestTranscriptRead, type ClaimOrders, type HostLoad, type OrderClock } from "./fyi-delivery-and-limits.ts";
 import { attempt } from "../lib/attempt.ts";
+export { orderClockIn } from "../ticket-mode/seat-prompt/order-clock.ts";
 
 /**
  * HOW LONG A ROW MAY WAIT FOR A PULL REQUEST IN THE MERGE QUEUE BEFORE IT IS "NOWHERE TO GO" AFTER ALL: AN HOUR. One wait was measured, not a
@@ -664,35 +665,6 @@ function recordEscalation(key: string, ref: string, record: (key: string) => voi
  */
 export function instanceCounts(label: string, root: string = join(process.env.HOME ?? "", ".claude", "projects"), reader: { readText: (file: string) => string; readHead: (file: string) => string; } = TRANSCRIPT_READER): { turns: number | null; compactions: number | null; } | null {
   return newestTranscriptRead(label, root, reader, transcriptCounts);
-}
-
-const lastOrderFile = (dir: string, label: string) => join(dir, `last-order-${label.replaceAll(/[^\w.-]/g, "_")}`);
-
-/**
- * @param dir where the per-seat records live (the ledger's directory)
- *
- * @param [stateDir] where `<label>.md` state files live; beside `dir`, as `state/`, unless a caller says otherwise (#4072)
- */
-export function orderClockIn(dir: string, now: () => number = Date.now, stateDir: string = join(dirname(dir), "state")): OrderClock {
-  return {
-    now,
-    stateFile: (label) => join(stateDir, `${label.replaceAll(/[^\w.-]/g, "_")}.md`),
-    lastOrderAt(label) {
-      try {
-        const at = Number(readFileSync(lastOrderFile(dir, label), "utf8").trim());
-        return Number.isFinite(at) && at > 0 ? at : null;
-      } catch { return null; } // absent or unreadable is "cannot tell", never "long ago" and never "just now"
-    },
-    recordOrder(label) {
-      try {
-        mkdirSync(dir, { recursive: true });
-        writeFileSync(lastOrderFile(dir, label), `${now()}\n`);
-      } catch (err: any) {
-        process.stderr.write(`the order to ${label} WAS delivered, but its time could not be recorded in ${dir} `
-          + `(${String(err?.message ?? err).split("\n")[0].slice(0, 120)}), so the next order clears. Do not send it again.\n`);
-      }
-    },
-  };
 }
 
 /**

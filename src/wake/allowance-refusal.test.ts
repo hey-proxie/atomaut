@@ -5,8 +5,9 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { pauseRefusal, type AccountLimit } from "../account-limit.ts";
-import { allowanceRefusal } from "./exit-and-limits.ts";
+import { pauseRefusal } from "../ticket-mode/seat-prompt/seat-allowance.ts";
+import { type AccountLimit } from "../account-limit.ts";
+import { allowanceRefusal } from "../ticket-mode/seat-prompt/seat-allowance.ts";
 
 const PAUSE: AccountLimit = { limitedUntil: Date.parse("2026-10-13T11:00:00Z"), seenOn: "ceo", text: "You've hit your session limit" };
 const own = (label: string) => `${label} says so itself`;

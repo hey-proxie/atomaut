@@ -3,8 +3,8 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { ACCOUNT_LIMIT_FILE, ACCOUNT_LIMIT_FLAG, writeAccountLimits } from "../account-limit.ts";
 import { withMachineryFlag } from "../org-health.ts";
-import { CANARY_STATE_FILE } from "../org-health/claim-and-tick-readings.ts";
-import { emptyCanaryState } from "../org-health/fleet-build-readings.ts";
+import { CANARY_STATE_FILE } from "../ticket-mode/seat-prompt/canary-state.ts";
+import { emptyCanaryState } from "../ticket-mode/seat-prompt/canary-state.ts";
 
 /** A pause that holds for an hour from when the file that imports this loads. */
 export const PAUSE = { limitedUntil: Date.now() + 3_600_000, seenOn: "ceo", text: "You've hit your session limit" };

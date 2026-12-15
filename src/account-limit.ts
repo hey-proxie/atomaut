@@ -22,44 +22,16 @@
 import { appendFileSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { machineryFlagOn, type CanaryState } from "./org-health/fleet-build-readings.ts";
-import { readReenqueueState } from "./work-gate/causes/pr-ejected.ts";
-import { REVIEWER_STATE_DIR } from "./work-gate/vocabulary.ts";
-import { ACCOUNT_LIMIT_FILE, ACCOUNT_LIMIT_FLAG, UNREADABLE_PAUSE, UNREADABLE_RECORD, pauseRecorded, readAccountLimits, type AccountLimit, type AccountLimits } from "./account-limit-record.ts";
+import { REVIEWER_STATE_DIR } from "./ticket-mode/seat-prompt/canary-state.ts";
+import { ACCOUNT_LIMIT_FILE, UNREADABLE_PAUSE, readAccountLimits, type AccountLimit, type AccountLimits } from "./account-limit-record.ts";
 
 // The record and its reader live in `account-limit-record.ts`, a leaf the canary reads too; re-exported here so the gate's importers keep their names.
 export { ACCOUNT_LIMIT_FILE, ACCOUNT_LIMIT_FLAG, UNREADABLE_RECORD, pausedAt, readAccountLimits, type AccountLimit, type AccountLimits } from "./account-limit-record.ts";
+export { pausedNow, accountLimitFlag, pauseRefusal } from "./ticket-mode/seat-prompt/seat-allowance.ts";
 
 /** One line per entering or leaving: the record the chairman's line is written from. */
 export const ACCOUNT_LIMIT_LOG = "account-limit.ndjson";
 export type LimitEvent = { kind: "enter" | "leave"; account: string; at: number; limitedUntil: number; seenOn: string; text: string; line: string; };
-/** Whether the flag is on, off, or unknown because the canary state it is read from cannot be read. */
-export type FlagReading = "on" | "off" | "unknown";
-
-/**
- * The gate's pause for the tick that asks, or `null`. A flag that reads OFF holds nothing whatever the record says, so switching it off is the revert.
- * Otherwise (on, or unknown) the record for `account` decides, and a record that cannot be read holds {@link UNREADABLE_PAUSE}.
- * `dir` is the state directory the canary is read from, so a test points it at a fixture; `state` is given by a test to skip that read.
- */
-export function pausedNow(now: number, dir: string = REVIEWER_STATE_DIR, state?: CanaryState, account: string = homedir()): AccountLimit | null {
-  if (accountLimitFlag(dir, state) === "off") return null;
-  return pauseRecorded(now, dir, account);
-}
-
-/**
- * The flag, read from the canary state at `dir` (or the `state` a test gives). `unknown` when that state cannot be read, which the flag's own reader reports
- * and reads OFF; an unknown flag is not a switched-off one.
- */
-export function accountLimitFlag(dir: string = REVIEWER_STATE_DIR, state?: CanaryState): FlagReading {
-  let unreadable = false;
-  const canary = state ?? readReenqueueState(dir, () => { unreadable = true; });
-  if (unreadable) return "unknown";
-  try {
-    return machineryFlagOn(canary, ACCOUNT_LIMIT_FLAG) ? "on" : "off";
-  } catch {
-    return "unknown";
-  }
-}
 
 /**
  * The tick's part: the record is moved to what {@link nextLimit} holds, and each entering or leaving is said (`say`) and appended to the log, once.
@@ -97,16 +69,6 @@ export function writeAccountLimits(path: string, limits: AccountLimits): void {
   const tmp = `${path}.tmp`;
   writeFileSync(tmp, `${JSON.stringify(limits, null, 2)}\n`);
   renameSync(tmp, path);
-}
-
-/** The line a refused order is given, naming the session that spent the allowance and when the pause ends. */
-export function pauseRefusal(limit: AccountLimit): string {
-  if (limit.seenOn === UNREADABLE_RECORD) {
-    return `${ACCOUNT_LIMIT_FILE} cannot be read, so the account's Claude allowance is not known to be back (${ACCOUNT_LIMIT_FLAG}): `
-      + "no Claude seat is started or prompted, and no row is claimed, until the file is repaired or removed";
-  }
-  return `the account's Claude allowance is spent on "${limit.seenOn}" until ${new Date(limit.limitedUntil).toISOString()} `
-    + `(${ACCOUNT_LIMIT_FLAG}): no Claude seat is started or prompted, and no row is claimed, until then`;
 }
 
 /**

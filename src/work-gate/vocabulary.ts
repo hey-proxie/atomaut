@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import { CLAIM_LABEL } from "../claim-labels.ts";
 import { declaredClosedRows } from "../row-claim/file-overlap-rule.ts";
-import { stateEntryPath } from "../host-config.ts";
 import { holdersOf } from "../pr-hold-state.ts";
 import { BLOCKED_LABEL, LANE_PREFIX, SESSION_PREFIX } from "../project-vocabulary.ts";
 import type { CodeHostPort, TicketPort } from "../ticket-port/port.ts";
@@ -10,6 +9,8 @@ import type { Scope, ScopeRepository } from "../ticket-mode/reviewer-gate/reposi
 export { CHAIRMAN_LOGINS } from "../review-trust.ts";
 export { REVIEWER_REGISTRY_FILE } from "../ticket-mode/reviewer-gate/reviewer-invocation.ts";
 export { type ScopeRepository, type Scope, scopesOf } from "../ticket-mode/reviewer-gate/repository-scopes.ts";
+export { LAUNCH_PLACEHOLDER } from "../ticket-mode/seat-prompt/launch-placeholder.ts";
+export { REVIEWER_STATE_DIR } from "../ticket-mode/seat-prompt/canary-state.ts";
 
 /**
  * Labels that already mean NOT PICKABLE, so a row carrying one is not promotable however it is counted.
@@ -128,13 +129,6 @@ export function laneOwnerOf(row: any) {
  * to `waitingOn`, which every reader of that function would then inherit.
  */
 export const PARKED_LABEL = "parked";
-
-/**
- * Where a `ready-row-unclaimed` order says which directory to launch the claim from -- FILLED IN BY `wake.ts` (#2405),
- * because the answer is a fact about the RECIPIENT (does `role-<you>` exist?) and the gate routes a pool order before
- * anyone has taken it. Exported from here so the two files cannot spell it differently; `wake.ts` already imports this one.
- */
-export const LAUNCH_PLACEHOLDER = "<launch-directory>";
 
 /**
  * #5050: THE GATE'S LABEL LISTS ARE NOT SEARCHES. `gh issue list --label X` is sent by `gh` as a GitHub SEARCH (`label:X repo:... type:issue`), whose allowance is separate
@@ -279,9 +273,6 @@ export const isChairmanRow = (row: any, chairmanRows: ReadonlySet<number> | unde
 export const standingText = (ms: number): string => (ms >= 2 * 3_600_000 ? `${Math.floor(ms / 3_600_000)}h` : `${Math.max(1, Math.round(ms / 60_000))} min`);
 
 // --- #2401: A REVIEWER WHOSE CODEX FAILED TO AUTHENTICATE
-
-/** Where the org's runtime state lives -- beside `wake.ts`'s ledger, which defaults to the same directory. */
-export const REVIEWER_STATE_DIR = stateEntryPath("");
 
 export const MS_PER_MINUTE = 60_000;
 
