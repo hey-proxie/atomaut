@@ -70,6 +70,8 @@ file is there. Any other node, such as one from nvm, is run by the path it has, 
 
 A short sound says it woke, took your message, or went to sleep. It is left out while something else is playing.
 
+The liaison is told that each spoken message will be heard, so it answers short, without tables, paths or time stamps.
+
 ## Speakers and headphones
 
 `duplex` is `half` by default: **while a sound plays, the microphone is ignored**, so the listener never hears itself on speakers. Voice stop during a reply does not work there: use your hotkey,
@@ -140,3 +142,7 @@ All are keys of `messaging`.
 - `<state>/voice/` holds the speech queue, which every process shares, so two replies never overlap: numbers and pids, no text. It also holds `microphone.json`, which says whether the listener hears or only gets silence, with the program and its pid, for `agent-org doctor`: no audio and no words.
 
 Whoever is in the room can speak to it. The liaison is told that nobody verified who spoke, and nothing said can approve anything.
+
+## Moving over from Voice Control and Shortcuts
+
+The order to switch a Mac in, with a check and a way back for each step, is in [`docs/guide/voice-cut-over.md`](../../docs/guide/voice-cut-over.md): ship the plugin alongside, disabled; run it for a week with `speak: false`; turn on speech; remove the Shortcuts last.

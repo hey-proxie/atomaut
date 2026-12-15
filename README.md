@@ -20,6 +20,7 @@ Then `agent-org onboard` sets the machine up. Each task has a short page of its 
 | [Ticket mode](docs/guide/ticket-mode.md) | the local board: picking, planning, the runs, review rounds, publishing, stacking |
 | [Configuration](docs/guide/configuration.md) | the host file's keys, and turning a setting on safely |
 | [Plugins](docs/guide/plugins.md) | the agent-org plugins behind each external concern, and `agent-org plugin` |
+| [Voice cut-over](docs/guide/voice-cut-over.md) | moving a Mac from Voice Control and Shortcuts to the voice plugin, in four steps, each with its check and its way back |
 | [Other machines](docs/guide/other-machines.md) | showing another machine's instance on this board, over SSH or https |
 | [Troubleshooting](docs/guide/troubleshooting.md) | `agent-org doctor`, the watchdog and the board's health |
 | [Working on agent-org](docs/guide/development.md) | the TypeScript source and the board UI package (`ui/`) |

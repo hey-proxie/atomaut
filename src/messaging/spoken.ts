@@ -5,6 +5,18 @@ const TRAILING_STAMP = /(?:(?:^|\n)[ \t]*as of \d{2}:\d{2}Z)+\s*$/;
 /** A URL with what would be left standing without it: the spaces before it and the brackets around it. Nothing else in a text is touched. */
 const URLS_AND_HOLES = new RegExp(`[ \\t]*(?:\\(${URLS.source}\\)|\\[${URLS.source}\\]|<${URLS.source}>|${URLS.source})`, "gi");
 
+/**
+ * What the liaison is told of a message that was spoken (HEY-73): its reply will be heard, so it answers for the ear. It belongs to the `spoken` capability (contract 1.2), not to one provider, and
+ * travels in the order of each spoken message (`converse.ts`), so it reaches every project's liaison and no written one.
+ */
+export const SPOKEN_PERSONA: readonly string[] = [
+  "This message was spoken, and your reply will be heard, not read. Answer for the ear:",
+  "- Short: the answer first, in one to three sentences. Offer more if there is more, and wait to be asked.",
+  "- No tables, lists, headings, code or markdown. Say it as sentences.",
+  "- Read out no paths, file names, URLs, commands or row and pull request numbers. Say what the thing is instead (\"the voice plugin's settings\", \"the pull request for the listener\").",
+  "- No time stamps or clock times. Say \"a few minutes ago\" or \"this morning\" if when matters.",
+];
+
 /** `send` as a provider with these `capabilities` is to be handed it: a spoken one gets every text in its spoken form, any other gets it as written. */
 export function speaking<Message extends { text: string }, Sent>(capabilities: { spoken?: boolean }, send: (message: Message) => Sent): (message: Message) => Sent {
   return (message) => send(inFormFor(capabilities, message));

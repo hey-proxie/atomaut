@@ -41,6 +41,7 @@
 import { readAgents } from "../herdr-agents.ts";
 import { isAccepted } from "./inbound.ts";
 import { describeError } from "./ledger.ts";
+import { SPOKEN_PERSONA } from "./spoken.ts";
 
 /** The session a chat message is queued for. Changing it is changing decision 2(b). */
 export const RECIPIENT = "liaison";
@@ -97,13 +98,13 @@ type SentRoute = Route & { sender: string; };
 /**
  * `queuePath` is left out by the listener, so the port names it (the real queue's own file); a test gives one. `send` is the provider's; `agents` is herdr's roster (the queue refuses a session herdr does not know); `queue` is the port, real by default.
  * `live` is the project's `messaging.liveDelivery` (HEY-69): the recipients typed into while working. A message still queued for the liaison is handed
- * to the port's `drainWhenFree`, with `until`, which ends its wait; `ceo` gets neither.
+ * to the port's `drainWhenFree`, with `until`, which ends its wait; `ceo` gets neither. `spoken` is the provider's `spoken` capability: a message it forwards reaches the recipient with `SPOKEN_PERSONA`, so the reply is made for the ear.
  */
-export function createConverse({ chairman, queuePath, ledger, send, maxText = 4096, agents = readAgents, now = Date.now, queue, live = [], until }: {
+export function createConverse({ chairman, queuePath, ledger, send, maxText = 4096, agents = readAgents, now = Date.now, queue, live = [], until, spoken = false }: {
         chairman: { userId: number; chatId: number; }; queuePath?: string;
         ledger: { append: (entry: Record<string, unknown>) => Record<string, any>; };
         send: (message: { text: string; replyTo?: string; }) => Promise<{ messageRef: string; }>; maxText?: number;
-        agents?: () => { label: string; status: string; }[] | null; now?: () => number; queue?: QueuePort; live?: readonly string[]; until?: AbortSignal;
+        agents?: () => { label: string; status: string; }[] | null; now?: () => number; queue?: QueuePort; live?: readonly string[]; until?: AbortSignal; spoken?: boolean;
     }) {
   let loaded: Promise<QueuePort> | undefined;
   const port = () => (queue ? Promise.resolve(queue) : (loaded ??= realQueue()));
@@ -161,7 +162,7 @@ export function createConverse({ chairman, queuePath, ledger, send, maxText = 40
       // The acknowledgement goes first, before the queue is even loaded, so a slow or absent liaison cannot delay it and a queue that throws still leaves the chairman told.
       const ack = await tell(ACKNOWLEDGEMENT, inboundRef(accepted));
       const ackAt = new Date(now()).toISOString();
-      const verdict = submit(await port(), (note) => provenanceText(accepted, now(), note), senderOf(accepted.from));
+      const verdict = submit(await port(), (note) => (spoken ? spokenProvenanceText : provenanceText)(accepted, now(), note), senderOf(accepted.from));
       const told = toldOf(verdict);
       const failure = told === null ? { ref: null, error: null } : await tell(told, inboundRef(accepted));
       const error = ack.error ?? failure.error;
@@ -257,6 +258,9 @@ export function notReached(): string {
   return `I couldn't pass your message to the ${RECIPIENT} or to ${FALLBACK_RECIPIENT}, so nothing was delivered. Please send it again.`;
 }
 
+/** When an order was received, and why it came to the fallback and not to the liaison, when it did. */
+type Timing = { receivedAt: number; note: string | null; };
+
 /**
  * The order the liaison reads: who it is from, how it is known to be, which message, when, and then the chairman's words. The message ref and
  * the time are what make two identical messages two orders (the queue's id is a hash of the text, and one hash is one order).
@@ -264,8 +268,18 @@ export function notReached(): string {
  * `note` is why it came to the fallback and not to the liaison, when it did.
  */
 export function provenanceText(accepted: Readonly<Record<string, any>>, receivedAt: number, note: string | null = null): string {
+  return orderText(accepted, [], { receivedAt, note });
+}
+
+/** `provenanceText` of `accepted` (received at `receivedAt`, with `note`) for a message that was spoken (HEY-73): `SPOKEN_PERSONA` follows the origin lines and comes before `Received:`, so the chairman's words stay last. */
+export function spokenProvenanceText(accepted: Readonly<Record<string, any>>, receivedAt: number, note: string | null = null): string {
+  return orderText(accepted, SPOKEN_PERSONA, { receivedAt, note });
+}
+
+function orderText(accepted: Readonly<Record<string, any>>, persona: readonly string[], { receivedAt, note }: Timing): string {
   return [
     ...originLines(accepted),
+    ...persona,
     `Received: ${new Date(receivedAt).toISOString()}`,
     ...(note === null ? [] : [note]),
     "",
