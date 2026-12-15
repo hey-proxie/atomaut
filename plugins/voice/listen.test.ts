@@ -43,7 +43,7 @@ type Run = Partial<typeof DEFAULTS> & {
 async function withFront(said: string, answer: { say: string; pass: boolean }) {
   const front: string[] = [];
   const { did } = await listen(async (room) => { await room.say(`hey claude, ${said}`); },
-    { front: { answer: async (heard) => { front.push(`asked ${heard}`); return answer; }, say: async (sentence) => { front.push(`says ${sentence}`); } } });
+    { front: { answer: async (heard) => { front.push(`asked ${heard}`); return answer; }, say: async ({ say, pass }) => { front.push(`says ${say}${pass ? "" : " alone"}`); } } });
   return { front, forwarded: did.filter((line) => line.startsWith("forward")) };
 }
 
@@ -487,7 +487,7 @@ test("with a voice front, its sentence is said first, and the liaison is given w
   for (const [said, answer] of cases) seen.push(await withFront(said, answer));
   assert.deepEqual(seen, [
     { front: ["asked what is the board doing", "says Let me check."], forwarded: ["forward what is the board doing"] },
-    { front: ["asked thanks, that's all", "says You're welcome."], forwarded: [] },
+    { front: ["asked thanks, that's all", "says You're welcome. alone"], forwarded: [] },
     { front: ["asked what is the board doing"], forwarded: ["forward what is the board doing"] },
   ]);
 });

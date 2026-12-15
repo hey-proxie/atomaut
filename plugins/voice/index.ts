@@ -13,7 +13,7 @@ import { delimiter, join } from "node:path";
 import type { ListenOptions, MessagingPair, MessagingProvider } from "../../src/plugins/contracts/messaging.ts";
 import type { PluginCheck, PluginDeps, PluginSettings } from "../../src/plugins/manifest.ts";
 import { captureFrames } from "./capture.ts";
-import { Front } from "./front.ts";
+import { Front, type FrontAnswer } from "./front.ts";
 import { type CheckPorts, voiceChecks } from "./checks.ts";
 import { HelperClient, helperAppAt, helperSocketAt } from "./helper-client.ts";
 import { IDENTITY, type ListenerPorts, runListener } from "./listen.ts";
@@ -139,7 +139,7 @@ function portsOf(listening: ListenOptions, parts: Readonly<{ options: VoiceOptio
     transcribe: createTranscriber({ url: settings.sttUrl, fetch: options.fetch }),
     send: (message) => speaker.send(message), interrupt: () => speaker.interrupt(), earcon: (name) => speaker.earcon(name),
     onHearing: (isHearing) => { shared.isHearing = isHearing; },
-    ...(options.front === undefined ? {} : { front: { answer: (said: string) => options.front?.answer(said) ?? Promise.resolve({ say: "", pass: true }), say: (sentence: string) => speaker.front(sentence) } }),
+    ...(options.front === undefined ? {} : { front: { answer: (said: string) => options.front?.answer(said) ?? Promise.resolve({ say: "", pass: true }), say: (answer: FrontAnswer) => speaker.front(answer) } }),
   };
 }
 

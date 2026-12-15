@@ -56,7 +56,7 @@ export type ListenerPorts = Readonly<{
   now: () => number;
   matcher?: IntentMatcher;
   /** The voice front (`ack: "front"`): asked first, its sentence said at once, and the liaison given the message only when the front says it is needed. */
-  front?: Readonly<{ answer: (said: string) => Promise<FrontAnswer>; say: (sentence: string) => Promise<void> }>;
+  front?: Readonly<{ answer: (said: string) => Promise<FrontAnswer>; say: (answer: FrontAnswer) => Promise<void> }>;
 }>;
 
 /** Runs the inbound loop of `options` over `ports` until the frames end, which they do when the signal of `options` aborts. */
@@ -285,7 +285,7 @@ class Listener {
   async #frontThenForward(text: string, accepted: Parameters<NonNullable<ListenOptions["onForward"]>>[0]): Promise<void> {
     const { front } = this.#ports;
     const answer = front === undefined ? { say: "", pass: true } : await front.answer(text.replace(TALKED_OVER, "").trim());
-    if (answer.say !== "") this.#sounds.start(front?.say(answer.say) ?? Promise.resolve());
+    if (answer.say !== "") this.#sounds.start(front?.say(answer) ?? Promise.resolve());
     if (answer.pass) await this.#options.onForward?.(accepted);
   }
 

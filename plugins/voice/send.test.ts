@@ -321,10 +321,13 @@ test("ack front: the front's sentence is the acknowledgement, the plain phrase i
   const setup = voice();
   const told: string[] = [];
   const speaker = frontSpeaker(setup, told);
-  await speaker.front("Let me check what's running.");
+  await speaker.front({ say: "Let me check what's running.", pass: true });
   await speaker.send({ text: ACKNOWLEDGEMENT });
   await speaker.send({ text: ACKNOWLEDGEMENT });
   await speaker.send({ text: "Two runs are going." });
-  assert.deepEqual(setup.servers.spoken(), ["Let me check what's running.", ACK_PHRASES[0], "Two runs are going."]);
+  await speaker.front({ say: "You're welcome.", pass: false });
+  await speaker.send({ text: ACKNOWLEDGEMENT });
+  assert.deepEqual(setup.servers.spoken(), ["Let me check what's running.", ACK_PHRASES[0], "Two runs are going.", "You're welcome.", ACK_PHRASES[1]],
+    "after small talk the front answered alone, the next message the front gave nothing for is still acknowledged");
   assert.deepEqual(told, ["Two runs are going."]);
 });

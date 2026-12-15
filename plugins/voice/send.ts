@@ -5,6 +5,7 @@
  * Core hands a spoken provider its spoken form already (`src/messaging/spoken.ts`); this refuses a text that still holds a URL or a trailing stamp, as the
  * contract asks, and then takes out what only reads well on a screen. The two patterns are copies of core's, since a plugin imports core's types only.
  */
+import type { FrontAnswer } from "./front.ts";
 import { ACKNOWLEDGEMENT, AUDIENCE_OF_NONE, AUDIENCES } from "./contract-constants.ts";
 import type { SpeechQueue } from "./queue.ts";
 import type { Ack } from "./settings.ts";
@@ -88,10 +89,13 @@ export class Speaker {
     await this.#sayShort(ACK_PHRASES[this.#acks++ % ACK_PHRASES.length], "acknowledgement");
   }
 
-  /** Says the voice front's `sentence` now, as a short phrase is said; the acknowledgement of the message it answered is then not said again. */
-  async front(sentence: string): Promise<void> {
-    this.#frontSpoke = true;
-    await this.#sayShort(spokenWords(sentence), "front's answer");
+  /**
+   * Says the voice front's `answer` now, as a short phrase is said. When it passes the message on to the liaison, that message's acknowledgement is not said again; a
+   * sentence that is the whole answer is followed by no acknowledgement, so it leaves none to skip.
+   */
+  async front(answer: FrontAnswer): Promise<void> {
+    this.#frontSpoke = answer.pass;
+    await this.#sayShort(spokenWords(answer.say), "front's answer");
   }
 
   /** Says the short `phrase` now, unless the person is talking or speech is off; it is cut as a reply is, and one that cannot be said is logged as the `what`. */
