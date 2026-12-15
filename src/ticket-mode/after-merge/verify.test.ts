@@ -54,6 +54,12 @@ test("HEY-15: the verifier's brief says how to read a ticket's card, and that th
   assert.ok(brief.includes("It is read-only"), "and that it only reads");
 });
 
+test("HEY-17: the verifier's brief says how to ask which UI the board serves, and that the read changes nothing", () => {
+  const brief = verifierBriefSections(check("A11-202#1", { runner: "agent", line: "The board's `/` is Atomaut after its auto-update." }), "/d");
+  assert.ok(brief.includes("run `agent-org ticket:ui-served`"), "the command");
+  assert.ok(brief.includes("It is read-only"), "and that it only reads");
+});
+
 // --- THE MIGRATION ---
 
 const ENTRIES = { kind: "migrated", checks: [

@@ -89,6 +89,8 @@ Read the ticket (${check.key}) and its pull requests if the line refers to what 
 
 To see what the board shows for a ticket's card, run \`agent-org ticket:card <KEY>\` (add \`--json\` for the fields). It is read-only: it prints the card's status and the line under it (what the run waits on, such as its review or a red check) and changes nothing, so it needs no board key. What only the running board knows is not in that line: a reviewer's live state on a pull request, an update under way, publishing switched off, CI cost. The key and the board's queue, answer and publish routes stay the person's: do not name them.
 
+To see which UI the board serves at \`/\`, run \`agent-org ticket:ui-served\` (add \`--json\` for the fields). It is read-only: it reads the files the board serves from, prints the build's folder, the release it came from and its root page's title and the title of the page the root sends the browser to (\`Atomaut\` in it says the build is Atomaut), says whether \`/next\` leads to \`/\`, and changes nothing, so it needs no board key. It answers for the tool folder it runs from. Without the key the board's own pages show a run only the pairing page, so do not look there.
+
 Then end on one of four outcomes:
 
 - \`passed\`: you saw what the line says is true. The evidence is one line of at most 300 characters saying what you saw and where.
