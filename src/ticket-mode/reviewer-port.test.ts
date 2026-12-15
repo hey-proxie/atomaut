@@ -1,4 +1,4 @@
-// no-token: none -- herdr, git and the clock are all injected; nothing is spawned
+// no-token: none -- herdr, git and the clock are all injected; the one process spawned is a node that loads the gate over a host file of the test's own
 import { createSettledPool } from "./pool-settled-fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
