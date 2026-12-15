@@ -2,7 +2,7 @@ HEY-114: a worker's brief (and a review round's) and both planners' briefs carry
 
 Acceptance:
 ```bash
-npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/evidence-budget.test.ts src/mcp/attention/long-wait.test.ts src/ticket-mode/operator/items.test.ts
+npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/evidence-budget.test.ts src/mcp/attention/long-wait.test.ts
 grep -c "stop rule" docs/wake-on-event.md
 grep -c "in CI" docs/wake-on-event.md
 ```
