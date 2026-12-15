@@ -25,6 +25,8 @@ import { clearDrain, drainPath, readDrain, writeDrain } from "../src/install/upd
 import { toolDir } from "../src/install/tool-versions.ts";
 import { update, type UpdateDeps } from "../src/install/update.ts";
 import { captureHost } from "../src/ticket-mode/capture.ts";
+import type { PageReport } from "../src/ticket-mode/page-reports.ts";
+import { pageReportsPath, readPageReports } from "../src/ticket-mode/page-reports-file.ts";
 import { pairingCode } from "../src/ticket-mode/pair-command.ts";
 import { HOST_FILE_ENV, readTicketSettings } from "../src/ticket-mode/settings.ts";
 
@@ -208,6 +210,8 @@ async function breakingUpdate(layout: Layout, page: Page, pane: ChildProcess, re
   expectThat("applied, the page shows Updating with the breaking release's words", [await textOf(page, ".updating-sub"), await textOf(page, ".updating-runs")], ([sub, runs]) => sub.startsWith("Moving this instance from v0.280 to v0.281.") && runs.startsWith("This is a breaking release, so it waited for live runs to finish and started no new ones."));
   await page.getByRole("heading", { name: "Updated to v0.281" }).waitFor({ timeout: SLOW_DOWN_MS });
   expectThat("and Back, with the breaking release's Back words", await textOf(page, ".updating-runs"), (runs) => runs.startsWith("This was a breaking release, so no new runs started while it waited."));
+  const reported = await reportedBy(layout, 2);
+  expectThat("HEY-22: and the page told the board that update too: Runs, v0.280.0 to v0.281.0, Updating and Back", reported, (held) => held.page === "Runs" && held.from === "v0.280.0" && held.to === "v0.281.0" && held.views.join() === "updating,back" && inOrder(held));
   await reloaded(page);
   const drain = readDrain(drainPath({ AGENT_ORG_HOME: layout.org } as NodeJS.ProcessEnv, join(layout.dir, "home"))).kind;
   expectThat("the page reloads, with no banner and no card; the drain record is gone", [await page.locator(".drain-banner").count(), await page.locator(".updating-card").count(), drain], ([banner, card, kind]) => banner === 0 && card === 0 && kind === "none");
@@ -238,13 +242,39 @@ async function normalUpdate(layout: Layout, page: Page, release: (version: strin
   expectThat("after a minute of failed polls it is Still updating, with the agent-org doctor note", await textOf(page, ".updating-slow"), (note) => note.includes("agent-org doctor"));
   await page.getByRole("heading", { name: "Updated to v0.280" }).waitFor({ timeout: SLOW_DOWN_MS });
   expectThat("when the board answers on v0.280 the page shows Updated to v0.280 with Back to Tickets, and the pill is Connected", [await page.getByRole("link", { name: "Back to Tickets" }).getAttribute("href"), await textOf(page, ".pill")], ([href, pill]) => href === "/tickets" && pill === "Connected");
+  const report = await reportedBy(layout, 1);
+  expectThat("HEY-22: the page left open told the board what it showed: Runs, v0.273.0 to v0.280.0, Updating, Slow and Back, in order", report, (held) => held.page === "Runs" && held.from === "v0.273.0" && held.to === "v0.280.0" && held.views.join() === "updating,slow,back" && inOrder(held));
   await reloaded(page);
   expectThat("five seconds later the page reloads onto the new version, and shows the Runs page again", await page.locator(".updating-card").count(), (cards) => cards === 0);
   expectThat("the update finished (exit 0)", await normal, (status) => status === 0);
+  expectThat("HEY-22: `ticket:page-reports --json`, run from the new version's folder with no board key, names that update as the last, with the page's times", pageReportsOf(layout, "v0.280.0"), (answer) => answer.running === "v0.280.0" && answer.last?.pages.length === 1 && answer.last.pages[0].backAt === report.backAt && answer.last.pages[0].updatingAt === report.updatingAt);
   const after = await queueOf(layout);
   const run = after.entries.find((entry) => entry.ticket.key === "T-1");
   expectThat("the run kept going through the normal update: still running, on v0.273, while the instance runs v0.280", [run?.phase, run?.toolVersion, after.update.version], ([phase, tool, version]) => phase === "running" && tool === "v0.273.0" && version === "v0.280.0");
   expectThat("and the worker's process is the same live process", paneAlive(layout), Boolean);
+}
+
+/**
+ * HEY-22: what the page left open told the throwaway board of `layout`. The newest report it holds once it holds `count` updates, waited for until the page would reload itself (it is sent when Back shows, and a few
+ * seconds later the page is gone). Fails when none comes.
+ */
+async function reportedBy(layout: Layout, count: number): Promise<PageReport> {
+  const path = pageReportsPath(layout.state);
+  const until = Date.now() + RELOAD_MS;
+  while (Date.now() < until && readPageReports(path).updates.length < count) await sleep(250);
+  const report = readPageReports(path).updates.at(-1)?.pages.at(-1);
+  if (report === undefined) throw new Error(`the page reported no update to the board within ${RELOAD_MS / SECOND_MS} s of showing Back`);
+  return report;
+}
+
+/** Whether the times of `report` that are set run in order. */
+const inOrder = (report: PageReport): boolean => [report.updatingAt, report.slowAt, report.backAt].filter((at): at is number => at !== null).every((at, index, times) => index === 0 || at >= times[index - 1]);
+
+/** What `ticket:page-reports --json` of the version folder `version` says, for the throwaway host of `layout`, which holds no board key in its environment. */
+function pageReportsOf(layout: Layout, version: string): { running: string | null; last: { pages: PageReport[] } | null } {
+  const bin = join(layout.tool, "versions", version, "src", "bin.ts");
+  const ran = spawnSync(process.execPath, [bin, "ticket:page-reports", "--json"], { env: { ...servicesEnv(layout), AGENT_ORG_TICKET_HOST: layout.hostPath }, encoding: "utf8" });
+  return JSON.parse(ran.stdout) as ReturnType<typeof pageReportsOf>;
 }
 
 /** A paired Chromium on the Runs page of the throwaway board, once it shows the run. */

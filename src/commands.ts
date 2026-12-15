@@ -68,6 +68,7 @@ export const COMMANDS = {
   "ticket:capture": "ticket-mode/capture-command.ts",
   "ticket:card": "ticket-mode/card-command.ts",
   "ticket:hook": "ticket-mode/hook.ts",
+  "ticket:page-reports": "ticket-mode/page-reports-command.ts",
   "ticket:pair": "ticket-mode/pair-command.ts",
   "ticket:pull-now": "ticket-mode/pull-now-command.ts",
   "ticket:remote-info": "ticket-mode/remote-info-command.ts",
