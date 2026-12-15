@@ -2,10 +2,9 @@
 
 Acceptance:
 ```bash
-pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/messaging/spoken-persona.test.ts src/messaging/converse.test.ts
-grep -q 'The person hears silence until your first reply' src/messaging/spoken.ts && grep -q 'The person hears silence until your first reply' src/ticket-mode/liaison/brief.md
+pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/messaging/spoken-persona.test.ts src/messaging/converse.test.ts src/ticket-mode/liaison/seat.test.ts
 ```
 
-Mutation: drop the line from `SPOKEN_PERSONA` and the greps fail; drop it from the brief alone and `spoken-persona.test.ts` (the brief quotes the persona line for line) fails.
+Mutation: drop the line from `SPOKEN_PERSONA` and "a spoken order asks for a one-line reply…" fails (it reads the order a spoken message produces, against a literal); drop it from the brief alone and `seat.test.ts`'s brief-mirrors-persona check fails.
 
 Consumer-declaration: none -- no setting or host file key changes.
