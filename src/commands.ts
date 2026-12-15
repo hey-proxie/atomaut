@@ -26,6 +26,7 @@ export const COMMANDS = {
   "doctor": "install/doctor.ts",
   "dora": "dora.ts",
   "fleet:batch-now": "fleet-gated-nightly.ts",
+  "herdr-move:transcript": "install/herdr-move-transcript.ts",
   "host:check": "host-units.ts",
   "host:install": "host-units.ts",
   "hygiene:report": "control-plane-hygiene.ts",

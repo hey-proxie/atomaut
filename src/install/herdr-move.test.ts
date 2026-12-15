@@ -1,50 +1,13 @@
 // no-token: none -- `launchctl`, `herdr` and `ps` are a recording stand-in, and every plist is written into a temporary HOME
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { join } from "node:path";
-import { COMMANDS } from "../commands.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { startHerdr, type MoveDeps } from "./herdr-move.ts";
-import type { HerdrPlace } from "./herdr-place.ts";
-import { main, unitFor, type RunResult, type ServiceDeps } from "./service.ts";
+import { IN_UNIT, macStandIn, type MacStandIn } from "./herdr-move-mac.ts";
+import { main } from "./service.ts";
 
-const done = (stdout = ""): RunResult => ({ status: 0, stdout, stderr: "" });
-const IN_UNIT: HerdrPlace = { kind: "unit", where: "process group of io.github.agent-org.herdr" };
-
-type Mac = Readonly<{
-  /** Where the server runs when the move starts. */
-  from: HerdrPlace;
-  /** Where it runs once launchd has bootstrapped the unit: `IN_UNIT`, or `none` for a unit whose server never comes up. */
-  afterStart?: HerdrPlace;
-  /** Answers that replace the stand-in's own, by the command's first words (`launchctl bootstrap`). */
-  answers?: Record<string, RunResult>;
-}>;
-
-/** A Mac: launchd, `herdr` and `ps` answer through one `run`, and the server's place moves as the commands run: `server stop` ends it, and a `bootstrap` or `kickstart` of the unit starts one. */
-function mac({ from, afterStart = IN_UNIT, answers = {} }: Mac) {
-  const home = tmpDir("herdr-move-");
-  const files = new Map<string, string>([[join(home, ".agent-org", "host.json"), JSON.stringify({ tickets: { herdrSession: "work" } })], ["/opt/bin/herdr", ""], ["/opt/bin/bun", ""]]);
-  const calls: string[] = [];
-  let current = from;
-  const run: ServiceDeps["run"] = (file, args) => {
-    const call = [file, ...args].join(" ");
-    calls.push(call);
-    const answer = Object.entries(answers).find(([prefix]) => call.startsWith(prefix));
-    if (answer) return answer[1];
-    if (file === "herdr" && args.includes("stop")) current = { kind: "none" };
-    if (file === "launchctl" && (args[0] === "bootstrap" || args[0] === "kickstart")) current = afterStart;
-    if (file === "launchctl" && args[0] === "print") return { status: 113, stdout: "", stderr: "Could not find service" };
-    return done();
-  };
-  const services: ServiceDeps = {
-    platform: "darwin", env: { PATH: "/opt/bin:/usr/bin" }, home, uid: 501, node: "/opt/node/bin/node", toolRoot: join(home, ".agent-org", "tool", "current"), commands: COMMANDS, user: "alice",
-    exists: (path) => files.has(path), read: (path) => files.get(path) ?? null, write: (path, text) => { files.set(path, text); }, run,
-  };
-  const deps: MoveDeps = {
-    services, liveRuns: () => 0, placeOf: () => current, wait: async () => undefined,
-  };
-  return { deps, services, calls, files, unit: unitFor("herdr", services) };
-}
+/** The stand-in of `herdr-move-mac.ts`, with a temporary HOME of this test's own. */
+const mac = (options: Omit<MacStandIn, "home">) => macStandIn({ ...options, home: tmpDir("herdr-move-") });
 
 function io() {
   const out: string[] = [];
@@ -110,4 +73,19 @@ test("a plain start of herdr prints no steps and does not wait for the server to
   const started = await startHerdr({ move: false }, deps, (line) => said.push(line));
   assert.equal(started.id, "io.github.agent-org.herdr");
   assert.deepEqual(said, []);
+});
+
+test("HEY-20: a move whose deps carry no `start` bootstraps the unit through launchctl, as it did before the seam", async () => {
+  const { deps, calls } = mac({ from: { kind: "none" } });
+  assert.equal("start" in deps, false);
+  await startHerdr({ move: true }, deps);
+  assert.ok(calls.some((call) => call.startsWith("launchctl bootstrap gui/501 ")), calls.join(" | "));
+});
+
+test("HEY-20: a `start` that never settles ends step 3 with the time-out, and launchctl is never asked to bootstrap", async () => {
+  const { deps, calls } = mac({ from: { kind: "none" }, start: () => new Promise(() => undefined) });
+  const said: string[] = [];
+  await assert.rejects(() => startHerdr({ move: true }, { ...deps, limitMs: 20 }, (line) => said.push(line)), (err: Error) => err.message.startsWith("step 3 of 4 (starting the unit) failed: `starting the herdr unit` did not finish within 0.02s. Run `agent-org status herdr` and read "));
+  assert.deepEqual(said.map((line) => line.slice(0, 11)), ["step 1 of 4", "step 2 of 4"]);
+  assert.equal(calls.some((call) => call.startsWith("launchctl bootstrap")), false);
 });
