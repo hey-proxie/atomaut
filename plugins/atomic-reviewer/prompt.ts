@@ -231,12 +231,12 @@ export function rereviewWords({ number, head, pr, roleFile, replies, body, decid
   const planAmended = planChanged !== undefined && planChanged.length > 0;
   // What answered the review since: the description, the ticket's Decisions, a reply, or any of them together.
   const answers = [...(edited ? ["the pull request's description has been edited"] : []), ...(decisionsChanged ? ["the ticket's Decisions have changed"] : []), ...(planAmended ? ["the planner amended a decision of the plan"] : []), ...(replies.length > 0 ? ["a reply has been posted to it"] : [])];
-  const since = answers.length === 0
-    ? "nothing new has been written since that review, and a person asked for the head to be read again. Read the ticket's Decisions below as they stand now"
-    : `since that review ${answers.join(" and ")}, and the head is yours to read once more with the answer`;
+  const [since, check] = answers.length === 0
+    ? ["nothing new has been written since that review, and a person asked for the head to be read again. Read the ticket's Decisions below as they stand now", ": check whether your finding still holds"]
+    : [`since that review ${answers.join(" and ")}, and the head is yours to read once more with the answer`, ", not only the answer: check that the answer settles your finding"];
   return [
     `This is a re-review of #${number} (${pr}) at \`${shortHead}\`. The head has no new commit since your \`${askedDecision ? "needs a decision" : "not convinced"}\` review, "${standing}"; ${since}. `
-    + `Review the whole diff again${answers.length === 0 ? ": check whether your finding still holds" : ", not only the answer: check that the answer settles your finding"}, and that the rest of the diff still meets the contract below.`,
+    + `Review the whole diff again${check}, and that the rest of the diff still meets the contract below.`,
     ...diffWordsOf(diff),
     ...(edited ? [`The description's lines that changed since your last review ("-" is a line it no longer has, "+" a line it now has):\n\n${bodyLines(body)}`] : []),
     ...(decisionsChanged ? [`The ticket's Decisions changed since your review ("-" is a line it no longer has, "+" a line it now has):\n\n${bodyLines(decided)}`] : []),

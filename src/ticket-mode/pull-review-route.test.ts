@@ -17,7 +17,7 @@ import { APP_LOGIN, reviewerPostsAs } from "./pool-standoff-fixture.ts";
 import type { PoolDeps } from "./pool.ts";
 import { pullRoute } from "./pull-route.ts";
 import type { Outcome } from "./queue/queue-entries-and-outcomes.ts";
-import { loadReviewerGate, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath, writeReviewerMemory } from "./reviewer-port.ts";
+import { readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath, writeReviewerMemory } from "./reviewer-port.ts";
 import { sessionAnswersPath } from "./session-answers.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";
@@ -41,9 +41,9 @@ function moveDuringRetire(run: Awaited<ReturnType<typeof board>>, now: Readonly<
   });
 }
 
-/** A pool whose reviewer is a fake, with the finished run NBF-1 holding pull request 11, at {@link HEAD} and green; `deps` replaces parts of the pool's. */
-async function board(deps: Partial<PoolDeps> = {}) {
-  await loadReviewerGate();
+/** A pool whose reviewer is a fake, with the finished run NBF-1 holding pull request 11, at {@link HEAD} and green; `deps` replaces parts of the pool's, and `login` is the account the reviewer posts as. */
+async function board(deps: Partial<PoolDeps> = {}, login: string = REVIEWER_LOGIN) {
+  await reviewerPostsAs(login);
   const fixture = poolFixture({ keys: ["NBF-1"], tickets: { reviewer: "atomic", drafts: false }, descriptions: { "NBF-1": "## Done-when\n\nThe list sorts by name.\n" } });
   const host = createFakeCodeHost("worker-bot");
   const { url } = host.seedPull(REPO, 11, { head: HEAD, body: "Closes NBF-1\n", settled: true, trust: "inside" });
@@ -187,7 +187,6 @@ testEach("HEY-5: a head that is approved or has changes requested is left alone,
   { name: "approved, start", restart: false, state: "APPROVED", word: "approved" }, { name: "approved, restart", restart: true, state: "APPROVED", word: "approved" },
   { name: "changes requested, start", restart: false, state: "CHANGES_REQUESTED", word: "changes requested" }, { name: "changes requested, restart", restart: true, state: "CHANGES_REQUESTED", word: "changes requested" },
 ], async ({ restart, state, word }) => {
-  await reviewerPostsAs(REVIEWER_LOGIN);
   const run = await board();
   run.pull.reviews = [{ author: REVIEWER_LOGIN, state, commit: HEAD, at: 50 }];
   const [status, { said }] = await run.ask({ restart });
@@ -270,8 +269,7 @@ const ASKS = `**Review of #11 at \`${HEAD}\`, by reviewer-1: needs a decision (C
 
 /** A board whose pull request's only review, at {@link HEAD}, is the declared reviewer App's `needs a decision`, on a head whose first reviewer has gone. */
 async function askedBoard(): Promise<Awaited<ReturnType<typeof board>>> {
-  await reviewerPostsAs(APP_LOGIN);
-  const run = await board();
+  const run = await board({}, APP_LOGIN);
   await run.ask();
   run.reviewer.wrote(run.ref, null);
   await run.reviewer.close(run.ref);

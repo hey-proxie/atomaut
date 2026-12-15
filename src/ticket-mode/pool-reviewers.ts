@@ -14,7 +14,7 @@
 // A FINDING ANSWERED WITHOUT A COMMIT IS RE-REVIEWED WHEN SOMETHING NEW ANSWERS IT (A11-235). A description edit is not a new head, and a worker that fixes a finding by editing the description (and replies, or not) left the head blocked. Each start of the
 // reviewer for a head records a LOOK (`reviewerMemory.looks`): the time and the pull request body it started with. A blocked head is re-reviewed when its body now differs from the last look's, or a trusted reply came after both the block and the last
 // look, and the brief carries the changed lines and the replies. That takes something new each time, and for a pull request a run holds, each re-review is one of the run's rounds (`countRereview`), started only once its worker has
-// stopped working, in whatever state the run is (`mayRereview`, A11-274), and while a round is left: a dispute ends at the cap, with the cap round's deciding agent (A11-495), or handed to a person when the board does not watch the run.
+// stopped working, in whatever state the run is (`mayRereview`, A11-274), and while a round is left: a dispute ends at the cap, with the cap round's deciding agent (A11-495), or handed to a person when the board does not watch the run. A `needs a decision` a person has answered is held to no round (HEY-100, `rereviewFor`).
 
 import { readFileSync } from "node:fs";
 import { answerableReview, decisionVerdict, earlierReviewWord, type Look, readReviewerMemory, replyAuthorsOf, type Repost, reviewerLogin, reviewedRepositoriesOf, type ReviewerPort, type ReviewState, newestReviewOn, reviewPostedAt, reviewVerdict, splitHeadKey, reviewWordAt, standingBlock, warmOrigins, writeReviewerMemory } from "./reviewer-port.ts";
@@ -22,7 +22,7 @@ import { log, messageOf, update } from "./pool-state.ts";
 import { onlyApprovalRed, rerunCoveredRefusal, startedOnApprovalRedWords } from "./pool-approval-coverage.ts";
 import { recordStart } from "./reviewer-restarts.ts";
 import { REVIEW_LEASE_MS } from "../ticket-port/review-claim.ts";
-import { type Entry } from "./queue/queue-entries-and-outcomes.ts";
+import { type Entry, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { recordVerdictNotPosted, roundsLeft } from "./queue/queue-transitions.ts";
 import { holdsReview, recordOutcomeRun, reviewEndOf, reviewTurnsAfter, type SeenReview } from "./outcomes/review-end.ts";
 import { reviewerTurns } from "./outcomes/reviewer-tokens.ts";
@@ -186,21 +186,23 @@ const changedLines = (before: string, after: string): ReviewBodyLine[] =>
 /** Whether a look's plan decisions are known: it recorded some, and they were read (a look taken when the plan had none, or could not be read, has nothing to compare). */
 const knowsPlan = (recorded: string): boolean => recorded !== "" && !isPlanUnreadable(recorded);
 
-/** What `since` the last look answered a review, in the words a hand-back and a round's log use: the description edited (`changed`), the ticket's Decisions changed (`decided`), the plan's `amended`, a `session` ask answered, or none of them (a reply). */
-const answeredHow = ({ changed, decided, amended, session }: Since): string =>
-  [...(changed.length > 0 ? ["by editing the description"] : []), ...(decided.length > 0 ? ["by a change to the ticket's Decisions"] : []), ...(amended.length > 0 ? ["by the planner's amendment of a decision"] : []), ...(session.length > 0 ? ["by the session's answer to an ask"] : [])].join(" and ") || "in a reply";
+/** The words for each part of {@link AnsweredBy} that can answer a review, in the order they are said. */
+const HOW_ANSWERED = [["changed", "by editing the description"], ["decided", "by a change to the ticket's Decisions"], ["amended", "by the planner's amendment of a decision"], ["session", "by the session's answer to an ask"]] as const;
+
+/** What answered a review (`answeredBy`), in the words a hand-back and a round's log use: each part that holds something, or none of them (a reply). */
+const answeredHow = (answeredBy: AnsweredBy): string => HOW_ANSWERED.filter(([part]) => answeredBy[part].length > 0).map(([, words]) => words).join(" and ") || "in a reply";
 
 /** How the run's hand-back names the review of `url` at `head` it did not re-review: `what` it was (a block, or a request for a decision), and `how` it was answered ("by editing the description", "in a reply"). */
 const answeredWords = (url: string, head: string, { what, how }: Readonly<{ what: string; how: string }>): string => `${reviewerLogin()}'s ${what} on ${url} at ${head.slice(0, 8)} was answered ${how}, and the board does not review it again`;
 
-/** What answered a review since the head's last look: the lines of the description, of the ticket's Decisions and of the plan's that changed, and what the person's session answered. */
-type Since = Readonly<{ changed: readonly ReviewBodyLine[]; decided: readonly ReviewBodyLine[]; amended: readonly ReviewBodyLine[]; session: readonly ReviewerReply[] }>;
+/** What has answered a review beside the pull request's replies: the lines of the description, of the ticket's Decisions and of the plan's that changed, and what the person's session answered. */
+type AnsweredBy = Readonly<{ changed: readonly ReviewBodyLine[]; decided: readonly ReviewBodyLine[]; amended: readonly ReviewBodyLine[]; session: readonly ReviewerReply[] }>;
 
 /** One pull request at its head, in the pool that reviews it. */
 export type ReviewedHead = Readonly<{ ctx: PoolContext; reviewer: ReviewerPort; url: string; state: ReviewState }>;
 
-/** What answered a review, as a re-review's brief carries it: {@link Since}, the pull request's replies, and whether the review was a request for a decision. */
-type Answers = Since & Readonly<{ replies: readonly ReviewerReply[]; askedDecision: boolean }>;
+/** What answered a review, as a re-review's brief carries it: {@link AnsweredBy}, the pull request's replies, and whether the review was a request for a decision. */
+type Answers = AnsweredBy & Readonly<{ replies: readonly ReviewerReply[]; askedDecision: boolean }>;
 
 /** The reviews whose sessions are being read, by pool: a look that comes meanwhile does not read them again. */
 const recordingReviews = new WeakMap<PoolContext, Set<string>>();
@@ -680,6 +682,15 @@ async function repliesAfter(ctx: PoolContext, url: string, key: string, since: n
   return replies;
 }
 
+/** How a re-review of a run's head stands to the round cap: whether the run may be asked, whether a spent cap stops it, and what the run keeps of a started one (HEY-100). */
+type Allowance = Readonly<{ admits: (entry: Entry) => boolean; stopsAt: (entry: Entry) => boolean; record: (queue: Queue, key: string, event: Readonly<{ now: number; answered: string }>) => Queue }>;
+
+/** A re-review that is one of the run's rounds: any but the one a person's answer summons. */
+const ONE_ROUND: Allowance = { admits: (entry) => mayRereview(entry), stopsAt: (entry) => !roundsLeft(entry), record: (queue, key, { now, answered }) => countRereview(queue, key, now, answered) };
+
+/** The re-review of a `needs a decision` a person has answered, which is none of the run's rounds. */
+const NO_ROUND: Allowance = { admits: (entry) => mayRereviewDecision(entry), stopsAt: () => false, record: (queue, key, event) => logRereview(queue, key, event) };
+
 /**
  * A RE-REVIEW OF A HEAD THAT STAYS BLOCKED, WHEN SOMETHING NEW ANSWERS THE BLOCK (A11-156, A11-235): when the reviewer's newest review at the head is its `not convinced`, no reviewer is live for the head, and the checks are green,
  * the reviewer is started once more for the same head if the pull request body now differs from the body of the head's last look, or a reply to the block has been posted since the block AND the last look by the board's own account or a person
@@ -705,23 +716,24 @@ async function rereviewFor(ctx: PoolContext, reviewer: ReviewerPort, url: string
   const on = { ctx, reviewer, url, state };
   const held = heldBy(ctx, url);
   const askedDecision = standingBlock(state.reviews, head) === null;
-  const person = personAnsweredSince(on, held, { answered, look, askedDecision });
-  const byPerson = askedDecision && (person.decided.length > 0 || person.session.length > 0);
-  if (held !== undefined && !(byPerson ? mayRereviewDecision : mayRereview)(held)) return null;
-  const since = { ...person, ...editedSince(on, held, { answered, look }) };
+  const fromPerson = personAnsweredSince(on, held, { answered, look, askedDecision });
+  const personAnswered = fromPerson.decided.length > 0 || fromPerson.session.length > 0;
+  const allowance = askedDecision && personAnswered ? NO_ROUND : ONE_ROUND;
+  if (held !== undefined && !allowance.admits(held)) return null;
+  const answeredBy = { ...fromPerson, ...editedSince(on, held, { answered, look }) };
   const replies = await repliesToQuote(on, Math.max(answered.at, look?.at ?? 0));
   if (replies === null) return null;
-  const unanswered = [replies, since.changed, since.decided, since.amended, since.session].every((answer) => answer.length === 0);
+  const unanswered = [replies, answeredBy.changed, answeredBy.decided, answeredBy.amended, answeredBy.session].every((answer) => answer.length === 0);
   if (unanswered || (await ctx.codeHost.readPullState(url)) !== "OPEN") return null;
-  const answer = { how: answeredHow(since), what: askedDecision ? "request for a decision" : "block" };
-  if (held !== undefined && !byPerson && !roundsLeft(held)) {
+  const answer = { how: answeredHow(answeredBy), what: askedDecision ? "request for a decision" : "block" };
+  if (held !== undefined && allowance.stopsAt(held)) {
     unreviewedAtCap(ctx, held, answeredWords(url, head, answer));
     return null;
   }
-  const started = await startRereview(on, { ...since, replies, askedDecision });
+  const started = await startRereview(on, { ...answeredBy, replies, askedDecision });
   if (held !== undefined && started.refusal === null) {
     const event = { now: ctx.now(), answered: `the ${answer.what} was answered ${answer.how}` };
-    update(ctx, (queue) => (byPerson ? logRereview(queue, held.ticket.key, event) : countRereview(queue, held.ticket.key, event.now, event.answered)));
+    update(ctx, (queue) => allowance.record(queue, held.ticket.key, event));
   }
   return started;
 }
@@ -739,9 +751,9 @@ export async function rereviewByHand(on: ReviewedHead): Promise<StartAnswer> {
   if (answered === null) throw new Error(`${url} at ${head.slice(0, 8)} asks no decision, so there is nothing to re-review`);
   const look = ctx.reviewerMemory.looks.get(`${url}@${head}`);
   const held = heldBy(ctx, url);
-  const since = { ...personAnsweredSince(on, held, { answered, look, askedDecision: true, sessionSince: answered.at }), ...editedSince(on, held, { answered, look }) };
+  const answeredBy = { ...personAnsweredSince(on, held, { answered, look, askedDecision: true, sessionSince: answered.at }), ...editedSince(on, held, { answered, look }) };
   const replies = await repliesToQuote(on, answered.at) ?? [];
-  return startRereview(on, { ...since, replies, askedDecision: true });
+  return startRereview(on, { ...answeredBy, replies, askedDecision: true });
 }
 
 /**
@@ -751,7 +763,7 @@ export async function rereviewByHand(on: ReviewedHead): Promise<StartAnswer> {
  * @param held the run that holds the pull request, if one does
  * @param against the review `answered`, the head's `look`, and whether the review asks a decision (`askedDecision`)
  */
-function personAnsweredSince(on: ReviewedHead, held: Entry | undefined, against: Readonly<{ answered: Review; look: Look | undefined; askedDecision: boolean; sessionSince?: number }>): Pick<Since, "decided" | "session"> {
+function personAnsweredSince(on: ReviewedHead, held: Entry | undefined, against: Readonly<{ answered: Review; look: Look | undefined; askedDecision: boolean; sessionSince?: number }>): Pick<AnsweredBy, "decided" | "session"> {
   const { answered, look, askedDecision, sessionSince = Math.max(answered.at, look?.at ?? 0) } = against;
   return {
     decided: decisionsChangeSince(look, held),
@@ -766,7 +778,7 @@ function personAnsweredSince(on: ReviewedHead, held: Entry | undefined, against:
  * @param held the run that holds the pull request, if one does
  * @param against the review `answered` and the head's `look`
  */
-function editedSince(on: ReviewedHead, held: Entry | undefined, against: Readonly<{ answered: Review; look: Look | undefined }>): Pick<Since, "changed" | "amended"> {
+function editedSince(on: ReviewedHead, held: Entry | undefined, against: Readonly<{ answered: Review; look: Look | undefined }>): Pick<AnsweredBy, "changed" | "amended"> {
   const { ctx, state } = on;
   const { answered, look } = against;
   return { changed: bodyAnswersBlock(held, answered, bodyChangeSince(look, state)), amended: planChangeSince(ctx, look, held) };
