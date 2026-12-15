@@ -1,0 +1,36 @@
+╭─── Claude Code v2.1.347 ─────────────────────────────────────────────────────╮
+│          Welcome back!         │ Tips for getting started                    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+> Read /home/ai/.local/state/agent-org/tickets/A11-622/brief.md and follow it.
+
+● I read the brief. The ticket is about the login: a pane that says "Please run /login"
+  is not an idle agent, and the board must not restart it. I have changed the pane reader
+  and its test, and the checks pass.
+
+  Nothing else is open on this ticket.
+
+  ⎿  Done.
+
+● I have written the outcome file and stopped.
+
+  1. Ran the checks: all passed.
+  2. Opened the pull request.
+  3. Wrote outcome.json.
+  4. Ended the turn.
+  5. Waiting for the next round.
+  6. The board wakes this run on review feedback.
+  7. Nothing to do until then.
+  8. The branch is pushed.
+  9. The pull request is open.
+  10. Checks are running.
+  11. Review has not started.
+  12. I will not wait on CI.
+  13. The round ends at the push.
+  14. The outcome is written.
+  15. The turn is over.
+
+────────────────────────────────────────────────────────────────────────────────
+>
+────────────────────────────────────────────────────────────────────────────────
+  ? for shortcuts

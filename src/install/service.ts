@@ -485,13 +485,20 @@ ${schedule}
   return { manager: "launchd", id, path: join(deps.home, "Library", "LaunchAgents", `${id}.plist`), text, log, companion: null, interval: everySeconds !== null };
 }
 
+/**
+ * The services whose systemd units read the host's Claude token (HEY-120): herdr, whose panes the workers' `claude` inherits, and the instance, whose own `claude auth status` and probe must see the same login. The file is optional
+ * (the leading `-`), so a host with no token starts as it did; it is read by systemd as the user's, and its value is never an `Environment=` line, an argument or anything this file writes. launchd units are not changed.
+ */
+export const CLAUDE_ENV_UNITS: readonly ServiceName[] = ["herdr", "instance"];
+export const CLAUDE_ENV_LINE = "EnvironmentFile=-%h/.config/agent-org/claude.env";
+
 /** The systemd units for `name`: a service that restarts on failure, or a oneshot service with the timer that starts it. PURE over `deps`. */
 function systemdUnit(name: ServiceName, deps: ServiceDeps, { description, argv, environment, workingDirectory, tool, everySeconds }: UnitSource): Unit {
   const dir = join(deps.home, ".config", "systemd", "user");
   const service = `agent-org-${name}.service`;
   const body = `WorkingDirectory=${systemdPath(workingDirectory)}
 ExecStart=${argv.map(systemdQuoted).join(" ")}
-${Object.entries(environment).map(([key, value]) => `Environment=${systemdQuoted(`${key}=${value}`)}`).join("\n")}`;
+${Object.entries(environment).map(([key, value]) => `Environment=${systemdQuoted(`${key}=${value}`)}`).join("\n")}${CLAUDE_ENV_UNITS.includes(name) ? `\n${CLAUDE_ENV_LINE}` : ""}`;
   if (everySeconds !== null) return timerUnit({ name, dir, service, description, body });
   // `Wants=` plus `After=` and nothing stronger: starting the instance or the terminal starts herdr, and restarting either leaves it running (systemd carries a restart only through `Requires=`, `BindsTo=` and `PartOf=`).
   const herdr = NEEDS_HERDR.includes(name) ? `Wants=${HERDR_UNIT.systemd}\n` : "";

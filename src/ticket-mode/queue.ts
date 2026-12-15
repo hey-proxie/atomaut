@@ -26,6 +26,7 @@ import { stepPaused } from "./queue/queue-stacked-step.ts";
 import { runOf, slotsHeld } from "./queue/queue-transitions.ts";
 import type { ToolPin } from "./queue/queue-pins.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
+import { loginHolds } from "./claude-login.ts";
 
 /** Record that the board completed the ticket of the finished run `key`, so it is not completed again. */
 export const recordClosedByBoard = (queue: Queue, key: string): Queue => replace(queue, key, (entry) => ({ ...entry, closedByBoard: true }));
@@ -38,7 +39,7 @@ export const recordClosedByBoard = (queue: Queue, key: string): Queue => replace
  * An entry this call starts holds its paths against the entries after it, as a live run would, so overlapping runs never start in the same pass: the later one waits for the first to push a branch, and is stacked on it in a later pass.
  * OVERLAP MEANS STACK, NOT WAIT (A11-374): a queued run that overlaps a run it can stack on is not passed over. It is returned with the run it stacks on as its `overlapStack`, and starts on that run's branch.
  * A run whose blockers or plan paths are not known holds back like the rest, and takes no slot (A11-364): `startReadHold` says which (never read; or read longer ago than `BLOCKERS_MAX_AGE_MS` before `now`), so a run left unread never
- * takes a slot from one that can start. So is every run but a talk session while the Claude allowance is spent until a reset still ahead of `now` ({@link allowanceHolds}, A11-434). The pool gives `now`; without it nothing about what was read is judged, and a run is held back for the other reasons alone.
+ * takes a slot from one that can start. So is every run but a talk session while the Claude allowance is spent until a reset still ahead of `now` ({@link allowanceHolds}, A11-434), or while the host's Claude login is expired ({@link loginHolds}, HEY-120). The pool gives `now`; without it nothing about what was read is judged, and a run is held back for the other reasons alone.
  * A STEP STACKED ON THE OPEN PULL REQUEST OF THE STEP BELOW IT IS PAUSED while that pull request reads changes requested at its head (A11-557, {@link stepPaused}): it, and the next round of a run that has started, is passed over and holds no slot, until the head no longer reads so. A talk session is a person's, and is not held. A worker already running is not stopped.
  * A STACK IS A PRIORITY (A11-370): a queued run whose pull request has another stacked on it ({@link keysWithStackAbove}) starts before the other queued runs of its model, since that run is waiting for it. The queue order holds among the runs that are equal in this.
  */
@@ -90,11 +91,11 @@ const heldForItsOwnReasons = (entry: Entry, queue: Queue, now?: number): boolean
   entry.pathsFailure !== undefined || (now !== undefined && startReadHold(entry, now) !== null) || entry.sessionWait !== undefined || isCiHeld(entry) || waitsOn(entry, queue.entries).length > 0 || heldRepoOf(entry, queue) !== undefined;
 
 /**
- * Whether a queued entry may start on what holds it alone: nothing holds it back, and the spent Claude allowance does not hold it (A11-434). A talk session is a person at the run's terminal, who
+ * Whether a queued entry may start on what holds it alone: nothing holds it back, and neither the spent Claude allowance (A11-434) nor the host's expired Claude login (HEY-120) holds it. A talk session is a person at the run's terminal, who
  * can see the limit and act on it, so the allowance holds every start but that one. PURE.
  */
 const startable = (entry: Entry, queue: Queue, now: number | undefined): boolean =>
-  entry.phase === "queued" && (entry.talk === true || !stepPaused(entry)) && !isHeldBack(entry, queue, now) && (entry.talk === true || !allowanceHolds(queue, now));
+  entry.phase === "queued" && (entry.talk === true || !stepPaused(entry)) && !isHeldBack(entry, queue, now) && (entry.talk === true || (!allowanceHolds(queue, now) && !loginHolds(queue)));
 
 /** The entry as it is once a start is recorded: starting, so it holds what a live run holds. */
 const asStarting = (entry: Entry): Entry => ({ ...entry, phase: "starting" });
@@ -105,7 +106,7 @@ export function loadQueue(path: string, max: number): Queue {
   const parsed = JSON.parse(readFileSync(path, "utf8")) as Omit<Queue, "writers"> & { writers?: readonly LegacyRun[] };
   return { entries: parsed.entries ?? [], max: parsed.max ?? max, paused: parsed.paused ?? true, ...(parsed.publish ? { publish: parsed.publish } : {}),
     ...(parsed.writers ? { writers: parsed.writers.map(writerAsRead) } : {}), ...(parsed.runLog ? { runLog: parsed.runLog } : {}), ...(parsed.ciSpend ? { ciSpend: parsed.ciSpend } : {}),
-    ...(parsed.interventions ? { interventions: parsed.interventions } : {}), ...(parsed.allowance ? { allowance: parsed.allowance } : {}), ...(parsed.repoHolds ? { repoHolds: parsed.repoHolds } : {}) };
+    ...(parsed.interventions ? { interventions: parsed.interventions } : {}), ...(parsed.allowance ? { allowance: parsed.allowance } : {}), ...(parsed.claudeLogin ? { claudeLogin: parsed.claudeLogin } : {}), ...(parsed.repoHolds ? { repoHolds: parsed.repoHolds } : {}) };
 }
 
 export function emptyQueue(max: number): Queue {
@@ -184,8 +185,8 @@ export function queueWriter(queue: Queue, request: Pick<WriterRun, "id" | "reque
 /** The writer run that starts now: the first queued one, when a worker slot is free. A person's request waits for no Pause: they just asked for it. The board's own check runs (A11-302) and its retries of a failed request (A11-494) do wait for it. */
 export function writerToStart(queue: Queue, now?: number): WriterRun | undefined {
   if (slotsHeld(queue) >= queue.max) return undefined;
-  // A check run waits on what holds the queue's runs, a pause or a spent allowance (A11-434); a request a person made in the form is theirs to start, as it is while paused.
-  return (queue.writers ?? []).find((run) => run.phase === "queued" && !((queue.paused || allowanceHolds(queue, now)) && (isCheckRun(run.mode) || run.retryOf !== undefined)));
+  // A check run waits on what holds the queue's runs, a pause, a spent allowance (A11-434) or an expired Claude login (HEY-120); a request a person made in the form is theirs to start, as it is while paused.
+  return (queue.writers ?? []).find((run) => run.phase === "queued" && !((queue.paused || allowanceHolds(queue, now) || loginHolds(queue)) && (isCheckRun(run.mode) || run.retryOf !== undefined)));
 }
 
 /**

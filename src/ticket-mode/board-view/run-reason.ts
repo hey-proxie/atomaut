@@ -148,6 +148,8 @@ function askedReason(entry: ViewEntry, now?: number): string | null {
   const note = workingNote(entry, now);
   const resumed = resumeLine(entry);
   if (entry.handedBack) return entry.handedBack;
+  const login = loginLine(entry);
+  if (login !== null) return login;
   // A worker out of allowance waits for the reset, whatever its last note said (A11-434).
   const allowance = allowanceLine(entry, now);
   if (allowance !== null) return allowance;
@@ -159,6 +161,9 @@ function askedReason(entry: ViewEntry, now?: number): string | null {
   if (outcome.kind === "no-outcome") return "Stopped without writing an outcome";
   return ["needs-human", "crashed", "checked", "done"].includes(outcome.kind) ? outcome.reason ?? null : null;
 }
+
+/** What the card of the run `entry` says while its pane is at Claude Code's login screen (HEY-120), or null: `Waiting: Claude login`. The host's sentence, with the host and the command, is the banner's and the needs-you item's. PURE. */
+export const loginLine = (entry: ViewEntry): string | null => (entry.phase === "running" && entry.loginHeld !== undefined ? "Waiting: Claude login" : null);
 
 /**
  * What a running run's card says while its worker is out of Claude allowance (A11-434), or null: `Waiting: allowance until 14:00`, with the day when the reset is not today, and, once the reset has

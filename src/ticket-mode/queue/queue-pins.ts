@@ -68,7 +68,7 @@ export function recordPluginCopy(queue: Queue, keys: readonly string[], copies: 
 }
 
 /** What a stopped run drops when it is queued again: what its live agent held, its idle clock and the board's resume of it among them (A11-279), and a hold on the spent allowance (A11-434). */
-const runtimeFields = ["workspace", "pane", "startedAt", "finishedAt", "seenWorking", "waiting", "prompt", "declined", "working", "lastTerminal", "sessionWait", "sessionNote", "outcome", "tokens", "idleSince", "idleBackground", "resume", "allowance"] as const;
+const runtimeFields = ["workspace", "pane", "startedAt", "finishedAt", "seenWorking", "waiting", "prompt", "declined", "working", "lastTerminal", "sessionWait", "sessionNote", "outcome", "tokens", "idleSince", "idleBackground", "resume", "allowance", "loginHeld"] as const;
 
 /**
  * Why the board stopped a live run, and what the entry it queues again records of it: `record` is set on it, each field `drops` names goes with what its live agent held, and `session` is the Claude session its

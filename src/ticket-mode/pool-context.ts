@@ -18,6 +18,8 @@ import type { Reviewer } from "../plugins/contracts/reviewer.ts";
 import { defaultHerdr, defaultHerdrAsync, defaultHerdrCall, defaultHerdrProbe, defaultWait, type Herdr, type HerdrAsync, type HerdrService } from "./pool-herdr.ts";
 import { log } from "./pool-state.ts";
 import { newHostAlertState, type HostAlertReads, type HostAlertState } from "./host-alerts.ts";
+import { newClaudeLoginState, type ClaudeLoginState } from "./claude-login-hold.ts";
+import type { ClaudeLoginReads } from "./claude-login.ts";
 import { newLegacySweepState, type LegacySweepState, type LegacyTmp } from "./legacy-tmp.ts";
 import { defaultGit, type Git } from "./worktree.ts";
 import { codexSessionsDir } from "./outcomes/reviewer-tokens.ts";
@@ -122,6 +124,8 @@ export type PoolDeps = Readonly<{
   serveCheck?: () => Promise<readonly ServeCheck[]>;
   /** Reads the host for the board's alerts (A11-279, `host-alerts.ts`): `/tmp`'s entries, this boot's kernel log, the hang settings. The instance passes the machine's. Absent: only the exposure's alerts are raised, as in every test. */
   hostAlertReads?: HostAlertReads;
+  /** Reads the host's Claude login (HEY-120, `claude-login.ts`): `claude auth status --json`, and a one-turn probe. The instance passes the machine's. Absent: no login is read, as in every test that does not give one. */
+  claudeLoginReads?: ClaudeLoginReads;
   /** The longest any one read of the host is waited for (A11-279, `host-alerts.ts`); five seconds when absent. A test gives a short one. */
   hostReadMs?: number;
   /** The directory each run's private `TMPDIR` is made under (A11-279, `run-isolation.ts`); the instance passes `privateBase()`. Absent: runs get no `TMPDIR` and nothing is swept, as in every test that does not give one. */
@@ -289,6 +293,8 @@ export type PoolContext = Readonly<{
   exposure: ExposureState;
   /** What is wrong with the host, as the board shows it (A11-279). */
   hostAlerts: HostAlertState;
+  /** What the pool last read of the host's Claude login (HEY-120). */
+  claudeLogin: ClaudeLoginState;
   /** The directory each run's private `TMPDIR` is made under, or undefined when runs get none (A11-279). */
   runTmpBase: string | undefined;
   /** How far the sweep of the shared `/tmp` has got, and the trees it left half removed (A11-303). */
@@ -387,7 +393,7 @@ export function newPoolContext(store: QueueStore, deps: PoolDeps): PoolContext {
     startedHere, attaching, cloning: new Map<string, Promise<string>>(), cloneSweep: new SweepGate(), attachRetries, writeRetries, telling: new Set<string>(), answering: new Set<string>(), pendingMoves, removing, batches, reviewerOn, reviewerFile, reviewerMemory, reviewer, reviewerState, offPulls: new Set<string>(), publisher: deps.publisher, reviewerStarted, reviewerResumed,
     reviewerReposts, reviewerRereviewed, closing, pullReads, refusedHeads, reviewerDialogRestarts: new Set<string>(), greenSeen, reviewerDropped, claudeSessions, finishing, tickState: { busy: false, again: false }, fillState: new FillLog(), ownLogin: new OwnLogin(), flakes: flakeLog(settings.stateDir, now), repliesRead: new Set<string>(), baseMerges: new Map<string, BaseMerge>(), mergeFlows: new Map(), settledPulls: new Set<string>(), listingMs: deps.listingMs ?? 60_000, readMs: deps.readMs ?? READ_TIMEOUT_MS, idleSaid: new IdleReason(), keptSweep: new SweepGate(), stackMergeAsked: new Map<string, StackMergeAsk>(), restacked: new Map<string, RestackDone>(), restackSaid: new Set<string>(), waitPolls: new Map(), pullReadAt: new Map<string, number>(), namingReads: new Map<string, number>(), recordSaid: new Set<string>(), waitReading: new Set<string>(), restart: new FirstPass(),
     reseating: new Map<string, Reseat>(), envLost: new Map<string, readonly string[]>(), paneEnv: deps.paneEnv ?? livePaneEnv(herdrCall, settings.herdrSession),
-    exposure: { at: null, checks: [], said: new Map<string, string>() }, hostAlerts: newHostAlertState(), runTmpBase: deps.privateTmpBase === undefined ? undefined : resolve(deps.privateTmpBase), legacySweep: newLegacySweepState(),
+    exposure: { at: null, checks: [], said: new Map<string, string>() }, hostAlerts: newHostAlertState(), claudeLogin: newClaudeLoginState(), runTmpBase: deps.privateTmpBase === undefined ? undefined : resolve(deps.privateTmpBase), legacySweep: newLegacySweepState(),
     startReads: { pending: new Set<Promise<void>>(), reading: new Set<string>() }, workspaceCloses: new Set<Promise<void>>(), wake: { run: () => {} },
     trustDirs: deps.trustDirs ?? defaultTrustDirs(process.env, trustRoots(settings)),
     fixes: settings.fixRedMain === true ? fixReadsOf(join(settings.stateDir, "tickets", DEPENDENCY_TICKETS_FILE), store.get, log) : undefined,

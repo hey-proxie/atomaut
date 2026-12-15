@@ -50,3 +50,25 @@ that started on a version keeps that version's UI, and a prune removes it with t
 
 `typescript` is a peer dependency, resolved from the project's directory first and the tool's own tree second, so the tool parses the project's code
 with the project's compiler. Tested on Node 24.21.0.
+
+## The Claude login on an unattended host
+
+Every worker runs `claude`, and `claude` needs a login. A login made with `claude auth login` is interactive: it has a time limit and cannot be renewed past it. On 2026-12-15 the agents host's login ran out. Every new worker opened at `Please run /login` and sat idle until a person read the panes. The board now notices (see "Every run waits on the Claude login" in [troubleshooting.md](troubleshooting.md)), but the fix that does not depend on a person is a token that does not run out with an interactive login. Use one on every host that runs workers unattended. This path is for the Linux agents host; a macOS host's launchd units read no such file.
+
+1. **Make the token**, once, as the user the services run as: `claude setup-token`. It prints a long-lived token for unattended jobs. Claude Code reads it from the `CLAUDE_CODE_OAUTH_TOKEN` environment variable.
+2. **Put it where the services read it**, in `~/.config/agent-org/claude.env`, mode 600, without printing it or putting it in your shell history. `read -rs` takes it without echo:
+
+   ```bash
+   mkdir -p ~/.config/agent-org
+   umask 077
+   read -rs -p 'CLAUDE_CODE_OAUTH_TOKEN: ' token && printf '\nCLAUDE_CODE_OAUTH_TOKEN=%s\n' "$token" > ~/.config/agent-org/claude.env
+   unset token
+   chmod 600 ~/.config/agent-org/claude.env
+   ```
+
+   The file is one line, `CLAUDE_CODE_OAUTH_TOKEN=<token>`. Never paste the token into a ticket, a pull request, a log or a chat, and never put it in the host file: the board writes it into none of its files, and `agent-org doctor` reads the file only to see that the line is there.
+3. **Rewrite the units**, so the herdr and instance services read the file: `agent-org start herdr` and `agent-org start instance`. Each unit then carries `EnvironmentFile=-%h/.config/agent-org/claude.env`. The `-` makes the file optional, so a host with no token starts as it did, and the token is never an `Environment=` line or an argument, so it is in no unit file and no process listing.
+4. **Restart herdr at a quiet moment**, with no live run on the board: `agent-org stop herdr` and then `agent-org start herdr`. Every pane restarts once, because a pane inherits the environment of the herdr server that started it. The instance then reads the same token for its own checks.
+5. **Check it**: `agent-org doctor`. The `claude token` row says the file is there, mode 600, the user's, and holds the line (it is a warning, never a failure, until you do this). The `claude login` row says how the login is held (`logged in (<method>), expires <date>`), warns when an interactive login ends within 72 hours, and fails when it has already ended: `run claude auth login on this host`.
+
+An interactive login still works until it ends, so a host a person watches can go on with one. Do not leave a host unattended on one.

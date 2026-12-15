@@ -69,6 +69,7 @@ import { foreignRedsOf } from "./pool-foreign-checks.ts";
 import { reseatRuns } from "./pool-reseat.ts";
 import { reconcileExposure } from "./pool-exposure.ts";
 import { refreshHostAlerts } from "./host-alerts.ts";
+import { refreshClaudeLogin, watchLogin } from "./claude-login-hold.ts";
 import { keepLiaisonSeat } from "./liaison/seat.ts";
 import { markedHeads, mergeNote } from "./board-view/not-merging.ts";
 import { recordMergeNote } from "./queue/queue-merge-note.ts";
@@ -278,6 +279,7 @@ export async function tick(ctx: PoolContext): Promise<void> {
       if (checking !== null) await checking;
       // What is wrong with the host is put on the board's banner after the serves, so a serve that came back clears its alert in this pass; the slow reads of the host run beside the pass, not in it (A11-279).
       refreshHostAlerts(ctx);
+      refreshClaudeLogin(ctx);
       keepLiaisonSeat(ctx);
       // The private temp directories of runs that hold no workspace any more are removed, within a budget of entries a pass (A11-279).
       const sweeping = sweepRunTmp(ctx);
@@ -385,6 +387,8 @@ async function watchRunning(ctx: PoolContext, status: ReadonlyMap<string, string
     // A worker out of Claude allowance waits for the reset (A11-434): its limit menu is no dialog for a person, and its idle agent has not stopped.
     const outOfAllowance = await watchAllowance(ctx, entry, seen);
     if (!stillRunning(ctx, key) || (outOfAllowance && sitting)) continue;
+    const atLogin = await watchLogin(ctx, entry, seen);
+    if (!stillRunning(ctx, key) || atLogin) continue;
     if (sitting && await answerStartDialog(ctx, runPlace(ctx, entry))) {
       dialogGone(ctx, entry);
       continue;

@@ -31,6 +31,8 @@ import { generatedOf } from "./generated-files/read.ts";
 import { afterMerge, conflictFeedback, mergeBaseIn, remoteHead, stackBaseIn } from "./stack-rebase.ts";
 import { isParked, repoOf, waitNote } from "./board-view/pull-status-and-notes.ts";
 import { withinTime } from "../install/time-limit.ts";
+import { loginSentence } from "./claude-login.ts";
+import { startsAfterLoginCheck } from "./claude-login-hold.ts";
 import { worktreePath } from "./worktree.ts";
 import { claimantOf, type TicketSettings } from "./settings.ts";
 import { followOverlaps, recordStacks } from "./pool-overlap.ts";
@@ -335,7 +337,7 @@ export async function fill(ctx: PoolContext): Promise<void> {
     noteFillEarly(ctx, DRAINING);
     return saidWhyIdle(ctx, "an update is draining, so nothing starts until it has applied");
   }
-  const starts = nextStarts(store.get(), load, cores, at);
+  const starts = await startsAfterLoginCheck(ctx, () => nextStarts(store.get(), load, cores, at));
   // A pass that starts nothing because the board holds on purpose says so in `holding` (A11-472): the figures then read nothing startable, as this pass decided, and not what a fresh load sample between passes would.
   // A pass that would start runs ends any other hold before it asks the preflight, so the figures never show an ended hold while it is asked; a failing preflight's own hold stands until the answer, so a hold that
   // lasts keeps when it began (A11-473).
@@ -356,7 +358,7 @@ export async function fill(ctx: PoolContext): Promise<void> {
 }
 
 /**
- * Why the board holds every queued run on purpose, or null: the queue is paused, the host is loaded past its cores, or the Claude allowance is spent until its reset (A11-434). A restart mends none of these, so `fill()`
+ * Why the board holds every queued run on purpose, or null: the queue is paused, the host is loaded past its cores, the Claude allowance is spent until its reset (A11-434), or the host's Claude login is expired (HEY-120). A restart mends none of these, so `fill()`
  * records it in `holding` and the watchdog does not restart for `no-start` while it stands (A11-472). Null, like {@link whyNothingStarts}, when no run is queued or every slot is held. The load is left out of the text,
  * so a hold that lasts reads the same on every pass. PURE.
  */
@@ -366,6 +368,7 @@ export function deliberateHold(queue: Queue, load: number, cores: number, now: n
   if (queue.paused) return `${queued.length} queued, and the queue is paused`;
   if (load > cores) return `${queued.length} queued, and the host's load is past its ${cores} cores`;
   if (allowanceHolds(queue, now)) return `${queued.length} queued, and the Claude allowance is spent until ${new Date(queue.allowance?.until ?? now).toISOString()}`;
+  if (queue.claudeLogin !== undefined) return `${queued.length} queued, and ${loginSentence(queue.claudeLogin.host)}`;
   return null;
 }
 

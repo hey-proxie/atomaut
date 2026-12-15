@@ -82,6 +82,7 @@ import { coreRowsHelpers, realExec, realExecAsync, realPlace, realProbe } from "
 import { corePolicy, reviewClaimIdentities } from "../plugins/policy.ts";
 import { loadedCodeHost } from "../plugins/code-host-slot.ts";
 import { readOrganisation, unclonedOf } from "../ticket-mode/org-repos.ts";
+import { claudeRows } from "./doctor-claude-login.ts";
 import { cloneOfDeclared, repositoryOfClone, type DeclaredRepository } from "../declared-clone.ts";
 import { reviewerInstance, reviewerSeat } from "../review-attribution.ts";
 
@@ -112,6 +113,8 @@ export type DoctorDeps = Readonly<{
   readFile: (path: string) => string;
   /** A file's permission bits, or null when it cannot be read. */
   mode: (path: string) => number | null;
+  /** Whether a file is owned by the user running the doctor, or null when it cannot be read (HEY-120: the `claude token` row). Absent: the owner is not checked, as in a test that gives none. */
+  ownedByUser?: (path: string) => boolean | null;
   serviceState: (name: ServiceName) => ServiceState;
   /** Whether something answers HTTP on 127.0.0.1:`port`. */
   answers: (port: number) => Promise<boolean>;
@@ -364,6 +367,7 @@ export async function diagnose(deps: DoctorDeps): Promise<Check[]> {
     ...(noProject ? [] : await cloneKeyChecks(settings, deps)),
     herdrRow(herdr, deps),
     ...(herdr === null ? [] : herdrUpkeepChecks(deps)),
+    ...claudeRows(deps),
     writerCheck(settings, plugins, deps),
     ...pluginChecks(settings, plugins),
     ...await preflightChecks(settings, deps),
@@ -1363,6 +1367,7 @@ export function defaultDoctorDeps(): DoctorDeps {
     },
     which: (name) => which(name), readFile: (path) => readFileSync(path, "utf8"), exec: realExec, execAsync: realExecAsync,
     mode: (path) => { try { return statSync(path).mode & 0o777; } catch { return null; } },
+    ownedByUser: (path) => { try { return statSync(path).uid === process.getuid?.(); } catch { return null; } },
     serviceState: (name) => serviceState(name, services), answers: (port) => answers(port),
     healthy: (port) => answers(port, "/api/health", { healthy: true }),
     unitProblem: (name) => unitProblem(name, services),
