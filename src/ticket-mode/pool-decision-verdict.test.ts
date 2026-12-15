@@ -319,3 +319,17 @@ test("HEY-118: a pull request that is open and not read yet keeps the card, as t
   await settled();
   assert.equal(isDecisionVerdictNote(entry().handedBack), true, "no look has read the pull request since the restart, and it is still open");
 });
+
+test("HEY-118: the pull request merging clears the card although the tracker lists it `open`", async () => {
+  const { fixture, pool, host, url, entry } = await standoffRun({ plan: PLAN, first: NEEDS_DECISION });
+  await pool.watchFeedback();
+  await settled();
+  fixture.store.set({ ...fixture.store.get(), entries: [{ ...entry(), pullStates: { [url]: "open" } }] });
+  assert.equal(isDecisionVerdictNote(entry().handedBack), true);
+
+  host.pullAt(url)!.state = "merged";
+  await pool.reviewNewHeads();
+  await pool.watchFeedback();
+  await settled();
+  assert.equal(isDecisionVerdictNote(entry().handedBack), false, entry().handedBack);
+});

@@ -1077,10 +1077,10 @@ function flagReadNote(ctx: PoolContext, run: FlaggedRun, { noteOf, record }: Rea
 }
 
 /**
- * The run `entry` with the pull requests in `ended` marked merged or closed in its `pullStates`, for a note's computation only and never stored. A pull request the tracker already settled keeps what it says.
+ * The run `entry` with the pull requests in `ended` marked merged or closed in its `pullStates`, for a note's computation only and never stored. A pull request the tracker already says merged or closed keeps what it says; one it lists `open` is marked from this watch's read.
  */
 function withEnded(entry: Entry, ended: ReadonlyMap<string, EndedPull>): Entry {
-  const unsettled = [...ended].filter(([url]) => entry.pullStates?.[url] === undefined);
+  const unsettled = [...ended].filter(([url]) => entry.pullStates?.[url] !== "merged" && entry.pullStates?.[url] !== "closed");
   return unsettled.length === 0 ? entry : { ...entry, pullStates: { ...entry.pullStates, ...Object.fromEntries(unsettled) } };
 }
 

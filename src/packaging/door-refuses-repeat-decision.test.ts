@@ -54,6 +54,8 @@ interface Scenario {
   file: string;
   reviews?: Review[];
   failingReviews?: true;
+  /** The reviewer instance the door runs for (`AGENT_ORG_INSTANCE`), whose claim on the head it finishes. */
+  instance?: string;
 }
 
 /** The door's `gh` calls that WRITE a review or a status, among `calls`. Everything else it asks is a read. */
@@ -93,6 +95,8 @@ function runIn(dir: string, scenario: Scenario): Run {
   layOut(dir, scenario);
   const env: NodeJS.ProcessEnv = { ...process.env, PATH: `${dir}:${process.env.PATH}`, A11Y_REVIEWER_SESSION: "reviewer-7" };
   delete env.GH_REPO;
+  delete env.AGENT_ORG_INSTANCE;
+  if (scenario.instance !== undefined) env.AGENT_ORG_INSTANCE = scenario.instance;
   const run = spawnSync("bash", [DOOR, "7", scenario.verdict, join(dir, "verdict.md")], { env, encoding: "utf8" });
   const log = join(dir, "log");
   return { status: run.status, calls: existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean) : [], stderr: run.stderr };
@@ -117,6 +121,13 @@ test("HEY-118: a repeat of the standing `needs a decision`, with an equal body, 
   assert.equal(status, EXIT_POSTED_OR_ALREADY_STANDING, stderr);
   assert.deepEqual(writes(calls), [], "no review, no attribution status and no claim");
   assert.match(stderr, /NOT POSTED: this needs a decision already stands at https:\/\/example\/pull\/7#review-2026-12-15T16:47:12Z for head 9d41e0cc; post nothing more\./);
+});
+
+test("HEY-118: a refused repeat still sets the claim on the head to the verdict, so a re-review's claim does not stand, and attributes nothing", { skip: NEEDS_JQ }, () => {
+  const { calls } = runDoor({ verdict: "needs-decision", file: QUESTION, reviews: [STANDING], instance: "agents.3df81b40" });
+  assert.deepEqual(writes(calls).map((call) => call.includes("context=agent-org/review")), [true], calls.join("\n"));
+  assert.ok(!calls.some((call) => call.includes("context=review/")), "no attribution status");
+  assert.ok(!calls.some((call) => call.startsWith("pr review")));
 });
 
 test("HEY-118: a standing `needs a decision` that carries the wrapper's `decided-by` trailer is still the same question", { skip: NEEDS_JQ }, () => {

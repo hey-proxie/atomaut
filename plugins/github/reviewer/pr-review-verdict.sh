@@ -410,7 +410,7 @@ refuse_second_review() {
 # come through here, which makes this the one place to stop it. ONLY A `needs-decision` WHOSE BODY EQUALS THE NEWEST VERDICT REVIEW AT THE HEAD, and that one a COMMENTED review: a different body is a new question (a re-review after a
 # Decision was added, HEY-82) and posts, and so does a `convinced` or `not-convinced` after the question. A trailing `<!-- decided-by: ... -->` line (the wrapper appends one to a posted body) and trailing whitespace are not part of the
 # question. EXIT 0, NOT 3: the verdict the caller meant IS on the pull request, so nothing is a refusal; exit 3 would have the board keep a `refused-` copy, comment it on the pull request and route a stand-off (A11-290) over a verdict that
-# already stands. No attribution status and no claim is set, since the first post set both. A read that fails is COULD-NOT-TELL.
+# already stands. No attribution status is set, since the first post set it. The claim IS set to the verdict: a re-review that claimed the head again would otherwise leave its claim standing until its lease ran out. A read that fails is COULD-NOT-TELL.
 
 # `$1` a body in the spelling of `tsv_spelling`, without its trailing whitespace and its trailing `decided-by` line.
 question_of() {
@@ -430,6 +430,7 @@ refuse_repeat_decision() {
   [[ "$state" == COMMENTED ]] && same_commit "$commit" "$PR_HEAD" || return 0
   [[ "$(question_of "$posted")" == "$(question_of "$(tsv_spelling "$body")")" ]] || return 0
   echo "pr-review-verdict: NOT POSTED: this needs a decision already stands at $url for head ${PR_HEAD:0:8}; post nothing more." >&2
+  finish_claim || true
   exit 0
 }
 
