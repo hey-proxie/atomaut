@@ -390,7 +390,7 @@ type RestackSweep = Readonly<{ notes: Record<string, string>; moved: ReadonlySet
 /** What the restack decided for one pull request: its note (null clears it), whether its branch moved or conflicts or the member is empty, and the feedback of the conflict round it earns. */
 type MemberRestack = Readonly<{ note: string | null; moved: boolean; feedback: string | null; conflict?: ConflictAt }>;
 
-/** The notes that `isKind` of which the run `entry` has now, for the pull requests in `urls`, which it still holds open. */
+/** The notes of one kind, as `isKind` tells it, that the run `entry` has now for the pull requests in `urls`, which it still holds open. */
 const notesOf = (entry: Entry, urls: readonly string[], isKind: (note: string) => boolean): Record<string, string> =>
   Object.fromEntries(urls.flatMap((url) => (entry.retargets?.[url] !== undefined && isKind(entry.retargets[url]) ? [[url, entry.retargets[url]]] : [])));
 

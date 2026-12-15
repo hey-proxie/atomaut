@@ -7,8 +7,9 @@ import { createFakeCodeHost, fakePullUrl } from "../plugins/fakes/code-host.ts";
 import type { Entry, Queue } from "./queue/queue-entries-and-outcomes.ts";
 import type { PoolContext } from "./pool-context.ts";
 import { retargetStacked } from "./pool-tracker.ts";
+import { finishedRun, logged } from "./stack-sweep-fixture.ts";
 import { poolFixture } from "./pool-fixture.ts";
-import { finishedWith } from "./kept-pulls-fixture.ts";
+import { finishedWith, ticketOf } from "./kept-pulls-fixture.ts";
 import { replace } from "./queue/queue-entries-and-outcomes.ts";
 
 const REPOSITORY = "a11ign/agent-org";
@@ -27,11 +28,6 @@ const REFUSED_NOTE = `#3 could not be brought up to date with #2's branch: ${REF
 const CONFLICT_LEAD = "#3 conflicts with #2's branch after it moved";
 const CAPPED_NOTE = `${CONFLICT_LEAD}, and the conflict rounds are used up: Respond to review starts another`;
 
-/** A finished run of `key` on `branch` holding `url`, with no record of any stack, and `over` laid on it. */
-const finishedRun = ({ key, branch, url }: Readonly<{ key: string; branch: string; url: string }>, over: Record<string, unknown> = {}): Entry => ({
-  ticket: { key, branch }, phase: "finished", outcome: { kind: "reviewed", prs: [{ repo: "agent-org", url }] }, pullStates: { [url]: "open" }, ...over,
-}) as unknown as Entry;
-
 /** A run at the round cap whose last conflict round was started against the pushed head of the middle member's branch, recorded as the watch records a base: the commit alone. */
 const AT_CAP = { rounds: 3, conflictBase: { [TOP]: PUSHED_HEAD } };
 
@@ -40,7 +36,7 @@ type World = Readonly<{ bottom?: "open" | "merged"; next?: Record<string, unknow
 /** A world with #1 still open and `over` laid on it, whose members are up to date, after which #2 is pushed to and the merge into #3 is answered with `answer`. */
 async function pushedBelow(answer: "conflict" | "refused", over: World = {}) {
   const stack = world({ bottom: "open", ...over });
-  await stack.settle();
+  await stack.sweepWithAllUpToDate();
   stack.host.branchUpdates.answers.set(TOP, answer === "conflict" ? { kind: "conflict" } : { kind: "refused", reason: REFUSAL });
   stack.push();
   return stack;
@@ -64,13 +60,13 @@ function world(over: World = {}) {
   const askedOfTop = () => asked().filter((update) => update.startsWith(TOP));
   const sweep = () => retargetStacked(ctx);
   const push = () => { host.pullAt(NEXT)!.head = PUSHED_HEAD; };
-  const settle = async () => {
+  const sweepWithAllUpToDate = async () => {
     for (const url of [NEXT, TOP]) host.branchUpdates.answers.set(url, { kind: "up-to-date" });
     await sweep();
     host.branchUpdates.answers.clear();
     host.branchUpdates.asked.length = 0;
   };
-  return { host, run, asked, askedOfTop, sweep, push, settle, restart: () => { ctx = context(); } };
+  return { host, run, asked, askedOfTop, sweep, push, sweepWithAllUpToDate, restart: () => { ctx = context(); } };
 }
 
 /** The fake host holding #1 on `main`, #2 on #1's branch and #3 on #2's branch. #1's head is its branch's name, which is how the fake knows the base on it has landed. An `updated` branch moves to {@link MERGED_HEAD}, as GitHub moves it. `bottom` is the state of #1. */
@@ -89,16 +85,6 @@ function stackedHost(bottom: "open" | "merged") {
   return host;
 }
 
-/** What the sweep's log wrote while `act` ran, one entry per write to stderr. */
-async function logged(act: () => Promise<void>): Promise<string[]> {
-  const lines: string[] = [];
-  const write = process.stderr.write.bind(process.stderr);
-  const capture = (chunk: string | Uint8Array) => { lines.push(String(chunk)); return true; };
-  process.stderr.write = capture as typeof process.stderr.write;
-  await act().finally(() => { process.stderr.write = write; });
-  return lines;
-}
-
 test("HEY-89: in a three-member stack the top member is given the middle member's branch once the restack has moved it", async () => {
   const { sweep, run, asked, askedOfTop } = world();
   await sweep();
@@ -111,8 +97,8 @@ test("HEY-89: in a three-member stack the top member is given the middle member'
 });
 
 test("HEY-89: a push to the branch below is followed while the member below it is still open, and logged", async () => {
-  const { settle, sweep, push, askedOfTop } = world({ bottom: "open" });
-  await settle();
+  const { sweepWithAllUpToDate, sweep, push, askedOfTop } = world({ bottom: "open" });
+  await sweepWithAllUpToDate();
   push();
   const lines = await logged(sweep);
   assert.deepEqual(askedOfTop(), [`${TOP} ${TOP_HEAD}`]);
@@ -120,24 +106,24 @@ test("HEY-89: a push to the branch below is followed while the member below it i
 });
 
 test("HEY-89: with nothing moved below, a later sweep asks the code host nothing", async () => {
-  const { settle, sweep, asked } = world({ bottom: "open" });
-  await settle();
+  const { sweepWithAllUpToDate, sweep, asked } = world({ bottom: "open" });
+  await sweepWithAllUpToDate();
   await sweep();
   await sweep();
   assert.deepEqual(asked(), []);
 });
 
 test("HEY-89: with nothing moved below, a later sweep makes none of the code host's unshared reads of the member", async () => {
-  const { host, settle, sweep } = world({ bottom: "open" });
-  await settle();
+  const { host, sweepWithAllUpToDate, sweep } = world({ bottom: "open" });
+  await sweepWithAllUpToDate();
   host.calls.length = 0;
   await sweep();
   assert.deepEqual(host.calls.filter((call) => call.startsWith("stackMergeFactsOf")), []);
 });
 
 test("HEY-89: a member that already has the branch below adds no commit, shows no note and is not asked about again", async () => {
-  const { host, sweep, push, settle, run, askedOfTop } = world({ bottom: "open" });
-  await settle();
+  const { host, sweep, push, sweepWithAllUpToDate, run, askedOfTop } = world({ bottom: "open" });
+  await sweepWithAllUpToDate();
   host.branchUpdates.answers.set(TOP, { kind: "up-to-date" });
   push();
   await sweep();
@@ -148,8 +134,8 @@ test("HEY-89: a member that already has the branch below adds no commit, shows n
 });
 
 test("HEY-89: after a restart each member is asked about once, and an up-to-date answer says nothing", async () => {
-  const { host, sweep, settle, restart, run, asked } = world({ bottom: "open" });
-  await settle();
+  const { host, sweep, sweepWithAllUpToDate, restart, run, asked } = world({ bottom: "open" });
+  await sweepWithAllUpToDate();
   for (const url of [NEXT, TOP]) host.branchUpdates.answers.set(url, { kind: "up-to-date" });
   restart();
   const lines = await logged(async () => { await sweep(); await sweep(); });
@@ -294,8 +280,9 @@ test("HEY-89: a run that took a workspace while the sweep was reading is not pus
 for (const [merge, state] of [["a follow", "open"], ["the restack after a merge", "merged"]] as const) {
   test(`HEY-89: the watch reads ${merge} the host makes after it has answered as the board's own, not as a person's push`, async () => {
     const host = createFakeCodeHost("worker-bot");
-    host.seedPull(REPOSITORY, 1, { head: "a11-1-work", state });
-    host.seedPull(REPOSITORY, 2, { head: NEXT_HEAD, base: "a11-1-work" });
+    const { branch } = ticketOf("A11-1");
+    host.seedPull(REPOSITORY, 1, { head: branch, state });
+    host.seedPull(REPOSITORY, 2, { head: NEXT_HEAD, base: branch });
     const fixture = poolFixture({ keys: ["A11-2"] });
     const ready = (url: string) => ({ kind: "ready-pr" as const, prs: [{ repo: "agent-org", url }] });
     const stack = finishedWith("A11-2", ready(NEXT), 20, finishedWith("A11-1", ready(BOTTOM), 10));

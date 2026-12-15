@@ -7,6 +7,7 @@ import { createFakeCodeHost, fakePullUrl } from "../plugins/fakes/code-host.ts";
 import type { Entry, Queue } from "./queue/queue-entries-and-outcomes.ts";
 import type { PoolContext } from "./pool-context.ts";
 import { retargetStacked } from "./pool-tracker.ts";
+import { finishedRun, logged } from "./stack-sweep-fixture.ts";
 
 const REPOSITORY = "a11ign/agent-org";
 const BOTTOM = fakePullUrl(REPOSITORY, 1);
@@ -17,11 +18,6 @@ const NEXT_BRANCH = "a11-2-the-next-member";
 const NEXT_HEAD = "b".repeat(40);
 const RESTACKED = "#2 restacked on main after #1 merged";
 const CAPPED = "#2 conflicts with main after #1 merged, and the conflict rounds are used up: Respond to review starts another";
-
-/** A finished run of `key` on `branch` holding `url`, with no record of any stack, and `over` laid on it. */
-const finishedRun = ({ key, branch, url }: Readonly<{ key: string; branch: string; url: string }>, over: Record<string, unknown> = {}): Entry => ({
-  ticket: { key, branch }, phase: "finished", outcome: { kind: "reviewed", prs: [{ repo: "agent-org", url }] }, pullStates: { [url]: "open" }, ...over,
-}) as unknown as Entry;
 
 /** The run of the bottom member, whose pull request merged. */
 const bottomRun = (): Entry => finishedRun({ key: "A11-1", branch: BOTTOM_BRANCH, url: BOTTOM }, { pullStates: { [BOTTOM]: "merged" } });
@@ -51,16 +47,6 @@ function world(over: World = {}) {
   const updates = () => host.branchUpdates.asked.map(({ url, expectedHead }) => `${url} ${expectedHead}`);
   const mergeBottom = () => { host.pullAt(BOTTOM)!.state = "merged"; };
   return { host, run, updates, mergeBottom, sweep: () => retargetStacked(ctx), restart: () => { ctx = context(); } };
-}
-
-/** What the sweep's log wrote while `act` ran, one entry per write to stderr. */
-async function logged(act: () => Promise<void>): Promise<string[]> {
-  const lines: string[] = [];
-  const write = process.stderr.write.bind(process.stderr);
-  const capture = (chunk: string | Uint8Array) => { lines.push(String(chunk)); return true; };
-  process.stderr.write = capture as typeof process.stderr.write;
-  await act().finally(() => { process.stderr.write = write; });
-  return lines;
 }
 
 /** A run log in which the board merged the bottom branch into #2 before anything moved its base. */

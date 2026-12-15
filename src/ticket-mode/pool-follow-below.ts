@@ -91,10 +91,10 @@ const isOpenOn = (own: Pick<PullFeedback, "state" | "base">, branch: string): bo
 
 /** Asks for `member` of the run `entry` to be brought up to date with `below`, unless `factsOf` says it is queued to merge, merged or moved off the branch, or `mayWrite` says the run has been taken up since the sweep looked: `ctx` and `roundOf` as for {@link askToFollow}. */
 async function askUnlessSettled(ctx: PoolContext, entry: Entry, { member, below, factsOf, roundOf, mayWrite }: MemberInput & Readonly<{ below: Below }>): Promise<Followed> {
-  const read = await factsOf(member.url);
-  if (read === null || !mayWrite()) return keptAsItWas(entry, member.url);
-  if (read.base !== member.branch || read.settled !== null) return NOTHING;
-  return askToFollow(ctx, entry, { member, below, own: read.head, roundOf });
+  const facts = await factsOf(member.url);
+  if (facts === null || !mayWrite()) return keptAsItWas(entry, member.url);
+  if (facts.base !== member.branch || facts.settled !== null) return NOTHING;
+  return askToFollow(ctx, entry, { member, below, own: facts.head, roundOf });
 }
 
 /** The follow's note the run `entry` has for the pull request at `url`, kept, with nothing moved. PURE. */
