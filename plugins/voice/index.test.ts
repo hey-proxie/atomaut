@@ -77,7 +77,8 @@ test("listen records, hears and forwards through the provider's own microphone a
   while (processes.started.length === 0) await realSleep(1);
   const tone = Buffer.alloc(32_000);
   for (let at = 0; at < 16_000; at += 1) tone.writeInt16LE(at % 2 === 0 ? 8000 : -8000, at * 2);
-  processes.started[0].stdout.write(Buffer.concat([tone, Buffer.alloc(32_000)]));
+  const pastEndSilence = Buffer.alloc(64_000);
+  processes.started[0].stdout.write(Buffer.concat([tone, pastEndSilence]));
   await listening;
   assert.deepEqual(forwarded, ["what is ready"]);
 });
