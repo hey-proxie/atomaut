@@ -48,7 +48,7 @@ type Faults = Partial<{
   stopExit: number;
 }>;
 
-/** A launchd and a file system, as `startService` and `stopService` leave them. */
+/** A launchd and a file system, as `startService` and `stopService` leave them, misbehaving as `faults` says. */
 function fakeMac(faults: Faults = {}) {
   const loaded = new Map<string, string>();
   const files = new Map<string, string>();
@@ -59,55 +59,10 @@ function fakeMac(faults: Faults = {}) {
   const launchd: string[] = [];
   let startCount = 0;
   let lingering = 0;
+  let pauses = 0;
   if (faults.loadedAtStart) loaded.set(LABEL, "left by an earlier run");
 
-  const programOf = (bin: string) => bin.replace(/\/src\/bin\.ts$/, "");
-  const plistFor = (root: string) => `<plist><string>${NODE}</string><string>${root}/src/bin.ts</string>${faults.plistDriftsEveryRun ? `<!-- ${startCount} -->` : ""}</plist>`;
-
-  function startInstance(bin: string, env: Record<string, string>): RunResult {
-    startCount += 1;
-    startEnvs.push(env);
-    const failure = faults.startFails?.[startCount];
-    if (failure !== undefined) return { status: failure, stdout: "", stderr: "agent-org: launchctl bootstrap gui/501 failed: Bootstrap failed: 5: Input/output error" };
-    if (faults.startDoesNothing === startCount) return ok("started the instance service");
-    const toolRoot = faults.ignoresToolRoot ? ROOT : programOf(bin);
-    const text = plistFor(toolRoot);
-    const previous = files.get(PLIST) ?? null;
-    files.set(PLIST, text);
-    if (!loaded.has(LABEL)) launchd.push("bootstrap");
-    else if (previous === text) launchd.push("kickstart -k");
-    else launchd.push("bootout", "bootstrap");
-    loaded.set(LABEL, text);
-    return ok(`started the instance service (launchd ${LABEL})`);
-  }
-
-  function stopInstance(): RunResult {
-    if (faults.stopExit !== undefined) return exited(faults.stopExit, "agent-org: launchctl disable failed");
-    if (faults.stopLeavesLoadedFor !== undefined) lingering = faults.stopLeavesLoadedFor;
-    else loaded.delete(LABEL);
-    return ok(`stopped the instance service`);
-  }
-
-  function launchctl(args: readonly string[]): RunResult {
-    const [verb, target] = args;
-    if (verb === "print" && target === GUI) return faults.noGuiDomain ? exited(113, "Could not find domain for user gui: 501") : ok("domain = user");
-    if (verb === "print" && target === `${GUI}/${LABEL}`) {
-      if (lingering > 0) {
-        lingering -= 1;
-        if (lingering === 0) loaded.delete(LABEL);
-      }
-      const text = loaded.get(LABEL);
-      return text === undefined ? exited(113, `Could not find service "${LABEL}" in domain for user gui: ${UID}`) : ok(`${LABEL} = {\n  arguments = ${text}\n}`);
-    }
-    if (verb === "bootout" && target === `${GUI}/${LABEL}`) {
-      if (!loaded.has(LABEL)) return exited(113);
-      if (!faults.bootoutIgnored) loaded.delete(LABEL);
-      return ok();
-    }
-    throw new Error(`the fake launchd was not told of launchctl ${args.join(" ")}`);
-  }
-
-  const run: CheckDeps["run"] = (file, args, env = {}) => {
+  function run(file: string, args: readonly string[], env: Readonly<Record<string, string>> = {}): RunResult {
     calls.push(`${file === NODE ? "node" : file} ${args.join(" ")}`);
     if (file === "launchctl") return launchctl(args);
     assert.equal(file, NODE);
@@ -115,9 +70,60 @@ function fakeMac(faults: Faults = {}) {
     if (command.join(" ") === "start instance") return startInstance(bin ?? "", { ...env });
     if (command.join(" ") === "stop instance") return stopInstance();
     throw new Error(`the fake was not told of agent-org ${command.join(" ")}`);
-  };
+  }
 
-  let pauses = 0;
+  function startInstance(bin: string, env: Record<string, string>): RunResult {
+    startCount += 1;
+    startEnvs.push(env);
+    const failure = faults.startFails?.[startCount];
+    if (failure !== undefined) return exited(failure, "agent-org: launchctl bootstrap gui/501 failed: Bootstrap failed: 5: Input/output error");
+    if (faults.startDoesNothing === startCount) return ok("started the instance service");
+    loadPlistAsLoadLaunchdDoes(faults.ignoresToolRoot ? ROOT : bin.replace(/\/src\/bin\.ts$/, ""));
+    return ok(`started the instance service (launchd ${LABEL})`);
+  }
+
+  function loadPlistAsLoadLaunchdDoes(toolRoot: string): void {
+    const text = `<plist><string>${NODE}</string><string>${toolRoot}/src/bin.ts</string>${faults.plistDriftsEveryRun ? `<!-- ${startCount} -->` : ""}</plist>`;
+    const previous = files.get(PLIST) ?? null;
+    files.set(PLIST, text);
+    if (!loaded.has(LABEL)) launchd.push("bootstrap");
+    else launchd.push(...(previous === text ? ["kickstart -k"] : ["bootout", "bootstrap"]));
+    loaded.set(LABEL, text);
+  }
+
+  function stopInstance(): RunResult {
+    if (faults.stopExit !== undefined) return exited(faults.stopExit, "agent-org: launchctl disable failed");
+    if (faults.stopLeavesLoadedFor !== undefined) lingering = faults.stopLeavesLoadedFor;
+    else loaded.delete(LABEL);
+    return ok("stopped the instance service");
+  }
+
+  function launchctl(args: readonly string[]): RunResult {
+    const [verb, target] = args;
+    if (verb === "print" && target === GUI) return faults.noGuiDomain ? exited(113, "Could not find domain for user gui: 501") : ok("domain = user");
+    if (verb === "print" && target === `${GUI}/${LABEL}`) return printLabel();
+    if (verb === "bootout" && target === `${GUI}/${LABEL}`) return bootoutLabel();
+    throw new Error(`the fake launchd was not told of launchctl ${args.join(" ")}`);
+  }
+
+  function printLabel(): RunResult {
+    dropLabelOnceLingeringEnds();
+    const text = loaded.get(LABEL);
+    return text === undefined ? exited(113, `Could not find service "${LABEL}" in domain for user gui: ${UID}`) : ok(`${LABEL} = {\n  arguments = ${text}\n}`);
+  }
+
+  function dropLabelOnceLingeringEnds(): void {
+    if (lingering === 0) return;
+    lingering -= 1;
+    if (lingering === 0) loaded.delete(LABEL);
+  }
+
+  function bootoutLabel(): RunResult {
+    if (!loaded.has(LABEL)) return exited(113);
+    if (!faults.bootoutIgnored) loaded.delete(LABEL);
+    return ok();
+  }
+
   const deps: CheckDeps = {
     run, node: NODE, uid: UID, user: "runner", home: HOME, root: ROOT, tempDir: TEMP,
     copyTree: (from, to) => { copies.push(`${from} -> ${to}`); },
@@ -264,18 +270,27 @@ test("HEY-21: the first failure is the verdict, and a later one does not replace
   assert.ok(mac.said.some((line) => line.startsWith("launchd-macos: cleanup: agent-org stop instance exited 1")));
 });
 
-test("HEY-21: the script itself, run by plain node with no launchctl to find, fails naming the gui domain and runs no registration", () => {
+/** Runs `fn` with an empty scratch folder, and removes the folder after. */
+function withScratch<T>(fn: (scratch: string) => T): T {
   const scratch = mkdtempSync(join(tmpdir(), "launchd-macos-entry-"));
   try {
-    const script = fileURLToPath(new URL("../../.github/scripts/launchd-macos-check.ts", import.meta.url));
-    // An empty PATH leaves `launchctl` unreachable on every platform, so this never touches a real launchd.
-    const result = spawnSync(process.execPath, [script], { encoding: "utf8", env: { PATH: scratch, HOME: scratch, RUNNER_TEMP: scratch } });
-    assert.equal(result.status, 1, result.stderr);
-    const lines = result.stdout.trim().split("\n");
-    assert.equal(lines.length, 1, result.stdout);
-    assert.match(lines[0] ?? "", /^launchd-macos: failed: user .* \(uid \d+\) has no gui domain gui\/\d+: .*; no registration was run$/);
-    assert.equal(readdirSync(scratch).some((name) => name.startsWith("launchd-macos-") && readdirSync(join(scratch, name)).length > 0), false, "no host file, home or copy was made");
+    return fn(scratch);
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
-});
+}
+
+/** An environment whose PATH is the empty folder `scratch`, so `launchctl` is unreachable on every platform and the script never touches a real launchd. */
+const withoutLaunchctl = (scratch: string) => ({ PATH: scratch, HOME: scratch, RUNNER_TEMP: scratch });
+
+/** The names under `scratch` that hold something: what the script made there. */
+const madeUnder = (scratch: string) => readdirSync(scratch).filter((name) => readdirSync(join(scratch, name)).length > 0);
+
+test("HEY-21: the script itself, run by plain node with no launchctl to find, fails naming the gui domain and runs no registration", () => withScratch((scratch) => {
+  const script = fileURLToPath(new URL("../../.github/scripts/launchd-macos-check.ts", import.meta.url));
+  const result = spawnSync(process.execPath, [script], { encoding: "utf8", env: withoutLaunchctl(scratch) });
+  assert.equal(result.status, 1, result.stderr);
+  assert.equal(result.stdout.trim().split("\n").length, 1, result.stdout);
+  assert.match(result.stdout.trim(), /^launchd-macos: failed: user .* \(uid \d+\) has no gui domain gui\/\d+: .*; no registration was run$/);
+  assert.deepEqual(madeUnder(scratch), [], "no host file, home or copy was made");
+}));

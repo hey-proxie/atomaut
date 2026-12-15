@@ -20,9 +20,9 @@ const workflow = parse(read(WORKFLOW));
 const ci = parse(read(".github/workflows/ci.yml"));
 const job = workflow.jobs.launchd;
 
-/** The `on:` keys of a parsed workflow, sorted. */
+/** The `on:` keys of `parsed`, a parsed workflow, sorted. */
 const triggersOf = (parsed: { on: Record<string, unknown> }) => Object.keys(parsed.on).sort();
-/** Whether a job's `runs-on` names a macOS runner. */
+/** Whether the `runs-on` of `candidate`, a job, names a macOS runner. */
 const runsOnMac = (candidate: { "runs-on"?: unknown }) => /^macos-/.test(String(candidate["runs-on"]));
 /** Every path in `paths` that is not in the repository. */
 const missingPaths = (paths: readonly string[]) => paths.filter((path) => !existsSync(`${ROOT}${path}`));
