@@ -29,7 +29,7 @@ const LINK_HOPS = 4;
 /** npm's name rule, scoped or not: what a review tree may link. A name that is a path (`../escape`) is none. */
 const LINKABLE_NAME = /^(?:@[a-z0-9~-][a-z0-9._~-]*\/)?[a-z0-9~-][a-z0-9._~-]*$/;
 
-/** Which of the two dependency steps a review tree takes: {@link linkReviewDependencies} (`hybrid`) or `linkKeyedDependencies` (`reviewer-gate-sync.ts`) (`keyed`). */
+/** Which of the two dependency steps a review tree takes: `hybrid` is {@link linkReviewDependencies}, and `keyed` is `linkKeyedDependencies` in `reviewer-gate-sync.ts`. */
 export type DependencyStep = "hybrid" | "keyed";
 
 /** A review tree and the clone it takes its dependencies from. */

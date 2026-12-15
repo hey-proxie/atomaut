@@ -202,7 +202,7 @@ function shortestPath(imports: Graph, search: Search): string[] {
   return found;
 }
 
-/** The files of `imports` from `start` to the first that `isEnd` accepts, both included, breadth-first and `within` the files it has, or undefined when no chain leads there. */
+/** The files of `imports` from `start` to the first that `isEnd` accepts, both included, found breadth-first through the files `within` holds, or undefined when no chain leads there. */
 function searchPath(imports: Graph, { start, isEnd, within }: Search): string[] | undefined {
   const growth: Growth = { imports, isEnd, within, seen: new Set([start]) };
   let chains = [[start]];

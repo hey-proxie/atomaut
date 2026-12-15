@@ -29,7 +29,7 @@ import { codeRepositoryOf } from "./repository-scopes.ts";
  * in the sandbox, so every mint failed there once the token an unsandboxed caller had cached expired. Since #1347 a failed mint REFUSES the
  * reviewer's call, so from 2026-10-13 ~16:06Z no reviewer could post a verdict without improvising a cache of its own.
  *
- * A KEYED REPOSITORY'S REVIEWER ALSO GETS `AGENT_ORG_HOST` ({@link hostConfigPath}), as `spawnEnvironment` (`wake/pull-request-spawn-orders.ts`) gives every worker (#850). Its
+ * A KEYED REPOSITORY'S REVIEWER ALSO GETS `AGENT_ORG_HOST` ({@link hostConfigPath}), as row mode's `spawnEnvironment` gives every worker (#850). Its
  * checkout (an agent-org one) holds no `.agent-org/project.json`, so any Acceptance that imports the project's vocabulary refused at import:
  * agent-org#1378's `src/pr-owner-routing.test.ts` died in review as `Cannot access 'RESOURCES' before initialization` while it passed 11/11 in its
  * worker's pane. The primary's checkout declares its own project, so its reviewer is not given one.
@@ -63,7 +63,7 @@ export type ReviewerApp = { app: AppIdentity | null; } | { unknown: string; };
 
 /**
  * agent-org#1348: `homeHostConfig` REFUSES and never defaults, so an UNREADABLE declaration is not "no app" -- the reviewer's app is unknown, and a mint for it
- * is refused by name (`reviewerTokenMinter` (`reviewer-gate-sync.ts`)). Reading the declaration is `read`, so a test can make it fail.
+ * is refused by name by `reviewerTokenMinter` in `reviewer-gate-sync.ts`. Reading the declaration is `read`, so a test can make it fail.
  */
 export function reviewerAppOf(read: () => ReturnType<typeof homeHostConfig> = homeHostConfig): ReviewerApp {
   let declared: ReturnType<typeof homeHostConfig>;
