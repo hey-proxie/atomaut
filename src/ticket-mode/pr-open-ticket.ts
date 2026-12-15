@@ -18,12 +18,14 @@ import { activatePlugins, realPluginDeps } from "../plugins/active.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
 import { pathsAsRegion } from "./overlap.ts";
 import { refuse, ticketClosesReport } from "./ticket-references.ts";
-import { HOST_FILE_ENV, readTicketSettings, type TicketSettings } from "./settings.ts";
+import type { TicketSettings } from "./settings.ts";
 import { DEFAULT_KEYWORDS, type Keywords, type TicketSource } from "./source.ts";
 import { ticketDir, ticketFolder } from "./ticket-paths.ts";
 import { READY_FILE } from "./worker-files.ts";
 import { LOCAL_REVIEW_FILE, LOCAL_REVIEW_RECORD_FILE, localReviewCheck, readLocalReviews, type LocalReviewRecord } from "./local-review-record.ts";
-import { TICKET_ENV } from "./worktree-command.ts";
+import { hostSettingsOf, TICKET_ENV } from "./worktree-command.ts";
+
+export { hostSettingsOf };
 
 /**
  * A ticket-mode run's facts, read once before anything is checked: the ticket, the tree `pr:open` runs in, and the machine's drafts setting. Plain
@@ -119,9 +121,6 @@ export async function readTicketContext(env: TicketEnv, { settings = () => hostS
     ...localReview,
   };
 }
-
-/** The host file a run names: the pool gives it as `AGENT_ORG_TICKET_HOST`, else the host's own `AGENT_ORG_HOST`. */
-export const hostSettingsOf = (env: TicketEnv): TicketSettings => readTicketSettings({ [HOST_FILE_ENV]: env[TICKET_ENV.host] ?? env[HOST_FILE_ENV] });
 
 /** The tracker the host file names: the enabled tracker plugin's source, built with the key its block names. It alone is built: a command that reads one ticket needs no publisher or reviewer, whose plugin a broken package must not refuse it for. */
 const trackerOf = async (host: TicketSettings): Promise<TicketSource> =>

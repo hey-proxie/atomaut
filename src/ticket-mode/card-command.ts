@@ -13,8 +13,7 @@ import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { queueFileOf } from "../install/instance-queue.ts";
 import { loadQueue } from "./queue.ts";
 import type { Queue } from "./queue/queue-entries-and-outcomes.ts";
-import { HOST_FILE_ENV, readTicketSettings } from "./settings.ts";
-import { TICKET_ENV } from "./worktree-command.ts";
+import { hostSettingsOf } from "./worktree-command.ts";
 import { cardNoteLines, NOTE_JOIN } from "./board-view/card-note.ts";
 import { shownStatus } from "./board-view/pull-status-and-notes.ts";
 import { listEntry } from "./queue-view.ts";
@@ -73,7 +72,7 @@ export function cardOf(queue: Queue, key: string, now: number): Card | null {
 
 /** The queue of the board `env` names: its ticket host, as `ticket:worktree` reads it, since the shell's profile may name another in `AGENT_ORG_HOST`. */
 function boardQueue(env: NodeJS.ProcessEnv): Queue {
-  const settings = readTicketSettings({ [HOST_FILE_ENV]: env[TICKET_ENV.host] ?? env[HOST_FILE_ENV] });
+  const settings = hostSettingsOf(env);
   return loadQueue(queueFileOf(settings), settings.max);
 }
 
