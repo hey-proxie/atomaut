@@ -32,6 +32,7 @@ import { rerunRunsAsync, runsInProgressAsync } from "./rerun-runs.ts";
 import { readReplies } from "./replies.ts";
 import { createReviewReads } from "./reviews.ts";
 import { pullsNamingAsync } from "./ticket-pulls.ts";
+import { currentRepositoryName } from "./repository-name.ts";
 import { openDependencyPulls } from "./dependency-pulls.ts";
 import { readReviewClaims, writeReviewClaim } from "./review-claims.ts";
 import { requestStackMergeAsync, stackMergeFactsOfAsync } from "./stack-merge.ts";
@@ -96,6 +97,7 @@ export function createCodeHost(rawDeps: PluginDeps, settle: ArmMergeSeams = {}, 
     readRepoPath: (repository, path, ref) => readRepoPathAsync({ repository, path, ref }, ghAsync),
     openPullUrlsOf: (repository) => openPullUrlsOf(repository, snapshots),
     pullsNaming: (key, repositories) => pullsNamingAsync(key, repositories, ghAsync),
+    currentRepositoryName: (repository) => currentRepositoryName(repository, ghAsync),
     openDependencyPulls: (repository) => openDependencyPulls(repository, snapshots),
     sweepRetargets: (sweep) => writingAsync(sweep.urls.flatMap(repositoriesOf), () => sweepRetargetsAsync(sweep, ghAsync)),
     stackMergeFactsOf: (url) => stackMergeFactsOfAsync(url, ghAsync),

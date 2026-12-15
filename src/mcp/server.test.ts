@@ -175,11 +175,19 @@ test("A11-506: arm is offered and listed, and, a generic name, is refused to a r
   assert.ok(!OWN_TOOL_NAMES.includes("arm"));
 });
 
-test("A11-555: rerun_checks and ask_rebase are offered last, are listed, and, generic names, are refused to a run only under agent-org", () => {
+test("A11-555: rerun_checks and ask_rebase are offered, are listed, and, generic names, are refused to a run only under agent-org", () => {
   const names = boardTools(fakeBoard({})).map(({ name }) => name);
-  assert.deepEqual(names.slice(-2), ["rerun_checks", "ask_rebase"]);
-  assert.deepEqual(MCP_TOOL_NAMES.slice(-2), ["rerun_checks", "ask_rebase"]);
+  assert.deepEqual(names.slice(-3, -1), ["rerun_checks", "ask_rebase"]);
+  assert.deepEqual(MCP_TOOL_NAMES.slice(-3, -1), ["rerun_checks", "ask_rebase"]);
   assert.ok(!OWN_TOOL_NAMES.includes("rerun_checks" as never) && !OWN_TOOL_NAMES.includes("ask_rebase" as never));
+});
+
+test("HEY-109: release_repo is offered last, is listed, needs confirm, and, a name no other server is likely to use, is refused to a run under any server name", () => {
+  const tools = boardTools(fakeBoard({}));
+  assert.equal(tools.at(-1)?.name, "release_repo");
+  assert.equal(MCP_TOOL_NAMES.at(-1), "release_repo");
+  assert.ok(OWN_TOOL_NAMES.includes("release_repo"));
+  assert.ok((tools.at(-1)?.inputSchema as { required: string[] }).required.includes("confirm"));
 });
 
 test("A11-505: the Done-when's call, repo_file {repo: \"agent-org\", path: \"docs/human-waits.md\"}, through agent-org mcp returns the file from the board's route over the code host", async () => {

@@ -29,6 +29,7 @@ import { AnswerNotDelivered, createPool, startsReviewers, type PoolDeps } from "
 import { decisionRoute } from "./decision-route.ts";
 import { type McpRouteDeps, mcpRoutes } from "./mcp-routes.ts";
 import type { QueuedWritten } from "./pool-context.ts";
+import { repoHoldRoute } from "./repo-holds/release-route.ts";
 import { gateReviewJudge, loadReviewerGate, reviewedRepositoriesOf, warmOrigins } from "./reviewer-port.ts";
 import { reviewingBeforeActivation } from "../plugins/reviewing-helpers.ts";
 import { defaultHerdr } from "./pool-herdr.ts";
@@ -557,6 +558,7 @@ async function routeApi(board: Board, method: string, path: string, body: Json, 
     ?? (await settingsEditRoute(board, method, path, body))
     ?? (await pluginActionRoute(board, method, path, body))
     ?? (await queueActionRoute(board, method, path, body))
+    ?? (await repoHoldRoute({ store: board.store, clones: board.settings.clones, origins: () => warmOrigins(board.settings.clones, board.now), wake: board.wake, view: () => queueView(board) }, method, path))
     ?? (await mcpRoutes(mcpDepsOf(board), method, path, body, query))
     ?? readinessAnswer(board, method, path, body)
     ?? afterMergeRoute({ stateDir: board.settings.stateDir, now: board.now }, method, path, body)

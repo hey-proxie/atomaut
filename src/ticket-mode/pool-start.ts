@@ -46,6 +46,7 @@ import { allowanceHolds, markWriterRunning, markWriterStarting, nextStarts, reco
 import { toolPinOf } from "./pool-pin.ts";
 import { recordPublishPin, recordToolPin } from "./queue/queue-pins.ts";
 import { isDraining } from "./pool-drain.ts";
+import { repoHoldReason } from "./repo-holds/holds.ts";
 import { heldRuns, noteFillCompleted, noteFillEarly, noteFillHeld, noteFillHolding, noteRunStarted } from "./pool-figures.ts";
 import { clearRunDir, current, prepare, prepareBatch, talkSession, writeBoardRunFiles, writeRunFiles } from "./pool-prepare.ts";
 import { hasPlan, openPulls } from "./board-view/view-types-and-filters.ts";
@@ -383,13 +384,13 @@ export function whyNothingStarts(queue: Queue, load: number, cores: number, now:
   if (queued.length === 0) return null;
   const deliberate = deliberateHold(queue, load, cores, now);
   if (deliberate !== null) return deliberate;
-  const held = queued.map((entry) => `${entry.ticket.key} (${heldNote(entry, queue.entries, now)})`);
+  const held = queued.map((entry) => `${entry.ticket.key} (${heldNote(entry, queue, now)})`);
   return `${queued.length} queued with free slots, and none starts: ${held.slice(0, WHY_LISTED).join("; ")}${held.length > WHY_LISTED ? `; and ${held.length - WHY_LISTED} more` : ""}`;
 }
 
-/** What holds a queued run now, as the board says it: its blockers or plan not read (or read too long ago), or the wait its card shows. PURE. */
-function heldNote(entry: Entry, entries: readonly Entry[], now: number): string {
-  return startReadHold(entry, now, SAID_ONCE) ?? waitNote(entry, entries) ?? (entry.talk === true ? null : stepPausedLine(entry)) ?? "nothing holds it";
+/** What holds a queued run now, as the board says it: its blockers or plan not read (or read too long ago), its repository held (HEY-109), or the wait its card shows. PURE. */
+function heldNote(entry: Entry, queue: Queue, now: number): string {
+  return startReadHold(entry, now, SAID_ONCE) ?? repoHoldReason(entry, queue) ?? waitNote(entry, queue.entries) ?? (entry.talk === true ? null : stepPausedLine(entry)) ?? "nothing holds it";
 }
 
 /** Say why `fill` starts nothing, when it is not what it said last (`ctx.idleSaid`). `null` is a pass that has no reason to give, and makes the next reason new. */

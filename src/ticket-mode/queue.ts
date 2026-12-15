@@ -20,6 +20,7 @@ import { notQueued, type AfterWriting } from "./queue/queue-after-writing.ts";
 import { isCheckRun } from "./after-merge/verify.ts";
 import { isCiHeld } from "./ci-spend/hold.ts";
 import { startReadHold } from "./queue/start-reads.ts";
+import { heldRepoOf } from "./repo-holds/holds.ts";
 import { isCyclePlanner } from "./queue/queue-cycle.ts";
 import { stepPaused } from "./queue/queue-stacked-step.ts";
 import { runOf, slotsHeld } from "./queue/queue-transitions.ts";
@@ -80,20 +81,20 @@ function stackedFirst(entries: readonly Entry[]): readonly Entry[] {
   return ordered;
 }
 
-/** Whether a queued entry is held back for a reason of its own: its blockers or plan are not known (A11-364), its plan could not be downloaded, a session holds it, a blocker has not let go, or the board holds it for its ticket's CI spend (A11-261). PURE. */
-const isHeldBack = (entry: Entry, entries: readonly Entry[], now?: number): boolean =>
-  !isCyclePlanner(entry) && heldForItsOwnReasons(entry, entries, now);
+/** Whether a queued entry is held back for a reason of its own: its blockers or plan are not known (A11-364), its plan could not be downloaded, a session holds it, a blocker has not let go, the board holds it for its ticket's CI spend (A11-261), or the repository it works in is held (HEY-109). PURE. */
+const isHeldBack = (entry: Entry, queue: Queue, now?: number): boolean =>
+  !isCyclePlanner(entry) && heldForItsOwnReasons(entry, queue, now);
 
 /** Whether a queued entry is held back for its own reasons ({@link isHeldBack}). The planner's round for a wait cycle (A11-497) has none: it is there because the run it replaced waits on its blockers, and it plans, so it needs neither its blockers nor its plan read. PURE. */
-const heldForItsOwnReasons = (entry: Entry, entries: readonly Entry[], now?: number): boolean =>
-  entry.pathsFailure !== undefined || (now !== undefined && startReadHold(entry, now) !== null) || entry.sessionWait !== undefined || isCiHeld(entry) || waitsOn(entry, entries).length > 0;
+const heldForItsOwnReasons = (entry: Entry, queue: Queue, now?: number): boolean =>
+  entry.pathsFailure !== undefined || (now !== undefined && startReadHold(entry, now) !== null) || entry.sessionWait !== undefined || isCiHeld(entry) || waitsOn(entry, queue.entries).length > 0 || heldRepoOf(entry, queue) !== undefined;
 
 /**
  * Whether a queued entry may start on what holds it alone: nothing holds it back, and the spent Claude allowance does not hold it (A11-434). A talk session is a person at the run's terminal, who
  * can see the limit and act on it, so the allowance holds every start but that one. PURE.
  */
 const startable = (entry: Entry, queue: Queue, now: number | undefined): boolean =>
-  entry.phase === "queued" && (entry.talk === true || !stepPaused(entry)) && !isHeldBack(entry, queue.entries, now) && (entry.talk === true || !allowanceHolds(queue, now));
+  entry.phase === "queued" && (entry.talk === true || !stepPaused(entry)) && !isHeldBack(entry, queue, now) && (entry.talk === true || !allowanceHolds(queue, now));
 
 /** The entry as it is once a start is recorded: starting, so it holds what a live run holds. */
 const asStarting = (entry: Entry): Entry => ({ ...entry, phase: "starting" });
@@ -104,7 +105,7 @@ export function loadQueue(path: string, max: number): Queue {
   const parsed = JSON.parse(readFileSync(path, "utf8")) as Omit<Queue, "writers"> & { writers?: readonly LegacyRun[] };
   return { entries: parsed.entries ?? [], max: parsed.max ?? max, paused: parsed.paused ?? true, ...(parsed.publish ? { publish: parsed.publish } : {}),
     ...(parsed.writers ? { writers: parsed.writers.map(writerAsRead) } : {}), ...(parsed.runLog ? { runLog: parsed.runLog } : {}), ...(parsed.ciSpend ? { ciSpend: parsed.ciSpend } : {}),
-    ...(parsed.interventions ? { interventions: parsed.interventions } : {}), ...(parsed.allowance ? { allowance: parsed.allowance } : {}) };
+    ...(parsed.interventions ? { interventions: parsed.interventions } : {}), ...(parsed.allowance ? { allowance: parsed.allowance } : {}), ...(parsed.repoHolds ? { repoHolds: parsed.repoHolds } : {}) };
 }
 
 export function emptyQueue(max: number): Queue {

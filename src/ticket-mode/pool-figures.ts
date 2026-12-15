@@ -8,6 +8,7 @@ import { fillFiguresOf, type HeldRun, runFiguresOf, type PoolFigures } from "./h
 import type { PoolContext } from "./pool-context.ts";
 import { nextStarts } from "./queue.ts";
 import type { Queue } from "./queue/queue-entries-and-outcomes.ts";
+import { repoHoldReason } from "./repo-holds/holds.ts";
 import { startReadHold } from "./queue/start-reads.ts";
 import { reviewerRestartFigures } from "./reviewer-restarts.ts";
 
@@ -31,10 +32,13 @@ export function noteFillHeld({ fillState }: Pick<PoolContext, "fillState">, held
   fillState.held(held);
 }
 
-/** The queued runs whose blockers or plan are unread, or whose blockers are too old to start on at `now`, each with the reason its card shows. PURE. */
+/**
+ * The queued runs whose blockers or plan are unread, or whose blockers are too old to start on at `now`, each with the reason its card shows; and the queued runs whose repository is held, each with the hold's sentence (HEY-109). A run held
+ * for both says its unread reads first. PURE.
+ */
 export function heldRuns(queue: Queue, now: number): HeldRun[] {
   return queue.entries.flatMap((entry) => {
-    const reason = startReadHold(entry, now);
+    const reason = startReadHold(entry, now) ?? repoHoldReason(entry, queue);
     return reason === null ? [] : [{ key: entry.ticket.key, reason }];
   });
 }

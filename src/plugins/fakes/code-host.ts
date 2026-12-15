@@ -166,8 +166,9 @@ export function createFakeCodeHost(login: string | null = "fake-worker") {
   const workflowRuns: FakeWorkflowRuns = { runs: new Map(), asked: [] };
   const queues: FakeQueues = { failures: new Map(), holdRefusal: null, held: new Set(), holds: [] };
   const repoPaths: FakeRepoPaths = { answers: new Map(), asked: [] };
+  const names = new Map<string, string | null>();
   const host: CodeHost = {
-    ...readsOf(pulls, repositories, defaultBranches, login, calls), ...actionsOf(pulls, subscribers, { armed, reviewRequests }), ...checksAndClaimsOf(checksAndClaims, calls), ...branchUpdatesOf(branchUpdates, pulls, calls), ...closesOf(closes, pulls, calls), ...commentsOf(comments, pulls, calls, login), ...stackMergesOf(stackMerges, pulls, calls), ...equalPatchesOf(pulls, calls), ...ciRunsOf(ciRuns, calls), ...branchCiOf(branchCi, calls), ...workflowRunsOf(workflowRuns, calls), ...closedWorkOf(pulls, calls), ...pullRecordsOf(pulls, calls), ...repoPathsOf(repoPaths, calls), ...queuesOf(queues, pulls, calls), ...mergeFlowsOf(mergeFlows, calls),
+    ...readsOf(pulls, repositories, defaultBranches, login, calls), ...repositoryNamesOf(names, calls), ...actionsOf(pulls, subscribers, { armed, reviewRequests }), ...checksAndClaimsOf(checksAndClaims, calls), ...branchUpdatesOf(branchUpdates, pulls, calls), ...closesOf(closes, pulls, calls), ...commentsOf(comments, pulls, calls, login), ...stackMergesOf(stackMerges, pulls, calls), ...equalPatchesOf(pulls, calls), ...ciRunsOf(ciRuns, calls), ...branchCiOf(branchCi, calls), ...workflowRunsOf(workflowRuns, calls), ...closedWorkOf(pulls, calls), ...pullRecordsOf(pulls, calls), ...repoPathsOf(repoPaths, calls), ...queuesOf(queues, pulls, calls), ...mergeFlowsOf(mergeFlows, calls),
     sweepRetargets: sweepOf(pulls, retargets), wrapper: wrapperOf(wrapperState), verdictDoor: FAKE_DOOR, rows: createFakeRows(rowsWorld), repositories: repositoriesOf(repositoriesWorld, calls),
     repoViewArgs: (repo) => ["fake-repo-view", repo], repoCloneArgs: (remote, path) => ["fake-repo-clone", remote, path],
   };
@@ -222,6 +223,9 @@ export function createFakeCodeHost(login: string | null = "fake-worker") {
     /** Say what fails on the head of `repository`'s default branch (`main` at head `main-head`, unless a test says otherwise; `over` may add `passing`, contract 1.15, which the fake leaves out otherwise, as a host of 1.14 does): until it does, the fake cannot be asked and answers null. */
     seedDefaultBranch(repository: string, failing: readonly string[], over: Partial<DefaultBranchRed> = {}) {
       defaultBranches.set(repository, { branch: "main", head: "main-head", failing, ...over });
+    },
+    seedRepositoryName(repository: string, current: string | null) {
+      names.set(repository, current);
     },
     /** Say whether `repository` allows auto-merge and holds the arm workflow (contract 1.25): until it does, the fake cannot be asked and answers null. */
     seedMergeFlow(repository: string, flow: MergeFlow) {
@@ -534,6 +538,21 @@ function mergeFlowsOf(flows: Map<string, MergeFlow>, calls: string[]): Pick<Code
     async readMergeFlow(repository) {
       calls.push(`readMergeFlow ${repository}`);
       return flows.get(repository) ?? null;
+    },
+  };
+}
+
+/**
+ * What the fake says a repository is called now (contract 4.10): the name a test seeded, and null, "could not ask", for a repository it was told no name for.
+ *
+ * @param names the names the test seeded, by the name asked about
+ * @param calls the calls the fake records
+ */
+function repositoryNamesOf(names: ReadonlyMap<string, string | null>, calls: string[]): Pick<CodeHost, "currentRepositoryName"> {
+  return {
+    async currentRepositoryName(repository) {
+      calls.push(`currentRepositoryName ${repository}`);
+      return names.get(repository) ?? null;
     },
   };
 }

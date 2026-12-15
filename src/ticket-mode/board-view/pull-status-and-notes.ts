@@ -151,6 +151,7 @@ export function waitNote(entry: ViewEntry, entries: readonly ViewEntry[]): strin
   const unread = blockersFailureNote(entry);
   if (unread !== null) plan.push(`Waits: ${unread}`);
   if (entry.sessionWait !== undefined) plan.push(entry.sessionWait);
+  if (entry.repoHold !== undefined) plan.push(entry.repoHold.reason);
   if (entry.ciHold !== undefined && entry.ciHold.released !== true) plan.push(entry.ciHold.reason);
   const waits = waitsOn(entry, entries);
   // A blocker whose run crashed is no wait to merge: it is said as it is, never as a plain wait (A11-399).
@@ -433,11 +434,11 @@ const startAnywayOffered = (entry: ViewEntry, entries: readonly ViewEntry[]): bo
 /** Whether the run `entry` is held on files: by an overlap with a run that holds them, or by the reservation of an older run (A11-556). `entries` is the queue. PURE. */
 const heldOnFiles = (entry: ViewEntry, entries: readonly ViewEntry[]): boolean => overlapWait(entry, entries) !== null || reservedBy(entry, entries) !== null;
 
-/** Whether a queued run waits on no ticket that blocks it, its plan could be read, and no session holds it back, so an overlap alone may hold it. PURE. */
+/** Whether a queued run waits on no ticket that blocks it, its plan could be read, no session holds it back, and its repository is not held (HEY-109), so an overlap alone may hold it. PURE. */
 const unblockedByTicket = (entry: ViewEntry, entries: readonly ViewEntry[]): boolean =>
-  entry.pathsFailure === undefined && blockersFailureNote(entry) === null && entry.sessionWait === undefined && waitsOn(entry, entries).length === 0;
+  entry.pathsFailure === undefined && blockersFailureNote(entry) === null && entry.sessionWait === undefined && entry.repoHold === undefined && waitsOn(entry, entries).length === 0;
 
-/** Whether a queued run is held back: by a ticket that blocks it, by a path another run holds, or by a plan that could not be downloaded. PURE. */
+/** Whether a queued run is held back: by a ticket that blocks it, by a path another run holds, by a plan that could not be downloaded, or by a held repository (HEY-109). PURE. */
 const queuedHeld = (entry: ViewEntry, entries: readonly ViewEntry[]): boolean =>
   !unblockedByTicket(entry, entries) || heldOnFiles(entry, entries);
 
