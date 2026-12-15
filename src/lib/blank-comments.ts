@@ -1,11 +1,20 @@
 /**
+ * COPIED FROM `@a11ign/toolchain/lib/blank-comments` at 0.17.3 (the original came from this file, HEY-81, HEY-88, HEY-99; moved by A11-615, a11ign/toolchain#82): the tick's own copy, so `work-gate.ts`, `work-tick.ts` and `wake.ts` run before any install (ADR 0040, decision 4; agent-org#522).
+ * COMPARED IN `src/packaging/bootstrap-copies-match-toolchain.test.ts`: by exported names and by behaviour, against the toolchain version `package.json` declares.
+ * ==== end of copy header ====
+ *
+ * TAKEN FROM agent-org's `src/lib/blank-comments.ts` (HEY-81, HEY-88, HEY-99; a11ign/toolchain A11-615). Its copy there is the tick's own, which runs before any install.
+ *
  * module: comments blanked to spaces by a scanner that reads strings, template literals and regex literals (HEY-81)
  *
  * A `/*` or a `//` inside a literal is not a comment. A stripper that cannot tell blanks the code after it, and a guard that reads through it passes on a file it never fully read: one string
  * holding `/*` blanked 190 lines of a test. A regex that skips strings only fails the other way round: a backtick inside a regex literal opens a template literal that was never written, and
  * every real comment up to the next backtick stays. So the previous token decides whether a `/` begins a regex literal: the rule of `@a11ign/toolchain/lib/source-text`'s tokenizer, with TypeScript's `!`, JSX's `</`, the `)` of a control statement's head and a block's `}` read as well.
  *
- * WHY NOT `local-import-closure.ts`'s `stripComments`: that file is a copy of the toolchain's, and that export is compared with the toolchain's by behaviour, so it changes there first. The copy's import walk reads through this module (HEY-88).
+ * WHY `local-import-closure.ts` READS THROUGH THIS MODULE (A11-615): its `localImports` and `importedNamesFor` blanked comments with `stripComments`, one regex that cannot tell a string from code. A `/*` inside a string
+ * (`const glob = "agent/*";`) opened a "comment" that ran to the next real block-comment closer, so every import between them was blanked and the walk reported a closure that was too small. `stripComments` keeps its regex and its export:
+ * other repositories carry copies of it that are compared by behaviour, so changing it is separate work.
+ *
  * WHY NOT `source-text`'s `stripComments`: it removes a block comment's newlines, and callers here read an offset in the result as a line number in the file.
  *
  * JSX IS READ WHEN THE CALLER SAYS THE FILE IS `.tsx` OR `.jsx` (`jsx`, HEY-99): there a quote, a backtick or a `//` in an element's text is text. The text cannot say which file it is from:
