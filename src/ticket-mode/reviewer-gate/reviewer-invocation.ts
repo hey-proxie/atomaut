@@ -206,7 +206,7 @@ export function hasNoAgent(agent: { status?: string; }) {
 
 /**
  * Is this an order a reviewer INSTANCE may be started for: a reviewer cause addressed to `reviewer-<n>`.
- * Asked before {@link isPilotOrder}, which is the engineer's question and stays exactly as it was.
+ * Asked before `isPilotOrder` (`wake/pull-request-spawn-orders.ts`), which is the engineer's question and stays exactly as it was.
  */
 export function isReviewerOrder(order: { session: string; cause?: string; }) {
   return reviewerInstance(order.session) !== null && REVIEWER_CAUSES.includes(String(order.cause));

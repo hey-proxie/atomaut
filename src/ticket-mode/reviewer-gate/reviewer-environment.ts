@@ -16,20 +16,20 @@ import { codeRepositoryOf } from "./repository-scopes.ts";
  * name `pr-review-verdict` writes into the attribution status (#2127) -- without it the review posts UNATTRIBUTED --
  * as `npm_config_cache`, a cache the instance can WRITE (#2498), and as `AGENT_ORG_GH_ROLE=reviewer`, which is how the `gh` wrapper
  * learns to use the reviewer's GitHub App when `host.json` declares one (a11ign/a11ign#5044; with none declared it changes nothing, as the
- * reviewer's config names no role by itself, #817). An `override` wins, key by key, as in {@link spawnEnvironment}.
+ * reviewer's config names no role by itself, #817). An `override` wins, key by key, as in `spawnEnvironment` (`wake/pull-request-spawn-orders.ts`).
  *
  * THE CACHE LIVES IN THE INSTANCE'S OWN TREE, NOT UNDER `HOME` AND NOT UNDER `/tmp`. Measured 2026-09-25 with `codex sandbox`
  * under the reviewer's own policy (`workspace-write`, `writable_roots = ["/tmp"]`): the checkout and `/tmp` are writable and
  * `~/.npm` and the checkout's parent are not, so `npx` in a tree with no dependencies died with `rofs` writing `~/.npm/_logs`.
  * `/tmp` is RAM-backed ({@link REVIEW_CHECKOUT_ROOT}); `node_modules/.cache` is gitignored and goes with the tree when
- * {@link removeReviewCheckout} removes it, so nothing outlives the pull request.
+ * `removeReviewCheckout` (`reviewer-gate-sync.ts`) removes it, so nothing outlives the pull request.
  *
  * THE APP TOKEN IS CACHED THERE TOO (agent-org#1342): `A11Y_APP_TOKEN_DIR` is `node_modules/.cache/app-tokens` in the same tree. `plugins/github/wrapper/gh`'s
  * `app_token` writes the minted token, its `.err` and its `.failed` to that directory, and its default (`~/.cache/a11ign/app-tokens`) is read-only
  * in the sandbox, so every mint failed there once the token an unsandboxed caller had cached expired. Since #1347 a failed mint REFUSES the
  * reviewer's call, so from 2026-10-13 ~16:06Z no reviewer could post a verdict without improvising a cache of its own.
  *
- * A KEYED REPOSITORY'S REVIEWER ALSO GETS `AGENT_ORG_HOST` ({@link hostConfigPath}), as {@link spawnEnvironment} gives every worker (#850). Its
+ * A KEYED REPOSITORY'S REVIEWER ALSO GETS `AGENT_ORG_HOST` ({@link hostConfigPath}), as `spawnEnvironment` (`wake/pull-request-spawn-orders.ts`) gives every worker (#850). Its
  * checkout (an agent-org one) holds no `.agent-org/project.json`, so any Acceptance that imports the project's vocabulary refused at import:
  * agent-org#1378's `src/pr-owner-routing.test.ts` died in review as `Cannot access 'RESOURCES' before initialization` while it passed 11/11 in its
  * worker's pane. The primary's checkout declares its own project, so its reviewer is not given one.
@@ -42,7 +42,7 @@ export function reviewerEnvironment(session: string, override: Record<string, st
     ...(repo === null ? {} : { GH_REPO: repo, [HOST_CONFIG_ENV]: hostConfigPath() }), ...override };
 }
 
-/** Where the reviewer's token lives in its tree: `plugins/github/wrapper/gh` reads `reviewer.token` here, and {@link ensureReviewerToken} writes it. */
+/** Where the reviewer's token lives in its tree: `plugins/github/wrapper/gh` reads `reviewer.token` here, and `ensureReviewerToken` (`reviewer-gate-sync.ts`) writes it. */
 export const reviewerTokenDir = (tree: string) => `${tree}/node_modules/.cache/app-tokens`;
 
 /**
@@ -63,7 +63,7 @@ export type ReviewerApp = { app: AppIdentity | null; } | { unknown: string; };
 
 /**
  * agent-org#1348: `homeHostConfig` REFUSES and never defaults, so an UNREADABLE declaration is not "no app" -- the reviewer's app is unknown, and a mint for it
- * is refused by name ({@link reviewerTokenMinter}). Reading the declaration is `read`, so a test can make it fail.
+ * is refused by name (`reviewerTokenMinter` (`reviewer-gate-sync.ts`)). Reading the declaration is `read`, so a test can make it fail.
  */
 export function reviewerAppOf(read: () => ReturnType<typeof homeHostConfig> = homeHostConfig): ReviewerApp {
   let declared: ReturnType<typeof homeHostConfig>;

@@ -84,18 +84,14 @@ export function seamDrift(edges: readonly RowModeEdge[], known: readonly string[
 }
 
 /**
- * The shortest chain of imports from `entry` to a row-mode module, both included, or null when `entry` reaches none at any depth.
+ * The shortest chain of imports from `entry` to a row-mode module it reaches, both included, or null when it reaches none at any depth.
  *
  * @param forward every file mapped to the files it imports directly
  * @param entry the file the chain starts at
  * @param isRowMode whether a path is a row-mode module
  */
 export function chainToRowMode(forward: Graph, entry: string, isRowMode: Sides["isRowMode"]): string[] | null {
-  const growth: Growth = { imports: forward, isEnd: () => false, within: EVERY_FILE, seen: new Set([entry]) };
-  const endsInRowMode = (chain: readonly string[]): boolean => isRowMode(chain.at(-1)!);
-  let chains = [[entry]];
-  while (chains.length > 0 && !chains.some(endsInRowMode)) chains = chains.flatMap((chain) => extend(chain, growth));
-  return chains.find(endsInRowMode) ?? null;
+  return searchPath(forward, { start: entry, isEnd: isRowMode, within: EVERY_FILE }) ?? null;
 }
 
 /**
@@ -196,11 +192,18 @@ const EVERY_FILE: Pick<ReadonlySet<string>, "has"> = { has: () => true };
 interface Search {
   start: string;
   isEnd: (node: string) => boolean;
-  within: ReadonlySet<string>;
+  within: Pick<ReadonlySet<string>, "has">;
 }
 
-/** The files of `imports` from `start` to the first that `isEnd` accepts, both included, breadth-first and `within` one component. */
-function shortestPath(imports: Graph, { start, isEnd, within }: Search): string[] {
+/** The files of `imports` along `search`, from its start to the first end, both included, where such a chain always exists. */
+function shortestPath(imports: Graph, search: Search): string[] {
+  const found = searchPath(imports, search);
+  if (found === undefined) throw new Error(`no chain of imports leads on from ${search.start} inside its cycle`);
+  return found;
+}
+
+/** The files of `imports` from `start` to the first that `isEnd` accepts, both included, breadth-first and `within` the files it has, or undefined when no chain leads there. */
+function searchPath(imports: Graph, { start, isEnd, within }: Search): string[] | undefined {
   const growth: Growth = { imports, isEnd, within, seen: new Set([start]) };
   let chains = [[start]];
   let found: string[] | undefined;
@@ -208,12 +211,10 @@ function shortestPath(imports: Graph, { start, isEnd, within }: Search): string[
     chains = chains.flatMap((chain) => extend(chain, growth));
     found = chains.find((chain) => isEnd(chain.at(-1)!));
   }
-  if (found === undefined) throw new Error(`no chain of imports leads on from ${start} inside its cycle`);
   return found;
 }
 
-interface Growth extends Pick<Search, "isEnd"> {
-  within: Pick<ReadonlySet<string>, "has">;
+interface Growth extends Pick<Search, "isEnd" | "within"> {
   imports: Graph;
   seen: Set<string>;
 }

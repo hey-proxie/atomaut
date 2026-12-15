@@ -72,7 +72,7 @@ describe("the reviewer gate's refusal", () => {
   });
 
   test("a roster with no list of live sessions is refused", () => {
-    assert.match(refusalOf((checkout) => writeFileSync(join(checkout, ROSTER), "{}")), /`live`|reading 'filter'/);
+    assert.match(refusalOf((checkout) => writeFileSync(join(checkout, ROSTER), "{}")), /has no `live` list of sessions/);
   });
 
   test("a ticket worker's run on a host with no `primary`, which has no project to read, is refused", () => {

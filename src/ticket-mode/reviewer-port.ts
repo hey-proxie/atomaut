@@ -44,12 +44,38 @@ export async function loadReviewerGate(): Promise<void> {
   if (gate !== null) return;
   // The host file's module is read only once the gate's own modules have loaded: it is one of them (`reviewer-environment` imports it), so
   // it is already loaded then, and a host with no `primary` keeps the refusal the declaration names, not this one.
-  gate = await Promise.all([import("../reviewer-gate-sync.ts"), import("./reviewer-gate/reviewer-start-async.ts"), import("./reviewer-gate/reviewer-environment.ts"), import("./reviewer-gate/reviewer-workspaces.ts"), import("../review-trust.ts"), import("../project-config.ts"), import("../project-identity.ts"), import("./reviewer-gate/verdict-orders.ts"), import("../reviewer-door-path.ts"), import("./reviewer-gate/gate-declarations.ts")]).then(
-    async ([sync, startAsync, environment, workspaces, trust, config, identity, orders, doorPath, declarations]) => {
-      declarations.refuseUnreadableRoles();
-      return { ok: true as const, modules: { wake: { ...sync, ...startAsync, ...environment, ...workspaces }, trust: { ...trust, runDoorAsync: startAsync.runDoorAsync }, config, identity, orders, doorPath, host: await import("../host-config.ts") } };
-    },
-  ).catch((refusal: unknown) => ({ ok: false as const, refusal }));
+  gate = await importReviewerGate().then(
+    (modules) => ({ ok: true as const, modules }),
+    (refusal: unknown) => ({ ok: false as const, refusal }),
+  );
+}
+
+/** The gate's modules, or a throw of why this host cannot have them. */
+async function importReviewerGate(): Promise<ReviewerGate> {
+  const [[sync, startAsync, environment, workspaces], [trust, config, identity, orders, doorPath], declarations] = await Promise.all([importSteps(), importReadings(), import("./reviewer-gate/gate-declarations.ts")]);
+  declarations.refuseUnreadableRoles();
+  return { wake: { ...sync, ...startAsync, ...environment, ...workspaces }, trust: { ...trust, runDoorAsync: startAsync.runDoorAsync }, config, identity, orders, doorPath, host: await import("../host-config.ts") };
+}
+
+/** The modules of a reviewer's start and end, which `ReviewerGate.wake` is made of. */
+function importSteps() {
+  return Promise.all([
+    import("../reviewer-gate-sync.ts"),
+    import("./reviewer-gate/reviewer-start-async.ts"),
+    import("./reviewer-gate/reviewer-environment.ts"),
+    import("./reviewer-gate/reviewer-workspaces.ts"),
+  ]);
+}
+
+/** The modules the gate reads a project and a pull request through. */
+function importReadings() {
+  return Promise.all([
+    import("../review-trust.ts"),
+    import("../project-config.ts"),
+    import("../project-identity.ts"),
+    import("./reviewer-gate/verdict-orders.ts"),
+    import("../reviewer-door-path.ts"),
+  ]);
 }
 
 /** Why the gate does not load on this host, or null when it does. A machine that asks for reviewers starts none while this is set. Needs `loadReviewerGate` first. */

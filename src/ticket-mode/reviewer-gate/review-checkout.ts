@@ -63,7 +63,7 @@ export function reviewRepoRootOf(session: string): { repoRoot: string; } | { ref
 }
 
 /**
- * #2969: WHERE A DECLARED KEY'S CLONE LIVES, from `host.json`'s `clones`, or why it cannot be said. The reading moved to `claim-stall.ts`'s
+ * #2969: WHERE A DECLARED KEY'S CLONE LIVES, from `host.json`'s `clones`, or why it cannot be said. The reading moved to `claim-stall/stall-causes-and-claim-readings.ts`'s
  * {@link cloneOfKey} (#3453: the merged release reads the same clones and that file cannot import this one); a clone is still never defaulted
  * to the primary's checkout, whose `origin` would put the wrong repository's pull request in front of a reviewer.
  */

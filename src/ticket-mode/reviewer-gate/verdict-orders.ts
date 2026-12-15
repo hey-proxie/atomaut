@@ -145,7 +145,6 @@ export function awaitingVerdictPrompt(pr: any, { head8, key, all, wait }: Review
  * repository's reviewer works in its own review checkout, which has no `.agent-org/`, so a relative path sent it searching the whole home
  * directory for the file. A keyed pull request therefore names the file under the PROJECT root, where the declaration lives; the project's own
  * keeps the relative path it always had, unless its settings are kept apart from its checkout (HEY-2), when no review checkout holds them either.
- * `HOME_SETTINGS` is read here, at call time, never at load (this file's header says why).
  */
 export function reviewerRoleFile(pr: any): string {
   const keyed = pr.repoKey !== undefined && pr.repoKey !== "";

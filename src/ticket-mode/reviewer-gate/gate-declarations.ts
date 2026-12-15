@@ -8,11 +8,11 @@ import { readFileSync } from "node:fs";
 import { roleBriefPath } from "../../project-roles.ts";
 
 /**
- * Throws the refusal of a project whose role briefs, the reviewer's among them, or whose roster of sessions cannot be read. The row-mode modules the gate loaded until HEY-91 read the briefs' folder and
- * `sessions.json` as they were evaluated, so such a host was refused; this keeps the refusal now that the gate loads none of them. `rosterPath` is the roster, and asking for it refuses a project
- * whose briefs' folder is not declared or not there.
+ * Throws the refusal of a project whose role briefs' folder is not declared or not there, or whose roster of sessions in it cannot be read. The row-mode modules the gate loaded until HEY-91 read both
+ * as they were evaluated, so such a host was refused; this keeps the refusal now that the gate loads none of them. It reads no role's brief.
  */
-export function refuseUnreadableRoles(rosterPath: string = roleBriefPath("sessions.json").absolute): void {
-  const { live } = JSON.parse(readFileSync(rosterPath, "utf8"));
-  if (!Array.isArray(live)) throw new Error(`${rosterPath} has no \`live\` list of sessions`);
+export function refuseUnreadableRoles(): void {
+  const roster = roleBriefPath("sessions.json").absolute;
+  const { live } = JSON.parse(readFileSync(roster, "utf8"));
+  if (!Array.isArray(live)) throw new Error(`${roster} has no \`live\` list of sessions`);
 }

@@ -123,8 +123,8 @@ function removeLoggedCheckout({ path, session, git, repoRoot, record }: {
  * AND A TREE WITH NO DEPENDENCIES IS A REFUSAL TOO (#2498): the last step is {@link linkShapedDependencies}, so a tree
  * the order names is one whose Acceptance can run. It stays where it is on a refusal and the next tick retries.
  *
- * #2969: FOR A KEYED INSTANCE the repository is its declared CLONE ({@link reviewCloneOf}), so `origin` is THAT repository's and the ref
- * is {@link reviewRef}'s keyed one. A keyed instance with no declared clone is a refusal, never the primary's tree. An explicit
+ * #2969: FOR A KEYED INSTANCE the repository is its declared CLONE (`reviewCloneOf` (`review-checkout.ts`)), so `origin` is THAT repository's and the ref
+ * is `reviewRef` (`review-checkout.ts`)'s keyed one. A keyed instance with no declared clone is a refusal, never the primary's tree. An explicit
  * `repoRoot` wins, as it always did, so a test names its own.
  */
 export function prepareReviewCheckout({ pr, session, trust = INSIDE, git = defaultGit, exists = existsSync, root = REVIEW_CHECKOUT_ROOT,
@@ -190,7 +190,7 @@ export function linkKeyedDependencies({ path, repoRoot, fs = REAL_LINK_FS, insta
 
 /**
  * SUPPLY WHAT THE CLONE LACKS FROM THE TREE: install the tree's own declared packages into the TREE's `node_modules` and report `null`, or a
- * refusal naming the first line of why it could not, with the hand remedy ({@link supplyCommand}). The tree is private to one review and is
+ * refusal naming the first line of why it could not, with the hand remedy (`supplyCommand` (`review-install.ts`)). The tree is private to one review and is
  * removed with it (`git worktree remove --force`), so nothing a reviewer shares is written and the clone is left as it was. Not a silent
  * link of a partial tree: after the install every declared package must be at `<tree>/node_modules/<name>`.
  */
@@ -209,9 +209,9 @@ function installIntoTree({ fs, path, repoRoot, declared, missing, install }: { f
 /**
  * Start a reviewer instance for `order.session` -- a workspace labelled with that name, opened IN its checkout, and
  * a codex started in it with the profile of the order's cause -- and return the address it answers to. Its own
- * path beside {@link spawnWorker}: no role, no drain, no claim precheck, because a reviewer holds no row.
+ * path beside `spawnWorker` (`wake/pull-request-spawn-orders.ts`): no role, no drain, no claim precheck, because a reviewer holds no row.
  *
- * THE ENVIRONMENT IS ALWAYS {@link reviewerEnvironment}'s, with `env` laid over it key by key (#2498): a caller's `env` used to REPLACE it,
+ * THE ENVIRONMENT IS ALWAYS `reviewerEnvironment` (`reviewer-environment.ts`)'s, with `env` laid over it key by key (#2498): a caller's `env` used to REPLACE it,
  * so a caller that named one variable started a pane with no session name and its verdicts posted UNSIGNED.
  *
  *

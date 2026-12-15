@@ -29,7 +29,7 @@ const LINK_HOPS = 4;
 /** npm's name rule, scoped or not: what a review tree may link. A name that is a path (`../escape`) is none. */
 const LINKABLE_NAME = /^(?:@[a-z0-9~-][a-z0-9._~-]*\/)?[a-z0-9~-][a-z0-9._~-]*$/;
 
-/** Which of the two dependency steps a review tree takes: {@link linkReviewDependencies} (`hybrid`) or {@link linkKeyedDependencies} (`keyed`). */
+/** Which of the two dependency steps a review tree takes: {@link linkReviewDependencies} (`hybrid`) or `linkKeyedDependencies` (`reviewer-gate-sync.ts`) (`keyed`). */
 export type DependencyStep = "hybrid" | "keyed";
 
 /** A review tree and the clone it takes its dependencies from. */
@@ -72,7 +72,7 @@ function anyDeclaresDependencies(fs: LinkFs, path: string, dirs: string[]): bool
   });
 }
 
-/** What {@link linkKeyedDependencies} does before it installs or links: the answer when the manifest cannot be read, else the names the tree declares and those the clone lacks. */
+/** What `linkKeyedDependencies` (`reviewer-gate-sync.ts`) does before it installs or links: the answer when the manifest cannot be read, else the names the tree declares and those the clone lacks. */
 export function keyedPlan(fs: LinkFs, path: string, repoRoot: string): { answer: LinkResult; } | { names: string[]; missing: string[]; modules: string; } {
   const modules = `${repoRoot}/node_modules`;
   const declared = declaredPackages(fs, path);
@@ -233,14 +233,14 @@ export function declaredPackages(fs: LinkFs, path: string): { packages: Record<s
 
 /**
  * GIVE `path`'s tree its dependencies, and answer `null` when it has them or WHY not (#2498). DONE BY THE TICK, NEVER BY THE
- * REVIEWER, for the reason {@link prepareReviewCheckout} is: measured 2026-09-25 under the reviewer's own sandbox, a tree with no
+ * REVIEWER, for the reason `prepareReviewCheckout` (`reviewer-gate-sync.ts`) is: measured 2026-09-25 under the reviewer's own sandbox, a tree with no
  * `node_modules` makes `npx rstest` reach for the registry, and that writes `~/.npm`, which is read-only there -- so the PR's
  * Acceptance died before its first test (#2376: "0/4; `npx` failed before execution"). With the links below the same `npx` runs.
  *
  * THE HYBRID SHAPE `reviewer.md` teaches, chosen because the other two are worse. Third-party entries (with `.bin` and the store) link to the tick's
  * checkout, so no install runs and no second copy is stored; the tree's own packages link to THIS tree's `packages/`, because a whole-tree link
  * makes every workspace package resolve to the PRIMARY's source and `assert-glob-not-empty --run` REFUSES that tree (#2378, #2218). Other
- * dot-entries are skipped, and `.cache` is the one that matters: it is where {@link reviewerEnvironment} points npm, and a link
+ * dot-entries are skipped, and `.cache` is the one that matters: it is where `reviewerEnvironment` (`reviewer-environment.ts`) points npm, and a link
  * there would send the instance's cache writes to the primary, which its sandbox cannot write. Idempotent, because it runs on every
  * head-changing push: a package the PR adds, removes or renames is linked or unlinked, and one already right is left alone.
  *
