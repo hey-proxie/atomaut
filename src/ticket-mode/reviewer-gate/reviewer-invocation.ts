@@ -128,8 +128,9 @@ export function startInvocation(order: { cause?: string; reviewDepth?: Depth; se
  * @param pane an existing pane at an interactive shell prompt
  *
  * @param [tier] the Haiku profile of a `tier:haiku` row (a11ign/a11ign#4382), which replaces the cause's profile; the cause must still HAVE one
+ * @param [claimedWorktree] the claimed row tree this spawn's pane starts in (`ClaimedRow`, `pull-request-spawn-orders.ts`), which marks a codex worker as an ENGINEER that commits, pushes and opens pull requests rather than a reviewer that reads -- see `AgentLaunch` in `worker-profile.ts`; a claude worker ignores it and a caller with no claim passes nothing
  */
-export function spawnInvocation(order: { cause: string; }, name: string, pane: string, override: { model?: string; effort?: string; } = {}, tier: TierProfile | null = null): { args: string[]; profile: { kind: string; model: string; effort: string; }; } | { refusal: string; } {
+export function spawnInvocation(order: { cause: string; }, name: string, pane: string, override: { model?: string; effort?: string; } = {}, tier: TierProfile | null = null, claimedWorktree?: string): { args: string[]; profile: { kind: string; model: string; effort: string; }; } | { refusal: string; } {
   const base = profileFor(order.cause, override);
   if ("refusal" in base) return { refusal: `cannot choose a worker for this order: ${base.refusal}` };
   const profile = tier ?? base;
@@ -138,7 +139,7 @@ export function spawnInvocation(order: { cause: string; }, name: string, pane: s
     // `--` separates herdr's own flags from the agent's, so everything after it reaches `claude`.
     // THE KIND COMES FROM THE PROFILE. The reviewers are codex and the engineers are claude; a
     // hardcoded "claude" here would start the wrong product for half the org's causes.
-    args: agentStartArgs(name, profile.kind, pane, agentArgs(profile)),
+    args: agentStartArgs(name, profile.kind, pane, agentArgs(profile, claimedWorktree === undefined ? {} : { claimedWorktree })),
   };
 }
 
