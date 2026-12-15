@@ -18,6 +18,9 @@ export type Watch = Readonly<{ kind: "idle" }> | (Witness & Readonly<{ kind: "up
 
 export const IDLE_WATCH: Watch = { kind: "idle" };
 
+const VIEWS_WITHOUT_SLOW: PageReport["views"] = ["updating", "back"];
+const VIEWS_WITH_SLOW: PageReport["views"] = ["updating", "slow", "back"];
+
 /** One look at the page's update view: the page and the connection it shows, a way to make an id, and the time `at` it was looked at. */
 export type Sighting = Readonly<{ page: Page; connection: string; newId: () => string; at: number }>;
 
@@ -58,6 +61,5 @@ function completed(watch: Watch, to: string, sighting: Sighting): PageReport {
   const { page, connection, newId, at } = sighting;
   if (watch.kind !== "updating") return { id: newId(), connection, page: pageNameOf(page), to, backAt: at, from: null, views: ["back"], updatingAt: null, slowAt: null };
   const common = { connection, page: pageNameOf(page), to, backAt: Math.max(at, watch.slowAt ?? 0, watch.updatingAt) };
-  const views = watch.slowAt === null ? ["updating", "back"] : ["updating", "slow", "back"];
-  return { id: watch.id, ...common, from: watch.from, views: views as PageReport["views"], updatingAt: watch.updatingAt, slowAt: watch.slowAt };
+  return { id: watch.id, ...common, from: watch.from, views: watch.slowAt === null ? VIEWS_WITHOUT_SLOW : VIEWS_WITH_SLOW, updatingAt: watch.updatingAt, slowAt: watch.slowAt };
 }

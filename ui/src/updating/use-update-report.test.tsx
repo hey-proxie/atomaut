@@ -236,6 +236,15 @@ describe("the record is sent although the board was down", () => {
     expect(served.sent).toHaveLength(1);
   });
 
+  it("writes nothing to the tab, when the page was never updated and kept nothing", async () => {
+    const removed = rstest.spyOn(sessionStorage, "removeItem");
+    const served = service(linkOf(NORMAL));
+    await pageLeftOpen(served);
+    expect(removed).not.toHaveBeenCalled();
+    expect(served.sent).toEqual([]);
+    removed.mockRestore();
+  });
+
   it("sends once, and does not send what it kept that is not a report", async () => {
     sessionStorage.setItem(KEPT_REPORT, JSON.stringify({ id: "x", ticket: "the text of a ticket" }));
     const served = service(linkOf(NORMAL));

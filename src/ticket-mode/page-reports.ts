@@ -10,9 +10,7 @@
  */
 
 /** The screens a page shows through an update, in the order it shows them. */
-export const PAGE_REPORT_VIEWS = ["updating", "slow", "back"] as const;
-
-export type PageReportView = (typeof PAGE_REPORT_VIEWS)[number];
+export type PageReportView = "updating" | "slow" | "back";
 
 /** The pages of the board as a person reads them: the title of each route without its `Atomaut: ` prefix (`ui/src/shell/routes.ts`, whose test holds the two together). */
 export const PAGE_NAMES = ["Tickets", "Runs", "Run detail", "Outcomes", "Lessons", "Settings, Models", "Settings, Workers", "Settings, Machine", "Plugins"] as const;
@@ -103,7 +101,7 @@ function identityRefusal(json: Readonly<Record<string, unknown>>): string | null
 /** Why the views and times of `json` are not a report's, or null. PURE. */
 function viewsRefusal(json: Readonly<Record<string, unknown>>): string | null {
   const { views, from, updatingAt, slowAt, backAt } = json;
-  if (!Array.isArray(views) || !VIEW_LISTS.includes(views.join(","))) return `views are ${VIEW_LISTS.map((list) => `[${list}]`).join(", ")}`;
+  if (!Array.isArray(views) || !views.every((view) => typeof view === "string") || !VIEW_LISTS.includes(views.join(","))) return `views are ${VIEW_LISTS.map((list) => `[${list}]`).join(", ")}`;
   if ((views[0] === "back") !== (from === null)) return "from is null exactly when Updating was not shown";
   const expected = [views.includes("updating"), views.includes("slow")];
   if (![updatingAt, slowAt].every((time, index) => (expected[index] ? isTime(time) : time === null))) return "updatingAt and slowAt are times exactly for the views shown, and null for the others";

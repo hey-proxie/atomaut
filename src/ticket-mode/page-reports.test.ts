@@ -60,6 +60,8 @@ test("HEY-22: the views are Back, Updating then Back, or Updating, Slow then Bac
   const refused = (over: Record<string, unknown>) => typeof pageReportOf({ ...report(), ...over }) === "string";
   assert.equal(refused({ views: ["updating"] }), true, "a page that never reached Back leaves no record");
   assert.equal(refused({ views: [] }), true);
+  assert.equal(refused({ views: [["updating", "back"]] }), true, "a list inside the list is not the views");
+  assert.equal(refused({ views: [["back"]], from: null, updatingAt: null }), true);
   assert.equal(refused({ views: ["back", "updating"] }), true);
   assert.equal(refused({ views: ["slow", "back"], from: "v0.323.0", slowAt: 1_500 }), true, "Slow follows Updating");
   assert.equal(refused({ views: ["updating", "slow", "back"] }), true, "Slow with no time for it");

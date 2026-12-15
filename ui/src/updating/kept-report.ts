@@ -18,18 +18,29 @@ export function forget(id: string): void {
   if (keptReport()?.id === id) forgetAny();
 }
 
-/** The report the tab kept, or null when it kept none or what it kept is not a report (which is forgotten). */
+/** The report the tab kept, or null when it kept none or what it kept is not a report (which is forgotten). A tab that kept nothing is not written to. */
 export function keptReport(): PageReport | null {
-  const report = pageReportOf(storedJson());
+  const text = storedText();
+  if (text === null) return null;
+  const report = pageReportOf(jsonOf(text));
   if (typeof report !== "string") return report;
   forgetAny();
   return null;
 }
 
-/** The JSON the tab kept, or null when it kept none or what it kept is not JSON. */
-function storedJson(): unknown {
+/** The text the tab kept, or null when it kept none or its storage is refused. */
+function storedText(): string | null {
   try {
-    return JSON.parse(tabStorage()?.getItem(KEPT_REPORT) ?? "null");
+    return tabStorage()?.getItem(KEPT_REPORT) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** The JSON in `text`, or null when it is not JSON. */
+function jsonOf(text: string): unknown {
+  try {
+    return JSON.parse(text);
   } catch {
     return null;
   }
