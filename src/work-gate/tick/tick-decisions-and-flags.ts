@@ -18,6 +18,7 @@ import { writeJsonObject } from "../../claim-stall.ts";
 import { requiredWhenNeeded, greenUnarmedOrders, type UnarmedFacts, reviewBlockedOrders, stalledPrOrders, STALL_REASONS_WITHOUT_A_CAUSE, ownerOfPr, ROW_REVIEW_SKILL_FLAG, PR_OWNER_ROUTING_FLAG, SAME_HEAD_REFAIL_FLAG, acceptanceGateOf, firstRefusalOf, treeWideGuardVerdict, settleOutsideArm, settleOutsideRefusals } from "../pr-orders/pr-gate-readings.ts";
 import { perPullRequestOrders, OWNERLESS_ASK_FLAG, ownerlessRedPrs, ownerlessAsks, ownerlessUnarmedOrders, withholdOutsideFollowUps, routeDeadOwnerRefusals, reviewOnlyRefs } from "../pr-orders.ts";
 import { SESSION_PR_OUTSIDE_FLAG, sessionPrVerdictWakes } from "../outside-session-pr.ts";
+import { allSlotsHeld } from "../../suite-slot-hold.ts";
 import { treeWideGuardFilesIn, runTreeWideGuards, outsideGuardsOn, shadowGuardsVerdict, guardSweepJobOf, namedJobOf } from "../../lib/tree-wide-guard-org-side.ts";
 import { outsideOwnedPathsOn, ownedPathsVerdict, ownedPathsJobOf, shadowOwnedPathsVerdict } from "../../owned-path-signoff.ts";
 import { readFileSync } from "node:fs";
@@ -1021,6 +1022,7 @@ export function gateUnarmedOnAcceptance(unarmed: number[], { openPrs, scope, env
     const known = remembered[key];
     if (known !== undefined && (known.kind === "pass" || known.kind === "fail")) return known;
     if (ran >= MAX_ACCEPTANCE_RUNS_PER_TICK) return { kind: "not-run", head: String(pr.headRefOid), lines: [], why: deferredWhy };
+    if (allSlotsHeld(env)) return { kind: "not-run", head: String(pr.headRefOid), lines: [], why: "deferred to a later tick (every test suite slot on this host is held)" };
     ran++;
     const verdict = produce(pr);
     if (verdict.kind !== "not-run") keepVerdict(key, verdict, pr.number);
