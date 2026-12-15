@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { poolFixture } from "./pool-fixture.ts";
 import { herdrName } from "./pool.ts";
 import { ticketDir } from "./ticket-paths.ts";
-import { loadSignals, boardSignalsPath } from "./board-signals/store.ts";
+import { loadSignals, boardSignalsPath, setSignals } from "./board-signals/store.ts";
 import { deliberateHold } from "./pool-start.ts";
 import { loginAct, loginSentence, LOGIN_CHECK_EVERY_MS, LOGIN_PROBE_EVERY_MS, type ClaudeLoginReads } from "./claude-login.ts";
 import { reasonOf } from "./board-view/run-reason.ts";
@@ -210,4 +210,11 @@ test("HEY-120: a board that never held on the login writes no signal file and ma
   await run.advance(0);
   await run.advance(MIN);
   assert.equal(existsSync(boardSignalsPath(run.settings.stateDir)), false, "an empty list is not written where there is no file to clear it from");
+});
+
+test("HEY-120: an old claude-login item left in the signal file is cleared by the first tick of a board that holds nothing", async () => {
+  const run = await board(["NBF-1"], 1);
+  setSignals(run.settings.stateDir, "claude-login", [{ kind: "claude-login", key: null, target: HOST, reason: SENTENCE, since: T0, act: loginAct(HOST) }]);
+  await run.advance(0);
+  assert.deepEqual(loadSignals(run.settings.stateDir), []);
 });
