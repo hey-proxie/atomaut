@@ -7,7 +7,7 @@
 // A TICKET THE TRACKER'S OWN INTEGRATION COMPLETED ON THAT MERGE (A11-178) is put back first, so the step is queued: {@link earlyCompletions} are the runs to ask the tracker about, and {@link earlyCompletionComment} is what the board posts when it puts one back.
 import { isParked } from "../board-view/pull-status-and-notes.ts";
 import { completedEarly, settledByPulls } from "../board-view/pull-settled.ts";
-import { afterPartialMerge, stepBranchOf, stepNamed, type MergedStep, type PlanStep, type StepBase } from "../board-view/plan-steps.ts";
+import { afterMergeOf, afterPartialMerge, isStepMerging, mergedUrlsOf, remainingStepOf, stepBranchOf, stepNamed, type MergedStep, type PlanStep, type StepBase } from "../board-view/plan-steps.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import { find, replace, SETTLED, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
@@ -20,15 +20,24 @@ import { logEvent } from "./run-log.ts";
  */
 export function nextStepRuns(queue: Queue): { entry: Entry; step: MergedStep }[] {
   return queue.entries.flatMap((entry) => {
-    const { partial } = entry;
-    const finished = entry.phase === "finished" && !isParked(entry) && !SETTLED.has(entry.trackerState ?? "") && settledByPulls(entry) === "completed";
-    if (!finished || partial === undefined || entry.declared === undefined) return [];
-    const after = afterPartialMerge(partial, entry.steps ?? [], entry.planSteps);
-    if ("stalled" in after) return [];
-    const prs = pullsOf(entry).map(({ url }) => url).filter((url) => entry.pullStates?.[url] === "merged");
-    const cleared = entry.outcome?.kind === "needs-human";
-    return [{ entry, step: { step: after.next.step - 1, of: after.next.of, prs, ...(after.next.counted ? { counted: true as const } : {}), ...(cleared ? { cleared: true as const } : {}) } }];
+    const after = isParked(entry) ? null : afterMergeOf(entry);
+    return after === null || "stalled" in after ? [] : [{ entry, step: mergedStepOf(entry, after.next) }];
   });
+}
+
+/** The step of `entry` that finished when its partial pull requests merged, given `next`, the step that follows it: the pull requests that merged, and `counted` and `cleared` as the card words them. PURE. */
+const mergedStepOf = (entry: Entry, next: PlanStep & Readonly<{ counted?: true }>): MergedStep => {
+  const cleared = entry.outcome?.kind === "needs-human";
+  return { step: next.step - 1, of: next.of, prs: mergedUrlsOf(entry), ...(next.counted ? { counted: true as const } : {}), ...(cleared ? { cleared: true as const } : {}) };
+};
+
+/**
+ * The step a person's `queue` starts on `entry`, a finished run whose partial pull requests merged and left a step of the plan ({@link remainingStepOf}), paired with the step before it, which finished: what {@link nextStepRuns} gives for a run the board
+ * queues itself, and also for one it stalled on, where a person's word is the override the stall waits for (HEY-106). Null for a parked run, whose workspace is released first (A11-258), and for a run with no step left. PURE.
+ */
+export function remainingStepRun(entry: Entry): MergedStep | null {
+  const remaining = isParked(entry) ? null : remainingStepOf(entry);
+  return remaining === null ? null : mergedStepOf(entry, remaining);
 }
 
 /**
@@ -59,7 +68,9 @@ export function queueNextStep(queue: Queue, key: string, step: MergedStep, now: 
  */
 function nextStepRun(entry: Entry, next: Readonly<{ step: MergedStep; base: StepBase | undefined }>, now: number): Entry {
   const { step, base } = next;
-  const { ticket: own, repos, model, effort, planned, paths, stepPaths, plannedRepo, projectRepo, planSteps, brokenBlockers, steps = [] } = entry;
+  const { ticket: own, repos, model, effort, planned, paths, stepPaths, plannedRepo, projectRepo, planSteps, brokenBlockers } = entry;
+  // The step that merged may already be in the record, open: a round on its pull request carried it along while the step above it waited (HEY-106). The merged record replaces it, so the step is recorded once.
+  const steps = (entry.steps ?? []).filter((recorded) => !isStepMerging(recorded, step.step, step.prs));
   const ticket = base === undefined ? own : { ...own, branch: stepBranchOf(base.branch, step.step + 1) };
   return { ticket, repos, model, effort, ...(base === undefined ? {} : { stepBase: base }), ...(planned ? { planned } : {}), ...(brokenBlockers ? { brokenBlockers } : {}), ...(paths ? { paths } : {}), ...(stepPaths ? { stepPaths } : {}), ...(plannedRepo !== undefined ? { plannedRepo } : {}),
     ...(projectRepo !== undefined ? { projectRepo } : {}), ...(planSteps !== undefined ? { planSteps } : {}), steps: [...steps, step], phase: "queued", queuedAt: now };
@@ -98,7 +109,7 @@ function mergedWork(entry: Entry): Readonly<{ prs: string[]; step: PlanStep | nu
   const { partial, steps = [] } = entry;
   const last = steps.at(-1);
   if (partial !== undefined && settledByPulls(entry) === "completed") {
-    const after = afterPartialMerge(partial, steps, entry.planSteps);
+    const after = afterPartialMerge(partial, steps, entry.planSteps, mergedUrlsOf(entry));
     const step = "next" in after ? { step: after.next.step - 1, of: after.next.of } : stepNamed(partial);
     return { prs: mergedLabels(entry), step, remaining: "next" in after ? stepsFrom(after.next.step, after.next.of) : partial };
   }

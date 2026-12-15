@@ -107,6 +107,26 @@ function needsYouItemOf(entry: ViewEntry) {
   return item;
 }
 
+const STEP_ONE_PR = "https://github.com/a11ign/a11ign/pull/5776";
+const PARTIAL = "step 1 of 2. What remains is step 2: the SECURITY.md change";
+/** A11-589 as the board stalled it: step 1 merged as a partial, and the record already held a step 1 of other pull requests. */
+const STALLED_589: ViewEntry = { ticket: { key: "A11-589", url: "u", branch: "b" }, phase: "finished", trackerState: "started", finishedAt: NOW - HOUR, outcome: { kind: "reviewed", prs: [{ url: STEP_ONE_PR }] },
+  partial: PARTIAL, declared: { kind: "partial", remains: PARTIAL, urls: [STEP_ONE_PR] }, pullStates: { [STEP_ONE_PR]: "merged" }, steps: [{ step: 1, of: 2, prs: ["https://github.com/a11ign/a11ign/pull/5700"] }] };
+
+test("HEY-106: a finished run stalled with a plan step left names that step and the one action that starts it: queue, not retry", () => {
+  const item = needsYouItemOf(STALLED_589);
+  assert.equal(item.reason, `Partial merged: ${PARTIAL}. Step 1 is not after step 1: nothing was queued. What remains is step 2 of 2: queue(keys: ["A11-589"]) starts it`);
+  assert.equal(item.act, "queue(keys: [\"A11-589\"])");
+});
+
+test("HEY-106: a finished run stalled with no step left, or with no stall, keeps the act it had", () => {
+  const last = needsYouItemOf({ ...STALLED_589, partial: "step 2 of 2: the docs" });
+  assert.doesNotMatch(last.reason, /What remains/);
+  assert.match(last.act, /^record the person's decision/);
+  const plain = needsYouItemOf(NEEDS_YOU);
+  assert.match(plain.act, /^record the person's decision/);
+});
+
 test("A11-479: a running run that reads Needs you on a dialog names its pane, and points at pane for the text", () => {
   const item = needsYouItemOf({ ticket: { key: "A11-468", url: "u", branch: "b" }, phase: "running", startedAt: NOW - HOUR, workspace: "w8", pane: "w8-1", waiting: true,
     prompt: "Claude Code is asking to trust /home/agent/.local/state/agent-org/tickets/A11-468: answer it in the terminal" });

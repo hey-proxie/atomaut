@@ -3,8 +3,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { finishedWith, ticketOf } from "../kept-pulls-fixture.ts";
 import { emptyQueue } from "../queue.ts";
-import { enqueue, find, replace, reviewRound, type Queue } from "./queue-entries-and-outcomes.ts";
+import { enqueue, find, replace, reviewRound, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
 import { queueOnChoice, rechoose, type QueueRequest } from "./queue-rechoose.ts";
+import { afterMergeOf } from "../board-view/plan-steps.ts";
 import type { Ticket } from "../source.ts";
 import { markRunning, markStarting } from "./queue-transitions.ts";
 import { logOf } from "./run-log.ts";
@@ -41,7 +42,7 @@ test("a running ticket queued again keeps the record's new choice for its next r
   assert.deepEqual([round.model, round.effort], ["sonnet", "high"]);
 });
 
-test("a finished ticket queued again takes the new choice from its next round", () => {
+test("a finished ticket rechosen takes the new choice from its next round", () => {
   const finished = finishedWith(KEY, { kind: "checked", reason: "r" }, 3_000);
   const { queue, result } = rechoose(finished, { key: KEY, choice: { model: "opus", effort: "max" }, now: NOW });
   assert.deepEqual([result?.outcome, find(queue, KEY)!.model, find(queue, KEY)!.effort, logOf(queue, KEY).at(-1)?.kind === "requeued" && logOf(queue, KEY).at(-1)], ["next-round", "opus", "max",
@@ -76,4 +77,57 @@ test("queueOnChoice with keepExisting leaves a ticket already queued on its own 
   const { queue, choices } = queueOnChoice(queued(), { ...request([ticketOf(KEY), ticketOf("A11-529")]), keepExisting: true });
   assert.deepEqual(choices, [{ key: KEY, outcome: "unchanged", ...OPUS }, { key: "A11-529", outcome: "queued", ...SONNET }]);
   assert.deepEqual([find(queue, KEY)!.model, logOf(queue, KEY).length], ["opus", 1]);
+});
+
+const STEP_ONE_PR = "https://github.com/a11ign/a11ign/pull/5776";
+const OTHER_PR = "https://github.com/a11ign/a11ign/pull/5700";
+
+/** `KEY` finished on a pull request that merged as step 1 of 2, its merged body read: the board has queued nothing, and `over` is set over the entry. */
+const partlyMerged = (over: Partial<Entry> = {}): Queue => replace(finishedWith(KEY, { kind: "reviewed", prs: [{ repo: "a11ign/a11ign", url: STEP_ONE_PR }] }, 3_000), KEY, (entry) => ({
+  ...entry, partial: "step 1 of 2. What remains is step 2", declared: { kind: "partial", remains: "step 2", urls: [STEP_ONE_PR] }, pullStates: { [STEP_ONE_PR]: "merged" },
+  steps: [{ step: 1, of: 2, prs: [STEP_ONE_PR], open: true }], ...over,
+}) as typeof entry);
+
+test("HEY-106: queue on a finished ticket with a step left queues that step, on the choice it has, and says which step", () => {
+  const earlier = { step: 1, of: 2, prs: [OTHER_PR] };
+  const stalled = partlyMerged({ steps: [earlier] });
+  const stall = afterMergeOf(find(stalled, KEY)!);
+  assert.deepEqual(stall, { stalled: "Partial merged: step 1 of 2. What remains is step 2. Step 1 is not after step 1: nothing was queued" }, "POSITIVE CONTROL: the board stalled on it");
+  for (const [from, steps] of [[partlyMerged(), [{ step: 1, of: 2, prs: [STEP_ONE_PR] }]], [stalled, [earlier, { step: 1, of: 2, prs: [STEP_ONE_PR] }]]] as const) {
+    const { queue, choices } = queueOnChoice(from, { ...request([ticketOf(KEY)]), keepExisting: true });
+    const entry = find(queue, KEY)!;
+    assert.deepEqual(choices, [{ key: KEY, outcome: "next-step", ...SONNET, step: { step: 2, of: 2 } }]);
+    assert.deepEqual([entry.phase, entry.steps, entry.partial, logOf(queue, KEY).at(-1)], ["queued", steps, undefined, { kind: "requeued", why: "next-step", at: NOW }]);
+  }
+});
+
+test("HEY-106: queue on a finished ticket with a step left, on another model, queues the step on it and says what the record held", () => {
+  const same = queueOnChoice(partlyMerged(), request([ticketOf(KEY)]));
+  assert.deepEqual(same.choices, [{ key: KEY, outcome: "next-step", ...SONNET, step: { step: 2, of: 2 } }], "the record's own choice: nothing to say of a change");
+  const other = queueOnChoice(partlyMerged(), { ...request([ticketOf(KEY)]), choice: { model: "opus", effort: "max" } });
+  const entry = find(other.queue, KEY)!;
+  assert.deepEqual(other.choices, [{ key: KEY, outcome: "next-step", model: "opus", effort: "max", from: SONNET, step: { step: 2, of: 2 } }]);
+  assert.deepEqual([entry.model, entry.effort, entry.phase], ["opus", "max", "queued"], "the step starts on the choice");
+});
+
+test("HEY-106: queue on a finished ticket with no step left queues nothing and says why: the card's stall, else that a finished run is not queued", () => {
+  const last = partlyMerged({ partial: "step 2 of 2: the docs", steps: [{ step: 1, of: 2, prs: [OTHER_PR] }] });
+  const stalled = queueOnChoice(last, { ...request([ticketOf(KEY)]), keepExisting: true });
+  assert.deepEqual(stalled.choices, [{ key: KEY, outcome: "finished", ...SONNET, why: "Partial merged: step 2 of 2: the docs. It names step 2 of 2, the last, with Partial: the last step closes the ticket" }]);
+  assert.deepEqual(find(stalled.queue, KEY), find(last, KEY), "nothing changed");
+  const ended = queueOnChoice(finishedWith(KEY, { kind: "checked", reason: "r" }, 3_000), { ...request([ticketOf(KEY)]), keepExisting: true });
+  assert.deepEqual(ended.choices, [{ key: KEY, outcome: "finished", ...SONNET, why: "its run is finished (checked); queue starts no finished run" }]);
+});
+
+test("HEY-106: queue on a finished ticket with no step left, on another model, stores the choice for its next round, and says so", () => {
+  const finished = finishedWith(KEY, { kind: "checked", reason: "r" }, 3_000);
+  const { queue, choices } = queueOnChoice(finished, { ...request([ticketOf(KEY)]), choice: { model: "opus", effort: "max" } });
+  assert.deepEqual(choices, [{ key: KEY, outcome: "finished", model: "opus", effort: "max", from: SONNET,
+    why: "its run is finished (checked); queue starts no finished run; opus at max effort is stored and applies from its next round" }]);
+  assert.deepEqual([find(queue, KEY)!.phase, find(queue, KEY)!.model], ["finished", "opus"]);
+});
+
+test("HEY-106: a finished ticket queued on the choice it has is never answered unchanged, which would read as already queued", () => {
+  const answers = [finishedWith(KEY, { kind: "checked", reason: "r" }, 3_000), partlyMerged()].map((from) => queueOnChoice(from, request([ticketOf(KEY)])).choices[0].outcome);
+  assert.deepEqual(answers, ["finished", "next-step"]);
 });

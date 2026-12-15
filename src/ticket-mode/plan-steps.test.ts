@@ -1,7 +1,7 @@
 // no-token: none -- pure: the declarations are given here, and nothing is read
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { afterPartialMerge, currentStepOf, currentStepPaths, partialStepOf, stepNamed, stepQueuedLine, stepRunningLine } from "./board-view/plan-steps.ts";
+import { afterPartialMerge, currentStepOf, isStepMerging, currentStepPaths, partialStepOf, stepNamed, stepQueuedLine, stepRunningLine } from "./board-view/plan-steps.ts";
 
 test("A11-168: a declaration names a step as `step <N> of <M>`, in any case, wherever the words are, and the first one counts", () => {
   assert.deepEqual(stepNamed("step 1 of 9 of the plan. Steps 2 to 9 remain."), { step: 1, of: 9 });
@@ -87,4 +87,22 @@ test("A11-175: a run's current step is the step its partial names, else the one 
   assert.equal(currentStepPaths({ partial: "step 5 of 9", stepPaths }), null, "a step whose section lists no paths has none");
   assert.equal(currentStepPaths({ steps: merged }), null, "a run with no recorded step paths has none");
   assert.equal(currentStepPaths({ partial: "step 3 of 9", stepPaths: { "3": [] } }), null, "and an empty list is none");
+});
+
+test("HEY-106: a recorded step is the step merging when it is the step and is open or names a pull request that merged, and not otherwise", () => {
+  const merged = ["https://x/pull/1"];
+  assert.equal(isStepMerging({ step: 1, of: 2, open: true }, 1, merged), true, "open");
+  assert.equal(isStepMerging({ step: 1, of: 2, prs: ["https://x/pull/1"] }, 1, merged), true, "a shared pull request");
+  assert.equal(isStepMerging({ step: 1, of: 2, prs: ["https://x/pull/2"] }, 1, merged), false, "another pull request, not open: an earlier step");
+  assert.equal(isStepMerging({ step: 2, of: 2, open: true }, 1, merged), false, "another step");
+  assert.equal(isStepMerging({ step: 1, of: 2 }, 1, merged), false, "a record with no pull request");
+});
+
+test("HEY-106: the merged pull requests make a recorded step 1 the one that merged; without them, or for another pull request, the record is read as it was", () => {
+  const open = { step: 1, of: 2, prs: ["https://x/pull/1"], open: true as const };
+  assert.deepEqual(afterPartialMerge("step 1 of 2", [open], undefined, ["https://x/pull/1"]), { next: { step: 2, of: 2 } });
+  assert.deepEqual(afterPartialMerge("step 1 of 2", [open]), { stalled: "Partial merged: step 1 of 2. Step 1 is not after step 1: nothing was queued" }, "no merged pull requests given");
+  assert.deepEqual(afterPartialMerge("step 1 of 3", [{ step: 1, of: 3, prs: ["https://x/pull/9"] }], undefined, ["https://x/pull/1"]),
+    { stalled: "Partial merged: step 1 of 3. Step 1 is not after step 1: nothing was queued" }, "a step 1 of other pull requests that is not open is an earlier step");
+  assert.deepEqual(afterPartialMerge("step 3 of 4", [{ step: 2, of: 4, open: true }], undefined, ["https://x/pull/1"]), { next: { step: 4, of: 4 } }, "an open step below the declared one does not hide it");
 });
