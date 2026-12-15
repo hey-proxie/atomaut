@@ -37,7 +37,8 @@ import { handoffBacklog, waitedFor } from "./ticket-mode/seat-prompt/handoff-que
 import { addressed } from "./ticket-mode/seat-prompt/delivered-text.ts";
 import { orderClockIn } from "./ticket-mode/seat-prompt/order-clock.ts";
 import { CONTEXT_ACTION } from "./ticket-mode/seat-prompt/context-window.ts";
-import { herdrAgentName, readAgents } from "./herdr-agents.ts";
+import { herdrAgentName, ORG_SESSION, readAgents, type SessionOption } from "./herdr-agents.ts";
+import { homeSeatSession, SeatSessionRefusal } from "./seat-session.ts";
 import { WAKEABLE, allowanceRefusal, pausedNow, unavailableReason } from "./ticket-mode/seat-prompt/seat-allowance.ts";
 import { attempt } from "./lib/attempt.ts";
 import { queueHandoff, handoffQueuePath, ledgerPathFrom, readHandoffs, isLeadSeat, FYI_STALE_MS } from "./ticket-mode/seat-prompt/handoff-queue.ts";
@@ -86,11 +87,11 @@ export const PROMPT_REFUSED_PREFIX = "prompt refused: ";
  *   clock?: import("./wake.ts").OrderClock}} [options] `clock` is the seat's last-order record and the time (#3440); `sleep` is
  *   the clear's settle ({@link prepareContext}): real by default, injected only by a test that is not about
  *   the delay (#2546); `contextRoot` is the compact check's transcript root (#2688), and `sessions` the roster
- *   a persistent seat is read from (#3415), both the same way
+ *   a persistent seat is read from (#3415), both the same way; `session` is the herdr session the seat lives in, `org` by default (HEY-103)
  */
 export function clearThenPrompt(run: (args: string[]) => string, label: string, text: string, options: {
     sender?: string | null; sleep?: (ms: number) => void; contextRoot?: string; sessions?: string | URL;
-    clock?: import("./ticket-mode/seat-prompt/order-clock.ts").OrderClock;
+    clock?: import("./ticket-mode/seat-prompt/order-clock.ts").OrderClock; session?: string;
 } = {}) {
   return promptWithContext(run, label, text, options).report;
 }
@@ -188,6 +189,8 @@ type PromptOrder = {
         checkout?: import("./ticket-mode/reviewer-gate/review-checkout.ts").CheckoutDeps; contextRoot?: string; clock?: import("./ticket-mode/seat-prompt/order-clock.ts").OrderClock;
         /** Type the order into a working seat of {@link LIVE_SEATS}. No command-line flag sets it. */
         live?: boolean;
+        /** The herdr session the seat lives in, `org` unless a caller that means this host's seats passes {@link homeSeatSession} (HEY-103): the tick's callers read an `org` roster. */
+        session?: string;
         /** Why a seat is out of usage allowance, or `null`; {@link allowanceRead} by default. */
         allowance?: (label: string) => string | null;
     };
@@ -216,9 +219,26 @@ function main() {
     process.exit(EXIT.REFUSED);
   }
   const queue = handoffQueuePath(ledgerPathFrom(process.argv));
-  const agents = readAgents(defaultRun);
-  const sender = resolveSender(defaultRun, process.env.HERDR_WORKSPACE_ID);
-  process.exit(promptOrQueue({ run: defaultRun, label, text, agents, path: queue, stance, sender }));
+  const session = homeSeatSessionOrExit();
+  const agents = readAgents(defaultRun, { session });
+  const sender = resolveSender(defaultRun, process.env.HERDR_WORKSPACE_ID, session);
+  process.exit(promptOrQueue({ run: defaultRun, label, text, agents, path: queue, stance, sender, session }));
+}
+
+/** {@link homeSeatSession}, or the command's refusal (nothing is typed into a session that is only guessed). */
+function homeSeatSessionOrExit(): string {
+  try {
+    return homeSeatSession();
+  } catch (err) {
+    return exitRefusing(err);
+  }
+}
+
+/** Says a {@link SeatSessionRefusal} and ends the command with `EXIT.REFUSED`; anything else was not expected, and is thrown on. */
+function exitRefusing(err: unknown): never {
+  if (!(err instanceof SeatSessionRefusal)) throw err;
+  process.stderr.write(`${err.message}\n`);
+  return process.exit(EXIT.REFUSED);
 }
 
 /**
@@ -232,15 +252,15 @@ export function promptOrQueue(order: PromptOrder & { ledger?: LedgerIo; now?: nu
   return code;
 }
 
-function deliverOrQueue({ run, label, text, agents, path, stance, sender, sleep, checkout, contextRoot, clock = orderClockIn(`${dirname(path)}/last-order`), live = false,
-  allowance = allowanceRead(run, dirname(path)) }: PromptOrder): number {
+function deliverOrQueue({ run, label, text, agents, path, stance, sender, sleep, checkout, contextRoot, clock = orderClockIn(`${dirname(path)}/last-order`), live = false, session = ORG_SESSION,
+  allowance = allowanceRead(run, dirname(path), { session }) }: PromptOrder): number {
   // BEFORE `promptable`, because an FYI is held for an IDLE seat too: waking it is the cost this declaration exists to refuse (#3562). A name the org does
   // not know is still refused first, inside `holdFyi`, as for any queued order.
   if ((stance === STANCE.FYI || stance === STANCE.UNDECLARED) && isLeadSeat(label)) return holdFyi({ label, text, agents, path, stance, sender });
   const typedLive = live && takesChatWhileBusy(label, agents);
   const why = typingRefusal({ label, agents, typedLive, allowance });
   if (why) return queueOrLose({ label, text, why, agents, path, stance, sender });
-  if (typedLive) return promptLive({ run, label, text, agents, path, stance, sender, clock });
+  if (typedLive) return promptLive({ run, label, text, agents, path, stance, sender, clock, session });
 
   // NO DEPTH GATE ON THIS PATH, AND THE ASYMMETRY IS THE POINT. `promptable` said the target is between
   // tasks, so this order is DELIVERED rather than queued: it joins nothing, and a session that is idle is
@@ -250,7 +270,7 @@ function deliverOrQueue({ run, label, text, agents, path, stance, sender, sleep,
   // one the routing rule tells an author to make after a push, and the reviewer's sandbox cannot move its own tree. Only here, on
   // the idle path: a reviewer mid-turn keeps its files, and a QUEUED order moves nothing here (see `repointedForReviewer` for what the tick does with one).
   const { prompt } = repointedForReviewer({ session: label, prompt: text }, checkout);
-  const { action, report } = promptWithContext(run, label, prompt, { sender, sleep, contextRoot, clock });
+  const { action, report } = promptWithContext(run, label, prompt, { sender, sleep, contextRoot, clock, session });
   // A PROMPT REFUSED AT THE LAST MOMENT IS THE SAME LOSS ONE STEP LATER. `promptable` said idle and herdr
   // said no, which means the session went to work in between -- the race the queue exists for. A refused
   // CLEAR is not this: the text went, on a bloated context, and re-queueing it would deliver it twice.
@@ -277,10 +297,10 @@ function typingRefusal({ label, agents, typedLive, allowance }: { label: string;
 
 /**
  * The production allowance read: the account's pause as recorded in `stateDir`, which the tick owns and writes, else the seat's own word, asked through
- * `run`. Nothing is read until a seat is asked about.
+ * `run`, in herdr's `session` (`org` by default). Nothing is read until a seat is asked about.
  */
-export function allowanceRead(run: PromptOrder["run"], stateDir: string): (label: string) => string | null {
-  return (label) => allowanceRefusal(pausedNow(Date.now(), stateDir), (seat) => unavailableReason(seat, { run }))(label);
+export function allowanceRead(run: PromptOrder["run"], stateDir: string, { session }: SessionOption = {}): (label: string) => string | null {
+  return (label) => allowanceRefusal(pausedNow(Date.now(), stateDir), (seat) => unavailableReason(seat, { run, session }))(label);
 }
 
 /**
@@ -316,8 +336,8 @@ const takesChatWhileBusy = (label: string, agents: PromptOrder["agents"]): boole
  * A prompt herdr refuses (the seat went `blocked` in between) is queued with its reason.
  */
 function promptLive(order: PromptOrder): number {
-  const { run, label, text, agents, path, stance, sender, clock } = order;
-  const refusal = typePrompt(run, label, () => `${deliveredText(label, text, sender, { followUp: true })}${overtakenNote(label, path)}`);
+  const { run, label, text, agents, path, stance, sender, clock, session = ORG_SESSION } = order;
+  const refusal = typePrompt({ run, session, label }, () => `${deliveredText(label, text, sender, { followUp: true })}${overtakenNote(label, path)}`);
   if (refusal !== null) return queueOrLose({ label, text, why: refusal, agents, path, stance, sender });
   clock?.recordOrder(label);
   recordDirectDelivery(path, { label, text, sender, cleared: false, decision: stance === STANCE.DECISION, live: true });
@@ -336,12 +356,12 @@ function overtakenNote(label: string, path: string): string {
 }
 
 /**
- * Builds the text with `prompt` and submits it to the seat `label` through `run`. Returns {@link PROMPT_REFUSED_PREFIX} and the first line of what was
+ * Builds the text with `prompt` and submits it to the seat `label`, in herdr's `session`, through `run`. Returns {@link PROMPT_REFUSED_PREFIX} and the first line of what was
  * thrown when it did not go, else `null`.
  */
-function typePrompt(run: (args: string[]) => string, label: string, prompt: () => string): string | null {
+function typePrompt({ run, session, label }: { run: (args: string[]) => string; session: string; label: string; }, prompt: () => string): string | null {
   try {
-    run(["--session", "org", "agent", "prompt", herdrAgentName(label), prompt()]);
+    run(["--session", session, "agent", "prompt", herdrAgentName(label), prompt()]);
     return null;
   } catch (err: any) {
     return `${PROMPT_REFUSED_PREFIX}${String(err?.message ?? err).split("\n")[0].slice(0, 120)}`;
@@ -352,13 +372,13 @@ function typePrompt(run: (args: string[]) => string, label: string, prompt: () =
  * {@link clearThenPrompt} AND WHAT IT DID TO THE WINDOW (#3440), for a caller that SAYS what happened to its own sender: `action` is a
  * {@link CONTEXT_ACTION} value, `report` is `clearThenPrompt`'s return. Same arguments.
  * @param {(args: string[]) => string} run @param {string} label @param {string} text
- * @param {Parameters<typeof clearThenPrompt>[3]} [options]
+ * @param {Parameters<typeof clearThenPrompt>[3]} [options] its `session` is the herdr session the seat lives in, `org` by default
  * @returns {{action: string, report: string | null}}
  */
-export function promptWithContext(run: (args: string[]) => string, label: string, text: string, { sender = null, sleep, contextRoot, sessions, clock }: Parameters<typeof clearThenPrompt>[3] = {}): { action: string; report: string | null; } {
-  const { action, refusal } = prepareContext(run, label, { sleep, contextRoot, sessions, clock });
+export function promptWithContext(run: (args: string[]) => string, label: string, text: string, { sender = null, sleep, contextRoot, sessions, clock, session = ORG_SESSION }: Parameters<typeof clearThenPrompt>[3] = {}): { action: string; report: string | null; } {
+  const { action, refusal } = prepareContext(run, label, { sleep, contextRoot, sessions, clock, session });
   const followUp = action !== CONTEXT_ACTION.CLEARED;
-  const refused = typePrompt(run, label, () => deliveredText(label, text, sender, { followUp, context: action }));
+  const refused = typePrompt({ run, session, label }, () => deliveredText(label, text, sender, { followUp, context: action }));
   if (refused !== null) return { action, report: refused };
   // THE TIME IS WRITTEN ONLY ONCE THE PROMPT LANDED (#3440): the next order's keep-or-clear reads it.
   clock?.recordOrder(label);
@@ -749,13 +769,14 @@ export function parseStance(args: readonly string[]): { stance: Stance; rest: st
  * Who is calling, resolved from `HERDR_WORKSPACE_ID` against herdr. A failed read is an unknown sender,
  * not a failed prompt: the order is worth delivering with its asker unnamed.
  *
+ * `session` is the herdr session the workspace list is asked in, `org` by default.
  * @param {(args: string[]) => string} run @param {string | undefined} workspaceId
  * @returns {string | null}
  */
-export function resolveSender(run: (args: string[]) => string, workspaceId: string | undefined): string | null {
+export function resolveSender(run: (args: string[]) => string, workspaceId: string | undefined, session: string = ORG_SESSION): string | null {
   if (!workspaceId) return null;
   try {
-    return senderName(JSON.parse(run(["--session", "org", "workspace", "list"]))?.result?.workspaces,
+    return senderName(JSON.parse(run(["--session", session, "workspace", "list"]))?.result?.workspaces,
       workspaceId);
   } catch {
     return null;

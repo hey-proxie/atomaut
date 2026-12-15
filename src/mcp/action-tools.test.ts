@@ -182,6 +182,30 @@ test("A11-543: queue answers an equal choice as nothing changed, and a mix of ad
   assert.match(mixed.text, /^queued A11-800 on sonnet at high effort; A11-232 was queued on opus at medium effort; now sonnet at high/);
 });
 
+const FINISHED_589: ViewEntry = { ...STOPPED, ticket: { ...STOPPED.ticket, key: "A11-589" }, outcome: { kind: "reviewed" }, partial: "step 1 of 2" };
+const queueAnsweringFor = (entry: ViewEntry, choices: unknown): Routes => ({ ...ROUTES, "POST /api/queue": { ...queueOf([entry]), choices } });
+
+test("HEY-106: queue answers a finished run's remaining step as queued, naming the step, and never as already queued", async () => {
+  const queued: ViewEntry = { ...FINISHED_589, phase: "queued", outcome: undefined, finishedAt: undefined };
+  const { text } = await act("queue", { keys: ["A11-589"] }, queueAnsweringFor(queued, [{ key: "A11-589", outcome: "next-step", model: "sonnet", effort: "high", step: { step: 2, of: 2 } }]));
+  assert.match(text, /^A11-589: step 2 of 2 queued on sonnet at high effort; A11-589 is now queued/);
+  assert.doesNotMatch(text, /already queued/);
+});
+
+test("HEY-106: queue answers a finished run with no step left as finished, not queued, with why, and never as already queued", async () => {
+  const why = "Partial merged: step 2 of 2: the docs. It names step 2 of 2, the last, with Partial: the last step closes the ticket";
+  const { text } = await act("queue", { keys: ["A11-589"] }, queueAnsweringFor(FINISHED_589, [{ key: "A11-589", outcome: "finished", model: "sonnet", effort: "high", why }]));
+  assert.equal(text, `A11-589 is finished, not queued: ${why}; A11-589 is now finished (ready-to-merge)`);
+  assert.doesNotMatch(text, /already queued/);
+});
+
+test("HEY-106: 'already queued' is said only of a run that is queued: an unchanged run that is running says so", async () => {
+  const running: ViewEntry = { ...FINISHED_589, phase: "running", outcome: undefined, finishedAt: undefined };
+  const answer = [{ key: "A11-589", outcome: "unchanged", model: "sonnet", effort: "high" }];
+  assert.match((await act("queue", { keys: ["A11-589"] }, queueAnsweringFor(running, answer))).text, /^A11-589 is already running on sonnet at high effort; nothing changed/);
+  assert.match((await act("queue", { keys: ["A11-589"] }, queueAnsweringFor({ ...running, phase: "queued" }, answer))).text, /^A11-589 is already queued on sonnet at high effort; nothing changed/);
+});
+
 test("A11-543: queue names no model when the board's answer holds no choices", async () => {
   const { text } = await act("queue", { keys: ["A11-232"], model: "sonnet", effort: "high" }, queueAnswering(undefined));
   assert.equal(text, "the board did not say what it recorded for A11-232; read ticket(<key>, detail) to check; A11-232 is now queued (blocked)");

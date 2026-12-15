@@ -12,8 +12,9 @@ import { mergeNote, notMergingLine } from "../ticket-mode/board-view/not-merging
 import { outOfQueuePulls, outOfQueueWords, type OutOfQueuePull } from "../ticket-mode/board-view/out-of-queue.ts";
 import { conflictNote, conflictingPulls } from "../ticket-mode/board-view/pull-conflict.ts";
 import { pullLabel } from "../ticket-mode/board-view/pull-label.ts";
-import { runStatus, waitsOn } from "../ticket-mode/board-view/pull-status-and-notes.ts";
+import { isParked, runStatus, waitsOn } from "../ticket-mode/board-view/pull-status-and-notes.ts";
 import { cancelledStopNote, reasonOf } from "../ticket-mode/board-view/run-reason.ts";
+import { remainingStepOf, stalledAfterMerge, type PlanStep } from "../ticket-mode/board-view/plan-steps.ts";
 import { openPulls, type ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
 import type { HealthRead, QueueRead } from "./board-reads.ts";
 import type { SessionAsk } from "../ticket-mode/session-asks.ts";
@@ -233,10 +234,21 @@ function trustDefectItems(entries: readonly ViewEntry[], now: number): Attention
 function needsYouItems(entries: readonly ViewEntry[], now: number): AttentionItem[] {
   return entries.filter((entry) => runStatus(entry, entries) === "needs-you" && !showsTrustDefect(entry)).map((entry) => {
     const { line, question } = reasonOf(entry, now);
-    const said = line ?? entry.outcome?.reason ?? entry.prompt ?? "the run asks a person";
+    const remaining = remainderBehind(entry, line);
+    const key = entry.ticket.key;
+    const said = `${line ?? entry.outcome?.reason ?? entry.prompt ?? "the run asks a person"}${remaining === null ? "" : `. What remains is step ${remaining.step} of ${remaining.of}: ${QUEUE_ACT(key)} starts it`}`;
     const reason = `${question === null ? said : `${said}; question: ${question}`}${paneWords(entry)}`;
-    return { kind: "needs-you", key: entry.ticket.key, reason, since: entry.finishedAt ?? null, act: needsYouAct(entry) };
+    return { kind: "needs-you", key, reason, since: entry.finishedAt ?? null, act: remaining === null ? needsYouAct(entry) : QUEUE_ACT(key) };
   });
+}
+
+/** The tool call that starts the plan step the finished run `key` left: `queue` queues it, where `retry` would only make the run's pull requests again (HEY-106). */
+const QUEUE_ACT = (key: string): string => `queue(keys: ["${key}"])`;
+
+/** The plan step that remains behind the card's `line` for `entry`, when that line is the stall of a merged partial pull request (`stalledAfterMerge`) and the plan still has a step after it ({@link remainingStepOf}); else null. A parked run is released first, and `queue` starts none. PURE. */
+function remainderBehind(entry: ViewEntry, line: string | null): PlanStep | null {
+  const stalled = isParked(entry) ? null : stalledAfterMerge(entry);
+  return stalled !== null && line?.includes(stalled) === true ? remainingStepOf(entry) : null;
 }
 
 /** What acts on a run that reads Needs you: a dialog is read with `pane` and answered with `pane_input` (HEY-5) or in its terminal, while the run holds a workspace (A11-479); a merge note is a person's; anything else is answered on the ticket and the run sent back to work. PURE. */

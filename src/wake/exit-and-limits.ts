@@ -12,7 +12,7 @@ import { isLimitMenu } from "../worker-state.ts";
 import { inBuildReason, isInBuild, unansweredRefusal, lookupHeldRows } from "../row-claim/own-pr-health-rule.ts";
 import { SPARE_FAMILIES, familyMember } from "../arm-pr.ts";
 import { assertNoLeakInArgv } from "../lib/leak-patterns.ts";
-import { herdrAgentName } from "../herdr-agents.ts";
+import { herdrAgentName, type SessionOption } from "../herdr-agents.ts";
 import { defaultRun } from "../reviewer-gate-sync.ts";
 import { codeRepositoryOf } from "../ticket-mode/reviewer-gate/repository-scopes.ts";
 export { defaultRun } from "../reviewer-gate-sync.ts";
@@ -69,13 +69,13 @@ export function limitMenuTick(agents: readonly { label: string; status: string; 
  * agent-org#1307: THE ACCOUNT'S PAUSE FOR THIS TICK, or `null`. ONE Claude seat that shows the allowance message is the account limited, because every
  * Claude seat draws on the one allowance. Flag read OFF: `null`, and nothing is read beyond the flag. Flag UNKNOWN (its state cannot be read) is not off:
  * the record decides, and an unreadable record holds (see {@link tickAccountLimit}). A change is said once (stdout) and logged (ndjson); nothing is said
- * on a tick that changes nothing.
+ * on a tick that changes nothing. `session` is the herdr session the seats are asked in, `org` by default (HEY-103).
  */
-export function accountPauseTick(labels: readonly string[], { now = Date.now(), run, home, dir = REVIEWER_STATE_DIR, state,
-  say = (line: string) => process.stdout.write(`${line}\n`) }: LimitTickDeps = {}): AccountLimit | null {
+export function accountPauseTick(labels: readonly string[], { now = Date.now(), run, home, dir = REVIEWER_STATE_DIR, state, session,
+  say = (line: string) => process.stdout.write(`${line}\n`) }: LimitTickDeps & SessionOption = {}): AccountLimit | null {
   if (accountLimitFlag(dir, state) === "off") return null;
   const seen = labels.map((label) => {
-    const allowance = sessionAllowance(label, { now, run, home });
+    const allowance = sessionAllowance(label, { now, run, home, session });
     return allowance.state === "limited" ? { limitedUntil: allowance.until, seenOn: label, text: allowance.text } : null;
   }).find((limit) => limit !== null) ?? null;
   return tickAccountLimit(seen, now, say, dir, home);

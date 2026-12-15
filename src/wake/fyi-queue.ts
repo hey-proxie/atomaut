@@ -8,7 +8,7 @@ import type { ServedRecord } from "../serve-by-run.ts";
 import type { AccountLimit } from "../account-limit.ts";
 import type { OrchestratorOneShot } from "../orchestrator-one-shot.ts";
 import type { CeoOneShot } from "../ceo-one-shot.ts";
-import { firstLine, herdrAgentName, herdrReason, closedNote } from "../herdr-agents.ts";
+import { firstLine, herdrAgentName, herdrReason, closedNote, ORG_SESSION } from "../herdr-agents.ts";
 import { isAbsentReviewerSeat } from "../seat-retire-reset.ts";
 import { FYI_STALE_MS, HANDOFF_STALE_MS, declaresDecision, dropHandoffs, isLeadSeat, staleHandoffs } from "./seat-reset.ts";
 import { CONTEXT_ACTION, CONTINUATION_ESCALATE_TO, MAX_DELIVERIES, continuationOf, endedSeatLine, engineerStarts, escalatedContinuation, holdsAsFyi, postOutsideVerdictsOf, recordCapped, sleepSync, targetFor, type ClaimOrders, type HostLoad, type LaunchFacts, type OrderClock, whyUnavailable } from "./fyi-delivery-and-limits.ts";
@@ -391,6 +391,8 @@ type DeliverDeps = {
   env?: Record<string, string>; registerSpawn?: (role: string) => void; drained?: readonly string[];
   claimable?: (order: { causeKey: string; startFresh?: boolean; }) => string | null; claimer?: SpawnClaimer; claimRefused?: ClaimRefused; oneShot?: OrchestratorOneShot; ceoOneShot?: CeoOneShot;
   memory?: () => string | null; hostLoad?: () => HostLoad; launch?: LaunchFacts; unavailable?: (label: string) => string | null;
+  /** HEY-103: the herdr session a STANDING seat is cleared and prompted in, `org` by default. A process this call starts is started, and polled, in `org`. */
+  session?: string;
   sleep?: (ms: number) => void; contextRoot?: string; clock?: OrderClock;
   relane?: { deferredSince: Map<string, number>; now: number; }; goneSeats?: ReadonlyMap<string, string>; now?: () => number;
   claimOrders?: ClaimOrders; toolchain?: ToolchainGate;
@@ -411,6 +413,7 @@ type DeliverDeps = {
  *
  *
  *
+ *   `session` (HEY-103) is the herdr session a standing seat is cleared and prompted in, `org` by default;
  *   `relane` (#3465) is {@link relaneTarget}'s clock and the deferral record: a declared finishing order over the bound goes to a free engineer. Absent, none is re-laned.
  *   `clock` is the standing seats' last-order record and the time ({@link OrderClock}, #3440); absent, no seat's window is kept for
  *   being recent. `sleep` is the clear's settle ({@link clearContext}): real by default, injected only by a test that is not about the delay (#2546);
@@ -437,7 +440,7 @@ type DeliverDeps = {
 export function deliver(orders: readonly { session: string; causeKey: string; prompt: string; cause?: string; title?: string; replaces?: { branch: string; }[]; resume?: boolean; outageNow?: boolean; startFresh?: boolean; briefRole?: string; trust?: ReviewTrust; }[], agents: { label: string; status: string; }[], roster: string[],
   { run = defaultRun, record, counts, ineligibleReason, env, registerSpawn, drained, claimable, claimer, memory, hostLoad, claimRefused, oneShot, ceoOneShot,
     launch, reviewerEnv, reviewerToken, registerReviewer, checkout, registry, unavailable, sleep, contextRoot, codexConfig, clock, relane, goneSeats, claimOrders, toolchain,
-    reviewerRefresh, now = Date.now, serve, accountPause, endRun }: DeliverDeps = {}): { sent: string[]; refused: string[]; stuck: string[]; outaged: string[]; settled: string[]; goneSeats: Map<string, string>; tokenFailures: string[]; } {
+    reviewerRefresh, now = Date.now, serve, accountPause, endRun, session }: DeliverDeps = {}): { sent: string[]; refused: string[]; stuck: string[]; outaged: string[]; settled: string[]; goneSeats: Map<string, string>; tokenFailures: string[]; } {
   const sent = [];
   const refused = [];
   const settled: string[] = [];
@@ -508,7 +511,7 @@ export function deliver(orders: readonly { session: string; causeKey: string; pr
     // output, an instance's window is its one row.
     // A RESUME IS NEVER PRECEDED BY A CLEAR (#2470): its whole point is the context the session still has. Sent to a standing seat it
     // would wipe exactly what the interrupted turn had built, and the ledger says so with the same `no-clear` mark an instance's carries.
-    const before = contextBefore(order, { run, sleep, contextRoot, clock, target });
+    const before = contextBefore(order, { run, sleep, contextRoot, clock, target, session });
     if ("undelivered" in before) {
       refused.push(`${order.causeKey}: ${before.undelivered}`);
       noteGoneSeat(live, gone, target.label, before.undelivered);
@@ -519,7 +522,7 @@ export function deliver(orders: readonly { session: string; causeKey: string; pr
     // THE ORDER ID IS THE LEDGER LINE'S OWN TIMESTAMP, minted before the prompt and handed to `record` after it (#4068): the id typed into the
     // header and the id the ledger records for this delivery are one number, so a turn's header joins its line exactly.
     const at = now();
-    const failure = promptTarget(order, target, { run, sleep, launch, context, claimer, env, orderId: wakeIdOf(target.label, at) });
+    const failure = promptTarget(order, target, { run, sleep, launch, context, claimer, env, orderId: wakeIdOf(target.label, at), session });
     if (failure !== null) {
       refused.push(`${order.causeKey}: ${failure}`);
       noteGoneSeat(live, gone, target.label, failure);
@@ -591,15 +594,15 @@ function continuationNote(continuation: { number: number; escalated: boolean; } 
  * @param how `orderId` is the wake id the follow-up header names (#4068)
  * @returns why the order is UNDELIVERED, or `null` when it landed
  */
-export function promptTarget(order: { causeKey: string; session: string; prompt: string; briefRole?: string; }, target: { label: string; profile?: object; claimed?: ClaimedRow; workspace?: string; order?: { prompt: string; }; }, { run, sleep = sleepSync, launch, context, claimer, env, orderId, blocking = () => readBlockingRecord(stateEntryPath("")) }: {
-        run: (args: string[]) => string; sleep?: (ms: number) => void; launch?: LaunchFacts; context: string;
+export function promptTarget(order: { causeKey: string; session: string; prompt: string; briefRole?: string; }, target: { label: string; profile?: object; claimed?: ClaimedRow; workspace?: string; order?: { prompt: string; }; }, { run, sleep = sleepSync, launch, context, claimer, env, orderId, blocking = () => readBlockingRecord(stateEntryPath("")), session = ORG_SESSION }: {
+        run: (args: string[]) => string; sleep?: (ms: number) => void; launch?: LaunchFacts; context: string; session?: string;
         claimer?: SpawnClaimer; env?: Record<string, string>; orderId?: string; blocking?: () => BlockingRecord | null;
     }): string | null {
   const started = target.profile !== undefined;
   const notReady = started ? notReadyWhy(run, target.label, sleep) : null;
   if (notReady !== null) return `${notReady}${abandonedStart(target, { run, claimer, env })}`;
   try {
-    run(["--session", "org", "agent", "prompt", herdrAgentName(target.label),
+    run(["--session", session, "agent", "prompt", herdrAgentName(target.label),
       addressed(carriedOrder(order, target), target.label,
         { ...launch, spawned: target.claimed, followUp: isFollowUp(target, context), context, orderId, blocking: blocking(), model: (target.profile as { model?: string } | undefined)?.model,
           // #832: the brief a ONE-SHOT order names; absent on every other order, and `addressed`'s default is then the engineer's, byte for byte.
@@ -723,13 +726,13 @@ function isFollowUp(target: { profile?: object; }, context: string) {
  *
  * @param ctx `contextRoot` is {@link instanceCacheRead}'s transcript root (#2688)
  */
-function contextBefore(order: { causeKey: string; resume?: boolean; }, { run, sleep, contextRoot, clock, target }: {
-        run: (args: string[]) => string; sleep?: (ms: number) => void; contextRoot?: string; clock?: OrderClock;
+function contextBefore(order: { causeKey: string; resume?: boolean; }, { run, sleep, contextRoot, clock, target, session }: {
+        run: (args: string[]) => string; sleep?: (ms: number) => void; contextRoot?: string; clock?: OrderClock; session?: string;
         target: { label: string; profile?: object; };
     }): { action: string; note: string | null; } | { undelivered: string; } {
   if (order.resume === true) return { action: CONTEXT_ACTION.KEPT, note: null };
   if (target.profile) return { action: CONTEXT_ACTION.CLEARED, note: null };
-  const { action, refusal, stateRefusal } = prepareContext(run, target.label, { sleep, contextRoot, clock });
+  const { action, refusal, stateRefusal } = prepareContext(run, target.label, { sleep, contextRoot, clock, session });
   if (refusal === null) return { action, note: stateRefusal ?? null };
   return AGENT_ABSENT.test(refusal) ? { undelivered: refusal } : { action, note: refusal };
 }
