@@ -141,8 +141,9 @@ const typecheck = (root: string) => spawnSync("node", [TSC_ENTRY, ...typecheckFl
 /** The flags of this repository's `typecheck` script, which the cases below run as written. */
 function typecheckFlags(): string[] {
   const script = (JSON.parse(readFileSync(join(REPO, "package.json"), "utf8")) as { scripts: Record<string, string> }).scripts.typecheck;
-  assert.match(script, /^tsc /);
-  return script.split(" ").slice(1);
+  const lowPriority = "node src/suite-slot-hold.ts low -- tsc ";
+  assert.ok(script.startsWith(lowPriority), script);
+  return script.slice(lowPriority.length).split(" ");
 }
 
 test("the typecheck script runs incrementally and keeps its build info under node_modules/.cache", () => {

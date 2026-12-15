@@ -194,6 +194,7 @@ const COMMAND_IS_NOT_GIT: Record<string, string> = {
   "src/agent-tool-update.ts": "`run(program)` is called only with \"codex\", a file under the home's .local/bin, \"claude\", \"curl\" or \"herdr\" (hostSeams, and the tests that inject runProgram); none is git",
   "src/host-kernel.ts": "the privileged command is REBOOT_ARGV (sudo systemctl reboot), compared by value before the spawn; the other argv literals are systemctl",
   "src/host-pnpm.ts": "the command is a PATH entry joined with \"pnpm\", so its basename is always pnpm",
+  "src/suite-slot-hold.ts": "`ionice` is the PATH entry `requiredTools` found by that name, and the other spawn is the literal /bin/sh; never git",
   "src/plugins/real-seams.ts": "`realExec` (moved out of `active.ts` in A11-160) runs the program a bundled plugin asks for through its deps: the Linear plugin's `security` (the Keychain) and `claude` (its MCP); never git",
   "src/install/plugin-install.ts": "`runProgram` is called only with the literals \"claude\" (plugin marketplace and install) and \"gh\" (repo view): every deps.run call in plugin-install.ts names one of them",
   "src/install/service.ts": "the seam's default is only called with the literals launchctl, systemctl, systemd-analyze or tailscale",
