@@ -3,7 +3,7 @@ HEY-47: `npm run check:changed` no longer runs a selected test again while nothi
 Acceptance:
 ```bash
 npx rstest run --config scripts/rstest/rstest.config.ts src/packaging/check-changed-reuse.test.ts src/packaging/check-changed-selection.test.ts src/packaging/check-changed-lint-and-typecheck.test.ts
-test -z "$(git diff origin/main -- .github/)"
+git diff --exit-code origin/main...HEAD -- .github/
 ```
 
 Mutation: in `untouchedSince`, keep every pass of the record (drop the `reached` filter) and ten cases of `check-changed-reuse.test.ts` fail, among them the three-hop import, the named path, the tree reader and the failed-run cases.
