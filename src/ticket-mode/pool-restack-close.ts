@@ -22,7 +22,7 @@ export type CloseInput = Readonly<{ url: string; below: RestackBelow; done: Rest
 /**
  * What the board says of an open member it brought up to date on an earlier sweep, once it has read the member's files: that it was closed, that closing it failed (and is tried again), or that this code host cannot close it. A member with a file of its own is
  * remembered by head, so it is not read again at that head, and a member the board had said was empty that now holds a file of its own is back to "restacked". Null: nothing is decided, so its note stands. A member whose restack conflicted or was refused is never
- * looked at, nor one that is queued to merge, merged, or not based on the default branch, nor one another run is stacked on, by record or by the branch its open pull request merges into (HEY-44: closing it would leave that run's base dead). It is closed when a second read, on a later sweep, finds it empty at the same head. An update of its branch is asked for only where `mayWrite` still says the run may be pushed to. NEVER THROWS: a close the code host refuses is a note.
+ * looked at, nor one that is queued to merge, merged, or not based on the default branch, nor one another run is stacked on, by record or by the branch its open pull request merges into (HEY-44: closing it would leave that run's base dead). It is closed when a second read, on a later sweep, finds it empty at the same head. Its branch is updated, or it is closed, only where `mayWrite` still says so once the reads are over. NEVER THROWS: a close the code host refuses is a note.
  */
 export async function closeEmptyMember(ctx: PoolContext, entry: Entry, { url, below, done, previousNote, read, mayWrite }: CloseInput): Promise<string | null> {
   const { codeHost } = ctx;
@@ -37,7 +37,8 @@ export async function closeEmptyMember(ctx: PoolContext, entry: Entry, { url, be
     return wasSaidEmpty(previousNote) ? restackNote({ url, defaultBranch: read.defaultBranch, below, outcome: { kind: "updated" } }) : null;
   }
   if (!feedback.filesComplete || feedback.head === null || await hasMembersAbove(ctx, entry, url)) return null;
-  if (restackHeadUnknown(done)) return confirmRestack(ctx, entry, { url, done, head: feedback.head, mayWrite });
+  if (!mayWrite()) return null;
+  if (restackHeadUnknown(done)) return confirmRestack(ctx, entry, { url, done, head: feedback.head });
   const observed = { files: feedback.files, filesComplete: feedback.filesComplete, head: feedback.head, done };
   if (!looksEmpty(observed)) return null;
   if (!emptyMember(observed)) {
@@ -55,10 +56,9 @@ const restackHeadUnknown = (done: RestackDone): boolean => done.head === undefin
 /**
  * Asks the code host once whether the member's branch already has the default branch, which settles what a read of the head cannot: the answer is the host's own merge state, not a file list that may lag. Branch current (`up-to-date`): the head is
  * past the restack, and a later sweep reads the member's files. Merged in just now (`updated`): that is the restack, made at this head, and a later head is the one to read. Anything else (a conflict, a refusal) leaves the member as it was, for the watch and the next
- * sweep. It can merge, so it is not asked where `mayWrite` says the run may no longer be pushed to. Null: the note stands.
+ * sweep. Null: the note stands.
  */
-async function confirmRestack(ctx: PoolContext, entry: Entry, { url, done, head, mayWrite }: { url: string; done: RestackDone; head: string; mayWrite: () => boolean }): Promise<null> {
-  if (!mayWrite()) return null;
+async function confirmRestack(ctx: PoolContext, entry: Entry, { url, done, head }: { url: string; done: RestackDone; head: string }): Promise<null> {
   const result = await askUpdate(ctx, url, head);
   if (result.kind === "up-to-date") ctx.restacked.set(url, { ...done, head, upToDate: true });
   if (result.kind === "updated") {

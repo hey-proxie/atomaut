@@ -206,6 +206,18 @@ test("HEY-90: after a restart, a ticket the tracker settles while the member's f
   assert.equal(host.branchUpdates.asked.length, askedBefore);
 });
 
+test("HEY-90: an empty member whose ticket the tracker settles while its files are read is left open", async () => {
+  let settling = false;
+  const { host, pool, next, closes, emptyOnce } = world({ codeHost: (fake) => ({ ...fake, readPullFeedback: async (url, account) => {
+    if (settling) Object.assign(next(), { trackerState: "completed" });
+    return fake.readPullFeedback(url, account);
+  } }) });
+  await emptyOnce();
+  settling = true;
+  await pool.retargetStacked();
+  await assertKeptOpen({ host, next, closes });
+});
+
 test("A11-248: a member whose restack conflicted is never closed, whatever its files", async () => {
   const { host, pool, next, closes, emptied } = world({ next: { rounds: 3, conflictBase: { [NEXT]: `merged ${BOTTOM}` } } });
   host.branchUpdates.answers.set(NEXT, { kind: "conflict" });

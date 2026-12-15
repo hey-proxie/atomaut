@@ -255,10 +255,10 @@ test("A11-248: a run that is not finished, one with a workspace open, and one a 
 });
 
 /** A run of the next member that ended as `kind` with its pull request still open. An outcome that is no result names no pull request, so the run holds it as one it opened (A11-358). */
-const ended = (kind: string) => ({ outcome: { kind }, opened: [{ repo: "agent-org", url: NEXT }] });
+const endedAs = (kind: string) => ({ outcome: { kind }, opened: [{ repo: "agent-org", url: NEXT }] });
 
 test("HEY-90: a run a person stopped, one that concluded and one whose ticket the tracker settled are not restacked from their record", async () => {
-  const leftAlone = { stopped: ended("stopped"), done: ended("done"), completed: { trackerState: "completed" } };
+  const leftAlone = { stopped: endedAs("stopped"), done: endedAs("done"), completed: { trackerState: "completed" } };
   const seen = await Promise.all(Object.entries(leftAlone).map(async ([name, next]) => {
     const { host, sweep, updates } = world({ next });
     await sweep();
@@ -269,7 +269,7 @@ test("HEY-90: a run a person stopped, one that concluded and one whose ticket th
 });
 
 test("HEY-90: a restack held back for a stopped run is not recorded as made: it is made once the run's outcome is a result again", async () => {
-  const { sweep, updates, run } = world({ next: ended("stopped") });
+  const { sweep, updates, run } = world({ next: endedAs("stopped") });
   await sweep();
   assert.deepEqual(updates(), []);
   Object.assign(run(), { outcome: { kind: "reviewed", prs: [{ repo: "agent-org", url: NEXT }] } });
@@ -288,11 +288,11 @@ test("HEY-90: a ticket the tracker settles while the sweep is reading is not res
 
 test("HEY-90: a stopped run keeps the note that it was restacked and drops a conflict note", async () => {
   const restacked = "#2 restacked on main after #1 merged";
-  const stays = world({ next: { ...ended("stopped"), retargets: { [NEXT]: restacked } } });
+  const stays = world({ next: { ...endedAs("stopped"), retargets: { [NEXT]: restacked } } });
   await stays.sweep();
   assert.deepEqual(stays.run().retargets, { [NEXT]: restacked });
   const conflict = "#2 conflicts with main after #1 merged: a conflict round resolves it";
-  const gone = world({ next: { ...ended("stopped"), retargets: { [NEXT]: conflict } } });
+  const gone = world({ next: { ...endedAs("stopped"), retargets: { [NEXT]: conflict } } });
   await gone.sweep();
   assert.equal(gone.run().retargets, undefined);
 });
