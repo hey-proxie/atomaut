@@ -57,7 +57,7 @@ function holdLines(entry: QueueListEntry, context: CardNoteContext): (string | n
 }
 
 /** The blockers the run `entry` waits on among `entries`, each with its state, or null when it waits on none. PURE. */
-function waitsOnLine(entry: QueueListEntry, entries: readonly ViewEntry[]): string | null {
+export function waitsOnLine(entry: ViewEntry, entries: readonly ViewEntry[]): string | null {
   const named = waitsOn(entry, entries).map((blocker) => `${blocker.key} (${isCrashedBlocker(entry, blocker, entries) ? "crashed" : blocker.status})`);
   return named.length > 0 ? `Waits on ${named.join(", ")}` : null;
 }
@@ -69,7 +69,7 @@ function stackedLine(entry: QueueListEntry, entries: readonly ViewEntry[]): stri
 }
 
 /** The keys of the queued tickets of `entries` that wait on a crashed run of ticket `key`, or none when the run is not a crashed one (A11-399). A ticket whose blocker `key` will never finish (canceled, a duplicate: it holds nothing, A11-497) or that its worker stopped for does not wait on the crash. PURE. */
-function waitingOnCrashed(key: string, entries: readonly ViewEntry[]): string[] {
+export function waitingOnCrashed(key: string, entries: readonly ViewEntry[]): string[] {
   if (crashedRunOf(key, entries) === null) return [];
   const waits = (other: ViewEntry): boolean => waitsOn(other, entries).some((blocker) => blocker.key === key && isCrashedBlocker(other, blocker, entries));
   return entries.filter((other) => other.phase === "queued" && waits(other)).map((other) => other.ticket.key);

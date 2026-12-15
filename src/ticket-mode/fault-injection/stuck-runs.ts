@@ -11,8 +11,9 @@
 //
 // The scenarios end with every worker done, so a run still In progress with nothing said is not a run at work: the board has lost track of it.
 import { checkNote, promptNote, queueNote, reasonOf } from "../board-view/run-reason.ts";
-import { isParked, overrideNote, rebaseNote, releasedNote, retargetNote, runStatus, stackedOn, stackNote, verdictNote, waitNote, waitsOn, workingNote } from "../board-view/pull-status-and-notes.ts";
-import { crashedHoldsNote, crashedRunOf, isCrashedBlocker } from "../board-view/crashed-blockers.ts";
+import { isParked, overrideNote, rebaseNote, releasedNote, retargetNote, runStatus, stackedOn, stackNote, verdictNote, waitNote, workingNote } from "../board-view/pull-status-and-notes.ts";
+import { waitingOnCrashed, waitsOnLine } from "../board-view/card-note.ts";
+import { crashedHoldsNote } from "../board-view/crashed-blockers.ts";
 import { sharedRunNote } from "../board-view/run-terminal.ts";
 import { stackedOnItNote, stackWaitNote } from "../board-view/stack-wait.ts";
 import { cycleNote } from "../board-view/wait-cycles.ts";
@@ -57,25 +58,12 @@ export function cardLines(entry: Entry, entries: readonly Entry[], now: number):
   const stacked = stackedOn(entry, entries);
   const stalled = workingNote(entry, now);
   const lines: (string | null | undefined)[] = [
-    promptNote(entry), sharedRunNote(entry, entries), blockersLine(entry, entries), stacked.length > 0 ? stackNote(stacked, entry.overlapStack) : null, stackWaitNote(entry, entries), stackedOnItNote(entry, entries),
-    rebaseNote(entry), waitNote(entry, entries), releasedNote(entry), crashedHoldsNote(entry, waitingOnCrash(entry, entries), now), cycleNote(entry, entries), entry.sessionNote, readoptNote(entry), overrideNote(entry), cutListNote(entry, entries),
+    promptNote(entry), sharedRunNote(entry, entries), waitsOnLine(entry, entries), stacked.length > 0 ? stackNote(stacked, entry.overlapStack) : null, stackWaitNote(entry, entries), stackedOnItNote(entry, entries),
+    rebaseNote(entry), waitNote(entry, entries), releasedNote(entry), crashedHoldsNote(entry, waitingOnCrashed(entry.ticket.key, entries), now), cycleNote(entry, entries), entry.sessionNote, readoptNote(entry), overrideNote(entry), cutListNote(entry, entries),
     reasonOf(entry, now).line, learnsLine(entry), verdictNote(entry), retargetNote(entry), checkNote(entry), queueNote(entry), conflictNote(entry),
     stalled?.stalled === true ? stalled.text : null, isParked(entry) ? "Still open: answer the agent in its terminal" : null,
   ];
   return lines.filter((line): line is string => typeof line === "string" && line !== "");
-}
-
-/** The blockers a run waits on, as the card names them: "Waits on FIX-1 (crashed)". Null when it waits on none. PURE. */
-function blockersLine(entry: Entry, entries: readonly Entry[]): string | null {
-  const waits = waitsOn(entry, entries);
-  return waits.length === 0 ? null : `Waits on ${waits.map((blocker) => `${blocker.key} (${isCrashedBlocker(entry, blocker, entries) ? "crashed" : blocker.status})`).join(", ")}`;
-}
-
-/** The keys of the queued runs that wait on `entry` while it is a crashed run, as the card counts them for its line on the crash (A11-399). PURE. */
-function waitingOnCrash(entry: Entry, entries: readonly Entry[]): string[] {
-  const key = entry.ticket.key;
-  if (crashedRunOf(key, entries) === null) return [];
-  return entries.filter((other) => other.phase === "queued" && waitsOn(other, entries).some((blocker) => blocker.key === key && isCrashedBlocker(other, blocker, entries))).map((other) => other.ticket.key);
 }
 
 /** Whether a run is stuck with no reason shown: a status that does not say why by itself, and no line that does. PURE. */
