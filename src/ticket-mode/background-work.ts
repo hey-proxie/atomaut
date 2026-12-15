@@ -33,8 +33,10 @@ const recordedShell = ({ fields }: Answer): string | undefined => {
 /** A Bash call that did not ask for the background and was moved there. Only the field says so: the output can print any words, before or after. */
 const MOVED_SHELL: Launcher = { kind: "shell", idIn: recordedShell };
 
+const printedShell = printed(/Command running in background with ID: ([\w-]+)/);
+
 /** A Bash call with `run_in_background`. */
-const BACKGROUND_SHELL: Launcher = { kind: "shell", idIn: (answer) => recordedShell(answer) ?? printed(/Command running in background with ID: ([\w-]+)/)(answer) };
+const BACKGROUND_SHELL: Launcher = { kind: "shell", idIn: (answer) => recordedShell(answer) ?? printedShell(answer) };
 
 /** An Agent call's input does not say whether it runs in the background (they do by default), so only its result tells: anchored, as a report can QUOTE a launch. */
 const AGENT: Launcher = { kind: "agent", idIn: printed(/^Async agent launched successfully[\s\S]*?\bagentId: ([\w-]+)/) };
@@ -56,11 +58,11 @@ type Tally = Readonly<{ pending: Map<string, Launcher>; started: Map<string, Kin
 
 /**
  * The background work a session's `transcript` shows as live. A shell is a Bash call with `run_in_background` answered `Command running in background
- * with ID: <id>`, or any Bash call whose record has a `backgroundTaskId` (Claude Code moved it there); a monitor is a Monitor answered `Monitor started (task <id>, ...`; an agent is an Agent call
- * answered `Async agent launched successfully ... agentId: <id>`, or a SendMessage answered with the `resumedAgentId` it started again. Each ends on
- * its `<task-notification>` (in a user message or a queue operation) with a `<status>` of completed, failed, killed or stopped, or an expiry notice (a
- * Monitor that ran out of time), or on a TaskStop call naming its id. A notification with no status and no expiry is an event of a running monitor,
- * and ends nothing.
+ * with ID: <id>`, or any Bash call whose record has a `backgroundTaskId` (Claude Code moved it there); a monitor is a Monitor answered
+ * `Monitor started (task <id>, ...`; an agent is an Agent call answered `Async agent launched successfully ... agentId: <id>`, or a SendMessage
+ * answered with the `resumedAgentId` it started again. Each ends on its `<task-notification>` (in a user message or a queue operation) with a
+ * `<status>` of completed, failed, killed or stopped, or an expiry notice (a Monitor that ran out of time), or on a TaskStop call naming its id. A
+ * notification with no status and no expiry is an event of a running monitor, and ends nothing.
  */
 export function liveBackgroundWork(transcript: string): LiveBackgroundWork {
   const tally: Tally = { pending: new Map(), started: new Map(), ended: new Set(), notices: new Set() };
@@ -94,11 +96,20 @@ function contentOf(record: Record<string, unknown>): unknown {
 /** An assistant's `block`: a tool call that can start background work awaits its result, and a TaskStop ends the ids it names, in the `tally`. */
 function readCall(block: Record<string, unknown>, tally: Tally): void {
   if (block.type !== "tool_use") return;
-  const asksForBackground = block.name === "Bash" && (block.input as { run_in_background?: unknown } | undefined)?.run_in_background === true;
-  const launcher = asksForBackground ? BACKGROUND_SHELL : LAUNCHERS.get(block.name);
+  const launcher = launcherOf(block);
   if (launcher !== undefined) tally.pending.set(String(block.id), launcher);
-  if (block.name !== "TaskStop") return;
-  for (const value of Object.values(block.input ?? {})) if (typeof value === "string") tally.ended.add(value);
+  if (block.name === "TaskStop") endNamed(block.input, tally);
+}
+
+/** How the tool call `block` would start background work, or undefined when it cannot. */
+function launcherOf(block: Record<string, unknown>): Launcher | undefined {
+  const input = block.input as { run_in_background?: unknown } | undefined;
+  return block.name === "Bash" && input?.run_in_background === true ? BACKGROUND_SHELL : LAUNCHERS.get(block.name);
+}
+
+/** Ends in the `tally` every id a TaskStop's `input` names. */
+function endNamed(input: unknown, tally: Tally): void {
+  for (const value of Object.values(input ?? {})) if (typeof value === "string") tally.ended.add(value);
 }
 
 /** A user's `block` and its record's `fields`: an awaited call's answer that names an id started that work in the `tally`; any other started nothing. */
@@ -125,7 +136,12 @@ function readNotice(record: Record<string, unknown>, tally: Tally): void {
   const notice = notificationOf(record);
   if (notice === null || tally.notices.has(notice.body)) return;
   tally.notices.add(notice.body);
-  if (/^<status>(completed|failed|killed|stopped)<\/status>$/m.test(notice.body) || /\[Monitor expired/.test(notice.body)) tally.ended.add(notice.id);
+  if (saysWorkIsOver(notice.body)) tally.ended.add(notice.id);
+}
+
+/** Whether a notification's `body` says its work ended: a final status, or a Monitor's expiry. */
+function saysWorkIsOver(body: string): boolean {
+  return /^<status>(completed|failed|killed|stopped)<\/status>$/m.test(body) || /\[Monitor expired/.test(body);
 }
 
 /** The work the `tally` shows as started and not ended. */

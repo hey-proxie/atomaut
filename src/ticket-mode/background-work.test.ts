@@ -95,7 +95,7 @@ test("HEY-93: a finished agent that a SendMessage resumes is live again, until i
 });
 
 /** A foreground Bash call answered `output`, with the `backgroundTaskId` Claude Code records beside the result when it moved the call to the background. */
-const bash = (output: string, backgroundTaskId?: string) => [
+const foregroundBash = (output: string, backgroundTaskId?: string) => [
   call("t1", "Bash", { command: "pnpm test" }),
   JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "t1", content: output }] }, toolUseResult: { stdout: "", backgroundTaskId } }),
 ];
@@ -103,9 +103,9 @@ const bash = (output: string, backgroundTaskId?: string) => [
 test("HEY-93: a foreground Bash call that Claude Code moved to the background is a live shell, whatever it printed first", () => {
   const moved = "Command did not complete within its 120s timeout and was moved to the background (ID: b8655oc0s). Output is being written to: /tmp/x.";
   for (const output of [moved, `v24.24.0\n16\n${moved}`, "Command was moved to the background (ID: b8655oc0s) so that a message can reach you."]) {
-    assert.deepEqual(liveBackgroundWork(transcript(...bash(output, "b8655oc0s"))).shells, ["b8655oc0s"], output);
+    assert.deepEqual(liveBackgroundWork(transcript(...foregroundBash(output, "b8655oc0s"))).shells, ["b8655oc0s"], output);
   }
-  const ended = transcript(...bash(moved, "b8655oc0s"), notice("b8655oc0s", "<status>completed</status>\n"));
+  const ended = transcript(...foregroundBash(moved, "b8655oc0s"), notice("b8655oc0s", "<status>completed</status>\n"));
   assert.deepEqual(liveBackgroundWork(ended).shells, [], "CONTROL: its completion ends it");
 });
 
@@ -113,7 +113,7 @@ test("HEY-93: a foreground result that only quotes a launch line starts nothing"
   const report = transcript(call("a1", "Agent", { prompt: "p" }), result("a1", "The transcript shows:\nAsync agent launched successfully.\nagentId: a73566d90b192c058"));
   assert.deepEqual(liveBackgroundWork(report), { shells: [], monitors: [], agents: [] }, "a foreground agent's report");
   for (const output of ["Command running in background with ID: zzz999", "Command was moved to the background (ID: zzz999)"]) {
-    assert.deepEqual(liveBackgroundWork(transcript(...bash(output))), { shells: [], monitors: [], agents: [] }, `a foreground command's output: ${output}`);
+    assert.deepEqual(liveBackgroundWork(transcript(...foregroundBash(output))), { shells: [], monitors: [], agents: [] }, `a foreground command's output: ${output}`);
   }
 });
 
