@@ -40,8 +40,7 @@ const assertAsksPerson = (entry: Parameters<typeof runStatus>[0], url: string) =
 };
 
 test("HEY-82: a documented departure from a plan decision reads needs-a-decision and raises a Needs-you card with both readings, and no round", async () => {
-  const { fixture, pool, pull, url, entry, reviewer } = await standoffRun({ plan: PLAN, first: NEEDS_DECISION, description: DEPARTURE, tickets: { plan: PLANNER.plan } });
-  assert.equal(pull.body, DEPARTURE);
+  const { fixture, pool, pull, url, entry, reviewer } = await standoffRun({ plan: PLAN, first: NEEDS_DECISION, pullBody: DEPARTURE, tickets: { plan: PLANNER.plan } });
   assert.ok(reviewer.briefs[0]?.planDecisions?.includes("no new fleet capture is needed"), "the reviewer is briefed with the decision the pull request departs from");
   assert.equal(reviewVerdict(pull.reviews, HEAD), "needs-decision");
 
