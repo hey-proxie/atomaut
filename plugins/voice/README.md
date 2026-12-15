@@ -56,7 +56,8 @@ involved, so there are two grants and two doctor rows:
 | `voice listener microphone` | the `node` that runs the service | the running listener says so in `<state>/voice/microphone.json` |
 
 Either fails with `only digital silence` and says where to turn it on: **System Settings › Privacy & Security › Microphone**. The listener checks for itself too: after 3 s of nothing but zeros it logs
-`the microphone gives digital silence: macOS has not granted the microphone to <node>`, and tries the microphone again every 30 s, so a grant given in System Settings is picked up without a restart.
+`the microphone input :<device> gives digital silence: macOS has not granted the microphone to <node>, or that device sends no sound ...`, and tries the microphone again every 30 s, so a grant given in System Settings is picked up without a restart.
+A device that sends no sound gives the same zeros: a Continuity iPhone microphone does, so when the grant is on, set `inputDevice` to the Mac's own (`agent-org plugin config voice inputDevice=default`, or its name as ffmpeg lists it).
 
 The grant is given the first time, by a prompt, when the service starts with the Mac unlocked and you allow it. If no prompt came and `node` is not in the list, run `agent-org stop listener; agent-org start listener` with the
 Mac unlocked.
@@ -129,7 +130,7 @@ All are keys of `messaging`.
 | `sttUrl` | `http://127.0.0.1:2022/v1` | the transcription server |
 | `ttsUrl` | `http://127.0.0.1:8880/v1` | the speech server |
 | `voice` | `af_heart` | a Kokoro voice |
-| `inputDevice` | `0` | the `avfoundation` audio device (`ffmpeg -f avfoundation -list_devices true -i ""` lists them); not used with `capture: "helper"` |
+| `inputDevice` | `default` | the `avfoundation` audio device, by name or index (`ffmpeg -f avfoundation -list_devices true -i ""` lists them); `default` is the input System Settings › Sound picks. An index is the order avfoundation finds devices in, so `0` can be a Continuity iPhone microphone, which sends no sound. Not used with `capture: "helper"` |
 | `capture` | `ffmpeg` | `ffmpeg` (ffmpeg records, ffplay or afplay speak) or `helper` (the signed `VoiceHelper.app` does both, with echo cancellation: see "Speakers: the voice helper") |
 | `wakePhrases` | `["hey claude"]` | what wakes it, at the start of an utterance |
 | `stopPhrases` | `["stop", "stop claude", "claude stop"]` | what stops it, as a whole utterance |

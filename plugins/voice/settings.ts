@@ -16,8 +16,12 @@ export type VoiceSettings = Readonly<{
   sleepAfterSeconds: number; duplex: Duplex; earcons: boolean; speak: boolean;
 }>;
 
+/**
+ * `inputDevice` is avfoundation's alias `default`, the input System Settings › Sound picks, and NOT an index: avfoundation numbers devices in the order it finds them, so `0` can be a
+ * Continuity iPhone microphone, which sends exact zeros while the Mac's own microphone is `1` (found live on a ticket host, 2026-12-15).
+ */
 export const DEFAULTS: VoiceSettings = Object.freeze({
-  sttUrl: "http://127.0.0.1:2022/v1", ttsUrl: "http://127.0.0.1:8880/v1", voice: "af_heart", inputDevice: "0", capture: "ffmpeg",
+  sttUrl: "http://127.0.0.1:2022/v1", ttsUrl: "http://127.0.0.1:8880/v1", voice: "af_heart", inputDevice: "default", capture: "ffmpeg",
   wakePhrases: Object.freeze(["hey claude"]), stopPhrases: Object.freeze(["stop", "stop claude", "claude stop"]),
   sleepAfterSeconds: 120, duplex: "half", earcons: true, speak: true,
 });

@@ -1,7 +1,7 @@
 // @ts-check
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { type Capture, captureArgs, captureFrames, RESTART_AFTER_MS, SILENT_FRAMES, SILENT_RETRY_MS } from "./capture.ts";
+import { type Capture, captureArgs, captureFrames, NO_SOUND_DEVICE, RESTART_AFTER_MS, SILENT_FRAMES, SILENT_RETRY_MS } from "./capture.ts";
 import type { Started } from "./fake-child.ts";
 import { FakeProcesses } from "./fake-processes.ts";
 import { FRAME_MS, FRAME_SAMPLES } from "./levels.ts";
@@ -76,7 +76,7 @@ test("no ffmpeg is a refusal and not a loop", async () => {
   assert.deepEqual(slept, []);
 });
 
-test("100 frames of nothing but zeros, 3 s, end the run, say which program lacks the grant, tell onSilence once and wait 30 s before the next run", async () => {
+test("100 frames of nothing but zeros, 3 s, end the run, say which device gave them and which program lacks the grant, tell onSilence once and wait 30 s before the next run", async () => {
   const { processes, controller, told, logged, slept, frames, done } = watched();
   const first = await running(processes.started, 1);
   first.stdout.write(framesOf(SILENT_FRAMES, 0));
@@ -84,7 +84,8 @@ test("100 frames of nothing but zeros, 3 s, end the run, say which program lacks
   assert.equal(processes.isAlive(first.pid as number), false, "the run that heard nothing is killed");
   assert.deepEqual(told, ["silent"]);
   assert.equal(slept.reduce((sum, piece) => sum + piece, 0), SILENT_RETRY_MS, "30 s, and not the second a failed ffmpeg waits");
-  assert.deepEqual(logged, ["voice: the microphone gives digital silence: macOS has not granted the microphone to /opt/homebrew/opt/node/bin/node"]);
+  assert.deepEqual(logged, [`voice: the microphone input :0 gives digital silence: macOS has not granted the microphone to /opt/homebrew/opt/node/bin/node, or ${NO_SOUND_DEVICE}`]);
+  assert.match(logged[0], /Continuity iPhone microphone.*inputDevice=default/, "zeros from a device that sends none are not blamed on the grant alone");
   assert.equal(frames.length, SILENT_FRAMES - 1, "the frames before the hundredth were passed on, as the VAD hears them");
   controller.abort();
   await done;

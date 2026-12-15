@@ -10,7 +10,7 @@
 import { join } from "node:path";
 
 import type { PluginCheck, PluginDeps } from "../../src/plugins/manifest.ts";
-import { captureArgs } from "./capture.ts";
+import { captureArgs, NO_SOUND_DEVICE } from "./capture.ts";
 import { HELPER_PROTOCOL_VERSION, type HelperClient } from "./helper-client.ts";
 import { readMicrophoneState } from "./microphone-state.ts";
 import { answers, speechServers, type Server } from "./servers-ready.ts";
@@ -69,13 +69,13 @@ async function recordingRows(settings: VoiceSettings, deps: Pick<PluginDeps, "ex
   return [ok("voice ffmpeg", "ffmpeg runs"), await microphoneRow(settings.inputDevice, deps)];
 }
 
-/** Records three seconds from `device` through `deps`, so the program ends by itself. Nothing but zeros is a microphone macOS has not granted to the program that runs this. */
+/** Records three seconds from `device` through `deps`, so the program ends by itself. Nothing but zeros is a microphone macOS has not granted to the program that runs this, or a device that sends no sound. */
 async function microphoneRow(device: string, deps: Pick<PluginDeps, "execAsync">): Promise<PluginCheck> {
   const recorded = await deps.execAsync("ffmpeg", captureArgs(device, ["-t", RECORD_SECONDS]), { timeoutMs: MICROPHONE_TIMEOUT_MS });
   const isOpened = recorded.status === 0 && recorded.stdout.length > 0;
   if (isOpened && ONLY_ZEROS.test(recorded.stdout)) {
-    return failed("voice microphone", `the microphone input :${device} gives only digital silence: macOS has not granted the microphone to the program that runs doctor (your terminal app)`,
-      `${MICROPHONE_SETTINGS}: turn on your terminal app`);
+    return failed("voice microphone", `the microphone input :${device} gives only digital silence: macOS has not granted the microphone to the program that runs doctor (your terminal app), or ${NO_SOUND_DEVICE}`,
+      `${MICROPHONE_SETTINGS}: turn on your terminal app; if it is on, set inputDevice to a device that sends sound`);
   }
   if (isOpened) return ok("voice microphone", `the microphone input :${device} records`);
   return failed("voice microphone", `the microphone input :${device} could not be opened`,
@@ -90,7 +90,7 @@ function listenerMicrophoneRow(deps: Pick<PluginDeps, "readFile" | "stateDir">, 
   const { binary, pid } = heard;
   if (heard.state === "hearing") return ok(name, isAlive(pid) ? `the listener (${binary}) hears the microphone` : `the last listener (${binary}) heard the microphone; it is not running`);
   if (!isAlive(pid)) return ok(name, "the last listener heard only silence; it is not running");
-  return failed(name, `the listener (${binary}) hears only digital silence: macOS has not granted it the microphone`,
+  return failed(name, `the listener (${binary}) hears only digital silence: macOS has not granted it the microphone, or its input device sends no sound`,
     `${MICROPHONE_SETTINGS}: turn on ${program} (${binary}). If it is not listed, run \`agent-org stop listener; agent-org start listener\` with the Mac unlocked and allow the prompt`);
 }
 

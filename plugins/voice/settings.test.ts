@@ -16,6 +16,11 @@ test("the manifest's defaults are the plugin's", () => {
   }
 });
 
+test("the default microphone is avfoundation's `default`, the input System Settings picks, and never an index, which can be a Continuity iPhone microphone", () => {
+  assert.equal(voiceSettings({}).inputDevice, "default");
+  assert.equal(voiceSettings({ inputDevice: "MacBook Pro Microphone" }).inputDevice, "MacBook Pro Microphone", "a device named as ffmpeg lists it is used as given");
+});
+
 test("a given setting is used, a trailing slash is dropped, and a device index may arrive as a number", () => {
   const read = voiceSettings({ sttUrl: "http://localhost:9000/v1/", ttsUrl: "http://[::1]:8880/v1", inputDevice: 1, duplex: "full", speak: false, sleepAfterSeconds: 5 });
   assert.deepEqual([read.sttUrl, read.ttsUrl, read.inputDevice, read.duplex, read.speak, read.sleepAfterSeconds], ["http://localhost:9000/v1", "http://[::1]:8880/v1", "1", "full", false, 5]);

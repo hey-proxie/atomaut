@@ -7,7 +7,7 @@
  * or speaks another protocol is a refusal too.
  *
  * A MICROPHONE MACOS HAS NOT GRANTED DOES NOT FAIL: avfoundation then records exact zeros (HEY-71). So `SILENT_FRAMES` frames of nothing but zeros (3 s) are
- * a missing grant, said once on the log and to `onSilence`; the run is ended and a new one is started after `SILENT_RETRY_MS`, so a grant given in System Settings
+ * a missing grant, or a device that sends no sound (a Continuity iPhone microphone), said once on the log and to `onSilence`; the run is ended and a new one is started after `SILENT_RETRY_MS`, so a grant given in System Settings
  * is picked up with no restart, and the service is never restarted in a loop. A real microphone has a noise floor, so a frame with any sample is hearing:
  * `onHearing` is told once per change, not per frame.
  */
@@ -25,6 +25,8 @@ export const RESTART_AFTER_MS = 1000;
 export const SILENT_FRAMES = 100;
 /** How long after digital silence the microphone is opened again. */
 export const SILENT_RETRY_MS = 30_000;
+/** The other cause of zeros, which a grant does not mend: said by the log and by doctor's rows. */
+export const NO_SOUND_DEVICE = "that device sends no sound (a Continuity iPhone microphone does): set inputDevice to the Mac's own, `agent-org plugin config voice inputDevice=default`";
 /** A long rest is slept in pieces of this length, so that a stop does not wait on the whole of it: a timer outlives the signal, and launchd kills a process that is slow to end. */
 const REST_PIECE_MS = 1000;
 
@@ -89,9 +91,16 @@ class Microphone {
   #say(): void {
     if (this.#state === "silent") return;
     this.#state = "silent";
-    this.#capture.log(`voice: the microphone gives digital silence: macOS has not granted the microphone to ${this.#capture.binary ?? "the program that runs the listener"}`);
+    this.#capture.log(silenceLine(this.#capture));
     this.#capture.onSilence?.();
   }
+}
+
+/** What the log says of digital silence from `capture`. ffmpeg's names its device, since a device that sends no sound (a Continuity iPhone microphone) gives the same zeros as a missing grant. */
+function silenceLine(capture: Capture): string {
+  const grant = `macOS has not granted the microphone to ${capture.binary ?? "the program that runs the listener"}`;
+  if (capture.helper !== undefined) return `voice: the microphone gives digital silence: ${grant}`;
+  return `voice: the microphone input :${capture.device} gives digital silence: ${grant}, or ${NO_SOUND_DEVICE}`;
 }
 
 const isAborted = (signal: AbortSignal | undefined): boolean => signal?.aborted === true;
