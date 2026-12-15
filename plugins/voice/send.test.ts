@@ -12,6 +12,7 @@ import { type FakeOptions, FakeProcesses } from "./fake-processes.ts";
 import { fakeServers } from "./fake-servers.ts";
 import { createVoiceProvider, type VoiceOptions } from "./index.ts";
 import { type Processes, realProcesses, realSleep } from "./seams.ts";
+import { LEAD_IN_MS } from "./tts.ts";
 import { spokenWords } from "./send.ts";
 import { voiceSettings } from "./settings.ts";
 import { TURN_TIMEOUT_MS } from "./turn.ts";
@@ -38,6 +39,9 @@ function voice({ settings = {}, players = ["ffplay", "afplay"], over = {}, ...op
   });
   return { provider: another(), another, processes, servers, logged, stateDir, temporaryDirectory };
 }
+
+/** The bytes of `LEAD_IN_MS` of Kokoro's 24 kHz 16-bit mono PCM. */
+const LEAD_IN_BYTES = (24_000 * LEAD_IN_MS / 1000) * 2;
 
 const until = async (condition: () => boolean) => {
   for (let tries = 0; !condition(); tries += 1) {
@@ -69,7 +73,10 @@ test("a reply is synthesised by Kokoro and streamed into ffplay, writing no file
   assert.deepEqual([sent.silent, sent.audience, sent.interrupted], [false, "ask", undefined]);
   const [player] = processes.started;
   assert.deepEqual([player.program, player.args.includes("-nodisp"), player.args.at(-1)], ["ffplay", true, "-"]);
-  assert.equal(Buffer.concat(player.input).length, "Two changes are ready.".length);
+  const fed = Buffer.concat(player.input);
+  assert.equal(fed.length, LEAD_IN_BYTES + "Two changes are ready.".length);
+  assert.ok(fed.subarray(0, LEAD_IN_BYTES).every((byte) => byte === 0), "it begins with 250 ms of silence, so the output's waking loses no word");
+  assert.equal(fed.subarray(LEAD_IN_BYTES).toString(), "A".repeat("Two changes are ready.".length), "then every byte of the speech, in order");
   const [request] = servers.requests;
   assert.deepEqual([request.url, request.redirect, request.speech?.voice, request.speech?.response_format], ["http://127.0.0.1:8880/v1/audio/speech", "error", "af_heart", "pcm"]);
   assert.deepEqual(readdirSync(temporaryDirectory), []);
@@ -242,7 +249,7 @@ test("with the real programs: ffplay is fed the audio on its input, and an inter
   const { provider } = voice({ over: { processes: real, findProgram: (name) => (name === "ffplay" ? player : null) } });
   script(`cat > '${received}'`);
   await provider.send({ text: "heard" });
-  assert.equal(readFileSync(received, "utf8"), "AAAAA");
+  assert.equal(readFileSync(received, "latin1"), `${"\u0000".repeat(LEAD_IN_BYTES)}AAAAA`, "the lead-in's silence, then the speech");
   script("exec sleep 30");
   const sending = provider.send({ text: "cut off" });
   const stateFile = join(scratch, `state-${next - 1}`, "voice", "player.json");

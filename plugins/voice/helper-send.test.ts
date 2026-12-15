@@ -14,6 +14,7 @@ import { HelperClient } from "./helper-client.ts";
 import { createVoiceProvider } from "./index.ts";
 import { BARGE_IN_MS } from "./listen.ts";
 import { realSleep } from "./seams.ts";
+import { LEAD_IN_MS } from "./tts.ts";
 import { voiceSettings } from "./settings.ts";
 
 const until = async (condition: () => boolean) => {
@@ -61,7 +62,8 @@ test("a reply is streamed to the helper as raw PCM at Kokoro's rate, and nothing
   const sent = await provider.send({ text: "Two changes are ready." });
   assert.deepEqual([sent.silent, sent.interrupted], [false, undefined]);
   assert.deepEqual(helper.of("play"), [{ op: "play", rate: 24_000 }]);
-  assert.equal(helper.heard[0].length, "Two changes are ready.".length, "every byte of the reply reached the helper");
+  assert.equal(helper.heard[0].length, (24_000 * LEAD_IN_MS / 1000) * 2 + "Two changes are ready.".length, "every byte of the reply reached the helper, after the lead-in");
+  assert.ok(helper.heard[0].subarray(0, 12_000).every((byte) => byte === 0), "the helper is given 250 ms of silence before the speech, so its output's start loses no word");
   assert.equal(servers.requests[0].speech?.response_format, "pcm");
   assert.deepEqual(programs(), ["open"], "only LaunchServices' open, which starts the helper");
 });
