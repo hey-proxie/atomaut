@@ -6,7 +6,7 @@ A11-605: a `workflow-not-starting` signal clears when the workflow's file on the
 Acceptance:
 ```bash
 npm run typecheck && npm run lint
-pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/workflow-startups/detect.test.ts src/ticket-mode/workflow-startups/sweep.test.ts
+pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/workflow-startups/detect.test.ts src/ticket-mode/workflow-startups/sweep.test.ts src/packaging/copied-tool-fixture.test.ts
 ```
 
 Mutation: make `withoutUndeclared` return its `stuck` unchanged, and the a11ign-after-regeneration, file-gone, dropped-trigger and `withoutUndeclared` tests fail; make it drop on a null entry, and the could-not-be-read tests fail; read `on` with YAML 1.1 and the key-`on` test fails.

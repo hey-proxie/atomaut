@@ -77,10 +77,10 @@ export function declaredEvents(text: string): ReadonlySet<string> | null {
   return typeof on === "object" && on !== null ? new Set(Object.keys(on)) : null;
 }
 
-/** The value of the top-level `on` key of the workflow `text`, or undefined when the text does not parse, is not a map, or has none. PURE. */
+/** The value of the top-level `on` key of the workflow `text`, or undefined when the text does not parse, is not a map, or has none. Parsed at log level `error`: a doubtful tag is not warned of at every read, and a malformed text still throws (`silent` would read it in part). PURE. */
 function onOf(text: string): unknown {
   try {
-    const document: unknown = parse(text);
+    const document: unknown = parse(text, { logLevel: "error" });
     return typeof document === "object" && document !== null && !Array.isArray(document) ? (document as Record<string, unknown>).on : undefined;
   } catch {
     return undefined;

@@ -91,6 +91,19 @@ test("A11-605: declaredEvents reads the key `on` as the string \"on\", never the
   assert.equal(declaredEvents("true:\n  push:\njobs: {}\n"), null, "a workflow keyed `true` has no `on:`");
 });
 
+test("HEY-112: declaredEvents warns nobody about a workflow file that `yaml` finds a doubtful tag in, at each read of a board that reads every 10 minutes", async () => {
+  const warnings: string[] = [];
+  const listener = (warning: Error): void => void warnings.push(warning.message);
+  process.on("warning", listener);
+  try {
+    assert.deepEqual(declaredEvents("on: push\nenv: !unknown-tag x\njobs: {}\n"), new Set(["push"]), "the tag is doubtful, and the file still says what it declares");
+    await new Promise((resolve) => setImmediate(resolve));
+  } finally {
+    process.off("warning", listener);
+  }
+  assert.deepEqual(warnings, []);
+});
+
 test("A11-605: declaredEvents answers null for text that does not parse, and for a file with no readable `on:`", () => {
   for (const text of ["on: [unclosed\n", "on: { a: 1\non: 2\n", "", "just text", "- on\n- push\n", "name: ci\njobs: {}\n", "on:\njobs: {}\n", "on: [push, 3]\n", "on: 3\n"]) assert.equal(declaredEvents(text), null, JSON.stringify(text));
 });

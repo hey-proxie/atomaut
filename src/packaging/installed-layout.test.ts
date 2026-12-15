@@ -32,7 +32,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { sandboxGitEnv } from "../lib/git-env.ts";
-import { installedClackPrompts, installedPlaywrightCore, installedSmolToml, installedToolchain, linkToolchain } from "./copied-tool-fixture.ts";
+import { installedRuntimeOverrides, linkToolchain } from "./copied-tool-fixture.ts";
 
 const TOOL_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const PNPM_TIMEOUT_MS = 120_000;
@@ -91,10 +91,9 @@ function cleanEnv(): NodeJS.ProcessEnv {
 /** An empty project, with or without its own `typescript`, that has `agent-org` installed from the tagged repository. */
 function installedProject({ withTypescript }: { withTypescript: boolean }) {
   const project = projectRepository();
-  // The tool declares `@a11ign/toolchain` (a11ign/agent-org#522) and `pnpm` runs `--offline`, so the dependency is resolved from the one this checkout
+  // The tool declares runtime dependencies (`@a11ign/toolchain`, a11ign/agent-org#522, and the others `installedRuntimeOverrides` names) and `pnpm` runs `--offline`, so each is resolved from the one this checkout
   // has installed, by an override, and not from a registry mirror this machine may not hold.
-  // `playwright-core` (ticket A11-151), `@clack/prompts` (A11-186) and `smol-toml` (A11-221) are the tool's runtime dependencies too, so they are overridden the same way.
-  const overrides = { "@a11ign/toolchain": `link:${installedToolchain()}`, "playwright-core": `link:${installedPlaywrightCore()}`, "@clack/prompts": `link:${installedClackPrompts()}`, "smol-toml": `link:${installedSmolToml()}` };
+  const overrides = installedRuntimeOverrides();
   writeFileSync(join(project, "package.json"), JSON.stringify({ name: "acme-widgets", version: "1.0.0", private: true, pnpm: { overrides } }));
   const typescript = withTypescript ? [`typescript@file:${fixtureTypescript()}`] : [];
   const added = pnpm(project, "add", "--offline", "-D", ...typescript, `agent-org@git+file://${taggedTool()}#semver:^0.1.0`);
