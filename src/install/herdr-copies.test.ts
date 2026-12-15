@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { formatBytes, type HerdrCopies, type HerdrCopiesDeps, herdrCopiesChecks, readHerdrCopies, realHerdrCopiesDeps } from "./herdr-copies.ts";
+import { type Folders, formatBytes, type HerdrCopies, type HerdrCopiesDeps, herdrCopiesChecks, readHerdrCopies, realHerdrCopiesDeps } from "./herdr-copies.ts";
 
 const PLUGIN = "devswha.ovis";
 const GIB = 1024 ** 3;
@@ -63,7 +63,7 @@ test("HEY-87: a generation with no .in-use file is untracked and not left, whate
   const herdr = herdrConfig();
   const current = herdr.generation("100-0");
   herdr.generation("200-0", { inUse: false });
-  assert.deepEqual(herdr.read([current], sizes(0)), { dir: herdr.installations, left: [], untracked: 1, bytes: 0 });
+  assert.deepEqual(herdr.read([current], sizes(0)), { dir: herdr.installations, left: [], untracked: 1, bytes: 0, unreadable: [] });
 });
 
 test("HEY-87: a plugin_root given through a symlink or a `..` alias of the current checkout still marks that generation current", () => {
@@ -121,6 +121,52 @@ test("HEY-87: no github-installations folder (herdr up to 0.9.4) gives null, and
   assert.deepEqual(herdrCopiesChecks(null), []);
 });
 
+/** The real disk with the folders at `blocked` (paths) read as `Folders` says. */
+const blocking = (blocked: Readonly<Record<string, Folders>>): HerdrCopiesDeps => ({ ...sizes(1), folders: (path) => blocked[path] ?? realHerdrCopiesDeps.folders(path) });
+
+const DENIED: Folders = { kind: "unreadable", why: "EACCES" };
+
+test("HEY-87: an installations folder that is there and cannot be read is unreadable, not empty: no count is given, and a warning row says so", () => {
+  const herdr = herdrConfig();
+  const current = herdr.generation("100-0");
+  herdr.generation("200-0");
+  const copies = herdr.read([current], blocking({ [herdr.installations]: DENIED }));
+  assert.deepEqual(copies, { dir: herdr.installations, left: [], untracked: 0, bytes: 0, unreadable: [{ path: herdr.installations, why: "EACCES" }] });
+  const rows = herdrCopiesChecks(copies);
+  assert.deepEqual(rows.map(({ name }) => name), ["herdr plugin installations"], "no `no plugin copy waits` row for a folder that was not read");
+  assert.deepEqual([rows[0].ok, rows[0].warning, "repair" in rows[0]], [true, true, false]);
+  assert.equal(rows[0].detail, `${herdr.installations} (EACCES) cannot be read, so the plugin copies in it are not counted`);
+  assert.equal(rows[0].fix, `make ${herdr.installations} readable by the account that runs agent-org, then run \`agent-org doctor\` again`);
+});
+
+test("HEY-87: a plugin folder that cannot be read is said beside the count of the rest, and a missing folder is not unreadable", () => {
+  const herdr = herdrConfig();
+  const current = herdr.generation("100-0");
+  herdr.generation("200-0");
+  herdr.generation("300-0", { plugin: "someone.else" });
+  const locked = join(herdr.installations, "someone.else");
+  const copies = herdr.read([current], blocking({ [locked]: DENIED }));
+  assert.deepEqual([copies?.left.length, copies?.unreadable], [1, [{ path: locked, why: "EACCES" }]]);
+  const rows = herdrCopiesChecks(copies);
+  assert.deepEqual(rows.map(({ name }) => name), ["herdr plugin copies", "herdr plugin installations"]);
+  assert.equal(rows[1].detail, `${locked} (EACCES) cannot be read, so the plugin copies in it are not counted`);
+  const gone = herdr.read([current], blocking({ [locked]: { kind: "absent" } }));
+  assert.deepEqual([gone?.left.length, gone?.unreadable], [1, []]);
+});
+
+test("HEY-87: the real folder reading says absent for a path that is not there or not a folder, and unreadable, with the error code, for one it may not read", { skip: process.getuid?.() === 0 }, () => {
+  const herdr = herdrConfig();
+  const current = herdr.generation("100-0");
+  assert.deepEqual(realHerdrCopiesDeps.folders(join(herdr.config, "no-such-folder")), { kind: "absent" });
+  assert.deepEqual(realHerdrCopiesDeps.folders(join(current, "herdr-plugin.toml")), { kind: "absent" }, "a file");
+  chmodSync(herdr.installations, 0o000);
+  const read = realHerdrCopiesDeps.folders(herdr.installations);
+  const copies = herdr.read([current]);
+  chmodSync(herdr.installations, 0o700);
+  assert.deepEqual(read, { kind: "unreadable", why: "EACCES" });
+  assert.deepEqual(copies?.unreadable, [{ path: herdr.installations, why: "EACCES" }]);
+});
+
 test("HEY-87: the disk usage is asked once, for the left folders only, and not at all when none is left; a failing or timed-out one gives bytes null", () => {
   const herdr = herdrConfig();
   const current = herdr.generation("100-0");
@@ -171,6 +217,7 @@ const copiesOf = (count: number, bytes: number | null, untracked = 0): HerdrCopi
   left: Array.from({ length: count }, (_, index) => ({ path: `/h/.config/herdr/plugins/github-installations/${PLUGIN}/${index}-0`, plugin: PLUGIN })),
   untracked,
   bytes,
+  unreadable: [],
 });
 
 const FIX = "at a quiet moment, with no live run on the board, run `agent-org stop herdr` then `agent-org start herdr`: herdr frees every copy nothing uses when it starts (every pane restarts once)";

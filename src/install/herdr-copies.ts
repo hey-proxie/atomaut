@@ -21,12 +21,18 @@ export type HerdrCopy = Readonly<{ path: string; plugin: string }>;
  * What herdr's installations folder holds: the folder, the copies herdr would free, how many folders it never frees, and the size of the copies (null when it could not be measured).
  * An installation with no `.in-use` file is `untracked`: herdr's cleanup skips it, so it is not in `left`.
  */
-export type HerdrCopies = Readonly<{ dir: string; left: readonly HerdrCopy[]; untracked: number; bytes: number | null }>;
+export type HerdrCopies = Readonly<{ dir: string; left: readonly HerdrCopy[]; untracked: number; bytes: number | null; unreadable: readonly Unreadable[] }>;
+
+/** A folder that exists but could not be read (`why` is the error code, such as `EACCES`), so what is in it is not known. */
+export type Unreadable = Readonly<{ path: string; why: string }>;
+
+/** What listing a folder found: its folders, nothing there at all, or something there that could not be read. */
+export type Folders = Readonly<{ kind: "folders"; names: readonly string[] }> | Readonly<{ kind: "absent" }> | Readonly<{ kind: "unreadable"; why: string }>;
 
 /** What reading the installations asks of the machine. A test builds a real tree and passes the defaults, or stands in for the disk usage. */
 export type HerdrCopiesDeps = Readonly<{
-  /** The names of the folders directly in a path; none when it is not a folder. */
-  folders: (path: string) => string[];
+  /** The folders directly in a path. A path that is not there, or is not a folder, is `absent`; one that is there and cannot be read is `unreadable`, never taken for empty. */
+  folders: (path: string) => Folders;
   exists: (path: string) => boolean;
   /** The canonical path, or null when nothing is there. */
   realpath: (path: string) => string | null;
@@ -38,6 +44,7 @@ const INSTALLATIONS = join("plugins", "github-installations");
 const IN_USE = ".in-use";
 const CHECKOUT = "checkout";
 const ROW = "herdr plugin copies";
+const UNREADABLE_ROW = "herdr plugin installations";
 
 /** From this many left copies the row warns: one copy after a normal tag move is expected until herdr restarts, three or more is a loop or a long-running herdr. */
 const WARN_COPIES = 3;
@@ -53,20 +60,27 @@ const FREE_STEP = "at a quiet moment, with no live run on the board, run `agent-
  * an `.in-use` file is left. One with no `.in-use` file is never reclaimed by herdr, so it is only counted. `configDir` is herdr's configuration folder; `deps` reads the machine's disk unless a test hands in its own.
  *
  * Null when there is nothing to say: herdr before 0.9.5 has no `github-installations`, and a missing or unreadable `plugins.json` leaves nothing to call left (herdr's own cleanup is as careful).
- * Nothing is changed on disk.
+ * A `github-installations` folder, or a plugin folder in it, that is there and cannot be read is not empty: it is in `unreadable`, and the row says it cannot count. Nothing is changed on disk.
  */
 export function readHerdrCopies(configDir: string, pluginsJson: string | null, deps: HerdrCopiesDeps = realHerdrCopiesDeps): HerdrCopies | null {
   const dir = join(configDir, INSTALLATIONS);
-  const roots = protectedRoots(dir, pluginsJson, deps);
-  if (roots === null) return null;
-  const waiting = installationsIn(dir, deps).filter((installation) => !isCurrent(installation, roots, deps));
-  const left = waiting.filter(({ path }) => deps.exists(join(path, IN_USE)));
-  return { dir, left, untracked: waiting.length - left.length, bytes: left.length === 0 ? 0 : deps.usage(left.map(({ path }) => path)) };
+  const plugins = deps.folders(dir);
+  if (plugins.kind === "absent") return null;
+  if (plugins.kind === "unreadable") return { dir, left: [], untracked: 0, bytes: 0, unreadable: [{ path: dir, why: plugins.why }] };
+  const roots = pluginsJson === null ? null : protectedRoots(pluginsJson, deps);
+  return roots === null ? null : copiesIn(installationsIn(dir, plugins.names, deps), roots, deps);
 }
 
-/** The canonical `plugin_root` of every entry `pluginsJson` lists, whatever its source (herdr protects every listed entry, not one per repository), or null when there is no list to read or `dir` is not there. `deps` reads the disk. */
-function protectedRoots(dir: string, pluginsJson: string | null, deps: HerdrCopiesDeps): string[] | null {
-  if (pluginsJson === null || !deps.exists(dir)) return null;
+/** The copies among the `installations` of a `dir` (with its `unreadable` folders), given the canonical `roots` `plugins.json` lists: the ones herdr would free, how many it never frees, and the folders that could not be read. `deps` reads the disk. */
+function copiesIn({ dir, installations, unreadable }: Found, roots: readonly string[], deps: HerdrCopiesDeps): HerdrCopies {
+  const waiting = installations.filter((installation) => !isCurrent(installation, roots, deps));
+  const left = waiting.filter(({ path }) => deps.exists(join(path, IN_USE)));
+  const bytes = left.length === 0 ? 0 : deps.usage(left.map(({ path }) => path));
+  return { dir, left, untracked: waiting.length - left.length, bytes, unreadable };
+}
+
+/** The canonical `plugin_root` of every entry `pluginsJson` lists, whatever its source (herdr protects every listed entry, not one per repository), or null when it is not a list. `deps` reads the disk. */
+function protectedRoots(pluginsJson: string, deps: HerdrCopiesDeps): string[] | null {
   const roots = parsedList(pluginsJson)?.flatMap(rootOf);
   return roots === undefined ? null : roots.map((root) => canonicalPath(root, deps));
 }
@@ -96,9 +110,17 @@ function rootOf(entry: unknown): string[] {
 
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> => typeof value === "object" && value !== null;
 
-/** Every `<plugin>/<generation>` folder under `dir`, read through `deps`. */
-function installationsIn(dir: string, deps: HerdrCopiesDeps): HerdrCopy[] {
-  return deps.folders(dir).flatMap((plugin) => deps.folders(join(dir, plugin)).map((generation) => ({ path: join(dir, plugin, generation), plugin })));
+/** The installations under `dir`, and the plugin folders among them that could not be read. */
+type Found = Readonly<{ dir: string; installations: HerdrCopy[]; unreadable: Unreadable[] }>;
+
+/** Every `<plugin>/<generation>` folder of `plugins` under `dir`, and the plugin folders that could not be read, listed through `deps`. */
+function installationsIn(dir: string, plugins: readonly string[], deps: HerdrCopiesDeps): Found {
+  const reads = plugins.map((plugin) => ({ path: join(dir, plugin), plugin, read: deps.folders(join(dir, plugin)) }));
+  return {
+    dir,
+    installations: reads.flatMap(({ path, plugin, read }) => (read.kind === "folders" ? read.names.map((generation) => ({ path: join(path, generation), plugin })) : [])),
+    unreadable: reads.flatMap(({ path, read }) => (read.kind === "unreadable" ? [{ path, why: read.why }] : [])),
+  };
 }
 
 /** Whether a root of `roots` (canonical, from `plugins.json`) is inside the `checkout` of the installation at `path`, compared as herdr does, by canonical paths read through `deps`. */
@@ -114,13 +136,27 @@ function isInside(path: string, folder: string): boolean {
 }
 
 /**
- * The `herdr plugin copies` row: none when there is nothing to say; `ok` while fewer than three copies wait and they take under a gibibyte; a warning from there, with the step that frees them. No form of it has a
- * `repair`: `doctor --fix` never restarts herdr, because that ends every pane and is a person's step (A11-223). `copies` is read fresh, so the row clears once herdr has restarted.
+ * The `herdr plugin copies` row: none when there is nothing to say; `ok` while fewer than three copies wait and they take under a gibibyte; a warning from there, with the step that frees them. A folder that
+ * could not be read has a warning row of its own, since what is in it is not known, and when it is the installations folder itself there is no count to give. No form of either row has a `repair`:
+ * `doctor --fix` never restarts herdr, because that ends every pane and is a person's step (A11-223). `copies` is read fresh, so the row clears once herdr has restarted.
  */
 export function herdrCopiesChecks(copies: HerdrCopies | null): Check[] {
   if (copies === null) return [];
-  if (copies.left.length === 0) return [passing(`no plugin copy waits for herdr to free it${untrackedSentence(copies)}`)];
-  return [shouldWarn(copies) ? warning(copies) : waiting(copies)];
+  const unreadable = copies.unreadable.length === 0 ? [] : [unreadableRow(copies.unreadable)];
+  const cannotCount = copies.unreadable.some(({ path }) => path === copies.dir);
+  return [...(cannotCount ? [] : [countRow(copies)]), ...unreadable];
+}
+
+function countRow(copies: HerdrCopies): Check {
+  if (copies.left.length === 0) return passing(`no plugin copy waits for herdr to free it${untrackedSentence(copies)}`);
+  return shouldWarn(copies) ? warning(copies) : waiting(copies);
+}
+
+/** The warning for the `unreadable` folders: the copies in them are not counted, and the account that runs agent-org has to be able to read them. */
+function unreadableRow(unreadable: readonly Unreadable[]): Check {
+  const named = unreadable.map(({ path, why }) => `${path} (${why})`).join(", ");
+  const detail = `${named} cannot be read, so the plugin copies in ${plural(unreadable.length, "it", "them")} are not counted`;
+  return { name: UNREADABLE_ROW, ok: true, detail, fix: `make ${unreadable[0].path} readable by the account that runs agent-org, then run \`agent-org doctor\` again`, warning: true };
 }
 
 const passing = (detail: string): Check => ({ name: ROW, ok: true, detail, fix: null });
@@ -164,13 +200,19 @@ export function formatBytes(bytes: number): string {
 /** This machine's disk. */
 export const realHerdrCopiesDeps: HerdrCopiesDeps = { folders: folderNames, exists: existsSync, realpath: canonical, usage: duBytes };
 
-function folderNames(path: string): string[] {
+function folderNames(path: string): Folders {
   try {
-    return readdirSync(path, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
-  } catch {
-    return [];
+    return { kind: "folders", names: readdirSync(path, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name) };
+  } catch (error) {
+    const why = errorCodeOf(error);
+    return NOTHING_THERE.has(why) ? { kind: "absent" } : { kind: "unreadable", why };
   }
 }
+
+/** The errors that say there is no folder to read, rather than one that could not be read. */
+const NOTHING_THERE: ReadonlySet<string> = new Set(["ENOENT", "ENOTDIR"]);
+
+const errorCodeOf = (error: unknown): string => (isRecord(error) && typeof error.code === "string" ? error.code : "an unknown error");
 
 function canonical(path: string): string | null {
   try {
