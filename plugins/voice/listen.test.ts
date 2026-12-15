@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { createIntentHandler } from "../../src/messaging/intent.ts";
 import { createLedger } from "../../src/messaging/ledger.ts";
 import type { InboundEvent, ListenOptions } from "../../src/messaging/provider-contract.ts";
-import { BARGE_IN_MS, SHORT_UTTERANCE_MS, ECHO_TAIL_MS, type ListenerPorts, runListener } from "./listen.ts";
+import { ASLEEP_END_SILENCE_MS, BARGE_IN_MS, SHORT_UTTERANCE_MS, ECHO_TAIL_MS, type ListenerPorts, runListener } from "./listen.ts";
 import { DEFAULTS } from "./settings.ts";
 import { FRAME_MS, FRAME_SAMPLES } from "./levels.ts";
 
@@ -80,7 +80,7 @@ async function listen(scene: (room: Room, did: string[]) => Promise<void>, { rep
       words.push(heard);
       await feed(amplitude, Math.ceil(ms / FRAME_MS));
     },
-    hush: () => feed(0, 30),
+    hush: () => feed(0, Math.ceil(ports.settings.endSilenceMs / FRAME_MS) + 7),
     quiet: (ms) => feed(0, Math.ceil(ms / FRAME_MS)),
     playing: (on) => { playing = on; queued = on; },
     queued: (on) => { queued = on; },
@@ -126,6 +126,39 @@ async function listen(scene: (room: Room, did: string[]) => Promise<void>, { rep
 }
 
 const WOKE = ["earcon wake", "intent wake"];
+
+test("a pause of a second in the middle of a sentence does not cut it: the sentence is forwarded once, as one message", async () => {
+  const { did } = await listen(async (room) => {
+    await room.say("hey claude");
+    await room.talk("is that a reason why you're not very responsive", 1500);
+    await room.quiet(1000);
+    await room.talk("is that a reason why you're not very responsive to me?", 600);
+    await room.hush();
+  });
+  assert.deepEqual(did.filter((line) => line.startsWith("forward")), ["forward is that a reason why you're not very responsive to me?"]);
+});
+
+test("asleep, the pause after hey Claude still ends it at 700 ms, so a question after a second's pause is not joined to it and dropped as too long", async () => {
+  const { did } = await listen(async (room) => {
+    await room.talk("hey claude", 600);
+    await room.quiet(1000);
+    await room.talk("what is the board doing", SHORT_UTTERANCE_MS - 500);
+    await room.hush();
+  });
+  assert.deepEqual(did, [...WOKE, "offset", "forward what is the board doing"]);
+  assert.equal(ASLEEP_END_SILENCE_MS, 700);
+});
+
+test("endSilenceMs is the pause that ends an utterance: at 700 ms the same sentence is cut in two, as it was before it was a setting", async () => {
+  const { did } = await listen(async (room) => {
+    await room.say("hey claude");
+    await room.talk("is that a reason why you're not very responsive", 1500);
+    await room.quiet(1000);
+    await room.talk("to me?", 600);
+    await room.hush();
+  }, { endSilenceMs: 700 });
+  assert.deepEqual(did.filter((line) => line.startsWith("forward")), ["forward is that a reason why you're not very responsive", "forward to me?"]);
+});
 
 test("asleep, speech that is not the wake phrase is neither forwarded nor stored, and a long utterance is not even transcribed", async () => {
   const heard = await listen(async (room) => {

@@ -12,12 +12,12 @@ export class Vad {
   #loud = 0;
   #heard: Utterance | null = null;
 
-  /** Takes the next `frame`; returns the utterance it ended, or null. `overPlayback` raises both thresholds. */
-  push(frame: Int16Array, { overPlayback = false }: Readonly<{ overPlayback?: boolean }> = {}): Segment | null {
+  /** Takes the next `frame`; returns the utterance it ended, or null. `overPlayback` raises both thresholds; `endSilenceMs` is the silence that ends an utterance this frame begins. */
+  push(frame: Int16Array, { overPlayback = false, endSilenceMs = VAD.endSilenceMs }: Readonly<{ overPlayback?: boolean; endSilenceMs?: number }> = {}): Segment | null {
     const raise = overPlayback ? VAD.raisedDb : 0;
     if (this.#heard !== null) return this.#listenForEnd(this.#heard, frame, VAD.endDb + raise);
     this.#listenForStart(frame, VAD.startDb + raise);
-    if (this.#loud >= VAD.startFrames) this.#begin({ overPlayback });
+    if (this.#loud >= VAD.startFrames) this.#begin({ overPlayback, endSilenceMs });
     return null;
   }
 
@@ -31,7 +31,7 @@ export class Vad {
     return this.#heard === null ? null : { voicedMs: this.#heard.voicedMs, overPlayback: this.#heard.overPlayback };
   }
 
-  #begin(about: Readonly<{ overPlayback: boolean }>): void {
+  #begin(about: Readonly<{ overPlayback: boolean; endSilenceMs: number }>): void {
     const frames = this.#recent;
     this.reset();
     this.#heard = new Utterance(frames, about);

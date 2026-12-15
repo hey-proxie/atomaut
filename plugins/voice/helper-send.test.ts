@@ -12,6 +12,7 @@ import { FAKE_APP, type FakeHelperOptions, helperWorld } from "./fake-helper.ts"
 import { fakeServers } from "./fake-servers.ts";
 import { HelperClient } from "./helper-client.ts";
 import { createVoiceProvider } from "./index.ts";
+import { FRAME_MS, VAD } from "./levels.ts";
 import { BARGE_IN_MS } from "./listen.ts";
 import { realSleep } from "./seams.ts";
 import { voiceSettings } from "./settings.ts";
@@ -55,6 +56,8 @@ const speech = (frames: number) => {
   return audio;
 };
 const silence = (frames: number) => Buffer.alloc(frames * 960);
+/** Frames of silence that end an utterance at the default pause, with some to spare. */
+const UTTERANCE_END = Math.ceil(VAD.endSilenceMs / FRAME_MS) + 10;
 
 test("a reply is streamed to the helper as raw PCM at Kokoro's rate, and nothing but open is started: no ffplay, no afplay, no ffmpeg", async () => {
   const { provider, helper, programs, servers } = voice();
@@ -132,7 +135,7 @@ test("the listener hears from the helper's capture stream, not from ffmpeg, and 
   const world = voice({}, { transcript: "hey claude what is ready" });
   const done = world.listening();
   await until(() => world.helper.captures === 1);
-  world.helper.speak(Buffer.concat([speech(30), silence(30)]));
+  world.helper.speak(Buffer.concat([speech(30), silence(UTTERANCE_END)]));
   await until(() => world.heard.intents.length === 1 && world.heard.forwarded.length === 1);
   world.controller.abort();
   await done;
@@ -151,7 +154,7 @@ test("a person who talks over the reply stops it, without waiting for the uttera
   await until(() => world.helper.of("stop").length >= 1);
   assert.equal((await sending).interrupted, true, "the reply was cut while the person was still talking");
   assert.equal(world.helper.plays, 0);
-  world.helper.speak(silence(40));
+  world.helper.speak(silence(UTTERANCE_END));
   await realSleep(60);
   world.controller.abort();
   await done;
@@ -164,7 +167,7 @@ test("a stop phrase over the reply stops it and sends the stop intent", async ()
   await until(() => world.helper.captures === 1);
   const sending = world.provider.send({ text: "A long reply that goes on and on." });
   await until(() => world.helper.plays === 1 && world.isRecorded());
-  world.helper.speak(Buffer.concat([speech(BARGE_IN_MS / 30 + 6), silence(40)]));
+  world.helper.speak(Buffer.concat([speech(BARGE_IN_MS / 30 + 6), silence(UTTERANCE_END)]));
   await until(() => world.heard.intents.length === 1);
   assert.deepEqual([(await sending).interrupted, world.heard.intents, world.helper.plays], [true, ["stop"], 0]);
   world.controller.abort();
@@ -179,7 +182,7 @@ test("what the reply itself leaves in the microphone, under the raised threshold
   await until(() => world.helper.plays === 1 && world.isRecorded());
   const residue = Buffer.alloc(40 * 960);
   for (let at = 0; at < residue.length; at += 2) residue.writeInt16LE((at / 2) % 2 === 0 ? 300 : -300, at);
-  world.helper.speak(Buffer.concat([residue, silence(40)]));
+  world.helper.speak(Buffer.concat([residue, silence(UTTERANCE_END)]));
   await realSleep(80);
   assert.deepEqual([world.helper.of("stop"), world.heard.intents, world.heard.forwarded, world.helper.plays], [[], [], [], 1], "an echo of -40 dBFS neither cuts the reply nor wakes anything");
   await world.provider.interrupt?.();
