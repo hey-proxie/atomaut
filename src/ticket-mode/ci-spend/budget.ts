@@ -4,6 +4,7 @@
 // again at each further whole budget (three times, four times), because a hold that fired once and never again would let a loop run on unchecked. The hold is the board's own act and no person's: it stops a live run and queues it again. A HOLD IS FOR NEW CI ONLY (`holdDue`, HEY-122): a BACKFILL, CI read late from runs older than the ticket's first full read or last hold, never holds; an ADVISORY ticket (only public repositories, whose minutes are not billed) is warned and never held.
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
 import type { TicketCi } from "./store.ts";
+import { totalsOf } from "./weigh.ts";
 
 /** The weighted CI minutes a ticket may run before the board warns its worker when the host file names no budget (`tickets.ciBudgetMinutes`). */
 export const DEFAULT_CI_BUDGET_MINUTES = 300;
@@ -42,13 +43,14 @@ function timesHeld(record: BudgetRecord | undefined, budget: number): number {
 }
 
 /**
- * Whether a hold that {@link budgetStep} names may be taken at `now`, on what the ticket's `record` holds: `due`, or why not. `unread`: its history has not been read in full. `backfill`: none of `runs` was created since that read and the last
- * hold, so the total grew by old runs only. `gap`: the last hold was under {@link HOLD_GAP_MS} ago. PURE.
+ * Whether a hold that {@link budgetStep} names may be taken at `now`, on what the ticket's `record` holds: `due`, or why not. `unread`: its history has not been read in full. `backfill`: the `runs` created since that read and the last hold did not
+ * take the total past a further whole `budget` (above 0), which the older runs had already reached without them. `gap`: the last hold was under {@link HOLD_GAP_MS} ago. PURE.
  */
-export function holdDue(record: BudgetRecord | undefined, runs: readonly Pick<BranchCiRun, "createdAt">[], now: number): "due" | "unread" | "backfill" | "gap" {
+export function holdDue(record: BudgetRecord | undefined, runs: readonly BranchCiRun[], { budget, now }: Readonly<{ budget: number; now: number }>): "due" | "unread" | "backfill" | "gap" {
   if (record?.historyReadAt === undefined) return "unread";
   const since = Math.max(record.historyReadAt, record.heldAt ?? 0);
-  if (!runs.some((run) => Date.parse(run.createdAt) > since)) return "backfill";
+  const multipleOf = (some: readonly BranchCiRun[]): number => Math.floor(totalsOf(some).weighted / budget);
+  if (multipleOf(runs) <= multipleOf(runs.filter((run) => !(Date.parse(run.createdAt) > since)))) return "backfill";
   return record.heldAt === undefined || now - record.heldAt >= HOLD_GAP_MS ? "due" : "gap";
 }
 

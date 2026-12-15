@@ -75,11 +75,14 @@ export function recordAdvisory(queue: Queue, key: string, { advisory }: Readonly
   return { ...queue, ciSpend: { ...queue.ciSpend, [key]: advisory ? { ...held, advisory } : withoutKeys(held, "advisory") } };
 }
 
-/** The records with those of tickets no longer on the queue cut to the {@link GONE_TICKETS_MAX} read most recently. PURE. */
+/** The `records` with those of tickets no longer on `queue` cut to {@link GONE_TICKETS_MAX}: the ones that hold runs first, so that a ticket which ran nothing takes no total's place, and then the ones read most recently. PURE. */
 function withoutOldGone(queue: Queue, records: Readonly<Record<string, TicketCi>>): Readonly<Record<string, TicketCi>> {
   const onQueue = new Set(queue.entries.map((entry) => entry.ticket.key));
   const gone = Object.keys(records).filter((key) => !onQueue.has(key));
   if (gone.length <= GONE_TICKETS_MAX) return records;
-  const dropped = new Set(gone.map((key, order) => ({ key, order })).sort((a, b) => records[b.key]!.readAt - records[a.key]!.readAt || b.order - a.order).slice(GONE_TICKETS_MAX).map(({ key }) => key));
+  const dropped = new Set(gone.map((key, order) => ({ key, order })).sort((a, b) => ranOf(records[b.key]!) - ranOf(records[a.key]!) || records[b.key]!.readAt - records[a.key]!.readAt || b.order - a.order).slice(GONE_TICKETS_MAX).map(({ key }) => key));
   return Object.fromEntries(Object.entries(records).filter(([key]) => !dropped.has(key)));
 }
+
+/** 1 for a `record` that holds a run, 0 for one that holds none. */
+const ranOf = (record: TicketCi): number => (Object.keys(record.runs).length > 0 ? 1 : 0);

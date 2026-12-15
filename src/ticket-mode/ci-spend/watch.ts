@@ -92,21 +92,33 @@ function firstReadsLimited(ctx: PoolContext, due: readonly Entry[]): Entry[] {
 
 /** Act on the budget for the run of ticket `key`, from the runs `ctx`'s queue holds now, with this sweep's `settings`. */
 async function act(ctx: PoolContext, key: string, settings: CiSettings): Promise<void> {
-  const { budget } = settings;
-  const entry = find(ctx.store.get(), key);
-  if (entry === undefined || !readable(entry)) return;
-  const weighted = weightedOf(ctx, key);
-  if (budget <= 0 || weighted <= budget) return;
-  const spending: Spending = { entry, weighted, budget, advisory: await markedAdvisory(ctx, entry, settings) };
-  const step = budgetStep(weighted, budget, ctx.store.get().ciSpend?.[key]);
+  const spending = await spendingOf(ctx, key, settings);
+  if (spending === null) return;
+  const step = budgetStep(spending.weighted, spending.budget, ctx.store.get().ciSpend?.[key]);
   if (step.kind === "warn") await warn(ctx, spending);
   else if (step.kind === "hold") await holdOrWarn(ctx, spending, step.multiple);
 }
 
-/** Whether the run of `entry` is advisory, recorded on `ctx`'s queue: it works only in public repositories, and `settings` do not hold those. */
+/**
+ * The run of ticket `key` on `ctx` and its spend against the budget of `settings`, or null when there is nothing to act on. The visibility is asked without holding the loop, so the run is taken as it is after the answer: one that a person began to
+ * talk to, or that stopped running, is not acted on as it was before.
+ */
+async function spendingOf(ctx: PoolContext, key: string, settings: CiSettings): Promise<Spending | null> {
+  const { budget } = settings;
+  const asked = find(ctx.store.get(), key);
+  const weighted = weightedOf(ctx, key);
+  const overBudget = budget > 0 && weighted > budget;
+  if (asked === undefined || !readable(asked) || !overBudget) return null;
+  const advisory = await markedAdvisory(ctx, asked, settings);
+  const entry = find(ctx.store.get(), key);
+  return entry === undefined || !readable(entry) ? null : { entry, weighted, budget, advisory };
+}
+
+/** Whether the run of `entry` is advisory, recorded on `ctx`'s queue when that changes (an idle sweep writes nothing): it works only in public repositories, and `settings` do not hold those. */
 async function markedAdvisory(ctx: PoolContext, entry: Entry, { holdPublic }: CiSettings): Promise<boolean> {
+  const key = entry.ticket.key;
   const advisory = !holdPublic && await onlyPublic(ctx, entry);
-  update(ctx, (queue) => recordAdvisory(queue, entry.ticket.key, { advisory }));
+  if ((ctx.store.get().ciSpend?.[key]?.advisory === true) !== advisory) update(ctx, (queue) => recordAdvisory(queue, key, { advisory }));
   return advisory;
 }
 
@@ -114,11 +126,11 @@ async function markedAdvisory(ctx: PoolContext, entry: Entry, { holdPublic }: Ci
 async function holdOrWarn(ctx: PoolContext, spending: Spending, multiple: number): Promise<void> {
   const { entry: { ticket: { key } }, weighted, budget, advisory } = spending;
   const record = ctx.store.get().ciSpend?.[key];
-  const gate = holdDue(record, runsOf(ctx.store.get(), key), ctx.now());
+  const gate = holdDue(record, runsOf(ctx.store.get(), key), { budget, now: ctx.now() });
   if (gate === "due" && !advisory) return hold(ctx, spending, multiple);
   if (gate === "backfill") {
     update(ctx, (queue) => recordBudgetStep(queue, key, { held: multiple, heldBudget: budget }));
-    log(`${key}: its ticket's CI is ~${weighted} weighted minutes (${multiple}× the budget of ${budget}), and no run since its history was read or its last hold is new, so it is not held`);
+    log(`${key}: its ticket's CI is ~${weighted} weighted minutes (${multiple}× the budget of ${budget}), which CI run since its history was read or its last hold did not take it to, so it is not held`);
   }
   if (record?.warned === undefined) await warn(ctx, spending);
 }

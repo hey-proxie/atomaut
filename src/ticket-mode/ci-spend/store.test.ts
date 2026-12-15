@@ -86,3 +86,10 @@ test("HEY-122: the first full read is kept, and it, the last hold and the budget
   const record = loaded.ciSpend!["NBF-1"]!;
   assert.deepEqual([record.historyReadAt, record.held, record.heldBudget, record.heldAt, record.warned, loaded.ciBudget], [15, 2, 300, 40, undefined, 0]);
 });
+
+test("HEY-122: a gone ticket that ran nothing is dropped before an older one that holds runs", () => {
+  let queue: Queue = { ...recordRuns(queued("NBF-1"), "NBF-1", [run(1, "completed")], 1), entries: [] };
+  for (let n = 0; n < GONE_TICKETS_MAX; n++) queue = recordRuns(queue, `EMPTY-${n}`, [], 100 + n, 100 + n);
+  assert.ok("NBF-1" in queue.ciSpend!, "the ticket with a total is kept");
+  assert.equal(Object.keys(queue.ciSpend!).length, GONE_TICKETS_MAX);
+});

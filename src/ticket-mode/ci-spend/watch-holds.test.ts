@@ -209,3 +209,53 @@ test("HEY-122: a budget raised in the host file lifts a hold that is due, at the
   neverHeld(rig);
   assert.equal(rig.store.get().ciBudget, 1000);
 });
+
+test("HEY-122: old runs read late hold nothing when they arrive with a small new run", async () => {
+  const rig = await board({ budget: 10, runs: [old(1, 1)] });
+  await rig.sweep();
+  rig.push(2, [job(["ubuntu-latest"], 1)]);
+  rig.listRuns(old(3, 5));
+  await rig.sweep();
+  neverHeld(rig);
+  assert.deepEqual([ciViewOf(rig.store.get(), rig.entry(KEY), 10)?.ticket.weighted, rig.record()?.held], [61, 6]);
+});
+
+/** `rig`'s code host answers that its repository is private, after running `meanwhile`: what happens on the board while the visibility is being asked. */
+function answersAfter(rig: Rig, meanwhile: () => void) {
+  rig.fake.seedMergeFlow(REPOSITORY, PRIVATE);
+  const read = rig.fake.readMergeFlow!.bind(rig.fake);
+  const readMergeFlow: typeof read = async (repository) => {
+    meanwhile();
+    return read(repository);
+  };
+  Object.assign(rig.fake, { readMergeFlow });
+}
+
+test("HEY-122: a person who begins to talk to a run while its visibility is asked keeps its workspace", async () => {
+  const rig = await board({ budget: 10 });
+  await rig.sweep();
+  answersAfter(rig, () => talking(rig, { talk: true }));
+  rig.push(1, [job(["macos-14"], 3)]);
+  await rig.sweep();
+  neverHeld(rig);
+  assert.equal(rig.prompts().length, 0);
+});
+
+/** How many times the queue of `rig` is written by `work`. */
+async function writesOf(rig: Rig, work: () => Promise<void>): Promise<number> {
+  const { set } = rig.store;
+  let writes = 0;
+  const counting: typeof set = (next) => {
+    writes += 1;
+    set(next);
+  };
+  Object.assign(rig.store, { set: counting });
+  await work();
+  return writes;
+}
+
+test("HEY-122: a sweep that finds nothing changed does not write the queue, for a run past its budget", async () => {
+  const rig = await pushedPastTwice({ [REPOSITORY]: PUBLIC });
+  await rig.sweep();
+  assert.equal(await writesOf(rig, rig.sweep), 0);
+});

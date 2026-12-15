@@ -49,21 +49,29 @@ test("A11-261: the hold's reason names the total and the multiple of the budget"
   assert.equal(holdReason(940, 300, 3), "Held: CI ~940 min, over 3 times this ticket's budget of 300");
 });
 
-test("HEY-122: a hold is due once the history is read, for a run created since it and since the last hold, and half an hour after that hold", () => {
+test("HEY-122: a hold is due once the history is read, when runs since it and since the last hold reach a further multiple, and half an hour after that hold", () => {
   const READ = Date.UTC(2026, 9, 25, 10, 0, 0);
   const HELD = READ + 60_000;
-  const at = (ms: number) => [{ createdAt: new Date(ms).toISOString() }];
+  const run = (createdAt: number, minutes: number) => ({
+    id: createdAt, headSha: `head-${createdAt}`, status: "completed" as const, createdAt: new Date(createdAt).toISOString(),
+    jobs: [{ labels: ["ubuntu-latest"], startedAt: new Date(createdAt).toISOString(), completedAt: new Date(createdAt + minutes * 60_000).toISOString() }],
+  });
+  const read = { historyReadAt: READ };
+  const held = { historyReadAt: READ, heldAt: HELD };
+  const after = HELD + HOLD_GAP_MS;
   const rows = [
-    ["no record", undefined, at(READ + 1000), HELD, "unread"],
-    ["history not read", { warned: 1 }, at(READ + 1000), HELD, "unread"],
-    ["only runs from before the read", { historyReadAt: READ }, at(READ - 1000), HELD, "backfill"],
-    ["a run created as the read began", { historyReadAt: READ }, at(READ), HELD, "backfill"],
-    ["a run since the read", { historyReadAt: READ }, at(READ + 1000), HELD, "due"],
-    ["only runs from before the last hold", { historyReadAt: READ, heldAt: HELD }, at(HELD - 1000), HELD + HOLD_GAP_MS, "backfill"],
-    ["a run since the hold, inside the gap", { historyReadAt: READ, heldAt: HELD }, at(HELD + 1000), HELD + HOLD_GAP_MS - 1, "gap"],
-    ["a run since the hold, after the gap", { historyReadAt: READ, heldAt: HELD }, at(HELD + 1000), HELD + HOLD_GAP_MS, "due"],
+    ["no record", undefined, [run(READ + 1000, 20)], HELD, "unread"],
+    ["history not read", { warned: 1 }, [run(READ + 1000, 20)], HELD, "unread"],
+    ["only runs from before the read", read, [run(READ - 1000, 20)], HELD, "backfill"],
+    ["a run created as the read began", read, [run(READ, 20)], HELD, "backfill"],
+    ["a run since the read", read, [run(READ + 1000, 20)], HELD, "due"],
+    ["old runs reach the multiple, a small new one adds to it", read, [run(READ - 1000, 60), run(READ + 1000, 1)], HELD, "backfill"],
+    ["a new run takes old ones past a multiple", read, [run(READ - 1000, 19), run(READ + 1000, 1)], HELD, "due"],
+    ["only runs from before the last hold", held, [run(HELD - 1000, 30)], after, "backfill"],
+    ["a run since the hold, inside the gap", held, [run(HELD - 1000, 20), run(HELD + 1000, 10)], after - 1, "gap"],
+    ["a run since the hold, after the gap", held, [run(HELD - 1000, 20), run(HELD + 1000, 10)], after, "due"],
   ] as const;
-  for (const [name, record, runs, now, expected] of rows) assert.equal(holdDue(record, runs, now), expected, name);
+  for (const [name, record, runs, now, expected] of rows) assert.equal(holdDue(record, runs, { budget: 10, now }), expected, name);
   assert.equal(HOLD_GAP_MS, 30 * 60_000);
 });
 
