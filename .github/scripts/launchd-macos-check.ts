@@ -11,7 +11,7 @@
 //   6. cleanup, which always runs once step 1 passed: `agent-org stop instance`, then `launchctl print` no longer finds the label;
 //   7. the verdict, `launchd-macos: passed` (exit 0) or `launchd-macos: failed: <the first failure>` (exit 1), always the last line.
 //
-// Usage: node .github/scripts/launchd-macos-check.ts
+// Usage: node .github/scripts/launchd-macos-check.ts, in a GitHub Actions job only: it replaces and then stops the real instance service of the user it runs as, so it refuses when GITHUB_ACTIONS is not `true`.
 
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
@@ -28,6 +28,10 @@ const NOT_LOADED = [3, 113];
 export const UNLOAD_POLLS = 120;
 export const UNLOAD_POLL_MS = 250;
 const LAUNCHCTL_UNAVAILABLE = 127;
+/** `launchctl print gui/<uid>` can run long; the default 1 MiB buffer would read as "no gui domain". */
+const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
+/** The check replaces and then disables the REAL instance service of the user it runs as, so it refuses to run anywhere but a hosted runner's job. */
+export const NOT_A_RUNNER = `${SAY_PREFIX}failed: this check registers and then stops the instance service of the user running it, so it runs only in a GitHub Actions job (GITHUB_ACTIONS=true); no registration was run`;
 
 export type RunResult = Readonly<{ status: number; stdout: string; stderr: string }>;
 
@@ -220,7 +224,7 @@ class LaunchdCheck {
 }
 
 function runForReal(file: string, args: readonly string[], env: Readonly<Record<string, string>> = {}): RunResult {
-  const result = spawnSync(file, [...args], { encoding: "utf8", env: { ...process.env, ...env } });
+  const result = spawnSync(file, [...args], { encoding: "utf8", maxBuffer: MAX_OUTPUT_BYTES, env: { ...process.env, ...env } });
   if (result.error !== undefined) return { status: LAUNCHCTL_UNAVAILABLE, stdout: "", stderr: result.error.message };
   return { status: result.status ?? 1, stdout: result.stdout, stderr: result.stderr };
 }
@@ -248,6 +252,10 @@ function copyTreeForReal(from: string, to: string): void {
 }
 
 function main(): void {
+  if (process.env.GITHUB_ACTIONS !== "true") {
+    console.log(NOT_A_RUNNER);
+    process.exit(1);
+  }
   const root = realpathSync(join(dirname(fileURLToPath(import.meta.url)), "..", ".."));
   // The real path, because node reports a module's path with symlinks resolved and the plist names that one.
   const tempDir = mkdtempSync(join(realpathSync(process.env.RUNNER_TEMP || tmpdir()), "launchd-macos-"));
