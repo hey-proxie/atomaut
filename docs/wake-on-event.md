@@ -16,7 +16,7 @@ A `working` outcome may list the events it waits on, and by when:
 - One to 20 items, repeats dropped. Items are checked for shape only when the file is written (`src/ticket-mode/wait-on/wait-parse.ts`); whether the job, run, pull request or ticket exists is the board's reading.
 - With no top-level `until` the deadline is 3 hours after the outcome file's time, so a newer `working` outcome starts it again. There is no cap.
 - `waitingOn` as a **string** is a different thing: free text naming background work the worker's own shell or Monitor holds (A11-236). The board cannot read it, so it only watches its bound. A plain `working` with neither is valid as before.
-- The stop hook lets a declared `working` stop with no shell or Monitor running, since the board wakes the worker. A second stop on the same file after the board woke the worker is refused, as for any `working`.
+- The stop hook lets a declared `working` stop with no shell, Monitor or background agent running, since the board wakes the worker. A second stop on the same file after the board woke the worker is refused, as for any `working`.
 
 ## What the board does
 

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { lastAssistantText, liveBackgroundWork, paneBackgroundWork } from "./background-work.ts";
 
-/** A transcript line for an assistant's tool call, as Claude Code writes it. */
+/** A transcript line for an assistant's call `id` of the tool `name` with `input`, as Claude Code writes it. */
 const call = (id: string, name: string, input: Record<string, unknown>) =>
   JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id, name, input }] } });
 
@@ -11,16 +11,16 @@ const call = (id: string, name: string, input: Record<string, unknown>) =>
 const result = (id: string, text: string) =>
   JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, content: text }] } });
 
-/** A transcript line for a `<task-notification>`, as a user message carries it. */
+/** A transcript line for the `<task-notification>` of task `id` with `body`, as a user message carries it. */
 const notice = (id: string, body: string) => JSON.stringify({ type: "user", message: { role: "user", content: `<task-notification>\n<task-id>${id}</task-id>\n${body}</task-notification>` } });
 
-/** A background Bash the session started: its tool call and the result that names its id. */
+/** A background Bash the session started: its tool call `callId` and the result that names its id, `taskId`. */
 const shell = (callId: string, taskId: string) => [
   call(callId, "Bash", { command: "pnpm fleet:patch", run_in_background: true }),
   result(callId, `Command running in background with ID: ${taskId}. Output is being written to: /tmp/tasks/${taskId}.output. You will be notified when it completes.`),
 ];
 
-/** A Monitor the session armed: its tool call and the result that names its task. */
+/** A Monitor the session armed: its tool call `callId` and the result that names its task, `taskId`. */
 const monitor = (callId: string, taskId: string) => [
   call(callId, "Monitor", { command: "until ! kill -0 1313321; do sleep 5; done", description: "fleet patch", timeout_ms: 1800000 }),
   result(callId, `Monitor started (task ${taskId}, expires in 30m unless the source ends first; you get one notice at expiry).`),
@@ -29,9 +29,9 @@ const monitor = (callId: string, taskId: string) => [
 const transcript = (...lines: string[]) => lines.join("\n");
 
 test("a background shell started and not yet ended is live, and the shell's completion ends it", () => {
-  assert.deepEqual(liveBackgroundWork(transcript(...shell("t1", "bjag9qo4g"))), { shells: ["bjag9qo4g"], monitors: [] }, "POSITIVE: a background shell with no ending");
+  assert.deepEqual(liveBackgroundWork(transcript(...shell("t1", "bjag9qo4g"))), { shells: ["bjag9qo4g"], monitors: [], agents: [] }, "POSITIVE: a background shell with no ending");
   const ended = transcript(...shell("t1", "bjag9qo4g"), notice("bjag9qo4g", "<status>completed</status>\n<summary>Background command \"fleet\" completed (exit code 0)</summary>\n"));
-  assert.deepEqual(liveBackgroundWork(ended), { shells: [], monitors: [] }, "CONTROL: its completion notice ends it");
+  assert.deepEqual(liveBackgroundWork(ended), { shells: [], monitors: [], agents: [] }, "CONTROL: its completion notice ends it");
   const failed = transcript(...shell("t1", "bjag9qo4g"), notice("bjag9qo4g", "<status>failed</status>\n"));
   assert.deepEqual(liveBackgroundWork(failed).shells, [], "a failed shell is ended too");
 });
@@ -51,10 +51,66 @@ test("two background shells, one of them ended, leave one live; a Monitor's even
   assert.deepEqual(liveBackgroundWork(expired).monitors, [], "its expiry ends it");
 });
 
+/** A background agent the session started: the call `callId` to `tool`, as Claude Code writes it, with no `run_in_background`, and the launch result that names `agentId`. */
+const agent = (callId: string, agentId: string, tool = "Agent") => [
+  call(callId, tool, { description: "Review the diff", subagent_type: "general-purpose", prompt: "Find every behaviour the diff changes." }),
+  result(callId, `Async agent launched successfully. (This tool result is internal metadata.)\nagentId: ${agentId} (internal ID - do not mention to user.)\nThe agent is working in the background.`),
+];
+
+/** The `<task-notification>` of task `id` with `body`, as a queue `operation` carries it. Claude Code writes the same text again when it removes it. */
+const queued = (operation: "enqueue" | "remove", id: string, body: string) =>
+  JSON.stringify({ type: "queue-operation", operation, content: `<task-notification>\n<task-id>${id}</task-id>\n${body}</task-notification>` });
+
+/** A SendMessage `callId` to the agent `to`, and its result, `answer`. */
+const message = (callId: string, to: string, answer: Record<string, unknown>) =>
+  [call(callId, "SendMessage", { to, summary: "check the fix", message: "Check the fix." }), result(callId, JSON.stringify(answer))];
+
+const DONE = "<status>completed</status>\n<summary>Agent \"Review the diff\" finished</summary>\n";
+
+test("HEY-93: a background Agent with no ending is live", () => {
+  const started = agent("a1", "a73566d90b192c058");
+  assert.deepEqual(liveBackgroundWork(transcript(...started)), { shells: [], monitors: [], agents: ["a73566d90b192c058"] }, "POSITIVE: launched, not yet ended");
+  assert.deepEqual(liveBackgroundWork(transcript(...agent("a1", "a73566d90b192c058", "Task"))).agents, ["a73566d90b192c058"], "POSITIVE: the tool's earlier name");
+  const endings = {
+    "a queued completion notice": queued("enqueue", "a73566d90b192c058", DONE),
+    "a completion notice in a user message": notice("a73566d90b192c058", DONE),
+    "a failure": notice("a73566d90b192c058", "<status>failed</status>\n"),
+    "a TaskStop": call("k1", "TaskStop", { task_id: "a73566d90b192c058" }),
+  };
+  for (const [name, ending] of Object.entries(endings)) assert.deepEqual(liveBackgroundWork(transcript(...started, ending)).agents, [], `CONTROL: ${name} ends it`);
+  const foreground = transcript(call("a2", "Agent", { description: "d", prompt: "p" }), result("a2", "The diff changes nothing you meant to keep."));
+  assert.deepEqual(liveBackgroundWork(foreground).agents, [], "CONTROL: a foreground agent answers with its report, and starts no background work");
+});
+
+test("HEY-93: a finished agent that a SendMessage resumes is live again, until it finishes again", () => {
+  const first = queued("enqueue", "abc123", `${DONE}<result>first</result>\n`);
+  const resumed = [...agent("a1", "abc123"), first, ...message("s1", "abc123", { success: true, message: "Resuming agent abc123", resumedAgentId: "abc123" })];
+  assert.deepEqual(liveBackgroundWork(transcript(...resumed)).agents, ["abc123"], "POSITIVE: the resume starts it again");
+  const lateCopy = queued("remove", "abc123", `${DONE}<result>first</result>\n`);
+  assert.deepEqual(liveBackgroundWork(transcript(...resumed, lateCopy)).agents, ["abc123"], "the queue's copy of the first ending does not end the resumed run");
+  const again = queued("enqueue", "abc123", `${DONE}<result>second</result>\n`);
+  assert.deepEqual(liveBackgroundWork(transcript(...resumed, lateCopy, again)).agents, [], "CONTROL: its second completion notice ends it");
+  const notResumed = [...agent("a1", "abc123"), first, ...message("s1", "abc123", { success: true, message: "Message queued for delivery to abc123 at its next tool round." })];
+  assert.deepEqual(liveBackgroundWork(transcript(...notResumed)).agents, [], "CONTROL: a message that resumed nothing starts nothing");
+});
+
+test("HEY-93: a foreground Bash call that Claude Code moved to the background is a live shell, however it was moved", () => {
+  const moved = (answer: string) => liveBackgroundWork(transcript(call("t1", "Bash", { command: "pnpm test" }), result("t1", answer))).shells;
+  assert.deepEqual(moved("Command did not complete within its 120s timeout and was moved to the background (ID: b8655oc0s). Output is being written to: /tmp/x."), ["b8655oc0s"], "on its timeout");
+  assert.deepEqual(moved("Command was moved to the background (ID: bgdmhzb41) so that a message that arrived while it was running can reach you; it was not interrupted."), ["bgdmhzb41"], "for a message");
+});
+
+test("HEY-93: a foreground result that only quotes a launch line starts nothing", () => {
+  const report = transcript(call("a1", "Agent", { prompt: "p" }), result("a1", "The transcript shows:\nAsync agent launched successfully.\nagentId: a73566d90b192c058"));
+  const output = transcript(call("t1", "Bash", { command: "cat log" }), result("t1", "log: Command was moved to the background (ID: bgdmhzb41)"));
+  assert.deepEqual(liveBackgroundWork(report), { shells: [], monitors: [], agents: [] }, "a foreground agent's report");
+  assert.deepEqual(liveBackgroundWork(output), { shells: [], monitors: [], agents: [] }, "a foreground command's output");
+});
+
 test("garbage lines are skipped, never fatal, and what they hold is not counted", () => {
   const noisy = transcript("not json at all", "{\"type\":", "", ...shell("t1", "ddd444"), "[1, 2, 3]", "null");
   assert.deepEqual(liveBackgroundWork(noisy).shells, ["ddd444"], "the live shell is still found around the garbage");
-  assert.deepEqual(liveBackgroundWork("garbage\n{not json"), { shells: [], monitors: [] });
+  assert.deepEqual(liveBackgroundWork("garbage\n{not json"), { shells: [], monitors: [], agents: [] });
 });
 
 test("A11-31 CONTROL: a process the worker detached itself, with no background flag and no Monitor, is not live work that wakes the session", () => {
@@ -62,15 +118,15 @@ test("A11-31 CONTROL: a process the worker detached itself, with no background f
     call("t1", "Bash", { command: "nohup pnpm fleet:patch > patch.log 2>&1 & echo $!" }),
     result("t1", "1313321"),
   );
-  assert.deepEqual(liveBackgroundWork(detached), { shells: [], monitors: [] }, "nothing the board can count will wake the session");
+  assert.deepEqual(liveBackgroundWork(detached), { shells: [], monitors: [], agents: [] }, "nothing the board can count will wake the session");
   const foreground = transcript(call("t2", "Bash", { command: "pnpm fleet:patch" }), result("t2", "patched 3 boxes"));
-  assert.deepEqual(liveBackgroundWork(foreground), { shells: [], monitors: [] }, "a foreground call is not background work either");
+  assert.deepEqual(liveBackgroundWork(foreground), { shells: [], monitors: [], agents: [] }, "a foreground call is not background work either");
 });
 
 test("a result that names no task id, or a notice for a task never started, changes nothing", () => {
   const unnamed = transcript(call("t1", "Bash", { command: "x", run_in_background: true }), result("t1", "the output, with no id in it"));
-  assert.deepEqual(liveBackgroundWork(unnamed), { shells: [], monitors: [] });
-  assert.deepEqual(liveBackgroundWork(notice("zzz999", "<status>completed</status>\n")), { shells: [], monitors: [] });
+  assert.deepEqual(liveBackgroundWork(unnamed), { shells: [], monitors: [], agents: [] });
+  assert.deepEqual(liveBackgroundWork(notice("zzz999", "<status>completed</status>\n")), { shells: [], monitors: [], agents: [] });
 });
 
 test("the pane's status line counts shells and monitors: `· 1 shell, 1 monitor` is one of each, and a pane with no background work counts none", () => {

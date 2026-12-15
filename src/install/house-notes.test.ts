@@ -64,6 +64,7 @@ test("A11-245: the shipped working lines say to declare a wait the board reads a
   assert.ok(declared.includes("Never write a wait loop, a `sleep` or a `pgrep -f`"), "no wait loops");
   const own = lines.find((line) => line.startsWith("- Still running your own background work")) ?? "";
   assert.ok(own.includes("\"waitingOn\": \"<what>\", \"until\": \"<ISO time>\""), "the string form stays, for a worker's own shell or Monitor");
+  assert.ok(own.startsWith("- Still running your own background work (a shell, a Monitor or a background agent):"), "HEY-93: a background agent is its own work too");
 });
 
 test("A11-275: the shipped worker notes send an ask only the person's session can do to a `session` wait, with its shape and both routes, and never to needs-human", () => {

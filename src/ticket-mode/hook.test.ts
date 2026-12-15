@@ -647,6 +647,22 @@ test("A11-85: `working` with a live background shell or Monitor is accepted and 
   assert.equal(stopVerdict(dir, { transcriptPath: transcriptIn(dir, stopped) }).code, 2, "CONTROL: a Monitor its TaskStop ended wakes nothing, so the stop is refused");
 });
 
+test("HEY-93: working with a live background agent is accepted", () => {
+  const dir = tmpDir("ticket-hook-agent-");
+  const outcome = writeWorkingOutcome(dir, "the review subagent is still running");
+  const agent = [
+    JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id: "a1", name: "Agent", input: { description: "Review the diff", prompt: "p" } }] } }),
+    JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "a1", content: [{ type: "text", text: "Async agent launched successfully.\nagentId: a73566d90b192c058 (internal ID)" }] }] } }),
+  ].join("\n");
+  assert.deepEqual(stopVerdict(dir, { transcriptPath: transcriptIn(dir, agent) }), { code: 0, say: [] }, "POSITIVE: a live agent lets it through, silently");
+  assert.equal(readFileSync(join(dir, "working-stop"), "utf8"), "1000000", "and the stamp is written with the file's time, in ms");
+  const finished = `${agent}\n${JSON.stringify({ type: "queue-operation", operation: "enqueue", content: "<task-notification>\n<task-id>a73566d90b192c058</task-id>\n<status>completed</status>\n</task-notification>" })}`;
+  utimesSync(outcome, 2000, 2000);
+  const refused = stopVerdict(dir, { transcriptPath: transcriptIn(dir, finished) });
+  assert.equal(refused.code, 2, "CONTROL: a finished agent wakes nothing");
+  assert.match(refused.say[0], /nothing is running that will wake you; .*\(a background shell, a Monitor or a background agent\) is running/);
+});
+
 test("A11-245: a `working` that declares what it waits on stops with no background work running, because the board wakes the worker; a second stop on the same file is refused, and an undeclared one still is", () => {
   const dir = tmpDir("ticket-hook-declared-");
   const outcome = join(dir, "outcome.json");

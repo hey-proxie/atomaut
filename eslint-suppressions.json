@@ -17690,32 +17690,6 @@
   "src/ticket-mode/background-work.test.ts": {
     "clean-code-book/ai-no-inline-comments": {
       "count": 1
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 9
-    }
-  },
-  "src/ticket-mode/background-work.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 4
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 6
-    },
-    "clean-code-book/max-block-statements": {
-      "count": 4
-    },
-    "clean-code-book/no-complex-condition": {
-      "count": 1
-    },
-    "complexity": {
-      "count": 1
-    },
-    "max-depth": {
-      "count": 8
-    },
-    "max-lines-per-function": {
-      "count": 1
     }
   },
   "src/ticket-mode/batch-order.test.ts": {
