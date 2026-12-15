@@ -18,6 +18,7 @@ import { idleFillQueueView } from "./idle-fill/figures.ts";
 import type { TicketCheck } from "./board-view.ts";
 import type { Ticket } from "./source.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
+import { heldRepoOf, holdWords } from "./repo-holds/holds.ts";
 
 /**
  * The fields of a run the list pages read. It is the fields of `ViewEntry` (`board-view/view-types-and-filters.ts`), which every function the pages run on a run is typed by, and `tokens`, which a row draws. The UI's types
@@ -40,6 +41,8 @@ export type QueueListEntry = Readonly<Omit<Pick<Entry, (typeof LIST_FIELDS)[numb
   /** The planner's round for a wait cycle (A11-497), as the list reads it: the cycle's id alone, not the run it replaced. */
   cycleRound?: Readonly<{ id: string }>;
   ci?: CiView;
+  /** Set on a queued run whose repository the board holds (HEY-109): see `ViewEntry.repoHold`. */
+  repoHold?: Readonly<{ repo: string; reason: string }>;
 }>;
 
 /** A run in full, as its own page reads it: the list's fields, and whichever of the rest the board holds. A list entry is one, so a page can draw from the list until the full read answers. */
@@ -75,12 +78,23 @@ export function queueView(board: ViewBoard) {
   // opened a pull request (`openedPullLog`); a run's page reads its own (`queueEntryView`).
   const stored = board.store.get();
   const queue = withoutKeys(stored, "ciSpend", "interventions", "runLog");
-  const entries = queue.entries.map((entry) => listEntry(entry, ciOf(board, board.store.get(), entry)));
+  const entries = queue.entries.map((entry) => ({ ...listEntry(entry, ciOf(board, board.store.get(), entry)), ...repoHoldOf(entry, stored) }));
   // `update`: the version this instance runs and the breaking update that drains, if one does (A11-169), so the page words the banner and each run's line from one reading. `afterMergeChecks`: the open checks, oldest first (A11-277).
   // `publishWhen`: when a run can be published here (`tickets.providers.publish.when`), so the page ticks the runs `queuePublish` accepts. `live`: every live run by the rule `update` counts them by, writer runs of
   // every mode and the publish run among them, which `agent-org mcp`'s `restart_board` refuses to restart under (A11-504).
   return { ...queue, entries, live: liveRunsOf(board.store.get()), publishWhen: board.settings.publishWhen, openedPullLog: openedPullLog(stored.runLog), writers: (queue.writers ?? []).filter(isTicketWriter).map(shownWriter), held: board.pool.held?.() ?? null, pulls: board.pool.pullReviews?.() ?? {}, claimWarning: board.pool.claimWarning?.() ?? null, hostAlerts: board.pool.hostAlerts?.() ?? [], update: board.update(),
     ...afterMergeQueueView(board.settings.stateDir, (board.now ?? Date.now)()), ...idleFillQueueView(board.settings, (board.now ?? Date.now)()) };
+}
+
+/**
+ * The hold a queued run's repository is under, as its card is sent it (HEY-109): `{ repoHold: { repo, reason } }`, or nothing for a run whose repository is not held. PURE.
+ *
+ * @param entry the run
+ * @param queue the queue holding the repositories
+ */
+function repoHoldOf(entry: Entry, queue: Queue): { repoHold?: { repo: string; reason: string } } {
+  const held = entry.phase === "queued" ? heldRepoOf(entry, queue) : undefined;
+  return held === undefined ? {} : { repoHold: { repo: held.repo, reason: holdWords(held.repo, held.hold) } };
 }
 
 /** The events of each run's log that say the board opened a pull request for it, by ticket key: the whole of the log the Runs page reads (`unlistedPulls`, A11-286), which is the run's own page's to read in full. */

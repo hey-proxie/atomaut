@@ -56,6 +56,7 @@ import { reroute } from "./queue/queue-reroute.ts";
 import { cloneOnDemand, cloneOrNull, movable, organisationOf, wrongRepoTarget } from "./pool-org-repos.ts";
 import { namedIn } from "./org-repos.ts";
 import { checkoutsOf, checkPush, claimsLostPush, isWorkersOwnRun, reasonWithGitError, wakeWorker } from "./pool-push-check.ts";
+import { recordPushCheck } from "./repo-holds/push-hold.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { readFeedbackOf } from "./read-feedback.ts";
 import { recordPlannerDecision, recordWorkerRoundEnded, settlePlannerRound } from "./pool-standoff.ts";
@@ -295,6 +296,7 @@ async function settleLostPush(ctx: PoolContext, entry: Entry, outcome: Extract<O
       ? { kind: "push-check" as const, step: woken ? "passed" as const : "failed" as const, detail: woken ? checked.repos.join(", ") : `the push of ${checked.repos.join(", ")} worked, but herdr would not take the worker the message` }
       : { kind: "push-check" as const, step: "failed" as const, detail: checked.error };
     update(ctx, (queue) => logEvent(queue, key, now(), logged));
+    recordPushCheck(ctx, key, checked);
     if (woken) return log(`${key}: the board's push worked, so the worker is told access is fine and no card is raised`);
     end(ctx, entry, checked.ok ? outcome : { ...outcome, reason: reasonWithGitError(outcome.reason, checked.error) });
   } finally {

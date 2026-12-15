@@ -39,8 +39,17 @@ const REFUSED = /\b403\b|denied|forbidden|permissions\.push|read-only|unauthori[
 export const claimsLostPush = (outcome: Outcome): outcome is Extract<Outcome, { kind: "needs-human" }> =>
   outcome.kind === "needs-human" && outcome.escalation === "access" && PUSHING.test(outcome.reason) && REFUSED.test(outcome.reason);
 
-/** What came of the board's own pushes: all of them worked, the error of the last failure in git's words, or `unchecked` when no checkout of the run is on the ticket's branch, so there is nothing of the worker's to push. */
-export type PushCheck = Readonly<{ ok: true; repos: readonly string[] } | { ok: false; error: string } | { unchecked: true }>;
+/** The words a failed check puts after the checkout's name when it cannot read the checkout's branch: a failure of the checkout itself, whatever git says of why, and never of the right to push. */
+const UNREADABLE_BRANCH = "could not read its branch";
+
+/**
+ * Whether git's `error` says the account may not push: the words of a refusal ({@link REFUSED}), and not a timeout, a network failure or an unreadable branch (HEY-109). Only this holds a repository: a push that did not answer is no evidence that
+ * the right to push is gone. PURE.
+ */
+export const isAccessRefusal = (error: string): boolean => REFUSED.test(error) && !error.includes(UNREADABLE_BRANCH);
+
+/** What came of the board's own pushes: all of them worked, the error of the last failure in git's words with the checkout it was in (`repo`, which the hold on a repository is keyed by, HEY-109), or `unchecked` when no checkout of the run is on the ticket's branch, so there is nothing of the worker's to push. */
+export type PushCheck = Readonly<{ ok: true; repos: readonly string[] } | { ok: false; error: string; repo: string } | { unchecked: true }>;
 
 /**
  * Whether the board may test the hand-back of this run by pushing: the run is live (running, or parked with its pane open) and is a worker's own, not a planning run, a talk session or the planner of a round cap or a stand-off, whose
@@ -61,7 +70,7 @@ export async function checkPush(ctx: PoolContext, entry: Entry, repos: readonly 
   const heads = await Promise.all(repos.map((repo) => branchOf(ctx.git, join(folder, repo))));
   // A checkout whose branch cannot be read is not skipped: the board cannot tell whether it holds the worker's work, so the check fails with git's words and the card stays.
   const unreadable = heads.findIndex((head) => "error" in head);
-  if (unreadable !== -1) return { ok: false, error: `${repos[unreadable]}: could not read its branch: ${(heads[unreadable] as { error: string }).error}` };
+  if (unreadable !== -1) return { ok: false, repo: repos[unreadable], error: `${repos[unreadable]}: ${UNREADABLE_BRANCH}: ${(heads[unreadable] as { error: string }).error}` };
   const pushable = repos.filter((_, at) => (heads[at] as { branch: string }).branch === entry.ticket.branch);
   if (pushable.length === 0) return { unchecked: true };
   for (const repo of pushable) {
@@ -70,7 +79,7 @@ export async function checkPush(ctx: PoolContext, entry: Entry, repos: readonly 
       error = await pushOnce(ctx.git, join(folder, repo), entry.ticket.branch);
       if (error === null) break;
     }
-    if (error !== null) return { ok: false, error: `${repo}: ${error}` };
+    if (error !== null) return { ok: false, repo, error: `${repo}: ${error}` };
   }
   return { ok: true, repos: pushable };
 }

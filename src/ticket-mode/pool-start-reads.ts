@@ -14,6 +14,8 @@ import { declaredPaths, readGenerated, takeGeneratedToRead } from "./generated-f
 import { sameList } from "./queue/queue-overlap-stack.ts";
 import { log, messageOf, update } from "./pool-state.ts";
 import type { PoolContext } from "./pool-context.ts";
+import { checkTransfers, clonesDueForTransferCheck } from "./repo-holds/transfer-check.ts";
+import { warmOrigins } from "./reviewer-port.ts";
 import { attempt, attemptAsync } from "../lib/attempt.ts";
 
 /** The reads that are out: each ends by itself, and `reading` holds what they are for (`blockers:<key>`, `plan:<key>`), so a run is not read twice at once. */
@@ -51,6 +53,21 @@ export function refreshStartReads(ctx: PoolContext, wake: () => Promise<void>): 
   const worktrees = reading.has(WORKTREES_READING) ? [] : takeWorktreesToRead(ctx);
   if (worktrees.length > 0) readBeside(ctx, [WORKTREES_READING], () => readCommittedFiles(ctx, worktrees), wake);
   readGeneratedBeside(ctx, wake);
+  readTransfersBeside(ctx, wake);
+}
+
+/**
+ * Ask beside the pass whether a clone's repository has moved (HEY-109, `repo-holds/transfer-check.ts`): the clones not asked about for an hour, one read at a time. It records a hold and never gates a pass; `wake` runs the pass only when the
+ * holds changed, since only then does a start decided on them differ.
+ *
+ * @param ctx the pool
+ * @param wake runs the pass
+ */
+function readTransfersBeside(ctx: PoolContext, wake: () => Promise<void>): void {
+  if (ctx.startReads.reading.has(TRANSFERS_READING) || clonesDueForTransferCheck(ctx).length === 0) return;
+  const before = JSON.stringify(ctx.store.get().repoHolds ?? {});
+  const wakeIfChanged = (): Promise<void> => (JSON.stringify(ctx.store.get().repoHolds ?? {}) === before ? Promise.resolve() : wake());
+  readBeside(ctx, [TRANSFERS_READING], async () => checkTransfers(ctx, await warmOrigins(ctx.settings.clones, ctx.now)), wakeIfChanged);
 }
 
 /**
@@ -125,6 +142,9 @@ const WORKTREES_READING = "worktrees";
 
 /** What `reading` holds while the repositories' declarations of generated files are being read (A11-558): one read at a time. */
 const GENERATED_READING = "generated";
+
+/** What `reading` holds while the clones' repositories are being asked about (HEY-109): one read at a time. */
+const TRANSFERS_READING = "transfers";
 
 /** What `reading` holds while the branches of the runs at work are being read (A11-374): one read at a time. */
 const BRANCHES_READING = "branches";

@@ -1,5 +1,5 @@
 // @ts-check
-// module: the code host contract, version 4.9 -- what ticket mode asks of the place pull requests live (A11-158)
+// module: the code host contract, version 4.10 -- what ticket mode asks of the place pull requests live (A11-158)
 //
 // A TYPE FILE: it imports nothing at run time. It is SYNCHRONOUS, because the readers of it are, EXCEPT THE READS THE INSTANCE'S LOOP MAKES ON A SWEEP (contract 2.0), THE REVIEW CLAIM'S TWO CALLS (3.0) AND THE OPERATIONS IT MAKES ON AN EVENT (4.0), which answer a promise: the ticket port's gate (`ticket-port/port.ts`) and ticket
 // mode's injected `gh: (args) => string` (`pool-context.ts`). It is written from the GitHub operations ticket mode makes today, and carries `CodeHostPort`'s four
@@ -74,8 +74,8 @@ import type { RepoPathRead } from "./code-host-repo-path.ts";
 
 export type { ChangeFacts, ChangeRef, CodeHostEvent, CodeHostEventKind, CodeHostPort, CodeHostRows };
 
-/** The code host contract's version, `<major>.<minor>`: a minor only adds, and a major breaks (`src/plugins/version.ts`). 4.9 (HEY-82) adds the optional `Review.body`. */
-export const CODE_HOST_CONTRACT_VERSION = "4.9";
+/** The code host contract's version, `<major>.<minor>`: a minor only adds, and a major breaks (`src/plugins/version.ts`). 4.9 (HEY-82) adds the optional `Review.body`; 4.10 (HEY-109) adds the optional `currentRepositoryName`. */
+export const CODE_HOST_CONTRACT_VERSION = "4.10";
 
 /** The account the host's dependency bot opens its pull requests as (contract 1.19): the only author {@link CodeHost.openDependencyPulls} returns. */
 export const DEPENDENCY_PULL_AUTHOR = "dependabot[bot]";
@@ -453,6 +453,12 @@ export interface CodeHost extends CodeHostPort {
    * cannot be asked (contract 1.18).
    */
   pullsNaming?(key: string, repositories: readonly string[]): Promise<readonly NamingPull[] | null>;
+  /**
+   * The name (`owner/name`) the host now knows `repository` (`owner/name`) by, following a move or a rename, or null for "could not ask": a repository the host cannot read, a refused call and an answer it cannot read are all null, never "it has not
+   * moved". The board compares it with the origin of a clone (HEY-109): an answer that differs from the origin's name is a repository that has been transferred, and the board holds its queued runs, since a push to the old name is refused. A host
+   * without it is read as one that cannot be asked, and the board then notices no transfer (contract 4.10).
+   */
+  currentRepositoryName?(repository: string): Promise<string | null>;
   /**
    * The open pull requests of `repository` (`owner/name`) that the dependency bot ({@link DEPENDENCY_PULL_AUTHOR}) opened, or null for "could not ask": a repository the host cannot read, an answer it cannot read and a list cut short at the host's limit are
    * all null. Null is never "there are none". The host filters by AUTHOR, never by title (and without a search-backed flag such as `gh pr list --author`, whose allowance is small): this is the trust boundary of the board's dependency tickets. A host without it is read as one that cannot be asked (contract 1.19).

@@ -586,7 +586,18 @@ export type Queue = Readonly<{ entries: readonly Entry[]; max: number; paused: b
    * The Claude allowance as the board last saw it spent (A11-434): the message a run was refused with, and the reset it names. Until then no run starts, since it would be refused as well; it
    * lapses at its reset by itself, and a later reset read from another run replaces it. Unset until a run is first refused.
    */
-  allowance?: Readonly<{ text: string; until: number }> }>;
+  allowance?: Readonly<{ text: string; until: number }>;
+  /**
+   * The repositories the board holds, by clone key (HEY-109, `repo-holds/holds.ts`): a queued run whose repository is held stays queued, with the hold's sentence on its card. Kept on the queue, as `allowance` is, so a restart does not forget
+   * that a run's push was refused: the point is that no new run spends hours of work it cannot push. Unset until a repository is held.
+   */
+  repoHolds?: Readonly<Record<string, RepoHold>> }>;
+
+/**
+ * Why the board holds a repository (HEY-109): `push`, a run's push was refused for the access reason; `transfer`, the clone's origin names a repository GitHub has moved. `by` is the ticket whose push check set a `push` hold. A `transfer` hold
+ * names the origin as configured and the `owner/name` it moved to.
+ */
+export type RepoHold = Readonly<{ kind: "push" | "transfer"; reason: string; since: number; by?: string; configured?: string; movedTo?: string }>;
 
 /**
  * A ticket a new-ticket run created, as the board shows it (A11-135): its key, its address when the tracker has the ticket, and whether Pick's list

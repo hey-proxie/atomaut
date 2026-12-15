@@ -1,0 +1,5 @@
+---
+"agent-org": patch
+---
+
+The board now holds a repository when work in it cannot be pushed, so a queued run no longer does hours of work it cannot push (a11ign/agent-org moved to hey-proxie/atomaut and the board kept starting its tickets, each ending in a 403: A11-310, A11-586, A11-587, A11-588). A run's push check refused twice for the access reason holds that repository: its queued runs stay queued (Blocked, with the reason on the card, in `board_status` and in the fill log), a run already running is not stopped, and a later passing push check clears the hold. The board also asks the code host, at most hourly per clone, what a clone's origin is called now (`currentRepositoryName`, code host contract 4.10, which the GitHub plugin reads with `gh api repos/<owner>/<name> --jq .full_name`), and holds a clone whose origin names a repository that has moved, saying where it went. A new `agent-org mcp` tool `release_repo` (`confirm: true`, `POST /api/repo-holds/<repo>/release`) clears a hold by hand; it refuses a transfer hold while the origin still names the moved repository.

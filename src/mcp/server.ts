@@ -26,6 +26,7 @@ import { readTools } from "./read-tools.ts";
 import { pullRerunTools } from "./pull-rerun-tools.ts";
 import { pullTools } from "./pull-tools.ts";
 import { repoFileTools } from "./repo-file-tool.ts";
+import { repoHoldTools } from "./repo-hold-tool.ts";
 import { hostServices, restartTools, type ServiceControl } from "./restart-tool.ts";
 import { MCP_SERVER_NAME } from "./tool-names.ts";
 import { trackerTools } from "./tracker-tools.ts";
@@ -43,7 +44,7 @@ const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(do
  */
 export const boardTools = (board: BoardClient, now: () => number = Date.now, page: BoardClient = NO_PAGE, services: ServiceControl = hostServices()): Tool[] =>
   [...readTools({ board, now }), ...logTools({ board, now }), ...paneTools({ board, now }), ...configTools({ board }), ...doctorTools({ board }), ...actionTools({ board }),
-    ...restartTools({ board, services, sleep, now }), ...trackerTools({ board }), ...pullTools({ board }), ...armTools({ board, sleep }), ...repoFileTools({ board }), ...pairTools({ board, page, now }), ...paneInputTools({ board }), ...pullRerunTools({ board })];
+    ...restartTools({ board, services, sleep, now }), ...trackerTools({ board }), ...pullTools({ board }), ...armTools({ board, sleep }), ...repoFileTools({ board }), ...pairTools({ board, page, now }), ...paneInputTools({ board }), ...pullRerunTools({ board }), ...repoHoldTools({ board })];
 
 /** `agent-org mcp` itself: the board's tools served on stdin and stdout, unless the arguments, the environment or the board's key refuse the start. */
 async function serveFromCommandLine(): Promise<void> {

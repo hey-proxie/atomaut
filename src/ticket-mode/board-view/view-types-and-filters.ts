@@ -48,6 +48,8 @@ export type ViewEntry = Readonly<{
   /** When the blockers were last read, and why the last read of them failed with when the board asks again (A11-364): the age of what a start is decided on, and the reason a run is held for blockers it could not read. */
   blockersReadAt?: number;
   blockersFailure?: Readonly<{ error: string; retryAt: number }>;
+  /** Set on a queued run whose repository the board holds (HEY-109): the clone key and the hold's sentence. The board sends it with the list; it is not kept on the run. The run reads Blocked, with the sentence as its note. */
+  repoHold?: Readonly<{ repo: string; reason: string }>;
   /** The version of agent-org the run was started on, and, when a breaking update stopped it and queued it again, when and for which release (A11-169). */
   toolVersion?: string;
   stoppedForUpdate?: Readonly<{ at: number; target: string }>;
