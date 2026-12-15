@@ -47,6 +47,14 @@ const CASES: readonly Case[] = [
   ["a /* in a regex read as a division", "if (x) /a\\/*/.test(s);\nrun(); // real", ["// real"]],
   ["a regex after default", "export default /'/; // real", ["// real"]],
   ["a regex after extends", "class A extends /'/.constructor {} // real", ["// real"]],
+  ["a regex on its own line after a block's }", "function f() {}\n/`/.test(x);\n// real", ["// real"]],
+  ["a regex on its own line after a block's }, which opens no template that hides code", "{}\n/`/.test(x);\n// a ` then /*\nrun();\n/** doc */", ["// a ` then /*", "/** doc */"]],
+  ["a regex after an if head", "if (a) /'/.test(s); // real", ["// real"]],
+  ["a regex after a while head holding a call", "while (f(a)) /`/.test(s); // real", ["// real"]],
+  ["division after a ) inside an if head", "if ((a) / 2) run(); // real", ["// real"]],
+  ["division after a method named like a control keyword", "o.if(a) / 2; // real", ["// real"]],
+  ["division after a } on the same line", "`${a}` + { b } / 2; // real", ["// real"]],
+  ["a JSX tag that closes itself on its own line after a }", "const a = <b {...c}\n/>; // real", ["// real"]],
   ["an empty input", "", []],
 ];
 
@@ -76,6 +84,10 @@ function blankNext({ out, from }: { out: string; from: number }, comment: string
   const end = at + comment.length;
   return { out: out.slice(0, at) + comment.replace(/[^\r\n]/g, " ") + out.slice(end), from: end };
 }
+
+test("blankComments reads a template literal of 20 million characters, which a followed file may hold (HEY-88)", () => {
+  assert.equal(blankComments(`\`${"a".repeat(20_000_000)}\` // c`).slice(-6), "`     ");
+});
 
 /** The files the oracle, TypeScript's own comment ranges, is asked about. Named by literal relative paths, so `check:changed` selects this test when one of them changes. */
 const REAL_FILES = [
