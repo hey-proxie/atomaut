@@ -144,6 +144,17 @@
         "explanation": "How long a pause ends what you are saying. Shorter answers sooner; longer lets you pause mid-sentence without the sentence reaching the liaison in pieces.",
         "breaks": "Anything outside the range is refused by name.",
         "edit": { "editable": true, "input": "number", "applies": "unit", "unit": "the messaging listener" }
+      },
+      "ack": {
+        "key": "messaging.ack",
+        "file": "project.json",
+        "group": "Project",
+        "type": "\"earcon\", \"spoken\" or \"off\"",
+        "absent": "default",
+        "default": "earcon",
+        "explanation": "How a message the listener took is acknowledged: the Tink sound (unless earcons is false), a short spoken phrase (Got it. On it. One sec.), or nothing.",
+        "breaks": "Anything else is refused by name.",
+        "edit": { "editable": true, "input": "text", "applies": "unit", "unit": "the messaging listener" }
       }
     }
   }

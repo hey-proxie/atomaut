@@ -12,7 +12,7 @@ import { type FakeOptions, FakeProcesses } from "./fake-processes.ts";
 import { fakeServers } from "./fake-servers.ts";
 import { createVoiceProvider, type VoiceOptions } from "./index.ts";
 import { type Processes, realProcesses, realSleep } from "./seams.ts";
-import { spokenWords } from "./send.ts";
+import { ACK_PHRASES, spokenWords } from "./send.ts";
 import { voiceSettings } from "./settings.ts";
 import { TURN_TIMEOUT_MS } from "./turn.ts";
 
@@ -130,6 +130,36 @@ test("the listener's acknowledgement is a short sound and not a sentence, and no
   const off = voice({ settings: { earcons: false } });
   assert.match((await off.provider.send({ text: ACKNOWLEDGEMENT })).messageRef, /^voice-\d+-1$/);
   assert.equal(off.processes.started.length, 0);
+});
+
+test("ack spoken: the acknowledgement is a short phrase spoken through Kokoro, a different one each time, and no Tink, whatever earcons says", async () => {
+  const { provider, processes, servers } = voice({ settings: { ack: "spoken", earcons: false } });
+  for (let sent = 0; sent < 4; sent += 1) await provider.send({ text: ACKNOWLEDGEMENT });
+  assert.deepEqual(servers.spoken(), [...ACK_PHRASES, ACK_PHRASES[0]]);
+  assert.ok(processes.started.every(({ program }) => program === "ffplay"), "spoken, not a system sound");
+  assert.ok(servers.spoken().every((phrase, at, all) => at === 0 || phrase !== all[at - 1]), "never the same words twice in a row");
+});
+
+test("ack spoken: an interrupt cuts it as it cuts a reply", async () => {
+  const { provider, processes } = voice({ settings: { ack: "spoken" }, playMs: () => Infinity });
+  const acknowledged = provider.send({ text: ACKNOWLEDGEMENT });
+  await until(() => processes.started.length === 1);
+  await provider.interrupt?.();
+  await acknowledged;
+  assert.equal(processes.isAlive(processes.started[0].pid as number), false);
+});
+
+test("ack spoken is left out while something else plays, and ack off says and plays nothing", async () => {
+  const busy = voice({ settings: { ack: "spoken" }, playMs: () => Infinity });
+  const reply = busy.provider.send({ text: "a long reply" });
+  await until(() => busy.processes.started.length === 1);
+  await busy.provider.send({ text: ACKNOWLEDGEMENT });
+  assert.deepEqual(busy.servers.spoken(), ["a long reply"]);
+  busy.processes.started[0].end(0);
+  await reply;
+  const off = voice({ settings: { ack: "off" } });
+  await off.provider.send({ text: ACKNOWLEDGEMENT });
+  assert.deepEqual([off.processes.started.length, off.servers.requests.length], [0, 0]);
 });
 
 test("a sound never waits its turn: while something plays it is left out, so a message is not held back and no sound comes late", async () => {
