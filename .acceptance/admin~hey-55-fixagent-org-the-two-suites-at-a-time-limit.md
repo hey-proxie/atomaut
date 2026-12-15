@@ -7,6 +7,8 @@ Every test run on the host takes one of the two suite slots (HEY-55). Both rstes
 ```bash
 pnpm install --frozen-lockfile
 pnpm run typecheck
-pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/packaging/suite-slot-hold.test.ts src/packaging/suite-slots.test.ts src/work-gate/gate-runs-wait-for-no-slot.test.ts
+pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/packaging/suite-slot-hold.test.ts src/packaging/suite-slots.test.ts
 node src/suite-slot-hold.ts report --hours 1
 ```
+
+The tick's deferral has its own test, `src/work-gate/gate-runs-wait-for-no-slot.test.ts`. It is not in the block above because the acceptance job has no token and the test's imports reach one; CI runs it with the whole suite.
