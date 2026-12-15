@@ -569,6 +569,8 @@ ${heldText(held)}${lostText(lost)}${replacedText(replaced)}You are an unattended
 
 ${WORKER_DECISIONS}
 
+${PLAN_DEVIATION}
+
 ${TICKET_DECISIONS}
 
 ${RELAY_DECISION}
@@ -854,7 +856,7 @@ Write \`${ticketDir}/${OUTCOME_FILE}\` as the last thing you do, with exactly on
 ${round.answersReview === true ? outcomeExamples(["reviewed", "working", "needs-human"]) : outcomeExamples(["reviewed", "needs-human"])}
 \`\`\`
 
-${round.answersReview === true ? `${UNMEETABLE_FINDING}\n\n` : ""}${round.reviewed}${change === null ? "" : ` ${DECISIONS_REVIEWED}`} A person may answer you here after a \`needs-human\` outcome. If one does, carry on with what they said, and write the outcome file again as the last thing you do.
+${round.answersReview === true ? `${UNMEETABLE_FINDING}\n\n${PLAN_DEVIATION}\n\n` : ""}${round.reviewed}${change === null ? "" : ` ${DECISIONS_REVIEWED}`} A person may answer you here after a \`needs-human\` outcome. If one does, carry on with what they said, and write the outcome file again as the last thing you do.
 `;
 }
 
@@ -882,6 +884,14 @@ Check your pull requests against the new text, and say in your reply what the ch
 
 /** `answersReview` marks a round that answers a review: it is told what to do with a finding it cannot meet, and may end `working` to ask. */
 type Round = Readonly<{ title: string; opening: string; steps: string; reviewed: string; answersReview?: true }>;
+
+/**
+ * What a worker does before it pushes a departure from a decision of the plan (HEY-82). On A11-583 the worker found a decision's premise false, took another way and said so in a README, and the reviewer blocked three rounds on the departure:
+ * only the ticket's Decisions bind the reviewer, so the departure is asked of a person, who records it there.
+ */
+export const PLAN_DEVIATION = "When your change departs from a decision of the plan, for example because you found its premise false, do not push it yet. First raise it as a session ask: write a `working` outcome whose `waitingOn` is "
+  + "`[{ \"session\": \"Decide on <KEY>'s plan decision \\\"<the decision quoted>\\\": the worker found <the evidence>. To accept the departure, record it with add_decision <KEY> \\\"<the decision line you propose>\\\" in agent-org mcp; to keep the plan, answer so and the worker meets the decision as written.\", \"escalation\": \"contradicts\" }]`, "
+  + "with an `until`, and end your turn. Push once the board wakes you with the answer, following it. A note in the README or the pull request body alone does not record a departure. A departure the ticket's Decisions already record needs no ask.";
 
 /**
  * What a feedback round does with a finding it cannot meet (HEY-83). On A11-583 the finding asked for records that no longer existed, and the worker ended its round with nothing pushed and nothing said. A review a reply can answer is still

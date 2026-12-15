@@ -5,6 +5,7 @@
 // second review at an equal patch, so a re-review that stays not convinced left nothing: no result, no round, and, thirty minutes later, a card for a person (A11-213). Now the door's refusal is RECORDED (`recordRereview`: a `rereview` event with
 // the reasons, and the stand-off on the run), and the stand-off is routed ONCE FOR EACH HEAD: to the planner first when the worker's reply disputes a decision of the plan or the ticket (the only one who can change such a decision), then to the worker.
 // A person sees it only after both routes have ended (`staleBlockNote`, A11-213). The two rounds are review rounds of the run, queued by {@link standoffRound}, and they count toward no cap: a stand-off is routed once for each head, so it cannot repeat.
+import type { Verdict } from "../../review-verdict.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { find, replace, reviewRound, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
 import type { PlannerDecision, Standoff } from "./standoff-types.ts";
@@ -13,7 +14,7 @@ import { logEvent, REREVIEW_REASONS_MAX, shortReason } from "./run-log.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 
 /** What a re-review that the verdict door refused came to: the pull request and head, the reviewer's block the worker answered (null when its text was not read), the verdict the re-reviewer wrote, its file as it wrote it, and the worker's replies on the pull request (null when none was read). */
-export type RereviewResult = Readonly<{ url: string; head: string; review: string | null; verdict: "convinced" | "not-convinced"; reasons: string; reply: string | null; decisions: string | null }>;
+export type RereviewResult = Readonly<{ url: string; head: string; review: string | null; verdict: Verdict; reasons: string; reply: string | null; decisions: string | null }>;
 
 /** The text cut to `chars` characters, with an ellipsis when it was longer. PURE. */
 const cut = (text: string, chars: number): string => (text.length > chars ? `${text.slice(0, chars - 1).trimEnd()}…` : text);
@@ -23,11 +24,12 @@ const isFor = (standoff: Standoff | undefined, url: string, head: string): stand
 
 /**
  * A re-review of pull request `result.url` at `result.head` ended with the verdict door refusing it: the result is logged as a `rereview` event, with the reasons, and a `not-convinced` one opens the stand-off on the run that holds the pull
- * request (a finished one; any other run is mid-round, and its round reads the pull request itself). A stand-off already open for that head keeps its stage and takes the newest reasons and reply. PURE.
+ * request (a finished one; any other run is mid-round, and its round reads the pull request itself). A stand-off already open for that head keeps its stage and takes the newest reasons and reply, and a `needs-decision` one drops it (HEY-82). PURE.
  */
 export function recordRereview(queue: Queue, key: string, result: RereviewResult, now?: number): Queue {
   const { url, head, review, verdict, reasons, reply, decisions } = result;
   const logged = logEvent(queue, key, now, { kind: "rereview", url, head, verdict, reasons: cut(reasons.trim(), REREVIEW_REASONS_MAX) });
+  if (verdict === "needs-decision") return replace(logged, key, (entry) => (isFor(entry.standoff, url, head) ? withoutKeys(entry, "standoff") : entry));
   if (verdict !== "not-convinced") return logged;
   return replace(logged, key, (entry) => {
     if (entry.phase !== "finished") return entry;

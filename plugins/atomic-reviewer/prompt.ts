@@ -65,6 +65,16 @@ export const PLAN_DECISION_RULE = "Your order of authority, highest first: 1. th
   + "The plan's decisions bind you as the ticket's do, in a first review, a reprompt and a re-review: you do not request changes on a point a decision settled. Where you disagree with one, write a \"Note (not a finding)\" in your review body that quotes the decision and says why, and approve on that point. "
   + "A decision does not bind when it falls on an item of the escalation list below, or contradicts a recorded decision of the chairman: that is a finding, and it quotes the item.";
 
+/**
+ * What the reviewer is told when a pull request departs from a decision of the plan and shows that the decision's premise is false (HEY-82). On A11-583 the plan said no new fleet capture was needed because the records held
+ * the speech; the records were never committed, and the reviewer blocked three rounds on the departure, which no worker could resolve. The third verdict is a comment the board puts before a person, with both readings.
+ */
+export const PLAN_DEVIATION_RULE = "When the only thing you would block on is that the pull request departs from a decision of the plan, and the pull request (its description, a file it changes, or a reply) gives evidence that the decision's premise is false, "
+  + "your verdict is `needs a decision`, not `not convinced`: a worker cannot change the plan, so a block would loop. Post it as `pr-review-verdict <n> needs-decision <file>`. "
+  + "Its file opens `**Review of #<n> at \\`<head8>\\`, by <name>: needs a decision`, then quotes the decision, then gives two readings, each starting on its own line: `Reading 1 (hold the plan):` what the pull request must change to meet the decision as written, "
+  + "and `Reading 2 (accept the departure):` the decision line the ticket would record, with the evidence the pull request gives. Say which reading you recommend and why. "
+  + "Any other finding is still a finding: when there is one, your verdict is `not convinced` and lists it, with the departure as a note. A departure from the ticket's own Decisions is never this verdict: it is a finding. A departure the ticket's Decisions already record is not a departure.";
+
 /** The most changed paths the prompt lists (A11-375): above it, the prompt gives their count and the command that lists exactly them. */
 export const REVIEW_DIFF_LIST_LIMIT = 300;
 
@@ -122,7 +132,7 @@ export const decisionWords = (decisions: string | undefined): string =>
 
 /** The plan's decisions as the plan words them, cut at the Done-when's limit, with the order of authority and the escalation list they cannot override. Nothing when the plan records none. */
 export const planDecisionWords = (planDecisions: string | undefined, escalation: string | undefined): string =>
-  (planDecisions === undefined ? "" : [`The plan's decisions, as the board read them:\n\n${cut(planDecisions, DONE_WHEN_LIMIT)}`, PLAN_DECISION_RULE, ...(escalation === undefined ? [] : [escalation])].join("\n\n"));
+  (planDecisions === undefined ? "" : [`The plan's decisions, as the board read them:\n\n${cut(planDecisions, DONE_WHEN_LIMIT)}`, PLAN_DECISION_RULE, ...(escalation === undefined ? [] : [escalation]), PLAN_DEVIATION_RULE].join("\n\n"));
 
 /** The step a partial pull request finishes (A11-175): which step it is, its section of the plan or the line that says there is none, and the ratchets' direction. */
 const stepWords = ({ step, of, section }: ReviewStep): string => [
@@ -197,12 +207,22 @@ export function reviewWords(gateWords: string, brief: ReviewBrief | undefined, u
   return `${gateWords}\n\n${afterGateWords({ doneWhen: brief?.doneWhen ?? null, ...(brief?.decisions === undefined ? {} : { decisions: brief.decisions }), ...(brief?.planDecisions === undefined ? {} : { planDecisions: brief.planDecisions }), ...(brief?.escalation === undefined ? {} : { escalation: brief.escalation }), ...(brief?.step === undefined ? {} : { step: brief.step }), ...(brief?.closing === undefined ? {} : { closing: brief.closing }) }, unrequiredRed)}\n\n${closed === "" ? "" : `${closed}\n\n`}${EQUAL_PATCH_RULE}\n\n${IMPOSSIBLE_BEFORE_MERGE_RULE}\n\n${POST_MERGE_RULE}`;
 }
 
+/** How the verdict of a re-review posts, per `roleFile`, over the `standing` block it answers: the door accepts an approval that names it, and refuses a second block. */
+const answeredBlockWords = (roleFile: string, standing: string): string => `Review it per ${roleFile} and post the verdict as it says, with this difference. A \`convinced\` verdict is an approval whose body names the standing review on a line after the verdict line: `
+  + `"Corrects review: ${standing}", with the backticks as written. That is the one second review the verdict door accepts at this patch. A \`not convinced\` verdict is refused by the door at this patch (exit 3), and that refusal is `
+  + "the expected end: the standing review stays as it is, and you post nothing more. The refusal does not lose your verdict. The door keeps a copy of your verdict file beside it, and the board reads it: it records your reasons on the pull request and in the run's log, "
+  + "and sends the stand-off to the planner or the worker, who must meet them. So write every reason you still hold in the verdict file, each one concrete enough to act on, and leave the file where it is: do not delete it. A `needs a decision` verdict is refused at this patch the same way: leave its file where it is too, and the board reads it and puts it before a person.";
+
+/** How the verdict of a re-review posts, per `roleFile`, when the review it answers is this reviewer's own `needs a decision` comment (HEY-82): the door counts no comment, so it refuses none. */
+const answeredAskWords = (roleFile: string): string => `Review it per ${roleFile} and post the verdict as it says. Your earlier review was a comment, which neither approves nor blocks, so the door takes your verdict at this patch: `
+  + "`convinced`, `not convinced`, or `needs a decision` again when the decision is still owed.";
+
 /**
- * The prompt of a re-review of a head that has this reviewer's `not convinced` review and no new commit (A11-156, A11-235), in this order: what this is and what changed since the review (the description, the ticket's Decisions, a reply, or any of them) with the
+ * The prompt of a re-review of a head that has this reviewer's `not convinced` review, or its `needs a decision` comment (`askedDecision`), and no new commit (A11-156, A11-235), in this order: what this is and what changed since the review (the description, the ticket's Decisions, a reply, or any of them) with the
  * instruction to review the whole diff again, `diff`, the pull request's own diff (A11-375), the description's changed lines, the lines of the ticket's Decisions that changed (A11-250), the replies since the review, the claims of a person's decision the ticket does not record, the ticket's decisions and the rule that they come first (A11-213), the plan's decisions and the order of authority (A11-257), the ticket's Done-when (or the plan step), the word that names the ticket (A11-274), the CI cost rule (A11-261), the rule for a Before-merge line no branch can meet (A11-275),
  * the post-merge rule, and how the verdict posts. The verdict door refuses a second review at an equal patch except an approval that names the standing block on a line after the verdict line (agent-org#514), so a `not convinced` verdict is the expected end and not a failure; the door keeps the refused verdict file, and the board records it (A11-290).
  */
-export function rereviewWords({ number, head, pr, roleFile, replies, body, decided, planChanged, unsupported, doneWhen, decisions, planDecisions, escalation, step, closing, unrequiredRed, diff }: { number: number; head: string; pr: string; roleFile: string; replies: readonly ReviewerReply[]; body?: readonly ReviewBodyLine[]; decided?: readonly ReviewBodyLine[]; planChanged?: readonly ReviewBodyLine[]; unsupported?: readonly string[]; doneWhen: string | null; decisions?: string; planDecisions?: string; escalation?: string; step?: ReviewStep; closing?: ReviewClosing; unrequiredRed?: readonly string[]; diff?: ReviewDiff }): string {
+export function rereviewWords({ number, head, pr, roleFile, replies, body, decided, planChanged, unsupported, askedDecision, doneWhen, decisions, planDecisions, escalation, step, closing, unrequiredRed, diff }: { number: number; head: string; pr: string; roleFile: string; replies: readonly ReviewerReply[]; body?: readonly ReviewBodyLine[]; decided?: readonly ReviewBodyLine[]; planChanged?: readonly ReviewBodyLine[]; unsupported?: readonly string[]; askedDecision?: true; doneWhen: string | null; decisions?: string; planDecisions?: string; escalation?: string; step?: ReviewStep; closing?: ReviewClosing; unrequiredRed?: readonly string[]; diff?: ReviewDiff }): string {
   const shortHead = head.slice(0, 8);
   // The verdict door finds the standing review by this spelling, with the backtick before the commit (`names_review` in pr-review-verdict.sh): without it the approval is refused.
   const standing = `Review of #${number} at \`${shortHead}\``;
@@ -212,7 +232,7 @@ export function rereviewWords({ number, head, pr, roleFile, replies, body, decid
   // What answered the review since: the description, the ticket's Decisions, a reply, or any of them together.
   const answers = [...(edited ? ["the pull request's description has been edited"] : []), ...(decisionsChanged ? ["the ticket's Decisions have changed"] : []), ...(planAmended ? ["the planner amended a decision of the plan"] : []), ...(replies.length > 0 ? ["a reply has been posted to it"] : [])];
   return [
-    `This is a re-review of #${number} (${pr}) at \`${shortHead}\`. The head has no new commit since your \`not convinced\` review, "${standing}"; since that review ${answers.join(" and ")}, and the head is yours to read once more with the answer. `
+    `This is a re-review of #${number} (${pr}) at \`${shortHead}\`. The head has no new commit since your \`${askedDecision ? "needs a decision" : "not convinced"}\` review, "${standing}"; since that review ${answers.join(" and ")}, and the head is yours to read once more with the answer. `
     + "Review the whole diff again, not only the answer: check that the answer settles your finding, and that the rest of the diff still meets the contract below.",
     ...diffWordsOf(diff),
     ...(edited ? [`The description's lines that changed since your last review ("-" is a line it no longer has, "+" a line it now has):\n\n${bodyLines(body)}`] : []),
@@ -223,9 +243,6 @@ export function rereviewWords({ number, head, pr, roleFile, replies, body, decid
     afterGateWords({ doneWhen, ...(decisions === undefined ? {} : { decisions }), ...(planDecisions === undefined ? {} : { planDecisions }), ...(escalation === undefined ? {} : { escalation }), ...(step === undefined ? {} : { step }), ...(closing === undefined ? {} : { closing }) }, unrequiredRed),
     IMPOSSIBLE_BEFORE_MERGE_RULE,
     POST_MERGE_RULE,
-    `Review it per ${roleFile} and post the verdict as it says, with this difference. A \`convinced\` verdict is an approval whose body names the standing review on a line after the verdict line: `
-    + `"Corrects review: ${standing}", with the backticks as written. That is the one second review the verdict door accepts at this patch. A \`not convinced\` verdict is refused by the door at this patch (exit 3), and that refusal is `
-    + "the expected end: the standing review stays as it is, and you post nothing more. The refusal does not lose your verdict. The door keeps a copy of your verdict file beside it, and the board reads it: it records your reasons on the pull request and in the run's log, "
-    + "and sends the stand-off to the planner or the worker, who must meet them. So write every reason you still hold in the verdict file, each one concrete enough to act on, and leave the file where it is: do not delete it.",
+    askedDecision ? answeredAskWords(roleFile) : answeredBlockWords(roleFile, standing),
   ].join("\n\n");
 }

@@ -14,7 +14,7 @@ import type { CodeHost } from "../plugins/contracts/code-host.ts";
 import { REPO } from "../project-identity.ts";
 import { runActions, runStatus } from "./board-view/pull-status-and-notes.ts";
 import { herdrName, ticketDir } from "./pool.ts";
-import { REVIEWER_LOGIN, earlierReviewWord, gateReviewJudge, loadReviewerGate, noReviewerMemory, readReviewerMemory, cloneKeyForRepository, reviewedRepositoriesOf, warmOrigins, reviewWordAt, writeReviewerMemory, type ReviewerPort, type ReviewerRef } from "./reviewer-port.ts";
+import { REVIEWER_LOGIN, answerableReview, decisionVerdict, reviewPostedAt, reviewVerdict, standingBlock, earlierReviewWord, gateReviewJudge, loadReviewerGate, noReviewerMemory, readReviewerMemory, cloneKeyForRepository, reviewedRepositoriesOf, warmOrigins, reviewWordAt, writeReviewerMemory, type ReviewerPort, type ReviewerRef } from "./reviewer-port.ts";
 import { emptyQueue } from "./queue.ts";
 import { enqueue, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { resumeQueue } from "./queue/queue-transitions.ts";
@@ -332,4 +332,20 @@ test("A11-482: an approval carried to a head is kept on disk with when the arm b
   const read = readReviewerMemory(path);
   assert.equal(read.unreadable, false, "a malformed carry does not cost the started heads");
   assert.equal(read.memory.carried.size, 0);
+});
+
+test("HEY-82: the reviewer's `needs a decision` comment is its posted verdict on the head, until a later approval or block takes its place", () => {
+  const review = (state: string, at: number, body = "") => ({ author: REVIEWER_LOGIN, state, commit: "h1", at, body });
+  const asks = review("COMMENTED", 2, "**Review of #7 at `a1b2c3d4`, by r: needs a decision**");
+  assert.equal(decisionVerdict([asks], "h1"), asks);
+  assert.equal(reviewVerdict([asks, review("COMMENTED", 3, "a note")], "h1"), "needs-decision", "a later comment that is no verdict does not take its place");
+  assert.equal(reviewPostedAt([asks], "h1"), true);
+  assert.equal(reviewWordAt([asks], "h1"), "needs a decision");
+  assert.deepEqual(earlierReviewWord([asks], "h2"), { head: "h1", word: "needs a decision" });
+  assert.equal(decisionVerdict([asks, review("APPROVED", 3)], "h1"), null);
+  assert.equal(reviewVerdict([asks, review("CHANGES_REQUESTED", 3)], "h1"), "not-convinced");
+  assert.equal(standingBlock([asks], "h1"), null, "it blocks nothing");
+  assert.equal(answerableReview([asks], "h1"), asks, "and is still something a reply may answer");
+  assert.equal(reviewPostedAt([review("COMMENTED", 1, "a note")], "h1"), false);
+  assert.equal(reviewVerdict([{ author: REVIEWER_LOGIN, state: "COMMENTED", commit: "h1", at: 1 }], "h1"), null, "a host that gives no text reads no such verdict");
 });

@@ -56,7 +56,7 @@ test("a read of a pull request's review state is judged by the policy from the p
   const state = await host.readReviewState(URL);
   assert.equal(asked.length, 1, "one call: the repository's snapshot");
   assert.deepEqual(asked[0].slice(0, 2), ["api", "graphql"]);
-  assert.deepEqual([state?.head, state?.trust, state?.settled, state?.reviews, state?.view.number], [HEAD, "outside", true, [{ author: "a11ign-reviewer", state: "APPROVED", commit: HEAD, at: Date.parse(at(5)) }], 806]);
+  assert.deepEqual([state?.head, state?.trust, state?.settled, state?.reviews, state?.view.number], [HEAD, "outside", true, [{ author: "a11ign-reviewer", state: "APPROVED", commit: HEAD, at: Date.parse(at(5)), body: "ok" }], 806]);
   assert.deepEqual(state?.view.reviews, [{ author: { login: "a11ign-reviewer" }, state: "APPROVED", body: "ok", commit: { oid: HEAD }, submittedAt: at(5) }], "the reviews of the view carry their text, which the stand-off reads the reviewer's block from");
   assert.deepEqual(judged[0].author, { login: "app/dependabot", is_bot: true }, "a bot author is spelled as `gh pr view --json author` spells it, which the org's declared identities are written for");
 });

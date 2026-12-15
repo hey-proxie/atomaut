@@ -135,9 +135,9 @@ async function judgedStateOf(ask: StateAsk, pr: Record<string, any>): Promise<Re
 
 /** The reviews of the pull request's view `pr`, each as the reviewer reads it. */
 function reviewsOf(pr: Record<string, any>): Review[] {
-  return (pr.reviews ?? []).map((review: { author?: { login?: string }; state?: string; commit?: { oid?: string }; submittedAt?: string }) => ({
+  return (pr.reviews ?? []).map((review: { author?: { login?: string }; state?: string; body?: string; commit?: { oid?: string }; submittedAt?: string }) => ({
     author: String(review.author?.login ?? ""), state: String(review.state ?? ""), commit: String(review.commit?.oid ?? ""),
-    at: Date.parse(String(review.submittedAt ?? "")) || 0,
+    at: Date.parse(String(review.submittedAt ?? "")) || 0, body: String(review.body ?? ""),
   }));
 }
 

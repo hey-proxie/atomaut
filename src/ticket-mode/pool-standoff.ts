@@ -7,7 +7,7 @@
 // the plan's decisions are in the re-review's brief and its look, so an amended decision is a new answer and the reviewer re-reviews bound by it.
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
-import { reviewVerdict as readVerdict } from "../review-verdict.ts";
+import { reviewVerdict as readVerdict, type Verdict } from "../review-verdict.ts";
 import type { Reply } from "../plugins/contracts/code-host.ts";
 import { pullsOf } from "./board-view/view-types-and-filters.ts";
 import { blockTextOf, REPLIES_KEPT, settleDecision } from "./pool-deciding.ts";
@@ -18,7 +18,7 @@ import { type Entry, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { type PlannerDecision } from "./queue/standoff-types.ts";
 import { type Decided, decisionUnrecorded, plannerDecided, recordRereview, standoffRound, workerRoundEnded } from "./queue/queue-standoff.ts";
 import { logHas } from "./queue/run-log.ts";
-import { standingBlock, type ReviewerPort, type ReviewState } from "./reviewer-port.ts";
+import { decisionVerdict, reviewVerdict, standingBlock, type ReviewerPort, type ReviewState } from "./reviewer-port.ts";
 import { decisionsOf } from "./ticket-decisions.ts";
 import { STANDOFF_DECISION_FILE } from "./standoff-files.ts";
 import { parseStandoffDecision } from "./standoff-decision.ts";
@@ -31,6 +31,9 @@ export const heldBy = (ctx: PoolContext, url: string): Entry | undefined => ctx.
 
 /** How the verdict door names the copy it keeps of a verdict it refuses (`keep_refused_verdict` in `pr-review-verdict.sh`): a verdict file with this name was refused by the door, and the reviewer's own was not. */
 const REFUSED_PREFIX = "refused-";
+
+/** How the board's log says a re-review the door refused ended, by its verdict. */
+const ENDED_AS: Readonly<Record<Verdict, string>> = { "not-convinced": "still not convinced", convinced: "convinced, but the verdict door refused it", "needs-decision": "asking for a decision" };
 
 /** Whether the board's own record of a re-review is among `replies` already, posted at `since` or after. */
 const recordedOnPull = (replies: readonly Reply[], since: number): boolean => replies.some(({ text, at }) => isRereviewComment(text) && at >= since);
@@ -47,10 +50,12 @@ const wasRecorded = (ctx: PoolContext, held: Entry | undefined, re: ReReview): b
 
 /**
  * A RE-REVIEW THE VERDICT DOOR REFUSED IS RECORDED (A11-290): the head was re-reviewed (`reviewerRereviewed`), its reviewer has ended or is gone, the block still stands (no second review was posted), and the reviewer left a verdict file written
- * since the re-review began. Its verdict and reasons are logged on the run that holds the pull request, as a `rereview` event ("rereview: still not convinced"), the stand-off is opened for a `not convinced` one, and the result is commented on
- * the pull request. Once for each re-review: the log is what says it was done, or, for a pull request no run holds, the pool's memory of the sweep. `repliesSince` reads the worker's replies after the block, or null when they could not be read.
+ * since the re-review began. Its verdict and reasons are logged on the run that holds the pull request, as a `rereview` event ("rereview: still not convinced"), the stand-off is opened for a `not convinced` one (a `needs a decision` one opens none, and is put before a person by {@link decisionAskedOf}), and the result is commented on
+ * the pull request. Once for each re-review: the log is what says it was done, or, for a pull request no run holds, the pool's memory of the sweep. `repliesSince` reads the worker's replies after the block, or null when they could not be read, and `keepAsk` is handed the refused verdict's text before the record is written,
+ * since no later sweep reads the file again (HEY-82).
  */
-export async function recordRefusedRereview(ctx: PoolContext, reviewer: ReviewerPort, url: string, state: ReviewState, repliesSince: (since: number) => Promise<readonly Reply[] | null>): Promise<void> {
+export async function recordRefusedRereview(ctx: PoolContext, reviewer: ReviewerPort, url: string, state: ReviewState,
+  { repliesSince, keepAsk }: Readonly<{ repliesSince: (since: number) => Promise<readonly Reply[] | null>; keepAsk: (verdict: string) => void }>): Promise<void> {
   const { head } = state;
   const key = `${url}@${head}`;
   const look = ctx.reviewerMemory.looks.get(key);
@@ -67,12 +72,13 @@ export async function recordRefusedRereview(ctx: PoolContext, reviewer: Reviewer
   const said = await repliesSince(block.at);
   // Replies that could not be read are not "no reply" (the reviewer's reading of this, `repliesAfter`): whether the worker disputed a decision, which only the planner may settle, is unknown, so nothing is recorded or routed on this sweep. The refused verdict stays on disk, and the next sweep asks again.
   if (said === null) return;
+  keepAsk(refused.text);
   // The comment is the board's own record, left on the pull request: one already there (a restart, a pull request no run holds) says the re-review was recorded, and is not posted again.
   ctx.refusedHeads.add(memoOf(began));
   if (held === undefined && recordedOnPull(said, look.at)) return;
   const replies = said.filter(({ text }) => !isRereviewComment(text));
   const reply = replies.length === 0 ? null : replies.map(({ text }) => text.trim()).join("\n\n").slice(-REPLIES_KEPT);
-  log(`${url}: the re-review at ${head.slice(0, 8)} ended ${refused.verdict === "not-convinced" ? "still not convinced" : "convinced, but the verdict door refused it"}; recorded`);
+  log(`${url}: the re-review at ${head.slice(0, 8)} ended ${ENDED_AS[refused.verdict]}; recorded`);
   if (held !== undefined) update(ctx, (queue) => recordRereview(queue, held.ticket.key, { url, head, review: blockTextOf(state), verdict: refused.verdict, reasons: refused.text, reply, decisions: look.decided ?? null }, ctx.now()));
   await commentRefused(ctx, url, rereviewComment(head, refused.verdict, refused.text));
 }
@@ -93,17 +99,28 @@ async function commentRefused(ctx: PoolContext, url: string, comment: string): P
  * The verdict file the door refused, when it was written since the re-review began (`since`) and carries a verdict: its text and its word. Null otherwise. A reviewer's own file that the door never saw (it ended without calling it) is no refusal,
  * so only the door's copy is read.
  */
-function refusedVerdictOf(reviewer: ReviewerPort, ref: { pr: string; head: string }, since: number): { text: string; verdict: "convinced" | "not-convinced" } | null {
+function refusedVerdictOf(reviewer: ReviewerPort, ref: { pr: string; head: string }, since: number): { text: string; verdict: Verdict } | null {
   const file = reviewer.verdictFileOf(ref);
   if (file === null || !basename(file).startsWith(REFUSED_PREFIX)) return null;
   try {
     if (statSync(file).mtimeMs < since) return null;
     const text = readFileSync(file, "utf8");
     const { verdict } = readVerdict(text);
-    return verdict === "convinced" || verdict === "not-convinced" ? { text, verdict } : null;
+    return verdict === "unrecognised" || verdict === "none" ? null : { text, verdict };
   } catch {
     return null;
   }
+}
+
+/**
+ * The verdict that asks a person to decide of the pull request at `url` and the head of `state` (HEY-82), as the pool `ctx` knows it, or null: the reviewer's `needs a decision` review posted there, or the one the door would not post (a second review at an equal patch), as
+ * the head's look kept it. An approval of the head ends the question.
+ */
+export function decisionAskedOf(ctx: PoolContext, url: string, state: ReviewState): string | null {
+  const { head, reviews } = state;
+  const posted = decisionVerdict(reviews, head)?.body;
+  if (posted !== undefined) return posted;
+  return reviewVerdict(reviews, head) === "convinced" ? null : ctx.reviewerMemory.looks.get(`${url}@${head}`)?.asked ?? null;
 }
 
 /**

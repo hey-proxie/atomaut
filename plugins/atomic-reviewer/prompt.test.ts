@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CI_COST_RULE } from "./ci-rule.ts";
-import { closedWorkWords, closingWords, DECISION_RULE, decisionWords, EQUAL_PATCH_RULE, IMPOSSIBLE_BEFORE_MERGE_RULE, NO_SECTION_LINE, NO_TICKET_LINE, PLAN_DECISION_RULE, planDecisionWords, POST_MERGE_RULE, RATCHET_RULE, rereviewWords, REVIEW_DIFF_LIST_LIMIT, reviewDiffRule, reviewDiffWords, reviewWords, UNSUPPORTED_RULE, unrequiredRedWords } from "./prompt.ts";
+import { closedWorkWords, closingWords, DECISION_RULE, decisionWords, EQUAL_PATCH_RULE, IMPOSSIBLE_BEFORE_MERGE_RULE, NO_SECTION_LINE, NO_TICKET_LINE, PLAN_DECISION_RULE, PLAN_DEVIATION_RULE, planDecisionWords, POST_MERGE_RULE, RATCHET_RULE, rereviewWords, REVIEW_DIFF_LIST_LIMIT, reviewDiffRule, reviewDiffWords, reviewWords, UNSUPPORTED_RULE, unrequiredRedWords } from "./prompt.ts";
 
 const GATE = "Ready (not a draft) #7 at `h1` has settled green checks and no verdict at that head. Review it per .agent-org/roles/reviewer.md and post the verdict as it says.";
 const DONE_WHEN = "## Done-when\n\n### Before merge\n\n- a test\n\n### After merge (who runs it)\n\n- the chairman, after 0.9.0";
@@ -342,4 +342,26 @@ test("A11-375: above the limit the prompt gives the count and the command that l
 
 test("A11-375: a re-review given no diff is the one it was", () => {
   assert.equal(rereviewWords({ number: 7, head: HEAD, pr: "https://github.com/o/r/pull/7", roleFile: "r.md", replies: [], doneWhen: DONE_WHEN }).includes("own diff"), false);
+});
+
+test("HEY-82: a first review and a re-review of a pull request with plan decisions (a reprompt is worded by the same functions) say when the verdict is `needs a decision`, with both readings", () => {
+  const first = reviewWords(GATE, { doneWhen: DONE_WHEN, planDecisions: PLAN_DECISIONS });
+  const again = rereviewWords({ ...REREVIEW, replies: REPLY, planDecisions: PLAN_DECISIONS });
+  for (const words of [first, again]) assert.ok(words.includes(PLAN_DEVIATION_RULE), words);
+  assert.match(PLAN_DEVIATION_RULE, /your verdict is `needs a decision`, not `not convinced`/);
+  assert.match(PLAN_DEVIATION_RULE, /`pr-review-verdict <n> needs-decision <file>`/);
+  assert.match(PLAN_DEVIATION_RULE, /by <name>: needs a decision`/);
+  assert.match(PLAN_DEVIATION_RULE, /Reading 1 \(hold the plan\):.*Reading 2 \(accept the departure\):/);
+  assert.match(PLAN_DEVIATION_RULE, /A departure from the ticket's own Decisions is never this verdict/);
+  assert.equal(reviewWords(GATE, { doneWhen: DONE_WHEN }).includes(PLAN_DEVIATION_RULE), false, "a plan with no decision has none to depart from");
+});
+
+test("HEY-82: the re-review of a head this reviewer asked a decision on says it was a comment the door counts for nothing, not a block", () => {
+  const words = rereviewWords({ ...REREVIEW, replies: REPLY, askedDecision: true });
+  assert.ok(words.includes("since your `needs a decision` review"), words);
+  assert.ok(words.includes("so the door takes your verdict at this patch"), words);
+  assert.doesNotMatch(words, /Corrects review:|refused by the door/);
+  const blocked = rereviewWords({ ...REREVIEW, replies: REPLY });
+  assert.ok(blocked.includes("since your `not convinced` review"), blocked);
+  assert.match(blocked, /A `needs a decision` verdict is refused at this patch the same way: leave its file where it is/);
 });
