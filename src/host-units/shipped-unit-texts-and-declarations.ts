@@ -6,6 +6,7 @@ import { agentOrgCommand } from "../acceptance-commands/suite-and-checkout-comma
 import { COMMANDS, FIXED_ARGS } from "../commands.ts";
 import { HOME_CHECKOUT, HOME_SETTINGS, PROJECT_DECLARATION_PATH, ProjectDeclarationRefusal } from "../project-config.ts";
 import { roleBriefPath } from "../project-roles.ts";
+import { agentOrgHome } from "../install/paths.ts";
 import { installedToolLink, toolDir } from "../install/tool-versions.ts";
 import { HostConfigRefusal, LONG_RUNNING_TEMPLATES, TEMPLATE_SUFFIX, homeHostConfig, hostConfigPath, primarySettingsOf, settingsOf, leadsWorkspacesText, readBeforeTick, readUnitsDeclaration, renderTemplate, renderedName, templateValues } from "../host-config.ts";
 
@@ -511,8 +512,10 @@ function beforeTicksOf(host: HostConfig, read: typeof readFileSync): BeforeTick[
 }
 
 /**
- * `@@tool@@`, which only the `agent-org` launcher takes: the installed tool's `current` link when this machine has one (A11-285), else host.json's `tool`. The key is ABSENT on a host that has
- * neither, so a template that asks for it there is refused by name (`renderTemplate`) and never rendered with a guess.
+ * `@@tool@@` and `@@agentOrgHome@@`, which only the `agent-org` launcher takes. `@@tool@@` is the installed tool's `current` link when this machine has one (A11-285), else host.json's `tool`. Both keys are
+ * ABSENT on a host that has neither, so a template that asks for them there is refused by name (`renderTemplate`) and never rendered with a guess.
+ *
+ * `@@agentOrgHome@@` is the home `@@tool@@` was looked for in (`agentOrgHome(env, host.home)`, the call `toolDir` makes), so the launcher exports the home whose `current` it runs and never another one (A11-586).
  *
  * THE LAUNCHER RUNS WHAT THE SERVICES RUN. host.json's `tool` is a checkout that `update-tool` moves, while every unit runs `<agent-org home>/tool/current` (`migrateInstall`), so a launcher that
  * ran the checkout was a second version of the tool on every agent's PATH, and `agent-org doctor` says so. host.json's `tool` itself does not change.
@@ -520,7 +523,7 @@ function beforeTicksOf(host: HostConfig, read: typeof readFileSync): BeforeTick[
  */
 function withTool(host: HostConfig, values: Record<string, string>, env: NodeJS.ProcessEnv): Record<string, string> {
   const tool = installedToolLink(toolDir(env, host.home)) ?? host.tool;
-  return tool === undefined ? values : { ...values, tool };
+  return tool === undefined ? values : { ...values, tool, agentOrgHome: agentOrgHome(env, host.home) };
 }
 
 /**
