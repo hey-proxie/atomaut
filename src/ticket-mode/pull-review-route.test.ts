@@ -281,7 +281,7 @@ test("HEY-100: restart on a head whose only review is needs-a-decision retires t
   const run = await askedBoard();
   const [status, { said }] = await run.ask({ restart: true });
   assert.equal(status, 200);
-  assert.match(said ?? "", /^restarted: started fake-reviewer-2 for .+ at h1;/);
+  assert.match(said ?? "", /^restarted: re-review of the request for a decision: started fake-reviewer-2 for .+ at h1;/);
   assert.deepEqual(run.reviewer.retired, [run.url]);
   assert.deepEqual(run.reviewer.started.at(-1), run.ref);
   assert.equal(run.reviewer.briefs.at(-1)?.rereview?.askedDecision, true);

@@ -208,6 +208,9 @@ async function stateAfterRetire(ask: Ask, before: ReviewState): Promise<ReviewSt
 /** What was asked: a start, or a restart, which has retired a reviewer by the time one is started; a `restart-decision` one reviews again a head that asks a decision. */
 type Asked = "start" | "restart" | "restart-decision";
 
+/** What the answer says before the start's own words, by what was asked. */
+const SAID_FIRST: Readonly<Record<Asked, string>> = { start: "", restart: "restarted: ", "restart-decision": "restarted: re-review of the request for a decision: " };
+
 /**
  * Start the reviewer for the head as a sweep does, record it in the board's log, and say what started. A start with no label is one that found a reviewer herdr already lists for the head, and took it as its own.
  *
@@ -225,7 +228,7 @@ async function startNow(ask: Ask, state: ReviewState, asked: Asked): Promise<Han
   const restarted = asked !== "start";
   log(`operator: ${named}: ${restarted ? `restarted: retired the reviewer and started ${started.label}` : `started ${started.label}`}`);
   const words = startedWords({ ...started, label: started.label }, url, state.head);
-  return { said: restarted ? `restarted: ${words}` : words };
+  return { said: `${SAID_FIRST[asked]}${words}` };
 }
 
 /**
