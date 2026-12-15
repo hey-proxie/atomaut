@@ -179,3 +179,13 @@ test("HEY-71: with speak off the listener does not wait for Kokoro, which it is 
   assert.deepEqual(asked.filter((url) => url.includes(":8880")), [], "Kokoro was not even asked");
   await world.stop();
 });
+
+test("HEY-72: capture helper is refused by name where there is no Mac, as a refusal that no restart mends, and touches nothing", { skip: process.platform === "darwin" }, () => {
+  const stateDir = join(scratch, "no-mac");
+  assert.throws(() => create({ capture: "helper" }, fakePluginDeps({ stateDir })), (error: Error & { refusal?: boolean }) => error.refusal === true && new RegExp(`voice: messaging\\.capture "helper" needs macOS, and this is ${process.platform}`).test(error.message));
+  assert.equal(existsSync(stateDir), false);
+});
+
+test("HEY-72: capture ffmpeg, the default, is made as before on any machine", () => {
+  assert.doesNotThrow(() => create({ capture: "ffmpeg" }, fakePluginDeps({ stateDir: join(scratch, "as-before") })));
+});

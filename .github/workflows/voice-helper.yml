@@ -1,0 +1,40 @@
+name: voice-helper
+
+# THE SWIFT BUILD OF THE VOICE HELPER (HEY-72). `plugins/voice/helper/VoiceHelper.swift` links AVFoundation, which a Linux runner cannot compile, so this builds and signs it (ad hoc) on macOS.
+# macOS minutes cost ten times Linux's, so it runs only for a pull request that touches the helper (or this file), never while the pull request is a draft (`ready_for_review` starts it), and it is not a required check:
+# `ci.yml`'s `gate` stays the one that is.
+on:
+  pull_request:
+    paths:
+      - "plugins/voice/helper/**"
+      - ".github/workflows/voice-helper.yml"
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: voice-helper-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: github.event.pull_request.draft == false
+    runs-on: macos-latest
+    timeout-minutes: 15
+    env:
+      VOICE_HELPER_INSTALL_DIR: ${{ runner.temp }}/voice-helper
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build and sign the helper, ad hoc
+        run: sh plugins/voice/helper/build.sh
+      - name: The app is signed with the hardened runtime and the microphone entitlement
+        run: |
+          app="$VOICE_HELPER_INSTALL_DIR/VoiceHelper.app"
+          codesign --verify --strict --verbose=2 "$app"
+          codesign -d --verbose=2 "$app" 2>&1 | grep -q 'flags=.*runtime'
+          codesign -d --entitlements - "$app" 2>&1 | grep -q 'com.apple.security.device.audio-input'
+          plutil -lint "$app/Contents/Info.plist"
+          plutil -extract NSMicrophoneUsageDescription raw "$app/Contents/Info.plist"
+      - name: A second build changes nothing, so the grant stays
+        run: sh plugins/voice/helper/build.sh | grep -q 'up to date'

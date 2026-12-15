@@ -1,0 +1,148 @@
+// @ts-check
+/**
+ * module: a voice helper that exists only in a test: a real Unix socket server in the test's own directory, which records each request and serves what the test scripts (HEY-72)
+ *
+ * It speaks the protocol of `helper-client.ts` and plays nothing: a `play-file`, or a `play` once the client has half-closed, is "heard" for `playMs`, then answers `done`; a `stop` or a closed connection answers `stopped`.
+ * `start` is what `open` does for the real one, so a test hooks it to the fake `open` program.
+ */
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { createServer, type Server, type Socket } from "node:net";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+
+import { Sound } from "./fake-helper-sound.ts";
+import { FakeProcesses } from "./fake-processes.ts";
+import { HELPER_PROTOCOL_VERSION, HelperClient, helperSocketAt, type Microphone } from "./helper-client.ts";
+import { realSleep } from "./seams.ts";
+
+export type FakeHelperOptions = Readonly<{
+  version?: number; microphone?: Microphone;
+  /** How long a play lasts before it ends by itself; `Infinity` until it is stopped. */
+  playMs?: number;
+}>;
+
+type Request = Readonly<Record<string, unknown>>;
+
+export class FakeHelper {
+  /** Every request received, in order. */
+  readonly requests: Request[] = [];
+  /** The PCM each `play` was given, in order of ending, whole once that play ended. */
+  readonly heard: Buffer[] = [];
+  readonly socket: string;
+  readonly #options: FakeHelperOptions;
+  readonly #capturing = new Set<Socket>();
+  readonly #playing = new Set<Sound>();
+  #server: Server | null = null;
+
+  constructor(socket: string, options: FakeHelperOptions = {}) {
+    this.socket = socket;
+    this.#options = options;
+  }
+
+  /** Whether the server is listening. */
+  get isRunning(): boolean {
+    return this.#server !== null;
+  }
+
+  /** How many `capture` connections are open. */
+  get captures(): number {
+    return this.#capturing.size;
+  }
+
+  /** How many plays are under way. */
+  get plays(): number {
+    return this.#playing.size;
+  }
+
+  /** Starts listening, as the app does once `open` has started it. A second call does nothing. */
+  start(): void {
+    if (this.#server !== null) return;
+    mkdirSync(dirname(this.socket), { recursive: true });
+    rmSync(this.socket, { force: true });
+    this.#server = createServer({ allowHalfOpen: true }, (connection) => this.#serve(connection));
+    this.#server.listen(this.socket);
+  }
+
+  /** Sends `frames` to every capture connection, as the microphone would. */
+  speak(frames: Buffer): void {
+    for (const connection of this.#capturing) connection.write(frames);
+  }
+
+  /** Ends the helper as it ends when idle: its connections close and its socket goes. */
+  quit(): void {
+    for (const connection of this.#capturing) connection.destroy();
+    this.#capturing.clear();
+    this.#server?.close();
+    this.#server = null;
+    rmSync(this.socket, { force: true });
+  }
+
+  /** The requests received of operation `op`. */
+  of(op: string): Request[] {
+    return this.requests.filter((request) => request.op === op);
+  }
+
+  #serve(connection: Socket): void {
+    connection.on("error", () => undefined);
+    const request = { text: "" };
+    const onData = (chunk: Buffer) => {
+      request.text += chunk.toString("utf8");
+      const end = request.text.indexOf("\n");
+      if (end < 0) return;
+      connection.off("data", onData);
+      this.#handle(connection, JSON.parse(request.text.slice(0, end)) as Request, Buffer.from(request.text.slice(end + 1), "utf8"));
+    };
+    connection.on("data", onData);
+  }
+
+  #handle(connection: Socket, request: Request, rest: Buffer): void {
+    this.requests.push(request);
+    if (request.op === "status") connection.write(`${JSON.stringify({ version: this.#options.version ?? HELPER_PROTOCOL_VERSION, microphone: this.#options.microphone ?? "granted", playing: this.#playing.size > 0 })}\n`);
+    else if (request.op === "capture") this.#capture(connection);
+    else if (request.op === "stop") this.#stop(connection);
+    else this.#play(connection, request, rest);
+  }
+
+  #capture(connection: Socket): void {
+    this.#capturing.add(connection);
+    connection.on("end", () => connection.end());
+    connection.on("close", () => this.#capturing.delete(connection));
+  }
+
+  #stop(connection: Socket): void {
+    for (const sound of [...this.#playing]) sound.end("stopped");
+    connection.end(`${JSON.stringify({ ok: true })}\n`);
+  }
+
+  #play(connection: Socket, request: Request, rest: Buffer): void {
+    const sound: Sound = new Sound(connection, {
+      rest, isFile: request.op === "play-file", playMs: this.#options.playMs ?? 5,
+      onEnd: (heard) => { this.#playing.delete(sound); if (heard !== null) this.heard.push(heard); },
+    });
+    this.#playing.add(sound);
+  }
+}
+
+/** The app a test's client names: it is never run. */
+export const FAKE_APP = "/Users/me/Library/Application Support/agent-org/VoiceHelper.app";
+
+/**
+ * A state folder of its own, with a helper of `options` in it that is not running until `open` starts it, as the real one is not, and a client of it. `processes` is the fake the provider should use too, so that a test can say
+ * that nothing but `open` was ever started: no ffmpeg, no ffplay, no afplay.
+ */
+export function helperWorld(options: FakeHelperOptions = {}) {
+  const stateDir = shortDirectory("vhw-");
+  const socket = helperSocketAt(stateDir);
+  const helper = new FakeHelper(socket, options);
+  const processes = new FakeProcesses({ onStart: (child) => { if (child.program === "open") helper.start(); } });
+  const client = new HelperClient({ app: FAKE_APP, socket, processes, sleep: () => realSleep(2), exists: () => true });
+  return { stateDir, helper, processes, client, cleanup: () => { helper.quit(); rmSync(stateDir, { recursive: true, force: true }); } };
+}
+
+/** The longest temporary directory a socket's path can still fit under: macOS allows 103 bytes in all, and the test runner's own temporary directory can be deeper than that. */
+const LONGEST_TEMPORARY_DIRECTORY = 40;
+
+/** A new directory for a test, named from `prefix`, short enough to hold a state folder with the helper's socket in it: the system's temporary directory, or `/tmp` when that one is too deep. */
+export function shortDirectory(prefix: string): string {
+  return mkdtempSync(join(tmpdir().length <= LONGEST_TEMPORARY_DIRECTORY ? tmpdir() : "/tmp", prefix));
+}

@@ -11,8 +11,11 @@ export const PLAYER_FILE = "player.json";
 export const PRIVATE_FILE = 0o600;
 const PRIVATE_DIRECTORY = 0o700;
 
-/** What a playing program is known by: the ticket it plays for, its pid and, for a player of a file, that file. */
-export type Player = Readonly<{ ticket: string; pid: number; file?: string }>;
+/**
+ * What a playing program is known by: the ticket it plays for, its pid and, for a player of a file, that file. A sound the voice helper plays (HEY-72) has `helper: true` and the pid of the process
+ * that sent it: that pid is the sender's and not a player to kill, and an interrupt tells the helper to stop.
+ */
+export type Player = Readonly<{ ticket: string; pid: number; file?: string; helper?: true }>;
 export type Ticket = Readonly<{ id: string; pid: number; at: number }>;
 
 /** Writes `ticket` into `directory` under the first free number after the last. It is linked into place whole, so nobody reads half of it. */

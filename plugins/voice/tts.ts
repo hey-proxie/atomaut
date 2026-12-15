@@ -3,7 +3,8 @@
  * module: text to speech through an OpenAI-compatible server on this machine, played by a child whose pid is held (HEY-70)
  *
  * With `ffplay` the audio is streamed as it arrives and never touches the disk. Without it the reply is one WAV file, private to the user, that `afplay`
- * plays and that is removed right after: the only sound this plugin ever writes.
+ * plays and that is removed right after: the only sound this plugin ever writes. With the voice helper (HEY-72) the audio is streamed to it as it arrives and no program is started:
+ * the helper plays it, so that its echo canceller knows what the speaker said.
  */
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -11,6 +12,7 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream } from "node:stream/web";
 
+import type { HelperClient } from "./helper-client.ts";
 import { REPLY_FILE, TEMPORARY_PREFIX } from "./reply-file.ts";
 import { type Child, exitOf, killOnAbort, type Processes } from "./seams.ts";
 
@@ -20,18 +22,35 @@ const PCM_RATE = 24_000;
 const FFPLAY_ARGS = Object.freeze(["-nodisp", "-autoexit", "-loglevel", "quiet", "-f", "s16le", "-sample_rate", String(PCM_RATE), "-ch_layout", "mono", "-i", "-"]);
 const PRIVATE_FILE = 0o600;
 
-export type Synthesis = Readonly<{ url: string; voice: string; fetch: typeof fetch; processes: Processes; findProgram: (name: string) => string | null; temporaryDirectory: string }>;
+/** `helper` is the voice helper that plays every sound when the project's `capture` is `"helper"`; absent, `ffplay` or `afplay` does. */
+export type Synthesis = Readonly<{
+  url: string; voice: string; fetch: typeof fetch; processes: Processes; findProgram: (name: string) => string | null; temporaryDirectory: string; helper?: HelperClient;
+}>;
 
-/** `signal` aborts a reply that was cut, and `hold` is told of the program playing it, with the file it plays when there is one. */
-export type Playback = Readonly<{ signal: AbortSignal; hold: (child: Child, file?: string) => void }>;
+/** `signal` aborts a reply that was cut, `hold` is told of the program playing it, with the file it plays when there is one, and `holdHelper` that the voice helper plays it. */
+export type Playback = Readonly<{ signal: AbortSignal; hold: (child: Child, file?: string) => void; holdHelper: () => void }>;
 
 type Reply = Readonly<{ text: string; synthesis: Synthesis; playback: Playback }>;
 
 /** Synthesises `text` with `synthesis` and plays it to the end, or until the signal of `playback` aborts. */
 export async function speakAloud(text: string, synthesis: Synthesis, playback: Playback): Promise<void> {
   const reply = { text, synthesis, playback };
+  if (synthesis.helper !== undefined) return streamToHelper(reply, synthesis.helper);
   const ffplay = synthesis.findProgram("ffplay");
   return ffplay === null ? playFile(reply) : stream(reply, ffplay);
+}
+
+/** Feeds the audio of `reply` to the voice `helper` as it arrives. A reply that was cut ends quietly, as one cut under `ffplay` does. */
+async function streamToHelper(reply: Reply, helper: HelperClient): Promise<void> {
+  const { body } = await speechOf(reply, "pcm");
+  if (body === null) throw new Error("the speech server sent no audio");
+  const { signal, holdHelper } = reply.playback;
+  await helper.playStream(body as ReadableStream<Uint8Array>, PCM_RATE, { signal, onPlaying: holdHelper });
+}
+
+/** Plays the sound file at `path` in the voice `helper`, to its end or until `playback` is cut. */
+export async function playFileInHelper(path: string, helper: HelperClient, playback: Playback): Promise<void> {
+  await helper.playFile(path, { signal: playback.signal, onPlaying: playback.holdHelper });
 }
 
 /** Feeds the audio of `reply` to `ffplay` as it arrives. */

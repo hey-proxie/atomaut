@@ -9,7 +9,7 @@ import { ACKNOWLEDGEMENT, AUDIENCE_OF_NONE, AUDIENCES } from "./contract-constan
 import type { SpeechQueue } from "./queue.ts";
 import { discardReplyFile } from "./reply-file.ts";
 import type { Sleep } from "./seams.ts";
-import { finished, speakAloud, type Synthesis } from "./tts.ts";
+import { finished, playFileInHelper, speakAloud, type Synthesis } from "./tts.ts";
 import { inTurn, inTurnNow, type Outcome, type Play } from "./turn.ts";
 
 export const MAX_TEXT = 600;
@@ -64,21 +64,21 @@ export class Speaker {
     return interrupted ? { ...result, interrupted } : result;
   }
 
-  /** Stops what is playing and drops everything queued, in every process. */
+  /** Stops what is playing and drops everything queued, in every process. A sound the voice helper plays is stopped by telling the helper: the pid on record is its sender's, which is not to be killed. */
   async interrupt(): Promise<void> {
     const player = this.#ports.queue.clear();
     if (player === null) return;
-    await stopPlayer(player.pid, this.#ports);
+    const { helper } = this.#ports.synthesis;
+    if (player.helper === true) await helper?.stop();
+    else await stopPlayer(player.pid, this.#ports);
     if (player.file !== undefined) discardReplyFile(player.file);
   }
 
   /** Plays the macOS system sound for `name`, unless something else is playing. It never rejects: a sound that cannot be played is logged, and nothing else depends on it. */
   async earcon(name: Earcon): Promise<void> {
     const { settings, synthesis, isHearing, log } = this.#ports;
-    const afplay = synthesis.findProgram("afplay");
-    if (!settings.earcons || afplay === null || isHearing()) return;
-    const file = `/System/Library/Sounds/${EARCONS[name]}.aiff`;
-    const play: Play = (playback) => finished(synthesis.processes.spawn(afplay, [file], { stdio: "ignore" }), "afplay", playback);
+    const play = earconPlayer(`/System/Library/Sounds/${EARCONS[name]}.aiff`, synthesis);
+    if (!settings.earcons || play === null || isHearing()) return;
     await inTurnNow(this.#ports, play).catch((error: unknown) => log(`voice: the ${name} sound did not play: ${String(error)}`));
   }
 
@@ -97,6 +97,14 @@ export class Speaker {
     if (words !== "") log(`voice: not spoken: ${words}`);
     return { interrupted: false };
   }
+}
+
+/** How the sound file at `file` is played with `synthesis`: by the voice helper when there is one, else by `afplay`; null when there is no way to play it. */
+function earconPlayer(file: string, synthesis: Synthesis): Play | null {
+  const { helper, findProgram, processes } = synthesis;
+  if (helper !== undefined) return (playback) => playFileInHelper(file, helper, playback);
+  const afplay = findProgram("afplay");
+  return afplay === null ? null : (playback) => finished(processes.spawn(afplay, [file], { stdio: "ignore" }), "afplay", playback);
 }
 
 /** Why `text` cannot be sent, or null. */

@@ -10,9 +10,11 @@ export type FakeOptions = Readonly<{
   playMs?: (child: Started) => number;
   /** Programs that cannot start. */
   missing?: readonly string[];
+  /** Told of every program as it is started, before it runs: what `open` does to the voice helper, a test does here (HEY-72). */
+  onStart?: (child: Started) => void;
 }>;
 
-/** A player reads its input, plays for `playMs`, and exits 0. */
+/** A player reads its input, plays for `playMs`, and exits 0. `open` exits 0 at once, as it does once LaunchServices has the app. */
 export class FakeProcesses implements Processes {
   readonly started: Started[] = [];
   readonly signals: [number, string][] = [];
@@ -23,6 +25,7 @@ export class FakeProcesses implements Processes {
     const program = file.split("/").at(-1) ?? file;
     const child = new Started(program, args, (pid) => this.#alive.delete(pid));
     this.started.push(child);
+    this.#options.onStart?.(child);
     if (this.#options.missing?.includes(program) === true) child.failToStart();
     else this.#run(child);
     return child;
@@ -43,6 +46,7 @@ export class FakeProcesses implements Processes {
     this.#alive.set(child.pid, child);
     if (child.program === "afplay") this.#play(child);
     if (child.program === "ffplay") child.stdin.once("finish", () => this.#play(child));
+    if (child.program === "open") setTimeout(() => child.end(0), 1);
   }
 
   #play(child: Started): void {

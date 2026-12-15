@@ -39,3 +39,17 @@ test("a malformed setting is refused by name and never read as its default", () 
   ];
   for (const [name, value] of wrong) assert.throws(() => voiceSettings({ [name]: value }), new RegExp(`^TypeError: voice: messaging\\.${name} `), `${name}=${JSON.stringify(value)}`);
 });
+
+test("HEY-72: capture is ffmpeg unless it is helper, and anything else is refused by name", () => {
+  assert.equal(voiceSettings({}).capture, "ffmpeg");
+  assert.equal(voiceSettings({ capture: "helper" }).capture, "helper");
+  assert.throws(() => voiceSettings({ capture: "avfoundation" }), (error: Error & { refusal?: boolean }) => error.refusal === true && /^TypeError: voice: messaging\.capture must be "ffmpeg" or "helper"$/.test(String(error)));
+});
+
+test("HEY-72: with the helper an absent duplex is full, since echo cancellation is what makes it safe on speakers; a duplex that is given is honoured; with ffmpeg it stays half", () => {
+  assert.deepEqual([voiceSettings({}).duplex, voiceSettings({ capture: "ffmpeg" }).duplex], ["half", "half"]);
+  assert.equal(voiceSettings({ capture: "helper" }).duplex, "full");
+  assert.equal(voiceSettings({ capture: "helper", duplex: "half" }).duplex, "half");
+  assert.equal(voiceSettings({ capture: "helper", duplex: "full" }).duplex, "full");
+  assert.throws(() => voiceSettings({ capture: "helper", duplex: null }), /messaging\.duplex must be "half" or "full"/, "a null duplex is wrong, not absent");
+});

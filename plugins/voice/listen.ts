@@ -6,8 +6,9 @@
  * queue. AWAKE, each utterance goes to `inbound.accept`, the door every message goes through, so it gets the ledger and the classifier.
  *
  * THE MICROPHONE IS NEVER BLOCKED. Frames are read while utterances are transcribed, in order, and forwarded, in order; a stop does not wait for a forward.
- * HALF DUPLEX drops every frame while a sound plays and just after, so the plugin never hears itself. FULL (headphones) keeps listening at a raised
- * threshold, and what begins over a playing sound can only stop it.
+ * HALF DUPLEX drops every frame while a sound plays and just after, so the plugin never hears itself. FULL (headphones, or speakers with the voice helper, which cancels the echo) keeps listening at a raised
+ * threshold, and what begins over a playing sound can only stop it. BARGE-IN (HEY-72; the voice helper's `capture` only): `BARGE_IN_MS` of voiced speech over a playing sound cuts the speech at once, without waiting for
+ * the utterance to end, and the utterance is then handled as any other would be. It cuts the speech and not the liaison: no `stop` intent is sent unless the person said a stop phrase.
  */
 import type { InboundEvent, Intent, ListenOptions } from "../../src/messaging/provider-contract.ts";
 import { createIntentMatcher, type IntentMatcher, type Match } from "./intent.ts";
@@ -26,11 +27,13 @@ export const IDENTITY = Object.freeze({ from: "voice:room" });
 export const ECHO_TAIL_MS = 300;
 /** A wake or stop phrase is short: a sleeping listener, and one hearing over a playing reply, transcribe nothing longer. */
 export const SHORT_UTTERANCE_MS = 2500;
+/** Somebody who talks over a playing sound for this long, at the raised threshold, is not an echo or a cough: the sound is cut. */
+export const BARGE_IN_MS = 300;
 const MS_PER_SECOND = 1000;
 const MICROSECONDS_PER_MS = 1000;
 
 export type ListenerPorts = Readonly<{
-  settings: Pick<VoiceSettings, "duplex" | "sleepAfterSeconds" | "wakePhrases" | "stopPhrases">;
+  settings: Pick<VoiceSettings, "capture" | "duplex" | "sleepAfterSeconds" | "wakePhrases" | "stopPhrases">;
   frames: AsyncIterable<Int16Array>;
   transcribe: Transcriber;
   queue: Pick<SpeechQueue, "isBusy" | "isPlaying">;
@@ -61,18 +64,21 @@ class Listener {
   readonly #vad = new Vad();
   readonly #hearing: Lane;
   readonly #stops: Lane;
+  readonly #cuts: Lane;
   readonly #forwarding: Lane;
   readonly #sounds: Sounds;
   #isAwake = false;
   #lastActivity = 0;
   #lastPlayed = -Infinity;
+  /** Whether the utterance being heard was talked over a playing sound for `BARGE_IN_MS`, which cut it: then it is heard as any utterance is. */
+  #hasBargedIn = false;
 
   constructor(options: ListenOptions, ports: ListenerPorts) {
     const log = options.log ?? (() => undefined);
     this.#options = options;
     this.#ports = ports;
     this.#matcher = ports.matcher ?? createIntentMatcher(ports.settings);
-    [this.#hearing, this.#stops, this.#forwarding, this.#sounds] = [new Lane(log), new Lane(log), new Lane(log), new Sounds(log)];
+    [this.#hearing, this.#stops, this.#cuts, this.#forwarding, this.#sounds] = [new Lane(log), new Lane(log), new Lane(log), new Lane(log), new Sounds(log)];
     ports.onHearing(() => this.#vad.active);
   }
 
@@ -84,7 +90,7 @@ class Listener {
 
   /** Waits for what is in hand: a message already accepted is forwarded before the listener ends. */
   async drain(): Promise<void> {
-    await Promise.all([this.#hearing.drained(), this.#stops.drained()]);
+    await Promise.all([this.#hearing.drained(), this.#stops.drained(), this.#cuts.drained()]);
     await this.#forwarding.drained();
     await this.#sounds.ended();
   }
@@ -92,23 +98,48 @@ class Listener {
   #hear(frame: Int16Array, at: number): void {
     if (this.#ports.queue.isPlaying()) this.#lastPlayed = at;
     const overPlayback = at - this.#lastPlayed < ECHO_TAIL_MS;
-    if (overPlayback && this.#ports.settings.duplex === "half") return this.#vad.reset();
+    if (overPlayback && this.#ports.settings.duplex === "half") return this.#hearNothing();
     const segment = this.#vad.push(frame, { overPlayback });
-    if (segment !== null) this.#take(segment);
+    if (segment !== null) this.#take(segment, { hasCut: this.#hasBargedIn });
+    this.#bargeInWhenTalkedOver();
+    if (!this.#vad.active) this.#hasBargedIn = false;
   }
 
-  /** Queues `segment`. What began over a playing sound waits behind nothing else, since all it can do is stop it. */
-  #take(segment: Segment): void {
-    if (segment.overPlayback) this.#stops.add("hearing a stop", () => this.#handleOverPlayback(segment));
-    else this.#hearing.add("hearing an utterance", () => this.#handle(segment));
+  #hearNothing(): void {
+    this.#vad.reset();
+    this.#hasBargedIn = false;
   }
 
-  async #handle(segment: Segment): Promise<void> {
+  /** Cuts the speech once an utterance that began over a playing sound has been voiced for `BARGE_IN_MS`. A sound that already ended is not cut, but the person is still heard. */
+  #bargeInWhenTalkedOver(): void {
+    const heard = this.#vad.heard;
+    if (heard === null || this.#hasBargedIn || !this.#canBargeIn()) return;
+    if (heard.overPlayback && heard.voicedMs >= BARGE_IN_MS) this.#bargeIn();
+  }
+
+  /** Whether the project's microphone can tell the person from the sound: the voice helper's capture, with echo cancellation, in full duplex. */
+  #canBargeIn(): boolean {
+    const { capture, duplex } = this.#ports.settings;
+    return capture === "helper" && duplex === "full";
+  }
+
+  #bargeIn(): void {
+    this.#hasBargedIn = true;
+    if (this.#ports.queue.isBusy()) this.#cuts.add("cutting the speech", () => this.#ports.interrupt());
+  }
+
+  /** Queues `segment`, which `hasCut` the speech when the person talked over it. What began over a playing sound waits behind nothing else, since all it can do is stop it, unless it cut it: then it is an utterance like any other. */
+  #take(segment: Segment, { hasCut }: Readonly<{ hasCut: boolean }>): void {
+    if (segment.overPlayback && !hasCut) this.#stops.add("hearing a stop", () => this.#handleOverPlayback(segment));
+    else this.#hearing.add("hearing an utterance", () => this.#handle(segment, { hasCut }));
+  }
+
+  async #handle(segment: Segment, { hasCut }: Readonly<{ hasCut: boolean }>): Promise<void> {
     if (!this.#isAwake && segment.voicedMs >= SHORT_UTTERANCE_MS) return;
     const text = await this.#ports.transcribe(segment.samples, this.#options.signal);
     if (text === null) return;
     const match = this.#matcher.match(text);
-    await (this.#isAwake ? this.#heardAwake(text, match) : this.#heardAsleep(match));
+    await (this.#isAwake ? this.#heardAwake(text, match) : this.#heardAsleep(match, { hasCut }));
   }
 
   async #handleOverPlayback(segment: Segment): Promise<void> {
@@ -126,8 +157,10 @@ class Listener {
     await this.#heardAwake(match.rest, this.#matcher.match(match.rest));
   }
 
-  async #heardAsleep(match: Match): Promise<void> {
-    if (match.kind === "stop" && this.#ports.queue.isBusy()) return this.#stop();
+  /** Asleep, a stop phrase acts only while there is speech to stop; `hasCut` says there was, and `match` is what was said. */
+  async #heardAsleep(match: Match, { hasCut }: Readonly<{ hasCut: boolean }>): Promise<void> {
+    const hasSpeechToStop = hasCut || this.#ports.queue.isBusy();
+    if (match.kind === "stop" && hasSpeechToStop) return this.#stop();
     if (match.kind !== "wake") return;
     await this.#wake();
     if (match.rest !== "") await this.#heardAwake(match.rest, this.#matcher.match(match.rest));

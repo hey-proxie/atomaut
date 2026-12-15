@@ -8,14 +8,16 @@ import type { PluginSettings } from "../../src/plugins/manifest.ts";
 import { wordsOf } from "./intent.ts";
 
 export type Duplex = "half" | "full";
+/** Where the microphone's frames and the speaker come from: `ffmpeg` and `ffplay`/`afplay` (the default), or the signed voice helper, which cancels echo on speakers (HEY-72). */
+export type CaptureSource = "ffmpeg" | "helper";
 
 export type VoiceSettings = Readonly<{
-  sttUrl: string; ttsUrl: string; voice: string; inputDevice: string; wakePhrases: readonly string[]; stopPhrases: readonly string[];
+  sttUrl: string; ttsUrl: string; voice: string; inputDevice: string; capture: CaptureSource; wakePhrases: readonly string[]; stopPhrases: readonly string[];
   sleepAfterSeconds: number; duplex: Duplex; earcons: boolean; speak: boolean;
 }>;
 
 export const DEFAULTS: VoiceSettings = Object.freeze({
-  sttUrl: "http://127.0.0.1:2022/v1", ttsUrl: "http://127.0.0.1:8880/v1", voice: "af_heart", inputDevice: "0",
+  sttUrl: "http://127.0.0.1:2022/v1", ttsUrl: "http://127.0.0.1:8880/v1", voice: "af_heart", inputDevice: "0", capture: "ffmpeg",
   wakePhrases: Object.freeze(["hey claude"]), stopPhrases: Object.freeze(["stop", "stop claude", "claude stop"]),
   sleepAfterSeconds: 120, duplex: "half", earcons: true, speak: true,
 });
@@ -54,19 +56,27 @@ function duplexOf(name: string, value: unknown): Duplex {
   return value === "half" || value === "full" ? value : refuse(name, 'must be "half" or "full"');
 }
 
+function captureOf(name: string, value: unknown): CaptureSource {
+  return value === "ffmpeg" || value === "helper" ? value : refuse(name, 'must be "ffmpeg" or "helper"');
+}
+
 function switchOf(name: string, value: unknown): boolean {
   return typeof value === "boolean" ? value : refuse(name, "must be true or false");
 }
 
 const READERS: { [Name in keyof VoiceSettings]: (name: string, value: unknown) => VoiceSettings[Name] } = {
-  sttUrl: endpointOf, ttsUrl: endpointOf, voice: textOf, inputDevice: deviceOf, wakePhrases: phrasesOf, stopPhrases: phrasesOf,
+  sttUrl: endpointOf, ttsUrl: endpointOf, voice: textOf, inputDevice: deviceOf, capture: captureOf, wakePhrases: phrasesOf, stopPhrases: phrasesOf,
   sleepAfterSeconds: secondsOf, duplex: duplexOf, earcons: switchOf, speak: switchOf,
 };
 
-/** The settings `given` holds, each absent one at its default. THROWS a `TypeError` naming the first one that is wrong. */
+/**
+ * The settings `given` holds, each absent one at its default. THROWS a `TypeError` naming the first one that is wrong.
+ * An absent `duplex` is `"full"` with `capture: "helper"`, since echo cancellation is what makes listening over a reply safe on speakers; a `duplex` that is given is always honoured.
+ */
 export function voiceSettings(given: PluginSettings): VoiceSettings {
-  return Object.freeze(Object.fromEntries(Object.entries(READERS).map(([name, read]) => {
+  const read = Object.fromEntries(Object.entries(READERS).map(([name, reader]) => {
     const value = given[name];
-    return [name, value === undefined ? DEFAULTS[name as keyof VoiceSettings] : read(name, value)];
-  }))) as VoiceSettings;
+    return [name, value === undefined ? DEFAULTS[name as keyof VoiceSettings] : reader(name, value)];
+  })) as VoiceSettings;
+  return Object.freeze(given.duplex === undefined && read.capture === "helper" ? { ...read, duplex: "full" } : read);
 }

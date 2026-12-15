@@ -28,6 +28,11 @@ export class Claim {
     recordPlayer(this.#directory, { ticket: this.#held.id, pid, ...(file === undefined ? {} : { file }) });
   }
 
+  /** Records that the voice helper is playing for this ticket a sound that process `pid` sent. */
+  playingInHelper(pid: number): void {
+    recordPlayer(this.#directory, { ticket: this.#held.id, pid, helper: true });
+  }
+
   release(): void {
     const playerPath = join(this.#directory, PLAYER_FILE);
     if (readJson<Player>(playerPath)?.ticket === this.#held.id) rmSync(playerPath, { force: true });
