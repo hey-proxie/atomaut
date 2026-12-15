@@ -84,6 +84,8 @@ class Listener {
   #hasBargedIn = false;
   /** Whether what was said so far is being transcribed to see if the turn is over, and the reading it was asked for, so one pause is asked about once. */
   #checking = false;
+  /** Whether the utterance being heard cut a reply that was still playing, and not one that had already ended. */
+  #hasCutReply = false;
   #checked: object | null = null;
   /** The transcript the quick end made of the reading `#checked`, kept so the utterance is not transcribed again when its full pause ends it unchanged. */
   #checkedText: string | null = null;
@@ -116,10 +118,10 @@ class Listener {
     if (overPlayback && this.#ports.settings.duplex === "half") return this.#hearNothing();
     const before = this.#vad.sofar?.mark ?? null;
     const segment = this.#vad.push(frame, { overPlayback, endSilenceMs: this.#endSilenceMs() });
-    if (segment !== null) this.#take(segment, { hasCut: this.#hasBargedIn, text: this.#transcriptOf(before) });
+    if (segment !== null) this.#take(segment, { hasCut: this.#hasBargedIn, cutReply: this.#hasCutReply, text: this.#transcriptOf(before) });
     else this.#endTurnIfFinished();
     this.#bargeInWhenTalkedOver();
-    if (!this.#vad.active) this.#hasBargedIn = false;
+    if (!this.#vad.active) [this.#hasBargedIn, this.#hasCutReply] = [false, false];
   }
 
   /**
@@ -171,7 +173,7 @@ class Listener {
 
   #hearNothing(): void {
     this.#vad.reset();
-    this.#hasBargedIn = false;
+    [this.#hasBargedIn, this.#hasCutReply] = [false, false];
   }
 
   /** Cuts the speech once an utterance that began over a playing sound has been voiced for `BARGE_IN_MS`. A sound that already ended is not cut, but the person is still heard. */
@@ -189,22 +191,24 @@ class Listener {
 
   #bargeIn(): void {
     this.#hasBargedIn = true;
-    if (this.#ports.queue.isBusy()) this.#cuts.add("cutting the speech", () => this.#ports.interrupt());
+    this.#hasCutReply = this.#ports.queue.isBusy();
+    if (this.#hasCutReply) this.#cuts.add("cutting the speech", () => this.#ports.interrupt());
   }
 
-  /** Queues `segment`, which `hasCut` the speech when the person talked over it, with `text`, its transcript when the quick end made one. What began over a playing sound waits behind nothing else, since all it can do is stop it, unless it cut it: then it is an utterance like any other. */
-  #take(segment: Segment, { hasCut, text }: Readonly<{ hasCut: boolean; text?: string }>): void {
+  /** Queues `segment`, which `hasCut` the speech when the person talked over it (`cutReply` when a reply was still playing to cut), with `text`, its transcript when the quick end made one. What began over a playing sound waits behind nothing else, since all it can do is stop it, unless it cut it: then it is an utterance like any other. */
+  #take(segment: Segment, { hasCut, cutReply = false, text }: Readonly<{ hasCut: boolean; cutReply?: boolean; text?: string }>): void {
     if (segment.overPlayback && !hasCut) this.#stops.add("hearing a stop", () => this.#handleOverPlayback(segment));
-    else this.#hearing.add("hearing an utterance", () => this.#handle(segment, { hasCut, ...(text === undefined ? {} : { text }) }));
+    else this.#hearing.add("hearing an utterance", () => this.#handle(segment, { hasCut, cutReply, ...(text === undefined ? {} : { text }) }));
   }
 
-  /** Hears `segment`, which `hasCut` the speech when talked over it; `given` is its transcript when the quick end already made one. */
-  async #handle(segment: Segment, { hasCut, text: given }: Readonly<{ hasCut: boolean; text?: string }>): Promise<void> {
+  /** Hears `segment`, which `hasCut` the speech when talked over it (`cutReply` when a reply was still playing to cut); `given` is its transcript when the quick end already made one. */
+  async #handle(segment: Segment, { hasCut, cutReply = false, text: given }: Readonly<{ hasCut: boolean; cutReply?: boolean; text?: string }>): Promise<void> {
     if (!this.#isAwake && isPastAsleepCap(segment.voicedMs)) return;
     const text = given ?? await this.#ports.transcribe(segment.samples, this.#options.signal);
     if (text === null) return;
     const match = this.#matcher.match(text);
-    await (this.#isAwake ? this.#heardAwake(text, match) : this.#heardAsleep(this.#asleepMatch(text, match), { hasCut }));
+    const said = { overReply: hasCut && cutReply };
+    await (this.#isAwake ? this.#heardAwake(text, match, said) : this.#heardAsleep(this.#asleepMatch(text, match), { hasCut }));
   }
 
   /** What `text` asks of a sleeping listener: `match`, or else the wake phrase found later in it, after other talk in the room. */
@@ -218,13 +222,14 @@ class Listener {
     if (text !== null && this.#matcher.match(text).kind === "stop") await this.#stop();
   }
 
-  async #heardAwake(text: string, match: Match): Promise<void> {
+  /** Acts on `text`, which `match` read, awake; `said` says whether it cut a reply that was playing (`overReply`). */
+  async #heardAwake(text: string, match: Match, said: Readonly<{ overReply: boolean }> = { overReply: false }): Promise<void> {
     this.#lastActivity = this.#ports.now();
     if (match.kind === "stop") return this.#stop();
     if (match.kind === "sleep") return this.#goToSleep();
-    if (match.kind === null) return this.#forward(text);
+    if (match.kind === null) return this.#forward(said.overReply ? `${TALKED_OVER} ${text}` : text);
     if (match.rest === "") return this.#sounds.start(this.#ports.earcon("wake"));
-    await this.#heardAwake(match.rest, this.#matcher.match(match.rest));
+    await this.#heardAwake(match.rest, this.#matcher.match(match.rest), said);
   }
 
   /** Asleep, a stop phrase acts only while there is speech to stop; `hasCut` says there was, and `match` is what was said. */
@@ -287,6 +292,9 @@ function acceptUtterance(text: string, { options, now }: Readonly<{ options: Lis
   const event: InboundEvent = { id, from: IDENTITY.from, kind: "message", text };
   return inbound.accept(event);
 }
+
+/** What goes before a message said over a spoken reply: the liaison's brief says what a cut reply means. */
+export const TALKED_OVER = "(Said over your spoken reply, which was cut off: they heard only its start.)";
 
 /** Whether `checked` and `mark` are readings of the same utterance with nothing spoken between them. */
 function sameReading(checked: object | null, mark: object): boolean {
