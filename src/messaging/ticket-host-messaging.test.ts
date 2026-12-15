@@ -27,7 +27,7 @@ import { parseTicketSettings } from "../ticket-mode/settings.ts";
 import { ticketHostMessagingRefusal } from "../ticket-mode/settings-verdict.ts";
 import { recordMicrophoneState } from "../../plugins/voice/microphone-state.ts";
 import { MessagingConfigRefusal, parseMessagingConfig, readMessagingConfig, readTicketHostMessagingConfig } from "./config.ts";
-import { main } from "./listen.ts";
+import { main, verifyingReaders } from "./listen.ts";
 import { loadMessagingModule, messagingPluginDeps, pluginSettingsOf } from "./plugin.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "ticket-host-messaging-"));
@@ -96,6 +96,19 @@ test("HEY-102 acceptance 1: tickets.messaging naming voice and liveDelivery liai
   assert.equal(listened.status, 2, "with no GitHub account declared, messaging:listen stops after it has read the config");
   assert.match(listened.err, /no GitHub account is declared/);
   assert.doesNotMatch(`${listened.out}\n${listened.err}`, /OFF|tickets\.messaging/);
+});
+
+test("a ticket-only host's listener has no walk-through readers and says nothing about them: it has no project.json to name a tracker, and no rows to walk", async () => {
+  const lines: string[] = [];
+  assert.equal(await verifyingReaders({ root: TICKET_ONLY_CHECKOUT, now: Date.now, err: (line) => lines.push(line) }), undefined);
+  assert.deepEqual(lines, [], "no line at every start blaming a missing .agent-org/project.json");
+});
+
+test("CONTROL: a project checkout with no project.json still says on the journal that walk-throughs are off", async () => {
+  const lines: string[] = [];
+  assert.equal(await verifyingReaders({ root: freshDirectory(), now: Date.now, err: (line) => lines.push(line) }), undefined);
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /^messaging:listen: walk-throughs are off, so a procedure brief is refused: .*ENOENT/);
 });
 
 test("HEY-102 acceptance 2: a ticket-only host with no tickets.messaging makes messaging:listen refuse by name, and say where messaging is set", async () => {

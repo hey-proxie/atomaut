@@ -186,8 +186,16 @@ async function listenerAnswers({ ledger, chairman, conversation }: { ledger: Ret
  * on its first press (`answers.ts`: no readers, nothing written) while every other request is answered as it was.
  *
  * `{{fleet.*}}` and `{{gate.*}}` read the files `hostFiles` names, so a `Verify:` over a worker power-on can be read (#3646).
+ *
+ * A ticket-only host (`root` is the blank {@link TICKET_ONLY_CHECKOUT}) has none, and says nothing: it has no `project.json` to name a tracker and no rows to ask a procedure on, so there is no walk to turn
+ * off, and a line at every start blaming a missing `.agent-org/project.json` would only mislead.
  */
-export async function verifyingReaders({ root, now, err }: { root: string; now: () => number; err: (line: string) => void; }): Promise<Readers | undefined> {
+export async function verifyingReaders(site: { root: string; now: () => number; err: (line: string) => void; }): Promise<Readers | undefined> {
+  return site.root === TICKET_ONLY_CHECKOUT ? undefined : projectReaders(site);
+}
+
+/** The walk-through readers of the project checked out at `root`, or none when its tracker or its host files cannot be read, which is said on `err`. */
+async function projectReaders({ root, now, err }: { root: string; now: () => number; err: (line: string) => void; }): Promise<Readers | undefined> {
   try {
     return createWatchReaders(trackerRepo(root), now, await hostFiles({ root, err: (line) => err(`messaging:listen: ${line}`) }));
   } catch (error) {
