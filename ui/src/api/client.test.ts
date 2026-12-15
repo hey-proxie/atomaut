@@ -107,6 +107,17 @@ describe("the client's run actions and addressing", () => {
     expect(seen.map(({ url }) => url)).toEqual(["/api/queue", "/api/queue/A11-1/retry", "/api/connections"]);
   });
 
+  it("sends a page's report of an update to the service's own /api/page-reports at the root, whatever the connection, as a POST that outlives the page (keepalive), and no other call does", async () => {
+    const { fetch, seen } = answering(200, { stored: true });
+    const report = { id: "r1", connection: "personal", page: "Tickets", from: "v0.323.0", to: "v0.324.0", views: ["updating", "back"], updatingAt: 1_000, slowAt: null, backAt: 2_000 } as const;
+    expect(await createClient(SSH, { fetch }).reportUpdate(report)).toEqual({ ok: true, data: { stored: true } });
+    await createClient(SSH, { fetch }).pause();
+    await createClient(SSH, { fetch }).queue();
+    expect(seen.map(({ url, init }) => [init.method, url, init.keepalive])).toEqual([["POST", "/api/page-reports", true], ["POST", "/c/personal/api/paused", undefined], ["GET", "/c/personal/api/queue", undefined]]);
+    expect(seen[0].init.body).toBe(JSON.stringify(report));
+    expect(headersOf(seen[0].init)["Content-Type"]).toBe("application/json");
+  });
+
   it("sends the paired browser's cookie as the page does and no token of its own", async () => {
     const { fetch, seen } = answering(200, {});
     const client = createClient(LOCAL, { fetch });
