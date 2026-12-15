@@ -6,7 +6,7 @@
 //
 // TWO FAMILIES OF SPEC. The first four (`sweep-ticket`, `review`, `queue-merge`, `wake`) are an event that has to happen: they only ever PASS a check, and a check whose event never came is handed to an agent when it falls
 // overdue (A11-302), since the person's session is no runner. The second family (A11-302) is a WINDOW over one source of the board's own: the run log, the merge queue, CI history, the doctor of a named host, a release's
-// assets. A spec names its source, a pass condition (`absent`: nothing of this kind happens in the window, `present`: it happens) and a window. A window of `absent` passes when it closes clean, and fails on the FIRST breach,
+// assets, the stacked pull requests of a repository a bot settled (HEY-23). A spec names its source, a pass condition (`absent`: nothing of this kind happens in the window, `present`: it happens) and a window. A window of `absent` passes when it closes clean, and fails on the FIRST breach,
 // citing the event; a window of `present` passes on the first sighting, and is handed to an agent when it closes without one. A source the board could not read is never a clean window: the check is handed to an agent.
 //
 // THE WINDOW STARTS WHEN THE CHANGE IS INSTALLED. "For a week, no X happens" is about the release that carries the change; the week before it reaches this host says nothing. So the board begins a window the first time the
@@ -18,8 +18,10 @@ import { subjectOf, type Wait } from "../wait-on/wait-types.ts";
 import type { Entry as DependencyEntry } from "../dependency-updates/filed.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { RunEvent, RunEventKind } from "../queue/run-log.ts";
+import type { StackSettle } from "../../plugins/contracts/code-host.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { closeCheck, EVIDENCE_CHARS, type CheckRecord, type ChecksFile } from "./checks.ts";
+import { earliestByRepository, stackReading, type StackWatch } from "./stack-merge.ts";
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -46,17 +48,19 @@ export type ObserveSpec =
 
 /**
  * The specs of the second family (A11-302), each over one source: an event of the run log, optionally with a text in it; a removal of a pull request of a repository from the merge queue, optionally with a failed job named; a failed workflow
- * run of a repository's branch; a check of a host's doctor, failing (`absent`) or ok (`present`); the next `count` releases of a repository each carrying an asset (`pass` is `present`: the first release without it is the breach).
+ * run of a repository's branch; a check of a host's doctor, failing (`absent`) or ok (`present`); the next `count` releases of a repository each carrying an asset (`pass` is `present`: the first release without it is the breach); a pull request
+ * of a repository that is in a stack and that a bot queued or merged (HEY-23, `pass` is `present`).
  */
 export type WindowedSpec =
   | (Windowed & Readonly<{ kind: "run-log"; event: RunEventKind; match?: string }>)
   | (Windowed & Readonly<{ kind: "merge-queue"; repository: string; match?: string }>)
   | (Windowed & Readonly<{ kind: "ci-history"; repository: string; workflow: string; branch?: string }>)
   | (Windowed & Readonly<{ kind: "doctor"; host: string; check: string }>)
-  | (Windowed & Readonly<{ kind: "release-assets"; repository: string; asset: string; count: number }>);
+  | (Windowed & Readonly<{ kind: "release-assets"; repository: string; asset: string; count: number }>)
+  | (Windowed & Readonly<{ kind: "stack-merge"; repository: string }>);
 
 /** The kinds of the second family. */
-export const WINDOWED_KINDS: readonly string[] = ["run-log", "merge-queue", "ci-history", "doctor", "release-assets"] satisfies readonly WindowedSpec["kind"][];
+export const WINDOWED_KINDS: readonly string[] = ["run-log", "merge-queue", "ci-history", "doctor", "release-assets", "stack-merge"] satisfies readonly WindowedSpec["kind"][];
 
 /** Whether a spec is of the second family. PURE. */
 export const isWindowed = (spec: ObserveSpec): spec is WindowedSpec => WINDOWED_KINDS.includes(spec.kind);
@@ -85,7 +89,7 @@ export const windowEnd = ({ spec, began, from }: Watch): number => (isWindowed(s
 /** The specs, as a plan writes them: the kind, then its one argument. */
 export const OBSERVE_FORMS = [
   "sweep-ticket [<repo>:<package>]", "review <pull request URL>", "queue-merge <owner/repo>", "wake [fleetJob|ciRun|pullRequest|ticket]",
-  "run-log <event kind> [<text>]", "merge-queue <owner/repo> [<failed job>]", "ci-history <owner/repo> <workflow> [<branch>]", "doctor <host> <check>", "release-assets <owner/repo> <asset> [<count>]",
+  "run-log <event kind> [<text>]", "merge-queue <owner/repo> [<failed job>]", "ci-history <owner/repo> <workflow> [<branch>]", "doctor <host> <check>", "release-assets <owner/repo> <asset> [<count>]", "stack-merge <owner/repo>",
 ] as const;
 
 /** Every kind of event a run's log holds: a record, so a kind added to the log fails the typecheck here until `run-log` can name it. */
@@ -170,6 +174,11 @@ function windowedSpec(kind: string, args: readonly string[], fields: ObserveFiel
       const window = windowedOf(fields, kind, ["absent", "present"]);
       return typeof window === "string" ? window : { kind, host: first, check: second, ...window };
     }
+    case "stack-merge": {
+      if (!isRepository(first) || !hasArguments(args, 1, 1)) return unknown;
+      const window = windowedOf(fields, kind, ["present"]);
+      return typeof window === "string" ? window : { kind, repository: first, ...window };
+    }
     default: {
       if (!isRepository(first) || !hasArguments(args, 2, 3) || !isCount(third)) return unknown;
       const window = windowedOf(fields, kind, ["present"]);
@@ -213,6 +222,8 @@ export type ObserveFacts = Readonly<{
   doctor?: (host: string) => readonly DoctorLine[] | null;
   /** The releases of a repository with the assets each carries, or null when they cannot be read from here (A11-302). Absent: none can. */
   releases?: (repository: string) => readonly Release[] | null;
+  /** The stacked pull requests of a repository settled since its watches began, each with who settled it, or null when the code host could not be asked (HEY-23). Absent: the host cannot be asked. */
+  stackSettles?: (repository: string) => readonly StackSettle[] | null;
   /** Whether the check's change is in a release installed on this host (A11-302): a window begins when it first is. Absent: every change reads as installed. */
   installed?: (check: CheckRecord) => boolean;
 }>;
@@ -257,6 +268,32 @@ export function watchedCiHistories(file: ChecksFile, installed?: (check: CheckRe
     return watch.began === undefined && installed?.(check) === false ? [] : [watch.spec];
   });
   return [...new Map(specs.map((spec) => [JSON.stringify([spec.repository, spec.workflow, spec.branch]), spec] as const)).values()];
+}
+
+/**
+ * The repositories whose `stack-merge` watches the open board checks hold, each with the earliest time a watch of it began (its window, or now while the board has not begun it): the time the sweep reads settles from. A watch that has
+ * not begun while its change is not installed is not looked at (`watchStep`), so its repository is not read either. PURE.
+ *
+ * @param file the checks
+ * @param now the clock, in epoch milliseconds
+ * @param installed whether a check's change is in a release installed on this host; absent: every change reads as installed
+ */
+export function watchedStackMerges(file: ChecksFile, now: number, installed?: (check: CheckRecord) => boolean): StackWatch[] {
+  return earliestByRepository(Object.values(file.checks).flatMap((check) => stackWatchOf(check, now, installed)));
+}
+
+/**
+ * The repository a check's `stack-merge` watch reads and when it began, as a one-item list, or none for any other check or a watch that has not begun while its change is not installed. PURE.
+ *
+ * @param check one check of the board's file
+ * @param now the clock, in epoch milliseconds
+ * @param installed whether a check's change is in a release installed on this host
+ */
+function stackWatchOf(check: CheckRecord, now: number, installed?: (check: CheckRecord) => boolean): StackWatch[] {
+  const watch = windowedWatchOf(check);
+  if (watch === null || watch.spec.kind !== "stack-merge") return [];
+  if (watch.began === undefined && installed?.(check) === false) return [];
+  return [{ repository: watch.spec.repository, since: watch.began ?? now }];
 }
 
 /** Whether any open check watches the dependency sweep: only then is its file read. PURE. */
@@ -393,8 +430,33 @@ export function watchStep(check: CheckRecord, facts: ObserveFacts, now: number):
   if (watch.began === undefined && facts.installed?.(check) === false) return null;
   const begun: WindowedWatch = watch.began === undefined ? { ...watch, began: now } : watch;
   const { spec } = begun;
-  return spec.kind === "release-assets" ? releaseStep(spec, begun, facts, now) : sightingStep(spec, begun, facts, now);
+  switch (spec.kind) {
+    case "release-assets": return releaseStep(spec, begun, facts, now);
+    case "stack-merge": return stackStep(begun, facts, now);
+    default: return sightingStep(spec, begun, facts, now);
+  }
 }
+
+/**
+ * A stack-merge window (HEY-23): the first stacked pull request of the repository that a BOT settled since the window began passes it, with the repository, the number and who settled it. A stacked pull request a person settled is no pass: the
+ * window stays open, and the handoff when it closes names each one with the user, so a verifier can fail the check citing it. A source the code host could not answer is no answer: the check is kept, or handed to an agent when the window closes. PURE over the facts.
+ *
+ * @param watch the begun watch of a `stack-merge` check
+ * @param facts what the board reads
+ * @param now the clock, in epoch milliseconds
+ */
+function stackStep(watch: Watch, facts: ObserveFacts, now: number): Step {
+  const { spec } = watch;
+  if (spec.kind !== "stack-merge") return { watch };
+  const settles = facts.stackSettles?.(spec.repository) ?? null;
+  if (settles === null) return closedOrKept(watch, spec.windowMs, now, `could not read the stacked pull requests of ${spec.repository} from the code host`);
+  const reading = stackReading(settles, spec.repository, watch.began ?? now);
+  if ("passed" in reading) return { close: { result: "passed", evidence: fitted(reading.passed) } };
+  return closedOrKept({ ...watch, reads: (watch.reads ?? 0) + 1 }, spec.windowMs, now, `did not see ${describeSpec(spec)}${reading.people}`);
+}
+
+/** The windowed specs whose source is a list of sightings: every one but the two with a reader of their own. */
+type SightingSpec = Exclude<WindowedSpec, { kind: "release-assets" | "stack-merge" }>;
 
 /** A release-assets window: the first `count` releases since it began each need the asset. One of them without it fails the window; all of them with it pass it; a later release is not looked at, since the contract was met or broken by then. PURE over the facts. */
 function releaseStep(spec: Extract<WindowedSpec, { kind: "release-assets" }>, watch: Watch, facts: ObserveFacts, now: number): Step {
@@ -426,11 +488,12 @@ export function describeSpec(spec: WindowedSpec): string {
     case "ci-history": return `a failed ${spec.workflow} run of ${spec.repository}${spec.branch === undefined ? "" : ` on ${spec.branch}`}`;
     case "doctor": return `${spec.host}'s doctor ${spec.pass === "absent" ? "failing" : "passing"} ${spec.check}`;
     case "release-assets": return `${spec.count === 1 ? "the next release" : `the next ${spec.count} releases`} of ${spec.repository} carrying ${spec.asset}`;
+    case "stack-merge": return `a stacked pull request of ${spec.repository} settled by a bot`;
   }
 }
 
 /** The result of one look at a windowed watch's source: a breach fails an `absent` window at once, citing the event; a window that closes clean passes it; a sighting passes a `present` one. PURE over the facts. */
-function sightingStep(spec: Exclude<WindowedSpec, { kind: "release-assets" }>, watch: Watch, facts: ObserveFacts, now: number): Step {
+function sightingStep(spec: SightingSpec, watch: Watch, facts: ObserveFacts, now: number): Step {
   const sightings = sightingsOf(spec, facts, now);
   if (sightings === null) return closedOrKept(watch, spec.windowMs, now, `could not read ${describeSpec(spec).replace(/^an? /, "")}'s source from this host`);
   const began = watch.began ?? now;
@@ -442,7 +505,7 @@ function sightingStep(spec: Exclude<WindowedSpec, { kind: "release-assets" }>, w
 }
 
 /** An `absent` window: the first breach fails it at once, citing the event; with none, it passes once it has closed. PURE. */
-function absentStep(spec: Exclude<WindowedSpec, { kind: "release-assets" }>, watch: Watch, first: Sighting | undefined, now: number): Step {
+function absentStep(spec: SightingSpec, watch: Watch, first: Sighting | undefined, now: number): Step {
   const began = watch.began ?? now;
   if (first !== undefined) return { close: { result: "failed", evidence: fitted(`${quoted(first)}: ${describeSpec(spec)} inside the ${windowWords(spec.windowMs)} window from ${stamp(began)}`) } };
   if (now < windowEnd(watch)) return { watch };
@@ -456,14 +519,15 @@ function freshSightings(sightings: readonly Sighting[], watch: Watch, began: num
   return { fresh, baseline: [...baseline] };
 }
 
-/** What the source of a windowed spec showed, or null when it could not be read. A release-assets spec is judged by {@link releaseStep}, not here. PURE over the facts. */
+/** What the source of a windowed spec showed, or null when it could not be read. A release-assets spec is judged by {@link releaseStep}, and a stack-merge spec by {@link stackStep}, not here. PURE over the facts. */
 function sightingsOf(spec: WindowedSpec, facts: ObserveFacts, now: number): readonly Sighting[] | null {
   switch (spec.kind) {
     case "run-log": return runLogSightings(spec, facts);
     case "merge-queue": return mergeQueueSightings(spec, facts);
     case "ci-history": return facts.ciFailures?.(spec.repository, spec.workflow, spec.branch) ?? null;
     case "doctor": return doctorSightings(spec, facts, now);
-    case "release-assets": return null;
+    case "release-assets":
+    case "stack-merge": return null;
   }
 }
 

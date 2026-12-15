@@ -1,5 +1,5 @@
 // @ts-check
-// module: the code host contract, version 4.10 -- what ticket mode asks of the place pull requests live (A11-158)
+// module: the code host contract, version 4.11 -- what ticket mode asks of the place pull requests live (A11-158)
 //
 // A TYPE FILE: it imports nothing at run time. It is SYNCHRONOUS, because the readers of it are, EXCEPT THE READS THE INSTANCE'S LOOP MAKES ON A SWEEP (contract 2.0), THE REVIEW CLAIM'S TWO CALLS (3.0) AND THE OPERATIONS IT MAKES ON AN EVENT (4.0), which answer a promise: the ticket port's gate (`ticket-port/port.ts`) and ticket
 // mode's injected `gh: (args) => string` (`pool-context.ts`). It is written from the GitHub operations ticket mode makes today, and carries `CodeHostPort`'s four
@@ -74,8 +74,8 @@ import type { RepoPathRead } from "./code-host-repo-path.ts";
 
 export type { ChangeFacts, ChangeRef, CodeHostEvent, CodeHostEventKind, CodeHostPort, CodeHostRows };
 
-/** The code host contract's version, `<major>.<minor>`: a minor only adds, and a major breaks (`src/plugins/version.ts`). 4.9 (HEY-82) adds the optional `Review.body`; 4.10 (HEY-109) adds the optional `currentRepositoryName`. */
-export const CODE_HOST_CONTRACT_VERSION = "4.10";
+/** The code host contract's version, `<major>.<minor>`: a minor only adds, and a major breaks (`src/plugins/version.ts`). 4.9 (HEY-82) adds the optional `Review.body`; 4.10 (HEY-109) adds the optional `currentRepositoryName`; 4.11 (HEY-23) adds the optional `readStackSettles`. */
+export const CODE_HOST_CONTRACT_VERSION = "4.11";
 
 /** The account the host's dependency bot opens its pull requests as (contract 1.19): the only author {@link CodeHost.openDependencyPulls} returns. */
 export const DEPENDENCY_PULL_AUTHOR = "dependabot[bot]";
@@ -268,6 +268,12 @@ export type StackMergeFacts = Readonly<{
 }>;
 
 /**
+ * One act that settled a pull request that is in a stack (contract 4.11, HEY-23): `how` is `queued` (added to the merge queue), `auto-merge` (auto-merge turned on) or `merged`, and it is the EARLIEST of the pull request's three, so a person who queued a
+ * pull request the queue later merged is the settler, not the merge's own actor. `actor` is the account that did it and `bot` whether that account is a bot (`actor.type` is `Bot`); `at` is when (ms), and `url` is the pull request's page.
+ */
+export type StackSettle = Readonly<{ number: number; url: string; how: "queued" | "auto-merge" | "merged"; actor: string; bot: boolean; at: number }>;
+
+/**
  * A workflow run as the code host says it is (contract 1.17). `status` is where it is, and `conclusion` is how it ended, which is null until it has; GitHub's own words are kept (`success`, `failure`, `cancelled`, `skipped`, `neutral`, ...), because what
  * counts as a pass is the caller's. `url` is the run's page and `name` the workflow's. `jobs` counts the jobs that have completed of all the run lists, or is null when the run lists none yet.
  */
@@ -437,6 +443,11 @@ export interface CodeHost extends CodeHostPort {
    * null. Null is never "no runs". A run whose id is in `settled` (the caller holds its jobs and it has completed) is answered with no jobs, so the host reads each completed run's jobs once. A host without it is read as one that cannot be asked.
    */
   readBranchCi?(repository: string, branch: string, settled: ReadonlySet<number>): Promise<readonly BranchCiRun[] | null>;
+  /**
+   * The pull requests of `repository` (`owner/name`) that are in a stack and were settled at or after `since` (ms), each as a {@link StackSettle} (contract 4.11), or null for "could not ask": a repository the host cannot read, a refused read, an answer it cannot
+   * read and a list cut short at the host's page limit are all null. Null is never "none were settled". It READS ONLY: it never writes, dispatches or merges. A host without it is read as one that cannot be asked.
+   */
+  readStackSettles?(repository: string, since: number): Promise<readonly StackSettle[] | null>;
   /**
    * The newest `limit` workflow runs of `repository` (`owner/name`), of every workflow and branch, newest first (contract 4.7), or null for "could not ask": a repository the host cannot read and an answer it cannot read are both null, never
    * "no runs". The board reads them to report a workflow whose trigger never starts. A host without it is read as one that cannot be asked, and the board then reports none.

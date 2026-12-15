@@ -7,7 +7,7 @@ import { attempt, attemptAsync } from "../../lib/attempt.ts";
 import { log, messageOf } from "../pool-state.ts";
 import { toolPinOf } from "../pool-pin.ts";
 import { fileCapabilityRequests, fileFollowUps, queueCheckRuns } from "../pool-check-runs.ts";
-import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
+import type { BranchCiRun, StackSettle } from "../../plugins/contracts/code-host.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { planTexts } from "../pool-ticket-text.ts";
 import { DEPENDENCY_TICKETS_FILE } from "../dependency-updates/board.ts";
@@ -17,8 +17,9 @@ import { claimPost, closeComment, listedIds, markUnpostable, pruneChecks, releas
 import { hostDoctorLines } from "./host-doctor.ts";
 import { handOverdueToAgent, markOverdue, markShownToPerson } from "./dispatch.ts";
 import { isInstalled, mergesIn, type InstalledReads } from "./installed.ts";
-import { closeObserved, filedKeys, observedChecks, watchedCiHistories, watchedReviewUrls, watchedSources, watchesSweep, watchWindows, withFiledBaselines, type DoctorLine, type ObserveFacts, type Sighting } from "./observe.ts";
+import { closeObserved, filedKeys, observedChecks, watchedCiHistories, watchedReviewUrls, watchedSources, watchedStackMerges, watchesSweep, watchWindows, withFiledBaselines, type DoctorLine, type ObserveFacts, type Sighting } from "./observe.ts";
 import { plannedChecksLeniently } from "./plan-section.ts";
+import { stackSettlesSaid, type KeptSettles } from "./stack-settles-read.ts";
 import { afterMergeChecksPath, changeChecks, loadChecks, saveChecks } from "./store.ts";
 
 /**
@@ -104,10 +105,10 @@ const CI_RUNS_READ = 20;
 type ReadRun = Readonly<{ name: string; failure: Sighting | null }>;
 
 /** What the sweep last read of this host's doctor, and the completed runs it has read. */
-type SweepMemory = { doctor: { at: number; lines: readonly DoctorLine[] | null } | null; runs: Map<string, ReadRun>; branches: Map<string, { at: number; runs: readonly BranchCiRun[] }> };
+type SweepMemory = { doctor: { at: number; lines: readonly DoctorLine[] | null } | null; runs: Map<string, ReadRun>; branches: Map<string, { at: number; runs: readonly BranchCiRun[] }>; stacks: Map<string, KeptSettles> };
 const memory = new WeakMap<PoolContext, SweepMemory>();
 const memoryOf = (ctx: PoolContext): SweepMemory => {
-  const held = memory.get(ctx) ?? { doctor: null, runs: new Map(), branches: new Map() };
+  const held = memory.get(ctx) ?? { doctor: null, runs: new Map(), branches: new Map(), stacks: new Map() };
   memory.set(ctx, held);
   return held;
 };
@@ -127,7 +128,7 @@ const ciKey = (repository: string, workflow: string, branch: string | undefined)
  * board cannot read is handed to an agent when it closes.
  */
 async function observeFacts(ctx: PoolContext, file: ChecksFile): Promise<ObserveFacts> {
-  const { codeHost, settings, store } = ctx;
+  const { codeHost, settings, store, now } = ctx;
   const sources = watchedSources(file);
   const doctor = sources.has("doctor") ? await hostDoctor(ctx) : null;
   // The code host answers a promise (contract 2.0) and the readers of the facts are pure, so what the open checks name is read here, once, before they look.
@@ -135,11 +136,14 @@ async function observeFacts(ctx: PoolContext, file: ChecksFile): Promise<Observe
   // One watch after another: they share what was read of a run, and a run is read once.
   const failures = new Map<string, readonly Sighting[] | null>();
   for (const { repository, workflow, branch } of watchedCiHistories(file, installedReader(ctx))) failures.set(ciKey(repository, workflow, branch), await ciFailuresSaid(ctx, repository, workflow, branch));
+  const stacks = new Map<string, readonly StackSettle[] | null>();
+  for (const { repository, since } of watchedStackMerges(file, now(), installedReader(ctx))) stacks.set(repository, await stackSettlesSaid({ codeHost, kept: memoryOf(ctx).stacks, now }, repository, since));
   return {
     dependencyTickets: watchesSweep(file) ? dependencyTickets(join(dirname(afterMergeChecksPath(settings.stateDir)), DEPENDENCY_TICKETS_FILE)) : null,
     queue: store.get(),
     reviewOn: (url) => reviews.get(url) ?? null,
     ciFailures: (repository, workflow, branch) => failures.get(ciKey(repository, workflow, branch)) ?? null,
+    stackSettles: (repository) => stacks.get(repository) ?? null,
     doctor: (host) => (isThisHost(host) ? doctor : null),
     installed: installedReader(ctx),
   };
