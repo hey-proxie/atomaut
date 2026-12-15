@@ -7,7 +7,7 @@
  * from queue to settlement, and a run that is live holds it whatever the tracker says. A finished run whose ticket the board completed itself is
  * over too: the board stops reading that ticket, so the state it last read can stay unsettled for good.
  *
- * ONLY NODE BUILTINS, A LIBRARY OF THEM AND TYPES ARE IMPORTED, so `prune-worktrees.ts`, which `row-claim.ts` loads before `pnpm install` (#1373), can import it.
+ * ONLY NODE BUILTINS, A LIBRARY OF THEM AND TYPES ARE IMPORTED, so `prune-worktrees.ts` stays loadable before `pnpm install` (#1373) with this import.
  */
 import { readFileSync } from "node:fs";
 import { isAbsolute, relative, sep } from "node:path";

@@ -11,7 +11,7 @@
 // which is never what a worktree is for. `isPrimaryWorktree` is the same `.git`-is-a-directory check
 // `pre-commit`/`post-checkout` already use, imported rather than restated.
 import { execFileSync } from "node:child_process";
-import { isPrimaryWorktree } from "./prune-worktrees.ts";
+import { isPrimaryWorktree } from "./lib/primary-worktree.ts";
 import { sandboxGitEnv } from "./lib/git-env.ts";
 import { pathToFileURL } from "node:url";
 import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";

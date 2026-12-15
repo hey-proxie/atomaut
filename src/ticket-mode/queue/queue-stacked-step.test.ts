@@ -231,7 +231,7 @@ function retargetWorld(stepBase: Record<string, unknown> | undefined, over: Reco
     ...(stepBase === undefined ? {} : { stepBase }), ...over,
   } as unknown as Entry;
   let queue = queueOf(run);
-  const ctx = { settings: { planner: null }, codeHost: host, store: { get: () => queue, set: (next: Queue) => { queue = next; } }, now: () => 1_000_000, stackMergeAsked: new Map(), restacked: new Map(), restackSaid: new Set<string>(), rebasing: new Set<string>() } as unknown as PoolContext;
+  const ctx = { settings: { planner: null }, codeHost: host, store: { get: () => queue, set: (next: Queue) => { queue = next; } }, now: () => 1_000_000, stackMergeAsked: new Map(), restacked: new Map(), restackSaid: new Set<string>(), rebasing: new Set<string>(), mergeFlows: new Map() } as unknown as PoolContext;
   return { host, sweep: () => retargetStacked(ctx), run: () => queue.entries[0] };
 }
 

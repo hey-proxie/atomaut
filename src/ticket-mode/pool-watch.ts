@@ -927,7 +927,7 @@ async function recordHeads(ctx: PoolContext, entry: Entry, readable: readonly { 
 const MERGE_FLOW_TTL_MS = 10 * 60_000;
 
 /** Whether `repository` can merge a pull request by itself, as the code host last said within {@link MERGE_FLOW_TTL_MS}, read now when it did not (A11-291). Undefined for a host that cannot be asked, and null for a repository it could not read: neither is "no flow". */
-async function mergeFlowOf(ctx: PoolContext, repository: string): Promise<MergeFlow | null | undefined> {
+export async function mergeFlowOf(ctx: PoolContext, repository: string): Promise<MergeFlow | null | undefined> {
   const { codeHost, mergeFlows, now } = ctx;
   if (codeHost.readMergeFlow === undefined) return undefined;
   const known = mergeFlows.get(repository);

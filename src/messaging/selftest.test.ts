@@ -461,9 +461,9 @@ describe("a quiet tick starts no process and asks no model", () => {
   });
 });
 
-// THE ENTRY, RUN AS THE TICK STARTS IT (a11ign/a11ign#3701). `wake.ts`'s `checkChairmanPath` spawns this file as a process, and the cases above call `main` with an injected queue, which skips
-// `realQueue()`: the one call that does `import("../wake.ts")`, and `wake.ts` imports `selftest.ts`. When the entry held a top-level `await` that import closed a cycle on a module still waiting on
-// its own `await`, so Node drained the loop and exited 13 every time a run was due. NOTHING HERE QUEUES AN ORDER: the state file says a run is already waiting, so the tick goes straight to
+// THE ENTRY, RUN AS THE TICK STARTS IT (a11ign/a11ign#3701). `checkChairmanPath` spawns this file as a process, and the cases above inject a queue, so they skip `realQueue()` and its `import()`.
+// While that `import()` led back to `selftest.ts`, a top-level `await` in the entry closed a cycle on a module still waiting, and Node exited 13. HEY-80 ended that path (`row-mode-cycle.test.ts`).
+// NOTHING HERE QUEUES AN ORDER: the state file says a run is already waiting, so the tick goes straight to
 // `settlePending` (`realQueue()`, then a READ of the queue file) and the only files it writes are the self-test's own, under the isolated `HOME`.
 const ENTRY = fileURLToPath(new URL("./selftest.ts", import.meta.url));
 const UNSETTLED_TOP_LEVEL_AWAIT = 13;
@@ -496,4 +496,4 @@ describe("the entry run as a process, which is how the tick starts it", () => {
 });
 
 /** @param stem the name's start @returns a home directory path in the scratch directory that no other test has used: `<stem>-<n>` */
-const freshHome = (stem: string): string => join(scratch, `${stem}-${(nextDir += 1)}`);
+function freshHome(stem: string): string { return join(scratch, `${stem}-${(nextDir += 1)}`); }

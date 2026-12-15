@@ -6,15 +6,12 @@
  * `prompt-session.ts` reads the project's declaration when it is imported: the test runner lays a fixture host before this file loads (HEY-74).
  */
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { ACCOUNT_LIMIT_FILE, ACCOUNT_LIMIT_FLAG, writeAccountLimits } from "./account-limit.ts";
-import { withMachineryFlag } from "./org-health.ts";
-import { CANARY_STATE_FILE } from "./org-health/claim-and-tick-readings.ts";
-import { emptyCanaryState } from "./org-health/fleet-build-readings.ts";
 import { DEEP_QUEUE, EXIT, STANCE, directRecordPath, promptOrQueue, type Stance } from "./prompt-session.ts";
+import { limitedHome, withHome, writePause } from "./wake/allowance-fixture.ts";
 import { queueHandoff, readHandoffs } from "./wake/seat-reset.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "prompt-session-allowance-"));
@@ -78,34 +75,11 @@ function mute(stream: NodeJS.WriteStream, keep: (chunk: string) => void): () => 
   return () => { Object.assign(stream, { write }); };
 }
 
-/** A state directory whose account record holds a pause, or the text `record` in its place, with the pause `flag` on unless said. */
-function pausedDir({ flag = true, record }: { flag?: boolean; record?: string; } = {}): string {
+/** A state directory holding what {@link writePause} writes under `options`. */
+function pausedDir(options: Parameters<typeof writePause>[1] = {}): string {
   const dir = stateDir();
-  writeFileSync(join(dir, CANARY_STATE_FILE), JSON.stringify(withMachineryFlag(emptyCanaryState(), { name: ACCOUNT_LIMIT_FLAG, on: flag })));
-  const path = join(dir, ACCOUNT_LIMIT_FILE);
-  if (record === undefined) writeAccountLimits(path, { [homedir()]: { limitedUntil: Date.now() + 3_600_000, seenOn: "ceo", text: "You've hit your session limit" } });
-  else writeFileSync(path, record);
+  writePause(dir, options);
   return dir;
-}
-
-/** A home directory whose transcript for {@link SESSION} ends on the limit message. */
-function limitedHome(): string {
-  const home = mkdtempSync(join(scratch, "home-"));
-  const project = join(home, ".claude", "projects", "p");
-  mkdirSync(project, { recursive: true });
-  writeFileSync(join(project, `${SESSION}.jsonl`), `${JSON.stringify({ type: "assistant", timestamp: new Date().toISOString(), message: { content: "You've hit your session limit · resets 11am (UTC)" } })}\n`);
-  return home;
-}
-
-/** Runs `body` with `$HOME` set to `home`, and puts the real one back. */
-function withHome<T>(home: string, body: () => T): T {
-  const real = process.env.HOME;
-  try {
-    process.env.HOME = home;
-    return body();
-  } finally {
-    process.env.HOME = real;
-  }
 }
 
 test("an order to an idle seat that is out of allowance is queued with the reason, and nothing is typed", () => {
@@ -140,7 +114,7 @@ test("by default the seat's own `agent get` is asked before anything is typed", 
 
 test("by default a seat whose own transcript ends on the limit message is queued", () => {
   const got = JSON.stringify({ result: { agent: { agent: "claude", agent_session: { value: SESSION } } } });
-  withHome(limitedHome(), () => assertHeld(send({ label: "worker-11", got }), "worker-11", /"worker-11" is out of usage allowance/));
+  withHome(limitedHome(mkdtempSync(join(scratch, "home-")), SESSION), () => assertHeld(send({ label: "worker-11", got }), "worker-11", /"worker-11" is out of usage allowance/));
 });
 
 test("by default the pause recorded beside the queue holds an order for any Claude seat", () => {

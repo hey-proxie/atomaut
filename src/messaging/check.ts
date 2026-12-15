@@ -2,7 +2,7 @@
 // A LEAF module. It never reads a secret's content either (`secretFileProblem` judges the descriptor and stops), so the worst this command
 // can print is a path, a mode and an owner.
 //
-// Exit 0: off, or on and every file it can judge is safe. Exit 1: the key is malformed, or a secret file is unsafe or missing.
+// Exit 0: off, or on and every file it can judge is safe. Exit 1: the key is malformed, or a secret file is unsafe or missing. Exit 2: a flag it does not read.
 // **A CHAIRMAN FILE THAT DOES NOT EXIST IS NOT A FAILURE**: the pairing command (row 3) is what writes it, and a check that failed
 // before the chairman had paired would be red on the day the feature is first configured. It is reported as NOT YET PAIRED, and a file
 // that DOES exist is held to the same rule as the token's.
@@ -11,6 +11,7 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { MessagingConfigRefusal, readMessagingConfig } from "./config.ts";
 import { secretFileProblem } from "./secret.ts";
 import { MilestonesRefusal, readMilestonesFile } from "./sources/milestones.ts";
@@ -18,6 +19,7 @@ import { MilestonesRefusal, readMilestonesFile } from "./sources/milestones.ts";
 type Verdict = { exitCode: number; lines: string[] };
 
 function printCheck(argv: string[]): number {
+  refuseUnknownFlags(["--root="], { entry: import.meta.url, argv, command: "agent-org messaging:check" });
   const { exitCode, lines } = runMessagingCheck({ root: rootFrom(argv) });
   process.stdout.write(`${lines.join("\n")}\n`);
   return exitCode;
