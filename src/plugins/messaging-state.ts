@@ -7,7 +7,7 @@
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { attemptAsync, messageOf } from "../lib/attempt.ts";
-import { MessagingConfigRefusal, readMessagingConfig, readTicketHostMessagingConfig } from "../messaging/config.ts";
+import { MessagingConfigRefusal, parseTicketHostMessaging, readMessagingConfig } from "../messaging/config.ts";
 import { loadMessagingModule, messagingPluginDeps, pluginSettingsOf } from "../messaging/plugin.ts";
 import { isObject } from "../ticket-mode/json-value.ts";
 import { projectPathOf } from "../ticket-mode/settings-read.ts";
@@ -75,7 +75,7 @@ export async function messagingChecksOfFile(hostPath: string, context: Readonly<
 
 /** What the messaging key of the machine says: for the parsed host file `host` at `hostPath`, a ticket-only host's `tickets.messaging`, or the primary project's `messaging`, and off for a machine that declares no project; `home` anchors the secret directory. */
 async function configOfHostFile(hostPath: string, host: unknown, home: string): Promise<ReturnType<typeof readMessagingConfig>> {
-  if (hasTicketOnlyShape(host)) return readTicketHostMessagingConfig(hostPath, { home });
+  if (hasTicketOnlyShape(host)) return parseTicketHostMessaging(host, hostPath, home);
   const path = await projectPathOf({}, isObject(host) ? host : {});
   return path === null ? { enabled: false } : readMessagingConfig(dirname(dirname(path)), { home });
 }
