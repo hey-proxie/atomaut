@@ -15,28 +15,25 @@
  * and `herdr` by name, injected, never spawned for real. The argument list of the listing and its answer's shape are
  * the plugin's (`plugins/github/rows/class-row-reads.test.ts`); here the world is seeded with rows.
  */
-import { after, afterEach, test } from "node:test";
+import { afterEach, test } from "node:test";
 import { testEach } from "../lib/test-each.ts";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { mkdtempSync } from "node:fs";
 import { join } from "node:path";
 
 import { fleetGatedRows, examinedComment, wakeText, performFiring as settlingPerformFiring, STANDING_ROW, SESSION }
   from "../fleet-gated-nightly.ts";
 import { FLEET_GATED_SELECTOR } from "../work-gate/causes/rows-fleet-batch.ts";
 import { PROMPT_REFUSED_PREFIX } from "../prompt-session.ts";
-import { ACCOUNT_LIMIT_FILE, ACCOUNT_LIMIT_FLAG, pauseRefusal, writeAccountLimits } from "../account-limit.ts";
+import { pauseRefusal } from "../account-limit.ts";
 import { herdrAgentName } from "../herdr-agents.ts";
-import { withMachineryFlag } from "../org-health.ts";
-import { CANARY_STATE_FILE } from "../org-health/claim-and-tick-readings.ts";
-import { emptyCanaryState } from "../org-health/fleet-build-readings.ts";
+import { tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { PAUSE, limitedHome, withHome, writePause } from "../wake/allowance-fixture.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 
-const scratch = mkdtempSync(join(tmpdir(), "fleet-gated-nightly-"));
-after(() => rmSync(scratch, { recursive: true, force: true }));
+const scratch = tmpDirForFile("fleet-gated-nightly-");
 afterEach(() => forgetActivation());
 
 const standingComments = (world: ReturnType<typeof worldWith>) => world.rows.get(Number(STANDING_ROW))!.comments;
@@ -136,11 +133,11 @@ test("a listing one row under the limit is trusted as complete, at the boundary"
   assert.equal(fleetGatedRows().length, limit - 1);
 });
 
-/** One firing with the open row #1768 in the fake code host's world, and the session in `status`; `allowance`, when given, is what the seat answers; returns the world and what the `herdr` stub recorded. */
-function firingWithOpenRow(status: string, allowance?: (label: string) => string | null) {
+/** One firing with the open row #1768 in the fake code host's world, and the session in `status`; `allowance` is what the seat answers, clear unless said; returns the world and what the `herdr` stub recorded. */
+function firingWithOpenRow(status: string, allowance: (label: string) => string | null = () => null) {
   const world = worldWith([1768]);
   const herdrCalls: string[][] = [];
-  const result = performFiring({ herdrRun: herdrStub(status, herdrCalls), now: () => FIRED_AT, ...(allowance && { allowance }) });
+  const result = performFiring({ herdrRun: herdrStub(status, herdrCalls), now: () => FIRED_AT, allowance });
   return { world, herdrCalls, result };
 }
 
@@ -222,7 +219,6 @@ function assertNothingTyped(herdrCalls: string[][], message: string): void {
   assert.ok(!herdrCalls.some((c) => c.includes("/clear") || c.includes("prompt")), message);
 }
 
-const PAUSE = { limitedUntil: Date.now() + 3_600_000, seenOn: "ceo", text: "You've hit your session limit" };
 const SEAT_SPENT = `"${SESSION}" is out of usage allowance`;
 
 testEach("HEY-86: an idle seat that is out of allowance is not-woken with the refusal, and nothing is typed", [
@@ -259,9 +255,7 @@ function firingByDefault({ dir = stateDir(), got = "" }: { dir?: string; got?: s
 /** A state directory of its own, holding a pause on this account with the pause flag on when `paused`. */
 function stateDir({ paused = false }: { paused?: boolean; } = {}): string {
   const dir = mkdtempSync(join(scratch, "state-"));
-  if (!paused) return dir;
-  writeFileSync(join(dir, CANARY_STATE_FILE), JSON.stringify(withMachineryFlag(emptyCanaryState(), { name: ACCOUNT_LIMIT_FLAG, on: true })));
-  writeAccountLimits(join(dir, ACCOUNT_LIMIT_FILE), { [homedir()]: PAUSE });
+  if (paused) writePause(dir);
   return dir;
 }
 
@@ -279,30 +273,10 @@ test("HEY-86: by default the pause recorded in the state directory refuses the w
   assertNothingTyped(herdrCalls, "a paused account's seat is sent neither a clear nor the order");
 });
 
-/** A home directory whose transcript for the session `id` ends on the limit message. */
-function limitedHome(id: string): string {
-  const home = mkdtempSync(join(scratch, "home-"));
-  const project = join(home, ".claude", "projects", "p");
-  mkdirSync(project, { recursive: true });
-  writeFileSync(join(project, `${id}.jsonl`), `${JSON.stringify({ type: "assistant", timestamp: new Date().toISOString(), message: { content: "You've hit your session limit · resets 11am (UTC)" } })}\n`);
-  return home;
-}
-
-/** Runs `body` with `$HOME` set to `home`, and puts the real one back. */
-function withHome<T>(home: string, body: () => T): T {
-  const real = process.env.HOME;
-  try {
-    process.env.HOME = home;
-    return body();
-  } finally {
-    process.env.HOME = real;
-  }
-}
-
 test("HEY-86: by default a seat whose own transcript ends on the limit message is not-woken", () => {
   const id = "11111111-2222-3333-4444-555555555555";
   const got = JSON.stringify({ result: { agent: { agent: "claude", agent_session: { value: id } } } });
-  const { herdrCalls, result } = withHome(limitedHome(id), () => firingByDefault({ got }));
+  const { herdrCalls, result } = withHome(limitedHome(scratch, id), () => firingByDefault({ got }));
   if (result.kind !== "not-woken") throw new Error(`expected "not-woken", got "${result.kind}"`);
   assert.ok(result.why.startsWith(SEAT_SPENT), result.why);
   assertNothingTyped(herdrCalls, "a spent seat is sent neither a clear nor the order");
