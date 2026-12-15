@@ -24,7 +24,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { agentStartArgs, closedNoteAsync, herdrRefusal, openPaneAsync, readAgentsAsync, type ListedAgent } from "../../herdr-agents.ts";
 import { MCP_SERVER_NAME } from "../../mcp/tool-names.ts";
-import { readTicketHostMessagingConfig, ticketHostSetsMessaging } from "../../messaging/config.ts";
+import { parseTicketHostMessaging } from "../../messaging/config.ts";
 import { type PoolContext } from "../pool-context.ts";
 import { paneShellNotReady } from "../pool-start.ts";
 import { log, messageOf } from "../pool-state.ts";
@@ -267,8 +267,9 @@ class SeatKeeper {
    * @param why what is said of each close
    */
   async #closeAll(seat: readonly ListedAgent[], why: string): Promise<boolean> {
-    const closed = await Promise.all(seat.map((agent) => this.#close(agent, why)));
-    return closed.every(Boolean);
+    let allClosed = true;
+    for (const agent of seat) allClosed = (await this.#close(agent, why)) && allClosed;
+    return allClosed;
   }
 
   /**
@@ -323,11 +324,14 @@ class SeatKeeper {
 function wantedSeat(hostFile: string): Wanted {
   const host = readHost(hostFile);
   if (host === null) return { kind: "unreadable" };
-  return hasTicketOnlyShape(host) ? messagingWanted(hostFile) : { kind: "project" };
+  return hasTicketOnlyShape(host) ? messagingWanted(host, hostFile) : { kind: "project" };
 }
 
+/** A host file parsed, which may hold a `tickets` block. */
+type ParsedHost = { tickets?: unknown };
+
 /** The parsed host file at `hostFile`, or null when it cannot be read or parsed. */
-function readHost(hostFile: string): unknown {
+function readHost(hostFile: string): ParsedHost | null {
   try {
     return JSON.parse(readFileSync(hostFile, "utf8"));
   } catch {
@@ -335,10 +339,14 @@ function readHost(hostFile: string): unknown {
   }
 }
 
-/** Whether the ticket-only host at `hostFile` has messaging on. */
-function messagingWanted(hostFile: string): Wanted {
+/**
+ * Whether the ticket-only host `host`, already parsed from `hostFile`, has messaging on. The file is read once for the whole decision: a file rewritten between two reads must not read as a refused key and close a live seat.
+ * @param host the parsed host file
+ * @param hostFile the host file's path, which a refusal names
+ */
+function messagingWanted(host: ParsedHost, hostFile: string): Wanted {
   try {
-    return ticketHostSetsMessaging(hostFile) && readTicketHostMessagingConfig(hostFile).enabled ? { kind: "on" } : { kind: "off" };
+    return Object.hasOwn(host.tickets as object, "messaging") && parseTicketHostMessaging(host, hostFile).enabled ? { kind: "on" } : { kind: "off" };
   } catch (err) {
     return { kind: "refused", why: messageOf(err).split("\n")[0] };
   }
