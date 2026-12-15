@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { type Capture, captureArgs, captureFrames, RESTART_AFTER_MS, SILENT_FRAMES, SILENT_RETRY_MS } from "./capture.ts";
 import type { Started } from "./fake-child.ts";
 import { FakeProcesses } from "./fake-processes.ts";
-import { FRAME_SAMPLES } from "./levels.ts";
+import { FRAME_MS, FRAME_SAMPLES } from "./levels.ts";
 
 const FRAME_BYTES = FRAME_SAMPLES * 2;
 const settle = () => new Promise<void>((resolve) => { setImmediate(resolve); });
@@ -147,4 +147,9 @@ test("a stop during the 30 s wait ends it at once, not after the whole of it", a
   (await running(processes.started, 1)).stdout.write(framesOf(SILENT_FRAMES, 0));
   await done;
   assert.deepEqual(slept, [1000, 1000, 1000], "three pieces of a second, and then the abort");
+});
+
+test("digital silence is 3 s: the ticket's number, and not whatever the constant says", () => {
+  assert.equal(SILENT_FRAMES * FRAME_MS, 3000);
+  assert.equal(SILENT_RETRY_MS, 30_000);
 });
