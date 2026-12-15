@@ -18,17 +18,21 @@ import { familyMember } from "../arm-pr.ts";
 import { holderWorkAtRisk, workAtRisk, gitRun, KEPT_CLAIMS_FILE, RESTART_STATE_FILE, RESTART_RESEND_WINDOW_MS, readJsonObject, INTERRUPTED_TEXT, INTERRUPTED_SETTLE_MS, THRASH_TEXT } from "../claim-stall/stall-causes-and-claim-readings.ts";
 import { pathExists, statMtime, readHerdrRestart, paneInterrupted, paneThrashed, killedDeliveries, writeJsonObject, mergedPrMention, openPrMentions } from "../claim-stall.ts";
 import { listingIsComplete, firstLine, herdrAgentName, herdrReason } from "../herdr-agents.ts";
-import { EXIT, SESSION_ID, WAKEABLE, codeRepositoryOf, defaultGh, defaultRun, engineerEligibility, guardedGh, paneReader, redPullRequestOf, rowMention, transcriptOf, type Enrichable, type SpareInstance } from "./exit-and-limits.ts";
+import { EXIT, SESSION_ID, WAKEABLE, defaultGh, engineerEligibility, guardedGh, paneReader, redPullRequestOf, rowMention, transcriptOf, type Enrichable, type SpareInstance } from "./exit-and-limits.ts";
 import { CLAIM_LANDED, ENRICH_AHEAD, ROW_CLAIM, activeDrain, cyclesReport, defaultExec, drainedRoles, enrichDecisionDeps, keyedClone, launchWorktree, refailNote, rerunRedOnServerError, settleGoneKept, type EnrichDeps, type Exec, type KeptClaim, verdictLine } from "./release-line-and-seats.ts";
-import { defaultGit, isReviewerOrder, orderPullRequestRef } from "./reviewer-tokens-and-checkouts.ts";
+import { orderPullRequestRef } from "./reviewer-tokens-and-checkouts.ts";
 import { PRIMARY_CHECKOUT, backlogReport, handoffBacklog, isAbsent, trackerRepositoryOf } from "./fyi-queue.ts";
 import { spawnEnvironment } from "./pull-request-spawn-orders.ts";
-import { ESCALATED, VOIDED, declaresDecision, deliveredId, handoffQueuePath, queueHandoff, readHandoffs, workspaceIdsOf } from "./seat-reset.ts";
+import { ESCALATED, VOIDED, declaresDecision, deliveredId, handoffQueuePath, queueHandoff, readHandoffs } from "./seat-reset.ts";
 import { cycleVerdict, isSpareRole, readLedgerDeliveries, readTextOrNull, sessionStateOf, spareDecision, spareInstances, type SpareWorktree } from "./merge-queue-wait.ts";
 import { absentInstanceCycle, appendSpareCycle, isPersistentRole, readSpareRegistry, type SpareCycle } from "./fyi-delivery-and-limits.ts";
 import { WAKE_TTL_MS, endedSessionsAt, escalatedKeys, holderOf, readSpareCycles, resolveEndedHandoffs, sparePathsFrom } from "./session-endings.ts";
 import { rows } from "../plugins/rows.ts";
 import { attempt } from "../lib/attempt.ts";
+import { isReviewerOrder } from "../ticket-mode/reviewer-gate/reviewer-invocation.ts";
+import { codeRepositoryOf } from "../ticket-mode/reviewer-gate/repository-scopes.ts";
+import { defaultRun, defaultGit } from "../reviewer-gate-sync.ts";
+import { workspaceIdsOf } from "../ticket-mode/reviewer-gate/reviewer-workspaces.ts";
 
 /**
  * `ci-failure-class` (#4632) for each settled-red order. The class and the route go in the journal line whoever chose; the ORDER's text gains them only when the PROVIDER chose, or when a rule
@@ -116,20 +120,6 @@ export function pruneGoneKeptClaims(keptPath: string, { exists = existsSync, exe
   }
   return lines;
 }
-
-/**
- * The paths a review checkout has uncommitted changes in, as `git status --porcelain` names them: the tree's own changes, and each untracked path it holds.
- * It throws when git cannot read the tree, so a caller that removes a tree never removes one it could not inspect.
- */
-export function uncommittedPathsOf(path: string, git: (cmd: string, args: string[], opts?: object) => string = defaultGit): string[] {
-  return uncommittedPathsIn(git("git", ["-C", path, ...UNCOMMITTED_STATUS]));
-}
-
-/** The `git` arguments that list a tree's uncommitted paths, after `-C <tree>`: shared with the async form (`reviewer-start-async.ts`). */
-export const UNCOMMITTED_STATUS = ["status", "--porcelain"];
-
-/** The paths `git status --porcelain` names. PURE. */
-export const uncommittedPathsIn = (porcelain: string): string[] => porcelain.split("\n").filter((line) => line !== "").map((line) => line.slice(3));
 
 /**
  * The facts `endFinishedSpares` reads through, every one injected so the tick's teardown is tested without a host. `heldRows` and `rowState` answer `null` when GitHub could not be asked -- never `[]`, never a state.

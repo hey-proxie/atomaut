@@ -21,10 +21,7 @@ import { MAIN_RM, PARSE_COMMAND, PARSE_RM, PARSE_WARNING_TEXT, SUBAGENT_RM } fro
 import { stackBaseFile, writeStackBase } from "./stack-rebase.ts";
 import { worktreePath } from "./worktree.ts";
 import { TICKET_ENV, main as worktreeMain } from "./worktree-command.ts";
-import {
-  batchDir, batchFolder, createPool, feedbackSince, findFolderSession, findTranscript, herdrName, herdrServerCommand, isStartDialog, parseOutcome, publishDir, publishFolder, publishResult,
-  ticketDir, ticketFolder, worktreesIn,
-} from "./pool.ts";
+import { batchDir, batchFolder, createPool, feedbackSince, findFolderSession, findTranscript, herdrName, herdrServerCommand, isStartDialog, parseOutcome, publishDir, publishFolder, publishResult, ticketDir, ticketFolder, worktreesIn } from "./pool.ts";
 import { approve, completableRuns, finish, markResumed, park, queuePublish, recordPullStates, recordStackBase, recordVerdictNotPosted, respond, pauseQueue, resumeQueue } from "./queue/queue-transitions.ts";
 import { firingWaits, unroutedWaits } from "./unrouted-waits/detect.ts";
 import { talk } from "./queue/talk.ts";
@@ -56,7 +53,7 @@ import { createFakeReviewer, reviewerOver } from "../plugins/fakes/reviewer.ts";
 import { corePolicy } from "../plugins/policy.ts";
 import { createCodeHost as createGithubCodeHost } from "../../plugins/github/code-host.ts";
 import { fakePluginDeps } from "../plugins/fakes/deps.ts";
-import { settledGreenOf, unrequiredRedOf } from "../work-gate/pr-orders.ts";
+import { settledGreenOf, unrequiredRedOf } from "./reviewer-gate/verdict-orders.ts";
 import { CREATED_FILE, DECISIONS_FILE } from "./writer.ts";
 import { FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, STALE_OUTCOME_FILE, STOP_ACTIVE_FILE, WRITER_FILE } from "./worker-files.ts";
 import { withoutKeys } from "../lib/without-keys.ts";

@@ -10,12 +10,14 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
-import { INSIDE, OUTSIDE } from "../review-trust.ts";
-import { uncommittedPathsOf } from "./ci-class-and-spares.ts";
-import { closeReviewer } from "./seat-reset.ts";
-import { ensureReviewerToken, linkKeyedDependencies, prepareReviewCheckout, removeReviewCheckout, spawnReviewer } from "./reviewer-tokens-and-checkouts.ts";
-import { closeReviewerAsync, ensureReviewerTokenAsync, linkKeyedDependenciesAsync, prepareReviewCheckoutAsync, removeReviewCheckoutAsync, runDoorAsync, spawnReviewerAsync, uncommittedPathsOfAsync } from "./reviewer-start-async.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { INSIDE, OUTSIDE } from "../../review-trust.ts";
+import { uncommittedPathsOf } from "../../reviewer-gate-sync.ts";
+import { closeReviewer } from "./reviewer-workspaces.ts";
+import { ensureReviewerToken, linkKeyedDependencies, prepareReviewCheckout, removeReviewCheckout, spawnReviewer } from "../../reviewer-gate-sync.ts";
+import { closeReviewerAsync } from "./reviewer-workspaces.ts";
+import { ensureReviewerTokenAsync, linkKeyedDependenciesAsync, prepareReviewCheckoutAsync, removeReviewCheckoutAsync, runDoorAsync, spawnReviewerAsync, uncommittedPathsOfAsync } from "./reviewer-start-async.ts";
+import { APP_TOKEN_SCRIPT } from "./reviewer-environment.ts";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => { while (cleanups.length > 0) cleanups.pop()?.(); });
@@ -319,4 +321,9 @@ test("runDoorAsync rejects with the door's exit status and stderr, which the por
 
 test("runDoorAsync rejects with the reason as the message and no stderr for a door that cannot start, which the verdict poster reads as it reads the synchronous error", async () => {
   await assert.rejects(runDoorAsync("/no/such/door", [], {}), (err: any) => err.status === null && err.stderr === undefined && /ENOENT/.test(String(err.stderr ?? err.message)));
+});
+
+test("the mint script the reviewer's token steps run by default is the GitHub plugin's, at a path that exists", () => {
+  assert.match(APP_TOKEN_SCRIPT, /\/plugins\/github\/app-token\.ts$/);
+  assert.equal(existsSync(APP_TOKEN_SCRIPT), true);
 });

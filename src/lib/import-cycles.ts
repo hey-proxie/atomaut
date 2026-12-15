@@ -1,6 +1,7 @@
 /**
  * The import cycles in a tree, read from the importer map `check:changed` selects tests by (`scripts/rstest/import-graph.ts`). Every module in one cycle reaches every other, so a
- * change to any of them selects the tests of all of them; `packaging/row-mode-cycle.test.ts` holds row mode and the ticket side out of one (HEY-80). PURE over the map: it reads no file.
+ * change to any of them selects the tests of all of them; `packaging/row-mode-cycle.test.ts` holds row mode and the ticket side out of one (HEY-80). A one-way import selects as widely, so the same test
+ * also holds what the ticket side reaches in row mode (HEY-91, ADR 0019's closure guard). PURE over the map: it reads no file.
  *
  * @module
  */
@@ -15,6 +16,12 @@ export type ImporterMap = Graph;
 export interface Sides {
   isRowMode: (path: string) => boolean;
   isTicketSide: (path: string) => boolean;
+}
+
+/** One import of a row-mode module by a file the ticket side reaches. */
+export interface RowModeEdge {
+  importer: string;
+  imported: string;
 }
 
 /** A cycle that holds both sides: its ticket-side members, and one chain of imports from one of them through row mode and back to it. */
@@ -39,6 +46,56 @@ export function mixedCycles(importers: ImporterMap, { isRowMode, isTicketSide }:
     if (ticketSide.length === 0 || rowMode.length === 0) return [];
     return [{ ticketSide, chain: shortestRoundTrip(imports, { from: ticketSide, via: new Set(rowMode), within: new Set(component) }) }];
   });
+}
+
+/**
+ * The seams from the ticket side into row mode: every import of a row-mode module by a file a ticket-side module reaches without passing through row mode, itself included. What lies past a seam is row
+ * mode's own, so the walk stops there. Sorted by importer, then by what it imports.
+ *
+ * @param forward every file mapped to the files it imports directly
+ * @param sides which module is which
+ * @param sides.isRowMode whether a path is a row-mode module
+ * @param sides.isTicketSide whether a path is a module the walk starts from
+ */
+export function rowModeEdges(forward: Graph, sides: Sides): RowModeEdge[] {
+  const importersReached = [...reachedShortOfRowMode(forward, sides)];
+  const edges = importersReached.flatMap((importer) => (forward.get(importer) ?? []).filter(sides.isRowMode).map((imported) => ({ importer, imported })));
+  return edges.sort((a, b) => a.importer.localeCompare(b.importer) || a.imported.localeCompare(b.imported));
+}
+
+/** The files `isTicketSide` accepts in `forward` and every file they reach by imports that pass through no `isRowMode` module. A `Set` is walked in the order added, members added during the walk included. */
+function reachedShortOfRowMode(forward: Graph, { isRowMode, isTicketSide }: Sides): Set<string> {
+  const reached = new Set([...forward.keys()].filter((path) => isTicketSide(path) && !isRowMode(path)));
+  for (const file of reached) (forward.get(file) ?? []).filter((next) => !isRowMode(next)).forEach((next) => reached.add(next));
+  return reached;
+}
+
+/**
+ * How `edges` differ from the seams listed as `known`, each written `importer -> imported`: `unlisted` are seams nothing lists, and `cut` are listed seams that are gone, which must leave the list so
+ * that it only shrinks.
+ *
+ * @param edges the seams of the tree, as `rowModeEdges` returns them
+ * @param known the listed seams
+ */
+export function seamDrift(edges: readonly RowModeEdge[], known: readonly string[]): { unlisted: string[]; cut: string[] } {
+  const found = new Set(edges.map(({ importer, imported }) => `${importer} -> ${imported}`));
+  const listed = new Set(known);
+  return { unlisted: [...found].filter((seam) => !listed.has(seam)), cut: known.filter((seam) => !found.has(seam)) };
+}
+
+/**
+ * The shortest chain of imports from `entry` to a row-mode module, both included, or null when `entry` reaches none at any depth.
+ *
+ * @param forward every file mapped to the files it imports directly
+ * @param entry the file the chain starts at
+ * @param isRowMode whether a path is a row-mode module
+ */
+export function chainToRowMode(forward: Graph, entry: string, isRowMode: Sides["isRowMode"]): string[] | null {
+  const growth: Growth = { imports: forward, isEnd: () => false, within: EVERY_FILE, seen: new Set([entry]) };
+  const endsInRowMode = (chain: readonly string[]): boolean => isRowMode(chain.at(-1)!);
+  let chains = [[entry]];
+  while (chains.length > 0 && !chains.some(endsInRowMode)) chains = chains.flatMap((chain) => extend(chain, growth));
+  return chains.find(endsInRowMode) ?? null;
 }
 
 /**
@@ -133,6 +190,9 @@ function shortestRoundTrip(imports: Graph, { from, via, within }: RoundTrip): st
   return trips.reduce((shortest, trip) => (trip.length < shortest.length ? trip : shortest));
 }
 
+/** A walk that no component bounds. */
+const EVERY_FILE: Pick<ReadonlySet<string>, "has"> = { has: () => true };
+
 interface Search {
   start: string;
   isEnd: (node: string) => boolean;
@@ -152,7 +212,8 @@ function shortestPath(imports: Graph, { start, isEnd, within }: Search): string[
   return found;
 }
 
-interface Growth extends Pick<Search, "isEnd" | "within"> {
+interface Growth extends Pick<Search, "isEnd"> {
+  within: Pick<ReadonlySet<string>, "has">;
   imports: Graph;
   seen: Set<string>;
 }

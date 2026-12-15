@@ -14,6 +14,7 @@ import { regionEntries } from "./engineer-route.ts";
 import { splitRegionEntry } from "./region-paths.ts";
 import type { Gh } from "./ci-failure-class.ts";
 import { rows } from "./plugins/rows.ts";
+export { depthEffort } from "./ticket-mode/reviewer-gate/reviewer-invocation.ts";
 
 export const DEPTHS = Object.freeze(["light", "normal", "full"] as const);
 export type Depth = (typeof DEPTHS)[number];
@@ -97,12 +98,6 @@ export function fullByCode({ paths, closesPaths = [] }: Pick<DepthState, "paths"
 const FILES_PAGE = 100;
 /** A row a body closes, in the full form a pull request is held to (`Closes a11ign/a11ign#4888`, #2995) or the bare `#n`, which is a row of the pull request's OWN repository. */
 const CLOSES = /\bcloses?:?\s+(?:([\w.-]+\/[\w.-]+))?#(\d+)/gi;
-
-/** The effort a reviewer of this depth is STARTED with, or `undefined` for the profile's own: `light` is low, `normal` is the profile's, `full` is high. */
-export function depthEffort(depth: Depth | undefined): string | undefined {
-  if (depth === "light") return "low";
-  return depth === "full" ? "high" : undefined;
-}
 
 /** The paths a row's Region names, without the repository prefix (`agent-org:src/x.ts` is `src/x.ts`). */
 const regionPaths = (body: string): string[] => regionEntries(body).map((entry) => splitRegionEntry(entry).path);
