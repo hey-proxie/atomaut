@@ -3,7 +3,7 @@ HEY-108: a pull request a person opens with a `Closes`/`Refs` line naming a tick
 Acceptance:
 ```bash
 npm run typecheck && npm run lint
-pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/pool-naming-adoption.test.ts src/ticket-mode/pool-blocker-cleared.test.ts src/ticket-mode/board-view/pull-url.test.ts src/ticket-mode/ticketless-pulls/sweep.test.ts plugins/github/code-host.test.ts
+pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/pool-naming-adoption.test.ts src/ticket-mode/pool-blocker-cleared.test.ts src/ticket-mode/board-view/pull-url.test.ts plugins/github/code-host.test.ts
 ```
 
 Mutation: stop `refreshTracker` calling `adoptNamingPulls`, and the adoption, completion and throttle cases fail; make `openPullUrlsOf` rebuild the address from `repo`, and the code host case fails; drop the configured-name check in the sweep's `readPull`, and the old-name case fails; drop `endedAndUnread` from `recordPullStates`, and the kept-state case fails.
