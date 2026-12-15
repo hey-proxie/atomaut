@@ -78,7 +78,7 @@ export function runWithReuse(args: { root: string; selection: TestSelection; reu
 
 /** What `selection` leaves to run once `reuse` has skipped what it may. */
 function workOf(selection: TestSelection, reuse: ReusePlan | undefined): Work {
-  if (reuse === undefined) return selection.kind === "selected" ? filesOrNothing(selection.tests.map((test) => test.file)) : { kind: "suite" };
+  if (reuse === undefined) return selection.kind === "selected" ? filesOrNothing(namedBy(selection)) : { kind: "suite" };
   if (selection.kind === "fallback" && reuse.reused.length === 0) return { kind: "suite" };
   return filesOrNothing(reuse.run);
 }
@@ -229,7 +229,10 @@ function refusal(inputs: ReuseInputs): string | null {
 const isCi = (env: NodeJS.ProcessEnv): boolean => env.CI !== undefined && env.CI !== "" && env.CI !== "false";
 
 /** The files `selection` holds to run: the ones it names, or every test of `tree`'s suite when it fell back. */
-const candidatesOf = (selection: TestSelection, tree: ReuseTree): string[] => (selection.kind === "selected" ? selection.tests.map((test) => test.file) : [...tree.testFiles]);
+const candidatesOf = (selection: TestSelection, tree: ReuseTree): string[] => (selection.kind === "selected" ? namedBy(selection) : [...tree.testFiles]);
+
+/** The test files the `selection` names, when it did not fall back. */
+const namedBy = (selection: Extract<TestSelection, { kind: "selected" }>): string[] => selection.tests.map((test) => test.file);
 
 /** Every path whose content differs between `before` and `after`, plus every path added or deleted. A path that is unreadable now is always changed. Sorted. */
 export function changedBetween(before: Readonly<Record<string, string>>, after: Readonly<Record<string, string>>): string[] {
@@ -240,7 +243,7 @@ export function changedBetween(before: Readonly<Record<string, string>>, after: 
 /** The tests that `selectTests` finds for the paths in `delta` over `tree`, or null when they would make the whole suite run. */
 function reachedSince(delta: readonly string[], tree: ReuseTree): Set<string> | null {
   const selection = selectTests({ changed: delta, testFiles: tree.testFiles, importers: tree.importers, sources: tree.sources });
-  return selection.kind === "selected" ? new Set(selection.tests.map((test) => test.file)) : null;
+  return selection.kind === "selected" ? new Set(namedBy(selection)) : null;
 }
 
 /** The line that says what was reused, after the `tests: N of M: <rule>` line, for the plan `reuse`. */
