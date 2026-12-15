@@ -333,3 +333,23 @@ test("HEY-118: the pull request merging clears the card although the tracker lis
   await settled();
   assert.equal(isDecisionVerdictNote(entry().handedBack), false, entry().handedBack);
 });
+
+test("HEY-118: A11-623's order, a question, then an approval at the same head, then the merge with no look between, leaves no needs-you at any watch", async () => {
+  const { pool, host, pull, url, entry } = await standoffRun({ plan: PLAN, first: NEEDS_DECISION });
+  await pool.watchFeedback();
+  await settled();
+  assert.equal(runStatus(entry()), "needs-you");
+
+  clock.ms += MINUTE;
+  approveAt(pull, clock.ms);
+  await pool.watchFeedback();
+  await settled();
+  assert.notEqual(runStatus(entry()), "needs-you", "the approval alone clears it");
+
+  host.pullAt(url)!.state = "merged";
+  await pool.reviewNewHeads();
+  await pool.watchFeedback();
+  await settled();
+  assert.equal(isDecisionVerdictNote(entry().handedBack), false, entry().handedBack);
+  assert.notEqual(runStatus(entry()), "needs-you", "and the merge leaves it cleared");
+});
