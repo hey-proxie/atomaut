@@ -62,6 +62,15 @@ the machine:** it starts no program and writes only in `<dir>` (made when absent
 sentence, the one that says where the Linear key is kept (`the macOS Keychain`, or `a private file, ~/.agent-org/linear.key, readable only by you`). A transcript shows wording, order and ending only: not the macOS
 Keychain prompt, launchd or a real Linear key. It exits 1 with the reason and the screen so far when the flow fails or a question is not drawn, or onboard does not end after its last answer, within 5 seconds, and 2 for a missing directory or more than one.
 
+## Seeing onboard install herdr without a bare machine
+
+`agent-org onboard:herdr-check <dir>` runs onboard's first step, the herdr step, on a scratch machine that has no herdr, and reads doctor's herdr rows there. `<dir>` must be absent or empty (a herdr left in it would make
+onboard skip the install). The machine is `<dir>/machine`: its home, and a PATH of two folders inside it, so the herdr on the host's PATH cannot hide the install, and the host's `HERDR_INSTALL_DIR` is ignored. The step is the real
+one: it downloads the pinned herdr from `https://herdr.dev/latest.json`, checks its SHA-256, and puts it at `<dir>/machine/.local/bin/herdr`. It prints onboard's own `✓ Installed herdr v0.9.3` and its `at` line,
+what the scratch binary prints for `--version`, and doctor's `herdr` and `herdr version` rows. **It touches nothing but `<dir>`:** the host's herdr, services and panes, and its shell rc files, are left as they were. Only those two
+doctor rows are read, because a scratch machine runs no services. It exits 0 when herdr was installed and both rows are ok. It exits 1 when the download or the check is refused (onboard's `✗ herdr was not installed: <why>` and the hand
+command are printed, and no row) or a row is not ok, and 2 for a missing directory, more than one, a directory that is not empty, or one whose name holds the PATH separator. The scratch binary runs with the scratch PATH, home and XDG folders, and none of the host's `HERDR_*` variables.
+
 ## The project is the repository you run it in
 
 The tool reads `.agent-org/project.json` of the project it serves, and never answers with another project's values. Which project that is:
