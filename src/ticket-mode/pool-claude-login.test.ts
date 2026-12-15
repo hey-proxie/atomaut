@@ -3,7 +3,7 @@
 /** HEY-120: an expired Claude login makes the board hold every start and every run at the login screen, raise ONE needs-you item naming the host and the command, and resume the runs when a read says the login works. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { poolFixture } from "./pool-fixture.ts";
 import { herdrName } from "./pool.ts";
@@ -203,4 +203,11 @@ test("HEY-120: after the board restarts, a run held at the login screen is not s
   assert.deepEqual(run.prompts(), [], "nothing typed into the login screen");
   assert.notEqual(run.entry("NBF-1").loginHeld, undefined, "still held");
   assert.deepEqual(run.requeues("NBF-1"), []);
+});
+
+test("HEY-120: a board that never held on the login writes no signal file and makes no state folder for it", async () => {
+  const run = await board(["NBF-1"], 1);
+  await run.advance(0);
+  await run.advance(MIN);
+  assert.equal(existsSync(boardSignalsPath(run.settings.stateDir)), false, "an empty list is not written where there is no file to clear it from");
 });

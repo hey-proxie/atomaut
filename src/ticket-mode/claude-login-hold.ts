@@ -9,9 +9,10 @@
  * THE READS ARE MADE BESIDE THE PASS, NOT IN IT, as the host's alerts are: the tick does not wait for a command. `fill()` waits for one, within `ctx.readMs`, only when a start is due and the last read is old. A read that cannot
  * be made or parsed changes nothing and is said once: a flaky command is not proof the login is gone.
  */
+import { existsSync } from "node:fs";
 import { hostname } from "node:os";
 import { withinTime } from "../install/time-limit.ts";
-import { setSignals, type BoardSignal } from "./board-signals/store.ts";
+import { boardSignalsPath, setSignals, type BoardSignal } from "./board-signals/store.ts";
 import { dropLoginHeld, holdLogin, holdRunOnLogin, loginAct, loginFromStatus, loginHoldChanges, loginSentence, LOGIN_CHECK_EVERY_MS, LOGIN_PROBE_EVERY_MS, paneLoginState, releaseLogin, releaseRunOnLogin, type ClaudeLoginReads, type LoginRead } from "./claude-login.ts";
 import { closeReplaced } from "./pool-fresh-agent.ts";
 import type { PoolContext } from "./pool-context.ts";
@@ -158,13 +159,20 @@ function closeAndForget(ctx: PoolContext, entry: Entry): void {
 /** The Claude session the held run `entry`'s agent had in the pool `ctx`, when the pool learned it: the run's next round resumes it. */
 const sessionOf = (ctx: PoolContext, entry: Entry): string | undefined => (entry.workspace === undefined ? undefined : ctx.claudeSessions.get(entry.workspace));
 
-/** Write the `claude-login` list of the board's signals for `ctx` when it is not what was last written: one item while the hold stands, and none once it is dropped, which is how the item clears itself. */
+/** Write the `claude-login` list of the board's signals for `ctx` when it is not what was last written: one item while the hold stands, and none once it is dropped, which is how the item clears itself. Nothing is written for a board that never held and has no signal file. */
 function settleSignal(ctx: PoolContext): void {
   const state = ctx.claudeLogin;
   const signals = signalsOf(ctx);
   const text = JSON.stringify(signals);
-  if (state.signalled === text) return;
+  if (!signalsDue(ctx, text, signals)) return;
   if (writeSignals(ctx, signals)) state.signalled = text;
+}
+
+/** Whether the list `signals`, as the `text` of it, is to be written for the pool `ctx`: it is not what was last written, and an empty first list is written only where there is a file it may clear an earlier item from. */
+function signalsDue(ctx: PoolContext, text: string, signals: readonly BoardSignal[]): boolean {
+  const { signalled } = ctx.claudeLogin;
+  if (signalled === text) return false;
+  return signalled !== null || signals.length > 0 || existsSync(boardSignalsPath(ctx.settings.stateDir));
 }
 
 /** The one signal a hold raises in the pool `ctx`, or none: the host's login is one needs-you item however many runs it holds. PURE. */
