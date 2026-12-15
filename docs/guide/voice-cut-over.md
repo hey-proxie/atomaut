@@ -63,3 +63,24 @@ Only now take the old path away. Each removal below keeps a copy, so each can be
 **Check:** `agent-org doctor` is clean. "Hey Claude" is answered once, not twice. With the liaison working, `claude-voice` prints `interrupt:session liaison: interrupted` (with it idle, `interrupt:session liaison: not-working`).
 
 **Go back:** import the exported Shortcuts, add the Voice Control commands back from your notes, and move `claude-voice.bak` back over `claude-voice`. Then run `agent-org stop listener` so "hey Claude" is not answered twice.
+
+## On a ticket-only host
+
+A ticket-only host is a host file with a `tickets` block, no `primary` and no projects. It has no project, so it has no `project.json`, no roster and no `work-tick`: [Steps 1 to 4](#step-1-ship-the-plugin-alongside-disabled) name `project.json` and apply to a host with a project. On a ticket-only host their order and their checks hold, with the changes below. The Shortcuts and Voice Control parts of Steps 1, 2 and 4 are the same on any host, because they are on your Mac.
+
+**Where messaging is set.** It is the `tickets.messaging` key of the host file (`$AGENT_ORG_HOST`), where a project's is `messaging` in `project.json`. `agent-org plugin install voice` writes it, with `host.json.bak` beside the file, and `agent-org plugin config voice speak=false` and the rest of Step 2's and Step 3's settings change it the same way. Add `"liveDelivery": ["liaison"]` to it, as Step 2 says: without it, what you say while the liaison works waits until the liaison is free. The key looks like this:
+
+```json
+"tickets": { "messaging": { "provider": "voice", "enabled": true, "liveDelivery": ["liaison"] } }
+```
+
+**How the seat starts.** There is no tick to start the liaison, so the board does. About once a minute, the board reads `tickets.messaging` from the host file. When messaging is on and there is no `liaison` in the host's herdr session (`tickets.herdrSession`, which is `tickets` unless you set it), it opens a workspace labelled `liaison` there and starts Claude in it with the board's tools. If the seat dies, the next minute's sweep closes what is left of it and starts it again. When messaging is off, or `agent-org plugin disable voice` has switched it off, the next sweep closes the seat, even while it is working, because nobody is listening for its reply. The board does not start a seat on a host with a project. The seat's brief and roster ship with the tool, so there is nothing to write and nothing to edit. Its board tools are the ones `agent-org mcp` serves, run from the installed `agent-org`, which is how it answers "what is the board doing". `tickets.herdrSession` is read when the board and the listener start, so after changing it restart the board and run `agent-org stop listener` and `agent-org start listener`.
+
+**How to check it.**
+
+- `herdr --session <tickets.herdrSession> agent list` lists the `liaison` within a minute of `agent-org plugin install voice`, with the board running.
+- The board's log has a `liaison: started` line (and `liaison: started again` after a restart of the seat). The `board_log` tool of `agent-org mcp` reads it.
+- Run `agent-org start listener`, say "hey Claude" and a question such as "what is the board doing", and hear the answer. `~/.agent-org/logs/listener.log` shows the question forwarded to the liaison and its reply.
+- With the liaison working, `agent-org interrupt:session liaison` prints `interrupt:session liaison: interrupted`. The plugin's stop phrase runs the same command.
+
+**How to go back.** Run `agent-org plugin disable voice` and `agent-org stop listener`. The board closes the `liaison` workspace on its next sweep, within a minute. `agent-org plugin uninstall voice` removes the key.

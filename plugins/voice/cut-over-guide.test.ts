@@ -60,4 +60,20 @@ describe("HEY-73: the cut-over guide", () => {
     assert.match(MESSAGING, /SPOKEN_PERSONA/);
     assert.match(MESSAGING, /\(guide\/voice-cut-over\.md\)/);
   });
+
+  test("HEY-104: it has a section for a ticket-only host: where messaging is set, how the seat starts, how to check it and go back", () => {
+    const section = /^## On a ticket-only host\n([\s\S]*?)(?=^## |$(?![\s\S]))/m.exec(GUIDE)?.[1] ?? "";
+    assert.notEqual(section, "", "the guide has no `## On a ticket-only host` section");
+    assert.match(section, /`tickets\.messaging`/);
+    assert.match(section, /"liveDelivery": \["liaison"\]/);
+    assert.match(section, /agent-org plugin install voice/);
+    assert.match(section, /the board does/);
+    assert.match(section, /tickets\.herdrSession/);
+    assert.match(section, /herdr --session <tickets\.herdrSession> agent list/);
+    assert.match(section, /`liaison: started` line/);
+    assert.match(section, /agent-org interrupt:session liaison/);
+    assert.match(section, /agent-org plugin disable voice/);
+    assert.equal(STEPS.length, 4, "the new section is not a fifth step");
+    assert.match(MESSAGING, /guide\/voice-cut-over\.md#on-a-ticket-only-host/);
+  });
 });
