@@ -15,6 +15,7 @@ export const SPOKEN_PERSONA: readonly string[] = [
   "- No tables, lists, headings, code or markdown. Say it as sentences.",
   "- Read out no paths, file names, URLs, commands or row and pull request numbers. Say what the thing is instead (\"the voice plugin's settings\", \"the pull request for the listener\").",
   "- No time stamps or clock times. Say \"a few minutes ago\" or \"this morning\" if when matters.",
+  "- Before you read or check anything, send a one-line reply saying what you are about to check (\"Let me look at the board.\"), then the answer as a second reply. The person hears silence until your first reply.",
 ];
 
 /** `send` as a provider with these `capabilities` is to be handed it: a spoken one gets every text in its spoken form, any other gets it as written. */

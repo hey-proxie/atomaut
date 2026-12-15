@@ -65,6 +65,12 @@ describe("HEY-73: a spoken message's order tells the liaison to answer for the e
     for (const asked of [/will be heard, not read/, /one to three sentences/, /No tables/, /no paths/, /No time stamps/]) assert.match(text, asked);
   });
 
+  test("a spoken order asks for a one-line reply saying what will be checked before any read, so the person is not left in silence", async () => {
+    const order = await orderFor({ spoken: true });
+    assert.match(order, /Before you read or check anything, send a one-line reply saying what you are about to check/);
+    assert.match(order, /then the answer as a second reply/);
+  });
+
   test("without `spoken`, the order holds none of the lines and is what `provenanceText` wrote before", async () => {
     const order = await orderFor();
     for (const line of SPOKEN_PERSONA) assert.equal(order.includes(line), false, line);
