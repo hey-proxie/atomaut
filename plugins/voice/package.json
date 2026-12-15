@@ -155,6 +155,17 @@
         "explanation": "How a message the listener took is acknowledged: the Tink sound (unless earcons is false), a short spoken phrase (Got it. On it. One sec.), or nothing.",
         "breaks": "Anything else is refused by name.",
         "edit": { "editable": true, "input": "text", "applies": "unit", "unit": "the messaging listener" }
+      },
+      "quickEndMs": {
+        "key": "messaging.quickEndMs",
+        "file": "project.json",
+        "group": "Project",
+        "type": "0, or milliseconds from 30 to under 30000",
+        "absent": "default",
+        "default": "600",
+        "explanation": "After this short pause, what you said so far is transcribed, and if it reads as a finished sentence it is sent at once instead of waiting for endSilenceMs. A sentence that trails off still waits. 0 turns it off.",
+        "breaks": "Anything else is refused by name.",
+        "edit": { "editable": true, "input": "number", "applies": "unit", "unit": "the messaging listener" }
       }
     }
   }

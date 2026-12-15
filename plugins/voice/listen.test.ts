@@ -438,3 +438,35 @@ test("asleep, an utterance of exactly ASLEEP_MAX_UTTERANCE_MS is still heard, an
   assert.equal(isPastAsleepCap(ASLEEP_MAX_UTTERANCE_MS), false);
   assert.equal(isPastAsleepCap(ASLEEP_MAX_UTTERANCE_MS + 1), true);
 });
+
+test("quick end: after a short pause, a finished sentence ends the turn at once and is transcribed only once", async () => {
+  const heard = await listen(async (room) => {
+    await room.say("hey claude");
+    await room.talk("what is the board doing?", 900);
+    await room.quiet(700);
+  }, { endSilenceMs: 3000 });
+  assert.ok(heard.did.includes("forward what is the board doing?"), heard.did.join(", "));
+  assert.equal(heard.transcribed, 2, "hey claude once, the question once: its quick-end transcript was kept");
+});
+
+test("quick end: a sentence that trails off is not ended by the short pause, and the person can carry on", async () => {
+  const { did } = await listen(async (room, seen) => {
+    await room.say("hey claude");
+    await room.talk("can you check the deploy and", 900);
+    await room.quiet(700);
+    assert.ok(!seen.some((line) => line.startsWith("forward")), "not ended on the short pause");
+    await room.hush();
+  }, { endSilenceMs: 3000 });
+  assert.deepEqual(did.filter((line) => line.startsWith("forward")), ["forward can you check the deploy and"]);
+});
+
+test("quick end: quickEndMs 0 waits for the full pause", async () => {
+  const { did } = await listen(async (room, seen) => {
+    await room.say("hey claude");
+    await room.talk("what is ready?", 900);
+    await room.quiet(700);
+    assert.ok(!seen.some((line) => line.startsWith("forward")), "nothing forwarded before endSilenceMs");
+    await room.hush();
+  }, { endSilenceMs: 3000, quickEndMs: 0 });
+  assert.deepEqual(did.filter((line) => line.startsWith("forward")), ["forward what is ready?"]);
+});

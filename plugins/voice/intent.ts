@@ -76,3 +76,17 @@ const startsWith = (words: readonly string[], phrase: readonly string[]): boolea
 
 /** `transcript` from `end` on, without the punctuation that joined it to what came before. */
 const textAfter = (transcript: string, end: number): string => transcript.slice(end).replace(/^[^\p{L}\p{N}#]+/u, "").trim();
+
+/** Words a person trails off on: a sentence that ends on one of them is not finished, whatever full stop Whisper put after it. */
+const TRAILING_WORDS = new Set(["and", "but", "or", "so", "because", "the", "a", "an", "to", "of", "with", "if", "then", "that", "which", "um", "uh", "er", "like", "my", "your", "is", "are"]);
+
+/**
+ * Whether `transcript` reads as a finished turn: it ends with a full stop, a question mark or an exclamation mark, not with an ellipsis, and its last word is not one a person trails off on. It is a reading of
+ * the words only; the listener asks it after a short pause, and a turn it calls unfinished still ends after the full pause.
+ */
+export function soundsFinished(transcript: string): boolean {
+  const text = transcript.trim();
+  if (!/[.?!]["')\]]*$/u.test(text) || /(?:\.\.\.|…)["')\]]*$/u.test(text)) return false;
+  const words = wordsOf(text);
+  return words.length > 0 && !TRAILING_WORDS.has(words[words.length - 1]);
+}
