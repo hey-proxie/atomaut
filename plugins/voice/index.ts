@@ -53,7 +53,7 @@ export function create(settings: PluginSettings, deps: PluginDeps): MessagingPro
 }
 
 /** The voice front of the user of `deps`: `claude` on their `PATH`, in a folder of its own under the state directory. */
-function frontOf(deps: PluginDeps): Front {
+export function frontOf(deps: Pick<PluginDeps, "env" | "mode" | "stateDir" | "log">): Front {
   return new Front({ processes: realProcesses, claude: programOnPath(deps)("claude"), folder: join(deps.stateDir, "voice", "front"), log: deps.log, wait: realSleep });
 }
 

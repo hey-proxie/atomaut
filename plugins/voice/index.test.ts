@@ -1,7 +1,7 @@
 // @ts-check
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runMessagingConformance } from "../../src/plugins/conformance/messaging.ts";
@@ -9,7 +9,9 @@ import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
 import type { Started } from "./fake-child.ts";
 import { FakeProcesses } from "./fake-processes.ts";
 import { fakeServers } from "./fake-servers.ts";
-import { create, createVoiceProvider, onboardSteps, pair } from "./index.ts";
+import { fakeClaude } from "./fake-claude.ts";
+import { Front, PASS, SELF } from "./front.ts";
+import { create, createVoiceProvider, frontOf, onboardSteps, pair } from "./index.ts";
 import { readMicrophoneState } from "./microphone-state.ts";
 import { realSleep } from "./seams.ts";
 import { WAKE_PHRASES } from "./send.ts";
@@ -204,4 +206,51 @@ test("ack spoken: \"hey Claude\" on its own is answered with a short spoken phra
   await world.stop();
   assert.deepEqual(servers.spoken(), [WAKE_PHRASES[0]]);
   assert.deepEqual(world.processes.started.map(({ program }) => program), ["ffmpeg", "ffplay"], "spoken through ffplay, and no system sound");
+});
+
+test("ack front, through the provider: the front starts when listening starts, answers small talk aloud without the liaison, is told each reply, and ends when listening ends", async () => {
+  const claude = fakeClaude([`${SELF} You're welcome.`, `${PASS} Let me check.`]);
+  const front = new Front({ processes: claude.processes, claude: "/bin/claude", folder: join(scratch, "front-provider"), log: () => {}, wait: () => new Promise(() => {}) });
+  const servers = fakeServers({ transcript: () => "hey claude thanks that's all" });
+  const processes = new FakeProcesses();
+  const provider = createVoiceProvider({
+    settings: voiceSettings({ ack: "front" }), fetch: servers.fetch, processes, findProgram: (name) => (name === "ffplay" ? "/usr/bin/ffplay" : null), stateDir: freshStateDir(),
+    temporaryDirectory: scratch, now: Date.now, sleep: realSleep, log: () => {}, program: { binary: "/opt/node", pid: process.pid }, front,
+  });
+  const controller = new AbortController();
+  const forwarded: unknown[] = [];
+  const done = provider.listen?.({
+    inbound: { handle: () => ({ action: "drop", reason: "" }), accept: (event) => ({ action: "forward", accepted: event as never }) },
+    offsets: { read: () => undefined, write: () => {} }, chairman: { userId: 1, chatId: 1 }, sleep: realSleep, signal: controller.signal, onForward: (accepted) => { forwarded.push(accepted); },
+  });
+  while (!processes.started.some(({ program }) => program === "ffmpeg")) await realSleep(1);
+  assert.equal(claude.started.length, 1, "started before anything was said");
+  const tone = Buffer.alloc(32_000);
+  for (let at = 0; at < 16_000; at += 1) tone.writeInt16LE(at % 2 === 0 ? 8000 : -8000, at * 2);
+  processes.started.find(({ program }) => program === "ffmpeg")?.stdout.write(Buffer.concat([tone, Buffer.alloc(64_000)]));
+  while (servers.spoken().length === 0) await realSleep(5);
+  await provider.send({ text: "Nothing is running." });
+  await front.answer("anything else?");
+  controller.abort();
+  await done;
+  assert.deepEqual(servers.spoken(), ["You're welcome.", "Nothing is running."]);
+  assert.deepEqual(forwarded, [], "small talk the front answered is not given to the liaison");
+  assert.deepEqual(claude.written, ["They said: thanks that's all", "(After looking it up, you told them: Nothing is running.)\nThey said: anything else?"]);
+  assert.equal(claude.killed(), 1, "ended with the listener");
+});
+
+test("ack front: the front is the claude on the PATH, run in a folder of its own under the state directory; with none on the PATH there is no front", async () => {
+  const bin = join(scratch, "front-bin");
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(join(bin, "claude"), `#!/bin/sh\nwhile IFS= read -r line; do printf '%s\\n' '{"type":"assistant","message":{"content":[{"type":"text","text":"PASS: Okay."}]}}' '{"type":"result"}'; done\n`);
+  chmodSync(join(bin, "claude"), 0o755);
+  const stateDir = freshStateDir();
+  const mode = (path: string) => (existsSync(path) ? statSync(path).mode : null);
+  assert.doesNotThrow(() => create({ ack: "front" }, fakePluginDeps({ stateDir, env: { PATH: bin }, mode })));
+  assert.equal(existsSync(stateDir), false, "made, it touches nothing");
+  const front = frontOf({ env: { PATH: bin }, mode, stateDir, log: () => {} });
+  assert.deepEqual(await front.answer("what is ready"), { say: "Okay.", pass: true });
+  front.close();
+  assert.ok(existsSync(join(stateDir, "voice", "front")));
+  assert.deepEqual(await frontOf({ env: { PATH: join(scratch, "empty") }, mode, stateDir, log: () => {} }).answer("hello"), { say: "", pass: true });
 });

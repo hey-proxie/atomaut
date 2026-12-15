@@ -1,44 +1,15 @@
 // @ts-check
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { EventEmitter } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PassThrough } from "node:stream";
 import { answerOf, FRONT_ANSWER_MS, FRONT_BRIEF, Front, frontArguments, PASS, SELF } from "./front.ts";
-import type { Child, Processes } from "./seams.ts";
+import { fakeClaude } from "./fake-claude.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "voice-front-"));
 const folder = join(scratch, "front");
 after(() => rmSync(scratch, { recursive: true, force: true }));
-
-/** A `claude` that answers each message it is written with `answers`, in turn, as stream-json; `null` is an answer never given. Records what it was written and how it was started. */
-function fakeClaude(answers: (string | null)[]) {
-  const written: string[] = [];
-  const started: { file: string; args: readonly string[] }[] = [];
-  let killed = 0;
-  const processes: Processes = {
-    spawn: (file, args) => {
-      started.push({ file, args });
-      const [stdin, stdout] = [new PassThrough(), new PassThrough()];
-      const events = new EventEmitter();
-      stdin.on("data", (chunk: Buffer) => {
-        const message = JSON.parse(String(chunk)) as { message: { content: string } };
-        written.push(message.message.content);
-        const answer = answers.shift();
-        if (answer === null || answer === undefined) return;
-        stdout.write(`${JSON.stringify({ type: "assistant", message: { content: [{ type: "text", text: answer }] } })}\n`);
-        stdout.write(`${JSON.stringify({ type: "result" })}\n`);
-      });
-      const child = { pid: 4242, stdin, stdout, stderr: null, kill: () => { killed += 1; events.emit("exit", null); return true; }, once: events.once.bind(events) };
-      return child as unknown as Child;
-    },
-    isAlive: () => true,
-    signal: () => {},
-  };
-  return { processes, written, started, killed: () => killed };
-}
 
 /** A wait that never ends: the answer always wins the race. */
 const never = () => new Promise<void>(() => {});
