@@ -21,7 +21,7 @@ import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { herdrRows, report, type Check } from "./doctor.ts";
 import { herdrInstallDir, installHerdr, realHerdrInstallDeps, TOOL_HERDR_VERSION, type HerdrInstallDeps } from "./herdr-install.ts";
 import { herdrVersionOf } from "./herdr-program.ts";
-import { herdrStep, OnboardRefusal, whichOn } from "./onboard.ts";
+import { herdrStep, whichOn } from "./onboard.ts";
 import { runProgram } from "./plugin-install.ts";
 
 /** What a run says: the exit code, the text for standard output, and, for a failure, the one line for standard error. */
@@ -137,12 +137,11 @@ function versionOn(machine: Machine, path: string): string | null {
 }
 
 /**
- * The result of a herdr step that threw: onboard's refusal has said why in `lines` already (exit 1, no rows); anything else is a bug and is said as one.
+ * The result of a herdr step that threw: exit 1 with what the step said, and its message. Onboard's refusal has said why in `lines` already, with the hand command, and prints no rows.
  * @param error what the step threw
  * @param lines what the step said before it stopped
  */
 function failedStep(error: unknown, lines: readonly string[]): ScratchResult {
-  if (error instanceof OnboardRefusal) return { code: 1, out: lines.join("\n"), err: `onboard:herdr-check: ${error.message}` };
   return { code: 1, out: lines.join("\n"), err: `onboard:herdr-check: ${error instanceof Error ? error.message : String(error)}` };
 }
 
