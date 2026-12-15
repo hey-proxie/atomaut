@@ -38,6 +38,20 @@ export function importClosure(entry: string, also: string[] = []): Set<string> {
   return files;
 }
 
+/**
+ * The `pnpm.overrides` that give an offline `pnpm add` of the tool every runtime dependency it declares, each linked to the copy this checkout has installed, so no test reaches a registry.
+ * One entry for each of `package.json`'s `dependencies` (the test of this file holds that), so a dependency added to the tool cannot leave the offline install to resolve it from a cold cache.
+ */
+export function installedRuntimeOverrides(): Record<string, string> {
+  return {
+    "@a11ign/toolchain": `link:${installedToolchain()}`,
+    "playwright-core": `link:${installedPlaywrightCore()}`,
+    "@clack/prompts": `link:${installedClackPrompts()}`,
+    "smol-toml": `link:${installedSmolToml()}`,
+    yaml: `link:${installedYaml()}`,
+  };
+}
+
 /** The directory of the `playwright-core` this checkout resolves: an offline install of the tool is given it, as it is given the toolchain (ticket A11-151). */
 export function installedPlaywrightCore(): string {
   return realpathSync(dirname(createRequire(import.meta.url).resolve("playwright-core/package.json")));
@@ -59,20 +73,6 @@ export function installedSmolToml(): string {
 /** The directory of the `yaml` this checkout resolves: an offline install of the tool is given it, as it is given the toolchain (HEY-112, the workflow-startups sweep parses a workflow file's `on:` with it at run time). */
 export function installedYaml(): string {
   return realpathSync(dirname(createRequire(import.meta.url).resolve("yaml/package.json")));
-}
-
-/**
- * The `pnpm.overrides` that give an offline `pnpm add` of the tool every runtime dependency it declares, each linked to the copy this checkout has installed, so no test reaches a registry.
- * One entry for each of `package.json`'s `dependencies` (the test of this file holds that), so a dependency added to the tool cannot leave the offline install to resolve it from a cold cache.
- */
-export function installedRuntimeOverrides(): Record<string, string> {
-  return {
-    "@a11ign/toolchain": `link:${installedToolchain()}`,
-    "playwright-core": `link:${installedPlaywrightCore()}`,
-    "@clack/prompts": `link:${installedClackPrompts()}`,
-    "smol-toml": `link:${installedSmolToml()}`,
-    yaml: `link:${installedYaml()}`,
-  };
 }
 
 /** The file that loads the code host's `rows` (A11-160): a program whose closure holds it reads the GitHub plugin from disk when it runs, so the copy must hold the plugin. */

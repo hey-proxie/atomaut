@@ -91,17 +91,21 @@ test("A11-605: declaredEvents reads the key `on` as the string \"on\", never the
   assert.equal(declaredEvents("true:\n  push:\njobs: {}\n"), null, "a workflow keyed `true` has no `on:`");
 });
 
-test("HEY-112: declaredEvents warns nobody about a workflow file that `yaml` finds a doubtful tag in, at each read of a board that reads every 10 minutes", async () => {
+/** The process warnings emitted while `work` runs and the event loop turns once more. */
+async function warningsDuring(work: () => void): Promise<string[]> {
   const warnings: string[] = [];
   const listener = (warning: Error): void => void warnings.push(warning.message);
   process.on("warning", listener);
-  try {
-    assert.deepEqual(declaredEvents("on: push\nenv: !unknown-tag x\njobs: {}\n"), new Set(["push"]), "the tag is doubtful, and the file still says what it declares");
-    await new Promise((resolve) => setImmediate(resolve));
-  } finally {
-    process.off("warning", listener);
-  }
-  assert.deepEqual(warnings, []);
+  work();
+  await new Promise((resolve) => setImmediate(resolve));
+  process.off("warning", listener);
+  return warnings;
+}
+
+test("HEY-112: declaredEvents warns nobody about a workflow file that `yaml` finds a doubtful tag in, at each read of a board that reads every 10 minutes", async () => {
+  const text = "on: push\nenv: !unknown-tag x\njobs: {}\n";
+  assert.deepEqual(declaredEvents(text), new Set(["push"]), "the tag is doubtful, and the file still says what it declares");
+  assert.deepEqual(await warningsDuring(() => declaredEvents(text)), []);
 });
 
 test("A11-605: declaredEvents answers null for text that does not parse, and for a file with no readable `on:`", () => {
