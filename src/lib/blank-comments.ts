@@ -29,8 +29,10 @@ const endOfLine = readerOf(/[^\n\r\u2028\u2029]*/y);
 const endOfAttributeString = readerOf(/"[^"]*"?|'[^']*'?/y);
 /** The text between the tags and braces of a JSX element. TypeScript refuses a `>` or a `}` there (TS1382, TS1381), so neither is read. */
 const endOfJsxText = readerOf(/[^<{}>]*/y);
-/** A tag's start and the name it gives, from its `<` or `</`. A fragment gives none. */
-const endOfTagName = readerOf(/<\/?\s*[$\p{ID_Continue}.:-]*/uy);
+/** A tag's `<` or `</`, up to the name it gives. */
+const endOfTagStart = readerOf(/<\/?\s*/y);
+/** The name a JSX tag gives. A fragment's gives none. */
+const endOfTagName = readerOf(/[$\p{ID_Continue}.:-]*/uy);
 /** A `<` that opens a JSX element or fragment, not the second of `<<`, nor the `<T,`, `<T =` or `<T extends U` of a generic arrow function, which TypeScript reads as one in a `.tsx` file. */
 const endOfElementOpener = readerOf(/(?<!<)<(?!\s*(?:const\s+)?[$\p{ID_Continue}]+(?:\s*[,=]|\s+extends(?![$\p{ID_Continue}-])(?!\s*[=>/])))(?=\s*[$_\p{ID_Start}>])/uy);
 /** A quoted string; one with no closing quote ends at its line. */
@@ -53,6 +55,11 @@ type Place = Readonly<{ end: number; open: Open }>;
 
 /** The last text blanked, with its answer. A walk asks for one file's imports and then for the names each binds, so one text arrives several times in a row (HEY-88). */
 let lastBlanking = { text: "", jsx: false, blanked: "" };
+
+/** Whether the file at `path` is one TypeScript reads JSX in, by its extension: what `jsx` asks of a caller that has a path. */
+export function isJsxFile(path: string): boolean {
+  return /\.[jt]sx$/.test(path);
+}
 
 /**
  * `text` with each comment turned to spaces and its line breaks kept, so every offset and line number is the file's own. A `#!` line is left as written.
@@ -225,7 +232,8 @@ function closeElement(scan: Scan, { end, open }: Place, name: string): Place {
 
 /** The name the tag at `at` in `text` gives. */
 function tagName(text: string, at: number): string {
-  return text.slice(at, endOfTagName(text, at)).replace(/^<\/?\s*/, "");
+  const from = endOfTagStart(text, at);
+  return text.slice(from, endOfTagName(text, from));
 }
 
 /** The step over the token at `at` inside a tag of `scan`, after the token `previous`. A comment there is one, as it is in code. */

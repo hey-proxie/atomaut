@@ -33,6 +33,13 @@ test("the import walk reads an import written below JSX text that holds a backti
   }
 });
 
+test("the import walk reads a .ts file's type assertion as no element, so a closing tag named in a comment ends nothing (HEY-99)", () => {
+  const source = `const a = <any>x;\n// </any> import { reached } fr${"om"} "./reached.ts";\n`;
+  const root = tree({ "reached.ts": "", "view.ts": source });
+  assert.deepEqual(localImports(join(root, "view.ts")), []);
+  assert.deepEqual(importedNamesFor(join(root, "view.ts"), join(root, "reached.ts")), []);
+});
+
 test("the import graph reads no path from a comment that follows a backtick in a regex", () => {
   const root = tree({ "other.ts": "", "entry.ts": "const tick = /`/;\n// see \"./other.ts\"\nconst later = `x`;\n" });
   assert.deepEqual(readImportsOf(root, loadSources(root, ["entry.ts"])[0]), []);
