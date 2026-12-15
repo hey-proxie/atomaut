@@ -16,7 +16,7 @@ import { pathToFileURL } from "node:url";
 import { HOLDER_NAME, labelWithTicket, lockedSlots, lockFileOf, recordRun, RUNS_LOG, runsOutsideSlot, SLOT_ENV, WAITS_LOG } from "./suite-slot-record.ts";
 import {
   CONFLICT_EXIT, insideSlot, IONICE_CLASS, NICE_LEVEL, oneLine, recordWait, REFUSED_EXIT, requiredTools, runAsIs, SLOT_COUNT, SLOT_DIR_MODE, slotDirectory, span, SuiteSlotRefusal,
-  WAIT_POLL_MS, WAIT_REPORT_MS, waitingMessage,
+  WAIT_POLL_MS, WAIT_REPORT_MS, waitReport,
 } from "./suite-slots.ts";
 
 const MAX_NICE = 19;
@@ -43,13 +43,10 @@ while read -r stat 2>/dev/null < "/proc/$caller/stat"; do
 done`;
 
 /** What a config passes; everything but `label` is for a test. */
-export interface HoldRequest {
-  label: string; env?: Record<string, string | undefined>; dir?: string; slots?: number; argv?: readonly string[]; platform?: NodeJS.Platform;
-  write?: (text: string) => void; pollMs?: number; reportMs?: number;
-}
+export interface HoldRequest { label: string; env?: Record<string, string | undefined>; dir?: string; platform?: NodeJS.Platform; write?: (text: string) => void; pollMs?: number }
 
 /** A {@link HoldRequest} with its defaults filled in, for a run that does take a slot. */
-type Hold = Required<Pick<HoldRequest, "label" | "env" | "slots" | "write" | "pollMs" | "reportMs">> & { slotDir: string; tools: ReturnType<typeof requiredTools> };
+type Hold = Required<Pick<HoldRequest, "label" | "env" | "write" | "pollMs">> & { slotDir: string; tools: ReturnType<typeof requiredTools> };
 
 /**
  * Hold one of the host's suite slots for THIS process until it ends, waiting for one if all are held, and lower its priority. The processes it starts afterwards inherit both.
@@ -58,19 +55,19 @@ type Hold = Required<Pick<HoldRequest, "label" | "env" | "slots" | "write" | "po
  * @throws {SuiteSlotRefusal} when `flock`, `nice` or `ionice` is missing, or the slot cannot be taken
  */
 export async function holdSuiteSlot(request: HoldRequest): Promise<void> {
-  const { env = process.env, argv = process.argv, platform = process.platform, write = (text: string) => process.stderr.write(text) } = request;
-  if (env.CI || insideSlot(env) || argv[2] === "list") return;
+  const { env = process.env, platform = process.platform, write = (text: string) => process.stderr.write(text) } = request;
+  if (env.CI || insideSlot(env) || process.argv[2] === "list") return;
   if (platform !== "linux") return void write(NOT_LINUX);
   await holdSlot(holdOf(request, env, write));
 }
 
 /** `request` with its defaults, the caller's `env` and `write`, the tools found and the slot directory made. */
 function holdOf(request: HoldRequest, env: Hold["env"], write: Hold["write"]): Hold {
-  const { slots = SLOT_COUNT, pollMs = WAIT_POLL_MS, reportMs = WAIT_REPORT_MS } = request;
+  const { pollMs = WAIT_POLL_MS } = request;
   const tools = requiredTools(env);
   const slotDir = request.dir ?? slotDirectory(env);
   makeSlotDirectory(slotDir);
-  return { label: oneLine(labelWithTicket(request.label, env)), env, write, slots, pollMs, reportMs, tools, slotDir };
+  return { label: oneLine(labelWithTicket(request.label, env)), env, write, pollMs, tools, slotDir };
 }
 
 function makeSlotDirectory(dir: string): void {
@@ -82,18 +79,19 @@ function makeSlotDirectory(dir: string): void {
 }
 
 async function holdSlot(hold: Hold): Promise<void> {
-  const { slotDir, slots, label, write } = hold;
+  const { slotDir, label, write } = hold;
   const { index, waited } = await takeSlot(hold);
   const { env } = hold;
   env[SLOT_ENV] = String(index);
   if (waited !== null) recordWait({ slotDir, index, waited, label, at: Date.now(), write });
-  recordRun({ slotDir, slot: index, slots, pid: process.pid, label, at: Date.now(), write });
+  recordRun({ slotDir, slot: index, slots: SLOT_COUNT, pid: process.pid, label, at: Date.now(), write });
   lowerPriority(hold.tools.ionice);
 }
 
 /** The slot `hold` gets for this process, and how long it waited for it (null when a slot was free). It says what `runUnderSlot` says while it waits. */
 async function takeSlot(hold: Hold): Promise<{ index: number; waited: number | null }> {
-  const wait = sayWaiting(hold);
+  const { slotDir, write } = hold;
+  const wait = waitReport({ slotDir, slots: SLOT_COUNT, write, reportMs: WAIT_REPORT_MS, now: Date.now });
   let index = await takeFreeSlot(hold);
   while (index === null) index = await takeFreeSlotAfter(wait.say, hold);
   return { index, waited: wait.waited() };
@@ -106,21 +104,9 @@ async function takeFreeSlotAfter(say: () => void, hold: Hold): Promise<number | 
   return takeFreeSlot(hold);
 }
 
-/** The waiting message for the `slots` in `slotDir`, written with `write`: `say` writes it at the first call and then once every `reportMs`; `waited` is null until it has been written. */
-function sayWaiting({ slotDir, slots, write, reportMs }: Hold): { say: () => void; waited: () => number | null } {
-  const began = Date.now();
-  let reportedAt: number | null = null;
-  const say = () => {
-    if (reportedAt !== null && Date.now() - reportedAt < reportMs) return;
-    write(waitingMessage({ slotDir, slots, waited: Date.now() - began, now: Date.now() }));
-    reportedAt = Date.now();
-  };
-  return { say, waited: () => (reportedAt === null ? null : Date.now() - began) };
-}
-
 /** Try each slot of `hold` once: the number of the one taken, or null when all are held. */
 async function takeFreeSlot(hold: Hold): Promise<number | null> {
-  for (let index = 0; index < hold.slots; index += 1) {
+  for (let index = 0; index < SLOT_COUNT; index += 1) {
     if (await startHolder(hold, lockFileOf(hold.slotDir, index))) return index;
   }
   return null;
@@ -199,14 +185,15 @@ function refused(error: unknown): number {
   return 1;
 }
 
-/** What {@link runLow} runs; `env`, `platform` and `output` are for a test. */
-export interface LowRun { command: string; args: string[]; env?: Record<string, string | undefined>; platform?: NodeJS.Platform; output?: "inherit" | "ignore" }
+/** What {@link runLow} runs; `env` and `platform` are for a test. */
+export interface LowRun { command: string; args: string[]; env?: Record<string, string | undefined>; platform?: NodeJS.Platform }
 
 /**
  * Run `command` with its `args` at the suites' priority, in no slot, and resolve with its status. On a runner (`CI` in `env`), off Linux (`platform`), or inside a slot, which
- * already has that priority, it runs as it is, with its `output` as asked.
+ * already has that priority, it runs as it is.
  */
-export function runLow({ command, args, env = process.env, platform = process.platform, output = "inherit" }: LowRun): Promise<number> {
+export function runLow({ command, args, env = process.env, platform = process.platform }: LowRun): Promise<number> {
+  const output = "inherit";
   if (env.CI || insideSlot(env) || platform !== "linux") return runAsIs({ command, args, env, output });
   const { nice, ionice } = requiredTools(env);
   return runAsIs({ command: nice, args: ["-n", String(NICE_LEVEL), ionice, "-c", String(IONICE_CLASS), command, ...args], env, output });
@@ -226,9 +213,9 @@ function reportHours(args: string[]): number | null {
   return known && Number(value) > 0 ? Number(value) : null;
 }
 
-/** What the last `hours` before `now` show of the slots in `dir`, from what each run recorded when it took one, and the test runs and typechecks that hold none now. */
-export function slotReport({ dir, hours, now = Date.now() }: { dir: string; hours: number; now?: number }): string {
-  const since = now - hours * MS_PER_HOUR;
+/** What the last `hours` show of the slots in `dir`, from what each run recorded when it took one, and the test runs and typechecks that hold none now. */
+export function slotReport({ dir, hours }: { dir: string; hours: number }): string {
+  const since = Date.now() - hours * MS_PER_HOUR;
   const outsideNow = runsOutsideSlot().map((run) => `outside a slot: pid ${run.pid}, nice ${run.nice}, \`${oneLine(run.command)}\``);
   return [`suite slots in ${dir}, the last ${hours} h`, ...runLines(recordsSince(dir, RUNS_LOG, since)), waitLine(recordsSince(dir, WAITS_LOG, since)), ...outsideNow, ""].join("\n");
 }

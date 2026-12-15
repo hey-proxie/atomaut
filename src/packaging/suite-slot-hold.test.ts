@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { allSlotsHeld, holdSuiteSlot, slotReport } from "../suite-slot-hold.ts";
+import { allSlotsHeld, holdSuiteSlot, runLow, slotReport } from "../suite-slot-hold.ts";
 import { HOLDER_NAME, labelWithTicket, RUNS_LOG, runsOutsideSlot, WAITS_LOG } from "../suite-slot-record.ts";
 import { describeSlot, NICE_LEVEL, runUnderSlot, SLOT_DIR_ENV, SLOT_ENV, SuiteSlotRefusal } from "../suite-slots.ts";
 
@@ -145,6 +145,12 @@ function openFiles(pid: number): string[] {
 const isFree = (dir: string, index: number): boolean => spawnSync("flock", ["--nonblock", join(dir, `slot-${index}.lock`), "true"]).status === 0;
 
 const gone = (pid: number): boolean => /^$|\) Z /.test(procText(pid, "stat"));
+
+/** Whether `/proc/locks` shows a lock taken as a slot is: a sandbox with a pid namespace of its own is shown none. */
+const locksAreListed = (): boolean => {
+  const script = 'exec 9>>"$0"; flock -n 9; grep -q ":$(stat -c %i "$0") " /proc/locks';
+  return spawnSync("sh", ["-c", script, join(fresh("probe"), "lock")]).status === 0;
+};
 
 describe("a run that cannot get a slot waits, and names the holder's ticket", () => {
   test("with BOTH slots held a third run does not proceed, says who holds them, and proceeds when one is released", async () => {
@@ -307,6 +313,13 @@ describe("the typecheck runs at low priority and takes no slot", () => {
     for (const extra of [{ CI: "true" }, { [SLOT_ENV]: "0" }]) assert.equal(niceOf(low("cat /proc/$$/stat", extra).stdout), ownNice(), JSON.stringify(extra));
   });
 
+  test("off Linux it runs as it is", async () => {
+    const seen = join(fresh("low-mac"), "stat");
+    const args = ["-c", 'cat /proc/$$/stat > "$0"', seen];
+    assert.equal(await runLow({ command: "sh", args, env: env(fresh("low")), platform: "darwin" }), 0);
+    assert.equal(niceOf(readFileSync(seen, "utf8")), ownNice());
+  });
+
   test("a signal sent to it reaches the command, which does not outlive it", async () => {
     const pidFile = join(fresh("low-signal"), "pid");
     const script = 'echo $$ > "$0.tmp"; mv "$0.tmp" "$0"; exec sleep 30';
@@ -319,12 +332,6 @@ describe("the typecheck runs at low priority and takes no slot", () => {
     await until("the command to end", () => gone(command), RELEASE_LIMIT_MS);
   });
 });
-
-/** Whether `/proc/locks` shows a lock taken as a slot is: a sandbox with a pid namespace of its own is shown none. */
-const locksAreListed = (): boolean => {
-  const script = 'exec 9>>"$0"; flock -n 9; grep -q ":$(stat -c %i "$0") " /proc/locks';
-  return spawnSync("sh", ["-c", script, join(fresh("probe"), "lock")]).status === 0;
-};
 
 describe("every acquire is recorded, and `report` reads it", () => {
   const records = (dir: string): string[][] => readFileSync(join(dir, RUNS_LOG), "utf8").trim().split("\n").map((line) => line.split("\t"));
@@ -409,7 +416,7 @@ describe("the runs that hold no slot", () => {
     assert.deepEqual(outside([[10, 1, ["node", "/x/node_modules/.bin/../typescript/bin/tsc", "--noEmit"]]]), [10]);
   });
 
-  test("a real run holding a slot shows it to the scan only by its holder", async () => {
+  test("a real run holding a slot never shows it in its environment, and has a holder to be known by", async () => {
     const run = await holding(fresh("real"));
     const pid = run.child.pid as number;
     assert.equal(readFileSync(`/proc/${pid}/environ`, "utf8").includes(`${SLOT_ENV}=`), false, "the run set the variable itself, after it started");

@@ -153,21 +153,18 @@ export async function runUnderSlot({ command, args = [], env = process.env, cwd,
   const slotDir = dir ?? slotDirectory(env);
   mkdirSync(slotDir, { recursive: true, mode: SLOT_DIR_MODE });
   const named = oneLine(labelWithTicket(label ?? [command, ...args].join(" "), env));
-  const began = now();
-  let reportedAt: number | null = null;
+  const wait = waitReport({ slotDir, slots, write, reportMs, now });
   for (;;) {
     for (let index = 0; index < slots; index += 1) {
       const onStart = (pid: number) => {
-        if (reportedAt !== null) recordWait({ slotDir, index, waited: now() - began, label: named, cwd, at: now(), write });
+        const waited = wait.waited();
+        if (waited !== null) recordWait({ slotDir, index, waited, label: named, cwd, at: now(), write });
         recordRun({ slotDir, slot: index, slots, pid, label: named, at: now(), write });
       };
       const outcome = await tryOnce({ index, tools, dir: slotDir, command, args, label: named, since: now(), env, cwd, output, onStart });
       if (outcome.held) return outcome.status;
     }
-    if (reportedAt === null || now() - reportedAt >= reportMs) {
-      write(waitingMessage({ slotDir, slots, waited: now() - began, now: now() }));
-      reportedAt = now();
-    }
+    wait.say();
     await sleep(pollMs);
   }
 }
@@ -189,8 +186,23 @@ function forwardSignals(child: ChildProcess): () => void {
   return () => { for (const signal of SIGNALS) process.off(signal, forward); };
 }
 
+/** A wait for a slot: `say` that all are held, and `waited`, the milliseconds since it began, or null while nothing has been said. */
+export interface WaitReport { say: () => void; waited: () => number | null }
+
+/** The report of a wait for the `slots` in `slotDir` on the clock `now`, written with `write` at the first `say` and then once every `reportMs`. */
+export function waitReport({ slotDir, slots, write, reportMs, now }: { slotDir: string; slots: number; write: (text: string) => void; reportMs: number; now: () => number }): WaitReport {
+  const began = now();
+  let reportedAt: number | null = null;
+  const say = () => {
+    if (reportedAt !== null && now() - reportedAt < reportMs) return;
+    write(waitingMessage({ slotDir, slots, waited: now() - began, now: now() }));
+    reportedAt = now();
+  };
+  return { say, waited: () => (reportedAt === null ? null : now() - began) };
+}
+
 /** @param {{ slotDir: string, slots: number, waited: number, now: number }} wait @returns {string} what a queued run prints: which slots are held, by what, and how long it has waited */
-export function waitingMessage({ slotDir, slots, waited, now }: { slotDir: string; slots: number; waited: number; now: number; }): string {
+function waitingMessage({ slotDir, slots, waited, now }: { slotDir: string; slots: number; waited: number; now: number; }): string {
   const held = Array.from({ length: slots }, (_, index) => `  ${describeSlot(slotDir, index, now)}`).join("\n");
   return `suite-slots: all ${slots} slots for a full test suite on this host are held; waiting for one (waited ${span(waited)}). It is not hung.\n${held}\n`;
 }
