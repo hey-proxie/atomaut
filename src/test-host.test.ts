@@ -99,22 +99,25 @@ function layTestHostWith(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return env;
 }
 
-test("HEY-111: Playwright's browsers are looked for under the machine's home, not the run's empty one, unless the caller named a folder", () => {
+test("HEY-111: Playwright's browsers are looked for under the machine's home, not the run's empty one", () => {
   const machine = tmpDir("test-host-machine-browsers-");
-  const unset: NodeJS.ProcessEnv = { HOME: machine };
-  assert.equal(unset.PLAYWRIGHT_BROWSERS_PATH, undefined, "the control: nothing names a folder before the call");
-  layTestHost(unset)();
-  assert.equal(unset.PLAYWRIGHT_BROWSERS_PATH, browsersPath({}, machine, process.platform));
-  assert.notEqual(unset.HOME, machine, "the run's HOME is its own, so the default Playwright would compute from it is not this folder");
-  const zero: NodeJS.ProcessEnv = { HOME: machine, PLAYWRIGHT_BROWSERS_PATH: "0" };
-  layTestHost(zero)();
-  assert.equal(zero.PLAYWRIGHT_BROWSERS_PATH, "0", "0 is Playwright's folder inside its own package, which the run's HOME does not hide");
+  const env: NodeJS.ProcessEnv = { HOME: machine };
+  assert.equal(env.PLAYWRIGHT_BROWSERS_PATH, undefined, "the control: nothing names a folder before the call");
+  layTestHost(env)();
+  assert.equal(env.PLAYWRIGHT_BROWSERS_PATH, browsersPath({}, machine, process.platform));
+  assert.notEqual(env.HOME, machine, "the run's HOME is its own, so the default Playwright would compute from it is not this folder");
+});
+
+test("HEY-111: a folder the caller named for Playwright's browsers is not replaced, `0` included", () => {
+  const named = ["/named/browsers", "0"];
+  const laid = named.map((PLAYWRIGHT_BROWSERS_PATH) => layTestHostWith({ HOME: tmpDir("test-host-named-browsers-"), PLAYWRIGHT_BROWSERS_PATH }));
+  assert.deepEqual(laid.map((env) => env.PLAYWRIGHT_BROWSERS_PATH), named, "`0` is Playwright's folder inside its own package, which the run's HOME does not hide");
+});
+
+test("HEY-111: a variable that already says where Playwright looks is not covered by a folder of the run's", () => {
   const decidedElsewhere = process.platform === "linux" ? ["XDG_CACHE_HOME", "npm_config_playwright_browsers_path"] : ["npm_config_playwright_browsers_path"];
-  const laid = decidedElsewhere.map((other) => layTestHostWith({ HOME: machine, [other]: "/elsewhere" }));
-  assert.deepEqual(laid.map((env) => env.PLAYWRIGHT_BROWSERS_PATH), decidedElsewhere.map(() => undefined), "a variable that already says where Playwright looks is not hidden by the run's HOME");
-  const named: NodeJS.ProcessEnv = { HOME: machine, PLAYWRIGHT_BROWSERS_PATH: "/named/browsers" };
-  layTestHost(named)();
-  assert.equal(named.PLAYWRIGHT_BROWSERS_PATH, "/named/browsers", "a folder the caller named is not replaced");
+  const laid = decidedElsewhere.map((other) => layTestHostWith({ HOME: tmpDir("test-host-decided-browsers-"), [other]: "/elsewhere" }));
+  assert.deepEqual(laid.map((env) => env.PLAYWRIGHT_BROWSERS_PATH), decidedElsewhere.map(() => undefined), "the run's HOME does not hide what these name");
 });
 
 test("A11-587: a ticket run's variables are taken out of the run's environment, by the laid host and by a preload that finds one laid", async () => {
