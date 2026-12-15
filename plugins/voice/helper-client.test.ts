@@ -2,6 +2,7 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
+import { createServer } from "node:net";
 import { join } from "node:path";
 import { FakeHelper, type FakeHelperOptions, shortDirectory } from "./fake-helper.ts";
 import { FakeProcesses } from "./fake-processes.ts";
@@ -173,4 +174,27 @@ test("a helper that quits ends the capture stream, and does not hang it", async 
   helper.quit();
   await done;
   assert.equal(helper.captures, 0);
+});
+
+test("HEY-72: a play cut while the helper is not reading lets go of its audio, and does not wait for a drain that never comes", async () => {
+  const socket = freshSocket();
+  const status = `${JSON.stringify({ version: HELPER_PROTOCOL_VERSION, microphone: "granted", playing: false })}\n`;
+  const server = createServer({ allowHalfOpen: true }, (connection) => {
+    connection.on("error", () => undefined);
+    connection.once("data", (first: Buffer) => { if (first.toString().includes('"play"')) connection.pause(); else connection.end(status); });
+  });
+  await new Promise<void>((resolve) => { server.listen(socket, resolve); });
+  after(() => { server.close(); });
+  const released = { done: false };
+  async function* endless() {
+    try { for (;;) yield Buffer.alloc(1 << 20); } finally { released.done = true; }
+  }
+  const client = new HelperClient({ app: APP, socket, processes: new FakeProcesses(), sleep: () => realSleep(2), exists: () => true });
+  const cut = new AbortController();
+  const playing = client.playStream(endless(), 24_000, { signal: cut.signal });
+  await realSleep(100);
+  cut.abort();
+  assert.equal(await playing, "stopped");
+  await until(() => released.done);
+  assert.equal(released.done, true);
 });

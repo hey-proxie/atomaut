@@ -88,13 +88,16 @@ function cutWith(socket: Socket, signal: AbortSignal, afterwards: () => void = (
   };
 }
 
-/** Writes `audio` to `socket` as it comes, then half-closes it. A failure destroys the socket, which the answer being read then reports; one after the helper has answered is its stopping. */
+/** Writes `audio` to `socket` as it comes, then half-closes it. A socket that is cut while it waits to drain ends the writing, and so lets go of `audio`. A failure destroys the socket, which the answer being read then reports; one after the helper has answered is its stopping. */
 function sendAudio(socket: Socket, audio: AsyncIterable<Uint8Array>): void {
   void writeAll(socket, audio).catch((error: unknown) => { socket.destroy(error instanceof Error ? error : new Error(reasonOf(error))); });
 }
 
 async function writeAll(socket: Socket, audio: AsyncIterable<Uint8Array>): Promise<void> {
-  for await (const chunk of audio) if (!socket.write(chunk)) await once(socket, "drain");
+  for await (const chunk of audio) {
+    if (socket.destroyed) return;
+    if (!socket.write(chunk)) await Promise.race([once(socket, "drain"), once(socket, "close")]);
+  }
   socket.end();
 }
 
