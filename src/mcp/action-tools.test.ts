@@ -11,6 +11,10 @@ const CONFIG = { choice: { model: "sonnet", effort: "high" }, version: "v0.360.0
 const QUEUED_AGAIN = queueOf([{ ...A11_231, phase: "queued", outcome: undefined }, A11_232]);
 const STOPPED: ViewEntry = { ...A11_256, phase: "finished", outcome: { kind: "stopped" } };
 const NO_PULL: ViewEntry = { ticket: { key: "A11-700", url: "u", branch: "b" }, phase: "finished", trackerState: "started", outcome: { kind: "needs-human", reason: "q" } };
+const QUEUED_701: ViewEntry = { ticket: { key: "A11-701", url: "u", branch: "b" }, phase: "queued", trackerState: "unstarted" };
+const LEFT_ON_BOARD: ViewEntry = { ...NO_PULL, ticket: { key: "A11-702", url: "u", branch: "b" } };
+const TALK_SESSION: ViewEntry = { ticket: { key: "A11-703", url: "u", branch: "b" }, phase: "queued", trackerState: "started", talk: true };
+const REMOVE_REFUSAL = "A11-700 is finished, not queued: Remove takes only a queued run off the queue; Dismiss takes a finished run off the board";
 
 const ROUTES: Routes = {
   "GET /api/config": CONFIG,
@@ -22,10 +26,17 @@ const ROUTES: Routes = {
   "POST /api/queue/A11-390/respond": queueOf([{ ...PR_2017_RUN, phase: "queued" }]),
   "POST /api/queue/A11-390/approve": queueOf([PR_2017_RUN]),
   "POST /api/queue/A11-256/stop": queueOf([STOPPED]),
-  "POST /api/queue/A11-700/remove": queueOf([]),
+  "POST /api/queue/A11-700/remove": () => [409, { error: REMOVE_REFUSAL }],
+  "POST /api/queue/A11-700/dismiss": queueOf([]),
+  "POST /api/queue/A11-701/remove": queueOf([]),
+  "POST /api/queue/A11-703/remove": queueOf([{ ...NO_PULL, ticket: TALK_SESSION.ticket }]),
+  "POST /api/queue/A11-702/remove": queueOf([LEFT_ON_BOARD]),
   "POST /api/queue/A11-500/retry": () => [409, { error: "A11-500 cannot be retried: its run is still at work" }],
   "GET /api/queue/A11-390": { entry: PR_2017_RUN, runLog: [] },
   "GET /api/queue/A11-700": { entry: NO_PULL, runLog: [] },
+  "GET /api/queue/A11-701": { entry: QUEUED_701, runLog: [] },
+  "GET /api/queue/A11-703": { entry: TALK_SESSION, runLog: [] },
+  "GET /api/queue/A11-702": { entry: LEFT_ON_BOARD, runLog: [] },
   "POST /api/paused": (body) => [200, queueOf([A11_232], { paused: body.paused === true })],
   "POST /api/queue/A11-1/decision": (body) => (body.text === "Ship it behind a flag." ? [200, { key: "A11-1", added: body.who !== "again", heading: "## Decisions (the chairman, 2026-12-04)" }]
     : [400, { error: "the decision is over 4000 characters" }]),
@@ -96,6 +107,7 @@ test("a refusal from the board is the board's own sentence, as a tool error", as
 testEach("stop, remove and pause refuse without confirm: true, and send nothing", [
   { name: "stop", args: { key: "A11-256" }, text: "refused: stopping A11-256 needs confirm: true, so it is never done by a default or a guess" },
   { name: "remove", args: { key: "A11-700", confirm: false }, text: "refused: removing A11-700 needs confirm: true, so it is never done by a default or a guess" },
+  { name: "dismiss", args: { key: "A11-700" }, text: "refused: dismissing A11-700 needs confirm: true, so it is never done by a default or a guess" },
   { name: "pause", args: {}, text: "refused: pausing the board needs confirm: true, so it is never done by a default or a guess" },
 ], async ({ name, args, text }) => {
   const answer = await act(name, args);
@@ -116,10 +128,48 @@ test("remove refuses while the ticket has an open pull request, naming it, and s
   assert.deepEqual(posts(calls), []);
 });
 
-test("remove with confirm: true and no open pull request removes the run", async () => {
-  const { text, calls } = await act("remove", { key: "A11-700", confirm: true });
-  assert.equal(text, "removed A11-700; A11-700 is no longer on the board");
-  assert.deepEqual(posts(calls), [{ method: "POST", path: "/api/queue/A11-700/remove", body: {} }]);
+test("remove with confirm: true takes a queued run off, and says so only because the board's answer no longer holds it", async () => {
+  const { text, isError, calls } = await act("remove", { key: "A11-701", confirm: true });
+  assert.equal(isError, undefined);
+  assert.equal(text, "removed A11-701; A11-701 is no longer on the board");
+  assert.deepEqual(posts(calls), [{ method: "POST", path: "/api/queue/A11-701/remove", body: {} }]);
+});
+
+test("HEY-107: remove of a queued talk session is done when the finished run it replaced comes back under the same key", async () => {
+  const { text, isError } = await act("remove", { key: "A11-703", confirm: true });
+  assert.deepEqual({ text, isError }, { text: "removed A11-703; A11-703 is now finished (needs-you)", isError: undefined });
+});
+
+test("HEY-107: remove of a finished run is the board's own refusal, never \"removed\"", async () => {
+  const { text, isError } = await act("remove", { key: "A11-700", confirm: true });
+  assert.deepEqual({ text, isError }, { text: REMOVE_REFUSAL, isError: true });
+});
+
+test("HEY-107: remove against a board that answers 200 over a run it left there is refused, never \"removed\"", async () => {
+  const { text, isError } = await act("remove", { key: "A11-702", confirm: true });
+  assert.deepEqual({ text, isError }, { text: "refused: A11-702 is still on the board, finished (needs-you): the board did not remove it", isError: true });
+});
+
+test("HEY-107: dismiss with confirm: true posts the card's Dismiss route and says the run is off the board", async () => {
+  const { text, isError, calls } = await act("dismiss", { key: "A11-700", confirm: true });
+  assert.equal(isError, undefined);
+  assert.equal(text, "dismissed A11-700; A11-700 is no longer on the board");
+  assert.deepEqual(posts(calls), [{ method: "POST", path: "/api/queue/A11-700/dismiss", body: {} }]);
+});
+
+test("HEY-107: dismiss against a board that answers 200 over a run it left there is refused, never \"dismissed\"", async () => {
+  const stale: Routes = { ...ROUTES, "POST /api/queue/A11-700/dismiss": queueOf([NO_PULL]) };
+  const { text, isError } = await act("dismiss", { key: "A11-700", confirm: true }, stale);
+  assert.deepEqual({ text, isError }, { text: "refused: A11-700 is still on the board, finished (needs-you): the board did not dismiss it", isError: true });
+});
+
+testEach("HEY-107: dismiss refuses an open pull request and a run that is not finished, and sends nothing", [
+  { name: "an open pull request", key: "A11-390", text: "refused: A11-390 has an open pull request (a11ign/agent-org #2017), and dismissing the run would leave it with nothing to answer it: close or merge it first" },
+  { name: "a queued run", key: "A11-701", text: "refused: A11-701 is queued, not finished: use remove for a queued run, or stop a running one first" },
+], async ({ key, text }) => {
+  const answer = await act("dismiss", { key, confirm: true });
+  assert.deepEqual({ text: answer.text, isError: answer.isError }, { text, isError: true });
+  assert.deepEqual(posts(answer.calls), []);
 });
 
 test("pause with confirm: true pauses the board, and unpause needs no confirm", async () => {
@@ -156,9 +206,9 @@ testEach("add_decision refuses in the board's words or its own", [
   assert.equal(posts(answer.calls).length, posted);
 });
 
-test("stop, remove, close and pause are marked destructive; the rest are not", () => {
+test("stop, remove, dismiss, close and pause are marked destructive; the rest are not", () => {
   const destructive = actionTools({ board: fakeBoard({}) }).filter(({ annotations }) => annotations?.destructiveHint === true).map(({ name }) => name);
-  assert.deepEqual(destructive, ["stop", "remove", "close", "pause"]);
+  assert.deepEqual(destructive, ["stop", "remove", "dismiss", "close", "pause"]);
 });
 
 /** A fake board whose `/api/queue` answers `choices`, as the board records them (A11-543). */

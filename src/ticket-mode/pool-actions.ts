@@ -1,7 +1,7 @@
 // @ts-check
 // module: a person's actions on a run -- stop, dismiss, remove, stop a new-ticket run, and apply or discard a proposed edit
 
-import { clearEdit, dismiss as dismissFinished, isLive, proposedEdit, remove as removeQueued, replace, retry as retryQueued, type Queue } from "./queue/queue-entries-and-outcomes.ts";
+import { clearEdit, dismiss as dismissFinished, isLive, proposedEdit, remove as removeQueued, replace, retry as retryQueued, type Entry, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { close, end, restoreWorkingState } from "./pool-settle.ts";
 import { stopWriter, writerOf } from "./queue.ts";
 import { filedOf } from "./pool-board-runs.ts";
@@ -143,14 +143,23 @@ export async function dismiss(ctx: PoolContext, key: string): Promise<void> {
   update(ctx, (next) => dismissFinished(next, key, ctx.now()));
 }
 
+/** Why Remove takes no run of `key` that is in `phase`: a finished run is Dismiss's, and a starting or running one is Stop's. PURE. */
+const removeRefusal = (key: string, phase: Exclude<Entry["phase"], "queued">): string => phase === "finished"
+  ? `${key} is finished, not queued: Remove takes only a queued run off the queue; Dismiss takes a finished run off the board`
+  : `${key} is ${phase}, not queued: Stop it first`;
+
 /**
  * Take a queued run off the queue. A queued run that carries the record of a move puts its ticket back first, so Remove never leaves a ticket In
  * Progress with no run on the board. No tick starts that run while its ticket is put back, so the run Remove takes off is the one that was
- * queued. Throws, with the tracker's reason, when the ticket cannot be put back, and the run stays queued for another try.
+ * queued. Throws, with the tracker's reason, when the ticket cannot be put back, and the run stays queued for another try. Throws, before it changes
+ * anything, for a run that is on the board and not queued (HEY-107): a finished run is Dismiss's and a live one is Stop's, and a silent 200 over an
+ * unchanged run told the caller it was gone. A key with no run is left as it is.
  */
 export async function remove(ctx: PoolContext, key: string): Promise<void> {
   const { removing, store } = ctx;
-  if (store.get().entries.some((e) => e.ticket.key === key && e.phase === "queued" && e.movedFrom !== undefined)) {
+  const entry = store.get().entries.find((e) => e.ticket.key === key);
+  if (entry !== undefined && entry.phase !== "queued") throw new Error(removeRefusal(key, entry.phase));
+  if (entry?.movedFrom !== undefined) {
     removing.add(key);
     try { await restoreWorkingState(ctx, key); }
     finally { removing.delete(key); }
