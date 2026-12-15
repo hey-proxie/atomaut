@@ -97,7 +97,7 @@ async function writeUnrecordedDecision(ctx: PoolContext, entry: Entry): Promise<
 /**
  * A STALE BLOCK THE WORKER ANSWERED WITH A REPLY AND NO PUSH IS A STAND-OFF. The board asked the worker to answer a block that stood past the limit (A11-352), the worker replied and pushed nothing, and the block stands at the same head: the worker kept its code, so it either disputes a
  * decision or says the review is wrong, and only the deciding agent settles either (A11-534 reached the chairman this way). The board reads the worker's replies since the block, opens the stand-off for the head with `contested`, and the next route sends it to the deciding agent at once.
- * With no reply, replies that cannot be read, or a block whose text is not the reviewer's own and cannot be read (a person's block, or a host that gave none), nothing is opened and the run reads Needs you as before: the deciding agent is never asked to settle a review nobody could read. A head that holds a stand-off is not contested again. `ctx` is the pool and `entry` the run.
+ * A block the reviewer asks a decision over (HEY-82) is a person's to settle, and is not contested. With no reply, replies that cannot be read, or a block whose text is not the reviewer's own and cannot be read (a person's block, or a host that gave none), nothing is opened and the run reads Needs you as before: the deciding agent is never asked to settle a review nobody could read. A head that holds a stand-off is not contested again. `ctx` is the pool and `entry` the run.
  */
 async function openContestedStandoff(ctx: PoolContext, entry: Entry): Promise<void> {
   const [block] = contestedBlocks(entry, ctx.now());

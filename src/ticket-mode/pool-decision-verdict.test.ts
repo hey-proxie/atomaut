@@ -73,13 +73,14 @@ test("HEY-82: the card goes when the head moves", async () => {
 
 test("HEY-82: the person's Decision clears the card and has the head reviewed again, told that its own review was a comment", async () => {
   const description = "## Why\n\nScore it.";
-  const { pool, entry, reviewer, decide } = await standoffRun({ plan: PLAN, first: NEEDS_DECISION, descriptions: { "NBF-1": description }, tracker: trackerWith(description) });
+  const { fixture, pool, entry, reviewer, decide } = await standoffRun({ plan: PLAN, first: NEEDS_DECISION, descriptions: { "NBF-1": description }, tracker: trackerWith(description) });
   await pool.watchFeedback();
   await settled();
 
   await decide(`${description}\n\n## Decisions\n\n- The speech is scored from a fresh fleet capture.`);
   assert.equal(reviewer.started.length, 2);
   assert.equal(reviewer.briefs.at(-1)?.rereview?.askedDecision, true);
+  assert.ok(JSON.stringify(fixture.store.get()).includes("the request for a decision was answered"), "the round says what was answered, which was no block");
   await pool.watchFeedback();
   await settled();
   assert.equal(entry().handedBack, undefined);
@@ -145,7 +146,7 @@ test("HEY-82: a question first asked of a look that knew no Decisions is still a
 
 test("HEY-82: after a rebase that keeps the patch, a `needs a decision` the door refuses still reaches the person, and nothing is retried until they answer", async () => {
   const tracker = trackerWith(DESCRIPTION);
-  const { pool, pull, url, entry, reviewer } = await standoffRun({ plan: PLAN, descriptions: { "NBF-1": DESCRIPTION }, tracker });
+  const { fixture, pool, pull, url, entry, reviewer } = await standoffRun({ plan: PLAN, descriptions: { "NBF-1": DESCRIPTION }, tracker });
   pull.head = "h2";
   await pool.reviewNewHeads();
   assert.equal(reviewer.started.length, 2, "the new head gets a reviewer");
@@ -164,6 +165,8 @@ test("HEY-82: after a rebase that keeps the patch, a `needs a decision` the door
   await settled();
   assert.equal(reviewer.started.length, 2, "another reviewer would only ask the same");
   assert.equal(isDecisionVerdictNote(entry().handedBack), true);
+  const kept = () => readReviewerMemory(reviewerMemoryPath(fixture.settings.stateDir)).memory.reposts.get(`${url}@h2`);
+  assert.equal(kept()?.retryAt, undefined, "and none is announced while the person has not answered");
 
   await addDecision(tracker);
   await pool.refreshTracker();
@@ -171,12 +174,14 @@ test("HEY-82: after a rebase that keeps the patch, a `needs a decision` the door
   await pool.watchFeedback();
   await settled();
   assert.equal(isDecisionVerdictNote(entry().handedBack), false, entry().handedBack);
+  await pool.reviewNewHeads();
   assert.equal(reviewer.started.length, 3, "and the head is reviewed again, with the answer");
+  assert.ok(reviewer.briefs.at(-1)?.decisions?.includes(ANSWER));
 });
 
 test("HEY-82: once the person has decided the card does not come back, even when no round is left to review the head again", async () => {
   const description = "## Why\n\nScore it.";
-  const { pool, entry, reviewer, decide } = await standoffRun({ plan: PLAN, first: NEEDS_DECISION, rounds: MAX_FEEDBACK_ROUNDS, descriptions: { "NBF-1": description }, tracker: trackerWith(description) });
+  const { fixture, pool, entry, reviewer, decide } = await standoffRun({ plan: PLAN, first: NEEDS_DECISION, rounds: MAX_FEEDBACK_ROUNDS, descriptions: { "NBF-1": description }, tracker: trackerWith(description) });
   await pool.watchFeedback();
   await settled();
   assert.equal(isDecisionVerdictNote(entry().handedBack), true);
@@ -186,6 +191,8 @@ test("HEY-82: once the person has decided the card does not come back, even when
   await pool.watchFeedback();
   await settled();
   assert.equal(isDecisionVerdictNote(entry().handedBack), false, entry().handedBack);
+  await pool.reviewNewHeads();
+  assert.ok(JSON.stringify(fixture.store.get()).includes("request for a decision on"), "the run then goes to the cap, which says what was answered: no block");
 });
 
 test("HEY-82: a re-review the door refuses as needs-a-decision raises the card, opens no stand-off, and never reaches the deciding agent", async () => {
