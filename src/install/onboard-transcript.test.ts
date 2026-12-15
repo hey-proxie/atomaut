@@ -27,15 +27,15 @@ function snapshot(dir: string): Record<string, string> {
   return files;
 }
 
-/** A machine to run the command on: a host home, a temp directory, and spies for the machine-wide programs ahead of the real ones on PATH, each logging its arguments and exiting 1. */
-function hostMachine() {
+/** A machine to run the command on: a host home, a temp directory, and spies for the machine-wide programs ahead of the real ones on PATH, each logging its arguments and exiting 1. `extraEnv` is added to the environment the command runs in. */
+function hostMachine(extraEnv: Record<string, string> = {}) {
   const work = tmpDir("onboard-transcript-test-");
   const [bin, home, temp] = ["bin", "home", "tmp"].map((name) => join(work, name));
   const log = join(work, "spy.log");
   for (const dir of [bin, home, temp]) mkdirSync(dir);
   writeFileSync(log, "");
   for (const name of MACHINE_WIDE) writeSpy(join(bin, name), name, log);
-  const env = { HOME: home, TMPDIR: temp, PATH: `${bin}:${process.env.PATH ?? ""}`, LANG: "C" };
+  const env = { HOME: home, TMPDIR: temp, PATH: `${bin}:${process.env.PATH ?? ""}`, LANG: "C", ...extraEnv };
   const run = (...args: string[]) => spawnSync(process.execPath, [BIN, "onboard:transcript", ...args], { env, encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"] });
   return { work, home, temp, env, out: join(work, "out"), run, spied: () => readFileSync(log, "utf8").split("\n").filter((line) => line !== "") };
 }
@@ -123,6 +123,14 @@ test("HEY-18: the command changes nothing on the host: no spy is called, the hos
   assert.deepEqual(readdirSync(machine.temp), [], "the run's scratch home is removed");
 });
 
+test("HEY-18: a Linux console's TERM does not change the transcripts: the prompts draw the same glyphs on every host", () => {
+  const [usual, console] = [hostMachine({ TERM: "xterm-256color" }), hostMachine({ TERM: "linux" })];
+  assert.equal(usual.run(usual.out).status, 0);
+  assert.equal(console.run(console.out).status, 0);
+  assert.deepEqual(transcripts(console.out), transcripts(usual.out));
+  assert.ok(transcripts(console.out).linux.includes("◇  Add repositories not cloned here?"), "the Unicode glyph, not clack's ASCII fallback");
+});
+
 test("HEY-18: the named directory is made when absent, and a run replaces the two files and leaves the rest of it alone", () => {
   const machine = hostMachine();
   const out = join(machine.out, "deeper");
@@ -197,12 +205,18 @@ test("HEY-18: a question that is never drawn ends the command after the limit, n
   assert.deepEqual(left, []);
 });
 
-test("HEY-18: a flow that does not end after its last answer, such as a question nobody here answers, fails the command after the limit instead of hanging it", async () => {
-  const { failure, left } = await leftInTemp(() => transcriptOf({ platform: "linux", arch: "x64" }, { diagnose: () => new Promise(() => {}) }));
+test("HEY-18: a flow that does not end after its last answer fails the command after the limit instead of hanging it, and when it ends late it makes no scratch home again", async () => {
+  let release = () => {};
+  const stalled = new Promise<{ path: string; installed: boolean }>((done) => { release = () => done({ path: "/h/.bun/bin/bun", installed: false }); });
+  const temps: string[] = [];
+  const { failure, left } = await leftInTemp((temp) => { temps.push(temp); return transcriptOf({ platform: "linux", arch: "x64" }, { ensureBun: () => stalled }); });
   assert.ok(isTranscriptFailure(failure));
   assert.match(failure.message, /never reached: the end of the flow/);
   assert.match(failure.screen, /Linear key works/, "the screen so far is kept");
   assert.deepEqual(left, []);
+  release();
+  await new Promise((done) => setTimeout(done, 300));
+  assert.deepEqual(readdirSync(temps[0]), [], "the flow that ended late wrote nowhere");
 });
 
 test("HEY-18: the flow's writes are private files inside its scratch home, and a path outside it, by `..` or absolute, is refused with nothing written", () => {

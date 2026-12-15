@@ -24,8 +24,8 @@ import { loadEnabled } from "../plugins/loader.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
 import type { ChromiumReport } from "./chromium.ts";
 import type { ProgramRunner } from "./gh-account.ts";
-import { onboard, type OnboardDeps, type OnboardOptions } from "./onboard.ts";
-import { clackPrompts } from "./prompts.ts";
+import type { onboard as Onboard, OnboardDeps, OnboardOptions } from "./onboard.ts";
+import type { clackPrompts as ClackPrompts, Prompts } from "./prompts.ts";
 import { Screen } from "./screen-fixture.ts";
 import type { RunResult } from "./service.ts";
 
@@ -42,10 +42,12 @@ const PLATFORMS = [
 export type TranscriptFailure = Error & Readonly<{ screen: string }>;
 /** The machine a flow runs as: its platform and CPU. */
 type Machine = Readonly<{ platform: NodeJS.Platform; arch: string }>;
-/** A machine with the scratch home that holds every file its flow reads and writes. */
-type World = Machine & Readonly<{ home: string }>;
-/** What a person sees and types on: the keys go in at `input`, the drawing comes out at `output` and is read back off `screen`. */
-type Terminal = Readonly<{ input: PassThrough; output: Writable; screen: Screen }>;
+/** A machine with the scratch home that holds every file its flow reads and writes, and whether that home is still there: a flow that outlives its run writes nothing. */
+type World = Machine & Readonly<{ home: string; open: () => boolean }>;
+/** What a person sees and types on: the keys go in at `input`, the drawing comes out at `output` and is read back off `screen`, and the real `prompts` run on the first two. */
+type Terminal = Readonly<{ input: PassThrough; output: Writable; screen: Screen; prompts: Prompts }>;
+/** The two modules that draw with `@clack/prompts`, loaded by `loadFlow`. */
+type FlowParts = Readonly<{ onboard: typeof Onboard; clackPrompts: typeof ClackPrompts }>;
 /** A running `onboard()`: `ended` says whether it has returned or thrown, and `failure` is what it threw, or undefined. */
 type Flow = Readonly<{ ended: () => boolean; failure: () => unknown }>;
 /** A program a plugin's step runs: its name, its arguments, and what it was given on standard input. */
@@ -128,35 +130,54 @@ function writeTranscript(path: string, text: string): string {
  */
 export async function transcriptOf(machine: Machine, over: Partial<OnboardDeps> = {}): Promise<string> {
   const home = mkdtempSync(join(tmpdir(), "agent-org-onboard-transcript-"));
+  let open = true;
   try {
-    return await recordFlow({ ...machine, home }, over);
+    return await recordFlow({ ...machine, home, open: () => open }, over);
   } finally {
+    open = false;
     rmSync(home, { recursive: true, force: true });
   }
 }
 
 /** Runs `onboard()` on the scratch `world`, answers what it asks, and reads the screen. `over` replaces some of its deps. */
 async function recordFlow(world: World, over: Partial<OnboardDeps>): Promise<string> {
-  const terminal = newTerminal();
+  const parts = await loadFlow();
+  const terminal = newTerminal(parts.clackPrompts);
   try {
-    return await converse(terminal, startFlow(world, terminal, over));
+    return await converse(terminal, startFlow(parts.onboard, { ...sceneOf(world, terminal), ...over }));
   } finally {
     terminal.input.destroy();
   }
 }
 
-/** A terminal with nothing drawn: the keys go in at its `input`, and what is drawn at its `output` is kept on its `screen`. */
-function newTerminal(): Terminal {
-  const screen = new Screen();
-  const output = new Writable({ write(chunk, _encoding, done) { screen.feed(String(chunk)); done(); } });
-  return { input: new PassThrough(), output: Object.assign(output, { columns: SCREEN_COLUMNS, rows: SCREEN_ROWS }), screen };
+/**
+ * `onboard` and the real prompts, loaded now and not at the top of the file, with TERM as a terminal that draws Unicode has it: `@clack/prompts` picks its glyphs from TERM once, as it loads, and a Linux console's
+ * TERM would draw `o` where every other terminal draws `◇`, so the transcripts would differ with the host that wrote them. TERM is put back afterwards.
+ */
+async function loadFlow(): Promise<FlowParts> {
+  const saved = process.env.TERM;
+  try {
+    process.env.TERM = "xterm-256color";
+    return { onboard: (await import("./onboard.ts")).onboard, clackPrompts: (await import("./prompts.ts")).clackPrompts };
+  } finally {
+    if (saved === undefined) delete process.env.TERM;
+    else process.env.TERM = saved;
+  }
 }
 
-/** Starts `onboard()` on the scratch `world`, as a person at `terminal` runs it, with `over` laid over its deps. */
-function startFlow(world: World, terminal: Terminal, over: Partial<OnboardDeps>): Flow {
+/** A terminal with nothing drawn: the keys go in at its `input`, and what is drawn at its `output` is kept on its `screen`. The prompts are the real ones, made by `clackPrompts`. */
+function newTerminal(clackPrompts: typeof ClackPrompts): Terminal {
+  const screen = new Screen();
+  const input = new PassThrough();
+  const output = Object.assign(new Writable({ write(chunk, _encoding, done) { screen.feed(String(chunk)); done(); } }), { columns: SCREEN_COLUMNS, rows: SCREEN_ROWS });
+  return { input, output, screen, prompts: clackPrompts({ input, output }) };
+}
+
+/** Starts the `onboard` flow with `deps`, as a person at a terminal runs it. */
+function startFlow(onboard: typeof Onboard, deps: OnboardDeps): Flow {
   let ended = false;
   let failure: unknown;
-  void onboard(OPTIONS, { ...sceneOf(world, terminal), ...over }).then(() => { ended = true; }, (error: unknown) => { ended = true; failure = error; });
+  void onboard(OPTIONS, deps).then(() => { ended = true; }, (error: unknown) => { ended = true; failure = error; });
   return { ended: () => ended, failure: () => failure };
 }
 
@@ -206,7 +227,7 @@ const pause = (ms: number): Promise<void> => new Promise((done) => setTimeout(do
  * scratch `world`'s home. `which` finds every program, so herdr is never installed and PATH never changed; both throw if they are asked. The person is at `terminal`.
  */
 function sceneOf(world: World, terminal: Terminal): OnboardDeps {
-  return { ...machineDeps(world), ...fileDeps(world.home), ...terminalDeps(terminal), ...programDeps(world.home), ...pluginDeps(world.home) };
+  return { ...machineDeps(world), ...fileDeps(world), ...terminalDeps(terminal), ...programDeps(world.home), ...pluginDeps(world.home) };
 }
 
 /** The deps that say which machine the `world` is, and that a person is at its terminal. */
@@ -217,10 +238,10 @@ function machineDeps(world: World): Pick<OnboardDeps, "env" | "home" | "platform
   };
 }
 
-/** The deps that read and write files: real files, and the writes only inside the scratch `home`. */
-function fileDeps(home: string): Pick<OnboardDeps, "readFile" | "writeFile" | "exists" | "isDirectory" | "listDir"> {
+/** The deps that read and write files: real files, and the writes only inside the scratch home of the `world`, while it is there. */
+function fileDeps(world: World): Pick<OnboardDeps, "readFile" | "writeFile" | "exists" | "isDirectory" | "listDir"> {
   return {
-    readFile: (path) => readFileSync(path, "utf8"), writeFile: (path, text) => writeWithin(home, path, text), exists: (path) => existsSync(path),
+    readFile: (path) => readFileSync(path, "utf8"), writeFile: (path, text) => writeWhileOpen(world, path, text), exists: (path) => existsSync(path),
     isDirectory: (path) => { try { return statSync(path).isDirectory(); } catch { return false; } },
     listDir: (path) => { try { return readdirSync(path); } catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return []; throw error; } },
   };
@@ -229,7 +250,7 @@ function fileDeps(home: string): Pick<OnboardDeps, "readFile" | "writeFile" | "e
 /** The deps a person answers through: the real prompts on `terminal`, the hidden prompt, and the line printer, each drawn on its screen. */
 function terminalDeps(terminal: Terminal): Pick<OnboardDeps, "prompts" | "askHidden" | "out"> {
   return {
-    prompts: clackPrompts({ input: terminal.input, output: terminal.output }),
+    prompts: terminal.prompts,
     askHidden: async (question) => { terminal.screen.feed(`${question}\n`); return FAKE_KEY; },
     out: { log: (line: string) => terminal.screen.feed(`${line}\n`) },
   };
@@ -294,6 +315,12 @@ function keychainAnswer(program: Program, keychain: Map<string, string>): RunRes
 function storedInto(keychain: Map<string, string>, command: string): RunResult {
   keychain.set(/-s "([^"]+)"/.exec(command)?.[1] ?? "", FAKE_KEY);
   return OK;
+}
+
+/** Writes `text` at `path` in the scratch home of the `world`, unless the run that made it has ended. THROWS then, so a flow that outlives its run cannot make its directory again. */
+function writeWhileOpen(world: World, path: string, text: string): void {
+  if (!world.open()) throw new Error("the transcript run has ended, and its scratch home with it");
+  writeWithin(world.home, path, text);
 }
 
 /** Writes `text` at `path`, made private, when `path` is inside `home`. THROWS for any other path: the flow writes in its scratch home only. */
