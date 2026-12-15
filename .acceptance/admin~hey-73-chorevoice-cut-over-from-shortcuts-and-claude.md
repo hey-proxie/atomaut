@@ -11,7 +11,7 @@ Acceptance:
 ```bash
 npm run typecheck && npm run lint
 npx rstest run --config scripts/rstest/rstest.config.ts src/messaging/spoken-persona.test.ts plugins/voice/cut-over-guide.test.ts src/messaging/listen.test.ts src/messaging/converse.test.ts
-test "$(grep -c '^## Step ' docs/guide/voice-cut-over.md)" = 4
+grep -c '^## Step ' docs/guide/voice-cut-over.md | grep -qx 4
 grep -q '^## Step 1: Ship the plugin alongside, disabled' docs/guide/voice-cut-over.md
 grep -q '^## Step 2: Run both for a week' docs/guide/voice-cut-over.md
 grep -q '^## Step 3: Turn on speech' docs/guide/voice-cut-over.md
