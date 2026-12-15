@@ -6228,7 +6228,7 @@
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 6
+      "count": 5
     }
   },
   "src/idle-claim-incident.test.ts": {

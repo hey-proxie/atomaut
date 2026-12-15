@@ -118,7 +118,7 @@ export const HOST_OPTIONAL_UNITS = (Object.freeze({
 }) as Readonly<Record<string, (events: Readonly<EventsDeclaration> | undefined) => boolean>>);
 
 /** @param {string} unit an installed unit name @param {string} prefix the project's unit prefix */
-const isLongRunning = (unit: string, prefix: string) => LONG_RUNNING_TEMPLATES.some((template) => renderedName(template, prefix) === unit);
+export const isLongRunning = (unit: string, prefix: string) => LONG_RUNNING_TEMPLATES.some((template) => renderedName(template, prefix) === unit);
 
 /** The units `enable --now` starts: every timer, and every long-running service. @param {string} unit @param {string} prefix */
 export const startedByEnable = (unit: string, prefix: string) => unit.endsWith(".timer") || isLongRunning(unit, prefix);
@@ -350,6 +350,7 @@ export function leadsDirectory({ host }: ShippedDeps = {}) {
  */
 export function shippedUnitText(unit: string, deps: ShippedDeps = {}): string | null {
   const { toolDir, projectDir, read, values, host, beforeTicks, hostFile } = shippedContext(deps);
+  const { env = process.env } = deps;
   const plain = textOf(join(toolDir, unit), read);
   if (plain !== null) return plain;
   const prefix = values().prefix;
@@ -357,12 +358,29 @@ export function shippedUnitText(unit: string, deps: ShippedDeps = {}): string | 
   const template = unit.startsWith(prefix) ? textOf(join(toolDir, shipped), read) : null;
   if (template === null) return projectDir === null ? null : textOf(join(projectDir, unit), read);
   const rendered = renderTemplate(template, values(), unit);
-  const { tool } = host();
-  if (tool === undefined) return rendered;
+  const declared = host().tool;
+  if (declared === undefined) return rendered;
+  const tool = runningToolOf(host(), env) ?? declared;
   const { checkout } = values();
   const settings = primarySettingsOf(host()) ?? checkout;
   const installed = toolForm(shipped, rendered, { tool, checkout, settings, beforeTicks: beforeTicks(), repo: readProjectRepo(settings, read) });
-  return settings === checkout ? installed : namingHostFile(installed, checkout, hostFile());
+  const runnable = shipped === WORK_TICK_TEMPLATE && runsInstalledRelease(host(), env, tool) ? withoutWorkTickUpdate(installed) : installed;
+  return settings === checkout ? runnable : namingHostFile(runnable, checkout, hostFile());
+}
+
+/**
+ * WHERE THE TOOL RUNS, the one answer the launcher's `@@tool@@` and every service's `WorkingDirectory` give (HEY-110, A11-588): the installed tool's `current` link when this machine has one
+ * (A11-285), else host.json's `tool`, else `undefined` for a `host` that names neither. host.json's `tool` is a checkout that `update-tool` stopped moving (v0.277.0 on the host that logged
+ * 129,000 restarts of its event tunnel, whose `host-exposure.ts` refuses a host file it has no fallback for), so a service that ran it ran other code than the launcher did. host.json's `tool`
+ * itself does not change: it is also `clones["agent-org"]`, which reviews fetch from. `env` names the agent-org home the link is looked for in.
+ */
+export function runningToolOf(host: HostConfig, env: NodeJS.ProcessEnv): string | undefined {
+  return installedToolLink(toolDir(env, host.home)) ?? host.tool;
+}
+
+/** Whether `tool`, the directory a unit of `host` runs (as `env` places the agent-org home), is the installed `current` link: a version folder, which is not a git checkout. */
+function runsInstalledRelease(host: HostConfig, env: NodeJS.ProcessEnv, tool: string): boolean {
+  return tool === installedToolLink(toolDir(env, host.home));
 }
 
 /**
@@ -406,6 +424,29 @@ function replaceOnce(text: string, anchor: RegExp, line: string) {
   return text.replace(anchor, () => line);
 }
 
+/** The lines of the work-tick unit's tool form that update the tool's checkout: two comment lines and the `update-tool` step. */
+const WORK_TICK_UPDATE_STEP = [
+  "# TOOL FORM (ADR 0040, decision 3; #2793): the tool runs from its own checkout, so the update above is of THAT checkout, and each",
+  "# project's declared `beforeTick` follows, run in the project's checkout, so the project keeps moving as its primary always did.",
+  `ExecStartPre=-${TOOL_UPDATE_EXEC}`,
+].join("\n");
+
+/** What the work-tick unit says in place of {@link WORK_TICK_UPDATE_STEP} when it runs from the installed release. */
+const WORK_TICK_INSTALLED_NOTE = "# TOOL FORM (HEY-110): the tool runs from the installed release (`current`), a version folder and not a git checkout, so there is no update step here; each project's declared `beforeTick` follows.";
+
+/**
+ * The work-tick unit's tool form WITHOUT its `update-tool` step, for a tool that is the installed `current` link: `update-tool` pulls a git checkout, and a version folder is not one, so the
+ * step would fail on every tick (its `-` keeps the tick running, and nobody would read the failure). It stays for a checkout. Refuses an `installed` text (the unit as `workTickToolForm` returned
+ * it) that does not hold the step exactly once, as `replaceOnce` does.
+ */
+export function withoutWorkTickUpdate(installed: string): string {
+  const found = installed.split(WORK_TICK_UPDATE_STEP).length - 1;
+  if (found !== 1) {
+    throw new HostConfigRefusal("work-tick update step", `matches ${found} places of the unit it renders, not one; the installed release's form of the work tick cannot be placed`, "the unit template");
+  }
+  return installed.replace(WORK_TICK_UPDATE_STEP, () => WORK_TICK_INSTALLED_NOTE);
+}
+
 /**
  * DECISION 3'S FORM OF THE `work-tick` UNIT: exactly three lines change, and nothing else in the text does. `WorkingDirectory` becomes
  * the tool's path, `ExecStart` loses its `packages/agent-org/` prefix, and the one `ExecStartPre` becomes the tool's update followed
@@ -423,9 +464,7 @@ function replaceOnce(text: string, anchor: RegExp, line: string) {
  */
 export function workTickToolForm(rendered: string, tool: string, beforeTicks: BeforeTick[]) {
   const steps = [
-    "# TOOL FORM (ADR 0040, decision 3; #2793): the tool runs from its own checkout, so the update above is of THAT checkout, and each",
-    "# project's declared `beforeTick` follows, run in the project's checkout, so the project keeps moving as its primary always did.",
-    `ExecStartPre=-${TOOL_UPDATE_EXEC}`,
+    WORK_TICK_UPDATE_STEP,
     ...beforeTicks.map(({ checkout, command }) => `ExecStartPre=-/usr/bin/env -C ${checkout} ${beforeTickCommand(tool, command)}`),
   ];
   return [
@@ -518,11 +557,11 @@ function beforeTicksOf(host: HostConfig, read: typeof readFileSync): BeforeTick[
  * `@@agentOrgHome@@` is the home `@@tool@@` was looked for in (`agentOrgHome(env, host.home)`, the call `toolDir` makes), so the launcher exports the home whose `current` it runs and never another one (A11-586).
  *
  * THE LAUNCHER RUNS WHAT THE SERVICES RUN. host.json's `tool` is a checkout that `update-tool` moves, while every unit runs `<agent-org home>/tool/current` (`migrateInstall`), so a launcher that
- * ran the checkout was a second version of the tool on every agent's PATH, and `agent-org doctor` says so. host.json's `tool` itself does not change.
+ * ran the checkout was a second version of the tool on every agent's PATH, and `agent-org doctor` says so. host.json's `tool` itself does not change. The services take the same answer (`runningToolOf`, HEY-110).
  * @param {HostConfig} host @param {Record<string, string>} values @param {NodeJS.ProcessEnv} env @returns {Record<string, string>}
  */
 function withTool(host: HostConfig, values: Record<string, string>, env: NodeJS.ProcessEnv): Record<string, string> {
-  const tool = installedToolLink(toolDir(env, host.home)) ?? host.tool;
+  const tool = runningToolOf(host, env);
   return tool === undefined ? values : { ...values, tool, agentOrgHome: agentOrgHome(env, host.home) };
 }
 
