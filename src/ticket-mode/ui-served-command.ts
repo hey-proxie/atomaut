@@ -92,12 +92,21 @@ function redirectOf(html: string): string | null {
 
 /** `served` as the lines a person or a run reads. PURE. */
 function asText(served: UiServed): string {
-  const { version, root, build, noBuild, looked, next } = served;
-  const head = `agent-org ${version ?? "(unknown version)"} at ${root}`;
-  const redirect = `/next leads to ${next}`;
-  if (build === null) return [head, `no build was found in: ${looked.join(", ")}`, `/ shows the board's ${noBuild === "updating" ? "Updating page (503) until the build arrives" : "missing-build page (503)"}`, redirect].join("\n");
+  const head = `agent-org ${served.version ?? "(unknown version)"} at ${served.root}`;
+  const redirect = `/next leads to ${served.next}`;
+  return [head, ...(served.build === null ? withoutBuildLines(served) : buildLines(served.build)), redirect].join("\n");
+}
+
+/** The lines that say no build was found in what `served` looked in, and which page the board shows instead. PURE. */
+function withoutBuildLines(served: UiServed): string[] {
+  const shown = served.noBuild === "updating" ? "Updating page (503) until the build arrives" : "missing-build page (503)";
+  return [`no build was found in: ${served.looked.join(", ")}`, `/ shows the board's ${shown}`];
+}
+
+/** The lines that say which `build` is served, whose it is, and what its root page and landing page are titled. PURE. */
+function buildLines(build: ServedBuild): string[] {
   const whose = build.version === null ? "a checkout's own build" : `${build.version}, ${build.own ? "this version's own" : "an older release's: this version has none"}`;
-  return [head, `/ serves the build in ${build.dir} (${whose})`, rootLine(build), ...(build.landing === null ? [] : [landingLine(build.landing)]), redirect].join("\n");
+  return [`/ serves the build in ${build.dir} (${whose})`, rootLine(build), ...(build.landing === null ? [] : [landingLine(build.landing)])];
 }
 
 /** What the root page of `build` is titled, and where it sends the browser. */
