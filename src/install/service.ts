@@ -335,7 +335,7 @@ function terminalServiceProgram(deps: ServiceDeps): Program {
   const root = pluginRoot(deps.read(join(herdrConfigDir(deps.env, deps.home), "plugins.json")));
   if (root === null) throw new ServiceRefusal(`the terminal service runs herdr web ui, which herdr has not installed. Run \`agent-org onboard\`, which installs it at its newest release tag.`);
   const path = servicePath(deps.env.PATH);
-  const release = pluginRelease(root, deps.exists);
+  const release = pluginRelease(root, deps);
   const { session, port } = terminalTarget(hostJson(deps));
   const service = { description: `herdr web terminal for the ${session} herdr session, on 127.0.0.1:${port}`, tool: false, everySeconds: null };
   const place = { machine: { env: deps.env, home: deps.home, session, port, root, path }, bun: findBun(deps.home, path, deps.exists) };

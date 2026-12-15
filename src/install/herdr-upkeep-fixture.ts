@@ -5,6 +5,7 @@
 import type { RunResult, ServiceState } from "./service.ts";
 import type { HerdrNewest, HerdrStatus, HerdrStatusFile, HerdrUpkeepDeps } from "./herdr-upkeep.ts";
 import { herdrUpkeep } from "./herdr-upkeep.ts";
+import { releaseLink } from "./terminal-release-fixture.ts";
 
 export const REPO = "devswha/herdr-web-ui";
 export const OK: RunResult = { status: 0, stdout: "", stderr: "" };
@@ -86,7 +87,7 @@ class HerdrWorld {
       herdr: (args, env) => this.herdr(args, env), pluginsJson: () => this.pluginsText(),
       remoteTags: (repo) => { this.calls.push(`git ls-remote --tags ${repo}`); return start.remote ?? TAGS; },
       bunDir: () => (start.bun === undefined ? "/h/.bun/bin" : start.bun), path: "/usr/bin:/bin",
-      exists: (path) => this.exists(path), pluginAction: (root, args, env) => this.pluginAction(root, args, env),
+      exists: (path) => this.exists(path), realpath: releaseLink, pluginAction: (root, args, env) => this.pluginAction(root, args, env),
       lastStatus: () => start.last ?? { kind: "absent" }, terminalState: () => start.terminal ?? "running", restartTerminal: () => this.restart(),
       newestHerdr: start.newest ?? { version: "0.9.5" }, writeStatus: (status) => { this.statuses.push(status); },
       now: () => Date.parse("2026-10-24T10:00:00.000Z"),

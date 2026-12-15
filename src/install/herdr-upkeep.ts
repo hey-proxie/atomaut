@@ -24,7 +24,7 @@ import { installedPlugin, pluginEntries, type InstalledPlugin, type PluginEntrie
 import type { RunResult, ServiceState } from "./service.ts";
 import { TERMINAL_PLUGIN } from "./terminal.ts";
 import { installStep, installTried, PLUGIN_INSTALL_ACTION } from "./herdr-plugin-step.ts";
-import { missingPluginBuild } from "./terminal-release.ts";
+import { missingPluginBuild, type PluginFiles } from "./terminal-release.ts";
 import type { HerdrStatus, HerdrStatusFile, PluginFailure, PluginRecord } from "./herdr-status.ts";
 
 /** The herdr integrations agent-org needs: the two agents it runs. */
@@ -45,9 +45,9 @@ export { isInstallCommand, PLUGIN_INSTALL_ACTION, pluginInstallCommand } from ".
 /** The command that removes a stale copy of a plugin, by the manifest id herdr keys it by. */
 export const pluginUninstallCommand = (pluginId: string): string => `herdr plugin uninstall ${pluginId}`;
 
-/** What `plugin` lacks to run, each path asked of `exists` (A11-500): nothing when it has a release or a build, or its root is not known, since there is nowhere to look. */
-export const missingBuild = (plugin: InstalledPlugin, exists: (path: string) => boolean): readonly string[] =>
-  plugin.root === null ? [] : missingPluginBuild(plugin.root, exists);
+/** What `plugin` lacks to run, asked of `files` (A11-500): nothing when it has a release or a build, or its root is not known, since there is nowhere to look. */
+export const missingBuild = (plugin: InstalledPlugin, files: PluginFiles): readonly string[] =>
+  plugin.root === null ? [] : missingPluginBuild(plugin.root, files);
 
 /** How the `missing` build folders are said. With neither folder, the plugin has neither layout, and the line names both. */
 export const describeMissing = (missing: readonly string[]): string =>
@@ -94,6 +94,8 @@ export type HerdrUpkeepDeps = Readonly<{
   path: string;
   /** Whether a path exists: a plugin's root is looked in for its release, the folders its build leaves and its install step. */
   exists: (path: string) => boolean;
+  /** The real path of a path, which says what a plugin's `bin` link names; the default is this machine's. */
+  realpath?: PluginFiles["realpath"];
   /** Run a plugin's own step in its folder: the repair of a plugin that has one. */
   pluginAction: PluginActionRun;
   /** The status file the last run wrote: what keeps a failed step's retry quiet when it fails the same way, and what says a terminal restart is owed. */
@@ -233,7 +235,7 @@ function keepPlugin(deps: HerdrUpkeepDeps, lines: Lines, plugin: Readonly<{ repo
   }
   const known = { newest: newest.tag };
   const behind = isBehind(found.current, newest.tag);
-  const missing = missingBuild(found.current, deps.exists);
+  const missing = missingBuild(found.current, deps);
   if (!behind && missing.length === 0 && found.stale.length === 0 && !restartOwed(earlier)) return recordOf(repo, known, undefined);
   const step = { repo, tag: stepTag(found.current, newest.tag), earlier };
   const moved = behind || missing.length > 0 ? movePlugin(deps, lines, { ...step, before: found.current, missing }) : { entries: found, movedTo: null };
@@ -278,7 +280,7 @@ export function reinstallPlugin(deps: PluginReinstallDeps, repo: string, wanted?
   const { ref } = found.current;
   const tag = wanted ?? (ref !== null && isReleaseTag(ref) ? ref : newestPluginTag(repo, deps.remoteTags));
   const step = { repo, tag, earlier: undefined };
-  const moved = movePlugin(deps, lines, { ...step, before: found.current, missing: missingBuild(found.current, deps.exists) });
+  const moved = movePlugin(deps, lines, { ...step, before: found.current, missing: missingBuild(found.current, deps) });
   if (!("failure" in moved)) settlePlugin(deps, lines, step, moved);
   if (lines.failed.length > 0) throw new Error(lines.failed.join("; "));
   return lines.said.join("; ");
@@ -346,7 +348,7 @@ function movePlugin(deps: PluginReinstallDeps, lines: Lines, move: Move): Moved 
   if (installed.status !== 0) return failed(`${leadOf(move)} and \`${command}\`${folder} failed (exit ${installed.status})`);
   const entries = pluginEntries(deps.pluginsJson(), repo);
   if (entries === null || entries.current.ref !== tag) return failed(`\`${command}\`${folder} ran, but herdr's plugins.json does not list ${repo} at ${tag}`);
-  const still = missingBuild(entries.current, deps.exists);
+  const still = missingBuild(entries.current, deps);
   if (still.length > 0) return failed(`\`${command}\`${folder} ran, but the herdr plugin ${repo} at ${tag} still has ${describeMissing(still)} in ${entries.current.root}`);
   lines.said.push(takenLine(move, command));
   return { entries, movedTo: tag };

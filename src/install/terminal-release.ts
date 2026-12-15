@@ -28,6 +28,9 @@ const STAGE_PREFIX = ".stage-";
 /** The release a plugin runs: its folder, that folder's name, such as `0.5.16-615f970e`, and whether it holds a launcher. */
 export type PluginRelease = Readonly<{ directory: string; name: string; launcher: boolean }>;
 
+/** What finding a release asks of the machine: whether a path exists, and its real path, or null when nothing is there. The default real path is this machine's; a stand-in for the files brings its own. */
+export type PluginFiles = Readonly<{ exists: (path: string) => boolean; realpath?: (path: string) => string | null }>;
+
 const serverDir = (root: string) => join(root, ".ovis", "server");
 
 const runsFromSource = (root: string, exists: (path: string) => boolean): boolean => exists(join(serverDir(root), "from-source"));
@@ -40,14 +43,14 @@ export const isWholeRelease = (directory: string, exists: (path: string) => bool
 /** The folders of a source build that the plugin at `root` does not have, each asked of `exists`. */
 export const missingSourceBuild = (root: string, exists: (path: string) => boolean): readonly string[] => PLUGIN_BUILD.filter((folder) => !exists(join(root, folder)));
 
-/** What the plugin at `root` lacks to run, each asked of `exists`: nothing when its release is whole, else what a source build would be missing. */
-export const missingPluginBuild = (root: string, exists: (path: string) => boolean): readonly string[] =>
-  !runsFromSource(root, exists) && isWholeRelease(join(serverDir(root), "bin"), exists) ? [] : missingSourceBuild(root, exists);
+/** What the plugin at `root` lacks to run, asked of `files`: nothing when it has a release, else what a source build would be missing. */
+export const missingPluginBuild = (root: string, files: PluginFiles): readonly string[] => (pluginRelease(root, files) === null ? missingSourceBuild(root, files.exists) : []);
 
-/** The release the plugin at `root` runs, its files asked of `exists`: the whole folder under `releases/` that its `bin` link names, or null when it has none. */
-export function pluginRelease(root: string, exists: (path: string) => boolean): PluginRelease | null {
-  const releases = realpathOrNull(join(serverDir(root), "releases"));
-  const directory = realpathOrNull(join(serverDir(root), "bin"));
+/** The release the plugin at `root` runs, asked of `files`: the whole folder under `releases/` that its `bin` link names, or null when it has none. */
+export function pluginRelease(root: string, files: PluginFiles): PluginRelease | null {
+  const { exists, realpath = realpathOrNull } = files;
+  const releases = realpath(join(serverDir(root), "releases"));
+  const directory = realpath(join(serverDir(root), "bin"));
   if (releases === null || directory === null || !isRunnable(root, { releases, directory }, exists)) return null;
   return { directory, name: basename(directory), launcher: hasLauncher(directory, exists) };
 }

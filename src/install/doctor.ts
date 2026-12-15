@@ -60,6 +60,7 @@ import { defaultServiceDeps, serviceState, unitProblem, type RunResult, type Ser
 import { HERDR_INTEGRATIONS, HERDR_PLUGINS, type HerdrIntegration, herdrBehind, herdrStatusPath, herdrVersionOf, integrationInstallCommand, integrationStates, isBehind, describeInstalled, describeMissing, isInstallCommand, missingBuild, pluginEntries, pluginInstallCommand, pluginUninstallCommand, readHerdrStatus, runHerdr, type HerdrStatusFile, type InstalledPlugin } from "./herdr-upkeep.ts";
 import { HOUR_MS, readUpdateStatus, updateStatusPath, type StatusFile } from "./update-safety.ts";
 import { hostHerdrPlace, type HerdrPlace } from "./herdr-place.ts";
+import type { PluginFiles } from "./terminal-release.ts";
 import { agentOrgRepair, guardedRepair, messageOf, needsFix, programRepair, realRepairSeams, repairAll, type RepairSeams } from "./doctor-repair.ts";
 import type { Edit } from "../ticket-mode/json-edit.ts";
 import { readLiveRuns } from "./instance-queue.ts";
@@ -145,6 +146,8 @@ export type DoctorDeps = Readonly<{
   herdrPlugins: () => string | null;
   /** Whether a path exists: a herdr plugin's root is looked in for its release and the folders its build leaves (A11-500, A11-469, HEY-78). */
   exists: (path: string) => boolean;
+  /** The real path of a path, which says what a plugin's `bin` link names; the default is this machine's. */
+  realpath?: PluginFiles["realpath"];
   /** The newest herdr version and plugin tags the last `agent-org update` saw: nothing yet, a status, or a file that cannot be read (A11-184). */
   herdrStatus: () => HerdrStatusFile;
   /** The record of a breaking update that is draining: none, a drain, or a file that cannot be read (A11-169). */
@@ -1117,7 +1120,7 @@ function herdrPluginChecks(deps: DoctorDeps, status: HerdrStatusFile): Check[] {
     const found = pluginEntries(deps.herdrPlugins(), repo);
     if (found === null) return [];
     const [name, at] = [`herdr plugin ${repo}`, describeInstalled(found.current)];
-    const missing = missingBuild(found.current, deps.exists);
+    const missing = missingBuild(found.current, deps);
     if (missing.length > 0) return [unbuiltCheck({ repo, copy: found.current, missing }, deps)];
     const recorded = status.kind === "status" ? status.status.plugins.find((entry) => entry.repo === repo) : undefined;
     const stale = herdrStaleCheck(name, at, found.stale);

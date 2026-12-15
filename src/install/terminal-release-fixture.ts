@@ -20,3 +20,6 @@ export function addRelease(root: string, name: string): string {
   symlinkSync(join("releases", name), join(server, "bin"));
   return release;
 }
+
+/** The real path of `path` in a stand-in for a plugin's files, where `bin` is a link to one release under `releases/`. */
+export const releaseLink = (path: string): string => path.replace(/\/server\/bin$/, "/server/releases/0.5.16-aaaa");

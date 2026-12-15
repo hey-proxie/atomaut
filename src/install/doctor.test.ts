@@ -28,6 +28,7 @@ import type { HerdrPlace } from "./herdr-place.ts";
 import type { RunVersion } from "../ticket-mode/queue/queue-pins.ts";
 import { createTailscale, freshState, type TailscaleState } from "../../plugins/tailscale/stub.ts";
 import type { HerdrStatusFile } from "./herdr-upkeep.ts";
+import { releaseLink } from "./terminal-release-fixture.ts";
 import type { ShellReading } from "./shell-command.ts";
 import type { ServiceName, ServiceState } from "./service.ts";
 
@@ -1387,7 +1388,7 @@ test("A11-500: an installed herdr plugin whose folder has no node_modules or no 
   const gone = (missing: readonly string[]) => (path: string) => !path.includes("/.ovis/") && !missing.some((folder) => path === `/h/p/devswha.herdr-web-ui-1/${folder}`);
   const both = (await herdrRows({ herdrStatus: () => SEEN, herdrPlugins: () => web("v0.4.13"), exists: gone(["node_modules", "dist"]) }))[WEB];
   assert.deepEqual([both.ok, both.detail, both.fix], [false, "at v0.4.13, and its folder /h/p/devswha.herdr-web-ui-1 has no prebuilt release (.ovis/server/bin) and no node_modules/dist, so it cannot run", "run `agent-org doctor --fix`, which installs bun when this machine has none and reinstalls it; `agent-org update` tries that once per release where bun is installed"]);
-  const released = (await herdrRows({ herdrStatus: () => SEEN, herdrPlugins: () => web("v0.4.13"), exists: (path) => !/\/(node_modules|dist|from-source)$/.test(path) }))[WEB];
+  const released = (await herdrRows({ herdrStatus: () => SEEN, herdrPlugins: () => web("v0.4.13"), exists: (path) => !/\/(node_modules|dist|from-source)$/.test(path), realpath: releaseLink }))[WEB];
   assert.deepEqual([released.ok, released.warning], [true, undefined], "HEY-78: a prebuilt release needs no node_modules and no dist");
   const dist = (await herdrRows({ herdrStatus: () => SEEN, herdrPlugins: () => web("v0.4.12"), exists: gone(["dist"]) }))[WEB];
   assert.deepEqual([dist.ok, dist.detail], [false, "at v0.4.12, and its folder /h/p/devswha.herdr-web-ui-1 has no dist, so it cannot run"], "the missing build is the row, not the warning that it is behind");
