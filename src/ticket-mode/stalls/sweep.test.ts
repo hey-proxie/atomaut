@@ -146,6 +146,14 @@ test("A11-552: a run whose last event is 4 h old is listed, one 2 h old is not, 
   void queuedEvent;
 });
 
+test("HEY-113: a queued run blocked by open tickets that are not on the board, idle 10 h, writes no stalled signal; an unblocked one idle as long still does", async () => {
+  const blockers = [{ key: "A11-613", state: "Todo", status: "queued" }, { key: "A11-614", state: "Todo", status: "queued" }];
+  const entries = [run("A11-612", "queued", { queuedAt: NOW - 10 * HOUR - 29 * MINUTE, blockers }), run("A11-1", "queued", { queuedAt: NOW - 10 * HOUR })];
+  const { ctx, stateDir } = boardOf(world({ urls: [], entries }));
+  await sync(ctx);
+  assert.deepEqual(stalled(stateDir).map(({ key }) => key), ["A11-1"]);
+});
+
 test("A11-552: a run that waits on the person's session is listed by its session ask and not as a stall, whatever its age", async () => {
   const asking = run("A11-8", "running", { idleSince: NOW - 9 * HOUR, working: { reason: "ask", at: NOW - 9 * HOUR, waits: [{ kind: "session", ask: "run it", escalation: "access" }] } });
   const { ctx, stateDir } = boardOf(world({ urls: [], entries: [asking, run("A11-1", "queued", { queuedAt: NOW - 4 * HOUR })] }));
