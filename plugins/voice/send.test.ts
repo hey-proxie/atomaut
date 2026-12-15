@@ -12,7 +12,7 @@ import { type FakeOptions, FakeProcesses } from "./fake-processes.ts";
 import { fakeServers } from "./fake-servers.ts";
 import { createVoiceProvider, type VoiceOptions } from "./index.ts";
 import { type Processes, realProcesses, realSleep } from "./seams.ts";
-import { LEAD_IN_MS } from "./tts.ts";
+import { firstSentenceOf, LEAD_IN_MS } from "./tts.ts";
 import { ACK_PHRASES, spokenWords } from "./send.ts";
 import { voiceSettings } from "./settings.ts";
 import { TURN_TIMEOUT_MS } from "./turn.ts";
@@ -107,7 +107,7 @@ test("a reply with time stamps and links is spoken with neither read aloud", asy
   const { provider, servers } = voice();
   const written = "**HEY-70** is [ready](https://github.com/x/y/pull/1) since 14:05Z (https://linear.app/a/HEY-70).\nSee www.example.com and `snake_case` at 2026-12-14T09:00:00Z.\nas of 14:06Z";
   await speaking(provider.capabilities, (message: { text: string }) => provider.send(message))({ text: written });
-  const [said] = servers.spoken();
+  const said = servers.spoken().join(" ");
   assert.doesNotMatch(said, /http|www|\/\/|\d{1,2}:\d{2}|as of|[*`\[\]]/);
   assert.match(said, /HEY-70 is ready since/);
   assert.match(said, /snake_case/);
@@ -289,4 +289,21 @@ test("with the real programs: ffplay is fed the audio on its input, and an inter
   await provider.interrupt?.();
   assert.equal((await sending).interrupted, true);
   assert.equal(realProcesses.isAlive(pid), false);
+});
+
+test("a reply of several sentences is asked for as its first sentence and then the rest, and played as one stream in order", async () => {
+  const { provider, processes, servers } = voice();
+  const first = "Two changes are ready.";
+  const rest = "The first one fixes the login page, and the second updates the docs.";
+  await provider.send({ text: `${first} ${rest}` });
+  assert.deepEqual(servers.spoken(), [first, rest]);
+  const fed = Buffer.concat(processes.started[0].input);
+  assert.equal(fed.length, LEAD_IN_BYTES + first.length + rest.length, "the lead-in once, then both parts' audio");
+});
+
+test("firstSentenceOf splits after the first sentence only when the rest is worth a request of its own", () => {
+  assert.deepEqual(firstSentenceOf("Done. The pull request for the listener is ready to review."), ["Done.", "The pull request for the listener is ready to review."]);
+  assert.deepEqual(firstSentenceOf("Is it ready? Yes."), ["Is it ready? Yes.", ""]);
+  assert.deepEqual(firstSentenceOf("No full stop here"), ["No full stop here", ""]);
+  assert.deepEqual(firstSentenceOf("Version 0.4.1 is out"), ["Version 0.4.1 is out", ""]);
 });
