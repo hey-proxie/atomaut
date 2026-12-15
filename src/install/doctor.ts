@@ -60,6 +60,7 @@ import { defaultServiceDeps, serviceState, unitProblem, type RunResult, type Ser
 import { HERDR_INTEGRATIONS, HERDR_PLUGINS, type HerdrIntegration, herdrBehind, herdrStatusPath, herdrVersionOf, integrationInstallCommand, integrationStates, isBehind, describeInstalled, describeMissing, isInstallCommand, missingBuild, pluginEntries, pluginInstallCommand, pluginUninstallCommand, readHerdrStatus, runHerdr, type HerdrStatusFile, type InstalledPlugin } from "./herdr-upkeep.ts";
 import { HOUR_MS, readUpdateStatus, updateStatusPath, type StatusFile } from "./update-safety.ts";
 import { hostHerdrPlace, type HerdrPlace } from "./herdr-place.ts";
+import { type HerdrCopies, herdrCopiesChecks, readHerdrCopies } from "./herdr-copies.ts";
 import type { PluginFiles } from "./terminal-release.ts";
 import { agentOrgRepair, guardedRepair, messageOf, needsFix, programRepair, realRepairSeams, repairAll, type RepairSeams } from "./doctor-repair.ts";
 import type { Edit } from "../ticket-mode/json-edit.ts";
@@ -144,6 +145,8 @@ export type DoctorDeps = Readonly<{
   herdrVersion: () => string | null;
   /** The text of herdr's `plugins.json`, or null. */
   herdrPlugins: () => string | null;
+  /** The plugin copies herdr has not freed yet (HEY-87), or null when herdr keeps none by folder. Absent: doctor says nothing of them. A test injects them, so no folder is read. */
+  herdrPluginCopies?: () => HerdrCopies | null;
   /** Whether a path exists: a herdr plugin's root is looked in for its release and the folders its build leaves (A11-500, A11-469, HEY-78). */
   exists: (path: string) => boolean;
   /** The real path of a path, which says what a plugin's `bin` link names; the default is this machine's. */
@@ -1063,7 +1066,7 @@ const pinnedHerdrStep = (deps: DoctorDeps): string =>
  */
 function herdrUpkeepChecks(deps: DoctorDeps): Check[] {
   const status = deps.herdrStatus();
-  const rows = [...herdrIntegrationChecks(deps), ...herdrVersionCheck(deps, status), ...herdrPluginChecks(deps, status)];
+  const rows = [...herdrIntegrationChecks(deps), ...herdrVersionCheck(deps, status), ...herdrPluginChecks(deps, status), ...herdrCopiesChecks(deps.herdrPluginCopies?.() ?? null)];
   return status.kind === "unreadable"
     ? [...rows, withRepair(failed("herdr status", `the herdr status file cannot be read: ${status.why}`, "run `agent-org update`, which writes the file again, or check its permissions"), updateRepair(deps))]
     : rows;
@@ -1351,6 +1354,10 @@ export function defaultDoctorDeps(): DoctorDeps {
       return result.status === 0 ? result.stdout.trim() : null;
     },
     herdrPlugins: () => readOrNull(join(herdrConfigDir(process.env, homedir()), "plugins.json")),
+    herdrPluginCopies: () => {
+      const configDir = herdrConfigDir(process.env, homedir());
+      return readHerdrCopies(configDir, readOrNull(join(configDir, "plugins.json")));
+    },
     exists: existsSync,
     herdrStatus: () => readHerdrStatus(herdrStatusPath(process.env, homedir())),
     drain: () => readDrain(drainPath(process.env, homedir())),
