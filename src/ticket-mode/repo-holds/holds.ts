@@ -56,9 +56,17 @@ export function releaseRepo(queue: Queue, repo: string): Queue {
  * @param entry the run
  * @param queue the queue holding the repositories
  */
-export function repoHoldReason(entry: Entry, queue: Pick<Queue, "repoHolds">): string | null {
+export const repoHoldReason = (entry: Entry, queue: Pick<Queue, "repoHolds">): string | null => repoHoldOf(entry, queue)?.reason ?? null;
+
+/**
+ * The hold a queued run's repository is under, as its card is sent it: the held repository and the hold's sentence, or undefined for a run whose repository is not held, and for one that is not queued. PURE.
+ *
+ * @param entry the run
+ * @param queue the queue holding the repositories
+ */
+export function repoHoldOf(entry: Entry, queue: Pick<Queue, "repoHolds">): Readonly<{ repo: string; reason: string }> | undefined {
   const held = entry.phase === "queued" ? heldRepoOf(entry, queue) : undefined;
-  return held === undefined ? null : holdWords(held.repo, held.hold);
+  return held === undefined ? undefined : { repo: held.repo, reason: holdWords(held.repo, held.hold) };
 }
 
 /**

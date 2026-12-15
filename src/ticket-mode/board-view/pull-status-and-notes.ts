@@ -434,7 +434,7 @@ const startAnywayOffered = (entry: ViewEntry, entries: readonly ViewEntry[]): bo
 /** Whether the run `entry` is held on files: by an overlap with a run that holds them, or by the reservation of an older run (A11-556). `entries` is the queue. PURE. */
 const heldOnFiles = (entry: ViewEntry, entries: readonly ViewEntry[]): boolean => overlapWait(entry, entries) !== null || reservedBy(entry, entries) !== null;
 
-/** Whether a queued run waits on no ticket that blocks it, its plan could be read, and no session holds it back, so an overlap alone may hold it. PURE. */
+/** Whether a queued run waits on no ticket that blocks it, its plan could be read, no session holds it back, and its repository is not held (HEY-109), so an overlap alone may hold it. PURE. */
 const unblockedByTicket = (entry: ViewEntry, entries: readonly ViewEntry[]): boolean =>
   entry.pathsFailure === undefined && blockersFailureNote(entry) === null && entry.sessionWait === undefined && entry.repoHold === undefined && waitsOn(entry, entries).length === 0;
 
