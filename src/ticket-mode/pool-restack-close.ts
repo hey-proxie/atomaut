@@ -17,14 +17,14 @@ import { closeComment, closeNote, emptyMember, holdsOwnFile, looksEmpty, isEmpty
 /** The feedback is read for its files and its head, which no account's own words change, so it names no account as the board's own. */
 const NO_ACCOUNT = "";
 
-export type CloseInput = Readonly<{ url: string; below: RestackBelow; done: RestackDone; read: Pick<StackMergeFacts, "base" | "defaultBranch" | "head" | "settled">; previousNote: string | undefined }>;
+export type CloseInput = Readonly<{ url: string; below: RestackBelow; done: RestackDone; read: Pick<StackMergeFacts, "base" | "defaultBranch" | "head" | "settled">; previousNote: string | undefined; mayWrite: () => boolean }>;
 
 /**
  * What the board says of an open member it brought up to date on an earlier sweep, once it has read the member's files: that it was closed, that closing it failed (and is tried again), or that this code host cannot close it. A member with a file of its own is
  * remembered by head, so it is not read again at that head, and a member the board had said was empty that now holds a file of its own is back to "restacked". Null: nothing is decided, so its note stands. A member whose restack conflicted or was refused is never
- * looked at, nor one that is queued to merge, merged, or not based on the default branch, nor one another run is stacked on, by record or by the branch its open pull request merges into (HEY-44: closing it would leave that run's base dead). It is closed when a second read, on a later sweep, finds it empty at the same head. NEVER THROWS: a close the code host refuses is a note.
+ * looked at, nor one that is queued to merge, merged, or not based on the default branch, nor one another run is stacked on, by record or by the branch its open pull request merges into (HEY-44: closing it would leave that run's base dead). It is closed when a second read, on a later sweep, finds it empty at the same head. Its branch is updated, or it is closed, only where `mayWrite` still says so once the reads are over. NEVER THROWS: a close the code host refuses is a note.
  */
-export async function closeEmptyMember(ctx: PoolContext, entry: Entry, { url, below, done, previousNote, read }: CloseInput): Promise<string | null> {
+export async function closeEmptyMember(ctx: PoolContext, entry: Entry, { url, below, done, previousNote, read, mayWrite }: CloseInput): Promise<string | null> {
   const { codeHost } = ctx;
   if (!isCandidate(previousNote) || !isOpenOnDefaultBranch(read) || done.ownChangesAt === read.head) return null;
   // The two reads this needs must be two reads: the code host shares one among a sweep's readers, and a sweep can follow the last one by less than that (A11-365).
@@ -37,6 +37,7 @@ export async function closeEmptyMember(ctx: PoolContext, entry: Entry, { url, be
     return wasSaidEmpty(previousNote) ? restackNote({ url, defaultBranch: read.defaultBranch, below, outcome: { kind: "updated" } }) : null;
   }
   if (!feedback.filesComplete || feedback.head === null || await hasMembersAbove(ctx, entry, url)) return null;
+  if (!mayWrite()) return null;
   if (restackHeadUnknown(done)) return confirmRestack(ctx, entry, { url, done, head: feedback.head });
   const observed = { files: feedback.files, filesComplete: feedback.filesComplete, head: feedback.head, done };
   if (!looksEmpty(observed)) return null;
