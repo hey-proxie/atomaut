@@ -25,7 +25,8 @@
 #
 # Usage: pr-review-verdict <pr-number> <convinced|not-convinced|needs-decision> <verdict-comment-file>
 #        `needs-decision` (HEY-82) posts a COMMENT review, which neither approves nor blocks: the only objection is a departure from a plan decision whose premise the pull request shows is false, and a person
-#        decides. It is refused over a standing review at an equal patch as `not-convinced` is, and its file is kept the same way; a standing COMMENT refuses nothing, so the next verdict posts.
+#        decides. It is refused over a standing review at an equal patch as `not-convinced` is, and its file is kept the same way; a standing COMMENT refuses nothing, so the next verdict posts, with ONE exception (HEY-118): a
+#        `needs-decision` whose body equals the newest verdict review at the head, itself a `needs a decision` comment, posts nothing and exits 0 (see `refuse_repeat_decision`).
 # Exit:  0  the review posted (attribution is best-effort and never changes this)
 #        2  a malformed call, or an environment failure offered as a verdict (nothing was sent to `gh` for either)
 #        3  REFUSED: the pull request already has a verdict at an equal patch (a11ign#3050) -- an APPROVED or CHANGES_REQUESTED review whose
@@ -134,6 +135,16 @@ derive_session() {
   done
 }
 
+# `$1` as jq's `@tsv` spells it: a backslash, a newline, a tab and a carriage return as `\\`, `\n`, `\t` and `\r`, so a multi-line body read from the API is compared as one line.
+tsv_spelling() {
+  local text="$1"
+  text="${text//\\/\\\\}"
+  text="${text//$'\n'/\\n}"
+  text="${text//$'\t'/\\t}"
+  text="${text//$'\r'/\\r}"
+  printf '%s' "$text"
+}
+
 # Records who posted the review that carries `$body`. Returns non-zero when it could not, having said why.
 attribute() {
   local session="${A11Y_REVIEWER_SESSION:-}"
@@ -163,10 +174,7 @@ attribute() {
   IFS=$'\t' read -r url sha posted <<<"$latest"
   # `@tsv` writes a backslash, a newline, a tab and a carriage return as `\\`, `\n`, `\t` and `\r`, so the whole body is
   # compared in that spelling. Comparing the raw text would never match a multi-line body and nothing would be attributed.
-  expected="${body//\\/\\\\}"
-  expected="${expected//$'\n'/\\n}"
-  expected="${expected//$'\t'/\\t}"
-  expected="${expected//$'\r'/\\r}"
+  expected="$(tsv_spelling "$body")"
   if [[ "$posted" != "$expected" ]]; then
     echo "pr-review-verdict: #$n's newest review is not the one just posted; not attributing it (#2127)." >&2
     return 1
@@ -397,6 +405,35 @@ refuse_second_review() {
   done <<<"$reviews"
 }
 
+# THE SAME QUESTION IS ASKED ONCE (HEY-118). On a11ign/announcement-emulator#84 the reviewer's `needs a decision` went through this door twice in 22 seconds with a byte-identical body, each post with its own attribution
+# status. The refusal above deliberately skips COMMENTED reviews (a standing COMMENT refuses nothing, so the next verdict posts), so nothing stopped the repeat; the reviewer itself and the pool's re-post of a verdict file both
+# come through here, which makes this the one place to stop it. ONLY A `needs-decision` WHOSE BODY EQUALS THE NEWEST VERDICT REVIEW AT THE HEAD, and that one a COMMENTED review: a different body is a new question (a re-review after a
+# Decision was added, HEY-82) and posts, and so does a `convinced` or `not-convinced` after the question. A trailing `<!-- decided-by: ... -->` line (the wrapper appends one to a posted body) and trailing whitespace are not part of the
+# question. EXIT 0, NOT 3: the verdict the caller meant IS on the pull request, so nothing is a refusal; exit 3 would have the board keep a `refused-` copy, comment it on the pull request and route a stand-off (A11-290) over a verdict that
+# already stands. No attribution status is set, since the first post set it. The claim IS set to the verdict: a re-review that claimed the head again would otherwise leave its claim standing until its lease ran out. A read that fails is COULD-NOT-TELL.
+
+# `$1` a body in the spelling of `tsv_spelling`, without its trailing whitespace and its trailing `decided-by` line.
+question_of() {
+  sed -E 's/(\\[nrt]| )+$//; s/<!-- decided-by:[^>]*-->$//; s/(\\[nrt]| )+$//' <<<"$1"
+}
+
+refuse_repeat_decision() {
+  local standing when state commit_id url posted commit line_end='\n'
+  # THE NEWEST REVIEW THAT OPENS AS A VERDICT, by any account (the opener is the door's own, so only the reviewer's reviews open so), still standing: not DISMISSED. The commit is the one its opener names, as in `refuse_second_review`, and
+  # `commit_id` where it names none. `awk` and not `head -n 1`: reading to the end leaves `sort` no closed pipe to fail on under `pipefail`.
+  standing="$(gh api "repos/$REPO/pulls/$n/reviews?per_page=100" --paginate \
+      --jq '.[] | .body //= "" | select(.state != "DISMISSED" and (.body | startswith("**Review of #'"$n"' at "))) | [.submitted_at, .state, .commit_id, .html_url, .body] | @tsv' \
+      | sort -r | awk 'NR == 1')" || undetermined "its reviews would not read"
+  [[ -n "$standing" ]] || return 0
+  IFS=$'\t' read -r when state commit_id url posted <<<"$standing"
+  commit="$(named_sha_in "${posted%%"$line_end"*}")" || commit="$commit_id"
+  [[ "$state" == COMMENTED ]] && same_commit "$commit" "$PR_HEAD" || return 0
+  [[ "$(question_of "$posted")" == "$(question_of "$(tsv_spelling "$body")")" ]] || return 0
+  echo "pr-review-verdict: NOT POSTED: this needs a decision already stands at $url for head ${PR_HEAD:0:8}; post nothing more." >&2
+  finish_claim || true
+  exit 0
+}
+
 # THE POST, AND ONE RETRY FOR A TOKEN THAT WAS NOT MINTED OR WAS REJECTED (A11-83). A verdict the reviewer's token could not post was lost before: the
 # reviewer ended its turn with the verdict only in its file, and the pull request showed no review. The one cause a retry can cure is the token,
 # so the retry is for the wrapper's refusal (`app_refuse` in host/gh) and for HTTP 401 only. The failed-mint memo is cleared first, or the retry
@@ -449,6 +486,7 @@ post_review() {
 read_pull_request
 refuse_stale_head
 refuse_second_review
+[[ "$verdict" != needs-decision ]] || refuse_repeat_decision
 
 post_review
 attribute || true
