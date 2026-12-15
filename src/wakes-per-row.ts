@@ -20,6 +20,10 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { sessionOf as sessionOfOrder } from "./token-audit.ts";
 import { rows } from "./plugins/rows.ts";
+import { reviewerTarget } from "./ticket-mode/outcomes/session-subject.ts";
+
+/** `reviewerTarget` lives in a leaf of `ticket-mode/outcomes/` (ADR 0019 step 3), so ticket mode's Codex reader names a reviewer's session without this module; it stays importable from here. */
+export { reviewerTarget };
 
 export const DEFINITIONS = [
   "WAKE: a delivery that starts a model turn in a session -- a transcript `user` record wrapped in `<pasted_content`. /compact, /clear, local-command echoes, the continuation summary and tool results are not wakes.",
@@ -521,19 +525,6 @@ export function workerRowFor(wake: Wake, instances: Instance[], claimedAt: Map<R
   const candidates = live.flatMap((instance) => instance.rows.map((row) => ({ row, start: claimedAt.get(row) ?? instance.spawnedAt ?? -Infinity })));
   const started = candidates.filter((candidate) => candidate.start <= wake.at).sort((a, b) => b.start - a.start);
   return started.length > 0 ? { row: started[0].row } : { reason: "before-any-claim" };
-}
-
-/**
- * `reviewer-3402` is pull request 3402 of the primary repository, `reviewer-agent-org-141` is agent-org#141.
- * @param {string} session
- * @param {string} rowRepo the primary repository; a keyed reviewer's repository is named in the same organisation
- * @returns {{ repo: string, number: number } | null}
- */
-export function reviewerTarget(session: string, rowRepo: string): { repo: string; number: number; } | null {
-  const named = /^reviewer-(?:([a-z0-9-]+?)-)?(\d+)$/.exec(session);
-  // A key ending in -<digits> cannot be declared (project-config.ts), because the name would parse two ways: `reviewer-tool-2-9` is no reviewer.
-  if (!named || (named[1] && /-[0-9]+$/.test(named[1]))) return null;
-  return { repo: named[1] ? `${rowRepo.split("/")[0]}/${named[1]}` : rowRepo, number: Number(named[2]) };
 }
 
 /**

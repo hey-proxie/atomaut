@@ -31,7 +31,7 @@ import { worktreePath } from "./worktree.ts";
 import { followTicketTexts, learnFromBlockers } from "./pool-ticket-text.ts";
 import { readPlanSteps } from "./pool-plan-steps.ts";
 import { readPullDeclarations } from "./pool-pull-declarations.ts";
-import { adoptNamedBlockers, releaseMergedBlockers } from "./pool-blocker-cleared.ts";
+import { adoptNamedBlockers, adoptNamingPulls, releaseMergedBlockers } from "./pool-blocker-cleared.ts";
 import { askUpdate } from "./pool-checks.ts";
 import { recordClosedWork } from "./pool-closed-work.ts";
 import { closeEmptyMember, followHead } from "./pool-restack-close.ts";
@@ -68,6 +68,7 @@ export async function refreshTracker(ctx: PoolContext): Promise<void> {
         // Before the record: a needs-human run that holds no pull request waits on the ones its reason names, which it is told apart from context by having been read open (A11-258).
         adoptNamedBlockers(ctx, pulls);
         update(ctx, (queue) => recordPullStates(queue, pulls, ctx.now()));
+        await adoptNamingPulls(ctx);
       }
     } catch {
       // the tracker could not be asked: the next refresh asks again

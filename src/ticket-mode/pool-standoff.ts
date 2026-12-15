@@ -9,6 +9,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import { reviewVerdict as readVerdict, type Verdict } from "../review-verdict.ts";
 import type { Reply } from "../plugins/contracts/code-host.ts";
+import { samePull } from "./board-view/pull-url.ts";
 import { pullsOf } from "./board-view/view-types-and-filters.ts";
 import { blockTextOf, REPLIES_KEPT, settleDecision } from "./pool-deciding.ts";
 import { type PoolContext } from "./pool-context.ts";
@@ -27,7 +28,7 @@ import { isRereviewComment, rereviewComment, standoffPlannerFeedback, standoffWo
 import { attemptAsync } from "../lib/attempt.ts";
 
 /** The run of the queue that holds the pull request at `url`, or undefined when none does (one a person opened, or a run since removed). */
-export const heldBy = (ctx: PoolContext, url: string): Entry | undefined => ctx.store.get().entries.find((entry) => pullsOf(entry).some((pull) => pull.url === url));
+export const heldBy = (ctx: PoolContext, url: string): Entry | undefined => ctx.store.get().entries.find((entry) => pullsOf(entry).some((pull) => samePull(pull.url, url)));
 
 /** How the verdict door names the copy it keeps of a verdict it refuses (`keep_refused_verdict` in `pr-review-verdict.sh`): a verdict file with this name was refused by the door, and the reviewer's own was not. */
 const REFUSED_PREFIX = "refused-";

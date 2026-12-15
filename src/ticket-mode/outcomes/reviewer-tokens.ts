@@ -3,7 +3,7 @@
 //
 // THE REVIEWER WRITES NO TRANSCRIPT THE BOARD KNOWS BY NAME. Codex writes one rollout per session under `<CODEX_HOME>/sessions/YYYY/MM/DD/rollout-*.jsonl`, and its first record
 // (`session_meta`) names the folder it ran in: the seat's checkout, whose last part is the seat's label (`reviewer-<n>`, or `reviewer-<key>-<n>` for another repository). So a review's
-// sessions are the rollouts whose folder ends in its seat's label, read with the trace's own Codex reader (`src/trace/codex-turns.ts`), which splits and prices a request as the trace does.
+// sessions are the rollouts whose folder ends in its seat's label, read with the trace's own Codex reader (`codex-turns.ts`, here), which splits and prices a request as the trace does.
 //
 // A REVIEW OWNS THE TURNS MADE AFTER THE REVIEW BEFORE IT, as a round owns the turns after the round before it (`round-tokens.ts`): a re-review in the same seat starts another session, or
 // resumes one, and a turn is counted once, in the review that made it. A review whose turns cannot be found or read is UNREAD, never 0: it posted a verdict, so it spent something.
@@ -11,7 +11,7 @@
 import { open, readdir, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
-import { eventsOfCodexSession } from "../../trace/codex-turns.ts";
+import { eventsOfCodexSession } from "./codex-turns.ts";
 import { type Turn, type TranscriptRead } from "./round-tokens.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;

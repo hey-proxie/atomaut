@@ -27,10 +27,10 @@ test("no messaging key is off, a key that names no provider says so, and a file 
   assert.match("why" in unreadable ? unreadable.why : "", /^project\.json could not be read: /);
 });
 
-test("a ticket-only host declares no project, so messaging is not configured on it, and an unreadable host file says so", async () => {
+test("a ticket-only host keeps its messaging in tickets.messaging, so with none it says so by name, and an unreadable host file says so", async () => {
   const host = join(tmpDir("messaging-state-"), "host.json");
   writeFileSync(host, JSON.stringify({ clones: { app: "/tmp/app" }, tickets: {} }));
-  assert.deepEqual(await messagingStateOfFile(host), { provider: null, why: "this machine declares no project, so messaging is not configured" });
+  assert.deepEqual(await messagingStateOfFile(host), { provider: null, why: "host.json's tickets.messaging is not set, so messaging is off", place: { file: "host.json", block: "tickets.messaging" } });
   const missing = await messagingStateOfFile(join(tmpDir("messaging-state-"), "absent.json"));
   assert.match("why" in missing ? missing.why : "", /the host file .*absent\.json cannot be read, so project\.json is not found/);
 });

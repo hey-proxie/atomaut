@@ -70,7 +70,7 @@ function candidatesOf(entry: Entry, listed: readonly NamingPull[]): Candidate[] 
  * The pull requests of the repositories the board reviews that are `key`'s, in any state, as the code host lists them. None when the host cannot be asked, and the reason is said in the log: the board must not
  * stop a start or a Respond for it.
  */
-async function ticketPullsOf(ctx: PoolContext, key: string): Promise<readonly NamingPull[]> {
+export async function ticketPullsOf(ctx: PoolContext, key: string): Promise<readonly NamingPull[]> {
   const { codeHost, settings } = ctx;
   if (codeHost.pullsNaming === undefined) return [];
   try {

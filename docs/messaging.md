@@ -41,6 +41,26 @@ so there is nothing to pair. Its `identity` names the room and no person, and it
 `offset.json`. Voice numbers its events from the clock, far above Telegram's update ids, so Telegram, asked from such an offset, would skip every update.
 [`plugins/voice/README.md`](../plugins/voice/README.md) has its settings, what it needs on the machine and how to talk to it. A message from a spoken provider (one whose capabilities say `spoken`) reaches the liaison with the spoken-persona lines (`SPOKEN_PERSONA` in `src/messaging/spoken.ts`) in its order, telling it the reply will be heard: short, with no tables, paths or time stamps; a Telegram message is unchanged. [Moving to the voice plugin](guide/voice-cut-over.md) is the order to switch a Mac over in.
 
+## On a ticket-only host (HEY-102)
+
+A ticket-only host is a host file with a `tickets` block, no `primary` and no projects. It has no project, so there is no `project.json` to hold a `messaging` key. Its messaging is the
+**`tickets.messaging`** key of the host file (`$AGENT_ORG_HOST`), with the same keys and the same refusals as a project's `messaging` key: one parser reads both, and a refusal names the file and the
+key it read (`<host file>: tickets.messaging.liveDelivery: ...`, where a project's reads `<project.json>: messaging.liveDelivery: ...`). The host's shape alone chooses the place (HEY-101's rule), never
+whether the key is present: a host with a project reads only its `project.json`, exactly as before, and refuses a `tickets.messaging` in its host file by name.
+
+```json
+"tickets": { "messaging": { "provider": "voice", "liveDelivery": ["liaison"] } }
+```
+
+- `agent-org plugin install voice` writes it (there is no separate ticket-mode command), with `host.json.bak` beside the file; `enable`, `disable`, `config` and `uninstall` change it the same way,
+  and a value the reader refuses is not written. The Settings page shows the key and does not edit it.
+- `agent-org messaging:listen` reads it. A ticket-only host with **no** `tickets.messaging` refuses (exit 2) and says where messaging is set, because the listener runs on such a host only when someone
+  asked for messaging; under launchd the refusal exits 0, as every refusal of the listener does. `enabled: false` is OFF, exit 0.
+- `agent-org doctor` runs the plugin's rows there: for voice, `voice Whisper`, `voice Kokoro`, `voice microphone` and `voice listener microphone` (and the ffmpeg and player rows), each failing by name
+  as on a project host. Their fix lines name `agent-org plugin config voice <setting>=<value>`, which writes whichever place the host uses.
+- A ticket-only host has no project to hold a milestones file, so `tickets.messaging.milestones` is refused by name. `summary` is accepted, but the daily summary is not sent there: `messaging:watch`,
+  which sends it, stays off on a ticket-only host (HEY-101).
+
 ## Contract 1.2: what a voice provider needs (HEY-68)
 
 1.2 only adds. A provider that declares none of it, Telegram today, behaves as before, and each new conformance check is listed as skipped with its reason.

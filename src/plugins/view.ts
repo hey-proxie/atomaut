@@ -16,8 +16,23 @@ export type PluginState = "enabled" | "disabled" | "available";
 export type PluginView = Readonly<{ name: string; state: PluginState; contract: string; where: string; description: string; refusal: string | null }>;
 export type ConcernView = Readonly<{ concern: Concern; label: string; enabled: string | null; source: string; plugins: readonly PluginView[]; note: string | null }>;
 
-/** What the project's `messaging` key says, which is read from `project.json` and not from a provider block: the plugin it names, whether it is enabled, and its settings. */
-export type MessagingState = Readonly<{ provider: string; enabled: boolean; settings: Readonly<Record<string, unknown>> } | { provider: null; why: string }>;
+/** Where messaging is configured: the project's `messaging` key, or, on a ticket-only host with no project, the host file's `tickets.messaging` (HEY-102). */
+export type MessagingPlace = Readonly<{ file: "project.json" | "host.json"; block: "messaging" | "tickets.messaging" }>;
+
+export const PROJECT_MESSAGING: MessagingPlace = { file: "project.json", block: "messaging" };
+export const HOST_MESSAGING: MessagingPlace = { file: "host.json", block: "tickets.messaging" };
+
+/** The place that `state`, a messaging state, says its key is in: the project's, unless it says it is a ticket-only host's. */
+export const messagingPlaceOf = (state: MessagingState): MessagingPlace => state.place ?? PROJECT_MESSAGING;
+
+/** The `place` as a sentence says it: `project.json's messaging key`, or `host.json's tickets.messaging`. */
+export const messagingPlaceWords = (place: MessagingPlace): string => (place.file === "project.json" ? `${place.file}'s ${place.block} key` : `${place.file}'s ${place.block}`);
+
+/**
+ * What the messaging key says, which is read from `project.json` (or, on a ticket-only host, `tickets.messaging` of the host file) and not from a provider block: the plugin it names, whether it is enabled, and its
+ * settings. `place` says which file holds it; absent is the project's, as before HEY-102.
+ */
+export type MessagingState = Readonly<{ provider: string; enabled: boolean; settings: Readonly<Record<string, unknown>>; place?: MessagingPlace } | { provider: null; why: string; place?: MessagingPlace }>;
 
 /** The default each block takes with no block and no alias, in the words doctor says it with. */
 export const DEFAULT_TEXT: Readonly<Record<string, string>> = {
@@ -39,7 +54,7 @@ export function viewConcerns(providers: Providers, catalog: Catalog, messaging: 
 function viewOfMessaging(catalog: Catalog, messaging: MessagingState): ConcernView {
   const named = messaging.provider;
   const enabled = named !== null && "enabled" in messaging && messaging.enabled;
-  const source = named === null ? messaging.why : "configured in project.json's messaging key";
+  const source = named === null ? messaging.why : `configured in ${messagingPlaceWords(messaging.place ?? PROJECT_MESSAGING)}`;
   const plugins = pluginsOfConcern(catalog, "messaging").map((plugin): PluginView => ({
     name: plugin.name, state: plugin.name !== named ? "available" : enabled ? "enabled" : "disabled", contract: plugin.contract, where: whereOf(plugin), description: plugin.description,
     refusal: enableRefusal(plugin) ?? fakeRefusal(plugin),

@@ -256,7 +256,7 @@ function needsYouAct(entry: ViewEntry): string {
   const key = entry.ticket.key;
   if (entry.phase !== "finished") return `${paneShows(entry)}answer the dialog${answersWith(entry)}`;
   if (entry.mergeNote !== undefined) return "no board action: a person merges it, or decides why it is not merging";
-  return `record the person's decision in the ticket's Decisions, then retry(key: "${key}") or respond(key: "${key}")`;
+  return `record the person's decision in the ticket's Decisions, then retry(key: "${key}") or respond(key: "${key}"); or dismiss(key: "${key}", confirm: true) once nothing is left for the run`;
 }
 
 /** How the dialog of `entry`, a run not finished, is answered: with `pane_input` or in the run's terminal while it holds a workspace (HEY-5), else in the terminal. PURE. */

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { appendFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { PRICES } from "../../trace/prices.ts";
+import { PRICES } from "./prices.ts";
 import { appendOutcome, outcomeRecordOf, outcomesPath, type OutcomeRecord, type OutcomeReview, type OutcomeRound } from "./outcome-record.ts";
 import { PRICED_AT, pricesOf } from "./prices-config.ts";
 import { rollupOf } from "./rollup.ts";

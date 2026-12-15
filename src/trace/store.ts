@@ -28,18 +28,20 @@
 import { appendFileSync, closeSync, constants, copyFileSync, existsSync, fstatSync, fsyncSync, mkdirSync, openSync, readSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { sessionOf } from "../token-audit.ts";
-import { isWake, matchLedger, reviewerTarget } from "../wakes-per-row.ts";
+import { isWake, matchLedger } from "../wakes-per-row.ts";
 import type { LedgerEntry } from "../wakes-per-row.ts";
 import type { EndedDeferral } from "../deferral-log.ts";
 import type { GithubKind } from "./github-events.ts";
 import { restampStoreBytes } from "./ingest-state.ts";
 import { type Tokens, tokensOf } from "./tokens.ts";
-import { COST_PRECISION, costAt, PRICES } from "./prices.ts";
+import { COST_PRECISION, costOf, PRICES } from "./prices.ts";
+import { type Rec, readRecords } from "../ticket-mode/outcomes/jsonl-records.ts";
+import { subjectOfSession } from "../ticket-mode/outcomes/session-subject.ts";
 
-// A turn's usage, split as it is priced, lives in `tokens.ts`, a leaf module that imports nothing, so ticket mode reads it without this module's row-mode imports (A11-430).
+// A turn's usage, split as it is priced, lives in `ticket-mode/outcomes/tokens.ts`, a leaf module that imports nothing, so ticket mode reads it without this module's row-mode imports (A11-430).
 export { type Tokens, tokensOf };
-// The price table and the formula live in `prices.ts`, a leaf, so ticket mode prices its outcome records at prices from its config with the same formula (A11-430).
-export { PRICES };
+// The price table and the formula live in `ticket-mode/outcomes/prices.ts`, a leaf (A11-430); `costOf` is the formula at the table. A transcript's records and a session's subject live in leaves beside it (ADR 0019 step 3). All stay importable from here.
+export { costOf, PRICES, type Rec, readRecords, subjectOfSession };
 import type { Carry, Previous } from "./ingest-state.ts";
 import { attempt } from "../lib/attempt.ts";
 
@@ -99,15 +101,6 @@ export function repriceEvents(events: TraceEvent[]): TraceEvent[] {
   });
 }
 
-/**
- * Cost of a turn at the prices in {@link PRICES}, or `null` when the model has no price: an unpriced turn is unknown, and 0 would say it was free.
- * @param cacheReadRate dollars per million for the cache-read tokens in place of the model's own: how `trace cost` reads a turn the way Claude Code's own display does
- */
-export function costOf(model: string | undefined, tokens: Tokens, cacheReadRate?: number): number | null {
-  return costAt(PRICES, model, tokens, cacheReadRate);
-}
-
-
 // The order's subject: which row or pull request a ledger cause key is about
 
 /** Causes whose key ends in a bare number, and what that number is. A cause not listed is NOT guessed at: its subject is unknown, not absent. */
@@ -128,17 +121,6 @@ export function eventsOfDeferrals(spans: EndedDeferral[], rowRepo: string): Trac
     const named = isSessionOnly ? subjectOfSession(session, rowRepo) : { ...subject, ...several };
     return { id: `deferral:${key}:${startMs}`, kind: "deferral", source: "deferral-log", at: endMs, session, ...named, cause, causeKey: key, wakeId: null, startedAt: startMs, completedAt: endMs, how };
   });
-}
-
-/**
- * What a session's NAME says when the order's key says nothing: a spawned `worker-<n>` is row n and `reviewer-<n>` is pull request n.
- */
-export function subjectOfSession(session: string, rowRepo: string) {
-  const worker = /^worker-(\d+)$/.exec(session);
-  if (worker) return { row: Number(worker[1]), pr: null, repo: null };
-  const reviewer = reviewerTarget(session, rowRepo);
-  if (reviewer) return { row: null, pr: reviewer.number, repo: reviewer.repo === rowRepo ? null : reviewer.repo.split("/")[1] };
-  return { row: null, pr: null, repo: null };
 }
 
 /**
@@ -187,8 +169,6 @@ export const QUIET_MS = 5 * 60 * 1000;
 
 /** How long a consumed ledger line is remembered: it must exceed wakes-per-row's `LEDGER_LEAD_MS` (10 min), the window in which a later wake could claim it again. */
 const LEDGER_MEMORY_MS = 60 * 60 * 1000;
-
-export type Rec = { start: number; index: number; at: number; record: any };
 
 type MessageGroup = { id: string; first: number; last: number; record: any };
 
@@ -283,35 +263,6 @@ function messageGroups(records: Rec[]): MessageGroup[] {
     if (id && record.message.usage) byMessage.set(id, { id, first: byMessage.get(id)?.first ?? position, last: position, record });
   }
   return [...byMessage.values()];
-}
-
-/**
- * @param text one transcript, or the part of one that starts at a line boundary
- * @returns `start` is a byte offset into `text`; `unreadable` the start of each line that is not JSON;
- *   `tail` where a final line WITHOUT its newline begins when it is not JSON (a half-written line, to be read again), else `null`; `end` where the readable text ends
- */
-export function readRecords(text: string): { records: Rec[]; unreadable: number[]; end: number; tail: number | null; } {
-  const records: Rec[] = [];
-  const unreadable: number[] = [];
-  let start = 0;
-  const lines = text.split("\n");
-  for (const [index, line] of lines.entries()) {
-    if (line.trim()) takeLine(line, { start, index }, { records, unreadable });
-    start += Buffer.byteLength(line) + 1;
-  }
-  const lastLineStart = Buffer.byteLength(text) - Buffer.byteLength(lines[lines.length - 1]);
-  const tail = unreadable.at(-1) === lastLineStart ? lastLineStart : null;
-  return { records, unreadable, end: tail ?? Buffer.byteLength(text), tail };
-}
-
-/** Puts `line`, found at `position`, into `into`: as a record, or as unreadable (a live transcript's last line is often half written: counted and reported, never silently dropped). */
-function takeLine(line: string, position: { start: number; index: number; }, into: { records: Rec[]; unreadable: number[]; }) {
-  try {
-    const record = JSON.parse(line);
-    into.records.push({ ...position, at: Date.parse(record?.timestamp), record });
-  } catch {
-    into.unreadable.push(position.start);
-  }
 }
 
 /**

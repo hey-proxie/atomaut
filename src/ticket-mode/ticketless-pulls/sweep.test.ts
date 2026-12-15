@@ -77,6 +77,24 @@ test("A11-542: one a ticket's run holds, one by an author outside the org and a 
   assert.deepEqual(loadSignals(stateDir).map(({ reason }) => reason.split(" (")[0]), ["a11ign/a11ign #5755"]);
 });
 
+/** HEY-108: the repository was transferred (a11ign/a11ign is hey-proxie/atomaut now): GitHub lists the pull request under its new name, and a run may have recorded it under either. */
+const MOVED = "https://github.com/hey-proxie/atomaut/pull/2311";
+const OLD_NAME = "https://github.com/a11ign/a11ign/pull/2311";
+
+for (const [what, recorded] of [["under its new name", MOVED], ["under its new name, spelled in another case with a trailing slash", "https://github.com/Hey-Proxie/atomaut/pull/2311/"], ["under the name it had before the transfer", OLD_NAME]] as const) {
+  test(`HEY-108: a pull request of a transferred repository that a ticket's run recorded ${what} is held, so it is no ticketless-pull`, async () => {
+    const { ctx, stateDir } = boardOf(world({ urls: [MOVED], states: { [MOVED]: blocked() }, feedback: { [MOVED]: GREEN }, entries: [holding(recorded)] }));
+    await sync(ctx);
+    assert.deepEqual(loadSignals(stateDir), []);
+  });
+}
+
+test("HEY-108: a transferred repository's pull request that no run holds under either name is still one ticketless-pull signal", async () => {
+  const { ctx, stateDir } = boardOf(world({ urls: [MOVED], states: { [MOVED]: blocked() }, feedback: { [MOVED]: GREEN }, entries: [holding(SWEEP)] }));
+  await sync(ctx);
+  assert.deepEqual(loadSignals(stateDir).map(({ reason }) => reason.split(" (")[0]), ["hey-proxie/atomaut #2311"]);
+});
+
 /** The reads that answer "could not ask", each what a world whose first sweep wrote the signal reads next. */
 const UNKNOWN_READS: readonly (readonly [string, Partial<World>])[] = [
   ["an unread review state", { states: { [SWEEP]: null } }],

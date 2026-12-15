@@ -6,10 +6,11 @@ import type { PullSnapshots } from "./pull-snapshot.ts";
 
 /**
  * THE ADDRESSES OF THE OPEN PULL REQUESTS OF `repo`, or `null` for "could not ask": a repository that cannot be read, and a list the snapshot read in part (more were open than its pages held).
- * `null` is never "nothing is open" (#1286): a caller that refuses on an open pull request must not read a failed read as an empty list.
+ * `null` is never "nothing is open" (#1286): a caller that refuses on an open pull request must not read a failed read as an empty list. Each address is the one GitHub gives the pull request (HEY-108): a repository that was transferred is still
+ * asked for under the name the clone has it by, and an address built from that name is not the pull request's own. One that GitHub gave none is built from `repo`.
  */
 export async function openPullUrlsOf(repo: string, snapshots: PullSnapshots): Promise<string[] | null> {
   const snapshot = await snapshots.snapshot(repo);
   if (snapshot === null || !snapshot.complete) return null;
-  return [...snapshot.pulls.keys()].map((number) => `https://github.com/${repo}/pull/${number}`);
+  return [...snapshot.pulls.entries()].map(([number, node]) => (typeof node.url === "string" ? node.url : `https://github.com/${repo}/pull/${number}`));
 }
