@@ -27,20 +27,32 @@ export type Waiting = Readonly<{ fetch: typeof fetch; sleep: Sleep; now: () => n
  * an error that names the first server still down; it is not a refusal.
  */
 export async function waitForServers(servers: readonly Server[], waiting: Waiting): Promise<void> {
-  const patience = { until: waiting.now() + WAIT_MS, said: new Set<string>() };
+  const patience = new Patience(waiting.now() + WAIT_MS, waiting.log);
   for (let down = await serversDown(servers, waiting.fetch); down.length > 0 && waiting.signal?.aborted !== true; down = await serversDown(servers, waiting.fetch)) {
-    await waitOnFor(down, patience, waiting);
+    patience.spend(down, waiting.now());
+    await waiting.sleep(PROBE_EVERY_MS);
   }
 }
 
-/** One wait on the `down` servers, as `waiting` says. `patience` holds the time to give up at and the servers already said to be waited for: it says it is waiting for each other one, gives up with an error once the time has passed, and sleeps until the next probe. */
-async function waitOnFor(down: readonly Server[], patience: Readonly<{ until: number; said: Set<string> }>, waiting: Waiting): Promise<void> {
-  if (waiting.now() >= patience.until) throw new Error(`voice: ${down[0].name} is not answering at ${down[0].url} after ${WAIT_MS / 1000} s`);
-  for (const server of down.filter(({ name }) => !patience.said.has(name))) {
-    patience.said.add(server.name);
-    waiting.log(`voice: waiting for ${server.name} at ${server.url}`);
+/** How long the listener waits, and what it has said about it: it says once for each server that it is waiting, and gives up with an error once the time `until` has passed. */
+class Patience {
+  readonly #until: number;
+  readonly #log: (line: string) => void;
+  readonly #said = new Set<string>();
+
+  constructor(until: number, log: (line: string) => void) {
+    this.#until = until;
+    this.#log = log;
   }
-  await waiting.sleep(PROBE_EVERY_MS);
+
+  /** Waits one more probe on the `down` servers at the time `now`. THROWS, naming the first, once the time is up. */
+  spend(down: readonly Server[], now: number): void {
+    if (now >= this.#until) throw new Error(`voice: ${down[0].name} is not answering at ${down[0].url} after ${WAIT_MS / 1000} s`);
+    for (const server of down.filter(({ name }) => !this.#said.has(name))) {
+      this.#said.add(server.name);
+      this.#log(`voice: waiting for ${server.name} at ${server.url}`);
+    }
+  }
 }
 
 /** Those of `servers` that do not answer `fetchImpl`. */
