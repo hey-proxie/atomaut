@@ -489,7 +489,8 @@ async function watchStall(ctx: PoolContext, entry: Entry, seen: string): Promise
   const find = () => store.get().entries.find((e) => e.ticket.key === entry.ticket.key)?.working;
   const before = find();
   const wasResumed = before?.resumed === true;
-  const background = seen === "working" ? null : await runBackground(ctx, entry);
+  // A declared wait ignores background work (`watchWorking`), so its transcript is not read for it.
+  const background = seen === "working" || before?.waits !== undefined ? null : await runBackground(ctx, entry);
   if (before !== undefined && (seen === "idle" || seen === "done")) pollWhenDue(waitPolls, name, before, now, waitSeamsOf(ctx, entry, before));
   const judged = before === undefined ? null : judgedWait(waitPolls, name, before);
   // One time for every ticket of a batch, so a wake they share carries the same `at` on each.
