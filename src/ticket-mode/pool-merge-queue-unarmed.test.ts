@@ -6,14 +6,16 @@ import assert from "node:assert/strict";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import type { MergeFlow, PullFeedback, StackMergeFacts } from "../plugins/contracts/code-host.ts";
 import { poolFixture } from "./pool-fixture.ts";
+import { queueNote } from "./board-view/run-reason.ts";
 import { firingWaits, unroutedWaits, type FiringWait } from "./unrouted-waits/detect.ts";
 import type { Entry, Outcome } from "./queue/queue-entries-and-outcomes.ts";
 
 const REPO = "a11ign/agent-org";
-const URL = `https://github.com/${REPO}/pull/2146`;
+const NUMBER = 2146;
+const URL = `https://github.com/${REPO}/pull/${NUMBER}`;
 const HEAD = "c3f2b457e09fb02e0e46763028d538694c498674";
 const PUSHED = "d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3";
-const ARMED = { repo: REPO, number: 2146 };
+const ARMED = { repo: REPO, number: NUMBER };
 const FLOW: MergeFlow = { autoMerge: true, armWorkflow: true, defaultBranch: "main", private: false, mergeBot: false };
 const APPROVED: Partial<PullFeedback> = { reviewDecision: "approved", verdictAtHead: "approved", armed: false };
 const READY: Outcome = { kind: "ready-pr", prs: [{ repo: "agent-org", url: URL }] } as Outcome;
@@ -38,7 +40,7 @@ function stuckRun(seen: Seen = {}) {
   const clock = { at: START };
   const fixture = poolFixture({ keys: ["NBF-1"], tickets: { drafts: false }, now: () => clock.at });
   const host = createFakeCodeHost("worker-bot");
-  host.seedPull(REPO, 2146, { head: HEAD, base: seen.base ?? "main", queue: { queued: false, removals: [] }, feedback: { ...APPROVED, ...seen.feedback } });
+  host.seedPull(REPO, NUMBER, { head: HEAD, base: seen.base ?? "main", queue: { queued: false, removals: [] }, feedback: { ...APPROVED, ...seen.feedback } });
   if (seen.flow !== null) host.seedMergeFlow(REPO, seen.flow ?? FLOW);
   if (seen.stack !== undefined) host.stackMerges.facts.set(URL, seen.stack);
   const queue = fixture.store.get();
@@ -72,6 +74,7 @@ test("HEY-56: the card gets no line for the ask: the record keeps when it was ma
   await run.watchAt(0);
   await run.watchAt(16);
   assert.deepEqual(run.entry().queueHeads?.[URL], { head: HEAD, step: "asked", removals: 0, armAskedAt: START + 16 * MINUTE });
+  assert.equal(queueNote(run.entry()), null);
 });
 
 test("HEY-56: a new head gets its own ask, 15 minutes after it is first read stuck", async () => {
@@ -86,7 +89,7 @@ test("HEY-56: a new head gets its own ask, 15 minutes after it is first read stu
   assert.equal(run.entry().queueHeads?.[URL]?.head, PUSHED);
 });
 
-test("HEY-56: a pull request that is armed, stacked, conflicting, unapproved or in a repository with no merge flow is not asked about", async () => {
+test("HEY-56: no ask is made where something other than auto-merge keeps the pull request out, or where the board cannot tell or may not ask", async () => {
   const cases: readonly (readonly [string, Seen])[] = [
     ["auto-merge is on", { feedback: { armed: true } }],
     ["the host does not say whether it is armed", { feedback: { armed: undefined } }],

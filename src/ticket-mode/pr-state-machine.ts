@@ -460,7 +460,7 @@ function namedNote({ reason, actor }: QueueRemoval): string {
  * (`roundEnded`). PURE.
  */
 function rearmStep(pull: QueuePull, record: QueueHead, because: string): QueueStep {
-  const blocked = noRearmBecause(pull, record);
+  const blocked = noArmBecause(pull, record);
   if (blocked === null) return { do: "ask-arm-bot", record, because };
   const rest = withoutKeys(record, "refused");
   const note = `removed from the merge queue: ${because}; not armed again: ${blocked}`;
@@ -468,8 +468,8 @@ function rearmStep(pull: QueuePull, record: QueueHead, because: string): QueueSt
   return answer({ ...rest, step: record.step === "held" ? "held" : "named", ...(startedRound(record) ? { roundEnded: true } : {}), note: kept }, [`${pull.url} was ${note}`]);
 }
 
-/** Why the board does not ask the arm bot to arm the pull request again at this record, or null when it may. PURE. */
-function noRearmBecause({ canRearm, read }: QueuePull, record: QueueHead): string | null {
+/** Why the board does not ask the arm bot to arm the pull request at this record, first or again, or null when it may. PURE. */
+function noArmBecause({ canRearm, read }: QueuePull, record: QueueHead): string | null {
   if (!canRearm) return "the code host cannot ask the arm bot";
   if (record.step === "held") return record.held === true ? "it is held from the arm bot" : "it is to be held from the arm bot, which the code host has not done yet";
   if ((record.rearms ?? 0) >= MAX_REARMS) return `the arm bot was asked ${MAX_REARMS} times at this head already`;
@@ -520,10 +520,10 @@ function atHead(pull: QueuePull, known: QueueHead | undefined): QueueStep {
   return onRemoved(pull, known?.step === "asked" ? undefined : known, newest);
 }
 
-/** The `newest` removal of `pull`, as a first one or as a repeat of what `answered` holds. A head that was only named for another reason (no round, no failed job) is still owed the round a removal for failed checks gets. PURE. */
-function onRemoved(pull: QueuePull, answered: QueueHead | undefined, newest: QueueRemoval): QueueStep {
-  const named = answered !== undefined && isNamedOnly(answered) && isFailedChecks(newest) ? answered : undefined;
-  const current = named === undefined ? answered : undefined;
+/** The `newest` removal of `pull`, as a first one or as a repeat of what `known` holds. A head that was only named for another reason (no round, no failed job) is still owed the round a removal for failed checks gets. PURE. */
+function onRemoved(pull: QueuePull, known: QueueHead | undefined, newest: QueueRemoval): QueueStep {
+  const named = known !== undefined && isNamedOnly(known) && isFailedChecks(newest) ? known : undefined;
+  const current = named === undefined ? known : undefined;
   if (current?.step === "retrying") return onRetrying(pull, current);
   if (current !== undefined) return onRepeated(pull, current);
   const count = failedCount(queueOf(pull));
@@ -540,7 +540,7 @@ const isFirstAskOwed = (known: QueueHead | undefined): boolean => known === unde
 function onNeverRemoved(pull: QueuePull, known: QueueHead | undefined): QueueStep {
   if (pull.unarmedSince === undefined || !isFirstAskOwed(known)) return answer(known);
   const record: QueueHead = known ?? { head: headOf(pull), step: "asked", removals: 0 };
-  if (noRearmBecause(pull, record) !== null) return answer(known);
+  if (noArmBecause(pull, record) !== null) return answer(known);
   return { do: "ask-arm-bot", record, because: `approved, green and unarmed for ${NOT_MERGING_MINUTES} minutes` };
 }
 
@@ -668,7 +668,7 @@ function onFailure(pull: QueuePull, seen: FailedRead): QueueStep {
 function retryOrRound(pull: QueuePull, seen: FailedRead): QueueStep {
   const { failure, count, prior } = seen;
   if (failure === null || !canRetry(pull, failure, count)) return roundStep(pull, seen);
-  const blocked = noRearmBecause(pull, { head: headOf(pull), step: "rearmed", removals: count, ...carriedFrom(prior) });
+  const blocked = noArmBecause(pull, { head: headOf(pull), step: "rearmed", removals: count, ...carriedFrom(prior) });
   if (blocked !== null) return sayingFirst([`the failed jobs of the merge group behind ${pull.url} are not rerun: ${blocked}`], roundStep(pull, seen));
   const addresses = failure.jobs.map(({ detailsUrl }) => detailsUrl);
   const runs = addresses.map(runIdOf).filter((id): id is number => id !== null);
@@ -697,9 +697,9 @@ function onHeld(pull: QueuePull, { record, count, then, why }: On<"held">): Queu
   return sayingFirst(said, afterHold(pull, held, then));
 }
 
-/** The answer once the arm bot was `asked` about `pull`, or refused the ask: the first ask of a head nothing was removed at, or a re-arm after a removal. PURE. */
-function onArmed(pull: QueuePull, asked: On<"armed">): QueueStep {
-  return asked.record.step === "asked" ? onFirstAsk(pull, asked) : onRearmed(pull, asked);
+/** The answer to the `event` of an ask of the arm bot about `pull`, taken or refused: the first ask of a head nothing was removed at, or a re-arm after a removal. PURE. */
+function onArmed(pull: QueuePull, event: On<"armed">): QueueStep {
+  return event.record.step === "asked" ? onFirstAsk(pull, event) : onRearmed(pull, event);
 }
 
 /**

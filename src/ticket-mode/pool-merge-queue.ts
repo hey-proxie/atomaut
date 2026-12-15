@@ -108,7 +108,7 @@ const WHEN_NOTHING_TO_FIX = "If nothing in your change causes it, push nothing a
  */
 const roundIsOver = (entry: Entry): boolean => entry.handedBack === undefined && entry.outcome?.kind !== "needs-human";
 
-/** The open `pull` of the run `entry` as the machine reads it, over `ctx`'s code host: its address `url`, its `read`, and what the board itself knows of it. PURE. */
+/** The open `pull` of the run `entry` as the machine reads it, over `ctx`'s code host: its address `url`, its `read`, and what the board itself knows of it. */
 const queuePullOf = (ctx: PoolContext, entry: Entry, pull: Pull): QueuePull => {
   const unarmedSince = unarmedSinceOf(ctx, entry, pull);
   const { url, read } = pull;
@@ -117,7 +117,7 @@ const queuePullOf = (ctx: PoolContext, entry: Entry, pull: Pull): QueuePull => {
 
 /**
  * Since when the run `entry` has had the pull request at `url` approved, green and unarmed, at the head its `read` is of, where `ctx`'s board may ask the arm bot to arm it first (HEY-56), else undefined. The watch's mark on the head (`markedHeads`)
- * says it is not merging for want of auto-merge alone; time the pull request spent armed does not count toward the minutes. PURE apart from the clock.
+ * says it is not merging for want of auto-merge alone; time the pull request spent armed does not count toward the minutes. Reads the pool's clock and its cache of merge flows.
  */
 function unarmedSinceOf(ctx: PoolContext, entry: Entry, { url, read }: Pull): number | undefined {
   const head = entry.pullHeads?.[url];
@@ -134,7 +134,7 @@ function unarmedSinceOf(ctx: PoolContext, entry: Entry, { url, read }: Pull): nu
 function isFirstAskBarred(ctx: PoolContext, entry: Entry, url: string): boolean {
   const repository = stackMergeRequestOf(url)?.repo;
   const flow = repository === undefined ? undefined : ctx.mergeFlows.get(repository)?.flow;
-  return (flow ?? null) === null || isRefusalNote(entry.retargets?.[url] ?? "");
+  return !flow || isRefusalNote(entry.retargets?.[url] ?? "");
 }
 
 /**
