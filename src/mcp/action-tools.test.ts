@@ -13,6 +13,7 @@ const STOPPED: ViewEntry = { ...A11_256, phase: "finished", outcome: { kind: "st
 const NO_PULL: ViewEntry = { ticket: { key: "A11-700", url: "u", branch: "b" }, phase: "finished", trackerState: "started", outcome: { kind: "needs-human", reason: "q" } };
 const QUEUED_701: ViewEntry = { ticket: { key: "A11-701", url: "u", branch: "b" }, phase: "queued", trackerState: "unstarted" };
 const LEFT_ON_BOARD: ViewEntry = { ...NO_PULL, ticket: { key: "A11-702", url: "u", branch: "b" } };
+const TALK_SESSION: ViewEntry = { ticket: { key: "A11-703", url: "u", branch: "b" }, phase: "queued", trackerState: "started", talk: true };
 const REMOVE_REFUSAL = "A11-700 is finished, not queued: Remove takes only a queued run off the queue; Dismiss takes a finished run off the board";
 
 const ROUTES: Routes = {
@@ -28,11 +29,13 @@ const ROUTES: Routes = {
   "POST /api/queue/A11-700/remove": () => [409, { error: REMOVE_REFUSAL }],
   "POST /api/queue/A11-700/dismiss": queueOf([]),
   "POST /api/queue/A11-701/remove": queueOf([]),
+  "POST /api/queue/A11-703/remove": queueOf([{ ...NO_PULL, ticket: TALK_SESSION.ticket }]),
   "POST /api/queue/A11-702/remove": queueOf([LEFT_ON_BOARD]),
   "POST /api/queue/A11-500/retry": () => [409, { error: "A11-500 cannot be retried: its run is still at work" }],
   "GET /api/queue/A11-390": { entry: PR_2017_RUN, runLog: [] },
   "GET /api/queue/A11-700": { entry: NO_PULL, runLog: [] },
   "GET /api/queue/A11-701": { entry: QUEUED_701, runLog: [] },
+  "GET /api/queue/A11-703": { entry: TALK_SESSION, runLog: [] },
   "GET /api/queue/A11-702": { entry: LEFT_ON_BOARD, runLog: [] },
   "POST /api/paused": (body) => [200, queueOf([A11_232], { paused: body.paused === true })],
   "POST /api/queue/A11-1/decision": (body) => (body.text === "Ship it behind a flag." ? [200, { key: "A11-1", added: body.who !== "again", heading: "## Decisions (the chairman, 2026-12-04)" }]
@@ -130,6 +133,11 @@ test("remove with confirm: true takes a queued run off, and says so only because
   assert.equal(isError, undefined);
   assert.equal(text, "removed A11-701; A11-701 is no longer on the board");
   assert.deepEqual(posts(calls), [{ method: "POST", path: "/api/queue/A11-701/remove", body: {} }]);
+});
+
+test("HEY-107: remove of a queued talk session is done when the finished run it replaced comes back under the same key", async () => {
+  const { text, isError } = await act("remove", { key: "A11-703", confirm: true });
+  assert.deepEqual({ text, isError }, { text: "removed A11-703; A11-703 is now finished (needs-you)", isError: undefined });
 });
 
 test("HEY-107: remove of a finished run is the board's own refusal, never \"removed\"", async () => {

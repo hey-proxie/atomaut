@@ -8,7 +8,7 @@ import { pullLabel } from "../ticket-mode/board-view/pull-label.ts";
 import { isParked, runStatus } from "../ticket-mode/board-view/pull-status-and-notes.ts";
 import type { DecisionWritten } from "../ticket-mode/decision-route.ts";
 import type { QueuedChoice } from "../ticket-mode/queue/queue-rechoose.ts";
-import { openPulls } from "../ticket-mode/board-view/view-types-and-filters.ts";
+import { openPulls, type ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
 import { type Args, CONFIRM_SCHEMA, confirmRefusal, KEY_SCHEMA, keyArg, keysArg, objectSchema, optionalFlag, optionalText, textArg } from "./args.ts";
 import type { BoardClient } from "./board-client.ts";
 import { entryOf, type QueueRead, readAsks, readConfig, readEntry } from "./board-reads.ts";
@@ -118,9 +118,15 @@ async function remove(deps: ActionDeps, args: Args): Promise<ToolAnswer> {
   const unconfirmed = confirmRefusal(args, `removing ${key}`);
   if (unconfirmed !== null) return unconfirmed;
   const { entry } = await readEntry(deps.board, key);
+  const open = openPullRefusal(entry, "removing", "close or merge it first, or stop the run");
+  return open ?? takenOff(deps, entry, "remove");
+}
+
+/** The refusal for taking `entry`'s run off the board while its ticket has an open pull request, which the run is the board's way to answer (`doing` is what was asked, `instead` what to do first); null when it has none. PURE. */
+function openPullRefusal(entry: ViewEntry, doing: string, instead: string): ToolAnswer | null {
   const open = openPulls(entry);
-  if (open.length > 0) return refused(`refused: ${key} has an open pull request (${open.map(({ url }) => pullLabel(url)).join(", ")}), and removing the run would leave it with nothing to answer it: close or merge it first, or stop the run`);
-  return takenOff(deps, key, "remove");
+  if (open.length === 0) return null;
+  return refused(`refused: ${entry.ticket.key} has an open pull request (${open.map(({ url }) => pullLabel(url)).join(", ")}), and ${doing} the run would leave it with nothing to answer it: ${instead}`);
 }
 
 /**
@@ -134,27 +140,31 @@ async function dismiss(deps: ActionDeps, args: Args): Promise<ToolAnswer> {
   const unconfirmed = confirmRefusal(args, `dismissing ${key}`);
   if (unconfirmed !== null) return unconfirmed;
   const { entry } = await readEntry(deps.board, key);
-  const open = openPulls(entry);
-  if (open.length > 0) return refused(`refused: ${key} has an open pull request (${open.map(({ url }) => pullLabel(url)).join(", ")}), and dismissing the run would leave it with nothing to answer it: close or merge it first`);
+  const open = openPullRefusal(entry, "dismissing", "close or merge it first");
+  if (open !== null) return open;
   if (entry.phase !== "finished") return refused(`refused: ${key} is ${entry.phase}, not finished: use remove for a queued run, or stop a running one first`);
-  return takenOff(deps, key, "dismiss");
+  return takenOff(deps, entry, "dismiss");
 }
 
 /** What each verb that takes a run off the board says once the board's answer no longer holds the run. */
 const TAKEN_OFF = { remove: "removed", dismiss: "dismissed" } as const;
 
+/** Whether the board's answer shows the run `before` taken off, given the run `left` under its key in that answer (undefined when none): it is gone, or it was queued and is not any more (the finished run a talk session replaced comes back under its key). PURE. */
+const isTakenOff = (before: ViewEntry, left: ViewEntry | undefined): boolean => left === undefined || (before.phase === "queued" && left.phase !== "queued");
+
 /**
- * Post `verb` for `key`, and say it is done only when the board's answer no longer holds the run: a board that answers 200 over a run it left on the board is refused in its own words, never reported as done (HEY-107).
+ * Post `verb` for the run `before`, and say it is done only when the board's answer shows it: the run is gone, or it was queued and is not any more (Remove of a queued talk session puts back the finished run it replaced under the same key). A board that answers 200 over a run it left as it was is refused in its own words, never reported as done (HEY-107).
  *
  * @param deps the board
- * @param key the run's ticket key
+ * @param before the run as the tool read it before posting
  * @param verb the route's verb, `remove` or `dismiss`
  */
-async function takenOff(deps: ActionDeps, key: string, verb: keyof typeof TAKEN_OFF): Promise<ToolAnswer> {
+async function takenOff(deps: ActionDeps, before: ViewEntry, verb: keyof typeof TAKEN_OFF): Promise<ToolAnswer> {
+  const key = before.ticket.key;
   const answer = await deps.board.send(`/api/queue/${encodeURIComponent(key)}/${verb}`, {}) as QueueRead | null;
   const entries = Array.isArray(answer?.entries) ? answer.entries : [];
   const left = entries.find((entry) => entry.ticket.key === key);
-  if (left === undefined) return { text: `${TAKEN_OFF[verb]} ${key}${phaseAfter(answer, key)}` };
+  if (isTakenOff(before, left)) return { text: `${TAKEN_OFF[verb]} ${key}${phaseAfter(answer, key)}` };
   return refused(`refused: ${key} is still on the board, ${left.phase} (${runStatus(left, entries)}): the board did not ${verb} it`);
 }
 
