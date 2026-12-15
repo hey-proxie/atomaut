@@ -189,7 +189,7 @@ type PromptOrder = {
         checkout?: import("./ticket-mode/reviewer-gate/review-checkout.ts").CheckoutDeps; contextRoot?: string; clock?: import("./ticket-mode/seat-prompt/order-clock.ts").OrderClock;
         /** Type the order into a working seat of {@link LIVE_SEATS}. No command-line flag sets it. */
         live?: boolean;
-        /** The herdr session the seat lives in: this host's ({@link homeSeatSession}) by default (HEY-103). */
+        /** The herdr session the seat lives in, `org` unless a caller that means this host's seats passes {@link homeSeatSession} (HEY-103): the tick's callers read an `org` roster. */
         session?: string;
         /** Why a seat is out of usage allowance, or `null`; {@link allowanceRead} by default. */
         allowance?: (label: string) => string | null;
@@ -247,7 +247,7 @@ export function promptOrQueue(order: PromptOrder & { ledger?: LedgerIo; now?: nu
   return code;
 }
 
-function deliverOrQueue({ run, label, text, agents, path, stance, sender, sleep, checkout, contextRoot, clock = orderClockIn(`${dirname(path)}/last-order`), live = false, session = homeSeatSession(),
+function deliverOrQueue({ run, label, text, agents, path, stance, sender, sleep, checkout, contextRoot, clock = orderClockIn(`${dirname(path)}/last-order`), live = false, session = ORG_SESSION,
   allowance = allowanceRead(run, dirname(path), { session }) }: PromptOrder): number {
   // BEFORE `promptable`, because an FYI is held for an IDLE seat too: waking it is the cost this declaration exists to refuse (#3562). A name the org does
   // not know is still refused first, inside `holdFyi`, as for any queued order.
