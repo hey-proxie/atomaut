@@ -678,8 +678,11 @@ function takeBackDelivery(times: Map<string, number[]>, key: string, deliveredAt
   list.splice(at === -1 ? list.length - 1 : at, 1);
 }
 
-/** The one engineer brief, from the repository root: general lessons, the acceptance standard, the resource ban. */
-export const ENGINEER_BRIEF = roleBriefPath("engineer.md").relative;
+/**
+ * The one engineer brief, from the repository root: general lessons, the acceptance standard, the resource ban.
+ * A FUNCTION AND NOT A CONSTANT (HEY-104): its path comes from the project's declaration, which a ticket-only host does not have, so a constant threw when `seat-drain.ts` was imported there.
+ */
+export const engineerBrief = (): string => roleBriefPath("engineer.md").relative;
 
 /**
  * The causeKeys already escalated IN THEIR CURRENT RUN, and so not to be labelled again (#2462).

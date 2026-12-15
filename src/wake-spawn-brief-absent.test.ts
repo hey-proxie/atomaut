@@ -148,7 +148,7 @@ function spawnProblems(source: string): string[] {
   const refusal = /whyNoBrief\(isFile\);\s*if \(unbriefed !== null\) return \{ refusal: `no spawn: \$\{unbriefed\}` \}/;
   if (check === -1 || !refusal.test(worker)) problems.push("spawnWorker no longer refuses a spawn whose engineer brief is absent");
   else if (claim === -1 || check > claim) problems.push("the brief check is no longer before the claim");
-  if (!/the engineer brief is not at \$\{ENGINEER_BRIEF_ABSOLUTE\}/.test(source)) problems.push("the refusal no longer names the brief's absolute path");
+  if (!/the engineer brief is not at \$\{brief\}/.test(source)) problems.push("the refusal no longer names the brief's absolute path");
   return problems;
 }
 

@@ -20,6 +20,7 @@ import { briefRoleSentence, engineerBriefSentence } from "../../spawn-role-brief
 import { ARM, armOf, CALM_FINISH_PARAGRAPH, ROUND_TRIPS_PARAGRAPH, TRIPS_ARM, tripsArmOf } from "../../worker-profile.ts";
 import { isReviewerOrder } from "../reviewer-gate/reviewer-invocation.ts";
 import { CONTEXT_ACTION, isPerRowInstance } from "./context-window.ts";
+import { sessionsFile } from "./handoff-queue.ts";
 import { LAUNCH_PLACEHOLDER } from "./launch-placeholder.ts";
 
 /**
@@ -33,8 +34,11 @@ export type ClaimedRow = { row: number, branch: string, worktree: string, launch
   /** agent-org#1265: what the claim reported doing to the tree's install (`installed`, `install failed: <line>` or `not ready: <what>`); absent when it ran none. */
   install?: string };
 
-/** The same brief by its ABSOLUTE path in the home project, which is what a spawned seat is sent to read (#850). */
-export const ENGINEER_BRIEF_ABSOLUTE = roleBriefPath("engineer.md").absolute;
+/**
+ * The same brief by its ABSOLUTE path in the home project, which is what a spawned seat is sent to read (#850).
+ * A FUNCTION AND NOT A CONSTANT (HEY-104): the path comes from the project's declaration, which a ticket-only host does not have, so a constant threw when this module was imported.
+ */
+export const engineerBriefAbsolute = (): string => roleBriefPath("engineer.md").absolute;
 
 /** A row and the tracker it lives in: `key` is the tracker's (`""` for the first, the project's own). */
 export type RowRef = { key: string; number: number; };
@@ -45,8 +49,8 @@ export type LaunchFacts = { exists?: (path: string) => boolean, worktreesDir?: s
 /** Where {@link addressed} writes what THIS delivery did to the window into an order whose text was composed before the delivery (#3440). */
 export const CONTEXT_PLACEHOLDER = "@@CONTEXT@@";
 
-/** The one sentence that sends an engineer to {@link ENGINEER_BRIEF}; a spawned order carries it WITHOUT the roster test (#3444). Its text is `spawn-role-brief.ts`'s (#828). */
-export const ENGINEER_BRIEF_SENTENCE = engineerBriefSentence(ENGINEER_BRIEF_ABSOLUTE);
+/** The one sentence that sends an engineer to {@link engineerBriefAbsolute}; a spawned order carries it WITHOUT the roster test (#3444). Its text is `spawn-role-brief.ts`'s (#828). */
+export const engineerBriefSentenceOfHome = (): string => engineerBriefSentence(engineerBriefAbsolute());
 
 /** A header field is one token: a cause with a space or a bracket in it would end the header early for `sessionOf`. */
 export const headerToken = (value: string | undefined) => (value ?? "").replace(/[\s\]]+/g, "-") || "none";
@@ -144,7 +148,7 @@ export function addressed(order: { session: string; prompt: string; title?: stri
   const identity = `You are \`${label}\`, an org session in this repository. Use that name wherever a command `
     + `asks which session you are (\`--session=${label}\`).\n\n`;
   if (spawned) {
-    const brief = briefRole === "engineer" ? ENGINEER_BRIEF_SENTENCE : briefRoleSentence(briefRole);
+    const brief = briefRole === "engineer" ? engineerBriefSentenceOfHome() : briefRoleSentence(briefRole);
     return `${identity}${prompt}\n\n${brief}${calmTail(spawned.row)}${tripsTail(spawned.row)}${blastTail(spawned.row, blocking, now)}${haikuBriefTail(model)}`;
   }
   return `${identity}${prompt}\n\n${engineerBriefLine(label, engineers, families)}${autonomyParagraphs(order, label)}`;
@@ -166,7 +170,7 @@ export function addressed(order: { session: string; prompt: string; title?: stri
  *
  * @param [path] the roster file; a parameter so a test can hand it a fixture
  */
-export function engineerRoles(path: string | URL = roleBriefPath("sessions.json").absolute): string[] {
+export function engineerRoles(path: string | URL = sessionsFile()): string[] {
   const { live } = (
     JSON.parse(readFileSync(path, "utf8")) as { live: { name: string, role: string, family?: object }[] });
   return live.filter((s) => s.role === "engineer" && s.family === undefined).map((s) => s.name);
@@ -267,7 +271,7 @@ export function contextSentence(context: string | undefined) {
  */
 export function engineerBriefLine(label: string, engineers: string[], families: readonly import("../../arm-pr.ts").SpareFamily[]) {
   if (!engineers.includes(label) && familyMember(label, families) === null) return "";
-  return `${ENGINEER_BRIEF_SENTENCE}\n\n`;
+  return `${engineerBriefSentenceOfHome()}\n\n`;
 }
 
 /**

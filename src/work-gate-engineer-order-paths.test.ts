@@ -23,7 +23,7 @@ import { profileFor } from "./worker-profile.ts";
 import { worktreeTargetReason } from "./row-claim.ts";
 import { addressed, launchAdvice, HOST_REPOS, PRIMARY_CHECKOUT } from "./wake/fyi-queue.ts";
 import { engineerRoles } from "./wake/pull-request-spawn-orders.ts";
-import { ENGINEER_BRIEF } from "./wake/session-endings.ts";
+import { engineerBrief } from "./wake/session-endings.ts";
 import { HOME_CHECKOUT } from "./project-config.ts";
 import { SPARE_FAMILIES } from "./arm-pr.ts";
 
@@ -42,7 +42,7 @@ const gateOrder = () => {
 
 // THE BRIEF'S OWN ABSOLUTE PATH IS NOT A WORKTREE (#850): the engineer is sent to read it by its path in the home project, so it is the one
 // host path in the text that names no directory to work in, and it is left out of what is counted here.
-const BRIEF_PATH = join(HOME_CHECKOUT, ENGINEER_BRIEF);
+const BRIEF_PATH = join(HOME_CHECKOUT, engineerBrief());
 const paths = (text: string) => (text.match(PATH_RE) ?? [])
   .filter((path) => (path.startsWith(`${HOST_REPOS}/`) || path.startsWith(PRIMARY_CHECKOUT)) && path !== BRIEF_PATH);
 

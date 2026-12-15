@@ -11,8 +11,8 @@ import { defaultRun } from "../reviewer-gate-sync.ts";
 import { spawnInvocation } from "../ticket-mode/reviewer-gate/reviewer-invocation.ts";
 export { spawnInvocation, REVIEWER_CAUSES, type ReviewerEntry } from "../ticket-mode/reviewer-gate/reviewer-invocation.ts";
 export { reviewerEnvironment, reviewerTokenDir, REVIEWER_TOKEN_REFRESH_SECONDS, APP_TOKEN_SCRIPT, APP_TOKEN_MINT_TIMEOUT_MS, type ReviewerApp, reviewerAppOf, reviewedRepositoryOf, REVIEW_CHECKOUT_ROOT, reviewCheckoutPath } from "../ticket-mode/reviewer-gate/reviewer-environment.ts";
-import { type ClaimedRow, ENGINEER_BRIEF_ABSOLUTE, engineerRoles } from "../ticket-mode/seat-prompt/delivered-text.ts";
-export { type ClaimedRow, ENGINEER_BRIEF_ABSOLUTE, engineerRoles } from "../ticket-mode/seat-prompt/delivered-text.ts";
+import { type ClaimedRow, engineerBriefAbsolute, engineerRoles } from "../ticket-mode/seat-prompt/delivered-text.ts";
+export { type ClaimedRow, engineerBriefAbsolute, engineerRoles } from "../ticket-mode/seat-prompt/delivered-text.ts";
 
 /**
  * `ineligibleReason`, NARROWED TO THE ORDER'S OWN ROW for a ready-row offer (agent-org#459): an instance of the spare family is offered the row it was
@@ -264,12 +264,13 @@ function isRegularFile(path: string): boolean {
 
 /**
  * Why a pane started now would be sent to read a brief that is not there, or `null` (#869, `ceo`'s addition 2 on #850). The pane is
- * told to read {@link ENGINEER_BRIEF_ABSOLUTE} before anything else; a path that is not a file leaves it idle on a read that
+ * told to read {@link engineerBriefAbsolute} before anything else; a path that is not a file leaves it idle on a read that
  * cannot succeed, so the spawn is refused before the claim, with the path named.
  * @param [isFile] a parameter so a test can hand it a fixture; a DIRECTORY at the path is not a brief, as it is not a host declaration ({@link whyNoHost})
  */
 export function whyNoBrief(isFile: (path: string) => boolean = isRegularFile): string | null {
-  return isFile(ENGINEER_BRIEF_ABSOLUTE) ? null : `the engineer brief is not at ${ENGINEER_BRIEF_ABSOLUTE}`;
+  const brief = engineerBriefAbsolute();
+  return isFile(brief) ? null : `the engineer brief is not at ${brief}`;
 }
 
 /**

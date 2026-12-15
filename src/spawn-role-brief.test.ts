@@ -14,7 +14,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { addressed } from "./wake/fyi-queue.ts";
-import { ENGINEER_BRIEF } from "./wake/session-endings.ts";
+import { engineerBrief } from "./wake/session-endings.ts";
 import { HOME_CHECKOUT } from "./project-config.ts";
 import { SPAWN_BRIEF_ROLES, engineerBriefSentence, briefRoleSentence } from "./spawn-role-brief.ts";
 import { moduleSource } from "./lib/source-text-reads.ts";
@@ -42,7 +42,7 @@ function fixtureRoot(files: string[]): string {
 
 test("the default is the engineer's, and its sentence is the text at origin/main, byte for byte", () => {
   assert.ok(Buffer.byteLength(MAIN_SENTENCE) > 100, "the pinned sentence is not empty, so an empty sentence cannot pass");
-  assert.equal(engineerBriefSentence(ENGINEER_BRIEF), MAIN_SENTENCE);
+  assert.equal(engineerBriefSentence(engineerBrief()), MAIN_SENTENCE);
   assert.equal(briefRoleSentence(), MAIN_SENTENCE);
   assert.equal(briefRoleSentence("engineer"), MAIN_SENTENCE);
   assert.equal(spawn(), spawn({ briefRole: "engineer" }));

@@ -31,7 +31,7 @@ import { pathToFileURL } from "node:url";
 import { parseArgs, promisify } from "node:util";
 
 import { completionPath } from "../lib/tick-completion.ts";
-import { MessagingConfigRefusal, type MessagingOn, readMessagingConfig } from "./config.ts";
+import { hostMessagingConfig, MessagingConfigRefusal, type MessagingOn, messagingRootOf, TICKET_ONLY_CHECKOUT } from "./config.ts";
 import { createLedger, describeError, readLedgerLines } from "./ledger.ts";
 import { createGhReaders } from "./placeholders.ts";
 import type { AsyncRowsRun } from "../plugins/contracts/code-host-rows-facts.ts";
@@ -134,16 +134,30 @@ async function replyFromCommandLine(argv: string[], deps: CommandDeps): Promise<
 
 /** The configuration to send `message` under, or why the command refuses to start, as `deps` find the host. */
 function checkStart(message: { text: string; replyTo: string | undefined; }, deps: CommandDeps): { config: MessagingOn; } | { refusal: string; } {
-  const { root, env, home } = deps;
+  const { env, home } = deps;
   const flag = flagShapedWord(message.text);
   if (flag !== undefined) return { refusal: flagRefusal(flag) };
-  const config = readMessagingConfig(resolve(root), { home });
-  if (!config.enabled) return { refusal: "chairman:reply: messaging is OFF (no `messaging` key in .agent-org/project.json); nothing was sent" };
+  const config = hostMessagingConfig({ root: commandRoot(deps), hostPath: env.AGENT_ORG_HOST ?? "", home });
+  if (!config.enabled) return { refusal: offRefusal(deps) };
   if (!accountIsDeclared(env)) return { refusal: "chairman:reply: no GitHub account is declared (GH_CONFIG_DIR, or an agent workspace); refusing to read as whoever `gh` last logged in as (#1967)" };
   if (!isKnownInbound(message.replyTo, defaultLedgerPath(home))) {
     return { refusal: `chairman:reply: REFUSED --to ${message.replyTo}: no message from the chairman with that ref is in the ledger, so the reply would answer nothing; nothing was sent` };
   }
   return { config };
+}
+
+/**
+ * The root `deps` read the host's messaging under: the blank {@link TICKET_ONLY_CHECKOUT} when `$AGENT_ORG_HOST` names a ticket-only host's file (HEY-104: that host has no project, and the
+ * liaison seat the board starts there runs from a folder of its own), else the directory `deps.root` names, as an absolute path.
+ */
+function commandRoot(deps: CommandDeps): string {
+  return messagingRootOf({ cwd: resolve(deps.root), hostPath: deps.env.AGENT_ORG_HOST });
+}
+
+/** Why the command refuses, for the host `deps` describe, whose messaging is off: it names the place it read. */
+function offRefusal(deps: CommandDeps): string {
+  const place = commandRoot(deps) === TICKET_ONLY_CHECKOUT ? `no \`tickets.messaging\` key, or \`enabled\` is false, in ${deps.env.AGENT_ORG_HOST}` : "no `messaging` key in .agent-org/project.json";
+  return `chairman:reply: messaging is OFF (${place}); nothing was sent`;
 }
 
 /** Writes `line` with `err` and returns the refused code. */
@@ -152,10 +166,13 @@ function refuseSaying(err: (line: string) => void, line: string): number {
   return EXIT.refused;
 }
 
-/** The readers over the host `deps` describe. */
+/** The readers over the host `deps` describe. A ticket-only host has no project, so it names no tracker repository, fleet files or tick, and the placeholders that read them refuse by name. */
 async function commandReaders(deps: CommandDeps) {
-  const { root, env, home, now, wakeLedgerPath, gh, systemctl, err } = deps;
-  return createGhReaders({ gh, systemctl, repo: trackerRepo(resolve(root)), ...await hostFiles({ root: resolve(root), wakeLedger: () => wakeLedgerPath({ home, env }), err }), now });
+  const { env, home, now, wakeLedgerPath, gh, systemctl, err } = deps;
+  const root = commandRoot(deps);
+  const hasNoProject = root === TICKET_ONLY_CHECKOUT;
+  const files = hasNoProject ? {} : await hostFiles({ root, wakeLedger: () => wakeLedgerPath({ home, env }), err });
+  return createGhReaders({ gh, systemctl, repo: hasNoProject ? undefined : trackerRepo(root), ...files, now });
 }
 
 /** Builds the provider the configuration in `checked` names, sends `message` through the checks with its readers, and reports what became of it on the streams of `deps`. */

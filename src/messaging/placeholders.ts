@@ -246,36 +246,42 @@ async function readThing(thing: string, readers: Readers): Promise<{ value: any;
  *
  * `fleet` and `gate` read FILES, not GitHub, so the host that has them names them (`fleet`: the two files `fleet-watch` writes; `gateRecordPath`: the record
  * the tick writes at the end of `main()`). A host that names none gets a reader that refuses and says so, never a guess at a path.
+ *
+ * `repo` is the tracker's repository. A host with no project (a ticket-only one, HEY-104) names none: the readers of its rows and pull requests then refuse by name, as `fleet` and `gate` do without their files.
  */
 export function createGhReaders({ gh, systemctl, repo, fleet, gateRecordPath, now = Date.now }: {
-        gh: AsyncRowsRun; systemctl: (argv: string[]) => Promise<string>; repo: string;
+        gh: AsyncRowsRun; systemctl: (argv: string[]) => Promise<string>; repo: string | undefined;
         fleet?: { statePath: string; capturesPath: string; }; gateRecordPath?: string; now?: () => number;
     }): Readers {
   const github = { api: async (path: string) => rows().restGetAsync({ path, run: gh }) };
+  const tracker = (): string => {
+    if (repo === undefined) throw new TypeError("this host has no project, so the rows and pull requests of a tracker cannot be read from it");
+    return repo;
+  };
   return {
     async issue(number) {
-      const issue = await github.api(`repos/${repo}/issues/${number}`);
+      const issue = await github.api(`repos/${tracker()}/issues/${number}`);
       // The issues endpoint answers for a pull request too, and "the row's state" of one would be a different fact than its pull request's.
       if (issue.pull_request !== undefined) throw new TypeError(`${number} is a pull request: ask for {{pr:${number}.state}}`);
       return { number: issue.number, state: issue.state, labels: issue.labels.map((label: any) => String(label?.name ?? label)) };
     },
     async pr(number) {
-      const [pull, decision] = await Promise.all([github.api(`repos/${repo}/pulls/${number}`), rows().pullReviewDecisionAsync({ repo, number, run: gh })]);
+      const [pull, decision] = await Promise.all([github.api(`repos/${tracker()}/pulls/${number}`), rows().pullReviewDecisionAsync({ repo: tracker(), number, run: gh })]);
       // `reviewDecision` is EMPTY when the base requires no approval (`.claude/rules/main-review-requirement.md`): that is a reading, and it says "none".
       return { number: pull.number, state: pull.merged_at ? "merged" : pull.state, review: decision || "none" };
     },
     async run(id) {
-      const run = await github.api(`repos/${repo}/actions/runs/${id}`);
+      const run = await github.api(`repos/${tracker()}/actions/runs/${id}`);
       return { status: run.status, conclusion: run.conclusion ?? null };
     },
     async ready() {
-      return { count: (await readWaitingRows({ github, repo })).length };
+      return { count: (await readWaitingRows({ github, repo: tracker() })).length };
     },
     async open() {
-      return { count: await countOpenRows(github, repo) };
+      return { count: await countOpenRows(github, tracker()) };
     },
     async lastMerge() {
-      return { at: await readLastMerge({ github, repo }) };
+      return { at: await readLastMerge({ github, repo: tracker() }) };
     },
     async unit(name) {
       const properties = parseProperties(await systemctl(["--user", "show", name, "-p", "ActiveState,LoadState"]));
@@ -284,7 +290,7 @@ export function createGhReaders({ gh, systemctl, repo, fleet, gateRecordPath, no
       return { state: fieldValue(properties.ActiveState, "ActiveState") };
     },
     async comment(id) {
-      const comment = await github.api(`repos/${repo}/issues/comments/${id}`);
+      const comment = await github.api(`repos/${tracker()}/issues/comments/${id}`);
       return { body: comment.body, url: comment.html_url };
     },
     async fleet() {

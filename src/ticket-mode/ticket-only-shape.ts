@@ -5,6 +5,9 @@
  */
 import { isObject } from "./json-value.ts";
 
+/** What `HOME_CHECKOUT` is for a ticket-only host (`isTicketOnlyHost`): there is no project checkout, so nothing may be read from one. Here, in a leaf, so a reader that must not load `project-config.ts` can name it. */
+export const TICKET_ONLY_CHECKOUT = "";
+
 /** Whether the parsed host file `host` is a ticket-only host's: a `tickets` block, no `primary`, and no projects (`projects` absent or an empty list). */
 export function hasTicketOnlyShape(host: unknown): boolean {
   if (!isObject(host) || Object.hasOwn(host, "primary") || !isObject(host.tickets)) return false;

@@ -23,7 +23,7 @@ import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sandboxGitEnv } from "./lib/git-env.ts";
 import { folderOf } from "./lib/settings-root.ts";
-import { hasTicketOnlyShape } from "./ticket-mode/ticket-only-shape.ts";
+import { hasTicketOnlyShape, TICKET_ONLY_CHECKOUT } from "./ticket-mode/ticket-only-shape.ts";
 
 export { SETTINGS_FOLDER } from "./lib/settings-root.ts";
 
@@ -107,8 +107,7 @@ const isRoute = (value: unknown): value is RouteName => typeof value === "string
  */
 export const HOST_ENV = "AGENT_ORG_HOST";
 
-/** What `HOME_CHECKOUT` is for a ticket-only host (`isTicketOnlyHost`): there is no project checkout, so nothing may be read from one. */
-export const TICKET_ONLY_CHECKOUT = "";
+export { TICKET_ONLY_CHECKOUT };
 
 /**
  * The declaration a ticket-only run reads: one blank tracker and one blank repository, and no leak patterns of its own. Modules the row path owns read
