@@ -1,3 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: declaredGhAccount -- every herdr call here is injected or a fake `herdr` on PATH; no case asks which GitHub account the host declares
 /**
  * HEY-69: the drain that delivers a queued chat message as soon as the liaison is free, over an injected herdr and delivery and a temp queue file.
  *
@@ -150,4 +152,32 @@ test("an account at its limit is seen as a tick sees it, over every seat on the 
   assert.deepEqual(asked, [["liaison", "ceo"]]);
   assert.deepEqual(calls, []);
   assert.deepEqual(readHandoffs(run.queuePath).map((entry) => entry.id), [run.mine.id, run.theirs.id]);
+});
+
+test("HEY-103: on a ticket host the wait, the roster, the allowance read, the clear and the order are all in the host's session", async () => {
+  const calls: string[][] = [];
+  const run = (args: string[]) => {
+    calls.push(args);
+    if (args.includes("list")) return JSON.stringify({ result: { workspaces: [{ workspace_id: "w1", label: "liaison", agent_status: "idle" }], panes: [] } });
+    return "{}";
+  };
+  const harnessed = harness({ session: "board-x", run, agents: undefined, pause: () => null, deliver: recordingDelivery(calls) });
+  await harnessed.drain("liaison", harnessed.queuePath);
+  assert.deepEqual(harnessed.waits.map((wait) => wait.args.slice(0, 2)), [["--session", "board-x"]]);
+  const verbs = calls.map((args) => `${args[1]} ${args[2]} ${args[3]}`);
+  for (const verb of ["workspace list", "agent get", "agent prompt"]) assert.ok(verbs.some((seen) => seen.endsWith(verb)), `${verb} was called: ${verbs.join("; ")}`);
+  assert.deepEqual([...new Set(calls.map((args) => args[1]))], ["board-x"]);
+});
+
+test("HEY-103: with no session given, the host this test run lays (a project host) keeps the drain in `org`", async () => {
+  const calls: string[][] = [];
+  const run = (args: string[]) => {
+    calls.push(args);
+    return args.includes("list") ? JSON.stringify({ result: { workspaces: [{ workspace_id: "w1", label: "liaison", agent_status: "idle" }], panes: [] } }) : "{}";
+  };
+  const harnessed = harness({ run, agents: undefined, pause: () => null, deliver: recordingDelivery(calls) });
+  await harnessed.drain("liaison", harnessed.queuePath);
+  assert.deepEqual(harnessed.waits.map((wait) => wait.args.slice(0, 2)), [["--session", "org"]]);
+  assert.ok(calls.length > 0);
+  assert.deepEqual([...new Set(calls.map((args) => args[1]))], ["org"]);
 });

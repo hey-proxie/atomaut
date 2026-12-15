@@ -39,6 +39,7 @@
 // test file says which of its cases ran against which.
 
 import { readAgents } from "../herdr-agents.ts";
+import { homeSeatSession, SeatSessionRefusal } from "../seat-session.ts";
 import { isAccepted } from "./inbound.ts";
 import { describeError } from "./ledger.ts";
 import { SPOKEN_PERSONA } from "./spoken.ts";
@@ -96,11 +97,11 @@ type Route = { queuePath: string | undefined; agents: () => { label: string; sta
 type SentRoute = Route & { sender: string; };
 
 /**
- * `queuePath` is left out by the listener, so the port names it (the real queue's own file); a test gives one. `send` is the provider's; `agents` is herdr's roster (the queue refuses a session herdr does not know); `queue` is the port, real by default.
+ * `queuePath` is left out by the listener, so the port names it (the real queue's own file); a test gives one. `send` is the provider's; `agents` is herdr's roster, by default of the session this host's seats live in (HEY-103; the queue refuses a session herdr does not know); `queue` is the port, real by default.
  * `live` is the project's `messaging.liveDelivery` (HEY-69): the recipients typed into while working. A message still queued for the liaison is handed
  * to the port's `drainWhenFree`, with `until`, which ends its wait; `ceo` gets neither. `spoken` is the provider's `spoken` capability: a message it forwards reaches the recipient with `SPOKEN_PERSONA`, so the reply is made for the ear.
  */
-export function createConverse({ chairman, queuePath, ledger, send, maxText = 4096, agents = readAgents, now = Date.now, queue, live = [], until, spoken = false }: {
+export function createConverse({ chairman, queuePath, ledger, send, maxText = 4096, agents = homeRoster, now = Date.now, queue, live = [], until, spoken = false }: {
         chairman: { userId: number; chatId: number; }; queuePath?: string;
         ledger: { append: (entry: Record<string, unknown>) => Record<string, any>; };
         send: (message: { text: string; replyTo?: string; }) => Promise<{ messageRef: string; }>; maxText?: number;
@@ -318,10 +319,33 @@ export function buttonOrderText({ text, messageRef }: { text: string; messageRef
   ].join("\n");
 }
 
-/** The real queue: `prompt:session`'s and the gate's own, imported only when a message arrives */
-export async function realQueue(): Promise<QueuePort> {
+/**
+ * Herdr's roster in the session this host's seats live in. A host whose session cannot be told (HEY-103) is a roster herdr did not give, said on stderr: the queue then holds the
+ * message, and `promptOrQueue` refuses to type into it, so the next recipient is tried as for any refusal.
+ */
+function homeRoster(): ReturnType<typeof readAgents> {
+  try {
+    return readAgents(undefined, { session: homeSeatSession() });
+  } catch (error) {
+    return unknownRoster(error);
+  }
+}
+
+/** The roster of a host whose session cannot be told (`error`): none, said on stderr. Any other `error` was not expected, and is thrown on. */
+function unknownRoster(error: unknown): null {
+  if (!(error instanceof SeatSessionRefusal)) throw error;
+  process.stderr.write(`${describeError(error)}\n`);
+  return null;
+}
+
+/**
+ * The real queue: `prompt:session`'s and the gate's own, imported only when a message arrives. Each order is typed in the herdr session `seatSession` answers (this host's by default), asked per
+ * order, so a host that cannot say it is a refusal of that order and not a throw out of the listener.
+ */
+export async function realQueue(seatSession: () => string = homeSeatSession): Promise<QueuePort> {
   const [session, wake, { drainWhenFree }] = await Promise.all([import("../prompt-session.ts"), import("../ticket-mode/seat-prompt/handoff-queue.ts"), import("../seat-drain.ts")]);
   const { promptOrQueue, defaultRun, attributed, EXIT, STANCE, NOT_QUEUED_PREFIX } = session;
   // The queue file `prompt:session` and the gate resolve from no `--ledger`: asked of `wake.ts`, so the file's name is defined once, there.
-  return { promptOrQueue, run: defaultRun, NOT_QUEUED_PREFIX, attributed, EXIT, STANCE, drainWhenFree, handoffId: wake.handoffId, readHandoffs: wake.readHandoffs, defaultQueuePath: () => wake.handoffQueuePath(wake.ledgerPathFrom([])) };
+  const promptInHostSession: typeof promptOrQueue = (order) => promptOrQueue({ session: seatSession(), ...order });
+  return { promptOrQueue: promptInHostSession, run: defaultRun, NOT_QUEUED_PREFIX, attributed, EXIT, STANCE, drainWhenFree, handoffId: wake.handoffId, readHandoffs: wake.readHandoffs, defaultQueuePath: () => wake.handoffQueuePath(wake.ledgerPathFrom([])) };
 }

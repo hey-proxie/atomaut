@@ -6,7 +6,7 @@
  * @module
  */
 
-import { herdrAgentName, herdrReason } from "../../herdr-agents.ts";
+import { herdrAgentName, herdrReason, ORG_SESSION, type SessionOption } from "../../herdr-agents.ts";
 import { CONTEXT_ACTION, keepsContext, overThreshold, recentOrderAction } from "./context-window.ts";
 import { SESSIONS_FILE } from "./handoff-queue.ts";
 import { NO_CLOCK, type OrderClock } from "./order-clock.ts";
@@ -51,17 +51,18 @@ export const CLEAR_SETTLE_MS = 5_000;
  *
  *
  *   `sleep` is `clearContext`'s settle, passed on as it came; `contextRoot` is {@link instanceCacheRead}'s transcript root;
- *   `sessions` the roster {@link isPersistentRole} reads; `clock` the seat's last-order record and the time, all injectable
+ *   `sessions` the roster {@link isPersistentRole} reads; `clock` the seat's last-order record and the time, all injectable;
+ *   `session` is the herdr session the seat lives in, `org` by default (HEY-103)
  * @returns what was done ({@link CONTEXT_ACTION}), the refusal of
  *   the command that did it, and why a state file kept a clear from being chosen (#4072)
  */
-export function prepareContext(run: (args: string[]) => string, label: string, { sleep, contextRoot, sessions = SESSIONS_FILE, clock = NO_CLOCK }: { sleep?: (ms: number) => void; contextRoot?: string; sessions?: string | URL; clock?: OrderClock; } = {}): { action: string; refusal: string | null; stateRefusal?: string; } {
+export function prepareContext(run: (args: string[]) => string, label: string, { sleep, contextRoot, sessions = SESSIONS_FILE, clock = NO_CLOCK, session }: { sleep?: (ms: number) => void; contextRoot?: string; sessions?: string | URL; clock?: OrderClock; } & SessionOption = {}): { action: string; refusal: string | null; stateRefusal?: string; } {
   const { action, stateRefusal } = keepsContext(label, sessions)
     ? { action: overThreshold(label, contextRoot), stateRefusal: null } : recentOrderAction(label, clock, contextRoot);
   // `stateRefusal` rides along only when there is one, so every caller and test that reads the old two-key shape reads it unchanged.
   const why = stateRefusal === null ? {} : { stateRefusal };
-  if (action === CONTEXT_ACTION.CLEARED) return { action, refusal: clearContext(run, label, sleep), ...why };
-  if (action === CONTEXT_ACTION.COMPACTED) return { action, refusal: compactContext(run, label, sleep), ...why };
+  if (action === CONTEXT_ACTION.CLEARED) return { action, refusal: settleAfter(run, label, "/clear", sleep ?? sleepSync, session), ...why };
+  if (action === CONTEXT_ACTION.COMPACTED) return { action, refusal: settleAfter(run, label, "/compact", sleep ?? sleepSync, session), ...why };
   return { action, refusal: null };
 }
 
@@ -112,7 +113,7 @@ export function prepareContext(run: (args: string[]) => string, label: string, {
  *
  *
  * @param [sleep] blocks for `ms`; real by default
- * @returns a refusal to report, or `null` when the context was reset
+ * @returns a refusal to report, or `null` when the context was reset in the org's herdr session ({@link prepareContext} resets in the seat's own through {@link settleAfter})
  */
 export function clearContext(run: (args: string[]) => string, label: string, sleep: (ms: number) => void = sleepSync): string | null {
   return settleAfter(run, label, "/clear", sleep);
@@ -132,7 +133,7 @@ export function clearContext(run: (args: string[]) => string, label: string, sle
  *
  *
  * @param [sleep] blocks for `ms`; real by default
- * @returns a refusal to report, or `null` when the command landed
+ * @returns a refusal to report, or `null` when the command landed in the org's herdr session ({@link prepareContext} compacts in the seat's own through {@link settleAfter})
  */
 export function compactContext(run: (args: string[]) => string, label: string, sleep: (ms: number) => void = sleepSync): string | null {
   return settleAfter(run, label, "/compact", sleep);
@@ -159,12 +160,12 @@ export function settleWaitMs(ms: number, env: NodeJS.ProcessEnv = process.env) {
  * SUBMIT A COMMAND, SETTLE, RETURN -- the shape behind both `/clear` ({@link clearContext}) and `/compact`
  * ({@link compactContext}), because the reason to wait is the same for either: neither moves the agent's
  * status or its `state_change_seq`, so there is nothing to wait FOR but a bounded delay (see
- * {@link clearContext}'s own comment for the measurement that set it).
+ * {@link clearContext}'s own comment for the measurement that set it). `session` is the herdr session the seat lives in, `org` by default (HEY-103).
  *
  *
  * @returns a refusal to report, or `null` when the command landed
  */
-export function settleAfter(run: (args: string[]) => string, label: string, command: string, sleep: (ms: number) => void): string | null {
+export function settleAfter(run: (args: string[]) => string, label: string, command: string, sleep: (ms: number) => void, session: string = ORG_SESSION): string | null {
   try {
     // SUBMIT, SETTLE, THEN THE ORDER -- AND THE SETTLE IS A DELAY BECAUSE THERE IS NO SIGNAL.
     //
@@ -191,8 +192,8 @@ export function settleAfter(run: (args: string[]) => string, label: string, comm
     //
     // The `agent wait` first is still worth its cost: it catches an agent that was mid-turn when the
     // command arrived, where the delay alone would not be enough.
-    run(["--session", "org", "agent", "prompt", herdrAgentName(label), command]);
-    run(["--session", "org", "agent", "wait", herdrAgentName(label), "--until", "idle", "--until", "done",
+    run(["--session", session, "agent", "prompt", herdrAgentName(label), command]);
+    run(["--session", session, "agent", "wait", herdrAgentName(label), "--until", "idle", "--until", "done",
       "--timeout", String(CLEAR_TIMEOUT_MS)]);
     sleep(CLEAR_SETTLE_MS);
     return null;
