@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpDir } from "../lib/tmp-fixture.ts";
@@ -153,6 +153,27 @@ test("HEY-20: the directory is made when absent, the three files are replaced, a
   await writeHerdrMoveTranscripts(out);
   assert.equal(readFileSync(join(out, "notes.txt"), "utf8"), "mine");
   assert.match(readFileSync(join(out, SUCCESS), "utf8"), /^step 1 of 4/);
+});
+
+test("HEY-20: a transcript file that is a symlink is replaced, and what it pointed at is not written", async () => {
+  const machine = scratchMachine();
+  const outside = join(machine.root, "outside.txt");
+  writeFileSync(outside, "not mine");
+  mkdirSync(machine.out);
+  symlinkSync(outside, join(machine.out, SUCCESS));
+  await writeHerdrMoveTranscripts(machine.out);
+  assert.equal(readFileSync(outside, "utf8"), "not mine");
+  assert.match(readFileSync(join(machine.out, SUCCESS), "utf8"), /^step 1 of 4/);
+});
+
+test("HEY-20: a file where the directory should be exits 2 and names it, with no stack trace", async () => {
+  const machine = scratchMachine();
+  const blocker = join(machine.root, "a-file");
+  writeFileSync(blocker, "x");
+  const { code, said } = await mainFor([blocker]);
+  assert.equal(code, 2);
+  assert.equal(said.length, 1);
+  assert.ok(said[0].startsWith(`herdr-move:transcript: cannot write into ${blocker}: `), said[0]);
 });
 
 test("HEY-20: no directory, a second one or an unknown flag exits 2 with the usage line", async () => {

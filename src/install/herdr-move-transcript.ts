@@ -10,7 +10,7 @@
  *   herdr-move-macos-server-never-answers.txt    a unit that starts and a server that never answers in it: steps 1 to 3, then step 4's refusal naming the log and the fix
  *   herdr-move-macos-start-never-settles.txt     a unit whose start never settles, with a 1 s limit: steps 1 and 2, then step 3's time-out message
  *
- * It prints the three paths, one per line, success first. Exit 0; exit 1 when a move did not end within 30 s (its file ends on a line that says so); exit 2 for a refused argument.
+ * It prints the three paths, one per line, success first. Exit 0; exit 1 when a move did not end within 30 s (its file ends on a line that says so); exit 2 for a refused argument or a directory that cannot be written.
  *
  * NOTHING ON THE HOST CHANGES: no program is run (the stand-in's `run` records and answers), every write but one goes into the stand-in's file map, and the one real write is the unit's log folder, made
  * under a scratch HOME in the temp directory and removed when the move ends. A transcript of a stubbed move shows wording, order and ending only: not launchd, and not a real unsettled wait.
@@ -54,8 +54,10 @@ type Written = Readonly<{ path: string; file: string; ended: boolean }>;
 export async function main(argv: string[], out: Pick<Console, "log" | "error"> = console): Promise<number> {
   const dir = directoryOf(argv);
   if (dir === null) return refuse(out);
-  const { paths, unfinished } = await writeHerdrMoveTranscripts(dir);
-  for (const path of paths) out.log(path);
+  const written = await writtenOrRefused(dir, out);
+  if (written === null) return REFUSED;
+  for (const path of written.paths) out.log(path);
+  const { unfinished } = written;
   if (unfinished.length === 0) return OK;
   out.error(`herdr-move:transcript: ${unfinished.join(", ")} did not end within ${MOVE_LIMIT_MS / MS_PER_SECOND}s`);
   return NOT_ENDED;
@@ -69,6 +71,26 @@ function directoryOf(argv: string[]): string | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * What `writeHerdrMoveTranscripts` wrote into `dir`, or null after saying through `out` why a file system error (a file where the directory should be, no permission) stopped it.
+ * @param dir where the transcripts go
+ * @param out where the reason is said
+ */
+async function writtenOrRefused(dir: string, out: Pick<Console, "error">): Promise<Awaited<ReturnType<typeof writeHerdrMoveTranscripts>> | null> {
+  try {
+    return await writeHerdrMoveTranscripts(dir);
+  } catch (err) {
+    return sayCannotWrite(err, dir, out);
+  }
+}
+
+/** Says through `out` why `dir` cannot be written and returns null, when `err` is a file system error; throws any other. */
+function sayCannotWrite(err: unknown, dir: string, out: Pick<Console, "error">): null {
+  if (typeof (err as NodeJS.ErrnoException).code !== "string") throw err;
+  out.error(`herdr-move:transcript: cannot write into ${dir}: ${(err as Error).message}`);
+  return null;
 }
 
 function refuse(out: Pick<Console, "error">): number {
@@ -93,7 +115,8 @@ export async function writeHerdrMoveTranscripts(dir: string, boundMs: number = M
 async function writeTranscript(target: string, one: Case, boundMs: number): Promise<Written> {
   const { lines, ended } = await moveOnScratchHome(one, boundMs);
   const path = join(target, one.file);
-  writeFileSync(path, `${lines.join("\n")}\n`);
+  rmSync(path, { force: true });
+  writeFileSync(path, `${lines.join("\n")}\n`, { flag: "wx" });
   return { path, file: one.file, ended };
 }
 
