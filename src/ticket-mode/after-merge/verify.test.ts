@@ -48,6 +48,12 @@ test("A11-302: the verifier's brief carries the check's ticket, its line quoted,
   assert.deepEqual(["verify", "migrate", "quick", "grill"].map(isCheckRun), [true, true, false, false]);
 });
 
+test("HEY-15: the verifier's brief says how to read a ticket's card, and that the read changes nothing", () => {
+  const brief = verifierBriefSections(check("A11-179#1", { runner: "agent", line: "The card of an unreviewed run does not read Ready to merge." }), "/d");
+  assert.ok(brief.includes("run `agent-org ticket:card <KEY>`"), "the command");
+  assert.ok(brief.includes("It is read-only"), "and that it only reads");
+});
+
 // --- THE MIGRATION ---
 
 const ENTRIES = { kind: "migrated", checks: [

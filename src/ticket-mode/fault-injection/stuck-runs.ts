@@ -1,9 +1,9 @@
 // @ts-check
 // module: which runs a scenario left stuck with no reason shown, and the report that lists them with their run logs (A11-439) -- PURE
 //
-// A RUN IS STUCK WITH NO REASON WHEN ITS CARD SAYS NOTHING OF WHY IT IS WHERE IT IS. The card's status is `runStatus`, and the lines that can say why are the ones the Runs page draws in the card's note (`linesOf` in
-// `ui/src/runs/runs-model.ts`). The page is a package of its own, so its composition is not imported: {@link cardLines} builds the same lines from the same `board-view` builders, leaving out only those that need the page's own
-// context and that no scenario sets (the publisher, the update banner, the pull requests' reviews, the CI line). A status that is its own reason needs no line: a settled run (Completed, Checked, Cancelled) and one that waits
+// A RUN IS STUCK WITH NO REASON WHEN ITS CARD SAYS NOTHING OF WHY IT IS WHERE IT IS. The card's status is `runStatus`, and the lines that can say why are among the ones the card draws in its note (`cardNoteLines`,
+// `board-view/card-note.ts`). {@link cardLines} keeps its own, shorter list from the same `board-view` builders: it leaves out the lines that need the running board and that no scenario sets (the publisher, the update
+// banner, the pull requests' reviews, the CI line), and those that say nothing of why a run is where it is (a `done`'s evidence, a proposed edit, the critical path). A status that is its own reason needs no line: a settled run (Completed, Checked, Cancelled) and one that waits
 // on a review or a merge, whose status says what it waits on. Every other status (In progress, Waiting, Needs you, Failed, Queued, Blocked and the rest) with no line is a run a person would find stuck and not know why.
 //
 // AWAITING REVIEW IS NO REASON ONCE EVERY PULL REQUEST IS APPROVED AT ITS HEAD. Then the review it names has happened, and the run waits on something the status does not say: a11ign/announcement-emulator#32 (A11-342) read
