@@ -87,6 +87,8 @@ You are a verifier run, started by the board. A ticket's change is in a release 
 Do what the line says, with the tools this machine gives you, and look at the real thing: run the command, read the log, open the page, read the file. You only look: change nothing, open no pull request, post nothing, and file no ticket (the board files the follow-up of a failure).
 Read the ticket (${check.key}) and its pull requests if the line refers to what they changed. A prediction is not evidence: say what you saw.
 
+To see what the board shows for a ticket's card, run \`agent-org ticket:card <KEY>\` (add \`--json\` for the fields). It is read-only: it prints the card's status and the line under it (what the run waits on, such as its review or a red check) and changes nothing, so it needs no board key. What only the running board knows is not in that line: a reviewer's live state on a pull request, an update under way, publishing switched off, CI cost. The key and the board's queue, answer and publish routes stay the person's: do not name them.
+
 Then end on one of four outcomes:
 
 - \`passed\`: you saw what the line says is true. The evidence is one line of at most 300 characters saying what you saw and where.

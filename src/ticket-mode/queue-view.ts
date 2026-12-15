@@ -27,7 +27,7 @@ export const LIST_FIELDS = [
   "ticket", "phase", "outcome", "waiting", "prompt", "allowance", "declined", "trackerState", "pullStates", "queuedAt", "startedAt", "finishedAt", "workspace", "pane", "blockers", "model", "effort", "pathsFailure", "pathsRetryAt", "blockersReadAt", "blockersFailure", "toolVersion",
   "stoppedForUpdate", "stoppedForBlocker", "ciHold", "resume", "idleSince", "idleBackground", "sessionWait", "sessionNote", "overlapOverride", "waitSince", "overlapSince", "reservedSince", "repos", "plan", "planned", "ticketChange", "ticketChanges", "learned", "review", "batch", "talkFrom",
   "blockersDeclared", "talk", "partial", "declared", "partialOverruled", "steps", "stepBase", "completedBy", "reopenFailure", "afterMerge", "planSteps", "plannedRepo", "projectRepo", "paths", "regionPaths", "generated", "overlapStack", "pushed", "committedFiles", "stepPaths", "pullFiles", "waitMerged",
-  "published", "worker", "handedBack", "readopted", "lostInRestart", "working", "verdictNotPosted", "reviewerRefused", "retargets", "stackBase", "checkHeads", "queueHeads", "cancelledRerunStopped", "outcomeHeads", "outcomeBlocks", "pullHeads", "tokens", "waitingOnTicket", "opened", "crashRetry", "autoAnswer", "brokenBlockers", "cycleRound",
+  "published", "worker", "handedBack", "readopted", "lostInRestart", "working", "verdictNotPosted", "reviewerRefused", "mergeNote", "retargets", "stackBase", "checkHeads", "queueHeads", "cancelledRerunStopped", "outcomeHeads", "outcomeBlocks", "pullHeads", "tokens", "waitingOnTicket", "opened", "crashRetry", "autoAnswer", "brokenBlockers", "cycleRound",
 ] as const satisfies readonly (keyof Entry)[];
 
 /** What a list draws of a run's ticket. The description and the rest of its text are in the run's full read. */

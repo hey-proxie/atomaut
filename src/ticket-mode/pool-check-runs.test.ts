@@ -69,6 +69,8 @@ test("A11-302: an agent check whose change is installed is given to a verifier r
   assert.equal(started.phase, "running", "the board started the run");
   const brief = readFileSync(join(board.dirOf(started.id), "brief.md"), "utf8");
   assert.match(brief, /# Verify an After-merge check: A11-310#1/);
+  assert.equal(board.herdr.envs.get(started.pane ?? "")?.AGENT_ORG_TICKET_HOST, "/work/.agent-org/host.json", "`ticket:card` in this run reads this board's queue (HEY-15)");
+  assert.equal(board.herdr.envs.get(started.pane ?? "")?.AGENT_ORG_TICKET, undefined, "and the run is still no ticket's");
   assert.ok(brief.includes(`> ${LINE}`), "the line is quoted");
   assert.ok(brief.includes(EVIDENCE), "and the plan's evidence spec");
   assert.match(brief, /A11-310 \(https:\/\/linear\.app\/a11ign\/issue\/A11-310\)/);

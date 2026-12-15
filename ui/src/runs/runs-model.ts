@@ -3,22 +3,10 @@
 // EVERY WORD ABOUT A RUN IS board-view's. The status names, the order, the counts, the runs a filter shows, each line of a row's note and the verbs a run offers come from `src/ticket-mode/board-view.ts`
 // and `board-view/*.ts`, as `ui.html` draws them; this file only arranges what they return. The two small formatters `ui.html` keeps to itself (`length` and `since`) are restated here, since
 // `ui.html` cannot be imported and is retired by A11-202.
-import { reviewLinesOf, safeHref } from "../../../src/ticket-mode/board-view.ts";
-import { learnsLine } from "../../../src/ticket-mode/board-view/ticket-change.ts";
-import { conflictNote } from "../../../src/ticket-mode/board-view/pull-conflict.ts";
-import { checkNote, promptNote, queueNote, reasonOf, updateLines } from "../../../src/ticket-mode/board-view/run-reason.ts";
+import { safeHref } from "../../../src/ticket-mode/board-view.ts";
+import { cardNoteLines, NOTE_JOIN } from "../../../src/ticket-mode/board-view/card-note.ts";
 import { ciNote } from "../../../src/ticket-mode/board-view/ci-note.ts";
-import { readoptNote } from "../../../src/ticket-mode/board-view/readopt-note.ts";
-import { sharedRunNote } from "../../../src/ticket-mode/board-view/run-terminal.ts";
-import { cutListNote } from "../../../src/ticket-mode/board-view/overlap-hold.ts";
-import { cycleNote } from "../../../src/ticket-mode/board-view/wait-cycles.ts";
-import {
-  isParked, overrideNote, rebaseNote, releasedNote, retargetNote, runsShown, shownStatus, stackedOn, stackNote, statusCounts, verdictNote, waitNote, waitsOn, workingNote,
-} from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
-import { crashedHoldsNote, crashedRunOf, isCrashedBlocker } from "../../../src/ticket-mode/board-view/crashed-blockers.ts";
-import { stackedOnItNote, stackWaitNote } from "../../../src/ticket-mode/board-view/stack-wait.ts";
-import { criticalPathNote } from "../../../src/ticket-mode/board-view/critical-path.ts";
-import { publishingOffLine } from "../../../src/ticket-mode/board-view/publishing-off.ts";
+import { runsShown, shownStatus, statusCounts } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
 import { RUN_STATUSES, type RunStatus } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
 import type { ConfigView, QueueView } from "../api/types.ts";
 
@@ -174,19 +162,13 @@ function unitsOf(count: number): string {
   return count >= MILLION || thousands * BYTES_PER_K >= MILLION ? `${(count / MILLION).toFixed(1)}M` : `${thousands}k`;
 }
 
-/** What joins the lines of a row's note. */
-export const NOTE_JOIN = " · ";
-
-/** The words of a parked run, as `ui.html` says them. */
-const PARKED_LINE = "Still open: answer the agent in its terminal and the run carries on";
+export { NOTE_JOIN };
 
 /** What a row's note needs of the page besides the run: the whole queue, and the terminal and publisher the machine names. */
 export type NoteContext = Readonly<{ queue: QueueView; publisher: ConfigView["publisher"] | undefined; now?: number }>;
 
-const present = (line: string | null | undefined): line is string => line !== null && line !== undefined && line !== "";
-
-/** The lines of a run's note, in the order `ui.html`'s `row()` draws them, with its CI line among them (Run detail lists them all; the card draws that line apart, `ciLineOf`). The links it puts inside some of them (What changed, the pull requests a plan learns from, the question's disclosure) are Run detail's. PURE. */
-export const noteLines = (entry: RunEntry, context: NoteContext): string[] => linesOf(entry, context, ciNote(entry.ci));
+/** The lines of a run's note, in the order the card draws them (`cardNoteLines`), with its CI line among them (Run detail lists them all; the card draws that line apart, `ciLineOf`). The links it puts inside some of them (What changed, the pull requests a plan learns from, the question's disclosure) are Run detail's. PURE. */
+export const noteLines = (entry: RunEntry, context: NoteContext): string[] => cardNoteLines(entry, context, ciNote(entry.ci));
 
 /** A run's CI line as its card draws it apart from the note (A11-261): the words, and the tone they take, `warn` (amber) once the ticket is over its budget or the run is held for it, and `plain` before. */
 export type CiLine = Readonly<{ text: string; tone: "plain" | "warn" }>;
@@ -214,56 +196,8 @@ export function autoAnswerLineOf(entry: Pick<RunEntry, "autoAnswer">): AutoAnswe
   return { text, sources: answered.sources.map(({ label, url }) => ({ label, href: safeHref(url ?? "") })), overruled };
 }
 
-/** The keys of the queued tickets that wait on a crashed run of ticket `key`, or none when the run is not a crashed one (A11-399). A ticket whose blocker `key` will never finish (canceled, a duplicate: it holds nothing, A11-497) or that its worker stopped for does not wait on the crash. */
-const waitingOnCrashed = (key: string, entries: QueueView["entries"]): string[] =>
-  crashedRunOf(key, entries) === null ? [] : entries.filter((other) => other.phase === "queued" && waitsOn(other, entries).some((blocker) => blocker.key === key && isCrashedBlocker(other, blocker, entries))).map((other) => other.ticket.key);
-
-/** The lines of a note, with the CI line, when given, where `ciNote` puts it. */
-function linesOf(entry: RunEntry, { queue, publisher, now }: NoteContext, ci?: string | null): string[] {
-  const { entries } = queue;
-  const waits = waitsOn(entry, entries);
-  const stacked = stackedOn(entry, entries);
-  const stalled = workingNote(entry, now);
-  const outcome = entry.outcome;
-  const edit = outcome !== undefined && "edit" in outcome ? outcome.edit : undefined;
-  const lines: (string | null | undefined)[] = [
-    promptNote(entry),
-    sharedRunNote(entry, entries),
-    waits.length > 0 ? `Waits on ${waits.map((blocker) => `${blocker.key} (${isCrashedBlocker(entry, blocker, entries) ? "crashed" : blocker.status})`).join(", ")}` : null,
-    stacked.length > 0 ? stackNote(stacked, entry.overlapStack) : null,
-    stackWaitNote(entry, entries),
-    stackedOnItNote(entry, entries),
-    rebaseNote(entry),
-    waitNote(entry, entries),
-    releasedNote(entry),
-    crashedHoldsNote(entry, waitingOnCrashed(entry.ticket.key, entries), now),
-    cycleNote(entry, entries),
-    publishingOffLine(entry, queue, publisher),
-    entry.sessionNote,
-    readoptNote(entry),
-    overrideNote(entry),
-    cutListNote(entry, entries),
-    reasonOf(entry, now).line,
-    learnsLine(entry),
-    ...updateLines(entry, queue.update ? { note: queue.update.note, instanceVersion: queue.update.version } : undefined),
-    ...reviewLinesOf(entry, queue.pulls ?? {}),
-    ...(outcome?.kind === "done" ? outcome.evidence : []),
-    edit === undefined ? null : `Proposed edit to the ticket: ${edit.why}`,
-    verdictNote(entry),
-    retargetNote(entry),
-    checkNote(entry),
-    queueNote(entry),
-    conflictNote(entry),
-    criticalPathNote(entry, entries),
-    ci,
-    stalled?.stalled === true ? stalled.text : null,
-    isParked(entry) ? PARKED_LINE : null,
-  ];
-  return lines.filter(present);
-}
-
 /** The note: the lines joined with " · ", or null when there are none. It is clamped to two lines on the page and whole in the row's tooltip. The CI line is not in it: the card draws that apart (`ciLineOf`). PURE. */
 export function noteOf(entry: RunEntry, context: NoteContext): string | null {
-  const lines = linesOf(entry, context);
+  const lines = cardNoteLines(entry, context);
   return lines.length === 0 ? null : lines.join(NOTE_JOIN);
 }

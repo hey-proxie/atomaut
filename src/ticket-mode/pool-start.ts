@@ -10,6 +10,7 @@ import { recordPlannedAgainst } from "./queue/queue-ticket-text.ts";
 import { earlyCompletionComment, recordCompletedByPerson, recordReopenFailure, recordReopened } from "./queue/queue-next-step.ts";
 import { plannedAgainstIn, planFiles, replanStale } from "./pool-ticket-text.ts";
 import { runEnvOf } from "./run-env.ts";
+import { TICKET_ENV } from "./worktree-command.ts";
 import { withRunTmpMade } from "./run-isolation.ts";
 import { isPlanning, log, messageOf, phaseOf, publishPlace, runChoice, runPlace, update, updateEach, writerPlace } from "./pool-state.ts";
 import { BRIEF_FILE, firstPrompt, OUTCOME_FILE, PLANNING_DENY, STALE_OUTCOME_FILE, STOP_COUNT_FILE, PUBLISH_FILE, PUBLISHED_FILE, reviewPrompt, talkPrompt, workerFlags, WRITER_FILE, writerBriefText, writerPrompt, writerTools } from "./worker-files.ts";
@@ -943,7 +944,7 @@ async function startWriter(ctx: PoolContext): Promise<void> {
     writeFileSync(join(place.dir, WRITER_FILE), `${JSON.stringify({ mode: queued.mode, tools: grilled === undefined && writing !== null ? writerTools(writing) : [] })}\n`);
     writeBoardRunFiles(ctx, place, { deny: [...settings.deny, ...PLANNING_DENY], readDirs: Object.values(settings.clones), model, writer: writing });
     const tail = [writerPrompt(place.dir, queued.mode), ...workerFlags({ name: `${checkRun ? queued.mode : "writer"}-${queued.id}`, model, effort, addDirs: [place.dir] })];
-    const { workspace, pane } = await startAgent(ctx, place, {}, tail, checkRun ? "the After-merge check run" : "the new-ticket run");
+    const { workspace, pane } = await startAgent(ctx, place, checkRun ? checkRunEnv(ctx) : {}, tail, checkRun ? "the After-merge check run" : "the new-ticket run");
     if (writerOf(store.get(), queued.id)?.phase !== "starting") {
       closeWorkspaceLater(ctx, workspace);
       return;
@@ -954,6 +955,9 @@ async function startWriter(ctx: PoolContext): Promise<void> {
     failWriterStart(ctx, queued.id, err);
   }
 }
+
+/** The variables a check run's shell carries: the host file of the board `ctx` belongs to, so `ticket:card` there reads this board's queue whatever the shell's profile names (HEY-15). PURE. */
+const checkRunEnv = (ctx: PoolContext): Record<string, string> => (ctx.hostFile === undefined ? {} : { [TICKET_ENV.host]: ctx.hostFile });
 
 /** The new-ticket run `id` of the pool `ctx` failed to start on `err`: it ends failed, saying why, and is queued again once when it was still starting (A11-494). */
 function failWriterStart(ctx: PoolContext, id: string, err: unknown): void {

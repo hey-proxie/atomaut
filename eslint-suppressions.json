@@ -19435,7 +19435,7 @@
       "count": 11
     },
     "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 22
+      "count": 19
     },
     "clean-code-book/max-block-statements": {
       "count": 1
@@ -22614,7 +22614,7 @@
       "count": 11
     },
     "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 32
+      "count": 31
     },
     "clean-code-book/max-block-statements": {
       "count": 1
@@ -30432,10 +30432,7 @@
       "count": 9
     },
     "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 33
-    },
-    "max-lines-per-function": {
-      "count": 1
+      "count": 27
     }
   },
   "ui/src/runs/runs-parity.test.tsx": {

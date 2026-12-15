@@ -21,11 +21,14 @@ import { addWorktree, reuseWorktree, worktreePath, type Git, type Prepared } fro
  */
 export const TICKET_ENV = Object.freeze({ key: "AGENT_ORG_TICKET", branch: "AGENT_ORG_TICKET_BRANCH", host: "AGENT_ORG_TICKET_HOST" });
 
+/** The settings of the host file the variables `env` of a run name: the pool gives it as `AGENT_ORG_TICKET_HOST`, else the host's own `AGENT_ORG_HOST`. */
+export const hostSettingsOf = (env: Readonly<Record<string, string | undefined>>): TicketSettings => readTicketSettings({ [HOST_FILE_ENV]: env[TICKET_ENV.host] ?? env[HOST_FILE_ENV] });
+
 /** A branch name `--from` takes: no leading `-`, which git would read as an option, and no characters a branch name never has. */
 const BRANCH = /^[\w.][\w./-]*$/;
 
 export async function main(argv: string[], env: Record<string, string | undefined>,
-  settings: () => TicketSettings = () => readTicketSettings({ [HOST_FILE_ENV]: env[TICKET_ENV.host] ?? env[HOST_FILE_ENV] })): Promise<{ code: number; out: string }> {
+  settings: () => TicketSettings = () => hostSettingsOf(env)): Promise<{ code: number; out: string }> {
   const [repo, ...rest] = argv;
   const key = env[TICKET_ENV.key];
   const own = env[TICKET_ENV.branch];
