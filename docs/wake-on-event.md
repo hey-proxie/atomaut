@@ -51,6 +51,18 @@ On every tick, before slots are filled, `releaseTicketWaits` finds the cycles an
 
 The cards name the cycle: a ticket in one reads `in a wait cycle: A11-229 → A11-231 → A11-229`, and the Runs page shows one banner for each cycle, which goes when the cycle does. A queued ticket held by an overlap with a run that has pushed no branch yet reads `Waits for A11-231 to push its branch: both touch ...`, naming the holder; one that can stack on the run it overlaps starts at once instead (A11-374).
 
+## Evidence has a time budget (HEY-114)
+
+A measurement a worker expects to take more than 45 minutes of wall clock is not run one run after another until the count is spent. The worker's brief (and the review round's) says, and the planner's brief says the same for a plan whose verification needs more than 45 minutes of sequential runs:
+
+- **A stop rule.** Stop as soon as the result cannot change, for example when one side's worst run beats the other side's best by a margin. A ticket's "N runs" is a maximum, not a minimum, unless the ticket says the count itself is the point.
+- **Parallel, or in CI.** Run in parallel up to the host's free memory and cores (`nproc`, `free -m`), or in CI where the repository has a workflow for it. A plan writes that form down.
+- **The reason line.** The `reason` of the `working` outcome the worker declares for the wait says the expected duration and the stop rule.
+
+The text is `src/ticket-mode/evidence-budget.ts`; `evidence-budget.test.ts` pins it in every brief that quotes it.
+
+The board lists the wait: a running run whose `working` outcome declared an `until` more than 60 minutes ahead is a `long-wait` item in `needs_attention` (its key, the declared reason, the `until`), after `stalled` and before `idle-fill-cap`. It is a question and not a stall: the board cuts nothing, and a person or the owner reads the pane and either leaves the run or records the decision and stops it. An outcome with no `until` is not listed, because the 3 hours the board gives it is its own default; a run waiting on the person's session is already a `session-ask`. The operator run routes the item to a person and never acts on it.
+
 ## What each state reads like
 
 | The run is | The card says |

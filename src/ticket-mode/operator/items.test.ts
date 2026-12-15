@@ -42,6 +42,12 @@ test("the escalation kinds are routed to the chairman and never offered; the res
   assert.deepEqual(offered.map(({ n, item: each }) => [n, each.kind]), [[1, "crashed"], [2, "pull-conflict"]]);
 });
 
+test("HEY-114: a long-wait item is routed to the chairman: the operator has no action that shortens a wait", async () => {
+  const { offered, routed } = await sortItems([item("long-wait")], sorting());
+  assert.deepEqual(offered, []);
+  assert.deepEqual(routed.map(({ kind, to }) => [kind, to]), [["long-wait", "chairman"]]);
+});
+
 test("a stalled pull request is offered rerun and rebase only when the bot read says a dependency bot opened it", async () => {
   const stalled = item("stalled", { key: null, target: "https://github.com/a11ign/lab/pull/7", act: "a person comments" });
   assert.deepEqual((await sortItems([stalled], sorting({ isBotPull: async () => true }))).offered.map(({ allowed, pulls }) => [allowed, pulls]), [[["rerun", "rebase"], ["https://github.com/a11ign/lab/pull/7"]]]);

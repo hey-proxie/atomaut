@@ -53,6 +53,7 @@ const PERSONS: Readonly<Record<string, string>> = {
   "session-ask": "a person's session runs it",
   "trust-defect": "a person answers a dialog in the run's terminal",
   "needs-you": "a person decides",
+  "long-wait": "a person or the owner decides whether to cut a declared wait",
   "tracker-full": "access: the tracker's plan limit",
   "filing-held": "a finding held for the escalation list or the daily cap",
   "idle-fill-cap": "the daily cap on runs the board queues itself is a usage limit a person raises or queues past",
