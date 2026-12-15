@@ -65,6 +65,7 @@ function boardOver(repositories: readonly string[] | (() => Promise<readonly str
   const reads = { repositories: typeof repositories === "function" ? repositories : async () => repositories, say: (line: string) => { said.push(line); } };
   return { host, dir, clock, said, ctx, sweep: () => syncWorkflowStartups(ctx, reads) };
 }
+
 /** Seed `host` with `text` as the default branch's `WORKFLOW` of `repository`. */
 function holdFile(host: ReturnType<typeof createFakeCodeHost>, repository: string, text: string): void {
   host.repoPaths.answers.set(repoPathKey(repository, WORKFLOW), { repository, path: WORKFLOW, ref: null, kind: "file", sha: "a".repeat(40), size: Buffer.byteLength(text), text });
