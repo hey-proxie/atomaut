@@ -39,7 +39,7 @@
 // test file says which of its cases ran against which.
 
 import { readAgents } from "../herdr-agents.ts";
-import { homeSeatSession, SeatSessionRefusal } from "../seat-session.ts";
+import { homeSeatSession, liaisonTranscripts, SeatSessionRefusal } from "../seat-session.ts";
 import { isAccepted } from "./inbound.ts";
 import { describeError } from "./ledger.ts";
 import { SPOKEN_PERSONA } from "./spoken.ts";
@@ -346,6 +346,20 @@ export async function realQueue(seatSession: () => string = homeSeatSession): Pr
   const [session, wake, { drainWhenFree }] = await Promise.all([import("../prompt-session.ts"), import("../ticket-mode/seat-prompt/handoff-queue.ts"), import("../seat-drain.ts")]);
   const { promptOrQueue, defaultRun, attributed, EXIT, STANCE, NOT_QUEUED_PREFIX } = session;
   // The queue file `prompt:session` and the gate resolve from no `--ledger`: asked of `wake.ts`, so the file's name is defined once, there.
-  const promptInHostSession: typeof promptOrQueue = (order) => promptOrQueue({ session: seatSession(), ...order });
+  const promptInHostSession = inHostSession(promptOrQueue, { seatSession, liaisonRoot: liaisonTranscripts() });
   return { promptOrQueue: promptInHostSession, run: defaultRun, NOT_QUEUED_PREFIX, attributed, EXIT, STANCE, drainWhenFree, handoffId: wake.handoffId, readHandoffs: wake.readHandoffs, defaultQueuePath: () => wake.handoffQueuePath(wake.ledgerPathFrom([])) };
+}
+
+/**
+ * `promptOrQueue`, typing each order in the herdr session `seatSession` answers, and checking the liaison's window against `liaisonRoot`, its own transcripts, when that is known
+ * (a ticket host): without it the compact check reads every transcript on the machine and can take another session's for the liaison's.
+ * @param promptOrQueue the queue's own delivery
+ * @param where the herdr session to type in, and the liaison's transcript folder
+ * @param where.seatSession answers the herdr session, per order
+ * @param where.liaisonRoot the liaison's own transcript folder, or undefined to keep the machine-wide search
+ */
+export function inHostSession<Order extends { label: string; session?: string; contextRoot?: string }, Answer>(
+  promptOrQueue: (order: Order) => Answer, { seatSession, liaisonRoot }: { seatSession: () => string; liaisonRoot: string | undefined },
+): (order: Order) => Answer {
+  return (order) => promptOrQueue({ session: seatSession(), ...(order.label === RECIPIENT && liaisonRoot !== undefined ? { contextRoot: liaisonRoot } : {}), ...order });
 }

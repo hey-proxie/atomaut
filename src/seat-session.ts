@@ -10,6 +10,7 @@
  * @module
  */
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 import { hasTicketOnlyShape } from "./ticket-mode/ticket-only-shape.ts";
 
@@ -74,4 +75,28 @@ export function seatSessionOf(host: unknown): string {
   if (named === undefined) return DEFAULT_HERDR_SESSION;
   if (typeof named !== "string" || !HERDR_SESSION_NAME.test(named)) throw new SeatSessionRefusal(BAD_SESSION_NAME);
   return named;
+}
+
+/**
+ * Where the Claude Code transcripts of a ticket host's liaison are, for the host file at `$AGENT_ORG_HOST`: the project folder Claude Code keeps for the liaison's own folder
+ * (`<stateDir>/liaison`), and nothing else. The size check before an order (`context-window.ts`) otherwise reads every transcript on the machine and takes the newest that
+ * mentions "You are `liaison`" anywhere, so a session that only quoted the liaison was read as its window and the liaison was `/compact`ed before every spoken message.
+ * Undefined, keeping that search, on a host with a project (row mode) or with no host file.
+ * @param seams what is read
+ * @param seams.env where the host file, `HOME` and `CLAUDE_CONFIG_DIR` are read from
+ * @param seams.read how the host file is read
+ */
+export function liaisonTranscripts({ env = process.env, read = (path: string) => readFileSync(path, "utf8") }: SeatSessionSeams = {}): string | undefined {
+  const path = env[HOST_ENV];
+  if (path === undefined || path === "") return undefined;
+  const host = parsedHostFile(path, read) as { stateDir?: unknown };
+  if (!hasTicketOnlyShape(host)) return undefined;
+  const home = env.HOME ?? "";
+  const stateDir = typeof host.stateDir === "string" ? host.stateDir : join(home, ".local", "state", "agent-org");
+  return join(env.CLAUDE_CONFIG_DIR ?? join(home, ".claude"), "projects", claudeProjectFolder(join(stateDir, "liaison")));
+}
+
+/** The name Claude Code gives the project folder of the working folder `cwd`: every character that is not a letter or a digit becomes `-`. */
+export function claudeProjectFolder(cwd: string): string {
+  return cwd.replace(/[^A-Za-z0-9]/g, "-");
 }

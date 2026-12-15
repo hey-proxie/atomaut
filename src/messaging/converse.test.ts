@@ -28,7 +28,7 @@ import { ACCOUNT_LIMIT_FILE, ACCOUNT_LIMIT_FLAG, writeAccountLimits } from "../a
 import { withMachineryFlag } from "../org-health.ts";
 import { CANARY_STATE_FILE } from "../org-health/claim-and-tick-readings.ts";
 import { emptyCanaryState } from "../org-health/fleet-build-readings.ts";
-import { ACKNOWLEDGEMENT, CHAIRMAN_SENDER, FALLBACK_RECIPIENT, PASSED_REFUSED, PASSED_SEAT_ABSENT, RECIPIENT, SOURCE_LINE, buttonOrderText, createConverse, notReached, provenanceText } from "./converse.ts";
+import { ACKNOWLEDGEMENT, CHAIRMAN_SENDER, FALLBACK_RECIPIENT, PASSED_REFUSED, PASSED_SEAT_ABSENT, RECIPIENT, SOURCE_LINE, buttonOrderText, createConverse, inHostSession, notReached, provenanceText } from "./converse.ts";
 import { createFakeProvider } from "./fake-provider.ts";
 import { createInbound } from "./inbound.ts";
 import { createLedger, readLedgerLines } from "./ledger.ts";
@@ -793,4 +793,16 @@ test("which queue this run exercised: a skipped `real` suite names its reason, a
     return;
   }
   assert.equal(typeof real.port.session.promptOrQueue, "function", "the real promptOrQueue was the one driven");
+});
+
+test("an order to the liaison is checked against its own transcripts when they are known, and every other order keeps the machine-wide search", () => {
+  const sent: { label: string; session?: string; contextRoot?: string }[] = [];
+  const deliver = inHostSession((order: { label: string; session?: string; contextRoot?: string }) => { sent.push(order); return 0; },
+    { seatSession: () => "work", liaisonRoot: "/home/.claude/projects/-state-liaison" });
+  deliver({ label: RECIPIENT });
+  deliver({ label: FALLBACK_RECIPIENT });
+  assert.deepEqual(sent, [{ label: RECIPIENT, session: "work", contextRoot: "/home/.claude/projects/-state-liaison" }, { label: FALLBACK_RECIPIENT, session: "work" }]);
+  const rowHost: { label: string; contextRoot?: string }[] = [];
+  inHostSession((order: { label: string; contextRoot?: string }) => { rowHost.push(order); return 0; }, { seatSession: () => "org", liaisonRoot: undefined })({ label: RECIPIENT });
+  assert.equal(rowHost[0].contextRoot, undefined, "a host with a project keeps the search it had");
 });
