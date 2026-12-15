@@ -35,7 +35,7 @@ type RerunEvent = Extract<RunEvent, { kind: "cancelled-rerun" }>;
 const isBlockedAndArmed = (read: PullFeedback): boolean => read.state === "open" && read.head !== null && reviewAtHead(read) === "approved" && read.armed === true && read.blocked === true;
 
 /** The names of the checks whose cancelled runs block `read`, each once. PURE. */
-const checksOf = (read: PullFeedback): string[] => [...new Set((read.cancelledRequired ?? []).map(({ name }) => name))];
+export const checksOf = (read: PullFeedback): string[] => [...new Set((read.cancelledRequired ?? []).map(({ name }) => name))];
 
 /** `queue` with the run's stop lines set to `stops`, kept apart from other entries' and set only on a finished run. PURE. */
 export const recordCancelledStops = (queue: Queue, key: string, stops: Readonly<Record<string, CancelledStop>>): Queue =>
@@ -107,9 +107,9 @@ async function actOn(ctx: PoolContext, key: string, pull: OpenPull, plan: Readon
 }
 
 /**
- * Whether the code host says a run of the cancelled runs' workflow has not completed at `head`. A host that cannot tell is read as a quiet head, as the board reran before it could ask; a read that failed (null) or rejected is not a quiet head, and the next watch asks again.
+ * Whether the code host says a run of the cancelled runs' workflow has not completed at `head`; the ticketless-pulls sweep (A11-618) asks it for a pull request no ticket holds. A host that cannot tell is read as a quiet head, as the board reran before it could ask; a read that failed (null) or rejected is not a quiet head, and the next watch asks again.
  */
-async function headIsBusy(ctx: PoolContext, runs: readonly string[], head: string): Promise<boolean> {
+export async function headIsBusy(ctx: PoolContext, runs: readonly string[], head: string): Promise<boolean> {
   const { runsInProgress } = ctx.codeHost;
   if (runsInProgress === undefined) return false;
   try {
