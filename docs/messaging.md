@@ -58,6 +58,7 @@ whether the key is present: a host with a project reads only its `project.json`,
   asked for messaging; under launchd the refusal exits 0, as every refusal of the listener does. `enabled: false` is OFF, exit 0.
 - `agent-org doctor` runs the plugin's rows there: for voice, `voice Whisper`, `voice Kokoro`, `voice microphone` and `voice listener microphone` (and the ffmpeg and player rows), each failing by name
   as on a project host. Their fix lines name `agent-org plugin config voice <setting>=<value>`, which writes whichever place the host uses.
+- The board starts the `liaison` there: a host with `tickets.messaging` on has the seat opened in `tickets.herdrSession` within a minute, started again if it dies and closed when messaging is off (HEY-104). It has the board's tools through `agent-org mcp`. How to check it is in [the guide's section for a ticket-only host](guide/voice-cut-over.md#on-a-ticket-only-host).
 - A ticket-only host has no project to hold a milestones file, so `tickets.messaging.milestones` is refused by name. `summary` is accepted, but the daily summary is not sent there: `messaging:watch`,
   which sends it, stays off on a ticket-only host (HEY-101).
 

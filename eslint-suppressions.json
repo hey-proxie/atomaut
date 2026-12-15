@@ -27462,7 +27462,7 @@
       "count": 34
     },
     "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 102
+      "count": 101
     },
     "clean-code-book/max-block-statements": {
       "count": 2
@@ -27471,7 +27471,7 @@
       "count": 2
     },
     "jsdoc/check-param-names": {
-      "count": 9
+      "count": 8
     },
     "max-lines": {
       "count": 1
