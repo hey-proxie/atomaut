@@ -27,7 +27,7 @@ import { pluginsOfConcern } from "./registry.ts";
 import { enableRefusal } from "./rules.ts";
 import { heldValue, isPlace, pointerOf, secretPlace } from "./secret-place.ts";
 import { readsConcernContract, unreadMajorRefusal } from "./version.ts";
-import { type MessagingState, whereOf } from "./view.ts";
+import { type MessagingState, PROJECT_MESSAGING, whereOf } from "./view.ts";
 
 export type HealthState = "enabled" | "disabled" | "not installed" | "failed";
 
@@ -150,7 +150,7 @@ function concernEntry(concern: Concern, input: HealthInput, context: PlanContext
   const plugins = pluginsOfConcern(input.catalog, concern).filter(({ where }) => where !== "fake").map((plugin) => entryOf(plugin, input, context));
   const report = reportOf(concern, context);
   const running = isActive(report) && report.provider !== "none" ? report.provider : null;
-  return { concern, label: CONCERN_LABEL[concern], file: blockOf(concern) === null ? "project.json" : "host.json", required: REQUIRED_CONCERNS.includes(concern), enabled: running, empty: running === null ? emptyOf(concern, plugins) : null, plugins };
+  return { concern, label: CONCERN_LABEL[concern], file: blockOf(concern) === null ? (input.messaging.place ?? PROJECT_MESSAGING).file : "host.json", required: REQUIRED_CONCERNS.includes(concern), enabled: running, empty: running === null ? emptyOf(concern, plugins) : null, plugins };
 }
 
 function reportOf(concern: Concern, { providers, messaging }: PlanContext): BlockReport {

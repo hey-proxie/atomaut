@@ -44,7 +44,7 @@ import { reliabilityRows } from "../ticket-mode/reliability/rows.ts";
 import { loadWatches, reliabilityWatchesPath } from "../ticket-mode/reliability/store.ts";
 import type { Watch } from "../ticket-mode/reliability/watch.ts";
 import { viewOfFile, watchdogPath, type WatchdogView } from "../ticket-mode/watchdog-record.ts";
-import { type MessagingState, sourceWords } from "../plugins/view.ts";
+import { type MessagingState, messagingPlaceWords, PROJECT_MESSAGING, sourceWords } from "../plugins/view.ts";
 import { describeMoves, planHostFix, writeHostFix, type HostFix } from "./migrate-host.ts";
 import { runPreflights, shellPreflight, type PreflightExec } from "../ticket-mode/preflight.ts";
 import { hostFactsOf, type HostFacts, notProvidedWhy, providesSkill, type SkillRef, skillRefs } from "../ticket-mode/plugin-contract.ts";
@@ -605,7 +605,7 @@ function messagingSections(health: PluginHealth): Check[] {
     if (!messaging.enabled) return [ok(`messaging (${provider}, disabled)`, "disabled: nothing is sent to the chairman and nothing is asked, and its settings are kept for `agent-org plugin enable`")];
     const failing = rows.filter((check) => !check.ok);
     const name = `messaging (${provider})`;
-    const where = "configured in project.json's messaging key";
+    const where = `configured in ${messagingPlaceWords(messaging.place ?? PROJECT_MESSAGING)}`;
     return [failing.length === 0 ? ok(name, rows.length === 0 ? where : `${where}, and its checks pass`)
       : failed(name, `${where}: ${failing.map((check) => check.detail).join("; ")}`, failing[0].fix ?? "fix the check it summarises")];
   }, unknown);

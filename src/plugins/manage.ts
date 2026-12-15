@@ -5,8 +5,8 @@
 // a `PluginCommandRefusal` naming what is refused. It writes nothing and reads nothing. The reader has the last word: a plan that the reader refuses is never written, so a rule
 // stated here (the tracker may not be disabled) is only the kinder way to say a rule the reader keeps anyway.
 //
-// WHERE A CONCERN IS CONFIGURED. Five concerns are a block under `tickets.providers` of the host file. Messaging is the `messaging` key of the primary project's `project.json` (A11-162):
-// the same words (`provider`, `enabled` and the plugin's settings), another file, and it is written through the same path the Settings page uses for that file.
+// WHERE A CONCERN IS CONFIGURED. Five concerns are a block under `tickets.providers` of the host file. Messaging is the `messaging` key of the primary project's `project.json` (A11-162), or a ticket-only
+// host's `tickets.messaging` (HEY-102): the same words, another file, written through the same path the Settings page uses for it. The state the context carries says which place a host uses.
 //
 // WHAT IS REFUSED BEFORE ANY KEY IS CHOSEN. A concern still read from an old key (an alias): the block would be written beside a value the reader would choose silently, so
 // `agent-org doctor --fix` moves the old keys first.
@@ -22,7 +22,7 @@ import { blockOf, CONCERN_LABEL, type Concern, type ProviderBlock } from "./conc
 import type { Catalog, CatalogPlugin, PluginSettings } from "./manifest.ts";
 import { blockSettings, pluginNamed } from "./registry.ts";
 import { enableRefusal, fakeRefusal, onlyOneSentence } from "./rules.ts";
-import type { MessagingState } from "./view.ts";
+import { messagingPlaceOf, type MessagingState } from "./view.ts";
 
 /** A command the plugin CLI refuses, with the sentence that says why and what to do. */
 export class PluginCommandRefusal extends Error {}
@@ -42,7 +42,7 @@ export type Plan = Readonly<{
 
 export type PlanContext = Readonly<{ providers: Providers; catalog: Catalog; messaging: MessagingState }>;
 
-/** Where a concern's settings are: the file, the key of the block (`tickets.providers.<block>` or `messaging`), and what the key holds. */
+/** Where a concern's settings are: the file, and the key of the block (`tickets.providers.<block>`, `messaging` or `tickets.messaging`). */
 type Place = Readonly<{ file: EditFile; block: string }>;
 
 type Target = Readonly<{ plugin: CatalogPlugin; place: Place; report: BlockReport }>;
@@ -51,7 +51,6 @@ const refuse = (message: string): never => {
   throw new PluginCommandRefusal(message);
 };
 
-const MESSAGING: Place = { file: "project.json", block: "messaging" };
 const placeOf = (block: ProviderBlock): Place => ({ file: "host.json", block: `tickets.providers.${block}` });
 
 const keyOf = (place: Place, setting?: string): string => (setting === undefined ? place.block : `${place.block}.${setting}`);
@@ -81,14 +80,15 @@ function targetOf(name: string, { providers, catalog, messaging }: PlanContext):
     return refuse(refused === undefined ? `no plugin is named ${name}: \`agent-org plugin list\` shows the plugins` : `plugin ${name} was refused by the registry: ${refused.why}`);
   }
   const block = blockOf(plugin.concern);
-  if (block === null) return { plugin, place: MESSAGING, report: messagingReport(messaging) };
+  if (block === null) return { plugin, place: messagingPlaceOf(messaging), report: messagingReport(messaging) };
   return { plugin, place: placeOf(block), report: providers.blocks[block] };
 }
 
-/** What the project's `messaging` key holds, shaped as a block the other concerns have: the plugin it names, whether it is enabled, and its settings. */
+/** What the messaging key holds (the project's, or a ticket-only host's `tickets.messaging`), shaped as a block the other concerns have: the plugin it names, whether it is enabled, and its settings. */
 export function messagingReport(state: MessagingState): BlockReport {
   if (state.provider === null) return { provider: "none", enabled: false, from: "default", settings: {} };
-  const settings = Object.fromEntries(Object.entries(state.settings).map(([name, value]) => [name, { value, at: `messaging.${name}` }]));
+  const { block } = messagingPlaceOf(state);
+  const settings = Object.fromEntries(Object.entries(state.settings).map(([name, value]) => [name, { value, at: `${block}.${name}` }]));
   return { provider: state.provider, enabled: state.enabled, from: "block", settings };
 }
 
@@ -127,9 +127,9 @@ function refuseFake(plugin: CatalogPlugin): void {
   if (fake !== null) refuse(fake);
 }
 
-/** Refuses while any old key still stands for a setting of the block: the block would be written beside it, and the reader refuses a block and an alias that disagree. */
+/** Refuses while any old key still stands for a setting of the block: the block would be written beside it, and the reader refuses a block and an alias that disagree. Messaging is no block and has no old keys. */
 function refuseWhileAliased({ plugin, place }: Target, providers: Providers): void {
-  if (place.file !== "host.json") return;
+  if (blockOf(plugin.concern) === null) return;
   if (providers.aliases.some(({ new: at }) => at === place.block || at.startsWith(`${place.block}.`))) {
     refuse(`${CONCERN_LABEL[plugin.concern]} settings are still read from old keys: run \`agent-org doctor --fix\` to move them to ${place.block}, then try again`);
   }
@@ -236,7 +236,7 @@ export function planUninstall(name: string, context: PlanContext): Plan {
   refuseUnlessInstalled(target);
   const { place, plugin } = target;
   const fallback = plugin.concern === "messaging" ? "none" : DEFAULT_PROVIDER[blockOf(plugin.concern)!];
-  const whole = plugin.concern === "messaging" ? ", and the whole messaging key goes with it (its summary and milestones too; project.json.bak holds it)" : "";
+  const whole = plugin.concern === "messaging" ? `, and the whole messaging key goes with it (its summary and milestones too; ${place.file}.bak holds it)` : "";
   // A setting of the CONCERN (the reviewer's `required`) is the machine's, not the plugin's, so it outlives the plugin: the block becomes `none` with it (A11-161).
   const kept = concernSettingsKept(target);
   const changes: Change[] = [{ key: keyOf(place), remove: true }, ...(kept.length === 0 ? [] : [{ key: keyOf(place, "provider"), value: fallback }, ...kept.map(([setting, value]): Change => ({ key: keyOf(place, setting), value }))])];
@@ -245,9 +245,9 @@ export function planUninstall(name: string, context: PlanContext): Plan {
 }
 
 /** The settings the place holds that are its concern's (`required`), which stay when the plugin goes. */
-function concernSettingsKept({ plugin, place, report }: Target): [string, unknown][] {
+function concernSettingsKept({ plugin, report }: Target): [string, unknown][] {
   const block = blockOf(plugin.concern);
-  if (block === null || place.file !== "host.json") return [];
+  if (block === null) return [];
   const own = concernSettingsOf(block);
   return heldSettings(report).filter(([name]) => own.includes(name));
 }

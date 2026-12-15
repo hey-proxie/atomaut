@@ -55,11 +55,11 @@ async function helperRows(deps: Pick<PluginDeps, "execAsync" | "mode" | "readFil
   return [await voiceHelperRow(deps, ports.helper), listenerMicrophoneRow(deps, ports.isAlive, "VoiceHelper")];
 }
 
-/** Whether `server` answers `fetchImpl`; `setting` is the key of `messaging` that says where it listens. */
+/** Whether `server` answers `fetchImpl`; `setting` is the messaging setting that says where it listens, which `agent-org plugin config voice` writes into the place this host holds messaging in. */
 async function serverRow(server: Server, setting: "sttUrl" | "ttsUrl", fetchImpl: typeof fetch): Promise<PluginCheck> {
   const { name, url } = server;
   if (await answers(server, fetchImpl, AbortSignal.timeout(PROBE_TIMEOUT_MS))) return ok(`voice ${name}`, `${name} answers at ${url}`);
-  return failed(`voice ${name}`, `${name} is not answering at ${url}`, `start ${name}, or point messaging.${setting} in project.json at where it listens`);
+  return failed(`voice ${name}`, `${name} is not answering at ${url}`, `start ${name}, or point it at where it listens: \`agent-org plugin config voice ${setting}=<url>\``);
 }
 
 /** The ffmpeg row, and the microphone's when there is an ffmpeg to open it with, for the device of `settings`, run through `deps`. */
@@ -79,7 +79,7 @@ async function microphoneRow(device: string, deps: Pick<PluginDeps, "execAsync">
   }
   if (isOpened) return ok("voice microphone", `the microphone input :${device} records`);
   return failed("voice microphone", `the microphone input :${device} could not be opened`,
-    "allow the microphone for the program that runs the listener, or set messaging.inputDevice to a device `ffmpeg -f avfoundation -list_devices true -i \"\"` lists");
+    "allow the microphone for the program that runs the listener, or set inputDevice (`agent-org plugin config voice inputDevice=<device>`) to a device `ffmpeg -f avfoundation -list_devices true -i \"\"` lists");
 }
 
 /** What the running listener says about its own microphone, read through `deps` and told alive or gone by `isAlive`: it runs under the grant of its `program` (node, or the voice helper), which doctor's recording cannot vouch for. */

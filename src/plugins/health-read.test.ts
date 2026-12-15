@@ -49,7 +49,7 @@ test("A11-270: the messaging plugin's checks run within the time limit too, and 
   assert.deepEqual(checksOfPlugin(hung, "slack"), [{ name: "plugin slack", ok: false, detail: "its checks did not finish within 0.2 seconds", fix: "run agent-org doctor to see them" }]);
   assert.equal(hung.messagingFailure, null);
   const thrown = await readPluginHealth(sourcesOf({}, { messaging: { state, checks: async () => { throw new Error("project.json is malformed"); } } }));
-  assert.deepEqual(thrown.messagingFailure, { why: "project.json is malformed", fix: "fix the messaging key of project.json: `agent-org messaging:check` says what is wrong with it" });
+  assert.deepEqual(thrown.messagingFailure, { why: "project.json is malformed", fix: "fix the messaging key: the project's project.json (`agent-org messaging:check` says what is wrong with it), or on a ticket-only host the tickets.messaging key of its host file (the refusal names the key)" });
 });
 
 test("A11-163: without a time limit (doctor), the checks run one after another and to the end, however long they take", async () => {
@@ -82,7 +82,7 @@ test("A11-270: out of this process, messaging checks that throw are the messagin
   const sources = sourcesOf({}, { limitMs: 200 });
   const checkOf = async () => [];
   const thrown = await checkEnabled(sources, { checkOf, messagingOf: async () => { throw new Error("project.json is malformed"); } });
-  assert.deepEqual(thrown.messagingFailure, { why: "project.json is malformed", fix: "fix the messaging key of project.json: `agent-org messaging:check` says what is wrong with it" });
+  assert.deepEqual(thrown.messagingFailure, { why: "project.json is malformed", fix: "fix the messaging key: the project's project.json (`agent-org messaging:check` says what is wrong with it), or on a ticket-only host the tickets.messaging key of its host file (the refusal names the key)" });
   const hung = await checkEnabled(sources, { checkOf, messagingOf: () => new Promise(() => undefined) });
   assert.deepEqual(hung.messagingFailure, { why: "its checks did not finish within 0.2 seconds", fix: "run agent-org doctor to see them" });
   const none = await checkEnabled(sources, { checkOf, messagingOf: async () => ({ provider: null, checks: [] }) });
