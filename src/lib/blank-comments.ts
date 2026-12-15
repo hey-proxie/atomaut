@@ -8,7 +8,10 @@
  * WHY NOT `local-import-closure.ts`'s `stripComments`: that file is a copy of the toolchain's, and that export is compared with the toolchain's by behaviour, so it changes there first. The copy's import walk reads through this module (HEY-88).
  * WHY NOT `source-text`'s `stripComments`: it removes a block comment's newlines, and callers here read an offset in the result as a line number in the file.
  *
- * NO IMPORTS: the readers of this module run on a host before any install. JSX TEXT IS NOT READ AS TEXT: a quote or a `//` in it is taken for code.
+ * JSX IS READ WHEN THE CALLER SAYS THE FILE IS `.tsx` OR `.jsx` (`jsx`, HEY-99): there a quote, a backtick or a `//` in an element's text is text. The text cannot say which file it is from:
+ * `<T>(x) => x` and `<any>x` are no elements in a `.ts` file, and TypeScript decides by the extension too.
+ *
+ * NO IMPORTS: the readers of this module run on a host before any install.
  */
 
 const KEYWORDS_EXPECTING_A_VALUE = new Set(["return", "typeof", "instanceof", "in", "of", "new", "delete", "void", "case", "do", "else", "yield", "await", "throw", "default", "extends"]);
@@ -22,28 +25,46 @@ const BRACE_DEPTH_CHANGE: Readonly<Record<string, number>> = { "{": 1, "}": -1 }
 
 const endOfWord = readerOf(/[#$\p{ID_Continue}\u200c\u200d]+/uy);
 const endOfLine = readerOf(/[^\n\r\u2028\u2029]*/y);
+/** An attribute's value in a JSX tag: it may span lines and has no escapes. One with no closing quote takes the rest of the text, and so leaves its tag unclosed. */
+const endOfAttributeString = readerOf(/"[^"]*"?|'[^']*'?/y);
+/** The text between the tags and braces of a JSX element. TypeScript refuses a `>` or a `}` there (TS1382, TS1381), so neither is read. */
+const endOfJsxText = readerOf(/[^<{}>]*/y);
+/** A tag's start and the name it gives, from its `<` or `</`. A fragment gives none. */
+const endOfTagName = readerOf(/<\/?\s*[$\p{ID_Continue}.:-]*/uy);
+/** A `<` that opens a JSX element or fragment, not the second of `<<`, nor the `<T,`, `<T =` or `<T extends U` of a generic arrow function, which TypeScript reads as one in a `.tsx` file. */
+const endOfElementOpener = readerOf(/(?<!<)<(?!\s*(?:const\s+)?[$\p{ID_Continue}]+(?:\s*[,=]|\s+extends(?![$\p{ID_Continue}-])(?!\s*[=>/])))(?=\s*[$_\p{ID_Start}>])/uy);
 /** A quoted string; one with no closing quote ends at its line. */
 const endOfString = readerOf(/"[^"\\\n\r]*(?:\\(?:\r\n|[\s\S])[^"\\\n\r]*)*"?|'[^'\\\n\r]*(?:\\(?:\r\n|[\s\S])[^'\\\n\r]*)*'?/y);
 /** The text of a template literal, up to its closing backtick or its next `${`. */
 const endOfTemplateText = readerOf(/[^`\\$]*(?:(?:\\[\s\S]|\$(?!\{))[^`\\$]*)*/y);
 const endOfRegexLiteral = readerOf(/\/(?:\\.|\[(?:\\.|[^\]\\\n\r])*\]|[^\\/[\n\r])+\/[a-z]*/y);
 
-/** `openParentheses` holds, for each `(` still open, whether it opens the head of a control statement. */
-type Scan = Readonly<{ text: string; comments: [start: number, end: number][]; openParentheses: boolean[] }>;
+/**
+ * `openParentheses` holds, for each `(` still open, whether it opens the head of a control statement. `notElements` holds each `<` found to start no JSX element: without it, one
+ * in the braces of another is tried twice for each time the outer one is, which doubles with every level.
+ */
+type Scan = Readonly<{ text: string; jsx: boolean; comments: [start: number, end: number][]; openParentheses: boolean[]; notElements: Set<number> }>;
 /** Where the next token starts, and the last token that was not space or a comment. */
 type Step = Readonly<{ end: number; previous: string }>;
+/** The elements open somewhere in a JSX element, the innermost first. */
+type Open = Readonly<{ name: string; outer: Open }> | null;
+/** How far a JSX element is read, and what is open there. */
+type Place = Readonly<{ end: number; open: Open }>;
 
 /** The last text blanked, with its answer. A walk asks for one file's imports and then for the names each binds, so one text arrives several times in a row (HEY-88). */
-let lastBlanking = { text: "", blanked: "" };
+let lastBlanking = { text: "", jsx: false, blanked: "" };
 
-/** `text` with each comment turned to spaces and its line breaks kept, so every offset and line number is the file's own. A `#!` line is left as written. */
-export function blankComments(text: string): string {
-  if (text !== lastBlanking.text) lastBlanking = { text, blanked: scanAndBlank(text) };
+/**
+ * `text` with each comment turned to spaces and its line breaks kept, so every offset and line number is the file's own. A `#!` line is left as written.
+ * `jsx` says that `text` is a `.tsx` or `.jsx` file's.
+ */
+export function blankComments(text: string, { jsx = false }: Readonly<{ jsx?: boolean }> = {}): string {
+  if (text !== lastBlanking.text || jsx !== lastBlanking.jsx) lastBlanking = { text, jsx, blanked: scanAndBlank(text, { jsx }) };
   return lastBlanking.blanked;
 }
 
-function scanAndBlank(text: string): string {
-  const scan: Scan = { text, comments: [], openParentheses: [] };
+function scanAndBlank(text: string, { jsx }: { jsx: boolean }): string {
+  const scan: Scan = { text, jsx, comments: [], openParentheses: [], notElements: new Set() };
   scanCode(scan, text.startsWith("#!") ? endOfLine(text, 0) : 0, { lowestDepth: -Infinity });
   return blankRanges(scan);
 }
@@ -79,6 +100,7 @@ function readToken(scan: Scan, { end: at, previous }: Step): Step {
   if (char === "\"" || char === "'") return { end: endOfString(scan.text, at), previous: char };
   if (char === "`") return { end: endOfTemplate(scan, at), previous: char };
   if (char === "(" || char === ")") return readParenthesis(scan, at, previous);
+  if (char === "<" && scan.jsx) return readAngle(scan, at, previous);
   return readWordOrPunctuator(scan.text, at, previous);
 }
 
@@ -144,6 +166,104 @@ function isNonNullAssertion(text: string, at: number, previous: string): boolean
 
 function endsAnOperand(token: string): boolean {
   return !KEYWORDS_EXPECTING_A_VALUE.has(token) && ENDS_AN_OPERAND.test(token);
+}
+
+/** The step over the `<` at `at` in `scan`, a JSX file's, after the token `previous`: a whole element where an expression may start, else a punctuator. */
+function readAngle(scan: Scan, at: number, previous: string): Step {
+  const end = endsAnOperand(previous) ? at : endOfElement(scan, at);
+  return end > at ? { end, previous: OPERAND } : readWordOrPunctuator(scan.text, at, previous);
+}
+
+/**
+ * The index after the element or fragment that starts at `at` in `scan`, whose comments are then recorded, or `at` itself where none starts there. A `<` whose element is not closed
+ * by its own name is none, as in the generic function type `<T>(x: T) => T`: what was read of it is dropped, and the caller reads it as code.
+ */
+function endOfElement(scan: Scan, at: number): number {
+  if (scan.notElements.has(at) || endOfElementOpener(scan.text, at) === at) return at;
+  const attempt: Scan = { ...scan, comments: [], openParentheses: [] };
+  let place: Place = { end: at, open: null };
+  do place = readElementPart(attempt, place); while (place.open !== null && place.end < scan.text.length);
+  if (place.open !== null) return ruleOut(scan, at);
+  attempt.comments.forEach((comment) => record(scan, comment));
+  return place.end;
+}
+
+/** Notes in `scan` that the `<` at `at` starts no element, and returns `at`. */
+function ruleOut(scan: Scan, at: number): number {
+  scan.notElements.add(at);
+  return at;
+}
+
+/** The reading of `scan` after the part of an element at `place`: a tag, a `{…}` of code, or JSX text, which holds no comment, string or template. */
+function readElementPart(scan: Scan, place: Place): Place {
+  const { end: at, open } = place;
+  if (scan.text[at] === "<") return readTag(scan, place);
+  if (scan.text[at] === "{") return { end: endOfBraces(scan, at), open };
+  const end = endOfJsxText(scan.text, at);
+  return end > at ? { end, open } : notAnElement(scan);
+}
+
+/** The reading that ends an element's at the end of `text` and says it is none: something is left open. */
+function notAnElement({ text }: Scan): Place {
+  return { end: text.length, open: { name: "", outer: null } };
+}
+
+/** The reading of `scan` after the opening, closing or self-closing tag whose `<` is at `at`, with `open` the elements open before it. */
+function readTag(scan: Scan, { end: at, open }: Place): Place {
+  let step: Step = { end: at + 1, previous: "" };
+  while (step.end < scan.text.length && scan.text[step.end] !== ">") step = readTagToken(scan, step);
+  if (step.end >= scan.text.length) return notAnElement(scan);
+  const end = step.end + 1;
+  if (scan.text[at + 1] === "/") return closeElement(scan, { end, open }, tagName(scan.text, at));
+  return { end, open: step.previous === "/" ? open : { name: tagName(scan.text, at), outer: open } };
+}
+
+/** The reading of `scan` after a closing tag that gives `name` and ends before `end`. TypeScript closes only the innermost of `open`, and only by its own name. */
+function closeElement(scan: Scan, { end, open }: Place, name: string): Place {
+  return open?.name === name ? { end, open: open.outer } : notAnElement(scan);
+}
+
+/** The name the tag at `at` in `text` gives. */
+function tagName(text: string, at: number): string {
+  return text.slice(at, endOfTagName(text, at)).replace(/^<\/?\s*/, "");
+}
+
+/** The step over the token at `at` inside a tag of `scan`, after the token `previous`. A comment there is one, as it is in code. */
+function readTagToken(scan: Scan, { end: at, previous }: Step): Step {
+  const char = scan.text[at];
+  if (/\s/.test(char)) return { end: at + 1, previous };
+  const commentEnd = char === "/" ? endOfComment(scan.text, at) : at;
+  if (commentEnd > at) return { end: record(scan, [at, commentEnd]), previous };
+  if (char === "{") return { end: endOfBraces(scan, at), previous: "}" };
+  if (char === "<") return { end: endOfAngleInTag(scan, at, previous), previous: ">" };
+  return { end: Math.max(endOfAttributeString(scan.text, at), at + 1), previous: char };
+}
+
+/** The index after what the `<` at `at` in a tag of `scan` starts: after `=` (`previous`) an element given as an attribute's value (`a=<b/>`), else the tag's type arguments (`<Select<string>`). */
+function endOfAngleInTag(scan: Scan, at: number, previous: string): number {
+  if (previous !== "=") return endOfTypeArguments(scan, at);
+  const end = endOfElement(scan, at);
+  return end > at ? end : scan.text.length;
+}
+
+/** The index after the type arguments whose `<` is at `at` in `scan`. They are types, read as code with no element in it. */
+function endOfTypeArguments(scan: Scan, at: number): number {
+  const types: Scan = { ...scan, jsx: false };
+  let step: Step = { end: at, previous: "" };
+  let open = 0;
+  do { open += angleChange(scan.text, step.end); step = readToken(types, step); } while (open > 0 && step.end < scan.text.length);
+  return step.end;
+}
+
+/** What the character at `at` in the type written in `text` does to the number of open `<`. The `>` of `=>` closes none. */
+function angleChange(text: string, at: number): number {
+  if (text[at] === "<") return 1;
+  return text[at] === ">" && text[at - 1] !== "=" ? -1 : 0;
+}
+
+/** The index after the `}` that closes the `{` at `at` in a JSX element of `scan`, or the end of the text where none does. What it holds is code. */
+function endOfBraces(scan: Scan, at: number): number {
+  return scanCode(scan, at + 1, { lowestDepth: 0 });
 }
 
 /** The index after the closing backtick of the template literal at `at` in `scan`. Each `${…}` in it is code, read as the rest of the file is. */

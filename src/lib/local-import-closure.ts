@@ -2,7 +2,7 @@
 // COPIED FROM `@a11ign/toolchain/lib/local-import-closure` at 0.7.1 (first copied from `packages/guards/src/local-import-closure.ts` at bb8dfa7fb, #2658, child 3g of #69; ADR 0040, decision 4): the tick's own copy, so
 // `work-gate.ts`, `work-tick.ts` and `wake.ts` run before any install (the ceo, agent-org#522). a11ign#4718 (25f0e9b3e) moved the original to the toolchain, which ships it COMPILED, so the two are never compared by text.
 // COMPARED IN `src/packaging/bootstrap-copies-match-toolchain.test.ts` (agent-org#715): by exported names and by behaviour, against the toolchain version `package.json` declares. org-health reads that test before it calls this pair compared.
-// CHANGED FROM THE ORIGINAL, 15 NAMED LINES: the two `matchAll` loops' variable `m` is now `match` (A11-528), and `importedNamesFor`'s and `namesFromClause`'s loops, whose bodies now resolve in `moduleFileOf` and read trimmed parts (A11-524), and the import of `blankComments` with the two lines of `localImports` and `importedNamesFor` that read through it (HEY-88).
+// CHANGED FROM THE ORIGINAL, 15 NAMED LINES: the two `matchAll` loops' variable `m` is now `match` (A11-528), and `importedNamesFor`'s and `namesFromClause`'s loops, whose bodies now resolve in `moduleFileOf` and read trimmed parts (A11-524), and the import of `blankComments` with the two lines of `localImports` and `importedNamesFor` that read through it (HEY-88, HEY-99).
 // ==== end of copy header ====
 // @ts-check
 // THE LOCAL-IMPORT CLOSURE WALK, SHARED -- #621. Lifted out of `packaging/gh-token-jobs.test.ts`'s own
@@ -31,7 +31,7 @@ import { blankComments } from "./blank-comments.ts";
  * @returns {string[]}
  */
 export function localImports(file: string): string[] {
-  const src = blankComments(readFileSync(file, "utf8"));
+  const src = blankComments(readFileSync(file, "utf8"), { jsx: /\.[jt]sx$/.test(file) });
   const out = /** @type {string[]} */ ([]);
   for (const match of src.matchAll(/(?:from|import)\s*\(?\s*['"](\.[^'"]+)['"]/g)) {
     const raw = resolve(dirname(file), match[1]);
@@ -109,7 +109,7 @@ export function stripComments(text: string): string {
  * @returns {string[]}
  */
 export function importedNamesFor(file: string, target: string): string[] {
-  const src = blankComments(readFileSync(file, "utf8"));
+  const src = blankComments(readFileSync(file, "utf8"), { jsx: /\.[jt]sx$/.test(file) });
   const names = /** @type {string[]} */ ([]);
   // `[^;]*?` -- NEVER `[\s\S]*?` -- for the clause: a bare-specifier statement earlier in the file
   // (`import { test } from "node:test";`) fails the later `.startsWith(".")` check below, and an
