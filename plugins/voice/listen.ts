@@ -10,6 +10,7 @@
  * threshold, and what begins over a playing sound can only stop it. BARGE-IN (HEY-72; the voice helper's `capture` only): `BARGE_IN_MS` of voiced speech over a playing sound cuts the speech at once, without waiting for
  * the utterance to end, and the utterance is then handled as any other would be. It cuts the speech and not the liaison: no `stop` intent is sent unless the person said a stop phrase.
  */
+import type { FrontAnswer } from "./front.ts";
 import type { InboundEvent, Intent, ListenOptions } from "../../src/messaging/provider-contract.ts";
 import { createIntentMatcher, type IntentMatcher, type Match, soundsFinished } from "./intent.ts";
 import { Lane } from "./lane.ts";
@@ -54,6 +55,8 @@ export type ListenerPorts = Readonly<{
   onHearing: (isHearing: () => boolean) => void;
   now: () => number;
   matcher?: IntentMatcher;
+  /** The voice front (`ack: "front"`): asked first, its sentence said at once, and the liaison given the message only when the front says it is needed. */
+  front?: Readonly<{ answer: (said: string) => Promise<FrontAnswer>; say: (sentence: string) => Promise<void> }>;
 }>;
 
 /** Runs the inbound loop of `options` over `ports` until the frames end, which they do when the signal of `options` aborts. */
@@ -271,8 +274,19 @@ class Listener {
   /** Puts `text` through core's door. The classifier's answer, such as the refusal of a secret, is spoken back. */
   #forward(text: string): void {
     const handled = acceptUtterance(text, { options: this.#options, now: this.#ports.now });
-    if (handled.action === "forward") this.#forwarding.add("forwarding a message", () => this.#options.onForward?.(handled.accepted));
+    if (handled.action === "forward") this.#forwarding.add("forwarding a message", () => this.#frontThenForward(text, handled.accepted));
     if (handled.action === "reply") this.#sounds.start(this.#ports.send({ text: handled.text }));
+  }
+
+  /**
+   * Asks the front about `text`, when there is one, and says its sentence without waiting for it to end; then gives `accepted` to the liaison, unless the front answered it
+   * alone. With no front, `accepted` goes straight on.
+   */
+  async #frontThenForward(text: string, accepted: Parameters<NonNullable<ListenOptions["onForward"]>>[0]): Promise<void> {
+    const { front } = this.#ports;
+    const answer = front === undefined ? { say: "", pass: true } : await front.answer(text.replace(TALKED_OVER, "").trim());
+    if (answer.say !== "") this.#sounds.start(front?.say(answer.say) ?? Promise.resolve());
+    if (answer.pass) await this.#options.onForward?.(accepted);
   }
 
   async #sleepWhenQuiet(at: number): Promise<void> {

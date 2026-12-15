@@ -44,6 +44,8 @@ export function spokenWords(text: string): string {
 export type SpeakerPorts = Readonly<{
   queue: SpeechQueue; synthesis: Synthesis; sleep: Sleep; now: () => number; log: (line: string) => void;
   settings: Readonly<{ earcons: boolean; speak: boolean; ack?: Ack }>;
+  /** Told each reply the liaison gives, as it is said: the voice front's memory of the conversation. */
+  told?: (reply: string) => void;
   /** Whether the microphone is in the middle of an utterance: no earcon is played over it. */
   isHearing: () => boolean;
 }>;
@@ -55,6 +57,7 @@ export class Speaker {
   #sent = 0;
   #acks = 0;
   #wakes = 0;
+  #frontSpoke = false;
 
   constructor(ports: SpeakerPorts) {
     this.#ports = ports;
@@ -67,7 +70,9 @@ export class Speaker {
       await this.#acknowledge();
       return result;
     }
-    const { interrupted } = await this.#say(spokenWords(message.text));
+    const words = spokenWords(message.text);
+    this.#ports.told?.(words);
+    const { interrupted } = await this.#say(words);
     return interrupted ? { ...result, interrupted } : result;
   }
 
@@ -76,7 +81,17 @@ export class Speaker {
     const ack = this.#ports.settings.ack ?? "earcon";
     if (ack === "earcon") return this.earcon("ack");
     if (ack === "off") return;
+    if (ack === "front" && this.#frontSpoke) {
+      this.#frontSpoke = false;
+      return;
+    }
     await this.#sayShort(ACK_PHRASES[this.#acks++ % ACK_PHRASES.length], "acknowledgement");
+  }
+
+  /** Says the voice front's `sentence` now, as a short phrase is said; the acknowledgement of the message it answered is then not said again. */
+  async front(sentence: string): Promise<void> {
+    this.#frontSpoke = true;
+    await this.#sayShort(spokenWords(sentence), "front's answer");
   }
 
   /** Says the short `phrase` now, unless the person is talking or speech is off; it is cut as a reply is, and one that cannot be said is logged as the `what`. */

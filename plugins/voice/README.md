@@ -84,6 +84,12 @@ A short sound says it woke, took your message, or went to sleep. It is left out 
 talking over it cuts it. It is left out, as the sound is, while you are still talking or something else plays. `ack: "off"` acknowledges nothing; `earcons: false` does not silence a spoken one.
 With `ack: "spoken"`, "hey Claude" on its own is answered in words too ("Yeah?", "I'm here." or "Go ahead."), so you know it is listening; said with a question, only the question is acknowledged.
 
+`ack: "front"` answers what you said instead of acknowledging it. A small model (`claude` on the `PATH`, Haiku, no tools, no settings, nothing kept on disk) is kept warm beside the
+listener and told each reply, so it follows the conversation. It answers in one spoken sentence about half a second after you stop ("Let me check what's running."), and says
+whether the liaison is needed: a question or a request goes on to the liaison, whose answer is said after it; small talk ("thanks, that's all") is answered there and not passed on,
+so it is not answered twice. It states no fact about the board. A front that is slow (over three seconds), gone or unreadable says nothing, the plain spoken phrase is said, and the
+message goes to the liaison as it would without one. Everything said to the front is said while the listener is awake, as to the liaison; it never hears speech while asleep.
+
 The liaison is told that each spoken message will be heard, so it answers short, without tables, paths or time stamps.
 
 ## Speakers and headphones
