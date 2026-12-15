@@ -70,7 +70,7 @@ test("A11-542: one a ticket's run holds, one by an author outside the org and a 
 const MOVED = "https://github.com/hey-proxie/atomaut/pull/2311";
 const OLD_NAME = "https://github.com/a11ign/a11ign/pull/2311";
 
-for (const [what, recorded] of [["under its new name", MOVED], ["under the name it had before the transfer", OLD_NAME]] as const) {
+for (const [what, recorded] of [["under its new name", MOVED], ["under its new name, spelled in another case with a trailing slash", "https://github.com/Hey-Proxie/atomaut/pull/2311/"], ["under the name it had before the transfer", OLD_NAME]] as const) {
   test(`HEY-108: a pull request of a transferred repository that a ticket's run recorded ${what} is held, so it is no ticketless-pull`, async () => {
     const { ctx, stateDir } = boardOf(world({ urls: [MOVED], states: { [MOVED]: blocked() }, feedback: { [MOVED]: GREEN }, entries: [holding(recorded)] }));
     await sync(ctx);
