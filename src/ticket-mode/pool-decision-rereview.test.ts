@@ -3,14 +3,15 @@
 /** module: HEY-100 -- a `needs a decision` verdict a person has answered gets a fresh review at the same head, which reads the answer (HEY-78: it never did, and the pull request stayed blocked until a dummy commit) */
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { boardLogOf } from "./board-log-capture.ts";
 import { isDecisionVerdictNote } from "./decision-verdict.ts";
-import { APP_LOGIN, clock, HEAD, MINUTE, settled, standoffRun, trackerWith } from "./pool-standoff-fixture.ts";
+import { APP_LOGIN, clock, HEAD, MINUTE, PLANNER, settled, standoffRun, trackerWith } from "./pool-standoff-fixture.ts";
 import { MAX_FEEDBACK_ROUNDS } from "./queue/queue-transitions.ts";
 import { logOf } from "./queue/run-log.ts";
 import { MAX_RESULT_CHARS, sessionAnswersPath } from "./session-answers.ts";
+import { ticketDir } from "./ticket-paths.ts";
 
 const DESCRIPTION = "## Why\n\nScore it.";
 const DECIDED = "The speech is scored from a fresh fleet capture.";
@@ -137,4 +138,22 @@ test("HEY-100: a worker's own reply to a needs-a-decision verdict counts as one 
   await run.pool.reviewNewHeads();
   assert.equal(run.reviewer.started.length, 2);
   assert.equal(run.entry().rounds, 1);
+});
+
+test("HEY-100: only the replies a re-review quotes are held up as unsupported claims, so a long thread does not swell its prompt", async () => {
+  const run = await askedRun(0);
+  const claims = Array.from({ length: 12 }, (_, index) => `The chairman decided it, as reply ${index} says.`);
+  claims.forEach((claim, index) => run.reply(claim, 21 + index));
+  clock.ms = 40 * MINUTE;
+  await run.pool.reviewNewHeads();
+  assert.deepEqual(repliesOf(run).map(({ text }) => text), claims.slice(2), "the newest ten are quoted");
+  assert.deepEqual(run.reviewer.briefs.at(-1)?.rereview?.unsupported, claims.slice(2));
+});
+
+test("HEY-100: a blocked head whose worker is working is left alone before its plan is read", async () => {
+  const run = await standoffRun({ plan: "# Plan\n\n## Decisions made without a person\n\n- Technical: keep the limit.\n", tickets: { plan: PLANNER.plan } });
+  run.fixture.store.set({ ...run.fixture.store.get(), entries: [{ ...run.entry(), phase: "running" }] });
+  mkdirSync(join(ticketDir(run.fixture.settings, "NBF-1"), "paths", "NBF-1-0002-plan-broken.md"));
+  const lines = await boardLogOf(() => run.pool.reviewNewHeads());
+  assert.deepEqual(lines.filter((line) => line.includes("plan's decisions are unknown")), []);
 });

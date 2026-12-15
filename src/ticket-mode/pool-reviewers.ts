@@ -693,6 +693,8 @@ async function repliesAfter(ctx: PoolContext, url: string, key: string, since: n
  * A `needs a decision` A PERSON HAS ANSWERED (HEY-100), by a change to the ticket's Decisions or an ask of the run their session answered after the reviewer asked, is reviewed again whatever rounds are left, and counts none
  * ({@link mayRereviewDecision}): the cap ends a dispute between worker and reviewer, and a person's answer is no part of one. Anything else that answers it, a worker's reply say, is held to the rules above, so the board cannot loop on it.
  *
+ * Whether the run may be re-reviewed is asked before the description and the plan are compared: a plan that cannot be read is logged, and must not be on every sweep of a run at work.
+ *
  * Returns the start's answer for the head of `state` of the pull request at `url`, or null when nothing was asked of `reviewer`, the reviewer of the pool `ctx`.
  */
 async function rereviewFor(ctx: PoolContext, reviewer: ReviewerPort, url: string, state: ReviewState): Promise<StartAnswer | null> {
@@ -703,9 +705,10 @@ async function rereviewFor(ctx: PoolContext, reviewer: ReviewerPort, url: string
   const on = { ctx, reviewer, url, state };
   const held = heldBy(ctx, url);
   const askedDecision = standingBlock(state.reviews, head) === null;
-  const since = reviewAnsweredSince(on, held, { answered, look, askedDecision });
-  const byPerson = askedDecision && (since.decided.length > 0 || since.session.length > 0);
+  const person = personAnsweredSince(on, held, { answered, look, askedDecision });
+  const byPerson = askedDecision && (person.decided.length > 0 || person.session.length > 0);
   if (held !== undefined && !(byPerson ? mayRereviewDecision : mayRereview)(held)) return null;
+  const since = { ...person, ...editedSince(on, held, { answered, look }) };
   const replies = await repliesToQuote(on, Math.max(answered.at, look?.at ?? 0));
   if (replies === null) return null;
   const unanswered = [replies, since.changed, since.decided, since.amended, since.session].every((answer) => answer.length === 0);
@@ -735,27 +738,38 @@ export async function rereviewByHand(on: ReviewedHead): Promise<StartAnswer> {
   const answered = decisionVerdict(state.reviews, head);
   if (answered === null) throw new Error(`${url} at ${head.slice(0, 8)} asks no decision, so there is nothing to re-review`);
   const look = ctx.reviewerMemory.looks.get(`${url}@${head}`);
-  const since = reviewAnsweredSince(on, heldBy(ctx, url), { answered, look, askedDecision: true, sessionSince: answered.at });
+  const held = heldBy(ctx, url);
+  const since = { ...personAnsweredSince(on, held, { answered, look, askedDecision: true, sessionSince: answered.at }), ...editedSince(on, held, { answered, look }) };
   const replies = await repliesToQuote(on, answered.at) ?? [];
   return startRereview(on, { ...since, replies, askedDecision: true });
 }
 
 /**
- * What has answered a review since the head's last look. A session's answer is read for a request for a decision only, and must be newer than `sessionSince`: by default the review and the look both.
+ * What a person has answered a review with since the head's last look: the ticket's Decisions, and, for a request for a decision only, what their session answered, which must be newer than `sessionSince` (by default the review and the look both).
  *
- * @param on the pull request at the head, in the pool `ctx`, whose `state` says what its description reads now
+ * @param on the pull request at the head, in the pool `ctx`
  * @param held the run that holds the pull request, if one does
  * @param against the review `answered`, the head's `look`, and whether the review asks a decision (`askedDecision`)
  */
-function reviewAnsweredSince(on: ReviewedHead, held: Entry | undefined, against: Readonly<{ answered: Review; look: Look | undefined; askedDecision: boolean; sessionSince?: number }>): Since {
-  const { ctx, state } = on;
+function personAnsweredSince(on: ReviewedHead, held: Entry | undefined, against: Readonly<{ answered: Review; look: Look | undefined; askedDecision: boolean; sessionSince?: number }>): Pick<Since, "decided" | "session"> {
   const { answered, look, askedDecision, sessionSince = Math.max(answered.at, look?.at ?? 0) } = against;
   return {
-    changed: bodyAnswersBlock(held, answered, bodyChangeSince(look, state)),
     decided: decisionsChangeSince(look, held),
-    amended: planChangeSince(ctx, look, held),
-    session: askedDecision && held !== undefined ? sessionAnswersSince(ctx, held, sessionSince) : [],
+    session: askedDecision && held !== undefined ? sessionAnswersSince(on.ctx, held, sessionSince) : [],
   };
+}
+
+/**
+ * The lines of the description and of the plan's decisions that changed since the head's last look, as an answer to a review.
+ *
+ * @param on the pull request at the head, in the pool `ctx`, whose `state` says what its description reads now
+ * @param held the run that holds the pull request, if one does
+ * @param against the review `answered` and the head's `look`
+ */
+function editedSince(on: ReviewedHead, held: Entry | undefined, against: Readonly<{ answered: Review; look: Look | undefined }>): Pick<Since, "changed" | "amended"> {
+  const { ctx, state } = on;
+  const { answered, look } = against;
+  return { changed: bodyAnswersBlock(held, answered, bodyChangeSince(look, state)), amended: planChangeSince(ctx, look, held) };
 }
 
 /**
@@ -800,14 +814,14 @@ async function startRereview(on: ReviewedHead, answers: Answers): Promise<StartA
 
 /**
  * The brief of a re-review (A11-156, A11-235, A11-250): the ticket's brief, and what answered the review. A reply or a new description line that claims a person decided something is `unsupported` unless it links the
- * ticket, and a ticket that states no decisions supports none (`ticketUrl` null); what the person's session answered (`session`) is the board's own record, and is never one. `askedDecision` says the review answered was the reviewer's `needs a decision` comment and no block (HEY-82).
+ * ticket, and a ticket that states no decisions supports none (`ticketUrl` null); what the person's session answered (`session`) is the board's own record, and is never one. Only the replies the brief quotes are checked, so a long thread cannot make the prompt too long to start. `askedDecision` says the review answered was the reviewer's `needs a decision` comment and no block (HEY-82).
  * `brief` is the ticket's, `held` the run that holds the pull request, and `replies`, `changed`, `decided` and `amended` what answered the review.
  */
 function rereviewBrief(brief: ReviewBrief, held: Entry | undefined, { replies, changed, decided, amended, session, askedDecision }: Answers): ReviewBrief {
   const ticketUrl = held !== undefined && hasDecisionsSection(held.ticket.description) ? held.ticket.url : null;
-  const claimed = [...replies.map(({ text }) => text), ...changed.filter(({ kind }) => kind === "added").map(({ text }) => text)];
-  const unsupported = unsupportedClaims(claimed, ticketUrl);
   const quoted = [...replies, ...session].slice(-MAX_REPLIES_QUOTED);
+  const claimed = [...quoted.filter((reply) => !session.includes(reply)).map(({ text }) => text), ...changed.filter(({ kind }) => kind === "added").map(({ text }) => text)];
+  const unsupported = unsupportedClaims(claimed, ticketUrl);
   return { ...brief, rereview: { replies: quoted, ...(changed.length === 0 ? {} : { body: changed }), ...(decided.length === 0 ? {} : { decisions: decided }), ...(amended.length === 0 ? {} : { planDecisions: amended }), ...(unsupported.length === 0 ? {} : { unsupported }), ...(askedDecision ? { askedDecision } : {}) } };
 }
 
