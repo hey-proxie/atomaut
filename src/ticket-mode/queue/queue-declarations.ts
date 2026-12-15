@@ -5,7 +5,7 @@
 // pull requests merged, the board reads their bodies (`pool-pull-declarations.ts`), and the merged pull request's declaration decides: `Closes <KEY>` drops the outcome's `partial`, a `Partial:` line replaces it, and a
 // body that declares nothing leaves the outcome as it is. Every reader of `partial` then follows the pull request. Where the declaration overruled the outcome, the run records both, and the card names them.
 import { settledByPulls } from "../board-view/pull-settled.ts";
-import { stepNamed } from "../board-view/plan-steps.ts";
+import { mergedUrlsOf, stepNamed } from "../board-view/plan-steps.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import type { BlockerPullDeclared, PartialOverruled, PullDeclared } from "../board-view/pull-declared.ts";
 import { replace, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
@@ -17,7 +17,7 @@ import { withoutKeys } from "../../lib/without-keys.ts";
 export type ReadDeclaration = Readonly<{ url: string; declaration: Declaration | null }>;
 
 /** The merged pull requests of a run, in the order the run lists them. PURE. */
-export const mergedPullUrls = (entry: Entry): string[] => pullsOf(entry).map(({ url }) => url).filter((url) => entry.pullStates?.[url] === "merged");
+export const mergedPullUrls = (entry: Entry): string[] => mergedUrlsOf(entry);
 
 /** The addresses the tracker records merged, as last read: what a `Partial:` line that names pull requests is checked against. PURE. */
 export const mergedPullSet = (entry: Entry): ReadonlySet<string> => new Set(Object.entries(entry.pullStates ?? {}).filter(([, state]) => state === "merged").map(([url]) => url.toLowerCase()));
