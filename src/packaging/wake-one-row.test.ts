@@ -25,6 +25,7 @@ import { endFinishedSpares } from "../wake/ci-class-and-spares.ts";
 import { readSpareCycles, sparePathsFrom } from "../wake/session-endings.ts";
 import { registerSpawn, settleAbsentInstance } from "../wake/fyi-delivery-and-limits.ts";
 import { startedPanes, STUB_STARTED_PANE } from "./started-pane.ts";
+import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
 
 const T0 = Date.UTC(2026, 8, 25, 0, 0, 0);
 const STUB_MODE = 0o755;
@@ -262,7 +263,7 @@ function tickWith(registry: Record<string, unknown> | null, listed: string) {
     if (registry !== null) writeFileSync(sparePathsFrom(ledger).registry, `${JSON.stringify(registry)}\n`);
     const ran = spawnSync(process.execPath, [WAKE_ENTRY, `--ledger=${ledger}`, `--worktrees-dir=${join(dir, "repos")}`], {
       input: `${JSON.stringify(ROW_ORDER)}\n`, encoding: "utf8",
-      env: { ...process.env, HOME: dir, PATH: `${dir}:${process.env.PATH ?? ""}`, A11Y_HOST_LOAD: "0" } });
+      env: { ...process.env, HOME: dir, AGENT_ORG_HOST: hostFileWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}`, A11Y_HOST_LOAD: "0" } });
     const read = (path: string) => { try { return readFileSync(path, "utf8"); } catch { return ""; } };
     return { ran, atClaim: read(seen), cycles: readSpareCycles(sparePathsFrom(ledger).cycles),
       registry: JSON.parse(read(sparePathsFrom(ledger).registry) || "{}") as Record<string, { rows: number[] }> };

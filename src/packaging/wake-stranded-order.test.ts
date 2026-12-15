@@ -23,6 +23,7 @@ import { COMPACT_THRESHOLD_TOKENS } from "../wake/fyi-delivery-and-limits.ts";
 import { resolveEndedHandoffs, targetState, endedSessions, namedRefs, holderOf, deliverHandoffs as settlingDeliverHandoffs } from "../wake/session-endings.ts";
 import { readHandoffs, handoffId, HANDOFF_STALE_MS, handoffQueuePath } from "../wake/seat-reset.ts";
 import { handoffBacklog, backlogReport, authorOf } from "../wake/fyi-queue.ts";
+import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
 /** #2546: a test that is not ABOUT the clear's five-second settle does not wait it; `wake-clear-settle.test.ts` pins the delay. */
 const noSettle = () => {};
 /** A transcript root that holds nothing: a per-row instance's order reads its own transcripts to decide `/compact` (#2688), and the default root is the
@@ -224,7 +225,7 @@ function tick(present: string[] | null, queued: object[], { teardown = true } = 
     const ran = spawnSync(process.execPath, [WAKE_ENTRY, `--ledger=${ledger}`], {
       input: "", encoding: "utf8",
       // The host declaration is found through $AGENT_ORG_HOST, and HOME is a scratch dir with none beside it.
-      env: { HOME: dir, PATH: dir, AGENT_ORG_HOST: process.env.AGENT_ORG_HOST } });
+      env: { HOME: dir, PATH: dir, AGENT_ORG_HOST: hostFileWithoutStateDir() } });
     const after = readFileSync(queue, "utf8");
     return { ...ran, before, after, waiting: readHandoffs(handoffQueuePath(ledger)), left: existsSync(queue) };
   });

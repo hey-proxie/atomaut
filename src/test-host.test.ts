@@ -7,18 +7,22 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { homedir, tmpdir } from "node:os";
+import { dirname, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hostFilePath } from "./install/paths.ts";
 import { withEnv } from "./lib/env-fixture.ts";
 import { sandboxGitEnv } from "./lib/git-env.ts";
 import { tmpDir } from "./lib/tmp-fixture.ts";
+import { hostFileWithoutStateDir } from "./lib/undeclared-host-fixture.ts";
 import { layFixtureProject, layTestHost, preloadTestHost, TEST_HOST_LAID_ENV, watchLiveHost } from "./test-host.ts";
 import { TICKET_ENV } from "./ticket-mode/worktree-command.ts";
 
 const TOOL_ROOT = fileURLToPath(new URL("../", import.meta.url));
 
 const declarationIn = (root: string) => join(root, ".agent-org", "project.json");
+
+const stateDirOf = (hostFile: string): string => (JSON.parse(readFileSync(hostFile, "utf8")) as { stateDir?: string }).stateDir ?? "";
 
 /** A host file in `dir` naming `projects`, standing in for a machine's live one. */
 const hostNaming = (dir: string, projects: unknown) => write(join(dir, "host.json"), JSON.stringify({ projects }));
@@ -54,6 +58,48 @@ test("layTestHost points the environment at a fixture under the temp directory a
   assert.ok(existsSync(home) && !existsSync(join(home, "host.json")), "the home is the run's own directory, not the live one");
   remove();
   assert.equal(existsSync(hostFile) || existsSync(home), false);
+});
+
+test("HEY-96: the laid host declares a state directory of the run's own, which is there until the host is removed", () => {
+  const env: NodeJS.ProcessEnv = {};
+  const remove = layTestHost(env);
+  const stateDir = stateDirOf(env.AGENT_ORG_HOST ?? "");
+  const scratch = dirname(env.AGENT_ORG_HOME ?? "");
+  assert.ok(stateDir.startsWith(`${scratch}${sep}`), `${stateDir} is inside the laid scratch directory ${scratch}`);
+  assert.ok(existsSync(stateDir), "the declared directory is there, so no reader finds it missing");
+  assert.notEqual(stateDir, join(homedir(), ".cache", "a11ign"), "it is not the live directory, though the temp directory itself may sit under it");
+  remove();
+  assert.equal(existsSync(stateDir), false);
+});
+
+test("HEY-96: under the preload the default reviewer state is the laid host's state directory, not the live one under HOME", () => {
+  const home = tmpDir("test-host-state-home-");
+  const vocabulary = JSON.stringify(new URL("./work-gate/vocabulary.ts", import.meta.url).href);
+  const reader = `const { REVIEWER_STATE_DIR } = await import(${vocabulary});
+    const { homeHostConfig } = await import(${JSON.stringify(new URL("./host-config.ts", import.meta.url).href)});
+    process.stdout.write(JSON.stringify({ reviewerState: REVIEWER_STATE_DIR, declared: homeHostConfig().stateDir }));`;
+  const run = spawnSync(process.execPath, ["--import", "./src/test-host-setup.ts", "--input-type=module", "-e", reader], {
+    cwd: TOOL_ROOT, env: { ...process.env, HOME: home, [TEST_HOST_LAID_ENV]: undefined }, encoding: "utf8",
+  });
+  assert.equal(run.status, 0, run.stderr);
+  const { reviewerState, declared } = JSON.parse(run.stdout) as { reviewerState: string; declared?: string };
+  assert.notEqual(reviewerState, join(home, ".cache", "a11ign"));
+  assert.equal(reviewerState, declared);
+  assert.ok(reviewerState.startsWith(`${tmpdir()}${sep}`), `${reviewerState} is under the temp directory`);
+});
+
+test("HEY-96: a host of a test's own, with no `stateDir`, resolves to the run's state directory on the machine's HOME and to HOME on a made-up one", () => {
+  const vocabulary = JSON.stringify(new URL("./work-gate/vocabulary.ts", import.meta.url).href);
+  const reader = `process.stdout.write((await import(${vocabulary})).REVIEWER_STATE_DIR);`;
+  const ownHost = hostFileWithoutStateDir();
+  const reviewerStateWith = (env: NodeJS.ProcessEnv): string => {
+    const run = spawnSync(process.execPath, ["--input-type=module", "-e", reader], { env: { ...process.env, ...env, AGENT_ORG_HOST: ownHost }, encoding: "utf8" });
+    assert.equal(run.status, 0, run.stderr);
+    return run.stdout;
+  };
+  const madeUp = tmpDir("test-host-made-up-home-");
+  assert.equal(reviewerStateWith({}), stateDirOf(process.env.AGENT_ORG_HOST ?? ""));
+  assert.equal(reviewerStateWith({ HOME: madeUp }), join(madeUp, ".cache", "a11ign"));
 });
 
 test("code that drops AGENT_ORG_HOST finds the laid host, not the one the machine's instance service names", () => {

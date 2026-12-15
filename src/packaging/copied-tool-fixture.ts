@@ -5,7 +5,8 @@
  * Three tests copied "the repository" by `relative(<src up four>, file)`, which in the monorepo held the tool and the
  * project's `.agent-org/` together. They are two trees now: the tool is this checkout and the project is `HOME_CHECKOUT`.
  * So the tool's files land under `<copyRoot>/packages/agent-org/`, the project's under `<copyRoot>/`, and the copied tool is told the
- * copy is its project by a `host.json` of its own (`AGENT_ORG_HOST`), the one way it learns where a project is.
+ * copy is its project by a `host.json` of its own (`AGENT_ORG_HOST`), the one way it learns where a project is. That file declares no `stateDir`,
+ * and the returned `HOME` is the copy, so a caller that names no `HOME` of its own still keeps the copy's state out of the machine's (HEY-96).
  */
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -13,6 +14,7 @@ import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { localImports } from "../lib/local-import-closure.ts";
 import { HOME_CHECKOUT, HOME_SETTINGS, HOST_ENV } from "../project-config.ts";
+import { withoutStateDir } from "../lib/undeclared-host-fixture.ts";
 
 /** This checkout: the tool is its own tree, so `src/packaging` up two is a place the tool owns, not a project file. */
 export const TOOL_ROOT = fileURLToPath(new URL("../../", import.meta.url));
@@ -72,13 +74,13 @@ export function copyToolAndProject(entry: string, files: Iterable<string>, copyR
   writeFileSync(join(copyRoot, TOOL_DIR, "package.json"), '{"type":"module"}');
   for (const [file, root] of projectFiles()) copyInto(join(copyRoot, file), join(root, file));
   const hostSource = process.env[HOST_ENV] ?? join(HOME_SETTINGS, ".agent-org/host.json");
-  const host = JSON.parse(readFileSync(hostSource, "utf8")) as { primary: string };
+  const host = withoutStateDir(readFileSync(hostSource, "utf8"));
   const hostPath = join(copyRoot, ".agent-org/host.json");
   writeFileSync(hostPath, JSON.stringify({ ...host, projects: [{ id: host.primary, checkout: copyRoot }] }));
   // DERIVED, never assumed: a closure that imports nothing from the toolchain (the gate's, #2174) is copied into a tree with NO `node_modules`, which is
   // the premise of its test; one that does gets the one dependency and nothing else.
   if (copied.some((file) => /\b(?:from|import)\s*\(?\s*["']@a11ign\/toolchain\//.test(readFileSync(file, "utf8")))) linkToolchain(copyRoot);
-  return { entry: join(copyRoot, TOOL_DIR, relative(TOOL_ROOT, entry)), env: { [HOST_ENV]: hostPath } };
+  return { entry: join(copyRoot, TOOL_DIR, relative(TOOL_ROOT, entry)), env: { [HOST_ENV]: hostPath, HOME: copyRoot } };
 }
 
 /** Every non-test file under `directory`, as paths from `TOOL_ROOT`. */

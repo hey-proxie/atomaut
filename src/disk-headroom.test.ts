@@ -29,6 +29,7 @@ const BLOCK = 4096;
 const TOTAL = 1000;
 const GATE_ENTRY = fileURLToPath(new URL("./work-gate.ts", import.meta.url));
 import { SETTLE_TEST_CLOCK_ENV } from "./wake/fyi-delivery-and-limits.ts";
+import { hostFileWithoutStateDir } from "./lib/undeclared-host-fixture.ts";
 const WAKE_ENTRY = fileURLToPath(new URL("./wake.ts", import.meta.url));
 const STUB_MODE = 0o755;
 const READ_ONLY = 0o444;
@@ -216,7 +217,7 @@ function gateProcess({ ghWorks }: { ghWorks: boolean }) {
     chmodSync(join(dir, "herdr"), STUB_MODE);
     writeFileSync(join(dir, "preload.cjs"), PRELOAD);
     const ran = spawnSync(process.execPath, ["--require", join(dir, "preload.cjs"), GATE_ENTRY], { encoding: "utf8",
-      env: { ...process.env, HOME: dir, PATH: `${dir}:${process.env.PATH ?? ""}` } });
+      env: { ...process.env, HOME: dir, AGENT_ORG_HOST: hostFileWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}` } });
     const orders = ran.stdout.split("\n").filter(Boolean).map((line) => JSON.parse(line) as { cause: string });
     const calls = join(dir, "herdr-calls");
     return { ran, orders, herdrAsked: existsSync(calls) ? readFileSync(calls, "utf8") : "" };
@@ -266,7 +267,7 @@ function wakeProcess(lock: "none" | "wake-emitted" | "wake-ledger") {
     }
     writeFileSync(herdrLog, "");
     const ran = spawnSync(process.execPath, [WAKE_ENTRY, `--ledger=${join(dir, "wake-ledger")}`], { encoding: "utf8",
-      input: `${JSON.stringify(ORDER)}\n`, env: { ...process.env, HOME: dir, PATH: `${dir}:${process.env.PATH ?? ""}`, [SETTLE_TEST_CLOCK_ENV]: "0" } });
+      input: `${JSON.stringify(ORDER)}\n`, env: { ...process.env, HOME: dir, AGENT_ORG_HOST: hostFileWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}`, [SETTLE_TEST_CLOCK_ENV]: "0" } });
     const prompts = readFileSync(herdrLog, "utf8").split("\n").filter((line) => line.includes("agent prompt ceo") && !line.includes("/clear"));
     return { ran, prompts: prompts.length };
   } finally {

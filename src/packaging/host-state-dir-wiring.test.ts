@@ -12,9 +12,8 @@
  * (`wake.ts`). Until they read the host's, #2623's cut-over would point `host.json` at the installed tool while the gate, the drain marker,
  * the reviewer state and the wake ledger still read a11ign's directory.
  *
- * **It changes nothing that runs.** a11ign's `host.json` declares no `stateDir`, so each of the four resolves to the string it always did
- * (asserted below against the real modules under the real `host.json`, and under a fixture with none). Editing a11ign's `host.json` is
- * #2623's cut-over, not this row's.
+ * **It changes nothing that runs.** A host that declares no `stateDir` resolves each of the four to the string it always did (asserted below
+ * against the real modules under a fixture with none). Editing a11ign's `host.json` is #2623's cut-over, not this row's.
  *
  * THE FOUR ARE READ BY IMPORTING THEM in a child process whose `AGENT_ORG_HOST` names a fixture, because three of them are constants
  * computed at import and a test that re-derived them would be reading its own copy of the derivation.
@@ -67,7 +66,7 @@ function fourUnder(hostJson: string | null): Four {
   return JSON.parse(run.stdout) as Four;
 }
 
-/** Import the tool's modules against `hostJson` (or the real `host.json` when null) and return what the four resolved to. */
+/** Import the tool's modules against `hostJson` (or the run's laid host when null) and return what the four resolved to. */
 function readFourUnder(hostJson: string | null) {
   const dir = mkdtempSync(join(tmpdir(), "state-dir-wiring-"));
   try {
@@ -92,8 +91,17 @@ test("#2799: with no `stateDir` each of the four resolves to exactly today's str
     "ledgerPathFrom([])": `${A11IGN_STATE}/wake-ledger`,
   };
   assert.deepEqual(fourUnder(fixtureHost()), today, "a fixture host with no stateDir");
-  assert.deepEqual(fourUnder(null), today, "and a11ign's own host.json, unedited, which is the running unit");
-  assert.equal(Object.hasOwn(homeHostConfig(), "stateDir"), false, "POSITIVE CONTROL: a11ign's host.json really declares none, so the second reading is the default and not a declared value");
+});
+
+test("HEY-96: under the runner each of the four resolves under the laid host's `stateDir`, not under `HOME`", () => {
+  const { stateDir } = homeHostConfig();
+  assert.ok(stateDir, "POSITIVE CONTROL: the laid host declares one");
+  assert.deepEqual(fourUnder(null), {
+    DRAIN_MARKER: `${stateDir}/drain`,
+    REVIEWER_STATE_DIR: stateDir,
+    LIVE_STATE_DIR: stateDir,
+    "ledgerPathFrom([])": `${stateDir}/wake-ledger`,
+  });
 });
 
 test("#2799: with a fixture `stateDir` each of the four resolves under it, and a11ign's directory is not among them", () => {

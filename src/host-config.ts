@@ -20,6 +20,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { HOME_CHECKOUT, HOME_SETTINGS, PROJECT_DECLARATION_PATH, SUPPORTED_SCHEMA, TICKET_ONLY_CHECKOUT } from "./project-config.ts";
 import { LATEST, isToolVersion } from "./lib/release-tag.ts";
+import { testRunStateDir } from "./lib/test-run-state.ts";
 import { resolveProviders, type Setting } from "./ticket-mode/providers.ts";
 import { TicketSettingsRefusal } from "./ticket-mode/settings-refusal.ts";
 
@@ -314,6 +315,7 @@ function eventReceiverValues(host: HostConfig): Record<string, string> {
  * `stateFilePath`'s answer; a host that declares none gets `${HOME}/.cache/a11ign`, BYTE-IDENTICAL to the string those readers spelled,
  * so the running unit is unchanged until its `host.json` says otherwise (#2623's cut-over). `name` is `""` for the directory itself.
  * UNDER `$A11IGN_SHADOW_STATE_DIR` (the candidate gate, #2623 done-when 6) the answer is the runner's COPY, ahead of both, and `host.json` is not read.
+ * IN A TEST RUN a host that declares none gets the run's directory in place of the machine's `${HOME}/.cache/a11ign` (`lib/test-run-state.ts`, HEY-96).
  * @param {string} name @param {{ host?: HostConfig, home?: string | undefined, env?: Record<string, string | undefined> }} [where]
  */
 export function stateEntryPath(name: string, { host, home = process.env.HOME, env = process.env }: { host?: HostConfig; home?: string | undefined; env?: Record<string, string | undefined>; } = {}) {
@@ -321,7 +323,8 @@ export function stateEntryPath(name: string, { host, home = process.env.HOME, en
   if (copy !== undefined) return name === "" ? copy : join(copy, name);
   const declared = host ?? (HOME_CHECKOUT === TICKET_ONLY_CHECKOUT ? undefined : homeHostConfig());
   if (declared?.stateDir !== undefined) return name === "" ? declared.stateDir : stateFilePath(declared, name);
-  return name === "" ? `${home}/${UNDECLARED_STATE_DIR}` : `${home}/${UNDECLARED_STATE_DIR}/${name}`;
+  const directory = testRunStateDir(home, env) ?? `${home}/${UNDECLARED_STATE_DIR}`;
+  return name === "" ? directory : `${directory}/${name}`;
 }
 
 /** The host this tool is running on, read once. @returns {Readonly<HostConfig>} */

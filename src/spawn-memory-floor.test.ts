@@ -24,6 +24,7 @@ import { DEFAULT_MEMORY_MAX } from "@a11ign/toolchain/lib/test-memory-cap";
 import { deliver } from "./wake/fyi-queue.ts";
 import { INSIDE } from "./review-trust.ts";
 import { startedPanes, STUB_STARTED_PANE } from "./packaging/started-pane.ts";
+import { hostFileWithoutStateDir } from "./lib/undeclared-host-fixture.ts";
 
 const KB_PER_MB = 1024;
 const KB_PER_GB = 1024 * 1024;
@@ -241,7 +242,7 @@ function tick(dir: string, meminfoText: string | null) {
   writeFileSync(join(dir, "gh"), "#!/bin/sh\nexit 1\n");
   chmodSync(join(dir, "herdr"), STUB_MODE);
   chmodSync(join(dir, "gh"), STUB_MODE);
-  const env: Record<string, string> = { ...process.env as Record<string, string>, HOME: dir, PATH: `${dir}:${process.env.PATH ?? ""}`,
+  const env: Record<string, string> = { ...process.env as Record<string, string>, HOME: dir, AGENT_ORG_HOST: hostFileWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}`,
     // #3560: the spawn is not refused for the load of the machine this runs on.
     A11Y_HOST_LOAD: "0" };
   if (meminfoText !== null) {

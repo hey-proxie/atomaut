@@ -25,6 +25,7 @@ import { AGED_BACKLOG_MS, agedBacklogOrders } from "../work-gate/causes/rows-bac
 import { decide } from "../work-gate/tick/tick-decisions-and-flags.ts";
 import { readPromotableRows } from "../work-gate/reads.ts";
 import { connectionOfSelected, readsRowsByLabel, selectedFieldsOf } from "./rows-by-label-fixtures.ts";
+import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
 
 const GATE_ENTRY = fileURLToPath(new URL("../work-gate.ts", import.meta.url));
 const STUB_MODE = 0o755;
@@ -275,7 +276,7 @@ function gateWithJournal(journalText: string) {
     writeFileSync(join(dir, "journalctl"), `#!/bin/sh\ncat "${join(dir, "journal.txt")}"\n`);
     chmodSync(join(dir, "gh"), STUB_MODE);
     chmodSync(join(dir, "journalctl"), STUB_MODE);
-    const ran = spawnSync(process.execPath, [GATE_ENTRY], { encoding: "utf8", env: { ...process.env, HOME: dir, PATH: `${dir}:${process.env.PATH ?? ""}` } });
+    const ran = spawnSync(process.execPath, [GATE_ENTRY], { encoding: "utf8", env: { ...process.env, HOME: dir, AGENT_ORG_HOST: hostFileWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}` } });
     const orders = ran.stdout.split("\n").filter(Boolean).map((line) => JSON.parse(line) as { cause: string; session: string; prompt: string });
     return { ran, orders };
   } finally {

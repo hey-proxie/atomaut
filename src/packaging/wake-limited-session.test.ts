@@ -30,6 +30,7 @@ import { poolEngineerReason } from "../wake/ci-class-and-spares.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
+import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
 /** #2546: a test that is not ABOUT the clear's five-second settle does not wait it; `wake-clear-settle.test.ts` pins the delay. */
 const noSettle = () => {};
 /** A transcript root that holds nothing. A per-row instance's order reads the instance's own transcripts to decide `/compact` (#2688), and the default root
@@ -351,7 +352,7 @@ function tick(transcript: string[], seed: Array<[number, string]> = []) {
     const ran = spawnSync(process.execPath, [WAKE_ENTRY, `--ledger=${ledger}`], {
       input: `${JSON.stringify(orderTo("worker-capture"))}\n`, encoding: "utf8",
       // The host declaration is found through $AGENT_ORG_HOST, and HOME is a scratch dir with none beside it.
-      env: { HOME: dir, PATH: dir, AGENT_ORG_HOST: process.env.AGENT_ORG_HOST, [SETTLE_TEST_CLOCK_ENV]: "0" } });
+      env: { HOME: dir, PATH: dir, AGENT_ORG_HOST: hostFileWithoutStateDir(), [SETTLE_TEST_CLOCK_ENV]: "0" } });
     const prompts = existsSync(join(dir, "prompts")) ? readFileSync(join(dir, "prompts"), "utf8") : "";
     return { ...ran, ledger: existsSync(ledger) ? readFileSync(ledger, "utf8") : "", prompts };
   });

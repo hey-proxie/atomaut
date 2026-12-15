@@ -27,6 +27,7 @@ import { readFileSync, readdirSync, mkdtempSync, realpathSync,
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { join, dirname, relative } from "node:path";
+import { homeHostConfig } from "../host-config.ts";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { HOME_CHECKOUT } from "../project-config.ts";
 import { TOOL_ROOT, copyToolAndProject, importClosure, toolFile } from "./copied-tool-fixture.ts";
@@ -919,7 +920,7 @@ test("drain OFF changes nothing, so the flag cannot cost anything when it is not
 
 
 test("the drain switch is a FILE, because turning a window on and off is an ssh away", () => {
-  assert.match(DRAIN_MARKER, /\/\.cache\/a11ign\/drain$/,
+  assert.equal(DRAIN_MARKER, join(homeHostConfig().stateDir ?? "", "drain"),
     "it sits beside the wake ledger: one directory holds the org's runtime state");
   assert.equal(draining("/some/marker", () => true), true);
   assert.equal(draining("/some/marker", () => false), false);

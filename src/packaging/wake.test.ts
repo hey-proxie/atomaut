@@ -54,7 +54,7 @@ import { ledgerLine } from "../wake/session-endings.ts";
 import { AUTOCOMPACT_WINDOW_TOKENS, PER_ROW_DISALLOWED_TOOLS, WORKER_SETTINGS_PATH }
   from "../worker-profile.ts";
 import { sparePathsFrom } from "../wake/session-endings.ts";
-import { hostConfigPath } from "../host-config.ts"; // #850: the pane carries the host the gate resolved
+import { homeHostConfig, hostConfigPath } from "../host-config.ts"; // #850: the pane carries the host the gate resolved
 import { handoffBacklog, backlogReport, fitBatch, waitedFor, staleReport, BATCH_WRAPPER_BYTES } from "../wake/fyi-queue.ts";
 import { handoffBatches, PROMPT_ARG_MAX, HANDOFF_BATCH_BYTES, targetLabelBytes } from "../wake/session-endings.ts";
 import { startedPanes } from "./started-pane.ts";
@@ -62,6 +62,7 @@ import { dropUnknownHandoffs, UNKNOWN_SESSION_MS } from "../wake/session-endings
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow, type FakeRowsWorld } from "../plugins/fakes/code-host-rows.ts";
+import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
 /** #2546: a test that is not ABOUT the clear's five-second settle does not wait it; `wake-clear-settle.test.ts` pins the delay. */
 const noSettle = () => {};
 const deliver: typeof settlingDeliver = (orders, agents, roster, deps) => settlingDeliver(orders, agents, roster, { ...deps, sleep: noSettle });
@@ -1225,7 +1226,7 @@ test("the queue sits beside the ledger, under the SAME --ledger both halves are 
   // looks. One definition, used by `prompt-session.ts`, `wake.ts` and `work-tick.ts`.
   assert.equal(handoffQueuePath("/var/x/wake-ledger"), `/var/x/${HANDOFF_QUEUE_FILE}`);
   assert.equal(ledgerPathFrom(["--ledger=/tmp/l"]), "/tmp/l");
-  assert.match(String(ledgerPathFrom([])), /\/\.cache\/a11ign\/wake-ledger$/);
+  assert.equal(ledgerPathFrom([]), join(homeHostConfig().stateDir ?? "", "wake-ledger"));
 });
 
 test("queueing APPENDS -- two authors at once both land, with no lock between them", () => {
@@ -1877,7 +1878,7 @@ function runTick({ queued, stdin = "", herdr = "working" as string | null }:
     writeFileSync(handoffQueuePath(ledger), queued.map((h) => JSON.stringify(h)).join("\n") + "\n");
     return spawnSync(process.execPath, [WAKE_ENTRY, `--ledger=${ledger}`], {
       input: stdin, encoding: "utf8",
-      env: { ...process.env, HOME: dir, PATH: `${dir}:${process.env.PATH ?? ""}`, [SETTLE_TEST_CLOCK_ENV]: "0" },
+      env: { ...process.env, HOME: dir, AGENT_ORG_HOST: hostFileWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}`, [SETTLE_TEST_CLOCK_ENV]: "0" },
     });
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -2136,7 +2137,7 @@ function runPoolTick({ cycles = FAILED_CYCLE as string | null, drainedRoster = f
     const order = JSON.stringify({ ...ROW_ORDER, session: "engineers" });
     const ran = spawnSync(process.execPath, [entry, `--ledger=${ledger}`, "--roster=worker-judge"], {
       input: `${order}\n`, encoding: "utf8",
-      env: { ...process.env, ...copyEnv, HOME: dir, PATH: `${dir}:${process.env.PATH ?? ""}`, [SETTLE_TEST_CLOCK_ENV]: "0" },
+      env: { ...process.env, AGENT_ORG_HOST: hostFileWithoutStateDir(), ...copyEnv, HOME: dir, PATH: `${dir}:${process.env.PATH ?? ""}`, [SETTLE_TEST_CLOCK_ENV]: "0" },
     });
     let written = "";
     try { written = readFileSync(ledger, "utf8"); } catch { written = ""; }
