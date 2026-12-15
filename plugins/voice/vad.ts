@@ -21,6 +21,25 @@ export class Vad {
     return null;
   }
 
+  /**
+   * The utterance being heard, so far: its segment, how long it has been silent at its end, and a `mark` that {@link finishIf} checks, so an utterance that was spoken into again, or ended, since this
+   * reading is not ended on its strength. Null when none is being heard.
+   */
+  get sofar(): Readonly<{ segment: Segment | null; silentMs: number; mark: object }> | null {
+    const heard = this.#heard;
+    return heard === null ? null : { segment: heard.segment(), silentMs: heard.silentMs, mark: { heard, voicedMs: heard.voicedMs } };
+  }
+
+  /** Ends the utterance being heard now and returns its segment, if it is still the one `mark` read and nobody has spoken into it since; null when it is not. */
+  finishIf(mark: object): Segment | null {
+    const read = mark as { heard: unknown; voicedMs: number };
+    const heard = this.#heard;
+    if (heard === null || heard !== read.heard || heard.voicedMs !== read.voicedMs) return null;
+    heard.finish();
+    this.reset();
+    return heard.segment();
+  }
+
   /** Whether an utterance is being heard. */
   get active(): boolean {
     return this.#heard !== null;

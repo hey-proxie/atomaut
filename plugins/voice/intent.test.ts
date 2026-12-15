@@ -1,7 +1,7 @@
 // @ts-check
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createIntentMatcher, wordsOf } from "./intent.ts";
+import { createIntentMatcher, soundsFinished, wordsOf } from "./intent.ts";
 import { DEFAULTS } from "./settings.ts";
 
 const matcher = createIntentMatcher(DEFAULTS);
@@ -47,4 +47,9 @@ test("wakeWithin finds the wake phrase after other talk in the room, and returns
   const matcher = createIntentMatcher({ wakePhrases: ["hey claude"], stopPhrases: ["stop"] });
   assert.deepEqual(matcher.wakeWithin?.("- Hey! - Come on. - Hey Cloud, what is the board doing?"), { kind: "wake", rest: "what is the board doing?" });
   assert.deepEqual(matcher.wakeWithin?.("we talked about the deploy all morning"), { kind: null, rest: "" });
+});
+
+test("soundsFinished: a sentence with an end mark is finished, unless it ends on a word people trail off on or an ellipsis", () => {
+  for (const finished of ["What is the board doing?", "Merge it.", "Great!", "Is it done yet?\")"]) assert.equal(soundsFinished(finished), true, finished);
+  for (const open of ["Can you check the deploy and", "Can you check the deploy and.", "So um.", "I was thinking...", "Let me think…", ""]) assert.equal(soundsFinished(open), false, open);
 });

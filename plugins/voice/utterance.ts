@@ -15,6 +15,7 @@ export class Utterance {
   readonly #endSilenceMs: number;
   #voicedUntil: number;
   #silent = 0;
+  #finished = false;
 
   /** An utterance that starts with `frames`, the pre-roll and the loud frames that began it; `about` says whether it began over a playing reply, and the silence that ends it. */
   constructor(frames: Int16Array[], about: Readonly<{ overPlayback: boolean; endSilenceMs: number }>) {
@@ -43,8 +44,18 @@ export class Utterance {
     return this.#overPlayback;
   }
 
+  /** How long the silence at its end has lasted so far. */
+  get silentMs(): number {
+    return this.#silent * FRAME_MS;
+  }
+
   get isOver(): boolean {
-    return this.#silent >= framesIn(this.#endSilenceMs) || this.#frames.length >= framesIn(VAD.maxMs);
+    return this.#finished || this.#silent >= framesIn(this.#endSilenceMs) || this.#frames.length >= framesIn(VAD.maxMs);
+  }
+
+  /** Ends it now, before its full pause: what was said reads as a finished turn. */
+  finish(): void {
+    this.#finished = true;
   }
 
   /** The segment, or null when what was voiced is too short or too quiet. */
