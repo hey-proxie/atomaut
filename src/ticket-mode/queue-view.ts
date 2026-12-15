@@ -66,7 +66,7 @@ const withoutFiles = (stepPaths: NonNullable<Entry["stepPaths"]>): NonNullable<E
 type ViewBoard = Pick<ReadBoard, "store" | "pool" | "update" | "settings" | "now">;
 
 /** The CI of a run for the page, from the runs the board holds (A11-261). */
-const ciOf = (board: ViewBoard, queue: Queue, entry: Entry): CiView | undefined => ciViewOf(queue, entry, board.settings.ciBudgetMinutes);
+const ciOf = (board: ViewBoard, queue: Queue, entry: Entry): CiView | undefined => ciViewOf(queue, entry, queue.ciBudget ?? board.settings.ciBudgetMinutes);
 
 /** What `/api/queue` answers, and every route that changes the queue. The UI's client names this type, so a field renamed here fails its `tsc`. */
 export type QueueView = ReturnType<typeof queueView>;
@@ -77,7 +77,7 @@ export function queueView(board: ViewBoard) {
   // is sent it, without a Grill run's ticket text (A11-134). `ci`: what each run's and its ticket's pushes cost in CI, read from the workflow runs the board holds, which are not sent (A11-261). The tally of interventions is not sent either: `/api/interventions` answers it (A11-257). The runs' logs are not sent but for the events that
   // opened a pull request (`openedPullLog`); a run's page reads its own (`queueEntryView`).
   const stored = board.store.get();
-  const queue = withoutKeys(stored, "ciSpend", "interventions", "runLog");
+  const queue = withoutKeys(stored, "ciSpend", "ciBudget", "interventions", "runLog");
   const entries = queue.entries.map((entry) => ({ ...listEntry(entry, ciOf(board, board.store.get(), entry)), ...repoHoldField(entry, stored) }));
   // `update`: the version this instance runs and the breaking update that drains, if one does (A11-169), so the page words the banner and each run's line from one reading. `afterMergeChecks`: the open checks, oldest first (A11-277).
   // `publishWhen`: when a run can be published here (`tickets.providers.publish.when`), so the page ticks the runs `queuePublish` accepts. `live`: every live run by the rule `update` counts them by, writer runs of

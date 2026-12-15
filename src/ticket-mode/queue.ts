@@ -106,6 +106,7 @@ export function loadQueue(path: string, max: number): Queue {
   const parsed = JSON.parse(readFileSync(path, "utf8")) as Omit<Queue, "writers"> & { writers?: readonly LegacyRun[] };
   return { entries: parsed.entries ?? [], max: parsed.max ?? max, paused: parsed.paused ?? true, ...(parsed.publish ? { publish: parsed.publish } : {}),
     ...(parsed.writers ? { writers: parsed.writers.map(writerAsRead) } : {}), ...(parsed.runLog ? { runLog: parsed.runLog } : {}), ...(parsed.ciSpend ? { ciSpend: parsed.ciSpend } : {}),
+    ...(parsed.ciBudget === undefined ? {} : { ciBudget: parsed.ciBudget }),
     ...(parsed.interventions ? { interventions: parsed.interventions } : {}), ...(parsed.allowance ? { allowance: parsed.allowance } : {}), ...(parsed.claudeLogin ? { claudeLogin: parsed.claudeLogin } : {}), ...(parsed.repoHolds ? { repoHolds: parsed.repoHolds } : {}) };
 }
 

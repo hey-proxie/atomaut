@@ -3,7 +3,7 @@
 // EVERY `FEEDBACK_MS` (`watchFeedback` starts it), for every run that is starting, running, or finished with a pull request open, the code host is asked for the workflow runs on the ticket's branch in each repository the run works in
 // (`readBranchCi`, contract 1.22). A run reads as soon as its worker pushes, before a pull request exists: that is the point, since the pushes that cost the most are a live worker's. What is read is merged into `Queue.ciSpend` and a completed run is
 // never asked for again. The ticket's weighted total then decides a step (`budget.ts`): past the budget the worker is told once in its pane; at twice it, and at each further whole budget, the run is held (`hold.ts`): a live run is stopped and queued
-// again, a finished one only has the reason on its next round. A code host without the read, or one that cannot be asked, changes nothing and is said once.
+// again, a finished one only has the reason on its next round. A code host without the read, or one that cannot be asked, changes nothing and is said once. (HEY-122) A hold is for new CI, at most one in half an hour (`budget.ts` `holdDue`); a run that works only in public repositories is warned and never held unless `tickets.ciHoldPublic`; the budget and that key are read from the host file on every sweep (`live-settings.ts`).
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { sendToAgentAsync } from "../pool-resume.ts";
 import { closedOrGone } from "../pool-drain.ts";
@@ -12,9 +12,10 @@ import { find, isLive, type Entry } from "../queue/queue-entries-and-outcomes.ts
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
 import type { PoolContext } from "../pool-context.ts";
-import { budgetStep, holdReason, warnPrompt } from "./budget.ts";
+import { budgetStep, holdDue, holdReason, warnPrompt } from "./budget.ts";
 import { requeueForCiHold, tellFinishedRun } from "./hold.ts";
-import { mergedRuns, recordBudgetStep, recordRuns, runsOf, settledIds } from "./store.ts";
+import { liveCiSettings, type CiSettings } from "./live-settings.ts";
+import { mergedRuns, recordAdvisory, recordBudgetStep, recordRuns, runsOf, settledIds } from "./store.ts";
 import { totalsOf } from "./weigh.ts";
 
 /** The sweeps under way, so a slow one is not started a second time beside itself. */
@@ -41,6 +42,12 @@ export const FIRST_READS_PER_SWEEP = 3;
 /** The `owner/name` of each clone the board has resolved, by pool: a clone's remote does not change under a run. */
 const resolved = new WeakMap<PoolContext, Map<string, string>>();
 
+/** Whether each repository (`owner/name`) is private, by pool: only an answer the code host gave is kept, so one it could not give is asked again. */
+const privacy = new WeakMap<PoolContext, Map<string, boolean>>();
+
+/** What a sweep holds of one run while it acts on the budget: the settings it read, and whether the run is advisory. */
+type Spending = Readonly<{ entry: Entry; weighted: number; budget: number; advisory: boolean }>;
+
 /** Whether the sweep reads this run's CI: a run of its own (not a batch's planning run) with a branch and a repository, that is live, or finished with a pull request open. */
 const readable = (entry: Entry): boolean =>
   entry.batch === undefined && (entry.repos?.length ?? 0) > 0 && (isLive(entry) || (entry.phase === "finished" && openPulls(entry).length > 0));
@@ -63,9 +70,11 @@ export async function watchCiSpend(ctx: PoolContext): Promise<void> {
   sweeping.add(ctx);
   try {
     const counted = await attemptAsync(async () => {
+      const settings = liveCiSettings(ctx, (problem) => sayOnce(ctx, `settings ${problem}`, problem));
+      if (store.get().ciBudget !== settings.budget) update(ctx, (queue) => ({ ...queue, ciBudget: settings.budget }));
       const runs = store.get().entries.filter(readable);
       for (const entry of firstReadsLimited(ctx, runs.filter((each) => dueToRead(ctx, each)))) await readTicket(ctx, entry, readBranchCi.bind(codeHost));
-      for (const entry of runs) await act(ctx, entry.ticket.key);
+      for (const entry of runs) await act(ctx, entry.ticket.key, settings);
     });
     if (!counted.ok) log(`the CI of the runs could not be counted: ${messageOf(counted.error)}`);
   } finally {
@@ -81,47 +90,70 @@ function firstReadsLimited(ctx: PoolContext, due: readonly Entry[]): Entry[] {
   return due.filter((entry) => !unread(entry) || allowed.has(entry));
 }
 
-/** Act on the budget for one ticket's run, from the runs the board holds now. */
-async function act(ctx: PoolContext, key: string): Promise<void> {
-  const queue = ctx.store.get();
-  const entry = find(queue, key);
+/** Act on the budget for the run of ticket `key`, from the runs `ctx`'s queue holds now, with this sweep's `settings`. */
+async function act(ctx: PoolContext, key: string, settings: CiSettings): Promise<void> {
+  const { budget } = settings;
+  const entry = find(ctx.store.get(), key);
   if (entry === undefined || !readable(entry)) return;
   const weighted = weightedOf(ctx, key);
-  const step = budgetStep(weighted, ctx.settings.ciBudgetMinutes, queue.ciSpend?.[key]);
-  if (step.kind === "warn") await warn(ctx, entry, weighted);
-  else if (step.kind === "hold") await hold(ctx, entry, weighted, step.multiple);
+  if (budget <= 0 || weighted <= budget) return;
+  const spending: Spending = { entry, weighted, budget, advisory: await markedAdvisory(ctx, entry, settings) };
+  const step = budgetStep(weighted, budget, ctx.store.get().ciSpend?.[key]);
+  if (step.kind === "warn") await warn(ctx, spending);
+  else if (step.kind === "hold") await holdOrWarn(ctx, spending, step.multiple);
 }
 
-/** Warn the worker of a run past the budget, once. A finished run has no pane: its card shows the line in amber, and that is all. */
-async function warn(ctx: PoolContext, entry: Entry, weighted: number): Promise<void> {
+/** Whether the run of `entry` is advisory, recorded on `ctx`'s queue: it works only in public repositories, and `settings` do not hold those. */
+async function markedAdvisory(ctx: PoolContext, entry: Entry, { holdPublic }: CiSettings): Promise<boolean> {
+  const advisory = !holdPublic && await onlyPublic(ctx, entry);
+  update(ctx, (queue) => recordAdvisory(queue, entry.ticket.key, { advisory }));
+  return advisory;
+}
+
+/** Take the hold at `multiple` when it is due, unless `spending` says the run is advisory. Otherwise record on `ctx`'s queue a multiple that only old runs reached as held, and warn a worker that was never warned. */
+async function holdOrWarn(ctx: PoolContext, spending: Spending, multiple: number): Promise<void> {
+  const { entry: { ticket: { key } }, weighted, budget, advisory } = spending;
+  const record = ctx.store.get().ciSpend?.[key];
+  const gate = holdDue(record, runsOf(ctx.store.get(), key), ctx.now());
+  if (gate === "due" && !advisory) return hold(ctx, spending, multiple);
+  if (gate === "backfill") {
+    update(ctx, (queue) => recordBudgetStep(queue, key, { held: multiple, heldBudget: budget }));
+    log(`${key}: its ticket's CI is ~${weighted} weighted minutes (${multiple}× the budget of ${budget}), and no run since its history was read or its last hold is new, so it is not held`);
+  }
+  if (record?.warned === undefined) await warn(ctx, spending);
+}
+
+/** Warn the worker of the run `spending` describes, past its budget, once, and record it on `ctx`'s queue. A finished run has no pane: its card shows the line in amber, and that is all. */
+async function warn(ctx: PoolContext, spending: Spending): Promise<void> {
+  const { entry, weighted, budget } = spending;
   const key = entry.ticket.key;
-  if (!await workerTold(ctx, entry, weighted)) return;
+  if (!await workerTold(ctx, spending)) return;
   update(ctx, (queue) => recordBudgetStep(queue, key, { warned: weighted }));
-  log(`${key}: its ticket's CI is ~${weighted} weighted minutes, past the budget of ${ctx.settings.ciBudgetMinutes}${isLive(entry) ? "; its worker was told" : ""}`);
+  log(`${key}: its ticket's CI is ~${weighted} weighted minutes, past the budget of ${budget}${isLive(entry) ? "; its worker was told" : ""}`);
 }
 
-/** Whether the run's worker needs no telling or has now been told: a finished run has no pane, and a live one is told only while it is running. A run still starting is told by a later sweep. */
-async function workerTold(ctx: PoolContext, entry: Entry, weighted: number): Promise<boolean> {
-  if (!isLive(entry)) return true;
-  return actable(entry) && await tellWorker(ctx, entry, weighted);
+/** Whether the worker of the run `spending` describes needs no telling or has now been told, through `ctx`: a finished run has no pane, and a live one is told only while it is running. A run still starting is told by a later sweep. */
+async function workerTold(ctx: PoolContext, spending: Spending): Promise<boolean> {
+  if (!isLive(spending.entry)) return true;
+  return actable(spending.entry) && await tellWorker(ctx, spending);
 }
 
-/** Tell a running worker, in its pane, that its ticket is past the budget. True when herdr took the prompt; a refusal is said and the next sweep tells it again. */
-async function tellWorker(ctx: PoolContext, entry: Entry, weighted: number): Promise<boolean> {
-  const refusal = await sendToAgentAsync(ctx, runPlace(ctx, entry), warnPrompt(weighted, ctx.settings.ciBudgetMinutes));
+/** Tell the running worker `spending` describes, in its pane on `ctx`'s herdr, that its ticket is past the budget. True when herdr took the prompt; a refusal is said and the next sweep tells it again. */
+async function tellWorker(ctx: PoolContext, { entry, weighted, budget, advisory }: Spending): Promise<boolean> {
+  const refusal = await sendToAgentAsync(ctx, runPlace(ctx, entry), warnPrompt(weighted, budget, { advisory }));
   if (refusal !== null) log(`${entry.ticket.key} could not be told its ticket is past its CI budget: ${refusal}`);
   return refusal === null;
 }
 
 /**
- * Hold a run at `multiple` times the budget. A running run is stopped and queued again, as the update drain stops one, with the session its agent had; nothing is queued beside an agent that would not close, and the next sweep tries again. A
+ * Hold the run `spending` describes at `multiple` times the budget, on `ctx`. A running run is stopped and queued again, as the update drain stops one, with the session its agent had; nothing is queued beside an agent that would not close, and the next sweep tries again. A
  * finished run is not stopped. A run still starting, or one a person is talking to, is left for a later sweep.
  */
-async function hold(ctx: PoolContext, entry: Entry, weighted: number, multiple: number): Promise<void> {
-  const { claudeSessions, now, settings } = ctx;
+async function hold(ctx: PoolContext, { entry, weighted, budget }: Spending, multiple: number): Promise<void> {
+  const { claudeSessions, now } = ctx;
   const key = entry.ticket.key;
-  const reason = holdReason(weighted, settings.ciBudgetMinutes, multiple);
-  const recorded = { warned: weighted, held: multiple };
+  const reason = holdReason(weighted, budget, multiple);
+  const recorded = { warned: weighted, held: multiple, heldBudget: budget, heldAt: now() };
   if (entry.phase === "finished") {
     update(ctx, (queue) => recordBudgetStep(tellFinishedRun(queue, key, reason), key, recorded));
     return log(`${key}: ${reason}; its next round carries the reason`);
@@ -135,6 +167,28 @@ async function hold(ctx: PoolContext, entry: Entry, weighted: number, multiple: 
   log(`${key}: ${reason}; its run was stopped and queued again, and resumes its session on the board's next round`);
 }
 
+/** Whether every repository the run of `entry` works in is public, as the code host of `ctx` says. One it cannot say of is taken as private, whose minutes are billed. */
+async function onlyPublic(ctx: PoolContext, entry: Entry): Promise<boolean> {
+  for (const repo of entry.repos ?? []) {
+    const repository = await fullNameOf(ctx, repo);
+    if (repository === null || await isPrivate(ctx, repository)) return false;
+  }
+  return true;
+}
+
+/** Whether `repository` (`owner/name`) is private, as `ctx`'s code host says: true too for a code host that reads no merge flow (contract 1.27), could not say, or threw. */
+async function isPrivate(ctx: PoolContext, repository: string): Promise<boolean> {
+  const known = privacy.get(ctx) ?? new Map<string, boolean>();
+  privacy.set(ctx, known);
+  const held = known.get(repository);
+  if (held !== undefined) return held;
+  const read = await attemptAsync(() => ctx.codeHost.readMergeFlow?.(repository));
+  const answer: unknown = read.ok ? read.value?.private : undefined;
+  if (typeof answer !== "boolean") return true;
+  known.set(repository, answer);
+  return answer;
+}
+
 /** Say `line` in the log, once for `topic`. */
 function sayOnce(ctx: PoolContext, topic: string, line: string): void {
   const topics = said.get(ctx) ?? new Set<string>();
@@ -144,13 +198,18 @@ function sayOnce(ctx: PoolContext, topic: string, line: string): void {
   log(line);
 }
 
-/** Read the workflow runs of one ticket's branch in each repository its run works in, and record what changed. A repository the code host cannot be asked about is said once, and leaves what is held as it is. */
+/**
+ * Read the workflow runs of the branch of `entry`'s ticket in each repository its run works in, with `readBranchCi`, and record on `ctx`'s queue what changed, or that the history was read in full for the first time (of a branch that has run nothing
+ * too: the runs it gains later are new). A repository the code host cannot be asked about is said once, leaves what is held as it is, and leaves the history unread. A repository that names none on the code host has no CI there, and does not.
+ */
 async function readTicket(ctx: PoolContext, entry: Entry, readBranchCi: NonNullable<PoolContext["codeHost"]["readBranchCi"]>): Promise<void> {
   const { store, now } = ctx;
   const key = entry.ticket.key;
   const read: BranchCiRun[] = [];
   let complete = true;
-  noteTime(lastTried, ctx, key, now());
+  let answered = true;
+  const began = now();
+  noteTime(lastTried, ctx, key, began);
   for (const repo of entry.repos ?? []) {
     const repository = await fullNameOf(ctx, repo);
     if (repository === null) {
@@ -161,14 +220,15 @@ async function readTicket(ctx: PoolContext, entry: Entry, readBranchCi: NonNulla
     const runs = await readBranchCi(repository, entry.ticket.branch, settledIds(store.get(), key));
     if (runs === null) {
       sayOnce(ctx, `${key} ${repository} read`, `${key}: the workflow runs on ${entry.ticket.branch} in ${repository} could not be read, so its CI was not counted; the next sweep asks again`);
-      complete = false;
+      answered = false;
     } else read.push(...runs);
   }
   // Only a read that every repository answered keeps a finished run's CI from being asked again for a while: a failed one is tried by the next sweep, as the log says.
-  if (complete) noteTime(lastRead, ctx, key, now());
-  const held = store.get().ciSpend?.[key]?.runs ?? {};
-  // Written only when a run changed, so a sweep that finds the same runs does not rewrite the queue.
-  if (JSON.stringify(mergedRuns(held, read)) !== JSON.stringify(held)) update(ctx, (queue) => recordRuns(queue, key, read, now()));
+  if (complete && answered) noteTime(lastRead, ctx, key, now());
+  const record = store.get().ciSpend?.[key];
+  const held = record?.runs ?? {};
+  const firstFull = answered && record?.historyReadAt === undefined;
+  if (firstFull || JSON.stringify(mergedRuns(held, read)) !== JSON.stringify(held)) update(ctx, (queue) => recordRuns(queue, key, read, now(), answered ? began : undefined));
 }
 
 /** Record `key` at `now` in the pool's `times`. */

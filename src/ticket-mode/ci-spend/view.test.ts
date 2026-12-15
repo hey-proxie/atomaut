@@ -6,7 +6,7 @@ import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
 import { enqueue, find } from "../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue } from "../queue.ts";
 import type { Ticket } from "../source.ts";
-import { recordRuns } from "./store.ts";
+import { recordAdvisory, recordRuns } from "./store.ts";
 import { ciSinceOf, ciViewOf } from "./view.ts";
 
 const ticket = (key: string) => ({ key, title: key, description: "", url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
@@ -33,4 +33,11 @@ test("A11-261: a run that started before the board recorded its first start is c
   assert.equal(ciSinceOf({ ...entry, ciSince: 3, startedAt: 7 }), 3);
   assert.equal(ciSinceOf({ ...entry, ciSince: undefined, startedAt: undefined }), Number.POSITIVE_INFINITY, "a run that has not started counts nothing as its own yet");
   assert.deepEqual(ciViewOf(queue, { ...entry, ciSince: undefined, startedAt: undefined }, 300)?.run, { pushes: 0, jobs: 0, weighted: 0 });
+});
+
+test("HEY-122: an advisory ticket past twice its budget shows over, not held", () => {
+  const entry = find(queue, "NBF-1")!;
+  const advisory = recordAdvisory(queue, "NBF-1", { advisory: true });
+  assert.deepEqual([ciViewOf(advisory, entry, 12)?.state, ciViewOf(advisory, entry, 20)?.state, ciViewOf(advisory, entry, 300)?.state], ["over", "over", "ok"]);
+  assert.equal(ciViewOf(recordAdvisory(advisory, "NBF-1", { advisory: false }), entry, 12)?.state, "held");
 });

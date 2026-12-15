@@ -587,6 +587,8 @@ export type Queue = Readonly<{ entries: readonly Entry[]; max: number; paused: b
   runLog?: Readonly<Record<string, readonly RunEvent[]>>;
   /** What each ticket's pushes have cost in CI, by ticket key, as the board last read it (A11-261, `ci-spend/store.ts`). Kept beside the entries for the reason the run log is: a run that is dropped or retried keeps its ticket's total. Unset until something is read. */
   ciSpend?: Readonly<Record<string, TicketCi>>;
+  /** The CI budget the sweep last applied, in weighted minutes (HEY-122): the host file's is read on every sweep, and the page shows this one. Unset until a sweep has run. */
+  ciBudget?: number;
   /** How often a person had to step in, by UTC day: the runs that went to Needs you and the fixes a chairman session recorded, for the last 30 days (A11-257, `queue/interventions.ts`). Unset until one is counted. */
   interventions?: Interventions;
   /**

@@ -12,10 +12,12 @@ export const ciSinceOf = (entry: Pick<Entry, "ciSince" | "startedAt">): number =
 
 const figuresOf = ({ pushes, jobs, weighted }: CiTotals) => ({ pushes, jobs, weighted });
 
-/** The run's CI for the page, or undefined for a ticket the board has read no workflow run of (nothing has run, or its code host reads none). `budget` is the host file's, 0 for none. PURE. */
+/** The run's CI for the page, or undefined for a ticket the board has read no workflow run of (nothing has run, or its code host reads none). `budget` is the one the board applies, 0 for none. An advisory ticket is never `held`, since the board holds no run of it. PURE. */
 export function ciViewOf(queue: Queue, entry: Entry, budget: number): CiView | undefined {
   const runs = runsOf(queue, entry.ticket.key);
   if (runs.length === 0) return undefined;
   const ticket = totalsOf(runs);
-  return { run: figuresOf(totalsOf(runsSince(runs, ciSinceOf(entry)))), ticket: figuresOf(ticket), budget, state: budgetState(ticket.weighted, budget) };
+  const state = budgetState(ticket.weighted, budget);
+  const advisory = queue.ciSpend?.[entry.ticket.key]?.advisory === true;
+  return { run: figuresOf(totalsOf(runsSince(runs, ciSinceOf(entry)))), ticket: figuresOf(ticket), budget, state: advisory && state === "held" ? "over" : state };
 }

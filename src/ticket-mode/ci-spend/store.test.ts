@@ -73,3 +73,16 @@ test("A11-261: the record is saved with the queue and read back from it", () => 
   assert.deepEqual(runsOf(loaded, "NBF-1").map(({ id }) => id), [1]);
   assert.deepEqual([loaded.ciSpend!["NBF-1"]!.warned, loaded.ciSpend!["NBF-1"]!.held], [5, 2]);
 });
+
+test("HEY-122: the first full read is kept, and it, the last hold and the budget applied survive a save", () => {
+  const partial = recordRuns(queued("NBF-1"), "NBF-1", [run(1, "completed")], 10);
+  assert.equal(partial.ciSpend!["NBF-1"]!.historyReadAt, undefined);
+  const full = recordRuns(partial, "NBF-1", [], 20, 15);
+  const again = recordRuns(full, "NBF-1", [], 30, 25);
+  assert.equal(again.ciSpend!["NBF-1"]!.historyReadAt, 15, "the first one stands");
+  const path = join(tmpDir("ci-store-"), "queue.json");
+  saveQueue(path, { ...recordBudgetStep(again, "NBF-1", { held: 2, heldBudget: 300, heldAt: 40 }), ciBudget: 0 });
+  const loaded = loadQueue(path, 3);
+  const record = loaded.ciSpend!["NBF-1"]!;
+  assert.deepEqual([record.historyReadAt, record.held, record.heldBudget, record.heldAt, record.warned, loaded.ciBudget], [15, 2, 300, 40, undefined, 0]);
+});
