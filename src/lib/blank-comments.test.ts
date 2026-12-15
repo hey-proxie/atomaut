@@ -56,6 +56,39 @@ const CASES: readonly Case[] = [
   ["division after a } on the same line", "`${a}` + { b } / 2; // real", ["// real"]],
   ["a JSX tag that closes itself on its own line after a }", "const a = <b {...c}\n/>; // real", ["// real"]],
   ["an empty input", "", []],
+  ["a generic arrow and a type assertion in a .ts reading, which are no elements", "const f = <T>(x) => x; // one\nconst a = <any>x; // two\nconst c = `</any>`; // real", ["// one", "// two", "// real"]],
+];
+
+/** Sources of a `.tsx` file (HEY-99): each is read with `jsx`, and held to TypeScript's comment ranges as well as to its own list. */
+const JSX_CASES: readonly Case[] = [
+  ["a backtick in JSX text, which opens no template that hides code", "const p = <p>press ` to open</p>;\n// a ` then /*\nrun();\n/** doc */", ["// a ` then /*", "/** doc */"]],
+  ["an apostrophe in JSX text", "const p = <p>it's</p>; // real", ["// real"]],
+  ["a URL in JSX text", "const p = <p>see http://x.test</p>; // real", ["// real"]],
+  ["a /* in JSX text", "const p = <p>agent/*</p>;\nrun();\n/* real */", ["/* real */"]],
+  ["a comment in a child's braces", "const p = <p>\n  {/* note */}\n  {a // line\n  }\n</p>;", ["/* note */", "// line"]],
+  ["a comment in an attribute's braces", "const p = <a href={/* why */ url}>x</a>; // real", ["/* why */", "// real"]],
+  ["comments between a tag's attributes", "const p = <a // one\n  b=\"1\" /* two */>it's</a /* three */>; // real", ["// one", "/* two */", "/* three */", "// real"]],
+  ["a self-closing tag after a comment that ends in /", "const p = <a /* b */>it's</a>; // real", ["/* b */", "// real"]],
+  ["an attribute string over two lines that holds //", "const p = <a title=\"one\n// two\">x</a>; // real", ["// real"]],
+  ["an attribute string that ends in a backslash", "const p = <a title=\"\\\">it's</a>; // real", ["// real"]],
+  ["an element as an attribute's value", "const p = <a icon=<b>it's</b>>x</a>; // real", ["// real"]],
+  ["type arguments on a tag", "const p = <Select<() => Map<string, \">\">> a=\"1\">it's</Select>; // real", ["// real"]],
+  ["nested elements and a fragment", "const p = <><ul><li>it's</li><br /></ul><a.b>`</a.b></>; // real", ["// real"]],
+  ["an element inside a child's braces", "const p = <ul>{x.map((y) => <li key={y}>it's {y} `</li>)}</ul>; // real", ["// real"]],
+  ["division after a self-closing element", "const n = <a /> / 2; // real", ["// real"]],
+  ["a generic arrow with a comma", "const f = <T,>(x: T) => x; // one\nconst c = <p>`</p>; // two", ["// one", "// two"]],
+  ["a generic arrow with a constraint", "const f = <T extends U>(x: T) => x; // one\nconst c = `</T>`; // two", ["// one", "// two"]],
+  ["a generic arrow with a const type parameter", "const f = <const T,>(x: T) => x; // one\nconst c = `</const>`; // two", ["// one", "// two"]],
+  ["an element with an attribute named extends", "const p = <a extends>it's</a>; // real", ["// real"]],
+  ["a less-than and a generic call", "run(a < b); // one\nf<T>(x); // two\nconst s: Array<string> = []; // three", ["// one", "// two", "// three"]],
+  ["a generic function type, which is no element", "type F = <T>(x: T) => T; // one\nconst c = `</T>`; /* two */", ["// one", "/* two */"]],
+  ["a generic call signature, which is no element", "type F = { <T>(x: T): void }; // one\nconst c = `</T>`; /* two */", ["// one", "/* two */"]],
+  ["a generic function type holding braces and a comment", "type F = <T>(x: { a: T /* in */ }) => T; // one\nconst c = `</T>`; // two", ["/* in */", "// one", "// two"]],
+  ["generic function types nested in one another's braces", `type F = ${"<T>(x: { a: ".repeat(30)}T${" }) => T".repeat(30)}; // real`, ["// real"]],
+  ["a < whose element never closes", "type F = <T>(x: T);\nrun(); // real", ["// real"]],
+  ["a generic call signature before a closing tag named in a comment", "interface P {\n  <T>(x: T): void;\n  /** Renders inside </li>. */\n  a: string;\n}", ["/** Renders inside </li>. */"]],
+  ["a generic call signature before a closing tag named in a string", "type P = { <T>(x: T, y: '</a>'): void }; // one", ["// one"]],
+  ["a < after a variable named of, before a closing tag named in a template", "const x = of <b; // one\nconst y = c > `</d>`; // two", ["// one", "// two"]],
 ];
 
 const lineBreakOffsets = (text: string): number[] => [...text.matchAll(/[\r\n]/g)].map((match) => match.index);
@@ -64,9 +97,23 @@ for (const [name, source, comments] of CASES) {
   test(`blankComments: ${name}`, () => assertBlanks(source, comments));
 }
 
-/** `blankComments` turns exactly `comments` of `source` to spaces, and moves no offset or line. */
-function assertBlanks(source: string, comments: readonly string[]): void {
-  const blanked = blankComments(source);
+for (const [name, source, comments] of JSX_CASES) {
+  test(`blankComments with jsx: ${name}`, () => {
+    assertBlanks(source, comments, { jsx: true });
+    assert.equal(blankedByTypescript("case.tsx", source), withSpaces(source, comments), "TypeScript reads other comments in this source");
+  });
+}
+
+test("blankComments keeps a .ts reading and a .tsx reading of one text apart", () => {
+  const source = "const p = <p>// text</p>;";
+  assert.equal(blankComments(source, { jsx: true }), source);
+  assert.equal(blankComments(source), withSpaces(source, ["// text</p>;"]));
+  assert.equal(blankComments(source, { jsx: true }), source);
+});
+
+/** `blankComments`, given `options`, turns exactly `comments` of `source` to spaces, and moves no offset or line. */
+function assertBlanks(source: string, comments: readonly string[], options?: { jsx: boolean }): void {
+  const blanked = blankComments(source, options);
   assert.equal(blanked, withSpaces(source, comments));
   assert.equal(blanked.length, source.length);
   assert.deepEqual(lineBreakOffsets(blanked), lineBreakOffsets(source));
@@ -112,10 +159,14 @@ test("blankComments agrees with TypeScript's comment ranges over real files", ()
   for (const path of REAL_FILES) assertAgreesWithOracle(path);
 });
 
-function assertAgreesWithOracle(path: string): void {
+test("blankComments with jsx agrees with TypeScript's comment ranges over a real .tsx file", () => {
+  assertAgreesWithOracle(fileURLToPath(new URL("../../ui/src/lifecycle/Lifecycle.tsx", import.meta.url)), { jsx: true });
+});
+
+function assertAgreesWithOracle(path: string, options?: { jsx: boolean }): void {
   const text = readFileSync(path, "utf8");
   assert.ok(commentRanges(path, text).length > 0, `the oracle finds no comment in ${path}, so agreeing with it would prove nothing`);
-  assert.equal(blankComments(text), blankedByTypescript(path, text), path);
+  assert.equal(blankComments(text, options), blankedByTypescript(path, text), path);
 }
 
 /** Every comment TypeScript finds in the `text` of the file at `path`: the ones before and after each token. */
