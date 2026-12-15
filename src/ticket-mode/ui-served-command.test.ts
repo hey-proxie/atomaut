@@ -58,6 +58,10 @@ test("HEY-17: a root page that redirects is named with the page it sends the bro
 test("HEY-17: a redirect off this board names no landing page, and one to a page the build lacks is read as the board answers it, with the nearest page above", () => {
   const off = release(tmpDir("ui-served-"), "v0.323.0", { files: { "ui-build/index.html": REDIRECT.replaceAll('"/tickets"', '"//evil.example/x"').replace("url=/tickets", "url=//evil.example/x") } });
   assert.equal(jsonOf(["--json"], off).build?.landing, null, "a protocol-relative address is not a page of this board");
+  const queried = release(tmpDir("ui-served-"), "v0.323.0", { files: { "ui-build/index.html": REDIRECT.replace("url=/tickets", "url=/tickets?from=root#top"), "ui-build/tickets/index.html": ATOMAUT } });
+  assert.deepEqual(jsonOf(["--json"], queried).build?.landing, { path: "/tickets", title: "Atomaut: Tickets" }, "a query and a fragment are not part of the page's path");
+  const plain = release(tmpDir("ui-served-"), "v0.323.0", { files: { "ui-build/index.html": "<!doctype html><title>Old</title><a href=\"/runs\">runs</a>" } });
+  assert.equal(jsonOf(["--json"], plain).build?.landing, null, "a link is not a redirect");
   const missing = release(tmpDir("ui-served-"), "v0.323.0", { files: { "ui-build/index.html": REDIRECT } });
   assert.deepEqual(jsonOf(["--json"], missing).build?.landing, { path: "/tickets", title: "Redirecting to /tickets" });
 });

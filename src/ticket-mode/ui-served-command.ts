@@ -9,7 +9,7 @@
  * key nor its browser sessions. Exit 0 with the build; exit 1 when no build was found (the answer is still printed); exit 2 for wrong arguments.
  */
 import { readFileSync, realpathSync } from "node:fs";
-import { dirname, join, sep } from "node:path";
+import { dirname, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { TOOL_ROOT } from "../install/paths.ts";
 import { toolVersionAt, versionNameOf } from "../install/tool-versions.ts";
@@ -64,18 +64,18 @@ export function uiServedOf(root: string): UiServed {
   };
 }
 
-/** The root page's title and landing page of the build in `dir`. */
+/** The root page's title and landing page of the build in `dir`, each read as the board's own lookup (`locate`) finds it, so a link out of the build is not followed. */
 function pagesOf(dir: string): Pick<ServedBuild, "title" | "landing"> {
-  const root = textOf(join(dir, "index.html"));
+  const root = pageText(dir, "/");
   const path = root === null ? null : redirectOf(root);
-  const file = path === null ? null : locate(dir, path)?.file;
-  return { title: root === null ? null : titleOf(root), landing: path === null ? null : { path, title: file === undefined || file === null ? null : titleOf(textOf(file) ?? "") } };
+  return { title: root === null ? null : titleOf(root), landing: path === null ? null : { path, title: titleOf(pageText(dir, path) ?? "") } };
 }
 
-/** The text of `file`, or null when it cannot be read. */
-function textOf(file: string): string | null {
+/** The text of the page the build in `dir` answers `path` with, or null when it answers none or cannot be read. */
+function pageText(dir: string, path: string): string | null {
   try {
-    return readFileSync(file, "utf8");
+    const found = locate(dir, path);
+    return found === null ? null : readFileSync(found.file, "utf8");
   } catch {
     return null;
   }
@@ -84,9 +84,9 @@ function textOf(file: string): string | null {
 /** The `<title>` of the page `html`, or null when it has none. The title is what says the build is Atomaut. PURE. */
 const titleOf = (html: string): string | null => /<title[^>]*>([^<]*)<\/title>/i.exec(html)?.[1].trim() ?? null;
 
-/** The path on this board that the page `html` sends the browser to (a refresh `<meta>`, else its first link), or null for a page that sends it nowhere or off this board. PURE. */
+/** The path on this board that the page `html` sends the browser to (its refresh `<meta>`, without a query or fragment), or null for a page that sends it nowhere or off this board. PURE. */
 function redirectOf(html: string): string | null {
-  const target = /http-equiv=["']refresh["'][^>]*url=([^"'>\s]+)/i.exec(html)?.[1] ?? /<a\s[^>]*href=["']([^"']+)["']/i.exec(html)?.[1] ?? null;
+  const target = /http-equiv=["']refresh["'][^>]*url=([^"'>\s?#]+)/i.exec(html)?.[1] ?? null;
   return target !== null && /^\/(?![/\\])/.test(target) ? target : null;
 }
 
