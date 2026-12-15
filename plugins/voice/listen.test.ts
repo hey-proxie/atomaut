@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { createIntentHandler } from "../../src/messaging/intent.ts";
 import { createLedger } from "../../src/messaging/ledger.ts";
 import type { InboundEvent, ListenOptions } from "../../src/messaging/provider-contract.ts";
-import { ASLEEP_MAX_UTTERANCE_MS, isPastAsleepCap, BARGE_IN_MS, SHORT_UTTERANCE_MS, ECHO_TAIL_MS, type ListenerPorts, runListener } from "./listen.ts";
+import { ASLEEP_MAX_UTTERANCE_MS, isPastAsleepCap, TALKED_OVER, BARGE_IN_MS, SHORT_UTTERANCE_MS, ECHO_TAIL_MS, type ListenerPorts, runListener } from "./listen.ts";
 import { DEFAULTS } from "./settings.ts";
 import { FRAME_MS, FRAME_SAMPLES } from "./levels.ts";
 
@@ -365,7 +365,7 @@ test("HEY-72 barge-in: awake, what was said over the reply is then heard as any 
     assert.deepEqual(did.slice(-1), ["interrupt"]);
     await room.hush();
   }, OVER_THE_REPLY);
-  assert.deepEqual(heard.did, [...WOKE, "interrupt", "offset", "forward and the second one"]);
+  assert.deepEqual(heard.did, [...WOKE, "interrupt", "offset", `forward ${TALKED_OVER} and the second one`], "marked as said over the reply, so the liaison knows it was cut");
 });
 
 test("HEY-72 barge-in: a stop phrase said over the reply, long enough to cut it, also sends the stop intent, awake or asleep", async () => {
