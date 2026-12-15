@@ -9,7 +9,8 @@
 export type IntentKind = "wake" | "stop" | "sleep";
 /** `rest` is what follows a wake phrase, in the transcript's own words and punctuation; empty for any other kind. */
 export type Match = Readonly<{ kind: IntentKind | null; rest: string }>;
-export type IntentMatcher = Readonly<{ match(transcript: string): Match }>;
+/** `match` reads a whole utterance; `wakeWithin` finds the wake phrase anywhere in one, for a sleeping listener, whose utterance can begin with other talk in the room before "hey Claude". */
+export type IntentMatcher = Readonly<{ match(transcript: string): Match; wakeWithin?(transcript: string): Match }>;
 
 /** What Whisper often writes for "Claude". */
 const ALIASES = new Set(["cloud", "clod", "claud", "clawed", "klaud"]);
@@ -25,7 +26,7 @@ export const wordsOf = (text: string): string[] => foldedWords(text).map(({ word
 /** A matcher of the project's wake and stop phrases, taken from `settings`. */
 export function createIntentMatcher(settings: Readonly<{ wakePhrases: readonly string[]; stopPhrases: readonly string[] }>): IntentMatcher {
   const phrases: Phrases = { wake: settings.wakePhrases.map(wordsOf), stop: settings.stopPhrases.map(wordsOf), sleep: SLEEP_PHRASES.map(wordsOf) };
-  return { match: (transcript) => matchOf(transcript, phrases) };
+  return { match: (transcript) => matchOf(transcript, phrases), wakeWithin: (transcript) => wakeWithin(transcript, phrases.wake) };
 }
 
 /** What `transcript` asks, by `phrases`. */
@@ -36,6 +37,17 @@ function matchOf(transcript: string, phrases: Phrases): Match {
   if (whole !== undefined) return { kind: whole, rest: "" };
   const woke = phrases.wake.find((phrase) => startsWith(words, phrase));
   return woke === undefined ? { kind: null, rest: "" } : { kind: "wake", rest: textAfter(transcript, found[woke.length - 1].end) };
+}
+
+/** The first of the `wakes` phrases anywhere in `transcript`, with what follows it; no match when none is in it. */
+function wakeWithin(transcript: string, wakes: Phrases["wake"]): Match {
+  const found = foldedWords(transcript);
+  const words = found.map(({ word }) => word);
+  for (let at = 0; at < words.length; at += 1) {
+    const woke = wakes.find((phrase) => startsWith(words.slice(at), phrase));
+    if (woke !== undefined) return { kind: "wake", rest: textAfter(transcript, found[at + woke.length - 1].end) };
+  }
+  return { kind: null, rest: "" };
 }
 
 function foldedWords(text: string): Word[] {

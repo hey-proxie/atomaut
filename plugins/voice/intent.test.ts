@@ -42,3 +42,9 @@ test("the project's own phrases replace the default ones", () => {
 test("words are lower case, without punctuation or apostrophes", () => {
   assert.deepEqual(wordsOf("Don't — STOP, the  (cloud)!"), ["dont", "stop", "the", "claude"]);
 });
+
+test("wakeWithin finds the wake phrase after other talk in the room, and returns what follows it", () => {
+  const matcher = createIntentMatcher({ wakePhrases: ["hey claude"], stopPhrases: ["stop"] });
+  assert.deepEqual(matcher.wakeWithin?.("- Hey! - Come on. - Hey Cloud, what is the board doing?"), { kind: "wake", rest: "what is the board doing?" });
+  assert.deepEqual(matcher.wakeWithin?.("we talked about the deploy all morning"), { kind: null, rest: "" });
+});

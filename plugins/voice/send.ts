@@ -25,6 +25,8 @@ const CLOCK = /(?:\bas of )?\b(?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?Z?\b/gi;
 export const EARCONS = Object.freeze({ wake: "Pop", ack: "Tink", sleep: "Bottle" });
 /** What `ack: "spoken"` says, in turn, so that two messages in a row are not acknowledged in the same words. Short, so that the liaison's reply is not held behind it. */
 export const ACK_PHRASES = Object.freeze(["Got it.", "On it.", "One sec."]);
+/** What `ack: "spoken"` says in place of the wake sound, when "hey Claude" is said on its own: an answer, so the person knows they were heard and can go on. */
+export const WAKE_PHRASES = Object.freeze(["Yeah?", "I'm here.", "Go ahead."]);
 export type Earcon = keyof typeof EARCONS;
 
 /** `text` as it is to be said: no markdown, no address and no time stamp, on any line. Empty when there is nothing left to say. */
@@ -52,6 +54,7 @@ export class Speaker {
   readonly #ports: SpeakerPorts;
   #sent = 0;
   #acks = 0;
+  #wakes = 0;
 
   constructor(ports: SpeakerPorts) {
     this.#ports = ports;
@@ -70,12 +73,17 @@ export class Speaker {
 
   /** Acknowledges a message the listener took, as the `ack` setting says. A spoken one is left out, as a sound is, while the person is still talking or something else plays; it is cut as a reply is. */
   async #acknowledge(): Promise<void> {
-    const { settings, synthesis, isHearing, log } = this.#ports;
-    const ack = settings.ack ?? "earcon";
+    const ack = this.#ports.settings.ack ?? "earcon";
     if (ack === "earcon") return this.earcon("ack");
-    if (ack === "off" || !settings.speak || isHearing()) return;
-    const phrase = ACK_PHRASES[this.#acks++ % ACK_PHRASES.length];
-    await inTurnNow(this.#ports, (playback) => speakAloud(phrase, synthesis, playback)).catch((error: unknown) => log(`voice: the acknowledgement was not said: ${String(error)}`));
+    if (ack === "off") return;
+    await this.#sayShort(ACK_PHRASES[this.#acks++ % ACK_PHRASES.length], "acknowledgement");
+  }
+
+  /** Says the short `phrase` now, unless the person is talking or speech is off; it is cut as a reply is, and one that cannot be said is logged as the `what`. */
+  async #sayShort(phrase: string, what: string): Promise<void> {
+    const { settings, synthesis, isHearing, log } = this.#ports;
+    if (!settings.speak || isHearing()) return;
+    await inTurnNow(this.#ports, (playback) => speakAloud(phrase, synthesis, playback)).catch((error: unknown) => log(`voice: the ${what} was not said: ${String(error)}`));
   }
 
   /** Stops what is playing and drops everything queued, in every process. A sound the voice helper plays is stopped by telling the helper: the pid on record is its sender's, which is not to be killed. */
@@ -90,6 +98,7 @@ export class Speaker {
 
   /** Plays the macOS system sound for `name`, unless something else is playing. It never rejects: a sound that cannot be played is logged, and nothing else depends on it. */
   async earcon(name: Earcon): Promise<void> {
+    if (name === "wake" && this.#ports.settings.ack === "spoken") return this.#sayShort(WAKE_PHRASES[this.#wakes++ % WAKE_PHRASES.length], "wake");
     const { settings, synthesis, isHearing, log } = this.#ports;
     const play = earconPlayer(`/System/Library/Sounds/${EARCONS[name]}.aiff`, synthesis);
     if (!settings.earcons || play === null || isHearing()) return;
