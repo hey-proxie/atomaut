@@ -289,7 +289,7 @@ test("#1014: a BLINDED closure walker still refuses -- the one tree this guard i
 });
 
 /**
- * THE GUARD, AS IT LIVES IN A TOOL CHECKOUT: this repository's own `stale-rule-guard.ts` (and the three leaf modules it imports) committed into a
+ * THE GUARD, AS IT LIVES IN A TOOL CHECKOUT: this repository's own `stale-rule-guard.ts` (and the four leaf modules it reaches) committed into a
  * throwaway repository at `<prefix>src/row-claim/`, then IMPORTED FROM THERE, so `import.meta.url` is the fixture's and `staleRuleReason()` is
  * called with no options -- exactly how `row-claim.ts` calls it. A test that passes `repoRoot` or `files` never reaches the layout decision, which
  * is the one #3041 got wrong (the claim of a spawned engineer died on `ENOENT ... /home/agent/packages/agent-org/src/row-claim.ts`).
@@ -297,7 +297,7 @@ test("#1014: a BLINDED closure walker still refuses -- the one tree this guard i
 async function guardInTool(prefix: string) {
   const { root, commit } = syntheticRepo();
   const source = (rel: string) => readFileSync(join(TOOL_ROOT, rel), "utf8");
-  for (const rel of ["src/row-claim/stale-rule-guard.ts", "src/lib/local-import-closure.ts", "src/lib/git-env.ts", "src/lib/release-tag.ts"]) commit(`${prefix}${rel}`, source(rel));
+  for (const rel of ["src/row-claim/stale-rule-guard.ts", "src/lib/local-import-closure.ts", "src/lib/blank-comments.ts", "src/lib/git-env.ts", "src/lib/release-tag.ts"]) commit(`${prefix}${rel}`, source(rel));
   commit(`${prefix}src/row-claim/own-pr-health-rule.ts`, "export const inBuildReason = () => null;\n");
   const base = commit(`${prefix}src/row-claim.ts`, 'import { inBuildReason } from "./row-claim/own-pr-health-rule.ts";\nexport { inBuildReason };\n');
   setRef(root, "refs/remotes/origin/main", base);
@@ -401,12 +401,13 @@ async function guardInstalled(dir: string = PNPM_DIR(SHA)) {
   const { root, commit } = syntheticRepo();
   setRef(root, "refs/remotes/origin/main", commit("package.json", "{}\n"));
   const source = (rel: string) => readFileSync(join(TOOL_ROOT, rel), "utf8");
-  // The three modules IMPORTED are written as the JavaScript a build would ship: Node 24 will not strip the types of a `.ts` under node_modules (#4389), which is
+  // The modules IMPORTED are written as the JavaScript a build would ship: Node 24 will not strip the types of a `.ts` under node_modules (#4389), which is
   // the measured reason the tool runs from a checkout now. The guard READS `row-claim.ts` and the rule file as text, so those two stay the TypeScript they are.
   const built = (rel: string) => ts.transpileModule(source(rel), { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022, rewriteRelativeImportExtensions: true } }).outputText;
   const files = { "package.json": '{"type":"module"}\n',
     "src/row-claim/stale-rule-guard.js": built("src/row-claim/stale-rule-guard.ts"),
     "src/lib/local-import-closure.js": built("src/lib/local-import-closure.ts"), "src/lib/git-env.js": built("src/lib/git-env.ts"),
+    "src/lib/blank-comments.js": built("src/lib/blank-comments.ts"),
     "src/lib/release-tag.js": built("src/lib/release-tag.ts"),
     "src/row-claim/own-pr-health-rule.ts": "export const inBuildReason = () => null;\n",
     "src/row-claim.ts": 'import { inBuildReason } from "./row-claim/own-pr-health-rule.ts";\nexport { inBuildReason };\n' };

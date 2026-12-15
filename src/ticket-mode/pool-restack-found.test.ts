@@ -7,6 +7,7 @@ import { createFakeCodeHost, fakePullUrl } from "../plugins/fakes/code-host.ts";
 import type { Entry, Queue } from "./queue/queue-entries-and-outcomes.ts";
 import type { PoolContext } from "./pool-context.ts";
 import { retargetStacked } from "./pool-tracker.ts";
+import { finishedRun, logged } from "./stack-sweep-fixture.ts";
 
 const REPOSITORY = "a11ign/agent-org";
 const BOTTOM = fakePullUrl(REPOSITORY, 1);
@@ -17,11 +18,6 @@ const NEXT_BRANCH = "a11-2-the-next-member";
 const NEXT_HEAD = "b".repeat(40);
 const RESTACKED = "#2 restacked on main after #1 merged";
 const CAPPED = "#2 conflicts with main after #1 merged, and the conflict rounds are used up: Respond to review starts another";
-
-/** A finished run of `key` on `branch` holding `url`, with no record of any stack, and `over` laid on it. */
-const finishedRun = ({ key, branch, url }: Readonly<{ key: string; branch: string; url: string }>, over: Record<string, unknown> = {}): Entry => ({
-  ticket: { key, branch }, phase: "finished", outcome: { kind: "reviewed", prs: [{ repo: "agent-org", url }] }, pullStates: { [url]: "open" }, ...over,
-}) as unknown as Entry;
 
 /** The run of the bottom member, whose pull request merged. */
 const bottomRun = (): Entry => finishedRun({ key: "A11-1", branch: BOTTOM_BRANCH, url: BOTTOM }, { pullStates: { [BOTTOM]: "merged" } });
@@ -44,23 +40,13 @@ function world(over: World = {}) {
   const next = finishedRun({ key: "A11-2", branch: NEXT_BRANCH, url: NEXT }, over.next);
   let queue = { entries: over.entries?.(bottom, next) ?? [bottom, next], runLog: over.runLog } as unknown as Queue;
   const context = () => ({
-    settings: { planner: null }, codeHost: host, store: { get: () => queue, set: (changed: Queue) => { queue = changed; } }, now: () => 1_000_000, stackMergeAsked: new Map(), restacked: new Map(), restackSaid: new Set<string>(), rebasing: new Set<string>(), mergeFlows: new Map(),
+    settings: { planner: null }, codeHost: host, store: { get: () => queue, set: (changed: Queue) => { queue = changed; } }, now: () => 1_000_000, stackMergeAsked: new Map(), restacked: new Map(), restackSaid: new Set<string>(), rebasing: new Set<string>(), mergeFlows: new Map(), baseMerges: new Map(),
   }) as unknown as PoolContext;
   let ctx = context();
   const run = (key = "A11-2"): Entry => queue.entries.find((each) => each.ticket.key === key)!;
   const updates = () => host.branchUpdates.asked.map(({ url, expectedHead }) => `${url} ${expectedHead}`);
   const mergeBottom = () => { host.pullAt(BOTTOM)!.state = "merged"; };
   return { host, run, updates, mergeBottom, sweep: () => retargetStacked(ctx), restart: () => { ctx = context(); } };
-}
-
-/** What the sweep's log wrote while `act` ran, one entry per write to stderr. */
-async function logged(act: () => Promise<void>): Promise<string[]> {
-  const lines: string[] = [];
-  const write = process.stderr.write.bind(process.stderr);
-  const capture = (chunk: string | Uint8Array) => { lines.push(String(chunk)); return true; };
-  process.stderr.write = capture as typeof process.stderr.write;
-  await act().finally(() => { process.stderr.write = write; });
-  return lines;
 }
 
 /** A run log in which the board merged the bottom branch into #2 before anything moved its base. */
@@ -84,8 +70,12 @@ test("HEY-44: with the base already moved to main, the run log's base-merge name
 
 test("HEY-44: a base the code host moved to main itself after a sweep had read it is still restacked, with nothing in the run log", async () => {
   const { host, sweep, run, updates, mergeBottom } = world({ bottom: "open" });
+  host.branchUpdates.answers.set(NEXT, { kind: "up-to-date" });
   await sweep();
-  assert.deepEqual(updates(), [], "nothing merged yet");
+  assert.deepEqual(updates(), [`${NEXT} ${NEXT_HEAD}`], "nothing merged yet: the one ask is the follow's first look at the branch below (HEY-89)");
+  assert.equal(run().retargets, undefined);
+  host.branchUpdates.asked.length = 0;
+  host.branchUpdates.answers.clear();
   mergeBottom();
   host.pullAt(NEXT)!.base = "main";
   await sweep();
@@ -243,4 +233,15 @@ test("HEY-44: an empty member is not closed while the run's own other pull reque
   host.branchUpdates.answers.set(NEXT, { kind: "up-to-date" });
   for (let sweeps = 0; sweeps < 4; sweeps += 1) await sweep();
   assert.equal(host.pullAt(NEXT)!.state, "open");
+});
+
+test("HEY-89: a run that took a workspace while the restack was reading is not pushed to", async () => {
+  const { host, sweep, run, updates } = world();
+  const facts = host.stackMergeFactsOf!.bind(host);
+  host.stackMergeFactsOf = async (url) => {
+    Object.assign(run(), { workspace: "w1" });
+    return facts(url);
+  };
+  await sweep();
+  assert.deepEqual(updates(), []);
 });

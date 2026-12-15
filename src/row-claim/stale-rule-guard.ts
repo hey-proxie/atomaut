@@ -31,7 +31,7 @@
 // nothing to name the release by. A refusal there is the storm again for every such checkout, and a guard that cannot stand behind a verdict does not refuse on it; it logs
 // the rule files `origin/main` has that this checkout lacks, so the fail-open is never silent.
 //
-// A LEAF MODULE: its imports are `local-import-closure.ts`, `git-env.ts` and `release-tag.ts`, which import nothing but `node:` builtins (the last nothing at all).
+// A LEAF MODULE: its imports are `local-import-closure.ts`, `git-env.ts` and `release-tag.ts`, which reach nothing but `node:` builtins and `blank-comments.ts`, a module with no imports.
 // `row-claim.ts` is reachable from a pre-install entry, so a package specifier here would die with
 // ERR_MODULE_NOT_FOUND before `pnpm install` -- `pre-install-import-graph.test.ts` is what proves it.
 import { execFileSync } from "node:child_process";

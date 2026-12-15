@@ -3,18 +3,21 @@
  *
  * A `/*` or a `//` inside a literal is not a comment. A stripper that cannot tell blanks the code after it, and a guard that reads through it passes on a file it never fully read: one string
  * holding `/*` blanked 190 lines of a test. A regex that skips strings only fails the other way round: a backtick inside a regex literal opens a template literal that was never written, and
- * every real comment up to the next backtick stays. So the previous token decides whether a `/` begins a regex literal: the rule of `@a11ign/toolchain/lib/source-text`'s tokenizer, with TypeScript's `!` and JSX's `</` read as well.
+ * every real comment up to the next backtick stays. So the previous token decides whether a `/` begins a regex literal: the rule of `@a11ign/toolchain/lib/source-text`'s tokenizer, with TypeScript's `!`, JSX's `</`, the `)` of a control statement's head and a block's `}` read as well.
  *
- * WHY NOT `local-import-closure.ts`'s `stripComments`: that file is a copy of the toolchain's, compared with it by behaviour, so it changes there first.
+ * WHY NOT `local-import-closure.ts`'s `stripComments`: that file is a copy of the toolchain's, and that export is compared with the toolchain's by behaviour, so it changes there first. The copy's import walk reads through this module (HEY-88).
  * WHY NOT `source-text`'s `stripComments`: it removes a block comment's newlines, and callers here read an offset in the result as a line number in the file.
  *
  * NO IMPORTS: the readers of this module run on a host before any install. JSX TEXT IS NOT READ AS TEXT: a quote or a `//` in it is taken for code.
  */
 
 const KEYWORDS_EXPECTING_A_VALUE = new Set(["return", "typeof", "instanceof", "in", "of", "new", "delete", "void", "case", "do", "else", "yield", "await", "throw", "default", "extends"]);
+const KEYWORDS_WITH_A_HEAD = new Set(["if", "while", "for", "with"]);
 const ENDS_AN_OPERAND = /[$\p{ID_Continue})\]}'"`]$/u;
 /** The token a regex literal, a postfix operator or a property name leaves behind: a `/` after it divides. */
 const OPERAND = ")";
+/** The token the `)` of a control statement's head leaves behind: a statement starts there, so a `/` after it opens a regex literal. */
+const STATEMENT_START = ";";
 const BRACE_DEPTH_CHANGE: Readonly<Record<string, number>> = { "{": 1, "}": -1 };
 
 const endOfWord = readerOf(/[#$\p{ID_Continue}\u200c\u200d]+/uy);
@@ -22,16 +25,25 @@ const endOfLine = readerOf(/[^\n\r\u2028\u2029]*/y);
 /** A quoted string; one with no closing quote ends at its line. */
 const endOfString = readerOf(/"[^"\\\n\r]*(?:\\(?:\r\n|[\s\S])[^"\\\n\r]*)*"?|'[^'\\\n\r]*(?:\\(?:\r\n|[\s\S])[^'\\\n\r]*)*'?/y);
 /** The text of a template literal, up to its closing backtick or its next `${`. */
-const endOfTemplateText = readerOf(/(?:[^`\\$]|\\[\s\S]|\$(?!\{))*/y);
+const endOfTemplateText = readerOf(/[^`\\$]*(?:(?:\\[\s\S]|\$(?!\{))[^`\\$]*)*/y);
 const endOfRegexLiteral = readerOf(/\/(?:\\.|\[(?:\\.|[^\]\\\n\r])*\]|[^\\/[\n\r])+\/[a-z]*/y);
 
-type Scan = Readonly<{ text: string; comments: [start: number, end: number][] }>;
+/** `openParentheses` holds, for each `(` still open, whether it opens the head of a control statement. */
+type Scan = Readonly<{ text: string; comments: [start: number, end: number][]; openParentheses: boolean[] }>;
 /** Where the next token starts, and the last token that was not space or a comment. */
 type Step = Readonly<{ end: number; previous: string }>;
 
+/** The last text blanked, with its answer. A walk asks for one file's imports and then for the names each binds, so one text arrives several times in a row (HEY-88). */
+let lastBlanking = { text: "", blanked: "" };
+
 /** `text` with each comment turned to spaces and its line breaks kept, so every offset and line number is the file's own. A `#!` line is left as written. */
 export function blankComments(text: string): string {
-  const scan: Scan = { text, comments: [] };
+  if (text !== lastBlanking.text) lastBlanking = { text, blanked: scanAndBlank(text) };
+  return lastBlanking.blanked;
+}
+
+function scanAndBlank(text: string): string {
+  const scan: Scan = { text, comments: [], openParentheses: [] };
   scanCode(scan, text.startsWith("#!") ? endOfLine(text, 0) : 0, { lowestDepth: -Infinity });
   return blankRanges(scan);
 }
@@ -66,7 +78,15 @@ function readToken(scan: Scan, { end: at, previous }: Step): Step {
   if (char === "/") return readSlash(scan, at, previous);
   if (char === "\"" || char === "'") return { end: endOfString(scan.text, at), previous: char };
   if (char === "`") return { end: endOfTemplate(scan, at), previous: char };
+  if (char === "(" || char === ")") return readParenthesis(scan, at, previous);
   return readWordOrPunctuator(scan.text, at, previous);
+}
+
+/** The step over the parenthesis at `at` in `scan`, after the token `previous`. */
+function readParenthesis(scan: Scan, at: number, previous: string): Step {
+  if (scan.text[at] === ")") return { end: at + 1, previous: scan.openParentheses.pop() ? STATEMENT_START : ")" };
+  scan.openParentheses.push(KEYWORDS_WITH_A_HEAD.has(previous));
+  return { end: at + 1, previous: "(" };
 }
 
 /** The `/` at `at` in `scan`, after the token `previous`: a comment, which is recorded, a regex literal, or a division sign. */
@@ -96,7 +116,16 @@ function record(scan: Scan, comment: Scan["comments"][number]): number {
 
 /** Whether the `/` at `at` in `text` may open a regex literal after the token `previous`. `</` closes a JSX tag: nothing compares a value with a regex literal. */
 function mayBeginRegex(text: string, at: number, previous: string): boolean {
-  return text[at - 1] !== "<" && !endsAnOperand(previous);
+  return text[at - 1] !== "<" && (!endsAnOperand(previous) || followsABlock(text, at, previous));
+}
+
+/** Whether the `/` at `at` in `text` starts its line after a `}` (`previous`): there it follows a block far more often than it divides a value. `/>` closes a JSX tag. */
+function followsABlock(text: string, at: number, previous: string): boolean {
+  return previous === "}" && text[at + 1] !== ">" && startsItsLine(text, at);
+}
+
+function startsItsLine(text: string, at: number): boolean {
+  return text.slice(text.lastIndexOf("\n", at) + 1, at).trim() === "";
 }
 
 /** The step over the word or punctuator at `at` in `text`, after the token `previous`. A keyword after a `.` is a property's name, so it is an operand like any other name. */
