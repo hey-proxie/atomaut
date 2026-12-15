@@ -1,5 +1,5 @@
 // @ts-check
-// module: start, stop and status -- run an agent-org service (`herdr`, `instance`, `ui`, `terminal`, `auto-update` or `watchdog`) as a launchd user agent on macOS or a systemd user unit on Linux
+// module: start, stop and status -- run an agent-org service (`herdr`, `instance`, `ui`, `terminal`, `auto-update`, `watchdog` or `listener`) as a launchd user agent on macOS or a systemd user unit on Linux
 //
 // A SERVICE IS A NAME AND THE PROGRAM IT RUNS. `instance` runs `ticket:serve` (the queue and the workers) and `ui` runs `ticket:ui` (the page), each
 // looked up in `commands.ts`'s table: a service whose command the table does not hold is refused by name, so a checkout older than the split says so
@@ -46,6 +46,7 @@ import { writeAtomic } from "./write-atomic.ts";
 import { MS_PER_SECOND } from "./time-limit.ts";
 import { TOOL_HERDR_VERSION } from "./herdr-install.ts";
 import { ServiceRefusal } from "./service-refusal.ts";
+import { LISTENER_REFUSED_EXIT_ENV, stableNode } from "./listener-service.ts";
 
 export { ServiceRefusal };
 
@@ -56,10 +57,10 @@ export const SERVICE_COMMANDS = Object.freeze({
   watchdog: Object.freeze({ command: "ticket:watchdog", args: Object.freeze([] as string[])}),
 });
 
-export const SERVICE_NAMES = Object.freeze(["herdr", "instance", "ui", "terminal", "auto-update", "watchdog"] as const);
+export const SERVICE_NAMES = Object.freeze(["herdr", "instance", "ui", "terminal", "auto-update", "watchdog", "listener"] as const);
 export type ServiceName = (typeof SERVICE_NAMES)[number];
 /** The services that run the tool's code, which `update` restarts once `current` has moved. herdr is never restarted by an update; the terminal runs the plugin's, and the updater is the one moving it. */
-export const TOOL_SERVICES: readonly ServiceName[] = Object.freeze(["instance", "ui"]);
+export const TOOL_SERVICES: readonly ServiceName[] = Object.freeze(["instance", "ui", "listener"]);
 /** How often `auto-update` runs `agent-org update`: an update applies within minutes (A11-169), and one with nothing new is a tag fetch that restarts nothing. */
 export const UPDATE_INTERVAL_SECONDS = 600;
 /** How often the `watchdog` service runs `agent-org ticket:watchdog` (A11-363): the longest a stall goes unseen is a minute past its limit. */
@@ -293,6 +294,7 @@ function programFor(name: ServiceName, deps: ServiceDeps): Program {
   if (name === "instance" || name === "ui") return commandProgram(name, deps);
   if (name === "auto-update") return autoUpdateProgram(deps);
   if (name === "watchdog") return watchdogProgram(deps);
+  if (name === "listener") return listenerProgram(deps);
   return terminalServiceProgram(deps);
 }
 
@@ -329,6 +331,19 @@ function watchdogProgram(deps: ServiceDeps): Program {
   if (!Object.hasOwn(deps.commands, command)) throw new ServiceRefusal(`the watchdog service runs \`agent-org ${command}\`, which this version of agent-org does not have. Run \`agent-org update\` for a version that does.`);
   return { description: "agent-org watchdog: agent-org ticket:watchdog, every minute, restarts the instance when it is stalled", argv: toolArgv(deps, [command]), environment: toolEnvironment(deps),
     workingDirectory: deps.toolRoot, tool: true, everySeconds: WATCHDOG_INTERVAL_SECONDS };
+}
+
+/**
+ * The voice listener over `deps`: `messaging:listen`, run by node itself so that node is the program macOS gives the microphone to, and no shell or wrapper stands between launchd and it. A refusal exits 0
+ * (`LISTENER_REFUSED_EXIT_ENV`), which `KeepAlive { SuccessfulExit = false }` does not restart; a crash or a failure still is, after the throttle. It is started by `agent-org start listener` and never by onboard: an
+ * always-on microphone is switched on on purpose. REFUSES a machine that is not a Mac (on Linux the `chairman-listen` host unit is the listener, and a second one would fight it for the lock), and a tool with no `messaging:listen`.
+ */
+function listenerProgram(deps: ServiceDeps): Program {
+  const command = "messaging:listen";
+  if (deps.platform !== "darwin") throw new ServiceRefusal("the listener service runs on macOS; on Linux the chairman-listen host unit runs `messaging:listen`");
+  if (!Object.hasOwn(deps.commands, command)) throw new ServiceRefusal(`the listener service runs \`agent-org ${command}\`, which this version of agent-org does not have. Run \`agent-org update\` for a version that does.`);
+  return { description: `agent-org listener service (agent-org ${command}): the voice microphone loop`, argv: toolArgv({ ...deps, node: stableNode(deps.node, deps.exists) }, [command]),
+    environment: { ...toolEnvironment(deps), [LISTENER_REFUSED_EXIT_ENV]: "0" }, workingDirectory: deps.toolRoot, tool: true, everySeconds: null };
 }
 
 function terminalServiceProgram(deps: ServiceDeps): Program {

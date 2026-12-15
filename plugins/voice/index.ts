@@ -14,10 +14,12 @@ import type { ListenOptions, MessagingPair, MessagingProvider } from "../../src/
 import type { PluginCheck, PluginDeps, PluginSettings } from "../../src/plugins/manifest.ts";
 import { captureFrames } from "./capture.ts";
 import { voiceChecks } from "./checks.ts";
-import { IDENTITY, runListener } from "./listen.ts";
+import { IDENTITY, type ListenerPorts, runListener } from "./listen.ts";
+import { recordMicrophoneState } from "./microphone-state.ts";
 import { SpeechQueue } from "./queue.ts";
 import { reasonOf } from "./reason.ts";
 import { type Processes, realProcesses, realSleep, type Sleep } from "./seams.ts";
+import { type Server, speechServers, waitForServers } from "./servers-ready.ts";
 import { MAX_TEXT, Speaker } from "./send.ts";
 import { type VoiceSettings, voiceSettings } from "./settings.ts";
 import { createTranscriber } from "./stt.ts";
@@ -25,6 +27,8 @@ import { createTranscriber } from "./stt.ts";
 export type VoiceOptions = Readonly<{
   settings: VoiceSettings; fetch: typeof fetch; processes: Processes; findProgram: (name: string) => string | null;
   stateDir: string; temporaryDirectory: string; now: () => number; sleep: Sleep; log: (line: string) => void;
+  /** The program macOS gives the microphone to, and this process's pid: what the listener writes in `microphone.json` for doctor. */
+  program: Readonly<{ binary: string; pid: number }>;
 }>;
 
 /** What the speaker and the listener of one provider share: the queue, and whether the microphone is in the middle of an utterance. */
@@ -33,7 +37,7 @@ type Shared = { readonly queue: SpeechQueue; isHearing: () => boolean };
 export function create(settings: PluginSettings, deps: PluginDeps): MessagingProvider {
   return createVoiceProvider({
     settings: voiceSettings(settings), fetch: deps.fetch, processes: realProcesses, findProgram: programOnPath(deps), stateDir: deps.stateDir,
-    temporaryDirectory: tmpdir(), now: Date.now, sleep: realSleep, log: deps.log,
+    temporaryDirectory: tmpdir(), now: Date.now, sleep: realSleep, log: deps.log, program: { binary: process.execPath, pid: process.pid },
   });
 }
 
@@ -61,17 +65,65 @@ function speakerOf(options: VoiceOptions, shared: Shared): Speaker {
   return new Speaker({ queue: shared.queue, synthesis, sleep, now, log, settings, isHearing: () => shared.isHearing() });
 }
 
-/** The microphone loop of the provider built from `parts`, until `listening` aborts it. */
-function listenWith(listening: ListenOptions, parts: Readonly<{ options: VoiceOptions; shared: Shared; speaker: Speaker }>): Promise<void> {
+/**
+ * The microphone loop of the provider built from `parts`, until `listening` aborts it. It opens the microphone once Whisper and Kokoro answer, which launchd does not order for it.
+ * THROWS, after a minute with either down, an error that is not a refusal: a restart can mend it.
+ */
+async function listenWith(listening: ListenOptions, parts: Readonly<{ options: VoiceOptions; shared: Shared; speaker: Speaker }>): Promise<void> {
+  const { options } = parts;
+  await waitForServers(serversNeeded(options.settings), { fetch: options.fetch, sleep: listening.sleep, now: options.now, log: options.log, signal: listening.signal });
+  return runListener(listening, portsOf(listening, parts));
+}
+
+/** The servers the listener of `settings` cannot do without: Whisper always, and Kokoro unless `speak` is off, when replies are only logged and it is never asked. */
+function serversNeeded(settings: VoiceSettings): readonly Server[] {
+  const [whisper, kokoro] = speechServers(settings);
+  return settings.speak ? [whisper, kokoro] : [whisper];
+}
+
+/** What the inbound loop of `listening` is given for the provider built from `parts`: the microphone, Whisper, the speaker, and what the microphone tells. */
+function portsOf(listening: ListenOptions, parts: Readonly<{ options: VoiceOptions; shared: Shared; speaker: Speaker }>): ListenerPorts {
   const { options, shared, speaker } = parts;
   const { settings, processes, now, log } = options;
-  return runListener(listening, {
+  const reports = new MicrophoneReports(options, speaker);
+  return {
     settings, queue: shared.queue, now,
-    frames: captureFrames({ device: settings.inputDevice, processes, sleep: listening.sleep, log, signal: listening.signal }),
+    frames: captureFrames({ device: settings.inputDevice, processes, sleep: listening.sleep, log, signal: listening.signal, binary: options.program.binary, onSilence: () => reports.silent(), onHearing: () => reports.heard() }),
     transcribe: createTranscriber({ url: settings.sttUrl, fetch: options.fetch }),
     send: (message) => speaker.send(message), interrupt: () => speaker.interrupt(), earcon: (name) => speaker.earcon(name),
     onHearing: (isHearing) => { shared.isHearing = isHearing; },
-  });
+  };
+}
+
+/**
+ * What the capture tells of the microphone of `options`' listener. It is written to `<state>/voice/microphone.json`, which `agent-org doctor` reads, since doctor's own recording is under another program's grant.
+ * The first time this process hears the microphone, it plays the "listening" sound through `speaker` (the `sleep` one: listening, and asleep until it hears its name), which `earcons: false` silences.
+ */
+class MicrophoneReports {
+  readonly #options: VoiceOptions;
+  readonly #speaker: Speaker;
+  #isFirstHearing = true;
+
+  constructor(options: VoiceOptions, speaker: Speaker) {
+    this.#options = options;
+    this.#speaker = speaker;
+  }
+
+  silent(): void {
+    this.#record("silent");
+  }
+
+  heard(): void {
+    this.#record("hearing");
+    if (this.#isFirstHearing) void this.#speaker.earcon("sleep");
+    this.#isFirstHearing = false;
+  }
+
+  #record(state: "silent" | "hearing"): void {
+    const { stateDir, program, now, log } = this.#options;
+    const failure = recordMicrophoneState(join(stateDir, "voice"), { state, binary: program.binary, pid: program.pid, at: new Date(now()).toISOString() });
+    if (failure !== null) log(`voice: could not record that the microphone is ${state}: ${failure}`);
+  }
 }
 
 /** Where `name` is on the `PATH` of `deps`, or null. */
@@ -82,7 +134,7 @@ function programOnPath(deps: Pick<PluginDeps, "env" | "mode">): (name: string) =
 
 export async function doctorChecks(settings: PluginSettings, deps: PluginDeps): Promise<readonly PluginCheck[]> {
   const read = settingsOrRow(settings);
-  return "row" in read ? [read.row] : voiceChecks(read.settings, deps, programOnPath(deps));
+  return "row" in read ? [read.row] : voiceChecks(read.settings, deps, { findProgram: programOnPath(deps), isAlive: realProcesses.isAlive });
 }
 
 /** The settings read from `given`, or the one row that says why they are refused. */

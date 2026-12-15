@@ -1,7 +1,7 @@
 // @ts-check
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runMessagingConformance } from "../../src/plugins/conformance/messaging.ts";
@@ -10,6 +10,7 @@ import type { Started } from "./fake-child.ts";
 import { FakeProcesses } from "./fake-processes.ts";
 import { fakeServers } from "./fake-servers.ts";
 import { create, createVoiceProvider, onboardSteps, pair } from "./index.ts";
+import { readMicrophoneState } from "./microphone-state.ts";
 import { realSleep } from "./seams.ts";
 import { voiceSettings } from "./settings.ts";
 
@@ -26,7 +27,7 @@ function voice(settings: Record<string, unknown> = {}) {
   const processes = new FakeProcesses({ playMs });
   const provider = createVoiceProvider({
     settings: voiceSettings(settings), fetch: fakeServers().fetch, processes, findProgram: (name) => (name === "ffplay" ? name : null),
-    stateDir: freshStateDir(), temporaryDirectory: scratch, now: Date.now, sleep: realSleep, log: () => {},
+    stateDir: freshStateDir(), temporaryDirectory: scratch, now: Date.now, sleep: realSleep, log: () => {}, program: { binary: "/opt/node", pid: process.pid },
   });
   return { provider, processes };
 }
@@ -63,7 +64,7 @@ test("listen records, hears and forwards through the provider's own microphone a
   const processes = new FakeProcesses();
   const provider = createVoiceProvider({
     settings: voiceSettings({}), fetch: fakeServers({ transcript: () => "hey claude what is ready" }).fetch, processes, findProgram: () => null,
-    stateDir: freshStateDir(), temporaryDirectory: scratch, now: Date.now, sleep: realSleep, log: () => {},
+    stateDir: freshStateDir(), temporaryDirectory: scratch, now: Date.now, sleep: realSleep, log: () => {}, program: { binary: "/opt/node", pid: process.pid },
   });
   const controller = new AbortController();
   const forwarded: unknown[] = [];
@@ -78,4 +79,103 @@ test("listen records, hears and forwards through the provider's own microphone a
   processes.started[0].stdout.write(Buffer.concat([tone, Buffer.alloc(32_000)]));
   await listening;
   assert.deepEqual(forwarded, ["what is ready"]);
+});
+
+/** A listener over fake programs, with the `settings` of the project and `over` what a test replaces: what it needs to drive the microphone and see what the provider says about it. */
+function listening(settings: Record<string, unknown> = {}, over: { fetch?: typeof fetch; findProgram?: (name: string) => string | null; log?: (line: string) => void } = {}) {
+  const processes = new FakeProcesses();
+  const stateDir = freshStateDir();
+  const provider = createVoiceProvider({
+    settings: voiceSettings(settings), fetch: over.fetch ?? fakeServers().fetch, processes, findProgram: over.findProgram ?? ((name) => (name === "afplay" ? "/usr/bin/afplay" : null)),
+    stateDir, temporaryDirectory: scratch, now: Date.now, sleep: realSleep, log: over.log ?? (() => {}), program: { binary: "/opt/homebrew/opt/node/bin/node", pid: process.pid },
+  });
+  const controller = new AbortController();
+  const done = provider.listen?.({
+    inbound: { handle: () => ({ action: "drop", reason: "" }), accept: () => ({ action: "drop", reason: "" }) },
+    offsets: { read: () => undefined, write: () => {} }, chairman: { userId: 1, chatId: 1 }, sleep: (ms) => realSleep(Math.min(ms, 5)), signal: controller.signal, onForward: () => {},
+  });
+  const earcons = () => processes.started.filter(({ program }) => program === "afplay").map(({ args }) => args.at(-1));
+  const until = async (condition: () => boolean) => {
+    for (let tries = 0; !condition(); tries += 1) {
+      assert.ok(tries < 400, "the condition never held");
+      await realSleep(5);
+    }
+  };
+  const microphone = async (count = 1) => {
+    const recorders = () => processes.started.filter(({ program }) => program === "ffmpeg");
+    await until(() => recorders().length >= count);
+    return recorders()[count - 1];
+  };
+  const stop = async () => { controller.abort(); await done; };
+  return { processes, stateDir, microphone, earcons, until, stop };
+}
+
+const SOUND = Buffer.alloc(960).fill(1);
+const FRAMES_OF_SILENCE = 100;
+
+test("HEY-71: the first time the listener hears the microphone it plays the sleep sound, Bottle, once", async () => {
+  const world = listening();
+  const ffmpeg = await world.microphone();
+  ffmpeg.stdout.write(SOUND);
+  await world.until(() => world.earcons().length > 0);
+  ffmpeg.stdout.write(Buffer.concat([SOUND, Buffer.alloc(960 * FRAMES_OF_SILENCE)]));
+  const state = () => readMicrophoneState(join(world.stateDir, "voice"), (path) => readFileSync(path, "utf8"))?.state;
+  await world.until(() => state() === "silent");
+  (await world.microphone(2)).stdout.write(SOUND);
+  await world.until(() => state() === "hearing");
+  await realSleep(40);
+  assert.deepEqual(world.earcons(), ["/System/Library/Sounds/Bottle.aiff"], "hearing again after a silence is not a first time");
+  await world.stop();
+});
+
+test("HEY-71: with earcons off the listener hears the microphone and plays nothing", async () => {
+  const world = listening({ earcons: false });
+  const ffmpeg = await world.microphone();
+  ffmpeg.stdout.write(SOUND);
+  await realSleep(40);
+  assert.equal(readMicrophoneState(join(world.stateDir, "voice"), (path) => readFileSync(path, "utf8"))?.state, "hearing", "it did hear");
+  assert.deepEqual(world.earcons(), []);
+  await world.stop();
+});
+
+test("HEY-71: it writes what the microphone does to microphone.json, for doctor: silent with the program that lacks the grant, then hearing; no audio and readable by its owner only", async () => {
+  const world = listening({ earcons: false });
+  const ffmpeg = await world.microphone();
+  const read = () => readMicrophoneState(join(world.stateDir, "voice"), (path) => readFileSync(path, "utf8"));
+  ffmpeg.stdout.write(Buffer.alloc(960 * FRAMES_OF_SILENCE));
+  await world.until(() => read()?.state === "silent");
+  assert.deepEqual([read()?.binary, read()?.pid], ["/opt/homebrew/opt/node/bin/node", process.pid]);
+  assert.equal(statSync(join(world.stateDir, "voice", "microphone.json")).mode & 0o777, 0o600);
+  assert.doesNotMatch(readFileSync(join(world.stateDir, "voice", "microphone.json"), "utf8"), /transcript|text|audio/i);
+  await world.stop();
+});
+
+test("HEY-71: it opens no microphone until Whisper and Kokoro answer, and then it does", async () => {
+  let isUp = false;
+  const logged: string[] = [];
+  const answering = (async (url: string) => {
+    if (!isUp) throw new TypeError(`fetch failed: ${url}`);
+    return new Response("{}");
+  }) as typeof fetch;
+  const world = listening({}, { fetch: answering, log: (line) => logged.push(line) });
+  await realSleep(50);
+  assert.deepEqual(world.processes.started, [], "no ffmpeg while the servers are down");
+  await world.until(() => logged.length === 2);
+  assert.deepEqual(logged.toSorted(), ["voice: waiting for Kokoro at http://127.0.0.1:8880/v1", "voice: waiting for Whisper at http://127.0.0.1:2022/v1"]);
+  isUp = true;
+  await world.microphone();
+  await world.stop();
+});
+
+test("HEY-71: with speak off the listener does not wait for Kokoro, which it is never asked", async () => {
+  const asked: string[] = [];
+  const answering = (async (url: string) => {
+    asked.push(url);
+    if (url.includes(":8880")) throw new TypeError("Kokoro is down");
+    return new Response("{}");
+  }) as typeof fetch;
+  const world = listening({ speak: false }, { fetch: answering });
+  await world.microphone();
+  assert.deepEqual(asked.filter((url) => url.includes(":8880")), [], "Kokoro was not even asked");
+  await world.stop();
 });

@@ -33,8 +33,12 @@ function versionLine(update: StatusFile): string {
   return newest ? `Version: ${installed} deployed, which is the newest release` : `Version: ${installed} deployed, newest release ${latest} (behind since ${latestSince})`;
 }
 
-/** The services line: those not running first, then the rest, each in `SERVICE_NAMES`' order. PURE. */
-function servicesLine(services: readonly ServiceRow[]): string {
+/** The services nobody is told to have: the voice listener is switched on on purpose (`agent-org start listener`), so a machine that never did is not missing it. */
+const OPTIONAL_SERVICES: readonly string[] = ["listener"];
+
+/** The services line: those not running first, then the rest, each in `SERVICE_NAMES`' order. An optional service that is not registered is left out. PURE. */
+function servicesLine(all: readonly ServiceRow[]): string {
+  const services = all.filter(({ name, state }) => !(OPTIONAL_SERVICES.includes(name) && state === "not-registered"));
   const down = services.filter(({ state }) => state !== "running");
   const up = services.filter(({ state }) => state === "running");
   return `Services: ${[...down, ...up].map(serviceWords).join(", ")}`;

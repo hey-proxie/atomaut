@@ -4,6 +4,11 @@
  *
  * The audio goes from the child's standard output to memory and nowhere else. An ffmpeg that exits is started again; one that is not installed cannot be
  * mended by waiting, so it is a refusal (`refusal: true`, which is how the messaging contract says so).
+ *
+ * A MICROPHONE MACOS HAS NOT GRANTED DOES NOT FAIL: avfoundation then records exact zeros (HEY-71). So `SILENT_FRAMES` frames of nothing but zeros (3 s) are
+ * a missing grant, said once on the log and to `onSilence`; the run is ended and a new one is started after `SILENT_RETRY_MS`, so a grant given in System Settings
+ * is picked up with no restart, and the service is never restarted in a loop. A real microphone has a noise floor, so a frame with any sample is hearing:
+ * `onHearing` is told once per change, not per frame.
  */
 import { type Child, exitOf, killOnAbort, type Processes, type Sleep } from "./seams.ts";
 import { FRAME_SAMPLES, SAMPLE_RATE } from "./levels.ts";
@@ -11,42 +16,113 @@ import { FRAME_SAMPLES, SAMPLE_RATE } from "./levels.ts";
 const BYTES_PER_SAMPLE = 2;
 const FRAME_BYTES = FRAME_SAMPLES * BYTES_PER_SAMPLE;
 export const RESTART_AFTER_MS = 1000;
+/** Frames of 30 ms that must all be exact zeros to be digital silence: 3 s. */
+export const SILENT_FRAMES = 100;
+/** How long after digital silence the microphone is opened again. */
+export const SILENT_RETRY_MS = 30_000;
+/** A long rest is slept in pieces of this length, so that a stop does not wait on the whole of it: a timer outlives the signal, and launchd kills a process that is slow to end. */
+const REST_PIECE_MS = 1000;
 
 /** The arguments that record from `device` as 16-bit mono PCM on standard output, until it is stopped or for as long as `limit` says. */
 export const captureArgs = (device: string, limit: readonly string[] = []): string[] => [
   "-hide_banner", "-loglevel", "error", "-f", "avfoundation", "-i", `:${device}`, ...limit, "-ar", String(SAMPLE_RATE), "-ac", "1", "-f", "s16le", "-",
 ];
 
-export type Capture = Readonly<{ device: string; processes: Processes; sleep: Sleep; log: (line: string) => void; signal?: AbortSignal }>;
+export type Capture = Readonly<{
+  device: string; processes: Processes; sleep: Sleep; log: (line: string) => void; signal?: AbortSignal;
+  /** The program macOS gives the microphone to, as the log names it when the microphone gives silence. */
+  binary?: string;
+  /** Told when the microphone turns to digital silence, and when it hears again after that or for the first time. */
+  onSilence?: () => void;
+  onHearing?: () => void;
+}>;
+
+/** How a run of ffmpeg ended: in words, and whether it was ended for digital silence. */
+type Ended = Readonly<{ text: string; silent: boolean }>;
 
 /** Frames of 30 ms from the microphone of `capture` until its signal aborts. THROWS a refusal when there is no ffmpeg. */
 export async function* captureFrames(capture: Capture): AsyncGenerator<Int16Array> {
-  while (!isAborted(capture.signal)) yield* runThenRest(capture);
+  const microphone = new Microphone(capture);
+  while (!isAborted(capture.signal)) yield* runThenRest(capture, microphone);
+}
+
+/** What the microphone of a `capture` has done, so that each change is told once: a run that gives silence again after silence says nothing new. */
+class Microphone {
+  readonly #capture: Capture;
+  #state: "silent" | "hearing" | null = null;
+  #zeroFrames = 0;
+
+  constructor(capture: Capture) {
+    this.#capture = capture;
+  }
+
+  /** A new run of ffmpeg begins: the frames of the one before do not count towards this one's silence. */
+  startRun(): void {
+    this.#zeroFrames = 0;
+  }
+
+  /** Listens to `frame`: `silent` when it is the `SILENT_FRAMES`th of nothing but zeros in this run, which is said; any other frame is hearing, told unless it already is. */
+  hear(frame: Int16Array): "silent" | "go-on" {
+    this.#zeroFrames = frame.every((sample) => sample === 0) ? this.#zeroFrames + 1 : 0;
+    if (this.#zeroFrames === 0) this.#hear();
+    if (this.#zeroFrames < SILENT_FRAMES) return "go-on";
+    this.#say();
+    return "silent";
+  }
+
+  #hear(): void {
+    if (this.#state === "hearing") return;
+    this.#state = "hearing";
+    this.#capture.onHearing?.();
+  }
+
+  #say(): void {
+    if (this.#state === "silent") return;
+    this.#state = "silent";
+    this.#capture.log(`voice: the microphone gives digital silence: macOS has not granted the microphone to ${this.#capture.binary ?? "the program that runs the listener"}`);
+    this.#capture.onSilence?.();
+  }
 }
 
 const isAborted = (signal: AbortSignal | undefined): boolean => signal?.aborted === true;
 
-/** One run of ffmpeg for `capture`, and the pause before the next one. */
-async function* runThenRest(capture: Capture): AsyncGenerator<Int16Array> {
-  const ended = yield* oneRun(capture);
+/** One run of ffmpeg for `capture`, watched by its `microphone`, and the pause before the next one. */
+async function* runThenRest(capture: Capture, microphone: Microphone): AsyncGenerator<Int16Array> {
+  const ended = yield* oneRun(capture, microphone);
   if (!isAborted(capture.signal)) await restAfter(ended, capture);
 }
 
-/** Says how ffmpeg `ended` and waits before `capture` starts it again. */
-async function restAfter(ended: string, capture: Capture): Promise<void> {
-  capture.log(`voice: ${ended}; starting it again in ${RESTART_AFTER_MS / 1000} s`);
-  await capture.sleep(RESTART_AFTER_MS);
+/** Waits before `capture` starts ffmpeg again, saying first how it `ended` unless that was digital silence, which was said when it began. */
+async function restAfter(ended: Ended, capture: Capture): Promise<void> {
+  if (ended.silent) return restFor(SILENT_RETRY_MS, capture);
+  capture.log(`voice: ${ended.text}; starting it again in ${RESTART_AFTER_MS / 1000} s`);
+  await restFor(RESTART_AFTER_MS, capture);
 }
 
-/** The frames of one run of ffmpeg for `capture`; returns how it ended. */
-async function* oneRun(capture: Capture): AsyncGenerator<Int16Array, string> {
+/** Sleeps `ms`, in pieces, and stops at once when the signal of `capture` aborts. */
+async function restFor(ms: number, capture: Capture): Promise<void> {
+  for (let rested = 0; rested < ms && !isAborted(capture.signal); rested += REST_PIECE_MS) await capture.sleep(Math.min(REST_PIECE_MS, ms - rested));
+}
+
+/** The frames of one run of ffmpeg for `capture`, which `microphone` ends for digital silence; returns how it ended. */
+async function* oneRun(capture: Capture, microphone: Microphone): AsyncGenerator<Int16Array, Ended> {
   const recorder = startRecorder(capture);
   try {
-    yield* framesFrom(recorder.child);
-    return await recorder.ending();
+    const isSilent = yield* framesUntilSilent(recorder.child, microphone);
+    return isSilent ? { text: "the microphone gives digital silence", silent: true } : { text: await recorder.ending(), silent: false };
   } finally {
     recorder.release();
   }
+}
+
+/** The frames of `child` that `microphone` hears as sound or as silence too short to be a missing grant; returns whether the run ended for silence. */
+async function* framesUntilSilent(child: Child, microphone: Microphone): AsyncGenerator<Int16Array, boolean> {
+  microphone.startRun();
+  for await (const frame of framesFrom(child)) {
+    if (microphone.hear(frame) === "silent") return true;
+    yield frame;
+  }
+  return false;
 }
 
 /** Starts ffmpeg on the device of `capture`, to be killed when its signal aborts. */

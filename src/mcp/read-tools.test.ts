@@ -97,6 +97,12 @@ test("A11-478: a host within its cores says only its load, and a service that is
   ]);
 });
 
+test("HEY-71: the voice listener is not listed on a host that never started it, and is listed first when it is registered and stopped", async () => {
+  const withListener = (state: "not-registered" | "stopped") => ({ ...HOST, services: [...HOST.services, { name: "listener" as const, state }] });
+  assert.equal((await hostLinesOf(withListener("not-registered")))[1], "Services: herdr running, instance running, ui running, terminal running, auto-update running, watchdog running");
+  assert.equal((await hostLinesOf(withListener("stopped")))[1], "Services: LISTENER stopped, herdr running, instance running, ui running, terminal running, auto-update running, watchdog running");
+});
+
 test("A11-478: the version and auto-update lines say the newest release, the main channel, and a status that is missing or unreadable", async () => {
   const update = (status: Partial<UpdateStatus> | "absent" | "unreadable"): HostRead["update"] =>
     status === "absent" ? { kind: "absent" } : status === "unreadable" ? { kind: "unreadable", why: "it is not valid JSON" } : { kind: "status", status: { ...STATUS, ...status } };

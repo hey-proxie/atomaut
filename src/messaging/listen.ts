@@ -27,6 +27,7 @@ import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
+import { LISTENER_REFUSED_EXIT_ENV } from "../install/listener-service.ts";
 import { toolVersionLine } from "../lib/tool-version.ts";
 import { HOME_CHECKOUT } from "../project-config.ts";
 import { ANSWER_PREFIX } from "../project-vocabulary.ts";
@@ -373,11 +374,11 @@ export async function main(deps: {
 }
 
 /** The exit code when the flags in `argv` already decide it (`--help`, or one this command does not have), written through `streams`; undefined to carry on. */
-function exitForFlags(argv: string[], streams: { out: (line: string) => void; err: (line: string) => void; }): number | undefined {
+function exitForFlags(argv: string[], streams: Streams): number | undefined {
   try {
     return exitForHelp(argv, streams.out);
   } catch (error) {
-    return refuseFlags(error, streams.err);
+    return refuseFlags(error, streams);
   }
 }
 
@@ -388,10 +389,24 @@ function exitForHelp(argv: string[], out: (line: string) => void): number | unde
   return exitSaying(EXIT.ok, out, USAGE);
 }
 
-/** Says on `err` which flag `parseArgs` rejected; any other `error` is thrown on. */
-function refuseFlags(error: unknown, err: (line: string) => void): number {
+/** Says on `streams` which flag `parseArgs` rejected; any other `error` is thrown on. */
+function refuseFlags(error: unknown, streams: Streams): number {
   if (!(error instanceof TypeError)) throw error;
-  return exitSaying(EXIT.refused, err, `messaging:listen: ${error.message}\n${USAGE}`);
+  return exitRefusing(`messaging:listen: ${error.message}\n${USAGE}`, streams);
+}
+
+/** What `main` writes to and reads its environment from. */
+type Streams = { out: (line: string) => void; err: (line: string) => void; env: Record<string, string | undefined>; };
+
+/**
+ * Says `line`, a refusal, on `err`, and returns its exit code: `refused`, or `ok` where `env` has `AGENT_ORG_REFUSED_EXIT` at `0`, after saying so, so the log tells why the listener ended.
+ * THAT IS HOW A REFUSAL IS NOT RESTARTED UNDER LAUNCHD (HEY-71): launchd has no `RestartPreventExitStatus=`, and `KeepAlive { SuccessfulExit = false }` restarts every non-zero exit, so a 2 would start again
+ * every ten seconds. The macOS `listener` service sets the variable; the systemd unit and a hand run do not. A crash or a failure (1, a signal) is restarted, which is what a restart can mend.
+ */
+function exitRefusing(line: string, { err, env }: Streams): number {
+  err(line);
+  if (env[LISTENER_REFUSED_EXIT_ENV] !== "0") return EXIT.refused;
+  return exitSaying(EXIT.ok, err, "messaging:listen: refused; exiting 0 so launchd does not restart a refusal");
 }
 
 /** Writes `line` with `say` and returns `code`. */
@@ -405,28 +420,29 @@ async function listenOrReport(deps: Parameters<typeof main>[0], resolved: Listen
   try {
     return await listenWhenConfigured(deps, resolved);
   } catch (error) {
-    return reportFailure(error, resolved.err);
+    return reportFailure(error, resolved);
   }
 }
 
 /** Listens when `resolved` says messaging is on and its writes have an account; `deps` are what `listen` is handed. */
 async function listenWhenConfigured(deps: Parameters<typeof main>[0], resolved: ListenerDeps): Promise<number> {
-  const { root, home, out, err, env, github } = resolved;
+  const { root, home, out, env, github } = resolved;
   const config = readMessagingConfig(root, { home });
   // OFF IS SILENT AND CONSTRUCTS NOTHING: no secret is read, no lock taken, no directory made.
   if (!config.enabled) return exitSaying(EXIT.ok, out, "messaging: OFF (no `messaging` key in .agent-org/project.json); nothing to listen for");
   if (github === undefined && !accountIsDeclared(env)) {
-    return exitSaying(EXIT.refused, err, "messaging:listen: no GitHub account is declared (GH_CONFIG_DIR, or an agent workspace); refusing to write as whoever `gh` last logged in as (#1967)");
+    return exitRefusing("messaging:listen: no GitHub account is declared (GH_CONFIG_DIR, or an agent workspace); refusing to write as whoever `gh` last logged in as (#1967)", resolved);
   }
   await listen(deps, config);
   return EXIT.ok;
 }
 
-/** The line for `error` on `err` and its exit code; what is not an `Error` is thrown on. */
-function reportFailure(error: unknown, err: (line: string) => void): number {
+/** The line for `error` on `streams` and its exit code; what is not an `Error` is thrown on. */
+function reportFailure(error: unknown, streams: Streams): number {
   if (!(error instanceof Error)) throw error;
-  err(`messaging:listen: ${error instanceof MessagingConfigRefusal ? "MALFORMED -- " : ""}${error.message}`);
-  return exitCodeFor(error);
+  const line = `messaging:listen: ${error instanceof MessagingConfigRefusal ? "MALFORMED -- " : ""}${error.message}`;
+  if (exitCodeFor(error) === EXIT.refused) return exitRefusing(line, streams);
+  return exitSaying(EXIT.failed, streams.err, line);
 }
 
 /** The exit code: a refusal that restarting cannot mend is `refused`, anything else `failed`. */
