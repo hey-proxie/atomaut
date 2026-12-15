@@ -5,9 +5,9 @@
 // one grant and not to node.
 //
 // THE PROTOCOL. Unix domain socket, mode 0600, one request per connection. A request is one line of JSON.
-//   {"op":"status"}                                  -> {"version":2,"microphone":"granted"|"denied"|"undetermined","playing":bool,"input":"<device name>"|null}
-//   {"op":"capture","device":"default"}              -> raw frames of 480 samples (30 ms), 16 kHz mono s16le, until the client closes. `device` is the plugin's `inputDevice`, as ffmpeg's avfoundation
-//                                                       takes it: `default` (the system's default input), an index in AVFoundation's order, or the start of a device's name. `input` in `status` is the device it last recorded from.
+//   {"op":"status"}                                  -> {"version":3,"microphone":"granted"|"denied"|"undetermined","playing":bool,"input":"<device name>"|null}
+//   {"op":"capture"}                                 -> raw frames of 480 samples (30 ms), 16 kHz mono s16le, until the client closes. Voice processing records from the system's default input
+//                                                       (System Settings › Sound › Input), and `input` in `status` names the one it last recorded from.
 //   {"op":"play","rate":24000}  + raw s16le mono PCM -> {"end":"done"|"stopped"} once the client half-closes and the sound has played
 //   {"op":"play-file","path":"/System/Library/Sounds/Pop.aiff"} -> {"end":"done"|"stopped"}
 //   {"op":"stop"}                                    -> {"ok":true} once all playback has stopped
@@ -22,7 +22,7 @@ import CoreAudio
 import Darwin
 import Foundation
 
-let protocolVersion = 2
+let protocolVersion = 3
 let captureRate = 16_000.0
 /// 30 ms of 16 kHz mono s16le: the frame the plugin reads.
 let captureFrameBytes = 960
@@ -134,21 +134,6 @@ func defaultInputDevice() -> AudioDeviceID? {
     return AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &device) == noErr && device != 0 ? device : nil
 }
 
-/// The Core Audio device `spec` names, as ffmpeg's avfoundation reads `inputDevice`: `default` is the system's default input, a number is an index in AVFoundation's order of audio devices
-/// (the order `ffmpeg -f avfoundation -list_devices true -i ""` prints), and anything else is the first device whose name starts with it. Nil when none matches.
-func inputDeviceID(for spec: String) -> AudioDeviceID? {
-    if spec == "default" { return defaultInputDevice() }
-    let devices = AVCaptureDevice.devices(for: .audio)
-    let chosen = Int(spec).flatMap { $0 >= 0 && $0 < devices.count ? devices[$0] : nil } ?? devices.first { $0.localizedName.hasPrefix(spec) }
-    guard let uid = chosen?.uniqueID else { return nil }
-    var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyTranslateUIDToDevice, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
-    var cfUID = uid as CFString
-    var device = AudioDeviceID(0)
-    var size = UInt32(MemoryLayout<AudioDeviceID>.size)
-    let status = withUnsafeMutablePointer(to: &cfUID) { AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, UInt32(MemoryLayout<CFString>.size), $0, &size, &device) }
-    return status == noErr && device != 0 ? device : nil
-}
-
 /// The name of the Core Audio device `device`, or nil.
 func deviceName(_ device: AudioDeviceID) -> String? {
     var address = AudioObjectPropertyAddress(mSelector: kAudioObjectPropertyName, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
@@ -243,13 +228,13 @@ final class Audio {
 
     // MARK: capture
 
-    /// Adds `sink`, opening the microphone `device` (the plugin's `inputDevice`) for the first one. Throws when the engine cannot start.
-    func add(_ sink: Sink, device: String) throws {
+    /// Adds `sink`, opening the microphone for the first one. Throws when the engine cannot start.
+    func add(_ sink: Sink) throws {
         engineLock.lock()
         defer { engineLock.unlock() }
         setSink(sink, present: true)
         if !isCapturing {
-            do { try startCapture(device: device) } catch {
+            do { try startCapture() } catch {
                 setSink(sink, present: false)
                 throw error
             }
@@ -277,43 +262,28 @@ final class Audio {
     }
 
     /// Voice processing is switched on only for as long as somebody records, and the engine is stopped while it is changed: what plays then is cut.
-    /// THE DEVICE IS NAMED, NOT LEFT TO VOICE PROCESSING. Left alone, the voice-processing unit picks its own input, and on a Mac with a Continuity iPhone microphone listed first it recorded exact zeros
-    /// while ffmpeg on the MacBook's microphone heard (2026-12-15). So the input unit is pointed at `device` after voice processing is on (switching it on rebuilds the unit), before the engine starts.
-    private func startCapture(device: String) throws {
+    ///
+    /// THE CONVERTER TAKES CHANNEL 0 BY NAME. With voice processing on, the input node hands over 9 channels in a discrete layout (`kAudioChannelLayoutTag_DiscreteInOrder | 9`), every channel the
+    /// same signal. An AVAudioConverter from that layout to mono, with or without `downmix`, writes exact zeros: it finds no channel it can map to mono. `channelMap = [0]` makes it take the first.
+    /// Measured on a MacBook Pro (macOS 27.2, 2026-12-15): float input RMS 0.0018, converted int16 RMS 0 without the map, 60 with it.
+    ///
+    /// NO DEVICE IS SET ON THE INPUT UNIT. With voice processing, the input and output nodes share one unit, and its `kAudioOutputUnitProperty_CurrentDevice` is the OUTPUT device. Setting a
+    /// microphone there after voice processing is on makes the engine fail to start (-10875, kAUInitialize on the output node). Setting one before is ignored: voice processing records from the
+    /// system's default input. So the helper records from that, and `status` names it.
+    private func startCapture() throws {
         cutPlayback()
         engine.stop()
         let input = engine.inputNode
         try input.setVoiceProcessingEnabled(true)
-        selectInput(device, on: input)
+        inputName = defaultInputDevice().flatMap(deviceName)
         let format = input.outputFormat(forBus: 0)
         converter = AVAudioConverter(from: format, to: captureFormat)
-        // Voice processing can hand over more than one channel. Without downmix the converter keeps only the first, which can be a silent one.
-        converter?.downmix = true
+        converter?.channelMap = [0]
         pending = Data()
         input.installTap(onBus: 0, bufferSize: 2048, format: format) { [weak self] buffer, _ in self?.heard(buffer) }
         engine.prepare()
         try engine.start()
         isCapturing = true
-    }
-
-    /// Points `input` at the device `spec` names, and records which device it records from. A device that cannot be found or set is said on standard error, and the unit keeps its own.
-    private func selectInput(_ spec: String, on input: AVAudioInputNode) {
-        if let device = inputDeviceID(for: spec), let unit = input.audioUnit {
-            var chosen = device
-            let status = AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &chosen, UInt32(MemoryLayout<AudioDeviceID>.size))
-            if status != noErr { FileHandle.standardError.write(Data("VoiceHelper: could not record from \(spec): status \(status)\n".utf8)) }
-        } else {
-            FileHandle.standardError.write(Data("VoiceHelper: no input device is \(spec)\n".utf8))
-        }
-        inputName = currentInput(of: input).flatMap(deviceName)
-    }
-
-    /// The device `input` records from, or nil.
-    private func currentInput(of input: AVAudioInputNode) -> AudioDeviceID? {
-        guard let unit = input.audioUnit else { return nil }
-        var device = AudioDeviceID(0)
-        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
-        return AudioUnitGetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &device, &size) == noErr && device != 0 ? device : nil
     }
 
     private func stopCapture() {
@@ -519,7 +489,7 @@ final class Server {
         case "stop":
             audio.stop()
             connection.sendLine(["ok": true])
-        case "capture": capture(connection, device: request["device"] as? String ?? "default")
+        case "capture": capture(connection)
         case "play": playStream(connection, rate: (request["rate"] as? NSNumber)?.doubleValue ?? 0)
         case "play-file": playFile(connection, path: request["path"] as? String ?? "")
         default: connection.sendLine(["error": "unknown op \(op)"])
@@ -527,13 +497,13 @@ final class Server {
     }
 
     /// Streams the microphone until the client closes. Without the grant the stream is zeros, at the pace of the real one, which the plugin names as a missing grant.
-    private func capture(_ connection: Connection, device: String) {
+    private func capture(_ connection: Connection) {
         if !microphoneIsGranted() {
             streamZeros(to: connection)
             return
         }
         let sink = Sink(connection: connection)
-        do { try audio.add(sink, device: device) } catch {
+        do { try audio.add(sink) } catch {
             FileHandle.standardError.write(Data("VoiceHelper: the microphone could not start: \(error)\n".utf8))
             streamZeros(to: connection)
             return

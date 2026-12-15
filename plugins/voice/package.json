@@ -51,7 +51,7 @@
         "type": "an avfoundation audio device, by index or name",
         "absent": "default",
         "default": "default",
-        "explanation": "The microphone ffmpeg, or the voice helper, records from. `default` is the input System Settings › Sound picks; an index is avfoundation's order, where 0 can be a Continuity iPhone microphone.",
+        "explanation": "The microphone ffmpeg records from (the voice helper always uses the system default input). `default` is the input System Settings › Sound picks; an index is avfoundation's order, where 0 can be a Continuity iPhone microphone.",
         "breaks": "A device that does not exist cannot be opened: nothing is heard, and doctor says so.",
         "edit": { "editable": true, "input": "text", "applies": "unit", "unit": "the messaging listener" }
       },
