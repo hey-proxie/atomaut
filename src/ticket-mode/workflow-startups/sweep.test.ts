@@ -6,11 +6,12 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { boardSignalItems } from "../../mcp/attention/board-signal-items.ts";
 import type { WorkflowRunBrief } from "../../plugins/contracts/code-host.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { repoPathKey } from "../../plugins/fakes/code-host-repo-path.ts";
 import { boardSignalsPath, loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { ACT, cloneRepositories, NO_ERROR_TEXT, READ_EVERY_MS, RUNS_READ, syncWorkflowStartups } from "./sweep.ts";
 import { workflowStartupsPath } from "./state.ts";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 
 const NOW = Date.parse("2026-12-05T12:00:00.000Z");
 const AGENT_ORG = "a11ign/agent-org";
@@ -23,15 +24,50 @@ const run = (runId: number, minutes: number, conclusion: string | null): Workflo
 });
 const THREE_FAILED = [run(3, 10, "startup_failure"), run(2, 20, "startup_failure"), run(1, 30, "startup_failure")];
 
-/** A board over a fake code host serving `repositories`, with its state in a fresh directory, on a clock a test moves; every line the sweep says is kept. */
+/** The workflow file as the default branch holds it, declaring `events`. */
+const workflowText = (...events: string[]): string => `name: dependabot-auto\non:\n${events.map((event) => `  ${event}:\n`).join("")}jobs: {}\n`;
+
+/** What the default branch answers for `WORKFLOW` when it could not be read as a workflow: a null answer, a rejection, a throw, a binary file, a directory, a file too large, and text that does not parse. */
+const UNREADABLE = [
+  null, "reject", "throw",
+  { repository: AGENT_ORG, path: WORKFLOW, ref: null, kind: "binary", sha: "b".repeat(40), size: 9 },
+  { repository: AGENT_ORG, path: WORKFLOW, ref: null, kind: "directory", entries: [] },
+  { repository: AGENT_ORG, path: WORKFLOW, ref: null, kind: "too-large", sha: "c".repeat(40), size: 99 },
+  { repository: AGENT_ORG, path: WORKFLOW, ref: null, kind: "file", sha: "d".repeat(40), size: 12, text: "on: [unclosed\n" },
+] as const;
+
+/** Assert that a three-run stuck workflow whose file answers `answer` is still reported, and nothing is said. */
+async function assertKept(answer: (typeof UNREADABLE)[number]): Promise<void> {
+  const board = await sweptWithUnreadable(answer);
+  assert.match(loadSignals(board.dir)[0]?.reason ?? "", /the last 3 runs ended startup_failure/, JSON.stringify(answer));
+  assert.deepEqual(board.said, [], JSON.stringify(answer));
+}
+
+/** A board whose three-run stuck workflow has `answer` for its file, after one sweep. */
+async function sweptWithUnreadable(answer: (typeof UNREADABLE)[number]) {
+  const board = boardOver();
+  board.host.workflowRuns.runs.set(AGENT_ORG, THREE_FAILED);
+  if (answer === "reject") board.host.readRepoPath = () => Promise.reject(new Error("gh: HTTP 502"));
+  else if (answer === "throw") board.host.readRepoPath = () => { throw new Error("gh: spawn failed"); };
+  else board.host.repoPaths.answers.set(repoPathKey(AGENT_ORG, WORKFLOW), answer);
+  await board.sweep();
+  return board;
+}
+
+/** A board over a fake code host serving `repositories`, each holding a workflow that still declares its stuck event, with its state in a fresh directory, on a clock a test moves; every line the sweep says is kept. */
 function boardOver(repositories: readonly string[] | (() => Promise<readonly string[]>) = [AGENT_ORG]) {
   const host = createFakeCodeHost();
+  for (const repository of [AGENT_ORG, TOOLCHAIN]) holdFile(host, repository, workflowText("pull_request_target", "workflow_run"));
   const dir = tmpDir("workflow-startups-");
   const clock = { ms: NOW };
   const said: string[] = [];
   const ctx = { codeHost: host, settings: { stateDir: dir }, now: () => clock.ms } as unknown as PoolContext;
   const reads = { repositories: typeof repositories === "function" ? repositories : async () => repositories, say: (line: string) => { said.push(line); } };
   return { host, dir, clock, said, ctx, sweep: () => syncWorkflowStartups(ctx, reads) };
+}
+/** Seed `host` with `text` as the default branch's `WORKFLOW` of `repository`. */
+function holdFile(host: ReturnType<typeof createFakeCodeHost>, repository: string, text: string): void {
+  host.repoPaths.answers.set(repoPathKey(repository, WORKFLOW), { repository, path: WORKFLOW, ref: null, kind: "file", sha: "a".repeat(40), size: Buffer.byteLength(text), text });
 }
 
 test("A11-534: three startup_failure runs served for agent-org are one workflow-not-starting signal in board-signals.json, and needs_attention lists it", async () => {
@@ -136,4 +172,102 @@ test("A11-534: a board with no reviewer gate serves the repositories its clones'
   const origins: Record<string, string> = { "/r/agent-org": "https://github.com/a11ign/agent-org.git", "/r/github": "git@github.com:a11ign/.github.git", "/r/copy": "https://github.com/a11ign/agent-org" };
   const clones = { "agent-org": "/r/agent-org", github: "/r/github", copy: "/r/copy", gone: "/r/gone" };
   assert.deepEqual(cloneRepositories(clones, (path) => origins[path], host), [AGENT_ORG, "a11ign/.github"]);
+});
+
+/** a11ign's shape on 2026-12-15: 33 `pull_request_target` runs of dependabot-auto that all ended `startup_failure`, newest first, beside `workflow_run` runs of the same file that started. */
+function a11ignRuns(): WorkflowRunBrief[] {
+  const failed = Array.from({ length: 33 }, (_, i) => run(200 + i, 10 + i, "startup_failure"));
+  const started = Array.from({ length: 5 }, (_, i) => ({ ...run(300 + i, 5 + i, i % 2 === 0 ? "skipped" : "success"), event: "workflow_run" }));
+  return [...started, ...failed];
+}
+
+/** The file `@a11ign/toolchain` 0.16.0 generates for dependabot-auto: on `workflow_run` only. */
+const REGENERATED = "name: dependabot-auto\non:\n  workflow_run:\n    workflows: [ci]\n    types: [completed]\njobs: {}\n";
+
+test("A11-605: a11ign as it is today keeps its signal: the file on the default branch still declares pull_request_target", async () => {
+  const board = boardOver();
+  board.host.workflowRuns.runs.set(AGENT_ORG, a11ignRuns());
+  await board.sweep();
+  assert.match(loadSignals(board.dir)[0]?.reason ?? "", /dependabot-auto \(\.github\/workflows\/dependabot-auto\.yml, on pull_request_target\): the last 33 runs ended startup_failure/);
+  assert.deepEqual(board.host.repoPaths.asked, [{ repository: AGENT_ORG, path: WORKFLOW, ref: undefined }], "read once, at the default branch");
+  assert.deepEqual(board.said, []);
+});
+
+test("A11-605: a11ign after its workflow is regenerated: the signal and its record entry are gone after one read, and a second read with no pull_request_target runs does not bring it back", async () => {
+  const board = boardOver();
+  board.host.workflowRuns.runs.set(AGENT_ORG, a11ignRuns());
+  await board.sweep();
+  assert.equal(loadSignals(board.dir).length, 1);
+  holdFile(board.host, AGENT_ORG, REGENERATED);
+  board.clock.ms += READ_EVERY_MS;
+  await board.sweep();
+  assert.deepEqual(loadSignals(board.dir), [], "the failures are still among the newest runs, and the file no longer declares the event");
+  assert.deepEqual(JSON.parse(readFileSync(workflowStartupsPath(board.dir), "utf8")), { [AGENT_ORG]: [] });
+  assert.deepEqual(board.said, [`workflow startups: ${AGENT_ORG} ${WORKFLOW} no longer declares pull_request_target on its default branch, so it is no longer reported`]);
+  board.host.workflowRuns.runs.set(AGENT_ORG, a11ignRuns().filter(({ event }) => event !== "pull_request_target"));
+  board.clock.ms += READ_EVERY_MS;
+  await board.sweep();
+  assert.deepEqual(loadSignals(board.dir), []);
+  assert.equal(board.said.length, 1, "said once, when the signal went");
+});
+
+test("A11-605: a workflow whose file is gone from the default branch is no longer reported, and the log says it is gone", async () => {
+  const board = boardOver();
+  board.host.workflowRuns.runs.set(AGENT_ORG, THREE_FAILED);
+  await board.sweep();
+  assert.equal(loadSignals(board.dir).length, 1);
+  board.host.repoPaths.answers.set(repoPathKey(AGENT_ORG, WORKFLOW), { repository: AGENT_ORG, path: WORKFLOW, ref: null, kind: "missing" });
+  board.clock.ms += READ_EVERY_MS;
+  await board.sweep();
+  assert.deepEqual(loadSignals(board.dir), []);
+  assert.deepEqual(board.said, [`workflow startups: ${AGENT_ORG} ${WORKFLOW} is gone from its default branch, so it is no longer reported`]);
+});
+
+test("A11-605: a file that could not be read keeps the signal: a null answer, a rejection, a throw, a binary file, a directory, a file too large, and text that does not parse", async () => {
+  for (const answer of UNREADABLE) await assertKept(answer);
+});
+
+test("A11-605: a code host with no readRepoPath keeps every stuck trigger, as before", async () => {
+  const board = boardOver();
+  board.host.workflowRuns.runs.set(AGENT_ORG, THREE_FAILED);
+  board.host.readRepoPath = undefined;
+  await board.sweep();
+  assert.equal(loadSignals(board.dir).length, 1);
+});
+
+test("A11-605: each stuck workflow's file is read once however many of its events are stuck, and none is read when nothing is stuck", async () => {
+  const board = boardOver();
+  const onRun = THREE_FAILED.map((each) => ({ ...each, runId: each.runId + 10, event: "workflow_run" }));
+  board.host.workflowRuns.runs.set(AGENT_ORG, [...THREE_FAILED, ...onRun]);
+  await board.sweep();
+  assert.equal(loadSignals(board.dir).length, 2, "one signal for each stuck event, of one target");
+  assert.equal(board.host.repoPaths.asked.length, 1);
+  board.host.workflowRuns.runs.set(AGENT_ORG, [run(9, 1, "success"), { ...run(8, 1, "success"), event: "workflow_run" }]);
+  board.clock.ms += READ_EVERY_MS;
+  await board.sweep();
+  assert.deepEqual(loadSignals(board.dir), []);
+  assert.equal(board.host.repoPaths.asked.length, 1, "a run on each event started, so nothing is stuck and no file is read");
+});
+
+test("A11-605: a file that declares one stuck event and not another clears only the other", async () => {
+  const board = boardOver();
+  const onRun = THREE_FAILED.map((each) => ({ ...each, runId: each.runId + 10, event: "workflow_run" }));
+  board.host.workflowRuns.runs.set(AGENT_ORG, [...THREE_FAILED, ...onRun]);
+  holdFile(board.host, AGENT_ORG, REGENERATED);
+  await board.sweep();
+  assert.match(loadSignals(board.dir)[0]?.reason ?? "", /on workflow_run\)/);
+  assert.equal(loadSignals(board.dir).length, 1);
+});
+
+/** Assert that a three-run stuck workflow reported under `path` is still reported, and its file was never read. */
+async function assertKeptUnread(path: string): Promise<void> {
+  const board = boardOver();
+  board.host.workflowRuns.runs.set(AGENT_ORG, THREE_FAILED.map((each) => ({ ...each, workflow: path })));
+  await board.sweep();
+  assert.equal(loadSignals(board.dir).length, 1, path);
+  assert.deepEqual(board.host.repoPaths.asked, [], path);
+}
+
+test("A11-605: a workflow path that is not a file of .github/workflows is kept and never read: Dependabot's own dynamic path, and a path that carries an @ref", async () => {
+  for (const path of ["dynamic/dependabot/dependabot-updates", `${WORKFLOW}@refs/heads/main`]) await assertKeptUnread(path);
 });
