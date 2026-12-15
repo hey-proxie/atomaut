@@ -2,14 +2,14 @@
 // module: the tokens of one round of a run (A11-430) -- the turns a Claude transcript holds, the ones a round made, and a batch's share of them
 //
 // ONE API MESSAGE IS WRITTEN ONCE PER CONTENT BLOCK, each record repeating the message's usage (`src/trace/store.ts` measured 23 records for 8 messages), so a turn is one
-// `message.id`, read from its LAST record, whose `output_tokens` is the final figure. The usage is read with the trace store's own `tokensOf` (`src/trace/tokens.ts`), so the cost the trace prices
+// `message.id`, read from its LAST record, whose `output_tokens` is the final figure. The usage is read with the trace store's own `tokensOf` (`tokens.ts`, here), so the cost the trace prices
 // and the cost an outcome record is priced at come from the same split of input, output, cache reads and cache writes.
 //
 // A ROUND OWNS THE TURNS MADE AFTER THE ROUND BEFORE IT ENDED. A review round resumes the same Claude session, so its transcript holds every earlier round's turns too, and a
 // resume that copies them keeps their message ids and times. Counting only the turns stamped after the previous round's end gives each turn to the round that made it, once.
 
 import { existsSync, readFileSync } from "node:fs";
-import { type Tokens, tokensOf } from "../../trace/tokens.ts";
+import { type Tokens, tokensOf } from "./tokens.ts";
 
 /** One model turn of a transcript: its API message id, when its last block was written, the model that answered it and its usage. */
 export type Turn = Readonly<{ id: string; at: number; model: string; tokens: Tokens }>;

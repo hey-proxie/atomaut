@@ -1,11 +1,11 @@
 // @ts-check
 // module: the prices the outcome records are priced at (A11-430) -- `tickets.prices` in the host file, or the trace's published table when the file names none
 //
-// PRICES LIVE IN CONFIG, NOT CODE: a published price changes, and a figure priced at a stale one in code would look measured. The default is the trace's own table (`src/trace/prices.ts`), the
+// PRICES LIVE IN CONFIG, NOT CODE: a published price changes, and a figure priced at a stale one in code would look measured. The default is the trace's own table (`prices.ts`, here), the
 // published prices on the day it was read, so a machine that names no prices still has figures, and every one of them is labelled "at configured prices". A row the file names REPLACES the
 // table: the file's rows are the whole table, so a model the file leaves out is unpriced, never priced at a neighbour's rate.
 
-import { PRICES, type PriceRow } from "../../trace/prices.ts";
+import { PRICES, type PriceRow } from "./prices.ts";
 import { TicketSettingsRefusal } from "../settings-refusal.ts";
 
 /** The key the prices are read from. */

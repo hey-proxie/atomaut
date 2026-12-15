@@ -10,7 +10,7 @@
 // A RUN IS IN EACH OF ITS LABELS' AND REPOSITORIES' GROUPS, so those groups' figures are not to be added up; the model and effort groups split the runs. Every rate says its runs: `runs` is
 // the numerator's, `of` the denominator's, so a figure links to the runs behind it.
 
-import { costAt, type PriceRow } from "../../trace/prices.ts";
+import { costAt, type PriceRow } from "./prices.ts";
 import type { ModelTokens } from "./round-tokens.ts";
 import type { OutcomeRecord } from "./outcome-record.ts";
 
