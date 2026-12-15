@@ -9,7 +9,7 @@ import { BLOCKED_BY_RULE } from "./plan-blockers.ts";
 import { outcomeExamples } from "./outcome.ts";
 import type { WriterForm } from "./queue/queue-entries-and-outcomes.ts";
 import type { TicketWriterMode } from "./queue/writer-modes.ts";
-import { CONFLICT_LINE, batchPlanBriefText, briefText, conflictLine, conflictsIn, firstPrompt, planBriefText, publishBriefText, reviewBriefText, reviewPrompt, UNMEETABLE_FINDING, workerFlags, workerSettings, writerBriefText, writerPrompt } from "./worker-files.ts";
+import { CONFLICT_LINE, batchPlanBriefText, briefText, conflictLine, conflictsIn, firstPrompt, planBriefText, PLAN_DEVIATION, publishBriefText, reviewBriefText, reviewPrompt, UNMEETABLE_FINDING, workerFlags, workerSettings, writerBriefText, writerPrompt } from "./worker-files.ts";
 import type { Blocker, Ticket } from "./source.ts";
 import { ticketReadOf } from "./ticket-read.ts";
 import { diffText } from "./brief-ticket-text.ts";
@@ -1200,3 +1200,14 @@ function assertTellsOfUnmeetableFindings(brief: string): void {
   assert.match(brief, /A `reviewed` that pushes nothing and replies nothing on a pull request the reviewer still blocks is read as the round having stopped, and goes to a person\./);
   assert.equal(brief.includes("a review round) declares nothing"), false, "the escalation rule no longer says a review round cannot wait");
 }
+
+test("HEY-82: a first round and a round that answers a review are told to record a departure from the plan as a decision request before pushing", () => {
+  const first = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "p" });
+  assert.ok(first.includes(PLAN_DEVIATION), "the first run");
+  assert.ok(review("New review feedback.").includes(PLAN_DEVIATION), "a feedback round");
+  assert.equal(review().includes(PLAN_DEVIATION), false, "a person's approval changes no code");
+  assert.match(PLAN_DEVIATION, /do not push it yet/);
+  assert.match(PLAN_DEVIATION, /add_decision <KEY>/);
+  assert.ok(PLAN_DEVIATION.includes('"escalation": "contradicts"'));
+  assert.match(PLAN_DEVIATION, /A note in the README or the pull request body alone does not record a departure\./);
+});

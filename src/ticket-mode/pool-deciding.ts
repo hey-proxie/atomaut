@@ -102,7 +102,7 @@ async function writeUnrecordedDecision(ctx: PoolContext, entry: Entry): Promise<
 async function openContestedStandoff(ctx: PoolContext, entry: Entry): Promise<void> {
   const [block] = contestedBlocks(entry, ctx.now());
   const since = block === undefined ? undefined : entry.pullHeads?.[block.url]?.blockedSince;
-  if (block === undefined || since === undefined) return;
+  if (block === undefined || since === undefined || ctx.pullReads.get(block.url)?.decision !== undefined) return;
   const replies = await repliesSince(ctx, block.url, since);
   const review = replies === null || replies.length === 0 ? null : await reviewTextOf(ctx, block.url);
   if (replies === null || review === null) return;

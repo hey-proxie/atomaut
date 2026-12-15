@@ -67,6 +67,11 @@ describe("the Timeline's rows", () => {
     ]);
   });
 
+  it("HEY-82: a refused re-review that asks for a decision reads as one, not as an approval the door refused", () => {
+    const refused = (verdict: "not-convinced" | "convinced" | "needs-decision"): RunEvent => ({ at: NOW - MINUTE, kind: "rereview", url: "https://github.com/o/r/pull/7", head: "a1b2c3d4", verdict, reasons: "why" });
+    expect((["needs-decision", "convinced", "not-convinced"] as const).map((verdict) => rowsOf([refused(verdict)])[0]?.text)).toEqual(["rereview: needs a decision", "rereview: convinced, but the door refused it", "rereview: still not convinced"]);
+  });
+
   it("say what a person typed into the run's terminal (HEY-5)", () => {
     const rows = rowsOf([{ at: NOW - 3 * MINUTE, kind: "pane-input", by: "person", sent: "text \"continue\"" }]);
     expect(rows.map(({ text, when, tone }) => [text, when, tone])).toEqual([["Typed into its terminal", "3 min ago · text \"continue\"", "grey"]]);

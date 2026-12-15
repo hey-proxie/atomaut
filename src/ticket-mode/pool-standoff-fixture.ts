@@ -28,10 +28,10 @@ export const settled = async (): Promise<void> => { for (let turn = 0; turn < 5;
 export const clock = { ms: 0 };
 
 /** The verdict file a re-reviewer wrote before the door refused it: the verdict line the door requires, then its reasons. */
-export const refusedFile = (word: "not convinced" | "convinced", reasons = "The 200 KB limit is still exceeded: `dist/app.js` is 340 KB."): string =>
+export const refusedFile = (word: "not convinced" | "convinced" | "needs a decision", reasons = "The 200 KB limit is still exceeded: `dist/app.js` is 340 KB."): string =>
   `**Review of #1 at \`${HEAD}\`, by reviewer-1: ${word} (CI run 41)**\n\n${reasons}\n`;
 
-type Options = Readonly<{ plan?: string; held?: boolean; rounds?: number; descriptions?: Readonly<Record<string, string>>; tickets?: Record<string, unknown>; tracker?: ReturnType<typeof createFakeTracker> }>;
+type Options = Readonly<{ plan?: string; held?: boolean; rounds?: number; descriptions?: Readonly<Record<string, string>>; tickets?: Record<string, unknown>; tracker?: ReturnType<typeof createFakeTracker>; first?: Readonly<{ state: string; body: string }> }>;
 
 /** The machine's planner and its plan pattern, which a stand-off round needs to go to the planner. */
 export const PLANNER = { plan: "-plan-[^/]*\\.md$", planner: { run: "Run the planner with: unattended: plan {key} into {dir}", state: "Planned" } };
@@ -39,8 +39,11 @@ export const PLANNER = { plan: "-plan-[^/]*\\.md$", planner: { run: "Run the pla
 /** A tracker that holds NBF-1 with `description`, for a test that has the planner's round attach a plan. */
 export const trackerWith = (description = ""): ReturnType<typeof createFakeTracker> => createFakeTracker([fakeTicket("NBF-1", { description })]);
 
-/** A finished run NBF-1 holding pull request 1, blocked at `HEAD` by the reviewer, whose worker has answered with the reply `reply` and ended its round, and whose re-review has been started. */
-export async function standoffRun({ plan, held = true, rounds = 0, descriptions = {}, tickets = {}, tracker }: Options = {}) {
+/** The reviewer's first review unless a test gives another: the block. */
+const BLOCK = { state: "CHANGES_REQUESTED", body: "The bundle is over the plan's 200 KB limit." };
+
+/** A finished run NBF-1 holding pull request 1, blocked at `HEAD` by the reviewer (or reviewed as `first` says), whose worker has answered with the reply `reply` and ended its round, and whose re-review has been started. */
+export async function standoffRun({ plan, held = true, rounds = 0, descriptions = {}, tickets = {}, tracker, first = BLOCK }: Options = {}) {
   await loadReviewerGate();
   clock.ms = 10 * MINUTE;
   const fixture = poolFixture({ keys: ["NBF-1"], tickets: { reviewer: "atomic", drafts: false, ...tickets }, now: () => clock.ms, descriptions, ...(tracker === undefined ? {} : { source: tracker }) });
@@ -63,8 +66,8 @@ export async function standoffRun({ plan, held = true, rounds = 0, descriptions 
   await pool.reviewNewHeads();
   reviewer.wrote(ref, null);
   clock.ms = 20 * MINUTE;
-  pull.reviews = [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: HEAD, at: clock.ms }];
-  pull.view = { reviews: [{ author: { login: REVIEWER_LOGIN }, state: "CHANGES_REQUESTED", body: "The bundle is over the plan's 200 KB limit." }] };
+  pull.reviews = [{ author: REVIEWER_LOGIN, state: first.state, commit: HEAD, at: clock.ms, body: first.body }];
+  pull.view = { reviews: [{ author: { login: REVIEWER_LOGIN }, state: first.state, body: first.body }] };
   await pool.reviewNewHeads();
   // The worker's first round answered this block (the watch asked for it), so the board does not ask for it again: a pool that restarted after that round remembers it.
   const memoryPath = reviewerMemoryPath(fixture.settings.stateDir);

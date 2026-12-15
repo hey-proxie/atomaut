@@ -78,7 +78,7 @@ interface Run { status: number | null; calls: string[]; stderr: string; kept: st
 interface Scenario {
   head: string;
   reviews?: Review[];
-  verdict?: "convinced" | "not-convinced";
+  verdict?: "convinced" | "not-convinced" | "needs-decision";
   opener?: string;
   /** A `gh` read that fails, named by what it was reading. */
   failing?: "reviews" | "compare" | "checks" | "user";
@@ -637,4 +637,29 @@ test("A11-290: CONTROL: a review that posts, and a refusal of another kind, leav
   assert.equal(runDoor({ head: AFTER_MERGE_OF_MAIN }).kept, null, "a first review posts and keeps nothing");
   assert.equal(runDoor({ head: AFTER_MERGE_OF_MAIN, reviews: [reviewAt(FIRST, "CHANGES_REQUESTED", "2026-10-02T17:48:57Z")], failing: "compare" }).kept, null, "could-not-tell (exit 4) keeps nothing: the door is run again");
   assert.equal(runDoor({ head: AFTER_MERGE_OF_MAIN, opener: "not a verdict line" }).kept, null, "a malformed call (exit 2) keeps nothing");
+});
+
+
+const ASKS = `**Review of #7 at \`${FIRST.slice(0, 8)}\`, by reviewer-7: needs a decision (CI run 41)**`;
+
+test("HEY-82: `needs-decision` posts a COMMENT review, neither approving nor blocking", { skip: NEEDS_JQ }, () => {
+  const { status, calls, stderr } = runDoor({ head: FIRST, verdict: "needs-decision", opener: ASKS });
+  assert.equal(status, 0, stderr);
+  assert.equal(posted(calls).length, 1);
+  assert.match(posted(calls)[0], / --comment /);
+  assert.doesNotMatch(posted(calls)[0], /--approve|--request-changes/);
+});
+
+test("HEY-82: `needs-decision` over a standing block at an equal patch is refused, and its file is kept for the board", { skip: NEEDS_JQ }, () => {
+  const { status, calls, kept, stderr } = runDoor({ head: FIRST, verdict: "needs-decision", opener: ASKS, reviews: [reviewAt(FIRST, "CHANGES_REQUESTED", "2026-10-03T10:02:16Z")] });
+  assert.equal(status, EXIT_SECOND_REVIEW, stderr);
+  assert.deepEqual(posted(calls), []);
+  assert.match(kept ?? "", /needs a decision/);
+});
+
+test("HEY-82: a verdict the door does not know is still a malformed call", () => {
+  const { status, calls, stderr } = runDoor({ head: FIRST, verdict: "undecided" as "needs-decision" });
+  assert.equal(status, EXIT_MALFORMED, stderr);
+  assert.match(stderr, /convinced, not-convinced or needs-decision/);
+  assert.deepEqual(posted(calls), []);
 });

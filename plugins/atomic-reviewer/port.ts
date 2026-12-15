@@ -182,6 +182,13 @@ export function verdictFileIn(tree: string, number: number, head: string, verdic
   return found?.path ?? null;
 }
 
+/** The verdicts the door posts (`pr-review-verdict.sh`), each the word the parser reads. */
+const DOOR_WORDS = ["convinced", "not-convinced", "needs-decision"] as const;
+type DoorWord = (typeof DOOR_WORDS)[number];
+
+/** `verdict` as the door's word, or null when the door posts no such verdict. */
+const doorWordOf = (verdict: string): DoorWord | null => DOOR_WORDS.find((word) => word === verdict) ?? null;
+
 /** A verdict file and when it was last written, in milliseconds. */
 type VerdictFile = { path: string; at: number };
 
@@ -190,7 +197,7 @@ function verdictFileOf(path: string, { number, head, verdict }: { number: number
   const line = firstLineOfFile(path);
   if (line === null || !line.startsWith(`**Review of #${number} at `)) return null;
   const read = verdict.reviewVerdict(line);
-  if ((read.verdict !== "convinced" && read.verdict !== "not-convinced") || !verdict.headMatches(read.head, head)) return null;
+  if (doorWordOf(read.verdict) === null || !verdict.headMatches(read.head, head)) return null;
   const at = modifiedAt(path);
   return at === null ? null : { path, at };
 }
@@ -489,7 +496,7 @@ function promptWords(context: Context, seat: { label: string; key: string }, { s
   const { orders } = gateOf(context);
   const pr = { ...state.view, repoKey: seat.key };
   if (brief?.rereview !== undefined) {
-    return rereviewWords({ number: Number(state.view.number), head, pr: url, roleFile: orders.reviewerRoleFile(pr), replies: brief.rereview.replies, ...(brief.rereview.body === undefined ? {} : { body: brief.rereview.body }), ...(brief.rereview.decisions === undefined ? {} : { decided: brief.rereview.decisions }), ...(brief.rereview.planDecisions === undefined ? {} : { planChanged: brief.rereview.planDecisions }), ...(brief.rereview.unsupported === undefined ? {} : { unsupported: brief.rereview.unsupported }), doneWhen: brief.doneWhen, ...(brief.decisions === undefined ? {} : { decisions: brief.decisions }), ...(brief.planDecisions === undefined ? {} : { planDecisions: brief.planDecisions }), ...(brief.escalation === undefined ? {} : { escalation: brief.escalation }), ...(brief.step === undefined ? {} : { step: brief.step }), ...(brief.closing === undefined ? {} : { closing: brief.closing }), ...(state.unrequiredRed === undefined ? {} : { unrequiredRed: state.unrequiredRed }), diff });
+    return rereviewWords({ number: Number(state.view.number), head, pr: url, roleFile: orders.reviewerRoleFile(pr), replies: brief.rereview.replies, ...(brief.rereview.body === undefined ? {} : { body: brief.rereview.body }), ...(brief.rereview.decisions === undefined ? {} : { decided: brief.rereview.decisions }), ...(brief.rereview.planDecisions === undefined ? {} : { planChanged: brief.rereview.planDecisions }), ...(brief.rereview.unsupported === undefined ? {} : { unsupported: brief.rereview.unsupported }), ...(brief.rereview.askedDecision === undefined ? {} : { askedDecision: brief.rereview.askedDecision }), doneWhen: brief.doneWhen, ...(brief.decisions === undefined ? {} : { decisions: brief.decisions }), ...(brief.planDecisions === undefined ? {} : { planDecisions: brief.planDecisions }), ...(brief.escalation === undefined ? {} : { escalation: brief.escalation }), ...(brief.step === undefined ? {} : { step: brief.step }), ...(brief.closing === undefined ? {} : { closing: brief.closing }), ...(state.unrequiredRed === undefined ? {} : { unrequiredRed: state.unrequiredRed }), diff });
   }
   const gateWords = `${orders.awaitingVerdictPrompt(pr, orders.reviewHeadsOf(state.view, head, "settled"))}${approvalOnlyRedWords(brief)}`;
   return reviewWords(`${gateWords}\n\n${reviewDiffWords(diff)}`, brief, state.unrequiredRed);
@@ -776,13 +783,12 @@ function reviewerTokenMintOf(context: Context): (tree: string) => Promise<string
 }
 
 /** The verdict word of a verdict file whose opener is a verdict for `head`, and null for any other file (A11-83). */
-function verdictWordOf(context: Context, file: string, head: string): "convinced" | "not-convinced" | null {
+function verdictWordOf(context: Context, file: string, head: string): DoorWord | null {
   const line = firstLineOfFile(file);
   if (line === null) return null;
   const { verdict } = boardOf(context);
   const read = verdict.reviewVerdict(line);
-  if (read.verdict !== "convinced" && read.verdict !== "not-convinced") return null;
-  return verdict.headMatches(read.head, head) ? read.verdict : null;
+  return verdict.headMatches(read.head, head) ? doorWordOf(read.verdict) : null;
 }
 
 /** The door's last line for a failed post, without its prefix: the reason the verdict is not on the pull request (A11-83). */

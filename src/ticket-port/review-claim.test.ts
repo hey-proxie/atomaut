@@ -283,3 +283,10 @@ test("A11-379: the protocol awaits each call before it makes the next: the read,
   assert.deepEqual(await answered, { outcome: "won", tookOver: null });
   assert.deepEqual(steps, ["the caller goes on", "read 0", "write", "read 1"], "the caller ran while the first read was pending, and the calls came one after another");
 });
+
+test("HEY-82: the door's `needs-decision` ends the claim as a verdict does, and a re-review claims the head again after it", async () => {
+  const asked = { id: 2, description: `needs-decision by work at ${at(NOW - 30 * 60_000)}`, created: NOW - 30 * 60_000 };
+  const head = headOf([claimOf("work", NOW - 40 * 60_000, 1), asked]);
+  assert.equal((await claimHead({ ...claimAs("work", NOW), read: head.read, write: head.write })).outcome, "finished");
+  assert.deepEqual(await claimHead({ ...claimAs("work", NOW), read: head.read, write: head.write, rereview: true }), { outcome: "won", tookOver: null });
+});
