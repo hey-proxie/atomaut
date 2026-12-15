@@ -48,7 +48,10 @@ export function stuckWorkflows(runs: readonly WorkflowRunBrief[], atLeast: numbe
  * What a workflow file declares, by its path: the events its `on:` names, `"missing"` when the file is gone from the default branch, or null when that could not be told (the read failed, or the text does not parse).
  * A path with no entry is one nobody asked about. Null and no entry are both "could not tell".
  */
-export type DeclaredEvents = ReadonlyMap<string, ReadonlySet<string> | "missing" | null>;
+export type DeclaredEvents = ReadonlyMap<string, DeclaredIn>;
+
+/** What one workflow file declares: its events, `"missing"` when it is gone, or null when that could not be told. */
+export type DeclaredIn = ReadonlySet<string> | "missing" | null;
 
 /**
  * The stuck triggers that remain once each is checked against its workflow file as it is on the default branch (`declared`). A trigger whose file is `"missing"`, or whose `on:` lacks its event, can never create another run, so no run

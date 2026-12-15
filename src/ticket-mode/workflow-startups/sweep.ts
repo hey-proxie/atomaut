@@ -7,11 +7,12 @@
  * started would clear it, and it is dropped. A file that cannot be read or parsed drops nothing.
  */
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
+import type { RepoPathRead } from "../../plugins/contracts/code-host-repo-path.ts";
 import { type BoardSignal, setSignals } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { log } from "../pool-state.ts";
 import { type OriginReader, reviewedRepositoriesOf, warmOrigins } from "../reviewer-port.ts";
-import { type DeclaredEvents, declaredEvents, STARTUP_FAILURE, type StuckWorkflow, stillStuck, withoutUndeclared, workflowTarget } from "./detect.ts";
+import { type DeclaredEvents, type DeclaredIn, declaredEvents, STARTUP_FAILURE, type StuckWorkflow, stillStuck, withoutUndeclared, workflowTarget } from "./detect.ts";
 import { loadStartups, saveStartups, type StartupsRecord } from "./state.ts";
 
 /** How often the runs are read: one call per repository each time. The incident this answers went unseen for 20 hours. */
@@ -103,11 +104,26 @@ async function declaredBy(codeHost: Pick<CodeHost, "readRepoPath">, repository: 
   const read = codeHost.readRepoPath?.bind(codeHost);
   if (read === undefined) return new Map();
   const paths = [...new Set(stuck.map(({ workflow }) => workflow))];
-  const answers = await Promise.all(paths.map(async (path) => {
-    const answer = await read(repository, path).catch(() => null);
-    return [path, answer?.kind === "missing" ? "missing" : answer?.kind === "file" ? declaredEvents(answer.text) : null] as const;
-  }));
+  const answers = await Promise.all(paths.map(async (path) => [path, isWorkflowFile(path) ? declaredIn(await readOrNull(read, repository, path)) : null] as const));
   return new Map(answers);
+}
+
+/** Whether `path`, the path a run reports for its workflow, is a workflow file of the repository itself (`.github/workflows/<name>.yml`) that `readRepoPath` can read: a run of Dependabot's own is `dynamic/dependabot/...`, which no file holds. PURE. */
+const isWorkflowFile = (path: string): boolean => /^\.github\/workflows\/[^/@]+\.ya?ml$/.test(path);
+
+/** What `read` answers for `path` of `repository`, or null when it rejects or throws: one file that cannot be read must not stop the sweep of every repository. */
+async function readOrNull(read: NonNullable<CodeHost["readRepoPath"]>, repository: string, path: string): Promise<RepoPathRead | null> {
+  try {
+    return await read(repository, path);
+  } catch {
+    return null;
+  }
+}
+
+/** What a workflow file's `answer` declares: `"missing"` for the host's 404, the events of a text that parses, and null for every other answer (none, binary, a directory, too large) and for a text that does not parse. PURE. */
+function declaredIn(answer: RepoPathRead | null): DeclaredIn {
+  if (answer?.kind === "missing") return "missing";
+  return answer?.kind === "file" ? declaredEvents(answer.text) : null;
 }
 
 /**

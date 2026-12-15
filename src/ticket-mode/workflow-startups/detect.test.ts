@@ -1,5 +1,6 @@
-// no-token: none -- pure functions over runs in memory
+// no-token: none -- pure functions over runs in memory, and the package manifest read from disk
 import { test } from "node:test";
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import type { WorkflowRunBrief } from "../../plugins/contracts/code-host.ts";
 import { type DeclaredEvents, declaredEvents, STUCK_AFTER, stillStuck, stuckWorkflows, withoutUndeclared, workflowTarget } from "./detect.ts";
@@ -114,4 +115,10 @@ test("A11-605: withoutUndeclared judges each trigger on its own event: a workflo
   const stuck = stuckWorkflows([...THREE_FAILED, ...onRun.map((each) => ({ ...each, runId: each.runId + 10 }))]);
   assert.equal(stuck.length, 2);
   assert.deepEqual(withoutUndeclared(stuck, new Map([[WORKFLOW, new Set(["workflow_run"])]])).map(({ event }) => event), ["workflow_run"]);
+});
+
+test("A11-605: yaml is a runtime dependency, because detect.ts imports it and a host update installs with --prod", () => {
+  const manifest: { dependencies: Record<string, string>; devDependencies: Record<string, string> } = JSON.parse(readFileSync(new URL("../../../package.json", import.meta.url), "utf8"));
+  assert.match(manifest.dependencies.yaml ?? "", /^\^2\./);
+  assert.equal(manifest.devDependencies.yaml, undefined);
 });

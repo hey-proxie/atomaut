@@ -27,9 +27,14 @@ const THREE_FAILED = [run(3, 10, "startup_failure"), run(2, 20, "startup_failure
 /** The workflow file as the default branch holds it, declaring `events`. */
 const workflowText = (...events: string[]): string => `name: dependabot-auto\non:\n${events.map((event) => `  ${event}:\n`).join("")}jobs: {}\n`;
 
-/** What the default branch answers for `WORKFLOW` when it could not be read as a workflow: a null answer, a rejection, a binary file, a directory, a file too large, and text that does not parse. */
-const UNREADABLE = ((at) => [null, "reject", { ...at, kind: "binary", sha: "b".repeat(40), size: 9 }, { ...at, kind: "directory", entries: [] }, { ...at, kind: "too-large", sha: "c".repeat(40), size: 99 },
-  { ...at, kind: "file", sha: "d".repeat(40), size: 12, text: "on: [unclosed\n" }] as const)({ repository: AGENT_ORG, path: WORKFLOW, ref: null });
+/** What the default branch answers for `WORKFLOW` when it could not be read as a workflow: a null answer, a rejection, a throw, a binary file, a directory, a file too large, and text that does not parse. */
+const UNREADABLE = [
+  null, "reject", "throw",
+  { repository: AGENT_ORG, path: WORKFLOW, ref: null, kind: "binary", sha: "b".repeat(40), size: 9 },
+  { repository: AGENT_ORG, path: WORKFLOW, ref: null, kind: "directory", entries: [] },
+  { repository: AGENT_ORG, path: WORKFLOW, ref: null, kind: "too-large", sha: "c".repeat(40), size: 99 },
+  { repository: AGENT_ORG, path: WORKFLOW, ref: null, kind: "file", sha: "d".repeat(40), size: 12, text: "on: [unclosed\n" },
+] as const;
 
 /** Assert that a three-run stuck workflow whose file answers `answer` is still reported, and nothing is said. */
 async function assertKept(answer: (typeof UNREADABLE)[number]): Promise<void> {
@@ -43,6 +48,7 @@ async function sweptWithUnreadable(answer: (typeof UNREADABLE)[number]) {
   const board = boardOver();
   board.host.workflowRuns.runs.set(AGENT_ORG, THREE_FAILED);
   if (answer === "reject") board.host.readRepoPath = () => Promise.reject(new Error("gh: HTTP 502"));
+  else if (answer === "throw") board.host.readRepoPath = () => { throw new Error("gh: spawn failed"); };
   else board.host.repoPaths.answers.set(repoPathKey(AGENT_ORG, WORKFLOW), answer);
   await board.sweep();
   return board;
@@ -217,7 +223,7 @@ test("A11-605: a workflow whose file is gone from the default branch is no longe
   assert.deepEqual(board.said, [`workflow startups: ${AGENT_ORG} ${WORKFLOW} is gone from its default branch, so it is no longer reported`]);
 });
 
-test("A11-605: a file that could not be read keeps the signal: a null answer, a rejection, a binary file, a directory, a file too large, and text that does not parse", async () => {
+test("A11-605: a file that could not be read keeps the signal: a null answer, a rejection, a throw, a binary file, a directory, a file too large, and text that does not parse", async () => {
   for (const answer of UNREADABLE) await assertKept(answer);
 });
 
@@ -251,4 +257,17 @@ test("A11-605: a file that declares one stuck event and not another clears only 
   await board.sweep();
   assert.match(loadSignals(board.dir)[0]?.reason ?? "", /on workflow_run\)/);
   assert.equal(loadSignals(board.dir).length, 1);
+});
+
+/** Assert that a three-run stuck workflow reported under `path` is still reported, and its file was never read. */
+async function assertKeptUnread(path: string): Promise<void> {
+  const board = boardOver();
+  board.host.workflowRuns.runs.set(AGENT_ORG, THREE_FAILED.map((each) => ({ ...each, workflow: path })));
+  await board.sweep();
+  assert.equal(loadSignals(board.dir).length, 1, path);
+  assert.deepEqual(board.host.repoPaths.asked, [], path);
+}
+
+test("A11-605: a workflow path that is not a file of .github/workflows is kept and never read: Dependabot's own dynamic path, and a path that carries an @ref", async () => {
+  for (const path of ["dynamic/dependabot/dependabot-updates", `${WORKFLOW}@refs/heads/main`]) await assertKeptUnread(path);
 });
