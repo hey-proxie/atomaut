@@ -181,11 +181,11 @@ async function fixHostFindings({ dryRun, asked }: Readonly<{ dryRun: boolean; as
 /** Whether this machine is an agents host the install is for: a systemd user manager, and a host declaration the tool can read. Said, on each run, when it is not: an update on any other machine installs nothing. */
 function agentsHostOrWhy(): string | null {
   if (HOME_CHECKOUT === TICKET_ONLY_CHECKOUT) return "this is a ticket-only host: its services are `agent-org start`'s, and it runs none of the units host:install ships";
-  return systemdUserAvailable() ? whyHostConfigIsNotAnAgentsHosts() : "this machine runs no systemd user manager";
+  return systemdUserAvailable() ? hostConfigRefusal() : "this machine runs no systemd user manager";
 }
 
 /** Why the host declaration is not an agents host's, or `null` when `homeHostConfig` reads it. */
-function whyHostConfigIsNotAnAgentsHosts(): string | null {
+function hostConfigRefusal(): string | null {
   try {
     homeHostConfig();
     return null;

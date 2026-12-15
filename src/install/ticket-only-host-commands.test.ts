@@ -19,6 +19,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { withoutKeys } from "../lib/without-keys.ts";
 import { isTicketOnlyHost } from "../project-config.ts";
 import { hostInstallUpkeep } from "./host-install.ts";
 
@@ -48,7 +49,7 @@ function hostInstallStep(host: string) {
   const tool = join(scratch, `tool-${written++}`);
   mkdirSync(tool);
   symlinkSync(CHECKOUT, join(tool, "current"));
-  return withEnv({ AGENT_ORG_TICKET: undefined, HOME: childEnv(host).HOME }, () => hostInstallUpkeep(tool, { env: { AGENT_ORG_HOST: host } }));
+  return withEnv({ AGENT_ORG_TICKET: undefined, HOME: freshHome() }, () => hostInstallUpkeep(tool, { env: { AGENT_ORG_HOST: host } }));
 }
 
 /** Runs `run` with `vars` set in this process's environment (`undefined` removes one), then puts every one back: `runProgram` adds its env to this process's. */
@@ -68,7 +69,7 @@ function setEnv(vars: Record<string, string | undefined>): void {
   }
 }
 
-function run(program: string, args: string[], host: string) {
+function runOnHost(program: string, args: string[], host: string) {
   const result = spawnSync(process.execPath, [program, ...args], { encoding: "utf8", env: childEnv(host), stdio: ["ignore", "pipe", "pipe"], timeout: 60_000 });
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
 }
@@ -78,11 +79,14 @@ function run(program: string, args: string[], host: string) {
  * @param host the host file's path
  */
 function childEnv(host: string): NodeJS.ProcessEnv {
+  return { ...withoutKeys(process.env, "AGENT_ORG_TICKET"), AGENT_ORG_HOST: host, HOME: freshHome() };
+}
+
+/** A new empty directory in the scratch directory, for a child's `HOME`. */
+function freshHome(): string {
   const home = join(scratch, `home-${written++}`);
   mkdirSync(home);
-  const { AGENT_ORG_TICKET: _ticket, ...rest } = process.env;
-  void _ticket;
-  return { ...rest, AGENT_ORG_HOST: host, HOME: home };
+  return home;
 }
 
 test("HEY-101: update's host install step passes on a ticket-only host, and says it installed nothing", () => {
@@ -92,7 +96,7 @@ test("HEY-101: update's host install step passes on a ticket-only host, and says
 });
 
 test("HEY-101: messaging:listen on a ticket-only host answers OFF and does not refuse for the primary", () => {
-  const result = run(LISTEN, [], hostFile(TICKET_ONLY));
+  const result = runOnHost(LISTEN, [], hostFile(TICKET_ONLY));
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /messaging: OFF \(this is a ticket-only host/);
   assert.doesNotMatch(result.stderr, PRIMARY_REFUSAL);
@@ -100,11 +104,11 @@ test("HEY-101: messaging:listen on a ticket-only host answers OFF and does not r
 
 test("HEY-101: start and status on a ticket-only host never refuse for the primary", () => {
   const host = hostFile(TICKET_ONLY);
-  const started = run(SERVICE_CLI, ["start", "listener"], host);
+  const started = runOnHost(SERVICE_CLI, ["start", "listener"], host);
   assert.equal(started.status, 2, started.stderr);
   assert.match(started.stderr, /the listener service runs on macOS/);
   assert.doesNotMatch(started.stderr, PRIMARY_REFUSAL);
-  const status = run(SERVICE_CLI, ["status", "instance"], host);
+  const status = runOnHost(SERVICE_CLI, ["status", "instance"], host);
   assert.doesNotMatch(status.stderr, PRIMARY_REFUSAL);
 });
 
@@ -113,7 +117,7 @@ test("HEY-101: a row-mode host with no primary still refuses, in the host instal
   const upkeep = hostInstallStep(host);
   assert.ok(upkeep.failed.length > 0, "the host install step fails");
   assert.match(upkeep.failed.join("\n"), PRIMARY_REFUSAL);
-  const listen = run(LISTEN, [], host);
+  const listen = runOnHost(LISTEN, [], host);
   assert.notEqual(listen.status, 0);
   assert.match(listen.stderr, PRIMARY_REFUSAL);
 });
