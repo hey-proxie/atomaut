@@ -35,6 +35,7 @@ import { adoptNamedBlockers, releaseMergedBlockers } from "./pool-blocker-cleare
 import { askUpdate } from "./pool-checks.ts";
 import { recordClosedWork } from "./pool-closed-work.ts";
 import { closeEmptyMember, followHead } from "./pool-restack-close.ts";
+import { followBelow, isFollowNote, type FollowSweep } from "./pool-follow-below.ts";
 import { findStacks, sayUnplaced, type FoundMember, type StackMember } from "./pool-found-stack.ts";
 import { restackMembers, stackedBranchesOf } from "./pool-restack-members.ts";
 import { isClosedMemberNote, isEmptyMemberNote, isRestackedNote, type ConflictRound, isRestackNote, isRestackProblemNote, restackedAfter, restackFeedback, restackNote, restackStep, type RestackBelow, type RestackOutcome } from "./stack-restack.ts";
@@ -304,29 +305,34 @@ async function retargetEach(ctx: PoolContext): Promise<void> {
     sayUnplaced(ctx, entry.ticket.key, found.unplaced);
     const stacked = stackedBranchesOf(entry, found.members);
     const previous = entry.retargets ?? {};
-    // The sweep of the bases keeps the note of a pull request it cannot read, so it is handed only the notes it wrote: one the stack merge or the restack wrote is theirs to keep or clear.
-    const baseNotesBefore = Object.fromEntries(Object.entries(previous).filter(([, note]) => !isStackMergeNote(note) && !isRestackNote(note)));
+    // The sweep of the bases keeps the note of a pull request it cannot read, so it is handed only the notes it wrote: one the stack merge, the restack or the follow wrote is theirs to keep or clear.
+    const baseNotesBefore = Object.fromEntries(Object.entries(previous).filter(([, note]) => !isStackMergeNote(note) && !isRestackNote(note) && !isFollowNote(note)));
     const bases = stacked.size === 0 ? {} : await codeHost.sweepRetargets({ urls, previous: baseNotesBefore, stacked, defaults, log });
     // The sweep waited on GitHub without holding the loop (A11-282), and a person's Respond, Retry or Remove may have landed meanwhile: what follows is decided on the run as it is now, and not on a run that is no longer finished.
     entry = store.get().entries.find((each) => each.ticket.key === listed.ticket.key) ?? listed;
     if (entry.phase !== "finished") continue;
     const facts = new Map<string, StackMergeFacts | null>();
     const restacks = await sweepRestacks(ctx, entry, { urls, bases, facts, found: found.members, sayCannotRestack });
-    const merges = await sweepStackMerges(ctx, entry, urls, { skip: new Set([...Object.keys(bases), ...restacks.moved]), facts });
-    const notes = noteOf(urls, { bases, restacks: restacks.notes, merges });
+    const decided = new Set([...Object.keys(bases), ...restacks.moved]);
+    const follows = await sweepFollows(ctx, entry, { urls, members: found.members, skip: decided, facts });
+    const merges = await sweepStackMerges(ctx, entry, urls, { skip: new Set([...decided, ...follows.moved]), facts });
+    const notes = noteOf(urls, { bases, restacks: restacks.notes, follows: follows.notes, merges });
     const next = Object.keys(notes).length === 0 ? undefined : notes;
     if (JSON.stringify(next ?? {}) !== JSON.stringify(previous)) update(ctx, (queue) => recordRetargets(queue, entry.ticket.key, next));
     // The round starts after its note is recorded: the note is written over a finished run alone.
-    if (restacks.feedback.length > 0) startStackConflictRound(ctx, entry.ticket.key, restacks.feedback.join("\n"), restacks.conflicts);
+    const feedback = [...restacks.feedback, ...follows.feedback];
+    if (feedback.length > 0) startStackConflictRound(ctx, entry.ticket.key, feedback.join("\n"), { ...restacks.conflicts, ...follows.conflicts });
   }
 }
 
-/** The one note each pull request shows, in the order of what it needs first: its base, a restack that conflicts or was refused, its stack merge, then that it was restacked. PURE. */
-function noteOf(urls: readonly string[], { bases, restacks, merges }: { bases: Readonly<Record<string, string>>; restacks: Readonly<Record<string, string>>; merges: Readonly<Record<string, string>> }): Record<string, string> {
+type Notes = Readonly<Record<string, string>>;
+
+/** The one note each of `urls` shows, in the order of what it needs first: its base (`bases`), a restack that conflicts or was refused (`restacks`), a follow that did (`follows`), its stack merge (`merges`), then that it was restacked. PURE. */
+function noteOf(urls: readonly string[], { bases, restacks, follows, merges }: { bases: Notes; restacks: Notes; follows: Notes; merges: Notes }): Record<string, string> {
   const notes: Record<string, string> = { ...bases };
   for (const url of urls) {
     const restack = restacks[url];
-    const note = bases[url] ?? (restack !== undefined && isRestackProblemNote(restack) ? restack : undefined) ?? merges[url] ?? restack;
+    const note = bases[url] ?? (restack !== undefined && isRestackProblemNote(restack) ? restack : undefined) ?? follows[url] ?? merges[url] ?? restack;
     if (note !== undefined) notes[url] = note;
   }
   return notes;
@@ -384,9 +390,9 @@ type RestackSweep = Readonly<{ notes: Record<string, string>; moved: ReadonlySet
 /** What the restack decided for one pull request: its note (null clears it), whether its branch moved or conflicts or the member is empty, and the feedback of the conflict round it earns. */
 type MemberRestack = Readonly<{ note: string | null; moved: boolean; feedback: string | null; conflict?: ConflictAt }>;
 
-/** The restack notes a run has now, for the pull requests it still holds open. */
-const restackNotesOf = (entry: Entry, urls: readonly string[]): Record<string, string> =>
-  Object.fromEntries(urls.flatMap((url) => (entry.retargets?.[url] !== undefined && isRestackNote(entry.retargets[url]) ? [[url, entry.retargets[url]]] : [])));
+/** The notes that `isKind` of which the run `entry` has now, for the pull requests in `urls`, which it still holds open. */
+const notesOf = (entry: Entry, urls: readonly string[], isKind: (note: string) => boolean): Record<string, string> =>
+  Object.fromEntries(urls.flatMap((url) => (entry.retargets?.[url] !== undefined && isKind(entry.retargets[url]) ? [[url, entry.retargets[url]]] : [])));
 
 /** The notes that stay true whatever happens next: that a pull request was restacked. A note about a conflict or a refusal is only said while the sweep can see it. PURE. */
 const restackedOnly = (notes: Readonly<Record<string, string>>): Record<string, string> => Object.fromEntries(Object.entries(notes).filter(([, note]) => isRestackedNote(note)));
@@ -398,7 +404,7 @@ const restackedOnly = (notes: Readonly<Record<string, string>>): Record<string, 
  * What a pull request needs said is its note. One the sweep cannot decide for keeps the restack note it had; one it will never decide for (no stack, no pull request below it, a code host that cannot) keeps only the note that it was restacked.
  */
 async function sweepRestacks(ctx: PoolContext, entry: Entry, { urls, bases, facts, found, sayCannotRestack }: { urls: readonly string[]; bases: Readonly<Record<string, string>>; facts: Map<string, StackMergeFacts | null>; found: readonly FoundMember[]; sayCannotRestack: () => void }): Promise<RestackSweep> {
-  const kept = restackNotesOf(entry, urls);
+  const kept = notesOf(entry, urls, isRestackNote);
   const members = restackMembers(ctx, entry, { bases, found });
   if (members.length === 0) return { notes: restackedOnly(kept), moved: new Set(), feedback: [], conflicts: {} };
   if (!canRestack(ctx)) {
@@ -422,6 +428,16 @@ async function sweepRestacks(ctx: PoolContext, entry: Entry, { urls, bases, fact
   }
   return { notes, moved, feedback, conflicts };
 }
+
+/** The follow (HEY-89, {@link followBelow}) of the stack `members` found for the finished run `entry`, whose open pull requests are `urls`, under the guards the restack keeps, with `skip` left out and `facts` shared with the sweep. A run that `ctx` does not write to on this pass keeps the follow notes it had. */
+async function sweepFollows(ctx: PoolContext, entry: Entry, { urls, members, skip, facts }: { urls: readonly string[]; members: readonly FoundMember[]; skip: ReadonlySet<string>; facts: Map<string, StackMergeFacts | null> }): Promise<FollowSweep> {
+  const held = members.length > 0 && (!canRestack(ctx) || !mergeable(entry) || ctx.rebasing.has(entry.ticket.key));
+  if (held) return { notes: notesOf(entry, urls, isFollowNote), moved: new Set(), feedback: [], conflicts: {} };
+  return followBelow(ctx, entry, { members, skip, factsOf: (url) => factsOf(ctx, url, facts), roundOf: (on) => conflictRoundOf(entry, on), mayWrite: () => writableNow(ctx, entry.ticket.key) });
+}
+
+/** Whether the run `key` may still be pushed to, as the queue of `ctx` holds it now: reads were awaited since the sweep looked, and a person may have taken the run up. */
+const writableNow = (ctx: PoolContext, key: string): boolean => ctx.store.get().entries.some((each) => each.ticket.key === key && mergeable(each)) && !ctx.rebasing.has(key);
 
 /** Whether the code host can update a branch and read a stack, which the restack needs. PURE: the sweep's `sayCannotRestack` says once that a host cannot. */
 function canRestack({ codeHost }: PoolContext): boolean {
@@ -447,6 +463,7 @@ async function restackMember(ctx: PoolContext, entry: Entry, { member, facts }: 
     // A member that is closed is not handed to the arm bot, on this sweep or the ones before the board lists it closed. One that is empty and could not be closed still is, as it was before.
     return { note, moved: note !== null && isClosedMemberNote(note), feedback: null };
   }
+  if (!writableNow(ctx, key)) return null;
   const result = await askUpdate(ctx, url, read.head);
   const outcome: RestackOutcome = result.kind === "conflict" ? { kind: "conflict", round } : result;
   const note = restackNote({ url, defaultBranch: read.defaultBranch, below, outcome });

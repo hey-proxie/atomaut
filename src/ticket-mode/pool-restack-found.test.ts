@@ -44,7 +44,7 @@ function world(over: World = {}) {
   const next = finishedRun({ key: "A11-2", branch: NEXT_BRANCH, url: NEXT }, over.next);
   let queue = { entries: over.entries?.(bottom, next) ?? [bottom, next], runLog: over.runLog } as unknown as Queue;
   const context = () => ({
-    settings: { planner: null }, codeHost: host, store: { get: () => queue, set: (changed: Queue) => { queue = changed; } }, now: () => 1_000_000, stackMergeAsked: new Map(), restacked: new Map(), restackSaid: new Set<string>(), rebasing: new Set<string>(), mergeFlows: new Map(),
+    settings: { planner: null }, codeHost: host, store: { get: () => queue, set: (changed: Queue) => { queue = changed; } }, now: () => 1_000_000, stackMergeAsked: new Map(), restacked: new Map(), restackSaid: new Set<string>(), rebasing: new Set<string>(), mergeFlows: new Map(), baseMerges: new Map(),
   }) as unknown as PoolContext;
   let ctx = context();
   const run = (key = "A11-2"): Entry => queue.entries.find((each) => each.ticket.key === key)!;
@@ -84,8 +84,12 @@ test("HEY-44: with the base already moved to main, the run log's base-merge name
 
 test("HEY-44: a base the code host moved to main itself after a sweep had read it is still restacked, with nothing in the run log", async () => {
   const { host, sweep, run, updates, mergeBottom } = world({ bottom: "open" });
+  host.branchUpdates.answers.set(NEXT, { kind: "up-to-date" });
   await sweep();
-  assert.deepEqual(updates(), [], "nothing merged yet");
+  assert.deepEqual(updates(), [`${NEXT} ${NEXT_HEAD}`], "nothing merged yet: the one ask is the follow's first look at the branch below (HEY-89)");
+  assert.equal(run().retargets, undefined);
+  host.branchUpdates.asked.length = 0;
+  host.branchUpdates.answers.clear();
   mergeBottom();
   host.pullAt(NEXT)!.base = "main";
   await sweep();
@@ -243,4 +247,15 @@ test("HEY-44: an empty member is not closed while the run's own other pull reque
   host.branchUpdates.answers.set(NEXT, { kind: "up-to-date" });
   for (let sweeps = 0; sweeps < 4; sweeps += 1) await sweep();
   assert.equal(host.pullAt(NEXT)!.state, "open");
+});
+
+test("HEY-89: a run that took a workspace while the restack was reading is not pushed to", async () => {
+  const { host, sweep, run, updates } = world();
+  const facts = host.stackMergeFactsOf!.bind(host);
+  host.stackMergeFactsOf = async (url) => {
+    Object.assign(run(), { workspace: "w1" });
+    return facts(url);
+  };
+  await sweep();
+  assert.deepEqual(updates(), []);
 });
