@@ -16,7 +16,7 @@
 // three times (`retryUndeliveredNotices`, A11-502), and a last failure is said on the journal.
 //
 // **THE GITHUB WRITES ARE THE UNIT'S ACCOUNT, NEVER THE PERSON'S (#1967).** This is the one program here that writes to GitHub, so it refuses to
-// start where no account is declared, as `watch.ts` does for its reads.
+// start where no account is declared, as `watch.ts` does for its reads; a ticket-only host is the exception `listenerGithub` explains.
 //
 // EXIT CODES: 0 stopped when told to (or messaging is off, or `--help`), 1 failed while running, 2 REFUSED to start or told to stop by Telegram (a flag it
 // does not have, config, secrets, no chairman paired yet, the lock, a 409). The unit does not restart a 2: a refusal does not mend itself, and restarting one
@@ -72,6 +72,7 @@ export const ROOM_CHAIRMAN = Object.freeze({ userId: 1, chatId: 1 });
 
 /** The label that wakes `ceo` with the answer: the vocabulary's answer prefix and the session, never a literal (`project-vocabulary.test.ts` refuses one). */
 const ANSWER_LABEL = `${ANSWER_PREFIX}ceo`;
+const NO_ACCOUNT = "no GitHub account is declared (GH_CONFIG_DIR, or an agent workspace); refusing to write as whoever `gh` last logged in as (#1967)";
 const WRITE_FAILED_TEXT = "Could not reach GitHub to record that. Nothing was written; do it again to retry.";
 
 /**
@@ -177,7 +178,22 @@ export function roomChairman(config: Pick<MessagingOn, "provider">, provider: Pi
 async function listenerAnswers({ ledger, chairman, conversation }: { ledger: ReturnType<typeof createLedger>; chairman: Chairman; conversation: ReturnType<typeof createConverse>; }, deps: ListenerDeps) {
   const { root, now, err, github, readers } = deps;
   const verifying = readers ?? (github === undefined ? await verifyingReaders({ root, now, err }) : undefined);
-  return createAnswers({ ledger, github: github ?? createGithubWriter(), chairman, answerLabel: ANSWER_LABEL, now, readers: verifying, orders: { liaison: (order) => conversation.orderLiaison(order) } });
+  return createAnswers({ ledger, github: github ?? listenerGithub(deps), chairman, answerLabel: ANSWER_LABEL, now, readers: verifying, orders: { liaison: (order) => conversation.orderLiaison(order) } });
+}
+
+/**
+ * The GitHub the answers path of the listener on `root` writes through. **A TICKET-ONLY HOST IS THE ONE HOST THAT LISTENS WITH NO ACCOUNT DECLARED in `env`** (`listenWhenConfigured` refuses any other):
+ * it has no rows for a request to be asked on, so its listener (the voice microphone loop) writes nothing to GitHub, and its `listener` service declares no `GH_CONFIG_DIR`, as the host's other services do not.
+ * There it is {@link refusingGithub}, so a write that ever reached it is refused and never made as whoever `gh` last logged in as (#1967).
+ */
+export function listenerGithub({ root, env }: Pick<ListenerDeps, "root" | "env">): GithubWriter {
+  return root === TICKET_ONLY_CHECKOUT && !accountIsDeclared(env) ? refusingGithub() : createGithubWriter();
+}
+
+/** A GitHub writer that refuses every call, naming why: no account is declared. */
+function refusingGithub(): GithubWriter {
+  const refuse = async (): Promise<never> => { throw new Error(NO_ACCOUNT); };
+  return { readRow: refuse, comment: refuse, removeLabel: refuse, addLabel: refuse };
 }
 
 /**
@@ -431,8 +447,8 @@ async function listenWhenConfigured(deps: Parameters<typeof main>[0], resolved: 
   const config = configOrExit(resolved);
   // OFF IS SILENT AND CONSTRUCTS NOTHING: no secret is read, no lock taken, no directory made.
   if (typeof config === "number") return config;
-  if (github === undefined && !accountIsDeclared(env)) {
-    return exitRefusing("messaging:listen: no GitHub account is declared (GH_CONFIG_DIR, or an agent workspace); refusing to write as whoever `gh` last logged in as (#1967)", resolved);
+  if (github === undefined && !accountIsDeclared(env) && resolved.root !== TICKET_ONLY_CHECKOUT) {
+    return exitRefusing(`messaging:listen: ${NO_ACCOUNT}`, resolved);
   }
   await listen(deps, config);
   return EXIT.ok;
