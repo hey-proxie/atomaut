@@ -10,6 +10,8 @@ import { settingsRootOf } from "../lib/settings-root.ts";
 import { PROJECT_FILE } from "./config.ts";
 import { readSecretFile, secretFileProblem, SecretFileRefusal } from "./secret.ts";
 
+export { defaultLedgerPath } from "./ledger-path.ts";
+
 /** A Telegram chat id as the file holds it: one non-zero integer, no sign needed (a private chat is positive, a channel's is negative). */
 const CHAT_ID = /^-?[1-9]\d*$/;
 
@@ -19,11 +21,6 @@ export function trackerRepo(root: string): string {
   const declared = JSON.parse(readFileSync(path, "utf8"))?.tracker?.[0]?.repo;
   if (typeof declared !== "string" || !/^[\w.-]+\/[\w.-]+$/.test(declared)) throw new Error(`${path}: tracker[0].repo is not an owner/name`);
   return declared;
-}
-
-/** Returns where the delivery log lives: state, not configuration, so apart from the secrets' directory */
-export function defaultLedgerPath(home: string): string {
-  return join(home, ".local", "state", "agent-org", "messaging", "ledger.jsonl");
 }
 
 /** Whether some account is DECLARED, so `gh` will not fall back to a person's */

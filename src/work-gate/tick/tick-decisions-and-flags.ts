@@ -53,9 +53,10 @@ import { epicOrders, finishedEpicOrders } from "../causes/rows-epics.ts";
 import { fleetBatchOrders } from "../causes/rows-fleet-batch.ts";
 import { type BoardFacts, readRowsOffBoard, rowOffBoardOrders } from "../causes/rows-off-board.ts";
 import { type OfferHierarchy, chairmanRowsOf, hierarchyOrders, offeredByShare, productRegionsOf, rowOrders } from "../causes/rows-offer.ts";
-import { blockerClearedOrders, hostDriftOrders, hostUnitsEntry, rowsWithOpenPr, trackerReadings } from "../../work-gate.ts";
+import { blockerClearedOrders, hostDriftOrders, rowsWithOpenPr, trackerReadings } from "../../work-gate.ts";
 import { type ArmingPort, MAX_ROW_ORDERS_PER_TICK, NOT_STARTABLE, REVIEWER_STATE_DIR, type Scope, type ScopeRepository, aimOf, comparablePrFiles, declaredBlockers, labelsOf, ownerOf, sessionOf, tagged } from "../vocabulary.ts";
 import { attempt } from "../../lib/attempt.ts";
+import { commandProgram } from "../../command-program.ts";
 
 /**
  * THE GATE COULD SEE A ROW BECOME RUNNABLE AND HAD NOBODY TO TELL -- #2027.
@@ -205,7 +206,7 @@ export function prOwnerRoutingFlagOn({ asked }: { asked?: boolean; } = {}, read:
 }
 
 export function readHostDrift(): { unit: string; problem: string; detail: string; }[] | null {
-  const run = spawnSync(process.execPath, [hostUnitsEntry(), "--json"], { encoding: "utf8" });
+  const run = spawnSync(process.execPath, [commandProgram("host:check"), "--json"], { encoding: "utf8" });
   if (run.status !== 0 || typeof run.stdout !== "string") return null;
   try {
     const parsed = JSON.parse(run.stdout);

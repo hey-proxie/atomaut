@@ -23,7 +23,8 @@ import { sandboxGitEnv } from "../lib/git-env.ts";
 import { readAgents, listingIsComplete, absentSeats, REFUSAL_EXCERPT, firstLine, herdrReason, agentStartArgs, openPane, closedNote } from "../herdr-agents.ts";
 import { persistentEntries, type PersistentEntry } from "../project-roles.ts";
 import { liveToolVersion } from "../lib/tool-version.ts";
-import { readState as readSelftestState, selftestPaths, worthAChild } from "../messaging/selftest.ts";
+import { readState as readSelftestState, selftestPaths, worthAChild } from "../messaging/selftest-state.ts";
+import { commandProgram } from "../command-program.ts";
 import { rows } from "../plugins/rows.ts";
 import type { SpareCycle } from "./fyi-delivery-and-limits.ts";
 import { SESSIONS_FILE, handoffQueuePath, ledgerPathFrom, queueHandoff } from "./seat-reset.ts";
@@ -164,7 +165,7 @@ const SELFTEST_STEP_TIMEOUT_MS = 120_000;
  * @param [deps] `ask` is the question, injectable for a test
  * @returns one line per thing worth a journal read; `[]` when the self-test had nothing to say
  */
-export function checkChairmanPath({ spawn = spawnSync, program = fileURLToPath(new URL("../messaging/selftest.ts", import.meta.url)), queueFile = handoffQueuePath(ledgerPathFrom([])), now = Date.now(),
+export function checkChairmanPath({ spawn = spawnSync, program = commandProgram("messaging:selftest"), queueFile = handoffQueuePath(ledgerPathFrom([])), now = Date.now(),
   ask = () => worthAChild({ state: readSelftestState(selftestPaths(homedir()).state), current: liveToolVersion(), now }) }: { spawn?: typeof spawnSync; program?: string; queueFile?: string; now?: number; ask?: () => ReturnType<typeof worthAChild>; } = {}): string[] {
   // A QUIET TICK STARTS NO PROCESS (a tick that does nothing is pinned at one `node` by `work-tick-cost.test.ts`): the question is answered from the state file and the tag.
   let asked: ReturnType<typeof worthAChild>;
