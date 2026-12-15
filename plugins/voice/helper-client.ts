@@ -26,6 +26,8 @@ export const helperAppAt = (home: string): string => join(home, "Library", "Appl
 export const helperSocketAt = (stateDir: string): string => join(stateDir, "voice", HELPER_SOCKET);
 /** macOS's `sockaddr_un` holds 104 bytes, the last for the terminator. */
 const MAX_SOCKET_PATH_BYTES = 103;
+/** macOS's own `open`, by its path: a launchd agent's PATH is short. */
+const OPEN = "/usr/bin/open";
 const CONNECT_POLL_MS = 100;
 /** How many polls a freshly started helper is given to open its socket: ten seconds. */
 const CONNECT_POLLS = 100;
@@ -132,7 +134,7 @@ export class HelperClient {
   async #launch(): Promise<void> {
     const { app, socket, processes, exists } = this.#ports;
     if (!exists(app)) throw refusal(`${app} is not built: run plugins/voice/helper/build.sh on this Mac`);
-    const status = await exitOf(processes.spawn("open", ["-g", "-j", "-a", app, "--args", "--socket", socket], { stdio: "ignore" }));
+    const status = await exitOf(processes.spawn(OPEN, ["-g", "-j", "-a", app, "--args", "--socket", socket], { stdio: "ignore" }));
     if (status !== 0) throw new Error(`open could not start ${app}: it exited with ${String(status)}`);
   }
 }

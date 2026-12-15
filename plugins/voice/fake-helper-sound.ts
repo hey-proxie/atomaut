@@ -34,7 +34,9 @@ export class Sound {
     this.#connection.end(`${JSON.stringify({ end: how })}\n`);
   }
 
+  /** Starts the clock of a play that is complete. A play that has already ended (its client went, and its half-close arrived after) starts none: a timer of 2^31 ms would keep the process alive. */
   #start(): void {
+    if (this.#isOver) return;
     const { playMs } = this.#options;
     this.#timer = setTimeout(() => { this.end("done"); }, playMs === Infinity ? 2 ** 31 - 1 : playMs);
   }

@@ -31,6 +31,7 @@ export class FakeHelper {
   readonly socket: string;
   readonly #options: FakeHelperOptions;
   readonly #capturing = new Set<Socket>();
+  readonly #connections = new Set<Socket>();
   readonly #playing = new Set<Sound>();
   #server: Server | null = null;
 
@@ -59,7 +60,7 @@ export class FakeHelper {
     if (this.#server !== null) return;
     mkdirSync(dirname(this.socket), { recursive: true });
     rmSync(this.socket, { force: true });
-    this.#server = createServer({ allowHalfOpen: true }, (connection) => this.#serve(connection));
+    this.#server = createServer({ allowHalfOpen: true }, (connection) => { this.#connections.add(connection); connection.on("close", () => this.#connections.delete(connection)); this.#serve(connection); });
     this.#server.listen(this.socket);
   }
 
@@ -70,7 +71,8 @@ export class FakeHelper {
 
   /** Ends the helper as it ends when idle: its connections close and its socket goes. */
   quit(): void {
-    for (const connection of this.#capturing) connection.destroy();
+    for (const sound of [...this.#playing]) sound.end("stopped");
+    for (const connection of this.#connections) connection.destroy();
     this.#capturing.clear();
     this.#server?.close();
     this.#server = null;

@@ -173,19 +173,25 @@ export async function doctorChecks(settings: PluginSettings, deps: PluginDeps): 
   return "row" in read ? [read.row] : checksOrRow(read.settings, deps);
 }
 
-/** The rows for `settings` probed through `deps`, or the one row that says why they could not be made: a helper whose socket path macOS could never bind, say. */
+/** The rows for `settings` probed through `deps`, or, when the ports of the voice helper cannot be made (a socket path macOS could never bind, say), the one row that says why. */
 async function checksOrRow(settings: VoiceSettings, deps: PluginDeps): Promise<readonly PluginCheck[]> {
-  try {
-    return await voiceChecks(settings, deps, checkPorts(settings, deps));
-  } catch (error) {
-    return [{ name: "voice helper", ok: false, detail: reasonOf(error), fix: "correct messaging.capture, or the state directory the helper's socket lives in" }];
-  }
+  const ports = portsOrRow(settings, deps);
+  return "row" in ports ? [ports.row] : voiceChecks(settings, deps, ports.ports);
 }
 
-/** What the rows ask of the machine of `deps`, with the voice helper when `settings` name one. */
-function checkPorts(settings: VoiceSettings, deps: PluginDeps): CheckPorts {
+/** What the rows ask of the machine of `deps`, with the voice helper when `settings` name one; or the row that says why the helper cannot be reached. Nothing else is caught: a failure of the ffmpeg rows is doctor's to show. */
+function portsOrRow(settings: VoiceSettings, deps: PluginDeps): Readonly<{ ports: CheckPorts }> | Readonly<{ row: PluginCheck }> {
   const ports = { findProgram: programOnPath(deps), isAlive: realProcesses.isAlive };
-  return settings.capture === "helper" ? { ...ports, helper: voiceHelperOf(deps) } : ports;
+  return settings.capture === "helper" ? withHelperOrRow(ports, deps) : { ports };
+}
+
+/** `ports` with the voice helper of `deps`, or the row that says why it cannot be made. */
+function withHelperOrRow(ports: CheckPorts, deps: PluginDeps): Readonly<{ ports: CheckPorts }> | Readonly<{ row: PluginCheck }> {
+  try {
+    return { ports: { ...ports, helper: voiceHelperOf(deps) } };
+  } catch (error) {
+    return { row: { name: "voice helper", ok: false, detail: reasonOf(error), fix: "correct messaging.capture, or the state directory the helper's socket lives in" } };
+  }
 }
 
 /** The settings read from `given`, or the one row that says why they are refused. */

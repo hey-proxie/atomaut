@@ -187,3 +187,9 @@ test("HEY-72: a state folder whose helper socket could never be bound is one fai
   assert.deepEqual(checks.map(({ name, ok }) => [name, ok]), [["voice helper", false]]);
   assert.match(checks[0].detail, /over the 103 macOS allows/);
 });
+
+test("HEY-72: a failure of the ffmpeg rows is still doctor's to show, and is not relabelled as the voice helper's", async () => {
+  const world = deps();
+  const broken = fakePluginDeps({ ...world.deps, execAsync: async () => { throw new Error("spawn EMFILE"); } });
+  await assert.rejects(doctorChecks({}, broken), /spawn EMFILE/);
+});
