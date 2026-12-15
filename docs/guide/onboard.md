@@ -60,7 +60,7 @@ prints the two paths, one per line. It runs the real `onboard` twice (Linux on x
 the code host and Linear are stand-ins whose key is the fixed fake `lin_api_TRANSCRIPT_FAKE_KEY`, and every program (`security`, `gh`, `claude`, `herdr`, `systemctl`, `launchctl`, `tailscale`) answers from memory. **It changes nothing on
 the machine:** it starts no program and writes only in `<dir>` (made when absent; the two files are replaced and nothing else there is touched) and in a temporary home it removes. The two transcripts differ in one
 sentence, the one that says where the Linear key is kept (`the macOS Keychain`, or `a private file, ~/.agent-org/linear.key, readable only by you`). A transcript shows wording, order and ending only: not the macOS
-Keychain prompt, launchd or a real Linear key. It exits 1 with the reason and the screen so far when the flow fails or a question is not drawn within 5 seconds, and 2 for a missing directory or more than one.
+Keychain prompt, launchd or a real Linear key. It exits 1 with the reason and the screen so far when the flow fails or a question is not drawn, or onboard does not end after its last answer, within 5 seconds, and 2 for a missing directory or more than one.
 
 ## The project is the repository you run it in
 

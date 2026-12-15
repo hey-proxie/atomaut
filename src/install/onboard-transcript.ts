@@ -46,8 +46,8 @@ type Machine = Readonly<{ platform: NodeJS.Platform; arch: string }>;
 type World = Machine & Readonly<{ home: string }>;
 /** What a person sees and types on: the keys go in at `input`, the drawing comes out at `output` and is read back off `screen`. */
 type Terminal = Readonly<{ input: PassThrough; output: Writable; screen: Screen }>;
-/** A running `onboard()`: `done` settles when it ends, and `failure` is what it threw, or undefined while it has not. */
-type Flow = Readonly<{ done: Promise<void>; failure: () => unknown }>;
+/** A running `onboard()`: `ended` says whether it has returned or thrown, and `failure` is what it threw, or undefined. */
+type Flow = Readonly<{ ended: () => boolean; failure: () => unknown }>;
 /** A program a plugin's step runs: its name, its arguments, and what it was given on standard input. */
 type Program = Readonly<{ file: string; args: readonly string[]; input: string | undefined }>;
 
@@ -154,9 +154,10 @@ function newTerminal(): Terminal {
 
 /** Starts `onboard()` on the scratch `world`, as a person at `terminal` runs it, with `over` laid over its deps. */
 function startFlow(world: World, terminal: Terminal, over: Partial<OnboardDeps>): Flow {
+  let ended = false;
   let failure: unknown;
-  const done = onboard(OPTIONS, { ...sceneOf(world, terminal), ...over }).then(() => undefined, (error: unknown) => { failure = error; });
-  return { done, failure: () => failure };
+  void onboard(OPTIONS, { ...sceneOf(world, terminal), ...over }).then(() => { ended = true; }, (error: unknown) => { ended = true; failure = error; });
+  return { ended: () => ended, failure: () => failure };
 }
 
 /** Answers every question of the `flow` at `terminal`, and says what the screen shows when it ends. THROWS `TranscriptFailure` with the screen so far. */
@@ -172,23 +173,23 @@ async function converse(terminal: Terminal, flow: Flow): Promise<string> {
 /** Everything `screen` shows, without the blank rows below the last line. */
 const transcriptOn = (screen: Screen): string => screen.lines().join("\n").trimEnd();
 
-/** Answers each question once it is drawn at `terminal`, then waits for the `flow` to end. THROWS what the flow threw. */
+/** Answers each question once it is drawn at `terminal`, then waits for the `flow` to end, within the same limit: a question nobody here answers ends the command, it does not hang it. THROWS what the flow threw. */
 async function answerAll(terminal: Terminal, flow: Flow): Promise<void> {
   for (const [question, keys] of ANSWERS) await answer({ question, keys }, terminal, flow);
-  await flow.done;
+  for (let waited = 0; !flow.ended(); waited += POLL_MS) await keepWaiting({ waited, expected: "the end of the flow" }, flow);
   if (flow.failure() !== undefined) throw flow.failure();
 }
 
 /** Waits until the `ask`ed question is on the screen of `terminal`, and sends the keys that answer it. THROWS when the `flow` fails meanwhile, or the question is not drawn within the limit. */
 async function answer(ask: { question: string; keys: readonly string[] }, terminal: Terminal, flow: Flow): Promise<void> {
-  for (let waited = 0; !transcriptOn(terminal.screen).includes(ask.question); waited += POLL_MS) await keepWaiting({ waited, question: ask.question }, flow);
+  for (let waited = 0; !transcriptOn(terminal.screen).includes(ask.question); waited += POLL_MS) await keepWaiting({ waited, expected: ask.question }, flow);
   for (const key of ask.keys) await typeKey(key, terminal.input);
 }
 
-/** Waits one poll for the `wait`ed question, or THROWS when the `flow` failed or the time already `waited` is past the limit. */
-async function keepWaiting(wait: { waited: number; question: string }, flow: Flow): Promise<void> {
+/** Waits one poll for what the `wait` expects, or THROWS when the `flow` failed or the time already waited is past the limit. */
+async function keepWaiting(wait: { waited: number; expected: string }, flow: Flow): Promise<void> {
   if (flow.failure() !== undefined) throw flow.failure();
-  if (wait.waited > DRAW_LIMIT_MS) throw new Error(`never drawn: ${wait.question}`);
+  if (wait.waited > DRAW_LIMIT_MS) throw new Error(`never reached: ${wait.expected}`);
   await pause(POLL_MS);
 }
 
@@ -296,7 +297,7 @@ function storedInto(keychain: Map<string, string>, command: string): RunResult {
 }
 
 /** Writes `text` at `path`, made private, when `path` is inside `home`. THROWS for any other path: the flow writes in its scratch home only. */
-function writeWithin(home: string, path: string, text: string): void {
+export function writeWithin(home: string, path: string, text: string): void {
   const inside = relative(home, path);
   if (inside.startsWith("..") || isAbsolute(inside)) throw new Error(`the transcript run would write outside its scratch home: ${path}`);
   mkdirSync(join(path, ".."), { recursive: true });

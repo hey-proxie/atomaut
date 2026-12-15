@@ -4,11 +4,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { FAKE_KEY, isTranscriptFailure, main, transcriptOf } from "./onboard-transcript.ts";
+import { FAKE_KEY, isTranscriptFailure, main, transcriptOf, writeWithin } from "./onboard-transcript.ts";
 
 const BIN = fileURLToPath(new URL("../bin.ts", import.meta.url));
 const MACHINE_WIDE = ["tailscale", "systemctl", "launchctl", "herdr", "security"] as const;
@@ -193,8 +193,26 @@ test("HEY-18: a question that is never drawn ends the command after the limit, n
   const never = new Promise<never>(() => {});
   const { failure, left } = await leftInTemp(() => transcriptOf({ platform: "linux", arch: "x64" }, { prompts: { pickMany: () => never, confirm: () => never, text: () => never } }));
   assert.ok(isTranscriptFailure(failure));
-  assert.match(failure.message, /never drawn: Found 2 repositories in ~\/repos/);
+  assert.match(failure.message, /never reached: Found 2 repositories in ~\/repos/);
   assert.deepEqual(left, []);
+});
+
+test("HEY-18: a flow that does not end after its last answer, such as a question nobody here answers, fails the command after the limit instead of hanging it", async () => {
+  const { failure, left } = await leftInTemp(() => transcriptOf({ platform: "linux", arch: "x64" }, { diagnose: () => new Promise(() => {}) }));
+  assert.ok(isTranscriptFailure(failure));
+  assert.match(failure.message, /never reached: the end of the flow/);
+  assert.match(failure.screen, /Linear key works/, "the screen so far is kept");
+  assert.deepEqual(left, []);
+});
+
+test("HEY-18: the flow's writes are private files inside its scratch home, and a path outside it, by `..` or absolute, is refused with nothing written", () => {
+  const [home, elsewhere] = [tmpDir("onboard-transcript-home-"), tmpDir("onboard-transcript-elsewhere-")];
+  writeWithin(home, join(home, ".agent-org", "host.json"), "{}");
+  assert.equal(readFileSync(join(home, ".agent-org", "host.json"), "utf8"), "{}");
+  assert.equal(statSync(join(home, ".agent-org", "host.json")).mode & 0o777, 0o600);
+  for (const path of [join(home, "..", "escaped.txt"), join(elsewhere, "x.txt")]) assert.throws(() => writeWithin(home, path, "no"), /would write outside its scratch home/);
+  assert.deepEqual(readdirSync(elsewhere), []);
+  assert.equal(existsSync(join(home, "..", "escaped.txt")), false);
 });
 
 test("HEY-18: main refuses a missing directory, a second one and a flag before it runs anything", async () => {
