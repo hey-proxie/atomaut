@@ -14,7 +14,8 @@ import { ACCOUNT_LIMIT_FILE, ACCOUNT_LIMIT_FLAG, type AccountLimit, pauseRecorde
 import { firstLine, herdrAgentName } from "../../herdr-agents.ts";
 import { reviewerInstance } from "../../review-attribution.ts";
 import { defaultRun } from "../../reviewer-gate-sync.ts";
-import { type CanaryState, machineryFlagOn, readReenqueueState, REVIEWER_STATE_DIR } from "./canary-state.ts";
+import { type CanaryState, machineryFlagOn } from "./canary-state.ts";
+import { readReenqueueState, REVIEWER_STATE_DIR } from "./reenqueue-state.ts";
 
 /** herdr's own id for a claude session is the transcript's file name; nothing else is let into a path. */
 export const SESSION_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;

@@ -206,7 +206,8 @@ test("#3444 (5) POSITIVE CONTROL: the scan finds a date in an order that has one
 
 /** THE ROW'S OWN ENUMERATION, run over the source (done-when 2): a builder the fixtures above cannot reach is still counted here. */
 const SITE_FILES = ["../work-gate.ts", "../idle-claimant.ts", "../claim-stall.ts", "../wake.ts", "../work-gate/org-health.ts", "../work-gate/pr-orders.ts",
-  "../work-gate/lab-job-orders.ts", "../work-gate/pr-owners.ts"];
+  "../work-gate/lab-job-orders.ts", "../work-gate/pr-owners.ts",
+  "../ticket-mode/seat-prompt/delivered-text.ts", "../ticket-mode/seat-prompt/handoff-queue.ts"];
 const SITE = /^\s*\+ [`"].*20\d\d-\d\d-\d\d|prompt: [`"].*20\d\d-\d\d-\d\d/;
 const sitesIn = (text: string) => text.split("\n").filter((line) => SITE.test(line) && !line.includes("YYYY"));
 const sourceOf = (file: string) => { try { return readFileSync(fileURLToPath(new URL(file, import.meta.url)), "utf8"); } catch { return null; } };

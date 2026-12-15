@@ -22,7 +22,7 @@
 import { appendFileSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { REVIEWER_STATE_DIR } from "./ticket-mode/seat-prompt/canary-state.ts";
+import { REVIEWER_STATE_DIR } from "./ticket-mode/seat-prompt/reenqueue-state.ts";
 import { ACCOUNT_LIMIT_FILE, UNREADABLE_PAUSE, readAccountLimits, type AccountLimit, type AccountLimits } from "./account-limit-record.ts";
 
 // The record and its reader live in `account-limit-record.ts`, a leaf the canary reads too; re-exported here so the gate's importers keep their names.

@@ -10,7 +10,7 @@ import { defaultRun, repoNow } from "../reads/read-memo-and-exit.ts";
 import { rows } from "../../plugins/rows.ts";
 import { type ArmingPort, MS_PER_MINUTE } from "../vocabulary.ts";
 import { attempt } from "../../lib/attempt.ts";
-export { readReenqueueState } from "../../ticket-mode/seat-prompt/canary-state.ts";
+export { readReenqueueState } from "../../ticket-mode/seat-prompt/reenqueue-state.ts";
 
 /** What the gate knows of one ejection: when, which run, which subtests. */
 export type EjectionFacts = { removedAt: string | null; runId: number | null; failingTests: string[] | null; };

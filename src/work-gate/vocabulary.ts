@@ -10,7 +10,7 @@ export { CHAIRMAN_LOGINS } from "../review-trust.ts";
 export { REVIEWER_REGISTRY_FILE } from "../ticket-mode/reviewer-gate/reviewer-invocation.ts";
 export { type ScopeRepository, type Scope, scopesOf } from "../ticket-mode/reviewer-gate/repository-scopes.ts";
 export { LAUNCH_PLACEHOLDER } from "../ticket-mode/seat-prompt/launch-placeholder.ts";
-export { REVIEWER_STATE_DIR } from "../ticket-mode/seat-prompt/canary-state.ts";
+export { REVIEWER_STATE_DIR } from "../ticket-mode/seat-prompt/reenqueue-state.ts";
 
 /**
  * Labels that already mean NOT PICKABLE, so a row carrying one is not promotable however it is counted.

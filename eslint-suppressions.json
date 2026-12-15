@@ -24283,11 +24283,8 @@
     }
   },
   "src/ticket-mode/seat-prompt/canary-state.ts": {
-    "clean-code-book/error-handling-is-one-thing": {
-      "count": 1
-    },
     "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 5
+      "count": 3
     }
   },
   "src/ticket-mode/seat-prompt/context-reset.ts": {
@@ -24373,6 +24370,14 @@
     },
     "max-lines-per-function": {
       "count": 1
+    }
+  },
+  "src/ticket-mode/seat-prompt/reenqueue-state.ts": {
+    "clean-code-book/error-handling-is-one-thing": {
+      "count": 1
+    },
+    "clean-code-book/jsdoc-names-every-parameter": {
+      "count": 2
     }
   },
   "src/ticket-mode/seat-prompt/seat-allowance.ts": {
