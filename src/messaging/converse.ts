@@ -39,6 +39,7 @@
 // test file says which of its cases ran against which.
 
 import { readAgents } from "../herdr-agents.ts";
+import { homeSeatSession } from "../seat-session.ts";
 import { isAccepted } from "./inbound.ts";
 import { describeError } from "./ledger.ts";
 import { SPOKEN_PERSONA } from "./spoken.ts";
@@ -96,11 +97,11 @@ type Route = { queuePath: string | undefined; agents: () => { label: string; sta
 type SentRoute = Route & { sender: string; };
 
 /**
- * `queuePath` is left out by the listener, so the port names it (the real queue's own file); a test gives one. `send` is the provider's; `agents` is herdr's roster (the queue refuses a session herdr does not know); `queue` is the port, real by default.
+ * `queuePath` is left out by the listener, so the port names it (the real queue's own file); a test gives one. `send` is the provider's; `agents` is herdr's roster, by default of the session this host's seats live in (HEY-103; the queue refuses a session herdr does not know); `queue` is the port, real by default.
  * `live` is the project's `messaging.liveDelivery` (HEY-69): the recipients typed into while working. A message still queued for the liaison is handed
  * to the port's `drainWhenFree`, with `until`, which ends its wait; `ceo` gets neither. `spoken` is the provider's `spoken` capability: a message it forwards reaches the recipient with `SPOKEN_PERSONA`, so the reply is made for the ear.
  */
-export function createConverse({ chairman, queuePath, ledger, send, maxText = 4096, agents = readAgents, now = Date.now, queue, live = [], until, spoken = false }: {
+export function createConverse({ chairman, queuePath, ledger, send, maxText = 4096, agents = () => readAgents(undefined, { session: homeSeatSession() }), now = Date.now, queue, live = [], until, spoken = false }: {
         chairman: { userId: number; chatId: number; }; queuePath?: string;
         ledger: { append: (entry: Record<string, unknown>) => Record<string, any>; };
         send: (message: { text: string; replyTo?: string; }) => Promise<{ messageRef: string; }>; maxText?: number;

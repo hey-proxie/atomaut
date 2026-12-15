@@ -11,7 +11,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { lastSaidIn, spentIn } from "../../account-limit-message.ts";
 import { ACCOUNT_LIMIT_FILE, ACCOUNT_LIMIT_FLAG, type AccountLimit, pauseRecorded, UNREADABLE_RECORD } from "../../account-limit-record.ts";
-import { firstLine, herdrAgentName } from "../../herdr-agents.ts";
+import { firstLine, herdrAgentName, ORG_SESSION } from "../../herdr-agents.ts";
 import { reviewerInstance } from "../../review-attribution.ts";
 import { defaultRun } from "../../reviewer-gate-sync.ts";
 import { type CanaryState, machineryFlagOn } from "./canary-state.ts";
@@ -60,9 +60,9 @@ export function unavailableReason(label: string, deps?: Parameters<typeof sessio
  * it -- which is exactly what a refusal would be withholding. A session that answered anything after the message has
  * that answer last, so it reads `clear` with no clock at all.
  */
-export function sessionAllowance(label: string, { run = defaultRun, home = homedir(), now = Date.now() }: { run?: (args: string[]) => string; home?: string; now?: number; } = {}): { state: "limited"; until: number; text: string; } | { state: "clear"; } | { state: "unknown"; why: string; } {
+export function sessionAllowance(label: string, { run = defaultRun, home = homedir(), now = Date.now(), session = ORG_SESSION }: { run?: (args: string[]) => string; home?: string; now?: number; session?: string; } = {}): { state: "limited"; until: number; text: string; } | { state: "clear"; } | { state: "unknown"; why: string; } {
   try {
-    return allowanceOf(JSON.parse(run(["--session", "org", "agent", "get", herdrAgentName(label)]))?.result?.agent, home, now);
+    return allowanceOf(JSON.parse(run(["--session", session, "agent", "get", herdrAgentName(label)]))?.result?.agent, home, now);
   } catch (err: any) {
     return { state: "unknown", why: firstLine(err) };
   }

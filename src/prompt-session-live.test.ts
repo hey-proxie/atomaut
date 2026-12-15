@@ -10,7 +10,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { EXIT, LIVE_SEATS, PROMPT_REFUSED_PREFIX, STANCE, directRecordPath, promptOrQueue, promptWithContext } from "./prompt-session.ts";
+import { EXIT, LIVE_SEATS, PROMPT_REFUSED_PREFIX, STANCE, directRecordPath, promptOrQueue, promptWithContext, resolveSender } from "./prompt-session.ts";
 import { queueHandoff, readHandoffs } from "./wake/seat-reset.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "prompt-session-live-"));
@@ -25,7 +25,7 @@ function assertQueued(result: ReturnType<typeof order>, label: string): void {
 }
 
 /** One order for `label`, whose seat is `status`, sent with `live`, over a herdr that records each call and refuses `agent prompt` with `refusing`. `held` is queued first. */
-function order(label: string, status: string, { live, refusing, held = [] }: { live?: boolean; refusing?: string; held?: { fyi?: boolean; }[]; } = {}) {
+function order(label: string, status: string, { live, refusing, held = [], session }: { live?: boolean; refusing?: string; held?: { fyi?: boolean; }[]; session?: string; } = {}) {
   nextDir += 1;
   const path = join(scratch, `run-${nextDir}`, "queue");
   held.forEach((entry, index) => queueHandoff(path, { session: label, prompt: `held order ${index}`, ...entry }));
@@ -35,7 +35,7 @@ function order(label: string, status: string, { live, refusing, held = [] }: { l
     if (refusing !== undefined && args[3] === "prompt") throw new Error(refusing);
     return "";
   };
-  const code = promptOrQueue({ run, label, text: "use the other branch", agents: [{ label, status }], path, stance: STANCE.ORDER, sender: "chairman via Telegram", sleep: () => {}, contextRoot: scratch, live });
+  const code = promptOrQueue({ run, label, text: "use the other branch", agents: [{ label, status }], path, stance: STANCE.ORDER, sender: "chairman via Telegram", sleep: () => {}, contextRoot: scratch, live, session });
   const prompts = calls.filter((args) => args[2] === "agent" && args[3] === "prompt").map((args) => args[5]);
   const direct = existsSync(directRecordPath(path)) ? readFileSync(directRecordPath(path), "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)) : [];
   return { code, calls, prompts, queued: existsSync(path) ? readHandoffs(path) : [], direct };
@@ -88,4 +88,42 @@ test("an order whose text cannot be built is reported as a refused prompt, not t
   const unbuildable = { toString: () => { throw new Error("no roster"); } } as unknown as string;
   const { report } = promptWithContext(() => "", "liaison", unbuildable, { sleep: () => {}, contextRoot: scratch });
   assert.equal(report, `${PROMPT_REFUSED_PREFIX}no roster`);
+});
+
+/** The herdr session each call of `calls` names. */
+const sessionsOf = (calls: string[][]): string[] => calls.map((args) => args[args.indexOf("--session") + 1]);
+
+test("HEY-103: on a ticket host a live message is typed into the liaison in the host's session, and every herdr call names it", () => {
+  const result = order("liaison", "working", { live: true, session: "board-x" });
+  assert.equal(result.code, EXIT.OK);
+  assert.deepEqual(result.calls.map((args) => args.slice(0, 5)), [["--session", "board-x", "agent", "get", "liaison"], ["--session", "board-x", "agent", "prompt", "liaison"]]);
+  assert.deepEqual(sessionsOf(result.calls), ["board-x", "board-x"]);
+  assert.match(result.prompts[0], /use the other branch/);
+});
+
+test("HEY-103: on a ticket host an idle liaison is cleared and prompted in the host's session, and no call names `org`", () => {
+  const result = order("liaison", "idle", { live: true, session: "board-x" });
+  assert.equal(result.code, EXIT.OK);
+  assert.ok(result.calls.length >= 4, "allowance read, /clear, its wait, the order");
+  assert.deepEqual([...new Set(sessionsOf(result.calls))], ["board-x"]);
+  assert.ok(result.calls.some((args) => args[3] === "prompt" && args[5] === "/clear"), "the clear went to the same session");
+});
+
+test("HEY-103: a refused live prompt is queued, and the call that was refused was in the host's session", () => {
+  const result = order("liaison", "working", { live: true, refusing: "agent_blocked", session: "board-x" });
+  assert.equal(result.code, EXIT.QUEUED);
+  assert.deepEqual([...new Set(sessionsOf(result.calls))], ["board-x"]);
+});
+
+test("HEY-103: on a project host (the host this test run lays), a live message and an idle delivery name `org` only, as before", () => {
+  assert.deepEqual([...new Set(sessionsOf(order("liaison", "working", { live: true }).calls))], ["org"]);
+  assert.deepEqual([...new Set(sessionsOf(order("liaison", "idle", { live: true }).calls))], ["org"]);
+});
+
+test("HEY-103: the sender is looked up in the session it is given, and in `org` when none is", () => {
+  const asked: string[][] = [];
+  const run = (args: string[]) => { asked.push(args); return JSON.stringify({ result: { workspaces: [{ workspace_id: "w1", label: "ceo" }] } }); };
+  assert.equal(resolveSender(run, "w1", "board-x"), "ceo");
+  assert.equal(resolveSender(run, "w1"), "ceo");
+  assert.deepEqual(sessionsOf(asked), ["board-x", "org"]);
 });

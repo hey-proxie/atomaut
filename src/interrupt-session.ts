@@ -16,12 +16,17 @@ import { herdrAgentName, herdrRun, readAgents } from "./herdr-agents.ts";
 import { attempt } from "./lib/attempt.ts";
 import { RECIPIENT } from "./messaging/converse.ts";
 import { describeError } from "./messaging/ledger.ts";
+import { homeSeatSession } from "./seat-session.ts";
 
 export type InterruptOutcome = "interrupted" | "not-working" | "blocked" | "absent" | "refused" | "failed";
 export type Interrupted = { outcome: InterruptOutcome; error?: string };
 
 type Roster = { label: string; status: string; }[] | null;
-type InterruptDeps = { run?: (args: string[]) => string; agents?: () => Roster };
+type InterruptDeps = {
+  run?: (args: string[]) => string; agents?: () => Roster;
+  /** The herdr session the seat lives in: this host's ({@link homeSeatSession}) by default. */
+  session?: string;
+};
 type Streams = { out?: (line: string) => void; err?: (line: string) => void };
 
 /** The listener calls herdr synchronously inside the provider's loop, so it does not wait long for it. */
@@ -44,20 +49,26 @@ export function main(argv: string[], { out = (line) => console.log(line), err = 
   return code;
 }
 
-/** Sends Escape to the seat `label` when it is the liaison and working, asking the roster `agents` and typing through `run`. Never throws. */
-export function interruptSession({ label, run = (args) => herdrRun(args, HERDR_TIMEOUT_MS), agents = () => readAgents(run) }: InterruptDeps & { label: string; }): Interrupted {
+/**
+ * Sends Escape to the seat `label` when it is the liaison and working, asking the roster `agents` and typing through `run`, in the herdr `session` of this host's seats.
+ * A host whose session cannot be told is a `failed` outcome with the reason. Never throws.
+ */
+export function interruptSession({ label, run = (args) => herdrRun(args, HERDR_TIMEOUT_MS), session, agents }: InterruptDeps & { label: string; }): Interrupted {
   if (label !== RECIPIENT) return { outcome: "refused", error: `only the ${RECIPIENT} can be interrupted, not "${label}"` };
-  const asked = attempt(() => escapeWorking(label, agents(), run));
+  const asked = attempt(() => {
+    const seatSession = session ?? homeSeatSession();
+    return escapeWorking(label, (agents ?? (() => readAgents(run, { session: seatSession })))(), run, seatSession);
+  });
   return asked.ok ? asked.value : { outcome: "failed", error: describeError(asked.error) };
 }
 
-/** Sends Escape through `run` when `roster` lists the seat `label` as working. */
-function escapeWorking(label: string, roster: Roster, run: (args: string[]) => string): Interrupted {
+/** Sends Escape through `run`, in herdr's `session`, when `roster` lists the seat `label` as working. */
+function escapeWorking(label: string, roster: Roster, run: (args: string[]) => string, session: string): Interrupted {
   if (roster === null) return { outcome: "failed", error: "herdr did not say which seats exist" };
   const seat = roster.find((agent) => agent.label === label);
   if (seat === undefined) return { outcome: "absent" };
   if (seat.status !== "working") return leftAlone(seat.status);
-  run(["--session", "org", "agent", "send-keys", herdrAgentName(label), "esc"]);
+  run(["--session", session, "agent", "send-keys", herdrAgentName(label), "esc"]);
   return { outcome: "interrupted" };
 }
 
