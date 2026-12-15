@@ -16,10 +16,10 @@ const framesOf = (count: number, sample: number) => {
   return audio;
 };
 
-/** A capture of the program at `binary` that tells what the microphone does, in order. */
-function watched(binary = "/opt/homebrew/opt/node/bin/node") {
+/** A capture of the program at `binary`, with what `extra` replaces, that tells what the microphone does, in order. */
+function watched(binary = "/opt/homebrew/opt/node/bin/node", extra: Partial<Capture> = {}) {
   const told: string[] = [];
-  return { told, ...capture([], { binary, onSilence: () => told.push("silent"), onHearing: () => told.push("hearing") }) };
+  return { told, ...capture([], { binary, onSilence: () => told.push("silent"), onHearing: () => told.push("hearing"), ...extra }) };
 }
 
 function capture(missing: string[] = [], extra: Partial<Capture> = {}) {
@@ -152,4 +152,112 @@ test("a stop during the 30 s wait ends it at once, not after the whole of it", a
 test("digital silence is 3 s: the ticket's number, and not whatever the constant says", () => {
   assert.equal(SILENT_FRAMES * FRAME_MS, 3000);
   assert.equal(SILENT_RETRY_MS, 30_000);
+});
+
+/** A capture from the voice helper at `/Users/me/…/VoiceHelper.app`, over a `FakeProcesses` that records any program started, with what `extra` replaces. */
+function helperCapture(extra: Partial<Capture> = {}) {
+  const { helper, runs } = helperOf();
+  const world = capture([], { helper, binary: "/Users/me/Library/Application Support/agent-org/VoiceHelper.app", ...extra });
+  return { ...world, runs };
+}
+
+/** A voice helper whose capture stream a test writes to: each `capture` call is one run, and `runs` are the signals it was given. */
+function helperOf() {
+  const runs: Run[] = [];
+  const helper = { capture: (signal: AbortSignal) => { const run = new Run(signal); runs.push(run); return run.chunks(); } };
+  return { helper, runs };
+}
+
+/** One run of a fake helper's capture stream: a test writes chunks to it, ends it, or fails it. */
+class Run {
+  readonly signal: AbortSignal;
+  readonly #queue: (Buffer | Error | null)[] = [];
+  #wake = () => {};
+
+  constructor(signal: AbortSignal) {
+    this.signal = signal;
+    signal.addEventListener("abort", () => this.#push(null), { once: true });
+  }
+
+  write(chunk: Buffer): void {
+    this.#push(chunk);
+  }
+
+  end(): void {
+    this.#push(null);
+  }
+
+  fail(error: Error): void {
+    this.#push(error);
+  }
+
+  async *chunks(): AsyncGenerator<Buffer> {
+    for (let item = await this.#next(); item !== null; item = await this.#next()) {
+      if (item instanceof Error) throw item;
+      yield item;
+    }
+  }
+
+  async #next(): Promise<Buffer | Error | null> {
+    while (this.#queue.length === 0) await new Promise<void>((resolve) => { this.#wake = resolve; });
+    return this.#queue.shift() ?? null;
+  }
+
+  #push(item: Buffer | Error | null): void {
+    this.#queue.push(item);
+    this.#wake();
+  }
+}
+
+const runAt = async (runs: { length: number }, count: number) => {
+  while (runs.length < count) await settle();
+};
+
+test("HEY-72: with the voice helper the frames are its capture stream cut into 30 ms, however it is chunked, and no ffmpeg is started", async () => {
+  const { runs, processes, controller, frames, done } = helperCapture();
+  await runAt(runs, 1);
+  const audio = Buffer.alloc(FRAME_BYTES * 2 + 10);
+  audio.writeInt16LE(1234, FRAME_BYTES);
+  runs[0].write(audio.subarray(0, 7));
+  runs[0].write(audio.subarray(7));
+  while (frames.length < 2) await settle();
+  assert.deepEqual([frames.length, frames[0].length, frames[1][0], processes.started], [2, FRAME_SAMPLES, 1234, []]);
+  controller.abort();
+  await done;
+  assert.equal(runs[0].signal.aborted, true, "the capture stream is closed when the listener ends");
+});
+
+test("HEY-72: a helper that closes its stream is asked again after a second, with why", async () => {
+  const { runs, controller, logged, slept, done } = helperCapture();
+  await runAt(runs, 1);
+  runs[0].end();
+  await runAt(runs, 2);
+  controller.abort();
+  await done;
+  assert.deepEqual([slept, logged], [[RESTART_AFTER_MS], ["voice: the voice helper stopped sending audio; starting it again in 1 s"]]);
+});
+
+test("HEY-72: a helper that cannot be reached is said and tried again, but one that refuses (not built, another protocol) is thrown, as a missing ffmpeg is", async () => {
+  const { runs, controller, logged, done } = helperCapture();
+  await runAt(runs, 1);
+  runs[0].fail(new Error("the voice helper did not answer"));
+  await runAt(runs, 2);
+  assert.deepEqual(logged, ["voice: the voice helper could not record: the voice helper did not answer; starting it again in 1 s"]);
+  runs[1].fail(Object.assign(new Error("voice: VoiceHelper.app is not built"), { refusal: true }));
+  await assert.rejects(done, (error: Error & { refusal?: boolean }) => error.refusal === true && /not built/.test(error.message));
+  controller.abort();
+});
+
+test("HEY-72: 3 s of zeros from the helper are a missing grant, naming the app and not node, told once, and the capture waits 30 s before it asks again", async () => {
+  const { helper, runs } = helperOf();
+  const app = "/Users/me/Library/Application Support/agent-org/VoiceHelper.app";
+  const { controller, told, logged, slept, done } = watched(app, { helper });
+  await runAt(runs, 1);
+  runs[0].write(framesOf(SILENT_FRAMES, 0));
+  await runAt(runs, 2);
+  assert.equal(runs[0].signal.aborted, true, "the run that heard nothing is closed");
+  assert.deepEqual([told, logged], [["silent"], [`voice: the microphone gives digital silence: macOS has not granted the microphone to ${app}`]]);
+  assert.equal(slept.reduce((sum, piece) => sum + piece, 0), SILENT_RETRY_MS);
+  controller.abort();
+  await done;
 });

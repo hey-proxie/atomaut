@@ -7,13 +7,14 @@
  *
  * IT IMPORTS CORE'S TYPES ONLY (ADR 0001). `create` wires the real programs and files, and `createVoiceProvider` is what a test drives with its own.
  */
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 
 import type { ListenOptions, MessagingPair, MessagingProvider } from "../../src/plugins/contracts/messaging.ts";
 import type { PluginCheck, PluginDeps, PluginSettings } from "../../src/plugins/manifest.ts";
 import { captureFrames } from "./capture.ts";
-import { voiceChecks } from "./checks.ts";
+import { type CheckPorts, voiceChecks } from "./checks.ts";
+import { HelperClient, helperAppAt, helperSocketAt } from "./helper-client.ts";
 import { IDENTITY, type ListenerPorts, runListener } from "./listen.ts";
 import { recordMicrophoneState } from "./microphone-state.ts";
 import { SpeechQueue } from "./queue.ts";
@@ -29,30 +30,58 @@ export type VoiceOptions = Readonly<{
   stateDir: string; temporaryDirectory: string; now: () => number; sleep: Sleep; log: (line: string) => void;
   /** The program macOS gives the microphone to, and this process's pid: what the listener writes in `microphone.json` for doctor. */
   program: Readonly<{ binary: string; pid: number }>;
+  /** The voice helper that records and plays, if and only if `settings.capture` is `"helper"` (HEY-72). */
+  helper?: HelperClient;
 }>;
 
 /** What the speaker and the listener of one provider share: the queue, and whether the microphone is in the middle of an utterance. */
 type Shared = { readonly queue: SpeechQueue; isHearing: () => boolean };
 
+/** The voice provider of the project's `settings`, given `deps`. THROWS a refusal for `capture: "helper"` on a machine that is not a Mac: the helper is an app, and nothing mends that by waiting. */
 export function create(settings: PluginSettings, deps: PluginDeps): MessagingProvider {
+  const voice = voiceSettings(settings);
+  const helper = voice.capture === "helper" ? helperOn(deps, process.platform) : undefined;
   return createVoiceProvider({
-    settings: voiceSettings(settings), fetch: deps.fetch, processes: realProcesses, findProgram: programOnPath(deps), stateDir: deps.stateDir,
-    temporaryDirectory: tmpdir(), now: Date.now, sleep: realSleep, log: deps.log, program: { binary: process.execPath, pid: process.pid },
+    settings: voice, fetch: deps.fetch, processes: realProcesses, findProgram: programOnPath(deps), stateDir: deps.stateDir,
+    temporaryDirectory: tmpdir(), now: Date.now, sleep: realSleep, log: deps.log, program: { binary: helper?.app ?? process.execPath, pid: process.pid },
+    ...(helper === undefined ? {} : { helper }),
+  });
+}
+
+/** The client of the voice helper installed for the user of `deps`. THROWS a refusal when `platform` is not macOS. */
+function helperOn(deps: Pick<PluginDeps, "env" | "stateDir" | "mode">, platform: string): HelperClient {
+  if (platform !== "darwin") throw Object.assign(new TypeError(`voice: messaging.capture "helper" needs macOS, and this is ${platform}`), { refusal: true });
+  return voiceHelperOf(deps);
+}
+
+/** The client of the voice helper installed for the user of `deps`, whatever the machine. */
+export function voiceHelperOf(deps: Pick<PluginDeps, "env" | "stateDir" | "mode">): HelperClient {
+  return new HelperClient({
+    app: helperAppAt(deps.env.HOME ?? homedir()), socket: helperSocketAt(deps.stateDir), processes: realProcesses, sleep: realSleep, exists: (path) => deps.mode(path) !== null,
   });
 }
 
 /** Builds the provider from `options`. It reads and writes nothing until it is asked to listen or send. */
 export function createVoiceProvider(options: VoiceOptions): MessagingProvider {
+  assertHelperMatchesCapture(options);
   const shared = sharedBy(options);
   const speaker = speakerOf(options, shared);
   return {
-    id: "voice",
-    capabilities: Object.freeze({ silent: false, buttons: false, replies: false, conversation: false, maxText: MAX_TEXT, destinations: 1, spoken: true, duplex: options.settings.duplex }),
-    identity: IDENTITY,
+    id: "voice", capabilities: capabilitiesOf(options.settings), identity: IDENTITY,
     send: (message) => speaker.send(message),
     interrupt: () => speaker.interrupt(),
     listen: (listening) => listenWith(listening, { options, shared, speaker }),
   };
+}
+
+/** What the voice provider of `settings` declares: spoken, 600 characters, one destination, and the `duplex` of the project. */
+function capabilitiesOf(settings: VoiceSettings): MessagingProvider["capabilities"] {
+  return Object.freeze({ silent: false, buttons: false, replies: false, conversation: false, maxText: MAX_TEXT, destinations: 1, spoken: true, duplex: settings.duplex });
+}
+
+/** THROWS when `options` give a `helper` and the `settings` say `capture` is not `"helper"`, or the other way round: one of them would be ignored. */
+function assertHelperMatchesCapture({ settings, helper }: VoiceOptions): void {
+  if ((settings.capture === "helper") !== (helper !== undefined)) throw new TypeError('voice: a helper is given if and only if messaging.capture is "helper"');
 }
 
 function sharedBy({ stateDir, now, processes }: VoiceOptions): Shared {
@@ -61,7 +90,7 @@ function sharedBy({ stateDir, now, processes }: VoiceOptions): Shared {
 
 function speakerOf(options: VoiceOptions, shared: Shared): Speaker {
   const { settings, processes, findProgram, temporaryDirectory, sleep, now, log } = options;
-  const synthesis = { url: settings.ttsUrl, voice: settings.voice, fetch: options.fetch, processes, findProgram, temporaryDirectory };
+  const synthesis = { url: settings.ttsUrl, voice: settings.voice, fetch: options.fetch, processes, findProgram, temporaryDirectory, ...(options.helper === undefined ? {} : { helper: options.helper }) };
   return new Speaker({ queue: shared.queue, synthesis, sleep, now, log, settings, isHearing: () => shared.isHearing() });
 }
 
@@ -84,15 +113,22 @@ function serversNeeded(settings: VoiceSettings): readonly Server[] {
 /** What the inbound loop of `listening` is given for the provider built from `parts`: the microphone, Whisper, the speaker, and what the microphone tells. */
 function portsOf(listening: ListenOptions, parts: Readonly<{ options: VoiceOptions; shared: Shared; speaker: Speaker }>): ListenerPorts {
   const { options, shared, speaker } = parts;
-  const { settings, processes, now, log } = options;
-  const reports = new MicrophoneReports(options, speaker);
+  const { settings, now } = options;
   return {
-    settings, queue: shared.queue, now,
-    frames: captureFrames({ device: settings.inputDevice, processes, sleep: listening.sleep, log, signal: listening.signal, binary: options.program.binary, onSilence: () => reports.silent(), onHearing: () => reports.heard() }),
+    settings, queue: shared.queue, now, frames: framesOf(listening, options, new MicrophoneReports(options, speaker)),
     transcribe: createTranscriber({ url: settings.sttUrl, fetch: options.fetch }),
     send: (message) => speaker.send(message), interrupt: () => speaker.interrupt(), earcon: (name) => speaker.earcon(name),
     onHearing: (isHearing) => { shared.isHearing = isHearing; },
   };
+}
+
+/** The frames of the microphone of `options`' listener `listening`: from the voice helper when the project has one, else from ffmpeg, with what it hears and what it does not told to `reports`. */
+function framesOf(listening: ListenOptions, options: VoiceOptions, reports: MicrophoneReports): AsyncIterable<Int16Array> {
+  const { settings, processes, log } = options;
+  return captureFrames({
+    device: settings.inputDevice, processes, sleep: listening.sleep, log, signal: listening.signal, binary: options.program.binary, onSilence: () => reports.silent(), onHearing: () => reports.heard(),
+    ...(options.helper === undefined ? {} : { helper: options.helper }),
+  });
 }
 
 /**
@@ -134,7 +170,28 @@ function programOnPath(deps: Pick<PluginDeps, "env" | "mode">): (name: string) =
 
 export async function doctorChecks(settings: PluginSettings, deps: PluginDeps): Promise<readonly PluginCheck[]> {
   const read = settingsOrRow(settings);
-  return "row" in read ? [read.row] : voiceChecks(read.settings, deps, { findProgram: programOnPath(deps), isAlive: realProcesses.isAlive });
+  return "row" in read ? [read.row] : checksOrRow(read.settings, deps);
+}
+
+/** The rows for `settings` probed through `deps`, or, when the ports of the voice helper cannot be made (a socket path macOS could never bind, say), the one row that says why. */
+async function checksOrRow(settings: VoiceSettings, deps: PluginDeps): Promise<readonly PluginCheck[]> {
+  const ports = portsOrRow(settings, deps);
+  return "row" in ports ? [ports.row] : voiceChecks(settings, deps, ports.ports);
+}
+
+/** What the rows ask of the machine of `deps`, with the voice helper when `settings` name one; or the row that says why the helper cannot be reached. Nothing else is caught: a failure of the ffmpeg rows is doctor's to show. */
+function portsOrRow(settings: VoiceSettings, deps: PluginDeps): Readonly<{ ports: CheckPorts }> | Readonly<{ row: PluginCheck }> {
+  const ports = { findProgram: programOnPath(deps), isAlive: realProcesses.isAlive };
+  return settings.capture === "helper" ? withHelperOrRow(ports, deps) : { ports };
+}
+
+/** `ports` with the voice helper of `deps`, or the row that says why it cannot be made. */
+function withHelperOrRow(ports: CheckPorts, deps: PluginDeps): Readonly<{ ports: CheckPorts }> | Readonly<{ row: PluginCheck }> {
+  try {
+    return { ports: { ...ports, helper: voiceHelperOf(deps) } };
+  } catch (error) {
+    return { row: { name: "voice helper", ok: false, detail: reasonOf(error), fix: "correct messaging.capture, or the state directory the helper's socket lives in" } };
+  }
 }
 
 /** The settings read from `given`, or the one row that says why they are refused. */

@@ -55,6 +55,17 @@
         "breaks": "A device that does not exist cannot be opened: nothing is heard, and doctor says so.",
         "edit": { "editable": true, "input": "text", "applies": "unit", "unit": "the messaging listener" }
       },
+      "capture": {
+        "key": "messaging.capture",
+        "file": "project.json",
+        "group": "Project",
+        "type": "\"ffmpeg\" or \"helper\"",
+        "absent": "default",
+        "default": "ffmpeg",
+        "explanation": "ffmpeg: ffmpeg records and ffplay or afplay speak. helper: the signed VoiceHelper.app records and speaks, with echo cancellation, for speakers (macOS; build it with plugins/voice/helper/build.sh).",
+        "breaks": "helper without a built VoiceHelper.app is refused by name, and on a machine that is not a Mac. Any other value is refused by name.",
+        "edit": { "editable": true, "input": "text", "applies": "unit", "unit": "the messaging listener" }
+      },
       "wakePhrases": {
         "key": "messaging.wakePhrases",
         "file": "project.json",
@@ -95,8 +106,8 @@
         "type": "\"half\" or \"full\"",
         "absent": "default",
         "default": "half",
-        "explanation": "half: the microphone is ignored while a sound plays, for speakers. full: it listens for a stop phrase while a reply plays, for headphones only.",
-        "breaks": "full on speakers lets the listener hear its own reply. Any other value is refused by name.",
+        "explanation": "half: the microphone is ignored while a sound plays. full: it listens while a reply plays, for a stop phrase and, with capture helper, for talking over it. Absent means full with capture helper.",
+        "breaks": "full with capture ffmpeg on speakers lets the listener hear its own reply. Any other value is refused by name.",
         "edit": { "editable": true, "input": "text", "applies": "unit", "unit": "the messaging listener" }
       },
       "earcons": {

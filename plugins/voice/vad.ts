@@ -26,6 +26,11 @@ export class Vad {
     return this.#heard !== null;
   }
 
+  /** How long the utterance being heard has been voiced, and whether it began over a playing reply; null when none is being heard. */
+  get heard(): Readonly<{ voicedMs: number; overPlayback: boolean }> | null {
+    return this.#heard === null ? null : { voicedMs: this.#heard.voicedMs, overPlayback: this.#heard.overPlayback };
+  }
+
   #begin(about: Readonly<{ overPlayback: boolean }>): void {
     const frames = this.#recent;
     this.reset();

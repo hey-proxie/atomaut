@@ -1,17 +1,22 @@
 // @ts-check
 /**
- * module: the microphone, as frames of PCM read from an ffmpeg child (HEY-70)
+ * module: the microphone, as frames of PCM read from an ffmpeg child (HEY-70), or from the voice helper's socket (HEY-72)
  *
- * The audio goes from the child's standard output to memory and nowhere else. An ffmpeg that exits is started again; one that is not installed cannot be
- * mended by waiting, so it is a refusal (`refusal: true`, which is how the messaging contract says so).
+ * The audio goes from the child's standard output, or the helper's socket, to memory and nowhere else. An ffmpeg that exits is started again; one that is not installed cannot be
+ * mended by waiting, so it is a refusal (`refusal: true`, which is how the messaging contract says so). A helper that closes its stream is started again the same way, and one that is not built
+ * or speaks another protocol is a refusal too.
  *
  * A MICROPHONE MACOS HAS NOT GRANTED DOES NOT FAIL: avfoundation then records exact zeros (HEY-71). So `SILENT_FRAMES` frames of nothing but zeros (3 s) are
  * a missing grant, said once on the log and to `onSilence`; the run is ended and a new one is started after `SILENT_RETRY_MS`, so a grant given in System Settings
  * is picked up with no restart, and the service is never restarted in a loop. A real microphone has a noise floor, so a frame with any sample is hearing:
  * `onHearing` is told once per change, not per frame.
  */
-import { type Child, exitOf, killOnAbort, type Processes, type Sleep } from "./seams.ts";
+import { Readable } from "node:stream";
+
+import type { HelperClient } from "./helper-client.ts";
 import { FRAME_SAMPLES, SAMPLE_RATE } from "./levels.ts";
+import { reasonOf } from "./reason.ts";
+import { type Child, exitOf, killOnAbort, type Processes, type Sleep } from "./seams.ts";
 
 const BYTES_PER_SAMPLE = 2;
 const FRAME_BYTES = FRAME_SAMPLES * BYTES_PER_SAMPLE;
@@ -32,6 +37,8 @@ export type Capture = Readonly<{
   device: string; processes: Processes; sleep: Sleep; log: (line: string) => void; signal?: AbortSignal;
   /** The program macOS gives the microphone to, as the log names it when the microphone gives silence. */
   binary?: string;
+  /** The voice helper that records instead of ffmpeg, when the project's `capture` is `"helper"`. */
+  helper?: Pick<HelperClient, "capture">;
   /** Told when the microphone turns to digital silence, and when it hears again after that or for the first time. */
   onSilence?: () => void;
   onHearing?: () => void;
@@ -40,7 +47,10 @@ export type Capture = Readonly<{
 /** How a run of ffmpeg ended: in words, and whether it was ended for digital silence. */
 type Ended = Readonly<{ text: string; silent: boolean }>;
 
-/** Frames of 30 ms from the microphone of `capture` until its signal aborts. THROWS a refusal when there is no ffmpeg. */
+/** One run of whatever records: its chunks of PCM, how it ended once they stop, and the release that ends it. */
+type Recorder = Readonly<{ chunks: AsyncIterable<Buffer>; ending: () => Promise<string>; release: () => void }>;
+
+/** Frames of 30 ms from the microphone of `capture` until its signal aborts. THROWS a refusal when there is no ffmpeg, or the voice helper is not built or speaks another protocol. */
 export async function* captureFrames(capture: Capture): AsyncGenerator<Int16Array> {
   const microphone = new Microphone(capture);
   while (!isAborted(capture.signal)) yield* runThenRest(capture, microphone);
@@ -86,13 +96,13 @@ class Microphone {
 
 const isAborted = (signal: AbortSignal | undefined): boolean => signal?.aborted === true;
 
-/** One run of ffmpeg for `capture`, watched by its `microphone`, and the pause before the next one. */
+/** One run of the recorder for `capture`, watched by its `microphone`, and the pause before the next one. */
 async function* runThenRest(capture: Capture, microphone: Microphone): AsyncGenerator<Int16Array> {
   const ended = yield* oneRun(capture, microphone);
   if (!isAborted(capture.signal)) await restAfter(ended, capture);
 }
 
-/** Waits before `capture` starts ffmpeg again, saying first how it `ended` unless that was digital silence, which was said when it began. */
+/** Waits before `capture` starts its recorder again, saying first how it `ended` unless that was digital silence, which was said when it began. */
 async function restAfter(ended: Ended, capture: Capture): Promise<void> {
   if (ended.silent) return restFor(SILENT_RETRY_MS, capture);
   capture.log(`voice: ${ended.text}; starting it again in ${RESTART_AFTER_MS / 1000} s`);
@@ -104,21 +114,21 @@ async function restFor(ms: number, capture: Capture): Promise<void> {
   for (let rested = 0; rested < ms && !isAborted(capture.signal); rested += REST_PIECE_MS) await capture.sleep(Math.min(REST_PIECE_MS, ms - rested));
 }
 
-/** The frames of one run of ffmpeg for `capture`, which `microphone` ends for digital silence; returns how it ended. */
+/** The frames of one run of the recorder for `capture`, which `microphone` ends for digital silence; returns how it ended. */
 async function* oneRun(capture: Capture, microphone: Microphone): AsyncGenerator<Int16Array, Ended> {
-  const recorder = startRecorder(capture);
+  const recorder = capture.helper === undefined ? ffmpegRecorder(capture) : helperRecorder(capture.helper, capture.signal);
   try {
-    const isSilent = yield* framesUntilSilent(recorder.child, microphone);
+    const isSilent = yield* framesUntilSilent(recorder.chunks, microphone);
     return isSilent ? { text: "the microphone gives digital silence", silent: true } : { text: await recorder.ending(), silent: false };
   } finally {
     recorder.release();
   }
 }
 
-/** The frames of `child` that `microphone` hears as sound or as silence too short to be a missing grant; returns whether the run ended for silence. */
-async function* framesUntilSilent(child: Child, microphone: Microphone): AsyncGenerator<Int16Array, boolean> {
+/** The frames of `chunks` that `microphone` hears as sound or as silence too short to be a missing grant; returns whether the run ended for silence. */
+async function* framesUntilSilent(chunks: AsyncIterable<Buffer>, microphone: Microphone): AsyncGenerator<Int16Array, boolean> {
   microphone.startRun();
-  for await (const frame of framesFrom(child)) {
+  for await (const frame of framesFrom(chunks)) {
     if (microphone.hear(frame) === "silent") return true;
     yield frame;
   }
@@ -126,12 +136,30 @@ async function* framesUntilSilent(child: Child, microphone: Microphone): AsyncGe
 }
 
 /** Starts ffmpeg on the device of `capture`, to be killed when its signal aborts. */
-function startRecorder(capture: Capture) {
+function ffmpegRecorder(capture: Capture): Recorder {
   const child = capture.processes.spawn("ffmpeg", captureArgs(capture.device), { stdio: ["ignore", "pipe", "pipe"] });
   const exit = exitTextOf(child);
   const lastSaid = lastLineOf(child.stderr);
   const ending = async () => [await exit, lastSaid()].filter((part) => part !== "").join(": ");
-  return { child, ending, release: killOnAbort(child, capture.signal) };
+  return { chunks: child.stdout ?? Readable.from([]), ending, release: killOnAbort(child, capture.signal) };
+}
+
+/** Records from the voice `helper`, until `signal` aborts or the run is released. */
+function helperRecorder(helper: Pick<HelperClient, "capture">, signal: AbortSignal | undefined): Recorder {
+  const released = new AbortController();
+  let ended = "the voice helper stopped sending audio";
+  const cut = signal === undefined ? released.signal : AbortSignal.any([signal, released.signal]);
+  return { chunks: recordedBy(helper, cut, (why) => { ended = why; }), ending: () => Promise.resolve(ended), release: () => { released.abort(); } };
+}
+
+/** The chunks of the voice `helper` until `cut` aborts. A helper that cannot be reached ends them, and `ended` is told why; one that refuses (`refusal: true`: not built, another protocol) is thrown. */
+async function* recordedBy(helper: Pick<HelperClient, "capture">, cut: AbortSignal, ended: (why: string) => void): AsyncGenerator<Buffer> {
+  try {
+    yield* helper.capture(cut);
+  } catch (error) {
+    if ((error as { refusal?: boolean }).refusal === true) throw error;
+    ended(`the voice helper could not record: ${reasonOf(error)}`);
+  }
 }
 
 /** How `child` ended, in words. It is read once the frames stop, so its rejection is marked as handled until then. */
@@ -154,11 +182,11 @@ function lastLineOf(stream: Child["stderr"]): () => string {
   return () => said;
 }
 
-/** The output of `child` cut into frames, however it arrives. */
-async function* framesFrom(child: Child): AsyncGenerator<Int16Array> {
+/** The `chunks` of a recorder cut into frames, however they arrive. */
+async function* framesFrom(chunks: AsyncIterable<Buffer>): AsyncGenerator<Int16Array> {
   let pending: Buffer = Buffer.alloc(0);
-  for await (const chunk of child.stdout ?? []) {
-    pending = yield* wholeFrames(Buffer.concat([pending, chunk as Buffer]));
+  for await (const chunk of chunks) {
+    pending = yield* wholeFrames(Buffer.concat([pending, chunk]));
   }
 }
 

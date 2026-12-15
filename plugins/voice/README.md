@@ -73,9 +73,44 @@ A short sound says it woke, took your message, or went to sleep. It is left out 
 ## Speakers and headphones
 
 `duplex` is `half` by default: **while a sound plays, the microphone is ignored**, so the listener never hears itself on speakers. Voice stop during a reply does not work there: use your hotkey,
-or the "Claude stop" Voice Control command.
+or the "Claude stop" Voice Control command. To stop by voice on speakers, use the voice helper (next section).
 
-With headphones, set `"duplex": "full"`: it keeps listening at a raised threshold while a reply plays, and only a stop phrase does anything then. On speakers, `full` would let it hear its own reply.
+With headphones, set `"duplex": "full"`: it keeps listening at a raised threshold while a reply plays, and only a stop phrase does anything then. On speakers, `full` with `ffmpeg` would let it hear its own reply.
+
+## Speakers: the voice helper
+
+On speakers the listener hears its own replies, and only macOS's echo cancellation (`AVAudioEngine` voice processing) removes them. It removes only what **the same program plays**, so with `"capture": "helper"` a small signed app,
+`VoiceHelper.app`, both records the microphone and plays every sound the plugin makes (replies and the short sounds). `ffmpeg`, `ffplay` and `afplay` are not used then. It is the plugin's one piece of native code, and it is optional: without it everything above is as it was.
+
+**Build it, once, on the Mac that will use it** (it needs the Xcode command line tools, `xcode-select --install`):
+
+```sh
+sh plugins/voice/helper/build.sh
+```
+
+It compiles `plugins/voice/helper/VoiceHelper.swift`, signs it with the hardened runtime and the microphone entitlement, and installs it to `~/Library/Application Support/agent-org/VoiceHelper.app`, a path an `agent-org update` does not change.
+It signs ad hoc, which needs no certificate; to use an Apple Development identity, run it with `VOICE_HELPER_SIGN_IDENTITY="Apple Development: Your Name (TEAMID)"`. On a Linux machine it refuses.
+
+**Then turn it on** in the project's `messaging`: `"capture": "helper"`. With it, an absent `duplex` means `full` (an explicit `"duplex": "half"` is honoured), and `agent-org doctor` shows a `voice helper` row instead of the `ffmpeg`,
+`voice microphone` and `voice player` rows.
+
+**The one microphone grant.** The first time the listener starts, macOS asks to let **VoiceHelper** use the microphone; allow it. It is the only grant: the listener's `node` and your terminal need none. It is under
+**System Settings › Privacy & Security › Microphone**, as `VoiceHelper`. If it was denied, the listener hears only silence, says so on its log naming `VoiceHelper.app`, and `agent-org doctor` fails `voice helper` and
+`voice listener microphone` with where to turn it on.
+
+**When a rebuild asks for the grant again.** macOS ties the grant to the app's signature, and an ad-hoc signature changes with the source. So `build.sh` does nothing when the source, `Info.plist`, entitlements and identity are the same as the
+installed app's, and an `agent-org update` never rebuilds it: **the grant stays until you change `plugins/voice/helper/`** (or the identity), and then you allow it once more. A running helper of the old build ends 60 s after the listener
+stops: run `agent-org stop listener`, wait a minute, and `agent-org start listener`.
+
+**What it does:**
+
+- A reply is streamed to the helper as it arrives, and the helper's echo canceller takes that reply out of what the microphone hears. The listener still holds the raised threshold and a 300 ms tail over a playing sound, for what the canceller leaves.
+- **Stop** works over a reply: say "stop", "stop Claude" or "Claude stop" and the playback stops at once, and the liaison is interrupted as before.
+- **Barge-in:** talk over a reply for 300 ms and it stops while you are still talking. What you said is then heard as any utterance is: forwarded if the listener is awake, and acted on if it was a stop phrase. Barge-in cuts the speech and not the liaison:
+  it sends no stop unless you said one. It works asleep too, and then only "hey Claude" or a stop phrase does anything.
+- The helper starts when the listener, or a reply from another process, first needs it, through `open`, and **opens the microphone only while a listener reads it**: `agent-org stop listener` is still the hard mute. It quits 60 s after its last connection.
+- It talks over a Unix socket at `<state>/voice/helper.sock`, readable by you alone. Its path must be under 104 bytes (macOS's limit), which a long state directory can break: the plugin then says so by name.
+- A helper built from another checkout (another protocol number) is refused by name, with "rebuild it".
 
 ## Settings
 
@@ -86,11 +121,12 @@ All are keys of `messaging`.
 | `sttUrl` | `http://127.0.0.1:2022/v1` | the transcription server |
 | `ttsUrl` | `http://127.0.0.1:8880/v1` | the speech server |
 | `voice` | `af_heart` | a Kokoro voice |
-| `inputDevice` | `0` | the `avfoundation` audio device (`ffmpeg -f avfoundation -list_devices true -i ""` lists them) |
+| `inputDevice` | `0` | the `avfoundation` audio device (`ffmpeg -f avfoundation -list_devices true -i ""` lists them); not used with `capture: "helper"` |
+| `capture` | `ffmpeg` | `ffmpeg` (ffmpeg records, ffplay or afplay speak) or `helper` (the signed `VoiceHelper.app` does both, with echo cancellation: see "Speakers: the voice helper") |
 | `wakePhrases` | `["hey claude"]` | what wakes it, at the start of an utterance |
 | `stopPhrases` | `["stop", "stop claude", "claude stop"]` | what stops it, as a whole utterance |
 | `sleepAfterSeconds` | `120` | the quiet after which it sleeps |
-| `duplex` | `half` | `half` or `full` |
+| `duplex` | `half`, and `full` with `capture: "helper"` | `half` or `full` |
 | `earcons` | `true` | the short sounds |
 | `speak` | `true` | `false` writes replies to the log instead of saying them |
 
@@ -100,7 +136,7 @@ All are keys of `messaging`.
 
 - **Asleep:** only utterances shorter than 2.5 s are transcribed, to hear the wake phrase. What was not the wake phrase is dropped: no ledger line, no log, no queue.
 - **Awake:** what you say goes where every message goes. The ledger holds its length and SHA-256, never the words.
-- **Audio** stays in memory. The one sound file ever written is a reply played by `afplay`: it is readable by you alone and removed after playing.
+- **Audio** stays in memory. The one sound file ever written is a reply played by `afplay`: it is readable by you alone and removed after playing. With the voice helper no sound file is written at all: a reply goes to the helper over its socket as it arrives.
 - `<state>/voice/` holds the speech queue, which every process shares, so two replies never overlap: numbers and pids, no text. It also holds `microphone.json`, which says whether the listener hears or only gets silence, with the program and its pid, for `agent-org doctor`: no audio and no words.
 
 Whoever is in the room can speak to it. The liaison is told that nobody verified who spoke, and nothing said can approve anything.

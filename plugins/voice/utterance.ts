@@ -30,6 +30,16 @@ export class Utterance {
     if (!isSilent) this.#voicedUntil = this.#frames.length;
   }
 
+  /** How long somebody has spoken so far: from the first loud frame to the last one that was loud enough. */
+  get voicedMs(): number {
+    return (this.#voicedUntil - this.#voicedFrom) * FRAME_MS;
+  }
+
+  /** Whether it began over a playing reply. */
+  get overPlayback(): boolean {
+    return this.#overPlayback;
+  }
+
   get isOver(): boolean {
     return this.#silent >= framesIn(VAD.endSilenceMs) || this.#frames.length >= framesIn(VAD.maxMs);
   }
@@ -37,7 +47,7 @@ export class Utterance {
   /** The segment, or null when what was voiced is too short or too quiet. */
   segment(): Segment | null {
     const voiced = this.#frames.slice(this.#voicedFrom, this.#voicedUntil);
-    const voicedMs = voiced.length * FRAME_MS;
+    const { voicedMs } = this;
     if (voicedMs < VAD.minVoicedMs || levelDb(joined(voiced)) < VAD.gateDb) return null;
     return { samples: joined(this.#frames), voicedMs, overPlayback: this.#overPlayback };
   }

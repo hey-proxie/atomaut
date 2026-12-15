@@ -1,8 +1,14 @@
 // @ts-check
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
+import { after } from "node:test";
+import { rmSync, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { FakeHelper, type FakeHelperOptions, shortDirectory } from "./fake-helper.ts";
+import { helperAppAt } from "./helper-client.ts";
 import { doctorChecks } from "./index.ts";
 import type { MicrophoneState } from "./microphone-state.ts";
 
@@ -111,4 +117,79 @@ test("a listener that hears passes, one that heard only silence and is gone pass
   assert.equal((await listenerRow(stateFile("hearing", endedPid())))?.detail, `the last listener (${LISTENER}) heard the microphone; it is not running`);
   const none = await listenerRow();
   assert.deepEqual([none?.ok, none?.detail, none?.fix], [true, "the listener service has not opened the microphone yet", null]);
+});
+
+/** Doctor over a Mac with the voice helper: `built` says whether the app is there, `codesign` what verifying it answers, `running` a helper that is, and `listener` what the listener wrote. */
+function withHelper({ built = true, codesign = 0, running, listener }: { built?: boolean; codesign?: number; running?: FakeHelperOptions; listener?: MicrophoneState } = {}) {
+  const stateDir = shortDirectory("vhd-");
+  const home = "/Users/me";
+  const app = helperAppAt(home);
+  const helper = new FakeHelper(join(stateDir, "voice", "helper.sock"), running);
+  if (running !== undefined) helper.start();
+  if (listener !== undefined) {
+    mkdirSync(join(stateDir, "voice"), { recursive: true });
+    writeFileSync(join(stateDir, "voice", "microphone.json"), JSON.stringify(listener));
+  }
+  after(() => { helper.quit(); rmSync(stateDir, { recursive: true, force: true }); });
+  const ran: string[] = [];
+  const base = deps({});
+  const world = fakePluginDeps({
+    ...base.deps, env: { HOME: home, PATH: "" }, stateDir, mode: (path) => (path === app && built ? 0o755 : null),
+    readFile: (path) => readFileSync(path, "utf8"),
+    execAsync: async (file, args) => {
+      ran.push([file, ...args].join(" "));
+      return { status: file === "codesign" ? codesign : 99, stdout: "", stderr: codesign === 0 ? "" : "code object is not signed at all\n" };
+    },
+  });
+  return { world, ran, app, stateDir };
+}
+
+test("HEY-72: with the voice helper doctor shows the helper's row and not ffmpeg's, the microphone's or the player's, which the plugin no longer uses", async () => {
+  const { world, ran, app } = withHelper();
+  const checks = await doctorChecks({ capture: "helper" }, world);
+  assert.deepEqual(checks.map(({ name, ok }) => [name, ok]), [["voice Whisper", true], ["voice Kokoro", true], ["voice helper", true], ["voice listener microphone", true]]);
+  assert.deepEqual(ran, [`codesign --verify --strict ${app}`], "ffmpeg is never run");
+  assert.equal(checks[2].detail, `${app} is built and signed; it is not running, and starts when the listener or a reply needs it`);
+});
+
+test("HEY-72: with ffmpeg there is no voice helper row", async () => {
+  assert.equal((await doctorChecks({}, deps().deps)).some(({ name }) => name === "voice helper"), false);
+});
+
+test("HEY-72: an app that is not built, or whose signature does not verify, fails the helper's row and says to run build.sh", async () => {
+  const missing = (await doctorChecks({ capture: "helper" }, withHelper({ built: false }).world)).find(({ name }) => name === "voice helper");
+  assert.deepEqual([missing?.ok, missing?.detail, missing?.fix], [false, `${helperAppAt("/Users/me")} is not there`, "build and sign it on this Mac: sh plugins/voice/helper/build.sh"]);
+  const unsigned = (await doctorChecks({ capture: "helper" }, withHelper({ codesign: 1 }).world)).find(({ name }) => name === "voice helper");
+  assert.deepEqual([unsigned?.ok, unsigned?.detail], [false, `${helperAppAt("/Users/me")} does not pass codesign --verify: code object is not signed at all`]);
+});
+
+test("HEY-72: a helper that runs says its protocol and the microphone's state; one that is denied the microphone, or of another protocol, fails", async () => {
+  const row = async (running: FakeHelperOptions) => (await doctorChecks({ capture: "helper" }, withHelper({ running }).world)).find(({ name }) => name === "voice helper");
+  assert.deepEqual([(await row({}))?.ok, (await row({}))?.detail], [true, "the helper runs (protocol 1) and the microphone is granted"]);
+  const denied = await row({ microphone: "denied" });
+  assert.deepEqual([denied?.ok, denied?.detail, denied?.fix], [false, "macOS has denied the microphone to the voice helper", "System Settings › Privacy & Security › Microphone: turn on VoiceHelper"]);
+  const old = await row({ version: 9 });
+  assert.deepEqual([old?.ok, old?.detail], [false, "the running helper speaks protocol 9, and this plugin 1"]);
+});
+
+test("HEY-72: a listener that hears only silence through the helper is told to turn on VoiceHelper, by its path, and not node", async () => {
+  const app = helperAppAt("/Users/me");
+  const listener: MicrophoneState = { state: "silent", binary: app, pid: process.pid, at: "2026-12-15T07:00:00.000Z" };
+  const row = (await doctorChecks({ capture: "helper" }, withHelper({ listener }).world)).find(({ name }) => name === "voice listener microphone");
+  assert.equal(row?.ok, false);
+  assert.equal(row?.detail, `the listener (${app}) hears only digital silence: macOS has not granted it the microphone`);
+  assert.match(row?.fix ?? "", new RegExp(`^System Settings › Privacy & Security › Microphone: turn on VoiceHelper \\(${app.replaceAll("(", "\\(")}\\)\\.`));
+});
+
+test("HEY-72: a state folder whose helper socket could never be bound is one failed row naming the path, not a crash", async () => {
+  const long = fakePluginDeps({ ...deps().deps, env: { HOME: "/Users/me" }, stateDir: `/${"a".repeat(110)}` });
+  const checks = await doctorChecks({ capture: "helper" }, long);
+  assert.deepEqual(checks.map(({ name, ok }) => [name, ok]), [["voice helper", false]]);
+  assert.match(checks[0].detail, /over the 103 macOS allows/);
+});
+
+test("HEY-72: a failure of the ffmpeg rows is still doctor's to show, and is not relabelled as the voice helper's", async () => {
+  const world = deps();
+  const broken = fakePluginDeps({ ...world.deps, execAsync: async () => { throw new Error("spawn EMFILE"); } });
+  await assert.rejects(doctorChecks({}, broken), /spawn EMFILE/);
 });

@@ -99,3 +99,13 @@ test("a new send after a clear is not taken for the one that was cut", () => {
   cut.release();
   assert.equal(fresh.isCurrent(), true, "releasing the cut send leaves the new one, whose number it had");
 });
+
+test("HEY-72: a sound the voice helper plays is on record with its sender's pid and no file, and clear names it as the helper's, so that it is stopped by telling the helper", () => {
+  const { directory, first, second } = queues();
+  first.claim().playingInHelper(77);
+  const onRecord = JSON.parse(readFileSync(join(directory, "player.json"), "utf8")) as Record<string, unknown>;
+  assert.deepEqual([Object.keys(onRecord).sort(), onRecord.pid, onRecord.helper, second.isPlaying()], [["helper", "pid", "ticket"], 77, true, true]);
+  const player = second.clear();
+  assert.deepEqual([player?.helper, player?.pid, player?.file], [true, 77, undefined]);
+  assert.equal(second.isPlaying(), false);
+});

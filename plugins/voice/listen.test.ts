@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { createIntentHandler } from "../../src/messaging/intent.ts";
 import { createLedger } from "../../src/messaging/ledger.ts";
 import type { InboundEvent, ListenOptions } from "../../src/messaging/provider-contract.ts";
-import { SHORT_UTTERANCE_MS, ECHO_TAIL_MS, type ListenerPorts, runListener } from "./listen.ts";
+import { BARGE_IN_MS, SHORT_UTTERANCE_MS, ECHO_TAIL_MS, type ListenerPorts, runListener } from "./listen.ts";
 import { DEFAULTS } from "./settings.ts";
 import { FRAME_MS, FRAME_SAMPLES } from "./levels.ts";
 
@@ -22,6 +22,9 @@ const settle = () => new Promise<void>((resolve) => { setImmediate(resolve); });
 type Room = {
   /** The room is speaking: `words` are what Whisper will hear in it (null for noise), over the milliseconds `options` says. */
   say(words: string | null, options?: { ms?: number }): Promise<void>;
+  /** The room is speaking `words` for `ms`, and has not finished: the utterance is still being heard. `hush` is what ends it. */
+  talk(words: string | null, ms: number): Promise<void>;
+  hush(): Promise<void>;
   quiet(ms: number): Promise<void>;
   /** A sound of the plugin's own starts (`on`) or stops. */
   playing(on: boolean): void;
@@ -69,11 +72,15 @@ async function listen(scene: (room: Room, did: string[]) => Promise<void>, { rep
   }
   const room: Room = {
     async say(heard, { ms = 900 } = {}) {
+      await room.talk(heard, ms);
+      await room.hush();
+    },
+    async talk(heard, ms) {
       const amplitude = BASE_AMPLITUDE + words.length * AMPLITUDE_STEP;
       words.push(heard);
       await feed(amplitude, Math.ceil(ms / FRAME_MS));
-      await feed(0, 30);
     },
+    hush: () => feed(0, 30),
     quiet: (ms) => feed(0, Math.ceil(ms / FRAME_MS)),
     playing: (on) => { playing = on; queued = on; },
     queued: (on) => { queued = on; },
@@ -281,4 +288,97 @@ test("a forward that fails is logged, and the listener goes on", async () => {
   }, { forward: () => { calls += 1; throw new Error("the queue would not load"); } });
   assert.equal(calls, 2);
   assert.deepEqual(heard.logged, ["voice: forwarding a message failed: the queue would not load", "voice: forwarding a message failed: the queue would not load"]);
+});
+
+const OVER_THE_REPLY = { duplex: "full", capture: "helper" } as const;
+
+test("HEY-72 barge-in: talking over a playing reply for 300 ms cuts it at once, before the utterance ends, and sends no stop intent", async () => {
+  const heard = await listen(async (room, did) => {
+    room.playing(true);
+    await room.talk("what is ready", BARGE_IN_MS);
+    assert.deepEqual(did, ["interrupt"], "cut while the person is still talking");
+    await room.hush();
+    assert.deepEqual(did, ["interrupt"], "asleep, what was said after the cut is not forwarded and is no intent");
+  }, OVER_THE_REPLY);
+  assert.deepEqual([heard.did, heard.accepted], [["interrupt"], []]);
+});
+
+test("HEY-72 barge-in: 270 ms is not enough, and the reply plays on", async () => {
+  const heard = await listen(async (room, did) => {
+    room.playing(true);
+    await room.talk("a cough", BARGE_IN_MS - FRAME_MS);
+    await room.hush();
+    assert.deepEqual(did, []);
+  }, OVER_THE_REPLY);
+  assert.deepEqual(heard.did, []);
+});
+
+test("HEY-72 barge-in: awake, what was said over the reply is then heard as any utterance is, and forwarded once, after the cut", async () => {
+  const heard = await listen(async (room, did) => {
+    await room.say("hey claude");
+    room.playing(true);
+    await room.talk("and the second one", 600);
+    assert.deepEqual(did.slice(-1), ["interrupt"]);
+    await room.hush();
+  }, OVER_THE_REPLY);
+  assert.deepEqual(heard.did, [...WOKE, "interrupt", "offset", "forward and the second one"]);
+});
+
+test("HEY-72 barge-in: a stop phrase said over the reply, long enough to cut it, also sends the stop intent, awake or asleep", async () => {
+  const awake = await listen(async (room) => {
+    await room.say("hey claude");
+    room.playing(true);
+    await room.say("claude stop", { ms: 600 });
+  }, OVER_THE_REPLY);
+  assert.deepEqual(awake.did, [...WOKE, "interrupt", "interrupt", "intent stop"]);
+  const asleep = await listen(async (room) => {
+    room.playing(true);
+    await room.say("stop", { ms: 600 });
+  }, OVER_THE_REPLY);
+  assert.deepEqual(asleep.did, ["interrupt", "interrupt", "intent stop"], "the cut already emptied the queue, and the person's stop is still the liaison's");
+});
+
+test("HEY-72 barge-in: a stop phrase shorter than 300 ms is still a stop, by the path it always had", async () => {
+  const heard = await listen(async (room) => {
+    room.playing(true);
+    await room.say("stop", { ms: BARGE_IN_MS - FRAME_MS });
+  }, OVER_THE_REPLY);
+  assert.deepEqual(heard.did, ["interrupt", "intent stop"]);
+});
+
+test("HEY-72 barge-in: one utterance cuts once, and the next one over the next reply cuts again", async () => {
+  const heard = await listen(async (room) => {
+    room.playing(true);
+    await room.say("first", { ms: 1500 });
+    room.playing(true);
+    await room.say("second", { ms: 1500 });
+  }, OVER_THE_REPLY);
+  assert.deepEqual(heard.did, ["interrupt", "interrupt"]);
+});
+
+test("HEY-72 barge-in: it needs the helper's capture and full duplex: with ffmpeg, or in half duplex, talking over a reply cuts nothing", async () => {
+  for (const settings of [{ duplex: "full", capture: "ffmpeg" }, { duplex: "half", capture: "helper" }] as const) {
+    const heard = await listen(async (room) => {
+      room.playing(true);
+      await room.say("what is ready", { ms: 1500 });
+    }, settings);
+    assert.deepEqual(heard.did, [], JSON.stringify(settings));
+  }
+});
+
+test("HEY-72 barge-in: a reply that ended while the person went on talking is not cut again, and what they said is not lost", async () => {
+  const heard = await listen(async (room) => {
+    await room.say("hey claude");
+    room.playing(true);
+    await room.talk("tell me more", 200);
+    room.playing(false);
+    await room.talk("about that", 400);
+    await room.hush();
+  }, OVER_THE_REPLY);
+  assert.deepEqual(heard.did, [...WOKE, "offset", "forward about that"], "no interrupt: nothing was left to cut, and the utterance is forwarded (the room's loudest words are what the fake Whisper hears)");
+});
+
+test("HEY-72 barge-in: the ticket's number, 300 ms of voiced speech, and not whatever the constant says", () => {
+  assert.equal(BARGE_IN_MS, 300);
+  assert.equal(BARGE_IN_MS / FRAME_MS, 10);
 });

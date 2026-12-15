@@ -63,7 +63,7 @@ class Turn {
 
   async #playInTurn(ports: TurnPorts, play: Play): Promise<Outcome> {
     if (!await awaitTurn(this.#claim, ports)) return { interrupted: true };
-    await play({ signal: this.#cut.signal, hold: (child, file) => this.#hold(child, file) });
+    await play({ signal: this.#cut.signal, hold: (child, file) => this.#hold(child, file), holdHelper: () => this.#holdHelper() });
     return { interrupted: !this.#claim.isCurrent() };
   }
 
@@ -71,6 +71,12 @@ class Turn {
   #hold(child: Child, file?: string): void {
     if (child.pid === undefined) return;
     this.#claim.playing(child.pid, file);
+    this.#noticeCut();
+  }
+
+  /** Records that the voice helper plays for this send. An interrupt before this did not see it, so the ticket is read again after. */
+  #holdHelper(): void {
+    this.#claim.playingInHelper(process.pid);
     this.#noticeCut();
   }
 
