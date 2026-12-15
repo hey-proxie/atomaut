@@ -24,7 +24,7 @@ import { PUBLISHED_FILE } from "../plugins/contracts/publisher.ts";
 import type { TrackerWriting } from "../plugins/contracts/tracker.ts";
 import { DECISIONS_FILE, MAX_CREATED, PRIORITIES, type Priority } from "./writer.ts";
 import { repoOfProject } from "./project-repo.ts";
-import { outcomeExamples } from "./outcome.ts";
+import { OUTCOME_FILE, outcomeExamples } from "./outcome.ts";
 import { closingWordsOf } from "./ticket-references.ts";
 import { ESCALATION_RULE } from "./escalation.ts";
 import { DISPUTE_PHRASES } from "./standoff-dispute.ts";
@@ -48,8 +48,8 @@ import { commentsText, type CommentsRead } from "./ticket-comments.ts";
 import { localReviewStep } from "./local-review-record.ts";
 import { lessonsText, type RepoLessons } from "./retro/lessons-brief.ts";
 
-/** The file a worker writes last, and the one thing the pool and the stop hook read to know a run has ended. */
-export const OUTCOME_FILE = "outcome.json";
+/** The file a worker writes last, and the one thing the pool and the stop hook read to know a run has ended. It is defined in `outcome.ts`, which reads it. */
+export { OUTCOME_FILE };
 /**
  * Beside the outcome file once a person answers a parked run or talks to a finished one: the time (ms) the outcome it parked on was final. The stop
  * hook judges an outcome written at or before it as no outcome, so the worker writes a new one. Nothing is moved (A11-152).
@@ -151,6 +151,8 @@ export const PR_REVIEW_FILE = "pr-review.json";
 export const PR_REVIEW_LOG_FILE = "pr-review-log";
 /** What a publish run writes beside its outcome file: the messages it posted, as `{ "links": ["<message url>", ...] }`. The publisher contract names it (A11-158). */
 export { PUBLISHED_FILE };
+/** A publish run's brief. It lives in `publish-protocol.ts`, a leaf a publisher plugin's helpers reach without this file (HEY-92). */
+export { publishBriefText } from "./publish-protocol.ts";
 
 /**
  * How a review round waits on its own processes. It never waits on CI or on the review ({@link END_AT_PUSH}). A worker that ended its turn to wait on a process it started was read as a run that stopped: the Stop hook let the third stop through, the
@@ -1011,45 +1013,6 @@ function askedRound(who: string, conflict: string | undefined, feedback: string 
   if (conflict !== undefined) return answerRound(who, `${asked}\n\nThe board handed this run back because:\n\n${quoted(conflict)}`, MERGE_FIRST, prReview);
   if (feedback !== undefined) return answerRound(who, `${asked}\n\nThe merge of the blocker's branch into yours conflicted:\n\n${quoted(feedback)}`, MERGE_FIRST, prReview);
   return answerRound(who, asked, null, prReview);
-}
-
-/**
- * A publish run's brief, as markdown: post the pull requests a person chose with this machine's instruction, and write down the messages it
- * posted. `run` is the host file's `tickets.publish.run`, with the pull requests, one per line, and the run's folder filled in.
- */
-export function publishBriefText({ dir, prs, run }: { dir: string; prs: readonly PullRequest[]; run: string }): string {
-  const urls = prs.map(({ url }) => url);
-  return `# Publish ${urls.length} pull request${urls.length === 1 ? "" : "s"}
-
-You are an unattended publisher. A person chose these pull requests on the board and pressed Publish. Nobody will answer a question.
-
-${urls.map((url) => `- ${url}`).join("\n")}
-
-## What to do
-
-${run.replaceAll("{prs}", urls.join("\n")).replaceAll("{dir}", dir)}
-
-Post each pull request once. Change no code, and open, edit or merge no pull request.
-
-${MISSING_SKILL}
-
-${STALLING_COMMANDS}
-
-## The files you write
-
-Write \`${dir}/${PUBLISHED_FILE}\` once the messages are posted, with the web address of each message you posted:
-
-\`\`\`json
-{ "links": ["<message url>"] }
-\`\`\`
-
-Then write \`${dir}/${OUTCOME_FILE}\` as the last thing you do, with exactly one of:
-
-\`\`\`json
-${outcomeExamples(["published"])}
-{ "kind": "needs-human", "reason": "<why the messages could not be posted, which the board shows as the run's failure>" }
-\`\`\`
-`;
 }
 
 /** The hook command a settings file names: this tool's `ticket:hook`, by absolute path, so it runs without the tool on `PATH`. */
