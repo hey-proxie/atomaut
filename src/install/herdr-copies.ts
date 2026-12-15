@@ -11,7 +11,7 @@
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, realpathSync } from "node:fs";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { Check } from "./doctor.ts";
 
 /** One installation folder, `<plugin>/<generation>`, under the plugin folder it is in (`devswha.ovis`). */
@@ -68,7 +68,15 @@ export function readHerdrCopies(configDir: string, pluginsJson: string | null, d
 function protectedRoots(dir: string, pluginsJson: string | null, deps: HerdrCopiesDeps): string[] | null {
   if (pluginsJson === null || !deps.exists(dir)) return null;
   const roots = parsedList(pluginsJson)?.flatMap(rootOf);
-  return roots === undefined ? null : roots.map((root) => deps.realpath(root) ?? resolve(root));
+  return roots === undefined ? null : roots.map((root) => canonicalRoot(root, deps));
+}
+
+/** `root` through its nearest existing ancestor's canonical path, read through `deps`, so a root that is not there yet is compared on the same footing as the checkout it may sit in. */
+function canonicalRoot(root: string, deps: HerdrCopiesDeps): string {
+  const real = deps.realpath(root);
+  if (real !== null) return real;
+  const parent = dirname(root);
+  return parent === root ? resolve(root) : join(canonicalRoot(parent, deps), basename(root));
 }
 
 function parsedList(text: string): unknown[] | null {
@@ -102,7 +110,8 @@ function isCurrent({ path }: HerdrCopy, roots: readonly string[], deps: HerdrCop
 
 function isInside(path: string, folder: string): boolean {
   const from = relative(folder, path);
-  return from === "" || (!from.startsWith("..") && !isAbsolute(from));
+  const leavesFolder = from === ".." || from.startsWith(`..${sep}`) || isAbsolute(from);
+  return !leavesFolder;
 }
 
 /**
@@ -135,7 +144,7 @@ function waiting(copies: HerdrCopies): Check {
   const { left, bytes } = copies;
   const size = bytes === null ? "" : ` (${formatBytes(bytes)})`;
   const older = `${left.length} older plugin ${plural(left.length, "copy", "copies")}${size}`;
-  return passing(`${older} wait for herdr to free ${plural(left.length, "it", "them")} when it next starts${untrackedSentence(copies)}`);
+  return passing(`${older} ${plural(left.length, "waits", "wait")} for herdr to free ${plural(left.length, "it", "them")} when it next starts${untrackedSentence(copies)}`);
 }
 
 /** What is said of the `untracked` folders under `dir` that herdr never frees: nothing when there are none. */
@@ -172,11 +181,11 @@ function canonical(path: string): string | null {
   }
 }
 
-/** `du -sk` over every one of `paths` at once, summed in bytes; null when it fails, times out, or does not name each path. */
+/** `du -sk` over every one of `paths` at once, summed in bytes; null when it cannot start, times out, or does not name each path. A folder it could not read in full (du exits 1 and still prints a size) counts as far as it was read. */
 function duBytes(paths: readonly string[]): number | null {
   if (paths.length === 0) return 0;
   const result = spawnSync("du", ["-sk", "--", ...paths], { encoding: "utf8", timeout: DU_TIMEOUT_MS });
-  return result.error !== undefined || result.status !== 0 ? null : kibibytesIn(result.stdout, paths.length);
+  return result.error === undefined ? kibibytesIn(result.stdout, paths.length) : null;
 }
 
 /** The bytes the lines of `output`, from `du -sk`, add up to, or null unless there is one size line for each of `count` paths. */

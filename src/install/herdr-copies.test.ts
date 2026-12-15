@@ -4,7 +4,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { formatBytes, type HerdrCopies, type HerdrCopiesDeps, herdrCopiesChecks, readHerdrCopies, realHerdrCopiesDeps } from "./herdr-copies.ts";
@@ -78,6 +78,18 @@ test("HEY-87: a plugin_root given through a symlink or a `..` alias of the curre
   assert.deepEqual(herdr.read([inside], sizes(1))?.left.map(({ path }) => path), [join(herdr.installations, PLUGIN, "200-0")], "a root inside the checkout");
 });
 
+test("HEY-87: a plugin_root in a folder named like `..x` inside the checkout is still inside it, and one that does not exist yet is compared by its nearest existing ancestor", () => {
+  const herdr = herdrConfig();
+  const current = herdr.generation("100-0");
+  herdr.generation("200-0");
+  const left = [join(herdr.installations, PLUGIN, "200-0")];
+  assert.deepEqual(herdr.read([join(current, "..x")], sizes(1))?.left.map(({ path }) => path), left, "a folder whose name starts with two dots");
+  const linked = join(herdr.config, "linked-installations");
+  symlinkSync(herdr.installations, linked);
+  const throughLink = join(linked, PLUGIN, "100-0", "checkout", "not-there-yet", "server");
+  assert.deepEqual(herdr.read([throughLink], sizes(1))?.left.map(({ path }) => path), left, "a root that is not there, reached through a symlink");
+});
+
 test("HEY-87: two plugins.json entries for one repository (an id rename) protect both of their generations, and an entry of another plugin protects its own", () => {
   const herdr = herdrConfig();
   const first = herdr.generation("100-0");
@@ -121,7 +133,7 @@ test("HEY-87: the disk usage is asked once, for the left folders only, and not a
   assert.equal(herdr.read([current], sizes(null))?.bytes, null);
 });
 
-test("HEY-87: the real disk usage sums the folders' sizes, and gives null for a folder it cannot read", () => {
+test("HEY-87: the real disk usage keeps the size of a folder it could not read in full, and gives null when it names no size", () => {
   const herdr = herdrConfig();
   const current = herdr.generation("100-0");
   const first = herdr.generation("200-0");
@@ -129,6 +141,14 @@ test("HEY-87: the real disk usage sums the folders' sizes, and gives null for a 
   const copies = herdr.read([current]);
   assert.equal(copies?.left.length, 1);
   assert.ok((copies?.bytes ?? 0) >= 2 * MIB, `du counted ${copies?.bytes}`);
+  const locked = join(first, "locked");
+  mkdirSync(locked);
+  writeFileSync(join(locked, "inside"), Buffer.alloc(MIB));
+  chmodSync(locked, 0o000);
+  const partial = realHerdrCopiesDeps.usage([first]);
+  chmodSync(locked, 0o700);
+  const reading = process.getuid?.() === 0 ? "root reads it all" : "partial";
+  assert.ok((partial ?? 0) >= 2 * MIB, `${reading}: du counted ${partial}`);
   assert.equal(realHerdrCopiesDeps.usage([join(herdr.config, "no-such-folder")]), null);
   assert.equal(realHerdrCopiesDeps.usage([]), 0);
 });
@@ -158,7 +178,7 @@ test("HEY-87: nothing left is an ok row with no fix", () => {
 });
 
 test("HEY-87: one or two copies under a gibibyte are an ok row that says how many and how big, with no warning and no fix", () => {
-  assert.deepEqual(herdrCopiesChecks(copiesOf(1, 350 * MIB)), [{ name: "herdr plugin copies", ok: true, detail: "1 older plugin copy (350 MB) wait for herdr to free it when it next starts", fix: null }]);
+  assert.deepEqual(herdrCopiesChecks(copiesOf(1, 350 * MIB)), [{ name: "herdr plugin copies", ok: true, detail: "1 older plugin copy (350 MB) waits for herdr to free it when it next starts", fix: null }]);
   const two = herdrCopiesChecks(copiesOf(2, GIB - 1))[0];
   assert.deepEqual([two.ok, two.warning, two.fix], [true, undefined, null]);
   assert.equal(two.detail, "2 older plugin copies (1024 MB) wait for herdr to free them when it next starts");
