@@ -183,7 +183,7 @@ class SeatKeeper {
     if (!(await this.#confirmedAbsent())) return;
     const launch = this.#launch();
     if (typeof launch === "string") return this.#say(`liaison: not started: ${launch}`);
-    await this.#closeAll(stale, "it has no agent");
+    if (!(await this.#closeAll(stale, "it has no agent"))) return;
     const opened = await openPaneAsync(this.#call, LIAISON_SEAT, liaisonPaneEnv(this.#hostFile), this.#folder, { session: this.#session, tmpBase: this.#ctx.runTmpBase });
     if ("refusal" in opened) return this.#say(`liaison: not started: ${opened.refusal}`);
     await this.#launchIn(opened, launch, stale);
@@ -261,22 +261,29 @@ class SeatKeeper {
     return listed !== undefined && listed.status !== "unknown";
   }
 
-  /** Close each workspace of `seat`, for `why`. A close herdr refuses is said and the next is still tried. */
-  async #closeAll(seat: readonly ListedAgent[], why: string): Promise<void> {
-    for (const agent of seat) await this.#close(agent, why);
+  /**
+   * Close each workspace of `seat`, for `why`. A close herdr refuses is said and the next is still tried. True when every one is closed, so a start that follows never leaves a second workspace under the label.
+   * @param seat the workspaces to close
+   * @param why what is said of each close
+   */
+  async #closeAll(seat: readonly ListedAgent[], why: string): Promise<boolean> {
+    const closed = await Promise.all(seat.map((agent) => this.#close(agent, why)));
+    return closed.every(Boolean);
   }
 
   /**
    * Close the workspace of `agent`, and say it.
    * @param agent the listed workspace
    * @param why what is said of the close
+   * @returns whether the workspace is closed
    */
-  async #close(agent: ListedAgent, why: string): Promise<void> {
+  async #close(agent: ListedAgent, why: string): Promise<boolean> {
     const { workspace, status } = agent;
-    if (workspace === undefined) return this.#say("liaison: a workspace labelled liaison has no id in herdr's listing, so it was not closed");
+    if (workspace === undefined) return this.#refused("liaison: a workspace labelled liaison has no id in herdr's listing, so it was not closed");
     const refusal = await this.#closing(workspace);
     if (refusal === null) this.#done(`liaison: closed workspace ${workspace} (session ${this.#session}, it was ${status}): ${why}`);
     else this.#say(`liaison: could not close workspace ${workspace}: ${refusal}`);
+    return refusal === null;
   }
 
   /** Close `workspace`: null when herdr did, else the first line of what it refused with. */

@@ -131,7 +131,7 @@ function boardSeat(shape: HostShape = { messaging: VOICE }, options: SeatOptions
     wait: async () => {}, trustDirs: (dirs) => { trusted.push(...dirs); } });
   const calls = (): string[][] => made.herdr.calls.filter((args) => !args.includes("list") && !(args.includes("read") && args.includes("pane")));
   return {
-    ...made, ctx, hostFile, agentless, trusted, failing, calls, folder: join(made.settings.stateDir, LIAISON_FOLDER),
+    ...made, ctx, hostFile, agentless, trusted, failing, calls, closing: made.herdr.closing, folder: join(made.settings.stateDir, LIAISON_FOLDER),
     setHost: (next: HostShape) => writeFileSync(hostFile, hostText(next)),
     advance: (ms: number) => { clock += ms; },
     sweep: async () => { keepLiaisonSeat(ctx); await liaisonSeatSettled(ctx); },
@@ -259,6 +259,17 @@ test("scenario 1: a start herdr refuses closes the workspace it opened, and the 
   board.advance(LIAISON_EVERY_MS);
   await board.sweep();
   assert.deepEqual(writesOf(board.calls()).slice(-2), ["workspace create", "agent start"]);
+});
+
+test("scenario 1: a dead seat's workspace herdr will not close is not followed by a second workspace under the label", async () => {
+  const board = boardSeat();
+  board.status.set(LIAISON_SEAT, "unknown");
+  board.agentless.add(LIAISON_SEAT);
+  board.closing.refusal = "pane is busy";
+  const said = await logged(board.sweep);
+  assert.deepEqual(writesOf(board.calls()), ["workspace close"]);
+  assert.equal(said.length, 1);
+  assert.match(said[0], /^liaison: could not close workspace \S+: /);
 });
 
 test("scenario 1: sweeps are a minute apart", async () => {
