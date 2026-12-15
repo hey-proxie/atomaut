@@ -26,7 +26,9 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { folderOf, settingsRootOf, type DeclaredFolders } from "../lib/settings-root.ts";
-import { hasTicketOnlyShape } from "../ticket-mode/ticket-only-shape.ts";
+import { hasTicketOnlyShape, TICKET_ONLY_CHECKOUT } from "../ticket-mode/ticket-only-shape.ts";
+
+export { TICKET_ONLY_CHECKOUT };
 import { blockSettings, defaultCatalog, pluginNamed, pluginsOfConcern } from "../plugins/registry.ts";
 
 export const PROJECT_FILE = ".agent-org/project.json";
@@ -85,6 +87,35 @@ export const TICKET_HOST_SETS_MESSAGING = "A ticket-only host sets messaging in 
 /** The refusal of `field` of the key at `place` for `reason`; `field` is the path below the key (empty for the key itself). */
 const refusalAt = (place: Place, field: string, reason: string): MessagingConfigRefusal =>
   new MessagingConfigRefusal(field === "" ? place.key : `${place.key}.${field}`, reason, place.source);
+
+/**
+ * THE ONE CHOICE OF WHERE THIS HOST HOLDS ITS MESSAGING (HEY-104), for the commands that run on a host and read what it set: `messaging:listen` and `chairman:reply`.
+ * A ticket-only host (its `root` is the blank {@link TICKET_ONLY_CHECKOUT}) has no project, so it reads `tickets.messaging` of the host file at `hostPath`; any other reads its project's
+ * `messaging` key. An absent key is off in both places. `home` anchors the secret directory.
+ * `hostPath` is a parameter and not read here, because this module is a leaf: the caller says which host file it means (`listen.ts` through `hostFilePath`, `reply-cli.ts` through `$AGENT_ORG_HOST`).
+ */
+export function hostMessagingConfig({ root, hostPath, home }: { root: string; hostPath: string; home?: string; }): MessagingOff | MessagingOn {
+  return root === TICKET_ONLY_CHECKOUT ? readTicketHostMessagingConfig(hostPath, { home }) : readMessagingConfig(root, { home });
+}
+
+/**
+ * The root a command that runs from any directory reads its messaging under: the blank {@link TICKET_ONLY_CHECKOUT} when `hostPath` (`$AGENT_ORG_HOST`) names a ticket-only host's file,
+ * else `cwd`. The shape of the file decides, as it does for `HOME_CHECKOUT`. An unset, unreadable or unparseable file is not a ticket host's, so a project's own refusals apply as before.
+ * `read` reads the file.
+ */
+export function messagingRootOf({ cwd, hostPath, read = readFileSync }: { cwd: string; hostPath: string | undefined; read?: typeof readFileSync; }): string {
+  return isTicketOnlyHostFile(hostPath, read) ? TICKET_ONLY_CHECKOUT : cwd;
+}
+
+/** Whether `hostPath`, read with `read`, is the file of a ticket-only host. A path that is unset, or a file that cannot be read or parsed, is not. */
+function isTicketOnlyHostFile(hostPath: string | undefined, read: typeof readFileSync): boolean {
+  try {
+    return hostPath !== undefined && hostPath !== "" && hasTicketOnlyShape(JSON.parse(String(read(hostPath, "utf8"))));
+  } catch (error) {
+    void error;
+    return false;
+  }
+}
 
 /**
  * Read the `messaging` key of the declaration of the project checked out at `root`: `<root>/.agent-org/project.json`, or the same file under the

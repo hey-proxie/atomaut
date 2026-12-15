@@ -1,0 +1,12 @@
+{
+  "_why": "The roster of a ticket-only host (HEY-104): a host with a `tickets` block, no `primary` and no projects has no `.agent-org/roles/sessions.json` of its own, so the tool ships this one. The board, not `work-tick`, reads it: it is what tells `prompt:session` and the listener's live delivery that the `liaison` is a persistent seat, whose context is kept and never cleared before an order. It lists the one seat a ticket host starts. It sets no `model` or `effort`, so the seat gets the defaults of `seatStartFlags`.",
+  "live": [
+    {
+      "name": "liaison",
+      "role": "liaison",
+      "persistent": true,
+      "brief": "brief.md"
+    }
+  ],
+  "retired": []
+}

@@ -18,7 +18,7 @@ import { BUSY_SEAT_REFUSAL, CAPACITY_REFUSAL, CAPACITY_WAIT_LIMIT_MS, MERGE_QUEU
 import { START_BUDGET_DEFERRED } from "./pull-request-spawn-orders.ts";
 import { BUSY_SEAT_DEFERRAL_MS, WAKEABLE, codeRepositoryOf, defaultRun, guardedGh, type SpareInstance } from "./exit-and-limits.ts";
 import { handoffBacklog, prepareContext, readAgent } from "./fyi-queue.ts";
-import { ESCALATED, RESET, SESSIONS_FILE, VOIDED, ledgerKeyOf } from "./seat-reset.ts";
+import { ESCALATED, RESET, VOIDED, ledgerKeyOf, sessionsFile } from "./seat-reset.ts";
 import { CONTEXT_ACTION, MAX_DELIVERIES, NO_CLOCK, TRANSCRIPT_READER, newestTranscriptRead, type ClaimOrders, type HostLoad, type OrderClock } from "./fyi-delivery-and-limits.ts";
 import { attempt } from "../lib/attempt.ts";
 export { orderClockIn } from "../ticket-mode/seat-prompt/order-clock.ts";
@@ -671,7 +671,7 @@ export function instanceCounts(label: string, root: string = join(process.env.HO
  * {@link prepareContext} in the shape #2483 gave its callers, which the tests that pin that behaviour still read: `sent` is "cleared",
  * so a compacted or kept seat reads the same to every caller that only asks whether to send the first-contact preamble.
  */
-export function clearBeforeOrder(run: (args: string[]) => string, label: string, sleep?: (ms: number) => void, contextRoot?: string, sessions: string | URL = SESSIONS_FILE, clock: OrderClock = NO_CLOCK): { sent: boolean; refusal: string | null; } {
+export function clearBeforeOrder(run: (args: string[]) => string, label: string, sleep?: (ms: number) => void, contextRoot?: string, sessions: string | URL = sessionsFile(), clock: OrderClock = NO_CLOCK): { sent: boolean; refusal: string | null; } {
   const { action, refusal } = prepareContext(run, label, { sleep, contextRoot, sessions, clock });
   return { sent: action === CONTEXT_ACTION.CLEARED, refusal };
 }

@@ -17,7 +17,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { dirname, relative } from "node:path";
 import { addressed, deliver } from "../wake/fyi-queue.ts";
 import { engineerRoles } from "../wake/pull-request-spawn-orders.ts";
-import { ENGINEER_BRIEF } from "../wake/session-endings.ts";
+import { engineerBrief } from "../wake/session-endings.ts";
 import { HOME_CHECKOUT } from "../project-config.ts";
 import { trackedTopLevelDirs } from "../region-paths.ts";
 import { startedPanes } from "./started-pane.ts";
@@ -32,7 +32,7 @@ const SESSIONS = JSON.parse(read(".agent-org/roles/sessions.json")) as {
 const SINGLETONS = SESSIONS.live.filter((s) => s.role !== "engineer" && s.family === undefined).map((s) => s.name);
 const ROLES_DIR = ".agent-org/roles";
 const ORDER = { session: "engineers", prompt: "claim row 1 as `<you>`" };
-const BRIEF_LINE = new RegExp(ENGINEER_BRIEF.replaceAll(".", "\\."));
+const BRIEF_LINE = new RegExp(engineerBrief().replaceAll(".", "\\."));
 
 // --- done-when 2: `addressed()` names the brief for every engineer role and for NO other
 
@@ -41,8 +41,8 @@ const SKIP_FIXTURE = trackedTopLevelDirs().includes("packages") ? false
   : "the fixture project has no engineer brief, no packages/lab or packages/judge CLAUDE.md, and a roster of its own: these assert a11ign's own briefs and live roster, which only the a11ign checkout carries";
 
 test("an engineer label's first message names the engineer brief", { skip: SKIP_FIXTURE }, () => {
-  assert.equal(ENGINEER_BRIEF, `${ROLES_DIR}/engineer.md`);
-  assert.ok(existsSync(`${ROOT}/${ENGINEER_BRIEF}`), "the file the line names exists");
+  assert.equal(engineerBrief(), `${ROLES_DIR}/engineer.md`);
+  assert.ok(existsSync(`${ROOT}/${engineerBrief()}`), "the file the line names exists");
   const message = addressed(ORDER, "worker-6", { engineers: ["worker-6"] });
   assert.match(message, BRIEF_LINE);
   assert.match(message, /claim row 1 as `worker-6`/, "and the order's own text, with <you> substituted, survives");
@@ -151,7 +151,7 @@ test("#2505: the two briefs the ban was derived from are GONE, and the engineer 
   for (const gone of ["worker-capture.md", "worker-judge.md"]) {
     assert.ok(!existsSync(`${ROOT}/${ROLES_DIR}/${gone}`), `${gone} was deleted by the retirement row`);
   }
-  const brief = read(ENGINEER_BRIEF);
+  const brief = read(engineerBrief());
   const derived = families(banBlock(brief));
   // The eight named families are the independent list: `derived` is read from the brief, so they say it is RIGHT.
   for (const family of ["fleet:*", "fleet:deploy", "fleet:provision", "lab:*", "lab:stop", "lab:status", "training:capture*",
@@ -162,7 +162,7 @@ test("#2505: the two briefs the ban was derived from are GONE, and the engineer 
 });
 
 test("the engineer brief carries the ban with NO exception, and never the words `lab:job`", { skip: SKIP_FIXTURE }, () => {
-  const brief = read(ENGINEER_BRIEF);
+  const brief = read(engineerBrief());
   assert.ok(!brief.includes(EXCEPTION), "the exception is a privilege of a routed pool, not of every engineer");
   assert.match(brief, /total, with no exception/i);
   assert.ok(banBlock(brief).includes("`lab:*`"), "the family the exception lives in is banned whole");
@@ -173,7 +173,7 @@ test("the engineer brief carries the ban with NO exception, and never the words 
 test("the family points at the engineer brief, and every live engineer's brief exists", { skip: SKIP_FIXTURE }, () => {
   const brief = (name: string) => SESSIONS.live.find((s) => s.name === name)?.brief;
   const shared = `${ROLES_DIR}/engineer.md`;
-  assert.ok(shared === ENGINEER_BRIEF, "the field's path is the one addressed() names");
+  assert.ok(shared === engineerBrief(), "the field's path is the one addressed() names");
   // #2403: the spares are ONE family entry, `worker-<n>`, and not five addresses.
   assert.equal(brief("worker-<n>"), shared, "worker-<n>");
   assert.equal(SESSIONS.live.filter((s) => s.family !== undefined).length, 1,

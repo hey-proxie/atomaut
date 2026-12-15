@@ -28,7 +28,7 @@ import { readState as readSelftestState, selftestPaths, worthAChild } from "../m
 import { commandProgram } from "../command-program.ts";
 import { rows } from "../plugins/rows.ts";
 import type { SpareCycle } from "./fyi-delivery-and-limits.ts";
-import { SESSIONS_FILE, handoffQueuePath, ledgerPathFrom, queueHandoff } from "./seat-reset.ts";
+import { handoffQueuePath, ledgerPathFrom, queueHandoff, sessionsFile } from "./seat-reset.ts";
 import { EXIT, defaultGh, defaultRun, guardedGh, rowMention, type RowRef } from "./exit-and-limits.ts";
 import { START_BUDGET_MS, rowRefOfOrder, spawnEnvironment, startBudgetOf, type ClaimRefused, type ClaimedRow, type SpawnClaimer, type ToolchainGate } from "./pull-request-spawn-orders.ts";
 import { MERGE_QUEUE_WAIT_PHRASE, readSpareCycles } from "./session-endings.ts";
@@ -69,7 +69,7 @@ export const SEAT_START_FLAGS = Object.freeze(["--model", "sonnet", "--effort", 
  *
  * @returns one line per seat acted on, deferred or not checked, `[]` when every persistent seat is present
  */
-export function startAbsentSeats({ run = defaultRun, env = spawnEnvironment(), checkout = HOME_CHECKOUT, sessionsPath = SESSIONS_FILE, now = Date.now }: { run?: (args: string[]) => string; env?: Record<string, string>; checkout?: string; sessionsPath?: string | URL; now?: () => number; } = {}): string[] {
+export function startAbsentSeats({ run = defaultRun, env = spawnEnvironment(), checkout = HOME_CHECKOUT, sessionsPath = sessionsFile(), now = Date.now }: { run?: (args: string[]) => string; env?: Record<string, string>; checkout?: string; sessionsPath?: string | URL; now?: () => number; } = {}): string[] {
   let seats;
   try {
     seats = persistentEntries(sessionsPath);
@@ -198,7 +198,7 @@ export function checkChairmanPath({ spawn = spawnSync, program = commandProgram(
  * @param paths `cycles` is the
  *   ledger file ({@link sparePathsFrom})
  */
-export function activeDrain({ cycles, sessions = SESSIONS_FILE, read = readFileSync }: { cycles: string; sessions?: string | URL; read?: typeof readFileSync; }): string[] {
+export function activeDrain({ cycles, sessions = sessionsFile(), read = readFileSync }: { cycles: string; sessions?: string | URL; read?: typeof readFileSync; }): string[] {
   return drainInForce(readSpareCycles(cycles, read)) ? drainedRoles(sessions) : [];
 }
 
@@ -242,7 +242,7 @@ export function isReleaseLine(line: Pick<SpareCycle, "released">): boolean {
  *
  * @param [path] the roster file; a parameter so a test can hand it a fixture
  */
-export function drainedRoles(path: string | URL = SESSIONS_FILE): string[] {
+export function drainedRoles(path: string | URL = sessionsFile()): string[] {
   const { live } = (
     JSON.parse(readFileSync(path, "utf8")) as { live: { name: string, role: string, drain?: boolean }[] });
   return live.filter((s) => s.role === "engineer" && s.drain === true).map((s) => s.name);

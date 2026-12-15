@@ -35,7 +35,7 @@ import { ANSWER_PREFIX } from "../project-vocabulary.ts";
 import { createAnswers } from "./answers.ts";
 import type { Answered, GithubWriter } from "./answers.ts";
 import { interruptSession } from "../interrupt-session.ts";
-import { MessagingConfigRefusal, type MessagingOn, readMessagingConfig, readTicketHostMessagingConfig, TICKET_HOST_SETS_MESSAGING, ticketHostSetsMessaging } from "./config.ts";
+import { hostMessagingConfig, MessagingConfigRefusal, type MessagingOn, TICKET_HOST_SETS_MESSAGING, ticketHostSetsMessaging } from "./config.ts";
 import { createConverse, heardFrom, inboundRef, notReached, RECIPIENT } from "./converse.ts";
 import { createGithubWriter } from "./github-writer.ts";
 import { createInbound } from "./inbound.ts";
@@ -445,13 +445,13 @@ async function listenWhenConfigured(deps: Parameters<typeof main>[0], resolved: 
  */
 function configOrExit(resolved: ListenerDeps): MessagingOn | number {
   const { root, home, out, env } = resolved;
+  const hostPath = hostFilePath(env, home);
   if (root !== TICKET_ONLY_CHECKOUT) {
-    const config = readMessagingConfig(root, { home });
+    const config = hostMessagingConfig({ root, hostPath, home });
     return config.enabled ? config : exitSaying(EXIT.ok, out, "messaging: OFF (no `messaging` key in .agent-org/project.json); nothing to listen for");
   }
-  const hostPath = hostFilePath(env, home);
   if (!ticketHostSetsMessaging(hostPath)) return exitRefusing(`messaging:listen: ${hostPath}: tickets.messaging: not set. ${TICKET_HOST_SETS_MESSAGING}`, resolved);
-  const config = readTicketHostMessagingConfig(hostPath, { home });
+  const config = hostMessagingConfig({ root, hostPath, home });
   return config.enabled ? config : exitSaying(EXIT.ok, out, `messaging: OFF (\`tickets.messaging.enabled\` is false in ${hostPath}); nothing to listen for`);
 }
 

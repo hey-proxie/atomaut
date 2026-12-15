@@ -13,7 +13,7 @@ import { statMtime } from "../../claim-stall.ts";
 import { persistentRoles } from "../../project-roles.ts";
 import { reviewerInstance } from "../../review-attribution.ts";
 import { claudeTurns, sessionOf, transcriptFiles } from "../../token-audit.ts";
-import { SESSIONS_FILE } from "./handoff-queue.ts";
+import { sessionsFile } from "./handoff-queue.ts";
 import type { OrderClock } from "./order-clock.ts";
 
 /**
@@ -132,7 +132,7 @@ export function instanceCacheRead(label: string, root: string = join(process.env
  * question a caller that REPORTS the delivery asks, so its wording cannot disagree with {@link clearBeforeOrder}.
  *  @param [sessions] the roster, injectable for a test
  */
-export function keepsContext(label: string, sessions: string | URL = SESSIONS_FILE) {
+export function keepsContext(label: string, sessions: string | URL = sessionsFile()) {
   return isPerRowInstance(label) || isPersistentRole(label, sessions);
 }
 
@@ -155,7 +155,7 @@ export function isPerRowInstance(label: string) {
  *
  * @param [path] the roster file; a parameter so a test can hand it a fixture
  */
-export function isPersistentRole(label: string, path: string | URL = SESSIONS_FILE): boolean {
+export function isPersistentRole(label: string, path: string | URL = sessionsFile()): boolean {
   return persistentRoles(path).includes(label);
 }
 

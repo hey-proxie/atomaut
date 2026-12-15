@@ -9,8 +9,10 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 import { stateEntryPath } from "../../host-config.ts";
 import { flagValue } from "../../lib/cli-flags.ts";
+import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT } from "../../project-config.ts";
 import { roleBriefPath } from "../../project-roles.ts";
 
 /**
@@ -43,8 +45,6 @@ export const HANDOFF_QUEUE_FILE = "prompt-session-handoffs";
  * awake.
  */
 export const HANDOFF_STALE_MS = 2 * 60 * 60 * 1000;
-
-export const SESSIONS_FILE = roleBriefPath("sessions.json").absolute;
 
 /**
  * Every order still waiting in the queue: the file REPLAYED IN ORDER, not filtered.
@@ -223,9 +223,22 @@ export function handoffQueuePath(ledgerPath: string): string {
  * would stall the one order that seat exists to receive.
  *  @param [path] the roster file, for a test
  */
-export function isLeadSeat(label: string, path: string | URL = SESSIONS_FILE) {
+export function isLeadSeat(label: string, path: string | URL = sessionsFile()) {
   const { live } = (JSON.parse(readFileSync(path, "utf8")) as { live: { name: string, role: string, family?: object }[] });
   return live.some((s) => s.name === label && s.role !== "engineer" && s.family === undefined);
+}
+
+/** The roster a ticket-only host uses, shipped with the tool: such a host has no project to hold one (HEY-104). */
+const TICKET_HOST_ROSTER = fileURLToPath(new URL("../liaison/sessions.json", import.meta.url));
+
+/**
+ * The roster file the seat questions of this process read: the project's `sessions.json`, or on a ticket-only host (its checkout is the blank {@link TICKET_ONLY_CHECKOUT}) the roster the tool ships.
+ *
+ * A FUNCTION AND NOT A CONSTANT (HEY-104): the project's path is read from its declaration, and a ticket-only host has none, so a constant made `prompt-session.ts` and the listener's real queue
+ * throw `ProjectDeclarationRefusal` when they were imported. Every default parameter that names it calls it per call, so a project host reads exactly the file it read before.
+ */
+export function sessionsFile(): string {
+  return HOME_CHECKOUT === TICKET_ONLY_CHECKOUT ? TICKET_HOST_ROSTER : roleBriefPath("sessions.json").absolute;
 }
 
 /**

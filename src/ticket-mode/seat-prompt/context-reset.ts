@@ -8,7 +8,7 @@
 
 import { herdrAgentName, herdrReason, ORG_SESSION, type SessionOption } from "../../herdr-agents.ts";
 import { CONTEXT_ACTION, keepsContext, overThreshold, recentOrderAction } from "./context-window.ts";
-import { SESSIONS_FILE } from "./handoff-queue.ts";
+import { sessionsFile } from "./handoff-queue.ts";
 import { NO_CLOCK, type OrderClock } from "./order-clock.ts";
 
 /** How long to wait for a busy agent to reach a settled state before giving up on the clear. */
@@ -56,7 +56,7 @@ export const CLEAR_SETTLE_MS = 5_000;
  * @returns what was done ({@link CONTEXT_ACTION}), the refusal of
  *   the command that did it, and why a state file kept a clear from being chosen (#4072)
  */
-export function prepareContext(run: (args: string[]) => string, label: string, { sleep, contextRoot, sessions = SESSIONS_FILE, clock = NO_CLOCK, session }: { sleep?: (ms: number) => void; contextRoot?: string; sessions?: string | URL; clock?: OrderClock; } & SessionOption = {}): { action: string; refusal: string | null; stateRefusal?: string; } {
+export function prepareContext(run: (args: string[]) => string, label: string, { sleep, contextRoot, sessions = sessionsFile(), clock = NO_CLOCK, session }: { sleep?: (ms: number) => void; contextRoot?: string; sessions?: string | URL; clock?: OrderClock; } & SessionOption = {}): { action: string; refusal: string | null; stateRefusal?: string; } {
   const { action, stateRefusal } = keepsContext(label, sessions)
     ? { action: overThreshold(label, contextRoot), stateRefusal: null } : recentOrderAction(label, clock, contextRoot);
   // `stateRefusal` rides along only when there is one, so every caller and test that reads the old two-key shape reads it unchanged.

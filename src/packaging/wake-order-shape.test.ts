@@ -16,8 +16,8 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { addressed } from "../wake/fyi-queue.ts";
 import { resumePrompt } from "../wake/ci-class-and-spares.ts";
-import { ENGINEER_BRIEF } from "../wake/session-endings.ts";
-import { ENGINEER_BRIEF_ABSOLUTE } from "../wake/pull-request-spawn-orders.ts";
+import { engineerBrief } from "../wake/session-endings.ts";
+import { engineerBriefAbsolute } from "../wake/pull-request-spawn-orders.ts";
 import { sessionOf } from "../token-audit.ts";
 import { CALM_FINISH_PARAGRAPH } from "../worker-profile.ts";
 import { idleNudgePrompt, WAIT_FIELDS } from "../idle-claimant.ts";
@@ -92,13 +92,13 @@ const MEASURED_SPAWNED_BYTES = 660;
  * runner, the temp directory's), so a byte bound read over it measured the machine and not the text (HEY-77).
  */
 function withRepositoryBriefPath(order: string): string {
-  assert.ok(order.includes(ENGINEER_BRIEF_ABSOLUTE), "the order names the brief by the absolute path that is replaced");
-  return order.replace(ENGINEER_BRIEF_ABSOLUTE, ENGINEER_BRIEF);
+  assert.ok(order.includes(engineerBriefAbsolute()), "the order names the brief by the absolute path that is replaced");
+  return order.replace(engineerBriefAbsolute(), engineerBrief());
 }
 
 test("#3444 (2) a spawned engineer's first order is its identity, row, worktree, branch and the brief -- and none of the three paragraphs", () => {
   const text = spawnedOrder();
-  for (const must of ["You are `worker-3390`", "--session=worker-3390", "Row #3390: An order to a live instance", SPAWNED.worktree, SPAWNED.branch, ENGINEER_BRIEF]) {
+  for (const must of ["You are `worker-3390`", "--session=worker-3390", "Row #3390: An order to a live instance", SPAWNED.worktree, SPAWNED.branch, engineerBrief()]) {
     assert.ok(text.includes(must), `carries ${must}`);
   }
   for (const paragraph of THREE_PARAGRAPHS) assert.ok(!text.includes(paragraph), `does not repeat: ${paragraph}`);
@@ -111,7 +111,7 @@ test("#3444 (2) a spawned engineer's first order is its identity, row, worktree,
 
 test("#3444 (2) the brief is told to a spawned label the roster does not know, because the paragraphs are no longer there to cover for it", () => {
   const text = spawnedOrder("worker-77", { engineers: [], families: [] });
-  assert.ok(text.includes(ENGINEER_BRIEF), "a window that does not hold the brief is told where it is");
+  assert.ok(text.includes(engineerBrief()), "a window that does not hold the brief is told where it is");
   assert.equal(sessionOf(text), "worker-77");
 });
 
