@@ -31,7 +31,7 @@ export const clock = { ms: 0 };
 export const refusedFile = (word: "not convinced" | "convinced" | "needs a decision", reasons = "The 200 KB limit is still exceeded: `dist/app.js` is 340 KB."): string =>
   `**Review of #1 at \`${HEAD}\`, by reviewer-1: ${word} (CI run 41)**\n\n${reasons}\n`;
 
-type Options = Readonly<{ plan?: string; held?: boolean; rounds?: number; descriptions?: Readonly<Record<string, string>>; tickets?: Record<string, unknown>; tracker?: ReturnType<typeof createFakeTracker>; first?: Readonly<{ state: string; body: string }> }>;
+type Options = Readonly<{ plan?: string; held?: boolean; rounds?: number; descriptions?: Readonly<Record<string, string>>; tickets?: Record<string, unknown>; tracker?: ReturnType<typeof createFakeTracker>; first?: Readonly<{ state: string; body: string }>; description?: string }>;
 
 /** The machine's planner and its plan pattern, which a stand-off round needs to go to the planner. */
 export const PLANNER = { plan: "-plan-[^/]*\\.md$", planner: { run: "Run the planner with: unattended: plan {key} into {dir}", state: "Planned" } };
@@ -42,8 +42,8 @@ export const trackerWith = (description = ""): ReturnType<typeof createFakeTrack
 /** The reviewer's first review unless a test gives another: the block. */
 const BLOCK = { state: "CHANGES_REQUESTED", body: "The bundle is over the plan's 200 KB limit." };
 
-/** A finished run NBF-1 holding pull request 1, blocked at `HEAD` by the reviewer (or reviewed as `first` says), whose worker has answered with the reply `reply` and ended its round, and whose re-review has been started. */
-export async function standoffRun({ plan, held = true, rounds = 0, descriptions = {}, tickets = {}, tracker, first = BLOCK }: Options = {}) {
+/** A finished run NBF-1 holding pull request 1, blocked at `HEAD` by the reviewer (or reviewed as `first` says), its own `description` the one given, whose worker has answered with the reply `reply` and ended its round, and whose re-review has been started. */
+export async function standoffRun({ plan, held = true, rounds = 0, descriptions = {}, tickets = {}, tracker, first = BLOCK, description = BODY }: Options = {}) {
   await loadReviewerGate();
   clock.ms = 10 * MINUTE;
   const fixture = poolFixture({ keys: ["NBF-1"], tickets: { reviewer: "atomic", drafts: false, ...tickets }, now: () => clock.ms, descriptions, ...(tracker === undefined ? {} : { source: tracker }) });
@@ -54,7 +54,7 @@ export async function standoffRun({ plan, held = true, rounds = 0, descriptions 
     writeFileSync(join(paths, "NBF-1-0001-plan-first.md"), plan);
   }
   const host = createFakeCodeHost("worker-bot");
-  const { url } = host.seedPull(REPO, 1, { head: HEAD, body: BODY, settled: true, trust: "inside" });
+  const { url } = host.seedPull(REPO, 1, { head: HEAD, body: description, settled: true, trust: "inside" });
   const reviewer = createFakeReviewer();
   await reviewer.load();
   const queue = fixture.store.get();

@@ -25,6 +25,9 @@ const READINGS = [
   "Reading 2 (accept the departure): record `the speech is scored from a fresh fleet capture`; the README documents the loss and the capture.",
 ].join("\n\n");
 
+/** The departing pull request's own description: why the decision's premise is false. */
+const DEPARTURE = "The round-1 fleet records were never committed and are lost, so this takes a fresh fleet capture. See the README.";
+
 const NEEDS_DECISION = { state: "COMMENTED", body: `**Review of #1 at \`${HEAD}\`, by reviewer-1: needs a decision (CI run 41)**\n\n${READINGS}\n` };
 
 const assertAsksPerson = (entry: Parameters<typeof runStatus>[0], url: string) => {
@@ -37,7 +40,9 @@ const assertAsksPerson = (entry: Parameters<typeof runStatus>[0], url: string) =
 };
 
 test("HEY-82: a documented departure from a plan decision reads needs-a-decision and raises a Needs-you card with both readings, and no round", async () => {
-  const { fixture, pool, pull, url, entry, reviewer } = await standoffRun({ plan: PLAN, first: NEEDS_DECISION });
+  const { fixture, pool, pull, url, entry, reviewer } = await standoffRun({ plan: PLAN, first: NEEDS_DECISION, description: DEPARTURE, tickets: { plan: PLANNER.plan } });
+  assert.equal(pull.body, DEPARTURE);
+  assert.ok(reviewer.briefs[0]?.planDecisions?.includes("no new fleet capture is needed"), "the reviewer is briefed with the decision the pull request departs from");
   assert.equal(reviewVerdict(pull.reviews, HEAD), "needs-decision");
 
   await pool.watchFeedback();

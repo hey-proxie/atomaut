@@ -344,8 +344,7 @@ test("A11-375: a re-review given no diff is the one it was", () => {
   assert.equal(rereviewWords({ number: 7, head: HEAD, pr: "https://github.com/o/r/pull/7", roleFile: "r.md", replies: [], doneWhen: DONE_WHEN }).includes("own diff"), false);
 });
 
-
-test("HEY-82: a first review, a reprompt and a re-review of a pull request with plan decisions say when the verdict is `needs a decision`, with both readings", () => {
+test("HEY-82: a first review and a re-review of a pull request with plan decisions (a reprompt is worded by the same functions) say when the verdict is `needs a decision`, with both readings", () => {
   const first = reviewWords(GATE, { doneWhen: DONE_WHEN, planDecisions: PLAN_DECISIONS });
   const again = rereviewWords({ ...REREVIEW, replies: REPLY, planDecisions: PLAN_DECISIONS });
   for (const words of [first, again]) assert.ok(words.includes(PLAN_DEVIATION_RULE), words);
