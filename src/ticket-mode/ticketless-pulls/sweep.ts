@@ -84,7 +84,6 @@ function signalOf(sweep: Sweep, url: string, reading: PullReading): BoardSignal[
 }
 
 /**
-/**
  * What the pull request at `url` of `repository` comes to on `sweep`'s board: no signal when a ticket holds it, at `url` or at the address `repository` gives it (the name it had before a transfer), its author is outside the org or it is a draft; else its signal from its review state and its feedback, read leaving
  * out `self`, the board's own account, after the board has answered its cancelled runs (A11-618). Unknown when a read answered "could not ask", or `self` could not be read for the feedback; the reruns kept for it are then kept.
  */
