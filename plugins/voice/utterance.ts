@@ -12,14 +12,17 @@ export class Utterance {
   readonly #frames: Int16Array[];
   readonly #voicedFrom: number;
   readonly #overPlayback: boolean;
+  readonly #endSilenceMs: number;
   #voicedUntil: number;
   #silent = 0;
 
-  constructor(frames: Int16Array[], about: Readonly<{ overPlayback: boolean }>) {
+  /** An utterance that starts with `frames`, the pre-roll and the loud frames that began it; `about` says whether it began over a playing reply, and the silence that ends it. */
+  constructor(frames: Int16Array[], about: Readonly<{ overPlayback: boolean; endSilenceMs: number }>) {
     this.#frames = frames;
     this.#voicedFrom = frames.length - VAD.startFrames;
     this.#voicedUntil = frames.length;
     this.#overPlayback = about.overPlayback;
+    this.#endSilenceMs = about.endSilenceMs;
   }
 
   /** Takes `frame`, which is silence below `silentBelowDb`. */
@@ -41,7 +44,7 @@ export class Utterance {
   }
 
   get isOver(): boolean {
-    return this.#silent >= framesIn(VAD.endSilenceMs) || this.#frames.length >= framesIn(VAD.maxMs);
+    return this.#silent >= framesIn(this.#endSilenceMs) || this.#frames.length >= framesIn(VAD.maxMs);
   }
 
   /** The segment, or null when what was voiced is too short or too quiet. */

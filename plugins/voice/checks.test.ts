@@ -166,11 +166,11 @@ test("HEY-72: an app that is not built, or whose signature does not verify, fail
 
 test("HEY-72: a helper that runs says its protocol and the microphone's state; one that is denied the microphone, or of another protocol, fails", async () => {
   const row = async (running: FakeHelperOptions) => (await doctorChecks({ capture: "helper" }, withHelper({ running }).world)).find(({ name }) => name === "voice helper");
-  assert.deepEqual([(await row({}))?.ok, (await row({}))?.detail], [true, "the helper runs (protocol 1) and the microphone is granted"]);
+  assert.deepEqual([(await row({}))?.ok, (await row({}))?.detail], [true, "the helper runs (protocol 2) and the microphone is granted"]);
   const denied = await row({ microphone: "denied" });
   assert.deepEqual([denied?.ok, denied?.detail, denied?.fix], [false, "macOS has denied the microphone to the voice helper", "System Settings › Privacy & Security › Microphone: turn on VoiceHelper"]);
   const old = await row({ version: 9 });
-  assert.deepEqual([old?.ok, old?.detail], [false, "the running helper speaks protocol 9, and this plugin 1"]);
+  assert.deepEqual([old?.ok, old?.detail], [false, "the running helper speaks protocol 9, and this plugin 2"]);
 });
 
 test("HEY-72: a listener that hears only silence through the helper is told to turn on VoiceHelper, by its path, and not node", async () => {

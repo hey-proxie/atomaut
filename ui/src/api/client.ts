@@ -5,6 +5,7 @@ import type {
   Change, CheckAnswer, ChoiceView, CloseRequest, ConfigView, OutcomesView, ConnectionsView, EditFile, FlakesView, InterventionsView, People, PickView, ProjectView, PluginActionDone, PluginActionRequest, PluginsAnswer, SecretDone, QueueChildrenView, QueueEntryView, QueueView, RunAction, RunChoice,
   SavedChoice, SettingsPreview, SettingsRestored, SettingsSaved, SettingsView, SuggestionView, Ticket, TicketsPageView, TicketView, ViewConnection, WritersView,
 } from "./types.ts";
+import type { PageReport } from "../../../src/ticket-mode/page-reports.ts";
 import type { ReadinessAnswer } from "../../../src/ticket-mode/readiness.ts";
 import type { LessonsView } from "../../../src/ticket-mode/retro/lessons-route.ts";
 
@@ -28,7 +29,8 @@ export type Read<T> = ((signal?: AbortSignal) => Promise<Answer<T>>) & Readonly<
 
 /**
  * One typed method per route the board calls on an instance: what `remote-proxy.ts` passes on, and `ticket:ui`'s own `/api/connections`. `connection` is the
- * one chosen on the page (null addresses `/api/...` at the root, as the dev server's proxy does). Every method resolves to an `Answer` and never throws.
+ * one chosen on the page (null addresses `/api/...` at the root, as the dev server's proxy does). Every method resolves to an `Answer` and never throws. `reportUpdate` sends what this page showed through an update (HEY-22)
+ * to `ticket:ui` itself, always at the root, once the page is Back; its `keepalive` lets the request finish though the page reloads a few seconds after.
  */
 export function createClient(connection: ViewConnection | null, { fetch: fetchWith = (...args) => globalThis.fetch(...args) }: Readonly<{ fetch?: Fetch }> = {}) {
   const target: Target = { connection, fetch: fetchWith };
@@ -43,6 +45,7 @@ export function createClient(connection: ViewConnection | null, { fetch: fetchWi
   return {
     /** `ticket:ui`'s own answer: the connections the page offers, always at the root. */
     connections: read<ConnectionsView>("/api/connections", { ...target, atRoot: true }),
+    reportUpdate: (report: PageReport) => send<{ stored: true }>({ ...target, atRoot: true }, { method: "POST", path: "/api/page-reports", body: report, keepalive: true }),
     config: read<ConfigView>("/api/config"),
     tickets: read<TicketView[]>("/api/tickets"),
     /** One page of the scope the Assignee row chose, from the page `after` names or from the first. */

@@ -7,7 +7,7 @@
  * microphone grant, and the point is one stable grant for `VoiceHelper.app`.
  *
  * THE PROTOCOL (version `HELPER_PROTOCOL_VERSION`, the same number as in `helper/VoiceHelper.swift`): a request is one line of JSON.
- * `status` answers a line; `capture` answers raw 16 kHz mono s16le until the client closes; `play` takes raw s16le mono PCM until the client half-closes; `play-file` and `play` answer `{"end":"done"|"stopped"}`; `stop` answers `{"ok":true}`.
+ * `status` answers a line (with `input`, the device recording, from protocol 2); `capture` (with `device`, the `inputDevice` setting, from protocol 2) answers raw 16 kHz mono s16le until the client closes; `play` takes raw s16le mono PCM until the client half-closes; `play-file` and `play` answer `{"end":"done"|"stopped"}`; `stop` answers `{"ok":true}`.
  */
 import { type Socket } from "node:net";
 import { join } from "node:path";
@@ -17,7 +17,7 @@ import { exitOf, type Processes, type Sleep } from "./seams.ts";
 
 export type { PlayEnd } from "./helper-socket.ts";
 
-export const HELPER_PROTOCOL_VERSION = 1;
+export const HELPER_PROTOCOL_VERSION = 2;
 export const HELPER_APP = "VoiceHelper.app";
 export const HELPER_SOCKET = "helper.sock";
 /** Where `helper/build.sh` installs the app for the user whose home is `home`: a path that does not change with an agent-org update. */
@@ -33,7 +33,8 @@ const CONNECT_POLL_MS = 100;
 const CONNECT_POLLS = 100;
 
 export type Microphone = "granted" | "denied" | "undetermined";
-export type HelperStatus = Readonly<{ version: number; microphone: Microphone; playing: boolean }>;
+/** `input` is the name of the device the helper last recorded from (protocol 2), null before its first capture. */
+export type HelperStatus = Readonly<{ version: number; microphone: Microphone; playing: boolean; input?: string | null }>;
 
 export type HelperPorts = Readonly<{
   app: string; socket: string; processes: Processes; sleep: Sleep; exists: (path: string) => boolean;
@@ -60,10 +61,13 @@ export class HelperClient {
     return this.#ports.app;
   }
 
-  /** The microphone, as chunks of 16 kHz mono s16le, until `signal` aborts or the helper closes the stream. THROWS a refusal when the helper is not built or speaks another protocol. */
-  async *capture(signal: AbortSignal): AsyncGenerator<Buffer> {
+  /**
+   * The microphone `device`, as chunks of 16 kHz mono s16le, until `signal` aborts or the helper closes the stream. `device` is the `inputDevice` setting, read as ffmpeg reads it (`default`, an index, or the start of
+   * a name): the helper points voice processing at it, where it once let voice processing pick. THROWS a refusal when the helper is not built or speaks another protocol.
+   */
+  async *capture(signal: AbortSignal, device = "default"): AsyncGenerator<Buffer> {
     await this.ready();
-    yield* streamOf(await this.#started(), signal);
+    yield* streamOf(await this.#started(), signal, device);
   }
 
   /** Plays the sound file at `path` to its end, or until the signal of `options` aborts. */

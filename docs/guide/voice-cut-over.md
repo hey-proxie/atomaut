@@ -46,6 +46,8 @@ When a week of replies in the log reads well, let it speak.
 - Remove `speak` from `messaging` in `project.json` (or set it `true`), then run `agent-org stop listener` and `agent-org start listener`.
 - On the laptop's speakers, `duplex` is `half` by default: the microphone is ignored while a reply plays, and stopping by voice during a reply does not work there. **Keep "Claude stop" in Voice Control as the stop path.**
 - Optional: build the voice helper with `sh plugins/voice/helper/build.sh` and set `"capture": "helper"`. After that, stop and barge-in work over a reply, and Step 4 can drop "Claude stop". The README's "Speakers: the voice helper" has the build and its checks.
+- If a sentence reaches the liaison in pieces when you pause mid-sentence, raise `endSilenceMs` (1500 ms by default): `agent-org plugin config voice endSilenceMs=2000`, then restart the listener. Each piece is a turn of its own, so the liaison answers half a question.
+- If the sounds are a bother, set `earcons` to `false`, and `ack` to `spoken` to still hear that a message was taken ("Got it.", "On it.", "One sec."): `agent-org plugin config voice earcons=false ack=spoken`.
 - Stop using VoiceMode's `converse` loop for chat. Keep the VoiceMode plugin for one-off "speak this".
 
 **Check:** say "hey Claude" and a question, and hear a short answer with no path, table or time read out. Say "Claude stop" during a reply, and it stops.

@@ -7,9 +7,12 @@ export const SAMPLE_RATE = 16_000;
 export const FRAME_MS = 30;
 export const FRAME_SAMPLES = (SAMPLE_RATE * FRAME_MS) / 1000;
 
-/** `raisedDb` is added to both thresholds while a reply plays in full duplex; a voiced part whose mean level is below `gateDb` is not transcribed. */
+/**
+ * `raisedDb` is added to both thresholds while a reply plays in full duplex; a voiced part whose mean level is below `gateDb` is not transcribed. `endSilenceMs` is the default of the `endSilenceMs`
+ * setting: the silence that ends an utterance. It was 700 ms, and a person's pause for thought in one sentence is often longer, so one question reached the liaison as several messages, each a turn of its own.
+ */
 export const VAD = Object.freeze({
-  startDb: -45, endDb: -50, startFrames: 3, endSilenceMs: 700, preRollMs: 300, minVoicedMs: 250, maxMs: 30_000, raisedDb: 15, gateDb: -40,
+  startDb: -45, endDb: -50, startFrames: 3, endSilenceMs: 1500, preRollMs: 300, minVoicedMs: 250, maxMs: 30_000, raisedDb: 15, gateDb: -40,
 });
 
 const FULL_SCALE = 32_768;

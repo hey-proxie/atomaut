@@ -7,6 +7,7 @@
  */
 import { ACKNOWLEDGEMENT, AUDIENCE_OF_NONE, AUDIENCES } from "./contract-constants.ts";
 import type { SpeechQueue } from "./queue.ts";
+import type { Ack } from "./settings.ts";
 import { discardReplyFile } from "./reply-file.ts";
 import type { Sleep } from "./seams.ts";
 import { finished, playFileInHelper, speakAloud, type Synthesis } from "./tts.ts";
@@ -22,6 +23,8 @@ const ISO_STAMP = /\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]
 const CLOCK = /(?:\bas of )?\b(?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?Z?\b/gi;
 
 export const EARCONS = Object.freeze({ wake: "Pop", ack: "Tink", sleep: "Bottle" });
+/** What `ack: "spoken"` says, in turn, so that two messages in a row are not acknowledged in the same words. Short, so that the liaison's reply is not held behind it. */
+export const ACK_PHRASES = Object.freeze(["Got it.", "On it.", "One sec."]);
 export type Earcon = keyof typeof EARCONS;
 
 /** `text` as it is to be said: no markdown, no address and no time stamp, on any line. Empty when there is nothing left to say. */
@@ -38,7 +41,7 @@ export function spokenWords(text: string): string {
 
 export type SpeakerPorts = Readonly<{
   queue: SpeechQueue; synthesis: Synthesis; sleep: Sleep; now: () => number; log: (line: string) => void;
-  settings: Readonly<{ earcons: boolean; speak: boolean }>;
+  settings: Readonly<{ earcons: boolean; speak: boolean; ack?: Ack }>;
   /** Whether the microphone is in the middle of an utterance: no earcon is played over it. */
   isHearing: () => boolean;
 }>;
@@ -48,20 +51,31 @@ export type Sent = { messageRef: string; silent: boolean; audience: string; inte
 export class Speaker {
   readonly #ports: SpeakerPorts;
   #sent = 0;
+  #acks = 0;
 
   constructor(ports: SpeakerPorts) {
     this.#ports = ports;
   }
 
-  /** Says the text of `message`. The listener's fixed acknowledgement is a sound and not a sentence. */
+  /** Says the text of `message`. The listener's fixed acknowledgement is not said as written: it is the `ack` setting's sound, short phrase, or nothing. */
   async send(message: Readonly<{ text: string; audience?: string }>): Promise<Sent> {
     const result = this.#resultOf(message);
     if (message.text === ACKNOWLEDGEMENT) {
-      await this.earcon("ack");
+      await this.#acknowledge();
       return result;
     }
     const { interrupted } = await this.#say(spokenWords(message.text));
     return interrupted ? { ...result, interrupted } : result;
+  }
+
+  /** Acknowledges a message the listener took, as the `ack` setting says. A spoken one is left out, as a sound is, while the person is still talking or something else plays; it is cut as a reply is. */
+  async #acknowledge(): Promise<void> {
+    const { settings, synthesis, isHearing, log } = this.#ports;
+    const ack = settings.ack ?? "earcon";
+    if (ack === "earcon") return this.earcon("ack");
+    if (ack === "off" || !settings.speak || isHearing()) return;
+    const phrase = ACK_PHRASES[this.#acks++ % ACK_PHRASES.length];
+    await inTurnNow(this.#ports, (playback) => speakAloud(phrase, synthesis, playback)).catch((error: unknown) => log(`voice: the acknowledgement was not said: ${String(error)}`));
   }
 
   /** Stops what is playing and drops everything queued, in every process. A sound the voice helper plays is stopped by telling the helper: the pid on record is its sender's, which is not to be killed. */

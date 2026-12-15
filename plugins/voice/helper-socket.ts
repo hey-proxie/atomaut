@@ -42,11 +42,11 @@ export async function askOn(socket: Socket, request: Request): Promise<unknown> 
   }
 }
 
-/** The microphone on `socket` as chunks of PCM, after the `capture` request, until `signal` aborts or the helper closes the stream. */
-export async function* streamOf(socket: Socket, signal: AbortSignal): AsyncGenerator<Buffer> {
+/** The microphone `device` (the plugin's `inputDevice`) on `socket` as chunks of PCM, after the `capture` request, until `signal` aborts or the helper closes the stream. */
+export async function* streamOf(socket: Socket, signal: AbortSignal, device: string): AsyncGenerator<Buffer> {
   const release = cutWith(socket, signal);
   try {
-    socket.write(lineOf({ op: "capture" }));
+    socket.write(lineOf({ op: "capture", device }));
     for await (const chunk of socket) yield chunk as Buffer;
   } catch (error) {
     if (!signal.aborted) throw error;
