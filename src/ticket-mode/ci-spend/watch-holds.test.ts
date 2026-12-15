@@ -169,7 +169,7 @@ function captureStderr(written: string[]): () => void {
   return () => { process.stderr.write = write; };
 }
 
-test("HEY-122: a changed budget takes effect on the next sweep without restart, and a bad value keeps the last good one, said once", async () => {
+test("HEY-122: a changed budget takes effect on the next sweep without restart", async () => {
   const host = hostFileWith({ ciBudgetMinutes: 1000 });
   const rig = await board({ budget: 300, hostFile: host.path });
   await rig.sweep();
@@ -179,6 +179,17 @@ test("HEY-122: a changed budget takes effect on the next sweep without restart, 
   neverHeld(rig);
   assert.equal(rig.prompts().length, 0, "700 of 1000");
 
+  host.write({ ciBudgetMinutes: 300 });
+  await rig.sweep();
+  assert.equal(rig.store.get().ciBudget, 300);
+  assert.equal(rig.closes().length, 1, "700 is over twice 300, and the push is new");
+});
+
+test("HEY-122: a bad value in the host file keeps the last good budget, and is said once", async () => {
+  const host = hostFileWith({ ciBudgetMinutes: 1000 });
+  const rig = await board({ budget: 300, hostFile: host.path });
+  await rig.sweep();
+  rig.push(1, [job(["macos-14"], 70)]);
   host.write({ ciBudgetMinutes: -1 });
   const log = await logged(async () => {
     await rig.sweep();
@@ -188,11 +199,6 @@ test("HEY-122: a changed budget takes effect on the next sweep without restart, 
   neverHeld(rig);
   assert.equal(log.split("was not read for the CI budget").length - 1, 1);
   assert.match(log, /tickets\.ciBudgetMinutes.*must be a whole number/);
-
-  host.write({ ciBudgetMinutes: 300 });
-  await rig.sweep();
-  assert.equal(rig.store.get().ciBudget, 300);
-  assert.equal(rig.closes().length, 1, "700 is over twice 300, and the push is new");
 });
 
 test("HEY-122: a budget raised in the host file lifts a hold that is due, at the next sweep", async () => {

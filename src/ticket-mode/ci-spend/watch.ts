@@ -3,7 +3,7 @@
 // EVERY `FEEDBACK_MS` (`watchFeedback` starts it), for every run that is starting, running, or finished with a pull request open, the code host is asked for the workflow runs on the ticket's branch in each repository the run works in
 // (`readBranchCi`, contract 1.22). A run reads as soon as its worker pushes, before a pull request exists: that is the point, since the pushes that cost the most are a live worker's. What is read is merged into `Queue.ciSpend` and a completed run is
 // never asked for again. The ticket's weighted total then decides a step (`budget.ts`): past the budget the worker is told once in its pane; at twice it, and at each further whole budget, the run is held (`hold.ts`): a live run is stopped and queued
-// again, a finished one only has the reason on its next round. A code host without the read, or one that cannot be asked, changes nothing and is said once. (HEY-122) A hold is for new CI, at most one in half an hour (`budget.ts` `holdDue`); a run that works only in public repositories is warned and never held unless `tickets.ciHoldPublic`; the budget and that key are read from the host file on every sweep (`live-settings.ts`).
+// again, a finished one only has the reason on its next round. A code host without the read, or one that cannot be asked, changes nothing and is said once. When a hold is due, and which runs are never held, is `budget.ts` and `live-settings.ts` (HEY-122).
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { sendToAgentAsync } from "../pool-resume.ts";
 import { closedOrGone } from "../pool-drain.ts";
@@ -27,7 +27,7 @@ const said = new WeakMap<PoolContext, Set<string>>();
 /** How long a finished run's CI is left unread once all of its workflow runs are settled: its pushes are done, and only a new push or a re-run changes what it cost. */
 export const FINISHED_READ_MS = 15 * 60_000;
 
-/** When each ticket's CI was last read IN FULL (every repository answered), by pool: kept in memory, since a restart reading everything once is cheap. A read that failed is not one: the next sweep asks again. */
+/** When each ticket's CI was last read IN FULL (every repository everyReadAnswered), by pool: kept in memory, since a restart reading everything once is cheap. A read that failed is not one: the next sweep asks again. */
 const lastRead = new WeakMap<PoolContext, Map<string, number>>();
 
 /** When each ticket's CI was last asked for, read or not, by pool: the order the tickets not yet read are tried in, so one that keeps failing does not take the first reads of the others. */
@@ -218,29 +218,29 @@ async function readTicket(ctx: PoolContext, entry: Entry, readBranchCi: NonNulla
   const { store, now } = ctx;
   const key = entry.ticket.key;
   const read: BranchCiRun[] = [];
-  let complete = true;
-  let answered = true;
+  let everyRepoNamed = true;
+  let everyReadAnswered = true;
   const began = now();
   noteTime(lastTried, ctx, key, began);
   for (const repo of entry.repos ?? []) {
     const repository = await fullNameOf(ctx, repo);
     if (repository === null) {
       sayOnce(ctx, `${key} ${repo} clone`, `${key}: ${repo} names no repository on the code host, so its CI was not read`);
-      complete = false;
+      everyRepoNamed = false;
       continue;
     }
     const runs = await readBranchCi(repository, entry.ticket.branch, settledIds(store.get(), key));
     if (runs === null) {
       sayOnce(ctx, `${key} ${repository} read`, `${key}: the workflow runs on ${entry.ticket.branch} in ${repository} could not be read, so its CI was not counted; the next sweep asks again`);
-      answered = false;
+      everyReadAnswered = false;
     } else read.push(...runs);
   }
   // Only a read that every repository answered keeps a finished run's CI from being asked again for a while: a failed one is tried by the next sweep, as the log says.
-  if (complete && answered) noteTime(lastRead, ctx, key, now());
+  if (everyRepoNamed && everyReadAnswered) noteTime(lastRead, ctx, key, now());
   const record = store.get().ciSpend?.[key];
   const held = record?.runs ?? {};
-  const firstFull = answered && record?.historyReadAt === undefined;
-  if (firstFull || JSON.stringify(mergedRuns(held, read)) !== JSON.stringify(held)) update(ctx, (queue) => recordRuns(queue, key, read, now(), answered ? began : undefined));
+  const firstFull = everyReadAnswered && record?.historyReadAt === undefined;
+  if (firstFull || JSON.stringify(mergedRuns(held, read)) !== JSON.stringify(held)) update(ctx, (queue) => recordRuns(queue, key, read, now(), everyReadAnswered ? began : undefined));
 }
 
 /** Record `key` at `now` in the pool's `times`. */
