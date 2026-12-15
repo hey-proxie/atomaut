@@ -8,6 +8,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { closed, logged, parkedNeedsHuman, PR, QUESTION, run, seedMerged, seedPullAt, world, type World } from "./pool-blocker-cleared.test.support.ts";
+import { fakeTicket } from "../plugins/fakes/tracker.ts";
 import { loadReviewerGate, reviewedRepositoriesOf, warmOrigins } from "./reviewer-port.ts";
 import { runStatus } from "./board-view/pull-status-and-notes.ts";
 import { logEvent } from "./queue/run-log.ts";
@@ -86,6 +87,36 @@ test("HEY-108: a pull request the log saw merge before this run started is an ea
   made.store.set(logEvent({ ...made.store.get(), entries: [{ ...run(made), startedAt: 500 }] }, "NBF-1", 400, { kind: "merged", url: made.person }));
   await made.pool.refreshTracker();
   assert.deepEqual([run(made).review, runStatus(run(made))], [undefined, "needs-you"]);
+});
+
+test("HEY-108: a pull request closed unmerged, and the open pull request of the step this run is stacked on, are not this run's and are not adopted", async () => {
+  const closedOne = await reviewing();
+  accessHandBack(closedOne, "Closes NBF-1", "closed");
+  await closedOne.pool.refreshTracker();
+  assert.deepEqual([run(closedOne).review, runStatus(run(closedOne))], [undefined, "needs-you"]);
+  const stacked = await reviewing();
+  accessHandBack(stacked, "Refs NBF-1\n\nPartial: step 1 of 2: the rest", "open");
+  stacked.store.set({ ...stacked.store.get(), entries: [{ ...run(stacked), stepBase: { step: 1, repo: "a11ign", url: stacked.person, branch: "b", head: null } } as unknown as Entry] });
+  await stacked.pool.refreshTracker();
+  assert.equal(run(stacked).review, undefined);
+});
+
+test("HEY-108: a run whose ticket the tracker completed is not searched", async () => {
+  const made = await reviewing();
+  accessHandBack(made, "Closes NBF-1");
+  made.tracker.seed(fakeTicket("NBF-1", { status: "Done", statusType: "completed" }));
+  await made.pool.refreshTracker();
+  assert.deepEqual([naming(made), run(made).review], [[], undefined]);
+});
+
+test("HEY-108: the host's state of a pull request the run holds never replaces one the tracker read as merged", async () => {
+  const made = await reviewing();
+  parkedNeedsHuman(made, { reason: QUESTION, state: "merged", body: null });
+  made.store.set({ ...made.store.get(), entries: [{ ...run(made), review: [{ repo: "agent-org", url: PR }, { repo: "agent-org", url: made.person }] }] });
+  seedPullAt(made.codeHost, PR, { body: "Closes NBF-1", state: "open" });
+  seedPullAt(made.codeHost, made.person, { body: "Closes NBF-1", state: "open" });
+  await made.pool.refreshTracker();
+  assert.deepEqual([run(made).pullStates?.[PR], run(made).pullStates?.[made.person]], ["merged", "open"]);
 });
 
 test("HEY-108: the code host is asked once in ten minutes for a key, and again after them", async () => {

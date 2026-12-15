@@ -8,7 +8,7 @@ import { isReleasable, namedBlockers } from "./board-view/blocker-cleared.ts";
 import { pullLabel } from "./board-view/pull-label.ts";
 import { parsePull } from "./board-view/pull-url.ts";
 import { pullsOf } from "./board-view/view-types-and-filters.ts";
-import { replace, type Entry, type Queue } from "./queue/queue-entries-and-outcomes.ts";
+import { replace, SETTLED, type Entry, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { logEvent, logHas } from "./queue/run-log.ts";
 import { ticketPullsOf } from "./opened-pulls.ts";
 import { mergedPullUrls } from "./queue/queue-declarations.ts";
@@ -47,10 +47,10 @@ type NamingRead = Readonly<{ key: string; pulls: readonly NamingPull[]; now: num
 const ended = (states: Entry["pullStates"], url: string): boolean => states?.[url] === "merged" || states?.[url] === "closed";
 
 /**
- * Whether `entry` is a run to look for a person's pull request for (HEY-108): finished on a `needs-human`, for a ticket the tracker has not cancelled, that holds no pull request (a person who pushed the branch and opened the pull request
+ * Whether `entry` is a run to look for a person's pull request for (HEY-108): finished on a `needs-human`, for a ticket the tracker has not settled, that holds no pull request (a person who pushed the branch and opened the pull request
  * with the run's own body, "Closes KEY", is the case: the run never opened it, so nothing ties it to the run), or holds one that is still open, whose merge the tracker may never link (a repository that moved). PURE.
  */
-const looksForPulls = (entry: Entry): boolean => entry.phase === "finished" && entry.outcome?.kind === "needs-human" && entry.trackerState !== "canceled"
+const looksForPulls = (entry: Entry): boolean => entry.phase === "finished" && entry.outcome?.kind === "needs-human" && !SETTLED.has(entry.trackerState ?? "")
   && (pullsOf(entry).length === 0 || pullsOf(entry).some(({ url }) => !ended(entry.pullStates, url)));
 
 /**
@@ -80,14 +80,14 @@ function takeTurn(ctx: PoolContext, key: string): boolean {
 }
 
 /**
- * The pull requests the host says are `entry`'s ticket's (`ticketPullsOf`) that are this run's: not one of a plan step already merged, and not one the log saw merge before this run started, which are an earlier run's work (A11-153).
- * `ctx` is the pool. None when the host cannot be asked.
+ * The pull requests the host says are `entry`'s ticket's (`ticketPullsOf`) that are this run's: not one of a plan step already merged, the step this run is stacked on, or one the log saw merge before this run started, which are an
+ * earlier run's work (A11-153), and not one closed unmerged, which is no work of the run (`runPullUrls`). `ctx` is the pool. None when the host cannot be asked.
  */
 async function ownPullsNaming(ctx: PoolContext, entry: Entry): Promise<readonly NamingPull[]> {
   const found = await ticketPullsOf(ctx, entry.ticket.key);
-  const steps = new Set((entry.steps ?? []).flatMap(({ prs }) => prs));
+  const steps = new Set([...(entry.steps ?? []).flatMap(({ prs }) => prs), ...(entry.stepBase === undefined ? [] : [entry.stepBase.url])]);
   const queue = ctx.store.get();
-  return found.filter(({ url }) => !steps.has(url) && !logHas(queue, entry.ticket.key, (event) => event.kind === "merged" && event.url === url && event.at < (entry.startedAt ?? 0)));
+  return found.filter(({ url, state }) => state !== "closed" && !steps.has(url) && !logHas(queue, entry.ticket.key, (event) => event.kind === "merged" && event.url === url && event.at < (entry.startedAt ?? 0)));
 }
 
 /**
@@ -103,9 +103,9 @@ function adopt(ctx: PoolContext, read: NamingRead): void {
   log(`${key}: ${pulls.map(({ url }) => pullLabel(url)).join(", ")}, opened by a person and naming it with Closes/Refs, adopted`);
 }
 
-/** Record the state `read` has of each pull request `entry` holds, which the tracker may not link. A pull request `entry` does not hold is left out. `ctx` is the pool. */
+/** Record the state `read` has of each pull request `entry` holds that has not ended, which the tracker may not link: a state the tracker read as merged or closed stands. A pull request `entry` does not hold is left out. `ctx` is the pool. */
 function recordHeldStates(ctx: PoolContext, entry: Entry, read: NamingRead): void {
-  const held = new Set(pullsOf(entry).map(({ url }) => url));
+  const held = new Set(pullsOf(entry).map(({ url }) => url).filter((url) => !ended(entry.pullStates, url)));
   const heldRead = { ...read, pulls: read.pulls.filter(({ url }) => held.has(url)) };
   if (heldRead.pulls.length === 0) return;
   update(ctx, (queue) => withMergedLogged(replace(queue, read.key, (current) => ({ ...current, pullStates: { ...current.pullStates, ...stateRecord(heldRead.pulls) } })), heldRead));
