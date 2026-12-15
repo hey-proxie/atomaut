@@ -6,14 +6,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hostFilePath } from "./install/paths.ts";
+import { browsersPath } from "./lib/playwright-browsers-path.ts";
 import { withEnv } from "./lib/env-fixture.ts";
 import { sandboxGitEnv } from "./lib/git-env.ts";
 import { tmpDir } from "./lib/tmp-fixture.ts";
+import { TEST_RUN_HOME_ENV } from "./lib/test-run-state.ts";
 import { hostFileWithoutStateDir } from "./lib/undeclared-host-fixture.ts";
 import { layFixtureProject, layTestHost, preloadTestHost, TEST_HOST_LAID_ENV, watchLiveHost } from "./test-host.ts";
 import { TICKET_ENV } from "./ticket-mode/worktree-command.ts";
@@ -60,6 +62,77 @@ test("layTestHost points the environment at a fixture under the temp directory a
   assert.equal(existsSync(hostFile) || existsSync(home), false);
 });
 
+test("A11-587: the run's HOME is an empty directory of its own, which goes with the scratch directory, so no reader of `~/` finds the machine's state", () => {
+  const machine = tmpDir("test-host-machine-home-");
+  const env: NodeJS.ProcessEnv = { HOME: machine };
+  assert.equal(env.HOME, machine, "the control: the machine's home is what the run starts with");
+  const remove = layTestHost(env);
+  const home = env.HOME ?? "";
+  const scratch = dirname(env.AGENT_ORG_HOME ?? "");
+  assert.notEqual(home, machine);
+  assert.ok(home.startsWith(`${scratch}${sep}`), `${home} is inside the laid scratch directory ${scratch}`);
+  assert.deepEqual(readdirSync(home), [], "and it holds nothing, as CI's runner home holds no a11ign state");
+  assert.equal(env[TEST_RUN_HOME_ENV], home, "the state-directory fallback of a host with no `stateDir` is asked about this home (HEY-96)");
+  remove();
+  assert.equal(existsSync(home), false);
+});
+
+test("A11-587: what the run reads from the machine's home that is not its state stays under the machine's home, unless the caller named it", () => {
+  const machine = tmpDir("test-host-machine-caches-");
+  const names = ["A11Y_PRIVATE_TMP_BASE", "COREPACK_HOME", "npm_config_store_dir", "npm_config_cache_dir"];
+  const env: NodeJS.ProcessEnv = { HOME: machine, COREPACK_HOME: "/named/corepack" };
+  assert.deepEqual(names.filter((name) => env[name] === undefined), names.slice(0, 1).concat(names.slice(2)), "the control: three of the four are unset, one is named");
+  const remove = layTestHost(env);
+  assert.equal(env.A11Y_PRIVATE_TMP_BASE, join(machine, ".cache", "a11ign", "tmp"));
+  assert.equal(env.npm_config_store_dir, join(machine, ".local", "share", "pnpm", "store"));
+  assert.equal(env.npm_config_cache_dir, join(machine, ".cache", "pnpm"));
+  assert.equal(env.pnpm_config_store_dir, join(machine, ".local", "share", "pnpm", "store"), "HEY-111: pnpm 12 reads its own prefix, not npm_config_*");
+  assert.equal(env.pnpm_config_cache_dir, join(machine, ".cache", "pnpm"), "HEY-111: pnpm 12 reads its own prefix, not npm_config_*");
+  assert.equal(env.COREPACK_HOME, "/named/corepack", "a name the caller gave is not replaced");
+  remove();
+  const unnamed: NodeJS.ProcessEnv = { HOME: machine };
+  layTestHost(unnamed)();
+  assert.equal(unnamed.COREPACK_HOME, join(machine, ".cache", "node", "corepack"));
+});
+
+/** `env` as the laid host leaves it, the host itself removed. */
+function layTestHostWith(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  layTestHost(env)();
+  return env;
+}
+
+test("HEY-111: Playwright's browsers are looked for under the machine's home, not the run's empty one", () => {
+  const machine = tmpDir("test-host-machine-browsers-");
+  const env: NodeJS.ProcessEnv = { HOME: machine };
+  assert.equal(env.PLAYWRIGHT_BROWSERS_PATH, undefined, "the control: nothing names a folder before the call");
+  layTestHost(env)();
+  assert.equal(env.PLAYWRIGHT_BROWSERS_PATH, browsersPath({}, machine, process.platform));
+  assert.notEqual(env.HOME, machine, "the run's HOME is its own, so the default Playwright would compute from it is not this folder");
+});
+
+test("HEY-111: a folder the caller named for Playwright's browsers is not replaced, `0` included", () => {
+  const named = ["/named/browsers", "0"];
+  const laid = named.map((PLAYWRIGHT_BROWSERS_PATH) => layTestHostWith({ HOME: tmpDir("test-host-named-browsers-"), PLAYWRIGHT_BROWSERS_PATH }));
+  assert.deepEqual(laid.map((env) => env.PLAYWRIGHT_BROWSERS_PATH), named, "`0` is Playwright's folder inside its own package, which the run's HOME does not hide");
+});
+
+test("HEY-111: a variable that already says where Playwright looks is not covered by a folder of the run's", () => {
+  const decidedElsewhere = process.platform === "linux" ? ["XDG_CACHE_HOME", "npm_config_playwright_browsers_path"] : ["npm_config_playwright_browsers_path"];
+  const laid = decidedElsewhere.map((other) => layTestHostWith({ HOME: tmpDir("test-host-decided-browsers-"), [other]: "/elsewhere" }));
+  assert.deepEqual(laid.map((env) => env.PLAYWRIGHT_BROWSERS_PATH), decidedElsewhere.map(() => undefined), "the run's HOME does not hide what these name");
+});
+
+test("A11-587: a ticket run's variables are taken out of the run's environment, by the laid host and by a preload that finds one laid", async () => {
+  const ticketRun = { AGENT_ORG_TICKET: "A11-1", GH_CONFIG_DIR: "/workers/gh", AGENT_ORG_TICKET_HOST: "/live/host.json" };
+  const laying: NodeJS.ProcessEnv = { ...ticketRun };
+  assert.deepEqual(Object.keys(ticketRun).filter((name) => laying[name] === undefined), [], "the control: each is set before the call");
+  layTestHost(laying)();
+  assert.deepEqual(Object.keys(ticketRun).filter((name) => name in laying), []);
+  const laid: NodeJS.ProcessEnv = { AGENT_ORG_HOST: "/laid/host.json", [TEST_HOST_LAID_ENV]: "/laid/host.json", ...ticketRun };
+  await preloadTestHost(laid);
+  assert.deepEqual(Object.keys(ticketRun).filter((name) => name in laid), []);
+});
+
 test("HEY-96: the laid host declares a state directory of the run's own, which is there until the host is removed", () => {
   const env: NodeJS.ProcessEnv = {};
   const remove = layTestHost(env);
@@ -88,7 +161,7 @@ test("HEY-96: under the preload the default reviewer state is the laid host's st
   assert.ok(reviewerState.startsWith(`${tmpdir()}${sep}`), `${reviewerState} is under the temp directory`);
 });
 
-test("HEY-96: a host of a test's own, with no `stateDir`, resolves to the run's state directory on the machine's HOME and to HOME on a made-up one", () => {
+test("HEY-96: a host of a test's own, with no `stateDir`, resolves to the run's state directory on the run's HOME and to HOME on a made-up one", () => {
   const vocabulary = JSON.stringify(new URL("./work-gate/vocabulary.ts", import.meta.url).href);
   const reader = `process.stdout.write((await import(${vocabulary})).REVIEWER_STATE_DIR);`;
   const ownHost = hostFileWithoutStateDir();

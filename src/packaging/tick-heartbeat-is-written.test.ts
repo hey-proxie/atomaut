@@ -16,10 +16,12 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { homeProjectDeclaration } from "../project-config.ts";
 import { EXIT, HEARTBEAT_COMMENT_ID, HEARTBEAT_COMMENT_MARKER, HEARTBEAT_ACTIONS_NAME, heartbeatCommentBody, writeHeartbeat } from "../work-tick.ts";
+import { withEnv } from "../lib/env-fixture.ts";
+import { tmpDir } from "../lib/tmp-fixture.ts";
 import { completionPath, readCompletion } from "../lib/tick-completion.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
@@ -191,18 +193,26 @@ test("#3880: the unit-level `writeHeartbeat` never throws, whatever the code hos
   });
 });
 
+/**
+ * Run `body` with no reachable host project and a `gh` first on `PATH` that refuses every call (A11-587). `writeHeartbeat` runs `gh` in this process with the
+ * PATH it inherited, which on the agents host is the App-authenticated wrapper, and the fixture's first tracker is a real repository: every host run of the
+ * test below wrote heartbeat `1` there. A refusing `gh` is the condition that test means, a code host the tick cannot reach.
+ */
+function withRefusingGh(body: () => void): void {
+  const bin = tmpDir("tick-heartbeat-refusing-gh-");
+  writeFileSync(join(bin, "gh"), "#!/bin/sh\necho 'gh: refused by the test' >&2\nexit 1\n", { mode: 0o755 });
+  withEnv({ AGENT_ORG_HOST: "/nonexistent/host.json", PATH: `${bin}${delimiter}${process.env.PATH ?? ""}` }, body);
+}
+
 test("#3880: a code host the tick cannot reach is a line on stderr like any refused write, never a throw (the heartbeat is the last thing a completed tick does)", () => {
   substituteCodeHost(null);
   const written: string[] = [];
   const realWrite = process.stderr.write;
   process.stderr.write = ((text: string) => { written.push(text); return true; }) as typeof process.stderr.write;
-  const saved = process.env.AGENT_ORG_HOST;
-  process.env.AGENT_ORG_HOST = "/nonexistent/host.json";
   try {
-    assert.doesNotThrow(() => writeHeartbeat(1, () => [{ repo: TRACKER }]));
+    withRefusingGh(() => assert.doesNotThrow(() => writeHeartbeat(1, () => [{ repo: TRACKER }])));
   } finally {
     process.stderr.write = realWrite;
-    if (saved === undefined) delete process.env.AGENT_ORG_HOST; else process.env.AGENT_ORG_HOST = saved;
   }
   assert.equal(written.length, 2, "the variable and the comment each say they were not written");
   assert.match(written[0], /HEARTBEAT NOT WRITTEN to /);

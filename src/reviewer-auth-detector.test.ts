@@ -19,7 +19,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, rmSync, readFileSync, writeFileSync, existsSync, chmodSync, readdirSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { tmpdir, homedir } from "node:os";
+import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { CAUSES, JUDGMENT_CAUSES, START_CAUSES } from "./cause-declaration.ts";
 import { CODEX_AUTH_FAILURE_TEXT, CODEX_LOGGED_OUT_SCREEN, REVIEWER_SILENCE_MS, REVIEWER_REFRESH_LEDGER_FILE, authFailureShownIn, readLastRefresh, readReviewerRegistry, reviewerAuthFailures, reviewerAuthOrders, reviewerAuthTick, refreshLedgerLines, herdrPaneReader, sessionsOwingVerdict } from "./work-gate/causes/org-health-reviewer-auth.ts";
@@ -113,7 +113,7 @@ test("#2555 (a): the fixture can fail: an invented phrase is absent from the sta
 
 /** The codex binary this host runs, or `null` -- the provenance of signal (a)'s text is read FROM IT. */
 function installedCodexBinary(): string | null {
-  const root = join(homedir(), ".codex/packages/standalone/releases");
+  const root = join(userInfo().homedir, ".codex/packages/standalone/releases");
   if (!existsSync(root)) return null;
   const releases = readdirSync(root).sort();
   const bin = releases.length > 0 ? join(root, releases[releases.length - 1], "bin/codex") : "";

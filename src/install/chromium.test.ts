@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { BUILDS, browserRevisions, browsersPath, buildStarts, checkBuilds, chromiumProblems, defaultChromiumProbe, INSTALL_BROWSERS, INSTALL_DEPS, lacksLibraries, missingLibraries, PLAYWRIGHT_CLI, type BuildReport } from "./chromium.ts";
+import { BUILDS, browserRevisions, buildStarts, checkBuilds, chromiumProblems, defaultChromiumProbe, INSTALL_BROWSERS, INSTALL_DEPS, lacksLibraries, missingLibraries, PLAYWRIGHT_CLI, type BuildReport } from "./chromium.ts";
 
 const BROWSERS_JSON = JSON.stringify({ browsers: [
   { name: "chromium", revision: "1243", installByDefault: true },
@@ -74,13 +74,6 @@ test("a library check that cannot run is unchecked, never a pass: ldd missing on
 
 test("browsers.json gives each build's revision, and nothing else", () => {
   assert.deepEqual(browserRevisions(BROWSERS_JSON), { "chromium": "1243", "chromium-headless-shell": "1243" });
-});
-
-test("Playwright's browser folder is the one it names, else its default for the platform", () => {
-  assert.equal(browsersPath({ PLAYWRIGHT_BROWSERS_PATH: "/opt/pw" }, "/home/me", "linux"), "/opt/pw");
-  assert.equal(browsersPath({ PLAYWRIGHT_BROWSERS_PATH: "0" }, "/home/me", "linux"), "/home/me/.cache/ms-playwright", "0 means the default, as Playwright reads it");
-  assert.equal(browsersPath({}, "/home/me", "linux"), "/home/me/.cache/ms-playwright");
-  assert.equal(browsersPath({}, "/Users/me", "darwin"), "/Users/me/Library/Caches/ms-playwright");
 });
 
 test("each build is checked by name, a missing binary is reported, and the libraries come from ldd", () => {
