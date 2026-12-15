@@ -58,7 +58,7 @@ export function unavailableReason(label: string, deps?: Parameters<typeof sessio
  * READ FROM THE TRANSCRIPT, not the pane: it is the only place the message has a TIME (see {@link limitResetAt}), and
  * a session whose allowance has since come back still shows the old message on screen until something is typed to
  * it -- which is exactly what a refusal would be withholding. A session that answered anything after the message has
- * that answer last, so it reads `clear` with no clock at all.
+ * that answer last, so it reads `clear` with no clock at all. `session` is the herdr session the seat is asked in, `org` by default (HEY-103).
  */
 export function sessionAllowance(label: string, { run = defaultRun, home = homedir(), now = Date.now(), session = ORG_SESSION }: { run?: (args: string[]) => string; home?: string; now?: number; session?: string; } = {}): { state: "limited"; until: number; text: string; } | { state: "clear"; } | { state: "unknown"; why: string; } {
   try {

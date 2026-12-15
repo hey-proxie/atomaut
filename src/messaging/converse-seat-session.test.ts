@@ -15,7 +15,7 @@ const scratch = mkdtempSync(join(tmpdir(), "converse-seat-session-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 let nextDir = 0;
 
-/** One live order for the working liaison through `queue`'s `promptOrQueue`, over a herdr that records each call. */
+/** One live order for the working liaison through the real queue made with `seatSession`, over a herdr that records each call. */
 async function liveOrder(seatSession?: () => string) {
   const queue = await realQueue(seatSession);
   nextDir += 1;

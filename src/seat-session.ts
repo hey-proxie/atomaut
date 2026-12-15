@@ -30,20 +30,6 @@ export class SeatSessionRefusal extends Error {
   override name = "SeatSessionRefusal";
 }
 
-/**
- * The herdr session the seats of the parsed host file `host` live in. PURE.
- *
- * A ticket-only host answers `tickets.herdrSession`, or {@link DEFAULT_HERDR_SESSION} when the key is absent, and refuses a value that is not a session name.
- * Every other host, a project host that also sets `tickets.herdrSession` included, answers {@link ORG_SESSION}: its liaison is the row-mode seat.
- */
-export function seatSessionOf(host: unknown): string {
-  if (!hasTicketOnlyShape(host)) return ORG_SESSION;
-  const named = (host as { tickets: Record<string, unknown> }).tickets.herdrSession;
-  if (named === undefined) return DEFAULT_HERDR_SESSION;
-  if (typeof named !== "string" || !HERDR_SESSION_NAME.test(named)) throw new SeatSessionRefusal(BAD_SESSION_NAME);
-  return named;
-}
-
 /** What {@link homeSeatSession} reads: the environment, and a file reader. A test gives both. */
 export type SeatSessionSeams = { env?: Record<string, string | undefined>; read?: (path: string) => string };
 
@@ -64,12 +50,28 @@ export function homeSeatSession(seams?: SeatSessionSeams): string {
 
 function resolveHome({ env = process.env, read = (path: string) => readFileSync(path, "utf8") }: SeatSessionSeams): string {
   const path = env[HOST_ENV];
-  if (path === undefined || path === "") return ORG_SESSION;
-  let host: unknown;
+  return path === undefined || path === "" ? ORG_SESSION : seatSessionOf(parsedHostFile(path, read));
+}
+
+/** The host file at `path` as `read` gives it, parsed; or a refusal naming `path`. */
+function parsedHostFile(path: string, read: (path: string) => string): unknown {
   try {
-    host = JSON.parse(read(path));
+    return JSON.parse(read(path));
   } catch (cause) {
     throw new SeatSessionRefusal(`the host file ${path} (${HOST_ENV}) cannot be read, so the herdr session of the seats is not known: ${cause instanceof Error ? cause.message : String(cause)}`, { cause });
   }
-  return seatSessionOf(host);
+}
+
+/**
+ * The herdr session the seats of the parsed host file `host` live in. PURE.
+ *
+ * A ticket-only host answers `tickets.herdrSession`, or {@link DEFAULT_HERDR_SESSION} when the key is absent, and refuses a value that is not a session name.
+ * Every other host, a project host that also sets `tickets.herdrSession` included, answers {@link ORG_SESSION}: its liaison is the row-mode seat.
+ */
+export function seatSessionOf(host: unknown): string {
+  if (!hasTicketOnlyShape(host)) return ORG_SESSION;
+  const named = (host as { tickets: Record<string, unknown> }).tickets.herdrSession;
+  if (named === undefined) return DEFAULT_HERDR_SESSION;
+  if (typeof named !== "string" || !HERDR_SESSION_NAME.test(named)) throw new SeatSessionRefusal(BAD_SESSION_NAME);
+  return named;
 }

@@ -230,10 +230,15 @@ function homeSeatSessionOrExit(): string {
   try {
     return homeSeatSession();
   } catch (err) {
-    if (!(err instanceof SeatSessionRefusal)) throw err;
-    process.stderr.write(`${err.message}\n`);
-    return process.exit(EXIT.REFUSED);
+    return exitRefusing(err);
   }
+}
+
+/** Says a {@link SeatSessionRefusal} and ends the command with `EXIT.REFUSED`; anything else was not expected, and is thrown on. */
+function exitRefusing(err: unknown): never {
+  if (!(err instanceof SeatSessionRefusal)) throw err;
+  process.stderr.write(`${err.message}\n`);
+  return process.exit(EXIT.REFUSED);
 }
 
 /**
@@ -332,7 +337,7 @@ const takesChatWhileBusy = (label: string, agents: PromptOrder["agents"]): boole
  */
 function promptLive(order: PromptOrder): number {
   const { run, label, text, agents, path, stance, sender, clock, session = ORG_SESSION } = order;
-  const refusal = typePrompt(run, session, label, () => `${deliveredText(label, text, sender, { followUp: true })}${overtakenNote(label, path)}`);
+  const refusal = typePrompt({ run, session, label }, () => `${deliveredText(label, text, sender, { followUp: true })}${overtakenNote(label, path)}`);
   if (refusal !== null) return queueOrLose({ label, text, why: refusal, agents, path, stance, sender });
   clock?.recordOrder(label);
   recordDirectDelivery(path, { label, text, sender, cleared: false, decision: stance === STANCE.DECISION, live: true });
@@ -354,7 +359,7 @@ function overtakenNote(label: string, path: string): string {
  * Builds the text with `prompt` and submits it to the seat `label`, in herdr's `session`, through `run`. Returns {@link PROMPT_REFUSED_PREFIX} and the first line of what was
  * thrown when it did not go, else `null`.
  */
-function typePrompt(run: (args: string[]) => string, session: string, label: string, prompt: () => string): string | null {
+function typePrompt({ run, session, label }: { run: (args: string[]) => string; session: string; label: string; }, prompt: () => string): string | null {
   try {
     run(["--session", session, "agent", "prompt", herdrAgentName(label), prompt()]);
     return null;
@@ -367,13 +372,13 @@ function typePrompt(run: (args: string[]) => string, session: string, label: str
  * {@link clearThenPrompt} AND WHAT IT DID TO THE WINDOW (#3440), for a caller that SAYS what happened to its own sender: `action` is a
  * {@link CONTEXT_ACTION} value, `report` is `clearThenPrompt`'s return. Same arguments.
  * @param {(args: string[]) => string} run @param {string} label @param {string} text
- * @param {Parameters<typeof clearThenPrompt>[3]} [options]
+ * @param {Parameters<typeof clearThenPrompt>[3]} [options] its `session` is the herdr session the seat lives in, `org` by default
  * @returns {{action: string, report: string | null}}
  */
 export function promptWithContext(run: (args: string[]) => string, label: string, text: string, { sender = null, sleep, contextRoot, sessions, clock, session = ORG_SESSION }: Parameters<typeof clearThenPrompt>[3] = {}): { action: string; report: string | null; } {
   const { action, refusal } = prepareContext(run, label, { sleep, contextRoot, sessions, clock, session });
   const followUp = action !== CONTEXT_ACTION.CLEARED;
-  const refused = typePrompt(run, session, label, () => deliveredText(label, text, sender, { followUp, context: action }));
+  const refused = typePrompt({ run, session, label }, () => deliveredText(label, text, sender, { followUp, context: action }));
   if (refused !== null) return { action, report: refused };
   // THE TIME IS WRITTEN ONLY ONCE THE PROMPT LANDED (#3440): the next order's keep-or-clear reads it.
   clock?.recordOrder(label);
@@ -764,7 +769,8 @@ export function parseStance(args: readonly string[]): { stance: Stance; rest: st
  * Who is calling, resolved from `HERDR_WORKSPACE_ID` against herdr. A failed read is an unknown sender,
  * not a failed prompt: the order is worth delivering with its asker unnamed.
  *
- * @param {(args: string[]) => string} run @param {string | undefined} workspaceId @param {string} [session] the herdr session the workspace list is asked in, `org` by default
+ * `session` is the herdr session the workspace list is asked in, `org` by default.
+ * @param {(args: string[]) => string} run @param {string | undefined} workspaceId
  * @returns {string | null}
  */
 export function resolveSender(run: (args: string[]) => string, workspaceId: string | undefined, session: string = ORG_SESSION): string | null {

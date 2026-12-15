@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -121,9 +121,13 @@ function commandOnHost(host: unknown | null): { code: number | null; calls: stri
   if (host !== null) writeFileSync(hostFile, JSON.stringify(host));
   const env: Record<string, string> = { PATH: `${dir}:${process.env.PATH ?? ""}`, HOME: dir, ...(host === null ? {} : { AGENT_ORG_HOST: hostFile }) };
   const ran = spawnSync(process.execPath, [new URL("./interrupt-session.ts", import.meta.url).pathname, "liaison"], { env, encoding: "utf8" });
-  let calls: string[] = [];
-  try { calls = readFileSync(log, "utf8").split("\n").filter(Boolean); } catch { /* herdr was never called */ }
+  const calls = linesOf(log);
   return { code: ran.status, calls, stderr: ran.stderr };
+}
+
+/** The lines `file` holds, none when herdr was never called and so wrote nothing. */
+function linesOf(file: string): string[] {
+  return existsSync(file) ? readFileSync(file, "utf8").split("\n").filter(Boolean) : [];
 }
 
 test("HEY-103: the command on a ticket-only host whose file sets tickets.herdrSession sends Escape in that session", () => {

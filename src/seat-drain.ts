@@ -52,11 +52,7 @@ export function createSeatDrain(deps: DrainDeps = {}): (seat: string, queuePath:
   return async (seat, queuePath, until) => {
     if (waiting.has(seat)) return;
     waiting.add(seat);
-    try {
-      await drainAfter((session) => herdr(waitArgs(seat, session), WAIT_MS + WAIT_GRACE_MS, until), { seat, queuePath }, deps);
-    } finally {
-      waiting.delete(seat);
-    }
+    await drainAfter((session) => herdr(waitArgs(seat, session), WAIT_MS + WAIT_GRACE_MS, until), { seat, queuePath }, deps).finally(() => waiting.delete(seat));
   };
 }
 
@@ -80,7 +76,7 @@ async function drainAfter(freed: (session: string) => Promise<unknown>, queued: 
 
 /**
  * Runs the tick's delivery over what `queuePath` holds for `seat`, in herdr's `session`. An FYI rides only with a real order, as on a tick. `agents` is herdr's roster,
- * `deliver` the tick's delivery, `log` where each of its lines goes, and the other `limits` say who is out of allowance.
+ * `deliver` the tick's delivery, `run` the herdr they ask, `log` where each of its lines goes, and the other `limits` say who is out of allowance.
  */
 function deliverQueued({ seat, queuePath }: Queued, { session, run, agents = () => readAgents(run, { session }), deliver = deliverHandoffs, log, ...limits }: DrainDeps & { session: string; log: (line: string) => void; }): void {
   const live = agents();
@@ -94,7 +90,7 @@ function deliverQueued({ seat, queuePath }: Queued, { session, run, agents = () 
 
 /**
  * The tick's own rule ({@link allowanceRefusal}): an account at its limit on any seat of `labels` refuses every Claude seat, so an order is not spent on a
- * limit message. `pause` reads that limit, and `unavailable` answers for one seat otherwise, both asking herdr in `session`.
+ * limit message. `pause` reads that limit, and `unavailable` answers for one seat otherwise, both asking herdr through `run`, in `session`.
  */
 function outOfAllowance(labels: string[], { session, run, pause = (seats) => accountPauseTick(seats, { session, run }), unavailable = (seat) => unavailableReason(seat, { session, run }) }: DrainDeps & { session: string; }): (label: string) => string | null {
   return allowanceRefusal(pause(labels), unavailable);

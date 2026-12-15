@@ -413,6 +413,7 @@ type DeliverDeps = {
  *
  *
  *
+ *   `session` (HEY-103) is the herdr session a standing seat is cleared and prompted in, `org` by default;
  *   `relane` (#3465) is {@link relaneTarget}'s clock and the deferral record: a declared finishing order over the bound goes to a free engineer. Absent, none is re-laned.
  *   `clock` is the standing seats' last-order record and the time ({@link OrderClock}, #3440); absent, no seat's window is kept for
  *   being recent. `sleep` is the clear's settle ({@link clearContext}): real by default, injected only by a test that is not about the delay (#2546);

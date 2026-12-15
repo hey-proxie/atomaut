@@ -24,7 +24,7 @@ function assertQueued(result: ReturnType<typeof order>, label: string): void {
   assert.deepEqual(result.queued.map((entry) => entry.session), [label]);
 }
 
-/** One order for `label`, whose seat is `status`, sent with `live`, over a herdr that records each call and refuses `agent prompt` with `refusing`. `held` is queued first. */
+/** One order for `label`, whose seat is `status`, sent with `live`, over a herdr that records each call and refuses `agent prompt` with `refusing`. `held` is queued first, and `session` is the herdr session the seat lives in. */
 function order(label: string, status: string, { live, refusing, held = [], session }: { live?: boolean; refusing?: string; held?: { fyi?: boolean; }[]; session?: string; } = {}) {
   nextDir += 1;
   const path = join(scratch, `run-${nextDir}`, "queue");

@@ -61,8 +61,8 @@ export function prepareContext(run: (args: string[]) => string, label: string, {
     ? { action: overThreshold(label, contextRoot), stateRefusal: null } : recentOrderAction(label, clock, contextRoot);
   // `stateRefusal` rides along only when there is one, so every caller and test that reads the old two-key shape reads it unchanged.
   const why = stateRefusal === null ? {} : { stateRefusal };
-  if (action === CONTEXT_ACTION.CLEARED) return { action, refusal: clearContext(run, label, sleep, { session }), ...why };
-  if (action === CONTEXT_ACTION.COMPACTED) return { action, refusal: compactContext(run, label, sleep, { session }), ...why };
+  if (action === CONTEXT_ACTION.CLEARED) return { action, refusal: settleAfter(run, label, "/clear", sleep ?? sleepSync, session), ...why };
+  if (action === CONTEXT_ACTION.COMPACTED) return { action, refusal: settleAfter(run, label, "/compact", sleep ?? sleepSync, session), ...why };
   return { action, refusal: null };
 }
 
@@ -113,11 +113,10 @@ export function prepareContext(run: (args: string[]) => string, label: string, {
  *
  *
  * @param [sleep] blocks for `ms`; real by default
- * @param [where] `session` is the herdr session the seat lives in, `org` by default
- * @returns a refusal to report, or `null` when the context was reset
+ * @returns a refusal to report, or `null` when the context was reset in the org's herdr session ({@link prepareContext} resets in the seat's own through {@link settleAfter})
  */
-export function clearContext(run: (args: string[]) => string, label: string, sleep: (ms: number) => void = sleepSync, { session = ORG_SESSION }: SessionOption = {}): string | null {
-  return settleAfter(run, label, "/clear", sleep, session);
+export function clearContext(run: (args: string[]) => string, label: string, sleep: (ms: number) => void = sleepSync): string | null {
+  return settleAfter(run, label, "/clear", sleep);
 }
 
 /**
@@ -134,11 +133,10 @@ export function clearContext(run: (args: string[]) => string, label: string, sle
  *
  *
  * @param [sleep] blocks for `ms`; real by default
- * @param [where] `session` is the herdr session the seat lives in, `org` by default
- * @returns a refusal to report, or `null` when the command landed
+ * @returns a refusal to report, or `null` when the command landed in the org's herdr session ({@link prepareContext} compacts in the seat's own through {@link settleAfter})
  */
-export function compactContext(run: (args: string[]) => string, label: string, sleep: (ms: number) => void = sleepSync, { session = ORG_SESSION }: SessionOption = {}): string | null {
-  return settleAfter(run, label, "/compact", sleep, session);
+export function compactContext(run: (args: string[]) => string, label: string, sleep: (ms: number) => void = sleepSync): string | null {
+  return settleAfter(run, label, "/compact", sleep);
 }
 
 /**
@@ -162,7 +160,7 @@ export function settleWaitMs(ms: number, env: NodeJS.ProcessEnv = process.env) {
  * SUBMIT A COMMAND, SETTLE, RETURN -- the shape behind both `/clear` ({@link clearContext}) and `/compact`
  * ({@link compactContext}), because the reason to wait is the same for either: neither moves the agent's
  * status or its `state_change_seq`, so there is nothing to wait FOR but a bounded delay (see
- * {@link clearContext}'s own comment for the measurement that set it).
+ * {@link clearContext}'s own comment for the measurement that set it). `session` is the herdr session the seat lives in, `org` by default (HEY-103).
  *
  *
  * @returns a refusal to report, or `null` when the command landed

@@ -327,18 +327,25 @@ function homeRoster(): ReturnType<typeof readAgents> {
   try {
     return readAgents(undefined, { session: homeSeatSession() });
   } catch (error) {
-    if (!(error instanceof SeatSessionRefusal)) throw error;
-    process.stderr.write(`${describeError(error)}\n`);
-    return null;
+    return unknownRoster(error);
   }
 }
 
-/** The real queue: `prompt:session`'s and the gate's own, imported only when a message arrives. `seatSession` is the herdr session the seats live in, this host's by default. */
+/** The roster of a host whose session cannot be told (`error`): none, said on stderr. Any other `error` was not expected, and is thrown on. */
+function unknownRoster(error: unknown): null {
+  if (!(error instanceof SeatSessionRefusal)) throw error;
+  process.stderr.write(`${describeError(error)}\n`);
+  return null;
+}
+
+/**
+ * The real queue: `prompt:session`'s and the gate's own, imported only when a message arrives. Each order is typed in the herdr session `seatSession` answers (this host's by default), asked per
+ * order, so a host that cannot say it is a refusal of that order and not a throw out of the listener.
+ */
 export async function realQueue(seatSession: () => string = homeSeatSession): Promise<QueuePort> {
   const [session, wake, { drainWhenFree }] = await Promise.all([import("../prompt-session.ts"), import("../ticket-mode/seat-prompt/handoff-queue.ts"), import("../seat-drain.ts")]);
   const { promptOrQueue, defaultRun, attributed, EXIT, STANCE, NOT_QUEUED_PREFIX } = session;
   // The queue file `prompt:session` and the gate resolve from no `--ledger`: asked of `wake.ts`, so the file's name is defined once, there.
-  // The session is asked per order and inside `dispatch`'s try, so a host that cannot say it is a refusal of that order, not a throw out of the listener.
   const promptInHostSession: typeof promptOrQueue = (order) => promptOrQueue({ session: seatSession(), ...order });
   return { promptOrQueue: promptInHostSession, run: defaultRun, NOT_QUEUED_PREFIX, attributed, EXIT, STANCE, drainWhenFree, handoffId: wake.handoffId, readHandoffs: wake.readHandoffs, defaultQueuePath: () => wake.handoffQueuePath(wake.ledgerPathFrom([])) };
 }
