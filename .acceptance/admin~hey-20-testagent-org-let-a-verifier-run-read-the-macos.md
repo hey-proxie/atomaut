@@ -10,5 +10,6 @@ Acceptance:
 ```bash
 npm run typecheck && npm run lint
 node --import ./src/test-host-setup.ts --test src/install/herdr-move-transcript.test.ts src/install/herdr-move.test.ts src/packaging/bin-commands.test.ts
-out="$(mktemp -d)" && node src/bin.ts herdr-move:transcript "$out" && cat "$out/herdr-move-macos.txt"
+node src/bin.ts herdr-move:transcript node_modules/.cache/herdr-move-transcript
+cat node_modules/.cache/herdr-move-transcript/herdr-move-macos.txt
 ```
