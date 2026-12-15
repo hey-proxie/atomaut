@@ -1,5 +1,5 @@
 // @ts-check
-// module: the pool's merge queue removals -- which removals of a finished run's pull requests the board answers, once for each head: a failed `merge_group` run starts a fix round, a conflict starts a conflict round, any other reason is named, and a pull request removed three times with no push between is held from the arm bot (A11-264); a removal the change did not cause, and a round that ends with no push, put the pull request back in the queue (A11-295)
+// module: the pool's merge queue removals -- which removals of a finished run's pull requests the board answers, once for each head: a failed `merge_group` run starts a fix round, a conflict starts a conflict round, any other reason is named, and a pull request removed three times with no push between is held from the arm bot (A11-264); a removal the change did not cause, and a round that ends with no push, put the pull request back in the queue (A11-295); one that is approved, green and unarmed, and was never removed, is asked about once for each head (HEY-56)
 //
 // THE CHECKS ON A PULL REQUEST'S HEAD CAN BE GREEN WHILE THE QUEUE REMOVES IT. The merge queue runs the checks on the result of merging the pull request into the base (the `merge_group` run), so a check that came to the base with another pull request fails only there, and `answerChecks` (A11-154)
 // never sees it. Measured 2026-10-25 on a11ign/announcement-emulator#18: approved, `gate` green on its head, removed three times for `failed_checks`, and the arm bot armed it again each time because nothing had changed.
@@ -17,13 +17,14 @@
 import { isRollUpCheck } from "../newest-check-run.ts";
 import type { CiRun, PullFeedback, QueueFailure, QueueFailureJob, QueueRemoval } from "../plugins/contracts/code-host.ts";
 import type { QueueHead } from "./board-view/queue-head.ts";
+import { isPastNotMergingMinutes, NOT_ARMED_WHY } from "./board-view/not-merging.ts";
 import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
 import { failedTestOf } from "./failure-words.ts";
 import { infrastructureCause, QUOTED_LINES, readCheck, registryCause } from "./pool-checks.ts";
 import type { PoolContext } from "./pool-context.ts";
 import { log, messageOf } from "./pool-state.ts";
 import { type FailedRead, queueStep, type QueueEvent, type QueuePull, type QueueRound, type QueueStep, type ReadJob } from "./pr-state-machine.ts";
-import { stackMergeRequestOf } from "./stack-merge.ts";
+import { isRefusalNote, stackMergeRequestOf } from "./stack-merge.ts";
 import { conflictLine } from "./worker-files.ts";
 import { queueRegenerationWords } from "./generated-files/conflict-words.ts";
 import type { Generated } from "./generated-files/declared.ts";
@@ -107,9 +108,34 @@ const WHEN_NOTHING_TO_FIX = "If nothing in your change causes it, push nothing a
  */
 const roundIsOver = (entry: Entry): boolean => entry.handedBack === undefined && entry.outcome?.kind !== "needs-human";
 
-/** The pull request as the machine reads it. PURE. */
-const queuePullOf = (ctx: PoolContext, entry: Entry, { url, read }: Pull): QueuePull =>
-  ({ url, read, canRearm: canAskArmBot(ctx), canReadRuns: ctx.codeHost.readCiRun !== undefined, roundOver: roundIsOver(entry) });
+/** The open `pull` of the run `entry` as the machine reads it, over `ctx`'s code host: its address `url`, its `read`, and what the board itself knows of it. */
+const queuePullOf = (ctx: PoolContext, entry: Entry, pull: Pull): QueuePull => {
+  const unarmedSince = unarmedSinceOf(ctx, entry, pull);
+  const { url, read } = pull;
+  return { url, read, canRearm: canAskArmBot(ctx), canReadRuns: ctx.codeHost.readCiRun !== undefined, roundOver: roundIsOver(entry), ...(unarmedSince === undefined ? {} : { unarmedSince }) };
+};
+
+/**
+ * Since when the run `entry` has had the pull request at `url` approved, green and unarmed, at the head its `read` is of, where `ctx`'s board may ask the arm bot to arm it first (HEY-56), else undefined. The watch's mark on the head (`markedHeads`)
+ * says it is not merging for want of auto-merge alone; time the pull request spent armed does not count toward the minutes. Reads the pool's clock and its cache of merge flows.
+ */
+function unarmedSinceOf(ctx: PoolContext, entry: Entry, { url, read }: Pull): number | undefined {
+  const head = entry.pullHeads?.[url];
+  if (head?.head !== read.head || head.notMerging !== NOT_ARMED_WHY) return undefined;
+  if (isFirstAskBarred(ctx, entry, url)) return undefined;
+  const since = head.unarmedSince;
+  return since !== undefined && isPastNotMergingMinutes(since, ctx.now()) ? since : undefined;
+}
+
+/**
+ * Whether the first ask of the pull request at `url` is not to be made although its head reads unarmed: `ctx` never read its repository's merge flow, so neither the flow nor the default branch is known; or the run `entry` notes that GitHub refused its
+ * stack merge, which the board does not ask about again at that head (`stackMergeStep`).
+ */
+function isFirstAskBarred(ctx: PoolContext, entry: Entry, url: string): boolean {
+  const repository = stackMergeRequestOf(url)?.repo;
+  const flow = repository === undefined ? undefined : ctx.mergeFlows.get(repository)?.flow;
+  return !flow || isRefusalNote(entry.retargets?.[url] ?? "");
+}
 
 /**
  * Answer the merge queue's removals of a finished run's open pull requests (A11-264): each pull request the queue removed since its head last moved, at a head the board has not answered. A removal for failed checks is briefed with the failing job and step and their error
@@ -158,7 +184,7 @@ async function perform(ctx: PoolContext, entry: Entry, url: string, step: Exclud
       recordFlakes(ctx, entry, url, step);
       return { on: "flakes-written", then: step.then };
     }
-    case "ask-arm-bot": return { on: "armed", record: step.record, because: step.because, refused: await armBotRefusal(ctx, url) };
+    case "ask-arm-bot": return { on: "armed", record: step.record, because: step.because, refused: await armBotRefusal(ctx, url), now: ctx.now() };
     case "hold": return { on: "held", record: step.record, count: step.count, then: step.then, why: await holdRefusal(ctx, url) };
   }
 }

@@ -1,5 +1,5 @@
 // @ts-check
-// module: the record of what the board did about a pull request's removals from the merge queue (A11-264, A11-295, A11-371)
+// module: the record of what the board did about a pull request's removals from the merge queue (A11-264, A11-295, A11-371), or about one nothing put in it (HEY-56)
 
 import type { FlakeCandidate } from "./check-rerun-record.ts";
 
@@ -15,6 +15,7 @@ export type QueueRetry = Readonly<{ at: number; runs: readonly number[]; candida
  * (its failed jobs failed before the code ran) or because the round it started ended with no push. `removals` counts the removals for `failed_checks` at this head, `jobs` names the jobs that failed in the `merge_group` run behind the newest,
  * `note` is the line the card shows (a round has none), and `held` says the `hold:board` label is on the pull request until a new head lifts it.
  * A11-371 adds `retrying`: the removal's failed jobs were rerun (`retry`) and the board waits for them before it asks a worker or the arm bot; `retried` says the rerun was made for this head (it is made once, so a second removal goes to the run), and `rerunPassed` that it passed and the arm bot was asked. A round for a removal the board reran the jobs of carries the note "sent to the run".
+ * HEY-56 adds `asked`, the one record with no removal of any kind behind it: the pull request was approved, green and unarmed, and the arm bot was asked to arm it, once for the head; `armAskedAt` is when (epoch milliseconds), absent while the ask is refused.
  * `rearms` counts the times the arm bot was asked at this head (at most `MAX_REARMS` (`pool-merge-queue.ts`)), `roundStarted` says a round was started at this head (it is started once for a head), `roundEnded` that the board handled the end of that round (it put the pull request back in the queue, or said in the log why it did not), and `refused` is why the arm bot could not be asked, which the next watch asks again.
  */
-export type QueueHead = Readonly<{ head: string; step: "round" | "named" | "held" | "rearmed" | "retrying"; removals: number; jobs?: readonly string[]; note?: string; held?: boolean; rearms?: number; roundStarted?: boolean; roundEnded?: boolean; refused?: string; retried?: boolean; retry?: QueueRetry; rerunPassed?: boolean }>;
+export type QueueHead = Readonly<{ head: string; step: "round" | "named" | "held" | "rearmed" | "retrying" | "asked"; removals: number; jobs?: readonly string[]; note?: string; held?: boolean; rearms?: number; roundStarted?: boolean; roundEnded?: boolean; refused?: string; retried?: boolean; retry?: QueueRetry; rerunPassed?: boolean; armAskedAt?: number }>;

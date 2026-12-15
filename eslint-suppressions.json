@@ -21586,7 +21586,7 @@
       "count": 2
     },
     "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 64
+      "count": 60
     },
     "clean-code-book/max-block-statements": {
       "count": 3
@@ -22711,19 +22711,16 @@
   },
   "src/ticket-mode/pr-state-machine.ts": {
     "clean-code-book/ai-no-inline-comments": {
-      "count": 27
+      "count": 26
     },
     "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 128
+      "count": 123
     },
     "clean-code-book/max-block-statements": {
       "count": 2
     },
     "clean-code-book/no-complex-condition": {
       "count": 2
-    },
-    "complexity": {
-      "count": 1
     },
     "max-lines": {
       "count": 1
