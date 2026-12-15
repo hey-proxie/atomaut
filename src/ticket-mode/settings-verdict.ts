@@ -7,15 +7,15 @@
 // and `project-config.ts` resolve a project declaration at import and a ticket-only machine has none.
 import { dirname } from "node:path";
 import { parseTicketSettings } from "./settings.ts";
-import { isObject } from "./json-value.ts";
+import { hasTicketOnlyShape } from "./ticket-only-shape.ts";
 
 export type Json = Record<string, unknown>;
 
 /** A message a reader refused a file with, as the page shows it. */
 export const refusalOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-/** Whether the host file is shaped as a ticket-only one: a `tickets` block and no `primary` (`isTicketOnlyRun`'s shape). */
-export const isTicketOnly = (host: Json): boolean => !Object.hasOwn(host, "primary") && isObject(host.tickets);
+/** Whether the host file is shaped as a ticket-only one: the shape `isTicketOnlyHost` reads, a `tickets` block, no `primary` and no projects. */
+export const isTicketOnly = (host: Json): boolean => hasTicketOnlyShape(host);
 
 /** The host file's top level as `parseHostConfig` reads it, or null when it accepts it. A ticket-only host names no project to read it against, so it is not read. */
 export async function hostLevelRefusal(text: string, hostPath: string, host: Json): Promise<string | null> {

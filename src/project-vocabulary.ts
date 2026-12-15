@@ -142,7 +142,7 @@ function requiredObject(holder: Record<string, unknown>, name: string, path: str
 }
 
 /**
- * What a ticket-only run reads (`isTicketOnlyRun`): the project's GitHub labels and files, which a ticket worker never touches. Parsed through
+ * What a ticket-only run reads (`isTicketOnlyHost`): the project's GitHub labels and files, which a ticket worker never touches. Parsed through
  * `parseVocabulary`, so its shape is checked like a declared one.
  * @returns {Readonly<Vocabulary>}
  */

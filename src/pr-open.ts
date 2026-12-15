@@ -259,7 +259,7 @@ export async function runFromCli(env: NodeJS.ProcessEnv): Promise<number> {
       + "Nothing was sent to GitHub (A11-74).\n");
     return EXIT_NOTHING_SENT;
   }
-  // ADR 0044's `.acceptance/` file is a rule of the project whose CI reads it. A host with no project (`isTicketOnlyRun`) has no such CI, so its workers are not asked for one.
+  // ADR 0044's `.acceptance/` file is a rule of the project whose CI reads it. A host with no project (`isTicketOnlyHost`) has no such CI, so its workers are not asked for one.
   const write = HOME_CHECKOUT === TICKET_ONLY_CHECKOUT ? undefined : writeAcceptanceFile;
   return main(undefined, { ticket, verifyStamp: defaultVerifyStamp, branchHead: defaultBranchHead, write });
 }

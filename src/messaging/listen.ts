@@ -29,7 +29,7 @@ import { parseArgs } from "node:util";
 
 import { LISTENER_REFUSED_EXIT_ENV } from "../install/listener-service.ts";
 import { toolVersionLine } from "../lib/tool-version.ts";
-import { HOME_CHECKOUT } from "../project-config.ts";
+import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT } from "../project-config.ts";
 import { ANSWER_PREFIX } from "../project-vocabulary.ts";
 import { createAnswers } from "./answers.ts";
 import type { Answered, GithubWriter } from "./answers.ts";
@@ -427,6 +427,7 @@ async function listenOrReport(deps: Parameters<typeof main>[0], resolved: Listen
 /** Listens when `resolved` says messaging is on and its writes have an account; `deps` are what `listen` is handed. */
 async function listenWhenConfigured(deps: Parameters<typeof main>[0], resolved: ListenerDeps): Promise<number> {
   const { root, home, out, env, github } = resolved;
+  if (root === TICKET_ONLY_CHECKOUT) return exitSaying(EXIT.ok, out, "messaging: OFF (this is a ticket-only host: it declares no project, so there is no project.json `messaging` key); nothing to listen for");
   const config = readMessagingConfig(root, { home });
   // OFF IS SILENT AND CONSTRUCTS NOTHING: no secret is read, no lock taken, no directory made.
   if (!config.enabled) return exitSaying(EXIT.ok, out, "messaging: OFF (no `messaging` key in .agent-org/project.json); nothing to listen for");
