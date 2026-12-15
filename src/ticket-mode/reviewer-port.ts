@@ -3,7 +3,7 @@
 //
 // THE ATOMIC REVIEWER IS A PLUGIN (`plugins/atomic-reviewer`, A11-161). Its port -- `start` a reviewer for one pull request at one head, `live`, `close`, `retire` and the rest, which
 // start the gate's codex reviewer in the tickets' herdr session -- moved there with its seats, claims and verdict files. What stays here is what the org's own reviewer shares with it and the
-// pool needs whichever reviewer runs: THE GATE (`wake/*`, `review-trust.ts`, `work-gate/pr-orders.ts`, `project-config.ts`, the door path and `host-config.ts`), loaded once and handed to the
+// pool needs whichever reviewer runs: THE GATE (`reviewer-gate/`, `reviewer-gate-sync.ts`, `review-trust.ts`, `project-config.ts`, the door path and `host-config.ts`), loaded once and handed to the
 // plugin through `deps.reviewing` (`src/plugins/reviewing-helpers.ts`); the pool's own memory of its reviewers (`readReviewerMemory`, `writeReviewerMemory`); and the readers of a reviewer's
 // reviews, which the pool and the board's lines use. The reviewer posts as `a11ign-reviewer`, and its verdict is what the pool reads back to decide whether the worker goes round again.
 
@@ -27,9 +27,9 @@ export type { ReviewState, ReviewerRef, ReviewerPort, ReviewerSettled, RepostAns
  * (`plugins/manifest.ts`), the part of each it calls, with a signature of its own; `reviewing-helpers.ts` is where the two are held to each other.
  */
 type ReviewerGate = {
-  wake: typeof import("../wake/reviewer-tokens-and-checkouts.ts") & typeof import("../wake/ci-class-and-spares.ts") & typeof import("../wake/pull-request-spawn-orders.ts") & typeof import("../wake/seat-reset.ts") & typeof import("../wake/reviewer-start-async.ts");
-  trust: typeof import("../review-trust.ts") & Pick<typeof import("../wake/reviewer-start-async.ts"), "runDoorAsync">; config: typeof import("../project-config.ts");
-  identity: typeof import("../project-identity.ts"); orders: typeof import("../work-gate/pr-orders.ts"); doorPath: typeof import("../reviewer-door-path.ts"); host: typeof import("../host-config.ts");
+  wake: typeof import("../reviewer-gate-sync.ts") & typeof import("./reviewer-gate/reviewer-start-async.ts") & typeof import("./reviewer-gate/reviewer-environment.ts") & typeof import("./reviewer-gate/reviewer-workspaces.ts");
+  trust: typeof import("../review-trust.ts") & Pick<typeof import("./reviewer-gate/reviewer-start-async.ts"), "runDoorAsync">; config: typeof import("../project-config.ts");
+  identity: typeof import("../project-identity.ts"); orders: typeof import("./reviewer-gate/verdict-orders.ts"); doorPath: typeof import("../reviewer-door-path.ts"); host: typeof import("../host-config.ts");
 };
 
 /** What `loadReviewerGate` found: the modules, or the refusal that keeps them from loading on this host. Null until it has run. */
@@ -42,12 +42,40 @@ let gate: { ok: true; modules: ReviewerGate } | { ok: false; refusal: unknown } 
  */
 export async function loadReviewerGate(): Promise<void> {
   if (gate !== null) return;
-  // The host file's module is read only once the gate's own modules have loaded: it is one of them (`pull-request-spawn-orders` imports it), so
+  // The host file's module is read only once the gate's own modules have loaded: it is one of them (`reviewer-environment` imports it), so
   // it is already loaded then, and a host with no `primary` keeps the refusal the declaration names, not this one.
-  gate = await Promise.all([import("../wake/reviewer-tokens-and-checkouts.ts"), import("../wake/ci-class-and-spares.ts"), import("../wake/pull-request-spawn-orders.ts"), import("../wake/seat-reset.ts"), import("../wake/reviewer-start-async.ts"), import("../review-trust.ts"), import("../project-config.ts"), import("../project-identity.ts"), import("../work-gate/pr-orders.ts"), import("../reviewer-door-path.ts")]).then(
-    async ([tokens, withCiFailure, spawnOrder, reset, startAsync, trust, config, identity, orders, doorPath]) => ({ ok: true as const, modules: { wake: { ...tokens, ...withCiFailure, ...spawnOrder, ...reset, ...startAsync }, trust: { ...trust, runDoorAsync: startAsync.runDoorAsync }, config, identity, orders, doorPath, host: await import("../host-config.ts") } }),
+  gate = await importReviewerGate().then(
+    (modules) => ({ ok: true as const, modules }),
     (refusal: unknown) => ({ ok: false as const, refusal }),
   );
+}
+
+/** The gate's modules, or a throw of why this host cannot have them. */
+async function importReviewerGate(): Promise<ReviewerGate> {
+  const [[sync, startAsync, environment, workspaces], [trust, config, identity, orders, doorPath], declarations] = await Promise.all([importSteps(), importReadings(), import("./reviewer-gate/gate-declarations.ts")]);
+  declarations.refuseUnreadableRoles();
+  return { wake: { ...sync, ...startAsync, ...environment, ...workspaces }, trust: { ...trust, runDoorAsync: startAsync.runDoorAsync }, config, identity, orders, doorPath, host: await import("../host-config.ts") };
+}
+
+/** The modules of a reviewer's start and end, which `ReviewerGate.wake` is made of. */
+function importSteps() {
+  return Promise.all([
+    import("../reviewer-gate-sync.ts"),
+    import("./reviewer-gate/reviewer-start-async.ts"),
+    import("./reviewer-gate/reviewer-environment.ts"),
+    import("./reviewer-gate/reviewer-workspaces.ts"),
+  ]);
+}
+
+/** The modules the gate reads a project and a pull request through. */
+function importReadings() {
+  return Promise.all([
+    import("../review-trust.ts"),
+    import("../project-config.ts"),
+    import("../project-identity.ts"),
+    import("./reviewer-gate/verdict-orders.ts"),
+    import("../reviewer-door-path.ts"),
+  ]);
 }
 
 /** Why the gate does not load on this host, or null when it does. A machine that asks for reviewers starts none while this is set. Needs `loadReviewerGate` first. */

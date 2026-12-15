@@ -11,8 +11,8 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
-import { prepareReviewCheckout } from "./reviewer-tokens-and-checkouts.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { prepareReviewCheckout } from "../../reviewer-gate-sync.ts";
 import { prepareReviewCheckoutAsync } from "./reviewer-start-async.ts";
 
 const restores: (() => void)[] = [];

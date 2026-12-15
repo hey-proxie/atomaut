@@ -19,7 +19,6 @@ import { declaredGhAccount } from "./gh-identity.ts";
 import { REVIEWER_GH_CONFIG_DIR } from "./reviewer-gh-config-dir.ts";
 import { GITHUB_ROLES, homeHostConfig, roleIdentity, type HostConfig } from "./host-config.ts";
 import { DEPENDENCY_BOT_LOGIN } from "./dependency-bot-login.ts";
-import { CHAIRMAN_LOGINS } from "./work-gate/vocabulary.ts";
 
 export const INSIDE = "inside" as const;
 export const OUTSIDE = "outside" as const;
@@ -44,7 +43,6 @@ export const COPILOT_AGENT_LOGIN = /^(?:app\/)?copilot-swe-agent(?:\[bot\])?$/i;
  * itself opened is the org's own work. It is `/home/agent/reviewer/gh` on the host, as `wake.ts` names it.
  */
 export { REVIEWER_GH_CONFIG_DIR } from "./reviewer-gh-config-dir.ts";
-
 
 /**
  * The logins the host declares as its own, in the two shapes `gh pr list --json author` spells them: `exact` names an account and
@@ -274,3 +272,10 @@ export function outsideVerdictBlock(paneText: string | null, pr: number | string
   }
   return found;
 }
+
+/**
+ * #3390: THE CHAIRMAN'S OWN GITHUB LOGIN. A comment from it after the label went on is an answer. The org's accounts are deliberately
+ * absent: `ceo` recording an answer is the half-finished state this check catches, and it is recognised by the provenance line instead.
+ * A renamed account reads as "never answered" until this moves, which is the quiet direction, so a rename is a row to file.
+ */
+export const CHAIRMAN_LOGINS = Object.freeze(["DanBeckDev"]);

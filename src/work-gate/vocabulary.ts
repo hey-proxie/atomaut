@@ -6,6 +6,10 @@ import { holdersOf } from "../pr-hold-state.ts";
 import { BLOCKED_LABEL, LANE_PREFIX, SESSION_PREFIX } from "../project-vocabulary.ts";
 import type { CodeHostPort, TicketPort } from "../ticket-port/port.ts";
 import { readRowsByLabel, type LabelledRead } from "../ticket-port/rows-by-label.ts";
+import type { Scope, ScopeRepository } from "../ticket-mode/reviewer-gate/repository-scopes.ts";
+export { CHAIRMAN_LOGINS } from "../review-trust.ts";
+export { REVIEWER_REGISTRY_FILE } from "../ticket-mode/reviewer-gate/reviewer-invocation.ts";
+export { type ScopeRepository, type Scope, scopesOf } from "../ticket-mode/reviewer-gate/repository-scopes.ts";
 
 /**
  * Labels that already mean NOT PICKABLE, so a row carrying one is not promotable however it is counted.
@@ -155,13 +159,6 @@ export const ROW_LABELS = "labels(first:50){nodes{name}}";
 export const ROW_BLOCKED_BY = "blockedBy(first:50){nodes{number state}}";
 
 /**
- * #3390: THE CHAIRMAN'S OWN GITHUB LOGIN. A comment from it after the label went on is an answer. The org's accounts are deliberately
- * absent: `ceo` recording an answer is the half-finished state this check catches, and it is recognised by the provenance line instead.
- * A renamed account reads as "never answered" until this moves, which is the quiet direction, so a rename is a row to file.
- */
-export const CHAIRMAN_LOGINS = Object.freeze(["DanBeckDev"]);
-
-/**
  * How many row orders one tick may emit.
  *
  * A CAP, NOT A TARGET, and it is here because the alternative is noise rather than danger. `wake` already
@@ -286,42 +283,7 @@ export const standingText = (ms: number): string => (ms >= 2 * 3_600_000 ? `${Ma
 /** Where the org's runtime state lives -- beside `wake.ts`'s ledger, which defaults to the same directory. */
 export const REVIEWER_STATE_DIR = stateEntryPath("");
 
-/** The instances `wake.ts` STARTED and has not ended: `{ "reviewer-<n>": { spawnedAt } }`. `wake` writes, this reads. */
-export const REVIEWER_REGISTRY_FILE = "reviewer-instances.json";
-
 export const MS_PER_MINUTE = 60_000;
-
-// --- #2618 (child 3c of #69): EVERY REPOSITORY THE PROJECT DECLARES, NOT ONE
-
-export type ScopeRepository = { repo: string };
-
-export type Scope = { key: string, code: ScopeRepository | null, tracker: ScopeRepository | null };
-
-/**
- * THE SCOPES OF A TICK: one per KEY across every declaration handed in, the primary project's (the empty key) FIRST.
- *
- * A scope pairs the code repository and the tracker that share a key, either of which may be absent (a layer repository
- * has code and no tracker of its own). Inside one scope a pull request or row number is unambiguous, which is why `decide`
- * is run PER SCOPE rather than over one merged list: every map in it is keyed by number, and PR 7 in two repositories
- * would be one entry. Names are made distinct at the OUTPUT (`subjectRef`, `reviewerSeat`), not by renumbering the input.
- *
- * A key declared twice REFUSES, naming it: `project-config.ts` refuses a duplicate within one declaration, and this is the
- * same rule across the host (ADR 0040, decision 2: the key is "unique across the host"), which no single declaration can see.
- */
-export function scopesOf(declarations: readonly { tracker: readonly { key: string; repo: string; }[]; code: readonly { key: string; repo: string; }[]; }[]): Scope[] {
-  const byKey: Map<string, Scope> = new Map();
-  const declare = (key: string, part: "code" | "tracker", repo: string) => {
-    const scope = byKey.get(key) ?? { key, code: null, tracker: null };
-    if (scope[part] !== null) throw new Error(`key ${key === "" ? "(empty)" : `\`${key}\``} declares a ${part} repository twice (${scope[part].repo} and ${repo}); a key is unique across the host`);
-    scope[part] = { repo };
-    byKey.set(key, scope);
-  };
-  for (const declaration of declarations) {
-    for (const entry of declaration.tracker) declare(entry.key, "tracker", entry.repo);
-    for (const entry of declaration.code) declare(entry.key, "code", entry.repo);
-  }
-  return [...byKey.values()].sort((a, b) => Number(b.key === "") - Number(a.key === "") || a.key.localeCompare(b.key));
-}
 
 /**
  * The repository a scope's read is AIMED at, or `undefined` for the primary project's own: its reads are made exactly as

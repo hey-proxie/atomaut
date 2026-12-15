@@ -1,17 +1,17 @@
-import { type AppIdentity, homeHostConfig, roleIdentity } from "../host-config.ts";
-import { fileURLToPath } from "node:url";
 import { readFileSync, statSync } from "node:fs";
 import { flagValue } from "../lib/cli-flags.ts";
-import { profileFor, agentArgs, type TierProfile } from "../worker-profile.ts";
-import { reviewerInstance } from "../review-attribution.ts";
-import { REVIEWER_GH_CONFIG_DIR, type ReviewTrust } from "../review-trust.ts";
+import type { TierProfile } from "../worker-profile.ts";
 import { hostConfigPath, HOST_CONFIG_ENV } from "../host-config.ts";
 import { roleBriefPath } from "../project-roles.ts";
 import { ONE_SHOT_SPAWN_CAUSES, isOneShotOrder } from "../orchestrator-one-shot.ts";
 import { CEO_ONE_SHOT_SPAWN_CAUSES, isCeoOneShotOrder } from "../ceo-one-shot.ts";
 import { SPARE_FAMILIES, familyMember } from "../arm-pr.ts";
-import { firstLine, herdrReason, agentStartArgs, openPane, closedNote } from "../herdr-agents.ts";
-import { PULL_REQUEST_SPAWN_CAUSES, SPAWN_CAUSES, codeRepositoryOf, defaultRun, pullRequestOfOrder, rowMention, spareForOtherRow, type RowRef } from "./exit-and-limits.ts";
+import { herdrReason, openPane, closedNote } from "../herdr-agents.ts";
+import { PULL_REQUEST_SPAWN_CAUSES, SPAWN_CAUSES, pullRequestOfOrder, rowMention, spareForOtherRow, type RowRef } from "./exit-and-limits.ts";
+import { defaultRun } from "../reviewer-gate-sync.ts";
+import { spawnInvocation } from "../ticket-mode/reviewer-gate/reviewer-invocation.ts";
+export { spawnInvocation, REVIEWER_CAUSES, type ReviewerEntry } from "../ticket-mode/reviewer-gate/reviewer-invocation.ts";
+export { reviewerEnvironment, reviewerTokenDir, REVIEWER_TOKEN_REFRESH_SECONDS, APP_TOKEN_SCRIPT, APP_TOKEN_MINT_TIMEOUT_MS, type ReviewerApp, reviewerAppOf, reviewedRepositoryOf, REVIEW_CHECKOUT_ROOT, reviewCheckoutPath } from "../ticket-mode/reviewer-gate/reviewer-environment.ts";
 
 /**
  * `ineligibleReason`, NARROWED TO THE ORDER'S OWN ROW for a ready-row offer (agent-org#459): an instance of the spare family is offered the row it was
@@ -195,7 +195,6 @@ export function spareLabelForRow({ row, key = "", families = SPARE_FAMILIES }: {
   const member = familyMember(label, families);
   return member !== null && member.key === key && member.number === row ? label : null;
 }
-
 
 /**
  * Start a fresh process for an engineer role that has none, and return the address it answers to.
@@ -410,142 +409,6 @@ export function spawnableRole(order: { session: string; causeKey: string; cause?
       + "under one address would share one B2 budget, so the order waits for that process to end (#2469)" };
   }
   return { role: label };
-}
-
-/**
- * The herdr invocation that starts a FRESH worker for this order, or a refusal.
- *
- * WHY SPAWN RATHER THAN PROMPT A STANDING SESSION. A standing session is pinned to whatever model and
- * effort it happened to be started with -- that is how six sessions ended up on Opus at xhigh with
- * nobody able to say who chose it. A worker started per cause takes the profile the cause deserves, and
- * its context is the prefix plus one task rather than hours of accumulated history it re-sends every
- * turn. Measured in this repository, that prefix is about 6,400 tokens of repo context for a judge
- * worker (CLAUDE.md + agent-practices + the role brief), it caches across workers sharing a role, and it
- * is roughly one xhigh reasoning turn -- so the spawn pays for itself the first time it avoids one.
- *
- * STATELESSNESS IS THE FIT, NOT THE COST. `agent-practices.md` already rules that "the row is the state.
- * Read the row, the PR and the API before acting" -- a session is not supposed to be carrying anything
- * worth keeping. A fresh worker makes that true rather than aspirational.
- *
- *
- * @param name the worker's herdr name
- * @param pane an existing pane at an interactive shell prompt
- *
- * @param [tier] the Haiku profile of a `tier:haiku` row (a11ign/a11ign#4382), which replaces the cause's profile; the cause must still HAVE one
- */
-export function spawnInvocation(order: { cause: string; }, name: string, pane: string, override: { model?: string; effort?: string; } = {}, tier: TierProfile | null = null): { args: string[]; profile: { kind: string; model: string; effort: string; }; } | { refusal: string; } {
-  const base = profileFor(order.cause, override);
-  if ("refusal" in base) return { refusal: `cannot choose a worker for this order: ${base.refusal}` };
-  const profile = tier ?? base;
-  return {
-    profile,
-    // `--` separates herdr's own flags from the agent's, so everything after it reaches `claude`.
-    // THE KIND COMES FROM THE PROFILE. The reviewers are codex and the engineers are claude; a
-    // hardcoded "claude" here would start the wrong product for half the org's causes.
-    args: agentStartArgs(name, profile.kind, pane, agentArgs(profile)),
-  };
-}
-
-// --- #2401: ONE REVIEWER INSTANCE PER PULL REQUEST, ADDRESSED BY HERDR NAME ---
-
-/**
- * The causes whose recipient is the pull request's reviewer, and so the only ones a reviewer INSTANCE is started for.
- * A SIBLING OF `SPAWN_CAUSES`, NEVER A WIDENING OF IT: that list is the engineer pilot's and #1950's 20-clean-cycles
- * counter is running on it, so a reviewer cause added there would start counting as an engineer cycle.
- */
-export const REVIEWER_CAUSES = Object.freeze(["draft-awaiting-verdict", "verdict-comment-unreviewed"]);
-
-/**
- * What the reviewer registry records about a started reviewer. `trust` is written ONLY for an OUTSIDE one (#1311), so an inside entry keeps
- * the bytes it always had; an entry with no `trust` is an inside reviewer, which is what every entry written before #1311 is.
- */
-export type ReviewerEntry = { spawnedAt: number; trust?: ReviewTrust; };
-
-/**
- * The environment a reviewer instance's workspace starts with: its own `gh` account; as `A11Y_REVIEWER_SESSION`, the
- * name `pr-review-verdict` writes into the attribution status (#2127) -- without it the review posts UNATTRIBUTED --
- * as `npm_config_cache`, a cache the instance can WRITE (#2498), and as `AGENT_ORG_GH_ROLE=reviewer`, which is how the `gh` wrapper
- * learns to use the reviewer's GitHub App when `host.json` declares one (a11ign/a11ign#5044; with none declared it changes nothing, as the
- * reviewer's config names no role by itself, #817). An `override` wins, key by key, as in {@link spawnEnvironment}.
- *
- * THE CACHE LIVES IN THE INSTANCE'S OWN TREE, NOT UNDER `HOME` AND NOT UNDER `/tmp`. Measured 2026-09-25 with `codex sandbox`
- * under the reviewer's own policy (`workspace-write`, `writable_roots = ["/tmp"]`): the checkout and `/tmp` are writable and
- * `~/.npm` and the checkout's parent are not, so `npx` in a tree with no dependencies died with `rofs` writing `~/.npm/_logs`.
- * `/tmp` is RAM-backed ({@link REVIEW_CHECKOUT_ROOT}); `node_modules/.cache` is gitignored and goes with the tree when
- * {@link removeReviewCheckout} removes it, so nothing outlives the pull request.
- *
- * THE APP TOKEN IS CACHED THERE TOO (agent-org#1342): `A11Y_APP_TOKEN_DIR` is `node_modules/.cache/app-tokens` in the same tree. `plugins/github/wrapper/gh`'s
- * `app_token` writes the minted token, its `.err` and its `.failed` to that directory, and its default (`~/.cache/a11ign/app-tokens`) is read-only
- * in the sandbox, so every mint failed there once the token an unsandboxed caller had cached expired. Since #1347 a failed mint REFUSES the
- * reviewer's call, so from 2026-10-13 ~16:06Z no reviewer could post a verdict without improvising a cache of its own.
- *
- * A KEYED REPOSITORY'S REVIEWER ALSO GETS `AGENT_ORG_HOST` ({@link hostConfigPath}), as {@link spawnEnvironment} gives every worker (#850). Its
- * checkout (an agent-org one) holds no `.agent-org/project.json`, so any Acceptance that imports the project's vocabulary refused at import:
- * agent-org#1378's `src/pr-owner-routing.test.ts` died in review as `Cannot access 'RESOURCES' before initialization` while it passed 11/11 in its
- * worker's pane. The primary's checkout declares its own project, so its reviewer is not given one.
- *   @param [tree] the instance's checkout
- */
-export function reviewerEnvironment(session: string, override: Record<string, string> = {}, tree: string = reviewCheckoutPath(session)): Record<string, string> {
-  const repo = reviewedRepositoryOf(session);
-  return { GH_CONFIG_DIR: REVIEWER_GH_CONFIG_DIR, AGENT_ORG_GH_ROLE: "reviewer", A11Y_REVIEWER_SESSION: session,
-    npm_config_cache: `${tree}/node_modules/.cache/npm`, A11Y_APP_TOKEN_DIR: reviewerTokenDir(tree),
-    ...(repo === null ? {} : { GH_REPO: repo, [HOST_CONFIG_ENV]: hostConfigPath() }), ...override };
-}
-
-/** Where the reviewer's token lives in its tree: `plugins/github/wrapper/gh` reads `reviewer.token` here, and {@link ensureReviewerToken} writes it. */
-export const reviewerTokenDir = (tree: string) => `${tree}/node_modules/.cache/app-tokens`;
-
-/**
- * THE REVIEWER'S APP TOKEN IS MINTED BY WAKE, NOT BY THE SANDBOX (agent-org#1348). The key is `-rw-------` for the user a workspace-write sandbox
- * runs as, so a reviewer that mints for itself can read it. Wake runs unsandboxed: it mints into the instance's token directory BEFORE the pane
- * opens, and again on a tick when the token has less than {@link REVIEWER_TOKEN_REFRESH_SECONDS} left. `plugins/github/wrapper/gh` uses the file while it lasts
- * and mints only when it is stale, which the refresh keeps from happening.
- */
-export const REVIEWER_TOKEN_REFRESH_SECONDS = 1800;
-// The minter is the GitHub plugin's program, run by its path and never imported (core imports no plugin's code).
-export const APP_TOKEN_SCRIPT = fileURLToPath(new URL("../../plugins/github/app-token.ts", import.meta.url));
-export const APP_TOKEN_MINT_TIMEOUT_MS = 30_000;
-
-/** The reviewer's app as the host declares it: `app` is `null` when the reviewer takes a user account (nothing is minted, as before); `unknown` is the reason the declaration could not be read. */
-export type ReviewerApp = { app: AppIdentity | null; } | { unknown: string; };
-
-/**
- * agent-org#1348: `homeHostConfig` REFUSES and never defaults, so an UNREADABLE declaration is not "no app" -- the reviewer's app is unknown, and a mint for it
- * is refused by name ({@link reviewerTokenMinter}). Reading the declaration is `read`, so a test can make it fail.
- */
-export function reviewerAppOf(read: () => ReturnType<typeof homeHostConfig> = homeHostConfig): ReviewerApp {
-  let declared: ReturnType<typeof homeHostConfig>;
-  try {
-    declared = read();
-  } catch (cause) {
-    return { unknown: `the host's declaration cannot be read, so the reviewer's app is unknown: ${firstLine(cause instanceof Error ? cause.message : String(cause))}` };
-  }
-  const identity = roleIdentity(declared, "reviewer");
-  return { app: identity.mode === "github-apps" ? identity : null };
-}
-
-/**
- * The repository a KEYED instance's pull request lives in, or `null` for the primary's instance (and for a session that is none):
- * `pr-review-verdict` (the verdict door) defaults to the primary's repository and reads `GH_REPO` for any other (#2952), so a
- * verdict posted without it would be refused or, worse, land on the primary's pull request of the same number (#2969).
- */
-export function reviewedRepositoryOf(session: string): string | null {
-  const instance = reviewerInstance(session);
-  return instance === null || instance.key === "" ? null : codeRepositoryOf(instance.key);
-}
-
-/**
- * WHERE A REVIEWER'S TREE LIVES: ON DISK, NOT UNDER `/tmp`. `/tmp` is RAM-backed on this host and 58% full when
- * this was measured (2026-09-24), and a per-PR tree that is never removed there is #2163's defect. A tree here
- * costs disk and, if a teardown ever fails, leaks disk.
- */
-export const REVIEW_CHECKOUT_ROOT = `${process.env.HOME}/reviews`;
-
-/**
- * The path of `session`'s tree: named for the instance, and so for the pull request it may never leave.
- */
-export function reviewCheckoutPath(session: string, root: string = REVIEW_CHECKOUT_ROOT) {
-  return `${root}/${session}`;
 }
 
 /** The same brief by its ABSOLUTE path in the home project, which is what a spawned seat is sent to read (#850). */
