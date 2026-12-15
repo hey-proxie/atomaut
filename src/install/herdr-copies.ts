@@ -68,15 +68,15 @@ export function readHerdrCopies(configDir: string, pluginsJson: string | null, d
 function protectedRoots(dir: string, pluginsJson: string | null, deps: HerdrCopiesDeps): string[] | null {
   if (pluginsJson === null || !deps.exists(dir)) return null;
   const roots = parsedList(pluginsJson)?.flatMap(rootOf);
-  return roots === undefined ? null : roots.map((root) => canonicalRoot(root, deps));
+  return roots === undefined ? null : roots.map((root) => canonicalPath(root, deps));
 }
 
-/** `root` through its nearest existing ancestor's canonical path, read through `deps`, so a root that is not there yet is compared on the same footing as the checkout it may sit in. */
-function canonicalRoot(root: string, deps: HerdrCopiesDeps): string {
-  const real = deps.realpath(root);
+/** `path` through its nearest existing ancestor's canonical path, read through `deps`, so a root and a checkout that are not there yet are compared on the same footing as ones that are. */
+function canonicalPath(path: string, deps: HerdrCopiesDeps): string {
+  const real = deps.realpath(path);
   if (real !== null) return real;
-  const parent = dirname(root);
-  return parent === root ? resolve(root) : join(canonicalRoot(parent, deps), basename(root));
+  const parent = dirname(path);
+  return parent === path ? resolve(path) : join(canonicalPath(parent, deps), basename(path));
 }
 
 function parsedList(text: string): unknown[] | null {
@@ -103,8 +103,7 @@ function installationsIn(dir: string, deps: HerdrCopiesDeps): HerdrCopy[] {
 
 /** Whether a root of `roots` (canonical, from `plugins.json`) is inside the `checkout` of the installation at `path`, compared as herdr does, by canonical paths read through `deps`. */
 function isCurrent({ path }: HerdrCopy, roots: readonly string[], deps: HerdrCopiesDeps): boolean {
-  const checkout = join(path, CHECKOUT);
-  const canonicalCheckout = deps.realpath(checkout) ?? checkout;
+  const canonicalCheckout = canonicalPath(join(path, CHECKOUT), deps);
   return roots.some((root) => isInside(root, canonicalCheckout));
 }
 
