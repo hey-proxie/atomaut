@@ -1396,6 +1396,20 @@ test("A11-500: an installed herdr plugin whose folder has no node_modules or no 
   assert.deepEqual([built.ok, built.warning], [true, undefined]);
 });
 
+test("HEY-87: doctor shows the herdr plugin copies row among the herdr rows, only when herdr is on PATH, and says nothing when the machine keeps no copies by folder", async () => {
+  const copies = { dir: "/h/.config/herdr/plugins/github-installations", left: [3, 4, 5].map((n) => ({ path: `/h/.config/herdr/plugins/github-installations/devswha.ovis/${n}-0`, plugin: "devswha.ovis" })), untracked: 0, bytes: 3 * 1024 ** 3, unreadable: [] };
+  const row = (await herdrRows({ herdrPluginCopies: () => copies }))["herdr plugin copies"];
+  assert.deepEqual([row.ok, row.warning, row.detail], [true, true, "3 plugin copies herdr has not freed take 3.0 GB (devswha.ovis)"]);
+  assert.match(row.fix ?? "", /`agent-org stop herdr` then `agent-org start herdr`/);
+  assert.equal(row.repair, undefined, "doctor --fix never restarts herdr");
+  const unreadable = await herdrRows({ herdrPluginCopies: () => ({ ...copies, left: [], bytes: 0, unreadable: [{ path: copies.dir, why: "EACCES" }] }) });
+  assert.deepEqual([unreadable["herdr plugin copies"], unreadable["herdr plugin installations"].warning], [undefined, true], "an installations folder that cannot be read is a warning, not an empty count");
+  assert.equal((await herdrRows({ herdrPluginCopies: () => null }))["herdr plugin copies"], undefined, "herdr before 0.9.5");
+  assert.equal((await herdrRows({}))["herdr plugin copies"], undefined, "no reading given");
+  const noHerdr = await herdrRows({ which: (name) => (name === "herdr" ? null : `/home/me/.local/bin/${name}`), herdrIntegrations: () => { throw new Error("not asked"); }, herdrPluginCopies: () => { throw new Error("not asked"); } });
+  assert.equal(noHerdr["herdr plugin copies"], undefined, "herdr is not on PATH");
+});
+
 test("A11-184: a herdr status file that cannot be read fails one row, with the command that writes it again", async () => {
   const row = (await herdrRows({ herdrStatus: () => ({ kind: "unreadable", why: "it is not valid JSON" }) }))["herdr status"];
   assert.deepEqual([row.ok, row.detail, row.fix], [false, "the herdr status file cannot be read: it is not valid JSON", "run `agent-org update`, which writes the file again, or check its permissions"]);
