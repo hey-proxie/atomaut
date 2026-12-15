@@ -54,6 +54,7 @@ import { HOUR_MS } from "./update-safety.ts";
 import type { StepResult } from "../plugins/manifest.ts";
 import { findBun } from "./bun.ts";
 import { gitRemoteTags, fetchHerdrNewest, herdrStatusPath, herdrUpkeep, readHerdrStatus, runHerdr, writeHerdrStatus, type HerdrNewest, type HerdrRun, type HerdrUpkeep, type PluginReinstallDeps } from "./herdr-upkeep.ts";
+import { runPluginAction, type PluginActionRun } from "./herdr-program.ts";
 import { herdrConfigDir } from "./terminal.ts";
 import { hostInstallUpkeep } from "./host-install.ts";
 import { messageOf, repairAll, type RepairableRow } from "./doctor-repair.ts";
@@ -559,8 +560,8 @@ export function herdrWiring(newestHerdr: HerdrNewest, services: ServiceDeps, sea
   };
 }
 
-/** The stand-ins a test hands the herdr wiring: herdr itself and git's tag listing. */
-type HerdrSeams = Readonly<{ herdr?: HerdrRun; remoteTags?: (repo: string) => string }>;
+/** The stand-ins a test hands the herdr wiring: herdr itself, git's tag listing and a plugin's own step. */
+type HerdrSeams = Readonly<{ herdr?: HerdrRun; remoteTags?: (repo: string) => string; pluginAction?: PluginActionRun }>;
 
 /**
  * What moving or reinstalling a herdr plugin runs on this machine: `herdr` as the person, `git ls-remote`, the bun found now, and the terminal's unit rewritten and restarted through the service manager. The update's
@@ -574,6 +575,7 @@ export function herdrPluginWiring(services: ServiceDeps, seams: HerdrSeams = {})
     herdr: seams.herdr ?? runHerdr,
     pluginsJson: () => services.read(join(herdrConfigDir(env, home), "plugins.json")),
     remoteTags: seams.remoteTags ?? gitRemoteTags,
+    pluginAction: seams.pluginAction ?? runPluginAction,
     bunDir: () => {
       const bun = findBun(home, env.PATH, services.exists);
       return bun === null ? null : dirname(bun);

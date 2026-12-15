@@ -102,32 +102,60 @@ export const PAIRING_STEPS = "to pair a new device, run `agent-org ticket:pair` 
 export type TerminalProgram = Readonly<{ argv: string[]; environment: Record<string, string>; workingDirectory: string }>;
 
 /**
- * The plugin's own `pair` command, run under the terminal service's environment, so the plugin reads the same directories, token and port the
- * service runs with and no path is typed (A11-93). PURE: its environment is `terminalProgram`'s, so the two cannot drift.
+ * What the terminal's program is built from. `root` is the plugin's installed folder. With a `release`, the folder of the prebuilt release to run, bun only adds itself to PATH when the machine has one;
+ * without one, the plugin runs from its source, under `bun`.
  */
-export function terminalPairProgram(options: Parameters<typeof terminalProgram>[0]): TerminalProgram {
-  return { argv: [options.bun, join(options.root, "scripts", "plugin.ts"), "pair"], workingDirectory: options.root, environment: terminalProgram(options).environment };
+export type TerminalOptions = Readonly<{ env: Env; home: string; session: string; port: number; root: string; path: string }>
+  & (Readonly<{ release: string; launcher: boolean; bun: string | null }> | Readonly<{ release?: null; bun: string }>);
+
+/** Whether `options` are those of a plugin with no release, which runs from its source. */
+const hasNoRelease = (options: TerminalOptions): options is Extract<TerminalOptions, { release?: null }> => options.release === undefined || options.release === null;
+
+/**
+ * The plugin's own `pair` command, run under the terminal service's environment, so the plugin reads the same directories, token and port the
+ * service runs with and no path is typed (A11-93). A release has no `node_modules` to run `scripts/plugin.ts` with, and its server holds that script as its `plugin` entry. PURE: its environment is
+ * `terminalProgram`'s, so the two cannot drift.
+ */
+export function terminalPairProgram(options: TerminalOptions): TerminalProgram {
+  const { environment, workingDirectory } = terminalProgram(options);
+  const argv = hasNoRelease(options) ? [options.bun, join(options.root, "scripts", "plugin.ts"), "pair"] : [join(options.release, "ovis-server"), "plugin", "pair"];
+  return { argv, workingDirectory, environment };
 }
 
-/** What the terminal service runs: the plugin's supervisor under bun, on loopback, attached to `session`'s socket. PURE. */
-export function terminalProgram({ env, home, session, port, root, bun, path }: {
-  env: Env; home: string; session: string; port: number; root: string; bun: string; path: string;
-}): TerminalProgram {
-  const bunDir = bun.slice(0, bun.lastIndexOf("/"));
+/**
+ * What the terminal service runs, on loopback, attached to `session`'s socket: the prebuilt release under its launcher, or as its own supervisor where it has none; for a plugin with no release, its
+ * supervisor under bun. PURE.
+ */
+export function terminalProgram(options: TerminalOptions): TerminalProgram {
+  const environment = terminalEnvironment(options);
+  if (hasNoRelease(options)) return { argv: [options.bun, join(options.root, "server", "supervisor.ts")], workingDirectory: options.root, environment };
+  const server = join(options.release, "ovis-server");
+  const argv = options.launcher ? [join(options.release, "bin", "ovis-launcher"), server, "launch-plan"] : [server, "supervisor"];
+  return { argv, workingDirectory: options.release, environment };
+}
+
+/**
+ * The environment of the terminal's program, from `env`, `home`, `session`, `port`, `root`, `path`, `release` and `bun` (`TerminalOptions`). `HERDR_SOCKET` is the name the plugin reads: with
+ * `HERDR_SOCKET_PATH` alone it attaches to herdr's default session. A release is given its folder as both `HERDR_PLUGIN_ROOT` and `OVIS_SOURCE_ROOT`, which its launch plan reads as a plugin's checkout,
+ * and `OVIS_PLUGIN_CHECKOUT` says, as the plugin's own launcher does, that herdr updates this server, so its page does not offer to. The supervisor starts its own children with `bun`, so bun's directory
+ * is first on `PATH`.
+ */
+function terminalEnvironment({ env, home, session, port, root, path, release, bun }: TerminalOptions): Record<string, string> {
+  const socket = herdrSocket(env, home, session);
   return {
-    argv: [bun, join(root, "server", "supervisor.ts")],
-    workingDirectory: root,
-    environment: {
-      PORT: String(port),
-      HOST: "127.0.0.1",
-      // HERDR_SOCKET, not HERDR_SOCKET_PATH: the plugin reads this one, and without it attaches to herdr's default session.
-      HERDR_SOCKET: herdrSocket(env, home, session),
-      HERDR_PLUGIN_ROOT: root,
-      HERDR_PLUGIN_STATE_DIR: join(home, ".local", "state", `herdr-web-ui-${session}`),
-      HERDR_PLUGIN_CONFIG_DIR: pluginConfigDir(home, session),
-      HERDR_WEB_TELEMETRY: "0",
-      // The supervisor starts its own children with `bun`, so bun's directory is first.
-      PATH: path.split(":").includes(bunDir) ? path : `${bunDir}:${path}`,
-    },
+    PORT: String(port),
+    HOST: "127.0.0.1",
+    HERDR_SOCKET: socket,
+    HERDR_PLUGIN_ROOT: release || root,
+    ...(release ? { HERDR_SOCKET_PATH: socket, OVIS_SOURCE_ROOT: release, OVIS_PLUGIN_CHECKOUT: root } : {}),
+    HERDR_PLUGIN_STATE_DIR: join(home, ".local", "state", `herdr-web-ui-${session}`),
+    HERDR_PLUGIN_CONFIG_DIR: pluginConfigDir(home, session),
+    HERDR_WEB_TELEMETRY: "0",
+    PATH: bun === null ? path : withBunFirst(bun, path),
   };
+}
+
+function withBunFirst(bun: string, path: string): string {
+  const bunDir = bun.slice(0, bun.lastIndexOf("/"));
+  return path.split(":").includes(bunDir) ? path : `${bunDir}:${path}`;
 }

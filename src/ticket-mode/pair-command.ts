@@ -6,7 +6,7 @@
 // The board key stays in its file. This reads the key, asks the page's service on this machine for a code, and prints the code, which a
 // person types into its pairing page. A code works once, within ten minutes.
 //
-// THE TERMINAL'S CODE IS THE PLUGIN'S OWN. `scripts/plugin.ts pair` runs under the terminal service's environment (`terminalPairProgram`), so
+// THE TERMINAL'S CODE IS THE PLUGIN'S OWN. The plugin's `pair` (its release's `ovis-server plugin pair`, else `scripts/plugin.ts pair`) runs under the terminal service's environment (`terminalPairProgram`), so
 // the plugin reads the directories, token and port the service runs with, and its output (the code, the QR for the tailnet address) is kept. A
 // person types no path. The terminal's code is printed only when the terminal is served for this instance, or when `--terminal` asks for it. Whether it is served, and under what
 // name, is the exposure plugin's to say (A11-162).
@@ -17,6 +17,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { findBun } from "../install/bun.ts";
+import { isWholeRelease, pluginRelease, stagedReleaseDir, type PluginRelease } from "../install/terminal-release.ts";
 import { readOrNull } from "../install/paths.ts";
 import { servicePath } from "../install/service.ts";
 import { herdrConfigDir, localTerminalPort, pluginRoot, terminalPairProgram, type TerminalProgram } from "../install/terminal.ts";
@@ -104,14 +105,23 @@ function terminalPage(port: number, exposed: Exposed): string {
   return served === null ? `http://127.0.0.1:${port}/` : `${served.split("?")[0]}`;
 }
 
-/** The plugin's `pair` for this machine's terminal on `port`, as the terminal service would run it, or the reason it cannot be run. PURE over `deps`. */
+/** The plugin's `pair` for this machine's terminal on `port`, as the terminal service would run it, or the reason it cannot be run. PURE over `deps`, but for the real path of the release. */
 export function terminalPair(settings: TicketSettings, port: number, deps: TerminalDeps): TerminalProgram | string {
   const root = pluginRoot(deps.read(join(herdrConfigDir(deps.env, deps.home), "plugins.json")));
   if (root === null) return "herdr web ui is not installed: run `agent-org onboard`, which installs it";
   const path = servicePath(deps.env.PATH);
   const bun = findBun(deps.home, path, deps.exists);
+  const machine = { env: deps.env, home: deps.home, session: settings.herdrSession, port, root, path };
+  const release = pluginRelease(root, deps);
+  if (release !== null) return terminalPairProgram({ ...machine, bun, release: servedRelease(release, deps), launcher: release.launcher });
   if (bun === null) return "bun is not installed: run `agent-org onboard`, which installs it";
-  return terminalPairProgram({ env: deps.env, home: deps.home, session: settings.herdrSession, port, root, bun, path });
+  return terminalPairProgram({ ...machine, bun });
+}
+
+/** The folder the terminal runs `release` from, found with `deps`: its copy when the service has made it, else the plugin's own. Pairing copies nothing. */
+function servedRelease(release: PluginRelease, deps: TerminalDeps): string {
+  const staged = stagedReleaseDir(deps.env, deps.home, release.name);
+  return isWholeRelease(staged, deps.exists) ? staged : release.directory;
 }
 
 /**

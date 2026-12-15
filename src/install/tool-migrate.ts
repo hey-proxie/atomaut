@@ -7,7 +7,7 @@
 // again before the timer was re-armed, rewrites and restarts nothing. The checkout is left untouched: runs that started on it keep calling it.
 import { existsSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { reloadRewrittenLaunchd, SERVICE_NAMES, ServiceRefusal, unitFor, type ServiceDeps, type ServiceName, type Unit } from "./service.ts";
+import { prepareUnit, reloadRewrittenLaunchd, SERVICE_NAMES, ServiceRefusal, unitFor, type ServiceDeps, type ServiceName, type Unit } from "./service.ts";
 import { agentOrgHome } from "./paths.ts";
 import { currentLink, versionNameOf } from "./tool-versions.ts";
 import { writeAtomic } from "./write-atomic.ts";
@@ -25,7 +25,7 @@ export function migrateInstall({ oldRoot, tool, home, env, services, hostPath, b
 }): string[] {
   const entry = currentLink(tool);
   const lines: string[] = [];
-  const changed = rewriteUnits({ ...services, toolRoot: entry });
+  const changed = rewriteUnits({ ...services, toolRoot: entry }, warn);
   if (changed.length > 0) lines.push(...reloadRewrittenUnits(changed, { entry, env, services, warn }));
   // The launcher and the host file name the checkout this process runs from, so they are rewritten only when it is one; from a version folder, install.sh wrote the launcher already. A host that declares
   // a project (`primary`) is an org host: its `tool` is the git checkout `update-tool` moves, and stays one.
@@ -40,12 +40,19 @@ export function migrateInstall({ oldRoot, tool, home, env, services, hostPath, b
 /** Tell the service manager of the units in `changed`; `how` gives the platform, the entry they now run through and where warnings go. @returns the lines to say */
 function reloadRewrittenUnits(changed: readonly Rewritten[], how: { entry: string; env: NodeJS.ProcessEnv; services: ServiceDeps; warn: (line: string) => void }): string[] {
   const { entry, services } = how;
-  if (services.platform === "linux") {
-    services.run("systemctl", ["--user", "daemon-reload"]);
-    if (changed.some(({ unit }) => unit.interval)) services.run("systemctl", ["--user", "try-restart", "agent-org-auto-update.timer"]);
-  }
+  if (services.platform === "linux") reloadSystemd(changed, services);
   const rewrote = `rewrote ${changed.map(({ unit }) => unit.id).join(", ")} to run through ${entry}`;
   return services.platform === "darwin" ? [rewrote, ...reloadLaunchdJobs(changed, how)] : [rewrote];
+}
+
+/**
+ * Tell systemd of the units in `changed`, through `services`. The auto-update timer is restarted to take its new cadence, and a rewritten terminal that runs is restarted: it is not one of the services
+ * `update` restarts, so it would keep the program it was loaded with (HEY-78).
+ */
+function reloadSystemd(changed: readonly Rewritten[], services: ServiceDeps): void {
+  services.run("systemctl", ["--user", "daemon-reload"]);
+  if (changed.some(({ unit }) => unit.interval)) services.run("systemctl", ["--user", "try-restart", "agent-org-auto-update.timer"]);
+  for (const { unit } of changed.filter(({ name }) => name === "terminal")) services.run("systemctl", ["--user", "try-restart", unit.id]);
 }
 
 /**
@@ -85,16 +92,29 @@ function declaresProject(hostPath: string): boolean {
   }
 }
 
-/** Rewrite each registered unit whose text differs from what it would be now. @returns the units rewritten */
-function rewriteUnits(services: ServiceDeps): Rewritten[] {
+/** Rewrite each unit registered with `services` whose text differs from what it would be now, saying on `warn` what could not be put in place. @returns the units rewritten */
+function rewriteUnits(services: ServiceDeps, warn: (line: string) => void): Rewritten[] {
   const changed: Rewritten[] = [];
   for (const name of SERVICE_NAMES) {
     const unit = wanted(name, services);
     // herdr's unit is registered here too (written, not enabled or started): the instance's unit `Want=`s it and `ensureSession` starts it, so a herdr that dies or a machine that reboots never has the
     // instance spawn a server inside its own cgroup. Starting it is `agent-org start herdr`'s, which refuses to start beside a server that runs outside it.
-    if (unit !== null && (services.exists(unit.path) || name === "herdr") && writeStaleFiles(unit, services)) changed.push({ name, unit });
+    if (unit !== null && (services.exists(unit.path) || name === "herdr") && rewriteUnit(unit, services, warn)) changed.push({ name, unit });
   }
   return changed;
+}
+
+/** Put what `unit` runs in place and write its stale files, saying on `warn` what could not be put in place with `services`. @returns whether a file changed */
+const rewriteUnit = (unit: Unit, services: ServiceDeps, warn: (line: string) => void): boolean => tryPrepare(unit, services, warn) && writeStaleFiles(unit, services);
+
+/**
+ * Whether what `unit` runs is in place, put there with `services`. A unit with nothing to run is left as it is, quietly, as one `wanted` refuses is; a copy that could not be made is said on `warn`, and
+ * the unit keeps naming what is there.
+ */
+function tryPrepare(unit: Unit, services: ServiceDeps, warn: (line: string) => void): boolean {
+  const ready = attempt(() => prepareUnit(unit, services));
+  if (!ready.ok && !(ready.error instanceof ServiceRefusal)) warn(`agent-org update: ${unit.id} was not rewritten: ${(ready.error as Error).message}`);
+  return ready.ok;
 }
 
 /** Write each of `unit`'s files that differs from what `services` reads, and say whether any did. */

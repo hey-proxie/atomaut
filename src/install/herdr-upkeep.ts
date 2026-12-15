@@ -10,20 +10,21 @@
 //
 // A PLUGIN IS FOUND IN `plugins.json` BY ITS SOURCE REPOSITORY, never by its manifest id (`herdr-plugins.ts`, A11-287): at v0.4.16 the web UI renamed its id, herdr added a second entry beside the old one, and
 // a reader that took the first match read the old copy for ever. Of the copies of one repository the newest release is current; the others are STALE, and upkeep removes them once the terminal service
-// runs the current one. A step that does not take is said ONCE, recorded in `herdr-status.json` for `doctor`, and TRIED AGAIN each later run, quietly (A11-500); a plugin whose build is gone is reinstalled
-// (A11-469). `keepPlugin` says how. A step that takes, a newer tag, or a hand fix ends the record.
+// runs the current one. A step that does not take is said ONCE and recorded for `doctor`; a restart or an uninstall is tried again each run (A11-500), an install not at that tag (HEY-78), and a
+// plugin that cannot run is repaired (A11-469). `keepPlugin` says how. A step that takes, a newer tag, or a hand fix ends the record.
 //
 // A PLUGIN MOVES ONLY TO A RELEASE TAG (`vX.Y.Z`, `release-tag.ts`), never to a branch, so a broken upstream `main` is never pulled; a remote with no release tag is a refusal, not a fall-back.
 // Only a plugin on `HERDR_PLUGINS` is touched: one a person installed into herdr by hand is theirs. A herdr UPGRADE is a person's step: restarting herdr ends every live pane (ADR 0004), so
 // this module only reports the newest version for `doctor` to warn about, and never runs `herdr update`.
 import { execFileSync } from "node:child_process";
-import { join } from "node:path";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { chooseReleaseTag, compareReleaseTags, isReleaseTag, LATEST } from "../lib/release-tag.ts";
-import { fetchHerdrNewest, firstLine, herdrBehind, herdrVersionOf, runHerdr, type HerdrNewest, type HerdrRun } from "./herdr-program.ts";
+import { fetchHerdrNewest, firstLine, herdrBehind, herdrVersionOf, runHerdr, type HerdrNewest, type HerdrRun, type PluginActionRun } from "./herdr-program.ts";
 import { installedPlugin, pluginEntries, type InstalledPlugin, type PluginEntries } from "./herdr-plugins.ts";
 import type { RunResult, ServiceState } from "./service.ts";
 import { TERMINAL_PLUGIN } from "./terminal.ts";
+import { installStep, installTried, PLUGIN_INSTALL_ACTION } from "./herdr-plugin-step.ts";
+import { missingPluginBuild, type PluginFiles } from "./terminal-release.ts";
 import type { HerdrStatus, HerdrStatusFile, PluginFailure, PluginRecord } from "./herdr-status.ts";
 
 /** The herdr integrations agent-org needs: the two agents it runs. */
@@ -33,27 +34,24 @@ export type HerdrIntegration = (typeof HERDR_INTEGRATIONS)[number];
 /** The herdr plugins agent-org installs and keeps current (today only the web terminal). Each builds with bun, so a move runs with bun's directory leading `PATH`. */
 export const HERDR_PLUGINS: readonly string[] = [TERMINAL_PLUGIN];
 
-/** The folders a herdr plugin's build leaves in its root: its dependencies and its built code. A root without either cannot run (A11-469). */
-const PLUGIN_BUILD = ["node_modules", "dist"] as const;
-
 /** The command a terminal that did not restart onto a moved plugin is recorded with: what a person would run, and what the next upkeep run does again. */
 const TERMINAL_START_COMMAND = "agent-org start terminal";
 
 /** The command that installs (or reinstalls) one integration: what a failure and a failing doctor row name. */
 export const integrationInstallCommand = (name: HerdrIntegration): string => `herdr integration install ${name}`;
 
-/** The command that installs a plugin at a release tag. */
-export const pluginInstallCommand = (repo: string, tag: string): string => `herdr plugin install ${repo} --ref ${tag} -y`;
+export { isInstallCommand, PLUGIN_INSTALL_ACTION, pluginInstallCommand } from "./herdr-plugin-step.ts";
 
 /** The command that removes a stale copy of a plugin, by the manifest id herdr keys it by. */
 export const pluginUninstallCommand = (pluginId: string): string => `herdr plugin uninstall ${pluginId}`;
 
-/** The build folders missing from the root of `plugin`, each asked of `exists` (A11-500): none when its root is not known, since there is nowhere to look. */
-export const missingBuild = (plugin: InstalledPlugin, exists: (path: string) => boolean): readonly string[] =>
-  plugin.root === null ? [] : PLUGIN_BUILD.filter((folder) => !exists(join(plugin.root!, folder)));
+/** What `plugin` lacks to run, asked of `files` (A11-500): nothing when it has a release or a build, or its root is not known, since there is nowhere to look. */
+export const missingBuild = (plugin: InstalledPlugin, files: PluginFiles): readonly string[] =>
+  plugin.root === null ? [] : missingPluginBuild(plugin.root, files);
 
-/** How the `missing` build folders are said: `no node_modules and no dist`. */
-export const describeMissing = (missing: readonly string[]): string => missing.map((folder) => `no ${folder}`).join(" and ");
+/** How the `missing` build folders are said. With neither folder, the plugin has neither layout, and the line names both. */
+export const describeMissing = (missing: readonly string[]): string =>
+  missing.length > 1 ? "no prebuilt release (.ovis/server/bin) and no node_modules/dist" : missing.map((folder) => `no ${folder}`).join("");
 
 // ---- integrations ----
 
@@ -94,8 +92,12 @@ export type HerdrUpkeepDeps = Readonly<{
   bunDir: () => string | null;
   /** The PATH a plugin's build would otherwise run with. */
   path: string;
-  /** Whether a path exists: a plugin's root is looked in for the folders its build leaves. */
+  /** Whether a path exists: a plugin's root is looked in for its release, the folders its build leaves and its install step. */
   exists: (path: string) => boolean;
+  /** The real path of a path, which says what a plugin's `bin` link names; the default is this machine's. */
+  realpath?: PluginFiles["realpath"];
+  /** Run a plugin's own step in its folder: the repair of a plugin that has one. */
+  pluginAction: PluginActionRun;
   /** The status file the last run wrote: what keeps a failed step's retry quiet when it fails the same way, and what says a terminal restart is owed. */
   lastStatus: () => HerdrStatusFile;
   terminalState: () => ServiceState;
@@ -216,10 +218,10 @@ const earlierFailure = (last: HerdrStatusFile, repo: string): PluginFailure | un
 const recordOf = (repo: string, known: { newest: string } | { why: string }, failed: PluginFailure | undefined): PluginRecord => ({ repo, ...known, ...(failed === undefined ? {} : { failed }) });
 
 /**
- * One plugin: move it to the newest release tag when it is behind, or reinstall it where it is when its build is gone (A11-469: a root with no `node_modules` or no `dist` cannot run, whatever release
- * plugins.json says), make the terminal run it, then remove the stale copies a renamed id left. A failed step is recorded for its tag and TRIED AGAIN by the next run, which says nothing when it fails the same
- * way (A11-500): a step that failed for a reason that has passed is not held for ever, and the log is not flooded. plugins.json showing the plugin current and built, with no stale copy and no restart owed,
- * ends the record, as does a newer tag. A tag that cannot be read keeps the record whole.
+ * One plugin: move it to the newest release tag when it is behind, or repair it where it is when it cannot run (A11-469: a root with no release, and no `node_modules` or no `dist`, whatever release
+ * plugins.json says), make the terminal run it, then remove the stale copies a renamed id left. A failed step is recorded for its tag and said once. A restart or an uninstall is TRIED AGAIN by the next run,
+ * which says nothing when it fails the same way (A11-500). An install that failed at a tag is not run again at that tag (HEY-78, `installTried`). plugins.json showing the plugin current and built, with no
+ * stale copy and no restart owed, ends the record, as does a newer tag. A tag that cannot be read keeps the record whole.
  * @param deps what upkeep runs
  * @param lines what the run says
  * @param plugin the repository, its copies in plugins.json, and what the last run recorded as failing for it
@@ -233,7 +235,7 @@ function keepPlugin(deps: HerdrUpkeepDeps, lines: Lines, plugin: Readonly<{ repo
   }
   const known = { newest: newest.tag };
   const behind = isBehind(found.current, newest.tag);
-  const missing = missingBuild(found.current, deps.exists);
+  const missing = missingBuild(found.current, deps);
   if (!behind && missing.length === 0 && found.stale.length === 0 && !restartOwed(earlier)) return recordOf(repo, known, undefined);
   const step = { repo, tag: stepTag(found.current, newest.tag), earlier };
   const moved = behind || missing.length > 0 ? movePlugin(deps, lines, { ...step, before: found.current, missing }) : { entries: found, movedTo: null };
@@ -263,20 +265,22 @@ const restartOwed = (earlier: PluginFailure | undefined): boolean => earlier?.co
 const uninstallOwed = (earlier: PluginFailure | undefined): boolean => earlier?.command.startsWith(pluginUninstallCommand("")) === true;
 
 /**
- * Reinstalls `repo` at the release tag it is on (the newest, when it is on none), makes the terminal run it, and removes its stale copies: the repair of a plugin whose build is gone (A11-500, A11-469). Records
+ * Repairs `repo` at the release tag it is on (the newest, when it is on none), makes the terminal run it, and removes its stale copies: the repair of a plugin whose build is gone (A11-500, A11-469), which a
+ * person asks for, so an earlier failure does not hold it. A `wanted` tag newer than the plugin's moves it there instead: the retry of a move upkeep holds. Records
  * nothing: the next upkeep run reads the result from plugins.json and the plugin's folder. THROWS with what did not take.
  * @param deps what the reinstall runs: upkeep's seams but the status file's
  * @param repo the plugin, as `owner/repo`
+ * @param wanted the release tag to install, or nothing to repair the one the plugin is on
  * @returns what it did
  */
-export function reinstallPlugin(deps: PluginReinstallDeps, repo: string): string {
+export function reinstallPlugin(deps: PluginReinstallDeps, repo: string, wanted?: string): string {
   const found = pluginEntries(deps.pluginsJson(), repo);
   if (found === null) throw new Error(`herdr's plugins.json does not list ${repo}`);
   const lines: Lines = { said: [], failed: [], newlyFailed: [] };
   const { ref } = found.current;
-  const tag = ref !== null && isReleaseTag(ref) ? ref : newestPluginTag(repo, deps.remoteTags);
+  const tag = wanted ?? (ref !== null && isReleaseTag(ref) ? ref : newestPluginTag(repo, deps.remoteTags));
   const step = { repo, tag, earlier: undefined };
-  const moved = movePlugin(deps, lines, { ...step, before: found.current, missing: missingBuild(found.current, deps.exists) });
+  const moved = movePlugin(deps, lines, { ...step, before: found.current, missing: missingBuild(found.current, deps) });
   if (!("failure" in moved)) settlePlugin(deps, lines, step, moved);
   if (lines.failed.length > 0) throw new Error(lines.failed.join("; "));
   return lines.said.join("; ");
@@ -330,26 +334,31 @@ const leadOf = (move: Move): string =>
 
 /** Installs the plugin `move` names at its tag through `deps`, with bun leading PATH, and reads it back from plugins.json and its folder; says what happened in `lines`. */
 function movePlugin(deps: PluginReinstallDeps, lines: Lines, move: Move): Moved {
-  const { repo, tag, before } = move;
-  const command = pluginInstallCommand(repo, tag);
+  const { repo, tag } = move;
+  const { command, run, speaker, folder } = installStep(deps, { repo, tag, repairRoot: isReinstall(move) ? move.before.root : null });
+  if (installTried(move.earlier, command, tag)) return { failure: move.earlier };
   const bunDir = deps.bunDir();
   if (bunDir === null) {
     lines.failed.push(`${leadOf(move)}${isReinstall(move) ? "" : `, and ${tag} is out`}; it builds with bun, which this machine has none of in ~/.bun/bin or on PATH. Run \`agent-org onboard\`, which installs bun`);
     return { failure: undefined };
   }
-  const installed = deps.herdr(["plugin", "install", repo, "--ref", tag, "-y"], { PATH: `${bunDir}:${deps.path}` });
-  const failing = { command, tag, output: herdrOutput(installed) };
-  if (installed.status !== 0) return { failure: recordFailure(deps, lines, failing, { line: `${leadOf(move)} and \`${command}\` failed (exit ${installed.status}); ${herdrSaid(installed)}`, earlier: move.earlier }) };
+  const installed = run({ PATH: `${bunDir}:${deps.path}` });
+  const said = `${speaker} said:\n${herdrOutput(installed)}`;
+  const failed = (line: string): Moved => ({ failure: recordFailure(deps, lines, { command, tag, output: herdrOutput(installed) }, { line: `${line}; ${said}`, earlier: move.earlier }) });
+  if (installed.status !== 0) return failed(`${leadOf(move)} and \`${command}\`${folder} failed (exit ${installed.status})`);
   const entries = pluginEntries(deps.pluginsJson(), repo);
-  if (entries === null || entries.current.ref !== tag) {
-    return { failure: recordFailure(deps, lines, failing, { line: `\`${command}\` ran, but herdr's plugins.json does not list ${repo} at ${tag}; ${herdrSaid(installed)}`, earlier: move.earlier }) };
-  }
-  const still = missingBuild(entries.current, deps.exists);
-  if (still.length > 0) {
-    return { failure: recordFailure(deps, lines, failing, { line: `\`${command}\` ran, but the herdr plugin ${repo} at ${tag} still has ${describeMissing(still)} in ${entries.current.root}; ${herdrSaid(installed)}`, earlier: move.earlier }) };
-  }
-  lines.said.push(isReinstall(move) ? `reinstalled the herdr plugin ${repo} at ${tag}, since it had ${describeMissing(move.missing)}` : `moved the herdr plugin ${repo} from ${describeInstalled(before)} to ${tag}`);
+  if (entries === null || entries.current.ref !== tag) return failed(`\`${command}\`${folder} ran, but herdr's plugins.json does not list ${repo} at ${tag}`);
+  const still = missingBuild(entries.current, deps);
+  if (still.length > 0) return failed(`\`${command}\`${folder} ran, but the herdr plugin ${repo} at ${tag} still has ${describeMissing(still)} in ${entries.current.root}`);
+  lines.said.push(takenLine(move, command));
   return { entries, movedTo: tag };
+}
+
+/** What is said once `move`, made by `command`, has taken. */
+function takenLine(move: Move, command: string): string {
+  const { repo, tag, before } = move;
+  if (command === PLUGIN_INSTALL_ACTION) return `rebuilt the herdr plugin ${repo} at ${tag} with its install action`;
+  return isReinstall(move) ? `reinstalled the herdr plugin ${repo} at ${tag}, since it had ${describeMissing(move.missing)}` : `moved the herdr plugin ${repo} from ${describeInstalled(before)} to ${tag}`;
 }
 
 /**

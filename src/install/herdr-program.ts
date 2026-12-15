@@ -65,3 +65,12 @@ export const runHerdr: HerdrRun = (args, env) => {
   if (result.error) return { status: null, stdout: "", stderr: result.error.message };
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
 };
+
+/** A plugin's own step: `sh` run with `args` in the plugin's folder `root`, with `env` added to this process's. A step that cannot start, or does not finish in time, is a result with no status. */
+export type PluginActionRun = (root: string, args: readonly string[], env: Env) => RunResult;
+
+export const runPluginAction: PluginActionRun = (root, args, env) => {
+  const result = spawnSync("sh", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 600_000, env: { ...process.env, ...env } });
+  if (result.error) return { status: null, stdout: "", stderr: result.error.message };
+  return { status: result.status, stdout: result.stdout, stderr: result.stderr };
+};

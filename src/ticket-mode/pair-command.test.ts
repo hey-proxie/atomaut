@@ -1,11 +1,45 @@
 // no-token: gh -- the board is a fetch handed in, and the key a file in a temporary directory
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { existsSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
+import { pluginRelease, stageRelease } from "../install/terminal-release.ts";
+import { addRelease } from "../install/terminal-release-fixture.ts";
 import { boardKey, boardKeyPath } from "./board-key.ts";
 import { type Exposed, exposedBy, pairingCode, runOnThisTerminal, runPair, terminalPair, type PairDeps, type TerminalDeps } from "./pair-command.ts";
 import { createFakeExposure } from "../plugins/fakes/exposure.ts";
 import { parseTicketSettings, type TicketSettings } from "./settings.ts";
+
+/** A machine with no bun whose web UI has a prebuilt release, and the command `ticket:pair` would run on it. */
+function releasedDevice() {
+  const root = tmpDir("pair-plugin-");
+  const home = tmpDir("pair-home-");
+  const release = realpathSync(addRelease(root, "0.5.16-aaaa"));
+  const device: TerminalDeps = {
+    env: { PATH: "/usr/bin" }, home, exists: existsSync,
+    read: (path) => (path.endsWith("plugins.json") ? JSON.stringify([{ plugin_id: "devswha.ovis", plugin_root: root, source: { owner: "devswha", repo: "herdr-web-ui" } }]) : null),
+  };
+  const argvOf = () => (terminalPair(withTerminal({ served: false }), 7318, device) as { argv: string[] }).argv;
+  return { root, home, release, device, argvOf };
+}
+
+test("HEY-78: ticket:pair runs a release's own `plugin pair`, from the copy the service runs when it has made one, and needs no bun", () => {
+  const { home, release, argvOf } = releasedDevice();
+  assert.deepEqual(argvOf(), [join(release, "ovis-server"), "plugin", "pair"]);
+  const staged = stageRelease({ directory: release, name: "0.5.16-aaaa", launcher: true }, {}, home);
+  assert.deepEqual(argvOf(), [join(staged, "ovis-server"), "plugin", "pair"]);
+});
+
+test("HEY-78: ticket:pair still runs the copy's server when the release has gained a launcher the copy lacks, since pairing starts nothing", () => {
+  const { root, home, release, device, argvOf } = releasedDevice();
+  const launcher = join(release, "bin", "ovis-launcher");
+  rmSync(launcher);
+  const staged = stageRelease(pluginRelease(root, device)!, {}, home);
+  writeFileSync(launcher, "", { mode: 0o755 });
+  assert.equal(existsSync(join(staged, "bin", "ovis-launcher")), false, "the copy was made before the release had one");
+  assert.deepEqual(argvOf(), [join(staged, "ovis-server"), "plugin", "pair"]);
+});
 
 function machine() {
   const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: tmpDir("ticket-pair-"), tickets: { uiPort: 4848 } });

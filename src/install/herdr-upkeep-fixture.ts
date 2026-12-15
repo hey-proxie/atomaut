@@ -5,6 +5,7 @@
 import type { RunResult, ServiceState } from "./service.ts";
 import type { HerdrNewest, HerdrStatus, HerdrStatusFile, HerdrUpkeepDeps } from "./herdr-upkeep.ts";
 import { herdrUpkeep } from "./herdr-upkeep.ts";
+import { releaseLink } from "./terminal-release-fixture.ts";
 
 export const REPO = "devswha/herdr-web-ui";
 export const OK: RunResult = { status: 0, stdout: "", stderr: "" };
@@ -48,15 +49,17 @@ export const INSTALL_STDOUT = ["building devswha/herdr-web-ui", "bun install", "
 /**
  * How a world starts. `fail` makes a command fail. `plugins` is the start of `plugins.json` (the web UI at `ref` under its old id when it is not given); `rename` makes `plugin install` ADD an entry under the new
  * manifest id, as herdr does for v0.4.16; `unchanged` makes an install exit 0, print, and change nothing; `lingers` makes `plugin uninstall` exit 0 and leave the entry; `last` is the status file the last run wrote;
- * `unbuilt` names the build folders missing from the plugin's root (A11-500), which an install puts back unless `buildFails`.
+ * `unbuilt` names the build folders missing from the plugin's root (A11-500), which an install puts back unless `buildFails`; `release` gives the root a whole prebuilt release, and `launcher` the plugin's own
+ * install step, which downloads one unless `buildFails` (HEY-78).
  */
 export type Start = {
   claude?: string; codex?: string; ref?: string | null; installed?: boolean; remote?: string; terminal?: ServiceState; bun?: string | null; newest?: HerdrNewest; fail?: string[]; unchanged?: boolean;
   extraPlugins?: object[]; plugins?: object[]; rename?: boolean; lingers?: boolean; last?: HerdrStatusFile; restartFails?: boolean; unbuilt?: string[]; buildFails?: boolean;
+  release?: boolean; launcher?: boolean;
 };
 
-/** What a world holds now: herdr's integrations, the web UI's ref, `plugins.json`'s entries, and the build folders missing from the root. */
-type State = { claude: string; codex: string; ref: string | null; plugins: object[]; unbuilt: string[] };
+/** What a world holds now: herdr's integrations, the web UI's ref, `plugins.json`'s entries, the build folders missing from the root, and whether it has a release. */
+type State = { claude: string; codex: string; ref: string | null; plugins: object[]; unbuilt: string[]; release: boolean };
 
 const isWebUi = (plugin: object): boolean => (plugin as { source?: { repo?: string } }).source?.repo === "herdr-web-ui";
 
@@ -68,24 +71,45 @@ class HerdrWorld {
   readonly restarts: string[] = [];
   readonly statuses: HerdrStatus[] = [];
 
-  constructor(private readonly start: Start) {
+  private readonly start: Start;
+
+  constructor(start: Start) {
+    this.start = start;
     const ref = start.ref === undefined ? "v0.4.13" : start.ref;
     const plugins = start.plugins ?? (start.installed === false ? [] : [webUi(OLD_ID, ref)]);
-    this.state = { claude: start.claude ?? "current (v10)", codex: start.codex ?? "current (v8)", ref, plugins, unbuilt: start.unbuilt ?? [] };
+    this.state = { claude: start.claude ?? "current (v10)", codex: start.codex ?? "current (v8)", ref, plugins, unbuilt: start.unbuilt ?? [], release: start.release ?? false };
   }
 
   /** The upkeep's seams over this world. */
   deps(): HerdrUpkeepDeps {
-    const { start, state } = this;
+    const { start } = this;
     return {
       herdr: (args, env) => this.herdr(args, env), pluginsJson: () => this.pluginsText(),
       remoteTags: (repo) => { this.calls.push(`git ls-remote --tags ${repo}`); return start.remote ?? TAGS; },
       bunDir: () => (start.bun === undefined ? "/h/.bun/bin" : start.bun), path: "/usr/bin:/bin",
-      exists: (path) => !state.unbuilt.some((folder) => path.endsWith(`/${folder}`)),
+      exists: (path) => this.exists(path), realpath: releaseLink, pluginAction: (root, args, env) => this.pluginAction(root, args, env),
       lastStatus: () => start.last ?? { kind: "absent" }, terminalState: () => start.terminal ?? "running", restartTerminal: () => this.restart(),
       newestHerdr: start.newest ?? { version: "0.9.5" }, writeStatus: (status) => { this.statuses.push(status); },
       now: () => Date.parse("2026-10-24T10:00:00.000Z"),
     };
+  }
+
+  /** Whether the plugin's root holds `path`: its release, its install step, or a build folder that is not missing. */
+  private exists(path: string): boolean {
+    if (path.endsWith("/from-source")) return false;
+    if (path.includes("/.ovis/")) return this.state.release;
+    if (path.endsWith("/scripts/plugin-launch.ts")) return this.start.launcher === true;
+    return !this.state.unbuilt.some((folder) => path.endsWith(`/${folder}`));
+  }
+
+  /** The plugin's own step, `args` run in `root` with `env`: recorded, and it downloads the release unless it is refused or the world's builds fail. */
+  private pluginAction(root: string, args: readonly string[], env: Readonly<Record<string, string | undefined>>): RunResult {
+    const line = `sh ${args.join(" ")}`;
+    this.calls.push(`${line} in ${root}`);
+    this.envs.push(env);
+    if ((this.start.fail ?? []).includes(line)) return { status: 1, stdout: "", stderr: "no network" };
+    if (this.start.buildFails !== true && this.start.unchanged !== true) this.state.release = true;
+    return OK;
   }
 
   /** herdr run with `args` and `env`: recorded, and answered. */

@@ -57,9 +57,10 @@ import { sandboxGitEnv } from "../lib/git-env.ts";
 import { compareReleaseTags, isReleaseTag } from "../lib/release-tag.ts";
 import { COREPACK_FIXES, pinnedPnpm, type PnpmRunner, TOOL_PNPM_VERSION } from "./pnpm.ts";
 import { defaultServiceDeps, serviceState, unitProblem, type RunResult, type ServiceName, type ServiceState } from "./service.ts";
-import { HERDR_INTEGRATIONS, HERDR_PLUGINS, type HerdrIntegration, herdrBehind, herdrStatusPath, herdrVersionOf, integrationInstallCommand, integrationStates, isBehind, describeInstalled, describeMissing, missingBuild, pluginEntries, pluginInstallCommand, pluginUninstallCommand, readHerdrStatus, runHerdr, type HerdrStatusFile, type InstalledPlugin } from "./herdr-upkeep.ts";
+import { HERDR_INTEGRATIONS, HERDR_PLUGINS, type HerdrIntegration, herdrBehind, herdrStatusPath, herdrVersionOf, integrationInstallCommand, integrationStates, isBehind, describeInstalled, describeMissing, isInstallCommand, missingBuild, pluginEntries, pluginInstallCommand, pluginUninstallCommand, readHerdrStatus, runHerdr, type HerdrStatusFile, type InstalledPlugin } from "./herdr-upkeep.ts";
 import { HOUR_MS, readUpdateStatus, updateStatusPath, type StatusFile } from "./update-safety.ts";
 import { hostHerdrPlace, type HerdrPlace } from "./herdr-place.ts";
+import type { PluginFiles } from "./terminal-release.ts";
 import { agentOrgRepair, guardedRepair, messageOf, needsFix, programRepair, realRepairSeams, repairAll, type RepairSeams } from "./doctor-repair.ts";
 import type { Edit } from "../ticket-mode/json-edit.ts";
 import { readLiveRuns } from "./instance-queue.ts";
@@ -143,8 +144,10 @@ export type DoctorDeps = Readonly<{
   herdrVersion: () => string | null;
   /** The text of herdr's `plugins.json`, or null. */
   herdrPlugins: () => string | null;
-  /** Whether a path exists: a herdr plugin's root is looked in for the folders its build leaves (A11-500, A11-469). */
+  /** Whether a path exists: a herdr plugin's root is looked in for its release and the folders its build leaves (A11-500, A11-469, HEY-78). */
   exists: (path: string) => boolean;
+  /** The real path of a path, which says what a plugin's `bin` link names; the default is this machine's. */
+  realpath?: PluginFiles["realpath"];
   /** The newest herdr version and plugin tags the last `agent-org update` saw: nothing yet, a status, or a file that cannot be read (A11-184). */
   herdrStatus: () => HerdrStatusFile;
   /** The record of a breaking update that is draining: none, a drain, or a file that cannot be read (A11-169). */
@@ -1109,7 +1112,7 @@ function herdrVersionCheck(deps: DoctorDeps, status: HerdrStatusFile): Check[] {
 
 /**
  * One row for each plugin of `HERDR_PLUGINS` that herdr lists (A11-287). It FAILS when the plugin's build is gone from its folder (A11-469: herdr lists it, and it cannot run), and while the last `agent-org update`
- * recorded a step that did not take for the newest release (the update said so once, and tries it again each run); it WARNS when the plugin is behind that release or an older copy of it is still listed, and is ok
+ * recorded a step that did not take for the newest release (the update said so once); it WARNS when the plugin is behind that release or an older copy of it is still listed, and is ok
  * at the newest release with one copy. A plugin that is not installed has no row.
  */
 function herdrPluginChecks(deps: DoctorDeps, status: HerdrStatusFile): Check[] {
@@ -1117,28 +1120,42 @@ function herdrPluginChecks(deps: DoctorDeps, status: HerdrStatusFile): Check[] {
     const found = pluginEntries(deps.herdrPlugins(), repo);
     if (found === null) return [];
     const [name, at] = [`herdr plugin ${repo}`, describeInstalled(found.current)];
-    const missing = missingBuild(found.current, deps.exists);
+    const missing = missingBuild(found.current, deps);
     if (missing.length > 0) return [unbuiltCheck({ repo, copy: found.current, missing }, deps)];
     const recorded = status.kind === "status" ? status.status.plugins.find((entry) => entry.repo === repo) : undefined;
     const stale = herdrStaleCheck(name, at, found.stale);
     if (recorded === undefined) return [stale ?? ok(name, `at ${at}; the newest release is not known until \`agent-org update\` has run`)];
     if (!("newest" in recorded)) return [stale ?? ok(name, `at ${at}; the newest release could not be read: ${recorded.why}`)];
-    if (recorded.failed?.tag === recorded.newest) return [failedStepCheck({ name, where: `at ${at}, the newest release is ${recorded.newest}` }, recorded.failed, deps)];
+    if (recorded.failed !== undefined && stillOwed(recorded.failed, recorded.newest, found.current)) return [failedStepCheck({ repo, name, where: `at ${at}, the newest release is ${recorded.newest}` }, recorded.failed, deps)];
     if (isBehind(found.current, recorded.newest)) return [warned(name, `at ${at}, the newest release is ${recorded.newest}`, `run \`agent-org update\`, which moves it, or \`${pluginInstallCommand(repo, recorded.newest)}\``)];
     return [stale ?? ok(name, `at ${at}, which is the newest release`)];
   });
 }
 
+/** Whether `step`, recorded as not taking, is still to be taken for `newest`. An install is over once `copy`, which the caller found built, is at that release: a repair or a hand fix took. */
+const stillOwed = (step: Readonly<{ command: string; tag: string }>, newest: string, copy: InstalledPlugin): boolean => step.tag === newest && (!isInstallCommand(step.command) || isBehind(copy, newest));
+
 /**
- * The row of a plugin step the last update recorded as not taking for the newest release, with the plugin `where` it is. The update tries the step again each run (A11-500), so its repair is `agent-org update`.
- * @param plugin the row's `name`, and `where` the plugin is with its newest release
- * @param step the recorded step: its `command`, and herdr's `output`
+ * The row of a plugin step the last update recorded as not taking for the newest release, with the plugin `where` it is. The update tries a restart or an uninstall again each run (A11-500), so their repair is
+ * `agent-org update`; it does not run an install again for the release (HEY-78), so that repair installs it here.
+ * @param plugin the plugin as `repo`, the row's `name`, and `where` the plugin is with its newest release
+ * @param step the recorded step: its `command`, the release `tag` it was for, and herdr's `output`
  * @param deps what the repair runs on
  */
-function failedStepCheck(plugin: Readonly<{ name: string; where: string }>, step: Readonly<{ command: string; output: string }>, deps: DoctorDeps): Check {
-  const [{ name, where }, { command, output }] = [plugin, step];
-  const row = failed(name, `${where}, and \`${command}\` did not take: ${output.split("\n").at(-1)}`, `run \`${command}\` by hand and read its output; \`agent-org update\` tries it again each run, and stops reporting this once it takes`);
-  return withRepair(row, updateRepair(deps));
+function failedStepCheck(plugin: Readonly<{ repo: string; name: string; where: string }>, step: Readonly<{ command: string; tag: string; output: string }>, deps: DoctorDeps): Check {
+  const [{ repo, name, where }, { command, tag, output }] = [plugin, step];
+  const installs = isInstallCommand(command);
+  const next = installs ? "`agent-org update` does not run it again for this release" : "`agent-org update` tries it again each run";
+  const row = failed(name, `${where}, and \`${command}\` did not take: ${output.split("\n").at(-1)}`, `run \`${command}\` by hand and read its output; ${next}, and stops reporting this once it takes`);
+  return withRepair(row, installs ? installRepair(deps, repo, tag) : updateRepair(deps));
+}
+
+/** The repair, run with `deps`, that installs the plugin `repo` at `tag`, or repairs the release it is on. It is held inside the update, which has its own rule for when it installs. */
+function installRepair(deps: DoctorDeps, repo: string, tag?: string): Repair | undefined {
+  const { repairs } = deps;
+  if (repairs === undefined) return undefined;
+  const install = guardedRepair(`reinstall the herdr plugin ${repo}, installing bun first when this machine has none`, () => repairs.reinstallHerdrPlugin(repo, tag));
+  return { ...install, runs: "install" };
 }
 
 /**
@@ -1149,11 +1166,8 @@ function failedStepCheck(plugin: Readonly<{ name: string; where: string }>, step
  */
 function unbuiltCheck(plugin: Readonly<{ repo: string; copy: InstalledPlugin; missing: readonly string[] }>, deps: DoctorDeps): Check {
   const { repo, copy, missing } = plugin;
-  const row = failed(`herdr plugin ${repo}`, `at ${describeInstalled(copy)}, and its folder ${copy.root} has ${describeMissing(missing)}, so it cannot run`, "run `agent-org doctor --fix`, which installs bun when this machine has none and reinstalls it; `agent-org update` reinstalls it too where bun is installed");
-  const { repairs } = deps;
-  if (repairs === undefined) return row;
-  const reinstall = guardedRepair(`reinstall the herdr plugin ${repo}, installing bun first when this machine has none`, () => repairs.reinstallHerdrPlugin(repo));
-  return withRepair(row, { ...reinstall, runs: "update" });
+  const row = failed(`herdr plugin ${repo}`, `at ${describeInstalled(copy)}, and its folder ${copy.root} has ${describeMissing(missing)}, so it cannot run`, "run `agent-org doctor --fix`, which installs bun when this machine has none and reinstalls it; `agent-org update` tries that once per release where bun is installed");
+  return withRepair(row, installRepair(deps, repo));
 }
 
 /** The warning for older copies of a plugin that a renamed manifest id left listed, or undefined when there are none. */
