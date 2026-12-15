@@ -13,14 +13,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { testEach } from "../lib/test-each.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { fallbackReasonFor } from "../../scripts/rstest/select-tests.ts";
 import { type CheckPlan, changedSince, describePlan, mergeBaseOf, parseArguments, planChecksIn, readTree, suiteEnvironment } from "../../scripts/check-changed.ts";
-import { changedBetween, describeReuse, hashFiles, passedInReport, planReuse, readRecord, recordPathOf, RECORD_FORMAT, runWithReuse, SUMMARY_REPORT_ENV, writeRecord } from "../../scripts/test-reuse.ts";
+import { changedBetween, describeReuse, hashFiles, readReport, planReuse, readRecord, recordPathOf, RECORD_FORMAT, runWithReuse, reuseDirectory, SUMMARY_REPORT_ENV, writeRecord } from "../../scripts/test-reuse.ts";
 
 type Tree = Record<string, string>;
 
@@ -86,7 +86,7 @@ function planAt(root: string, over: { fresh?: boolean; env?: NodeJS.ProcessEnv; 
   return { ...plan, reuse: planReuse({ selection: plan.tests, tree, record, hashes: hashFiles(root, tree.present), fresh: over.fresh ?? false, env: over.env ?? {}, node: over.node ?? NODE }) };
 }
 
-interface Outcome { failing?: string[]; killed?: boolean; noReport?: boolean }
+interface Outcome { failing?: string[]; killed?: boolean; noReport?: boolean; exit?: number; editsWhileRunning?: { path: string; text: string } }
 
 /** Run `plan` in `root` with a stand-in for rstest that does what `outcome` says. Answers each call's files (empty for the whole suite) and the exit status. */
 function execute(root: string, plan: CheckPlan, outcome: Outcome = {}): { calls: string[][]; status: number } {
@@ -94,10 +94,11 @@ function execute(root: string, plan: CheckPlan, outcome: Outcome = {}): { calls:
   const failing = new Set(outcome.failing ?? []);
   const run = (files: readonly string[], summaryPath: string | null): number | null => {
     calls.push([...files]);
+    if (outcome.editsWhileRunning !== undefined) writeFileSync(join(root, outcome.editsWhileRunning.path), outcome.editsWhileRunning.text);
     if (outcome.killed === true) return null;
     const ran = files.length === 0 ? SUITE : files;
     if (summaryPath !== null && outcome.noReport !== true) writeFileSync(summaryPath, JSON.stringify({ files: ran.map((testPath) => ({ testPath, status: failing.has(testPath) ? "fail" : "pass" })) }));
-    return failing.size > 0 ? 1 : 0;
+    return failing.size > 0 ? 1 : (outcome.exit ?? 0);
   };
   return { calls, status: runWithReuse({ root, selection: plan.tests, reuse: plan.reuse, run }) };
 }
@@ -286,6 +287,39 @@ testEach("a run that did not finish leaves the record as it was", [
   assert.equal(readdirNames(repo.root).some((name) => name.endsWith(".tmp") || name.startsWith("summary-")), false, "no temporary file is left behind");
 });
 
+test("a run rstest fails although no file failed (a guard of the runner) adds no pass, so nothing it ran is reused after it", () => {
+  const repo = repository();
+  repo.edit("src/leaf.ts", "export const leaf = 2;\n");
+  assert.equal(execute(repo.root, planAt(repo.root), { exit: 1 }).status, 1);
+  assert.deepEqual(readRecord(repo.root)?.passed, []);
+  assert.deepEqual(planAt(repo.root).reuse?.reused, []);
+});
+
+test("a report an earlier process left at the path this run was given is not read as this run's", () => {
+  const repo = firstRun();
+  repo.edit("src/leaf.ts", "export const leaf = 3;\n");
+  const stale = join(reuseDirectory(repo.root), `summary-${process.pid}.json`);
+  writeFileSync(stale, JSON.stringify({ files: SUITE.map((testPath) => ({ testPath, status: "pass" })) }));
+  const before = readFileSync(recordPathOf(repo.root), "utf8");
+  execute(repo.root, planAt(repo.root), { noReport: true });
+  assert.equal(readFileSync(recordPathOf(repo.root), "utf8"), before);
+});
+
+test("a file edited while the tests ran leaves the record as it was, so an edit reverted afterwards cannot make a pass of one that ran on other content", () => {
+  const repo = firstRun();
+  const before = readFileSync(recordPathOf(repo.root), "utf8");
+  repo.edit("src/leaf.ts", "export const leaf = 3;\n");
+  execute(repo.root, planAt(repo.root), { editsWhileRunning: { path: "src/leaf.ts", text: "export const leaf = 4;\n" } });
+  assert.equal(readFileSync(recordPathOf(repo.root), "utf8"), before);
+});
+
+test("a file whose only change is its executable bit is a changed file", () => {
+  const repo = repository();
+  const before = hashFiles(repo.root, ["src/leaf.ts"]);
+  chmodSync(join(repo.root, "src/leaf.ts"), 0o755);
+  assert.deepEqual(changedBetween(before, hashFiles(repo.root, ["src/leaf.ts"])), ["src/leaf.ts"]);
+});
+
 test("a first run that did not finish leaves no record", () => {
   const repo = repository();
   repo.edit("src/leaf.ts", "export const leaf = 2;\n");
@@ -324,13 +358,13 @@ testEach("a file counts as passed when its report says it passed, or that every 
   { name: "fail", status: "fail", counts: false },
   { name: "something else", status: "running", counts: false },
 ], ({ status, counts }) => {
-  assert.deepEqual(passedInReport(JSON.stringify({ files: [{ testPath: "src/a.test.ts", status }] })), counts ? ["src/a.test.ts"] : []);
+  assert.deepEqual(readReport(JSON.stringify({ files: [{ testPath: "src/a.test.ts", status }] })), { passed: counts ? ["src/a.test.ts"] : [], failed: counts ? 0 : 1 });
 });
 
 test("a report that cannot be read has no passes", () => {
-  assert.equal(passedInReport(""), null);
-  assert.equal(passedInReport("{}"), null);
-  assert.equal(passedInReport("[1,"), null);
+  assert.equal(readReport(""), null);
+  assert.equal(readReport("{}"), null);
+  assert.equal(readReport("[1,"), null);
 });
 
 test("the paths that changed since a record are the ones whose content differs, and the ones added, deleted or unreadable", () => {

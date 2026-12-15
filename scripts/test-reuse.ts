@@ -7,12 +7,13 @@
  *
  * REUSE NEVER HAS A SECOND NOTION OF WHAT A TEST DEPENDS ON. The paths that changed since the record are put to `selectTests` itself, the function and import graph that choose the tests, so imports at any depth,
  * named paths, the tree readers, code loaded at run time, opaque data and every FALLBACK root apply to reuse too. A selected test is skipped only when it passed and that selection does not hold it.
- * A record of another Node or format, no record, `--fresh` and `CI` reuse nothing. CI does not run `check:changed` and is the gate: it runs every suite on every push.
+ * A record of another Node or format, no record, `--fresh` and `CI` reuse nothing. The record holds the files `readTree` lists and nothing else: git history, the installed tools, `node_modules` under an unchanged lockfile, and the machine
+ * are not in it, so a test that passed and depends only on those is not run again until `--fresh`. CI does not run `check:changed` and is the gate: it runs every suite on every push.
  *
  * This file is outside `scripts/rstest/` on purpose: a change there makes `check:changed` fall back to the whole suite (HEY-54 kept `selection-bench.ts` outside it for the same reason).
  */
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { ImporterMap, SourceText } from "./rstest/import-graph.ts";
 import { selectTests, type TestSelection } from "./rstest/select-tests.ts";
@@ -22,6 +23,8 @@ export const RECORD_FORMAT = 1;
 /** The environment variable the toolchain's rstest config reads for a second JSON report of the run, at a path the caller names. */
 export const SUMMARY_REPORT_ENV = "A11Y_RSTEST_SUMMARY_FILE";
 const UNREADABLE = "unreadable";
+/** The permission bits a test can tell apart: a file that is executable is not the same file as one that is not. */
+const EXECUTABLE_BITS = 0o111;
 
 /** What the last finished run knew: the content of every file of the tree, and the test files known to pass against it. */
 export interface ReuseRecord { format: number; node: string; hashes: Record<string, string>; passed: string[] }
@@ -93,10 +96,12 @@ function skipRun(root: string, reuse: ReusePlan | undefined): number {
   return 0;
 }
 
-/** The path in the checkout at `root` that this process asks rstest to write its report to, in a directory that exists. One per process, so two runs in a checkout do not read each other's. */
+/** The path in the checkout at `root` that this process asks rstest to write its report to, in a directory that exists and with no report of an earlier process of the same number left in it. One per process, so two runs in a checkout do not read each other's. */
 function reserveSummaryPath(root: string): string {
   mkdirSync(reuseDirectory(root), { recursive: true });
-  return join(reuseDirectory(root), `summary-${process.pid}.json`);
+  const path = join(reuseDirectory(root), `summary-${process.pid}.json`);
+  rmSync(path, { force: true });
+  return path;
 }
 
 /** The directory beside the ESLint and tsc caches that holds the record, in the checkout at `root`. */
@@ -108,12 +113,19 @@ export const recordPathOf = (root: string): string => join(reuseDirectory(root),
 /**
  * Keep what the run in the `root` of `args` learned, in place of the record. Only a run that finished and left a report that can be read writes one: its `exitStatus` is null when rstest was killed. The new
  * record holds the tree as the run's `reuse` saw it before any test ran, the tests nothing since the last record reaches (except those that ran again), and the files that passed. A failed test is not
- * a pass, so it runs next time. Returns whether the record was written. The report at its `summaryPath` is removed.
+ * a pass, so it runs next time. A run that failed with no failed file (a guard of the runner, such as a temporary-directory leak or a write to the live host, fails the run and not a file) adds no pass, and
+ * neither does one in which a file the run read changed while it ran. Returns whether the record was written. The report at its `summaryPath` is removed.
  */
 export function saveRun(args: { root: string; reuse: ReusePlan; exitStatus: number | null; summaryPath: string }): boolean {
-  const passed = args.exitStatus === null ? null : passedInReport(textOf(args.summaryPath));
+  const report = args.exitStatus === null ? null : readReport(textOf(args.summaryPath));
   rmSync(args.summaryPath, { force: true });
-  return passed !== null && tryToSave(args.root, args.reuse, passed);
+  if (report === null || treeChangedDuring(args.root, args.reuse)) return false;
+  return tryToSave(args.root, args.reuse, args.exitStatus === 0 || report.failed > 0 ? report.passed : []);
+}
+
+/** Whether a file the run in `root` hashed before it ran (the `hashes` of `reuse`) has other content now. */
+function treeChangedDuring(root: string, reuse: ReusePlan): boolean {
+  return changedBetween(reuse.hashes, hashFiles(root, Object.keys(reuse.hashes))).length > 0;
 }
 
 /** Write the record for `reuse` with `passed` among its passes, in the checkout at `root`; false when the disk refuses, which does not fail a run. */
@@ -150,10 +162,10 @@ const textOf = (path: string): string => {
   }
 };
 
-/** The test files the report in `text` says passed or had nothing to run (skipped or todo), or null when it cannot be read. A file that failed, or whose status is anything else, is not one. */
-export function passedInReport(text: string): string[] | null {
+/** What a run's report in `text` says: the test files that passed or had nothing to run (skipped or todo), and how many had any other status. Null when it cannot be read. */
+export function readReport(text: string): { passed: string[]; failed: number } | null {
   try {
-    return passingFiles((JSON.parse(text) as { files?: unknown }).files);
+    return summarise((JSON.parse(text) as { files?: unknown }).files);
   } catch {
     return null;
   }
@@ -161,8 +173,12 @@ export function passedInReport(text: string): string[] | null {
 
 const NOTHING_FAILED = new Set(["pass", "skip", "todo"]);
 
-const passingFiles = (files: unknown): string[] | null =>
-  Array.isArray(files) ? files.flatMap((file: { testPath?: unknown; status?: unknown }) => (NOTHING_FAILED.has(String(file.status)) && typeof file.testPath === "string" ? [file.testPath] : [])) : null;
+const summarise = (files: unknown): { passed: string[]; failed: number } | null => {
+  if (!Array.isArray(files)) return null;
+  const entries = files.filter((file): file is { testPath: string; status?: unknown } => typeof file?.testPath === "string");
+  const passed = entries.filter((file) => NOTHING_FAILED.has(String(file.status))).map((file) => file.testPath);
+  return { passed, failed: entries.length - passed.length };
+};
 
 /** The record in the checkout at `root`, or null when there is none, it cannot be read, or it is of another format. */
 export function readRecord(root: string): ReuseRecord | null {
@@ -182,14 +198,14 @@ function validRecord(value: unknown): ReuseRecord | null {
 const isStringMap = (value: unknown): boolean => typeof value === "object" && value !== null && !Array.isArray(value) && Object.values(value).every((entry) => typeof entry === "string");
 const isStringList = (value: unknown): boolean => Array.isArray(value) && value.every((entry) => typeof entry === "string");
 
-/** The SHA-1 of the content of each of `paths` (repo-relative) under `root`. A file that cannot be read is hashed as unreadable, so it counts as changed whenever it is read again. */
+/** The SHA-1 of the content and the executable bits of each of `paths` (repo-relative) under `root`. A file that cannot be read is hashed as unreadable, so it counts as changed whenever it is read again. */
 export function hashFiles(root: string, paths: readonly string[]): Record<string, string> {
   return Object.fromEntries(paths.map((path) => [path, hashOf(join(root, path))]));
 }
 
 function hashOf(file: string): string {
   try {
-    return createHash("sha1").update(readFileSync(file)).digest("hex");
+    return createHash("sha1").update(readFileSync(file)).update(String(statSync(file).mode & EXECUTABLE_BITS)).digest("hex");
   } catch {
     return UNREADABLE;
   }
