@@ -90,6 +90,14 @@ test("A11-302: the windowed specs are read from Observe, Pass and Window, and a 
   assert.match(afterMergeChecksRefusal([planWith(`${AGENT_OWNED}\n- \`${OWNERLESS}\`\n  - Runner: board\n  - Observe: doctor here node\n  - Pass: present\n  - Evidence: x`)], TICKET, []) ?? "", /the window is missing/);
 });
 
+test("HEY-23: a plan's After-merge section may name `stack-merge <owner/repo>` with Pass: present and a window, and the plan check refuses it with no repository or with Pass: absent, naming the form", () => {
+  const section = (observe: string, extra: string) => planWith(`${AGENT_OWNED}\n- \`${OWNERLESS}\`\n  - Runner: board\n  - Observe: ${observe}\n${extra}  - Evidence: the pull request that passed it\n`);
+  const refusal = (observe: string, extra: string) => afterMergeChecksRefusal([section(observe, extra)], TICKET, []) ?? "";
+  assert.equal(afterMergeChecksRefusal([section("`stack-merge a11ign/agent-org`", "  - Pass: present\n  - Window: 30d\n")], TICKET, []), null);
+  assert.match(refusal("stack-merge", "  - Pass: present\n  - Window: 30d\n"), /is not `stack-merge <owner\/repo>`/);
+  assert.match(refusal("stack-merge a11ign/agent-org", "  - Pass: absent\n  - Window: 30d\n"), /`stack-merge` needs `Pass: present`, not "absent"/);
+});
+
 test("A11-277: each of the four observe specs is read, and a malformed argument is not", () => {
   const spec = (observe: string) => {
     const read = plannedChecks([planWith(`- \`${OWNERLESS}\`\n  - Runner: board\n  - Observe: ${observe}\n  - Evidence: x`)]);

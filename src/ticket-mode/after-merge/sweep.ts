@@ -124,7 +124,7 @@ const ciKey = (repository: string, workflow: string, branch: string | undefined)
 
 /**
  * What the board reads to pass or fail a watched check: the dependency sweep's file, read only while a check watches it (null when none does, or it cannot be read), the queue, a pull request's review through the code host, and, for the
- * windowed specs (A11-302) and only while one watches them, the code host's failed runs, this host's doctor and whether a ticket's change is installed. The releases of a repository have no reader on this host: a `release-assets` window the
+ * windowed specs (A11-302) and only while one watches them, the code host's failed runs and the stacked pull requests it says were settled (HEY-23), this host's doctor and whether a ticket's change is installed. The releases of a repository have no reader on this host: a `release-assets` window the
  * board cannot read is handed to an agent when it closes.
  */
 async function observeFacts(ctx: PoolContext, file: ChecksFile): Promise<ObserveFacts> {
