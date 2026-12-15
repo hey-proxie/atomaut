@@ -133,6 +133,17 @@
         "explanation": "false: replies are written to the log and not spoken.",
         "breaks": "Anything but true or false is refused by name.",
         "edit": { "editable": true, "input": "boolean", "applies": "unit", "unit": "the messaging listener" }
+      },
+      "endSilenceMs": {
+        "key": "messaging.endSilenceMs",
+        "file": "project.json",
+        "group": "Project",
+        "type": "milliseconds, from 30 to under 30000",
+        "absent": "default",
+        "default": "1500",
+        "explanation": "How long a pause ends what you are saying. Shorter answers sooner; longer lets you pause mid-sentence without the sentence reaching the liaison in pieces.",
+        "breaks": "Anything outside the range is refused by name.",
+        "edit": { "editable": true, "input": "number", "applies": "unit", "unit": "the messaging listener" }
       }
     }
   }

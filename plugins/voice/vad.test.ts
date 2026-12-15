@@ -14,17 +14,20 @@ const QUIET = frameAt(-70);
 const SPEECH = frameAt(-20);
 
 /** Pushes `count` copies of `frame` into `vad`, in the way `options` say, and returns the segments that ended. */
-function push(vad: Vad, frame: Int16Array, { count, ...options }: { count: number; overPlayback?: boolean }): Segment[] {
+function push(vad: Vad, frame: Int16Array, { count, ...options }: { count: number; overPlayback?: boolean; endSilenceMs?: number }): Segment[] {
   return Array.from({ length: count }, () => vad.push(frame, options)).filter((segment) => segment !== null);
 }
 const framesOf = (ms: number) => Math.ceil(ms / FRAME_MS);
+/** Enough silence to end an utterance at the default pause. */
+const END = framesOf(VAD.endSilenceMs);
 
 test("levelDb reads the RMS level in dBFS", () => {
   assert.equal(Math.round(levelDb(frameAt(-20))), -20);
   assert.equal(levelDb(new Int16Array(FRAME_SAMPLES)), -Infinity);
 });
 
-test("an utterance ends after 700 ms of silence and carries 300 ms from before it began", () => {
+test("an utterance ends after the default 1.5 s of silence and carries 300 ms from before it began", () => {
+  assert.equal(VAD.endSilenceMs, 1500, "a pause for thought inside a sentence does not end it");
   const vad = new Vad();
   assert.deepEqual(push(vad, QUIET, { count: 50 }), []);
   assert.deepEqual(push(vad, SPEECH, { count: 20 }), []);
@@ -55,11 +58,11 @@ test("an utterance is cut at 30 s", () => {
 test("a blip is dropped, and so is an utterance too quiet to be worth transcribing", () => {
   const vad = new Vad();
   push(vad, SPEECH, { count: 5 });
-  assert.deepEqual(push(vad, QUIET, { count: 30 }), [], "150 ms");
+  assert.deepEqual(push(vad, QUIET, { count: END }), [], "150 ms");
   push(vad, frameAt(-43), { count: 20 });
-  assert.deepEqual(push(vad, QUIET, { count: 30 }), [], "loud enough to start, below the energy gate");
+  assert.deepEqual(push(vad, QUIET, { count: END }), [], "loud enough to start, below the energy gate");
   push(vad, frameAt(-38), { count: 20 });
-  assert.equal(push(vad, QUIET, { count: 30 }).length, 1);
+  assert.equal(push(vad, QUIET, { count: END }).length, 1);
 });
 
 test("over a playing reply both thresholds are raised, and the segment says it began over it", () => {
@@ -67,7 +70,7 @@ test("over a playing reply both thresholds are raised, and the segment says it b
   push(vad, frameAt(-35), { count: 20, overPlayback: true });
   assert.equal(vad.active, false);
   push(vad, SPEECH, { count: 20, overPlayback: true });
-  const [segment] = push(vad, QUIET, { count: 30, overPlayback: true });
+  const [segment] = push(vad, QUIET, { count: END, overPlayback: true });
   assert.equal(segment.overPlayback, true);
 });
 
@@ -77,6 +80,16 @@ test("reset forgets the utterance in progress and the pre-roll", () => {
   vad.reset();
   assert.equal(vad.active, false);
   push(vad, SPEECH, { count: 10 });
-  const [segment] = push(vad, QUIET, { count: 30 });
+  const [segment] = push(vad, QUIET, { count: END });
   assert.equal(segment.samples.length, (10 + framesOf(VAD.endSilenceMs)) * FRAME_SAMPLES);
+});
+
+test("an utterance given endSilenceMs as it begins ends after that silence, and not before", () => {
+  const vad = new Vad();
+  push(vad, SPEECH, { count: 20, endSilenceMs: 2000 });
+  assert.deepEqual(push(vad, QUIET, { count: framesOf(2000) - 1 }), [], "not before 2 s, though the frames after it began name no pause");
+  assert.equal(push(vad, QUIET, { count: 1 }).length, 1);
+  const short = new Vad();
+  push(short, SPEECH, { count: 20, endSilenceMs: 300 });
+  assert.equal(push(short, QUIET, { count: framesOf(300) }).length, 1, "a shorter pause ends it sooner");
 });

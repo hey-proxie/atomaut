@@ -71,6 +71,9 @@ file is there. Any other node, such as one from nvm, is run by the path it has, 
 ## Talking to it
 
 - **Wake:** start with "hey Claude" ("Cloud", "Clod" and "Claud" are taken as "Claude"). What follows in the same breath is your first message.
+- **Pause:** a message ends when you are silent for `endSilenceMs` (1.5 s). A shorter pause, for thought in the middle of a sentence, does not cut the sentence: it reaches the liaison as one message.
+  If yours still arrive in pieces, raise it (`agent-org plugin config voice endSilenceMs=2000`); lower it for quicker answers. A stop phrase also waits for this pause. Asleep, 0.7 s still ends
+  what you say, so "hey Claude", a pause, then your question wakes it and sends the question, and is not joined into one utterance too long to be heard asleep.
 - **Sleep:** say "goodbye Claude" or "bye Claude", or say nothing for `sleepAfterSeconds`.
 - **Stop:** say "stop", "stop Claude" or "Claude stop", as the whole utterance. It kills the speech, drops what was queued and interrupts the liaison. A message the liaison received just before
   the stop becomes its next turn, so it may still answer what you said before.
@@ -135,6 +138,7 @@ All are keys of `messaging`.
 | `wakePhrases` | `["hey claude"]` | what wakes it, at the start of an utterance |
 | `stopPhrases` | `["stop", "stop claude", "claude stop"]` | what stops it, as a whole utterance |
 | `sleepAfterSeconds` | `120` | the quiet after which it sleeps |
+| `endSilenceMs` | `1500` | the pause, in milliseconds (30 to under 30000), that ends what you are saying |
 | `duplex` | `half`, and `full` with `capture: "helper"` | `half` or `full` |
 | `earcons` | `true` | the short sounds |
 | `speak` | `true` | `false` writes replies to the log instead of saying them |
