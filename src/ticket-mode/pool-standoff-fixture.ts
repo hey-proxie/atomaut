@@ -11,7 +11,7 @@ import { createFakeReviewer } from "../plugins/fakes/reviewer.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import type { Outcome } from "./queue/queue-entries-and-outcomes.ts";
-import { loadReviewerGate, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath, writeReviewerMemory } from "./reviewer-port.ts";
+import { loadReviewerGate, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath, takeReviewerApp, writeReviewerMemory } from "./reviewer-port.ts";
 import { recordAnswer } from "./queue/queue-answer.ts";
 import { ticketDir } from "./ticket-paths.ts";
 import { ticketReadOf } from "./ticket-read.ts";
@@ -31,7 +31,10 @@ export const clock = { ms: 0 };
 export const refusedFile = (word: "not convinced" | "convinced" | "needs a decision", reasons = "The 200 KB limit is still exceeded: `dist/app.js` is 340 KB."): string =>
   `**Review of #1 at \`${HEAD}\`, by reviewer-1: ${word} (CI run 41)**\n\n${reasons}\n`;
 
-type Options = Readonly<{ plan?: string; held?: boolean; rounds?: number; descriptions?: Readonly<Record<string, string>>; tickets?: Record<string, unknown>; tracker?: ReturnType<typeof createFakeTracker>; first?: Readonly<{ state: string; body: string }>; pullBody?: string }>;
+/** The login of the reviewer App a host declares, where it is not the default account (HEY-100). */
+export const APP_LOGIN = "atomaut-reviewer";
+
+type Options = Readonly<{ login?: string; plan?: string; held?: boolean; rounds?: number; descriptions?: Readonly<Record<string, string>>; tickets?: Record<string, unknown>; tracker?: ReturnType<typeof createFakeTracker>; first?: Readonly<{ state: string; body: string }>; pullBody?: string }>;
 
 /** The machine's planner and its plan pattern, which a stand-off round needs to go to the planner. */
 export const PLANNER = { plan: "-plan-[^/]*\\.md$", planner: { run: "Run the planner with: unattended: plan {key} into {dir}", state: "Planned" } };
@@ -42,9 +45,9 @@ export const trackerWith = (description = ""): ReturnType<typeof createFakeTrack
 /** The reviewer's first review unless a test gives another: the block. */
 const BLOCK = { state: "CHANGES_REQUESTED", body: "The bundle is over the plan's 200 KB limit." };
 
-/** A finished run NBF-1 holding pull request 1, blocked at `HEAD` by the reviewer (or reviewed as `first` says), with `pullBody` as the pull request's description, whose worker has answered with the reply `reply` and ended its round, and whose re-review has been started. */
-export async function standoffRun({ plan, held = true, rounds = 0, descriptions = {}, tickets = {}, tracker, first = BLOCK, pullBody = BODY }: Options = {}) {
-  await loadReviewerGate();
+/** A finished run NBF-1 holding pull request 1, whose reviewer posts as `login`, blocked at `HEAD` by the reviewer (or reviewed as `first` says), with `pullBody` as the pull request's description, whose worker has answered with the reply `reply` and ended its round, and whose re-review has been started. */
+export async function standoffRun({ plan, held = true, rounds = 0, descriptions = {}, tickets = {}, tracker, first = BLOCK, pullBody = BODY, login = REVIEWER_LOGIN }: Options = {}) {
+  await reviewerPostsAs(login);
   clock.ms = 10 * MINUTE;
   const fixture = poolFixture({ keys: ["NBF-1"], tickets: { reviewer: "atomic", drafts: false, ...tickets }, now: () => clock.ms, descriptions, ...(tracker === undefined ? {} : { source: tracker }) });
   // A plan the board downloaded before the first review: the reviewer is briefed with its decisions, and its look keeps them (A11-290).
@@ -66,8 +69,8 @@ export async function standoffRun({ plan, held = true, rounds = 0, descriptions 
   await pool.reviewNewHeads();
   reviewer.wrote(ref, null);
   clock.ms = 20 * MINUTE;
-  pull.reviews = [{ author: REVIEWER_LOGIN, state: first.state, commit: HEAD, at: clock.ms, body: first.body }];
-  pull.view = { reviews: [{ author: { login: REVIEWER_LOGIN }, state: first.state, body: first.body }] };
+  pull.reviews = [{ author: login, state: first.state, commit: HEAD, at: clock.ms, body: first.body }];
+  pull.view = { reviews: [{ author: { login }, state: first.state, body: first.body }] };
   await pool.reviewNewHeads();
   // The worker's first round answered this block (the watch asked for it), so the board does not ask for it again: a pool that restarted after that round remembers it.
   const memoryPath = reviewerMemoryPath(fixture.settings.stateDir);
@@ -103,4 +106,10 @@ export async function standoffRun({ plan, held = true, rounds = 0, descriptions 
     clock.ms += MINUTE;
   };
   return { fixture, host, reviewer, pool, pull, url, ref, reply, entry, endRound, startRereview, refuseRereview, decide };
+}
+
+/** Makes `login` the account the reviewer posts as: a declared App, or the default when `login` is it. The gate must be loaded first, since loading takes the host's own declaration. */
+export async function reviewerPostsAs(login: string): Promise<void> {
+  await loadReviewerGate();
+  takeReviewerApp({ app: login === REVIEWER_LOGIN ? null : { appId: "1", keyPath: "/scratch/reviewer.pem", slug: login } });
 }

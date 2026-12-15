@@ -22055,13 +22055,13 @@
   },
   "src/ticket-mode/pool-reviewers.ts": {
     "clean-code-book/ai-no-inline-comments": {
-      "count": 57
+      "count": 56
     },
     "clean-code-book/error-handling-is-one-thing": {
       "count": 11
     },
     "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 145
+      "count": 132
     },
     "clean-code-book/max-block-statements": {
       "count": 17

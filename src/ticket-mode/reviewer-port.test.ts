@@ -14,7 +14,7 @@ import type { CodeHost } from "../plugins/contracts/code-host.ts";
 import { REPO } from "../project-identity.ts";
 import { runActions, runStatus } from "./board-view/pull-status-and-notes.ts";
 import { herdrName, ticketDir } from "./pool.ts";
-import { REVIEWER_LOGIN, answerableReview, decisionVerdict, reviewPostedAt, reviewVerdict, standingBlock, earlierReviewWord, gateReviewJudge, loadReviewerGate, noReviewerMemory, readReviewerMemory, cloneKeyForRepository, reviewedRepositoriesOf, warmOrigins, reviewWordAt, writeReviewerMemory, type ReviewerPort, type ReviewerRef } from "./reviewer-port.ts";
+import { REVIEWER_LOGIN, isReviewerAuthor, replyAuthorsOf, reviewerLogin, takeReviewerApp, answerableReview, decisionVerdict, reviewPostedAt, reviewVerdict, standingBlock, earlierReviewWord, gateReviewJudge, loadReviewerGate, noReviewerMemory, readReviewerMemory, cloneKeyForRepository, reviewedRepositoriesOf, warmOrigins, reviewWordAt, writeReviewerMemory, type ReviewerPort, type ReviewerRef } from "./reviewer-port.ts";
 import { emptyQueue } from "./queue.ts";
 import { enqueue, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { resumeQueue } from "./queue/queue-transitions.ts";
@@ -348,4 +348,40 @@ test("HEY-82: the reviewer's `needs a decision` comment is its posted verdict on
   assert.equal(answerableReview([asks], "h1"), asks, "and is still something a reply may answer");
   assert.equal(reviewPostedAt([review("COMMENTED", 1, "a note")], "h1"), false);
   assert.equal(reviewVerdict([{ author: REVIEWER_LOGIN, state: "COMMENTED", commit: "h1", at: 1 }], "h1"), null, "a host that gives no text reads no such verdict");
+});
+
+const APP = { appId: "1", keyPath: "/scratch/reviewer.pem", slug: "atomaut-reviewer" };
+
+test("HEY-100: the declared reviewer App's account is the reviewer, in every spelling GitHub gives it, and no other account is", async () => {
+  await loadReviewerGate();
+  takeReviewerApp({ app: APP });
+  for (const login of ["atomaut-reviewer", "atomaut-reviewer[bot]", "app/atomaut-reviewer", "Atomaut-Reviewer"]) assert.equal(isReviewerAuthor(login), true, login);
+  for (const login of ["a11ign-reviewer", "atomaut-reviewer-2", "atomaut-workers", ""]) assert.equal(isReviewerAuthor(login), false, login);
+
+  const asks = { author: APP.slug, state: "COMMENTED", commit: "h1", at: 2, body: "**Review of #7 at `a1b2c3d4`, by r: needs a decision**" };
+  assert.equal(reviewPostedAt([asks], "h1"), true);
+  assert.equal(decisionVerdict([asks], "h1"), asks);
+  assert.equal(reviewWordAt([asks], "h1"), "needs a decision");
+  assert.equal(replyAuthorsOf(APP.slug).includes(APP.slug), false, "the reviewer's own comment is never a reply to its review");
+  takeReviewerApp({ app: null });
+});
+
+for (const [which, app] of [["no App", { app: null }], ["an App with no slug", { app: { appId: "1", keyPath: "/k" } }], ["a declaration that cannot be read", { unknown: "gone" }]] as const) {
+  test(`HEY-100: with ${which}, the reviewer is still ${REVIEWER_LOGIN}`, async () => {
+    await loadReviewerGate();
+    takeReviewerApp({ app: APP });
+    takeReviewerApp(app);
+    assert.equal(reviewerLogin(), REVIEWER_LOGIN);
+    assert.equal(isReviewerAuthor(REVIEWER_LOGIN), true);
+    assert.equal(isReviewerAuthor(APP.slug), false);
+  });
+}
+
+test("HEY-100: loading the gate takes the reviewer's login from the App the host declares", () => {
+  const host = JSON.parse(readFileSync(process.env.AGENT_ORG_HOST ?? "", "utf8")) as Record<string, unknown>;
+  const path = join(tmpDir("reviewer-app-host-"), "host.json");
+  writeFileSync(path, JSON.stringify({ ...host, github: { identity: { reviewer: { mode: "github-apps", ...APP } } } }));
+  const script = `const port = await import(${JSON.stringify(new URL("./reviewer-port.ts", import.meta.url).href)}); await port.loadReviewerGate(); process.stdout.write(port.reviewerLogin());`;
+  const printed = execFileSync(process.execPath, ["--input-type=module", "-e", script], { env: { ...process.env, AGENT_ORG_HOST: path }, encoding: "utf8" });
+  assert.equal(printed, APP.slug);
 });

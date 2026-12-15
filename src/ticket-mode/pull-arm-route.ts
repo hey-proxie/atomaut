@@ -18,7 +18,7 @@ import { holdersOf } from "../hold-label.ts";
 import { isPending, isRed } from "../mcp/check-state.ts";
 import { firstLine, recordDecision } from "./decision-route.ts";
 import { descriptionOf, type PullRef, resolved, type PullRouteDeps } from "./pull-route.ts";
-import { REVIEWER_LOGIN } from "./reviewer-port.ts";
+import { reviewerLogin } from "./reviewer-port.ts";
 import { commonRefusal, whoOf } from "./tracker-write-route.ts";
 
 type Body = Readonly<Record<string, unknown>>;
@@ -167,7 +167,7 @@ export function approvedAtHead(record: PullRecord): boolean {
 /** What `codeHost` reads of the board reviewer's approval at an equal patch of the head of `record`: the approval, `"none"`, or null when it cannot say (no such read, or one that could not answer or threw). Never throws. */
 async function equalPatchApprovalOf(codeHost: CodeHost, record: PullRecord): Promise<Awaited<ReturnType<NonNullable<CodeHost["readEqualPatchApproval"]>>>> {
   try {
-    return (await codeHost.readEqualPatchApproval?.(record.url, record.head, REVIEWER_LOGIN)) ?? null;
+    return (await codeHost.readEqualPatchApproval?.(record.url, record.head, reviewerLogin())) ?? null;
   } catch {
     return null;
   }

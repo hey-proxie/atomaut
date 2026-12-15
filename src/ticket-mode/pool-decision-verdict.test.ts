@@ -200,20 +200,19 @@ test("HEY-82: a fresh reviewer that cannot be started after the answer is tried 
   assert.ok((reposts()?.retryAt ?? 0) > clock.ms, `${reposts()?.retryAt} is not later than ${clock.ms}`);
 });
 
-test("HEY-82: once the person has decided the card does not come back, even when no round is left to review the head again", async () => {
+test("HEY-82: once the person has decided the card does not come back, and the head is reviewed again with no round left (HEY-100)", async () => {
   const description = "## Why\n\nScore it.";
-  const { fixture, pool, entry, reviewer, decide } = await standoffRun({ plan: PLAN, first: NEEDS_DECISION, rounds: MAX_FEEDBACK_ROUNDS, descriptions: { "NBF-1": description }, tracker: trackerWith(description) });
+  const { pool, entry, reviewer, decide } = await standoffRun({ plan: PLAN, first: NEEDS_DECISION, rounds: MAX_FEEDBACK_ROUNDS, descriptions: { "NBF-1": description }, tracker: trackerWith(description) });
   await pool.watchFeedback();
   await settled();
   assert.equal(isDecisionVerdictNote(entry().handedBack), true);
 
   await decide(`${description}\n\n## Decisions\n\n- The speech is scored from a fresh fleet capture.`);
-  assert.equal(reviewer.started.length, 1, "no round is left, so no reviewer starts");
+  assert.equal(reviewer.started.length, 2);
   await pool.watchFeedback();
   await settled();
   assert.equal(isDecisionVerdictNote(entry().handedBack), false, entry().handedBack);
-  await pool.reviewNewHeads();
-  assert.ok(JSON.stringify(fixture.store.get()).includes("request for a decision on"), "the run then goes to the cap, which says what was answered: no block");
+  assert.equal(entry().rounds, MAX_FEEDBACK_ROUNDS);
 });
 
 test("HEY-82: a re-review the door refuses as needs-a-decision raises the card, opens no stand-off, and never reaches the deciding agent", async () => {

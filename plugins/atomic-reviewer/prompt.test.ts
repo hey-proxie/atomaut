@@ -365,3 +365,11 @@ test("HEY-82: the re-review of a head this reviewer asked a decision on says it 
   assert.ok(blocked.includes("since your `not convinced` review"), blocked);
   assert.match(blocked, /A `needs a decision` verdict is refused at this patch the same way: leave its file where it is/);
 });
+
+test("HEY-100: a re-review a person asked for with nothing new written says so, and one with a reply names it", () => {
+  const ask = { number: 7, head: "a1b2c3d4e5f6", pr: "https://github.com/o/r/pull/7", roleFile: "r.md", doneWhen: null, askedDecision: true } as const;
+  const bare = rereviewWords({ ...ask, replies: [] });
+  assert.ok(bare.includes("nothing new has been written since that review, and a person asked for the head to be read again"), bare);
+  assert.ok(!bare.includes("since that review ,"), bare);
+  assert.ok(rereviewWords({ ...ask, replies: [{ author: "w", url: "u", text: "t" }] }).includes("since that review a reply has been posted to it"));
+});

@@ -5,16 +5,20 @@
  * holding the pull request. Each ask goes through the board's pull request routes, as `agent-org mcp`'s `review` sends it.
  */
 import assert from "node:assert/strict";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { test } from "node:test";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../plugins/fakes/reviewer.ts";
 import { testEach } from "../lib/test-each.ts";
 import { boardLogOf } from "./board-log-capture.ts";
 import { poolFixture } from "./pool-fixture.ts";
+import { APP_LOGIN, reviewerPostsAs } from "./pool-standoff-fixture.ts";
 import type { PoolDeps } from "./pool.ts";
 import { pullRoute } from "./pull-route.ts";
 import type { Outcome } from "./queue/queue-entries-and-outcomes.ts";
 import { loadReviewerGate, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath, writeReviewerMemory } from "./reviewer-port.ts";
+import { sessionAnswersPath } from "./session-answers.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";
 const HEAD = "h1";
@@ -179,11 +183,15 @@ test("HEY-5: a review asked while a sweep is about to start the head waits for i
   assert.match((await asked)[1].said ?? "", /^a reviewer is already on /);
 });
 
-testEach("HEY-5: a head that has its review is left alone, with or without restart", [{ name: "start", restart: false }, { name: "restart", restart: true }], async ({ restart }) => {
+testEach("HEY-5: a head that is approved or has changes requested is left alone, with or without restart", [
+  { name: "approved, start", restart: false, state: "APPROVED", word: "approved" }, { name: "approved, restart", restart: true, state: "APPROVED", word: "approved" },
+  { name: "changes requested, start", restart: false, state: "CHANGES_REQUESTED", word: "changes requested" }, { name: "changes requested, restart", restart: true, state: "CHANGES_REQUESTED", word: "changes requested" },
+], async ({ restart, state, word }) => {
+  await reviewerPostsAs(REVIEWER_LOGIN);
   const run = await board();
-  run.pull.reviews = [{ author: REVIEWER_LOGIN, state: "APPROVED", commit: HEAD, at: 50 }];
+  run.pull.reviews = [{ author: REVIEWER_LOGIN, state, commit: HEAD, at: 50 }];
   const [status, { said }] = await run.ask({ restart });
-  assert.deepEqual([status, said], [200, `already reviewed at ${HEAD}: approved, so nothing is started for ${run.url}`]);
+  assert.deepEqual([status, said], [200, `already reviewed at ${HEAD}: ${word}, so nothing is started for ${run.url}`]);
   assert.deepEqual([run.reviewer.started, run.reviewer.retired], [[], []]);
 });
 
@@ -256,4 +264,60 @@ test("HEY-5: a head that stops being green during the retire is not started, and
   moveDuringRetire(run, { head: "h2", settled: false });
   assert.deepEqual(await run.ask({ restart: true }), [409, { error: `review ${run.url} at h2: the old reviewer was retired, and no reviewer was started: its required checks have not settled green` }]);
   assert.equal(run.reviewer.started.length, 1);
+});
+
+const ASKS = `**Review of #11 at \`${HEAD}\`, by reviewer-1: needs a decision (CI run 41)**\n\nReading 1: hold the plan. Reading 2: accept the departure.\n`;
+
+/** A board whose pull request's only review, at {@link HEAD}, is the declared reviewer App's `needs a decision`, on a head whose first reviewer has gone. */
+async function askedBoard(): Promise<Awaited<ReturnType<typeof board>>> {
+  await reviewerPostsAs(APP_LOGIN);
+  const run = await board();
+  await run.ask();
+  run.reviewer.wrote(run.ref, null);
+  await run.reviewer.close(run.ref);
+  run.pull.reviews = [{ author: APP_LOGIN, state: "COMMENTED", commit: HEAD, at: 50, body: ASKS }];
+  return run;
+}
+
+test("HEY-100: restart on a head whose only review is needs-a-decision retires the reviewer and starts a re-review of it", async () => {
+  const run = await askedBoard();
+  const [status, { said }] = await run.ask({ restart: true });
+  assert.equal(status, 200);
+  assert.match(said ?? "", /^restarted: started fake-reviewer-2 for .+ at h1;/);
+  assert.deepEqual(run.reviewer.retired, [run.url]);
+  assert.deepEqual(run.reviewer.started.at(-1), run.ref);
+  assert.equal(run.reviewer.briefs.at(-1)?.rereview?.askedDecision, true);
+  assert.deepEqual([...run.memory().started], [`${run.url}@${HEAD}`], "the head's memory is kept");
+});
+
+test("HEY-100: without restart, a needs-a-decision head starts nothing and the answer names restart", async () => {
+  const run = await askedBoard();
+  const [status, { said }] = await run.ask();
+  assert.deepEqual([status, said], [200, `already reviewed at ${HEAD}: needs a decision, so nothing is started for ${run.url}; restart: true starts a re-review that reads the ticket's Decisions`]);
+  assert.deepEqual([run.reviewer.started.length, run.reviewer.retired], [1, []]);
+});
+
+test("HEY-100: a restart of a needs-a-decision head quotes the session's answers given since the verdict", async () => {
+  const run = await askedBoard();
+  const file = sessionAnswersPath(run.fixture.settings.stateDir);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, JSON.stringify({ answers: [{ key: "NBF-1", ask: "May it?", at: 0, result: "It may.", answeredAt: 60 }] }));
+  await run.ask({ restart: true });
+  assert.deepEqual(run.reviewer.briefs.at(-1)?.rereview?.replies, [{ author: "the person's session", url: "", text: "Asked: May it?\nAnswered: It may." }]);
+});
+
+test("HEY-100: a restart of a needs-a-decision head whose re-review is refused says the old reviewer is gone", async () => {
+  const run = await askedBoard();
+  run.reviewer.refuseWith("the clone could not be fetched");
+  const [status, { error }] = await run.ask({ restart: true });
+  assert.equal(status, 409);
+  assert.equal(error, `review ${run.url} at ${HEAD}: the old reviewer was retired, and no reviewer was started: the clone could not be fetched`);
+});
+
+test("HEY-100: a head that moves while the needs-a-decision reviewer is retired gets a first review of the new head", async () => {
+  const run = await askedBoard();
+  moveDuringRetire(run, { head: "h2", settled: true });
+  const [, { said }] = await run.ask({ restart: true });
+  assert.match(said ?? "", /^restarted: started fake-reviewer-2 for .+ at h2;/);
+  assert.equal(run.reviewer.briefs.at(-1)?.rereview, undefined);
 });

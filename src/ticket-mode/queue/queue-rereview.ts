@@ -26,6 +26,12 @@ export const mayRereview = (entry: Entry): boolean =>
   entry.waitingOnTicket === undefined && (entry.phase === "finished" ? entry.handedBack === undefined || roundsLeft(entry) : idleWhileRunning(entry) && roundsLeft(entry));
 
 /**
+ * Whether a run, `entry`, may be asked for the re-review a person's answer to a `needs a decision` is owed (HEY-100): its worker is not working, and the planner has not set it waiting on another ticket. Neither a hand-back nor the round cap stops it, since
+ * the cap ends a dispute between worker and reviewer, and a person's decision is no part of one. PURE.
+ */
+export const mayRereviewDecision = (entry: Entry): boolean => entry.waitingOnTicket === undefined && (entry.phase === "finished" || idleWhileRunning(entry));
+
+/**
  * Whether the block starts a worker round that answers it: the run is watched, so the block queues it a feedback round (`isWatched`), or it is in a round queued since the block was posted, which is that round under way. PURE.
  */
 const roundAnswers = (entry: Entry, block: Readonly<{ at: number }>): boolean =>
@@ -50,8 +56,12 @@ export function countRereview(queue: Queue, key: string, now?: number, answered?
   if (before === undefined || !mayRereview(before)) return queue;
   const counted = replace(queue, key, (entry) => ({ ...entry, rounds: (entry.rounds ?? 0) + 1 }));
   // The round is logged with how the block was answered, when it was counted (A11-219).
-  return logEvent(counted, key, now, { kind: "round", cause: "rereview", reason: answered === undefined ? null : shortReason(answered) });
+  return logRereview(counted, key, { now, answered });
 }
+
+/** Logs on the run `key` of `queue` that a re-review was started, as `event` says: at `event.now`, with how its review was `event.answered`; it counts nothing. PURE. */
+export const logRereview = (queue: Queue, key: string, event: Readonly<{ now?: number; answered?: string }>): Queue =>
+  logEvent(queue, key, event.now, { kind: "round", cause: "rereview", reason: event.answered === undefined ? null : shortReason(event.answered) });
 
 /**
  * A re-review is due and the finished run has no round left: as a capped feedback round does, a run the board watches goes to the cap round's deciding agent (A11-495) and one it does not watch is handed to a person, naming `answered`, the block that

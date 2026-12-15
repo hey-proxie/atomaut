@@ -5,7 +5,7 @@
 // start the gate's codex reviewer in the tickets' herdr session -- moved there with its seats, claims and verdict files. What stays here is what the org's own reviewer shares with it and the
 // pool needs whichever reviewer runs: THE GATE (`reviewer-gate/`, `reviewer-gate-sync.ts`, `review-trust.ts`, `project-config.ts`, the door path and `host-config.ts`), loaded once and handed to the
 // plugin through `deps.reviewing` (`src/plugins/reviewing-helpers.ts`); the pool's own memory of its reviewers (`readReviewerMemory`, `writeReviewerMemory`); and the readers of a reviewer's
-// reviews, which the pool and the board's lines use. The reviewer posts as `a11ign-reviewer`, and its verdict is what the pool reads back to decide whether the worker goes round again.
+// reviews, which the pool and the board's lines use. The reviewer posts as the reviewer App the host declares (`a11ign-reviewer` when it declares none), and its verdict is what the pool reads back to decide whether the worker goes round again.
 
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -18,6 +18,7 @@ import type { Review, ReviewState } from "../plugins/contracts/code-host.ts";
 import type { ReviewJudge } from "../plugins/manifest.ts";
 import type { ReviewerRef, ReviewerPort, ReviewerSettled, RepostAnswer, PromptAnswer, CloseAnswer, RetireAnswer } from "../plugins/contracts/reviewer.ts";
 import { isReviewerStart, type ReviewerStart } from "./reviewer-restarts.ts";
+import type { ReviewerApp } from "./reviewer-gate/reviewer-environment.ts";
 
 // THE PORT IS THE REVIEWER CONTRACT'S (`src/plugins/contracts/reviewer.ts`, A11-158); its types are re-exported here, so no caller changes.
 export type { ReviewState, ReviewerRef, ReviewerPort, ReviewerSettled, RepostAnswer, PromptAnswer, CloseAnswer, RetireAnswer };
@@ -48,6 +49,7 @@ export async function loadReviewerGate(): Promise<void> {
     (modules) => ({ ok: true as const, modules }),
     (refusal: unknown) => ({ ok: false as const, refusal }),
   );
+  if (gate.ok) takeReviewerApp(gate.modules.wake.reviewerAppOf());
 }
 
 /** The gate's modules, or a throw of why this host cannot have them. */
@@ -86,8 +88,29 @@ export function reviewerRefusal(): string | null {
   return refusal instanceof Error ? refusal.message.split("\n")[0] : String(refusal);
 }
 
-/** The account the gate's reviewer posts as. Its reviews are the reviewer's, never the feedback a worker answers. */
+/** The account the gate's reviewer posts as on a host that declares no reviewer App. */
 export const REVIEWER_LOGIN = "a11ign-reviewer";
+
+/** The account of this host's reviewer, as {@link takeReviewerApp} last took it. */
+let declaredLogin = REVIEWER_LOGIN;
+
+/**
+ * Takes the reviewer's account from the App the host declares (HEY-100): its slug, else {@link REVIEWER_LOGIN}. `loadReviewerGate` takes the host's own; a test takes another.
+ *
+ * @param declared what the host declares of the reviewer's App
+ */
+export function takeReviewerApp(declared: ReviewerApp): void {
+  declaredLogin = ("app" in declared ? declared.app?.slug : undefined) ?? REVIEWER_LOGIN;
+}
+
+/** The account the gate's reviewer posts as here. Its reviews are the reviewer's, never the feedback a worker answers. */
+export const reviewerLogin = (): string => declaredLogin;
+
+/** The account name of `login`, under either spelling GitHub gives an App's: `<slug>[bot]` and `app/<slug>`. */
+const accountNameOf = (login: string): string => login.toLowerCase().replace(/^app\//, "").replace(/\[bot\]$/, "");
+
+/** Whether `login` is the reviewer's account, however GitHub spells it. PURE but for the account taken. */
+export const isReviewerAuthor = (login: string): boolean => accountNameOf(login) === accountNameOf(declaredLogin);
 
 /**
  * The accounts whose reply to a block counts as one (A11-156): the board's own account, which is the run's worker, and the logins the org declares for its people (`declaredIdentities` of
@@ -96,7 +119,7 @@ export const REVIEWER_LOGIN = "a11ign-reviewer";
  */
 export function replyAuthorsOf(ownLogin: string): string[] {
   const { exact } = reviewerGate().trust.declaredIdentities();
-  return [...new Set([ownLogin, ...exact])].filter((login) => login !== REVIEWER_LOGIN);
+  return [...new Set([ownLogin, ...exact])].filter((login) => !isReviewerAuthor(login));
 }
 
 /** The gate's modules, once `loadReviewerGate` has read them (the reviewer plugin is handed them through `deps.reviewing`). Throws the refusal when they do not load on this host. */
@@ -121,7 +144,7 @@ export function gateReviewJudge(): ReviewJudge {
 
 /** The newest review the reviewer posted on `head`, whatever its state, or undefined when it has posted none there. */
 export const newestReviewOn = (reviews: readonly Review[], head: string): Review | undefined =>
-  reviews.filter((r) => r.author === REVIEWER_LOGIN && r.commit === head).sort((a, b) => b.at - a.at)[0];
+  reviews.filter((r) => isReviewerAuthor(r.author) && r.commit === head).sort((a, b) => b.at - a.at)[0];
 
 /**
  * The reviewer's verdict on `head`: the newest review it posted on that commit, `convinced` for an approval and `not-convinced` for requested
@@ -138,12 +161,12 @@ export function reviewVerdict(reviews: readonly Review[], head: string): Verdict
  * The reviewer's standing `needs a decision` verdict on `head` among `reviews` (HEY-82): its newest such review there, else null. An approval or requested changes posted after it take its place; any other comment does not. PURE.
  */
 export function decisionVerdict(reviews: readonly Review[], head: string): Review | null {
-  const ruling = reviews.filter((r) => r.commit === head && r.author === REVIEWER_LOGIN && (r.state === "APPROVED" || r.state === "CHANGES_REQUESTED" || asksForDecision(r))).sort((a, b) => b.at - a.at)[0];
+  const ruling = reviews.filter((r) => r.commit === head && isReviewerAuthor(r.author) && (r.state === "APPROVED" || r.state === "CHANGES_REQUESTED" || asksForDecision(r))).sort((a, b) => b.at - a.at)[0];
   return ruling !== undefined && asksForDecision(ruling) ? ruling : null;
 }
 
 /** Whether `review` is the reviewer's `needs a decision` verdict (HEY-82): GitHub has no fourth review event, so the door posts it as a comment and only its opening line tells it from another. PURE. */
-const asksForDecision = (review: Review): boolean => review.author === REVIEWER_LOGIN && review.state === "COMMENTED" && verdictOfBody(review.body ?? "").verdict === "needs-decision";
+const asksForDecision = (review: Review): boolean => isReviewerAuthor(review.author) && review.state === "COMMENTED" && verdictOfBody(review.body ?? "").verdict === "needs-decision";
 
 /** The review of the reviewer's on `head`, among `reviews`, that something new with no commit may answer: its block ({@link standingBlock}), or its `needs a decision` ({@link decisionVerdict}), else null. PURE. */
 export const answerableReview = (reviews: readonly Review[], head: string): Review | null => standingBlock(reviews, head) ?? decisionVerdict(reviews, head);
@@ -163,7 +186,7 @@ export function standingBlock(reviews: readonly Review[], head: string): Review 
  * nothing about this one.
  */
 export function reviewPostedAt(reviews: readonly Review[], head: string): boolean {
-  return reviews.some((r) => r.author === REVIEWER_LOGIN && r.commit === head && (r.state === "APPROVED" || r.state === "CHANGES_REQUESTED" || r.state === "DISMISSED" || asksForDecision(r)));
+  return reviews.some((r) => isReviewerAuthor(r.author) && r.commit === head && (r.state === "APPROVED" || r.state === "CHANGES_REQUESTED" || r.state === "DISMISSED" || asksForDecision(r)));
 }
 
 /** The words a reviewer's review states read as on the board (A11-119). A review in any other state is no verdict. */
@@ -177,7 +200,7 @@ export function reviewWordAt(reviews: readonly Review[], head: string): ReviewWo
 /** The newest review the reviewer posted that `keep` accepts, as its head and its word, or null when there is none. */
 function reviewWordOf(reviews: readonly Review[], keep: (review: Review) => boolean): Readonly<{ head: string; word: ReviewWord }> | null {
   const newest = reviews.flatMap((review) => {
-    const word = review.author === REVIEWER_LOGIN && keep(review) ? wordOf(review) : null;
+    const word = isReviewerAuthor(review.author) && keep(review) ? wordOf(review) : null;
     return word === null ? [] : [{ head: review.commit, word, at: review.at }];
   }).sort((a, b) => b.at - a.at)[0];
   return newest === undefined ? null : { head: newest.head, word: newest.word };

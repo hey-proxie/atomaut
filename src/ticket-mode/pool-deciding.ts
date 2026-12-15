@@ -8,7 +8,7 @@ import { moveBriefing, recordAnswer } from "./queue/queue-answer.ts";
 import { type Entry, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { contestOpened, type Decided, decisionRecorded } from "./queue/queue-standoff.ts";
 import type { PlannerDecision } from "./queue/standoff-types.ts";
-import { replyAuthorsOf, REVIEWER_LOGIN, type ReviewState } from "./reviewer-port.ts";
+import { isReviewerAuthor, replyAuthorsOf, type ReviewState } from "./reviewer-port.ts";
 import { standoffDecisionText, isRereviewComment } from "./standoff-words.ts";
 import { overrideRefusal } from "./standoff-override.ts";
 import { descriptionHash, ticketReadOf } from "./ticket-read.ts";
@@ -132,7 +132,7 @@ async function repliesSince(ctx: PoolContext, url: string, since: number): Promi
 export function blockTextOf(state: ReviewState): string | null {
   const reviews: unknown = state.view.reviews;
   if (!Array.isArray(reviews)) return null;
-  const mine = reviews.filter((review: any) => review?.state === "CHANGES_REQUESTED" && String(review?.author?.login ?? review?.author ?? "").toLowerCase().startsWith(REVIEWER_LOGIN));
+  const mine = reviews.filter((review: any) => review?.state === "CHANGES_REQUESTED" && isReviewerAuthor(String(review?.author?.login ?? review?.author ?? "")));
   const body: unknown = mine.at(-1)?.body;
   return typeof body === "string" && body.trim() !== "" ? body.trim() : null;
 }
