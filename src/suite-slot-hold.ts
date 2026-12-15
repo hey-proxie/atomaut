@@ -13,7 +13,7 @@ import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { getPriority, setPriority } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { HOLDER_NAME, labelWithTicket, lockFileOf, recordRun, RUNS_LOG, runsOutsideSlot, SLOT_ENV, WAITS_LOG } from "./suite-slot-record.ts";
+import { HOLDER_NAME, labelWithTicket, lockedSlots, lockFileOf, recordRun, RUNS_LOG, runsOutsideSlot, SLOT_ENV, WAITS_LOG } from "./suite-slot-record.ts";
 import {
   CONFLICT_EXIT, insideSlot, IONICE_CLASS, NICE_LEVEL, oneLine, recordWait, REFUSED_EXIT, requiredTools, runAsIs, SLOT_COUNT, SLOT_DIR_MODE, slotDirectory, span, SuiteSlotRefusal,
   WAIT_POLL_MS, WAIT_REPORT_MS, waitingMessage,
@@ -27,8 +27,9 @@ const USAGE = "usage: node src/suite-slot-hold.ts low -- <command> [args...]   (
   + "       node src/suite-slot-hold.ts report [--hours <n>]         (who held the slots)\n";
 
 /**
- * As `sh`: take `flock` on fd 9, record the CALLER as the holder, say "held" on fd 3, then stay until the caller is gone. `sleep` is started without fd 9, or it would keep the lock
- * after this shell is killed. Positional: lock file, since, label, flock, caller's pid.
+ * As `sh`: take `flock` on fd 9, record the CALLER as the holder, say "held" on fd 3, then stay until the caller is gone. A caller that has died and has not been reaped (state
+ * `Z`) is gone too, though `kill -0` still finds it. `sleep` is started without fd 9, or it would keep the lock after this shell is killed. Positional: lock file, since, label,
+ * flock, caller's pid.
  */
 const HOLD_SCRIPT = `lock="$1"; since="$2"; label="$3"; flock="$4"; caller="$5"
 exec 9>>"$lock" || exit ${REFUSED_EXIT}
@@ -36,7 +37,10 @@ exec 9>>"$lock" || exit ${REFUSED_EXIT}
 printf '%s\\t%s\\t%s\\n' "$caller" "$since" "$label" > "$lock"
 echo held >&3
 exec 3>&-
-while kill -0 "$caller" 2>/dev/null; do sleep 1 9>&-; done`;
+while read -r stat 2>/dev/null < "/proc/$caller/stat"; do
+  case "\${stat##*) }" in Z*|X*) break ;; esac
+  sleep 1 9>&-
+done`;
 
 /** What a config passes; everything but `label` is for a test. */
 export interface HoldRequest {
@@ -65,8 +69,16 @@ function holdOf(request: HoldRequest, env: Hold["env"], write: Hold["write"]): H
   const { slots = SLOT_COUNT, pollMs = WAIT_POLL_MS, reportMs = WAIT_REPORT_MS } = request;
   const tools = requiredTools(env);
   const slotDir = request.dir ?? slotDirectory(env);
-  mkdirSync(slotDir, { recursive: true, mode: SLOT_DIR_MODE });
+  makeSlotDirectory(slotDir);
   return { label: oneLine(labelWithTicket(request.label, env)), env, write, slots, pollMs, reportMs, tools, slotDir };
+}
+
+function makeSlotDirectory(dir: string): void {
+  try {
+    mkdirSync(dir, { recursive: true, mode: SLOT_DIR_MODE });
+  } catch (cause) {
+    throw new SuiteSlotRefusal(`suite-slots: the slot directory ${dir} cannot be made (${(cause as Error).message}), so this suite is NOT being run`);
+  }
 }
 
 async function holdSlot(hold: Hold): Promise<void> {
@@ -191,13 +203,19 @@ function refused(error: unknown): number {
 export interface LowRun { command: string; args: string[]; env?: Record<string, string | undefined>; platform?: NodeJS.Platform; output?: "inherit" | "ignore" }
 
 /**
- * Run `command` with its `args` at the suites' priority, in no slot, and resolve with its status. On a runner (`CI` in `env`), or off Linux (`platform`), it runs as it is, with
- * its `output` as asked.
+ * Run `command` with its `args` at the suites' priority, in no slot, and resolve with its status. On a runner (`CI` in `env`), off Linux (`platform`), or inside a slot, which
+ * already has that priority, it runs as it is, with its `output` as asked.
  */
 export function runLow({ command, args, env = process.env, platform = process.platform, output = "inherit" }: LowRun): Promise<number> {
-  if (env.CI || platform !== "linux") return runAsIs({ command, args, env, output });
+  if (env.CI || insideSlot(env) || platform !== "linux") return runAsIs({ command, args, env, output });
   const { nice, ionice } = requiredTools(env);
   return runAsIs({ command: nice, args: ["-n", String(NICE_LEVEL), ionice, "-c", String(IONICE_CLASS), command, ...args], env, output });
+}
+
+/** Whether every slot of this host is held now, so that a test run started by a process with `env` would wait. */
+export function allSlotsHeld(env: Record<string, string | undefined> = process.env): boolean {
+  if (env.CI || insideSlot(env)) return false;
+  return lockedSlots(slotDirectory(env), Array.from({ length: SLOT_COUNT }, (_, index) => index)) === SLOT_COUNT;
 }
 
 /** The hours `report` was asked for by `args`, or null for arguments it does not know. */

@@ -59,10 +59,15 @@ export function recordRun(run: AcquiredRun): void {
  * because trying a lock to find out would take it. A sandbox with a pid namespace of its own is shown none of these locks, so what it records is 1: never too many.
  */
 function slotsHeldWith(run: AcquiredRun): number {
-  const locked = new Set(textOf("/proc/locks").split("\n").map((line) => FLOCK_LINE.exec(line)?.[1]));
   const others = Array.from({ length: run.slots }, (_, index) => index).filter((index) => index !== run.slot);
-  const inodes = others.map((index) => inodeOf(lockFileOf(run.slotDir, index)));
-  return 1 + inodes.filter((inode) => inode !== undefined && locked.has(inode)).length;
+  return 1 + lockedSlots(run.slotDir, others);
+}
+
+/** How many of the slots numbered `indexes` in `dir` are locked now, as `/proc/locks` shows them. */
+export function lockedSlots(dir: string, indexes: number[]): number {
+  const locked = new Set(textOf("/proc/locks").split("\n").map((line) => FLOCK_LINE.exec(line)?.[1]));
+  const inodes = indexes.map((index) => inodeOf(lockFileOf(dir, index)));
+  return inodes.filter((inode) => inode !== undefined && locked.has(inode)).length;
 }
 
 function inodeOf(path: string): string | undefined {

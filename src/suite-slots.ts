@@ -34,7 +34,7 @@
 // THE TWO ENTRY POINTS: `pnpm run verify` (the project's `scripts/verify.mjs` calls {@link runUnderSlot} on ITSELF, so the whole run takes one slot however many steps it runs beside each
 // other), and the full agent-org suite, `node src/suite-slots.ts suite`, which did not exist as one command. `node src/suite-slots.ts run -- <command>` is the same for any other full run. An rstest run of this repository takes its slot from its own config instead (`src/suite-slot-hold.ts`, HEY-55).
 
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { accessSync, appendFileSync, constants, mkdirSync, readFileSync } from "node:fs";
 import { constants as osConstants } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
@@ -176,9 +176,17 @@ export async function runUnderSlot({ command, args = [], env = process.env, cwd,
 export function runAsIs({ command, args, env, cwd, output }: { command: string; args: string[]; env: Record<string, string | undefined>; cwd?: string; output: "inherit" | "ignore"; }): Promise<number> {
   return new Promise((settle, fail) => {
     const child = spawn(command, args, { cwd, env, stdio: output });
-    child.on("error", fail);
-    child.on("close", (code, signal) => settle(exitStatus(code, signal)));
+    const stopForwarding = forwardSignals(child);
+    child.on("error", (cause) => { stopForwarding(); fail(cause); });
+    child.on("close", (code, signal) => { stopForwarding(); settle(exitStatus(code, signal)); });
   });
+}
+
+/** Send this process's signals on to `child`, until the answer is called. */
+function forwardSignals(child: ChildProcess): () => void {
+  const forward = (signal: NodeJS.Signals) => child.kill(signal);
+  for (const signal of SIGNALS) process.on(signal, forward);
+  return () => { for (const signal of SIGNALS) process.off(signal, forward); };
 }
 
 /** @param {{ slotDir: string, slots: number, waited: number, now: number }} wait @returns {string} what a queued run prints: which slots are held, by what, and how long it has waited */
@@ -194,8 +202,9 @@ export function span(ms: number): string {
 }
 
 /**
- * Who holds slot `index`, as the holder recorded it. The record is informational: the LOCK is the truth, and a record left by a holder that died is shown as unreadable
- * rather than as a holder, because its pid is gone.
+ * Who holds slot `index`, as the holder recorded it. The record is informational: the LOCK is the truth. A pid that cannot be seen from here is said to be so, and the label is
+ * still shown: the holder may be in another pid namespace (a reviewer's sandbox hides the host's processes, and the host's from it), or the record is a dead holder's and the
+ * one that has just taken the slot has not written its own.
  * @param {string} dir @param {number} index @param {number} now @returns {string}
  */
 export function describeSlot(dir: string, index: number, now: number): string {
@@ -206,8 +215,14 @@ export function describeSlot(dir: string, index: number, now: number): string {
     // No record is a held slot whose holder has not written one yet (or one held by a plain `flock`): said as such.
   }
   const [pid, since, label] = record.trim().split("\t");
-  if (!pid || !alive(Number(pid))) return `slot ${index}: held (no live record of by whom)`;
-  return `slot ${index}: pid ${pid}, \`${label}\`, running ${span(now - Number(since))}`;
+  if (!label) return `slot ${index}: held (no live record of by whom)`;
+  return heldBy({ index, pid, label, age: span(now - Number(since)) });
+}
+
+/** What is said of slot `index`, whose record says the process `pid` took it `age` ago as `label`. */
+function heldBy({ index, pid, label, age }: { index: number; pid: string; label: string; age: string }): string {
+  if (alive(Number(pid))) return `slot ${index}: pid ${pid}, \`${label}\`, running ${age}`;
+  return `slot ${index}: held, last recorded ${age} ago for \`${label}\` (pid ${pid} is not visible from here)`;
 }
 
 /** @param {number} pid @returns {boolean} whether a process with this id exists */
@@ -290,9 +305,7 @@ function tryOnce({ index, tools, dir, command, args, label, since, env, cwd, out
       if (!started) onStart(child.pid as number);
       started = true;
     });
-    const forward = (signal: NodeJS.Signals) => child.kill(signal);
-    for (const signal of SIGNALS) process.on(signal, forward);
-    const stopForwarding = () => { for (const signal of SIGNALS) process.off(signal, forward); };
+    const stopForwarding = forwardSignals(child);
     child.on("error", (cause) => { stopForwarding(); fail(new SuiteSlotRefusal(`suite-slots: could not start /bin/sh: ${cause.message}`)); });
     child.on("close", (code, signal) => {
       stopForwarding();

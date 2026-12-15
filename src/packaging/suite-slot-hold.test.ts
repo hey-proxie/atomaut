@@ -12,9 +12,9 @@ import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { holdSuiteSlot, slotReport } from "../suite-slot-hold.ts";
+import { allSlotsHeld, holdSuiteSlot, slotReport } from "../suite-slot-hold.ts";
 import { HOLDER_NAME, labelWithTicket, RUNS_LOG, runsOutsideSlot, WAITS_LOG } from "../suite-slot-record.ts";
-import { NICE_LEVEL, runUnderSlot, SLOT_DIR_ENV, SLOT_ENV, SuiteSlotRefusal } from "../suite-slots.ts";
+import { describeSlot, NICE_LEVEL, runUnderSlot, SLOT_DIR_ENV, SLOT_ENV, SuiteSlotRefusal } from "../suite-slots.ts";
 
 const REPO = fileURLToPath(new URL("../../", import.meta.url));
 const SELF = join(REPO, "src", "suite-slot-hold.ts");
@@ -61,6 +61,19 @@ const until = async (what: string, holds: () => boolean, ms = 10_000): Promise<v
 };
 
 interface Run { child: ChildProcess; proceeded: () => boolean; slot: () => string; said: () => string; release: () => void; exited: Promise<number | null> }
+
+/** A run on `dir` whose parent is a `sleep`, which reaps nothing. */
+async function unreapedRun(dir: string): Promise<{ pid: number; parent: ChildProcess }> {
+  const own = fresh("unreaped");
+  const [proceeded, release] = [join(own, "proceeded"), join(own, "release")];
+  const script = '"$0" "$1" "$2" "$3" >/dev/null 2>&1 & echo $!; exec sleep 30';
+  const parent = spawn("sh", ["-c", script, process.execPath, STUB, proceeded, release], { env: env(dir), stdio: ["ignore", "pipe", "ignore"] });
+  started.push(parent);
+  let said = "";
+  parent.stdout?.on("data", (chunk) => { said += String(chunk); });
+  await until("the unreaped run to hold a slot", () => said.includes("\n") && existsSync(proceeded));
+  return { pid: Number(said), parent };
+}
 
 /** Both slots of a new directory, held by two runs. */
 async function fullHost(): Promise<{ dir: string; first: Run; second: Run }> {
@@ -187,6 +200,32 @@ describe("what takes no slot", () => {
   });
 });
 
+describe("what a run that cannot take a slot is told", () => {
+  test("a slot directory that cannot be made is a refusal that names it", async () => {
+    const file = join(fresh("not-a-directory"), "file");
+    writeFileSync(file, "");
+    const refusal = holdSuiteSlot({ label: "blocked", env: { PATH: process.env.PATH }, dir: join(file, "slots") });
+    await assert.rejects(refusal, (error: Error) => error instanceof SuiteSlotRefusal && error.message.includes(join(file, "slots")));
+  });
+
+  test("a holder whose process cannot be seen from here (another pid namespace) is still named by its ticket", () => {
+    const dir = fresh("unseen");
+    writeFileSync(join(dir, "slot-0.lock"), "999999999\t0\tticket HEY-FAR · rstest\n");
+    assert.match(describeSlot(dir, 0, 61_000), /^slot 0: held, last recorded 1m01s ago for `ticket HEY-FAR · rstest` \(pid 999999999 is not visible from here\)$/);
+    assert.equal(describeSlot(dir, 1, 0), "slot 1: held (no live record of by whom)");
+  });
+
+  test("all slots are held only when both are, and a run inside one would not wait", async () => {
+    const dir = fresh("all-held");
+    const first = await holding(dir);
+    assert.equal(allSlotsHeld(env(dir)), false, "CONTROL: one of two");
+    const second = await holding(dir);
+    assert.equal(allSlotsHeld(env(dir)), locksAreListed());
+    assert.equal(allSlotsHeld(env(dir, { [SLOT_ENV]: "0" })), false);
+    await finish(first, second);
+  });
+});
+
 describe("the slot is released when the run ends, however it ends", () => {
   test("a normal exit frees it at once, without waiting for the holder to notice", async () => {
     const dir = fresh("exit");
@@ -196,6 +235,16 @@ describe("the slot is released when the run ends, however it ends", () => {
     process.kill(holder, "SIGSTOP");
     await finish(run);
     await until("the slot to be free", () => isFree(dir, 0), RELEASE_LIMIT_MS);
+  });
+
+  test("a run that has died and is not reaped does not keep its slot", async () => {
+    const dir = fresh("zombie");
+    const { pid, parent } = await unreapedRun(dir);
+    assert.equal(isFree(dir, 0), false, "CONTROL: held while the run lives");
+    process.kill(pid, "SIGKILL");
+    await until("the slot to be free", () => isFree(dir, 0), RELEASE_LIMIT_MS);
+    assert.match(procText(pid, "stat"), /\) Z /, "CONTROL: it is still there, unreaped");
+    parent.kill("SIGKILL");
   });
 
   test("what the holder starts while it waits has no hold of the lock, so killing the holder frees it", async () => {
@@ -254,8 +303,20 @@ describe("the typecheck runs at low priority and takes no slot", () => {
     assert.equal(slot, "slot=none");
   });
 
-  test("on a runner it runs as it is", () => {
-    assert.equal(niceOf(low("cat /proc/$$/stat", { CI: "true" }).stdout), ownNice());
+  test("on a runner, or inside a slot, which already has the priority, it runs as it is", () => {
+    for (const extra of [{ CI: "true" }, { [SLOT_ENV]: "0" }]) assert.equal(niceOf(low("cat /proc/$$/stat", extra).stdout), ownNice(), JSON.stringify(extra));
+  });
+
+  test("a signal sent to it reaches the command, which does not outlive it", async () => {
+    const pidFile = join(fresh("low-signal"), "pid");
+    const script = 'echo $$ > "$0.tmp"; mv "$0.tmp" "$0"; exec sleep 30';
+    const wrapper = spawn(process.execPath, [SELF, "low", "--", "sh", "-c", script, pidFile], { env: env(fresh("low")), stdio: "ignore" });
+    started.push(wrapper);
+    await until("the command to start", () => existsSync(pidFile));
+    const command = Number(readFileSync(pidFile, "utf8"));
+    assert.equal(gone(command), false, "CONTROL: it is running");
+    wrapper.kill("SIGTERM");
+    await until("the command to end", () => gone(command), RELEASE_LIMIT_MS);
   });
 });
 
