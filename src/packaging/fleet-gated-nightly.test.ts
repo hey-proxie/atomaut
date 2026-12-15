@@ -15,18 +15,28 @@
  * and `herdr` by name, injected, never spawned for real. The argument list of the listing and its answer's shape are
  * the plugin's (`plugins/github/rows/class-row-reads.test.ts`); here the world is seeded with rows.
  */
-import { afterEach, test } from "node:test";
+import { after, afterEach, test } from "node:test";
 import { testEach } from "../lib/test-each.ts";
 import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { fleetGatedRows, examinedComment, wakeText, performFiring as settlingPerformFiring, STANDING_ROW, SESSION }
   from "../fleet-gated-nightly.ts";
 import { FLEET_GATED_SELECTOR } from "../work-gate/causes/rows-fleet-batch.ts";
 import { PROMPT_REFUSED_PREFIX } from "../prompt-session.ts";
+import { ACCOUNT_LIMIT_FILE, ACCOUNT_LIMIT_FLAG, pauseRefusal, writeAccountLimits } from "../account-limit.ts";
+import { herdrAgentName } from "../herdr-agents.ts";
+import { withMachineryFlag } from "../org-health.ts";
+import { CANARY_STATE_FILE } from "../org-health/claim-and-tick-readings.ts";
+import { emptyCanaryState } from "../org-health/fleet-build-readings.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 
+const scratch = mkdtempSync(join(tmpdir(), "fleet-gated-nightly-"));
+after(() => rmSync(scratch, { recursive: true, force: true }));
 afterEach(() => forgetActivation());
 
 const standingComments = (world: ReturnType<typeof worldWith>) => world.rows.get(Number(STANDING_ROW))!.comments;
@@ -41,7 +51,8 @@ function worldWith(gated: number[]) {
 }
 /** #2546: a test that is not ABOUT the clear's five-second settle does not wait it; `wake-clear-settle.test.ts` pins the delay. */
 const noSettle = () => {};
-const performFiring: typeof settlingPerformFiring = (deps) => settlingPerformFiring({ ...deps, sleep: noSettle });
+/** `deps` with a clear `allowance` unless the test gives one, so that no test reads this machine's pause or transcripts (HEY-86). */
+const performFiring: typeof settlingPerformFiring = (deps) => settlingPerformFiring({ allowance: () => null, ...deps, sleep: noSettle });
 
 
 const FIRED_AT = "2026-09-22T01:00:03.412Z";
@@ -125,11 +136,11 @@ test("a listing one row under the limit is trusted as complete, at the boundary"
   assert.equal(fleetGatedRows().length, limit - 1);
 });
 
-/** One firing with the open row #1768 in the fake code host's world, and the session in `status`; returns the world and what the `herdr` stub recorded. */
-function firingWithOpenRow(status: string) {
+/** One firing with the open row #1768 in the fake code host's world, and the session in `status`; `allowance`, when given, is what the seat answers; returns the world and what the `herdr` stub recorded. */
+function firingWithOpenRow(status: string, allowance?: (label: string) => string | null) {
   const world = worldWith([1768]);
   const herdrCalls: string[][] = [];
-  const result = performFiring({ herdrRun: herdrStub(status, herdrCalls), now: () => FIRED_AT });
+  const result = performFiring({ herdrRun: herdrStub(status, herdrCalls), now: () => FIRED_AT, ...(allowance && { allowance }) });
   return { world, herdrCalls, result };
 }
 
@@ -196,13 +207,105 @@ test("performFiring on a refused #914 comment post also wakes nobody", () => {
 test("performFiring reports not-woken, without retracting the comment already posted, "
   + "when the session cannot be prompted", () => {
   // "working": promptable refuses before clearThenPrompt would ever run.
-  const { world, herdrCalls, result } = firingWithOpenRow("working");
+  const asked: string[] = [];
+  const { world, herdrCalls, result } = firingWithOpenRow("working", (label) => { asked.push(label); return null; });
   if (result.kind !== "not-woken") throw new Error(`expected "not-woken", got "${result.kind}"`);
 
   assert.match(result.why, /is working/);
   assert.equal(standingComments(world).length, 1, "the comment already landed");
-  assert.ok(!herdrCalls.some((c) => c.includes("/clear") || c.includes("prompt")),
-    "a session that cannot be prompted is never sent a clear or a prompt");
+  assertNothingTyped(herdrCalls, "a session that cannot be prompted is never sent a clear or a prompt");
+  assert.deepEqual(asked, [], "a seat that may not be prompted costs no herdr and transcript read (HEY-86)");
+});
+
+/** `herdrCalls` holds neither a `/clear` nor a prompt; `message` is what a failure says. */
+function assertNothingTyped(herdrCalls: string[][], message: string): void {
+  assert.ok(!herdrCalls.some((c) => c.includes("/clear") || c.includes("prompt")), message);
+}
+
+const PAUSE = { limitedUntil: Date.now() + 3_600_000, seenOn: "ceo", text: "You've hit your session limit" };
+const SEAT_SPENT = `"${SESSION}" is out of usage allowance`;
+
+testEach("HEY-86: an idle seat that is out of allowance is not-woken with the refusal, and nothing is typed", [
+  { name: "the account is paused", allowance: () => pauseRefusal(PAUSE), why: pauseRefusal(PAUSE) },
+  { name: "the seat alone is spent", allowance: (label: string) => (label === SESSION ? SEAT_SPENT : null), why: SEAT_SPENT },
+], ({ allowance, why }) => {
+  const { world, herdrCalls, result } = firingWithOpenRow("idle", allowance);
+  if (result.kind !== "not-woken") throw new Error(`expected "not-woken", got "${result.kind}"`);
+
+  assert.equal(result.why, why);
+  assert.equal(standingComments(world).length, 1, "the #914 comment is posted once");
+  assertNothingTyped(herdrCalls, "a seat out of allowance is sent neither a clear nor the order");
+});
+
+test("HEY-86: the #914 comment, posted before the seat is asked, does not claim a wake that may be refused", () => {
+  const comment = examinedComment([{ number: 1768 }], FIRED_AT);
+  assert.doesNotMatch(comment, /Waking/);
+  assert.match(comment, new RegExp(`\\. \`${SESSION}\` is to be woken to work through them by row, if it can take a prompt\\.$`));
+});
+
+/** One firing with the production allowance read, over the state directory `dir` and an idle seat whose `agent get` answers `got`. */
+function firingByDefault({ dir = stateDir(), got = "" }: { dir?: string; got?: string; } = {}) {
+  worldWith([1768]);
+  const herdrCalls: string[][] = [];
+  const idle = herdrStub("idle", herdrCalls);
+  const herdrRun = (args: string[]) => {
+    const answered = idle(args);
+    return args[3] === "get" ? got : answered;
+  };
+  const result = settlingPerformFiring({ herdrRun, stateDir: dir, now: () => FIRED_AT, sleep: noSettle });
+  return { herdrCalls, result };
+}
+
+/** A state directory of its own, holding a pause on this account with the pause flag on when `paused`. */
+function stateDir({ paused = false }: { paused?: boolean; } = {}): string {
+  const dir = mkdtempSync(join(scratch, "state-"));
+  if (!paused) return dir;
+  writeFileSync(join(dir, CANARY_STATE_FILE), JSON.stringify(withMachineryFlag(emptyCanaryState(), { name: ACCOUNT_LIMIT_FLAG, on: true })));
+  writeAccountLimits(join(dir, ACCOUNT_LIMIT_FILE), { [homedir()]: PAUSE });
+  return dir;
+}
+
+test("HEY-86: by default the seat's own `agent get` is asked of the injected herdr, and an unreadable answer still wakes", () => {
+  const { herdrCalls, result } = firingByDefault();
+  assert.equal(result.kind, "woke");
+  const gets = herdrCalls.filter((args) => args[3] === "get");
+  assert.deepEqual(gets[0], ["--session", "org", "agent", "get", herdrAgentName(SESSION)]);
+});
+
+test("HEY-86: by default the pause recorded in the state directory refuses the wake", () => {
+  const { herdrCalls, result } = firingByDefault({ dir: stateDir({ paused: true }) });
+  if (result.kind !== "not-woken") throw new Error(`expected "not-woken", got "${result.kind}"`);
+  assert.equal(result.why, pauseRefusal(PAUSE));
+  assertNothingTyped(herdrCalls, "a paused account's seat is sent neither a clear nor the order");
+});
+
+/** A home directory whose transcript for the session `id` ends on the limit message. */
+function limitedHome(id: string): string {
+  const home = mkdtempSync(join(scratch, "home-"));
+  const project = join(home, ".claude", "projects", "p");
+  mkdirSync(project, { recursive: true });
+  writeFileSync(join(project, `${id}.jsonl`), `${JSON.stringify({ type: "assistant", timestamp: new Date().toISOString(), message: { content: "You've hit your session limit · resets 11am (UTC)" } })}\n`);
+  return home;
+}
+
+/** Runs `body` with `$HOME` set to `home`, and puts the real one back. */
+function withHome<T>(home: string, body: () => T): T {
+  const real = process.env.HOME;
+  try {
+    process.env.HOME = home;
+    return body();
+  } finally {
+    process.env.HOME = real;
+  }
+}
+
+test("HEY-86: by default a seat whose own transcript ends on the limit message is not-woken", () => {
+  const id = "11111111-2222-3333-4444-555555555555";
+  const got = JSON.stringify({ result: { agent: { agent: "claude", agent_session: { value: id } } } });
+  const { herdrCalls, result } = withHome(limitedHome(id), () => firingByDefault({ got }));
+  if (result.kind !== "not-woken") throw new Error(`expected "not-woken", got "${result.kind}"`);
+  assert.ok(result.why.startsWith(SEAT_SPENT), result.why);
+  assertNothingTyped(herdrCalls, "a spent seat is sent neither a clear nor the order");
 });
 
 test("MUTATION target: performFiring reports not-woken, not woke, when the context clears but the order "
