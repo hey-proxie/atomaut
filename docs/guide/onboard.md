@@ -69,7 +69,7 @@ onboard skip the install). The machine is `<dir>/machine`: its home, and a PATH 
 one: it downloads the pinned herdr from `https://herdr.dev/latest.json`, checks its SHA-256, and puts it at `<dir>/machine/.local/bin/herdr`. It prints onboard's own `✓ Installed herdr v0.9.3` and its `at` line,
 what the scratch binary prints for `--version`, and doctor's `herdr` and `herdr version` rows. **It touches nothing but `<dir>`:** the host's herdr, services and panes, and its shell rc files, are left as they were. Only those two
 doctor rows are read, because a scratch machine runs no services. It exits 0 when herdr was installed and both rows are ok. It exits 1 when the download or the check is refused (onboard's `✗ herdr was not installed: <why>` and the hand
-command are printed, and no row) or a row is not ok, and 2 for a missing directory, more than one, or a directory that is not empty.
+command are printed, and no row) or a row is not ok, and 2 for a missing directory, more than one, a directory that is not empty, or one whose name holds the PATH separator. The scratch binary runs with the scratch PATH, home and XDG folders, and none of the host's `HERDR_*` variables.
 
 ## The project is the repository you run it in
 

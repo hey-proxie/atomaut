@@ -58,7 +58,7 @@ function hostMachine() {
 type Host = ReturnType<typeof hostMachine>;
 
 /** The environment variables a run on the host changes. */
-const HOST_VARIABLES = ["PATH", "HOME", "TMPDIR", "HERDR_INSTALL_DIR"] as const;
+const HOST_VARIABLES = ["PATH", "HOME", "TMPDIR", "HERDR_INSTALL_DIR", "HERDR_SOCKET_PATH"] as const;
 
 /** Runs `body` as a process on the `host`: its PATH, HOME, TMPDIR and HERDR_INSTALL_DIR are the host's, and are put back after. */
 async function onHost<T>(host: Host, body: () => Promise<T>): Promise<T> {
@@ -70,10 +70,10 @@ async function onHost<T>(host: Host, body: () => Promise<T>): Promise<T> {
   }
 }
 
-/** Points this process's PATH, HOME, TMPDIR and HERDR_INSTALL_DIR at the `host`. @returns what puts them back */
+/** Points this process's PATH, HOME, TMPDIR, HERDR_INSTALL_DIR and HERDR_SOCKET_PATH at the `host`. @returns what puts them back */
 function enterHost(host: Host): () => void {
   const saved = HOST_VARIABLES.map((name) => process.env[name]);
-  Object.assign(process.env, { PATH: `${host.bin}:${process.env.PATH ?? ""}`, HOME: host.home, TMPDIR: host.temp, HERDR_INSTALL_DIR: join(host.home, "host-herdr") });
+  Object.assign(process.env, { PATH: `${host.bin}:${process.env.PATH ?? ""}`, HOME: host.home, TMPDIR: host.temp, HERDR_INSTALL_DIR: join(host.home, "host-herdr"), HERDR_SOCKET_PATH: "/host/herdr.sock" });
   return () => { HOST_VARIABLES.forEach((name, index) => { putBack(name, saved[index]); }); };
 }
 
@@ -217,4 +217,23 @@ test("HEY-19: through the launcher, `onboard:herdr-check` with no directory prin
   const host = hostMachine();
   const ran = spawnSync(process.execPath, [BIN, "onboard:herdr-check"], { env: { HOME: host.home, PATH: process.env.PATH ?? "" }, encoding: "utf8", timeout: 60_000, stdio: ["ignore", "pipe", "pipe"] });
   assert.deepEqual([ran.status, ran.stdout, ran.stderr.startsWith("usage: agent-org onboard:herdr-check <dir>")], [2, "", true], ran.stderr);
+});
+
+test("HEY-19: the scratch binary runs with the scratch PATH and none of the host's HERDR_* variables", async () => {
+  const host = hostMachine();
+  const probe = Buffer.from(`#!/bin/sh\necho "herdr ${TOOL_HERDR_VERSION}"\necho "socket=[$HERDR_SOCKET_PATH] install=[$HERDR_INSTALL_DIR] path=[$PATH]"\n`);
+  const bodies = { [HERDR_MANIFEST_URL]: Buffer.from(JSON.stringify({ releases: { [TOOL_HERDR_VERSION]: { assets: { [ASSET]: PINNED_URL }, sha256: { [ASSET]: sha(probe) } } } })), [PINNED_URL]: probe };
+  const result = await onHost(host, () => main([host.out], { download: serving(bodies).download }));
+  assert.equal(result.code, 0, `${result.out}\n${result.err ?? ""}`);
+  const scratchPath = [join(host.out, "machine", "bin"), join(host.out, "machine", ".local", "bin")].join(":");
+  assert.ok(result.out.includes(`socket=[] install=[] path=[${scratchPath}]`), result.out);
+});
+
+test("HEY-19: a directory with the PATH separator in its name is refused with exit 2 before anything is downloaded", async () => {
+  const host = hostMachine();
+  const stub = serving();
+  const result = await main([join(host.cwd, "a:b")], { download: stub.download });
+  assert.equal(result.code, 2);
+  assert.match(result.err ?? "", /PATH separator/);
+  assert.deepEqual([stub.asked, readdirSync(host.cwd)], [[], []]);
 });

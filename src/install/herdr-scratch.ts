@@ -52,8 +52,9 @@ export async function main(argv: readonly string[], seams: ScratchSeams = {}): P
   return await checkedOn(machineIn(dir), seams);
 }
 
-/** Why `dir` cannot be the scratch machine's directory, or null when it is absent or an empty directory. */
+/** Why `dir` cannot be the scratch machine's directory, or null when it is absent or an empty directory without the PATH separator in its name. */
 function occupiedReason(dir: string): string | null {
+  if (dir.includes(delimiter)) return `${dir} holds the PATH separator "${delimiter}", which would split the scratch machine's PATH: name another directory`;
   if (!existsSync(dir)) return null;
   if (!statSync(dir).isDirectory()) return `${dir} is not a directory`;
   return readdirSync(dir).length === 0 ? null : `${dir} is not empty: a herdr left in it would make the install a no-op, so name an absent or empty directory`;
@@ -125,13 +126,16 @@ function installOn(machine: Machine, seams: ScratchSeams, installs: string[]): (
   };
 }
 
+/** Each `HERDR_*` variable of this process set to undefined, so a child run with it has none. */
+const withoutHerdrVariables = (): Record<string, undefined> => Object.fromEntries(Object.keys(process.env).filter((name) => name.startsWith("HERDR_")).map((name) => [name, undefined]));
+
 /**
- * What `path --version` prints on `machine`, or null when it cannot run: its HOME and XDG folders are the machine's, so whatever it writes lands inside `<dir>`.
+ * What `path --version` prints on `machine`, or null when it cannot run: its PATH, HOME and XDG folders are the machine's and none of the host's `HERDR_*` variables (a socket, an install dir) reach it, so whatever it writes lands inside `<dir>`.
  * @param machine the scratch machine
  * @param path the program to run
  */
 function versionOn(machine: Machine, path: string): string | null {
-  const own = { HOME: machine.home, XDG_CONFIG_HOME: join(machine.home, ".config"), XDG_DATA_HOME: join(machine.home, ".local", "share"), XDG_STATE_HOME: join(machine.home, ".local", "state"), XDG_CACHE_HOME: join(machine.home, ".cache") };
+  const own = { ...withoutHerdrVariables(), PATH: machine.path, HOME: machine.home, XDG_CONFIG_HOME: join(machine.home, ".config"), XDG_DATA_HOME: join(machine.home, ".local", "share"), XDG_STATE_HOME: join(machine.home, ".local", "state"), XDG_CACHE_HOME: join(machine.home, ".cache") };
   const result = runProgram(path, ["--version"], own);
   return result.status === 0 ? result.stdout : null;
 }
