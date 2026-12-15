@@ -49,10 +49,9 @@ export async function speakAloud(text: string, synthesis: Synthesis, playback: P
 
 /** Feeds the audio of `reply` to the voice `helper` as it arrives. A reply that was cut ends quietly, as one cut under `ffplay` does. */
 async function streamToHelper(reply: Reply, helper: HelperClient): Promise<void> {
-  const { body } = await speechOf(reply, "pcm");
-  if (body === null) throw new Error("the speech server sent no audio");
+  const body = await pcmOf(reply);
   const { signal, holdHelper } = reply.playback;
-  await helper.playStream(afterLeadIn(body as ReadableStream<Uint8Array>), PCM_RATE, { signal, onPlaying: holdHelper });
+  await helper.playStream(afterLeadIn(body), PCM_RATE, { signal, onPlaying: holdHelper });
 }
 
 /** `audio`, after `LEAD_IN_MS` of silence. A web stream still, so that cancelling what reads it cancels `audio`, as it did before. */
@@ -67,10 +66,9 @@ export async function playFileInHelper(path: string, helper: HelperClient, playb
 
 /** Feeds the audio of `reply` to `ffplay` as it arrives. */
 async function stream(reply: Reply, ffplay: string): Promise<void> {
-  const { body } = await speechOf(reply, "pcm");
-  if (body === null) throw new Error("the speech server sent no audio");
+  const body = await pcmOf(reply);
   const child = reply.synthesis.processes.spawn(ffplay, FFPLAY_ARGS, { stdio: ["pipe", "ignore", "ignore"] });
-  await playAndFeed(child, body as ReadableStream, reply.playback);
+  await playAndFeed(child, body, reply.playback);
 }
 
 /** Plays `body` in `child` for `playback`. A killed player closes its input under the writer: its exit, not the broken pipe, says what happened. */
@@ -88,12 +86,54 @@ function rethrowUnlessCut(reason: unknown, signal: AbortSignal): void {
   if (!signal.aborted && (reason as NodeJS.ErrnoException).code !== "EPIPE") throw reason;
 }
 
-/** The server's audio of `reply` in `format`. A redirect is refused. */
-async function speechOf(reply: Reply, format: "pcm" | "wav"): Promise<Response> {
+/**
+ * The raw audio of `reply`, its first sentence asked for on its own: the server makes a short text in a fraction of the time of a whole reply, so speech starts while the rest is still being made.
+ * The rest is asked for at once, and played straight after the first sentence's audio.
+ */
+async function pcmOf(reply: Reply): Promise<ReadableStream<Uint8Array>> {
+  const [first, rest] = firstSentenceOf(reply.text);
+  const firstAudio = await bodyOf(speechOf(reply, "pcm", first));
+  if (rest === "") return firstAudio;
+  const restAudio = bodyOf(speechOf(reply, "pcm", rest));
+  restAudio.catch(() => undefined);
+  return concatenated(firstAudio, restAudio);
+}
+
+/** The body of the `response` to come; throws when the server sent none. */
+async function bodyOf(response: Promise<Response>): Promise<ReadableStream<Uint8Array>> {
+  const { body } = await response;
+  if (body === null) throw new Error("the speech server sent no audio");
+  return body as ReadableStream<Uint8Array>;
+}
+
+/** `first`, then `later` once it comes. Cancelling the result cancels both. */
+function concatenated(first: ReadableStream<Uint8Array>, later: Promise<ReadableStream<Uint8Array>>): ReadableStream<Uint8Array> {
+  const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+  void (async () => {
+    await first.pipeTo(writable, { preventClose: true });
+    await (await later).pipeTo(writable);
+  })().catch((reason: unknown) => writable.abort(reason).catch(() => undefined));
+  return readable;
+}
+
+/** `text` split after its first sentence (a full stop, question or exclamation mark and a space), when what follows is long enough to be worth a second request; otherwise all of it and "". */
+export function firstSentenceOf(text: string): readonly [string, string] {
+  const end = /[.?!]["')\]]*\s+/u.exec(text);
+  if (end === null) return [text, ""];
+  const cut = end.index + end[0].length;
+  const rest = text.slice(cut).trim();
+  return rest.length < MIN_REST_CHARACTERS ? [text, ""] : [text.slice(0, cut).trim(), rest];
+}
+
+/** What follows a first sentence is asked for on its own only when it is at least this long: a short tail costs less to say with the first sentence than to ask for twice. */
+const MIN_REST_CHARACTERS = 20;
+
+/** The server's audio of `text`, the whole of `reply`'s unless it is given, in `format`. A redirect is refused. */
+async function speechOf(reply: Reply, format: "pcm" | "wav", text: string = reply.text): Promise<Response> {
   const { url, voice, fetch: fetchImpl } = reply.synthesis;
   const response = await fetchImpl(`${url}/audio/speech`, {
     method: "POST", redirect: "error", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ model: "kokoro", input: reply.text, voice, response_format: format }),
+    body: JSON.stringify({ model: "kokoro", input: text, voice, response_format: format }),
     signal: AbortSignal.any([reply.playback.signal, AbortSignal.timeout(TTS_TIMEOUT_MS)]),
   });
   if (!response.ok) throw new Error(`the speech server answered ${response.status}`);
