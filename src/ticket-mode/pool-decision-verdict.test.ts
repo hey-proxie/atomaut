@@ -144,7 +144,8 @@ test("HEY-82: a question first asked of a look that knew no Decisions is still a
   assert.equal(isDecisionVerdictNote(entry().handedBack), false, entry().handedBack);
 });
 
-test("HEY-82: after a rebase that keeps the patch, a `needs a decision` the door refuses still reaches the person, and nothing is retried until they answer", async () => {
+/** A block at `h1`, then a rebase that keeps the patch, where the re-reader's `needs a decision` at `h2` is refused by the door for good: the card is up and the person has not answered. */
+async function refusedAfterRebase() {
   const tracker = trackerWith(DESCRIPTION);
   const { fixture, pool, pull, url, entry, reviewer } = await standoffRun({ plan: PLAN, descriptions: { "NBF-1": DESCRIPTION }, tracker });
   pull.head = "h2";
@@ -159,14 +160,19 @@ test("HEY-82: after a rebase that keeps the patch, a `needs a decision` the door
   await pool.watchFeedback();
   await settled();
   assert.ok(entry().handedBack?.startsWith(`The reviewer asks for a decision on ${url} at \`h2\`: `), entry().handedBack);
+  const reposts = () => readReviewerMemory(reviewerMemoryPath(fixture.settings.stateDir)).memory.reposts.get(`${url}@h2`);
+  return { fixture, pool, url, entry, reviewer, tracker, reposts };
+}
+
+test("HEY-82: after a rebase that keeps the patch, a `needs a decision` the door refuses still reaches the person, and nothing is retried until they answer", async () => {
+  const { pool, entry, reviewer, tracker, reposts } = await refusedAfterRebase();
   clock.ms += 600 * MINUTE;
   await pool.reviewNewHeads();
   await pool.watchFeedback();
   await settled();
   assert.equal(reviewer.started.length, 2, "another reviewer would only ask the same");
   assert.equal(isDecisionVerdictNote(entry().handedBack), true);
-  const kept = () => readReviewerMemory(reviewerMemoryPath(fixture.settings.stateDir)).memory.reposts.get(`${url}@h2`);
-  assert.equal(kept()?.retryAt, undefined, "and none is announced while the person has not answered");
+  assert.equal(reposts()?.retryAt, undefined, "and none is announced while the person has not answered");
 
   await addDecision(tracker);
   await pool.refreshTracker();
@@ -177,6 +183,17 @@ test("HEY-82: after a rebase that keeps the patch, a `needs a decision` the door
   await pool.reviewNewHeads();
   assert.equal(reviewer.started.length, 3, "and the head is reviewed again, with the answer");
   assert.ok(reviewer.briefs.at(-1)?.decisions?.includes(ANSWER));
+});
+
+test("HEY-82: a fresh reviewer that cannot be started after the answer is tried again after the usual wait, not on every sweep", async () => {
+  const { pool, reviewer, tracker, reposts } = await refusedAfterRebase();
+  clock.ms += 600 * MINUTE;
+  await addDecision(tracker);
+  await pool.refreshTracker();
+  await pool.reviewNewHeads();
+  Object.assign(reviewer, { start: async () => ({ refusal: "herdr said no" }) });
+  await pool.reviewNewHeads();
+  assert.ok((reposts()?.retryAt ?? 0) > clock.ms, `${reposts()?.retryAt} is not later than ${clock.ms}`);
 });
 
 test("HEY-82: once the person has decided the card does not come back, even when no round is left to review the head again", async () => {

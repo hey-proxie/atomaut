@@ -359,13 +359,14 @@ async function unpostedVerdict(ctx: PoolContext, port: ReviewerPort, state: Revi
   const repost = ctx.reviewerReposts.get(key);
   if (repost?.retryAt !== undefined) return retryVerdict(ctx, port, state, url, { reason: repost.reason ?? NOT_ON_PULL, retryAt: repost.retryAt });
   const reason = await verdictGivenUp(ctx, port, state, url, key);
-  return reason === null || awaitsAnswer(ctx, url, key) ? null : scheduleRetry(ctx, url, key, reason);
+  if (reason === null || awaitsAnswer(ctx, url, key)) return null;
+  const personAnswered = ctx.reviewerMemory.looks.get(key)?.asked !== undefined;
+  return scheduleRetry(ctx, url, key, { reason, wait: personAnswered ? 0 : VERDICT_RETRY_MS });
 }
 
-/** Records when the pool next starts a fresh reviewer for a head it gave up on, with the reason it gave up, and answers the line the run says (A11-485). On disk, so a restart keeps it. A head whose question a person has now answered (HEY-82) is owed it at once. */
-function scheduleRetry(ctx: PoolContext, url: string, key: string, reason: string): string {
-  const answered = ctx.reviewerMemory.looks.get(key)?.asked !== undefined;
-  const retryAt = ctx.now() + (answered ? 0 : VERDICT_RETRY_MS);
+/** Records when the pool next starts a fresh reviewer for a head it gave up on, with the reason it gave up, and answers the line the run says (A11-485). On disk, so a restart keeps it. A head whose question a person has now answered (HEY-82) is owed it at once, with no `wait`. */
+function scheduleRetry(ctx: PoolContext, url: string, key: string, { reason, wait = VERDICT_RETRY_MS }: Readonly<{ reason: string; wait?: number }>): string {
+  const retryAt = ctx.now() + wait;
   ctx.reviewerReposts.set(key, { ...ctx.reviewerReposts.get(key) ?? { attempts: MAX_REPOST_ATTEMPTS }, reason, retryAt });
   rememberReviewers(ctx);
   log(`${url}: the verdict at ${splitHeadKey(key).head.slice(0, 8)} is not posted (${reason}), so a fresh reviewer is started for it at ${new Date(retryAt).toISOString()}`);
@@ -394,7 +395,7 @@ async function retryVerdict(ctx: PoolContext, port: ReviewerPort, state: ReviewS
     if (before !== undefined) ctx.reviewerReposts.set(key, before);
     return unpostedLine(reason, retryAt);
   }
-  if (started.refusal !== null) return scheduleRetry(ctx, url, key, `a fresh reviewer could not be started: ${started.refusal}`);
+  if (started.refusal !== null) return scheduleRetry(ctx, url, key, { reason: `a fresh reviewer could not be started: ${started.refusal}` });
   log(`${url}: the verdict at ${state.head.slice(0, 8)} was still not posted, so a fresh reviewer was started for it`);
   return null;
 }
