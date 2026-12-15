@@ -494,7 +494,7 @@ test("A11-80: a worker may end a turn on working only while its own background w
   const brief = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "/node /tool/src/bin.ts pr:open" });
   assert.ok(brief.includes(outcomeExamples(["working"])), "working is one of the outcomes, with an example");
   for (const pattern of [
-    /Otherwise, write `working` only while your own background work \(a background shell or a Monitor\) is genuinely still running and will wake you when it finishes/,
+    /Otherwise, write `working` only while your own background work \(a background shell, a Monitor or a background agent\) is genuinely still running and will wake you when it finishes/,
     /Never write `working` to park a question or to wait on a person: that is `needs-human`/,
     /write the outcome file again with how the run ended, or with `working` again if more of it is still running/,
   ]) assert.match(brief, pattern);
@@ -516,7 +516,7 @@ test("A11-245: the brief tells a worker to declare a wait on a fleet job, a CI r
 test("A11-85: the brief says how to wait on a process started detached: a Monitor on its PID or its log, never a bare claim of working", () => {
   const brief = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "/node /tool/src/bin.ts pr:open" });
   assert.match(brief, /A process you started detached is not background work of yours until a Monitor holds it: it wakes nothing when it ends, so arm a Monitor on its PID or its log \(`until ! kill -0 <pid>; do sleep 5; done`\) before you write `working`/);
-  assert.match(brief, /A `working` with no declared events and no shell or Monitor running is refused: nothing will wake you\./);
+  assert.match(brief, /A `working` with no declared events and no shell, Monitor or background agent running is refused: nothing will wake you\./);
 });
 
 // A11-82: a pull request that conflicts with its base is merged first, and a planner says where its work lands and what paths it touches.

@@ -1,59 +1,157 @@
-// A leaf of ticket mode, run by no command: the background work a worker's session has running, read from its transcript (the stop hook) or its pane (the board). PURE.
-//
-// CLAUDE CODE WAKES A SESSION ONLY FOR WORK IT STARTED ITSELF: a Bash call with `run_in_background`, or a Monitor. A process the worker detached on its
-// own (`nohup`, `&`, `setsid`, a unit) wakes nothing when it ends, which is the A11-31 case, so it is not counted here (the control test pins it).
+/**
+ * @file A leaf of ticket mode, run by no command: the background work a worker's session has running, read from its transcript (the stop hook) or its
+ * pane (the board). PURE.
+ *
+ * CLAUDE CODE WAKES A SESSION ONLY FOR WORK IT STARTED ITSELF: a Bash call with `run_in_background` or one it moved to the background, a Monitor, or a
+ * background agent. A process the worker detached on its own (`nohup`, `&`, `setsid`, a unit) wakes nothing when it ends, which is the A11-31 case, so
+ * it is not counted here (the control test pins it).
+ */
 
-/** The background work a transcript shows as started and not yet ended: the ids of its shells and of its monitors, in the order they started. */
-export type LiveBackgroundWork = Readonly<{ shells: readonly string[]; monitors: readonly string[] }>;
+/** The background work a transcript shows as started and not yet ended: the ids of its shells, monitors and agents, in the order they started. */
+export type LiveBackgroundWork = Readonly<{ shells: readonly string[]; monitors: readonly string[]; agents: readonly string[] }>;
 
 /** The background work a pane's status line counts, `· 1 shell, 1 monitor`: zero for each kind the line does not show. */
 export type PaneBackgroundWork = Readonly<{ shells: number; monitors: number }>;
 
-type Kind = "shell" | "monitor";
+type Kind = "shell" | "monitor" | "agent";
+
+/** What a call was answered with: the result's text, and the fields Claude Code records beside it (`toolUseResult`). */
+type Answer = Readonly<{ text: string; fields: unknown }>;
+
+/** A tool whose call can leave background work running: the kind of work, and where its answer names the work's id. `revives`: the id may be one that ended. */
+type Launcher = Readonly<{ kind: Kind; idIn: (answer: Answer) => string | undefined; revives?: true }>;
+
+/** The id an answer's text prints where `pattern` captures it. */
+const printed = (pattern: RegExp) => ({ text }: Answer) => pattern.exec(text)?.[1];
+
+/** The id of a Bash call's shell, as the answer's recorded `fields` name it. */
+const recordedShell = ({ fields }: Answer): string | undefined => {
+  const id = (fields as { backgroundTaskId?: unknown } | null | undefined)?.backgroundTaskId;
+  return typeof id === "string" ? id : undefined;
+};
+
+/** A Bash call that did not ask for the background and was moved there. Only the field says so: the output can print any words, before or after. */
+const MOVED_SHELL: Launcher = { kind: "shell", idIn: recordedShell };
+
+const printedShell = printed(/Command running in background with ID: ([\w-]+)/);
+
+/** A Bash call with `run_in_background`. */
+const BACKGROUND_SHELL: Launcher = { kind: "shell", idIn: (answer) => recordedShell(answer) ?? printedShell(answer) };
+
+/** An Agent call's input does not say whether it runs in the background (they do by default), so only its result tells: anchored, as a report can QUOTE a launch. */
+const AGENT: Launcher = { kind: "agent", idIn: printed(/^Async agent launched successfully[\s\S]*?\bagentId: ([\w-]+)/) };
+
+/** A message to a finished agent starts it again, under the same id. */
+const RESUMED_AGENT: Launcher = { kind: "agent", idIn: printed(/"resumedAgentId":"([\w-]+)"/), revives: true };
+
+/** By tool name, for a call whose input asks for nothing else. `Task` is the Agent tool's earlier name. */
+const LAUNCHERS: ReadonlyMap<unknown, Launcher> = new Map([
+  ["Bash", MOVED_SHELL],
+  ["Monitor", { kind: "monitor", idIn: printed(/Monitor started \(task ([\w-]+)/) }],
+  ["Agent", AGENT],
+  ["Task", AGENT],
+  ["SendMessage", RESUMED_AGENT],
+]);
+
+/** What the lines read so far say: the calls awaiting a result, the work started, the ids ended, and the notices already counted. */
+type Tally = Readonly<{ pending: Map<string, Launcher>; started: Map<string, Kind>; ended: Set<string>; notices: Set<string> }>;
 
 /**
- * The background work a session's transcript shows as live. A Bash call with `run_in_background: true`, answered `Command running in background with
- * ID: <id>`, is a shell; a Monitor, answered `Monitor started (task <id>, ...`, is a monitor. Each ends on its `<task-notification>` (in a user message or
- * a queue operation) with a `<status>` of completed, failed, killed or stopped, or an expiry notice (a Monitor that ran out of time), or on a TaskStop
- * call naming its id. A notification with no status and no expiry is an event of a running monitor, and ends nothing.
+ * The background work a session's `transcript` shows as live. A shell is a Bash call with `run_in_background` answered `Command running in background
+ * with ID: <id>`, or any Bash call whose record has a `backgroundTaskId` (Claude Code moved it there); a monitor is a Monitor answered
+ * `Monitor started (task <id>, ...`; an agent is an Agent call answered `Async agent launched successfully ... agentId: <id>`, or a SendMessage
+ * answered with the `resumedAgentId` it started again. Each ends on its `<task-notification>` (in a user message or a queue operation) with a
+ * `<status>` of completed, failed, killed or stopped, or an expiry notice (a Monitor that ran out of time), or on a TaskStop call naming its id. A
+ * notification with no status and no expiry is an event of a running monitor, and ends nothing.
  */
 export function liveBackgroundWork(transcript: string): LiveBackgroundWork {
-  const pending = new Map<string, Kind>();
-  const started = new Map<string, Kind>();
-  const ended = new Set<string>();
-  for (const line of transcript.split("\n")) {
-    const record = line.trim() === "" ? null : recordOf(line);
-    if (record === null) continue;
-    const message = record.message as { content?: unknown } | undefined;
-    if (record.type === "assistant" && Array.isArray(message?.content)) {
-      for (const block of message.content as Record<string, unknown>[]) {
-        if (block.type !== "tool_use") continue;
-        const input = (block.input ?? {}) as Record<string, unknown>;
-        if (block.name === "Bash" && input.run_in_background === true) pending.set(String(block.id), "shell");
-        else if (block.name === "Monitor") pending.set(String(block.id), "monitor");
-        else if (block.name === "TaskStop") for (const value of Object.values(input)) if (typeof value === "string") ended.add(value);
-      }
-    }
-    if (record.type === "user" && Array.isArray(message?.content)) {
-      for (const block of message.content as Record<string, unknown>[]) {
-        if (block.type !== "tool_result" || !pending.has(String(block.tool_use_id))) continue;
-        const text = textOf(block.content);
-        const shell = /Command running in background with ID: ([\w-]+)/.exec(text);
-        const monitor = /Monitor started \(task ([\w-]+)/.exec(text);
-        const kind = pending.get(String(block.tool_use_id))!;
-        const id = kind === "shell" ? shell?.[1] : monitor?.[1];
-        if (id !== undefined) started.set(id, kind);
-        pending.delete(String(block.tool_use_id));
-      }
-    }
-    const notice = notificationOf(record);
-    if (notice !== null && (/^<status>(completed|failed|killed|stopped)<\/status>$/m.test(notice.body) || /\[Monitor expired/.test(notice.body))) ended.add(notice.id);
-  }
-  const live = [...started].filter(([id]) => !ended.has(id));
-  return { shells: live.filter(([, kind]) => kind === "shell").map(([id]) => id), monitors: live.filter(([, kind]) => kind === "monitor").map(([id]) => id) };
+  const tally: Tally = { pending: new Map(), started: new Map(), ended: new Set(), notices: new Set() };
+  for (const record of recordsOf(transcript)) readRecord(record, tally);
+  return liveIn(tally);
 }
 
-/** A line's JSON record, or null when the line is not JSON: such a line is skipped, never fatal. */
+/** Each line of `transcript` that is a JSON record. */
+function recordsOf(transcript: string): Record<string, unknown>[] {
+  return transcript.split("\n").map(recordOf).filter((record) => record !== null);
+}
+
+/** Adds what one `record` says to the `tally`. */
+function readRecord(record: Record<string, unknown>, tally: Tally): void {
+  for (const block of blocksOf(record, "assistant")) readCall(block, tally);
+  for (const block of blocksOf(record, "user")) readResult(block, record.toolUseResult, tally);
+  readNotice(record, tally);
+}
+
+/** The content blocks of a `record` of `type`, or none for any other record. */
+function blocksOf(record: Record<string, unknown>, type: "assistant" | "user"): readonly Record<string, unknown>[] {
+  const content = contentOf(record);
+  return record.type === type && Array.isArray(content) ? content as Record<string, unknown>[] : [];
+}
+
+/** The content of a `record`'s message. */
+function contentOf(record: Record<string, unknown>): unknown {
+  return (record.message as { content?: unknown } | undefined)?.content;
+}
+
+/** An assistant's `block`: a tool call that can start background work awaits its result, and a TaskStop ends the ids it names, in the `tally`. */
+function readCall(block: Record<string, unknown>, tally: Tally): void {
+  if (block.type !== "tool_use") return;
+  const launcher = launcherOf(block);
+  if (launcher !== undefined) tally.pending.set(String(block.id), launcher);
+  if (block.name === "TaskStop") endNamed(block.input, tally);
+}
+
+/** How the tool call `block` would start background work, or undefined when it cannot. */
+function launcherOf(block: Record<string, unknown>): Launcher | undefined {
+  const input = block.input as { run_in_background?: unknown } | undefined;
+  return block.name === "Bash" && input?.run_in_background === true ? BACKGROUND_SHELL : LAUNCHERS.get(block.name);
+}
+
+/** Ends in the `tally` every id a TaskStop's `input` names. */
+function endNamed(input: unknown, tally: Tally): void {
+  for (const value of Object.values(input ?? {})) if (typeof value === "string") tally.ended.add(value);
+}
+
+/** A user's `block` and its record's `fields`: an awaited call's answer that names an id started that work in the `tally`; any other started nothing. */
+function readResult(block: Record<string, unknown>, fields: unknown, tally: Tally): void {
+  const callId = String(block.tool_use_id);
+  const launcher = tally.pending.get(callId);
+  if (block.type !== "tool_result" || launcher === undefined) return;
+  tally.pending.delete(callId);
+  const id = launcher.idIn({ text: textOf(block.content), fields });
+  if (id !== undefined) markStarted(id, launcher, tally);
+}
+
+/** Records in the `tally` the work `id` as started by `launcher`, live again when the launcher revives one that ended. */
+function markStarted(id: string, launcher: Launcher, tally: Tally): void {
+  tally.started.set(id, launcher.kind);
+  if (launcher.revives) tally.ended.delete(id);
+}
+
+/**
+ * A `record`'s notification that says its work is over ends it in the `tally`. Claude Code writes one notice more than once (queued, then delivered),
+ * so a repeat is skipped: a late copy of an agent's first ending would otherwise end the run that resumed it.
+ */
+function readNotice(record: Record<string, unknown>, tally: Tally): void {
+  const notice = notificationOf(record);
+  if (notice === null || tally.notices.has(notice.body)) return;
+  tally.notices.add(notice.body);
+  if (saysWorkIsOver(notice.body)) tally.ended.add(notice.id);
+}
+
+/** Whether a notification's `body` says its work ended: a final status, or a Monitor's expiry. */
+function saysWorkIsOver(body: string): boolean {
+  return /^<status>(completed|failed|killed|stopped)<\/status>$/m.test(body) || /\[Monitor expired/.test(body);
+}
+
+/** The work the `tally` shows as started and not ended. */
+function liveIn(tally: Tally): LiveBackgroundWork {
+  const live = [...tally.started].filter(([id]) => !tally.ended.has(id));
+  const idsOf = (wanted: Kind) => live.filter(([, kind]) => kind === wanted).map(([id]) => id);
+  return { shells: idsOf("shell"), monitors: idsOf("monitor"), agents: idsOf("agent") };
+}
+
+/** A `line`'s JSON record, or null when the line is not JSON: such a line is skipped, never fatal. */
 function recordOf(line: string): Record<string, unknown> | null {
   try {
     const record = JSON.parse(line) as unknown;
@@ -63,7 +161,7 @@ function recordOf(line: string): Record<string, unknown> | null {
   }
 }
 
-/** The text of a message's content: a string, or the text blocks of a list. */
+/** The text of a message's `content`: a string, or the text blocks of a list. */
 function textOf(content: unknown): string {
   if (typeof content === "string") return content;
   if (!Array.isArray(content)) return "";
@@ -71,31 +169,25 @@ function textOf(content: unknown): string {
 }
 
 /**
- * The last text the assistant wrote in a session's transcript, or "" when it wrote none: the question a grill run asked before its turn ended, when
+ * The last text the assistant wrote in a session's `transcript`, or "" when it wrote none: the question a grill run asked before its turn ended, when
  * the Stop payload does not carry the message (A11-129). A turn of tool calls only leaves the text of the turn before it. PURE.
  */
 export function lastAssistantText(transcript: string): string {
-  let last = "";
-  for (const line of transcript.split("\n")) {
-    const record = line.trim() === "" ? null : recordOf(line);
-    if (record?.type !== "assistant") continue;
-    const text = textOf((record.message as { content?: unknown } | undefined)?.content).trim();
-    if (text !== "") last = text;
-  }
-  return last;
+  const said = recordsOf(transcript).filter((record) => record.type === "assistant").map((record) => textOf(contentOf(record)).trim());
+  return said.findLast((text) => text !== "") ?? "";
 }
 
-/** A `<task-notification>` a user message or a queue operation carries: its task id and its text. Null for any other record. */
+/** A `<task-notification>` that a user message or a queue operation `record` carries: its task id and its text. Null for any other record. */
 function notificationOf(record: Record<string, unknown>): { id: string; body: string } | null {
   if (record.type !== "user" && record.type !== "queue-operation") return null;
-  const text = record.type === "user" ? textOf((record.message as { content?: unknown } | undefined)?.content) : textOf(record.content);
+  const text = textOf(record.type === "user" ? contentOf(record) : record.content);
   if (!text.trimStart().startsWith("<task-notification>")) return null;
   const id = /<task-id>([\w-]+)<\/task-id>/.exec(text)?.[1];
   return id === undefined ? null : { id, body: text };
 }
 
 /**
- * The background work a pane's status line counts: `⏵⏵ bypass permissions on · 1 shell, 1 monitor` (verified on a live pane, 2026-10-17). Zero for
+ * The background work a `pane`'s status line counts: `⏵⏵ bypass permissions on · 1 shell, 1 monitor` (verified on a live pane, 2026-10-17). Zero for
  * each kind the pane does not show, so a pane with no background work reads as zero, and a pane that cannot be read is the caller's to judge.
  */
 export function paneBackgroundWork(pane: string): PaneBackgroundWork {
