@@ -4,6 +4,7 @@
  * `dependabot-auto.yml` on `pull_request_target`, 2026-12-04). A workflow is stuck on an event when its newest {@link STUCK_AFTER} completed runs on that event all ended `startup_failure`. The runs are taken apart by event, because
  * one workflow can have a trigger that starts and one that never does: `dependabot-auto.yml` ran on `workflow_run` beside its failing `pull_request_target`, and the runs of the one hid the other's. PURE.
  */
+import { parse } from "yaml";
 import type { WorkflowRunBrief } from "../../plugins/contracts/code-host.ts";
 
 /** How many newest completed runs on one event must all have ended `startup_failure`: the ticket's "N≈3". One run that started among them clears it. */
@@ -19,7 +20,7 @@ export const STARTUP_FAILURE = "startup_failure";
 export type StuckWorkflow = Readonly<{ workflow: string; name: string; event: string; streak: number; first: WorkflowRunBrief; newest: WorkflowRunBrief }>;
 
 /**
- * The workflows stuck after a read of `runs`, given those found stuck before (`previous`). A trigger found stuck before stays stuck until a run on it is read that started: one read sees only the newest runs, and a stuck trigger
+ * The workflows stuck after a read of `runs`, given those found stuck before (`previous`). A trigger found stuck before stays stuck until a run on it is read that started (or {@link withoutUndeclared} drops it, its workflow no longer declaring the event): one read sees only the newest runs, and a stuck trigger
  * whose failures left that window has not started since. It keeps its first failing run, and its streak grows by the failures read since its newest. A trigger not stuck before is stuck as {@link stuckWorkflows} finds it, after `atLeast` failures. PURE.
  */
 export function stillStuck(previous: readonly StuckWorkflow[], runs: readonly WorkflowRunBrief[], atLeast: number = STUCK_AFTER): StuckWorkflow[] {
@@ -41,6 +42,46 @@ export function stuckWorkflows(runs: readonly WorkflowRunBrief[], atLeast: numbe
     const streak = leadingFailures(trigger);
     return streak >= atLeast ? [{ workflow: trigger[0].workflow, name: trigger[0].name, event: trigger[0].event, streak, first: trigger[streak - 1], newest: trigger[0] }] : [];
   }).sort((a, b) => b.newest.createdAt - a.newest.createdAt);
+}
+
+/**
+ * What a workflow file declares, by its path: the events its `on:` names, `"missing"` when the file is gone from the default branch, or null when that could not be told (the read failed, or the text does not parse).
+ * A path with no entry is one nobody asked about. Null and no entry are both "could not tell".
+ */
+export type DeclaredEvents = ReadonlyMap<string, ReadonlySet<string> | "missing" | null>;
+
+/**
+ * The stuck triggers that remain once each is checked against its workflow file as it is on the default branch (`declared`). A trigger whose file is `"missing"`, or whose `on:` lacks its event, can never create another run, so no run
+ * that started will ever clear it: it is dropped. A trigger whose file declares its event, or that `declared` has null or no entry for (could not tell), is kept: a detector that cleared on "could not tell" would hide the incident it exists for. PURE.
+ * @param stuck the stuck triggers to check, each by its workflow path and its event
+ * @param declared what each workflow file declares, by path
+ */
+export function withoutUndeclared(stuck: readonly StuckWorkflow[], declared: DeclaredEvents): StuckWorkflow[] {
+  return stuck.filter(({ workflow, event }) => {
+    const entry = declared.get(workflow);
+    return entry === undefined || entry === null || (entry !== "missing" && entry.has(event));
+  });
+}
+
+/**
+ * The events a workflow file's `on:` declares, or null when `text` does not parse or has no readable `on:`. `on:` is a string (`on: push`), a list (`on: [push, pull_request]`) or a map (`on: { workflow_run: ... }`).
+ * Parsed with `yaml`'s default YAML 1.2 core schema, under which the key `on` stays the string "on": YAML 1.1 reads it as the boolean `true`. PURE.
+ */
+export function declaredEvents(text: string): ReadonlySet<string> | null {
+  const on = onOf(text);
+  if (typeof on === "string") return new Set([on]);
+  if (Array.isArray(on)) return on.every((event) => typeof event === "string") ? new Set(on as string[]) : null;
+  return typeof on === "object" && on !== null ? new Set(Object.keys(on)) : null;
+}
+
+/** The value of the top-level `on` key of the workflow `text`, or undefined when the text does not parse, is not a map, or has none. PURE. */
+function onOf(text: string): unknown {
+  try {
+    const document: unknown = parse(text);
+    return typeof document === "object" && document !== null && !Array.isArray(document) ? (document as Record<string, unknown>).on : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** `before`, a trigger stuck at an earlier read, with the failures of `read` (its runs now, newest first, none of which started) that are newer than its newest run added. PURE. */

@@ -3,13 +3,15 @@
  * The workflow-startups source of the board's signals (A11-534). Every {@link READ_EVERY_MS}, at a tracker refresh, it reads the newest {@link RUNS_READ} workflow runs of each repository the board serves through the code host
  * (`recentWorkflowRuns`, contract 4.7), finds the workflows stuck on an event (`detect.ts`), keeps them in its record (`state.ts`), and writes one `workflow-not-starting` signal for each (`../board-signals/store.ts`), which
  * `needs_attention` lists. A trigger that never starts ends `startup_failure` with no job and turns no check red, so without this nothing reports it. A code host without the read is left alone and given no signal.
+ * A stuck trigger is checked at every read against its workflow file on the default branch (`readRepoPath`, contract 4.5; A11-605): once the file is gone, or its `on:` no longer names the event, no run on it is ever created, so none that
+ * started would clear it, and it is dropped. A file that cannot be read or parsed drops nothing.
  */
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import { type BoardSignal, setSignals } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { log } from "../pool-state.ts";
 import { type OriginReader, reviewedRepositoriesOf, warmOrigins } from "../reviewer-port.ts";
-import { STARTUP_FAILURE, type StuckWorkflow, stillStuck, workflowTarget } from "./detect.ts";
+import { type DeclaredEvents, declaredEvents, STARTUP_FAILURE, type StuckWorkflow, stillStuck, withoutUndeclared, workflowTarget } from "./detect.ts";
 import { loadStartups, saveStartups, type StartupsRecord } from "./state.ts";
 
 /** How often the runs are read: one call per repository each time. The incident this answers went unseen for 20 hours. */
@@ -58,13 +60,54 @@ async function readAll(ctx: PoolContext, reads: StartupReads): Promise<void> {
 /** What one read takes a repository with: the board, the reads, and the record as it was `before` the read. */
 type RepositoryRead = Readonly<{ ctx: PoolContext; reads: StartupReads; before: StartupsRecord }>;
 
-/** The workflows of `repository` stuck after its runs are read through the code host of `ctx`'s board; when they could not be read, those the record held `before`, said through the log of `reads`. */
+/**
+ * The workflows of `repository` stuck after its runs are read through the code host of `ctx`'s board, each checked against its workflow file as it is now on the default branch ({@link withoutUndeclaredFiles}): a trigger the file no longer
+ * declares can create no run, so no run that started would ever clear it. When the runs could not be read, those the record held `before`, said through the log of `reads`.
+ */
 async function readRepository({ ctx, reads, before }: RepositoryRead, repository: string): Promise<readonly StuckWorkflow[]> {
   const previous = before[repository] ?? [];
   const runs = await ctx.codeHost.recentWorkflowRuns!(repository, RUNS_READ).catch(() => null);
-  if (runs !== null) return stillStuck(previous, runs);
-  reads.say(`workflow startups: the workflow runs of ${repository} could not be read, so what was found of it stands until the next read`);
-  return previous;
+  if (runs === null) {
+    reads.say(`workflow startups: the workflow runs of ${repository} could not be read, so what was found of it stands until the next read`);
+    return previous;
+  }
+  const { kept, lines } = await withoutUndeclaredFiles({ codeHost: ctx.codeHost, repository, previous }, stillStuck(previous, runs));
+  lines.forEach((line) => reads.say(line));
+  return kept;
+}
+
+/** What a check of stuck triggers against their files is made with: the code host, the repository (`owner/name`), and the triggers a read of it reported `previous`ly. */
+type FileCheck = Readonly<{ codeHost: Pick<CodeHost, "readRepoPath">; repository: string; previous: readonly StuckWorkflow[] }>;
+
+/**
+ * The triggers of `stuck` that remain once each is checked against its workflow file at the default branch of the repository of `check` (`kept`), and the lines to say of those dropped (`lines`). Only a trigger reported before is said to be dropped,
+ * so the log does not repeat itself while the failures a fixed workflow left stay among the newest runs.
+ */
+async function withoutUndeclaredFiles(check: FileCheck, stuck: readonly StuckWorkflow[]): Promise<Readonly<{ kept: StuckWorkflow[]; lines: string[] }>> {
+  const declared = await declaredBy(check.codeHost, check.repository, stuck);
+  const kept = withoutUndeclared(stuck, declared);
+  const dropped = stuck.filter((each) => !kept.includes(each) && check.previous.some(({ workflow, event }) => workflow === each.workflow && event === each.event));
+  return { kept, lines: dropped.map((each) => droppedLine(check.repository, each, declared)) };
+}
+
+/** The line the log says of `trigger`, a trigger of `repository` that was reported and now is not, with why: `declared` says its file is gone, or no longer names its event. PURE. */
+const droppedLine = (repository: string, trigger: StuckWorkflow, declared: DeclaredEvents): string =>
+  `workflow startups: ${repository} ${trigger.workflow} ${declared.get(trigger.workflow) === "missing" ? "is gone from its default branch" : `no longer declares ${trigger.event} on its default branch`}, so it is no longer reported`;
+
+/**
+ * What the workflow files of `stuck` declare at the default branch of `repository`, each path read once through `codeHost`'s `readRepoPath` (contract 4.5): `"missing"` for a file that is gone, its events for a text that parses, and null for
+ * everything else (a read that answered null or rejected, a file that is binary, too large or a directory, a text that does not parse). A code host without `readRepoPath` is asked nothing and answers for no path. A path no entry is
+ * for, and a null, both keep a trigger stuck. Read at every sweep, not only for a trigger with no run in the window, because the failures a fixed workflow left stay in the window for about a day and would find it stuck again.
+ */
+async function declaredBy(codeHost: Pick<CodeHost, "readRepoPath">, repository: string, stuck: readonly StuckWorkflow[]): Promise<DeclaredEvents> {
+  const read = codeHost.readRepoPath?.bind(codeHost);
+  if (read === undefined) return new Map();
+  const paths = [...new Set(stuck.map(({ workflow }) => workflow))];
+  const answers = await Promise.all(paths.map(async (path) => {
+    const answer = await read(repository, path).catch(() => null);
+    return [path, answer?.kind === "missing" ? "missing" : answer?.kind === "file" ? declaredEvents(answer.text) : null] as const;
+  }));
+  return new Map(answers);
 }
 
 /**
