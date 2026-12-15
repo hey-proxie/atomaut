@@ -34,7 +34,7 @@ function voice({ settings = {}, players = ["ffplay", "afplay"], over = {}, ...op
   const logged: string[] = [];
   const another = () => createVoiceProvider({
     settings: voiceSettings(settings), fetch: servers.fetch, processes, findProgram: (name) => (players.includes(name) ? `/bin/${name}` : null), stateDir,
-    temporaryDirectory, now: Date.now, sleep: realSleep, log: (line) => logged.push(line), ...over,
+    temporaryDirectory, now: Date.now, sleep: realSleep, log: (line) => logged.push(line), program: { binary: "/opt/node", pid: process.pid }, ...over,
   });
   return { provider: another(), another, processes, servers, logged, stateDir, temporaryDirectory };
 }

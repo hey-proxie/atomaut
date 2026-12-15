@@ -23,9 +23,41 @@ It needs, on the same machine:
 - an OpenAI-compatible speech server (Kokoro), by default at `http://127.0.0.1:8880/v1`;
 - microphone permission for the program that runs the listener.
 
-`agent-org doctor` says which of these is missing, by name. `agent-org messaging:listen` runs the listener.
+`agent-org doctor` says which of these is missing, by name. `agent-org messaging:listen` runs the listener, or, as a service on a Mac, `agent-org start listener` does (below).
 
 The capture uses `avfoundation`, so listening works on macOS only.
+
+## Running it on macOS as a service
+
+`agent-org start listener` writes a launchd user agent, `io.github.agent-org.listener`, that runs `agent-org messaging:listen`, loads it, and starts it at every login. It is not started by `agent-org onboard`: an always-on
+microphone is switched on on purpose. The log is `~/.agent-org/logs/listener.log`. On Linux the command refuses, since there the `chairman-listen` host unit runs the listener.
+
+- **It is restarted if it crashes**, ten seconds after, and **not if it refuses**: a setting it will not accept, a second listener already running, or no GitHub account declared. The log says why it ended, and it stays
+  stopped until the next `agent-org start listener`.
+- **It waits for Whisper and Kokoro** (`com.voicemode.whisper` and `com.voicemode.kokoro`), for up to 60 s, before it opens the microphone. After 60 s it ends, and launchd starts it again.
+- **`agent-org stop listener`** is the hard mute: the agent is stopped and disabled, the microphone is closed, and it does not return at login until you run `agent-org start listener` again.
+- **It shows that it is listening** twice. While `ffmpeg` records, macOS shows its orange microphone indicator in the menu bar. And the first time a listener hears the microphone it plays the `Bottle` sound, the one that
+  means listening and asleep until it hears "hey Claude". `"earcons": false` silences the sound, and not the indicator.
+
+### The microphone grant
+
+macOS gives the microphone to a program, not to a person, and **a program it has not granted is not refused: it is given silence** (every sample zero), so the listener would run, hear nothing and look well. Two programs are
+involved, so there are two grants and two doctor rows:
+
+| Row | Whose grant | Where it comes from |
+| --- | --- | --- |
+| `voice microphone` | the terminal app that runs `agent-org doctor` | doctor records 3 s itself |
+| `voice listener microphone` | the `node` that runs the service | the running listener says so in `<state>/voice/microphone.json` |
+
+Either fails with `only digital silence` and says where to turn it on: **System Settings › Privacy & Security › Microphone**. The listener checks for itself too: after 3 s of nothing but zeros it logs
+`the microphone gives digital silence: macOS has not granted the microphone to <node>`, and tries the microphone again every 30 s, so a grant given in System Settings is picked up without a restart.
+
+The grant is given the first time, by a prompt, when the service starts with the Mac unlocked and you allow it. If no prompt came and `node` is not in the list, run `agent-org stop listener; agent-org start listener` with the
+Mac unlocked.
+
+**Which node holds it.** The service runs `node` itself, and for Homebrew the path that does not change with an upgrade, `/opt/homebrew/opt/node/bin/node` (`<prefix>/opt/node@22/bin/node` for a versioned formula), when that
+file is there. Any other node, such as one from nvm, is run by the path it has, which holds its version: **each upgrade of that node is a new program to macOS, and the grant goes**. Install node with Homebrew, or expect
+`voice listener microphone` to fail after an upgrade and grant it again. Whether macOS keeps the grant when Homebrew itself upgrades node is not known until it has been seen: `agent-org doctor` is what says when it did not.
 
 ## Talking to it
 
@@ -67,6 +99,6 @@ All are keys of `messaging`.
 - **Asleep:** only utterances shorter than 2.5 s are transcribed, to hear the wake phrase. What was not the wake phrase is dropped: no ledger line, no log, no queue.
 - **Awake:** what you say goes where every message goes. The ledger holds its length and SHA-256, never the words.
 - **Audio** stays in memory. The one sound file ever written is a reply played by `afplay`: it is readable by you alone and removed after playing.
-- `<state>/voice/` holds the speech queue, which every process shares, so two replies never overlap: numbers and pids, no text.
+- `<state>/voice/` holds the speech queue, which every process shares, so two replies never overlap: numbers and pids, no text. It also holds `microphone.json`, which says whether the listener hears or only gets silence, with the program and its pid, for `agent-org doctor`: no audio and no words.
 
 Whoever is in the room can speak to it. The liaison is told that nobody verified who spoke, and nothing said can approve anything.
