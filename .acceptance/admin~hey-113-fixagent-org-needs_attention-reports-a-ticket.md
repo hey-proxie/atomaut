@@ -5,7 +5,9 @@ HEY-113: the stall detector does not list a queued run that waits on its blocker
 Acceptance:
 ```bash
 npm run typecheck && npm run lint
-pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/stalls/detect.test.ts src/ticket-mode/stalls/sweep.test.ts
+pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/stalls/detect.test.ts
 ```
+
+`sweep.test.ts` also covers the written signal but reads the host token, so it runs in `check:changed` and CI, not here.
 
 Mutation: make `isHeldByWait` return false, and the HEY-113 blocked-run tests and the A11-552 "moved 10 min ago" tests fail; make it return true, and the kept unblocked-run tests (`A11-552: a queued run whose last event is 4 h old is listed...`) and the HEY-113 canceled, completed and fault cases fail.
