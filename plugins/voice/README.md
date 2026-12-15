@@ -1,7 +1,7 @@
 # voice
 
 The messaging provider that is a voice: you say "hey Claude", ask, and hear the liaison's answer. It runs a microphone loop on the machine of the project, and no model: speech is
-transcribed by a Whisper and synthesised by a Kokoro that already run on that machine. It is off unless `project.json` names it.
+transcribed by a Whisper and synthesised by a Kokoro that already run on that machine. It is off unless `project.json` names it (or, on a ticket-only host, the `tickets.messaging` key of its host file).
 
 ## Turning it on
 
@@ -11,7 +11,13 @@ In `.agent-org/project.json`:
 "messaging": { "provider": "voice", "liveDelivery": ["liaison"] }
 ```
 
-`agent-org plugin install voice --replace` writes it over a Telegram project: Telegram's files are dropped, and `summary`, `milestones` and `liveDelivery` stay. The way back names the files again:
+A ticket-only host (a host file with a `tickets` block and no project) has no `project.json`: it sets the same keys under `tickets.messaging` in its host file, and `agent-org plugin install voice` writes them there:
+
+```json
+"tickets": { "messaging": { "provider": "voice", "liveDelivery": ["liaison"] } }
+```
+
+On a project, `agent-org plugin install voice --replace` writes the key over a Telegram project: Telegram's files are dropped, and `summary`, `milestones` and `liveDelivery` stay. The way back names the files again:
 `agent-org plugin install telegram --replace --set tokenFile=… --set chairmanFile=…`. The Settings page cannot make that switch back, since it gives no files.
 
 It takes no `tokenFile` and no `chairmanFile`, and there is nothing to pair. `liveDelivery` is recommended: without it, what you say while the liaison works waits until it is free.

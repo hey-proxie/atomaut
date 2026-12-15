@@ -7,13 +7,13 @@
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { attemptAsync, messageOf } from "../lib/attempt.ts";
-import { MessagingConfigRefusal, readMessagingConfig } from "../messaging/config.ts";
+import { MessagingConfigRefusal, readMessagingConfig, readTicketHostMessagingConfig } from "../messaging/config.ts";
 import { loadMessagingModule, messagingPluginDeps, pluginSettingsOf } from "../messaging/plugin.ts";
+import { isObject } from "../ticket-mode/json-value.ts";
 import { projectPathOf } from "../ticket-mode/settings-read.ts";
+import { hasTicketOnlyShape } from "../ticket-mode/ticket-only-shape.ts";
 import type { PluginCheck } from "./manifest.ts";
-import type { MessagingState } from "./view.ts";
-
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+import { HOST_MESSAGING, type MessagingState } from "./view.ts";
 
 /** The messaging state for the host file at `hostPath`: a host file that cannot be read says so. */
 export async function messagingStateOfFile(hostPath: string, projectPath?: string): Promise<MessagingState> {
@@ -24,14 +24,31 @@ export async function messagingStateOfFile(hostPath: string, projectPath?: strin
   return (read.ok ? read.value : null) ?? { provider: null, why: `the host file ${hostPath} cannot be read, so project.json is not found` };
 }
 
-/** The messaging state of the primary project (or `projectPath`, a test's) for a parsed host file. */
-export async function messagingStateOf(host: Record<string, unknown>, projectPath?: string): Promise<MessagingState> {
+/**
+ * The messaging state of the primary project (or `projectPath`, a test's) for the parsed host file `host`, or of its `tickets.messaging` when the host is ticket-only: the host's shape alone
+ * (`hasTicketOnlyShape`) says it has no project (HEY-102), and then the key is read from the host file through the same reader.
+ */
+export function messagingStateOf(host: Record<string, unknown>, projectPath?: string): Promise<MessagingState> {
+  return projectPath === undefined && hasTicketOnlyShape(host) ? Promise.resolve(stateOfTicketHost(host)) : stateOfProject(host, projectPath);
+}
+
+/** The state of the project's `messaging` key: the file at `projectPath`, or the primary's of the parsed host file `host`. A project that cannot be resolved or read is a state with its reason. */
+async function stateOfProject(host: Record<string, unknown>, projectPath?: string): Promise<MessagingState> {
   try {
     const path = projectPath ?? (await projectPathOf({}, host));
     return path === null ? { provider: null, why: "this machine declares no project, so messaging is not configured" } : stateOfProjectFile(path);
   } catch (error) {
     return { provider: null, why: `project.json could not be read: ${messageOf(error)}` };
   }
+}
+
+/** What the `tickets.messaging` key of the ticket-only parsed host file `host` says: the same words as a project's, naming the host file. */
+function stateOfTicketHost(host: Record<string, unknown>): MessagingState {
+  const { messaging } = host.tickets as Record<string, unknown>;
+  if (!isObject(messaging)) return { provider: null, why: "host.json's tickets.messaging is not set, so messaging is off", place: HOST_MESSAGING };
+  if (typeof messaging.provider !== "string") return { provider: null, why: "host.json's tickets.messaging names no provider", place: HOST_MESSAGING };
+  const { provider, enabled, ...settings } = messaging;
+  return { provider: String(provider), enabled: enabled !== false, settings, place: HOST_MESSAGING };
 }
 
 /** What the `messaging` key of the project file at `path` says. Throws for a file that cannot be read or parsed. */
@@ -44,18 +61,23 @@ function stateOfProjectFile(path: string): MessagingState {
 }
 
 /**
- * The doctor rows the enabled messaging plugin declares, for the files the project's `messaging` key resolves to (A11-162): the key is read by the messaging reader (which resolves `~` and
+ * The doctor rows the enabled messaging plugin declares, for the files the messaging key resolves to (A11-162; a ticket-only host's `tickets.messaging`, HEY-102): the key is read by the messaging reader (which resolves `~` and
  * confines each path to `~/.config/agent-org/`), the plugin is loaded from the registry, and its checks are asked. A key the reader refuses is the failure, in the reader's words; a project
  * with no messaging, or with the plugin switched off, has no rows. THROWS the reader's or the loader's refusal, and the caller says it as a row.
  */
-export async function messagingChecksOfFile(hostPath: string, context: Readonly<{ env: Readonly<Record<string, string | undefined>>; home: string }>): Promise<readonly PluginCheck[]> {
+export async function messagingChecksOfFile(hostPath: string, context: Readonly<{ env: Readonly<Record<string, string | undefined>>; home: string; fetch?: typeof fetch }>): Promise<readonly PluginCheck[]> {
   const host: unknown = JSON.parse(readFileSync(hostPath, "utf8"));
-  const path = await projectPathOf({}, isObject(host) ? host : {});
-  if (path === null) return [];
-  const config = readMessagingConfig(dirname(dirname(path)), { home: context.home });
+  const config = await configOfHostFile(hostPath, host, context.home);
   if (!config.enabled) return [];
   const { module } = await loadMessagingModule(config.provider);
   return module.doctorChecks(pluginSettingsOf(config), messagingPluginDeps(context));
+}
+
+/** What the messaging key of the machine says: for the parsed host file `host` at `hostPath`, a ticket-only host's `tickets.messaging`, or the primary project's `messaging`, and off for a machine that declares no project; `home` anchors the secret directory. */
+async function configOfHostFile(hostPath: string, host: unknown, home: string): Promise<ReturnType<typeof readMessagingConfig>> {
+  if (hasTicketOnlyShape(host)) return readTicketHostMessagingConfig(hostPath, { home });
+  const path = await projectPathOf({}, isObject(host) ? host : {});
+  return path === null ? { enabled: false } : readMessagingConfig(dirname(dirname(path)), { home });
 }
 
 export { MessagingConfigRefusal };

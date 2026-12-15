@@ -27,6 +27,7 @@ import type { Catalog } from "../plugins/manifest.ts";
 import type { ReviewCommentMatcher } from "../plugins/contracts/review-comments.ts";
 import { defaultCatalog, isTrackerConnector, pluginNamed } from "../plugins/registry.ts";
 import { TicketSettingsRefusal } from "./settings-refusal.ts";
+import { hasTicketOnlyShape } from "./ticket-only-shape.ts";
 import { DEFAULT_PUBLISH_WHEN, PUBLISH_WHEN, type PublishWhen } from "./board-view/publish-when.ts";
 import { defaultTakenStates } from "./pick-taken.ts";
 import { randomBytes } from "node:crypto";
@@ -377,6 +378,7 @@ export function parseTicketSettings(host: unknown, home: string = homedir(), mac
   const repos = Object.fromEntries(Object.entries(clones).map(([name, path]) => [name, absolutePath(path, `clones.${name}`)]));
   const tickets = host.tickets ?? {};
   if (!isObject(tickets)) throw new TicketSettingsRefusal("tickets", "must be an object when present");
+  refuseMessagingOfAHostWithAProject(host, tickets);
   const stateDir = host.stateDir === undefined ? join(home, ".local", "state", "agent-org") : absolutePath(host.stateDir, "stateDir");
   const session = tickets.herdrSession ?? "tickets";
   if (typeof session !== "string" || !/^[A-Za-z0-9_-]+$/.test(session)) throw new TicketSettingsRefusal("tickets.herdrSession", "must be a herdr session name");
@@ -443,6 +445,16 @@ export function parseTicketSettings(host: unknown, home: string = homedir(), mac
     stackRequired: stack.value ?? true,
     providers,
   });
+}
+
+/**
+ * `tickets.messaging` (in `tickets`, of the parsed host file `host`) is a ticket-only host's messaging (HEY-102). A host with a project holds messaging in its project's `messaging` key and reads no other
+ * source, so the key is refused by name there: one that is ignored without a word is a setting the person believes is in force.
+ */
+function refuseMessagingOfAHostWithAProject(host: Record<string, unknown>, tickets: Record<string, unknown>): void {
+  if (Object.hasOwn(tickets, "messaging") && !hasTicketOnlyShape(host)) {
+    throw new TicketSettingsRefusal("tickets.messaging", "is not read on a host that declares a project: messaging is set in its project.json's messaging key");
+  }
 }
 
 function absolutePath(value: unknown, field: string): string {
