@@ -15,3 +15,15 @@ Accepted departures from the plan, recorded on the ticket (https://linear.app/he
 1. A release counts as built with a verified `.ovis/server/releases/<v>/ovis-server` plus `dist/`, without requiring `bin/ovis-launcher`.
 2. `doctor.ts` is edited so that `doctor --fix` can retry an install the loop guard holds back.
 3. `docs/guide/services.md` says the terminal runs a release copy under `~/.agent-org/terminal/releases/`, not the plugin folder.
+
+## After merge
+
+The ticket's line: the terminal page loads with no "not built" text and `/api/health` reports `terminal_attach: true`.
+
+Runner: agent. A verifier run, which the board starts once a release with this change is installed on the host, runs the three commands below on that host, quotes their output, and records passed or failed at `POST /api/after-merge/HEY-78/<n>`. No person runs it. 7318 is the terminal's port on `ai-server`; on another host, use the port of `tickets.terminal`.
+
+1. `systemctl --user show agent-org-terminal.service -p ActiveState -p WorkingDirectory` prints `active`, and a folder under `~/.agent-org/terminal/releases/`. Without this, another process on the port could pass the next two.
+2. `curl -s http://127.0.0.1:7318/ | grep -c "not been built"` prints `0`.
+3. `curl -s http://127.0.0.1:7318/api/health` shows `"terminal_attach":true`.
+
+On `ai-server` on 2026-12-15, before this change: the unit is active but runs from the plugin's folder (1 fails), the page has no such text, after a build by hand (2 passes), and `terminal_attach` is `false` (3 fails).
