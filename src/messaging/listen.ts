@@ -201,9 +201,13 @@ function refusingGithub(): GithubWriter {
  * **A WALK IS AN OPTIONAL CAPABILITY OF A LISTENER THAT ANSWERS REQUESTS, SO IT DOES NOT TAKE THE LISTENER DOWN:** a project with no readable tracker is told on the journal, and a procedure is then refused
  * on its first press (`answers.ts`: no readers, nothing written) while every other request is answered as it was.
  *
- * `{{fleet.*}}` and `{{gate.*}}` read the files `hostFiles` names, so a `Verify:` over a worker power-on can be read (#3646).
+ * `{{fleet.*}}` and `{{gate.*}}` read the files `hostFiles` names, so a `Verify:` over a worker power-on can be read (#3646). A ticket-only host ({@link TICKET_ONLY_CHECKOUT}) has no `project.json` and no
+ * rows to walk, so it has none and says nothing.
  */
-export async function verifyingReaders({ root, now, err }: { root: string; now: () => number; err: (line: string) => void; }): Promise<Readers | undefined> {
+export const verifyingReaders = async (site: Parameters<typeof projectReaders>[0]): Promise<Readers | undefined> => site.root === TICKET_ONLY_CHECKOUT ? undefined : projectReaders(site);
+
+/** The walk-through readers of the project checked out at `root`, or none when its tracker or its host files cannot be read, which is said on `err`. */
+async function projectReaders({ root, now, err }: { root: string; now: () => number; err: (line: string) => void; }): Promise<Readers | undefined> {
   try {
     return createWatchReaders(trackerRepo(root), now, await hostFiles({ root, err: (line) => err(`messaging:listen: ${line}`) }));
   } catch (error) {

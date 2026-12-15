@@ -31,6 +31,7 @@ const { createFakeProvider } = await import("./fake-provider.ts");
 const { createIntentHandler } = await import("./intent.ts");
 const { checkMessage } = await import("./record.ts");
 const { verifyApproval } = await import("./session-queue.ts");
+const { TICKET_ONLY_CHECKOUT } = await import("./config.ts");
 
 const CHAIRMAN = Object.freeze({ userId: 4242, chatId: 4242 });
 /** The message id of a request the organisation sent: a reply to it is an answer, and a reply to anything else is conversation. */
@@ -586,6 +587,20 @@ describe("(#3646) the walk-through's readers are handed the fleet-watch files an
 
   test("CONTROL: the program passes what `hostFiles` named, and not nothing (the readers above would refuse if it did not)", () => {
     assert.match(SOURCE, /createWatchReaders\(trackerRepo\(root\), now, await hostFiles\(/);
+  });
+
+  test("a ticket-only host has no walk-through readers and says nothing about them: it has no project.json to name a tracker, and no rows to walk", async () => {
+    const lines: string[] = [];
+    assert.equal(await verifyingReaders({ root: TICKET_ONLY_CHECKOUT, now: Date.now, err: (line) => lines.push(line) }), undefined);
+    assert.deepEqual(lines, [], "no line at every start blaming a missing .agent-org/project.json");
+  });
+
+  test("CONTROL: a project checkout with no project.json still says on the journal that walk-throughs are off", async () => {
+    const root = mkdtempSync(join(scratch, "no-project-"));
+    const lines: string[] = [];
+    assert.equal(await verifyingReaders({ root, now: Date.now, err: (line) => lines.push(line) }), undefined);
+    assert.equal(lines.length, 1);
+    assert.match(lines[0], /^messaging:listen: walk-throughs are off, so a procedure brief is refused: .*ENOENT/);
   });
 });
 
