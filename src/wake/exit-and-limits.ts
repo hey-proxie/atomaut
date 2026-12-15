@@ -1,25 +1,26 @@
-import { existsSync, readdirSync } from "node:fs";
+
 import { homedir } from "node:os";
-import { join } from "node:path";
 import { ORDER_STALL_MINUTES } from "../org-health/thresholds.ts";
 import type { CanaryState } from "../org-health/fleet-build-readings.ts";
 import { REVIEWER_STATE_DIR } from "../work-gate/vocabulary.ts";
 import { rows } from "../plugins/rows.ts";
-import { accountLimitFlag, pauseRefusal, tickAccountLimit, type AccountLimit } from "../account-limit.ts";
-import { lastSaidIn, spentIn } from "../account-limit-message.ts";
+import { accountLimitFlag, tickAccountLimit, type AccountLimit } from "../account-limit.ts";
 
 // The message and its reset are read in one leaf, which ticket mode reads too (A11-434); re-exported here so the gate's importers keep their names.
 export { LIMIT_UNREADABLE_HOLD_MS, lastSaidIn, limitResetAt } from "../account-limit-message.ts";
 import { isLimitMenu } from "../worker-state.ts";
-import { reviewerInstance } from "../review-attribution.ts";
 import { inBuildReason, isInBuild, unansweredRefusal, lookupHeldRows } from "../row-claim/own-pr-health-rule.ts";
 import { SPARE_FAMILIES, familyMember } from "../arm-pr.ts";
 import { assertNoLeakInArgv } from "../lib/leak-patterns.ts";
-import { herdrAgentName, firstLine } from "../herdr-agents.ts";
+import { herdrAgentName } from "../herdr-agents.ts";
 import { defaultRun } from "../reviewer-gate-sync.ts";
 import { codeRepositoryOf } from "../ticket-mode/reviewer-gate/repository-scopes.ts";
 export { defaultRun } from "../reviewer-gate-sync.ts";
 export { codeRepositoryOf } from "../ticket-mode/reviewer-gate/repository-scopes.ts";
+import { type RowRef, rowMention } from "../ticket-mode/seat-prompt/delivered-text.ts";
+export { type RowRef, rowMention } from "../ticket-mode/seat-prompt/delivered-text.ts";
+import { SESSION_ID, WAKEABLE, limitSaidBy, sessionAllowance } from "../ticket-mode/seat-prompt/seat-allowance.ts";
+export { SESSION_ID, WAKEABLE, allowanceRefusal, sessionAllowance, transcriptOf, unavailableReason } from "../ticket-mode/seat-prompt/seat-allowance.ts";
 
 /**
  * `0` QUIET nothing to deliver; `1` ATTENTION an order had nowhere to go; `2` CANNOT_ASK herdr did not
@@ -27,9 +28,6 @@ export { codeRepositoryOf } from "../ticket-mode/reviewer-gate/repository-scopes
  * misuse is loud within a tick, and a refused read is never reported as a quiet org.
  */
 export const EXIT = { QUIET: 0, ATTENTION: 1, CANNOT_ASK: 2 };
-
-/** The only states that may receive a prompt. `blocked` is herdr's own refusal; `unknown` is no agent. */
-export const WAKEABLE = Object.freeze(["idle", "done"]);
 
 /**
  * The sessions herdr reports as `blocked` -- stopped mid-turn on a question nobody is going to answer.
@@ -53,91 +51,6 @@ export function blockedSessions(agents: { label: string; status: string; }[]): s
 }
 
 // --- #2256: A SESSION OUT OF ALLOWANCE CANNOT ANSWER, SO A PROMPT SENT TO IT IS NOT A DELIVERY ---
-
-/** herdr's own id for a claude session is the transcript's file name; nothing else is let into a path. */
-export const SESSION_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-
-/**
- * @param agent what `herdr agent get` says of the session
- */
-function allowanceOf(agent: any, home: string, now: number): ReturnType<typeof sessionAllowance> {
-  if (agent?.agent !== "claude") return { state: "clear" }; // a `codex` reviewer has another allowance and another message
-  const id = String(agent?.agent_session?.value ?? "");
-  if (!SESSION_ID.test(id)) return { state: "unknown", why: "herdr names no session id" };
-  const spent = limitSaidBy(id, home);
-  return spent !== null && spent.until > now ? { state: "limited", until: spent.until, text: spent.text } : { state: "clear" };
-}
-
-/**
- * The allowance message a session LAST SAID, with the time its reset comes, or `null` when its last word is not that message. A message whose reset
- * cannot be read is held an hour from when it was said ({@link LIMIT_UNREADABLE_HOLD_MS}).
- */
-function limitSaidBy(sessionId: string, home: string): { text: string; until: number; } | null {
-  const said = lastSaidBy(sessionId, home);
-  return said === null ? null : spentIn(said);
-}
-
-/**
- * What a session last said, as an ASSISTANT: `null` when it has no transcript yet (it has said nothing, so it has not
- * been told no) or when the last thing in it is not the session's own reply (a prompt in flight, or an answer to one).
- */
-function lastSaidBy(sessionId: string, home: string): { text: string; at: number; } | null {
-  const path = transcriptOf(sessionId, home);
-  const said = path === null ? null : lastSaidIn(path);
-  return said?.role === "assistant" ? { text: said.text.trim(), at: said.at } : null;
-}
-
-/** @returns the transcript, wherever its project directory is */
-export function transcriptOf(sessionId: string, home: string): string | null {
-  const root = join(home, ".claude", "projects");
-  for (const dir of readdirSync(root)) {
-    const candidate = join(root, dir, `${sessionId}.jsonl`);
-    if (existsSync(candidate)) return candidate;
-  }
-  return null;
-}
-
-/**
- * Why a seat is not to be prompted for allowance, or `null`: the one rule the tick, the early drain and `prompt:session` ask. While the account's `pause`
- * holds, every Claude seat is refused for it (agent-org#1307) without being asked; a Codex reviewer is not a Claude seat. Otherwise the seat answers for
- * itself, through `unavailable`.
- */
-export function allowanceRefusal(pause: AccountLimit | null, unavailable: (label: string) => string | null = unavailableReason): (label: string) => string | null {
-  return (label) => pause !== null && reviewerInstance(label) === null ? pauseRefusal(pause) : unavailable(label);
-}
-
-/**
- * The reason a session is not to be sent a prompt because it is out of allowance, or `null`.
- *
- * `unknown` COLLAPSES TO `null` DELIBERATELY: not being able to ask leaves the delivery exactly as it was before this
- * existed, which is the safe direction here -- a wrong "limited" would strand work behind a session that is well, a
- * wrong "clear" costs one prompt. It is the tri-state above that keeps the two apart for a reader who needs to.
- */
-export function unavailableReason(label: string, deps?: Parameters<typeof sessionAllowance>[1]): string | null {
-  const allowance = sessionAllowance(label, deps);
-  return allowance.state === "limited"
-    ? `"${label}" is out of usage allowance until ${new Date(allowance.until).toISOString()} ("${allowance.text}") `
-      + "-- nothing sent and nothing counted as a delivery"
-    : null;
-}
-
-/**
- * Whether a session can answer a prompt now. THREE STATES, and they never share a value: `limited` (its last word is
- * a limit message whose reset has not come), `clear`, and `unknown` (could not ask: herdr, the file or the JSON said
- * no). `unknown` is NOT `clear` here -- {@link unavailableReason} collapses them on purpose, and says why.
- *
- * READ FROM THE TRANSCRIPT, not the pane: it is the only place the message has a TIME (see {@link limitResetAt}), and
- * a session whose allowance has since come back still shows the old message on screen until something is typed to
- * it -- which is exactly what a refusal would be withholding. A session that answered anything after the message has
- * that answer last, so it reads `clear` with no clock at all.
- */
-export function sessionAllowance(label: string, { run = defaultRun, home = homedir(), now = Date.now() }: { run?: (args: string[]) => string; home?: string; now?: number; } = {}): { state: "limited"; until: number; text: string; } | { state: "clear"; } | { state: "unknown"; why: string; } {
-  try {
-    return allowanceOf(JSON.parse(run(["--session", "org", "agent", "get", herdrAgentName(label)]))?.result?.agent, home, now);
-  } catch (err: any) {
-    return { state: "unknown", why: firstLine(err) };
-  }
-}
 
 /** What the limit tick reads and writes, each defaulted to the production read. A test gives its own herdr, home, state directory and flag state. */
 export type LimitTickDeps = { now?: number; run?: (args: string[]) => string; home?: string; dir?: string; state?: CanaryState; say?: (line: string) => void; };
@@ -499,13 +412,6 @@ export const DRAINED_SEEN = "drained (#2324)";
 /** What `route`'s refusal calls a persistent seat -- short enough to sit in a `seen` list beside a status. */
 export const PERSISTENT_SEEN = "persistent (#3415)";
 
-/** A row and the tracker it lives in: `key` is the tracker's (`""` for the first, the project's own). */
-export type RowRef = { key: string; number: number; };
-
-/** `#481` for the first tracker's row and `agent-org#481` for another's -- the spelling a refusal and a row's prompt use for it. */
-export function rowMention({ key, number }: RowRef): string {
-  return key === "" ? `#${number}` : `${key}#${number}`;
-}
 /**
  * The cause key of a settled-red order (`<session>/pr-checks-failing/pr-<ref>/<head8>`, `/conflicting` optional, then `/refail-<n>` for the nth same-head re-fail, agent-org#1185, which
  * only a gate with `checks.sameHeadRefail` ON writes); a hung check, an ejection and a checkless head end otherwise.

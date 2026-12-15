@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { writeFileSync } from "node:fs";
-import { isParked, runActions, runStatus, waitNote } from "./board-view/pull-status-and-notes.ts";
+import { isParked, runActions, runStatus, waitNote, workingNote } from "./board-view/pull-status-and-notes.ts";
 import { recordBlockerDeclared, replan } from "./queue/queue-ticket-text.ts";
 import { liveRunCount } from "./queue/live-runs.ts";
 import { amend, byIdentifier, childOrder, refuseParents, dismiss, enqueue, isLive, leaveBatch, BACKGROUND_GONE, BACKGROUND_GONE_MS, clearEdit, clearMove, recordMove, PLAN_BATCH_MAX, remove, retry, talkRound, type Outcome, type Queue, writerStatus } from "./queue/queue-entries-and-outcomes.ts";
@@ -713,6 +713,38 @@ test("A11-85: an idle working run with no background work is stalled by backgrou
   assert.deepEqual([note(gone)?.stalled, note(gone)?.stallReason, note(gone)?.resumed], [true, BACKGROUND_GONE, true], "stalled, and resumed");
   assert.equal(gone.entries[0].phase, "running", "a stall ends nothing");
   assert.equal(note(none(gone, 1000 + BACKGROUND_GONE_MS * 2))?.resumed, true, "still resumed, not again");
+});
+
+/** A run that wrote `working` naming the shell it waits on, and its note. */
+const waitingOnShell = () => noteWorking(runningA(), "A", "the check is running", 50, 1000, { waitingOn: "background shell b5005kl0z (npm run check:changed)" });
+const noteOfA = (q: Queue) => q.entries[0].working;
+const readA = (q: Queue, now: number, background: "live" | "none" | "over" | null) => watchWorking(q, "A", "idle", now, 30 * 60_000, background);
+
+test("HEY-94: an undeclared wait is over once its transcript shows no background work for BACKGROUND_GONE_MS", () => {
+  const first = readA(waitingOnShell(), 1000, "over");
+  assert.deepEqual([noteOfA(first)?.waiting, noteOfA(first)?.stalled, noteOfA(first)?.noBackgroundSince], [true, undefined, 1000], "the gone clock starts, and the run is still waiting");
+  const inside = readA(first, 1000 + BACKGROUND_GONE_MS - 1, "over");
+  assert.deepEqual([noteOfA(inside)?.waiting, noteOfA(inside)?.stalled, noteOfA(inside)?.resumed], [true, undefined, undefined], "inside the grace: waiting, not stalled, not resumed");
+  const gone = readA(inside, 1000 + BACKGROUND_GONE_MS, "over");
+  assert.deepEqual([noteOfA(gone)?.waiting, noteOfA(gone)?.stalled, noteOfA(gone)?.stallReason, noteOfA(gone)?.resumed], [undefined, true, BACKGROUND_GONE, true], "POSITIVE: after the grace it is stalled, resumed, and no longer waiting");
+  assert.equal(runStatus(gone.entries[0]), "working", "In progress, not Waiting");
+  assert.equal(workingNote(gone.entries[0])?.text, "Stalled: background work gone since it said: the check is running", "and the card says so");
+  assert.equal(gone.entries[0].phase, "running", "a stall ends nothing");
+});
+
+test("HEY-94: a run stalled by its transcript stays stalled and is not woken late, and work seen live again clears the stall", () => {
+  const gone = readA(readA(waitingOnShell(), 1000, "over"), 1000 + BACKGROUND_GONE_MS, "over");
+  const later = readA(gone, 1000 + BACKGROUND_GONE_MS * 10, "over");
+  assert.deepEqual([noteOfA(later)?.waiting, noteOfA(later)?.stalled, noteOfA(later)?.woke], [undefined, true, undefined], "it stays stalled, with no late wake of its own");
+  const live = readA(gone, 1000 + BACKGROUND_GONE_MS + 1, "live");
+  assert.deepEqual([noteOfA(live)?.waiting, noteOfA(live)?.stalled, noteOfA(live)?.resumed], [true, undefined, undefined], "work seen live again clears the stall: the run waits on it");
+});
+
+test("HEY-94: CONTROL: a pane read of none, or no read at all, keeps an undeclared wait waiting until its deadline", () => {
+  for (const pane of ["none", null] as const) {
+    const control = readA(readA(waitingOnShell(), 1000, pane), 1000 + BACKGROUND_GONE_MS * 5, pane);
+    assert.deepEqual([noteOfA(control)?.waiting, noteOfA(control)?.stalled], [true, undefined], `a pane read of ${pane}, as A11-236 has it`);
+  }
 });
 
 test("A11-85: a shell or a Monitor on the pane clears the gone mark, and a pane that cannot be read changes nothing of it", () => {

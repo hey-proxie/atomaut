@@ -1,6 +1,6 @@
 // no-token: none -- reads two package manifests and runs pairs of pure helpers, one of them over a throwaway local git repository; no network, no GitHub.
 /**
- * agent-org#715: THE TICK KEEPS SIX OF THE TOOLCHAIN'S HELPERS AS COPIES, AND THIS IS THE CHECK THAT SAYS WHEN ONE DRIFTED.
+ * agent-org#715: THE TICK KEEPS SEVEN OF THE TOOLCHAIN'S HELPERS AS COPIES, AND THIS IS THE CHECK THAT SAYS WHEN ONE DRIFTED.
  *
  * `work-gate.ts`, `work-tick.ts` and `wake.ts` run from the host's installed checkout BEFORE any install, so nothing they reach can be a bare
  * `@a11ign/toolchain` import: a tick that cannot load raises nothing and the org sleeps (#2174, #535). The ceo ruled on agent-org#522 that
@@ -10,7 +10,7 @@
  * `bootstrap-copies-gate-match-toolchain.test.ts` (#4591) and `bootstrap-copies-changed-match-toolchain.test.ts` (#4719).
  *
  * THE STEMS ARE DERIVED, NEVER LISTED: the closure of the three tick entries (`localImports`, the copy of `local-import-closure`), intersected
- * with the files whose header says `COPIED FROM`. A seventh copy the tick starts to reach is compared on the next run, by its exported names
+ * with the files whose header says `COPIED FROM`. An eighth copy the tick starts to reach is compared on the next run, by its exported names
  * and by every function that has a probe; one with no probe table is REPORTED, never skipped. A copy the tick stops reaching drops out.
  *
  * POSITIVE CONTROLS (each run on every compared stem, so an empty or an always-different comparison cannot pass):
@@ -36,7 +36,8 @@ const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const LIB = join(ROOT, "src", "lib");
 /** The three modules the tick's unit runs (`work-tick.ts`, the gate it calls, and the wake it hands orders through). */
 const TICK_ENTRIES = ["src/work-gate.ts", "src/work-tick.ts", "src/wake.ts"].map((path) => join(ROOT, path));
-const COPY_HEADER = /^\/\/ COPIED FROM `[^`]+` at /m;
+/** A `// COPIED FROM` line, or the same line inside a file's leading doc comment: the lint keeps only a doc comment, so a copy with no `//` comment of its own has its header there. */
+const COPY_HEADER = /^(?:\/\/| \*) COPIED FROM `[^`]+` at /m;
 const TOOLCHAIN = "@a11ign/toolchain";
 
 type Module = Record<string, unknown>;
@@ -167,6 +168,7 @@ function makeContext() {
     // extensionless, so only the extension candidates can find them: `.ts`, then `.mjs`, then `.js`, in that order
     'import { fromMjs } from "./only-mjs";', 'import { fromJs } from "./only-js";', 'import { both } from "./ts-and-mjs";', 'import { jsAndMjs } from "./mjs-and-js";',
   ].join("\n"));
+  put(join(imports, "after-glob.ts"), AFTER_GLOB_LINES.join("\n"));
   for (const file of ["b.ts", "c.ts", "d.mjs", "e.js", "sub/index.ts", "only-mjs.mjs", "only-js.js", "ts-and-mjs.ts", "ts-and-mjs.mjs", "mjs-and-js.mjs", "mjs-and-js.js"]) {
     put(join(imports, file), "export const value = 1;\n");
   }
@@ -230,10 +232,18 @@ function put(path: string, text = ""): void {
 const KNOWN = ["--role=", "--list", "-v", "--verbose"];
 const ARGVS = [[], ["--list"], ["--role=x", "-v"], ["--lst"], ["--rolee=x", "-q"], ["--", "--list"], ["a", "-e"]];
 
+/** HEY-98's evidence as a file's lines: a block-comment opener inside a string, a relative import, then a real block comment. */
+const AFTER_GLOB_LINES = ['const glob = "agent/*";', 'import { b } from "./b.ts";', "/* the closer */"];
+/** The same case as text for `blankComments`: a scanner that cannot tell a string from code blanks the import between the string and the closer. */
+const GLOB_IN_A_STRING_TEXT = 'const glob = "agent/*";\nimport "./x.ts";\n/* the closer */';
+
 const COMMENT_TEXTS = [
   "", "no comment at all", "a // line\nb", "/* block\nspans */ x", "// has /* an opener\ncode();\n/* later */ tail",
   "/* has // inside */ code // tail", '"//in a string" // real', "x /* a */ y /* b */ z", "line // one\r\nline // two\r\n", "/**/ empty",
+  GLOB_IN_A_STRING_TEXT,
 ];
+/** The text a `.tsx` file holds that a `.ts` one does not: a `//` and a quote in an element's text are text, and the comment after them is real. */
+const JSX_TEXT = "<p>it's // text</p>\n/* real */ x";
 
 /** The fake file system `worktree-resolution` takes by injection: four links of the four kinds, one of which does not resolve. */
 const FAKE_FS = {
@@ -318,6 +328,7 @@ const PROBE_TABLES: Record<string, () => Probes> = {
         (m, ctx) => call(m, "localImports", at(ctx, "a.ts")),
         (m, ctx) => call(m, "localImports", at(ctx, "b.ts")),
         (m, ctx) => call(m, "localImports", at(ctx, "no-such-file.ts")),
+        (m, ctx) => call(m, "localImports", at(ctx, "after-glob.ts")),
       ],
       importedNamesFor: [
         (m, ctx) => call(m, "importedNamesFor", at(ctx, "a.ts"), at(ctx, "b.ts")),
@@ -327,11 +338,19 @@ const PROBE_TABLES: Record<string, () => Probes> = {
         (m, ctx) => call(m, "importedNamesFor", at(ctx, "a.ts"), at(ctx, "sub/index.ts")),
         (m, ctx) => call(m, "importedNamesFor", at(ctx, "a.ts"), at(ctx, "nowhere.ts")),
         (m, ctx) => call(m, "importedNamesFor", at(ctx, "b.ts"), at(ctx, "a.ts")),
+        (m, ctx) => call(m, "importedNamesFor", at(ctx, "after-glob.ts"), at(ctx, "b.ts")),
         ...["only-mjs.mjs", "only-js.js", "ts-and-mjs.ts", "ts-and-mjs.mjs", "mjs-and-js.mjs", "mjs-and-js.js"]
           .map((file) => (m: Module, ctx: Context) => call(m, "importedNamesFor", at(ctx, "a.ts"), at(ctx, file))),
       ],
     };
   },
+  "blank-comments": () => ({
+    blankComments: [
+      ...COMMENT_TEXTS.flatMap((text) => [(m: Module) => call(m, "blankComments", text), (m: Module) => call(m, "blankComments", text, { jsx: true })]),
+      (m) => call(m, "blankComments", JSX_TEXT, { jsx: true }),
+    ],
+    isJsxFile: ["a.ts", "a.tsx", "a.jsx", "a.mjs", "A.TSX", "dir.tsx/a.ts"].map((file) => (m: Module) => call(m, "isJsxFile", file)),
+  }),
   "worktree-resolution": () => {
     const real = (name: string) => (m: Module, ctx: Context) => call(m, "worktreeResolution", ctx.kinds[name]);
     const verdicts = (env: Record<string, string>, deps: typeof FAKE_FS) => (m: Module) => call(m, "suiteStartVerdict", "/wt", { env, ...deps });
@@ -532,6 +551,13 @@ test("the fixtures are observable: the comparisons do not pass on two silent or 
     ["b.ts", "c.ts", "d.mjs", "e.js", "sub", "b.ts", "c.ts", "d.mjs", "only-mjs.mjs", "only-js.js", "ts-and-mjs.ts", "mjs-and-js.mjs"]); // `./sub` is the directory itself: the same on both sides, which is what is compared
   assert.deepEqual(call(closure, "importedNamesFor", join(ctx.imports, "a.ts"), join(ctx.imports, "only-mjs.mjs")), ["fromMjs"]);
   assert.deepEqual(call(closure, "importedNamesFor", join(ctx.imports, "a.ts"), join(ctx.imports, "b.ts")), ["b", "y", "z"]);
+  assert.deepEqual((call(closure, "localImports", join(ctx.imports, "after-glob.ts")) as string[]).map((file) => relative(ctx.imports, file)), ["b.ts"]);
+  assert.deepEqual(call(closure, "importedNamesFor", join(ctx.imports, "after-glob.ts"), join(ctx.imports, "b.ts")), ["b"]);
+
+  const blanking = await toolchainModule("blank-comments");
+  assert.ok((call(blanking, "blankComments", GLOB_IN_A_STRING_TEXT) as string).split("\n").includes('import "./x.ts";'), "the toolchain's blankComments must keep the import after a `/*` in a string, or the new text probes compare two blanked answers");
+  assert.equal(call(blanking, "isJsxFile", "a.tsx"), true);
+  assert.equal(call(blanking, "isJsxFile", "a.ts"), false);
 
   const resolution = await toolchainModule("worktree-resolution");
   const kindOf = (name: string) => (call(resolution, "worktreeResolution", ctx.kinds[name]) as { kind: string }).kind;

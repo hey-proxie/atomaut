@@ -134,8 +134,11 @@ export const BACKGROUND_GONE = "background work gone";
 /** How long a run whose pane shows no background work may sit idle on a `working` note before the board marks it stalled: six 30-second ticks. */
 export const BACKGROUND_GONE_MS = 3 * 60_000;
 
-/** What the pane shows of a run's background work: `live` when a shell or a Monitor runs, `none` when neither does, or null when the pane cannot be read. */
-export type Background = "live" | "none" | null;
+/**
+ * What the board reads of a run's background work: `live` when a shell, a Monitor or an agent runs, `over` when the run's transcript shows none running, `none` when its
+ * pane counts none (a pane cannot show a background agent alone, so this may be wrong), or null when neither can be read.
+ */
+export type Background = "live" | "none" | "over" | null;
 
 export type Phase = "queued" | "starting" | "running" | "finished";
 

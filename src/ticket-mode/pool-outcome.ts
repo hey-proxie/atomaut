@@ -3,12 +3,15 @@
 
 import { type WrittenOutcome } from "./queue/queue-entries-and-outcomes.ts";
 import { join } from "node:path";
-import { conflictLine, OUTCOME_FILE, PUBLISHED_FILE, STALE_OUTCOME_FILE } from "./worker-files.ts";
+import { conflictLine, OUTCOME_FILE, STALE_OUTCOME_FILE } from "./worker-files.ts";
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { isStale, rereadOutcome } from "./outcome.ts";
 import { escalationReason } from "./escalation.ts";
 import type { PullFeedback } from "../plugins/contracts/code-host.ts";
 import type { BaseMergeStep } from "./queue/run-log.ts";
+
+/** How a publish run ended. It lives in `publish-protocol.ts`, a leaf a publisher plugin's helpers reach without this file (HEY-92). */
+export { publishResult } from "./publish-protocol.ts";
 
 /** The largest file a planning run's plan may hold. A plan is prose; anything bigger is not one. */
 export const PLAN_FILE_BYTES = 1_000_000;
@@ -61,30 +64,6 @@ export function parseOutcome(text: string, { talk = false }: Readonly<{ talk?: b
   }
   // The card says which item of the escalation list a stop is for, or that it is on none (A11-257). A talk session's stop only says it waits for the person in its terminal.
   return outcome.kind === "needs-human" && !talk ? { ...outcome, reason: escalationReason(outcome.escalation, outcome.reason) } : outcome;
-}
-
-/**
- * How a publish run ended, from its outcome file's text and the links file in `dir` beside it, which this reads: the messages it posted, or why
- * it failed. A `published` outcome needs the links file, a list of web addresses, which may be empty.
- */
-export function publishResult(outcomeText: string, dir: string): Readonly<{ links: readonly string[] } | { failure: string }> {
-  let outcome: Record<string, unknown> | null = null;
-  try {
-    outcome = JSON.parse(outcomeText) as Record<string, unknown> | null;
-  } catch {
-    // reported below
-  }
-  if (outcome === null || typeof outcome !== "object") return { failure: `its outcome file could not be read: ${outcomeText.slice(0, 200)}` };
-  if (outcome.kind === "needs-human") return { failure: String(outcome.reason ?? "it handed the run back") };
-  if (outcome.kind !== "published") return { failure: `it wrote the outcome ${JSON.stringify(outcome.kind)}, which a publish run cannot end on` };
-  const path = join(dir, PUBLISHED_FILE);
-  try {
-    const links = (JSON.parse(readFileSync(path, "utf8")) as { links?: unknown }).links;
-    if (Array.isArray(links) && links.every((link) => typeof link === "string" && /^https:\/\/\S+$/.test(link))) return { links };
-  } catch {
-    // falls through to the refusal below
-  }
-  return { failure: `it wrote published, but ${path} does not hold { "links": ["https://..."] }` };
 }
 
 /**

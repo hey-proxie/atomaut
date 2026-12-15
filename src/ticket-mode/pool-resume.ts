@@ -30,7 +30,7 @@ import { outcomeWritten, parseOutcome } from "./pool-outcome.ts";
 import { untoldDecline } from "./pool-decline.ts";
 import { OUTCOME_FILE } from "./worker-files.ts";
 import { replace, type Entry, type Queue, type ResumeNote } from "./queue/queue-entries-and-outcomes.ts";
-import { paneBackgroundWork } from "./background-work.ts";
+import { paneShowsBackground } from "./background-work.ts";
 import { deadlineOf } from "./wait-on/wait-note.ts";
 import { subjectOf } from "./wait-on/wait-types.ts";
 import { escalationReason } from "./escalation.ts";
@@ -235,7 +235,7 @@ function rootPaneOfListed(agents: readonly ListedAgent[] | null, name: string): 
 }
 
 /** Whether a run an instance's restart did not interrupt is waiting, not stuck: on its wait ({@link onItsWait}), or on background work its pane shows. */
-const keptWaiting = (ctx: PoolContext, entry: Entry, screen: string | null): boolean => onItsWait(ctx, entry) || (screen !== null && showsBackground(screen));
+const keptWaiting = (ctx: PoolContext, entry: Entry, screen: string | null): boolean => onItsWait(ctx, entry) || (screen !== null && paneShowsBackground(screen));
 
 /**
  * Whether a run is on its declared wait: still inside its `until`, or stalled after the board woke it for it. That wake is A11-245's one prompt, after which the card says the run is stalled on the wait: a second
@@ -380,16 +380,10 @@ function outcomeWrittenAt(dir: string): number | null {
   return existsSync(path) ? statSync(path).mtimeMs : null;
 }
 
-/** Whether a pane's status line counts background work running (a shell or a Monitor): the worker is waiting on it, not idle. PURE. */
-function showsBackground(screen: string): boolean {
-  const counts = paneBackgroundWork(screen);
-  return counts.shells + counts.monitors > 0;
-}
-
 /** Whether a run's pane shows background work running. A pane that cannot be read shows none. */
 async function backgroundRuns(ctx: PoolContext, place: RunPlace): Promise<boolean> {
   const screen = await readScreen(ctx, place);
-  return screen !== null && showsBackground(screen);
+  return screen !== null && paneShowsBackground(screen);
 }
 
 /**

@@ -18,7 +18,8 @@ import { sandboxGitEnv } from "../src/lib/git-env.ts";
 import { insideSlot, runUnderSlot, SuiteSlotRefusal } from "../src/suite-slots.ts";
 import { eslintEntryOf, isEntryScript, LINT_TARGETS, lintCacheDirectory, lintCacheKey, runKeyedEslint } from "./lint-cache.ts";
 import { buildImporterMap, type ImporterMap, loadSources, type SourceText } from "./rstest/import-graph.ts";
-import { type Fallback, type LintScope, selectLintScope, selectTests, suiteTestFiles, type TestSelection } from "./rstest/select-tests.ts";
+import { type Fallback, type LintScope, type SelectedTest, selectLintScope, selectTests, suiteTestFiles, type TestSelection } from "./rstest/select-tests.ts";
+import { describeReuse, hashFiles, planReuse, readRecord, type ReusePlan, runWithReuse, SUMMARY_REPORT_ENV } from "./test-reuse.ts";
 
 const SOURCE_FILE = /\.(ts|tsx|mjs|js)$/;
 const GRAPH_ROOTS = ["src/", "plugins/", "scripts/"] as const;
@@ -26,7 +27,7 @@ const RSTEST_CONFIG = "scripts/rstest/rstest.config.ts";
 const DEFAULT_BRANCHES = ["origin/main", "main"] as const;
 
 /** Everything one run decided before it ran anything. */
-export interface CheckPlan { base: string; changed: string[]; lint: LintScope; tests: TestSelection; suite: number }
+export interface CheckPlan { base: string; changed: string[]; lint: LintScope; tests: TestSelection; suite: number; reuse?: ReusePlan }
 
 /** `git` in `root` with `args`, its output; a failure throws with what `git` said. */
 export const git = (root: string, args: readonly string[]): string => {
@@ -62,17 +63,17 @@ export function needsSlot(argv: readonly string[], env: NodeJS.ProcessEnv, platf
   return platform === "linux" && !insideSlot(env) && parseArguments(argv)?.plan !== true;
 }
 
-/** The arguments the CLI takes: `--plan`, and `--base <ref>`. Returns null for anything else, including a `--base` with no ref. */
-export function parseArguments(argv: readonly string[]): { plan: boolean; base?: string } | null {
+/** The arguments the CLI takes: `--plan`, `--fresh` (run every selected test, reuse none) and `--base <ref>`. Returns null for anything else, including a `--base` with no ref. `fresh` is there only when it was given. */
+export function parseArguments(argv: readonly string[]): { plan: boolean; base?: string; fresh?: true } | null {
   let base: string | undefined;
-  let plan = false;
+  const flags = new Set<string>();
   for (let at = 0; at < argv.length; at += 1) {
     if (argv[at] === "--") continue; // pnpm hands the script a literal `--`
-    if (argv[at] === "--plan") plan = true;
+    if (argv[at] === "--plan" || argv[at] === "--fresh") flags.add(argv[at]);
     else if (argv[at] === "--base" && argv[at + 1] !== undefined) base = argv[++at];
     else return null;
   }
-  return { plan, base };
+  return { plan: flags.has("--plan"), base, ...(flags.has("--fresh") ? { fresh: true as const } : {}) };
 }
 
 /** Start this same run again under a suite slot, in the checkout at `root`, and answer its exit code. */
@@ -91,15 +92,15 @@ function slotRefused(cause: unknown): number {
   return 2;
 }
 
-/** The CLI: `check-changed.ts [--base <ref>] [--plan]`. `--plan` prints what would run and runs nothing. */
+/** The CLI: `check-changed.ts [--base <ref>] [--plan] [--fresh]`. `--plan` prints what would run and runs nothing. */
 export function main(argv: readonly string[], root: string): number {
   const options = parseArguments(argv);
   if (options === null) {
-    console.error("usage: npm run check:changed -- [--base <ref>] [--plan]");
+    console.error("usage: npm run check:changed -- [--base <ref>] [--plan] [--fresh]");
     return 2;
   }
   const base = mergeBaseOf(root, options.base);
-  const plan = planChecks(root, base, changedSince(root, base));
+  const plan = planWithReuse(root, base, { fresh: options.fresh === true });
   console.log(describePlan(plan, root).join("\n"));
   if (options.plan) return 0;
   const failed = executePlan(root, plan);
@@ -112,7 +113,7 @@ export function executePlan(root: string, plan: CheckPlan): string[] {
   const stages: Array<[string, () => number]> = [
     ["lint", () => runLint(root, plan.lint)],
     ["typecheck", () => spawnInherit(root, "npm", ["run", "--silent", "typecheck"])],
-    ["tests", () => runTests(root, plan.tests)],
+    ["tests", () => runTests(root, plan)],
   ];
   const failed: string[] = [];
   for (const [name, run] of stages) {
@@ -128,16 +129,21 @@ function runLint(root: string, scope: LintScope): number {
   return runKeyedEslint({ root, eslintEntry: eslintEntryOf(root), targets }).status;
 }
 
-/** Run the selected tests, or the whole suite when the selection fell back. The runner gives them their fixture project. */
-function runTests(root: string, selection: TestSelection): number {
-  const files = selection.kind === "selected" ? selection.tests.map((test) => test.file) : [];
-  if (selection.kind === "selected" && files.length === 0) return 0;
-  return spawnInherit(root, join(root, "node_modules", ".bin", "rstest"), ["run", "--config", RSTEST_CONFIG, ...files], suiteEnvironment(process.env));
+/** Run the tests of the plan that are not reused, or the whole suite when the selection fell back and none is. The runner gives them their fixture project (`runWithReuse` keeps the record). */
+function runTests(root: string, plan: CheckPlan): number {
+  const run = (files: readonly string[], summaryPath: string | null): number | null => spawnRstest(root, files, suiteEnvironment(process.env, summaryPath));
+  return runWithReuse({ root, selection: plan.tests, reuse: plan.reuse, run });
 }
 
-/** The environment the suite runs in: the caller's without what `npm run` adds. */
-export function suiteEnvironment(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  return Object.fromEntries(Object.entries(env).filter(([name]) => !NPM_RUN_ENV_NAME.test(name)));
+/** Run rstest in the checkout at `root` on `files` (the whole suite when there are none) with `env`, and answer its exit status, or null when it was killed. */
+function spawnRstest(root: string, files: readonly string[], env: NodeJS.ProcessEnv): number | null {
+  return spawnSync(join(root, "node_modules", ".bin", "rstest"), ["run", "--config", RSTEST_CONFIG, ...files], { cwd: root, env, stdio: "inherit" }).status;
+}
+
+/** The environment the suite runs in: the caller's without what `npm run` adds, and with the path rstest is asked to write its report to when `summaryPath` is given. */
+export function suiteEnvironment(env: NodeJS.ProcessEnv, summaryPath: string | null = null): NodeJS.ProcessEnv {
+  const kept = Object.fromEntries(Object.entries(env).filter(([name]) => !NPM_RUN_ENV_NAME.test(name)));
+  return summaryPath === null ? kept : { ...kept, [SUMMARY_REPORT_ENV]: summaryPath };
 }
 
 /** The lines that say what will run and why. */
@@ -149,14 +155,19 @@ export function describePlan(plan: CheckPlan, root: string): string[] {
     out.push(`lint: ${plural(plan.lint.files.length, "changed file")}, cache ${lintCacheDirectory(".", lintCacheKey(root))}`);
   }
   out.push("typecheck: the whole program (tsc --noEmit, incremental in node_modules/.cache/tsc)");
-  out.push(describeSelection(plan.tests, plan.suite));
+  out.push(describeSelection(plan.tests, plan.suite), ...(plan.reuse === undefined ? [] : [describeReuse(plan.reuse)]));
   if (plan.tests.kind === "fallback") {
     out.push(...plan.tests.fallbacks.map((fallback) => `  ${fallback.path}: ${fallback.why}`));
   } else {
-    out.push(...plan.tests.tests.map((test) => `  ${test.file}: ${test.why}`));
+    out.push(...plan.tests.tests.map((test) => describeTest(test, plan.reuse)));
     out.push(...plan.tests.unreached.map((path) => `  (no test imports or names ${path})`));
   }
   return out;
+}
+
+/** The line for one selected `test`: why it was selected, and that it is not run again when `reuse` skips it. */
+function describeTest(test: SelectedTest, reuse: ReusePlan | undefined): string {
+  return `  ${test.file}: ${test.why}${reuse?.reused.includes(test.file) === true ? " (reused: passed in the last run)" : ""}`;
 }
 
 /** The one `tests: N of M: <rule>` line every run prints: how many of the `suite` files run, and the rule that chose the `tests`. */
@@ -178,9 +189,25 @@ function describeFallback(fallbacks: readonly Fallback[], suite: number): string
 
 /** Decide what to run for `changed` (repo-relative) in the repository at `root`. */
 export function planChecks(root: string, base: string, changed: string[]): CheckPlan {
-  const { present, testFiles, sources, importers } = readTree(root);
+  return planChecksIn(readTree(root), base, changed);
+}
+
+/** Decide what to run for `changed` over a `tree` that has been read, against `base`. */
+export function planChecksIn(tree: Tree, base: string, changed: string[]): CheckPlan {
+  const { present, testFiles, sources, importers } = tree;
   const tests = selectTests({ changed, testFiles, importers, sources });
   return { base, changed, lint: lintScopeFor(changed, new Set(present), tests), tests, suite: testFiles.length };
+}
+
+/**
+ * The plan for the change in the checkout at `root` since `base`, with what it may skip: the selected tests that passed in the last finished run of this checkout and that nothing since reaches
+ * (`test-reuse.ts`). `options` says whether the run is `fresh`, which skips none.
+ */
+export function planWithReuse(root: string, base: string, options: { fresh: boolean }): CheckPlan {
+  const tree = readTree(root);
+  const plan = planChecksIn(tree, base, changedSince(root, base));
+  const reuse = planReuse({ selection: plan.tests, tree, record: readRecord(root), hashes: hashFiles(root, tree.present), fresh: options.fresh, env: process.env, node: process.version });
+  return { ...plan, reuse };
 }
 
 /** What a selection reads of the checkout: the files on disk, the suite among them, and the import graph. */

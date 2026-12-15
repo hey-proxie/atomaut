@@ -23,6 +23,8 @@ import { type TreeAndClone, type LinkResult, unlinkModules, REAL_LINK_FS, review
 import type { Depth } from "./review-depth.ts";
 import { type ReviewerEntry, reviewerToStart, paneEnvironment, startInvocation, startRefusal } from "./ticket-mode/reviewer-gate/reviewer-invocation.ts";
 import { sandboxGitEnv } from "./lib/git-env.ts";
+import { reviewerInstance } from "./review-attribution.ts";
+import { codeRepositoryOf } from "./ticket-mode/reviewer-gate/repository-scopes.ts";
 
 /** The mint for a reviewer's token in `tree`: {@link ensureReviewerToken}, or the reason it cannot be asked when the app is unknown. */
 export function reviewerTokenMinter(app: ReviewerApp): (tree: string) => string | null {
@@ -106,6 +108,38 @@ function removeLoggedCheckout({ path, session, git, repoRoot, record }: {
     throw cause;
   }
   record({ ...line, event: "removed" });
+}
+
+/**
+ * THE TEXT FOR A LIVE REVIEWER, WITH ITS TREE RE-POINTED FIRST (#2771). `reviewerTarget` re-points a tree only for an order
+ * whose cause the tick generates, and that cause's key bakes in the head it was made at, so it is offered once per pull request:
+ * a `reviewer-<n>` already awaiting its verdict was never re-pointed by the second push, and the only path an author is told to
+ * use after one (`prompt:session`, a re-prompt or a queued handoff) carried prose alone. Measured on `reviewer-2754`: its tree
+ * stayed at the first head while the pull request moved through two more, and its verdict headers named heads its tree was not at.
+ *
+ * SO EVERY DELIVERY TO A REVIEWER INSTANCE ASKS FOR IT, from the two places one is typed -- `targetFor` for the tick (an order
+ * about the instance's own pull request whose cause is not a reviewer cause) and `promptOrQueue` for a direct prompt -- and it is
+ * asked when the text is DELIVERED, never when it is written, so a reviewer mid-turn does not have its files switched under a
+ * running Acceptance. A QUEUED `prompt:session` order reaches `targetFor`'s re-point too (#3031): `reviewerMismatch` used to refuse it first,
+ * because a handoff's cause key names no pull request, and the tick never delivered one to a reviewer.
+ *
+ * A REFUSAL DOES NOT SWALLOW THE ORDER: the author's words may exist nowhere else. The text says instead that the tree may be
+ * STALE and how to tell, because the verdict header a reviewer writes from the network names the true head and is exactly what
+ * makes a stale tree look fine. A session that is no instance of a repository the project DECLARES is returned unchanged: nothing
+ * is fetched for it, because no tree of it was ever made (#2991: a KEYED instance of a declared key IS re-pointed, from its clone
+ * into its keyed ref, and a declared key whose clone the host does not name gets the refusal text, not silence).
+ */
+export function repointedForReviewer(order: { session: string; prompt: string; }, checkout: CheckoutDeps = {}): { prompt: string; } {
+  const instance = reviewerInstance(order.session);
+  if (instance === null || (instance.key !== "" && codeRepositoryOf(instance.key) === null)) return { prompt: order.prompt };
+  const pr = instance.number;
+  const prepared = prepareReviewCheckout({ pr, session: order.session, ...checkout });
+  if ("refusal" in prepared) {
+    return { prompt: `${order.prompt}\n\nYOUR CHECKOUT WAS NOT RE-POINTED (${prepared.refusal}). It may be at an OLDER head than `
+      + "the pull request: run `git rev-parse HEAD` in it and compare with the head your verdict will name before you trust a run there." };
+  }
+  return { prompt: `${order.prompt}\n\nYour checkout of #${pr}, \`${prepared.path}\`, has just been re-pointed to the pull request's `
+    + `current head \`${prepared.head.slice(0, 8)}\`.` };
 }
 
 /**

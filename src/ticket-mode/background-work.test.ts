@@ -1,7 +1,7 @@
 // no-token: gh -- the transcript and pane text are fixtures; nothing is read from the machine
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { lastAssistantText, liveBackgroundWork, paneBackgroundWork } from "./background-work.ts";
+import { lastAssistantText, liveBackgroundWork, paneBackgroundWork, paneShowsBackground } from "./background-work.ts";
 
 /** A transcript line for an assistant's call `id` of the tool `name` with `input`, as Claude Code writes it. */
 const call = (id: string, name: string, input: Record<string, unknown>) =>
@@ -140,11 +140,22 @@ test("a result that names no task id, or a notice for a task never started, chan
 });
 
 test("the pane's status line counts shells and monitors: `· 1 shell, 1 monitor` is one of each, and a pane with no background work counts none", () => {
-  assert.deepEqual(paneBackgroundWork("  ⏵⏵ bypass permissions on · 1 shell, 1 monitor"), { shells: 1, monitors: 1 }, "POSITIVE: both");
-  assert.deepEqual(paneBackgroundWork("  ⏵⏵ bypass permissions on · 2 shells"), { shells: 2, monitors: 0 }, "shells only");
-  assert.deepEqual(paneBackgroundWork("  ⏵⏵ bypass permissions on · 1 monitor"), { shells: 0, monitors: 1 }, "a monitor only");
-  assert.deepEqual(paneBackgroundWork("  ⏵⏵ bypass permissions on (shift+tab to cycle)"), { shells: 0, monitors: 0 }, "CONTROL: none");
-  assert.deepEqual(paneBackgroundWork(""), { shells: 0, monitors: 0 }, "an empty pane counts none");
+  assert.deepEqual(paneBackgroundWork("  ⏵⏵ bypass permissions on · 1 shell, 1 monitor"), { shells: 1, monitors: 1, tasks: 0 }, "POSITIVE: both");
+  assert.deepEqual(paneBackgroundWork("  ⏵⏵ bypass permissions on · 2 shells"), { shells: 2, monitors: 0, tasks: 0 }, "shells only");
+  assert.deepEqual(paneBackgroundWork("  ⏵⏵ bypass permissions on · 1 monitor"), { shells: 0, monitors: 1, tasks: 0 }, "a monitor only");
+  assert.deepEqual(paneBackgroundWork("  ⏵⏵ bypass permissions on (shift+tab to cycle)"), { shells: 0, monitors: 0, tasks: 0 }, "CONTROL: none");
+  assert.deepEqual(paneBackgroundWork(""), { shells: 0, monitors: 0, tasks: 0 }, "an empty pane counts none");
+});
+
+test("HEY-94: the pane's `N background tasks` is counted, as the lines read on Claude Code 2.1.347 (2026-12-15) show it, and a lone agent's status line counts none", () => {
+  assert.deepEqual(paneBackgroundWork("  ⏵⏵ bypass permissions on · 2 background tasks · esc to interrupt"), { shells: 0, monitors: 0, tasks: 2 }, "POSITIVE: a shell and an agent");
+  assert.deepEqual(paneBackgroundWork("  ⏵⏵ bypass permissions on · 3 background tasks"), { shells: 0, monitors: 0, tasks: 3 }, "two shells and an agent");
+  assert.equal(paneShowsBackground("  ⏵⏵ bypass permissions on · 2 background tasks · esc to interrupt"), true, "POSITIVE: tasks are background work");
+  assert.equal(paneShowsBackground("  ⏵⏵ bypass permissions on · 1 shell, 1 monitor"), true, "shells and monitors still are");
+  const lone = "  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt · ↓ to manage";
+  assert.deepEqual(paneBackgroundWork(lone), { shells: 0, monitors: 0, tasks: 0 }, "CONTROL: a lone agent leaves no count, and the transcript is what shows it");
+  assert.equal(paneShowsBackground(lone), false, "CONTROL: the lone agent's pane shows none");
+  assert.equal(paneShowsBackground(""), false, "an empty pane shows none");
 });
 
 test("A11-129: the question a grill run asked is the last text its assistant wrote, and a turn of tool calls only keeps the text before it", () => {

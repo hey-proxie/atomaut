@@ -1,16 +1,16 @@
-import { existsSync, readFileSync } from "node:fs";
+
 import { READS_OUTSIDE, touchesDiff } from "../../ci-failure-class.ts";
-import { CANARY_STATE_FILE } from "../../org-health/claim-and-tick-readings.ts";
 import { UNQUEUED_MINUTES } from "../../org-health.ts";
-import { parseCanaryState, machineryFlagOn, emptyCanaryState, type CanaryState } from "../../org-health/fleet-build-readings.ts";
+import { machineryFlagOn, type CanaryState } from "../../org-health/fleet-build-readings.ts";
 import { ejectionQueryArgs, queueEjectionOf } from "../../pr-armed-state.ts";
 import { summarizeTestLog, testIdentity } from "../../parent-recheck-summary.ts";
 import { TRACKER } from "../../ticket-port/github-adapter.ts";
 import { armedAlready, blockerVerdict } from "../../arm-pr.ts";
 import { defaultRun, repoNow } from "../reads/read-memo-and-exit.ts";
 import { rows } from "../../plugins/rows.ts";
-import { type ArmingPort, MS_PER_MINUTE, REVIEWER_STATE_DIR } from "../vocabulary.ts";
+import { type ArmingPort, MS_PER_MINUTE } from "../vocabulary.ts";
 import { attempt } from "../../lib/attempt.ts";
+export { readReenqueueState } from "../../ticket-mode/seat-prompt/reenqueue-state.ts";
 
 /** What the gate knows of one ejection: when, which run, which subtests. */
 export type EjectionFacts = { removedAt: string | null; runId: number | null; failingTests: string[] | null; };
@@ -191,18 +191,6 @@ const stemOf = (path: string): string => (path.split("/").at(-1) ?? path).split(
 
 /** `infrastructure` (agent-org#1647) carries `line`: the network or registry line that says so. */
 export type Ownership = { kind: "outside" | "own" | "unknown" | "infrastructure"; why: string; line?: string; };
-
-/** The flag's state, read from the state directory; absent, unreadable or malformed is OFF, and a malformed file is said so it is not a silent default. */
-export function readReenqueueState(dir: string = REVIEWER_STATE_DIR, log: (line: string) => void = (line) => process.stderr.write(line)): CanaryState {
-  const path = `${dir}/${CANARY_STATE_FILE}`;
-  if (!existsSync(path)) return emptyCanaryState();
-  try {
-    return parseCanaryState(readFileSync(path, "utf8"));
-  } catch (error) {
-    log(`queue.reenqueueEjected: ${CANARY_STATE_FILE} is unreadable (${String((error as Error).message).split("\n")[0]}); the flag reads OFF.\n`);
-    return emptyCanaryState();
-  }
-}
 
 /** What `readEjections` read besides the facts the order carries: kept apart because the order's facts are compared whole by their tests. */
 export type EjectionEvidence = { failedEntries: number; log: string | null; runs: MergeGroupRun[] | null; };

@@ -28,8 +28,8 @@ importers:
         version: 19.3.1(react@19.3.1)
     devDependencies:
       '@a11ign/toolchain':
-        specifier: 0.17.0
-        version: 0.17.0(@rstest/core@0.12.6(happy-dom@20.14.6))(typescript@6.0.3)
+        specifier: 0.17.3
+        version: 0.17.3(@rstest/core@0.12.6(happy-dom@20.14.6))(typescript@6.0.3)
       '@astrojs/check':
         specifier: ^0.9.12
         version: 0.9.12(@emnapi/runtime@1.11.3)(prettier@3.9.10)(typescript@6.0.3)
@@ -75,8 +75,8 @@ importers:
 
 packages:
 
-  '@a11ign/toolchain@0.17.0':
-    resolution: {integrity: sha512-PtjaWqN/1RJ920KiKgVIiEacZIY/0RLVh1daBUiN+G6r56jB7+t5yFNeQ4QFui+LfieztvkM/CC09DY6UH7ozA==}
+  '@a11ign/toolchain@0.17.3':
+    resolution: {integrity: sha512-Ya8hF3j7M1XbT1o5HurAQjifO4u0FcWO4Bi8Wy5a7K2q/ePbFfOYvZWJHTsEDXMalNS1gJOdGgIg55LhLCunWQ==}
     engines: {node: '>=22.15.0'}
     hasBin: true
     peerDependencies:
@@ -1988,7 +1988,7 @@ packages:
 
 snapshots:
 
-  '@a11ign/toolchain@0.17.0(@rstest/core@0.12.6(happy-dom@20.14.6))(typescript@6.0.3)':
+  '@a11ign/toolchain@0.17.3(@rstest/core@0.12.6(happy-dom@20.14.6))(typescript@6.0.3)':
     dependencies:
       '@rstest/core': 0.12.6(happy-dom@20.14.6)
     optionalDependencies:

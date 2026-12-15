@@ -1,8 +1,7 @@
-import { readFileSync, statSync } from "node:fs";
+import { statSync } from "node:fs";
 import { flagValue } from "../lib/cli-flags.ts";
 import type { TierProfile } from "../worker-profile.ts";
 import { hostConfigPath, HOST_CONFIG_ENV } from "../host-config.ts";
-import { roleBriefPath } from "../project-roles.ts";
 import { ONE_SHOT_SPAWN_CAUSES, isOneShotOrder } from "../orchestrator-one-shot.ts";
 import { CEO_ONE_SHOT_SPAWN_CAUSES, isCeoOneShotOrder } from "../ceo-one-shot.ts";
 import { SPARE_FAMILIES, familyMember } from "../arm-pr.ts";
@@ -12,6 +11,8 @@ import { defaultRun } from "../reviewer-gate-sync.ts";
 import { spawnInvocation } from "../ticket-mode/reviewer-gate/reviewer-invocation.ts";
 export { spawnInvocation, REVIEWER_CAUSES, type ReviewerEntry } from "../ticket-mode/reviewer-gate/reviewer-invocation.ts";
 export { reviewerEnvironment, reviewerTokenDir, REVIEWER_TOKEN_REFRESH_SECONDS, APP_TOKEN_SCRIPT, APP_TOKEN_MINT_TIMEOUT_MS, type ReviewerApp, reviewerAppOf, reviewedRepositoryOf, REVIEW_CHECKOUT_ROOT, reviewCheckoutPath } from "../ticket-mode/reviewer-gate/reviewer-environment.ts";
+import { type ClaimedRow, ENGINEER_BRIEF_ABSOLUTE, engineerRoles } from "../ticket-mode/seat-prompt/delivered-text.ts";
+export { type ClaimedRow, ENGINEER_BRIEF_ABSOLUTE, engineerRoles } from "../ticket-mode/seat-prompt/delivered-text.ts";
 
 /**
  * `ineligibleReason`, NARROWED TO THE ORDER'S OWN ROW for a ready-row offer (agent-org#459): an instance of the spare family is offered the row it was
@@ -52,28 +53,6 @@ export function ownRowOnly(order: { session: string; causeKey: string; cause?: s
 export function rosterFrom(argv: string[], path?: string | URL): string[] {
   const flagged = flagValue(argv, "roster");
   return flagged === undefined ? engineerRoles(path) : flagged.split(",").map((s) => s.trim()).filter(Boolean);
-}
-
-/**
- * The engineer roles, in the order they are offered work: `sessions.json`'s `live` entries whose `role` is
- * `engineer`, in file order.
- *
- * READ, NOT TYPED (#2279). The default roster here was the literal `"worker-capture,worker-judge,worker-tooling"`,
- * so a role added to `sessions.json` could be claimed under and armed for and still never be offered work or
- * spawned into -- the second copy of a list `arm-pr.ts` already reads from the file (#1453). File order is
- * the offer order, so the standing three come before the spares and a spare is only started once they are
- * all taken.
- *
- * ADDRESSES THE FILE NAMES, NEVER THE FAMILY (#2403): the `worker-<n>` entry is a RULE for addresses, not one, so
- * it is not in this list. The instances that exist reach the offer through {@link withSpareInstances}, and the
- * name a NEW one is given is {@link spareLabelForRow}'s.
- *
- * @param [path] the roster file; a parameter so a test can hand it a fixture
- */
-export function engineerRoles(path: string | URL = roleBriefPath("sessions.json").absolute): string[] {
-  const { live } = (
-    JSON.parse(readFileSync(path, "utf8")) as { live: { name: string, role: string, family?: object }[] });
-  return live.filter((s) => s.role === "engineer" && s.family === undefined).map((s) => s.name);
 }
 
 /**
@@ -411,9 +390,6 @@ export function spawnableRole(order: { session: string; causeKey: string; cause?
   return { role: label };
 }
 
-/** The same brief by its ABSOLUTE path in the home project, which is what a spawned seat is sent to read (#850). */
-export const ENGINEER_BRIEF_ABSOLUTE = roleBriefPath("engineer.md").absolute;
-
 // --- #2323: A SPAWNED INSTANCE ENDS WHEN ITS ROW DOES, AND EVERY ENDING IS A LEDGER LINE ---
 
 /**
@@ -456,17 +432,6 @@ export type ClaimRefused = (order: { causeKey: string; startFresh?: boolean; }, 
 
 /** The gate `spawnWorker` asks about a claimed tree, and the writer it tells when it refuses ({@link sayToolchainRefusal}). */
 export type ToolchainGate = { reason: (tree: string, install?: string) => string | null; refused: (order: { causeKey: string; startFresh?: boolean; }, reason: string) => void; };
-
-/**
- * A row claimed for a spawn, and where. `adopted` (#2470) says the worktree was a RELEASED holder's, with its work still in it.
- */
-export type ClaimedRow = { row: number, branch: string, worktree: string, launchDir: string,
-  /** #4685: the tracker the row is in, absent for the first's. `row` alone is then the WRONG row's number, so a reader that acts on it asks this. */
-  key?: string, adopted?: { from: string, dirty: number, unpushed: number, replaces?: boolean },
-  /** #4630: this start REPLACES a Haiku worker that was ended for `reason`; its brief says so. The claim is the existing one. */
-  restart?: { from: string, reason: string },
-  /** agent-org#1265: what the claim reported doing to the tree's install (`installed`, `install failed: <line>` or `not ready: <what>`); absent when it ran none. */
-  install?: string };
 
 /** The claim a spawn makes before it has a pane, and the release for a spawn that fails after it. */
 export type SpawnClaimer = { claim: (order: { causeKey: string, title?: string, replaces?: { branch: string }[] }, role: string, env: Record<string, string>) => ClaimedRow | { refusal: string }, release: (claimed: ClaimedRow, role: string, env: Record<string, string>) => string,

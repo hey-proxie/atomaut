@@ -10,7 +10,7 @@ const PANE_ID = /^w\d+:p\d+$/;
 
 /**
  * A herdr that opens a workspace per `workspace create`, lists the status a test sets per label, and records every call. Like herdr 0.9.3 it lists every Claude agent with no name and answers
- * `agent_not_found` to an agent addressed by anything but its pane (A11-279). `screens` is what each pane shows, by pane id; a pane not in it shows nothing. `envs` is the environment each pane's Claude was given by
+ * `agent_not_found` to an agent addressed by anything but its pane (A11-279). `screens` is what each pane shows, by pane id, to `agent read` and to `pane read`; a pane not in it shows nothing. `envs` is the environment each pane's Claude was given by
  * `workspace create --env`, by pane id; {@link restoreWithoutEnvironment} empties them, as herdr's restore of a pane does (it keeps the directory and the session, not the `--env`). A closed workspace's pane is gone.
  */
 export function fakeHerdr(status: Map<string, string>) {
@@ -37,7 +37,10 @@ export function fakeHerdr(status: Map<string, string>) {
     if (target !== undefined && !PANE_ID.test(target)) {
       throw Object.assign(new Error("herdr exited 1"), { stderr: `agent target ${target} not found\n`, stdout: JSON.stringify({ error: { code: "agent_not_found", message: `agent target ${target} not found` } }) });
     }
-    if (args.includes("read")) return target === undefined ? "" : screens.get(target) ?? "";
+    if (args.includes("read")) {
+      const shown = target ?? paneReadOf(args);
+      return shown === undefined ? "" : screens.get(shown) ?? "";
+    }
     if (args.includes("create")) {
       next += 1;
       opened.set(String(args[args.indexOf("--label") + 1]), `w${next}`);
@@ -67,7 +70,13 @@ export function fakeHerdr(status: Map<string, string>) {
   return { run, calls, closing, screens, envs, sessionless, loseSessions, restoreWithoutEnvironment };
 }
 
-/** The agent target of an `agent <verb> <target>` call, or undefined for any other call. PURE. */
+/** The pane a `herdr pane read <pane>` call names in `args`: the board reads a pane's status line this way, and an agent's screen is the same pane's. PURE. */
+function paneReadOf(args: readonly string[]): string | undefined {
+  const at = args.indexOf("pane");
+  return at !== -1 && args[at + 1] === "read" ? args[at + 2] : undefined;
+}
+
+/** The agent target of an `agent <verb> <target>` call in `args`, or undefined for any other call. PURE. */
 function agentTargetOf(args: readonly string[]): string | undefined {
   const at = args.indexOf("agent");
   return at !== -1 && TARGETED.includes(args[at + 1] ?? "") ? args[at + 2] : undefined;

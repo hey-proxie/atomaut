@@ -85,7 +85,7 @@ test("A11-310: update rewrites an org host's launcher that runs a checkout to th
   rig.runUpdate();
 
   assert.equal(readFileSync(rig.launcher, "utf8"), rig.shipped(), "the launcher is the one host:install writes");
-  assert.ok(rig.shipped()?.includes(`exec node "${rig.current}/src/bin.ts" "$@"`), "which runs tool/current");
+  assert.ok(rig.shipped()?.includes(`exec node '${rig.current}/src/bin.ts' "$@"`), "which runs tool/current");
   assert.deepEqual(rig.said.filter((line) => line.includes("pointed")), [rig.pointed]);
   assert.equal(rig.commandRow().ok, true, rig.commandRow().detail);
 });
@@ -142,7 +142,7 @@ test("A11-310: an org host whose host file names no tool has a stale launcher br
   rig.runUpdate();
 
   assert.equal(readFileSync(rig.launcher, "utf8"), rig.shipped());
-  assert.ok(rig.shipped()?.includes(`exec node "${rig.current}/src/bin.ts" "$@"`));
+  assert.ok(rig.shipped()?.includes(`exec node '${rig.current}/src/bin.ts' "$@"`));
   assert.deepEqual(rig.said.filter((line) => line.includes("pointed")), [rig.pointed]);
 });
 

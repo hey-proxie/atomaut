@@ -25,7 +25,7 @@ import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT } from "./project-config.ts";
 
 import { sandboxGitEnv } from "./lib/git-env.ts";
 
-/** The tree a region is read against by default: the project's checkout, or the worker's own tree when the host declares no project (`isTicketOnlyRun`). */
+/** The tree a region is read against by default: the project's checkout, or the worker's own tree when the host declares no project (`isTicketOnlyHost`). */
 const defaultTree = (): string => (HOME_CHECKOUT === TICKET_ONLY_CHECKOUT ? process.cwd() : HOME_CHECKOUT);
 
 /** @type {Map<string, string[]>} one answer per checkout: the question is about a repository, so the answer is keyed by it. */
