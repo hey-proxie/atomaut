@@ -55,6 +55,9 @@ export function stackMergeRequestOf(url: string): StackMergeRequest | null {
 /** The note for a pull request GitHub refused the stack merge of. */
 export const refusalNote = (url: string, reason: string): string => `${REFUSAL_NOTE_LEAD}${url}: ${reason}`;
 
+/** Whether the `note` of a pull request says GitHub refused its stack merge. PURE. */
+export const isRefusalNote = (note: string): boolean => note.startsWith(REFUSAL_NOTE_LEAD);
+
 /** The note for a pull request the arm bot could not be asked about. */
 export const handBackNote = (url: string, reason: string): string => `${HAND_BACK_NOTE_LEAD}${url} to the arm bot: ${reason}`;
 

@@ -23,6 +23,12 @@ export const NOT_MERGING_NEEDS_YOU_MINUTES = 60;
 
 const MINUTE_MS = 60_000;
 
+/** Why a pull request is not merging when its repository has a merge flow and nobody armed it: the reason the board asks the arm bot on (HEY-56). */
+export const NOT_ARMED_WHY = "auto-merge is not on for it, and it is not in the merge queue";
+
+/** Whether more than {@link NOT_MERGING_MINUTES} minutes have passed from `since` to `now`. PURE. */
+export const isPastNotMergingMinutes = (since: number, now: number): boolean => now - since > NOT_MERGING_MINUTES * MINUTE_MS;
+
 /** What a card's line starts with while a pull request is not merging. */
 export const NOT_MERGING_LABEL = "Approved, not merging";
 
@@ -89,7 +95,7 @@ async function marksOf(url: string, head: PullHead, read: PullFeedback, earlier:
   const first = { ...(firstFlow ? { firstFlow: true as const } : {}), ...(await outOfQueueMarkOf(url, head, read, earlier, now, flowOf)) };
   const since = isApprovedUnqueued(head, read) ? sinceOf(head, read, earlier, now) : undefined;
   if (since === undefined) return first;
-  if (now - since <= NOT_MERGING_MINUTES * MINUTE_MS || repository === null) return { unmergedSince: since, ...first };
+  if (!isPastNotMergingMinutes(since, now) || repository === null) return { unmergedSince: since, ...first };
   const flow = await flowOf(repository);
   return { unmergedSince: since, ...(intoDefaultBranch(read, flow) ? { notMerging: whyNotMerging(repository, read, flow) } : {}), ...first };
 }
@@ -105,7 +111,7 @@ export function whyNotMerging(repository: string, read: PullFeedback, flow: Merg
   }
   const missing = [...(flow?.autoMerge === false ? ["auto-merge is not allowed"] : []), ...(flow?.armWorkflow === false ? [`no ${ARM_WORKFLOW_PATH}`] : [])];
   if (missing.length > 0) return `${repository} has no merge flow: ${missing.join(", ")}`;
-  if (read.armed === false) return "auto-merge is not on for it, and it is not in the merge queue";
+  if (read.armed === false) return NOT_ARMED_WHY;
   return read.armed === true ? "auto-merge is on, but it is not in the merge queue" : "it is not in the merge queue";
 }
 
@@ -118,8 +124,7 @@ async function outOfQueueMarkOf(url: string, head: PullHead, read: PullFeedback,
   if (stamp === null) return {};
   const since = (earlier?.head === head.head ? earlier[stamp] : undefined) ?? now;
   const repository = repositoryOf(url);
-  const young = now - since <= NOT_MERGING_MINUTES * MINUTE_MS;
-  if (!young && repository !== null && !intoDefaultBranch(read, await flowOf(repository))) return {};
+  if (isPastNotMergingMinutes(since, now) && repository !== null && !intoDefaultBranch(read, await flowOf(repository))) return {};
   return stamp === "armedBlockedSince" ? { armedBlockedSince: since } : { unarmedSince: since };
 }
 

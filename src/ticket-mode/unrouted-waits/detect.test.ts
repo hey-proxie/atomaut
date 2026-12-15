@@ -206,3 +206,16 @@ test("A11-461: a case fires only after MORE than thirty minutes, from its own st
   assert.deepEqual(firingWaits([own], {}, NOW + 1).map(({ id, since }) => [id, since]), [["own", NOW - 30 * MIN]]);
   assert.deepEqual(firingWaits([sight], {}, NOW), [], "a case the sweep has never seen is too new to count");
 });
+
+test("HEY-56: an approved, unqueued wait counts from the board's ask of the arm bot at the head, and only from that", () => {
+  const unmergedSince = NOW - 50 * MIN;
+  const head = "a".repeat(40);
+  const since = (record: object | undefined) => only([{ ticket: { key: "HEY-56" }, phase: "finished", outcome: { kind: "ready-pr", prs: [{ repo: "agent-org", url: PULL }] },
+    pullHeads: { [PULL]: { head, approved: true, review: "approved", unmergedSince } }, ...(record === undefined ? {} : { queueHeads: { [PULL]: record } }) }])[0]?.since;
+  const asked = { head, step: "asked", removals: 0 };
+  assert.equal(since({ ...asked, armAskedAt: NOW - 20 * MIN }), NOW - 20 * MIN, "asked at this head");
+  assert.equal(since({ ...asked, head: "b".repeat(40), armAskedAt: NOW - 20 * MIN }), unmergedSince, "asked at another head");
+  assert.equal(since({ ...asked, refused: "HTTP 404" }), unmergedSince, "the ask was refused");
+  assert.equal(since(undefined), unmergedSince, "nothing was asked");
+  assert.equal(since({ ...asked, armAskedAt: NOW - 90 * MIN }), unmergedSince, "asked before the pull request last became ready: the wait is not older than its readiness");
+});

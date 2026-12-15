@@ -7,7 +7,7 @@
 // and a refused rerun is asked again at most {@link MAX_REFUSALS} times. `pr-state-machine.test.ts` feeds random event sequences to these functions and checks the bounds, that every wait gives a reason, and that each end state is reachable.
 //
 // THE MERGE QUEUE'S BOUNDS (step 2). A removal from the merge queue is answered once for a head (A11-264): the failed jobs of its `merge_group` run are rerun at most {@link QUEUE_RERUNS_PER_HEAD} time before a worker is asked (A11-371), the arm bot is asked to arm the pull request
-// again at most {@link MAX_REARMS} times (A11-295), at most one round is started, and the {@link HOLD_AFTER}th removal for failed checks with no push between holds it from the arm bot. `queueStep` decides each of these; `pool-merge-queue.ts` makes the reads, the rerun, the asks and
+// again at most {@link MAX_REARMS} times (A11-295), a pull request nothing removed is asked about once while it sits approved, green and unarmed (HEY-56), at most one round is started, and the {@link HOLD_AFTER}th removal for failed checks with no push between holds it from the arm bot. `queueStep` decides each of these; `pool-merge-queue.ts` makes the reads, the rerun, the asks and
 // the label calls a step names, and briefs the round. `pr-state-machine-queue.test.ts` feeds random sequences of removals, pushes, approvals, reruns and refusals to it and checks the same three properties.
 //
 // THE SETTLE STATES (step 3). A run's pull requests settle it once every one has merged or closed: complete with one merged, a person asked with all closed unmerged, and a wait, with its reason, while one is open or unread (A11-173). `settleStep` decides it, and
@@ -16,6 +16,7 @@ import type { CiRun, PullFeedback, PullQueue, QueueFailure, QueueFailureJob, Que
 import { type CheckHead, openPulls, type PullHead, type ViewEntry } from "./board-view/view-types-and-filters.ts";
 import type { FlakeCandidate, RerunRecord } from "./board-view/check-rerun-record.ts";
 import type { QueueHead, QueueRetry } from "./board-view/queue-head.ts";
+import { NOT_MERGING_MINUTES } from "./board-view/not-merging.ts";
 import { MAX_CANCELLED_RUNS } from "./board-view/cancelled-rerun-words.ts";
 import { failedTestOf } from "./failure-words.ts";
 import { settledByPulls } from "./board-view/pull-settled.ts";
@@ -275,7 +276,7 @@ const QUEUE_ACTOR = /^github-merge-queue(?:\[bot\])?$/i;
 const STILL_OUT = "it is still out of the merge queue";
 
 /**
- * One open pull request as the queue rules read it: its address, the code host's read of it, whether the code host can ask the arm bot (`canRearm`) and read a run's conclusion (`canReadRuns`), and whether the round the board started for it is over
+ * One open pull request as the queue rules read it: its address, the code host's read of it, whether the code host can ask the arm bot (`canRearm`) and read a run's conclusion (`canReadRuns`), since when the watch has found it approved, green and unarmed for too long in a repository with a merge flow (`unarmedSince`, HEY-56), and whether the round the board started for it is over
  * and left it where it was (`roundOver`: the run is finished with a worker neither waiting on a person's answer nor handed back at the round cap, both of which are a person's to decide).
  */
 export type QueuePull = Readonly<{
@@ -284,6 +285,7 @@ export type QueuePull = Readonly<{
   canRearm: boolean;
   canReadRuns: boolean;
   roundOver: boolean;
+  unarmedSince?: number;
 }>;
 
 /** One failing job of the merge group, with its log read. */
@@ -309,7 +311,7 @@ export type AfterHold = Readonly<{ round?: QueueRound }> | Readonly<{ repeated: 
  * - `read-jobs`: read the run behind the newest removal for the names of its failed jobs, which the hold names, and feed `jobs` back;
  * - `rerun-jobs`: rerun the merge group's failed jobs at `addresses` (A11-371), and feed `rerun-jobs` back;
  * - `record-flakes`: write each of `candidates` at `head` to the flake log (a log that cannot be written is said), then do `then`;
- * - `ask-arm-bot`: ask the arm bot to arm the pull request again (A11-295), and feed `armed` back;
+ * - `ask-arm-bot`: ask the arm bot to arm the pull request, again after a removal (A11-295) or first where nothing removed it (HEY-56), and feed `armed` back with the time of the ask;
  * - `hold`: put the hold from the arm bot on the pull request (A11-264), and feed `held` back.
  */
 export type QueueStep = Readonly<{ say?: readonly string[] }> & (
@@ -336,7 +338,7 @@ export type QueueEvent =
   | Readonly<{ on: "jobs"; known: QueueHead; count: number; names: readonly string[] | null }>
   | Readonly<{ on: "rerun-jobs"; seen: FailedRead; runs: readonly number[]; refused: string | null; now: number }>
   | Readonly<{ on: "flakes-written"; then: QueueStep }>
-  | Readonly<{ on: "armed"; record: QueueHead; because: string; refused: string | null }>
+  | Readonly<{ on: "armed"; record: QueueHead; because: string; refused: string | null; now: number }>
   | Readonly<{ on: "held"; record: QueueHead; count: number; then: AfterHold; why: string | null }>;
 
 type Step<Kind extends QueueStep["do"]> = Extract<QueueStep, { do: Kind }>;
@@ -504,20 +506,42 @@ function onQueueWatch(pull: QueuePull, known: QueueHead | undefined): QueueStep 
   return known.held === true ? { do: "release", record: known } : atHead(pull, undefined);
 }
 
-/** A watch at a head the record is for, or with no record: a queued pull request the board put back says so no more; else the newest removal is answered, as a first one or as a repeat. PURE. */
+/**
+ * A watch of `pull` at a head the record `known` is for, or with no record: a queued pull request the board put back says so no more; one never removed may be owed its first ask (HEY-56); else the newest removal is answered. A removal that follows that ask
+ * is answered as a first removal is. PURE.
+ */
 function atHead(pull: QueuePull, known: QueueHead | undefined): QueueStep {
   const queue = queueOf(pull);
   const newest = queue.removals.at(-1);
   // A pull request the board put back in the queue is in it: the card stops saying it was asked to be (the re-arms stay counted for the head).
   if (queue.queued && (known?.step === "rearmed" || known?.step === "retrying")) return answer(withoutNote(known));
-  if (queue.queued || newest === undefined) return answer(known);
-  // A head that was only named for another reason (no round, no failed job) is still owed the round a removal for failed checks gets.
-  const named = known !== undefined && isNamedOnly(known) && isFailedChecks(newest) ? known : undefined;
-  const current = named === undefined ? known : undefined;
+  if (queue.queued) return answer(known);
+  if (newest === undefined) return onNeverRemoved(pull, known);
+  return onRemoved(pull, known?.step === "asked" ? undefined : known, newest);
+}
+
+/** The `newest` removal of `pull`, as a first one or as a repeat of what `answered` holds. A head that was only named for another reason (no round, no failed job) is still owed the round a removal for failed checks gets. PURE. */
+function onRemoved(pull: QueuePull, answered: QueueHead | undefined, newest: QueueRemoval): QueueStep {
+  const named = answered !== undefined && isNamedOnly(answered) && isFailedChecks(newest) ? answered : undefined;
+  const current = named === undefined ? answered : undefined;
   if (current?.step === "retrying") return onRetrying(pull, current);
   if (current !== undefined) return onRepeated(pull, current);
-  const count = failedCount(queue);
+  const count = failedCount(queueOf(pull));
   return isFailedChecks(newest) ? { do: "read-failure", removal: newest, count, prior: named?.retried === true ? named : undefined } : answerOther(pull, newest, count);
+}
+
+/** Whether `known`, the record of a head nothing was removed at, leaves the arm bot still to be asked: there is none, or the ask it holds was refused. PURE. */
+const isFirstAskOwed = (known: QueueHead | undefined): boolean => known === undefined || (known.step === "asked" && known.armAskedAt === undefined);
+
+/**
+ * A watch of `pull`, which is out of the queue and was never removed from it since its head last moved (HEY-56): the arm bot is asked once for the head when the watch has found it approved, green and unarmed for too long
+ * (`unarmedSince`), and again only while the ask `known` holds is refused. It is no re-arm, so it counts toward no {@link MAX_REARMS}. PURE.
+ */
+function onNeverRemoved(pull: QueuePull, known: QueueHead | undefined): QueueStep {
+  if (pull.unarmedSince === undefined || !isFirstAskOwed(known)) return answer(known);
+  const record: QueueHead = known ?? { head: headOf(pull), step: "asked", removals: 0 };
+  if (noRearmBecause(pull, record) !== null) return answer(known);
+  return { do: "ask-arm-bot", record, because: `approved, green and unarmed for ${NOT_MERGING_MINUTES} minutes` };
 }
 
 /**
@@ -673,8 +697,23 @@ function onHeld(pull: QueuePull, { record, count, then, why }: On<"held">): Queu
   return sayingFirst(said, afterHold(pull, held, then));
 }
 
-/** The record once the arm bot was asked, or the ask was refused: a refused ask is kept (`refused`) and made again by the next watch, and said again only when the reason changed. PURE. */
-function onArmed(pull: QueuePull, { record, because, refused }: On<"armed">): QueueStep {
+/** The answer once the arm bot was `asked` about `pull`, or refused the ask: the first ask of a head nothing was removed at, or a re-arm after a removal. PURE. */
+function onArmed(pull: QueuePull, asked: On<"armed">): QueueStep {
+  return asked.record.step === "asked" ? onFirstAsk(pull, asked) : onRearmed(pull, asked);
+}
+
+/**
+ * The first ask of a head (HEY-56), for the pull request at `url`: the `record` keeps when it was made (`now`), which the wait on a person counts from, and the log says `because`. An ask `refused` by the code host is kept with no time, made again by the next
+ * watch, and said again only when the reason changed. PURE.
+ */
+function onFirstAsk({ url }: QueuePull, { record, because, refused, now }: On<"armed">): QueueStep {
+  const { refused: earlier, ...rest } = record;
+  if (refused === null) return answer({ ...rest, armAskedAt: now }, [`${url} was asked to be armed: ${because}`]);
+  return answer({ ...rest, refused }, earlier === refused ? [] : [`${url} could not be asked to be armed (${refused}), asked again next watch`]);
+}
+
+/** The `record` once the arm bot was asked to arm the removed `pull` again, for `because`, or the ask was `refused`: a refused ask is kept and made again by the next watch, and said again only when the reason changed. PURE. */
+function onRearmed(pull: QueuePull, { record, because, refused }: On<"armed">): QueueStep {
   const { refused: earlier, ...rest } = record;
   if (refused !== null) {
     const note = `removed from the merge queue: ${because}; the arm bot could not be asked to arm it again (${refused}), asked again next watch`;
