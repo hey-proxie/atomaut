@@ -7,7 +7,9 @@
  * TWO LAYERS, AND BOTH RUN EVERY TIME, ON A WORKER'S MACHINE AS IN CI:
  *   - THE OVERRIDE: the run lays its own copy of the fixture project and points `AGENT_ORG_HOST` at it. SET AND NOT UNSET: unset, `install/paths.ts`
  *     goes looking for the live host again. `AGENT_ORG_HOME` is a directory of the run's whose `host-file` names the fixture too, so code that drops
- *     `AGENT_ORG_HOST` on purpose finds the fixture before it reaches the instance service's unit.
+ *     `AGENT_ORG_HOST` on purpose finds the fixture before it reaches the instance service's unit. The host declares a `stateDir` of the run's too,
+ *     and the environment names it for a host a test writes itself (`lib/test-run-state.ts`): with none, every reader of the org's state resolves to
+ *     the machine's `~/.cache/a11ign` (HEY-96).
  *   - THE SENTINEL: the files of the live host are fingerprinted before and after, and a run during which one changed fails. It only reads. It is what
  *     catches a write through a path the override did not cover.
  *
@@ -26,6 +28,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sandboxGitEnv } from "./lib/git-env.ts";
 import { DECLARATION_IN_SETTINGS, SETTINGS_FOLDER, settingsRootsIn } from "./lib/settings-root.ts";
+import { TEST_MACHINE_HOME_ENV, TEST_STATE_DIR_ENV } from "./lib/test-run-state.ts";
 import { cloneProjectTree, namedTreeIn, PROJECT_TREE_ENV, ProjectTreeRefusal } from "./test-host-project-tree.ts";
 
 /** The host file the run laid. A process whose `AGENT_ORG_HOST` is this one already has its fixture, so it lays nothing and watches nothing of it. */
@@ -34,6 +37,9 @@ export const TEST_HOST_LAID_ENV = "AGENT_ORG_TEST_HOST_LAID";
 const TICKET_HOST_ENV = "AGENT_ORG_TICKET_HOST";
 const TOOL_ROOT = fileURLToPath(new URL("../", import.meta.url));
 const FIXTURE_PROJECT = "src/packaging/fixtures/project-tree";
+
+/** What this file changes of a laid host file; every other field is carried as it is. */
+type LaidHost = { projects: Array<{ checkout: string }>; stateDir?: string };
 
 /**
  * rstest's globalSetup entry: it runs before any test file loads, and returns the teardown. It LAYS ITS OWN HOST WHATEVER IT INHERITS. The teardown
@@ -163,10 +169,13 @@ function removingOnThrow(remove: () => void, lay: () => void): void {
 function layTestHostIn(scratch: string, env: NodeJS.ProcessEnv): void {
   const hostFile = layFixtureProject(TOOL_ROOT, join(scratch, "project"));
   serveNamedTree(env, hostFile, join(scratch, "project-tree"));
+  const stateDir = join(scratch, "state");
+  declareStateDir(hostFile, stateDir);
   const home = join(scratch, "home");
   mkdirSync(home);
   writeFileSync(join(home, "host-file"), `${hostFile}\n`);
   Object.assign(env, { AGENT_ORG_HOST: hostFile, AGENT_ORG_HOME: home, [TEST_HOST_LAID_ENV]: hostFile, AGENT_ORG_UNDER_TEST: "1" });
+  Object.assign(env, { [TEST_STATE_DIR_ENV]: stateDir, [TEST_MACHINE_HOME_ENV]: env.HOME ?? homedir() });
   Reflect.deleteProperty(env, TICKET_HOST_ENV);
 }
 
@@ -183,9 +192,19 @@ function serveNamedTree(env: NodeJS.ProcessEnv, hostFile: string, into: string):
 
 /** Make `checkout` the one the first project of `hostFile` names. */
 function nameCheckout(hostFile: string, checkout: string): void {
-  const host = JSON.parse(readFileSync(hostFile, "utf8")) as { projects: Array<{ checkout: string }> };
-  host.projects = host.projects.map((project, index) => (index === 0 ? { ...project, checkout } : project));
-  writeFileSync(hostFile, `${JSON.stringify(host, null, 2)}\n`);
+  amendHost(hostFile, (host) => ({ ...host, projects: host.projects.map((project, index) => (index === 0 ? { ...project, checkout } : project)) }));
+}
+
+/** Make `stateDir`, and declare it as the state directory of the host of `hostFile`. */
+function declareStateDir(hostFile: string, stateDir: string): void {
+  mkdirSync(stateDir);
+  amendHost(hostFile, (host) => ({ ...host, stateDir }));
+}
+
+/** Rewrite the host file at `hostFile` as `amend` of what it declares. */
+function amendHost(hostFile: string, amend: (host: LaidHost) => LaidHost): void {
+  const host = JSON.parse(readFileSync(hostFile, "utf8")) as LaidHost;
+  writeFileSync(hostFile, `${JSON.stringify(amend(host), null, 2)}\n`);
 }
 
 /**

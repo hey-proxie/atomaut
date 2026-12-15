@@ -23,7 +23,7 @@ import { readLedger as readHandFixLedger, ledgerLine as handFixLine } from "../h
 import { CAUSES, JUDGMENT_CAUSES, START_CAUSES } from "../cause-declaration.ts";
 import { HOLD_RED_JOBS } from "../work-gate/pr-orders/pr-gate-readings.ts";
 import { PROFILES } from "../worker-profile.ts";
-import { HOME_CHECKOUT, HOST_ENV } from "../project-config.ts";
+import { HOME_CHECKOUT } from "../project-config.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
@@ -31,6 +31,7 @@ import { holdRepository, withRepositoryReads } from "../plugins/fakes/code-host-
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { trackedTopLevelDirs } from "../region-paths.ts";
 import { blankComments } from "../lib/blank-comments.ts";
+import { hostWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
 
 afterEach(() => forgetActivation());
 
@@ -532,9 +533,8 @@ test("a manual run of the CLI reads the previous line and writes nothing", () =>
   writeFileSync(path, readingsText(YESTERDAY));
   // PATH is empty so `gh`, `journalctl` and `git` cannot be found: every read is refused, which is `unknown`, and nothing real is reached.
   // The child finds the project the way this file does: through the host file, which a stripped environment would otherwise lose.
-  const host = process.env[HOST_ENV] === undefined ? {} : { [HOST_ENV]: process.env[HOST_ENV] };
   const out = execFileSync(process.execPath, [new URL("../org-retro.ts", import.meta.url).pathname, "--now=2026-10-02T00:00:00Z"],
-    { encoding: "utf8", env: { HOME: home, PATH: "", ...host } });
+    { encoding: "utf8", env: { HOME: home, PATH: "", AGENT_ORG_HOST: hostWithoutStateDir() } });
   assert.match(out, /Against the previous reading, 2026-10-01:/, "it compared against the line");
   assert.equal(readFileSync(path, "utf8"), readingsText(YESTERDAY), "and wrote nothing");
   assert.deepEqual(readdirSync(stateDir), [READINGS_FILE], "not even another file");

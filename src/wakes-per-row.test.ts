@@ -13,6 +13,7 @@ import {
 } from "./wakes-per-row.ts";
 import * as everyTracker from "./wakes-per-row.ts"; // the readers #4080 adds, by namespace so a run without them fails each test and not the file's import
 import { testEach } from "./lib/test-each.ts";
+import { hostWithoutStateDir } from "./lib/undeclared-host-fixture.ts";
 
 const at = (iso: any) => Date.parse(iso);
 const WINDOW = { from: at("2026-10-04T00:00:00Z"), to: at("2026-10-04T13:00:00Z") };
@@ -366,7 +367,7 @@ function runCommand(ghBody: any) {
     chmodSync(join(home, "bin", "gh"), 0o755);
     const script = fileURLToPath(new URL("./wakes-per-row.ts", import.meta.url));
     return spawnSync(process.execPath, [script, "--from", "2026-10-04T00:00:00Z", "--to", "2026-10-04T13:00:00Z", "--repos", "a11ign/a11ign"], {
-      encoding: "utf8", timeout: 60_000, env: { ...process.env, HOME: home, PATH: `${join(home, "bin")}:${process.env.PATH}` },
+      encoding: "utf8", timeout: 60_000, env: { ...process.env, HOME: home, AGENT_ORG_HOST: hostWithoutStateDir(), PATH: `${join(home, "bin")}:${process.env.PATH}` },
     });
   } finally {
     rmSync(home, { recursive: true, force: true });

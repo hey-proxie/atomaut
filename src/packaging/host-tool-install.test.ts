@@ -28,7 +28,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { REPO_ROOT, SHIPPED_DIR, TOOL_UPDATE_EXEC, shippedUnitText, workTickToolForm } from "../host-units/shipped-unit-texts-and-declarations.ts";
 import { identityDrift, unitsSpendingGh } from "../host-units/host-drift-findings-and-notes.ts";
-import { HostConfigRefusal, homeHostConfig, parseBeforeTick, parseHostConfig, renderTemplate, stateFilePath, templateValues }
+import { HostConfigRefusal, homeHostConfig, parseBeforeTick, parseHostConfig, renderTemplate, stateEntryPath, stateFilePath, templateValues }
   from "../host-config.ts";
 import { handoffQueuePath, ledgerPathFrom } from "../wake/seat-reset.ts";
 import { keptClaimsPath } from "../wake/ci-class-and-spares.ts";
@@ -45,13 +45,14 @@ const sha256 = (text: string) => createHash("sha256").update(text).digest("hex")
 const TODAYS_WORK_TICK_SHA = "1b1e446961eda27b22f54163c9c52370119a722b5093d3aebb396661551be6f9";
 
 /**
- * a11ign's host with its `tool` taken out. #2974 (cut-over 3 of 6) SET `tool` in a11ign's `host.json`, so the real host now renders the tool
+ * a11ign's host with its `tool` and `stateDir` taken out (the host the runner lays declares a `stateDir`, HEY-96). #2974 (cut-over 3 of 6) SET `tool` in a11ign's `host.json`, so the real host now renders the tool
  * form, and "the template's plain text for a11ign's values" has to be asked of the same host without the key. The digest above moved with the
  * template's `primary:update` line (npm -> the pnpm shim), the one text change the cut made to the plain form.
  */
 const plainA11ignHost = (() => {
   const plain: Record<string, unknown> = { ...homeHostConfig() };
   delete plain.tool;
+  delete plain.stateDir;
   return Object.freeze(plain);
 })() as never;
 
@@ -159,7 +160,7 @@ const linesOnlyIn = (a: string, b: string) => a.split("\n").filter((line) => lin
 
 test("#2793: with NO `tool` the work-tick unit is today's text BYTE FOR BYTE -- a11ign's, and any host's", { skip: SKIP_FIXTURE }, () => {
   assert.equal(Object.hasOwn(plainA11ignHost as object, "tool"), false, "POSITIVE CONTROL: the host asked here names no tool, so this is the plain render");
-  assert.equal(homeHostConfig().stateDir, undefined, "and no stateDir: a11ign's host.json declares none");
+  assert.equal(Object.hasOwn(plainA11ignHost as object, "stateDir"), false, "and no stateDir");
   assert.equal(sha256(shippedUnitText("a11ign-work-tick.service", { host: plainA11ignHost }) ?? ""), TODAYS_WORK_TICK_SHA, "the unit's plain render, unchanged");
   withProjects((dirs) => {
     const host = hostAt(dirs, {});
@@ -360,7 +361,7 @@ test("#2793: a fixture host's `stateDir` moves every state path the readers deri
   assert.equal(paths.length, 3 + Object.keys(spare).length + Object.keys(reviewer).length,
     "POSITIVE CONTROL: every path the readers derive is checked -- the count is the three singles plus each spare and reviewer path, derived from the two objects rather than floored");
   assert.ok(Object.keys(spare).length > 0 && Object.keys(reviewer).length > 0, "POSITIVE CONTROL: both derivations name paths, so the count above is not 3 + 0 + 0");
-  const a11ignState = ledgerPathFrom([]).replace(/\/wake-ledger$/, "");
+  const a11ignState = stateEntryPath("", { host: parse(acmeHost()), env: {} });
   assert.match(a11ignState, /\/\.cache\/a11ign$/, "POSITIVE CONTROL: the default IS a11ign's directory, so the exclusion below is against something");
   const outside = paths.filter((path) => !path.startsWith("/srv/acme/state/") || path.startsWith(`${a11ignState}/`));
   assert.deepEqual(outside, [], "every reader's path is under the fixture's stateDir, and none is under a11ign's");
@@ -368,7 +369,7 @@ test("#2793: a fixture host's `stateDir` moves every state path the readers deri
 
 test("#2793: a host with no `stateDir` gets a REFUSAL from `stateFilePath`, never a11ign's directory", () => {
   assert.equal((refusal(() => stateFilePath(parse(acmeHost()), "wake-ledger")) as any).field, "stateDir");
-  assert.equal((refusal(() => stateFilePath(homeHostConfig(), "wake-ledger")) as any).field, "stateDir", "and a11ign's own host.json, unedited, declares none");
+  assert.equal((refusal(() => stateFilePath(plainA11ignHost, "wake-ledger")) as any).field, "stateDir", "and a11ign's own host.json with its stateDir taken out");
 });
 
 // --- 4. `update-tool`: refuses a dirty tree and a linked worktree (what it moves TO is `update-tool.test.ts`'s, #3443)

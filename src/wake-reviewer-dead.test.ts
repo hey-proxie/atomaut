@@ -23,6 +23,7 @@ import { endFinishedReviewers, observeOpenReviewer } from "./wake/seat-reset.ts"
 import { listingIsComplete } from "./herdr-agents.ts";
 import { SETTLE_TEST_CLOCK_ENV } from "./wake/fyi-delivery-and-limits.ts";
 import { readReviewerRegistry } from "./work-gate/causes/org-health-reviewer-auth.ts";
+import { hostWithoutStateDir } from "./lib/undeclared-host-fixture.ts";
 
 const STUB_MODE = 0o755;
 const TICK_ENTRY = fileURLToPath(new URL("./work-tick.ts", import.meta.url));
@@ -143,7 +144,7 @@ test("#2465 THE TICK: a registered reviewer under an OPEN pr that herdr stops li
       writeFileSync(join(dir, "herdr"), `#!/bin/sh\ncase "$*" in\n  *'workspace list') printf '%s' '${workspaces(labels)}' ;;\n  *) : ;;\nesac\n`);
       chmodSync(join(dir, "herdr"), STUB_MODE);
       return spawnSync(process.execPath, [TICK_ENTRY, `--ledger=${ledger}`], { encoding: "utf8",
-        env: { ...process.env, HOME: dir, PATH: `${dir}:${process.env.PATH ?? ""}`, [SETTLE_TEST_CLOCK_ENV]: "0" } });
+        env: { ...process.env, HOME: dir, AGENT_ORG_HOST: hostWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}`, [SETTLE_TEST_CLOCK_ENV]: "0" } });
     };
 
     for (let i = 0; i < REVIEWER_DEAD_AFTER_TICKS - 1; i++) tick(["ceo", "orchestrator"]);
