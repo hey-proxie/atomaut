@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { writeFileSync } from "node:fs";
-import { isParked, runActions, runStatus, waitNote } from "./board-view/pull-status-and-notes.ts";
+import { isParked, runActions, runStatus, waitNote, workingNote } from "./board-view/pull-status-and-notes.ts";
 import { recordBlockerDeclared, replan } from "./queue/queue-ticket-text.ts";
 import { liveRunCount } from "./queue/live-runs.ts";
 import { amend, byIdentifier, childOrder, refuseParents, dismiss, enqueue, isLive, leaveBatch, BACKGROUND_GONE, BACKGROUND_GONE_MS, clearEdit, clearMove, recordMove, PLAN_BATCH_MAX, remove, retry, talkRound, type Outcome, type Queue, writerStatus } from "./queue/queue-entries-and-outcomes.ts";
@@ -713,6 +713,30 @@ test("A11-85: an idle working run with no background work is stalled by backgrou
   assert.deepEqual([note(gone)?.stalled, note(gone)?.stallReason, note(gone)?.resumed], [true, BACKGROUND_GONE, true], "stalled, and resumed");
   assert.equal(gone.entries[0].phase, "running", "a stall ends nothing");
   assert.equal(note(none(gone, 1000 + BACKGROUND_GONE_MS * 2))?.resumed, true, "still resumed, not again");
+});
+
+test("HEY-94: an undeclared wait is over once its transcript shows no background work for BACKGROUND_GONE_MS", () => {
+  const stall = 30 * 60_000;
+  const noted = noteWorking(runningA(), "A", "the check is running", 50, 1000, { waitingOn: "background shell b5005kl0z (npm run check:changed)" });
+  const note = (q: Queue) => q.entries[0].working;
+  const read = (q: Queue, now: number, background: "live" | "none" | "over" | null) => watchWorking(q, "A", "idle", now, stall, background);
+  const first = read(noted, 1000, "over");
+  assert.deepEqual([note(first)?.waiting, note(first)?.stalled, note(first)?.noBackgroundSince], [true, undefined, 1000], "the gone clock starts, and the run is still waiting");
+  const inside = read(first, 1000 + BACKGROUND_GONE_MS - 1, "over");
+  assert.deepEqual([note(inside)?.waiting, note(inside)?.stalled, note(inside)?.resumed], [true, undefined, undefined], "inside the grace: waiting, not stalled, not resumed");
+  const gone = read(inside, 1000 + BACKGROUND_GONE_MS, "over");
+  assert.deepEqual([note(gone)?.waiting, note(gone)?.stalled, note(gone)?.stallReason, note(gone)?.resumed], [undefined, true, BACKGROUND_GONE, true], "POSITIVE: after the grace it is stalled, resumed, and no longer waiting");
+  assert.equal(runStatus(gone.entries[0]), "working", "In progress, not Waiting");
+  assert.equal(workingNote(gone.entries[0])?.text, "Stalled: background work gone since it said: the check is running", "and the card says so");
+  assert.equal(gone.entries[0].phase, "running", "a stall ends nothing");
+  const later = read(gone, 1000 + BACKGROUND_GONE_MS * 10, "over");
+  assert.deepEqual([note(later)?.waiting, note(later)?.stalled, note(later)?.woke], [undefined, true, undefined], "it stays stalled, with no late wake of its own");
+  const live = read(gone, 1000 + BACKGROUND_GONE_MS + 1, "live");
+  assert.deepEqual([note(live)?.waiting, note(live)?.stalled, note(live)?.resumed], [true, undefined, undefined], "work seen live again clears the stall: the run waits on it");
+  for (const pane of ["none", null] as const) {
+    const control = read(read(noted, 1000, pane), 1000 + BACKGROUND_GONE_MS * 5, pane);
+    assert.deepEqual([note(control)?.waiting, note(control)?.stalled], [true, undefined], `CONTROL: a pane read of ${pane} keeps waiting until the deadline, as A11-236 has it`);
+  }
 });
 
 test("A11-85: a shell or a Monitor on the pane clears the gone mark, and a pane that cannot be read changes nothing of it", () => {

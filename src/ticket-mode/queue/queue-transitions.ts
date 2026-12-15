@@ -356,10 +356,12 @@ export function noteWorking(queue: Queue, key: string, reason: string, at: numbe
 /**
  * What herdr says a running run with a working note is doing, at `now`. Working clears the idle clock and the stall: its background work woke it.
  * Idle or done starts the clock when it is not running already, and marks the run stalled once it has run for `stallMs`. Any other status, and a
- * run with no note, changes nothing. `background` is what the run's pane shows of its background work, which an idle run with no work to wake it
- * reaches within {@link BACKGROUND_GONE_MS} (see {@link backgroundMark}); the default, null, is a pane that cannot be read.
+ * run with no note, changes nothing. `background` is what the board reads of the run's background work, which an idle run with no work to wake it
+ * reaches within {@link BACKGROUND_GONE_MS} (see {@link backgroundMark}); the default, null, is a run whose transcript and pane cannot be read.
  *
- * A11-236: a run that waits on background work (live on its pane, or a job named in its note) is not on that clock: see {@link undeclaredMark}.
+ * A11-236: a run that waits on background work (live, or a job named in its note) is not on that clock: see {@link undeclaredMark}. A run whose transcript
+ * shows its background work `over` is the exception, even with a job named: once {@link BACKGROUND_GONE_MS} has passed it is stalled, not waiting (HEY-94),
+ * because work that has ended wakes nobody. A job named with only a pane that counts none keeps waiting until its deadline, since the pane may be blind to an agent.
  * A11-245: a run whose note declared the events it waits on is judged from `judged`, the latest reading of them, and ignores its pane: see {@link declaredMark}.
  */
 export function watchWorking(queue: Queue, key: string, status: string, now: number, stallMs: number, background: Background = null, judged: Judged | null = null): Queue {
@@ -374,6 +376,7 @@ export function watchWorking(queue: Queue, key: string, status: string, now: num
     const idleSince = note.idleSince ?? now;
     if (note.waits !== undefined) return { ...entry, working: declaredMark({ ...note, idleSince }, now, stallMs, judged) };
     const marked = backgroundMark({ ...note, idleSince }, background, now);
+    if (background === "over" && marked.stallReason === BACKGROUND_GONE) return { ...entry, working: withoutKeys(marked, "waiting") };
     if (background === "live" || note.waitingOn !== undefined) return { ...entry, working: undeclaredMark(marked, now, stallMs) };
     const plain = withoutKeys(marked, "waiting");
     return { ...entry, working: { ...plain, ...(now - idleSince >= stallMs ? { stalled: true } : {}) } };
@@ -381,9 +384,9 @@ export function watchWorking(queue: Queue, key: string, status: string, now: num
 }
 
 /**
- * The background mark of an idle run's note, at `now`: `live` clears the mark, since work that runs wakes the worker; `none` starts its clock, and once
- * the clock has run for {@link BACKGROUND_GONE_MS} marks the run stalled with {@link BACKGROUND_GONE} and says it has been resumed, at most once; null (the pane
- * cannot be read) changes nothing, so the idle clock alone decides, as it always did. PURE.
+ * The background mark of an idle run's note, at `now`: `live` clears the mark, since work that runs wakes the worker; `none` and `over` start its clock, and once
+ * the clock has run for {@link BACKGROUND_GONE_MS} mark the run stalled with {@link BACKGROUND_GONE} and say it has been resumed, at most once; null (neither the
+ * transcript nor the pane can be read) changes nothing, so the idle clock alone decides, as it always did. PURE.
  */
 function backgroundMark(note: WorkingNote, background: Background, now: number): WorkingNote {
   if (background === null) return note;

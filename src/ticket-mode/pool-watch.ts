@@ -31,7 +31,8 @@ import { fleetJobStatusVia, type WaitSeams } from "./wait-on/wait-read.ts";
 import { judgedWait, pollWhenDue } from "./wait-on/wait-watch.ts";
 import type { Judged } from "./wait-on/wait-verdict.ts";
 import type { Woke } from "./wait-on/wait-types.ts";
-import { paneBackgroundWork } from "./background-work.ts";
+import { paneShowsBackground } from "./background-work.ts";
+import { transcriptBackground } from "./transcript-background.ts";
 import { holdAllowance, holdChanges, readAllowance, releaseAllowance, resumeAfterReset } from "./allowance.ts";
 import { endPublish, endWriter, finishWriter } from "./pool-board-runs.ts";
 import { finishCheckRun } from "./pool-check-runs.ts";
@@ -488,7 +489,7 @@ async function watchStall(ctx: PoolContext, entry: Entry, seen: string): Promise
   const find = () => store.get().entries.find((e) => e.ticket.key === entry.ticket.key)?.working;
   const before = find();
   const wasResumed = before?.resumed === true;
-  const background = seen === "working" ? null : await paneBackground(ctx, entry);
+  const background = seen === "working" ? null : await runBackground(ctx, entry);
   if (before !== undefined && (seen === "idle" || seen === "done")) pollWhenDue(waitPolls, name, before, now, waitSeamsOf(ctx, entry, before));
   const judged = before === undefined ? null : judgedWait(waitPolls, name, before);
   // One time for every ticket of a batch, so a wake they share carries the same `at` on each.
@@ -536,15 +537,24 @@ async function wakeWorker(ctx: PoolContext, entry: Entry, note: WorkingNote, wok
 }
 
 /**
- * The background work a run's pane shows, as the board's {@link Background}: `live` when its status line counts a shell or a Monitor, `none` when
- * it counts neither, and null when herdr cannot read the pane, so the thirty-minute rule decides alone.
+ * The background work a run has, as the board's {@link Background}: what its transcript shows when it has one (`live`, or `over`), else what its pane shows. A
+ * transcript is read first because the pane cannot say: a background agent alone leaves no count on the status line. Null when neither can be read, so the
+ * thirty-minute rule decides alone.
+ */
+async function runBackground(ctx: PoolContext, entry: Entry): Promise<Background> {
+  return (await transcriptBackground(ctx, entry)) ?? paneBackground(ctx, entry);
+}
+
+/**
+ * The background work a run's pane shows: `live` when its status line counts a shell, a Monitor or background tasks, `none` when it counts none (a lone
+ * agent included, which the pane cannot show), and null when herdr cannot read the pane.
  */
 async function paneBackground(ctx: PoolContext, entry: Entry): Promise<Background> {
   const { herdrCall, settings } = ctx;
   if (entry.pane === undefined) return null;
   try {
-    const counts = paneBackgroundWork(await herdrCall(["--session", settings.herdrSession, "pane", "read", entry.pane, "--source", "visible", "--lines", "6"], HERDR_READ_MS));
-    return counts.shells + counts.monitors > 0 ? "live" : "none";
+    const pane = await herdrCall(["--session", settings.herdrSession, "pane", "read", entry.pane, "--source", "visible", "--lines", "6"], HERDR_READ_MS);
+    return paneShowsBackground(pane) ? "live" : "none";
   } catch {
     return null;
   }
