@@ -78,12 +78,18 @@ test("A11-552: a queued run waiting on a blocker on the board that moved 10 min 
   assert.equal(signalOf(queue, "A11-W"), null);
 });
 
-test("A11-552: a queued run is listed when its blocker is stalled too, or is not on the board to be seen moving", () => {
+test("HEY-113: a queued run behind a blocker that is idle past the timeout, or is not on the board, is not listed; the idle blocker still is", () => {
   const stalledBlocker = queueOf([run("A11-W", "queued", { queuedAt: NOW - 5 * HOUR, blockers: [BLOCKER] }), run("A11-B", "running", { startedAt: NOW - 6 * HOUR, idleSince: NOW - 5 * HOUR })]);
-  assert.notEqual(signalOf(stalledBlocker, "A11-W"), null);
+  assert.equal(signalOf(stalledBlocker, "A11-W"), null, "its stall is the blocker's, reported once");
   assert.notEqual(signalOf(stalledBlocker, "A11-B"), null);
   const absent = queueOf([run("A11-W", "queued", { queuedAt: NOW - 5 * HOUR, blockers: [BLOCKER] })]);
-  assert.notEqual(signalOf(absent, "A11-W"), null);
+  assert.equal(signalOf(absent, "A11-W"), null);
+});
+
+test("HEY-113: a queued run blocked by an open ticket that is not on the board, idle 10 h, is not listed", () => {
+  const blockers = [{ key: "A11-613", state: "Todo", status: "queued" }, { key: "A11-614", state: "Todo", status: "queued" }];
+  const queue = queueOf([run("A11-612", "queued", { queuedAt: NOW - 10 * HOUR - 29 * MINUTE, blockers })], { "A11-612": [{ ...queuedEvent(10 * HOUR + 29 * MINUTE) }] });
+  assert.equal(signalOf(queue, "A11-612"), null);
 });
 
 test("A11-552: a queued run held by the overlap with a run that moved 10 min ago is not listed", () => {
@@ -92,7 +98,7 @@ test("A11-552: a queued run held by the overlap with a run that moved 10 min ago
   assert.equal(signalOf(queue, "A11-W"), null);
 });
 
-test("A11-556: a queued run held by the reservation of an older queued run is owned when that run moved 10 min ago or waits behind a run that moves, and listed when neither does", () => {
+test("HEY-113: a queued run held by the reservation of an older queued run is not listed, whether that run moves, waits behind a run that moves, or nothing moves; the idle reserving run is", () => {
   const files = { paths: ["src/a.ts"], repos: ["a11ign/agent-org"], plannedRepo: "a11ign/agent-org" };
   const waiting = run("A11-W", "queued", { queuedAt: NOW - 5 * HOUR, ...files });
   const reserving = run("A11-H", "queued", { queuedAt: NOW - 6 * HOUR, reservedSince: NOW - 4 * HOUR, ...files });
@@ -100,7 +106,27 @@ test("A11-556: a queued run held by the reservation of an older queued run is ow
   const live = run("A11-L", "running", { startedAt: NOW - 6 * HOUR, ...files });
   const behindLive = queueOf([waiting, reserving, live], { "A11-H": [queuedEvent(6 * HOUR)], "A11-L": [roundEvent(10 * MINUTE)] });
   assert.equal(signalOf(behindLive, "A11-W"), null, "the reserving run waits behind a run that moves");
-  assert.notEqual(signalOf(queueOf([waiting, reserving], { "A11-H": [queuedEvent(6 * HOUR)] }), "A11-W"), null, "nothing moves");
+  const idle = queueOf([waiting, reserving], { "A11-H": [queuedEvent(6 * HOUR)] });
+  assert.equal(signalOf(idle, "A11-W"), null, "nothing moves: the stall is the reserving run's");
+  assert.notEqual(signalOf(idle, "A11-H"), null, "the reserving run is unblocked and idle");
+});
+
+test("HEY-113: a queued run held by the overlap with a run that is idle past the timeout is not listed; the idle holder is", () => {
+  const files = { paths: ["src/a.ts"], repos: ["a11ign/agent-org"] };
+  const queue = queueOf([run("A11-W", "queued", { queuedAt: NOW - 5 * HOUR, ...files }), run("A11-H", "running", { startedAt: NOW - 6 * HOUR, idleSince: NOW - 5 * HOUR, ...files })]);
+  assert.equal(signalOf(queue, "A11-W"), null);
+  assert.notEqual(signalOf(queue, "A11-H"), null);
+});
+
+test("HEY-113: a queued run whose blocker was canceled or completed is not waiting, and idle 5 h is still listed; so is one whose plan or blockers could not be read, or that a session holds", () => {
+  const idle = { queuedAt: NOW - 5 * HOUR };
+  const listed = (over: Record<string, unknown>) => signalOf(queueOf([run("A11-W", "queued", { ...idle, ...over })]), "A11-W");
+  assert.notEqual(listed({ blockers: [{ key: "A11-B", state: "canceled", status: "cancelled" }] }), null, "a canceled blocker never finishes");
+  assert.notEqual(listed({ blockers: [{ key: "A11-B", state: "completed", status: "completed" }] }), null, "a completed blocker is done");
+  assert.notEqual(listed({ pathsFailure: "HTTP 502" }), null, "a plan that could not be read is a fault, not a wait");
+  assert.notEqual(listed({ pathsFailure: "HTTP 502", paths: ["src/a.ts"], repos: ["a11ign/agent-org"], blockers: [BLOCKER] }), null, "a fault is not hidden behind a wait");
+  assert.notEqual(listed({ blockersFailure: { error: "HTTP 502", retryAt: NOW + HOUR } }), null, "blockers that could not be read are a fault");
+  assert.notEqual(listed({ sessionWait: "run it on the person's machine" }), null, "a session hold has its own item");
 });
 
 test("A11-552: a run's open pull request that updated 1 h ago keeps the run from being listed; one that cannot be read leaves the run unknown", () => {

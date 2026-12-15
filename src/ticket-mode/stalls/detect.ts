@@ -4,7 +4,7 @@
  *
  * On 2026-12-05 four stalls each sat for 10 hours or more (an approval deadlock, a fixture pull request in live state, #5755 and a session ask), and each needed a detector of its own. This asks the one general question those share: how
  * long since anything happened? It keys on the time since the last event and on nothing else, so a stall of a shape no detector knows is listed too. Specific detectors keep priority: what another item already explains is left out
- * (`explainedBy`), so one stall is listed once.
+ * (`explainedBy`), so one stall is listed once. A queued run held by a ticket or by files is waiting its turn, not stalled (HEY-113): what holds it is a target of its own, so the stall is reported once, at the root.
  */
 import { pullLabel } from "../board-view/pull-label.ts";
 import { overlapWait } from "../board-view/overlap-hold.ts";
@@ -13,6 +13,7 @@ import { waitsOn } from "../board-view/pull-status-and-notes.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import type { BoardSignal } from "../board-signals/store.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { blockersFailureNote } from "../queue/start-reads.ts";
 import { logOf, type RunEvent } from "../queue/run-log.ts";
 
 const MINUTE_MS = 60_000;
@@ -162,25 +163,28 @@ const timeOf = (value: unknown): number | null => {
 const newest = (events: readonly LastEvent[]): LastEvent | null => events.reduce<LastEvent | null>((last, event) => (last === null || event.at > last.at ? event : last), null);
 
 /**
- * Whether the board itself will act on a run before it is stalled: a run with a declared wait whose `until` is still ahead, which the board wakes at `until`, or a queued run held behind a ticket of the queue (a blocker, or the run
- * whose files it overlaps) that is itself moving, or any queued run while the board holds them all on purpose (`isHeldOnPurpose`). A blocker that is not on the queue cannot be seen to move, so it exempts nothing; one whose pull requests could not be read is taken as moving, since nothing is known against it. PURE.
+ * Whether the board itself will act on a run before it is stalled: a run with a declared wait whose `until` is still ahead, which the board wakes at `until`, or a queued run that waits its turn: held by a ticket or by files
+ * (`isHeldByWait`), or while the board holds them all on purpose (`isHeldOnPurpose`). What holds a queued run is a target of its own (a run on the queue gets its own stall, a crashed one its crashed item, a ticket off the board is not
+ * the board's to time), so the waiting run is never listed beside it, whatever its holder is doing. PURE.
  * @param entry the run
  * @param reads the queue, the pull requests' last events, the time now and the timeouts
  */
 function isOwned(entry: Entry, reads: StallReads): boolean {
   if (entry.working?.until !== undefined && entry.working.until > reads.now) return true;
-  return entry.phase === "queued" && (isHeldOnPurpose(reads.queue) || holdersOf(entry, reads.queue).some((held) => isMoving(held, reads)) || isBehindOwnedReservation(entry, reads));
+  return entry.phase === "queued" && (isHeldOnPurpose(reads.queue) || isHeldByWait(entry, reads.queue));
 }
 
 /**
- * Whether the queued `entry` is held by the reservation of an older queued run (A11-556) that is moving or is itself owned (`isOwned`): the reserving run waits behind a run that works, so `entry` waits its turn behind both. PURE.
+ * Whether the queued `entry` is held by a wait on other work, as its card reads `Blocked` for it (`queuedHeld` of the board view): it waits on a ticket that is open (`waitsOn`: not done, not broken by the planner, not stacked on, and
+ * never a canceled or duplicate one), or on files, by the overlap with a run that holds its paths or by the reservation of an older queued run (A11-556). A fault is no wait, and stays a target: a plan or blockers that could not be
+ * read, and a hold for a session, which has its own item. PURE.
  * @param entry the queued run
- * @param reads the queue, the pull requests' last events, the time now and the timeouts
+ * @param queue the queue the runs are on
  */
-function isBehindOwnedReservation(entry: Entry, reads: StallReads): boolean {
-  const key = reservedBy(entry, reads.queue.entries)?.key;
-  const reserving = reads.queue.entries.find(({ ticket }) => ticket.key === key);
-  return reserving !== undefined && (isMoving(reserving, reads) || isOwned(reserving, reads));
+function isHeldByWait(entry: Entry, queue: Queue): boolean {
+  const { entries } = queue;
+  if (entry.pathsFailure !== undefined || blockersFailureNote(entry) !== null || entry.sessionWait !== undefined) return false;
+  return waitsOn(entry, entries).length > 0 || overlapWait(entry, entries) !== null || reservedBy(entry, entries) !== null;
 }
 
 /**
@@ -191,27 +195,6 @@ function isBehindOwnedReservation(entry: Entry, reads: StallReads): boolean {
 function isHeldOnPurpose(queue: Queue): boolean {
   const occupied = queue.entries.filter(({ phase }) => phase === "starting" || phase === "running").length;
   return queue.paused || occupied >= queue.max;
-}
-
-/**
- * The runs of `queue` that hold the queued `entry` back: the tickets it waits on, and the run whose files it overlaps, each as it is on the queue (one that is not on it is not here). PURE.
- * @param entry the queued run
- * @param queue the queue the runs are on
- */
-function holdersOf(entry: Entry, queue: Queue): Entry[] {
-  const { entries } = queue;
-  const keys = [...waitsOn(entry, entries).map(({ key }) => key), ...[overlapWait(entry, entries)?.key].filter((key): key is string => key !== undefined)];
-  return keys.flatMap((key) => entries.filter(({ ticket }) => ticket.key === key));
-}
-
-/**
- * Whether `held` is moving: its last event is within the run timeout, or cannot be said. PURE.
- * @param held the run that holds another back
- * @param reads the queue, the pull requests' last events, the time now and the timeouts
- */
-function isMoving(held: Entry, reads: StallReads): boolean {
-  const last = runLastEvent(held, reads);
-  return last === null || !isPast(last, runLimit(reads));
 }
 
 /**
