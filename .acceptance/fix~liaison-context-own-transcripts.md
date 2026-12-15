@@ -3,9 +3,8 @@ On a ticket host, `messaging/converse.ts` delivers to the liaison with `contextR
 Acceptance:
 ```bash
 pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/seat-session.test.ts src/messaging/converse.test.ts src/prompt-session.test.ts
-grep -q 'contextRoot: liaisonRoot' src/messaging/converse.ts
 ```
 
-Mutation: make `liaisonTranscripts` return undefined and its ticket-host test fails; drop the `contextRoot` in `realQueue` and the grep fails.
+Mutation: make `liaisonTranscripts` return undefined and its ticket-host test fails; drop the `contextRoot` in `inHostSession` (which `realQueue` delivers through) and "an order to the liaison is checked against its own transcripts" fails.
 
 Consumer-declaration: none -- no setting or host file key changes.
