@@ -18,27 +18,26 @@ const PROTOCOL = "src/ticket-mode/publish-protocol.ts";
 /** The two modules the publish protocol once sat in, and that no plugin helper may reach again. */
 const POOL_SIDE = ["src/ticket-mode/worker-files.ts", "src/ticket-mode/pool-outcome.ts"] as const;
 
-/** Every file `start` reaches by a runtime import, at any depth, and the first file it was reached through. */
+/** The repo-relative files that `path` imports at run time. A file with no source on disk imports nothing. */
+const importsOf = (path: string): string[] => loadSources(ROOT, [path]).flatMap((source) => readImportsOf(ROOT, source));
+
+/** Every file `start` reaches by a runtime import, at any depth, each with the file it was first reached through (`start` has none). */
 function closureOf(start: string): ReadonlyMap<string, string | null> {
   const reached = new Map<string, string | null>([[start, null]]);
   const queue = [start];
-  for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
-    for (const source of loadSources(ROOT, [next])) {
-      for (const target of readImportsOf(ROOT, source)) {
-        if (reached.has(target)) continue;
-        reached.set(target, next);
-        queue.push(target);
-      }
+  for (const from of queue) {
+    for (const target of importsOf(from).filter((file) => !reached.has(file))) {
+      reached.set(target, from);
+      queue.push(target);
     }
   }
   return reached;
 }
 
-/** How `path` was reached from the start of the walk, for a failure message: the files between, start first. */
+/** How `path` was reached in `reached`, for a failure message: the files between, the walk's start first. */
 function chainTo(reached: ReadonlyMap<string, string | null>, path: string): string {
-  const chain: string[] = [];
-  for (let at: string | null | undefined = path; at !== null && at !== undefined; at = reached.get(at)) chain.unshift(at);
-  return chain.join(" -> ");
+  const parent = reached.get(path);
+  return parent === null || parent === undefined ? path : `${chainTo(reached, parent)} -> ${path}`;
 }
 
 test("a publisher's helpers reach the publish protocol's leaf", () => {

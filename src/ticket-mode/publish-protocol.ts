@@ -1,9 +1,8 @@
-// @ts-check
-// module: the publish protocol -- the brief a publish run is given, and the reading of the outcome it writes
-//
-// A LEAF, ON PURPOSE. A publisher plugin reaches these two functions through `plugins/publishing-helpers.ts`, which `code-host-slot.ts`, `fakes/deps.ts` and the install programs import. When they sat in `worker-files.ts` (1,300 lines, 83 modules)
-// and `pool-outcome.ts`, every test that reached the helpers selected on every change to either file (HEY-92). This module imports only the brief's shared rules, the outcome's shape and the publisher contract's file name, and
-// `src/plugins/publishing-helpers-reach.test.ts` fails if the helpers reach `worker-files.ts` or `pool-outcome.ts` again. `worker-files.ts` and `pool-outcome.ts` re-export both, so no other importer changed.
+/**
+ * THE PUBLISH PROTOCOL: the brief a publish run is given, and the reading of the outcome it writes. It is a leaf on purpose (HEY-92). A publisher plugin reaches these two functions through `plugins/publishing-helpers.ts`, which
+ * `code-host-slot.ts`, `fakes/deps.ts` and the install programs import. While they sat in `worker-files.ts` (1,300 lines, 83 modules) and `pool-outcome.ts`, every test that reached the helpers was selected by every change to either file.
+ * `plugins/publishing-helpers-reach.test.ts` fails if the helpers reach those two files again. `worker-files.ts` and `pool-outcome.ts` re-export both functions, so no other importer changed.
+ */
 import { join } from "node:path";
 import { readFileSync } from "node:fs";
 import { PUBLISHED_FILE } from "../plugins/contracts/publisher.ts";
