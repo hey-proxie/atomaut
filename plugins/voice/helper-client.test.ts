@@ -64,7 +64,7 @@ test("an app that is not built is a refusal that says how to build it, and nothi
 
 test("a helper of another protocol is a refusal that says to rebuild it, and it is not played to or recorded from", async () => {
   const { client, helper } = world({ running: true, version: HELPER_PROTOCOL_VERSION + 1 });
-  const refused = (error: Error & { refusal?: boolean }) => error.refusal === true && /speaks protocol 3 and this plugin 2: rebuild it with plugins\/voice\/helper\/build\.sh/.test(error.message);
+  const refused = (error: Error & { refusal?: boolean }) => error.refusal === true && /speaks protocol 4 and this plugin 3: rebuild it with plugins\/voice\/helper\/build\.sh/.test(error.message);
   await assert.rejects(client.ready(), refused);
   await assert.rejects(client.playFile("/System/Library/Sounds/Pop.aiff", { signal: new AbortController().signal }), refused);
   await assert.rejects(client.capture(new AbortController().signal).next(), refused);
@@ -107,7 +107,7 @@ test("running answers null for a helper that is not there, and starts nothing", 
   assert.equal(await client.running(), null);
   assert.deepEqual(processes.started, []);
   const there = world({ running: true });
-  assert.deepEqual(await there.client.running(), { version: 2, microphone: "granted", playing: false, input: null });
+  assert.deepEqual(await there.client.running(), { version: 3, microphone: "granted", playing: false, input: null });
 });
 
 test("a sound file is played by path, and the play ends when the helper says it is done", async () => {
