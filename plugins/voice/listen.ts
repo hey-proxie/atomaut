@@ -32,6 +32,11 @@ export const SHORT_UTTERANCE_MS = 2500;
  * dropped as before, and reaches no ledger, no log and no queue. Longer speech asleep is not transcribed at all.
  */
 export const ASLEEP_MAX_UTTERANCE_MS = 20_000;
+
+/** Whether an utterance voiced for `voicedMs` is longer than a sleeping listener transcribes: up to {@link ASLEEP_MAX_UTTERANCE_MS} is heard, past it is not. */
+export function isPastAsleepCap(voicedMs: number): boolean {
+  return voicedMs > ASLEEP_MAX_UTTERANCE_MS;
+}
 /** Somebody who talks over a playing sound for this long, at the raised threshold, is not an echo or a cough: the sound is cut. */
 export const BARGE_IN_MS = 300;
 const MS_PER_SECOND = 1000;
@@ -148,7 +153,7 @@ class Listener {
   }
 
   async #handle(segment: Segment, { hasCut }: Readonly<{ hasCut: boolean }>): Promise<void> {
-    if (!this.#isAwake && segment.voicedMs >= ASLEEP_MAX_UTTERANCE_MS) return;
+    if (!this.#isAwake && isPastAsleepCap(segment.voicedMs)) return;
     const text = await this.#ports.transcribe(segment.samples, this.#options.signal);
     if (text === null) return;
     const match = this.#matcher.match(text);

@@ -12,6 +12,7 @@ import { fakeServers } from "./fake-servers.ts";
 import { create, createVoiceProvider, onboardSteps, pair } from "./index.ts";
 import { readMicrophoneState } from "./microphone-state.ts";
 import { realSleep } from "./seams.ts";
+import { WAKE_PHRASES } from "./send.ts";
 import { LEAD_IN_MS } from "./tts.ts";
 import { voiceSettings } from "./settings.ts";
 
@@ -190,4 +191,17 @@ test("HEY-72: capture helper is refused by name where there is no Mac, as a refu
 
 test("HEY-72: capture ffmpeg, the default, is made as before on any machine", () => {
   assert.doesNotThrow(() => create({ capture: "ffmpeg" }, fakePluginDeps({ stateDir: join(scratch, "as-before") })));
+});
+
+test("ack spoken: \"hey Claude\" on its own is answered with a short spoken phrase, and not the Pop", async () => {
+  const servers = fakeServers({ transcript: () => "Hey Claude." });
+  const world = listening({ ack: "spoken" }, { fetch: servers.fetch, findProgram: (name) => (name === "ffplay" ? "/usr/bin/ffplay" : null) });
+  const ffmpeg = await world.microphone();
+  const tone = Buffer.alloc(32_000);
+  for (let at = 0; at < 16_000; at += 1) tone.writeInt16LE(at % 2 === 0 ? 8000 : -8000, at * 2);
+  ffmpeg.stdout.write(Buffer.concat([tone, Buffer.alloc(64_000)]));
+  await world.until(() => servers.spoken().length > 0);
+  await world.stop();
+  assert.deepEqual(servers.spoken(), [WAKE_PHRASES[0]]);
+  assert.deepEqual(world.processes.started.map(({ program }) => program), ["ffmpeg", "ffplay"], "spoken through ffplay, and no system sound");
 });

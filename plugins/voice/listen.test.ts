@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { createIntentHandler } from "../../src/messaging/intent.ts";
 import { createLedger } from "../../src/messaging/ledger.ts";
 import type { InboundEvent, ListenOptions } from "../../src/messaging/provider-contract.ts";
-import { ASLEEP_MAX_UTTERANCE_MS, BARGE_IN_MS, SHORT_UTTERANCE_MS, ECHO_TAIL_MS, type ListenerPorts, runListener } from "./listen.ts";
+import { ASLEEP_MAX_UTTERANCE_MS, isPastAsleepCap, BARGE_IN_MS, SHORT_UTTERANCE_MS, ECHO_TAIL_MS, type ListenerPorts, runListener } from "./listen.ts";
 import { DEFAULTS } from "./settings.ts";
 import { FRAME_MS, FRAME_SAMPLES } from "./levels.ts";
 
@@ -432,4 +432,9 @@ test("asleep, talk in the room before hey Claude in the same utterance still wak
     await room.say("come on then. hey claude, what is the board doing", { ms: SHORT_UTTERANCE_MS + 1500 });
   });
   assert.deepEqual(did.filter((line) => line.startsWith("forward")), ["forward what is the board doing"]);
+});
+
+test("asleep, an utterance of exactly ASLEEP_MAX_UTTERANCE_MS is still heard, and one a millisecond longer is not", () => {
+  assert.equal(isPastAsleepCap(ASLEEP_MAX_UTTERANCE_MS), false);
+  assert.equal(isPastAsleepCap(ASLEEP_MAX_UTTERANCE_MS + 1), true);
 });

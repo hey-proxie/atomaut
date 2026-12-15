@@ -155,7 +155,7 @@ All are keys of `messaging`.
 
 ## What is kept
 
-- **Asleep:** only utterances shorter than 2.5 s are transcribed, to hear the wake phrase. What was not the wake phrase is dropped: no ledger line, no log, no queue.
+- **Asleep:** only utterances of up to 20 s are transcribed, to hear the wake phrase anywhere in them. Only what follows the wake phrase is kept; everything else, and any utterance with no wake phrase, is dropped: no ledger line, no log, no queue.
 - **Awake:** what you say goes where every message goes. The ledger holds its length and SHA-256, never the words.
 - **Audio** stays in memory. The one sound file ever written is a reply played by `afplay`: it is readable by you alone and removed after playing. With the voice helper no sound file is written at all: a reply goes to the helper over its socket as it arrives.
 - `<state>/voice/` holds the speech queue, which every process shares, so two replies never overlap: numbers and pids, no text. It also holds `microphone.json`, which says whether the listener hears or only gets silence, with the program and its pid, for `agent-org doctor`: no audio and no words.
