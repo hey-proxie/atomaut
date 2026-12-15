@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// COPIED FROM `@a11ign/toolchain/lib/local-import-closure` at 0.7.1 (first copied from `packages/guards/src/local-import-closure.ts` at bb8dfa7fb, #2658, child 3g of #69; ADR 0040, decision 4): the tick's own copy, so
+// COPIED FROM `@a11ign/toolchain/lib/local-import-closure` at 0.17.3 (first copied from `packages/guards/src/local-import-closure.ts` at bb8dfa7fb, #2658, child 3g of #69; ADR 0040, decision 4): the tick's own copy, so
 // `work-gate.ts`, `work-tick.ts` and `wake.ts` run before any install (the ceo, agent-org#522). a11ign#4718 (25f0e9b3e) moved the original to the toolchain, which ships it COMPILED, so the two are never compared by text.
 // COMPARED IN `src/packaging/bootstrap-copies-match-toolchain.test.ts` (agent-org#715): by exported names and by behaviour, against the toolchain version `package.json` declares. org-health reads that test before it calls this pair compared.
-// CHANGED FROM THE ORIGINAL, 15 NAMED LINES: the two `matchAll` loops' variable `m` is now `match` (A11-528), and `importedNamesFor`'s and `namesFromClause`'s loops, whose bodies now resolve in `moduleFileOf` and read trimmed parts (A11-524), and the import from `blank-comments.ts` with the two lines of `localImports` and `importedNamesFor` that read through it (HEY-88, HEY-99).
+// CHANGED FROM THE ORIGINAL, 10 NAMED LINES: the two `matchAll` loops' variable `m` is now `match` (A11-528), and `importedNamesFor`'s and `namesFromClause`'s loops, whose bodies now resolve in `moduleFileOf` and read trimmed parts (A11-524). `namesFromClause` also sits below `importedNamesFor`, as `clean-code-book/stepdown-order` asks; it is moved, not changed, and is not counted.
 // ==== end of copy header ====
 // @ts-check
 // THE LOCAL-IMPORT CLOSURE WALK, SHARED -- #621. Lifted out of `packaging/gh-token-jobs.test.ts`'s own
@@ -20,27 +20,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { blankComments, isJsxFile } from "./blank-comments.ts";
-
-/**
- * Every local (relative) import/dynamic-import a module names, resolved to absolute file paths that
- * exist on disk. Bare specifiers (package imports) are out of scope -- they are not part of a repo-local
- * closure walk, and `.mjs`/`.ts`/`.js`/`index.ts` are tried in that order for an extensionless specifier.
- * Comments are blanked before scanning, by `blankComments`: the `stripComments` below takes a `/*` inside a string for a comment and hid every
- * import up to the next closer (HEY-88). Why blanking is load-bearing here is in `stripComments`'s own header.
- * @param {string} file
- * @returns {string[]}
- */
-export function localImports(file: string): string[] {
-  const src = blankComments(readFileSync(file, "utf8"), { jsx: isJsxFile(file) });
-  const out = /** @type {string[]} */ ([]);
-  for (const match of src.matchAll(/(?:from|import)\s*\(?\s*['"](\.[^'"]+)['"]/g)) {
-    const raw = resolve(dirname(file), match[1]);
-    for (const cand of [raw, `${raw}.ts`, `${raw}.mjs`, `${raw}.js`, join(raw, "index.ts")]) {
-      if (existsSync(cand) && !cand.endsWith("/")) { out.push(cand); break; }
-    }
-  }
-  return out;
-}
 
 /**
  * `text` with every `//` line comment and every slash-star block comment blanked to whitespace of the
@@ -95,6 +74,27 @@ export function stripComments(text: string): string {
   // this was 80s of its 156s. `/[^\n]+/` blanks the same characters and keeps every newline, so the output is
   // byte-identical (measured over 3,000 sampled sources, 3,000 equal) at a sixth of the cost.
   return text.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, (m) => m.replace(/[^\n]+/g, (run) => " ".repeat(run.length)));
+}
+
+/**
+ * Every local (relative) import/dynamic-import a module names, resolved to absolute file paths that
+ * exist on disk. Bare specifiers (package imports) are out of scope -- they are not part of a repo-local
+ * closure walk, and `.mjs`/`.ts`/`.js`/`index.ts` are tried in that order for an extensionless specifier.
+ * Comments are blanked before scanning, by `blankComments`: the `stripComments` above takes a `/*` inside a string for a comment and hid every
+ * import up to the next closer (A11-615). Why blanking is load-bearing here is in `stripComments`'s own header.
+ * @param {string} file
+ * @returns {string[]}
+ */
+export function localImports(file: string): string[] {
+  const src = blankComments(readFileSync(file, "utf8"), { jsx: isJsxFile(file) });
+  const out = /** @type {string[]} */ ([]);
+  for (const match of src.matchAll(/(?:from|import)\s*\(?\s*['"](\.[^'"]+)['"]/g)) {
+    const raw = resolve(dirname(file), match[1]);
+    for (const cand of [raw, `${raw}.ts`, `${raw}.mjs`, `${raw}.js`, join(raw, "index.ts")]) {
+      if (existsSync(cand) && !cand.endsWith("/")) { out.push(cand); break; }
+    }
+  }
+  return out;
 }
 
 /**
