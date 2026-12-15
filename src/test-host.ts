@@ -29,6 +29,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sandboxGitEnv } from "./lib/git-env.ts";
+import { browsersPath } from "./lib/playwright-browsers-path.ts";
 import { DECLARATION_IN_SETTINGS, SETTINGS_FOLDER, settingsRootsIn } from "./lib/settings-root.ts";
 import { TEST_RUN_HOME_ENV, TEST_STATE_DIR_ENV } from "./lib/test-run-state.ts";
 import { cloneProjectTree, namedTreeIn, PROJECT_TREE_ENV, ProjectTreeRefusal } from "./test-host-project-tree.ts";
@@ -45,7 +46,9 @@ const TICKET_RUN_ENV = [TICKET_HOST_ENV, "AGENT_ORG_TICKET", "GH_CONFIG_DIR"] as
 /**
  * WHAT A RUN READS FROM THE MACHINE'S HOME THAT IS NOT THE MACHINE'S STATE (A11-587): variable -> the path under the machine's home that it names when the
  * caller names none. They are caches the run reads, and a `HOME` of the run's own would hide them: `pnpm --offline` finds neither its corepack copy nor its
- * store, which fails `installed-layout.test.ts` and `release-dry-run.test.ts`. `A11Y_PRIVATE_TMP_BASE` is where `private-tmp.ts` makes the run's
+ * store, which fails `installed-layout.test.ts` and `release-dry-run.test.ts`. PLAYWRIGHT'S BROWSERS (HEY-111) are the same: it looks for them under `HOME`, so
+ * the `ui` page tests found no Chromium in the run's empty home (`Executable doesn't exist at .../user-home/.cache/ms-playwright`). `giveRunHome` names where
+ * they are under the machine's home, from `browsersPath`, as the one answer to where that is. `A11Y_PRIVATE_TMP_BASE` is where `private-tmp.ts` makes the run's
  * temporary directories, which #3849's tmpfiles rule ages out from there only.
  */
 const KEPT_UNDER_MACHINE_HOME: ReadonlyArray<readonly [string, readonly string[]]> = [
@@ -205,13 +208,23 @@ function dropTicketRunVariables(env: NodeJS.ProcessEnv): void {
 /**
  * Make `home`, a new empty directory, the `HOME` of `env`'s run, as CI's runner home holds no a11ign state: the `stateEntryPath` fallback, the readers of
  * `~/.cache/a11ign` and `~/.config/systemd/user` then find nothing of the machine's. What the run reads from the machine's own home stays where it was
- * (`KEPT_UNDER_MACHINE_HOME`), unless the caller named it.
+ * (`KEPT_UNDER_MACHINE_HOME`, and Playwright's browsers), unless the caller named it.
  */
 function giveRunHome(env: NodeJS.ProcessEnv, home: string): void {
   const machine = env.HOME ?? homedir();
   const kept = KEPT_UNDER_MACHINE_HOME.filter(([name]) => !env[name]).map(([name, path]) => [name, join(machine, ...path)] as const);
   mkdirSync(home);
-  Object.assign(env, Object.fromEntries(kept), { HOME: home });
+  Object.assign(env, Object.fromEntries(kept), browsersUnderMachineHome(env, machine), { HOME: home });
+}
+
+/**
+ * `PLAYWRIGHT_BROWSERS_PATH` for a run whose `HOME` is not the machine's (HEY-111): the default folder under `machine`, the machine's home, so the page tests find the Chromium
+ * installed there. Nothing, when `env` already says where Playwright looks and the run's `HOME` does not change that: a named folder (`0` is its folder inside
+ * its own package), `npm_config_playwright_browsers_path`, or, on Linux, `XDG_CACHE_HOME`.
+ */
+function browsersUnderMachineHome(env: NodeJS.ProcessEnv, machine: string): { PLAYWRIGHT_BROWSERS_PATH?: string } {
+  const decided = env.PLAYWRIGHT_BROWSERS_PATH || env.npm_config_playwright_browsers_path || (process.platform === "linux" && env.XDG_CACHE_HOME);
+  return decided ? {} : { PLAYWRIGHT_BROWSERS_PATH: browsersPath(env, machine, process.platform) };
 }
 
 /**

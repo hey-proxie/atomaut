@@ -15,6 +15,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, type Dirent } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { browsersPath } from "../lib/playwright-browsers-path.ts";
 import { TOOL_ROOT, type Env } from "./paths.ts";
 
 /** The two builds, by the names `playwright-core`'s `browsers.json` gives them. */
@@ -98,13 +99,6 @@ export function defaultChromiumProbe(env: Env, home: string, platform: NodeJS.Pl
       return existsSync(path) ? readFileSync(path, "utf8") : null;
     },
   };
-}
-
-/** Where Playwright keeps its browsers: `PLAYWRIGHT_BROWSERS_PATH` when it names a folder, else its default for the platform. PURE. */
-export function browsersPath(env: Env, home: string, platform: NodeJS.Platform): string {
-  const named = env.PLAYWRIGHT_BROWSERS_PATH;
-  if (named !== undefined && named !== "" && named !== "0") return named;
-  return platform === "darwin" ? join(home, "Library", "Caches", "ms-playwright") : join(home, ".cache", "ms-playwright");
 }
 
 /** The first file named as one of `names` under `dir`, searched `depth` folders down, or null. Reads the disk. */
