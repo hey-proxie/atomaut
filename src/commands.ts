@@ -40,6 +40,7 @@ export const COMMANDS = {
   "messaging:selftest": "messaging/selftest.ts",
   "messaging:watch": "messaging/watch.ts",
   "onboard": "install/onboard.ts",
+  "onboard:herdr-check": "install/herdr-scratch.ts",
   "onboard:transcript": "install/onboard-transcript.ts",
   "order:verify": "order-verify.ts",
   "plugin": "plugins/cli.ts",
