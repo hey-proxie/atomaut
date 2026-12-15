@@ -26,16 +26,12 @@ export const ROW_MODE = ["src/work-gate", "src/wake", "src/row-claim", "src/row-
 /** Ticket mode, its plugins, the board's install and host programs, the chairman's path, and `prompt:session` (HEY-91), by the start of their paths. */
 export const TICKET_SIDE = ["src/ticket-mode/", "src/plugins/", "src/install/", "src/messaging/", "src/host-units", "plugins/", "src/host-kernel.ts", "src/host-pnpm.ts", "src/prompt-session.ts"] as const;
 
-/** The seams already cut: these files, and every runtime file of these directories, reach no row-mode module at any depth. `prompt-session.ts` is a seat's own door, and `seat-prompt/` holds what it takes. */
-const CLOSED = ["src/ticket-mode/reviewer-port.ts", "src/ticket-mode/reviewer-gate/", "src/plugins/reviewing-gate.ts", "src/plugins/reviewing-helpers.ts", "plugins/atomic-reviewer/", "src/prompt-session.ts", "src/ticket-mode/seat-prompt/"] as const;
+/** The seams already cut: these files, and every runtime file of these directories, reach no row-mode module at any depth. `prompt-session.ts` is a seat's own door, and `seat-prompt/` holds what it takes. `outcomes/` holds the cost tracing (ADR 0019 step 3): the price table, the token split and the Codex reader. */
+const CLOSED = ["src/ticket-mode/reviewer-port.ts", "src/ticket-mode/reviewer-gate/", "src/plugins/reviewing-gate.ts", "src/plugins/reviewing-helpers.ts", "plugins/atomic-reviewer/", "src/prompt-session.ts", "src/ticket-mode/seat-prompt/", "src/ticket-mode/outcomes/"] as const;
 /** Every import of row mode the ticket side still reaches, with what removes it. A line leaves this list in the pull request that cuts its seam, and no line joins it. */
 const KNOWN_SEAMS: Readonly<Record<string, string>> = {
   "src/messaging/watch.ts -> src/org-health/claim-and-tick-readings.ts": "ADR 0019 step 2",
   "src/messaging/watch.ts -> src/org-health/fleet-build-readings.ts": "ADR 0019 step 2",
-  "src/ticket-mode/outcomes/prices-config.ts -> src/trace/prices.ts": "ADR 0019 step 3",
-  "src/ticket-mode/outcomes/reviewer-tokens.ts -> src/trace/codex-turns.ts": "ADR 0019 step 3",
-  "src/ticket-mode/outcomes/rollup.ts -> src/trace/prices.ts": "ADR 0019 step 3",
-  "src/ticket-mode/outcomes/round-tokens.ts -> src/trace/tokens.ts": "ADR 0019 step 3",
   "src/seat-drain.ts -> src/wake/exit-and-limits.ts": "follow-up: the wake delivery behind seat-drain",
   "src/seat-drain.ts -> src/wake/fyi-queue.ts": "follow-up: the wake delivery behind seat-drain",
   "src/seat-drain.ts -> src/wake/merge-queue-wait.ts": "follow-up: the wake delivery behind seat-drain",

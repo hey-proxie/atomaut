@@ -1,10 +1,10 @@
-Step 1 of 2 of HEY-92. The publish protocol, `publishBriefText` (from `worker-files.ts`) and `publishResult` (from `pool-outcome.ts`), moves unchanged into the leaf `src/ticket-mode/publish-protocol.ts`, and `src/plugins/publishing-helpers.ts` imports it from there. A change to `worker-files.ts` or `after-merge/checks.ts` no longer selects the tests that only reach them through a publisher's helpers: 67.0% and 67.9% of the suite before, about 34% and 35% after. Both old paths re-export, so no other importer changed. `src/plugins/publishing-helpers-reach.test.ts` is the guard.
+Step 2 of 2 of HEY-92 (ADR 0019 step 3). Cost tracing, `prices.ts`, `tokens.ts` and `codex-turns.ts`, moves unchanged from `src/trace/` into `src/ticket-mode/outcomes/`, with `costOf`, `readRecords` (and `takeLine`, `Rec`) and `subjectOfSession` (with `reviewerTarget`) in ticket-side leaves that `store.ts` and `wakes-per-row.ts` re-export. `src/ticket-mode/outcomes/` is in the closure guard's `CLOSED`, and the four step-3 seams left `KNOWN_SEAMS`. A change to `src/trace/store.ts` or `src/work-gate.ts` selects about 40% of the suite, from 54%. Modules selecting over half the suite: 454 on `origin/main`, 169 here.
 
 Acceptance:
 ```bash
-pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/plugins/publishing-helpers-reach.test.ts src/ticket-mode/worker-files.test.ts src/ticket-mode/pool.test.ts src/plugins/fakes/publisher.test.ts plugins/slack
+pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/packaging/row-mode-cycle.test.ts src/ticket-mode/outcomes src/wakes-per-row.test.ts src/trace
 ```
 
-Mutation: in `src/plugins/publishing-helpers.ts`, import `publishBriefText` from `../ticket-mode/worker-files.ts` and `publishResult` from `../ticket-mode/pool-outcome.ts` (the base's two imports), and the "reach neither worker-files.ts nor pool-outcome.ts" test fails, naming the chain.
+Mutation: copy `git show origin/main:src/trace/codex-turns.ts` to `src/ticket-mode/outcomes/codex-turns.ts` with its `./store.ts` imports pointed at `../../trace/store.ts`, and "the reviewer gate and its port reach no row-mode module at any depth" fails, naming the chain through `src/trace/store.ts`.
 
-Consumer-declaration: none -- no host file key or plugin contract changes; `PublishingHelpers` in `src/plugins/manifest.ts` is unchanged.
+Consumer-declaration: none -- no host file key or plugin contract changes; every old import path re-exports.
