@@ -16,8 +16,11 @@ const MINUTE_MS = 60_000;
 /** How much of the head's commit a reason names. */
 const SHORT_HEAD = 7;
 
-/** What one pull request was read as: its address, its review state, and its feedback (null when it was not read). */
-export type TicketlessPull = Readonly<{ url: string; state: ReviewState; feedback: PullFeedback | null }>;
+/** That the board stopped rerunning the cancelled runs that block a pull request at its head (A11-618): when it did (ms), and its words, which follow the pull request's label. */
+export type GateStop = Readonly<{ at: number; words: string }>;
+
+/** What one pull request was read as: its address, its review state, its feedback (null when it was not read), and the stop of the board's reruns of its cancelled runs, when it stopped. */
+export type TicketlessPull = Readonly<{ url: string; state: ReviewState; feedback: PullFeedback | null; stop?: GateStop }>;
 
 /** One thing that blocks a pull request at its head: since when, and the words that say what it is. */
 type Block = Readonly<{ since: number; words: string }>;
@@ -30,14 +33,15 @@ type ViewReview = Readonly<{ body?: unknown; commit?: Readonly<{ oid?: unknown }
 
 /**
  * The `ticketless-pull` signal for `pull` (its `url`, its review `state` and its `feedback`) at `now`, or null when it is not blocked, or blocked for {@link STUCK_MINUTES} or less. Changes requested and red at the head
- * together are one signal, with both reasons and the earlier `since`. PURE.
+ * together are one signal, with both reasons and the earlier `since`; so is the board's stop of its reruns of a cancelled run (A11-618), which is listed once the board stopped more than {@link STUCK_MINUTES} ago. PURE.
  */
 export function ticketlessSignal(pull: TicketlessPull, now: number): BoardSignal | null {
-  const blocks = [changesRequested(pull.state), redAtHead(pull)].filter((block): block is Block => block !== null);
+  const stopped: Block | null = pull.stop === undefined ? null : { since: pull.stop.at, words: pull.stop.words };
+  const blocks = [changesRequested(pull.state), redAtHead(pull), stopped].filter((block): block is Block => block !== null);
   if (blocks.length === 0) return null;
   const since = Math.min(...blocks.map((block) => block.since));
   if (now - since <= STUCK_MINUTES * MINUTE_MS) return null;
-  return { kind: "ticketless-pull", key: null, reason: `${ticketlessLead(pull.url)}${blocks.map(({ words }) => words).join("; ")}`, since, act: ticketlessAct(pull.url), target: pull.url };
+  return { kind: "ticketless-pull", key: null, reason: `${ticketlessLead(pull.url)}${blocks.map(({ words }) => words).join("; ")}`, since, act: actOf(pull.url, blocks, stopped), target: pull.url };
 }
 
 /** The changes requested by the newest review at `state`'s head that takes a side, or null when that review approves or there is none. PURE. */
@@ -79,3 +83,13 @@ export const repositoryLead = (repository: string): string => `${repository} #`;
 /** What a person does with a blocked pull request at `url`: the board starts no round for it, since no ticket holds it. PURE. */
 const ticketlessAct = (url: string): string =>
   `no board action: a person answers the review on ${url} (a wrong verdict: push or reply, and the reviewer looks again), or closes it if a scheduled workflow opens it again; or file a ticket for it so a run takes it`;
+
+/** What a person does with the pull request at `url` that `blocks` hold, the board's stop (`stopped`) among them or not: the stop's act alone, the review's act, or the review's with the stop's after it. PURE. */
+function actOf(url: string, blocks: readonly Block[], stopped: Block | null): string {
+  if (stopped === null) return ticketlessAct(url);
+  return blocks.length === 1 ? gateStopAct(url) : `${ticketlessAct(url)}; and the board stopped rerunning a cancelled run, which a person reruns by hand`;
+}
+
+/** What a person does with a pull request at `url` that the board stopped rerunning the cancelled runs of: rerun them by hand, or push. PURE. */
+const gateStopAct = (url: string): string =>
+  `no board action: a person reruns the cancelled run of the required check on ${url} by hand (one run at a time, once none is in progress; \`gh run rerun <id>\`), or pushes`;

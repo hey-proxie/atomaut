@@ -1,14 +1,20 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: declaredGhAccount -- every code host here is a fake injected through the pool context; no case asks which GitHub account the host declares
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import type { PullFeedback, ReviewState } from "../../plugins/contracts/code-host.ts";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { boardSignalsPath, loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";
 import { syncBoardSignals } from "../board-signals/sweep.ts";
 import type { PoolContext } from "../pool-context.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { syncTicketlessPulls } from "./sweep.ts";
+import { cancelledRerunWords } from "../board-view/cancelled-rerun-words.ts";
+import { MAX_CANCELLED_RERUNS, MAX_REFUSALS } from "../pr-state-machine.ts";
+import { declaredIdentities, reviewTrustOf } from "../../review-trust.ts";
+import { loadRerunTries, rerunTriesPath, saveRerunTries } from "./rerun-tries.ts";
 
 const MIN = 60_000;
 const NOW = 1_764_950_000_000;
@@ -30,7 +36,10 @@ const GREEN = { head: HEAD, failing: [], failedAt: null } as unknown as PullFeed
 /** The finished run of `A11-9` that holds the pull request at `url`. */
 const holding = (url: string): Entry => ({ ticket: { key: "A11-9" }, phase: "finished", outcome: { kind: "ready-pr", prs: [{ repo: "a11ign", url }] } }) as unknown as Entry;
 
-type World = { urls: string[] | null; states: Record<string, ReviewState | null>; feedback: Record<string, PullFeedback | null>; entries: Entry[]; reviewerOn: boolean };
+/** What the fake host says of the runs: `reruns` are the addresses it was asked to rerun, `busy` is what `runsInProgress` answers, `refusal` is what `rerunRuns` answers (null: it took the run), and `rerunnable` whether the host can rerun a run at all. */
+type Runs = { reruns: string[][]; busy: boolean | null; refusal: string | null; rerunnable: boolean; now: number };
+
+type World = { urls: string[] | null; states: Record<string, ReviewState | null>; feedback: Record<string, PullFeedback | null>; entries: Entry[]; reviewerOn: boolean } & Runs;
 
 /** A board over `world`, with a state directory of its own. */
 function boardOf(world: World): { ctx: PoolContext; stateDir: string } {
@@ -40,14 +49,18 @@ function boardOf(world: World): { ctx: PoolContext; stateDir: string } {
     openPullUrlsOf: async (repository: string) => (repository === REPOSITORY ? world.urls : []),
     readReviewState: async (url: string) => world.states[url] ?? null,
     readPullFeedback: async (url: string) => world.feedback[url] ?? null,
+    ...(world.rerunnable ? {
+      rerunRuns: async (runs: readonly string[]) => { world.reruns.push([...runs]); return world.refusal; },
+      runsInProgress: async () => world.busy,
+    } : {}),
   };
-  const ctx = { settings: { stateDir }, get reviewer() { return world.reviewerOn ? {} : undefined; }, codeHost, store: { get: () => ({ entries: world.entries }) }, now: () => NOW } as unknown as PoolContext;
+  const ctx = { settings: { stateDir }, get reviewer() { return world.reviewerOn ? {} : undefined; }, codeHost, store: { get: () => ({ entries: world.entries }) }, now: () => world.now } as unknown as PoolContext;
   return { ctx, stateDir };
 }
 
 const sync = (ctx: PoolContext): Promise<void> => syncTicketlessPulls(ctx, async () => [REPOSITORY]);
 
-const world = (over: Partial<World> = {}): World => ({ urls: [SWEEP], states: { [SWEEP]: blocked() }, feedback: { [SWEEP]: GREEN }, entries: [], reviewerOn: true, ...over });
+const world = (over: Partial<World> = {}): World => ({ urls: [SWEEP], states: { [SWEEP]: blocked() }, feedback: { [SWEEP]: GREEN }, entries: [], reviewerOn: true, reruns: [], busy: false, refusal: null, rerunnable: true, now: NOW, ...over });
 
 test("A11-542: a ticketless pull request at changes requested for 21 minutes is one ticketless-pull signal, and needs_attention lists it", async () => {
   const { ctx, stateDir } = boardOf(world());
@@ -135,4 +148,253 @@ test("A11-542: a board with no reviewer and no signal of this source writes noth
   const { ctx, stateDir } = boardOf(world({ reviewerOn: false }));
   await sync(ctx);
   assert.equal(existsSync(boardSignalsPath(stateDir)), false);
+});
+
+/** Dependabot's pull request #5771 of a11ign/a11ign, at its head `7a671e0f`, where it stuck. */
+const DEPENDABOT = "https://github.com/a11ign/a11ign/pull/5771";
+const DEPENDABOT_HEAD = "7a671e0f00775dd1dcb9862f577c387de16f7ef5";
+/** The three cancelled runs of `gate` at that head, as the check's job pages name them. */
+const FIRST_CANCELLED = "https://github.com/a11ign/a11ign/actions/runs/49223292515/job/151429661783";
+const SECOND_CANCELLED = "https://github.com/a11ign/a11ign/actions/runs/49223293261/job/151429670306";
+const THIRD_CANCELLED = "https://github.com/a11ign/a11ign/actions/runs/49223294638/job/151429766610";
+
+/** The review state of #5771 at `head`: approved there by the reviewer. */
+const approvedDependabot = (head = DEPENDABOT_HEAD): ReviewState => ({
+  head, trust: "inside", settled: true, view: { reviews: [] },
+  reviews: [{ author: "a11ign-reviewer[bot]", state: "APPROVED", commit: head, at: NOW - 60 * MIN }],
+});
+
+/** What the host reads of #5771: approved at its head, armed, BLOCKED, with `runs` its cancelled runs of `gate`. `over` changes it. */
+const stuck = (runs: readonly string[], over: Partial<PullFeedback> = {}): PullFeedback => ({
+  state: "open", head: DEPENDABOT_HEAD, failing: [], failedAt: null, verdictAtHead: "approved", reviewDecision: "approved", armed: true, blocked: true,
+  cancelledRequired: runs.map((detailsUrl) => ({ name: "gate", detailsUrl })), ...over,
+}) as unknown as PullFeedback;
+
+const dependabotWorld = (over: Partial<World> = {}): World => world({ urls: [DEPENDABOT], states: { [DEPENDABOT]: approvedDependabot() }, feedback: { [DEPENDABOT]: stuck([FIRST_CANCELLED, SECOND_CANCELLED, THIRD_CANCELLED]) }, ...over });
+
+/** What the board said to its own log while `run` ran. */
+async function logged(run: () => Promise<void>): Promise<string> {
+  const said: string[] = [];
+  const write = process.stderr.write.bind(process.stderr);
+  process.stderr.write = ((line: string) => { said.push(line); return true; }) as typeof process.stderr.write;
+  await run().finally(() => { process.stderr.write = write; });
+  return said.join("");
+}
+
+test("A11-618: a Dependabot pull request of a11ign reads as inside, so the sweep reads it: #5771's own fields", () => {
+  const read = { isCrossRepository: false, author: { login: "app/dependabot" } };
+  assert.equal(reviewTrustOf(read, declaredIdentities({ host: null })), "inside");
+});
+
+test("A11-618: #5771's shape: the first sweep reruns the first cancelled run only, a busy head is left alone, and the next quiet sweep reruns the second", async () => {
+  const github = dependabotWorld();
+  const { ctx } = boardOf(github);
+  const said = await logged(() => sync(ctx));
+  assert.deepEqual(github.reruns, [[FIRST_CANCELLED]]);
+  assert.ok(said.includes(cancelledRerunWords({ url: DEPENDABOT, head: DEPENDABOT_HEAD, checks: ["gate"] })), "the board's log says it reran it");
+  github.feedback = { [DEPENDABOT]: stuck([FIRST_CANCELLED, SECOND_CANCELLED, THIRD_CANCELLED]) };
+  github.busy = true;
+  await sync(ctx);
+  assert.equal(github.reruns.length, 1, "a run in progress at the head: no rerun");
+  github.busy = null;
+  await sync(ctx);
+  assert.equal(github.reruns.length, 1, "a read of whether a run is in progress that failed is not a quiet head");
+  github.busy = false;
+  github.feedback = { [DEPENDABOT]: stuck([SECOND_CANCELLED, THIRD_CANCELLED]) };
+  await sync(ctx);
+  assert.deepEqual(github.reruns, [[FIRST_CANCELLED], [SECOND_CANCELLED]]);
+});
+
+test("A11-618: after the reruns the bound allows, the board stops once, says so, and lists the pull request in the ticket path's words, after the limit", async () => {
+  const github = dependabotWorld();
+  const { ctx, stateDir } = boardOf(github);
+  await sync(ctx);
+  github.feedback = { [DEPENDABOT]: stuck([SECOND_CANCELLED, THIRD_CANCELLED]) };
+  await sync(ctx);
+  assert.equal(github.reruns.length, MAX_CANCELLED_RERUNS);
+  github.feedback = { [DEPENDABOT]: stuck([THIRD_CANCELLED]) };
+  const stopped = { url: DEPENDABOT, head: DEPENDABOT_HEAD, checks: ["gate"], stopped: true as const };
+  const said = await logged(() => sync(ctx));
+  assert.equal(github.reruns.length, MAX_CANCELLED_RERUNS, "the third cancelled run is not rerun");
+  assert.ok(said.includes(cancelledRerunWords(stopped)), "the board says it stopped");
+  assert.deepEqual(loadSignals(stateDir), [], "nothing is listed until the limit has passed");
+  github.now = NOW + 21 * MIN;
+  const again = await logged(() => sync(ctx));
+  assert.equal(again, "", "and it says it only once");
+  const [signal] = loadSignals(stateDir);
+  assert.deepEqual([signal?.kind, signal?.since, signal?.target], ["ticketless-pull", NOW, DEPENDABOT]);
+  assert.equal(signal?.reason, `a11ign/a11ign #5771 (no ticket holds it): is blocked behind a cancelled run of gate at 7a671e0f: cancelled 3 times, the board has stopped rerunning it; a new push or a rerun clears it`);
+  assert.match(signal?.act ?? "", /reruns the cancelled run of the required check on https:\/\/github.com\/a11ign\/a11ign\/pull\/5771 by hand/);
+  assert.equal(github.reruns.length, MAX_CANCELLED_RERUNS);
+});
+
+test("A11-618: a moved head starts the count again, and the stop is not listed for the new head", async () => {
+  const github = dependabotWorld();
+  const { ctx, stateDir } = boardOf(github);
+  await sync(ctx);
+  github.feedback = { [DEPENDABOT]: stuck([SECOND_CANCELLED, THIRD_CANCELLED]) };
+  await sync(ctx);
+  github.feedback = { [DEPENDABOT]: stuck([THIRD_CANCELLED]) };
+  await sync(ctx);
+  const NEW = "9999999999999999999999999999999999999999";
+  github.states = { [DEPENDABOT]: approvedDependabot(NEW) };
+  github.feedback = { [DEPENDABOT]: stuck([FIRST_CANCELLED], { head: NEW }) };
+  github.now = NOW + 60 * MIN;
+  await sync(ctx);
+  assert.deepEqual(github.reruns.at(-1), [FIRST_CANCELLED], "the new head's cancelled run is rerun");
+  assert.equal(github.reruns.length, MAX_CANCELLED_RERUNS + 1);
+  assert.deepEqual(loadSignals(stateDir), []);
+  assert.deepEqual(Object.values(loadRerunTries(stateDir)).map(({ head, taken }) => [head, taken]), [[NEW, 1]]);
+});
+
+test("A11-618: a refusal is logged with its reason and asked again, up to the bound", async () => {
+  const github = dependabotWorld({ refusal: "run 49223292515 cannot be rerun" });
+  const { ctx } = boardOf(github);
+  const said = await logged(async () => { for (let sweep = 0; sweep < MAX_REFUSALS + 2; sweep++) await sync(ctx); });
+  assert.equal(github.reruns.length, MAX_REFUSALS);
+  assert.ok(said.includes(cancelledRerunWords({ url: DEPENDABOT, head: DEPENDABOT_HEAD, checks: ["gate"], refused: "run 49223292515 cannot be rerun" })));
+});
+
+test("A11-618: a host whose rerun throws is read as one that refused, and the sweep carries on", async () => {
+  const github = dependabotWorld();
+  const { ctx } = boardOf(github);
+  (ctx.codeHost as { rerunRuns: unknown }).rerunRuns = async () => { throw new Error("gh exploded\nsecond line"); };
+  const said = await logged(() => sync(ctx));
+  assert.ok(said.includes("could not rerun it (gh exploded)"));
+});
+
+/** The cases that are not the one the board reruns: each reads what #5771 reads, except for one thing. */
+const NOT_THE_CASE: readonly (readonly [string, PullFeedback, ReviewState?])[] = [
+  ["not armed", stuck([FIRST_CANCELLED], { armed: false })],
+  ["not BLOCKED", stuck([FIRST_CANCELLED], { blocked: false })],
+  ["not approved at the head", stuck([FIRST_CANCELLED], { verdictAtHead: null })],
+  ["a required run that is red, not cancelled (the host lists no cancelled run then)", stuck([], { failing: ["gate"], failedAt: NOW - 30 * MIN })],
+  ["a draft", stuck([FIRST_CANCELLED]), { ...approvedDependabot(), view: { isDraft: true } }],
+];
+
+for (const [what, feedback, state] of NOT_THE_CASE) {
+  test(`A11-618: ${what}: no rerun`, async () => {
+    const github = dependabotWorld({ feedback: { [DEPENDABOT]: feedback }, ...(state === undefined ? {} : { states: { [DEPENDABOT]: state } }) });
+    const { ctx, stateDir } = boardOf(github);
+    await sync(ctx);
+    assert.deepEqual(github.reruns, []);
+    assert.equal(existsSync(rerunTriesPath(stateDir)), false, "and nothing is kept");
+  });
+}
+
+test("A11-618: a pull request a ticket's run holds is left to the ticket path", async () => {
+  const github = dependabotWorld({ entries: [holding(DEPENDABOT)] });
+  const { ctx } = boardOf(github);
+  await sync(ctx);
+  assert.deepEqual(github.reruns, []);
+});
+
+test("A11-618: an author outside the org gets no rerun", async () => {
+  const github = dependabotWorld({ states: { [DEPENDABOT]: { ...approvedDependabot(), trust: "outside" } } });
+  const { ctx } = boardOf(github);
+  await sync(ctx);
+  assert.deepEqual(github.reruns, []);
+});
+
+test("A11-618: feedback that could not be read takes no action and keeps what was kept and the last signal", async () => {
+  const github = dependabotWorld();
+  const { ctx, stateDir } = boardOf(github);
+  await sync(ctx);
+  const kept = loadRerunTries(stateDir);
+  github.feedback = { [DEPENDABOT]: null };
+  await sync(ctx);
+  assert.equal(github.reruns.length, 1);
+  assert.deepEqual(loadRerunTries(stateDir), kept);
+  github.states = { [DEPENDABOT]: null };
+  await sync(ctx);
+  github.urls = null;
+  await sync(ctx);
+  assert.deepEqual(loadRerunTries(stateDir), kept, "an unread state and an unlisted repository keep it too");
+});
+
+test("A11-618: a host with no rerunRuns reruns nothing, and keeps no tries", async () => {
+  const github = dependabotWorld({ rerunnable: false });
+  const { ctx, stateDir } = boardOf(github);
+  await sync(ctx);
+  assert.equal(existsSync(rerunTriesPath(stateDir)), false);
+});
+
+test("A11-618: the tries survive a restart of the board, so the bound holds, and go with a pull request that is no longer listed", async () => {
+  const github = dependabotWorld();
+  const { ctx, stateDir } = boardOf(github);
+  await sync(ctx);
+  github.feedback = { [DEPENDABOT]: stuck([SECOND_CANCELLED, THIRD_CANCELLED]) };
+  const restarted = { ...ctx } as PoolContext;
+  await sync(restarted);
+  github.feedback = { [DEPENDABOT]: stuck([THIRD_CANCELLED]) };
+  await sync(restarted);
+  assert.equal(github.reruns.length, MAX_CANCELLED_RERUNS);
+  github.urls = [];
+  await sync(restarted);
+  assert.deepEqual(loadRerunTries(stateDir), {});
+});
+
+test("A11-618: a sweep that fails after a rerun has still kept it, so the next sweep does not rerun past the bound", async () => {
+  const github = dependabotWorld();
+  const { ctx, stateDir } = boardOf(github);
+  const listed = ctx.codeHost.openPullUrlsOf.bind(ctx.codeHost);
+  (ctx.codeHost as { openPullUrlsOf: unknown }).openPullUrlsOf = async (repository: string) => {
+    if (repository === "a11ign/second") throw new Error("the list failed");
+    return listed(repository);
+  };
+  await assert.rejects(syncTicketlessPulls(ctx, async () => [REPOSITORY, "a11ign/second"]), /the list failed/);
+  assert.equal(github.reruns.length, 1);
+  assert.deepEqual(Object.values(loadRerunTries(stateDir)).map(({ head, taken }) => [head, taken]), [[DEPENDABOT_HEAD, 1]]);
+});
+
+test("A11-618: a pull request that turns draft, or whose head reads as null, keeps what the board reran, so flipping it does not grant more reruns", async () => {
+  const github = dependabotWorld();
+  const { ctx, stateDir } = boardOf(github);
+  await sync(ctx);
+  const kept = loadRerunTries(stateDir);
+  github.states = { [DEPENDABOT]: { ...approvedDependabot(), view: { isDraft: true } } };
+  await sync(ctx);
+  assert.deepEqual(loadRerunTries(stateDir), kept, "a draft");
+  github.states = { [DEPENDABOT]: approvedDependabot() };
+  github.feedback = { [DEPENDABOT]: stuck([SECOND_CANCELLED], { head: null }) };
+  await sync(ctx);
+  assert.deepEqual(loadRerunTries(stateDir), kept, "a head the host did not say");
+  assert.equal(github.reruns.length, 1);
+  github.entries = [holding(DEPENDABOT)];
+  await sync(ctx);
+  assert.deepEqual(loadRerunTries(stateDir), kept, "a pull request a ticket holds for a while");
+});
+
+test("A11-618: a review state and feedback read at different heads take no rerun: a push came between the reads", async () => {
+  const github = dependabotWorld({ states: { [DEPENDABOT]: approvedDependabot("9999999999999999999999999999999999999999") } });
+  const { ctx } = boardOf(github);
+  await sync(ctx);
+  assert.deepEqual(github.reruns, []);
+});
+
+test("A11-618: a tries file that cannot be read stops the reruns, says so, and leaves the A11-542 signals as that sweep writes them and the file untouched", async () => {
+  const baseline = boardOf(world());
+  await sync(baseline.ctx);
+  const github = world();
+  const { ctx, stateDir } = boardOf(github);
+  writeFileSync(rerunTriesPath(stateDir), "{");
+  const said = await logged(() => sync(ctx));
+  assert.match(said, /ticketless: the board's reruns of cancelled runs cannot be read, so it reruns none/);
+  assert.deepEqual(loadSignals(stateDir), loadSignals(baseline.stateDir), "the signals are the ones a readable file gives, not frozen and not changed");
+  assert.equal(loadSignals(stateDir).length, 1, "the A11-542 signal is still written");
+  assert.equal(readFileSync(rerunTriesPath(stateDir), "utf8"), "{", "the file is left for a person");
+  const stuckWorld = dependabotWorld();
+  const other = boardOf(stuckWorld);
+  writeFileSync(rerunTriesPath(other.stateDir), "{");
+  await sync(other.ctx);
+  assert.deepEqual(stuckWorld.reruns, []);
+});
+
+test("A11-618: tries kept for a repository whose list failed are matched without regard to the case of its name", async () => {
+  const github = dependabotWorld();
+  const { ctx, stateDir } = boardOf(github);
+  saveRerunTries(stateDir, { [DEPENDABOT]: { head: DEPENDABOT_HEAD, taken: 2, refused: 0, stopped: false } });
+  (ctx.codeHost as { openPullUrlsOf: unknown }).openPullUrlsOf = async () => null;
+  await syncTicketlessPulls(ctx, async () => ["A11ign/A11ign"]);
+  assert.equal(loadRerunTries(stateDir)[DEPENDABOT]?.taken, 2);
 });

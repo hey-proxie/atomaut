@@ -1,3 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: declaredGhAccount -- the signals are built from fixed reviews and clocks; no case asks which GitHub account the host declares
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { PullFeedback, Review, ReviewState } from "../../plugins/contracts/code-host.ts";
@@ -65,4 +67,21 @@ test("A11-542: changes requested and red together are one signal, with both reas
   const signal = ticketlessSignal({ url: URL, state: stateOf([review("CHANGES_REQUESTED", 25 * MIN)]), feedback: feedbackOf(["suite"], 5 * MIN) }, NOW);
   assert.equal(signal?.since, NOW - 25 * MIN);
   assert.equal(signal?.reason, `a11ign/a11ign #5755 (no ticket holds it): changes requested by ${REVIEWER} at abcdef1; is red at abcdef1: suite`);
+});
+
+test("A11-618: the board's stop of its reruns is listed once it stopped more than 20 minutes ago, in its words, with the act for a stopped rerun", () => {
+  const stop = { at: NOW - 21 * MIN, words: "is blocked behind a cancelled run of gate at abcdef12: cancelled 3 times, the board has stopped rerunning it; a new push or a rerun clears it" };
+  const signal = ticketlessSignal({ url: URL, state: stateOf([review("APPROVED", 60 * MIN)]), feedback: GREEN, stop }, NOW);
+  assert.equal(signal?.reason, `a11ign/a11ign #5755 (no ticket holds it): ${stop.words}`);
+  assert.equal(signal?.since, NOW - 21 * MIN);
+  assert.match(signal?.act ?? "", /a person reruns the cancelled run of the required check on .* by hand/);
+  assert.equal(ticketlessSignal({ url: URL, state: stateOf([review("APPROVED", 60 * MIN)]), feedback: GREEN, stop: { ...stop, at: NOW - 19 * MIN } }, NOW), null, "not yet at 19 minutes");
+});
+
+test("A11-618: a stop beside changes requested is one signal with both reasons, the earlier since, and the review's act", () => {
+  const stop = { at: NOW - 21 * MIN, words: "is blocked behind a cancelled run of gate at abcdef12: cancelled 3 times" };
+  const signal = ticketlessSignal({ url: URL, state: stateOf([review("CHANGES_REQUESTED", 30 * MIN)]), feedback: GREEN, stop }, NOW);
+  assert.equal(signal?.since, NOW - 30 * MIN);
+  assert.equal(signal?.reason, `a11ign/a11ign #5755 (no ticket holds it): changes requested by ${REVIEWER} at abcdef1; ${stop.words}`);
+  assert.match(signal?.act ?? "", /^no board action: a person answers the review.*; and the board stopped rerunning a cancelled run, which a person reruns by hand$/);
 });
