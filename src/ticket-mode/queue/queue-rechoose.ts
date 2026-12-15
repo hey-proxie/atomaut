@@ -68,9 +68,10 @@ function queueFinished(queue: Queue, again: Rechoice, keepExisting: boolean): Re
   const rechosen = keepExisting ? { queue, result: undefined } : rechoose(queue, again);
   const changed = rechosen.result?.outcome === "next-round" ? rechosen.result : undefined;
   const from = changed === undefined ? {} : { from: changed.from };
+  const stored = changed === undefined ? undefined : choice;
   const entry = find(rechosen.queue, key)!;
   const step = remainingStepRun(entry);
-  if (step === null) return { queue: rechosen.queue, result: { outcome: "finished", ...from, why: notQueuedWhy(entry, changed === undefined ? undefined : choice) } };
+  if (step === null) return { queue: rechosen.queue, result: { outcome: "finished", ...from, why: notQueuedWhy(entry, stored) } };
   return { queue: queueNextStep(rechosen.queue, key, step, now), result: { outcome: "next-step", ...from } };
 }
 
