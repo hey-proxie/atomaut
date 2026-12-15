@@ -21,7 +21,7 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { type PoolContext, newPoolContext } from "../pool-context.ts";
 import { poolFixture } from "../pool-fixture.ts";
-import { keepLiaisonSeat, liaisonMcpConfig, liaisonPaneEnv, liaisonSeatSettled, LIAISON_EVERY_MS, LIAISON_FOLDER, LIAISON_ROSTER, LIAISON_SEAT } from "./seat.ts";
+import { keepLiaisonSeat, liaisonMcpConfig, liaisonTierOf, liaisonPaneEnv, liaisonSeatSettled, LIAISON_EVERY_MS, LIAISON_FOLDER, LIAISON_ROSTER, LIAISON_SEAT } from "./seat.ts";
 
 const SESSION = "board-x";
 const VOICE = { provider: "voice", liveDelivery: ["liaison"] };
@@ -423,4 +423,16 @@ test("the seat is the recipient the converse queue addresses, and the shipped ro
   const roster = JSON.parse(readFileSync(LIAISON_ROSTER, "utf8")) as { live: { name: string; persistent?: boolean; brief?: string }[] };
   assert.deepEqual(roster.live.map(({ name, persistent }) => [name, persistent]), [[LIAISON_SEAT, true]]);
   assert.equal(existsSync(join(LIAISON_ROSTER, "..", roster.live[0].brief ?? "")), true);
+});
+
+test("tickets.liaison names the seat's model and effort, and a value that is not a plain word is ignored", async () => {
+  const board = boardSeat();
+  const host = JSON.parse(readFileSync(board.hostFile, "utf8"));
+  writeFileSync(board.hostFile, JSON.stringify({ ...host, tickets: { ...host.tickets, liaison: { model: "haiku", effort: "low" } } }));
+  await board.sweep();
+  const start = startOf(board.calls());
+  const tail = start.slice(start.indexOf("--") + 1);
+  assert.deepEqual(tail.slice(tail.indexOf("--model"), tail.indexOf("--model") + 4), ["--model", "haiku", "--effort", "low"]);
+  assert.deepEqual(liaisonTierOf({ tickets: { liaison: { model: "haiku --dangerously-load", effort: 3 } } }), {});
+  assert.deepEqual(liaisonTierOf(null), {});
 });

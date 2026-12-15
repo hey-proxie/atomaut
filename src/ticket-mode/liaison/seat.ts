@@ -212,11 +212,12 @@ class SeatKeeper {
   /** The folder made and trusted, `mcp.json` written, and the start line's tail. Throws when any of that cannot be done. */
   #prepared(): string[] {
     const { entry, brief } = shippedSeat();
+    const seat = { ...entry, ...liaisonTierOf(readHost(this.#hostFile)) };
     mkdirSync(this.#folder, { recursive: true });
     this.#ctx.trustDirs([this.#folder]);
     const mcp = join(this.#folder, "mcp.json");
     writeFileSync(mcp, `${JSON.stringify(liaisonMcpConfig(this.#hostFile), null, 2)}\n`);
-    return [seatFirstPrompt(LIAISON_SEAT, brief), "--mcp-config", mcp, ...seatStartFlags(entry)];
+    return [seatFirstPrompt(LIAISON_SEAT, brief), "--mcp-config", mcp, ...seatStartFlags(seat)];
   }
 
   /**
@@ -372,6 +373,21 @@ type OpenedPane = { pane: string; workspace: string };
 
 /** One entry of the shipped roster. */
 type RosterEntry = { name: string; brief?: string; model?: string; effort?: string; autocompact?: number };
+
+/** The words a `tickets.liaison` value may hold for the seat's model and effort: what `claude --model` and `--effort` take, and nothing that could carry another flag. */
+const TIER_WORD = /^[a-z0-9][a-z0-9.-]*$/;
+
+/**
+ * The seat's `model` and `effort` from the host file's `tickets.liaison`, each only when it is one {@link TIER_WORD}: a voice host may run its liaison on a faster tier, so a spoken question is answered in a
+ * second and not in a Sonnet turn. Nothing, or a value that is not a word, keeps the shipped defaults. A change takes effect when the seat is next started.
+ * @param host the parsed host file, or null when it could not be read
+ */
+export function liaisonTierOf(host: ParsedHost | null): { model?: string; effort?: string } {
+  const tickets = host?.tickets as { liaison?: { model?: unknown; effort?: unknown } } | undefined;
+  const tier = tickets?.liaison ?? {};
+  const word = (value: unknown): value is string => typeof value === "string" && TIER_WORD.test(value);
+  return { ...(word(tier.model) ? { model: tier.model } : {}), ...(word(tier.effort) ? { effort: tier.effort } : {}) };
+}
 
 /** The shipped roster's entry for the seat, and the path of the brief beside it. Throws when the file is not what the tool ships. */
 function shippedSeat(): { entry: RosterEntry; brief: string } {
