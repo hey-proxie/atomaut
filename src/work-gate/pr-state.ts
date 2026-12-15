@@ -1,8 +1,8 @@
 import { newestPerName } from "../newest-check-run.ts";
 import { armabilityOf } from "../pr-hold-state.ts";
 import { labelsOf } from "./vocabulary.ts";
-
-export const conclusionOf = (c: any) => String(c?.conclusion ?? c?.state ?? "").toUpperCase();
+import { checksSettledGreen, blockingChecks } from "../ticket-mode/reviewer-gate/verdict-orders.ts";
+export { conclusionOf, checksSettledGreen, stillRunning, blockingChecks } from "../ticket-mode/reviewer-gate/verdict-orders.ts";
 
 /**
  * PURE. Does any open pull request have a settled-red check at all?
@@ -13,33 +13,6 @@ export const conclusionOf = (c: any) => String(c?.conclusion ?? c?.state ?? "").
  */
 export function anyChecksRed(prs: any[]) {
   return prs.some((pr) => checksSettledGreen(newestPerName(pr?.statusCheckRollup ?? [])) === false);
-}
-
-/**
- * Is this PR's CI green enough to be worth a reviewer's turn?
- *
- * A DRAFT WITH A RED CHECK IS THE AUTHOR'S WORK, NOT THE REVIEWER'S -- `reviewer.md`'s lane is a SETTLED
- * draft, and waking a reviewer for a PR whose own tests are failing spends the org's most expensive turn
- * (worktree, acceptance command, re-derived numbers, mutation) on something the author is still moving.
- *
- * PENDING IS NOT GREEN AND NOT RED. A check still running means the answer is not knowable yet; this
- * returns `null` and the caller emits no order, so the next tick asks again. Reading pending as green
- * would wake the reviewer onto a moving head.
- * CALLERS MUST NARROW FIRST with newestPerName: GitHub unions superseded runs into statusCheckRollup, so a
- * raw read answers about every attempt ever made and one cancelled first try reads as a failure --
- * merge-queue.ts carried that defect until #634, and local/bounded-window-reads refuses it at the read.
- * @param rollup the checks, ALREADY narrowed to the newest run per name
- */
-export function checksSettledGreen(rollup: any[] | null | undefined): boolean | null {
-  if (!Array.isArray(rollup) || rollup.length === 0) return null;
-  if (rollup.some(stillRunning)) return null;
-  const bad = ["FAILURE", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE", "ERROR"];
-  return !rollup.some((c) => bad.includes(conclusionOf(c)));
-}
-
-export function stillRunning(check: any) {
-  const status = String(check?.status ?? "").toUpperCase();
-  return status === "IN_PROGRESS" || status === "QUEUED" || status === "PENDING";
 }
 
 /**
@@ -84,18 +57,6 @@ function greenUnheldPrs(prs: any[], required: string[] | null = null, { drafts =
     .filter((pr) => armabilityOf({ labels: labelsOf(pr) }).arm)
     .filter((pr) => checksSettledGreen(
       blockingChecks(newestPerName(pr.statusCheckRollup ?? []), required)) === true);
-}
-
-/**
- * PURE. The rollup entries that can hold this pull request, given what is required.
- *
- * `null` required means "unreadable", and that is not the same as "nothing is required" -- the first must
- * consider every check (fail open), the second would consider none and go permanently silent. Keeping
- * them distinct is the whole reason `requiredCheckNames` returns `null` rather than `[]`.
- */
-export function blockingChecks(rollup: any[], required: string[] | null) {
-  if (required === null) return rollup;
-  return (rollup ?? []).filter((c) => required.includes(c?.name ?? c?.context));
 }
 
 /** The three answers `conflictStateOf` can give. `UNREAD` is deliberately not a spelling of "clear". */

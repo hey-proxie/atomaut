@@ -14,11 +14,11 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { sandboxGitEnv } from "../../lib/git-env.ts";
 import { reviewDiffAsync, type GitAsync } from "./reviewer-start-async.ts";
 import { REVIEW_GIT, baseNameRefusal } from "./reviewer-start-steps.ts";
-import { reviewBaseRef, reviewRef } from "./reviewer-tokens-and-checkouts.ts";
+import { reviewBaseRef, reviewRef } from "./review-checkout.ts";
 
 const PR = 7;
 const SESSION = `reviewer-${PR}`;

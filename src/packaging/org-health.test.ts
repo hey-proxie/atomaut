@@ -465,6 +465,7 @@ const EXEMPT: Record<string, string> = {
   "work-gate/causes/org-health-github-incident.ts": "reads a FAILED job's own conclusion to tell a runner that never started from a red check; it names one job's failure, not how many PRs are red (a11ign#5152)",
   "work-gate/pr-orders.ts": "the order assembly that calls the red-only logic: who is asked, not how many are red (`HOLD_RED_JOBS` is pinned equal to red-pr.ts's in org-retro.test.ts)",
   "work-gate/pr-orders/pr-gate-readings.ts": "the order logic (`redOnlyFromAHold` asks `isHeldRed`, #2993; the rest is who is asked, not how many are red), `HOLD_RED_JOBS` pinned equal to red-pr.ts's in org-retro.test.ts",
+  "ticket-mode/reviewer-gate/verdict-orders.ts": "the settled-green and blocking-checks readings the reviewer's gate takes, moved out of `work-gate/pr-state.ts` and `work-gate/pr-orders.ts` (HEY-91): they ask whether checks have SETTLED and word a reviewer's order, and count and age no red PR",
   "org-health/board-truth-and-access-readings.ts": "its `CirclePr` type names the rollup field so the circle reader can carry it; it reads no verdict and counts no red PR",
   "org-retro/retro-window-and-journal-patterns.ts": "`checksPendingOf` asks whether a PR's checks are still RUNNING from its newest run per name; it counts no red PR",
   "plugins/contracts/code-host-rows.ts": "its `QueuePull` type names the rollup field so the merge queue's dispatcher (`merge-queue.ts`, exempt above) can read it off the code host's open pull requests; it reads no verdict and counts no red PR (A11-160)",
@@ -475,8 +476,8 @@ const EXEMPT: Record<string, string> = {
 };
 // 3 before a11ign#5152 split `work-gate.ts`: its readers of the rollup were ONE file, which imported the decider for `redPrFacts`; they are four modules now.
 // Fourteen (A11-160 step 5 adds the contract's `QueuePull` type and the fake that serves it, in two files): the readers of the rollup now sit in `work-gate/`, `org-health/` and `org-retro/` files, and four of them read pending or shadow state, not red.
-// Fifteen (A11-160 step 8: the fake code host's messaging reads carry the seeded rollup of an open pull request, a second fake file beside the merge queue's).
-const EXEMPT_CEILING = 15;
+// Fifteen (A11-160 step 8: the fake code host's messaging reads carry the seeded rollup of an open pull request, a second fake file beside the merge queue's). Sixteen (HEY-91: the reviewer gate's readings moved out of row mode into a file of their own; the same readings, in one more file, and the two they left still read the rollup).
+const EXEMPT_CEILING = 16;
 
 /** What makes a module a reader of red: the rollup itself, a red conclusion spelt out, or the decider's own vocabulary. */
 const READS_RED = /\bstatusCheckRollup\b|["'](?:FAILURE|TIMED_OUT|STARTUP_FAILURE)["']|\b(?:redChecks|brokenChecks|isBrokenRed)\b/;

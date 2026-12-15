@@ -11,8 +11,8 @@ import assert from "node:assert/strict";
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { uiSteps } from "../wake/reviewer-tokens-and-checkouts.ts";
-import { linkReviewTreeAsync } from "../wake/reviewer-start-async.ts";
+import { uiSteps } from "../ticket-mode/reviewer-gate/review-install.ts";
+import { linkReviewTreeAsync } from "../ticket-mode/reviewer-gate/reviewer-start-async.ts";
 
 const realFs = { existsSync, readFileSync, mkdirSync, readdirSync, lstatSync, readlinkSync, symlinkSync, rmSync };
 const cleanups: (() => void)[] = [];

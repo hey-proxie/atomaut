@@ -6,7 +6,7 @@ import { NO_VERDICT } from "../../merge-guard/checks-rule.ts";
 import { armabilityOf } from "../../pr-hold-state.ts";
 import { holdsOn, isHeldRed, isWaitingRed } from "../../red-pr.ts";
 import { REPO } from "../../project-identity.ts";
-import { HOME_SETTINGS, settingsFileFromCheckout } from "../../project-config.ts";
+import { HOME_SETTINGS } from "../../project-config.ts";
 import { decisionSwitchesPath } from "../../decision-provider.ts";
 import { outsideArmPass, type OutsideArmPr, type OutsideArmResult } from "../../auto-arm-sweep.ts";
 import { deliberateRefusalVerdict, outsideRefusalsOn } from "../../deliberate-refusal.ts";
@@ -16,10 +16,13 @@ import type { OrgSideVerdict } from "../../acceptance-commands.ts";
 import { DEPENDENCY_BOT_LOGIN } from "../../dependency-bot-login.ts";
 import { AUTOMATION_WRITER_LOGIN, INSIDE, OUTSIDE, outsidePrompt, type ReviewTrust } from "../../review-trust.ts";
 import { SESSION_PREFIX } from "../../project-vocabulary.ts";
-import { labelsOf, sessionOf, CHAIRMAN_LOGINS } from "../vocabulary.ts";
-import { conflictStateOf, CONFLICT_STATE, reviewStateOf, BLOCKING_REVIEW_STATES, checksSettledGreen, conclusionOf, stillRunning, anyChecksRed, blockingChecks, REVIEW_STATE } from "../pr-state.ts";
+import { labelsOf, sessionOf } from "../vocabulary.ts";
+import { conflictStateOf, CONFLICT_STATE, reviewStateOf, BLOCKING_REVIEW_STATES, anyChecksRed, REVIEW_STATE } from "../pr-state.ts";
 import { requiredCheckNames } from "../causes/pr-checks.ts";
 import { awaitingEvidence } from "../causes/pr-reviews.ts";
+import { checksSettledGreen, blockingChecks, conclusionOf, stillRunning, type ReviewHeads, reviewerRoleFile } from "../../ticket-mode/reviewer-gate/verdict-orders.ts";
+import { CHAIRMAN_LOGINS } from "../../review-trust.ts";
+export { type ReviewHeads, reviewerRoleFile } from "../../ticket-mode/reviewer-gate/verdict-orders.ts";
 
 /**
  * The verdict door as an order must spell it (#3316): `~/reviewer/bin` is on no PATH, so the bare name was `command not found`. Not
@@ -1523,26 +1526,3 @@ export const DEPENDENCY_BOT_WORKER_SESSION = "engineers";
 
 /** agent-org#1368: the follow-ups a dependency bot's pull request keeps with the flag on: its red checks, conflict and not-convinced verdict. */
 export const DEPENDENCY_BOT_WORKER_CAUSES: readonly string[] = Object.freeze(["pr-checks-failing", "pr-merge-conflict", "verdict-not-convinced"]);
-
-/**
- * `head8` is the head a reviewer would be reading; `key` is what the ORDER is keyed on -- the first eight characters of the PATCH id
- * (#3045), so an update-branch, a rebase or an amend, which make a new head with the same work, keep the key. It is `head8` only when
- * the patch could not be read. `all` is every full head whose patch equals the current head's, current first (`equivalentHeads`). `wait` is
- * `reviewWait`'s: `running` is a head whose checks an update-branch restarted, kept in the question because it adds no work.
- */
-export type ReviewHeads = {head8: string, key: string, all: string[], wait: "settled" | "running"};
-
-/** The reviewer's role file, relative to the project's settings root. */
-const REVIEWER_ROLE_FILE = ".agent-org/roles/reviewer.md";
-
-/**
- * The reviewer's role file, as the order names it (#1142). A RELATIVE path is right only where the reviewer's checkout IS the project: a keyed
- * repository's reviewer works in its own review checkout, which has no `.agent-org/`, so a relative path sent it searching the whole home
- * directory for the file. A keyed pull request therefore names the file under the PROJECT root, where the declaration lives; the project's own
- * keeps the relative path it always had, unless its settings are kept apart from its checkout (HEY-2), when no review checkout holds them either.
- * `HOME_SETTINGS` is read here, at call time, never at load (this file's header says why).
- */
-export function reviewerRoleFile(pr: any): string {
-  const keyed = pr.repoKey !== undefined && pr.repoKey !== "";
-  return keyed ? join(HOME_SETTINGS, REVIEWER_ROLE_FILE) : settingsFileFromCheckout(REVIEWER_ROLE_FILE);
-}
