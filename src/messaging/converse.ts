@@ -39,7 +39,7 @@
 // test file says which of its cases ran against which.
 
 import { readAgents } from "../herdr-agents.ts";
-import { homeSeatSession, SeatSessionRefusal } from "../seat-session.ts";
+import { homeSeatSession, liaisonTranscripts, SeatSessionRefusal } from "../seat-session.ts";
 import { isAccepted } from "./inbound.ts";
 import { describeError } from "./ledger.ts";
 import { SPOKEN_PERSONA } from "./spoken.ts";
@@ -346,6 +346,9 @@ export async function realQueue(seatSession: () => string = homeSeatSession): Pr
   const [session, wake, { drainWhenFree }] = await Promise.all([import("../prompt-session.ts"), import("../ticket-mode/seat-prompt/handoff-queue.ts"), import("../seat-drain.ts")]);
   const { promptOrQueue, defaultRun, attributed, EXIT, STANCE, NOT_QUEUED_PREFIX } = session;
   // The queue file `prompt:session` and the gate resolve from no `--ledger`: asked of `wake.ts`, so the file's name is defined once, there.
-  const promptInHostSession: typeof promptOrQueue = (order) => promptOrQueue({ session: seatSession(), ...order });
+  const liaisonRoot = liaisonTranscripts();
+  const promptInHostSession: typeof promptOrQueue = (order) => promptOrQueue({
+    session: seatSession(), ...(order.label === RECIPIENT && liaisonRoot !== undefined ? { contextRoot: liaisonRoot } : {}), ...order,
+  });
   return { promptOrQueue: promptInHostSession, run: defaultRun, NOT_QUEUED_PREFIX, attributed, EXIT, STANCE, drainWhenFree, handoffId: wake.handoffId, readHandoffs: wake.readHandoffs, defaultQueuePath: () => wake.handoffQueuePath(wake.ledgerPathFrom([])) };
 }

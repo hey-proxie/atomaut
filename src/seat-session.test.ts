@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { ORG_SESSION as HERDR_ORG_SESSION } from "./herdr-agents.ts";
-import { DEFAULT_HERDR_SESSION, homeSeatSession, ORG_SESSION, SeatSessionRefusal, seatSessionOf } from "./seat-session.ts";
+import { claudeProjectFolder, DEFAULT_HERDR_SESSION, homeSeatSession, liaisonTranscripts, ORG_SESSION, SeatSessionRefusal, seatSessionOf } from "./seat-session.ts";
 
 const TICKET_HOST = { tickets: { herdrSession: "board-x" } };
 const PROJECT_HOST = { primary: "app", projects: [{ name: "app" }], tickets: { herdrSession: "board-x" } };
@@ -64,4 +64,20 @@ test("a host file that is set and cannot be read or parsed is refused, naming th
 test("the process's own answer, from the test run's fixture host, is `org` and is the same every time", () => {
   assert.equal(homeSeatSession(), "org");
   assert.equal(homeSeatSession(), "org");
+});
+
+test("a ticket host's liaison transcripts are the Claude Code project folder of its own folder, and nowhere else", () => {
+  const ticketHost = JSON.stringify({ clones: {}, tickets: { herdrSession: "work" } });
+  const env = { AGENT_ORG_HOST: "/h/host.json", HOME: "/Users/dan" };
+  assert.equal(liaisonTranscripts({ env, read: () => ticketHost }), "/Users/dan/.claude/projects/-Users-dan--local-state-agent-org-liaison");
+  assert.equal(liaisonTranscripts({ env: { ...env, CLAUDE_CONFIG_DIR: "/Users/dan/.claude-work" }, read: () => ticketHost }),
+    "/Users/dan/.claude-work/projects/-Users-dan--local-state-agent-org-liaison");
+  const ownState = JSON.stringify({ clones: {}, stateDir: "/srv/state", tickets: {} });
+  assert.equal(liaisonTranscripts({ env, read: () => ownState }), "/Users/dan/.claude/projects/-srv-state-liaison");
+});
+
+test("a host with a project, or no host file, keeps the machine-wide transcript search", () => {
+  assert.equal(liaisonTranscripts({ env: { AGENT_ORG_HOST: "/h/host.json", HOME: "/Users/dan" }, read: () => JSON.stringify({ primary: "app", clones: {}, tickets: {} }) }), undefined);
+  assert.equal(liaisonTranscripts({ env: {} }), undefined);
+  assert.equal(claudeProjectFolder("/Users/dan/.local/state/agent-org/liaison"), "-Users-dan--local-state-agent-org-liaison");
 });
