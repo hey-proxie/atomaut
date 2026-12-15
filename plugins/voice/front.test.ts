@@ -1,15 +1,17 @@
 // @ts-check
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { answerOf, FRONT_ANSWER_MS, FRONT_BRIEF, Front, frontArguments, PASS, SELF } from "./front.ts";
 import type { Child, Processes } from "./seams.ts";
 
-const folder = join(mkdtempSync(join(tmpdir(), "voice-front-")), "front");
+const scratch = mkdtempSync(join(tmpdir(), "voice-front-"));
+const folder = join(scratch, "front");
+after(() => rmSync(scratch, { recursive: true, force: true }));
 
 /** A `claude` that answers each message it is written with `answers`, in turn, as stream-json; `null` is an answer never given. Records what it was written and how it was started. */
 function fakeClaude(answers: (string | null)[]) {
