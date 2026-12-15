@@ -7,8 +7,8 @@
 //
 // So the update runs it, last, on every run: `node <tool>/current/src/bin.ts host:install --unattended`. FROM `current`, the release the update has just made current (or kept), and never
 // from a checkout: `host.json`'s `tool` is a checkout that was at v0.277.0 on 2026-10-27 and holds nothing a release ships. It runs as a program of its own, not as a call: the code running this
-// update is the PREVIOUS release's, and the units and files to install are the NEW release's templates. A pass over a host that is current writes nothing and runs no `systemctl`, so running it
-// every ten minutes costs a process start.
+// update is the PREVIOUS release's, and the units and files to install are the NEW release's templates. A pass over a host that is current writes nothing and runs no `systemctl` that changes anything, so running it
+// every ten minutes costs a process start and a read of where each long-running service runs.
 //
 // WHAT IT SAYS: the lines the install printed are the update's log (which unit was replaced, which lines changed, where the previous copy was kept), and a step that failed is an error line. Neither
 // fails the update: the tool has moved, and `host:check` is where a file that stays different is reported.

@@ -14,9 +14,11 @@
  *  3. A launcher or workers README edited by hand is kept beside the new copy, the diff is said, a copy of the same text is not kept twice, and a file already current is not written.
  *  4. A host that runs the installed tool reports no `host-install-pending` for host.json's stale `tool` checkout, and never reads that checkout; one that runs the checkout still does.
  *  5. A step that fails is said and does not keep the next from running.
+ *  6. HEY-110: a long-running service whose process runs other code than the installed tool's `current` is restarted by the pass, and one already in `current` is not.
  */
-import { test } from "node:test";
+import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PROJECT_ROOT } from "../packaging/host-units-project.ts"; // FIRST of the tool imports: it makes a fixture project the tool's before `host-units.ts` resolves one (#3233)
@@ -318,4 +320,57 @@ test("A11-354: a refused gh wrapper does not keep the launcher and the README fr
   rmSync(identityRig.launcher);
   assert.throws(() => identityRig.install({ wrapper: unreadable }), /cannot install gh/, "NEGATIVE CONTROL: a person's install stops at the refusal, as it always did");
   assert.equal(existsSync(identityRig.launcher), false, "and wrote nothing after it");
+});
+
+const RECEIVER_TEMPLATE = "otel-receiver.service.in";
+const RECEIVER = "a11ign-otel-receiver.service";
+
+/** The real `sleep` processes (`processIn`) that the tests of HEY-110 started, stopped after each test. */
+const children: { kill: () => boolean }[] = [];
+afterEach(() => { children.splice(0).forEach((child) => child.kill()); });
+
+/**
+ * HEY-110: the tmp-prune fixture host `staged`, given a `tool` that is a stale checkout and an installed tool whose `current` the receiver's unit will name, and the receiver's template to ship. `processIn` starts a
+ * REAL process (`sleep`) in a directory, which the pass reads through `/proc` and nothing else: `systemctl show` answers its pid, and `systemctl` is the recorder every test here uses.
+ */
+const receiverFixture = (staged: { root: string; calls: string[][]; upkeep: (over?: Record<string, unknown>) => unknown; installedDir: string; said: string[] }) => {
+  const shippedDir = join(staged.root, "host");
+  copyFileSync(join(SHIPPED_DIR, RECEIVER_TEMPLATE), join(shippedDir, RECEIVER_TEMPLATE));
+  const agentOrgHome = join(staged.root, "agent-org-home");
+  const version = join(agentOrgHome, "tool", "versions", "v0.392.8");
+  mkdirSync(join(version, "src"), { recursive: true });
+  writeFileSync(join(version, "src", "bin.ts"), "");
+  symlinkSync("versions/v0.392.8", join(agentOrgHome, "tool", "current"));
+  const stale = join(staged.root, "stale-checkout");
+  mkdirSync(stale);
+  const place = { host: { ...hostWith(), home: join(staged.root, "home"), tool: stale } as never, env: { ...process.env, AGENT_ORG_HOME: agentOrgHome } };
+  const processIn = (cwd: string): number => {
+    const child = spawn("sleep", ["300"], { cwd, stdio: "ignore" });
+    children.push(child);
+    return child.pid as number;
+  };
+  const pass = (pid: number) => staged.upkeep({ ...place, systemctlRead: (args: string[]) => (args[0] === "show" ? `${pid}\n` : "") });
+  const restarts = () => staged.calls.filter((call) => call[0] === "try-restart" && call[1] === RECEIVER);
+  return { ...staged, version: realpathSync(version), stale, place, processIn, pass, restarts };
+};
+
+test("HEY-110: the unattended pass restarts a long-running service whose process runs other code than current, and says where it ran", () => {
+  const rig = receiverFixture(hostFixture());
+  rig.pass(rig.processIn(rig.stale));
+  assert.deepEqual(rig.restarts(), [["try-restart", RECEIVER]], "the receiver ran the stale checkout and is restarted");
+  assert.ok(rig.said.includes(`restarted ${RECEIVER}: it ran ${rig.stale}, not ${rig.version}\n`), rig.said.join(""));
+});
+
+test("HEY-110: the unattended pass leaves a long-running service whose process already runs in current, and the unit it wrote names current", () => {
+  const rig = receiverFixture(hostFixture());
+  rig.pass(rig.processIn(rig.version));
+  assert.deepEqual(rig.restarts(), [], "nothing to restart");
+  assert.ok(readFileSync(join(rig.installedDir, RECEIVER), "utf8").includes(`WorkingDirectory=${join(rig.root, "agent-org-home", "tool", "current")}`), "POSITIVE CONTROL: the unit it installed runs current");
+});
+
+test("HEY-110: a pass that is handed only `systemctl` reads the main process through it, never through the real manager", () => {
+  const rig = receiverFixture(hostFixture());
+  rig.upkeep(rig.place);
+  assert.deepEqual(rig.calls.filter((call) => call[0] === "show").map((call) => call.at(-1)), [RECEIVER], "the read went to the injected `systemctl`");
+  assert.deepEqual(rig.restarts(), [], "which answered nothing, so nothing was restarted");
 });

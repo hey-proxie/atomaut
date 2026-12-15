@@ -53,8 +53,9 @@ import { kernelFindings } from "./host-kernel.ts";
 import { TEMPLATE_SUFFIX, homeHostConfig, readUnitsDeclaration } from "./host-config.ts";
 import { activateCodeHost } from "./plugins/activate-host.ts";
 import { rows } from "./plugins/rows.ts";
-import { HOST_DATA_ENTRIES, HOST_ENV, INSTALLED_DIR, PROJECT_UNITS_DIR, REPO_ROOT, SHIPPED_DIR, TOOL_ENTRIES, execCommands, isUnit, namesIn, packageScripts, programCandidates, shippedContext, shippedUnitNames, shippedUnitText, startedByEnable, textOf, type ShippedDeps, type UnitsDeclaration, unitPrefix } from "./host-units/shipped-unit-texts-and-declarations.ts";
+import { HOST_DATA_ENTRIES, HOST_ENV, INSTALLED_DIR, PROJECT_UNITS_DIR, REPO_ROOT, SHIPPED_DIR, TOOL_ENTRIES, execCommands, isUnit, namesIn, packageScripts, programCandidates, shippedContext, runningToolOf, shippedUnitNames, shippedUnitText, startedByEnable, textOf, type ShippedDeps, type UnitsDeclaration, unitPrefix } from "./host-units/shipped-unit-texts-and-declarations.ts";
 import { keepPrevious, textIfThere, type KeepDeps } from "./host-units/keep-previous.ts";
+import { restartStaleLongRunning, type RestartDeps } from "./host-units/long-running-restart.ts";
 import { installUnitNode, runnable, unitNodePaths } from "./host-units/unit-node.ts";
 import { unitNodeBinaries } from "./node-strips-types.ts";
 import { repairFlagsRefusal, repairHostFindings, withoutRepair } from "./host-units/host-finding-repairs.ts";
@@ -117,7 +118,7 @@ type UnitWrites = { fresh: string[]; changed: string[]; before: Map<string, stri
 
 /** What both installs of the units are given: the host, the shipped and installed directories, and the seams that touch them. */
 type UnitsInstallDeps = ShippedDeps & {
-  installedDir?: string; systemctl?: (args: string[]) => string; node?: string;
+  installedDir?: string; systemctl?: (args: string[]) => string; systemctlRead?: (args: string[]) => string; cwdOf?: (pid: number) => string; node?: string;
   write?: typeof writeFileSync; mkdir?: typeof mkdirSync; rm?: typeof rmSync;
   git?: (args: string[]) => string; out?: (line: string) => void;
 };
@@ -287,14 +288,25 @@ export function upkeepSteps(deps: UnitsInstallDeps = {}): UpkeepStep[] {
 /**
  * THE ORG RUNNING THE UNITS' INSTALL ITSELF AFTER AN UPDATE (A11-354), which does less than a person's `host:install`: it writes only the units that differ, starts only a unit that was not
  * installed before (a unit that is installed and `disabled` was stopped by somebody, and stays so: `NOT ENABLED` is still its finding), restarts a changed timer that is running so that it
- * runs the new schedule, and removes nothing (an orphan is still its finding). A pass that finds every unit current runs no `systemctl` at all, and one whose manager fails puts the files back.
+ * runs the new schedule, and removes nothing (an orphan is still its finding). A pass that finds every unit current runs no `systemctl` that changes anything (it only reads where a long-running service runs, `restartStaleLongRunning`), and one whose manager fails puts the files back.
  * @param {ShippedDeps & { installedDir?: string, systemctl?: (args: string[]) => string, write?: typeof writeFileSync, mkdir?: typeof mkdirSync, rm?: typeof rmSync, out?: (line: string) => void }} [deps]
  * @returns {string[]} the units the release ships
  */
 export function hostUnitsUpkeep(deps: UnitsInstallDeps = {}): string[] {
   const { installedDir = INSTALLED_DIR, systemctl = defaultSystemctl, rm = rmSync } = deps;
   const { units, writes } = writeAllShippedUnits(deps, { onlyChanged: true });
-  return reloadAndStart(writes, units, { ...deps, installedDir, systemctl, write: deps.write ?? writeFileSync, rm });
+  const upkept = reloadAndStart(writes, units, { ...deps, installedDir, systemctl, write: deps.write ?? writeFileSync, rm });
+  restartStaleLongRunning(upkept, restartDepsOf({ ...deps, installedDir, systemctl }));
+  return upkept;
+}
+
+/**
+ * What the restart of a stale long-running service is given, from the `deps` of the pass. Its reads default to the `systemctl` the caller handed, so a test that hands only that never asks the real manager;
+ * a production pass hands none, and both are the real one.
+ */
+function restartDepsOf(deps: UnitsInstallDeps & { installedDir: string; systemctl: (args: string[]) => string; }): RestartDeps {
+  const { installedDir, systemctl, systemctlRead = systemctl, cwdOf, out, env = process.env } = deps;
+  return { host: shippedContext(deps).host(), env, prefix: unitPrefix(deps), installedDir, systemctl, systemctlRead, cwdOf, out };
 }
 
 /**
@@ -370,11 +382,21 @@ function refuseUnitsWithoutHostVariable(deps: Parameters<typeof shippedUnitsWith
  */
 function shippedUnitsWithoutHostVariable(deps: ShippedDeps & { installedDir?: string; }): Finding[] {
   const { installedDir = INSTALLED_DIR, readDir = readdirSync, read = readFileSync } = deps;
-  const { tool } = shippedContext(deps).host();
+  const tools = unitToolDirectories(deps);
   return shippedUnitNames(deps).flatMap((unit) => {
     const text = shippedUnitText(unit, deps);
-    return text === null ? [] : unitWithoutHostVariable({ unit, text, dropIns: dropInTexts(installedDir, unit, { readDir, read }), tool });
+    return text === null ? [] : unitWithoutHostVariable({ unit, text, dropIns: dropInTexts(installedDir, unit, { readDir, read }), tools });
   });
+}
+
+/**
+ * The directories a unit of this host runs the tool from, for the `deps` that place the host: where it runs now (`runningToolOf`: the installed `current` link, else host.json's `tool`) and
+ * host.json's `tool` itself, which a unit installed before HEY-110 still names. None for a host that names no `tool`, whose units run the project's checkout.
+ */
+function unitToolDirectories(deps: ShippedDeps): string[] {
+  const host = shippedContext(deps).host();
+  if (host.tool === undefined) return [];
+  return [...new Set([runningToolOf(host, deps.env ?? process.env), host.tool])].filter((dir): dir is string => dir !== undefined);
 }
 
 /**
@@ -383,13 +405,15 @@ function shippedUnitsWithoutHostVariable(deps: ShippedDeps & { installedDir?: st
  * of it, from the first, as the 63 on 2026-10-02 were. `host:check` said only `STALE` of that unit and never asked "would this start?".
  * The question is asked of the unit AS IT WOULD RUN (`hostVariableAsRun`), and a unit whose working directory is anything else is not
  * this check's: the monorepo form resolves its project from the tree it sits in.
- * @param {{ unit: string, text: string, dropIns: string[], tool: string | undefined }} unit @returns {Finding[]}
+ * `tools` are the directories that count as the tool (`unitToolDirectories`): the installed `current` link is one, so a unit that runs the installed release is still covered (HEY-110).
+ * @param {{ unit: string, text: string, dropIns: string[], tools: string[] }} unit @returns {Finding[]}
  */
-function unitWithoutHostVariable({ unit, text, dropIns, tool }: { unit: string; text: string; dropIns: string[]; tool: string | undefined; }): Finding[] {
-  if (tool === undefined || workingDirectoryOf(text) !== tool) return [];
+function unitWithoutHostVariable({ unit, text, dropIns, tools }: { unit: string; text: string; dropIns: string[]; tools: string[]; }): Finding[] {
+  const tool = workingDirectoryOf(text);
+  if (tool === null || !tools.includes(tool)) return [];
   if (hostVariableAsRun([text, ...dropIns]) !== null) return [];
   return [{ unit, problem: `WOULD NOT START: ${HOST_ENV} IS UNSET`,
-    detail: `${unit} runs from the tool's checkout (${tool}) with no ${HOST_ENV} in its Environment= lines or in ${unit}.d/*.conf, so the tool `
+    detail: `${unit} runs from the tool (${tool}) with no ${HOST_ENV} in its Environment= lines or in ${unit}.d/*.conf, so the tool `
       + `refuses to resolve its project and exits on every start. Add Environment=${HOST_ENV}=<checkout>/.agent-org/host.json to the unit `
       + `(\`host:install\` renders it from host.json's \`tool\`) or to ${unit}.d/*.conf.` }];
 }
@@ -504,8 +528,8 @@ function isLink(path: string): boolean {
 
 /**
  * The end of an UNATTENDED pass (A11-354): the manager reads what was written, a unit that was not installed before is started, and a timer that was replaced while it ran is restarted
- * (`try-restart` does nothing to one that is stopped), because a timer keeps the schedule it started with. A running long-running service keeps its process until it is restarted, as it does
- * after a person's `host:install`, and is not restarted here: the update restarts the ones it moved the tool under.
+ * (`try-restart` does nothing to one that is stopped), because a timer keeps the schedule it started with. A running long-running service keeps its process until it is restarted, so the pass
+ * ends by restarting each one whose process runs other code than the installed tool (`restartStaleLongRunning`, HEY-110); one that already runs it is left alone.
  */
 function reloadAndStart(writes: UnitWrites, units: string[], deps: ShippedDeps & { installedDir: string; systemctl: (args: string[]) => string; out?: (line: string) => void; write: typeof writeFileSync; rm: typeof rmSync; }): string[] {
   const { out = (text) => process.stdout.write(text), systemctl } = deps;
@@ -625,10 +649,10 @@ Parameters<typeof hostIdentityDrift>[0] & Parameters<typeof identityDrift>[0] & 
  */
 export function unitsWithoutHostEnv(deps: ShippedDeps & { installedDir?: string; } = {}): Finding[] {
   const { installedDir = INSTALLED_DIR, readDir = readdirSync, read = readFileSync } = deps;
-  const { tool } = shippedContext(deps).host();
+  const tools = unitToolDirectories(deps);
   return installedOrgUnits(installedDir, readDir, unitPrefix(deps)).flatMap((unit) => {
     const text = textOf(join(installedDir, unit), read);
-    return text === null ? [] : unitWithoutHostVariable({ unit, text, dropIns: dropInTexts(installedDir, unit, { readDir, read }), tool });
+    return text === null ? [] : unitWithoutHostVariable({ unit, text, dropIns: dropInTexts(installedDir, unit, { readDir, read }), tools });
   });
 }
 
