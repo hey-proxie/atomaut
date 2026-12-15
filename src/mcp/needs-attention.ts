@@ -14,7 +14,7 @@ import { conflictNote, conflictingPulls } from "../ticket-mode/board-view/pull-c
 import { pullLabel } from "../ticket-mode/board-view/pull-label.ts";
 import { isParked, runStatus, waitsOn } from "../ticket-mode/board-view/pull-status-and-notes.ts";
 import { cancelledStopNote, reasonOf } from "../ticket-mode/board-view/run-reason.ts";
-import { afterMergeOf, remainingStepOf, type PlanStep } from "../ticket-mode/board-view/plan-steps.ts";
+import { remainingStepOf, stalledAfterMerge, type PlanStep } from "../ticket-mode/board-view/plan-steps.ts";
 import { openPulls, type ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
 import type { HealthRead, QueueRead } from "./board-reads.ts";
 import type { SessionAsk } from "../ticket-mode/session-asks.ts";
@@ -242,14 +242,13 @@ function needsYouItems(entries: readonly ViewEntry[], now: number): AttentionIte
   });
 }
 
-/** The tool call that starts the plan step a finished run left: `queue` queues it, where `retry` would only make the run's pull requests again (HEY-106). */
+/** The tool call that starts the plan step the finished run `key` left: `queue` queues it, where `retry` would only make the run's pull requests again (HEY-106). */
 const QUEUE_ACT = (key: string): string => `queue(keys: ["${key}"])`;
 
-/** The plan step that remains behind the card's `line` for `entry`, when that line is the stall of a merged partial pull request (`afterMergeOf`) and the plan still has a step after it ({@link remainingStepOf}); else null. A parked run is released first, and `queue` starts none. PURE. */
+/** The plan step that remains behind the card's `line` for `entry`, when that line is the stall of a merged partial pull request (`stalledAfterMerge`) and the plan still has a step after it ({@link remainingStepOf}); else null. A parked run is released first, and `queue` starts none. PURE. */
 function remainderBehind(entry: ViewEntry, line: string | null): PlanStep | null {
-  if (isParked(entry)) return null;
-  const after = afterMergeOf(entry);
-  return after !== null && "stalled" in after && line?.includes(after.stalled) === true ? remainingStepOf(entry) : null;
+  const stalled = isParked(entry) ? null : stalledAfterMerge(entry);
+  return stalled !== null && line?.includes(stalled) === true ? remainingStepOf(entry) : null;
 }
 
 /** What acts on a run that reads Needs you: a dialog is read with `pane` and answered with `pane_input` (HEY-5) or in its terminal, while the run holds a workspace (A11-479); a merge note is a person's; anything else is answered on the ticket and the run sent back to work. PURE. */

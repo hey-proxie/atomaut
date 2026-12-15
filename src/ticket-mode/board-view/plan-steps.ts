@@ -93,16 +93,56 @@ export function currentStepOf({ partial, steps, stepPaths }: StepFields): number
 /** What a merged partial pull request leads to: the next step to queue, `counted` when the board counted the step the declaration finished, or why nothing is queued, worded for the card. */
 export type AfterMerge = Readonly<{ next: PlanStep & Readonly<{ counted?: true }> } | { stalled: string }>;
 
-/**
- * The first `step <N> of` a declaration names without a total, such as `step 2 of the plan`: the words the brief tells a worker to write, cut short. A bare `step 2` is not read, since
- * `step 2 remains` and `step 2 done` say opposite things. Null when it names none. */
-const stepNumberNamed = (partial: string): number | null => {
-  const found = /\bstep\s+(\d+)\s+of\b/i.exec(partial);
-  return found === null ? null : Number(found[1]);
-};
-
 /** A step of the plan's record as the sweep reads it: its number and, when the record has them, the pull requests it merged on and whether it is still open (A11-557). */
 type RecordedStep = PlanStep & Partial<Pick<MergedStep, "prs" | "open">>;
+
+/**
+ * The step of the plan that remains for `entry` (HEY-106), or null when none does: for a finished run whose partial pull requests merged ({@link afterMergeOf}), the step after the highest one the plan's record or the declaration shows as done. That is the
+ * step the board queues itself, and also the step a stall leaves behind, when the declaration is not past the record (`Step 1 is not after step 4`) and the plan has steps after the record's last. It is none when the step finished is the plan's last or past
+ * it, when the declaration names no step the board can count, and for a plan with no numbered steps: nothing is left to queue. PURE.
+ */
+export function remainingStepOf(entry: ViewEntry): PlanStep | null {
+  const { partial, steps = [] } = entry;
+  if (partial === undefined || afterMergeOf(entry) === null || namesImpossibleStep(partial)) return null;
+  const last = Math.max(0, ...steps.map(({ step }) => step));
+  const highest = Math.max(last, stepNamed(partial)?.step ?? stepNumberNamed(partial) ?? last + 1);
+  const size = planSizeOf(partial, steps, entry.planSteps);
+  return highest < size ? { step: highest + 1, of: size } : null;
+}
+
+/** Whether the declaration `partial` has `step <N> of <M>` words that name no step of a plan, such as `step 3 of 2`. PURE. */
+const namesImpossibleStep = (partial: string): boolean => stepNamed(partial) === null && STEP_WORDS.test(partial);
+
+/** The sentence the card shows when the merged partial pull requests of `entry` queue nothing ({@link afterMergeOf}), or null when they queue the next step or `entry` is no such run. PURE. */
+export function stalledAfterMerge(entry: ViewEntry): string | null {
+  const after = afterMergeOf(entry);
+  return after !== null && "stalled" in after ? after.stalled : null;
+}
+
+/**
+ * What follows the merged partial pull requests of `entry` (HEY-106), or null when `entry` is no such run ({@link hasMergedPartial}). The record of the step the declaration finished is left out of what is read as already merged
+ * when that step is the one merging ({@link recordedBefore}): a round on its pull request carried the record along while the step above it waited. PURE.
+ */
+export function afterMergeOf(entry: ViewEntry): AfterMerge | null {
+  const { partial, steps = [] } = entry;
+  if (partial === undefined || !hasMergedPartial(entry)) return null;
+  return afterPartialMerge(partial, recordedBefore(partial, steps, mergedUrlsOf(entry)), steps.at(-1)?.of ?? entry.planSteps);
+}
+
+/** Whether `entry` is a finished run whose pull requests all merged or closed with one merged, whose merged bodies were read (`declared`, A11-181) and whose ticket the tracker is not done with. PURE. */
+const hasMergedPartial = (entry: ViewEntry): boolean => entry.phase === "finished" && entry.declared !== undefined && !isTrackerDone(entry) && settledByPulls(entry) === "completed";
+
+/** Whether the tracker is done with the ticket of `entry`: completed, canceled or a duplicate. */
+const isTrackerDone = (entry: ViewEntry): boolean => entry.trackerState === "completed" || entry.trackerState === "canceled" || entry.trackerState === "duplicate";
+
+/** The web address of each pull request of `entry`'s run that merged. PURE. */
+export const mergedUrlsOf = (entry: ViewEntry): string[] => pullsOf(entry).map(({ url }) => url).filter((url) => entry.pullStates?.[url] === "merged");
+
+/** The records of `steps` less the one of the step `partial` declares, when that is the step merging on `mergedPrs` ({@link isStepMerging}), which is not a step before it. PURE. */
+function recordedBefore(partial: string, steps: readonly RecordedStep[], mergedPrs: readonly string[]): readonly RecordedStep[] {
+  const declared = stepNamed(partial)?.step ?? stepNumberNamed(partial);
+  return declared === null ? steps : steps.filter((recorded) => !isStepMerging(recorded, declared, mergedPrs));
+}
 
 /**
  * Whether `recorded` is the step `step` itself merging, not a step before it (HEY-106): its number is `step`, and it is still `open` (a step recorded when the step above was stacked on its pull request, A11-557) or it was recorded for one of
@@ -115,20 +155,17 @@ export const isStepMerging = (recorded: RecordedStep, step: number, mergedPrs: r
  * What follows a partial pull request that merged, given its `partial` declaration, the steps already merged on this ticket's run and the number of numbered steps the plan file
  * has (`planSteps`, undefined while it has not been counted). The next step is queued only when the step finished is below the plan's size and past every step already recorded.
  * A declaration `step N of M` finishes step N of M. Otherwise the board counts (A11-173): the step finished is the first `step <N> of` the declaration names, or else the first after the
- * last recorded; the plan's size is the record's `of`, or else `planSteps`. Anything else is `stalled`, with the sentence the card shows.
- * With `mergedPrs`, the web addresses of the pull requests that merged, the record of the step finished is not a step before it ({@link isStepMerging}). PURE.
+ * last recorded; the plan's size is the record's `of`, or else `planSteps`. Anything else is `stalled`, with the sentence the card shows. PURE.
  */
-export function afterPartialMerge(partial: string, merged: readonly RecordedStep[], planSteps?: number, mergedPrs?: readonly string[]): AfterMerge {
+export function afterPartialMerge(partial: string, merged: readonly PlanStep[], planSteps?: number): AfterMerge {
   const said = `Partial merged: ${partial}.`;
+  const last = Math.max(0, ...merged.map(({ step }) => step));
   const named = stepNamed(partial);
-  const declared = named?.step ?? stepNumberNamed(partial);
-  const before = declared === null || mergedPrs === undefined ? merged : merged.filter((recorded) => !isStepMerging(recorded, declared, mergedPrs));
-  const last = Math.max(0, ...before.map(({ step }) => step));
   // `step 3 of 2` names a step that is not in its own plan: that is a mistake for a person, not a step to count past.
   if (named === null && STEP_WORDS.test(partial)) return { stalled: `${said} It names no step, so nothing was queued: Dismiss it and queue the ticket` };
   const counted = named === null;
-  const size = named?.of ?? (merged.at(-1)?.of ?? planSteps ?? 0);
-  const step = declared ?? last + 1;
+  const size = planSizeOf(partial, merged, planSteps);
+  const step = named?.step ?? stepNumberNamed(partial) ?? last + 1;
   if (counted && size === 0) {
     // A plan with no numbered steps has nothing to queue, and a ticket queued again would run finished work again (A11-181): the remainder is its own ticket.
     if (planSteps === 0) return { stalled: `${said} It names no step, and the plan has no numbered steps, so nothing was queued: close the ticket, and file what remains as its own ticket, starting from: "${partial}"` };
@@ -139,36 +176,16 @@ export function afterPartialMerge(partial: string, merged: readonly RecordedStep
   return { next: { step: step + 1, of: size, ...(counted ? { counted: true as const } : {}) } };
 }
 
-/** The web address of each pull request of `entry`'s run that merged. PURE. */
-export const mergedUrlsOf = (entry: ViewEntry): string[] => pullsOf(entry).map(({ url }) => url).filter((url) => entry.pullStates?.[url] === "merged");
-
-/** Whether the tracker is done with the ticket of `entry`: completed, canceled or a duplicate. */
-const isTrackerDone = ({ trackerState }: ViewEntry): boolean => trackerState === "completed" || trackerState === "canceled" || trackerState === "duplicate";
+/** The number of steps the plan has, as the declaration `partial` and the record `steps` give it: the declaration's `of`, else the record's, else `planSteps`; 0 when none does. PURE. */
+const planSizeOf = (partial: string, steps: readonly PlanStep[], planSteps: number | undefined): number => stepNamed(partial)?.of ?? (steps.at(-1)?.of ?? planSteps ?? 0);
 
 /**
- * What follows the merged partial pull requests of `entry` (HEY-106), or null when `entry` is no such run: a finished run that declared `partial`, whose pull requests all merged or closed with one merged, whose merged bodies were read
- * (`declared`, A11-181) and whose ticket the tracker is not done with. PURE.
- */
-export function afterMergeOf(entry: ViewEntry): AfterMerge | null {
-  const { partial } = entry;
-  if (entry.phase !== "finished" || partial === undefined || entry.declared === undefined || isTrackerDone(entry) || settledByPulls(entry) !== "completed") return null;
-  return afterPartialMerge(partial, entry.steps ?? [], entry.planSteps, mergedUrlsOf(entry));
-}
-
-/**
- * The step of the plan that remains for `entry` (HEY-106), or null when none does: for a finished run whose partial pull requests merged ({@link afterMergeOf}), the step after the highest one the plan's record or the declaration shows as done. That is the
- * step the board queues itself, and also the step a stall leaves behind, when the declaration is not past the record (`Step 1 is not after step 4`) and the plan has steps after the record's last. It is none when the step finished is the plan's last or past
- * it, when the declaration names no step the board can count, and for a plan with no numbered steps: nothing is left to queue. PURE.
- */
-export function remainingStepOf(entry: ViewEntry): PlanStep | null {
-  const { partial, steps = [] } = entry;
-  const named = partial === undefined ? null : stepNamed(partial);
-  if (partial === undefined || afterMergeOf(entry) === null || (named === null && STEP_WORDS.test(partial))) return null;
-  const size = named?.of ?? (steps.at(-1)?.of ?? entry.planSteps ?? 0);
-  const last = Math.max(0, ...steps.map(({ step }) => step));
-  const highest = Math.max(last, named?.step ?? stepNumberNamed(partial) ?? last + 1);
-  return highest < size ? { step: highest + 1, of: size } : null;
-}
+ * The first `step <N> of` a declaration names without a total, such as `step 2 of the plan`: the words the brief tells a worker to write, cut short. A bare `step 2` is not read, since
+ * `step 2 remains` and `step 2 done` say opposite things. Null when it names none. */
+const stepNumberNamed = (partial: string): number | null => {
+  const found = /\bstep\s+(\d+)\s+of\b/i.exec(partial);
+  return found === null ? null : Number(found[1]);
+};
 
 /** Why a step at or past the plan's last queues nothing, worded for the card: it is the last step, which closes the ticket, or it is past the plan's end. PURE. */
 function beyondPlan({ step, size, counted }: Readonly<{ step: number; size: number; counted: boolean }>): string {

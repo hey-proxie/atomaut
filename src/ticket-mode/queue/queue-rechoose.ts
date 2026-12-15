@@ -1,4 +1,4 @@
-import { afterMergeOf, type PlanStep } from "../board-view/plan-steps.ts";
+import { stalledAfterMerge, type PlanStep } from "../board-view/plan-steps.ts";
 import { enqueue, find, replace, type Entry, type PlanFirst, type Queue, type RunChoice } from "./queue-entries-and-outcomes.ts";
 import { queueNextStep, remainingStepRun } from "./queue-next-step.ts";
 import { logEvent } from "./run-log.ts";
@@ -47,25 +47,30 @@ export function queueOnChoice(queue: Queue, request: QueueRequest): Readonly<{ q
   const added = enqueue(queue, tickets, choice, now, planFirst);
   const again = tickets.filter(({ key }) => find(queue, key) !== undefined);
   const rechosen = again.reduce<Readonly<{ queue: Queue; results: ReadonlyMap<string, AgainResult> }>>((so, { key }) => {
-    const done = againOn(so.queue, { key, choice, now }, keepExisting);
+    const done = againOn(so.queue, { key, choice, now }, keepExisting ? keep : rechoose);
     return done.result === undefined ? so : { queue: done.queue, results: new Map([...so.results, [key, done.result]]) };
   }, { queue: added, results: new Map() });
   return { queue: rechosen.queue, choices: tickets.flatMap(({ key }) => choiceRead(rechosen.queue, key, rechosen.results.get(key))) };
 }
 
-/** Queue `again`'s ticket, which is on `queue`, again: a finished run is {@link queueFinished}; any other keeps its choice, or takes the one named. PURE. */
-function againOn(queue: Queue, again: Rechoice, keepExisting: boolean): Readonly<{ queue: Queue; result: AgainResult | undefined }> {
-  if (find(queue, again.key)?.phase === "finished") return queueFinished(queue, again, keepExisting);
-  return keepExisting ? kept(queue, again.key) : rechoose(queue, again);
+/** What queuing a ticket already on the queue does to its choice: {@link rechoose} takes the choice named, {@link keep} leaves the one it has. */
+type Choosing = (queue: Queue, again: Rechoice) => ReturnType<typeof rechoose>;
+
+/** `queue` as it is, and the `unchanged` result for the ticket of `again`, which is on it. PURE. */
+const keep: Choosing = (queue, again) => kept(queue, again.key);
+
+/** Queue `again`'s ticket, which is on `queue`, again: a finished run is {@link queueFinished}; any other takes the choice as `choose` does. PURE. */
+function againOn(queue: Queue, again: Rechoice, choose: Choosing): Readonly<{ queue: Queue; result: AgainResult | undefined }> {
+  return find(queue, again.key)?.phase === "finished" ? queueFinished(queue, again, choose) : choose(queue, again);
 }
 
 /**
- * Queue the ticket of `again`, a finished run (HEY-106). A finished run is not a queued one, so it is never answered `unchanged`. Its choice is stored first, as {@link rechoose} does for a run that has started, so the step takes it. When
+ * Queue the ticket of `again`, a finished run on `queue` (HEY-106). A finished run is not a queued one, so it is never answered `unchanged`. Its choice is stored first, as `choose` does ({@link rechoose} for a run that has started), so the step takes it. When
  * its partial pull requests merged and a step of the plan remains, that step is queued as the board's own sweep does ({@link queueNextStep}), and the answer is `next-step`. Otherwise nothing is queued and the answer is `finished`, with why. PURE.
  */
-function queueFinished(queue: Queue, again: Rechoice, keepExisting: boolean): Readonly<{ queue: Queue; result: AgainResult }> {
+function queueFinished(queue: Queue, again: Rechoice, choose: Choosing): Readonly<{ queue: Queue; result: AgainResult }> {
   const { key, choice, now } = again;
-  const rechosen = keepExisting ? { queue, result: undefined } : rechoose(queue, again);
+  const rechosen = choose(queue, again);
   const changed = rechosen.result?.outcome === "next-round" ? rechosen.result : undefined;
   const from = changed === undefined ? {} : { from: changed.from };
   const stored = changed === undefined ? undefined : choice;
@@ -77,8 +82,7 @@ function queueFinished(queue: Queue, again: Rechoice, keepExisting: boolean): Re
 
 /** Why queuing the finished run `entry` queued nothing: the card's own sentence when its partial pull requests merged and left no step to queue, else that a finished run is not queued. `stored` is the choice the request stored, said to apply from the run's next round. PURE. */
 function notQueuedWhy(entry: Entry, stored: RunChoice | undefined): string {
-  const after = afterMergeOf(entry);
-  const said = after !== null && "stalled" in after ? after.stalled : `its run is finished (${entry.outcome?.kind ?? "no outcome"}); queue starts no finished run`;
+  const said = stalledAfterMerge(entry) ?? `its run is finished (${entry.outcome?.kind ?? "no outcome"}); queue starts no finished run`;
   return stored === undefined ? said : `${said}; ${stored.model} at ${stored.effort} effort is stored and applies from its next round`;
 }
 

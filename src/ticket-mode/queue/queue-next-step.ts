@@ -69,13 +69,16 @@ export function queueNextStep(queue: Queue, key: string, step: MergedStep, now: 
 function nextStepRun(entry: Entry, next: Readonly<{ step: MergedStep; base: StepBase | undefined }>, now: number): Entry {
   const { step, base } = next;
   const { ticket: own, repos, model, effort, planned, paths, stepPaths, plannedRepo, projectRepo, planSteps, brokenBlockers } = entry;
-  // The step that finished may already be in the record: open, when a round on its pull request carried it along while the step above it waited (HEY-106), or merged on other pull requests. One record of it stays, with every pull request it merged on.
-  const recorded = (entry.steps ?? []).filter((each) => each.step === step.step);
-  const finished: MergedStep = { ...step, prs: [...new Set([...recorded.flatMap(({ prs }) => prs), ...step.prs])] };
-  const steps = [...(entry.steps ?? []).filter((each) => each.step !== step.step), finished];
+  const steps = withStepRecorded(entry.steps ?? [], step);
   const ticket = base === undefined ? own : { ...own, branch: stepBranchOf(base.branch, step.step + 1) };
   return { ticket, repos, model, effort, ...(base === undefined ? {} : { stepBase: base }), ...(planned ? { planned } : {}), ...(brokenBlockers ? { brokenBlockers } : {}), ...(paths ? { paths } : {}), ...(stepPaths ? { stepPaths } : {}), ...(plannedRepo !== undefined ? { plannedRepo } : {}),
     ...(projectRepo !== undefined ? { projectRepo } : {}), ...(planSteps !== undefined ? { planSteps } : {}), steps, phase: "queued", queuedAt: now };
+}
+
+/** The record `steps` with the step `finished` recorded once: where it was recorded already, open when a round on its pull request carried it along while the step above it waited (HEY-106), or merged on other pull requests, its record is replaced by one with every pull request it merged on. PURE. */
+function withStepRecorded(steps: readonly MergedStep[], finished: MergedStep): MergedStep[] {
+  const earlier = steps.filter(({ step }) => step === finished.step);
+  return [...steps.filter(({ step }) => step !== finished.step), { ...finished, prs: [...new Set([...earlier.flatMap(({ prs }) => prs), ...finished.prs])] }];
 }
 
 /** Drop the declaration of what remains of `key`'s ticket (A11-173): a worker's `done` says nothing remains to build, and a round that ends as `reviewed` instead keeps it unless this is called. */
@@ -111,7 +114,7 @@ function mergedWork(entry: Entry): Readonly<{ prs: string[]; step: PlanStep | nu
   const { partial, steps = [] } = entry;
   const last = steps.at(-1);
   if (partial !== undefined && settledByPulls(entry) === "completed") {
-    const after = afterPartialMerge(partial, steps, entry.planSteps, mergedUrlsOf(entry));
+    const after = afterPartialMerge(partial, steps, entry.planSteps);
     const step = "next" in after ? { step: after.next.step - 1, of: after.next.of } : stepNamed(partial);
     return { prs: mergedLabels(entry), step, remaining: "next" in after ? stepsFrom(after.next.step, after.next.of) : partial };
   }

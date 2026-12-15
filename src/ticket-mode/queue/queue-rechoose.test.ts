@@ -5,7 +5,7 @@ import { finishedWith, ticketOf } from "../kept-pulls-fixture.ts";
 import { emptyQueue } from "../queue.ts";
 import { enqueue, find, replace, reviewRound, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
 import { queueOnChoice, rechoose, type QueueRequest } from "./queue-rechoose.ts";
-import { afterMergeOf } from "../board-view/plan-steps.ts";
+import { stalledAfterMerge } from "../board-view/plan-steps.ts";
 import type { Ticket } from "../source.ts";
 import { markRunning, markStarting } from "./queue-transitions.ts";
 import { logOf } from "./run-log.ts";
@@ -90,14 +90,16 @@ const partlyMerged = (over: Partial<Entry> = {}): Queue => replace(finishedWith(
 
 test("HEY-106: queue on a finished ticket with a step left queues that step, on the choice it has, and says which step", () => {
   const stalled = partlyMerged({ steps: [{ step: 1, of: 2, prs: [OTHER_PR] }] });
-  const stall = afterMergeOf(find(stalled, KEY)!);
-  assert.deepEqual(stall, { stalled: "Partial merged: step 1 of 2. What remains is step 2. Step 1 is not after step 1: nothing was queued" }, "POSITIVE CONTROL: the board stalled on it");
-  for (const [from, steps] of [[partlyMerged(), [{ step: 1, of: 2, prs: [STEP_ONE_PR] }]], [stalled, [{ step: 1, of: 2, prs: [OTHER_PR, STEP_ONE_PR] }]]] as const) {
+  assert.equal(stalledAfterMerge(find(stalled, KEY)!), "Partial merged: step 1 of 2. What remains is step 2. Step 1 is not after step 1: nothing was queued", "POSITIVE CONTROL: the board stalled on it");
+  const whenQueued = (from: Queue): Entry => {
     const { queue, choices } = queueOnChoice(from, { ...request([ticketOf(KEY)]), keepExisting: true });
-    const entry = find(queue, KEY)!;
     assert.deepEqual(choices, [{ key: KEY, outcome: "next-step", ...SONNET, step: { step: 2, of: 2 } }]);
-    assert.deepEqual([entry.phase, entry.steps, entry.partial, logOf(queue, KEY).at(-1)], ["queued", steps, undefined, { kind: "requeued", why: "next-step", at: NOW }]);
-  }
+    assert.deepEqual(logOf(queue, KEY).at(-1), { kind: "requeued", why: "next-step", at: NOW });
+    return find(queue, KEY)!;
+  };
+  const merged = whenQueued(partlyMerged());
+  assert.deepEqual([merged.phase, merged.steps, merged.partial], ["queued", [{ step: 1, of: 2, prs: [STEP_ONE_PR] }], undefined]);
+  assert.deepEqual(whenQueued(stalled).steps, [{ step: 1, of: 2, prs: [OTHER_PR, STEP_ONE_PR] }], "a step 1 of other pull requests keeps them, and is one record");
 });
 
 test("HEY-106: queue on a finished ticket with a step left, on another model, queues the step on it and says what the record held", () => {

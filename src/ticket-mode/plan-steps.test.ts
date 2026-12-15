@@ -97,12 +97,3 @@ test("HEY-106: a recorded step is the step merging when it is the step and is op
   assert.equal(isStepMerging({ step: 2, of: 2, open: true }, 1, merged), false, "another step");
   assert.equal(isStepMerging({ step: 1, of: 2 }, 1, merged), false, "a record with no pull request");
 });
-
-test("HEY-106: the merged pull requests make a recorded step 1 the one that merged; without them, or for another pull request, the record is read as it was", () => {
-  const open = { step: 1, of: 2, prs: ["https://x/pull/1"], open: true as const };
-  assert.deepEqual(afterPartialMerge("step 1 of 2", [open], undefined, ["https://x/pull/1"]), { next: { step: 2, of: 2 } });
-  assert.deepEqual(afterPartialMerge("step 1 of 2", [open]), { stalled: "Partial merged: step 1 of 2. Step 1 is not after step 1: nothing was queued" }, "no merged pull requests given");
-  assert.deepEqual(afterPartialMerge("step 1 of 3", [{ step: 1, of: 3, prs: ["https://x/pull/9"] }], undefined, ["https://x/pull/1"]),
-    { stalled: "Partial merged: step 1 of 3. Step 1 is not after step 1: nothing was queued" }, "a step 1 of other pull requests that is not open is an earlier step");
-  assert.deepEqual(afterPartialMerge("step 3 of 4", [{ step: 2, of: 4, open: true }], undefined, ["https://x/pull/1"]), { next: { step: 4, of: 4 } }, "an open step below the declared one does not hide it");
-});

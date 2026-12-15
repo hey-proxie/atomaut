@@ -1,4 +1,3 @@
-// no-token: none -- pure: the queue is built here, and nothing is read or run
 /** HEY-106: after a partial merge whose remainder was held back and whose blocker has merged, the board queues the next step itself. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -6,7 +5,7 @@ import { fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import { afterMergeOf, afterPartialMerge, remainingStepOf } from "../board-view/plan-steps.ts";
 import { reasonOf } from "../board-view/run-reason.ts";
 import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
-import { earlyCompletionComment, nextStepRuns, queueNextStep, remainingStepRun } from "./queue-next-step.ts";
+import { nextStepRuns, queueNextStep, remainingStepRun } from "./queue-next-step.ts";
 
 const REPO = "a11ign";
 const STEP_ONE_PR = fakePullUrl(`a11ign/${REPO}`, 5776);
@@ -58,16 +57,16 @@ test("HEY-106: queuing that step leaves one queued step 2, with step 1 recorded 
   assert.equal(nextStepRuns(queued).length, 0, "and nothing is selected again");
 });
 
-test("HEY-106: BASE BEHAVIOUR, the card's stall: without the merged pull requests the same fixture still reads `Step 1 is not after step 1`", () => {
-  assert.deepEqual(afterPartialMerge(PARTIAL, [{ step: 1, of: 2, prs: [STEP_ONE_PR], open: true }], undefined),
-    { stalled: `Partial merged: ${PARTIAL}. Step 1 is not after step 1: nothing was queued` }, "no merged pull requests given: the record is read as it always was");
+test("HEY-106: afterPartialMerge alone still reads a recorded step 1 as the card's stall `Step 1 is not after step 1`", () => {
+  assert.deepEqual(afterPartialMerge(PARTIAL, [{ step: 1, of: 2 }]), { stalled: `Partial merged: ${PARTIAL}. Step 1 is not after step 1: nothing was queued` });
 });
 
 test("HEY-106: a record of step 1 for the pull request that merged is the step merging, whether it is open or only shares the pull request", () => {
   const next = { next: { step: 2, of: 2 } };
-  assert.deepEqual(afterPartialMerge(PARTIAL, [{ step: 1, of: 2, prs: [STEP_ONE_PR], open: true }], undefined, [STEP_ONE_PR]), next, "open");
-  assert.deepEqual(afterPartialMerge(PARTIAL, [{ step: 1, of: 2, prs: [STEP_ONE_PR] }], undefined, [STEP_ONE_PR]), next, "a shared pull request");
-  assert.deepEqual(afterPartialMerge(PARTIAL, [{ step: 1, of: 2, prs: [OTHER_PR], open: true }], undefined, [STEP_ONE_PR]), next, "an open record of the step is the step merging, whichever pull request it names");
+  assert.deepEqual(afterMergeOf(heldRemainder({ steps: [{ step: 1, of: 2, prs: [STEP_ONE_PR], open: true }] })), next, "open");
+  assert.deepEqual(afterMergeOf(heldRemainder({ steps: [{ step: 1, of: 2, prs: [STEP_ONE_PR] }] })), next, "a shared pull request");
+  assert.deepEqual(afterMergeOf(heldRemainder({ steps: [{ step: 1, of: 2, prs: [OTHER_PR], open: true }] })), next, "an open record of the step is the step merging, whichever pull request it names");
+  assert.deepEqual(afterMergeOf(heldRemainder({ partial: "step 3 of 4", steps: [{ step: 2, of: 4, prs: [OTHER_PR], open: true }] })), { next: { step: 4, of: 4 } }, "an open step below the declared one does not hide it");
 });
 
 test("HEY-106: a real regression still stalls: an earlier merged step 1 with other pull requests is not the step that merged", () => {
@@ -106,9 +105,4 @@ test("HEY-106: queuing the step past a stall records the step that finished once
   assert.deepEqual(remainingStepOf(behind), { step: 3, of: 3 });
   const queued = queueNextStep(queueOf(behind), "A11-589", remainingStepRun(behind)!, 200);
   assert.deepEqual(entryOf(queued, "A11-589").steps, [{ step: 1, of: 3, prs: [OTHER_PR] }, { step: 2, of: 3, prs: [BLOCKER_PR, STEP_ONE_PR] }], "step 2 stays one record");
-});
-
-test("HEY-106: the comment on a ticket the tracker completed early says the step that remains when the record held the merged step open", () => {
-  const completed = heldRemainder({ trackerState: "completed" });
-  assert.match(earlyCompletionComment(completed), /merged as step 1 of 2 .*Remaining: step 2 of 2\.$/);
 });

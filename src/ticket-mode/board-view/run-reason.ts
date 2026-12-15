@@ -1,7 +1,7 @@
 // @ts-check
 // module: the reason line a run's card shows, and the question it keeps one click away (PURE)
 import { pullAnswer, type PullAnswer } from "./pull-answer.ts";
-import { afterMergeOf, stepQueuedLine, stepRunningLine } from "./plan-steps.ts";
+import { stalledAfterMerge, stepQueuedLine, stepRunningLine } from "./plan-steps.ts";
 import { stackDepthLine, stepPausedLine } from "./step-stack.ts";
 import { completedEarly, settledByPulls } from "./pull-settled.ts";
 import { mergeWaitLine } from "./pull-readiness.ts";
@@ -124,9 +124,9 @@ function stepNote(entry: ViewEntry): string | null {
   if (entry.partial === undefined || settled || settledByPulls(entry) !== "completed") return stepPausedLine(entry) ?? stackDepthLine(entry);
   // Its outcome's words are not acted on until the merged bodies are read against them: said, so a run held on a read that cannot be answered is not a silent Needs you (A11-181).
   if (entry.declared === undefined) return `reading what ${mergedLabels(entry).join(", ")} declared (Closes or Partial:) before acting on its merge`;
-  const after = afterMergeOf(entry);
+  const stalled = stalledAfterMerge(entry);
   const disagreement = overruledNote(entry);
-  if (after !== null && "stalled" in after) return disagreement === null ? after.stalled : `${after.stalled}. ${disagreement}`;
+  if (stalled !== null) return disagreement === null ? stalled : `${stalled}. ${disagreement}`;
   return disagreement;
 }
 
