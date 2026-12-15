@@ -25,6 +25,16 @@ const until = async (condition: () => boolean) => {
 
 type Heard = Readonly<{ intents: string[]; forwarded: string[] }>;
 
+/** The `device` each capture request carried, when the listener of `settings` opened the helper's microphone. */
+async function capturedDevices(settings: Record<string, unknown>): Promise<unknown[]> {
+  const world = voice({ earcons: false, ...settings });
+  const done = world.listening();
+  await until(() => world.helper.captures === 1);
+  world.controller.abort();
+  await done;
+  return world.helper.of("capture").map((request) => request.device);
+}
+
 /** A voice provider over a fake helper, with `settings` of the project's `messaging`, and `options`: a Whisper that hears `transcript`, and the helper's own. Nothing but `open` can be started: any other program is a failure of the test. */
 function voice(settings: Record<string, unknown> = {}, { transcript = "", ...options }: FakeHelperOptions & { transcript?: string } = {}) {
   const world = helperWorld(options);
@@ -137,7 +147,7 @@ test("the listener hears from the helper's capture stream, not from ffmpeg, and 
   world.controller.abort();
   await done;
   assert.deepEqual([world.heard.intents, world.heard.forwarded, world.programs()], [["wake"], ["what is ready"], ["open"]]);
-  assert.deepEqual(world.helper.of("capture"), [{ op: "capture" }]);
+  assert.deepEqual(world.helper.of("capture"), [{ op: "capture", device: "default" }]);
 });
 
 test("a person who talks over the reply stops it, without waiting for the utterance to end, and the liaison is not interrupted", async () => {
@@ -200,12 +210,32 @@ test("the first time the helper's microphone is heard, the listening sound is pl
 });
 
 test("a microphone macOS has not granted to the helper is zeros, said once with the app's path, and microphone.json names the app", async () => {
-  const world = voice({ earcons: false });
+  const world = voice({ earcons: false }, { microphone: "denied" });
   const done = world.listening();
   await until(() => world.helper.captures === 1);
   world.helper.speak(silence(100));
   await until(() => world.logged.length > 0);
   assert.deepEqual(world.logged, [`voice: the microphone gives digital silence: macOS has not granted the microphone to ${FAKE_APP}`]);
+  world.controller.abort();
+  await done;
+});
+
+test("the helper is asked to record the inputDevice setting, as ffmpeg would: default unless it is set", async () => {
+  assert.deepEqual(await capturedDevices({}), ["default"]);
+  assert.deepEqual(await capturedDevices({ inputDevice: "MacBook Pro Microphone" }), ["MacBook Pro Microphone"]);
+  assert.deepEqual(await capturedDevices({ inputDevice: 1 }), ["1"]);
+});
+
+test("zeros from a helper macOS HAS granted are not blamed on the grant: the line names the input the helper records from, and how to pick another", async () => {
+  const world = voice({ earcons: false }, { microphone: "granted", input: "Daniel's iPhone Microphone" });
+  const done = world.listening();
+  await until(() => world.helper.captures === 1);
+  world.helper.speak(silence(100));
+  await until(() => world.logged.length > 0);
+  assert.equal(world.logged.length, 1);
+  assert.match(world.logged[0], /^voice: the voice helper's input Daniel's iPhone Microphone gives digital silence, though macOS has granted it the microphone: that input sends no sound/);
+  assert.doesNotMatch(world.logged[0], /has not granted/);
+  assert.match(world.logged[0], /inputDevice=default/);
   world.controller.abort();
   await done;
 });

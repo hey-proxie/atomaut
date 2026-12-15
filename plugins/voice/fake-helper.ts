@@ -17,6 +17,8 @@ import { realSleep } from "./seams.ts";
 
 export type FakeHelperOptions = Readonly<{
   version?: number; microphone?: Microphone;
+  /** The input `status` names once a capture has been opened: the device the helper last recorded from. */
+  input?: string;
   /** How long a play lasts before it ends by itself; `Infinity` until it is stopped. */
   playMs?: number;
 }>;
@@ -99,7 +101,7 @@ export class FakeHelper {
 
   #handle(connection: Socket, request: Request, rest: Buffer): void {
     this.requests.push(request);
-    if (request.op === "status") connection.write(`${JSON.stringify({ version: this.#options.version ?? HELPER_PROTOCOL_VERSION, microphone: this.#options.microphone ?? "granted", playing: this.#playing.size > 0 })}\n`);
+    if (request.op === "status") connection.write(`${JSON.stringify({ version: this.#options.version ?? HELPER_PROTOCOL_VERSION, microphone: this.#options.microphone ?? "granted", playing: this.#playing.size > 0, input: this.requests.some((request) => request.op === "capture") ? this.#options.input ?? null : null })}\n`);
     else if (request.op === "capture") this.#capture(connection);
     else if (request.op === "stop") this.#stop(connection);
     else this.#play(connection, request, rest);

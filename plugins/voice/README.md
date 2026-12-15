@@ -105,7 +105,8 @@ It signs ad hoc, which needs no certificate; to use an Apple Development identit
 
 **The one microphone grant.** The first time the listener starts, macOS asks to let **VoiceHelper** use the microphone; allow it. It is the only grant: the listener's `node` and your terminal need none. It is under
 **System Settings › Privacy & Security › Microphone**, as `VoiceHelper`. If it was denied, the listener hears only silence, says so on its log naming `VoiceHelper.app`, and `agent-org doctor` fails `voice helper` and
-`voice listener microphone` with where to turn it on.
+`voice listener microphone` with where to turn it on. If it is granted and the listener still hears only silence, the log says so instead of blaming the grant, and names the input the helper
+recorded from: set `inputDevice` to the Mac's own microphone.
 
 **When a rebuild asks for the grant again.** macOS ties the grant to the app's signature, and an ad-hoc signature changes with the source. So `build.sh` does nothing when the source, `Info.plist`, entitlements and identity are the same as the
 installed app's, and an `agent-org update` never rebuilds it: **the grant stays until you change `plugins/voice/helper/`** (or the identity), and then you allow it once more. A running helper of the old build ends 60 s after the listener
@@ -119,6 +120,8 @@ stops: run `agent-org stop listener`, wait a minute, and `agent-org start listen
   it sends no stop unless you said one. It works asleep too, and then only "hey Claude" or a stop phrase does anything.
 - The helper starts when the listener, or a reply from another process, first needs it, through `open`, and **opens the microphone only while a listener reads it**: `agent-org stop listener` is still the hard mute. It quits 60 s after its last connection.
 - It talks over a Unix socket at `<state>/voice/helper.sock`, readable by you alone. Its path must be under 104 bytes (macOS's limit), which a long state directory can break: the plugin then says so by name.
+- **It records from `inputDevice`**, read as ffmpeg reads it: `default` is the input System Settings › Sound picks, a number is an index in `ffmpeg -f avfoundation -list_devices true -i ""`'s list,
+  and anything else is the start of a device's name. Before protocol 2 it let voice processing pick its own input, which on a Mac that lists a Continuity iPhone microphone first recorded only silence.
 - A helper built from another checkout (another protocol number) is refused by name, with "rebuild it".
 
 ## Settings
@@ -130,7 +133,7 @@ All are keys of `messaging`.
 | `sttUrl` | `http://127.0.0.1:2022/v1` | the transcription server |
 | `ttsUrl` | `http://127.0.0.1:8880/v1` | the speech server |
 | `voice` | `af_heart` | a Kokoro voice |
-| `inputDevice` | `default` | the `avfoundation` audio device, by name or index (`ffmpeg -f avfoundation -list_devices true -i ""` lists them); `default` is the input System Settings › Sound picks. An index is the order avfoundation finds devices in, so `0` can be a Continuity iPhone microphone, which sends no sound. Not used with `capture: "helper"` |
+| `inputDevice` | `default` | the `avfoundation` audio device, by name or index (`ffmpeg -f avfoundation -list_devices true -i ""` lists them); `default` is the input System Settings › Sound picks. An index is the order avfoundation finds devices in, so `0` can be a Continuity iPhone microphone, which sends no sound. With `capture: "helper"` the helper records from it too |
 | `capture` | `ffmpeg` | `ffmpeg` (ffmpeg records, ffplay or afplay speak) or `helper` (the signed `VoiceHelper.app` does both, with echo cancellation: see "Speakers: the voice helper") |
 | `wakePhrases` | `["hey claude"]` | what wakes it, at the start of an utterance |
 | `stopPhrases` | `["stop", "stop claude", "claude stop"]` | what stops it, as a whole utterance |
