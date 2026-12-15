@@ -1,5 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: none -- every input is a herdr configuration folder in a temporary directory or an injected stand-in; no `herdr`, `gh` or network is reached
 /**
- * No token: a herdr configuration folder in a temporary directory; no `herdr` runs and nothing reaches the network.
+ * What `doctor` reports of the herdr plugin copies a reinstall left on disk (HEY-87).
  * @module
  */
 import { test } from "node:test";
