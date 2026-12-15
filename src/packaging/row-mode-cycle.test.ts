@@ -23,23 +23,13 @@ import { chainToRowMode, mixedCycles, rowModeEdges, seamDrift, type MixedCycle }
 
 /** The modules ADR 0019 names as row mode, which it retires (`docs/adr/0019-row-mode-is-retired-its-useful-parts-move-into-ticket-mode-and-plugins.md`), by the start of their paths. */
 export const ROW_MODE = ["src/work-gate", "src/wake", "src/row-claim", "src/row-file", "src/decision-run/", "src/org-health", "src/org-retro", "src/trace/", "src/work-tick"] as const;
-/** Ticket mode, its plugins, the board's install and host programs, and the chairman's path, by the start of their paths. */
-export const TICKET_SIDE = ["src/ticket-mode/", "src/plugins/", "src/install/", "src/messaging/", "src/host-units", "plugins/", "src/host-kernel.ts", "src/host-pnpm.ts"] as const;
+/** Ticket mode, its plugins, the board's install and host programs, the chairman's path, and `prompt:session` (HEY-91), by the start of their paths. */
+export const TICKET_SIDE = ["src/ticket-mode/", "src/plugins/", "src/install/", "src/messaging/", "src/host-units", "plugins/", "src/host-kernel.ts", "src/host-pnpm.ts", "src/prompt-session.ts"] as const;
 
-/** The seams already cut: these files, and every runtime file of these directories, reach no row-mode module at any depth. */
-const CLOSED = ["src/ticket-mode/reviewer-port.ts", "src/ticket-mode/reviewer-gate/", "src/plugins/reviewing-gate.ts", "src/plugins/reviewing-helpers.ts", "plugins/atomic-reviewer/"] as const;
+/** The seams already cut: these files, and every runtime file of these directories, reach no row-mode module at any depth. `prompt-session.ts` is a seat's own door, and `seat-prompt/` holds what it takes. */
+const CLOSED = ["src/ticket-mode/reviewer-port.ts", "src/ticket-mode/reviewer-gate/", "src/plugins/reviewing-gate.ts", "src/plugins/reviewing-helpers.ts", "plugins/atomic-reviewer/", "src/prompt-session.ts", "src/ticket-mode/seat-prompt/"] as const;
 /** Every import of row mode the ticket side still reaches, with what removes it. A line leaves this list in the pull request that cuts its seam, and no line joins it. */
 const KNOWN_SEAMS: Readonly<Record<string, string>> = {
-  "src/account-limit.ts -> src/org-health/fleet-build-readings.ts": "HEY-91 step 2",
-  "src/account-limit.ts -> src/work-gate/causes/pr-ejected.ts": "HEY-91 step 2",
-  "src/account-limit.ts -> src/work-gate/vocabulary.ts": "HEY-91 step 2",
-  "src/messaging/converse.ts -> src/wake/seat-reset.ts": "HEY-91 step 2",
-  "src/prompt-session.ts -> src/wake/exit-and-limits.ts": "HEY-91 step 2",
-  "src/prompt-session.ts -> src/wake/fyi-delivery-and-limits.ts": "HEY-91 step 2",
-  "src/prompt-session.ts -> src/wake/fyi-queue.ts": "HEY-91 step 2",
-  "src/prompt-session.ts -> src/wake/merge-queue-wait.ts": "HEY-91 step 2",
-  "src/prompt-session.ts -> src/wake/reviewer-tokens-and-checkouts.ts": "HEY-91 step 2",
-  "src/prompt-session.ts -> src/wake/seat-reset.ts": "HEY-91 step 2",
   "src/messaging/watch.ts -> src/org-health/claim-and-tick-readings.ts": "ADR 0019 step 2",
   "src/messaging/watch.ts -> src/org-health/fleet-build-readings.ts": "ADR 0019 step 2",
   "src/ticket-mode/outcomes/prices-config.ts -> src/trace/prices.ts": "ADR 0019 step 3",

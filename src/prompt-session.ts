@@ -32,15 +32,16 @@ import { dirname } from "node:path";
 
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { herdrRun } from "./herdr-agents.ts";
-import { prepareContext, handoffBacklog, waitedFor, addressed } from "./wake/fyi-queue.ts";
-import { orderClockIn } from "./wake/merge-queue-wait.ts";
-import { CONTEXT_ACTION } from "./wake/fyi-delivery-and-limits.ts";
+import { prepareContext } from "./ticket-mode/seat-prompt/context-reset.ts";
+import { handoffBacklog, waitedFor } from "./ticket-mode/seat-prompt/handoff-queue.ts";
+import { addressed } from "./ticket-mode/seat-prompt/delivered-text.ts";
+import { orderClockIn } from "./ticket-mode/seat-prompt/order-clock.ts";
+import { CONTEXT_ACTION } from "./ticket-mode/seat-prompt/context-window.ts";
 import { herdrAgentName, readAgents } from "./herdr-agents.ts";
-import { WAKEABLE, allowanceRefusal, unavailableReason } from "./wake/exit-and-limits.ts";
-import { pausedNow } from "./account-limit.ts";
+import { WAKEABLE, allowanceRefusal, pausedNow, unavailableReason } from "./ticket-mode/seat-prompt/seat-allowance.ts";
 import { attempt } from "./lib/attempt.ts";
-import { queueHandoff, handoffQueuePath, ledgerPathFrom, readHandoffs, isLeadSeat, FYI_STALE_MS } from "./wake/seat-reset.ts";
-import { repointedForReviewer } from "./wake/reviewer-tokens-and-checkouts.ts";
+import { queueHandoff, handoffQueuePath, ledgerPathFrom, readHandoffs, isLeadSeat, FYI_STALE_MS } from "./ticket-mode/seat-prompt/handoff-queue.ts";
+import { repointedForReviewer } from "./reviewer-gate-sync.ts";
 // #2619 (child 3d of #69): the `answer:` prefix these two advisory notes name, moved to the project's
 // declared vocabulary.
 import { ANSWER_PREFIX } from "./project-vocabulary.ts";
@@ -89,7 +90,7 @@ export const PROMPT_REFUSED_PREFIX = "prompt refused: ";
  */
 export function clearThenPrompt(run: (args: string[]) => string, label: string, text: string, options: {
     sender?: string | null; sleep?: (ms: number) => void; contextRoot?: string; sessions?: string | URL;
-    clock?: import("./wake/fyi-delivery-and-limits.ts").OrderClock;
+    clock?: import("./ticket-mode/seat-prompt/order-clock.ts").OrderClock;
 } = {}) {
   return promptWithContext(run, label, text, options).report;
 }
@@ -184,7 +185,7 @@ const CONTEXT_WORDS = Object.freeze({
 type PromptOrder = {
         run: (args: string[]) => string; label: string; text: string; agents: { label: string; status: string; }[] | null;
         path: string; stance: Stance; sender: string | null; sleep?: (ms: number) => void;
-        checkout?: import("./wake/reviewer-tokens-and-checkouts.ts").CheckoutDeps; contextRoot?: string; clock?: import("./wake/fyi-delivery-and-limits.ts").OrderClock;
+        checkout?: import("./ticket-mode/reviewer-gate/review-checkout.ts").CheckoutDeps; contextRoot?: string; clock?: import("./ticket-mode/seat-prompt/order-clock.ts").OrderClock;
         /** Type the order into a working seat of {@link LIVE_SEATS}. No command-line flag sets it. */
         live?: boolean;
         /** Why a seat is out of usage allowance, or `null`; {@link allowanceRead} by default. */

@@ -476,8 +476,8 @@ test("there is ONE copy of the autonomy footer in the agent-org sources (with it
   // Recursive: a module split into a directory of its own (`wake.ts` and `wake/`) keeps its files under that directory.
   const holders = readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((f) => /\.(mjs|ts)$/.test(f) && !/\.test\.(mjs|ts)$/.test(f))
     .filter((f) => readFileSync(new URL(f, dir), "utf8").includes(sentence));
-  assert.deepEqual(holders, ["wake/fyi-queue.ts"],
-    "the control: the wake module holds it (in its `wake/` directory), so an empty result would mean the scan is blind, not that it is unique");
+  assert.deepEqual(holders, ["ticket-mode/seat-prompt/delivered-text.ts"],
+    "the control: the module that writes a delivered order holds it (in `ticket-mode/seat-prompt/`), so an empty result would mean the scan is blind, not that it is unique");
 });
 
 test("BOTH DIRECTIONS: a caller the roster does not list is named unknown, never another session, and is delivered", () => {

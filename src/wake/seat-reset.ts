@@ -1,12 +1,7 @@
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
-import { dirname } from "node:path";
-import { createHash } from "node:crypto";
-import { flagValue } from "../lib/cli-flags.ts";
+import { readFileSync, writeFileSync } from "node:fs";
 import { readReviewerRegistry } from "../work-gate/causes/org-health-reviewer-auth.ts";
 import { reviewerInstance, subjectMention } from "../review-attribution.ts";
-import { stateEntryPath } from "../host-config.ts";
 import { rows } from "../plugins/rows.ts";
-import { roleBriefPath } from "../project-roles.ts";
 import { listingIsComplete, firstLine } from "../herdr-agents.ts";
 import { seatRunKeys } from "../seat-retire-reset.ts";
 import { reviewerPathsFrom } from "./reviewer-tokens-and-checkouts.ts";
@@ -17,6 +12,8 @@ import { codeRepositoryOf } from "../ticket-mode/reviewer-gate/repository-scopes
 import { hasNoAgent, REVIEWER_DEAD_AFTER_TICKS } from "../ticket-mode/reviewer-gate/reviewer-invocation.ts";
 import { closeReviewer } from "../ticket-mode/reviewer-gate/reviewer-workspaces.ts";
 export { closeReviewerAsync, closeReviewer, workspaceIdsOf, workspaceIdsOfAsync } from "../ticket-mode/reviewer-gate/reviewer-workspaces.ts";
+import { HANDOFF_STALE_MS } from "../ticket-mode/seat-prompt/handoff-queue.ts";
+export { FYI_STALE_MS, HANDOFF_QUEUE_FILE, HANDOFF_STALE_MS, SESSIONS_FILE, declaresDecision, deliveredId, handoffId, handoffQueuePath, isLeadSeat, ledgerPathFrom, queueHandoff, readHandoffs } from "../ticket-mode/seat-prompt/handoff-queue.ts";
 
 /**
  * `absentTicks` counts complete listings that lacked it; `absentNoted` is the last thing written to the absences ledger about it, so a state that does not change writes one line and not one per tick. `duplicateNoted` is how many agentless duplicates the ledger last said it saw (#3482).
@@ -344,156 +341,6 @@ export function parseOrders(text: string): { session: string; causeKey: string; 
 // append, having already been told `QUEUED` and told not to retry. See {@link dropHandoffs}.
 
 /**
- * The file `prompt-session.ts` leaves an undelivered order in, beside the ledger.
- *
- * THE NAME IS THE JOIN. `work-gate.ts` and this file knew nothing of `prompt-session.ts` until this
- * constant, which is what #1966's open-check greps for -- so the string is in code that runs rather than
- * in a comment that could rot away from it.
- */
-export const HANDOFF_QUEUE_FILE = "prompt-session-handoffs";
-
-export function handoffQueuePath(ledgerPath: string): string {
-  return `${dirname(ledgerPath)}/${HANDOFF_QUEUE_FILE}`;
-}
-
-/**
- * Where the ledger lives for this invocation -- one definition, because `work-tick.ts` has to resolve
- * the same queue from the same `--ledger` it passes through to this script.
- */
-export function ledgerPathFrom(argv: string[]): string {
-  return flagValue(argv, "ledger") ?? stateEntryPath("wake-ledger");
-}
-
-/**
- * Every order still waiting in the queue: the file REPLAYED IN ORDER, not filtered.
- *
- * THE FILE IS A LOG AND THIS IS ITS FOLD, which is what lets {@link dropHandoffs} append instead of
- * rewrite. A `{delivered: id}` line retires the orders seen BEFORE it and nothing after it -- so the same
- * order queued again after it was delivered is live again, which it must be: `handoffId` is a hash of the
- * target and the text, so an author who sends the same words twice a day apart sends the same id twice,
- * and a set of retired ids consulted out of order would swallow the second one in silence. That is this
- * row's own defect wearing a different hat, which is why the fold is ordered rather than two passes.
- *
- * A MALFORMED LINE THROWS, exactly as `parseOrders` does for the gate's own orders and for its reason: a
- * skipped order is the defect this whole file exists to remove, and an order this script cannot read is
- * still an order somebody is waiting on. The throw reaches `work-tick`, which prints it and exits
- * non-zero, so a corrupt queue is loud within one tick rather than quietly short a prompt.
- *
- * A missing file is an empty queue; an unreadable one is NOT (`readLedger`'s rule, same reason).
- */
-export function readHandoffs(path: string, read: (p: any, enc: any) => any = readFileSync): { id: string; session: string; prompt: string; queuedAt: number; decision?: boolean; fyi?: boolean; }[] {
-  let raw;
-  try {
-    raw = String(read(path, "utf8"));
-  } catch (err) {
-    if ((err as any)?.code === "ENOENT") return [];
-    throw err;
-  }
-  const byId: Map<string, any> = new Map();
-  for (const line of raw.split("\n")) {
-    const text = line.trim();
-    if (!text) continue;
-    const entry = JSON.parse(text);
-    const retired = deliveredId(entry) ?? droppedId(entry);
-    if (retired !== null) { byId.delete(retired); continue; }
-    if (typeof entry.id !== "string" || typeof entry.session !== "string"
-      || typeof entry.prompt !== "string") {
-      throw new Error(`wake: queued order is missing id/session/prompt: ${text.slice(0, 120)}`);
-    }
-    // FIRST WINS, so `queuedAt` is when the author FIRST asked -- the age that matters is how long the
-    // order has been waiting, not when a duplicate call restated it.
-    const first = byId.get(entry.id);
-    if (!first) byId.set(entry.id, entry);
-    // ...EXCEPT THAT A DECLARED DECISION IS NEVER LOST TO AN EARLIER DUPLICATE (#2222). The id hashes the
-    // target and the text, not the declaration, so an author who sent a report as FYI and re-sent the same
-    // words with `--decision` sent ONE order twice. Letting the first line win would silently demote it --
-    // the dangerous direction, and the whole reason the declaration exists. Only the flag is taken from
-    // the later line: the wait is still measured from the first.
-    else if (declaresDecision(entry) && !declaresDecision(first)) {
-      byId.set(entry.id, { ...first, decision: true, fyi: false });
-    }
-  }
-  return [...byId.values()];
-}
-
-/**
- * A DROP IS A LINE OF ITS OWN TOO, AND IT IS NOT A DELIVERY (#2459). See {@link recordDrop}.
- *  @returns the id this line retires as DROPPED, or `null`
- */
-function droppedId(entry: unknown): string | null {
-  const id = (entry as any)?.dropped;
-  return typeof id === "string" ? id : null;
-}
-
-/**
- * A DELIVERY IS A LINE OF ITS OWN, NEVER THE ABSENCE OF ONE. See {@link dropHandoffs}.
- *  @returns the id this line retires, or `null` if it queues one
- */
-export function deliveredId(entry: unknown): string | null {
-  const id = (entry as any)?.delivered;
-  return typeof id === "string" ? id : null;
-}
-
-/**
- * DID THE SENDER DECLARE THAT THIS ORDER ASKS FOR AN ANSWER (#2222)?
- *
- * ONLY A LITERAL `true` COUNTS, and an order with no field -- one written before the flag existed, or by a
- * sender that never adopted it -- is FYI. That default is the row's own ruling: refusing an undeclared
- * order would block every sender until all of them had adopted the flag, which is how a protocol change
- * strands the queue it was meant to fix. The default is stated to the reader ({@link decisionHeader}) so
- * it is never a silent one.
- */
-export function declaresDecision(order: unknown): boolean {
-  return (order as any)?.decision === true;
-}
-
-/**
- * Leave an order for the next tick to deliver. Returns the entry, so the caller can name it to its user.
- *
- * APPEND, NEVER READ-MODIFY-WRITE, because the writers are authors' terminals and there is no lock: a
- * short `O_APPEND` write is atomic, and two authors queueing at once both land. Duplicates are collapsed
- * on READ by `handoffId`, which is the same answer without the race.
- *
- * `decision` IS THE SENDER'S DECLARATION (#2222): `true` says this order asks its reader for an answer.
- * It is written on EVERY entry, `false` included, so the queue can be read for decisions owed
- * ({@link handoffBacklog}) rather than inferred from prose. An entry written before the field existed has
- * none, and {@link declaresDecision} reads that as FYI -- the stated default, not a silent one.
- *
- *
- * `fyi` (#3562) says the sender HELD this order at write time because it asks nothing of a lead seat ({@link holdsAsFyi}): it is written on every entry, `false`
- * included, and an entry written before the field existed has none and is delivered as it always was -- an order queued before this shipped is never held or expired by it.
- */
-export function queueHandoff(path: string, { session, prompt, decision = false, fyi = false, now = Date.now(),
-  write = writeFileSync, mkdir = mkdirSync, resume = false }: {
-        session: string; prompt: string; decision?: boolean; fyi?: boolean; now?: number; resume?: boolean;
-        write?: typeof writeFileSync; mkdir?: typeof mkdirSync;
-    }) {
-  // `resume` (#2470) marks a RE-SEND of an order a restart killed: it is delivered as a plain prompt and never behind a `/clear`.
-  const entry = { id: handoffId(session, prompt), session, prompt, queuedAt: now, decision, fyi, ...(resume ? { resume: true } : {}) };
-  mkdir(dirname(path), { recursive: true });
-  write(path, `${JSON.stringify(entry)}\n`, { flag: "a" });
-  return entry;
-}
-
-/**
- * THE IDENTITY OF AN AUTHORED ORDER, and it is deliberately NOT a `causeKey`.
- *
- * A causeKey is derived from GitHub so that an unchanged world produces an unchanged key and the ledger
- * can stay quiet. Nothing about an author's prompt is in GitHub, so there is nothing to derive it from
- * but the order itself: the TARGET and the TEXT. Two calls that would send the same words to the same
- * session are the same order -- an author who ran the command twice because the first printed a refusal
- * leaves one queued order, not two -- and anything else about it differs.
- *
- * DELIVERY IS THE END OF IT, WHICH IS WHY THIS NEEDS NO TTL, NO RUN AND NO `MAX_DELIVERIES`. Those exist
- * because a derived cause stays true after it has been answered and must be re-offered, then eventually
- * capped. An authored order is answered by being delivered once; the queue drops it, and no mechanism has
- * to decide when it stopped being true.
- */
-export function handoffId(session: string, prompt: string): string {
-  return `handoff/${session}/${createHash("sha256").update(prompt).digest("hex").slice(0, 8)}`;
-}
-
-/**
  * Retire the orders that landed, by APPENDING that they landed.
  *
  * NO WRITER IN THIS FILE EVER REMOVES A LINE ANOTHER WRITER WROTE, and that is the whole rule. This used
@@ -524,17 +371,6 @@ export function dropHandoffs(path: string, ids: readonly string[], { write = wri
 }
 
 /**
- * After this long unclaimed, a queued order is named on every tick.
- *
- * NOT A DEADLINE AND NOT A DROP. A target that never becomes free -- a session herdr reports `unknown`,
- * a label that exists and is never started -- would otherwise hold an order in silence, which is exactly
- * the failure this queue removes, only moved. Two hours matches `JUDGMENT_TTL_MS` and `MAX_DELIVERIES`'s
- * own reasoning: long enough to survive a restart or a slow review, short enough to reach somebody still
- * awake.
- */
-export const HANDOFF_STALE_MS = 2 * 60 * 60 * 1000;
-
-/**
  * Is there nothing for this tick to deliver?
  *
  * EXTRACTED SO IT CAN BE PINNED, because getting it wrong is silent in exactly the way this whole change
@@ -549,29 +385,6 @@ export function nothingToDeliver(orders: readonly unknown[], handoffs: readonly 
 
 export function staleHandoffs<T extends {queuedAt?: number}>(handoffs: readonly T[], now: number = Date.now()): T[] {
   return handoffs.filter((h) => now - Number(h.queuedAt ?? 0) >= HANDOFF_STALE_MS);
-}
-
-/**
- * HOW LONG AN FYI WAITS FOR A REAL ORDER BEFORE IT IS DROPPED (chairman, 2026-10-04, #3562): an order that asks nothing of a lead seat never wakes
- * or clears it, so it waits for the seat's next real order and rides in it. A status notice says what was true when it was sent, and a reader who
- * meets it hours later and acts on it acts on a morning that has turned over -- the failure the clear used to prevent for free.
- *
- * AN UNMEASURED STARTING CONSTANT, twice {@link HANDOFF_STALE_MS} because that bound is for an order someone is WAITING on, and nobody waits on an FYI;
- * the busiest seats get a real order every few minutes, so a notice that outlives four hours belongs to a seat nothing is asking anything of.
- * WOULD CHANGE ON: a reading of how long an FYI waited before it rode, from the `RODE` lines the tick prints. Moving it is this one line.
- */
-export const FYI_STALE_MS = 4 * 60 * 60 * 1000;
-
-/**
- * IS THIS ADDRESS A LEAD SEAT -- a roster role that is not an engineer (`ceo`, `product-manager`, `orchestrator`, `liaison`)? Read from the file,
- * as {@link isPersistentRole} is, so a role added there is covered with no edit here. AN ENGINEER AND A REVIEWER ARE NOT: an unflagged
- * `prompt:session` to `reviewer-<n>` is the re-review request the routing rule tells an author to send after a push, and holding it as an FYI
- * would stall the one order that seat exists to receive.
- *  @param [path] the roster file, for a test
- */
-export function isLeadSeat(label: string, path: string | URL = SESSIONS_FILE) {
-  const { live } = (JSON.parse(readFileSync(path, "utf8")) as { live: { name: string, role: string, family?: object }[] });
-  return live.some((s) => s.name === label && s.role !== "engineer" && s.family === undefined);
 }
 
 /**
@@ -748,4 +561,3 @@ export const RUN_IDLE_RESET_MS = 2 * JUDGMENT_TTL_MS;
 // #1950's 20 clean cycles build at full throughput. `sessions.json`'s `drain` mark is the fact, and it lifts
 // itself: see {@link drainInForce}.
 
-export const SESSIONS_FILE = roleBriefPath("sessions.json").absolute;
