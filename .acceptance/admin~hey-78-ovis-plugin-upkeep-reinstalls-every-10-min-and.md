@@ -9,3 +9,9 @@ npx rstest run --config scripts/rstest/rstest.config.ts src/install/terminal-rel
 ```
 
 Mutation: with `missingPluginBuild` in `src/install/terminal-release.ts` no longer asking for a release, `two updates in a row on a machine with a current release` fails; with `installTried` in `src/install/herdr-plugin-step.ts` returning false, `an install action that fails, or leaves no release, is one failure and is not run again at that tag` fails.
+
+Accepted departures from the plan, recorded on the ticket (https://linear.app/heyproxie/issue/HEY-78/ovis-plugin-upkeep-reinstalls-every-10-min-and-terminal-runs-unbuilt, "Decisions (Owner (Claude, delegated by the chairman), 2026-12-15)"):
+
+1. A release counts as built with a verified `.ovis/server/releases/<v>/ovis-server` plus `dist/`, without requiring `bin/ovis-launcher`.
+2. `doctor.ts` is edited so that `doctor --fix` can retry an install the loop guard holds back.
+3. `docs/guide/services.md` says the terminal runs a release copy under `~/.agent-org/terminal/releases/`, not the plugin folder.
