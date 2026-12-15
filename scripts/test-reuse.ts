@@ -231,9 +231,12 @@ function untouchedSince(inputs: ReuseInputs): { untouched: string[]; reason: str
   if (refused !== null || record === null) return { untouched: [], reason: refused };
   const delta = changedBetween(record.hashes, hashes);
   const reached = reachedSince(delta, tree);
-  if (reached === null) return { untouched: [], reason: `a path that makes the whole suite run changed since the last run (${delta.join(", ")})` };
+  if (reached === null) return { untouched: [], reason: `a path that makes the whole suite run changed since the last run (${namedFew(delta)})` };
   return { untouched: record.passed.filter((file) => !reached.has(file)), reason: null };
 }
+
+/** The first three of `paths`, and how many more there are. */
+const namedFew = (paths: readonly string[]): string => `${paths.slice(0, 3).join(", ")}${paths.length > 3 ? `, and ${paths.length - 3} more` : ""}`;
 
 /** Why `inputs` may not read the record at all, or null when it may. */
 function refusal(inputs: ReuseInputs): string | null {

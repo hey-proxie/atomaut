@@ -371,6 +371,13 @@ test("the paths that changed since a record are the ones whose content differs, 
   assert.deepEqual(changedBetween({ a: "1", b: "2", c: "3", d: "unreadable" }, { a: "1", b: "9", d: "unreadable", e: "5" }), ["b", "c", "d", "e"]);
 });
 
+test("the reason a changed path makes the suite run names three paths and counts the rest", () => {
+  const repo = firstRun();
+  for (const name of ["a", "b", "c", "d", "e"]) repo.edit(`src/${name}.json`, "{}\n");
+  repo.edit("package.json", "{}\n");
+  assert.match(planAt(repo.root).reuse?.reason ?? "", /\(package\.json, src\/a\.json, src\/b\.json, and 3 more\)$/);
+});
+
 test("the module that reuses passes is outside scripts/rstest/, so editing it does not run the whole suite", () => {
   assert.equal(fallbackReasonFor("scripts/test-reuse.ts"), null);
 });
