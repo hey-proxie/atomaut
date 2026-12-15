@@ -33,6 +33,11 @@ test("HEY-114: a working outcome with no declared until is not listed: the board
   assert.deepEqual(itemsFor([runWith({ reason: "r", at: NOW - 4 * HOUR })]), [], "4 hours past the default deadline is a stall's, not a declaration");
 });
 
+test("HEY-114: a run whose agent is working again is not listed, although its note keeps the until", () => {
+  assert.deepEqual(itemsFor([waiting(NOW + 6 * HOUR, { waiting: false })]), []);
+  assert.deepEqual(itemsFor([runWith({ reason: "r", at: NOW, until: NOW + 6 * HOUR })]), []);
+});
+
 test("HEY-114: a run waiting on the person's session is listed as a session ask only, and a finished run is not listed", () => {
   const session = waiting(NOW + 6 * HOUR, { waits: [{ kind: "session" }] });
   assert.deepEqual(itemsFor([session]), [], "the entry itself adds no long-wait");

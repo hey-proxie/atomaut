@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * `needs_attention`'s long-wait item (HEY-114): a running run whose `working` outcome declared an `until` more than {@link LONG_WAIT_MINUTES} minutes ahead. On 2026-12-15 a worker declared a 6-hour wait for a measurement
+ * `needs_attention`'s long-wait item (HEY-114): a running run, idle in the wait, whose `working` outcome declared an `until` more than {@link LONG_WAIT_MINUTES} minutes ahead. On 2026-12-15 a worker declared a 6-hour wait for a measurement
  * that was clear after a third of it, and the card read `waiting`: the stall rule only reads the pane. This is a question for a person or the owner, not a stall: the board lists the wait and cuts none. PURE.
  */
 import { waitsOnPerson } from "../../ticket-mode/board-view/person-wait.ts";
@@ -26,8 +26,8 @@ export function longWaitItems(entries: readonly ViewEntry[], now: number): Atten
   });
 }
 
-/** The `until` that the running `entry` declared in its `working` outcome, or null: it is not running, declared none, or waits on the person's session (a `session-ask` lists that run). PURE. */
+/** The `until` that the running `entry` declared in its `working` outcome, or null: it is not running, is not idle in the wait (the board clears `waiting` when the agent works again but keeps `until`), declared none, or waits on the person's session (a `session-ask` lists that run). PURE. */
 function declaredUntil(entry: ViewEntry): number | null {
-  if (entry.phase !== "running" || waitsOnPerson(entry)) return null;
-  return entry.working?.until ?? null;
+  if (entry.phase !== "running" || entry.working?.waiting !== true || waitsOnPerson(entry)) return null;
+  return entry.working.until ?? null;
 }
