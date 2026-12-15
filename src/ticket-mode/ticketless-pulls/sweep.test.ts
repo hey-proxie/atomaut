@@ -372,12 +372,15 @@ test("A11-618: a review state and feedback read at different heads take no rerun
   assert.deepEqual(github.reruns, []);
 });
 
-test("A11-618: a tries file that cannot be read stops the reruns, says so, and leaves the signals and the file as they were", async () => {
+test("A11-618: a tries file that cannot be read stops the reruns, says so, and leaves the A11-542 signals as that sweep writes them and the file untouched", async () => {
+  const baseline = boardOf(world());
+  await sync(baseline.ctx);
   const github = world();
   const { ctx, stateDir } = boardOf(github);
   writeFileSync(rerunTriesPath(stateDir), "{");
   const said = await logged(() => sync(ctx));
   assert.match(said, /ticketless: the board's reruns of cancelled runs cannot be read, so it reruns none/);
+  assert.deepEqual(loadSignals(stateDir), loadSignals(baseline.stateDir), "the signals are the ones a readable file gives, not frozen and not changed");
   assert.equal(loadSignals(stateDir).length, 1, "the A11-542 signal is still written");
   assert.equal(readFileSync(rerunTriesPath(stateDir), "utf8"), "{", "the file is left for a person");
   const stuckWorld = dependabotWorld();
