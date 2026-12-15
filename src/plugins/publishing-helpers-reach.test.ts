@@ -1,0 +1,52 @@
+/**
+ * THE PUBLISHER'S HELPERS REACH A LEAF, NOT THE POOL (HEY-92). `publishing-helpers.ts` is imported by `code-host-slot.ts`, `fakes/deps.ts` and the install programs, so every test that reaches one of those selects on every change to
+ * whatever the helpers import. They once imported all of `worker-files.ts` (1,300 lines, 83 modules) for `publishBriefText`, and `pool-outcome.ts` for `publishResult`: a change to either selected 67% of the suite.
+ * The two functions live in `ticket-mode/publish-protocol.ts`, which imports neither.
+ *
+ * The walk follows imports forward from the helpers and reads only the files it reaches, so it is no tree reader and `check:changed` selects it by its imports like any other test.
+ */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+import { loadSources, readImportsOf } from "../../scripts/rstest/import-graph.ts";
+
+const ROOT = fileURLToPath(new URL("../..", import.meta.url));
+const HELPERS = "src/plugins/publishing-helpers.ts";
+/** The leaf the helpers must reach instead. It is the control: a walk that read nothing would otherwise pass. */
+const PROTOCOL = "src/ticket-mode/publish-protocol.ts";
+/** The two modules the publish protocol once sat in, and that no plugin helper may reach again. */
+const POOL_SIDE = ["src/ticket-mode/worker-files.ts", "src/ticket-mode/pool-outcome.ts"] as const;
+
+/** The repo-relative files that `path` imports at run time. A file with no source on disk imports nothing. */
+const importsOf = (path: string): string[] => loadSources(ROOT, [path]).flatMap((source) => readImportsOf(ROOT, source));
+
+/** Every file `start` reaches by a runtime import, at any depth, each with the file it was first reached through (`start` has none). */
+function closureOf(start: string): ReadonlyMap<string, string | null> {
+  const reached = new Map<string, string | null>([[start, null]]);
+  const queue = [start];
+  for (const from of queue) {
+    for (const target of importsOf(from).filter((file) => !reached.has(file))) {
+      reached.set(target, from);
+      queue.push(target);
+    }
+  }
+  return reached;
+}
+
+/** How `path` was reached in `reached`, for a failure message: the files between, the walk's start first. */
+function chainTo(reached: ReadonlyMap<string, string | null>, path: string): string {
+  const parent = reached.get(path);
+  return parent === null || parent === undefined ? path : `${chainTo(reached, parent)} -> ${path}`;
+}
+
+test("a publisher's helpers reach the publish protocol's leaf", () => {
+  const reached = closureOf(HELPERS);
+  assert.ok(reached.has(PROTOCOL), `${HELPERS} reaches ${reached.size} files and not ${PROTOCOL}: the walk read nothing, or the helpers moved`);
+});
+
+test("a publisher's helpers reach neither worker-files.ts nor pool-outcome.ts", () => {
+  const reached = closureOf(HELPERS);
+  const found = POOL_SIDE.filter((path) => reached.has(path)).map((path) => chainTo(reached, path));
+  assert.deepEqual(found, [], `a change to either file selects every test that reaches ${HELPERS}`);
+});

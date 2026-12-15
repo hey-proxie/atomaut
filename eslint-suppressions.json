@@ -21603,16 +21603,10 @@
   },
   "src/ticket-mode/pool-outcome.ts": {
     "clean-code-book/ai-no-inline-comments": {
-      "count": 5
-    },
-    "clean-code-book/error-handling-is-one-thing": {
-      "count": 6
+      "count": 3
     },
     "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 13
-    },
-    "max-lines-per-function": {
-      "count": 1
+      "count": 12
     }
   },
   "src/ticket-mode/pool-overlap.ts": {
@@ -22764,6 +22758,20 @@
     },
     "max-params": {
       "count": 5
+    }
+  },
+  "src/ticket-mode/publish-protocol.ts": {
+    "clean-code-book/ai-no-inline-comments": {
+      "count": 2
+    },
+    "clean-code-book/error-handling-is-one-thing": {
+      "count": 6
+    },
+    "clean-code-book/jsdoc-names-every-parameter": {
+      "count": 3
+    },
+    "max-lines-per-function": {
+      "count": 2
     }
   },
   "src/ticket-mode/pull-close-decision.test.ts": {
@@ -25552,7 +25560,7 @@
       "count": 20
     },
     "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 160
+      "count": 158
     },
     "complexity": {
       "count": 2
@@ -25561,7 +25569,7 @@
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 17
+      "count": 16
     },
     "max-params": {
       "count": 7

@@ -5,6 +5,9 @@ import { parseUntil, parseWaits } from "./wait-on/wait-parse.ts";
 import { longAskRefusal } from "./wait-on/long-ask.ts";
 import { declaredRemains, type ProposedEdit, type PullRequest, type WrittenOutcome } from "./queue/queue-entries-and-outcomes.ts";
 
+/** The file a worker writes last, and the one thing the pool and the stop hook read to know a run has ended. `worker-files.ts` re-exports it, so its importers are unchanged. */
+export const OUTCOME_FILE = "outcome.json";
+
 /** Every kind a worker's outcome file may name: the run kinds' outcomes, and the publish and new-ticket runs' own (A11-118). */
 export const OUTCOME_KINDS = ["ready-pr", "draft-pr", "done", "checked", "wrong-repo", "needs-human", "working", "planned", "reviewed", "published", "drafted"] as const;
 
