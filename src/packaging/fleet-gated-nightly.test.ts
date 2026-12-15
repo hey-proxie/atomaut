@@ -18,8 +18,6 @@
 import { afterEach, test } from "node:test";
 import { testEach } from "../lib/test-each.ts";
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
-import { join } from "node:path";
 
 import { fleetGatedRows, examinedComment, wakeText, performFiring as settlingPerformFiring, STANDING_ROW, SESSION }
   from "../fleet-gated-nightly.ts";
@@ -27,13 +25,12 @@ import { FLEET_GATED_SELECTOR } from "../work-gate/causes/rows-fleet-batch.ts";
 import { PROMPT_REFUSED_PREFIX } from "../prompt-session.ts";
 import { pauseRefusal } from "../account-limit.ts";
 import { herdrAgentName } from "../herdr-agents.ts";
-import { tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { tmpDir } from "../lib/tmp-fixture.ts";
 import { PAUSE, limitedHome, withHome, writePause } from "../wake/allowance-fixture.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 
-const scratch = tmpDirForFile("fleet-gated-nightly-");
 afterEach(() => forgetActivation());
 
 const standingComments = (world: ReturnType<typeof worldWith>) => world.rows.get(Number(STANDING_ROW))!.comments;
@@ -254,7 +251,7 @@ function firingByDefault({ dir = stateDir(), got = "" }: { dir?: string; got?: s
 
 /** A state directory of its own, holding a pause on this account with the pause flag on when `paused`. */
 function stateDir({ paused = false }: { paused?: boolean; } = {}): string {
-  const dir = mkdtempSync(join(scratch, "state-"));
+  const dir = tmpDir("fleet-gated-nightly-state-");
   if (paused) writePause(dir);
   return dir;
 }
@@ -276,7 +273,7 @@ test("HEY-86: by default the pause recorded in the state directory refuses the w
 test("HEY-86: by default a seat whose own transcript ends on the limit message is not-woken", () => {
   const id = "11111111-2222-3333-4444-555555555555";
   const got = JSON.stringify({ result: { agent: { agent: "claude", agent_session: { value: id } } } });
-  const { herdrCalls, result } = withHome(limitedHome(scratch, id), () => firingByDefault({ got }));
+  const { herdrCalls, result } = withHome(limitedHome(tmpDir("fleet-gated-nightly-home-"), id), () => firingByDefault({ got }));
   if (result.kind !== "not-woken") throw new Error(`expected "not-woken", got "${result.kind}"`);
   assert.ok(result.why.startsWith(SEAT_SPENT), result.why);
   assertNothingTyped(herdrCalls, "a spent seat is sent neither a clear nor the order");

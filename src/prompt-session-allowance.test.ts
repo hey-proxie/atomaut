@@ -114,7 +114,7 @@ test("by default the seat's own `agent get` is asked before anything is typed", 
 
 test("by default a seat whose own transcript ends on the limit message is queued", () => {
   const got = JSON.stringify({ result: { agent: { agent: "claude", agent_session: { value: SESSION } } } });
-  withHome(limitedHome(scratch, SESSION), () => assertHeld(send({ label: "worker-11", got }), "worker-11", /"worker-11" is out of usage allowance/));
+  withHome(limitedHome(mkdtempSync(join(scratch, "home-")), SESSION), () => assertHeld(send({ label: "worker-11", got }), "worker-11", /"worker-11" is out of usage allowance/));
 });
 
 test("by default the pause recorded beside the queue holds an order for any Claude seat", () => {

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { ACCOUNT_LIMIT_FILE, ACCOUNT_LIMIT_FLAG, writeAccountLimits } from "../account-limit.ts";
@@ -17,9 +17,8 @@ export function writePause(dir: string, { flag = true, record }: { flag?: boolea
   else writeFileSync(path, record);
 }
 
-/** A home directory made under `parent`, whose transcript for the session `sessionId` ends on the limit message. */
-export function limitedHome(parent: string, sessionId: string): string {
-  const home = mkdtempSync(join(parent, "home-"));
+/** Writes into the directory `home` a transcript for the session `sessionId` that ends on the limit message, and returns `home`. */
+export function limitedHome(home: string, sessionId: string): string {
   const project = join(home, ".claude", "projects", "p");
   mkdirSync(project, { recursive: true });
   writeFileSync(join(project, `${sessionId}.jsonl`), `${JSON.stringify({ type: "assistant", timestamp: new Date().toISOString(), message: { content: "You've hit your session limit · resets 11am (UTC)" } })}\n`);
