@@ -149,10 +149,10 @@
         "key": "messaging.ack",
         "file": "project.json",
         "group": "Project",
-        "type": "\"earcon\", \"spoken\" or \"off\"",
+        "type": "\"earcon\", \"spoken\", \"off\" or \"front\"",
         "absent": "default",
         "default": "earcon",
-        "explanation": "How a message the listener took is acknowledged: the Tink sound (unless earcons is false), a short spoken phrase (Got it. On it. One sec.), or nothing.",
+        "explanation": "How a message the listener took is acknowledged: the Tink sound (unless earcons is false), a short spoken phrase (Got it. On it. One sec.), nothing, or front: a small model kept warm answers what you said in one spoken sentence within about a second, and the liaison is given the message only when it needs looking up or doing (needs the claude CLI on the PATH).",
         "breaks": "Anything else is refused by name.",
         "edit": { "editable": true, "input": "text", "applies": "unit", "unit": "the messaging listener" }
       },

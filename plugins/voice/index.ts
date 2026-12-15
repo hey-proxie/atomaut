@@ -13,6 +13,7 @@ import { delimiter, join } from "node:path";
 import type { ListenOptions, MessagingPair, MessagingProvider } from "../../src/plugins/contracts/messaging.ts";
 import type { PluginCheck, PluginDeps, PluginSettings } from "../../src/plugins/manifest.ts";
 import { captureFrames } from "./capture.ts";
+import { Front, type FrontAnswer } from "./front.ts";
 import { type CheckPorts, voiceChecks } from "./checks.ts";
 import { HelperClient, helperAppAt, helperSocketAt } from "./helper-client.ts";
 import { IDENTITY, type ListenerPorts, runListener } from "./listen.ts";
@@ -32,6 +33,8 @@ export type VoiceOptions = Readonly<{
   program: Readonly<{ binary: string; pid: number }>;
   /** The voice helper that records and plays, if and only if `settings.capture` is `"helper"` (HEY-72). */
   helper?: HelperClient;
+  /** The voice front, when `settings.ack` is `"front"` (`front.ts`). */
+  front?: Front;
 }>;
 
 /** What the speaker and the listener of one provider share: the queue, and whether the microphone is in the middle of an utterance. */
@@ -45,7 +48,13 @@ export function create(settings: PluginSettings, deps: PluginDeps): MessagingPro
     settings: voice, fetch: deps.fetch, processes: realProcesses, findProgram: programOnPath(deps), stateDir: deps.stateDir,
     temporaryDirectory: tmpdir(), now: Date.now, sleep: realSleep, log: deps.log, program: { binary: helper?.app ?? process.execPath, pid: process.pid },
     ...(helper === undefined ? {} : { helper }),
+    ...(voice.ack === "front" ? { front: frontOf(deps) } : {}),
   });
+}
+
+/** The voice front of the user of `deps`: `claude` on their `PATH`, in a folder of its own under the state directory. */
+export function frontOf(deps: Pick<PluginDeps, "env" | "mode" | "stateDir" | "log">): Front {
+  return new Front({ processes: realProcesses, claude: programOnPath(deps)("claude"), folder: join(deps.stateDir, "voice", "front"), log: deps.log, wait: realSleep });
 }
 
 /** The client of the voice helper installed for the user of `deps`. THROWS a refusal when `platform` is not macOS. */
@@ -91,7 +100,8 @@ function sharedBy({ stateDir, now, processes }: VoiceOptions): Shared {
 function speakerOf(options: VoiceOptions, shared: Shared): Speaker {
   const { settings, processes, findProgram, temporaryDirectory, sleep, now, log } = options;
   const synthesis = { url: settings.ttsUrl, voice: settings.voice, fetch: options.fetch, processes, findProgram, temporaryDirectory, ...(options.helper === undefined ? {} : { helper: options.helper }) };
-  return new Speaker({ queue: shared.queue, synthesis, sleep, now, log, settings, isHearing: () => shared.isHearing() });
+  const told = options.front === undefined ? {} : { told: (reply: string) => options.front?.told(reply) };
+  return new Speaker({ queue: shared.queue, synthesis, sleep, now, log, settings, isHearing: () => shared.isHearing(), ...told });
 }
 
 /**
@@ -101,7 +111,17 @@ function speakerOf(options: VoiceOptions, shared: Shared): Speaker {
 async function listenWith(listening: ListenOptions, parts: Readonly<{ options: VoiceOptions; shared: Shared; speaker: Speaker }>): Promise<void> {
   const { options } = parts;
   await waitForServers(serversNeeded(options.settings), { fetch: options.fetch, sleep: listening.sleep, now: options.now, log: options.log, signal: listening.signal });
-  return runListener(listening, portsOf(listening, parts));
+  options.front?.warm();
+  return listenThenCloseFront(listening, parts);
+}
+
+/** The microphone loop of `parts` until `listening` aborts it, with the voice front, if any, ended after it. */
+async function listenThenCloseFront(listening: ListenOptions, parts: Readonly<{ options: VoiceOptions; shared: Shared; speaker: Speaker }>): Promise<void> {
+  try {
+    return await runListener(listening, portsOf(listening, parts));
+  } finally {
+    parts.options.front?.close();
+  }
 }
 
 /** The servers the listener of `settings` cannot do without: Whisper always, and Kokoro unless `speak` is off, when replies are only logged and it is never asked. */
@@ -119,6 +139,7 @@ function portsOf(listening: ListenOptions, parts: Readonly<{ options: VoiceOptio
     transcribe: createTranscriber({ url: settings.sttUrl, fetch: options.fetch }),
     send: (message) => speaker.send(message), interrupt: () => speaker.interrupt(), earcon: (name) => speaker.earcon(name),
     onHearing: (isHearing) => { shared.isHearing = isHearing; },
+    ...(options.front === undefined ? {} : { front: { answer: (said: string) => options.front?.answer(said) ?? Promise.resolve({ say: "", pass: true }), say: (answer: FrontAnswer) => speaker.front(answer) } }),
   };
 }
 

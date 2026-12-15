@@ -5,6 +5,7 @@
  * Core hands a spoken provider its spoken form already (`src/messaging/spoken.ts`); this refuses a text that still holds a URL or a trailing stamp, as the
  * contract asks, and then takes out what only reads well on a screen. The two patterns are copies of core's, since a plugin imports core's types only.
  */
+import type { FrontAnswer } from "./front.ts";
 import { ACKNOWLEDGEMENT, AUDIENCE_OF_NONE, AUDIENCES } from "./contract-constants.ts";
 import type { SpeechQueue } from "./queue.ts";
 import type { Ack } from "./settings.ts";
@@ -44,6 +45,8 @@ export function spokenWords(text: string): string {
 export type SpeakerPorts = Readonly<{
   queue: SpeechQueue; synthesis: Synthesis; sleep: Sleep; now: () => number; log: (line: string) => void;
   settings: Readonly<{ earcons: boolean; speak: boolean; ack?: Ack }>;
+  /** Told each reply the liaison gives, as it is said: the voice front's memory of the conversation. */
+  told?: (reply: string) => void;
   /** Whether the microphone is in the middle of an utterance: no earcon is played over it. */
   isHearing: () => boolean;
 }>;
@@ -55,6 +58,7 @@ export class Speaker {
   #sent = 0;
   #acks = 0;
   #wakes = 0;
+  #frontSpoke = false;
 
   constructor(ports: SpeakerPorts) {
     this.#ports = ports;
@@ -67,7 +71,9 @@ export class Speaker {
       await this.#acknowledge();
       return result;
     }
-    const { interrupted } = await this.#say(spokenWords(message.text));
+    const words = spokenWords(message.text);
+    this.#ports.told?.(words);
+    const { interrupted } = await this.#say(words);
     return interrupted ? { ...result, interrupted } : result;
   }
 
@@ -76,7 +82,20 @@ export class Speaker {
     const ack = this.#ports.settings.ack ?? "earcon";
     if (ack === "earcon") return this.earcon("ack");
     if (ack === "off") return;
+    if (ack === "front" && this.#frontSpoke) {
+      this.#frontSpoke = false;
+      return;
+    }
     await this.#sayShort(ACK_PHRASES[this.#acks++ % ACK_PHRASES.length], "acknowledgement");
+  }
+
+  /**
+   * Says the voice front's `answer` now, as a short phrase is said. When it passes the message on to the liaison, that message's acknowledgement is not said again; a
+   * sentence that is the whole answer is followed by no acknowledgement, so it leaves none to skip.
+   */
+  async front(answer: FrontAnswer): Promise<void> {
+    this.#frontSpoke = answer.pass;
+    await this.#sayShort(spokenWords(answer.say), "front's answer");
   }
 
   /** Says the short `phrase` now, unless the person is talking or speech is off; it is cut as a reply is, and one that cannot be said is logged as the `what`. */

@@ -36,10 +36,19 @@ type Run = Partial<typeof DEFAULTS> & {
   forward?: (accepted: Readonly<Record<string, unknown>>) => Promise<void> | void;
   offset?: number;
   onIntent?: ListenOptions["onIntent"];
+  front?: ListenerPorts["front"];
 };
 
-/** Runs the listener over `scene`, and answers everything it did, in order. `reply` is the classifier's answer, `forward` core's consumer, `offset` the stored one, `onIntent` core's handler, and the rest are `settings`. */
-async function listen(scene: (room: Room, did: string[]) => Promise<void>, { reply = () => null, forward, offset, onIntent, ...settings }: Run = {}) {
+/** What happens when `said` is said to a listener whose voice front answers `answer`: what the front was asked and said, and what reached the liaison. */
+async function withFront(said: string, answer: { say: string; pass: boolean }) {
+  const front: string[] = [];
+  const { did } = await listen(async (room) => { await room.say(`hey claude, ${said}`); },
+    { front: { answer: async (heard) => { front.push(`asked ${heard}`); return answer; }, say: async ({ say, pass }) => { front.push(`says ${say}${pass ? "" : " alone"}`); } } });
+  return { front, forwarded: did.filter((line) => line.startsWith("forward")) };
+}
+
+/** Runs the listener over `scene`, and answers everything it did, in order. `reply` is the classifier's answer, `forward` core's consumer, `offset` the stored one, `onIntent` core's handler, `front` the voice front, and the rest are `settings`. */
+async function listen(scene: (room: Room, did: string[]) => Promise<void>, { reply = () => null, forward, offset, onIntent, front, ...settings }: Run = {}) {
   const did: string[] = [];
   const words: (string | null)[] = [];
   const accepted: InboundEvent[] = [];
@@ -99,6 +108,7 @@ async function listen(scene: (room: Room, did: string[]) => Promise<void>, { rep
     earcon: async (name) => { did.push(`earcon ${name}`); },
     onHearing: () => {},
     now: () => at,
+    ...(front === undefined ? {} : { front }),
   };
   const options: ListenOptions = {
     inbound: {
@@ -469,4 +479,15 @@ test("quick end: quickEndMs 0 waits for the full pause", async () => {
     await room.hush();
   }, { endSilenceMs: 3000, quickEndMs: 0 });
   assert.deepEqual(did.filter((line) => line.startsWith("forward")), ["forward what is ready?"]);
+});
+
+test("with a voice front, its sentence is said first, and the liaison is given what the front passes on: a question, not small talk, and anything the front gave nothing for", async () => {
+  const cases = [["what is the board doing", { say: "Let me check.", pass: true }], ["thanks, that's all", { say: "You're welcome.", pass: false }], ["what is the board doing", { say: "", pass: true }]] as const;
+  const seen: unknown[] = [];
+  for (const [said, answer] of cases) seen.push(await withFront(said, answer));
+  assert.deepEqual(seen, [
+    { front: ["asked what is the board doing", "says Let me check."], forwarded: ["forward what is the board doing"] },
+    { front: ["asked thanks, that's all", "says You're welcome. alone"], forwarded: [] },
+    { front: ["asked what is the board doing"], forwarded: ["forward what is the board doing"] },
+  ]);
 });

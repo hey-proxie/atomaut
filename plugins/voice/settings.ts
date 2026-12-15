@@ -11,8 +11,13 @@ import { FRAME_MS, VAD } from "./levels.ts";
 export type Duplex = "half" | "full";
 /** Where the microphone's frames and the speaker come from: `ffmpeg` and `ffplay`/`afplay` (the default), or the signed voice helper, which cancels echo on speakers (HEY-72). */
 export type CaptureSource = "ffmpeg" | "helper";
-/** How a message the listener took is acknowledged: the `Tink` sound (as `earcons` allows), a short spoken phrase, or nothing. */
-export type Ack = "earcon" | "spoken" | "off";
+/**
+ * How a message the listener took is acknowledged: the `Tink` sound (as `earcons` allows), a short spoken phrase, nothing, or the voice front's sentence (`front.ts`), which
+ * answers what was said and is the spoken phrase when the front gives none.
+ */
+export type Ack = "earcon" | "spoken" | "off" | "front";
+
+const ACKS: readonly Ack[] = ["earcon", "spoken", "off", "front"];
 
 export type VoiceSettings = Readonly<{
   sttUrl: string; ttsUrl: string; voice: string; inputDevice: string; capture: CaptureSource; wakePhrases: readonly string[]; stopPhrases: readonly string[];
@@ -75,7 +80,7 @@ function pauseOf(name: string, value: unknown): number {
 }
 
 function ackOf(name: string, value: unknown): Ack {
-  return value === "earcon" || value === "spoken" || value === "off" ? value : refuse(name, 'must be "earcon", "spoken" or "off"');
+  return ACKS.includes(value as Ack) ? value as Ack : refuse(name, 'must be "earcon", "spoken", "off" or "front"');
 }
 
 function duplexOf(name: string, value: unknown): Duplex {

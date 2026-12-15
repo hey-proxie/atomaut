@@ -13,7 +13,8 @@ import { fakeServers } from "./fake-servers.ts";
 import { createVoiceProvider, type VoiceOptions } from "./index.ts";
 import { type Processes, realProcesses, realSleep } from "./seams.ts";
 import { firstSentenceOf, LEAD_IN_MS } from "./tts.ts";
-import { ACK_PHRASES, spokenWords } from "./send.ts";
+import { ACK_PHRASES, Speaker, spokenWords } from "./send.ts";
+import { SpeechQueue } from "./queue.ts";
 import { voiceSettings } from "./settings.ts";
 import { TURN_TIMEOUT_MS } from "./turn.ts";
 
@@ -22,6 +23,14 @@ after(() => rmSync(scratch, { recursive: true, force: true }));
 let next = 0;
 
 type Setup = FakeOptions & { settings?: Record<string, unknown>; players?: string[]; over?: Partial<VoiceOptions> };
+
+/** A speaker with `ack: "front"` over the fakes of `setup`, telling `told` each reply it says. */
+function frontSpeaker(setup: ReturnType<typeof voice>, told: string[]): Speaker {
+  const settings = voiceSettings({ ack: "front" });
+  const synthesis = { url: settings.ttsUrl, voice: settings.voice, fetch: setup.servers.fetch, processes: setup.processes, findProgram: (name: string) => `/bin/${name}`, temporaryDirectory: setup.temporaryDirectory };
+  const queue = new SpeechQueue({ directory: join(setup.stateDir, "voice"), now: Date.now, isAlive: setup.processes.isAlive });
+  return new Speaker({ queue, synthesis, sleep: realSleep, now: Date.now, log: () => {}, settings, isHearing: () => false, told: (reply) => told.push(reply) });
+}
 
 /**
  * A voice over fake programs and servers, with a state and a temporary directory of its own, of the plugin's `settings`, the `players` on PATH and what a test puts
@@ -306,4 +315,19 @@ test("firstSentenceOf splits after the first sentence only when the rest is wort
   assert.deepEqual(firstSentenceOf("Is it ready? Yes."), ["Is it ready? Yes.", ""]);
   assert.deepEqual(firstSentenceOf("No full stop here"), ["No full stop here", ""]);
   assert.deepEqual(firstSentenceOf("Version 0.4.1 is out"), ["Version 0.4.1 is out", ""]);
+});
+
+test("ack front: the front's sentence is the acknowledgement, the plain phrase is said only when the front said nothing, and each reply is told to the front", async () => {
+  const setup = voice();
+  const told: string[] = [];
+  const speaker = frontSpeaker(setup, told);
+  await speaker.front({ say: "Let me check what's running.", pass: true });
+  await speaker.send({ text: ACKNOWLEDGEMENT });
+  await speaker.send({ text: ACKNOWLEDGEMENT });
+  await speaker.send({ text: "Two runs are going." });
+  await speaker.front({ say: "You're welcome.", pass: false });
+  await speaker.send({ text: ACKNOWLEDGEMENT });
+  assert.deepEqual(setup.servers.spoken(), ["Let me check what's running.", ACK_PHRASES[0], "Two runs are going.", "You're welcome.", ACK_PHRASES[1]],
+    "after small talk the front answered alone, the next message the front gave nothing for is still acknowledged");
+  assert.deepEqual(told, ["Two runs are going."]);
 });
