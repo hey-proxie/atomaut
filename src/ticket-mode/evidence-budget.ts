@@ -1,0 +1,11 @@
+/**
+ * EVIDENCE HAS A TIME BUDGET (HEY-114). On 2026-12-15 a worker declared a `working` wait of about 6 hours for a 20-run matrix run one run at a time on a near-idle host, although the result was clear after 8 runs per side.
+ * Nothing in its brief told it to stop early or to run in parallel. A measurement that expects to take longer than this many minutes of wall clock has a stop rule and runs in parallel or in CI.
+ */
+export const EVIDENCE_BUDGET_MINUTES = 45;
+
+/** The worker's rule, in `briefText` and `reviewBriefText`: a long measurement has a stop rule, runs in parallel or in CI, and says its duration and stop rule in its outcome's reason. */
+export const EVIDENCE_BUDGET_RULE = `**Evidence has a time budget.** A measurement you expect to take more than ${EVIDENCE_BUDGET_MINUTES} minutes of wall clock must (a) have a stop rule: stop as soon as the result cannot change, for example when one side's worst run beats the other side's best by a margin; (b) run in parallel up to the host's free memory and cores (read them with \`nproc\` and \`free -m\` first), or in CI where the repository has a workflow for it; and (c) say its expected duration and its stop rule in the \`reason\` of the \`working\` outcome you declare for it. A ticket's "N runs" is a maximum, not a minimum, unless the ticket says the count itself is the point. The board lists a declared wait that ends more than 60 minutes ahead for a person to read, and cuts none itself.`;
+
+/** The planner's rule, in `planBriefText` and `batchPlanBriefText`: a plan whose verification needs long sequential runs writes the stop rule and the parallel or CI form into the plan. */
+export const PLANNER_EVIDENCE_BUDGET_RULE = `**Evidence has a time budget.** A plan whose verification needs more than ${EVIDENCE_BUDGET_MINUTES} minutes of sequential runs writes the stop rule (stop as soon as the result cannot change, for example when one side's worst run beats the other side's best by a margin) and the form that runs them in parallel up to the host's free memory and cores, or in CI where the repository has a workflow for it, into the plan. A ticket's "N runs" is a maximum, not a minimum, unless the ticket says the count itself is the point: the plan says so in the same words.`;

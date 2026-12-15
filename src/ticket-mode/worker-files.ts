@@ -33,6 +33,7 @@ import { BLOCKED_BY_RULE } from "./plan-blockers.ts";
 import { AFTER_MERGE_CHECKS_RULE } from "./after-merge/plan-section.ts";
 import { CHECK_CHANGED_RULE, heldText, PUSH_ONCE_RULE } from "./ci-spend/rules.ts";
 import { END_AT_PUSH } from "./ci-wait.ts";
+import { EVIDENCE_BUDGET_RULE, PLANNER_EVIDENCE_BUDGET_RULE } from "./evidence-budget.ts";
 import { LIVE_HOST_RULE } from "./live-host-rule.ts";
 import { openDecisionOf, sectionsNeeded } from "./open-decisions.ts";
 import { claimsText, type HeldClaim } from "./path-claims.ts";
@@ -346,6 +347,8 @@ ${BLOCKED_BY_RULE}
 
 ${PLANNER_TICKET_DECISIONS}
 
+${PLANNER_EVIDENCE_BUDGET_RULE}
+
 ${MOVE_RULE}
 
 ${AFTER_MERGE_CHECKS_RULE}
@@ -441,6 +444,8 @@ ${PLANNER_DECISIONS}
 ${PLANNER_SCOPE_RULE}
 
 ${PLANNER_TICKET_DECISIONS}
+
+${PLANNER_EVIDENCE_BUDGET_RULE}
 
 ${MOVE_RULE}
 
@@ -614,6 +619,8 @@ ${capture ? `${captureStep(ticketDir)}\n` : ""}${localReviewCommand === undefine
 ${designTools ? DESIGN_CHECK_DONE : DESIGN_CHECK_DECLINED}
 
 ${END_AT_PUSH}
+
+${EVIDENCE_BUDGET_RULE}
 
 Never mark a pull request ready, request a review, merge, force-push, run a workflow, or post to Slack. Those are the person's.
 
@@ -837,6 +844,8 @@ ${RELAY_DECISION}
 ${SCOPE_RULE}
 
 ${LIVE_CHECK_RULE}
+
+${EVIDENCE_BUDGET_RULE}
 
 ${OWN_PROCESS_WAIT}
 

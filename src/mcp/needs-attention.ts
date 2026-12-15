@@ -21,6 +21,7 @@ import type { SessionAsk } from "../ticket-mode/session-asks.ts";
 import { NO_START_MS } from "../ticket-mode/watchdog.ts";
 import { isDefectSentence } from "../ticket-mode/trust-defect.ts";
 import { queueStalledItems } from "./attention/queue-stalled.ts";
+import { longWaitItems } from "./attention/long-wait.ts";
 import { boardSignalItems } from "./attention/board-signal-items.ts";
 import { IDLE_RESUME_MS } from "../ticket-mode/idle-limit.ts";
 import { explainedBy } from "../ticket-mode/stalls/detect.ts";
@@ -32,7 +33,7 @@ const MINUTE_MS = 60_000;
 
 /** The kinds of item, most urgent first: the order the list is in. */
 export const ATTENTION_KINDS = [
-  "session-ask", "trust-defect", "needs-you", "idle-at-prompt", "tracker-full", "crashed", "not-merging", "approval-not-covering-head", "unread-pull", "workflow-not-starting", "not-starting", "queue-stalled", "target-missed", "ticketless-pull", "stalled", "idle-fill-cap", "filing-held", "pull-conflict", "pull-red",
+  "session-ask", "trust-defect", "needs-you", "idle-at-prompt", "tracker-full", "crashed", "not-merging", "approval-not-covering-head", "unread-pull", "workflow-not-starting", "not-starting", "queue-stalled", "target-missed", "ticketless-pull", "stalled", "long-wait", "idle-fill-cap", "filing-held", "pull-conflict", "pull-red",
 ] as const;
 export type AttentionKind = (typeof ATTENTION_KINDS)[number];
 
@@ -92,7 +93,7 @@ const conflictItems = (entries: readonly ViewEntry[]): AttentionItem[] =>
 export function attentionItems({ asks, queue, health, signals = null }: AttentionReads, now: number): AttentionItem[] {
   const { entries } = queue;
   const items = [...askItems(asks), ...trustDefectItems(entries, now), ...needsYouItems(entries, now), ...idleItems(entries, now), ...boardSignalItems(signals), ...crashedItems(entries, now), ...notMergingItems(entries, now), ...notStartingItems(queue, health),
-    ...(queue.paused === true ? [] : queueStalledItems(entries, now, STUCK_MINUTES * MINUTE_MS)), ...conflictItems(entries), ...redItems(entries)];
+    ...(queue.paused === true ? [] : queueStalledItems(entries, now, STUCK_MINUTES * MINUTE_MS)), ...longWaitItems(entries, now), ...conflictItems(entries), ...redItems(entries)];
   const rank = (item: AttentionItem): number => rankOf(item.kind);
   return withoutExplainedStalls(items).sort((a, b) => rank(a) - rank(b) || (a.since ?? now) - (b.since ?? now));
 }
