@@ -369,7 +369,7 @@ test("#2793: a fixture host's `stateDir` moves every state path the readers deri
 
 test("#2793: a host with no `stateDir` gets a REFUSAL from `stateFilePath`, never a11ign's directory", () => {
   assert.equal((refusal(() => stateFilePath(parse(acmeHost()), "wake-ledger")) as any).field, "stateDir");
-  assert.equal((refusal(() => stateFilePath(plainA11ignHost, "wake-ledger")) as any).field, "stateDir", "and a11ign's own host.json with its stateDir taken out");
+  assert.equal((refusal(() => stateFilePath(plainA11ignHost, "wake-ledger")) as any).field, "stateDir", "and the run's own host with its stateDir taken out");
 });
 
 // --- 4. `update-tool`: refuses a dirty tree and a linked worktree (what it moves TO is `update-tool.test.ts`'s, #3443)

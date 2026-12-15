@@ -24,7 +24,7 @@ import { isPerRowInstance, instanceCacheRead, COMPACT_THRESHOLD_TOKENS } from ".
 import { clearBeforeOrder } from "../wake/merge-queue-wait.ts";
 import { ledgerKeyOf } from "../wake/seat-reset.ts";
 import { clearThenPrompt as settlingClearThenPrompt } from "../prompt-session.ts";
-import { hostWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
+import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
 
 /** #2546: a test that is not ABOUT the clear's five-second settle does not wait it; `wake-clear-settle.test.ts` pins the delay. */
 const noSettle = () => {};
@@ -184,7 +184,7 @@ function cli(label: string) {
     const res = spawnSync(process.execPath, [PROMPT_SESSION, label, "the check failed", "--ledger", join(dir, "ledger")], {
       // The host declaration is found through $AGENT_ORG_HOST, and HOME is a scratch dir with none beside it: without it the
       // child dies on a ProjectDeclarationRefusal before it reaches herdr, and this test asserts on herdr's calls.
-      encoding: "utf8", env: { PATH: `${dir}:${process.env.PATH}`, HOME: dir, AGENT_ORG_HOST: hostWithoutStateDir() },
+      encoding: "utf8", env: { PATH: `${dir}:${process.env.PATH}`, HOME: dir, AGENT_ORG_HOST: hostFileWithoutStateDir() },
     });
     return { out: res.stdout, err: res.stderr, status: res.status,
       calls: existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : [] };

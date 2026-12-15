@@ -14,7 +14,7 @@ import { hostFilePath } from "./install/paths.ts";
 import { withEnv } from "./lib/env-fixture.ts";
 import { sandboxGitEnv } from "./lib/git-env.ts";
 import { tmpDir } from "./lib/tmp-fixture.ts";
-import { hostWithoutStateDir } from "./lib/undeclared-host-fixture.ts";
+import { hostFileWithoutStateDir } from "./lib/undeclared-host-fixture.ts";
 import { layFixtureProject, layTestHost, preloadTestHost, TEST_HOST_LAID_ENV, watchLiveHost } from "./test-host.ts";
 import { TICKET_ENV } from "./ticket-mode/worktree-command.ts";
 
@@ -91,7 +91,7 @@ test("HEY-96: under the preload the default reviewer state is the laid host's st
 test("HEY-96: a host of a test's own, with no `stateDir`, resolves to the run's state directory on the machine's HOME and to HOME on a made-up one", () => {
   const vocabulary = JSON.stringify(new URL("./work-gate/vocabulary.ts", import.meta.url).href);
   const reader = `process.stdout.write((await import(${vocabulary})).REVIEWER_STATE_DIR);`;
-  const ownHost = hostWithoutStateDir();
+  const ownHost = hostFileWithoutStateDir();
   const reviewerStateWith = (env: NodeJS.ProcessEnv): string => {
     const run = spawnSync(process.execPath, ["--input-type=module", "-e", reader], { env: { ...process.env, ...env, AGENT_ORG_HOST: ownHost }, encoding: "utf8" });
     assert.equal(run.status, 0, run.stderr);

@@ -11,12 +11,12 @@ import { join } from "node:path";
 import { tmpDirForFile } from "./tmp-fixture.ts";
 
 /**
- * A copy of the host file `source`, by default the one this process runs under, that declares no `stateDir`: what a child's `AGENT_ORG_HOST` names so
- * that its state is under its `HOME`.
+ * Write a copy of the host this process runs under that declares no `stateDir`, and return its path: what a child's `AGENT_ORG_HOST` names so that its
+ * state is under its `HOME`.
  */
-export function hostWithoutStateDir(source: string = process.env.AGENT_ORG_HOST ?? ""): string {
+export function hostFileWithoutStateDir(): string {
   const path = join(tmpDirForFile("host-without-state-dir-"), "host.json");
-  writeFileSync(path, JSON.stringify(withoutStateDir(readFileSync(source, "utf8"))));
+  writeFileSync(path, JSON.stringify(withoutStateDir(readFileSync(process.env.AGENT_ORG_HOST ?? "", "utf8"))));
   return path;
 }
 

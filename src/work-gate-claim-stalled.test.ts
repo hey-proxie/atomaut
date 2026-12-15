@@ -48,7 +48,7 @@ import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
 import { REPO as TRACKER_REPO } from "./project-identity.ts";
-import { hostWithoutStateDir } from "./lib/undeclared-host-fixture.ts";
+import { hostFileWithoutStateDir } from "./lib/undeclared-host-fixture.ts";
 
 afterEach(() => forgetActivation());
 
@@ -1811,7 +1811,7 @@ echo '{"labels":[{"name":"in-progress"},{"name":"session:worker-7"}]}'
       causeKey: "worker-7/claim-stalled/row-2407/release-stalled",
       release: { row: 2407, session: "worker-7", why: "stalled", branch: null, worktree: null, idleMinutes: 250, nudgedAt: 1 } };
     const tick = (stdin: string) => spawnSync(process.execPath, [WAKE_ENTRY, `--ledger=${join(dir, "wake-ledger")}`, `--worktrees-dir=${dir}`], {
-      input: stdin, encoding: "utf8", env: { ...process.env, HOME: dir, AGENT_ORG_HOST: hostWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}` } });
+      input: stdin, encoding: "utf8", env: { ...process.env, HOME: dir, AGENT_ORG_HOST: hostFileWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}` } });
     const ran = tick(`${JSON.stringify(release)}\n`);
     assert.match(ran.stdout, /NOT RELEASED worker-7's workspace could not be closed/, ran.stdout + ran.stderr);
     assert.match(ran.stderr, /UNDELIVERED claim release not done -- worker-7's workspace could not be closed -- nothing was changed/);
@@ -2006,7 +2006,7 @@ test("#2864 the wake ENTRY prunes a gone tree's kept record on a QUIET tick -- e
     const record = (branch: string, worktree: string) => ({ worktree, branch, from: "worker-1", at: NOW, why: "merged", dirty: 0, unpushed: 0 });
     writeFileSync(join(dir, "kept-claims.json"), JSON.stringify({ 9: record("agent/merged-9", join(dir, "gone")), 7: record("agent/live-7", live) }));
     const tick = () => spawnSync(process.execPath, [WAKE_ENTRY, `--ledger=${join(dir, "wake-ledger")}`, `--worktrees-dir=${dir}`], {
-      input: "", encoding: "utf8", env: { ...process.env, HOME: dir, AGENT_ORG_HOST: hostWithoutStateDir(), PATH: process.env.PATH ?? "" } });
+      input: "", encoding: "utf8", env: { ...process.env, HOME: dir, AGENT_ORG_HOST: hostFileWithoutStateDir(), PATH: process.env.PATH ?? "" } });
     const ran = tick();
     assert.equal(ran.status, 0, ran.stdout + ran.stderr);
     assert.match(ran.stdout, /DROPPED the kept record .*deleted its merged branch agent\/merged-9 \(#9\)/);

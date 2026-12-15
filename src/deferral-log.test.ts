@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { DEFERRAL_LOG_FILE, deferralLogText, endedDeferrals, parseDeferralLog, recordEndedDeferrals } from "./deferral-log.ts";
 import { deferralAges } from "./wake/merge-queue-wait.ts";
 import { ledgerLine } from "./wake/session-endings.ts";
-import { hostWithoutStateDir } from "./lib/undeclared-host-fixture.ts";
+import { hostFileWithoutStateDir } from "./lib/undeclared-host-fixture.ts";
 
 const T0 = 1_000_000_000_000;
 const MINUTE = 60_000;
@@ -132,7 +132,7 @@ test("the QUIET tick (nothing offered, nothing queued) ends a deferral that went
     const wake = join(dirname(fileURLToPath(import.meta.url)), "wake.ts");
     writeFileSync(join(dir, "wake-deferred"), `${KEY}\t${T0}\n`);
     // No herdr is asked: the quiet exit comes before the roster is read, so this is the whole entry run for real against a scratch ledger directory.
-    const ran = spawnSync(process.execPath, [wake, `--ledger=${join(dir, "wake-ledger")}`], { input: "", encoding: "utf8", env: { ...process.env, HOME: dir, AGENT_ORG_HOST: hostWithoutStateDir() } });
+    const ran = spawnSync(process.execPath, [wake, `--ledger=${join(dir, "wake-ledger")}`], { input: "", encoding: "utf8", env: { ...process.env, HOME: dir, AGENT_ORG_HOST: hostFileWithoutStateDir() } });
     assert.equal(ran.status, 0, ran.stderr);
     const [span, ...rest] = parseDeferralLog(logOf(dir));
     assert.deepEqual([span.key, span.startMs, span.how, rest.length], [KEY, T0, "gone", 0]);

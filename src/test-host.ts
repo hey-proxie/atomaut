@@ -169,13 +169,11 @@ function removingOnThrow(remove: () => void, lay: () => void): void {
 function layTestHostIn(scratch: string, env: NodeJS.ProcessEnv): void {
   const hostFile = layFixtureProject(TOOL_ROOT, join(scratch, "project"));
   serveNamedTree(env, hostFile, join(scratch, "project-tree"));
-  const stateDir = join(scratch, "state");
-  declareStateDir(hostFile, stateDir);
   const home = join(scratch, "home");
   mkdirSync(home);
   writeFileSync(join(home, "host-file"), `${hostFile}\n`);
   Object.assign(env, { AGENT_ORG_HOST: hostFile, AGENT_ORG_HOME: home, [TEST_HOST_LAID_ENV]: hostFile, AGENT_ORG_UNDER_TEST: "1" });
-  Object.assign(env, { [TEST_STATE_DIR_ENV]: stateDir, [TEST_MACHINE_HOME_ENV]: env.HOME ?? homedir() });
+  giveRunStateDir(env, hostFile, join(scratch, "state"));
   Reflect.deleteProperty(env, TICKET_HOST_ENV);
 }
 
@@ -195,10 +193,11 @@ function nameCheckout(hostFile: string, checkout: string): void {
   amendHost(hostFile, (host) => ({ ...host, projects: host.projects.map((project, index) => (index === 0 ? { ...project, checkout } : project)) }));
 }
 
-/** Make `stateDir`, and declare it as the state directory of the host of `hostFile`. */
-function declareStateDir(hostFile: string, stateDir: string): void {
+/** Make `stateDir` the run's state directory: the one the host of `hostFile` declares, and the one `env` names for a host that declares none. */
+function giveRunStateDir(env: NodeJS.ProcessEnv, hostFile: string, stateDir: string): void {
   mkdirSync(stateDir);
   amendHost(hostFile, (host) => ({ ...host, stateDir }));
+  Object.assign(env, { [TEST_STATE_DIR_ENV]: stateDir, [TEST_MACHINE_HOME_ENV]: env.HOME ?? homedir() });
 }
 
 /** Rewrite the host file at `hostFile` as `amend` of what it declares. */

@@ -31,7 +31,7 @@ import { holdRepository, withRepositoryReads } from "../plugins/fakes/code-host-
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { trackedTopLevelDirs } from "../region-paths.ts";
 import { blankComments } from "../lib/blank-comments.ts";
-import { hostWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
+import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
 
 afterEach(() => forgetActivation());
 
@@ -534,7 +534,7 @@ test("a manual run of the CLI reads the previous line and writes nothing", () =>
   // PATH is empty so `gh`, `journalctl` and `git` cannot be found: every read is refused, which is `unknown`, and nothing real is reached.
   // The child finds the project the way this file does: through the host file, which a stripped environment would otherwise lose.
   const out = execFileSync(process.execPath, [new URL("../org-retro.ts", import.meta.url).pathname, "--now=2026-10-02T00:00:00Z"],
-    { encoding: "utf8", env: { HOME: home, PATH: "", AGENT_ORG_HOST: hostWithoutStateDir() } });
+    { encoding: "utf8", env: { HOME: home, PATH: "", AGENT_ORG_HOST: hostFileWithoutStateDir() } });
   assert.match(out, /Against the previous reading, 2026-10-01:/, "it compared against the line");
   assert.equal(readFileSync(path, "utf8"), readingsText(YESTERDAY), "and wrote nothing");
   assert.deepEqual(readdirSync(stateDir), [READINGS_FILE], "not even another file");
