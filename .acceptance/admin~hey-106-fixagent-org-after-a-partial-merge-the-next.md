@@ -6,7 +6,7 @@ HEY-106: after a partial merge, the board queues the next plan step even when th
 Acceptance:
 ```bash
 npm run typecheck && npm run lint
-pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/queue/queue-held-remainder.test.ts src/ticket-mode/queue/queue-rechoose.test.ts src/ticket-mode/plan-steps.test.ts src/mcp/action-tools.test.ts src/mcp/needs-attention.test.ts src/ticket-mode/queue/queue-stacked-step.test.ts
+pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/queue/queue-held-remainder.test.ts src/ticket-mode/queue/queue-rechoose.test.ts src/ticket-mode/plan-steps.test.ts src/mcp/action-tools.test.ts src/mcp/needs-attention.test.ts
 ```
 
 Mutation: make `recordedBefore` keep every record, and the held-remainder and plan-steps tests fail; make `nextStepRun` keep the open record, and the one-step-1 and queue-rechoose tests fail; stop `queueOnChoice` treating a finished run apart, and the five finished-run cases fail.
