@@ -15,22 +15,37 @@ export type PaneBackgroundWork = Readonly<{ shells: number; monitors: number }>;
 
 type Kind = "shell" | "monitor" | "agent";
 
-/** A tool whose call can leave background work running: the kind of work, and how its result names the work's id. `revives`: the id may be one that ended. */
-type Launcher = Readonly<{ kind: Kind; launched: RegExp; revives?: true }>;
+/** What a call was answered with: the result's text, and the fields Claude Code records beside it (`toolUseResult`). */
+type Answer = Readonly<{ text: string; fields: unknown }>;
 
-/** Anchored, as {@link AGENT} is: any Bash call can answer with output that QUOTES a launch. */
-const SHELL: Launcher = { kind: "shell", launched: /^Command (?:running in background with ID:|(?:was|did not complete within its \S+ timeout and was) moved to the background \(ID:) ([\w-]+)/ };
+/** A tool whose call can leave background work running: the kind of work, and where its answer names the work's id. `revives`: the id may be one that ended. */
+type Launcher = Readonly<{ kind: Kind; idIn: (answer: Answer) => string | undefined; revives?: true }>;
 
-/** An Agent call's input does not say whether it runs in the background (they do by default), so only its result tells. */
-const AGENT: Launcher = { kind: "agent", launched: /^Async agent launched successfully[\s\S]*?\bagentId: ([\w-]+)/ };
+/** The id an answer's text prints where `pattern` captures it. */
+const printed = (pattern: RegExp) => ({ text }: Answer) => pattern.exec(text)?.[1];
+
+/** The id of a Bash call's shell, as the answer's recorded `fields` name it. */
+const recordedShell = ({ fields }: Answer): string | undefined => {
+  const id = (fields as { backgroundTaskId?: unknown } | null | undefined)?.backgroundTaskId;
+  return typeof id === "string" ? id : undefined;
+};
+
+/** A Bash call that did not ask for the background and was moved there. Only the field says so: the output can print any words, before or after. */
+const MOVED_SHELL: Launcher = { kind: "shell", idIn: recordedShell };
+
+/** A Bash call with `run_in_background`. */
+const BACKGROUND_SHELL: Launcher = { kind: "shell", idIn: (answer) => recordedShell(answer) ?? printed(/Command running in background with ID: ([\w-]+)/)(answer) };
+
+/** An Agent call's input does not say whether it runs in the background (they do by default), so only its result tells: anchored, as a report can QUOTE a launch. */
+const AGENT: Launcher = { kind: "agent", idIn: printed(/^Async agent launched successfully[\s\S]*?\bagentId: ([\w-]+)/) };
 
 /** A message to a finished agent starts it again, under the same id. */
-const RESUMED_AGENT: Launcher = { kind: "agent", launched: /"resumedAgentId":"([\w-]+)"/, revives: true };
+const RESUMED_AGENT: Launcher = { kind: "agent", idIn: printed(/"resumedAgentId":"([\w-]+)"/), revives: true };
 
-/** By tool name. `Task` is the Agent tool's earlier name. */
+/** By tool name, for a call whose input asks for nothing else. `Task` is the Agent tool's earlier name. */
 const LAUNCHERS: ReadonlyMap<unknown, Launcher> = new Map([
-  ["Bash", SHELL],
-  ["Monitor", { kind: "monitor", launched: /Monitor started \(task ([\w-]+)/ }],
+  ["Bash", MOVED_SHELL],
+  ["Monitor", { kind: "monitor", idIn: printed(/Monitor started \(task ([\w-]+)/) }],
   ["Agent", AGENT],
   ["Task", AGENT],
   ["SendMessage", RESUMED_AGENT],
@@ -40,8 +55,8 @@ const LAUNCHERS: ReadonlyMap<unknown, Launcher> = new Map([
 type Tally = Readonly<{ pending: Map<string, Launcher>; started: Map<string, Kind>; ended: Set<string>; notices: Set<string> }>;
 
 /**
- * The background work a session's `transcript` shows as live. A shell is a Bash call answered `Command running in background with ID: <id>`, or
- * `Command ... moved to the background (ID: <id>)`; a monitor is a Monitor answered `Monitor started (task <id>, ...`; an agent is an Agent call
+ * The background work a session's `transcript` shows as live. A shell is a Bash call with `run_in_background` answered `Command running in background
+ * with ID: <id>`, or any Bash call whose record has a `backgroundTaskId` (Claude Code moved it there); a monitor is a Monitor answered `Monitor started (task <id>, ...`; an agent is an Agent call
  * answered `Async agent launched successfully ... agentId: <id>`, or a SendMessage answered with the `resumedAgentId` it started again. Each ends on
  * its `<task-notification>` (in a user message or a queue operation) with a `<status>` of completed, failed, killed or stopped, or an expiry notice (a
  * Monitor that ran out of time), or on a TaskStop call naming its id. A notification with no status and no expiry is an event of a running monitor,
@@ -55,13 +70,13 @@ export function liveBackgroundWork(transcript: string): LiveBackgroundWork {
 
 /** Each line of `transcript` that is a JSON record. */
 function recordsOf(transcript: string): Record<string, unknown>[] {
-  return transcript.split("\n").flatMap<Record<string, unknown>>((line) => recordOf(line) ?? []);
+  return transcript.split("\n").map(recordOf).filter((record) => record !== null);
 }
 
 /** Adds what one `record` says to the `tally`. */
 function readRecord(record: Record<string, unknown>, tally: Tally): void {
   for (const block of blocksOf(record, "assistant")) readCall(block, tally);
-  for (const block of blocksOf(record, "user")) readResult(block, tally);
+  for (const block of blocksOf(record, "user")) readResult(block, record.toolUseResult, tally);
   readNotice(record, tally);
 }
 
@@ -79,19 +94,20 @@ function contentOf(record: Record<string, unknown>): unknown {
 /** An assistant's `block`: a tool call that can start background work awaits its result, and a TaskStop ends the ids it names, in the `tally`. */
 function readCall(block: Record<string, unknown>, tally: Tally): void {
   if (block.type !== "tool_use") return;
-  const launcher = LAUNCHERS.get(block.name);
+  const asksForBackground = block.name === "Bash" && (block.input as { run_in_background?: unknown } | undefined)?.run_in_background === true;
+  const launcher = asksForBackground ? BACKGROUND_SHELL : LAUNCHERS.get(block.name);
   if (launcher !== undefined) tally.pending.set(String(block.id), launcher);
   if (block.name !== "TaskStop") return;
   for (const value of Object.values(block.input ?? {})) if (typeof value === "string") tally.ended.add(value);
 }
 
-/** A user's `block`: an awaited call's result that names an id started that work in the `tally`; any other (a foreground call, an error) started nothing. */
-function readResult(block: Record<string, unknown>, tally: Tally): void {
+/** A user's `block` and its record's `fields`: an awaited call's answer that names an id started that work in the `tally`; any other started nothing. */
+function readResult(block: Record<string, unknown>, fields: unknown, tally: Tally): void {
   const callId = String(block.tool_use_id);
   const launcher = tally.pending.get(callId);
   if (block.type !== "tool_result" || launcher === undefined) return;
   tally.pending.delete(callId);
-  const id = launcher.launched.exec(textOf(block.content))?.[1];
+  const id = launcher.idIn({ text: textOf(block.content), fields });
   if (id !== undefined) markStarted(id, launcher, tally);
 }
 
