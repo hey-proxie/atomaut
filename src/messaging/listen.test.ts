@@ -694,7 +694,8 @@ function voiceInstallation() {
   writeFileSync(join(root, ".agent-org", "project.json"), JSON.stringify({ schema: 1, messaging: { provider: "voice" } }));
   const tone = Buffer.alloc(16_000 * 2);
   for (let sample = 0; sample < 16_000; sample += 1) tone.writeInt16LE(sample % 2 === 0 ? 8000 : -8000, sample * 2);
-  writeFileSync(join(bin, "audio.pcm"), Buffer.concat([tone, Buffer.alloc(32_000)]));
+  const pastEndSilence = Buffer.alloc(64_000);
+  writeFileSync(join(bin, "audio.pcm"), Buffer.concat([tone, pastEndSilence]));
   writeFileSync(join(bin, "ffmpeg"), `#!/bin/sh\ncat '${join(bin, "audio.pcm")}'\nexec sleep 30\n`, { mode: 0o700 });
   const path = process.env.PATH;
   process.env.PATH = `${bin}:/bin`;

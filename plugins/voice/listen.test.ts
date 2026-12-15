@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { createIntentHandler } from "../../src/messaging/intent.ts";
 import { createLedger } from "../../src/messaging/ledger.ts";
 import type { InboundEvent, ListenOptions } from "../../src/messaging/provider-contract.ts";
-import { ASLEEP_END_SILENCE_MS, BARGE_IN_MS, SHORT_UTTERANCE_MS, ECHO_TAIL_MS, type ListenerPorts, runListener } from "./listen.ts";
+import { ASLEEP_MAX_UTTERANCE_MS, isPastAsleepCap, BARGE_IN_MS, SHORT_UTTERANCE_MS, ECHO_TAIL_MS, type ListenerPorts, runListener } from "./listen.ts";
 import { DEFAULTS } from "./settings.ts";
 import { FRAME_MS, FRAME_SAMPLES } from "./levels.ts";
 
@@ -138,15 +138,26 @@ test("a pause of a second in the middle of a sentence does not cut it: the sente
   assert.deepEqual(did.filter((line) => line.startsWith("forward")), ["forward is that a reason why you're not very responsive to me?"]);
 });
 
-test("asleep, the pause after hey Claude still ends it at 700 ms, so a question after a second's pause is not joined to it and dropped as too long", async () => {
+test("asleep, hey Claude, a pause for breath, then a question is one utterance that wakes it and forwards the question", async () => {
   const { did } = await listen(async (room) => {
-    await room.talk("hey claude", 600);
-    await room.quiet(1000);
-    await room.talk("what is the board doing", SHORT_UTTERANCE_MS - 500);
+    await room.talk("hey claude, what is the board doing", 600);
     await room.hush();
   });
-  assert.deepEqual(did, [...WOKE, "offset", "forward what is the board doing"]);
-  assert.equal(ASLEEP_END_SILENCE_MS, 700);
+  assert.deepEqual(did.filter((line) => line.startsWith("forward")), ["forward what is the board doing"]);
+});
+
+test("asleep, hey Claude and a question said in one breath, longer than a short phrase, still wakes it and forwards the question", async () => {
+  const { did } = await listen(async (room) => {
+    await room.say("hey claude, what is the board doing on the auth ticket today", { ms: SHORT_UTTERANCE_MS + 1500 });
+  });
+  assert.deepEqual(did.filter((line) => line.startsWith("forward")), ["forward what is the board doing on the auth ticket today"]);
+});
+
+test("asleep, hey Claude with a question plays no wake cue: the question's acknowledgement answers it", async () => {
+  const { did } = await listen(async (room) => {
+    await room.say("hey claude, what is ready");
+  });
+  assert.ok(!did.includes("earcon wake"), did.join(", "));
 });
 
 test("endSilenceMs is the pause that ends an utterance: at 700 ms the same sentence is cut in two, as it was before it was a setting", async () => {
@@ -160,13 +171,13 @@ test("endSilenceMs is the pause that ends an utterance: at 700 ms the same sente
   assert.deepEqual(did.filter((line) => line.startsWith("forward")), ["forward is that a reason why you're not very responsive", "forward to me?"]);
 });
 
-test("asleep, speech that is not the wake phrase is neither forwarded nor stored, and a long utterance is not even transcribed", async () => {
+test("asleep, speech that is not the wake phrase is neither forwarded nor stored, and an utterance past ASLEEP_MAX_UTTERANCE_MS is not even transcribed", async () => {
   const heard = await listen(async (room) => {
     await room.say("the password is hunter2");
     await room.say("what is ready");
     await room.say("goodbye claude");
     await room.say("stop");
-    await room.say("hey claude, this is a long chat about something else", { ms: SHORT_UTTERANCE_MS + 500 });
+    await room.say("hey claude, this is a long chat about something else", { ms: ASLEEP_MAX_UTTERANCE_MS + 500 });
   });
   assert.deepEqual([heard.did, heard.accepted, heard.logged, heard.offset], [[], [], [], undefined]);
   assert.equal(heard.transcribed, 4);
@@ -185,7 +196,7 @@ test("hey Claude, under an alias too, wakes it, and the next utterance is forwar
 
 test("what follows the wake phrase in the same breath is the first utterance", async () => {
   const heard = await listen(async (room) => { await room.say("Hey Claude, what is ready?"); });
-  assert.deepEqual(heard.did, [...WOKE, "offset", "forward what is ready?"]);
+  assert.deepEqual(heard.did, ["intent wake", "offset", "forward what is ready?"]);
 });
 
 test("an event id is never one already used, across a restart and a clock that went back", async () => {
@@ -310,7 +321,7 @@ test("an utterance Whisper hears no speech in does nothing", async () => {
 
 test("what the classifier answers, such as a refusal, is spoken back and not forwarded", async () => {
   const heard = await listen(async (room) => { await room.say("hey claude my token is abc"); }, { reply: () => "That looks like a secret, so I did not keep it." });
-  assert.deepEqual(heard.did, [...WOKE, "offset", "say That looks like a secret, so I did not keep it."]);
+  assert.deepEqual(heard.did, ["intent wake", "offset", "say That looks like a secret, so I did not keep it."]);
 });
 
 test("a forward that fails is logged, and the listener goes on", async () => {
@@ -414,4 +425,16 @@ test("HEY-72 barge-in: a reply that ended while the person went on talking is no
 test("HEY-72 barge-in: the ticket's number, 300 ms of voiced speech, and not whatever the constant says", () => {
   assert.equal(BARGE_IN_MS, 300);
   assert.equal(BARGE_IN_MS / FRAME_MS, 10);
+});
+
+test("asleep, talk in the room before hey Claude in the same utterance still wakes it, and only what follows the wake phrase is forwarded", async () => {
+  const { did } = await listen(async (room) => {
+    await room.say("come on then. hey claude, what is the board doing", { ms: SHORT_UTTERANCE_MS + 1500 });
+  });
+  assert.deepEqual(did.filter((line) => line.startsWith("forward")), ["forward what is the board doing"]);
+});
+
+test("asleep, an utterance of exactly ASLEEP_MAX_UTTERANCE_MS is still heard, and one a millisecond longer is not", () => {
+  assert.equal(isPastAsleepCap(ASLEEP_MAX_UTTERANCE_MS), false);
+  assert.equal(isPastAsleepCap(ASLEEP_MAX_UTTERANCE_MS + 1), true);
 });

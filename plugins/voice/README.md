@@ -70,10 +70,11 @@ file is there. Any other node, such as one from nvm, is run by the path it has, 
 
 ## Talking to it
 
-- **Wake:** start with "hey Claude" ("Cloud", "Clod" and "Claud" are taken as "Claude"). What follows in the same breath is your first message.
+- **Wake:** say "hey Claude" ("Cloud", "Clod" and "Claud" are taken as "Claude"). What follows it in the same breath, up to 20 s, is your first message, and other talk in the room just
+  before it is dropped. Asleep, what does not hold the wake phrase is transcribed on this machine, then discarded: it reaches no ledger, no log and no queue.
 - **Pause:** a message ends when you are silent for `endSilenceMs` (1.5 s). A shorter pause, for thought in the middle of a sentence, does not cut the sentence: it reaches the liaison as one message.
-  If yours still arrive in pieces, raise it (`agent-org plugin config voice endSilenceMs=2000`); lower it for quicker answers. A stop phrase also waits for this pause. Asleep, 0.7 s still ends
-  what you say, so "hey Claude", a pause, then your question wakes it and sends the question, and is not joined into one utterance too long to be heard asleep.
+  If yours still arrive in pieces, raise it (`agent-org plugin config voice endSilenceMs=2000`); lower it for quicker answers. A stop phrase also waits for this pause, asleep
+  too, so "hey Claude", a pause for breath, then your question is one utterance that wakes it and sends the question.
 - **Sleep:** say "goodbye Claude" or "bye Claude", or say nothing for `sleepAfterSeconds`.
 - **Stop:** say "stop", "stop Claude" or "Claude stop", as the whole utterance. It kills the speech, drops what was queued and interrupts the liaison. A message the liaison received just before
   the stop becomes its next turn, so it may still answer what you said before.
@@ -81,6 +82,7 @@ file is there. Any other node, such as one from nvm, is run by the path it has, 
 A short sound says it woke, took your message, or went to sleep. It is left out while something else is playing. To hear that your message was taken in words instead of the
 `Tink` sound, set `ack` to `spoken` (`agent-org plugin config voice ack=spoken`): it says "Got it.", "On it." or "One sec.", a different one each time, through Kokoro like a reply, and a stop or
 talking over it cuts it. It is left out, as the sound is, while you are still talking or something else plays. `ack: "off"` acknowledges nothing; `earcons: false` does not silence a spoken one.
+With `ack: "spoken"`, "hey Claude" on its own is answered in words too ("Yeah?", "I'm here." or "Go ahead."), so you know it is listening; said with a question, only the question is acknowledged.
 
 The liaison is told that each spoken message will be heard, so it answers short, without tables, paths or time stamps.
 
@@ -140,7 +142,7 @@ All are keys of `messaging`.
 | `voice` | `af_heart` | a Kokoro voice |
 | `inputDevice` | `default` | the `avfoundation` audio device, by name or index (`ffmpeg -f avfoundation -list_devices true -i ""` lists them); `default` is the input System Settings › Sound picks. An index is the order avfoundation finds devices in, so `0` can be a Continuity iPhone microphone, which sends no sound. Not used with `capture: "helper"`, which records from the system's default input |
 | `capture` | `ffmpeg` | `ffmpeg` (ffmpeg records, ffplay or afplay speak) or `helper` (the signed `VoiceHelper.app` does both, with echo cancellation: see "Speakers: the voice helper") |
-| `wakePhrases` | `["hey claude"]` | what wakes it, at the start of an utterance |
+| `wakePhrases` | `["hey claude"]` | what wakes it, anywhere in an utterance while asleep |
 | `stopPhrases` | `["stop", "stop claude", "claude stop"]` | what stops it, as a whole utterance |
 | `sleepAfterSeconds` | `120` | the quiet after which it sleeps |
 | `ack` | `earcon` | how a message it took is acknowledged: `earcon` (the `Tink` sound, as `earcons` allows), `spoken` (a short phrase) or `off` |
@@ -153,7 +155,7 @@ All are keys of `messaging`.
 
 ## What is kept
 
-- **Asleep:** only utterances shorter than 2.5 s are transcribed, to hear the wake phrase. What was not the wake phrase is dropped: no ledger line, no log, no queue.
+- **Asleep:** only utterances of up to 20 s are transcribed, to hear the wake phrase anywhere in them. Only what follows the wake phrase is kept; everything else, and any utterance with no wake phrase, is dropped: no ledger line, no log, no queue.
 - **Awake:** what you say goes where every message goes. The ledger holds its length and SHA-256, never the words.
 - **Audio** stays in memory. The one sound file ever written is a reply played by `afplay`: it is readable by you alone and removed after playing. With the voice helper no sound file is written at all: a reply goes to the helper over its socket as it arrives.
 - `<state>/voice/` holds the speech queue, which every process shares, so two replies never overlap: numbers and pids, no text. It also holds `microphone.json`, which says whether the listener hears or only gets silence, with the program and its pid, for `agent-org doctor`: no audio and no words.

@@ -2,7 +2,7 @@
 /**
  * module: the voice provider's inbound loop: capture, VAD, segment, speech to text, intent, forward (HEY-70)
  *
- * ASLEEP, NOTHING IS KEPT: only a short utterance is transcribed, and only the wake phrase does anything. What else was said reaches no ledger, no log and no
+ * ASLEEP, NOTHING IS KEPT: only an utterance up to `ASLEEP_MAX_UTTERANCE_MS` is transcribed, and only the wake phrase does anything. What else was said reaches no ledger, no log and no
  * queue. AWAKE, each utterance goes to `inbound.accept`, the door every message goes through, so it gets the ledger and the classifier.
  *
  * THE MICROPHONE IS NEVER BLOCKED. Frames are read while utterances are transcribed, in order, and forwarded, in order; a stop does not wait for a forward.
@@ -27,8 +27,16 @@ export const IDENTITY = Object.freeze({ from: "voice:room" });
 export const ECHO_TAIL_MS = 300;
 /** A wake or stop phrase is short: a sleeping listener, and one hearing over a playing reply, transcribe nothing longer. */
 export const SHORT_UTTERANCE_MS = 2500;
-/** The pause that ends an utterance while asleep: what it was for every utterance before `endSilenceMs` was a setting. */
-export const ASLEEP_END_SILENCE_MS = 700;
+/**
+ * The longest utterance a sleeping listener transcribes: "hey Claude" and a question said in one breath. It is transcribed on this machine only to see whether it starts with the wake phrase; what does not is
+ * dropped as before, and reaches no ledger, no log and no queue. Longer speech asleep is not transcribed at all.
+ */
+export const ASLEEP_MAX_UTTERANCE_MS = 20_000;
+
+/** Whether an utterance voiced for `voicedMs` is longer than a sleeping listener transcribes: up to {@link ASLEEP_MAX_UTTERANCE_MS} is heard, past it is not. */
+export function isPastAsleepCap(voicedMs: number): boolean {
+  return voicedMs > ASLEEP_MAX_UTTERANCE_MS;
+}
 /** Somebody who talks over a playing sound for this long, at the raised threshold, is not an echo or a cough: the sound is cut. */
 export const BARGE_IN_MS = 300;
 const MS_PER_SECOND = 1000;
@@ -108,11 +116,11 @@ class Listener {
   }
 
   /**
-   * The pause that ends the utterance about to begin. Awake it is the `endSilenceMs` setting, so a pause for thought does not cut a sentence. ASLEEP it stays `ASLEEP_END_SILENCE_MS`: only a short utterance is
-   * transcribed there, and "hey Claude", a pause, then a question would otherwise be one utterance too long to be heard as the wake phrase.
+   * The pause that ends the utterance about to begin: the `endSilenceMs` setting, asleep and awake, so a pause for thought cuts neither a question nor "hey Claude" from the question that follows it,
+   * which then arrive as one utterance that starts with the wake phrase.
    */
   #endSilenceMs(): number {
-    return this.#isAwake ? this.#ports.settings.endSilenceMs : ASLEEP_END_SILENCE_MS;
+    return this.#ports.settings.endSilenceMs;
   }
 
   #hearNothing(): void {
@@ -145,11 +153,16 @@ class Listener {
   }
 
   async #handle(segment: Segment, { hasCut }: Readonly<{ hasCut: boolean }>): Promise<void> {
-    if (!this.#isAwake && segment.voicedMs >= SHORT_UTTERANCE_MS) return;
+    if (!this.#isAwake && isPastAsleepCap(segment.voicedMs)) return;
     const text = await this.#ports.transcribe(segment.samples, this.#options.signal);
     if (text === null) return;
     const match = this.#matcher.match(text);
-    await (this.#isAwake ? this.#heardAwake(text, match) : this.#heardAsleep(match, { hasCut }));
+    await (this.#isAwake ? this.#heardAwake(text, match) : this.#heardAsleep(this.#asleepMatch(text, match), { hasCut }));
+  }
+
+  /** What `text` asks of a sleeping listener: `match`, or else the wake phrase found later in it, after other talk in the room. */
+  #asleepMatch(text: string, match: Match): Match {
+    return match.kind === null ? this.#matcher.wakeWithin?.(text) ?? match : match;
   }
 
   async #handleOverPlayback(segment: Segment): Promise<void> {
@@ -172,14 +185,15 @@ class Listener {
     const hasSpeechToStop = hasCut || this.#ports.queue.isBusy();
     if (match.kind === "stop" && hasSpeechToStop) return this.#stop();
     if (match.kind !== "wake") return;
-    await this.#wake();
+    await this.#wake({ answered: match.rest !== "" });
     if (match.rest !== "") await this.#heardAwake(match.rest, this.#matcher.match(match.rest));
   }
 
-  async #wake(): Promise<void> {
+  /** Wakes. The wake cue is played only when `answered` is false, "hey Claude" on its own: a question said with it gets the acknowledgement instead, so it is not answered twice. */
+  async #wake({ answered = false }: Readonly<{ answered?: boolean }> = {}): Promise<void> {
     this.#isAwake = true;
     this.#lastActivity = this.#ports.now();
-    this.#sounds.start(this.#ports.earcon("wake"));
+    if (!answered) this.#sounds.start(this.#ports.earcon("wake"));
     await this.#intent("wake");
   }
 
