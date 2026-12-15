@@ -1,6 +1,5 @@
+// no-token: declaredGhAccount -- every input that reaches the gate is built here; with both slots held nothing is checked out, and no `gh` call runs
 /**
- * no-token: DeclarationReading -- every input that reaches the gate is built here; with both slots held nothing is checked out, and no `gh` call runs
- *
  * THE TICK NEVER QUEUES FOR A SUITE SLOT (HEY-55). The gate runs a pull request's tests inside `work-tick.service`, which systemd ends after 600 s, and every test run now waits for
  * one of the host's two slots. With both held, the gate defers the run to a later tick.
  */

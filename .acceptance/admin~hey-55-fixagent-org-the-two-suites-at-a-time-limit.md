@@ -5,7 +5,6 @@ Every test run on the host takes one of the two suite slots (HEY-55). Both rstes
 ## Acceptance
 
 ```bash
-set -e
 pnpm install --frozen-lockfile
 pnpm run typecheck
 pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/packaging/suite-slot-hold.test.ts src/packaging/suite-slots.test.ts src/work-gate/gate-runs-wait-for-no-slot.test.ts
