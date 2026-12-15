@@ -39,11 +39,8 @@ type World = Readonly<{ made: ReturnType<typeof poolFixture>; fake: ReturnType<t
 /** Wait for what `watchFeedback` and a tick started. */
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 
-/** A job on `labels` that ran for `minutes` whole minutes, started at 10:00:05. */
+/** A job on `labels` that ran for `minutes` whole minutes; {@link run} says when it started. */
 export const job = (labels: string[], minutes: number) => ({ labels, startedAt: "2026-10-25T10:00:05Z", completedAt: new Date(Date.parse("2026-10-25T10:00:05Z") + minutes * MINUTE).toISOString() });
-
-/** A completed run `id` with `jobs`, `over` changing it. It is created after `board`'s first sweep reads the history, so it is new CI to that sweep and may hold (HEY-122). */
-export const run = (id: number, jobs: BranchCiRun["jobs"], over: Partial<BranchCiRun> = {}): BranchCiRun => ({ id, headSha: `head-${id}`, createdAt: new Date(T0 + 2 * MINUTE).toISOString(), status: "completed", jobs, ...over });
 
 /** NBF-1 started and running in `w1`, as `given` says. `sweep` is one `watchFeedback` and what it started; `tick` is one pass of the board; `push` lists a run created a minute from now; `resumed` starts a held run again. */
 export async function board(given: Partial<BoardOptions> = {}) {
@@ -134,6 +131,17 @@ function branchOf({ fake, clock }: World) {
     listRuns(run(id, jobs, { createdAt: new Date(clock.now()).toISOString() }));
   };
   return { listRuns, push };
+}
+
+/** A completed run `id` with `jobs`, each started as the run is created, `over` changing it. It is created after `board`'s first sweep reads the history, so it is new CI to that sweep and may hold (HEY-122). */
+export function run(id: number, jobs: BranchCiRun["jobs"], over: Partial<BranchCiRun> = {}): BranchCiRun {
+  const createdAt = over.createdAt ?? new Date(T0 + 2 * MINUTE).toISOString();
+  return { id, headSha: `head-${id}`, createdAt, status: "completed", jobs: jobs.map((each) => startedAt(each, createdAt)), ...over };
+}
+
+/** `of` as started at `at` (a time as GitHub writes it), running as long as before. */
+export function startedAt(of: BranchCiRun["jobs"][number], at: string) {
+  return { ...of, startedAt: at, completedAt: new Date(Date.parse(at) + Date.parse(of.completedAt!) - Date.parse(of.startedAt!)).toISOString() };
 }
 
 /** The board of `world` starts the held run again, two passes of `tick` on, and its worker is working. */

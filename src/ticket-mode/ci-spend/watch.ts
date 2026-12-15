@@ -122,7 +122,7 @@ async function markedAdvisory(ctx: PoolContext, entry: Entry, { holdPublic }: Ci
   return advisory;
 }
 
-/** Take the hold at `multiple` when it is due, unless `spending` says the run is advisory. Otherwise record on `ctx`'s queue a multiple that only old runs reached as held, and warn a worker that was never warned. */
+/** Take the hold at `multiple` when it is due, unless `spending` says the run is advisory. Otherwise record on `ctx`'s queue a multiple that only old jobs reached as held, and warn a worker that was never warned. */
 async function holdOrWarn(ctx: PoolContext, spending: Spending, multiple: number): Promise<void> {
   const { entry: { ticket: { key } }, weighted, budget, advisory } = spending;
   const record = ctx.store.get().ciSpend?.[key];
@@ -130,7 +130,7 @@ async function holdOrWarn(ctx: PoolContext, spending: Spending, multiple: number
   if (gate === "due" && !advisory) return hold(ctx, spending, multiple);
   if (gate === "backfill") {
     update(ctx, (queue) => recordBudgetStep(queue, key, { held: multiple, heldBudget: budget }));
-    log(`${key}: its ticket's CI is ~${weighted} weighted minutes (${multiple}× the budget of ${budget}), which CI run since its history was read or its last hold did not take it to, so it is not held`);
+    log(`${key}: its ticket's CI is ~${weighted} weighted minutes (${multiple}× the budget of ${budget}), which jobs started since its history was read or its last hold did not take it to, so it is not held`);
   }
   if (record?.warned === undefined) await warn(ctx, spending);
 }

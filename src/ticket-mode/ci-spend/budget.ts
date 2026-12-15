@@ -1,7 +1,7 @@
 // module: a ticket's CI budget (A11-261) -- when the board warns the worker, when it holds the run, and the words it says both in -- PURE
 //
 // THE BUDGET IS A NUMBER OF WEIGHTED MINUTES PER TICKET (`tickets.ciBudgetMinutes`; 0 is none). Passing it warns the worker once. Reaching twice the budget holds the run until the board's next round, and a run that goes on pushing is held
-// again at each further whole budget (three times, four times), because a hold that fired once and never again would let a loop run on unchecked. The hold is the board's own act and no person's: it stops a live run and queues it again. A HOLD IS FOR NEW CI ONLY (`holdDue`, HEY-122): a BACKFILL, CI read late from runs older than the ticket's first full read or last hold, never holds; an ADVISORY ticket (only public repositories, whose minutes are not billed) is warned and never held.
+// again at each further whole budget (three times, four times), because a hold that fired once and never again would let a loop run on unchecked. The hold is the board's own act and no person's: it stops a live run and queues it again. A HOLD IS FOR NEW CI ONLY (`holdDue`, HEY-122): a BACKFILL, the minutes of jobs that started before the ticket's first full read or last hold, however late they are read, never holds (a re-run's jobs start anew, so they count); an ADVISORY ticket (only public repositories, whose minutes are not billed) is warned and never held.
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
 import type { TicketCi } from "./store.ts";
 import { totalsOf } from "./weigh.ts";
@@ -43,15 +43,20 @@ function timesHeld(record: BudgetRecord | undefined, budget: number): number {
 }
 
 /**
- * Whether a hold that {@link budgetStep} names may be taken at `now`, on what the ticket's `record` holds: `due`, or why not. `unread`: its history has not been read in full. `backfill`: the `runs` created since that read and the last hold did not
- * take the total past a further whole `budget` (above 0), which the older runs had already reached without them. `gap`: the last hold was under {@link HOLD_GAP_MS} ago. PURE.
+ * Whether a hold that {@link budgetStep} names may be taken at `now`, on what the ticket's `record` holds: `due`, or why not. `unread`: its history has not been read in full. `backfill`: the jobs of `runs` that started since that read and the last
+ * hold did not take the total past a further whole `budget` (above 0), which the older jobs had already reached without them. `gap`: the last hold was under {@link HOLD_GAP_MS} ago. PURE.
  */
 export function holdDue(record: BudgetRecord | undefined, runs: readonly BranchCiRun[], { budget, now }: Readonly<{ budget: number; now: number }>): "due" | "unread" | "backfill" | "gap" {
   if (record?.historyReadAt === undefined) return "unread";
   const since = Math.max(record.historyReadAt, record.heldAt ?? 0);
   const multipleOf = (some: readonly BranchCiRun[]): number => Math.floor(totalsOf(some).weighted / budget);
-  if (multipleOf(runs) <= multipleOf(runs.filter((run) => !(Date.parse(run.createdAt) > since)))) return "backfill";
+  if (multipleOf(runs) <= multipleOf(startedBy(runs, since))) return "backfill";
   return record.heldAt === undefined || now - record.heldAt >= HOLD_GAP_MS ? "due" : "gap";
+}
+
+/** `runs` with only the jobs that had not started after `since`: the CI that is not new to a hold. A job's own start decides, since a re-run keeps its run's creation time. PURE. */
+function startedBy(runs: readonly BranchCiRun[], since: number): BranchCiRun[] {
+  return runs.map((run) => ({ ...run, jobs: run.jobs.filter((job) => !(Date.parse(job.startedAt ?? "") > since)) }));
 }
 
 /** How the card shows `weighted` minutes against `budget`. PURE. */

@@ -12,7 +12,7 @@ import { branchCiKey } from "../../plugins/fakes/code-host-ci.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { ciViewOf } from "./view.ts";
 import { HOLD_GAP_MS, holdReason, warnPrompt } from "./budget.ts";
-import { board, BRANCH, job, KEY, MINUTE, REPOSITORY, run, T0 } from "./watch.test.support.ts";
+import { board, BRANCH, job, KEY, MINUTE, REPOSITORY, run, startedAt, T0 } from "./watch.test.support.ts";
 
 const OTHER = "a11ign/other";
 
@@ -264,4 +264,24 @@ test("HEY-122: a sweep that finds nothing changed does not write the queue, for 
   const rig = await pushedPastTwice({ [REPOSITORY]: PUBLIC });
   await rig.sweep();
   assert.equal(await writesOf(rig, rig.sweep), 0);
+});
+
+/** `rig`'s code host lists `only` as the whole of the branch's runs, and the board sweeps. */
+async function sweepsOver(rig: Rig, only: ReturnType<typeof run>) {
+  rig.fake.branchCi.runs.set(branchCiKey(REPOSITORY, BRANCH), [only]);
+  await rig.sweep();
+}
+
+test("HEY-122: a re-run's jobs are new CI and hold the ticket, though its run keeps the time it was created", async () => {
+  const first = old(1, 1);
+  const rig = await board({ budget: 10, runs: [first] });
+  await rig.sweep();
+  rig.advance(MINUTE);
+  await sweepsOver(rig, { ...first, status: "in_progress" });
+  neverHeld(rig);
+  const again = startedAt(job(["macos-14"], 7), new Date(rig.clock()).toISOString());
+  rig.advance(7 * MINUTE);
+  await sweepsOver(rig, { ...first, jobs: [...first.jobs, again] });
+  assert.equal(rig.closes().length, 1);
+  assert.equal(rig.entry(KEY).ciHold?.reason, holdReason(80, 10, 8));
 });

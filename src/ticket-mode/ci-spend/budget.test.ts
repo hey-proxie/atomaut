@@ -49,12 +49,12 @@ test("A11-261: the hold's reason names the total and the multiple of the budget"
   assert.equal(holdReason(940, 300, 3), "Held: CI ~940 min, over 3 times this ticket's budget of 300");
 });
 
-test("HEY-122: a hold is due once the history is read, when runs since it and since the last hold reach a further multiple, and half an hour after that hold", () => {
+test("HEY-122: a hold is due once the history is read, when jobs started since it and since the last hold reach a further multiple, and half an hour after that hold", () => {
   const READ = Date.UTC(2026, 9, 25, 10, 0, 0);
   const HELD = READ + 60_000;
-  const run = (createdAt: number, minutes: number) => ({
-    id: createdAt, headSha: `head-${createdAt}`, status: "completed" as const, createdAt: new Date(createdAt).toISOString(),
-    jobs: [{ labels: ["ubuntu-latest"], startedAt: new Date(createdAt).toISOString(), completedAt: new Date(createdAt + minutes * 60_000).toISOString() }],
+  const run = (startedAt: number, minutes: number, createdAt = startedAt) => ({
+    id: startedAt, headSha: `head-${startedAt}`, status: "completed" as const, createdAt: new Date(createdAt).toISOString(),
+    jobs: [{ labels: ["ubuntu-latest"], startedAt: new Date(startedAt).toISOString(), completedAt: new Date(startedAt + minutes * 60_000).toISOString() }],
   });
   const read = { historyReadAt: READ };
   const held = { historyReadAt: READ, heldAt: HELD };
@@ -62,14 +62,16 @@ test("HEY-122: a hold is due once the history is read, when runs since it and si
   const rows = [
     ["no record", undefined, [run(READ + 1000, 20)], HELD, "unread"],
     ["history not read", { warned: 1 }, [run(READ + 1000, 20)], HELD, "unread"],
-    ["only runs from before the read", read, [run(READ - 1000, 20)], HELD, "backfill"],
-    ["a run created as the read began", read, [run(READ, 20)], HELD, "backfill"],
-    ["a run since the read", read, [run(READ + 1000, 20)], HELD, "due"],
-    ["old runs reach the multiple, a small new one adds to it", read, [run(READ - 1000, 60), run(READ + 1000, 1)], HELD, "backfill"],
-    ["a new run takes old ones past a multiple", read, [run(READ - 1000, 19), run(READ + 1000, 1)], HELD, "due"],
-    ["only runs from before the last hold", held, [run(HELD - 1000, 30)], after, "backfill"],
-    ["a run since the hold, inside the gap", held, [run(HELD - 1000, 20), run(HELD + 1000, 10)], after - 1, "gap"],
-    ["a run since the hold, after the gap", held, [run(HELD - 1000, 20), run(HELD + 1000, 10)], after, "due"],
+    ["only jobs from before the read", read, [run(READ - 1000, 20)], HELD, "backfill"],
+    ["a job started as the read began", read, [run(READ, 20)], HELD, "backfill"],
+    ["a job started since the read", read, [run(READ + 1000, 20)], HELD, "due"],
+    ["a job started since the read, in a run created before it (a re-run)", read, [run(READ + 1000, 20, READ - 1000)], HELD, "due"],
+    ["a job started before the read, in a run created since", read, [run(READ - 1000, 20, READ + 1000)], HELD, "backfill"],
+    ["old jobs reach the multiple, a small new one adds to it", read, [run(READ - 1000, 60), run(READ + 1000, 1)], HELD, "backfill"],
+    ["a new job takes old ones past a multiple", read, [run(READ - 1000, 19), run(READ + 1000, 1)], HELD, "due"],
+    ["only jobs from before the last hold", held, [run(HELD - 1000, 30)], after, "backfill"],
+    ["a job since the hold, inside the gap", held, [run(HELD - 1000, 20), run(HELD + 1000, 10)], after - 1, "gap"],
+    ["a job since the hold, after the gap", held, [run(HELD - 1000, 20), run(HELD + 1000, 10)], after, "due"],
   ] as const;
   for (const [name, record, runs, now, expected] of rows) assert.equal(holdDue(record, runs, { budget: 10, now }), expected, name);
   assert.equal(HOLD_GAP_MS, 30 * 60_000);
