@@ -254,6 +254,49 @@ test("A11-248: a run that is not finished, one with a workspace open, and one a 
   assert.equal(merging.updates().length, 1, "and the restack is made once they are over");
 });
 
+/** A run of the next member that ended as `kind` with its pull request still open. An outcome that is no result names no pull request, so the run holds it as one it opened (A11-358). */
+const ended = (kind: string) => ({ outcome: { kind }, opened: [{ repo: "agent-org", url: NEXT }] });
+
+test("HEY-90: a run a person stopped, one that concluded and one whose ticket the tracker settled are not restacked from their record", async () => {
+  const leftAlone = { stopped: ended("stopped"), done: ended("done"), completed: { trackerState: "completed" } };
+  const seen = await Promise.all(Object.entries(leftAlone).map(async ([name, next]) => {
+    const { host, sweep, updates } = world({ next });
+    await sweep();
+    return [name, { updates: updates(), base: host.pullAt(NEXT)!.base }];
+  }));
+  const baseMovedAndNothingMerged = { updates: [], base: "main" };
+  assert.deepEqual(Object.fromEntries(seen), { stopped: baseMovedAndNothingMerged, done: baseMovedAndNothingMerged, completed: baseMovedAndNothingMerged });
+});
+
+test("HEY-90: a restack held back for a stopped run is not recorded as made: it is made once the run's outcome is a result again", async () => {
+  const { sweep, updates, run } = world({ next: ended("stopped") });
+  await sweep();
+  assert.deepEqual(updates(), []);
+  Object.assign(run(), { outcome: { kind: "reviewed", prs: [{ repo: "agent-org", url: NEXT }] } });
+  await sweep();
+  assert.deepEqual(updates(), [`${NEXT} ${NEXT_HEAD}`]);
+});
+
+test("HEY-90: a ticket the tracker settles while the sweep is reading is not restacked", async () => {
+  const { sweep, updates, run } = world({ codeHost: (fake) => ({ ...fake, stackMergeFactsOf: async (url) => {
+    Object.assign(run(), { trackerState: "completed" });
+    return fake.stackMergeFactsOf!(url);
+  } }) });
+  await sweep();
+  assert.deepEqual(updates(), []);
+});
+
+test("HEY-90: a stopped run keeps the note that it was restacked and drops a conflict note", async () => {
+  const restacked = "#2 restacked on main after #1 merged";
+  const stays = world({ next: { ...ended("stopped"), retargets: { [NEXT]: restacked } } });
+  await stays.sweep();
+  assert.deepEqual(stays.run().retargets, { [NEXT]: restacked });
+  const conflict = "#2 conflicts with main after #1 merged: a conflict round resolves it";
+  const gone = world({ next: { ...ended("stopped"), retargets: { [NEXT]: conflict } } });
+  await gone.sweep();
+  assert.equal(gone.run().retargets, undefined);
+});
+
 test("A11-248: a code host that cannot update a branch restacks nothing, and the sweep still records the notes of the bases", async () => {
   const { host, sweep, run } = world({ codeHost: (fake) => ({ ...fake, updateBranch: undefined }) });
   await sweep();

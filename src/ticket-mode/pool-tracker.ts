@@ -19,7 +19,7 @@ import { resumeTicketWaits } from "./pool-cap.ts";
 import { startStackConflictRound } from "./pool-watch.ts";
 import { openPulls, pullsOf, type StackBaseRecord } from "./board-view/view-types-and-filters.ts";
 import { pullLabel } from "./board-view/pull-label.ts";
-import { resumesOnConflict } from "./board-view/pull-status-and-notes.ts";
+import { mergesBase, resumesOnConflict } from "./board-view/pull-status-and-notes.ts";
 import { isPullReadyToMerge } from "./board-view/pull-readiness.ts";
 import { handBackNote, isStackMergeNote, stackMergeRequestOf, stackMergeStep } from "./stack-merge.ts";
 import { settledByPulls } from "./board-view/pull-settled.ts";
@@ -398,10 +398,10 @@ const notesOf = (entry: Entry, urls: readonly string[], isKind: (note: string) =
 const restackedOnly = (notes: Readonly<Record<string, string>>): Record<string, string> => Object.fromEntries(Object.entries(notes).filter(([, note]) => isRestackedNote(note)));
 
 /**
- * The open member of a stack above one that merged is brought up to date with the default branch (A11-248, `stack-restack.ts`). It applies to a finished run stacked on a blocker's branch, or one whose pull request the board found on another run's branch with no record of it (HEY-44, `pool-found-stack.ts`), whose pull requests in the stack's repository are open, once for each
+ * The open member of a stack above one that merged is brought up to date with the default branch (A11-248, `stack-restack.ts`). It applies to a finished run stacked on a blocker's branch, or one whose pull request the board found on another run's branch with no record of it (HEY-44, `pool-found-stack.ts`), whose pull requests in the stack's repository are open. Recorded or found, only a run `mergesBase` passes is restacked: not one a person stopped, one that concluded or one whose ticket the tracker settled. It is done once for each
  * merged member below, and only when no workspace is open in the run and no merge of the blocker's branch is under way (the guards of {@link mergeable} and `rebasing`). The member below is read live (`readPullState`), so a merge is seen on the first sweep after it, before
  * the conflict watch can read the conflict. The merge is the code host's `updateBranch`: no rebase and no force-push. Where the run resumes on a conflict and has rounds left, the conflicts of one sweep share one conflict round, whose feedback names the stack and the member that merged.
- * What a pull request needs said is its note. One the sweep cannot decide for keeps the restack note it had; one it will never decide for (no stack, no pull request below it, a code host that cannot) keeps only the note that it was restacked.
+ * What a pull request needs said is its note. One the sweep cannot decide for keeps the restack note it had; one it will never decide for (a run it leaves alone, no stack, no pull request below it, a code host that cannot) keeps only the note that it was restacked.
  */
 async function sweepRestacks(ctx: PoolContext, entry: Entry, { urls, bases, facts, found, sayCannotRestack }: { urls: readonly string[]; bases: Readonly<Record<string, string>>; facts: Map<string, StackMergeFacts | null>; found: readonly FoundMember[]; sayCannotRestack: () => void }): Promise<RestackSweep> {
   const kept = notesOf(entry, urls, isRestackNote);
@@ -436,8 +436,8 @@ async function sweepFollows(ctx: PoolContext, entry: Entry, { urls, members, ski
   return followBelow(ctx, entry, { members, skip, factsOf: (url) => factsOf(ctx, url, facts), roundOf: (on) => conflictRoundOf(entry, on), mayWrite: () => writableNow(ctx, entry.ticket.key) });
 }
 
-/** Whether the run `key` may still be pushed to, as the queue of `ctx` holds it now: reads were awaited since the sweep looked, and a person may have taken the run up. */
-const writableNow = (ctx: PoolContext, key: string): boolean => ctx.store.get().entries.some((each) => each.ticket.key === key && mergeable(each)) && !ctx.rebasing.has(key);
+/** Whether the run `key` may still be pushed to, as the queue of `ctx` holds it now: reads were awaited since the sweep looked, and a person may have taken the run up, or the tracker settled its ticket ({@link mergesBase}). */
+const writableNow = (ctx: PoolContext, key: string): boolean => ctx.store.get().entries.some((each) => each.ticket.key === key && mergeable(each) && mergesBase(each)) && !ctx.rebasing.has(key);
 
 /** Whether the code host can update a branch and read a stack, which the restack needs. PURE: the sweep's `sayCannotRestack` says once that a host cannot. */
 function canRestack({ codeHost }: PoolContext): boolean {
@@ -458,7 +458,7 @@ async function restackMember(ctx: PoolContext, entry: Entry, { member, facts }: 
   const round = conflictRoundOf(entry, { [url]: at });
   const step = restackStep({ facts: read, below, done, previousNote: previous });
   if (!step.restack) {
-    const closing = done === undefined ? null : await closeEmptyMember(ctx, entry, { url, below, done, read, previousNote: previous });
+    const closing = done === undefined ? null : await closeEmptyMember(ctx, entry, { url, below, done, read, previousNote: previous, mayWrite: () => writableNow(ctx, key) });
     const note = closing ?? step.note;
     // A member that is closed is not handed to the arm bot, on this sweep or the ones before the board lists it closed. One that is empty and could not be closed still is, as it was before.
     return { note, moved: note !== null && isClosedMemberNote(note), feedback: null };

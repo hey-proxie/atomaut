@@ -183,6 +183,29 @@ test("A11-248: after a restart a read that still shows the head from before the 
   assert.equal(closes(), 1, "it is closed once a head past the restack reads empty twice");
 });
 
+test("HEY-90: an empty member of a run a person stopped is left open", async () => {
+  const { host, pool, next, closes, restacked, emptied } = world();
+  await restacked();
+  emptied();
+  Object.assign(next(), { outcome: { kind: "stopped" }, opened: [{ repo: "agent-org", url: NEXT }] });
+  await pool.retargetStacked();
+  await pool.retargetStacked();
+  await assertKeptOpen({ host, next, closes });
+});
+
+test("HEY-90: after a restart, a ticket the tracker settles while the member's files are read has nothing merged into its branch", async () => {
+  const { host, next, restacked, emptied, fixture } = world();
+  await restacked();
+  emptied();
+  const restarted = fixture.restart({ codeHost: { ...host, readPullFeedback: async (url, account) => {
+    Object.assign(next(), { trackerState: "completed" });
+    return host.readPullFeedback(url, account);
+  } } });
+  const askedBefore = host.branchUpdates.asked.length;
+  await restarted.retargetStacked();
+  assert.equal(host.branchUpdates.asked.length, askedBefore);
+});
+
 test("A11-248: a member whose restack conflicted is never closed, whatever its files", async () => {
   const { host, pool, next, closes, emptied } = world({ next: { rounds: 3, conflictBase: { [NEXT]: `merged ${BOTTOM}` } } });
   host.branchUpdates.answers.set(NEXT, { kind: "conflict" });
