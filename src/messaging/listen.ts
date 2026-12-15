@@ -161,7 +161,7 @@ async function wireListener({ config, paired }: { config: MessagingOn; paired: C
   const chairman = paired ?? roomChairman(config, provider);
   const inbound = createInbound({ ledger, chairman, identity: provider.identity });
   const send = speaking(provider.capabilities, (message: { text: string; replyTo?: string; actions?: { label: string; data: string; }[]; }) => provider.send(message));
-  const conversation = createConverse({ chairman, ledger, send, now: deps.now, live: config.liveDelivery, until: ending.signal });
+  const conversation = createConverse({ chairman, ledger, send, now: deps.now, spoken: provider.capabilities.spoken === true, live: config.liveDelivery, until: ending.signal });
   const answers = await listenerAnswers({ ledger, chairman, conversation }, deps);
   return { ledger, chairman, inbound, provider, send, conversation, answers, ending };
 }
