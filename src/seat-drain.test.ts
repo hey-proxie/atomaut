@@ -1,3 +1,4 @@
+// no-token: declaredGhAccount -- every herdr call here is injected or a fake `herdr` on PATH; no case asks which GitHub account the host declares
 /**
  * HEY-69: the drain that delivers a queued chat message as soon as the liaison is free, over an injected herdr and delivery and a temp queue file.
  *
