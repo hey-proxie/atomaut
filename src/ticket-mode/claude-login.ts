@@ -30,7 +30,7 @@ const PANE_TAIL_LINES = 20;
 /** What a pane shows of the login: only `login-expired` is told apart. */
 export type PaneLoginState = "login-expired";
 
-/** What Claude Code says on a pane when its login cannot be used (captured 2026-12-15 on the agents host, Claude Code 2.1.347, and the CLI's own `claude -p` answer). */
+/** What Claude Code says on a pane when its login cannot be used (the words of the 2026-12-15 incident on the agents host, and the CLI's own `claude -p` answer: the fixture pane is built from them, not a verbatim capture). */
 const EXPIRED_TEXT = [/Please run \/login/i, /reached its time limit and cannot be renewed/i, /OAuth token has expired/i, /Invalid API key[^\n]*\/login/i];
 
 /** Whether the screen text `pane` shows the login screen: any of the texts Claude Code says when its login is spent, within the last {@link PANE_TAIL_LINES} lines of it. Otherwise null. PURE. */
