@@ -1,7 +1,7 @@
 /**
  * The text an order is delivered as (HEY-91): who the session is, who sent the order, what to read first, and what a spawned seat is told.
  *
- * Moved, unchanged, from `wake/fyi-queue.ts`, `wake/pull-request-spawn-orders.ts`, `wake/exit-and-limits.ts` and `work-gate/vocabulary.ts`.
+ * Moved, unchanged, from `wake/fyi-queue.ts`, `wake/pull-request-spawn-orders.ts`, `wake/exit-and-limits.ts` and `wake/fyi-delivery-and-limits.ts`.
  *
  * @module
  */
