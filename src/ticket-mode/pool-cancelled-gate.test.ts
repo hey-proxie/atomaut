@@ -47,6 +47,9 @@ function world({ feedback = incident(), rerunnable = true }: { feedback?: FakePu
   return { host, fixture, pool, reruns, events, cardLine };
 }
 
+/** What a board that loads no reviewer's gate, as these do, says once of the pull requests no ticket holds (HEY-31): no part of the watch these tests read. */
+const UNLISTED_LINE = /^.*no ticket holds could not be listed.*\n/m;
+
 /** What the board said to its own log while `run` ran. */
 async function logged(run: () => Promise<void>): Promise<string> {
   const said: string[] = [];
@@ -107,7 +110,7 @@ test("A11-403: #2017's order: a sibling run is in progress when the board first 
   const { host, pool, reruns, events, cardLine } = world();
   host.checksAndClaims.runsInProgress = true;
   const said = await logged(async () => { await pool.watchFeedback(); await pool.watchFeedback(); });
-  assert.deepEqual([reruns(), events(), cardLine(), said], [[], [], null, ""]);
+  assert.deepEqual([reruns(), events(), cardLine(), said.replace(UNLISTED_LINE, "")], [[], [], null, ""]);
   host.checksAndClaims.runsInProgress = false;
   await pool.watchFeedback();
   assert.deepEqual(reruns(), [[CANCELLED_RUN]]);
