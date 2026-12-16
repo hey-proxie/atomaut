@@ -2,8 +2,8 @@
 /**
  * module: what an utterance asks of the listener itself: wake, stop or sleep, by matching the transcript (HEY-70)
  *
- * BEHIND AN INTERFACE (`IntentMatcher`), so that a wake-word engine can replace transcript matching. A stop and a sleep are the WHOLE utterance, so
- * "don't stop the deploy" is a message. A wake phrase is its start, and what follows it is returned as Whisper wrote it.
+ * BEHIND AN INTERFACE (`IntentMatcher`), so that a wake-word engine can replace transcript matching. A stop and a sleep are the WHOLE utterance, with only
+ * filler words around them ("okay, stop"), so "don't stop the deploy" is a message. A wake phrase is its start, and what follows it is returned as Whisper wrote it.
  */
 
 export type IntentKind = "wake" | "stop" | "sleep";
@@ -22,6 +22,9 @@ const SLEEP_PHRASES = Object.freeze([
 /** Words said around a sleep phrase that do not change it: "okay, thanks, you can stop listening now, Claude". */
 const SLEEP_FILLER = Object.freeze(["okay", "ok", "thanks", "thank", "you", "cheers", "alright", "right", "great", "claude", "please", "now", "so"].map((word) => [word]));
 
+/** Words said around a stop phrase that do not change it: "okay, stop", "stop, stop, please", "Claude, just stop now". */
+const STOP_FILLER = Object.freeze(["okay", "ok", "claude", "please", "now", "just", "no", "alright", "right", "wait", "sorry", "hey"].map((word) => [word]));
+
 type Word = Readonly<{ word: string; end: number }>;
 type Phrases = Readonly<Record<IntentKind, readonly (readonly string[])[]>>;
 
@@ -38,7 +41,7 @@ export function createIntentMatcher(settings: Readonly<{ wakePhrases: readonly s
 function matchOf(transcript: string, phrases: Phrases): Match {
   const found = foldedWords(transcript);
   const words = found.map(({ word }) => word);
-  const whole = (["stop", "sleep"] as const).find((kind) => (kind === "sleep" ? isSleep(words, phrases.sleep) : isWhole(words, phrases.stop)));
+  const whole = (["sleep", "stop"] as const).find((kind) => (kind === "sleep" ? isSleep(words, phrases.sleep) : isPhraseWithFiller(words, phrases.stop, STOP_FILLER)));
   if (whole !== undefined) return { kind: whole, rest: "" };
   const woke = phrases.wake.find((phrase) => startsWith(words, phrase));
   return woke === undefined ? { kind: null, rest: "" } : { kind: "wake", rest: textAfter(transcript, found[woke.length - 1].end) };
@@ -66,9 +69,12 @@ function foldedWords(text: string): Word[] {
 const isWhole = (words: readonly string[], phrases: readonly (readonly string[])[]): boolean => words.length > 0 && isMadeOf(words, phrases);
 
 /** Whether `words` is one of the `sleep` phrases, alone or with the {@link SLEEP_FILLER} said around it, and nothing else. */
-function isSleep(words: readonly string[], sleep: readonly (readonly string[])[]): boolean {
-  const hasSleep = words.some((_, at) => sleep.some((phrase) => startsWith(words.slice(at), phrase)));
-  return hasSleep && isWhole(words, [...sleep, ...SLEEP_FILLER]);
+const isSleep = (words: readonly string[], sleep: readonly (readonly string[])[]): boolean => isPhraseWithFiller(words, sleep, SLEEP_FILLER);
+
+/** Whether `words` holds one of `phrases`, and is made of them and the `filler` said around them, and nothing else. */
+function isPhraseWithFiller(words: readonly string[], phrases: readonly (readonly string[])[], filler: readonly (readonly string[])[]): boolean {
+  const hasPhrase = words.some((_, at) => phrases.some((phrase) => startsWith(words.slice(at), phrase)));
+  return hasPhrase && isWhole(words, [...phrases, ...filler]);
 }
 
 /** Whether `words` is one or more of `phrases` and nothing else ("stop, stop"). Each place is tried once, however the phrases overlap. */

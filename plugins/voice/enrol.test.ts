@@ -2,7 +2,7 @@
 /** Enrolment: the recording cut into lines, and the voiceprint made of the sentences among them. The embedder is a stand-in that tells two voices by their loudness. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { enrolmentOf, segmentsOf } from "./enrol.ts";
+import { ENROL_SECONDS, enrolSourceOf, enrolmentOf, framesFor, recordingOf, segmentsOf } from "./enrol.ts";
 import { SAMPLE_RATE } from "./levels.ts";
 import type { Embed } from "./voiceprint.ts";
 
@@ -32,4 +32,27 @@ test("the voiceprint is made of the person's sentences, without a voice that is 
 
 test("too few sentences are refused, saying how many were heard", () => {
   assert.throws(() => enrolmentOf(segmentsOf(recording([[OWNER, 2], [OWNER, 2], [OWNER, 0.5]])), embed), /heard 2 sentences .* needs 5/);
+});
+
+test("--helper enrols from the voice helper in the state directory, and its frames are the recording; without it, the device is recorded", async () => {
+  assert.deepEqual(enrolSourceOf(["--helper"], "/state"), { helper: "/state" });
+  assert.deepEqual(enrolSourceOf(["--device", "MacBook Pro Microphone"], "/state"), { device: "MacBook Pro Microphone" });
+  assert.deepEqual(enrolSourceOf([], "/state"), { device: "default" });
+  const asked: string[] = [];
+  const recorders = {
+    device: async (device: string) => { asked.push(`device ${device}`); return new Int16Array(3); },
+    helper: async function* (stateDir: string) { asked.push(`helper ${stateDir}`); for (;;) yield tone(OWNER, 1); },
+  };
+  const helped = await recordingOf({ helper: "/state" }, recorders);
+  assert.equal(helped.length, ENROL_SECONDS * SAMPLE_RATE);
+  assert.equal(helped[0], OWNER);
+  assert.equal((await recordingOf({ device: "default" }, recorders)).length, 3);
+  assert.deepEqual(asked, ["helper /state", "device default"]);
+});
+
+test("the helper's frames are kept until there are enough, and then the recording is ended", async () => {
+  const controller = new AbortController();
+  async function* frames() { for (let sent = 0; sent < 10; sent += 1) yield Int16Array.from([sent, sent]); }
+  assert.deepEqual(Array.from(await framesFor(frames(), 5, controller)), [0, 0, 1, 1, 2]);
+  assert.equal(controller.signal.aborted, true);
 });

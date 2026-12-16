@@ -36,7 +36,7 @@ export type VoiceSettings = Readonly<{
  */
 export const DEFAULTS: VoiceSettings = Object.freeze({
   sttUrl: "http://127.0.0.1:2022/v1", ttsUrl: "http://127.0.0.1:8880/v1", voice: "af_heart", inputDevice: "default", capture: "ffmpeg",
-  wakePhrases: Object.freeze(["hey claude"]), stopPhrases: Object.freeze(["stop", "stop claude", "claude stop"]),
+  wakePhrases: Object.freeze(["hey claude"]), stopPhrases: Object.freeze(["stop", "stop claude", "claude stop", "stop talking", "stop it", "be quiet", "quiet", "shush", "hold on", "enough"]),
   sleepAfterSeconds: 120, duplex: "half", earcons: true, speak: true,
   endSilenceMs: VAD.endSilenceMs, ack: "earcon", quickEndMs: 600, voiceprint: "off", voiceprintThreshold: 0.35,
 });

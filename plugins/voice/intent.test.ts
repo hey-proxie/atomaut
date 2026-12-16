@@ -22,9 +22,15 @@ test("a stop is the whole utterance: a stop phrase said once or more, and nothin
   for (const heard of ["don't stop the deploy", "stop the worker on HEY-70", "claude, please stop the build"]) assert.equal(kindOf(heard), null, heard);
 });
 
+test("a stop said with filler words around it is still a stop, and the ways people say stop are stops", () => {
+  const stops = ["Okay, stop.", "Stop, stop, please.", "Claude, just stop now.", "No, stop!", "Stop talking.", "Hold on.", "Be quiet, Claude.", "Okay, enough.", "Wait, stop."];
+  for (const heard of stops) assert.equal(kindOf(heard), "stop", heard);
+  for (const heard of ["okay", "wait for the build", "hold on to that ticket", "quiet please in the logs", "just stop the deploy now"]) assert.equal(kindOf(heard), null, heard);
+});
+
 test("a transcript that repeats a stop phrase over and over is judged at once", () => {
   const from = performance.now();
-  assert.equal(kindOf(`${"stop claude stop ".repeat(24)}now`), null);
+  assert.equal(kindOf(`${"stop claude stop ".repeat(24)}the build`), null);
   assert.equal(kindOf("stop claude stop ".repeat(24)), "stop");
   assert.ok(performance.now() - from < 500);
 });

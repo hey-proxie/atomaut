@@ -182,13 +182,13 @@ test("goodbye Claude puts it to sleep, and what is said afterwards is dropped", 
     await room.say("Goodbye, Claude.");
     await room.say("a private remark");
   });
-  assert.deepEqual(heard.did, [...WOKE, "earcon bye", "intent sleep"]);
+  assert.deepEqual(heard.did, [...WOKE, "interrupt", "intent stop", "earcon bye", "intent sleep"]);
 });
 
 test("stop listening over a reply stops the reply and puts it to sleep, so the room is not heard until hey Claude", async () => {
   const said = ["stop listening", "a private remark", "hey claude"];
   const heard = await listen(async (room) => { await room.say("hey claude"); room.queued(true); for (const words of said) await room.say(words); });
-  assert.deepEqual(heard.did, [...WOKE, "interrupt", "earcon bye", "intent sleep", ...WOKE]);
+  assert.deepEqual(heard.did, [...WOKE, "interrupt", "intent stop", "earcon bye", "intent sleep", ...WOKE]);
 });
 
 test("it goes back to sleep after the quiet the project set, which a reply being spoken does not count towards", async () => {

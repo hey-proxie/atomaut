@@ -5,7 +5,7 @@
  * The lines mix short commands with sentences, said close to the microphone and from an arm's length away, since those are what the listener must later hear. Only sentences of a second and a
  * half or more make the voiceprint, as a short one says less about a voice; every utterance is scored against it, so the person sees their short commands pass too.
  */
-import { FRAME_SAMPLES } from "./levels.ts";
+import { FRAME_SAMPLES, SAMPLE_RATE } from "./levels.ts";
 import type { Segment } from "./utterance.ts";
 import { Vad } from "./vad.ts";
 import { type Embed, floatSamples, similarity, voiceprintOf } from "./voiceprint.ts";
@@ -50,4 +50,60 @@ export function enrolmentOf(segments: readonly Segment[], embed: Embed): Enrolme
   if (sentences.length < ENROL_MIN_SENTENCES) throw new Error(`voice: heard ${sentences.length} sentences of a second and a half or more, and enrolment needs ${ENROL_MIN_SENTENCES}: read the lines again, closer to the microphone`);
   const { embedding, kept } = voiceprintOf(sentences.map((segment) => embed(floatSamples(segment.samples))), OUTLIER_BELOW);
   return { embedding, sentences: sentences.length, used: kept, scores: segments.map((segment) => similarity(embed(floatSamples(segment.samples)), embedding)) };
+}
+
+/** Where an enrolment's recording comes from: a microphone through ffmpeg, or the voice helper whose socket is in the state directory `helper`. */
+export type EnrolSource = Readonly<{ device: string } | { helper: string }>;
+
+/** How each source is recorded, for {@link ENROL_SECONDS}: `device` through ffmpeg; `helper` as frames, which {@link framesFor} gathers. */
+export type Recorders = Readonly<{ device: (device: string) => Promise<Int16Array>; helper: (stateDir: string, signal: AbortSignal) => AsyncIterable<Int16Array> }>;
+
+/**
+ * The source the command line `args` names, with `stateDir` the state directory: the voice helper with `--helper`, else `--device`, or the default input.
+ * @param args the command line after `voice:enrol`
+ * @param stateDir the state directory the helper's socket is in
+ */
+export function enrolSourceOf(args: readonly string[], stateDir: string): EnrolSource {
+  if (args.includes("--helper")) return { helper: stateDir };
+  return { device: args.includes("--device") ? args[args.indexOf("--device") + 1] ?? "default" : "default" };
+}
+
+/**
+ * The recording of `source`, made by `recorders`.
+ * @param source where it comes from
+ * @param recorders how each source is recorded
+ */
+export async function recordingOf(source: EnrolSource, recorders: Recorders): Promise<Int16Array> {
+  if ("device" in source) return recorders.device(source.device);
+  const controller = new AbortController();
+  return framesFor(recorders.helper(source.helper, controller.signal), ENROL_SECONDS * SAMPLE_RATE, controller);
+}
+
+/**
+ * The first `samples` of `frames`, joined, and then `controller` aborted, which ends the recording.
+ * @param frames what is recorded, frame by frame
+ * @param samples how many samples to keep
+ * @param controller what ends the recording once there are enough
+ */
+export async function framesFor(frames: AsyncIterable<Int16Array>, samples: number, controller: AbortController): Promise<Int16Array> {
+  const all = new Int16Array(samples);
+  let at = 0;
+  for await (const frame of frames) {
+    at = keptAt(all, frame, at);
+    if (at >= samples) break;
+  }
+  controller.abort();
+  return all.subarray(0, at);
+}
+
+/**
+ * Copies as much of `frame` as fits into `all` at `at`, and answers where the next frame goes.
+ * @param all the recording being filled
+ * @param frame the frame just recorded
+ * @param at where it goes
+ */
+function keptAt(all: Int16Array, frame: Int16Array, at: number): number {
+  const kept = frame.subarray(0, all.length - at);
+  all.set(kept, at);
+  return at + kept.length;
 }

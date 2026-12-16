@@ -278,9 +278,9 @@ class Listener {
     await this.#intent("wake");
   }
 
-  /** Sleeps when asked to ("stop listening"), until the wake phrase. A reply being spoken is stopped, as asking asks for quiet; the liaison's work goes on. */
+  /** Sleeps when asked to ("stop listening"), until the wake phrase. It stops first, as a stop does: the speech, and the liaison's turn, so nothing it was saying is heard after. */
   async #sleepOnRequest(): Promise<void> {
-    if (this.#ports.queue.isBusy()) await this.#ports.interrupt();
+    await this.#stop();
     await this.#goToSleep("bye");
   }
 
