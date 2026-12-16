@@ -13,7 +13,7 @@ import { outOfQueuePulls, outOfQueueWords, type OutOfQueuePull } from "../ticket
 import { conflictNote, conflictingPulls } from "../ticket-mode/board-view/pull-conflict.ts";
 import { pullLabel } from "../ticket-mode/board-view/pull-label.ts";
 import { isParked, runStatus, waitsOn } from "../ticket-mode/board-view/pull-status-and-notes.ts";
-import { cancelledStopNote, reasonOf } from "../ticket-mode/board-view/run-reason.ts";
+import { cancelledStopNote, namingItsStop, reasonOf } from "../ticket-mode/board-view/run-reason.ts";
 import { remainingStepOf, stalledAfterMerge, type PlanStep } from "../ticket-mode/board-view/plan-steps.ts";
 import { openPulls, type ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
 import type { HealthRead, QueueRead } from "./board-reads.ts";
@@ -225,7 +225,7 @@ const showsTrustDefect = (entry: ViewEntry): boolean => entry.phase !== "finishe
 function trustDefectItems(entries: readonly ViewEntry[], now: number): AttentionItem[] {
   return entries.filter((entry) => runStatus(entry, entries) === "needs-you" && showsTrustDefect(entry)).map((entry) => {
     const key = entry.ticket.key;
-    const said = reasonOf(entry, now).line ?? entry.prompt ?? "";
+    const said = namedAtDialog(entry, reasonOf(entry, now).line ?? entry.prompt ?? "");
     const act = `${paneShows(entry)}a person answers the dialog${answersWith(entry)}, and the board's pre-trust (claude-trust.ts) is at fault`;
     return { kind: "trust-defect", key, reason: `${said}${paneWords(entry)}`, since: entry.finishedAt ?? null, act };
   });
@@ -237,11 +237,14 @@ function needsYouItems(entries: readonly ViewEntry[], now: number): AttentionIte
     const { line, question } = reasonOf(entry, now);
     const remaining = remainderBehind(entry, line);
     const key = entry.ticket.key;
-    const said = `${line ?? entry.outcome?.reason ?? entry.prompt ?? "the run asks a person"}${remaining === null ? "" : `. What remains is step ${remaining.step} of ${remaining.of}: ${QUEUE_ACT(key)} starts it`}`;
+    const said = `${namedAtDialog(entry, line ?? entry.outcome?.reason ?? entry.prompt ?? "the run asks a person")}${remaining === null ? "" : `. What remains is step ${remaining.step} of ${remaining.of}: ${QUEUE_ACT(key)} starts it`}`;
     const reason = `${question === null ? said : `${said}; question: ${question}`}${paneWords(entry)}`;
     return { kind: "needs-you", key, reason, since: entry.finishedAt ?? null, act: remaining === null ? needsYouAct(entry) : QUEUE_ACT(key) };
   });
 }
+
+/** `said` of the run `entry`, naming its escalation item as its card does (HEY-136) while it waits at a dialog, whose words reach here unnamed. PURE. */
+const namedAtDialog = (entry: ViewEntry, said: string): string => (entry.waiting === true ? namingItsStop(entry, said) : said);
 
 /** The tool call that starts the plan step the finished run `key` left: `queue` queues it, where `retry` would only make the run's pull requests again (HEY-106). */
 const QUEUE_ACT = (key: string): string => `queue(keys: ["${key}"])`;

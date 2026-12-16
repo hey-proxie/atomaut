@@ -52,7 +52,7 @@ test("A11-213: a run that ended needs-human on a disputed review reads Needs you
   const reason = `${PR} is blocked by "this step permits only a shrink"; the ticket says "by the chairman's decision on 2026-10-24", so I replied and made no change.`;
   const entry = finished({ outcome: { kind: "needs-human", reason } });
   assert.equal(runStatus(entry), "needs-you");
-  assert.equal(reasonOf(entry).line, reason);
+  assert.equal(reasonOf(entry).line, `Off the escalation list: ${reason}`);
   assert.ok(reasonOf(entry).line?.includes(PR) && reasonOf(entry).line?.includes("this step permits only a shrink"));
 });
 

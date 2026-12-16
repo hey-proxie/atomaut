@@ -108,7 +108,7 @@ test("A11-178: when the tracker cannot put the ticket back, the run reads Needs 
   finishedOn(made, { by: "integration" });
   await made.pool.refreshTracker();
   assert.deepEqual([run(made).phase, runStatus(run(made)), run(made).reopenFailure], ["finished", "needs-you", "Linear answered 502: bad gateway"]);
-  assert.equal(reasonOf(run(made)).line, `Done in the tracker, but its last merged pull request declared Partial: ${PARTIAL}; the board could not put it back (Linear answered 502: bad gateway)`);
+  assert.equal(reasonOf(run(made)).line, `Off the escalation list: Done in the tracker, but its last merged pull request declared Partial: ${PARTIAL}; the board could not put it back (Linear answered 502: bad gateway)`);
   made.refusal.message = null;
   await made.pool.refreshTracker();
   assert.deepEqual([run(made).phase, run(made).reopenFailure, made.tracker.ticketOf("NBF-1")?.status, run(made).steps?.length], ["queued", undefined, "In Progress", 1], "tried again, put back, and the step queued");
@@ -119,7 +119,7 @@ test("A11-178: a tracker that cannot undo a completion (no such operation) leave
   finishedOn(made, { by: "integration" });
   await made.pool.refreshTracker();
   assert.deepEqual([run(made).phase, runStatus(run(made)), run(made).reopenFailure], ["finished", "needs-you", "the tracker cannot put a ticket back"]);
-  assert.match(reasonOf(run(made)).line ?? "", /^Done in the tracker, but its last merged pull request declared Partial: step 1 of 3.*; the board could not put it back \(the tracker cannot put a ticket back\)$/);
+  assert.match(reasonOf(run(made)).line ?? "", /^Off the escalation list: Done in the tracker, but its last merged pull request declared Partial: step 1 of 3.*; the board could not put it back \(the tracker cannot put a ticket back\)$/);
 });
 
 test("A11-178: a tracker that cannot say who completed the ticket flags the run, with the tracker's own words, and moves nothing", async () => {

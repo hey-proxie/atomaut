@@ -7,20 +7,21 @@
  * verdict stands.
  */
 import type { PullRead } from "./board-view/pull-review-state.ts";
+import { DECISION_ASK_OPENING } from "./escalation.ts";
 import { openPulls, type ViewEntry } from "./board-view/view-types-and-filters.ts";
 
 /** The most of a verdict the note quotes, in characters: a decision and two short readings. The whole verdict is on the pull request. */
 export const DECISION_NOTE_CHARS = 1200;
 
 /** How a decision note reads once written: the board recognises its own `handedBack` by this form, as it does a stale block's, and clears no other. */
-export const DECISION_VERDICT_LINE = /^The reviewer asks for a decision on \S+ at `[^`]*`: /;
+export const DECISION_VERDICT_LINE = new RegExp(`^${DECISION_ASK_OPENING}\\S+ at \`[^\`]*\`: `);
 
 /** Whether `text` is a decision note the board wrote. PURE. */
 export const isDecisionVerdictNote = (text: string | undefined): boolean => text !== undefined && DECISION_VERDICT_LINE.test(text);
 
 /** The note for the verdict `body` on the pull request at `url` and its `head`: the sentence that names them, then the verdict quoted. PURE. */
 export const decisionVerdictNote = (url: string, head: string, body: string): string =>
-  `The reviewer asks for a decision on ${url} at \`${head.slice(0, 8)}\`: \n\n${cutAtLine(body.trim()).split("\n").map((line) => `> ${line}`.trimEnd()).join("\n")}`;
+  `${DECISION_ASK_OPENING}${url} at \`${head.slice(0, 8)}\`: \n\n${cutAtLine(body.trim()).split("\n").map((line) => `> ${line}`.trimEnd()).join("\n")}`;
 
 /** `text` cut to {@link DECISION_NOTE_CHARS} at the end of a line, saying that it was; a first line that long is cut where it stands. PURE. */
 function cutAtLine(text: string): string {

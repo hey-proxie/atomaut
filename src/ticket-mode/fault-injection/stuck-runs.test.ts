@@ -27,7 +27,7 @@ test("a run whose card says why is not stuck: a worker's working note, a crash w
   queue = changed(queue, "FIX-2", { phase: "finished", finishedAt: NOW, outcome: { kind: "crashed", reason: "its herdr workspace is gone" } } as Partial<Entry>);
   queue = changed(queue, "FIX-3", { phase: "running", startedAt: NOW, waiting: true, prompt: "Do you trust this folder?" } as Partial<Entry>);
   assert.deepEqual(verdicts(queue, NOW).map(({ key, reason }) => [key, reason]), [
-    ["FIX-1", "running the suite"], ["FIX-2", "its herdr workspace is gone"], ["FIX-3", "Waiting on a person: Do you trust this folder?"],
+    ["FIX-1", "running the suite"], ["FIX-2", "its herdr workspace is gone"], ["FIX-3", "Off the escalation list: Waiting on a person: Do you trust this folder?"],
   ]);
   assert.ok(verdicts(queue, NOW).every((verdict) => !isStuck(verdict)));
 });

@@ -115,7 +115,7 @@ const STALLED_589: ViewEntry = { ticket: { key: "A11-589", url: "u", branch: "b"
 
 test("HEY-106: a finished run stalled with a plan step left names that step and the one action that starts it: queue, not retry", () => {
   const item = needsYouItemOf(STALLED_589);
-  assert.equal(item.reason, `Partial merged: ${PARTIAL}. Step 1 is not after step 1: nothing was queued. What remains is step 2 of 2: queue(keys: ["A11-589"]) starts it`);
+  assert.equal(item.reason, `Off the escalation list: Partial merged: ${PARTIAL}. Step 1 is not after step 1: nothing was queued. What remains is step 2 of 2: queue(keys: ["A11-589"]) starts it`);
   assert.equal(item.act, "queue(keys: [\"A11-589\"])");
 });
 
@@ -299,4 +299,15 @@ test("HEY-5: an idle item does not hide the same run's stalled item, which the o
   const stalled = { at: NOW - HOUR, kind: "stalled" as const, key: "HEY-2", target: "HEY-2", reason: "no event for 4 hours", since: NOW - 5 * HOUR, act: "respond(key: \"HEY-2\")" };
   const items = attentionItems({ asks: [], queue: queueOf([idleRun(11)]), health: quiet, signals: [stalled] }, NOW);
   assert.deepEqual(items.map(({ kind }) => kind), ["idle-at-prompt", "stalled"]);
+});
+
+/** The `needs-you` reason `needs_attention` gives a running run waiting at a dialog, with the `working` note it left. */
+const dialogReason = (working?: ViewEntry["working"]): string => {
+  const entry: ViewEntry = { ticket: { key: "A11-468", url: "u", branch: "b" }, phase: "running", startedAt: NOW - HOUR, workspace: "w8", pane: "w8-1", waiting: true, prompt: "Which database?", working };
+  return attentionItems({ asks: [], queue: queueOf([entry]), health: quiet }, NOW).find(({ kind }) => kind === "needs-you")?.reason ?? "";
+};
+
+test("HEY-136: a run at a dialog is off the list in needs_attention as on its card, with a working note too", () => {
+  assert.match(dialogReason(), /^Off the escalation list: Which database\?/);
+  assert.match(dialogReason({ reason: "step 2", at: NOW - HOUR }), /^Off the escalation list: step 2/);
 });

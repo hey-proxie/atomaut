@@ -113,7 +113,7 @@ test("A11-221, A11-496: a reviewer stuck on a dialog again after its fresh start
   await pool.watchFeedback();
   assert.equal(entry().handedBack, NOTE);
   assert.equal(runStatus(entry() as never), "needs-you");
-  assert.equal(reasonOf(entry() as never).line, NOTE);
+  assert.equal(reasonOf(entry() as never).line, `Off the escalation list: ${NOTE}`);
   const written = JSON.stringify(entry());
   await pool.reviewNewHeads();
   await pool.watchFeedback();

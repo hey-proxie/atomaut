@@ -76,7 +76,7 @@ test("A11-258: a needs-human about something unrelated to its pull requests is l
   await made.pool.refreshTracker();
   assert.equal(kept(made), before, "still parked, with its question, and nothing queued or completed");
   assert.deepEqual([closed(made), runStatus(run(made)), made.tracker.ticketOf("NBF-1")?.statusType], [[], "needs-you", "started"]);
-  assert.equal(reasonOf(run(made)).line, "which of the two colours should the empty state use?");
+  assert.equal(reasonOf(run(made)).line, "Off the escalation list: which of the two colours should the empty state use?");
 });
 
 test("A11-258: a needs-human whose ticket the tracker cancelled is not said to have its blocker cleared", async () => {
@@ -132,6 +132,6 @@ test("A11-258: a needs-human release whose Partial names the plan's last step qu
   await made.pool.refreshTracker();
   const stuck = run(made);
   assert.deepEqual([stuck.phase, stuck.workspace, runStatus(stuck)], ["finished", undefined, "needs-you"], "released, and a person is asked what to do with a Partial on the last step");
-  assert.match(reasonOf(stuck).line ?? "", /^the blocker cleared: a11ign\/agent-org #1885 merged; Partial merged: step 2 of 2: the rest\. It names step 2 of 2, the last, with Partial/);
-  assert.equal(reasonOf(stuck).question, QUESTION);
+  assert.match(reasonOf(stuck).line ?? "", /^Off the escalation list: the blocker cleared: a11ign\/agent-org #1885 merged; Partial merged: step 2 of 2: the rest\. It names step 2 of 2, the last, with Partial/);
+  assert.equal(reasonOf(stuck).question, `Off the escalation list: ${QUESTION}`);
 });

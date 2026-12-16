@@ -144,14 +144,14 @@ test("a run that needs a person logs it once, and its answer when the person giv
   let queue = markRunning(markStarting(enqueue(emptyQueue(1), [ticket("A")], choice, 1), "A", 2, worker), "A", "w1", "w1:p1");
   queue = observe(queue, "A", "blocked", "Allow this command?", 3);
   queue = observe(queue, "A", "blocked", "Allow this command?", 4);
-  assert.deepEqual(bodies(queue).slice(-1), [{ kind: "needs-you", reason: "Allow this command?" }]);
+  assert.deepEqual(bodies(queue).slice(-1), [{ kind: "needs-you", reason: "Off the escalation list: Allow this command?" }]);
   queue = observe(queue, "A", "working", undefined, 5);
   queue = observe(queue, "A", "working", undefined, 6);
   assert.deepEqual(bodies(queue).slice(-1), [{ kind: "answered", by: "terminal" }]);
   assert.deepEqual(kinds(queue), ["queued", "started", "needs-you", "answered"]);
 
   const asked = finishedA({ kind: "needs-human", reason: "which of the two?\nsecond line" });
-  assert.deepEqual(bodies(asked).slice(-2), [{ kind: "finished", outcome: "needs-human", reason: "which of the two?" }, { kind: "needs-you", reason: "which of the two?" }]);
+  assert.deepEqual(bodies(asked).slice(-2), [{ kind: "finished", outcome: "needs-human", reason: "which of the two?" }, { kind: "needs-you", reason: "Off the escalation list: which of the two?" }]);
   const withPull = finishedA({ kind: "needs-human", reason: "which?" });
   const answered = respond({ ...withPull, entries: withPull.entries.map((entry) => ({ ...entry, review: PRS })) }, "A", 8);
   assert.deepEqual(bodies(answered).slice(-2), [{ kind: "answered", by: "respond" }, { kind: "round", cause: "asked", reason: null }]);
@@ -181,7 +181,7 @@ test("the board's hand-back at its cap of rounds (of a run it does not watch, he
   assert.deepEqual([kinds(handed).slice(-1), needsYou(handed)], [["needs-you"], needsYou(parked) + 1]);
   assert.equal(needsYou(checkRound(handed, "A", "still red", 10, {})), needsYou(handed), "the same words again is no new event");
   const noted = recordStaleBlock(finishedA(), "A", "changes requested at h1 for 90 minutes with no push", 9);
-  assert.deepEqual(bodies(noted).slice(-1), [{ kind: "needs-you", reason: "changes requested at h1 for 90 minutes with no push" }]);
+  assert.deepEqual(bodies(noted).slice(-1), [{ kind: "needs-you", reason: "Off the escalation list: changes requested at h1 for 90 minutes with no push" }]);
   assert.equal(logOf(recordStaleBlock(noted, "A", "changes requested at h1 for 90 minutes with no push", 10), "A").length, logOf(noted, "A").length);
 });
 

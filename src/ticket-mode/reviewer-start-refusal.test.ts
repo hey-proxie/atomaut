@@ -82,7 +82,7 @@ test("A11-241: the second identical refusal is Needs you, and the card says herd
   const run = await refusedRun();
   await refusedTwice(run);
   const { line } = reasonOf(run.view());
-  assert.match(line ?? "", /^a11ign\/nbl-ui-netbox #11: herdr refused to start "reviewer-nbl-ui-netbox-11" \(invalid_agent_name: agent name must start with a lowercase letter/);
+  assert.match(line ?? "", /^Off the escalation list: a11ign\/nbl-ui-netbox #11: herdr refused to start "reviewer-nbl-ui-netbox-11" \(invalid_agent_name: agent name must start with a lowercase letter/);
   assert.doesNotMatch(line ?? "", /workspace it opened/, "the changing note about the closed workspace is not what the card says");
   assert.equal(run.needsYouEvents(), 1);
 });
