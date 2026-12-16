@@ -10,12 +10,16 @@ const FAILED_EXIT = 1;
 /** The exit status for `error`, which stopped a daemon from starting: a host file the settings refuse is still refused at the next start, and anything else may be gone by then, so it is restarted. */
 export const startExitCode = (error: unknown): number => error instanceof TicketSettingsRefusal ? REFUSED_EXIT : FAILED_EXIT;
 
-/** Ends the process with the refusal's status when `server` cannot listen on `port`, saying so through `say`. Once `server` listens, its errors are a crash again. Call it before `listen`. */
+/** Ends the process with the refusal's status when `server` cannot listen on `port`, saying so through `say`. Call it before `listen`. */
 export function refuseIfUnlistenable(server: Server, port: number, say: (line: string) => void): void {
-  const refuse = (error: Error) => {
+  onListenFailure(server, (error) => {
     say(`cannot listen on 127.0.0.1:${port}: ${error.message}`);
     process.exit(REFUSED_EXIT);
-  };
-  server.once("error", refuse);
-  server.once("listening", () => server.off("error", refuse));
+  });
+}
+
+/** Calls `failed` with the error that stops `server` from listening. Once `server` listens this handler is gone, so a later error of it is a crash and not a failed start. Call it before `listen`. */
+export function onListenFailure(server: Server, failed: (error: Error) => void): void {
+  server.once("error", failed);
+  server.once("listening", () => server.off("error", failed));
 }

@@ -669,3 +669,11 @@ test("A11-435: a machine names how many past runs of a kind the queue footer nee
     assert.throws(() => parseTicketSettings({ clones, tickets: { suggestMinSample } }), /`tickets\.suggestMinSample` in the host file must be a whole number of 1 or more/);
   }
 });
+
+test("HEY-123: a port past 65535, which `listen` would throw on at every start, is refused by its field, so the start is not restarted", () => {
+  const clones = { app: "/repo/app" };
+  for (const [field, tickets] of [["port", { port: 65_536 }], ["uiPort", { uiPort: 70_000 }]] as const) {
+    assert.throws(() => parseTicketSettings({ clones, tickets }), new RegExp(`tickets\\.${field}\` in the host file must be a port from 1 to 65535`));
+  }
+  assert.equal(parseTicketSettings({ clones, tickets: { uiPort: 65_535 } }).uiPort, 65_535);
+});
