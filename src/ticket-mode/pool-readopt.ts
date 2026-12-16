@@ -22,7 +22,7 @@ import { markPublishRunning, publishFailed, unpark } from "./queue/queue-transit
 import { adoptCrashed, adoptStarting, loseInRestart, requeueStarting, agentNotOpened } from "./queue/queue-readopt.ts";
 import { joined, markWriterRunning, writerEnded } from "./queue.ts";
 import { HERDR_CALL_MS } from "./pool-herdr.ts";
-import { capPane, raisePanes } from "./run-scope/cap-pane.ts";
+import { scopePane, raisePanes } from "./run-scope/scope-pane.ts";
 import { runUnitName } from "./run-scope/scope.ts";
 
 /** Why a publish run or a new-ticket run herdr no longer has is failed. */
@@ -32,7 +32,7 @@ const RESTARTED = "the pool restarted while it was running";
  * After a restart: every run the file holds as `starting` or `running` is looked up in herdr's listing by its name. One that herdr lists with a pane is adopted ({@link adoptRun}); one it does not list, or lists with
  * its pane gone, ended lost in a restart and is queued again once if the board has no pull request on record for it ({@link loseInRestart}); its worktree is kept either way. A parked run herdr no longer lists is unparked, keeping its
  * outcome. A publish run or a new-ticket run is adopted the same way when it was starting, and failed when herdr no longer has it. It reads herdr's listing and the queue file and nothing else: a run herdr lists is
- * adopted as it is, its pane sent no key, no prompt and no second start (A11-78). Each run it lists with a pane is put in its scope ({@link capListed}).
+ * adopted as it is, its pane sent no key, no prompt and no second start (A11-78). Each run it lists with a pane is put in its scope ({@link scopeListed}).
  */
 export async function reconcile(ctx: PoolContext): Promise<void> {
   const { store } = ctx;
@@ -54,7 +54,7 @@ export async function reconcile(ctx: PoolContext): Promise<void> {
   }
   reconcilePublish(ctx, withPane, listed);
   reconcileWriters(ctx, withPane, listed);
-  await capListed(ctx, withPane);
+  await scopeListed(ctx, withPane);
 }
 
 /** herdr's listing of the board of `ctx` by agent name, or null when it cannot be read. Listed without holding the loop (A11-282): each unknown agent it lists is a pane read besides. */
@@ -73,11 +73,11 @@ const panesIn = (listed: ReadonlyMap<string, ListedAgent>) => (name: string): Li
  * The runs' scopes and OOM scores, checked again while the instance of `ctx` runs (HEY-141): a herdr that restarted gave its restored panes new shells outside every scope, and the panes that are no run's have
  * herdr's own score. Each run herdr lists with a pane is put in its scope when it is not, a reviewer too, whose peaks are learnt from its scope (HEY-143), and every pane is raised to a run's score.
  */
-export async function keepRunsCapped(ctx: PoolContext): Promise<void> {
+export async function keepRunsScoped(ctx: PoolContext): Promise<void> {
   if (ctx.deps.runScopes === undefined) return;
   const listed = await listedByName(ctx);
   if (listed === null) return;
-  await capListed(ctx, panesIn(listed));
+  await scopeListed(ctx, panesIn(listed));
   await raisePanes(ctx);
 }
 
@@ -196,11 +196,11 @@ export function readoptCrashed(ctx: PoolContext, agents: readonly ListedAgent[])
 type Seated = Readonly<{ name: string; runId: string; label: string }>;
 
 /** Scope each run of `ctx` that `withPane` says herdr still lists with a pane, as one started now is (HEY-141): a run open before this release is moved without its pane or herdr being restarted, and one already in its scope has an earlier release's memory cap lifted (HEY-143). */
-async function capListed(ctx: PoolContext, withPane: (name: string) => ListedAgent | undefined): Promise<void> {
+async function scopeListed(ctx: PoolContext, withPane: (name: string) => ListedAgent | undefined): Promise<void> {
   const runs = new Map(seatedRuns(ctx).map((run) => [run.name, run]));
   for (const { name, runId, label } of runs.values()) {
     const workspace = withPane(name)?.workspace;
-    if (workspace !== undefined) await capPane(ctx, { label, unit: runUnitName(runId), pane: rootPaneOf(workspace) });
+    if (workspace !== undefined) await scopePane(ctx, { label, unit: runUnitName(runId), pane: rootPaneOf(workspace) });
   }
 }
 

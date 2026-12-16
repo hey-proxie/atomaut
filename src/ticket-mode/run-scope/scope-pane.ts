@@ -1,7 +1,7 @@
 // @ts-check
 /**
  * Put the run in one of the pool's panes in its scope, and raise the other panes' OOM scores (HEY-141): herdr names each pane's shell, and `scope.ts` moves or raises it. This never throws: a run that cannot
- * be put in a scope runs, and the log says so once. No scope has a memory cap (HEY-143); the names that say "cap" are older.
+ * be put in a scope runs, and the log says so once. No scope has a memory cap (HEY-143).
  */
 import { HERDR_CALL_MS } from "../pool-herdr.ts";
 import { type PoolContext } from "../pool-context.ts";
@@ -15,26 +15,26 @@ export type RunPane = Readonly<{ label: string; unit: string; pane: string }>;
  * Put the run in the pane `run` of the pool `ctx` in its scope. A pool given no `runScopes` makes none. A pane is taken by one caller at a time, and a second one waits for it: a start and the sweep would
  * otherwise both find the shell in herdr's cgroup and each make a scope.
  */
-export async function capPane(ctx: PoolContext, run: RunPane): Promise<void> {
+export async function scopePane(ctx: PoolContext, run: RunPane): Promise<void> {
   const seams = ctx.deps.runScopes;
   if (seams === undefined) return;
-  const underWay = ctx.capping.get(run.pane);
+  const underWay = ctx.scoping.get(run.pane);
   if (underWay !== undefined) return underWay;
-  const capping = capAndSay(ctx, seams, run).finally(() => ctx.capping.delete(run.pane));
-  ctx.capping.set(run.pane, capping);
-  return capping;
+  const scoping = scopeAndSay(ctx, seams, run).finally(() => ctx.scoping.delete(run.pane));
+  ctx.scoping.set(run.pane, scoping);
+  return scoping;
 }
 
 /** Put the run in the pane `run` of the pool `ctx` in its scope over `seams`, and say what was wrong. */
-async function capAndSay(ctx: PoolContext, seams: ScopeSeams, run: RunPane): Promise<void> {
-  const problem = await capProblem(ctx, seams, run);
+async function scopeAndSay(ctx: PoolContext, seams: ScopeSeams, run: RunPane): Promise<void> {
+  const problem = await scopeProblem(ctx, seams, run);
   if (problem !== null) sayOnce(ctx, run, problem);
 }
 
 /** Say `problem` for the pane of `run`, once while the instance of `ctx` runs: the pane is tried again every minute. */
 function sayOnce(ctx: PoolContext, run: RunPane, problem: string): void {
-  if (ctx.capSaid.has(run.pane)) return;
-  ctx.capSaid.add(run.pane);
+  if (ctx.scopeSaid.has(run.pane)) return;
+  ctx.scopeSaid.add(run.pane);
   log(`${run.label}: ${problem}`);
 }
 
@@ -50,7 +50,7 @@ export async function raisePanes(ctx: PoolContext): Promise<void> {
 }
 
 /** What was wrong with the scope of the run in the pane of `run`, in the pool `ctx`, over `seams`, in the words the log says, or null. */
-async function capProblem(ctx: PoolContext, seams: ScopeSeams, run: RunPane): Promise<string | null> {
+async function scopeProblem(ctx: PoolContext, seams: ScopeSeams, run: RunPane): Promise<string | null> {
   try {
     return await scopeShell(seams, { unit: run.unit, at: ctx.now(), shellPid: await shellOf(ctx, run.pane) });
   } catch (err) {

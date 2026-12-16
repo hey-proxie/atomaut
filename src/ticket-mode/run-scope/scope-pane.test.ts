@@ -13,10 +13,10 @@ const SHELL = 4000;
 const REVIEWER_SHELL = 5000;
 const NAME = herdrName("NBF-1");
 
-const created = (made: ReturnType<typeof capping>) => made.herdr.calls.find((args) => args.includes("create"))!;
+const created = (made: ReturnType<typeof scoping>) => made.herdr.calls.find((args) => args.includes("create"))!;
 
 /** A pool that scopes runs, over a herdr that names every pane's shell and a host that refuses the scope for `refusal`, with the order of herdr's and busctl's calls. */
-function capping(refusal?: string) {
+function scoping(refusal?: string) {
   const made = poolFixture();
   const order: string[] = [];
   const host = fakeHost({ [SHELL]: inHerdr(), [REVIEWER_SHELL]: inHerdr() }, { refuse: () => refusal });
@@ -32,20 +32,20 @@ function capping(refusal?: string) {
     await host.seams.busctl(args);
   };
   const runScopes = { ...host.seams, busctl };
-  return { ...made, host, order, capped: () => made.restart({ herdr, runScopes }) };
+  return { ...made, host, order, scoped: () => made.restart({ herdr, runScopes }) };
 }
 
 test("HEY-141: a run's shell is in its own scope before its agent starts, and carries the unit's name", async () => {
-  const made = capping();
-  await made.capped().tick();
+  const made = scoping();
+  await made.scoped().tick();
   assert.deepEqual(made.order, ["workspace create", "busctl", "agent start"]);
   assert.ok(made.host.processes[SHELL]!.cgroup.endsWith("/agent-org-run-NBF_1-100.scope"));
   assert.ok(created(made).includes("AGENT_ORG_RUN_UNIT=agent-org-run-NBF_1"), created(made).join(" "));
 });
 
 test("HEY-141: a host that refuses the scope still starts the run, and the log says once that it is not in a scope", async () => {
-  const made = capping("Failed to connect to bus");
-  const said = await logged(() => made.capped().tick());
+  const made = scoping("Failed to connect to bus");
+  const said = await logged(() => made.scoped().tick());
   assert.equal(made.entry("NBF-1").phase, "running");
   assert.equal(said.filter((line) => line.includes("NBF-1: run scope not made (Failed to connect to bus); the run is not in a scope")).length, 1, said.join(""));
   assert.equal(made.host.processes[SHELL]!.score, 500);
@@ -58,41 +58,41 @@ test("HEY-141: a pool given no runScopes asks herdr for no shell and names no un
 });
 
 test("HEY-141: a run already open when the instance starts is moved into its scope", async () => {
-  const made = capping();
+  const made = scoping();
   await made.pool.tick();
   made.status.set(NAME, "working");
   assert.deepEqual(made.host.calls, []);
-  await made.capped().reconcile();
+  await made.scoped().reconcile();
   assert.ok(made.host.processes[SHELL]!.cgroup.endsWith("/agent-org-run-NBF_1-100.scope"));
 });
 
 test("HEY-141: the sweep scopes a run whose pane herdr restored, and raises a pane that is no run's without moving it", async () => {
-  const made = capping();
+  const made = scoping();
   await made.pool.tick();
   made.status.set(NAME, "working");
-  await made.capped().keepRunsCapped();
+  await made.scoped().keepRunsScoped();
   assert.ok(made.host.processes[SHELL]!.cgroup.endsWith("/agent-org-run-NBF_1-100.scope"));
   assert.deepEqual([made.host.processes[REVIEWER_SHELL]!.cgroup, made.host.processes[REVIEWER_SHELL]!.score], [HERDR_CGROUP, 500]);
 });
 
 test("HEY-141: on a host that refuses the scope, the sweep says once for a pane that its run is not in a scope", async () => {
-  const made = capping("Failed to connect to bus");
-  const pool = made.capped();
+  const made = scoping("Failed to connect to bus");
+  const pool = made.scoped();
   const said = await logged(async () => {
     await pool.tick();
     made.status.set(NAME, "working");
-    await pool.keepRunsCapped();
-    await pool.keepRunsCapped();
+    await pool.keepRunsScoped();
+    await pool.keepRunsScoped();
   });
   assert.equal(said.filter((line) => line.includes("the run is not in a scope")).length, 1, said.join(""));
 });
 
 test("HEY-141: a pane two callers take at once gets one scope, and neither says it is not in one", async () => {
-  const made = capping();
+  const made = scoping();
   await made.pool.tick();
   made.status.set(NAME, "working");
-  const pool = made.capped();
-  const said = await logged(async () => { await Promise.all([pool.keepRunsCapped(), pool.keepRunsCapped()]); });
+  const pool = made.scoped();
+  const said = await logged(async () => { await Promise.all([pool.keepRunsScoped(), pool.keepRunsScoped()]); });
   assert.deepEqual(made.order.filter((step) => step === "busctl"), ["busctl"]);
   assert.deepEqual(said.filter((line) => line.includes("not in a scope")), []);
 });
@@ -101,7 +101,7 @@ test("HEY-141: the server sweeps the panes every minute", () => {
   const swept: number[] = [];
   const scheduled: { run: () => void; ms: number }[] = [];
   const idle = { watchFeedback: async () => {}, releaseReviewers: async () => {}, retargetStacked: async () => {}, rebaseStacked: async () => {}, reviewNewHeads: async () => {} };
-  startFeedbackSweeps({ ...idle, keepRunsCapped: async () => { swept.push(scheduled.length); } }, (run, ms) => { scheduled.push({ run, ms }); });
+  startFeedbackSweeps({ ...idle, keepRunsScoped: async () => { swept.push(scheduled.length); } }, (run, ms) => { scheduled.push({ run, ms }); });
   const everyMinute = scheduled.filter(({ ms }) => ms === REVIEW_START_MS);
   everyMinute.forEach(({ run }) => run());
   assert.equal(swept.length, 1);
@@ -123,7 +123,7 @@ function captureInto(said: string[]): () => void {
 }
 
 test("HEY-143: a reviewer's pane is moved into a scope of its own, so that its peaks are measured", async () => {
-  const made = capping();
+  const made = scoping();
   const seat = "reviewer-nbl-ui-netbox-7";
   const shell = 6000;
   const host = fakeHost({ [shell]: inHerdr() });
@@ -133,16 +133,16 @@ test("HEY-143: a reviewer's pane is moved into a scope of its own, so that its p
     if (args.includes("pane") && args.includes("list")) return JSON.stringify({ result: { panes: [] } });
     return made.herdr.run(args);
   };
-  await made.restart({ herdr, runScopes: host.seams, reviewerHeads: new Map([[seat, "h1"]]) }).keepRunsCapped();
+  await made.restart({ herdr, runScopes: host.seams, reviewerHeads: new Map([[seat, "h1"]]) }).keepRunsScoped();
   assert.match(host.processes[shell]!.cgroup, /\/agent-org-run-reviewer_nbl_ui_netbox_7-\d+\.scope$/);
 });
 
 test("HEY-143: the sweep lifts the caps of a scope an earlier release made", async () => {
-  const made = capping();
+  const made = scoping();
   await made.pool.tick();
   made.status.set(NAME, "working");
   const scope = "agent-org-run-NBF_1-7.scope";
   made.host.processes[SHELL]!.cgroup = `/user.slice/agent-org-runs.slice/${scope}`;
-  await made.capped().keepRunsCapped();
+  await made.scoped().keepRunsScoped();
   assert.deepEqual(made.host.calls, [liftCapsArgs(scope)]);
 });

@@ -58,7 +58,7 @@ import { trackerWritingOf } from "../plugins/registry.ts";
 import { checkRunBrief } from "./pool-check-runs.ts";
 import { isCheckRun, VERIFIER_EFFORT, VERIFIER_MODEL } from "./after-merge/verify.ts";
 import { settleSessions } from "./pool-sessions.ts";
-import { capPane } from "./run-scope/cap-pane.ts";
+import { scopePane } from "./run-scope/scope-pane.ts";
 import { fitGate, recordFitWaits, type Wait, waitKept, forgetBoardWaits, boardRunLabel } from "./host-pressure/pool-fit.ts";
 import { PUBLISH_KEYS, roleRunKeys, writerRole } from "./host-pressure/run-keys.ts";
 import { RUN_UNIT_ENV, runUnitName } from "./run-scope/scope.ts";
@@ -575,7 +575,7 @@ async function startAgent(ctx: PoolContext, place: RunPlace & Readonly<{ runId?:
   // A run queued again at once opens its workspace after the close of the one it replaces, as when that close held the loop (A11-282).
   if (closesOut(ctx)) await closesSettled(ctx);
   const run = readRunner(ctx);
-  const opened = await openCappedPane(ctx, place, { env, label: what });
+  const opened = await openScopedPane(ctx, place, { env, label: what });
   try {
     await startOnceShellReady(ctx, agentStartArgs(place.name, "claude", opened.pane, [...tail], session));
   } catch (err) {
@@ -595,13 +595,13 @@ async function startAgent(ctx: PoolContext, place: RunPlace & Readonly<{ runId?:
  * Open the workspace of `place` in the pool `ctx`, with the env of `shell` in its shell, and put the shell in its run's scope before anything starts in it (HEY-141). The unit is named after `place.runId`, or after the
  * workspace for a run of the board's own, and its `label` is what the log calls the run. THROWS with herdr's reason when no pane opens.
  */
-async function openCappedPane(ctx: PoolContext, place: RunPlace & Readonly<{ runId?: string }>, shell: Readonly<{ env: Record<string, string>; label: string }>): Promise<{ pane: string; workspace: string }> {
+async function openScopedPane(ctx: PoolContext, place: RunPlace & Readonly<{ runId?: string }>, shell: Readonly<{ env: Record<string, string>; label: string }>): Promise<{ pane: string; workspace: string }> {
   const { env, label } = shell;
   const unit = runUnitName(place.runId ?? place.name);
   const paneEnv = ctx.deps.runScopes === undefined ? env : { ...env, [RUN_UNIT_ENV]: unit };
   const opened = await openPaneAsync(readRunner(ctx), place.name, paneEnv, place.folder, { ...ctx.session, tmpBase: ctx.runTmpBase });
   if ("refusal" in opened) throw new Error(opened.refusal, { cause: opened.cause });
-  await capPane(ctx, { label, unit, pane: opened.pane });
+  await scopePane(ctx, { label, unit, pane: opened.pane });
   return opened;
 }
 
