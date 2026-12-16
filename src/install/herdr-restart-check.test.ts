@@ -334,8 +334,8 @@ test("HEY-32: a unit systemd no longer holds is not reported as left running", a
 });
 
 test("HEY-32: a command asked to end while it works stops its unit and removes its temporary directory", async () => {
-  const asked = new AbortController();
-  const run = await check({}, { stopped: asked.signal, wait: async () => asked.abort() });
+  const interrupt = new AbortController();
+  const run = await check({}, { stopped: interrupt.signal, wait: async () => interrupt.abort() });
   assert.ok(run.of("herdr").length > 0, "it was at work when it was asked");
   assert.ok(!run.of("herdr").some((call) => call.args.includes("prompt")), "nothing is prompted afterwards");
   assert.equal(run.result.code, 1);
