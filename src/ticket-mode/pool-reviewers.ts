@@ -1004,7 +1004,7 @@ async function freshReviewerOnce(ctx: PoolContext, port: ReviewerPort, { url, st
 }
 
 /** Logs `line` once per `key`: the pool looks at the same pull request on every sweep. */
-function sayOnce(ctx: PoolContext, key: string, line: string): void {
+export function sayOnce(ctx: PoolContext, key: string, line: string): void {
   if (ctx.refusedHeads.has(key)) return;
   ctx.refusedHeads.add(key);
   log(line);

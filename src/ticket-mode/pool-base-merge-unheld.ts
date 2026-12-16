@@ -8,6 +8,7 @@
  */
 import type { UpdateBranchResult } from "../plugins/contracts/code-host.ts";
 import { askUpdate } from "./pool-checks.ts";
+import { sayOnce } from "./pool-reviewers.ts";
 import type { BaseMerge } from "./pool-outcome.ts";
 import { holdsWorkspace, MERGE_GRACE_MS, needOf } from "./pool-base-merge.ts";
 import { baseMergeWords, unheldConflictWords } from "./board-view/base-merge-words.ts";
@@ -124,12 +125,6 @@ async function isOrgOwn(ctx: PoolContext, url: string): Promise<boolean> {
 async function sayUnread(ctx: PoolContext, url: string): Promise<null> {
   if (await isOrgOwn(ctx, url)) sayOnce(ctx, `unheld-unread ${url}`, `${pullLabel(url)} could not be read, so whether it needs its base was not checked; the next watch asks again`);
   return null;
-}
-
-/** Log `line` once for the process of `ctx` under `key`: the sweep looks at the same pull request every time. */
-function sayOnce(ctx: PoolContext, key: string, line: string): void {
-  if (!ctx.refusedHeads.has(key)) log(line);
-  ctx.refusedHeads.add(key);
 }
 
 /** Whether this pass of `ctx` has done its part for the pull request at `url` at `head`: it said a real conflict, or asked for an update the host has had less than the grace to make. A refusal is asked again. */
