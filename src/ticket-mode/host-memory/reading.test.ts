@@ -1,13 +1,13 @@
 // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the files are text in a throwaway folder; nothing is spawned
-/** HEY-141: the memory reading parses `/proc/meminfo` and sums each run's scopes, and says why when it cannot */
+/** HEY-141: `/proc/meminfo` is parsed, the runs' cgroup is read where a test names it, and a run is called by its key */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { MEMINFO_ENV } from "../../spawn-memory-floor.ts";
-import { liveMemorySeams, parseMeminfo, readMemory, RUNS_CGROUP_ENV } from "./reading.ts";
+import { liveMemorySeams, parseMeminfo, RUNS_CGROUP_ENV } from "./reading.ts";
 import { runLabel } from "./words.ts";
 
 const MEMINFO = `MemTotal:       31457280 kB
@@ -37,31 +37,10 @@ test("HEY-141: the host's figures are read from meminfo, in bytes", () => {
   for (const line of ["MemTotal", "MemAvailable", "SwapTotal", "SwapFree"]) assert.equal(parseMeminfo(MEMINFO.replace(line, `No${line}`)), null, line);
 });
 
-test("HEY-141: a run's memory is its own scope's and its heavy commands', the largest run first; other units are no run's", async () => {
-  const reading = await readMemory(host({
-    "agent-org-run-HEY_114-1797.scope": "1000\n",
-    "agent-org-run-HEY_114-cmd-123.scope": "5000\n",
-    "agent-org-run-HEY_141-1798.scope": "4000\n",
-    "agent-org-run-HEY_9-1.scope": null,
-    "session-3.scope": "9000\n",
-  }));
-  assert.ok(!("unavailable" in reading));
-  assert.deepEqual(reading.runs, [{ unit: "agent-org-run-HEY_114", bytes: 6000 }, { unit: "agent-org-run-HEY_141", bytes: 4000 }]);
-});
-
-test("HEY-141: a slice that cannot be listed costs only the runs", async () => {
-  const seams = { ...host({}), sliceDir: async () => "/nowhere/agent-org-runs.slice" };
-  const reading = await readMemory(seams);
-  assert.ok(!("unavailable" in reading));
-  assert.deepEqual([reading.runs, reading.totalBytes], [[], 31457280 * 1024]);
-  const unnamed = await readMemory({ ...seams, sliceDir: async () => { throw new Error("no bus"); } });
-  assert.ok(!("unavailable" in unnamed) && unnamed.runs.length === 0);
-});
-
-test("HEY-141: an unreadable or incomplete meminfo is no reading, with why", async () => {
-  const missing = await readMemory(liveMemorySeams({ [MEMINFO_ENV]: "/nowhere/meminfo", [RUNS_CGROUP_ENV]: "/nowhere" }));
-  assert.match("unavailable" in missing ? missing.unavailable : "", /^the memory figures could not be read \(ENOENT/);
-  assert.deepEqual(await readMemory(host({}, "MemTotal: 1 kB\n")), { unavailable: "the memory figures lack MemTotal, MemAvailable, SwapTotal or SwapFree" });
+test("HEY-141: the seams read the files a test names in place of the machine's", async () => {
+  const seams = host({ "agent-org-run-HEY_1-1.scope": "1000\n" });
+  assert.equal(await seams.meminfo(), MEMINFO);
+  assert.deepEqual(await seams.list((await seams.sliceDir())!), ["agent-org-run-HEY_1-1.scope", "memory.current"]);
 });
 
 test("HEY-141: a run is called by its ticket's key where its unit holds one, else by its unit", () => {

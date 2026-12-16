@@ -8,7 +8,8 @@ import { test } from "node:test";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { MEMINFO_ENV } from "../../spawn-memory-floor.ts";
 import { RUNS_CGROUP_ENV } from "../host-memory/reading.ts";
-import { liveSampleSeams, type SampleSeams, takeSample } from "./sample.ts";
+import { liveSampleSeams, runUsage, type SampleSeams, takeSample } from "./sample.ts";
+import { scopeSample } from "./samples.test.support.ts";
 
 const MEMINFO = "MemTotal: 32000000 kB\nMemAvailable: 24000000 kB\nSwapTotal: 8000000 kB\nSwapFree: 7000000 kB\n";
 const PSI = "some avg10=1.00 avg60=0.50 avg300=0.10 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=0\n";
@@ -30,7 +31,7 @@ function host(scopes: Readonly<Record<string, Readonly<Record<string, string>>>>
 test("HEY-143: the sample has the pressure, memory, load and cores, and each run scope's use", async () => {
   const sample = await takeSample(host({
     "agent-org-run-HEY_114-1797.scope": { "memory.current": "1000\n", "memory.peak": "3000\n", "cpu.stat": "usage_usec 500\nuser_usec 400\n" },
-    "agent-org-run-HEY_114-cmd-123.scope": { "memory.current": "5000\n" },
+    "agent-org-run-HEY_114-cmd-123.scope": { "memory.current": "5000\n", "memory.swap.current": "70\n" },
     "agent-org-run-HEY_9-1.scope": {},
     "session-3.scope": { "memory.current": "9000\n" },
   }));
@@ -38,8 +39,8 @@ test("HEY-143: the sample has the pressure, memory, load and cores, and each run
   assert.deepEqual([sample.at, sample.load, sample.cores, sample.availableBytes], [1000, 2.5, 16, 24000000 * 1024]);
   assert.deepEqual(sample.psi.memory.some, { avg10: 1, avg60: 0.5 });
   assert.deepEqual([...sample.scopes].sort((a, b) => a.scope.localeCompare(b.scope)), [
-    { scope: "agent-org-run-HEY_114-1797.scope", unit: "agent-org-run-HEY_114", bytes: 1000, peakBytes: 3000, cpuUsec: 500 },
-    { scope: "agent-org-run-HEY_114-cmd-123.scope", unit: "agent-org-run-HEY_114", bytes: 5000, peakBytes: 5000, cpuUsec: null },
+    { scope: "agent-org-run-HEY_114-1797.scope", unit: "agent-org-run-HEY_114", bytes: 1000, peakBytes: 3000, swapBytes: 0, cpuUsec: 500 },
+    { scope: "agent-org-run-HEY_114-cmd-123.scope", unit: "agent-org-run-HEY_114", bytes: 5000, peakBytes: 5000, swapBytes: 70, cpuUsec: null },
   ]);
 });
 
@@ -59,4 +60,13 @@ test("HEY-143: a slice that cannot be named or listed costs only the scopes", as
   const unnamed = await takeSample({ ...host({}), sliceDir: async () => { throw new Error("no bus"); } });
   const unlisted = await takeSample({ ...host({}), sliceDir: async () => "/nowhere/agent-org-runs.slice" });
   for (const sample of [unnamed, unlisted]) assert.deepEqual("unavailable" in sample ? null : sample.scopes, []);
+});
+
+test("HEY-143: a run's use is its own scope's and its heavy commands' together, the largest run first", () => {
+  const scopes = [
+    scopeSample({ unit: "agent-org-run-HEY_1", scope: "agent-org-run-HEY_1-1.scope", bytes: 4000 }),
+    scopeSample({ unit: "agent-org-run-HEY_2", scope: "agent-org-run-HEY_2-1.scope", bytes: 1000 }),
+    scopeSample({ unit: "agent-org-run-HEY_2", scope: "agent-org-run-HEY_2-cmd-9.scope", bytes: 5000 }),
+  ];
+  assert.deepEqual(runUsage(scopes), [{ unit: "agent-org-run-HEY_2", bytes: 6000 }, { unit: "agent-org-run-HEY_1", bytes: 4000 }]);
 });

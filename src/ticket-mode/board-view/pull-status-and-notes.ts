@@ -141,6 +141,9 @@ function releasedLine(entry: ViewEntry, blocker: ViewBlocker): string | null {
   return `Not waiting on ${blocker.key}: it was ${blocker.state === "canceled" ? "canceled" : "marked a duplicate"}, so it will never finish`;
 }
 
+/** What keeps a run from starting that no other ticket does: a session's answer (`sessionWait`), and the host having no room for it (`fitWait`, HEY-143). PURE. */
+const startWaits = ({ sessionWait, fitWait }: ViewEntry): string[] => [sessionWait, fitWait?.wait].filter((wait) => wait !== undefined);
+
 /**
  * What the board says about a queued run held back, or null when none holds it: until its blockers merge, such as "Waits for NBF-1 to merge"; why it
  * cannot stack on one, such as "Waits for NBF-1 to push its branch"; or for a path another run holds, such as "Waits on NBF-1 #12: both touch pool.ts".
@@ -150,7 +153,7 @@ export function waitNote(entry: ViewEntry, entries: readonly ViewEntry[]): strin
   // Blockers the tracker could not give, with when the board asks again (A11-364): only this run waits on them.
   const unread = blockersFailureNote(entry);
   if (unread !== null) plan.push(`Waits: ${unread}`);
-  if (entry.sessionWait !== undefined) plan.push(entry.sessionWait);
+  plan.push(...startWaits(entry));
   if (entry.repoHold !== undefined) plan.push(entry.repoHold.reason);
   if (entry.ciHold !== undefined && entry.ciHold.released !== true) plan.push(entry.ciHold.reason);
   const waits = waitsOn(entry, entries);

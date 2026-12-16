@@ -41,9 +41,10 @@ export const recordClosedByBoard = (queue: Queue, key: string): Queue => replace
  * A run whose blockers or plan paths are not known holds back like the rest, and takes no slot (A11-364), but for a Decisions round, which needs no blockers read (HEY-135): `startReadHold` says which (never read; or read longer ago than `BLOCKERS_MAX_AGE_MS` before `now`), so a run left unread never
  * takes a slot from one that can start. So is every run but a talk session while the Claude allowance is spent until a reset still ahead of `now` ({@link allowanceHolds}, A11-434), or while the host's Claude login is expired ({@link loginHolds}, HEY-120). The pool gives `now`; without it nothing about what was read is judged, and a run is held back for the other reasons alone.
  * A STEP STACKED ON THE OPEN PULL REQUEST OF THE STEP BELOW IT IS PAUSED while that pull request reads changes requested at its head (A11-557, {@link stepPaused}): it, and the next round of a run that has started, is passed over and holds no slot, until the head no longer reads so. A talk session is a person's, and is not held. A worker already running is not stopped.
+ * A RUN THAT DOES NOT FIT THE HOST IS PASSED OVER (HEY-143): `fits`, asked once for a run that everything else lets start, says so. It takes no slot and holds no path, so a smaller run behind it may start.
  * A STACK IS A PRIORITY (A11-370): a queued run whose pull request has another stacked on it ({@link keysWithStackAbove}) starts before the other queued runs of its model, since that run is waiting for it. The queue order holds among the runs that are equal in this.
  */
-export function nextStarts(queue: Queue, load: number, cores: number, now?: number): Entry[] {
+export function nextStarts(queue: Queue, load: number, cores: number, now?: number, fits: (entry: Entry) => boolean = () => true): Entry[] {
   if (queue.paused || load > cores) return [];
   const free = queue.max - slotsHeld(queue);
   const runs = new Set<string>();
@@ -55,6 +56,7 @@ export function nextStarts(queue: Queue, load: number, cores: number, now?: numb
     const holders = [...queue.entries, ...started.map(asStarting)];
     if (overlapWait(entry, holders) !== null || reservedBy(entry, holders) !== null) continue;
     const stack = overlapStackOf(entry, holders);
+    if (!runs.has(runOf(entry)) && !fits(entry)) continue;
     if (stack !== null) stacks.set(entry.ticket.key, overlapRecordOf(stack));
     runs.add(runOf(entry));
     started.push(entry);

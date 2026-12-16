@@ -1,0 +1,127 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- herdr, the tracker, the code host, the reviewer and the host's sample are injected; the pool is driven over fakes and its state is in a throwaway folder
+/** HEY-143: the pool starts what fits the host, keeps why the rest waits where it is seen, and starts it by itself once it fits */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
+import { waitNote } from "../board-view/pull-status-and-notes.ts";
+import { poolFixture } from "../pool-fixture.ts";
+import type { Entry, Outcome } from "../queue/queue-entries-and-outcomes.ts";
+import { loadReviewerGate, readReviewerMemory, reviewerMemoryPath } from "../reviewer-port.ts";
+import { idleFillOf } from "../server.ts";
+import { runUnitName } from "../run-scope/scope.ts";
+import type { HostView } from "./admission.ts";
+import { GB, hostSample } from "./samples.test.support.ts";
+
+/** A lease that takes nothing, so the host is not one with nothing under way, which always starts one. */
+const HELD_LEASE = { id: "l", unit: null, name: "shell", jobs: 0, memoryBytes: 0, pid: 1, at: 0, baselineBytes: 0 };
+
+/** A pool of `keys` on a host with `free` GB, which `host.view` may change. */
+function watched(keys: readonly string[], free: number) {
+  const made = poolFixture({ keys });
+  const host = { view: hostWith(free) };
+  const pool = made.restart({ hostView: () => host.view });
+  const opened = (): number => made.herdr.calls.filter((args) => args.includes("create")).length;
+  return { ...made, pool, host, opened };
+}
+
+/** The host the pool is given: `free` GB available as of `at`, in `state`. */
+function hostWith(free: number, { at = 0, state = "calm" }: Readonly<{ at?: number; state?: "calm" | "pressure" }> = {}): HostView {
+  return { sample: hostSample({ at, availableBytes: free * GB }), state: { state, why: state === "calm" ? "nothing stalls" : "memory some 30.0%", quiet: 0 }, ledger: [HELD_LEASE], peaks: {} };
+}
+
+test("HEY-143: a run that does not fit waits with its reason, and the pool says why it starts nothing", async () => {
+  const run = watched(["NBF-1"], 1);
+  await run.pool.tick();
+  assert.equal(run.opened(), 0);
+  assert.equal(run.entry("NBF-1").phase, "queued");
+  const reason = "waits for memory: needs about 1.5 GB (assumed: no worker run of its kind has been measured), 1.0 GB free";
+  assert.deepEqual(run.entry("NBF-1").fitWait, { wait: reason, brief: "needs 1.5 GB" });
+  assert.match(waitNote(run.entry("NBF-1"), run.store.get().entries) ?? "", new RegExp(reason.replace(/[()]/g, "\\$&")));
+  assert.equal(run.pool.figures().runs.holding, "1 queued that the host cannot take now: NBF-1 (needs 1.5 GB)");
+  assert.deepEqual(run.pool.heldForFit(), [{ run: "NBF-1", wait: reason, brief: "needs 1.5 GB" }]);
+});
+
+test("HEY-143: it starts on its own once it fits, and its wait is taken off", async () => {
+  const run = watched(["NBF-1"], 1);
+  await run.pool.tick();
+  run.host.view = hostWith(8, { at: 200 });
+  await run.pool.tick();
+  assert.equal(run.entry("NBF-1").phase, "running");
+  assert.equal(run.entry("NBF-1").fitWait, undefined);
+  assert.deepEqual(run.pool.heldForFit(), []);
+  assert.equal(run.pool.figures().runs.holding, null);
+});
+
+test("HEY-143: one pass does not give the same free memory to two runs, before the host's next sample shows the first", async () => {
+  const run = watched(["NBF-1", "NBF-2"], 2);
+  await run.pool.tick();
+  assert.deepEqual([run.entry("NBF-1").phase, run.entry("NBF-2").phase], ["running", "queued"]);
+  assert.equal(run.entry("NBF-2").fitWait?.brief, "needs 1.5 GB");
+  await run.pool.tick();
+  assert.equal(run.entry("NBF-2").phase, "queued", "nor does the next pass, on the same sample");
+});
+
+test("HEY-143: nothing starts while the host is under pressure, the publish and new-ticket runs too, and the idle fill is held", async () => {
+  const run = watched([], 24);
+  run.host.view = hostWith(24, { state: "pressure" });
+  run.store.set({ ...run.store.get(), publish: { phase: "queued", urls: ["https://github.com/a11ign/nbl-ui-netbox/pull/1"], queuedAt: 0 } as never,
+    writers: [{ id: "w1", phase: "queued", queuedAt: 0 } as never] });
+  await run.pool.tick();
+  assert.equal(run.opened(), 0);
+  assert.deepEqual(run.pool.heldForFit().map(({ run: name, brief }) => `${name}: ${brief}`), ["the publish run: host under pressure", "the writer run w1: host under pressure"]);
+  assert.equal(run.pool.holdsForPressure(), true);
+  let asked = 0;
+  const source = { assigned: async () => { asked += 1; return []; } };
+  await idleFillOf({ store: run.store, pool: run.pool, queueTickets: async () => [] } as never, { settings: { ...run.settings, idle: { after: 0 } }, source, now: () => 100 } as never)();
+  assert.equal(asked, 0);
+});
+
+test("HEY-143: what the guard says to a run is typed into it only while it runs", async () => {
+  const run = watched(["NBF-1"], 24);
+  await run.pool.tick();
+  run.status.set("t-NBF-1", "working");
+  const unit = runUnitName("NBF-1");
+  const typed = (): number => run.herdr.calls.filter((args) => args.includes("prompt") && args.at(-1) === "thawed").length;
+  await run.pool.tellRun(unit, "thawed");
+  assert.equal(typed(), 1);
+  assert.equal(run.pool.phaseOfRun(unit), "running");
+  run.store.set({ ...run.store.get(), entries: [{ ...run.entry("NBF-1"), phase: "needs-human" as const } as unknown as Entry] });
+  await run.pool.tellRun(unit, "thawed");
+  assert.equal(typed(), 1);
+  assert.equal(run.pool.phaseOfRun("agent-org-run-NBF_9"), null);
+});
+
+const REPO = "a11ign/nbl-ui-netbox";
+
+/** A finished run holding a green pull request with no review, on a host with `free` GB, the reviewer on. */
+async function reviewable(free: number) {
+  await loadReviewerGate();
+  const made = poolFixture({ keys: ["NBF-1"], tickets: { reviewer: "atomic", drafts: false } });
+  const codeHost = createFakeCodeHost("worker-bot");
+  const { url } = codeHost.seedPull(REPO, 1, { head: "h1", settled: true, trust: "inside", feedback: {} });
+  const reviewer = createFakeReviewer();
+  await reviewer.load();
+  const queue = made.store.get();
+  const outcome = { kind: "ready-pr", prs: [{ repo: "nbl-ui-netbox", url }] } as Outcome;
+  made.store.set({ ...queue, entries: [{ ...queue.entries[0]!, phase: "finished", finishedAt: 0, outcome, pullStates: { [url]: "open" } }] });
+  const host = { view: hostWith(free) };
+  const pool = made.restart({ codeHost, reviewer, hostView: () => host.view });
+  const memory = () => readReviewerMemory(reviewerMemoryPath(made.settings.stateDir)).memory;
+  return { ...made, pool, reviewer, url, host, memory };
+}
+
+test("HEY-143: a reviewer that does not fit is not recorded as started, and is started by a later look once it fits", async () => {
+  const run = await reviewable(0.5);
+  await run.pool.startGreenReviewers();
+  assert.deepEqual(run.reviewer.started, []);
+  assert.equal(run.memory().started.has(`${run.url}@h1`), false);
+  assert.deepEqual(run.pool.heldForFit().map(({ run: name, brief }) => `${name}: ${brief}`), ["a review of a11ign/nbl-ui-netbox #1: needs 1.0 GB"]);
+  run.host.view = hostWith(8, { at: 200 });
+  await run.pool.startGreenReviewers();
+  assert.deepEqual(run.reviewer.started, [{ pr: run.url, head: "h1" }]);
+  assert.equal(run.memory().started.has(`${run.url}@h1`), true);
+  assert.deepEqual(run.pool.heldForFit(), []);
+  assert.equal(run.pool.reviewerRunKeys().size, 1, "and its peaks are learnt under a reviewer's key");
+});

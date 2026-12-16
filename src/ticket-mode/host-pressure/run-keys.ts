@@ -9,8 +9,8 @@ import type { Entry, Queue, WriterRun } from "../queue/queue-entries-and-outcome
 import { runUnitName } from "../run-scope/scope.ts";
 import { kindOf } from "../suggest-model.ts";
 
-/** What the keys are read from: the queue, the repositories this machine has, and whether it plans (a ticket with a plan to make is then on a planning run). */
-export type KeySource = Readonly<{ queue: Queue; clones: readonly string[]; plans: boolean }>;
+/** What the keys are read from: the queue, the repositories this machine has, whether it plans (a ticket with a plan to make is then on a planning run), and the keys of each reviewer started, by its unit. */
+export type KeySource = Readonly<{ queue: Queue; clones: readonly string[]; plans: boolean; reviewers?: ReadonlyMap<string, readonly string[]> }>;
 
 /** The keys of the run whose scope is named after `unit`, as `source` knows it, or none when the queue names no such run. A batch is one run, of its first ticket's kind. PURE. */
 export function runKeysOf(source: KeySource, unit: string): string[] {
@@ -18,7 +18,7 @@ export function runKeysOf(source: KeySource, unit: string): string[] {
   const entry = queue.entries.find((each) => runUnitName(each.batch ?? each.ticket.key) === unit);
   if (entry !== undefined) return ticketRunKeys(roleOf(entry, source), entry.ticket, clones);
   const writer = (queue.writers ?? []).map(writerKey).find(([of]) => of === unit);
-  return writer?.[1] ?? publishKeys(queue, unit);
+  return writer?.[1] ?? [...(source.reviewers?.get(unit) ?? publishKeys(queue, unit))];
 }
 
 /** The keys of a run of `role` on `ticket`, in one of the repositories `clones`. PURE. */
@@ -28,8 +28,8 @@ export function ticketRunKeys(role: string, ticket: Entry["ticket"], clones: rea
   return labels.length === 0 ? [`run:${role}:${of}`] : labels.map((label) => `run:${role}:${of}/${label}`);
 }
 
-/** The role the board started the run of `entry` as, on a board that `plans` or not. PURE. */
-function roleOf(entry: Entry, { plans }: KeySource): string {
+/** The role the board starts the run of `entry` as, on a board that `plans` or not. PURE. */
+export function roleOf(entry: Entry, { plans }: Pick<KeySource, "plans">): string {
   if (entry.talk === true) return "talk";
   if (entry.review !== undefined) return "round";
   return entry.plan !== undefined && plans ? "plan" : "worker";

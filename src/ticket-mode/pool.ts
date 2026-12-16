@@ -118,6 +118,7 @@ import { hostAlertsSettled } from "./host-alerts.ts";
 import { claudeLoginSettled } from "./claude-login-hold.ts";
 import { noteStopping, poolFigures } from "./pool-figures.ts";
 import { startReadsSettled } from "./pool-start-reads.ts";
+import { heldForFit, phaseOfRun, tellRun } from "./host-pressure/pool-fit.ts";
 import { claimWarningOf, pullReviewsOf, releaseReviewers, reviewNewHeads, startGreenReviewers } from "./pool-reviewers.ts";
 import { newPoolContext, type PoolContext, type PoolDeps, type QueueStore } from "./pool-context.ts";
 import { log, messageOf } from "./pool-state.ts";
@@ -182,12 +183,15 @@ export function createPool(store: QueueStore, deps: PoolDeps) {
     /** Settles once the host read the last tick started has answered (A11-279). Never rejects. */
     hostAlertsSettled: () => hostAlertsSettled(ctx),
     claudeLoginSettled: () => claudeLoginSettled(ctx),
-    memoryToldSettled: () => ctx.memoryHold.telling,
     /** Settles once the reads a start is decided on (blockers, heads, plans) that the last passes began have ended, and the pass each woke has run (A11-364). Never rejects. */
     startReadsSettled: () => startReadsSettled(ctx),
     /** Why runs are held: the `tickets.preflight` command that failed and what it said, or null while none has. */
     held: () => ctx.gate.held(),
-    holdsForMemory: () => ctx.memoryHold.since !== null,
+    holdsForPressure: () => ctx.deps.hostView?.().state?.state === "pressure",
+    heldForFit: () => heldForFit(ctx),
+    reviewerRunKeys: () => ctx.fit.reviewerKeys,
+    phaseOfRun: (unit: string) => phaseOfRun(ctx, unit),
+    tellRun: (unit: string, text: string) => tellRun(ctx, unit, text),
     /** The runs and `fill()` passes as `/api/health` serves them (A11-363): the latest start, the startable entries, the free slots, and when a pass last completed. */
     figures: () => poolFigures(ctx),
     /** The instance is stopping (A11-363): no run starts from now on, so the runs still starting are the last. */

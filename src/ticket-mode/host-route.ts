@@ -1,5 +1,5 @@
 // @ts-check
-// module: the host's health for a person (A11-478) -- `GET /api/host`: its load against its cores, each agent-org service's state, what the last auto-update saw, and its memory with the runs that use most of it (HEY-141)
+// module: the host's health for a person (A11-478) -- `GET /api/host`: its load against its cores, each agent-org service's state, what the last auto-update saw, and its pressure with what waits to fit it and what is frozen (HEY-143)
 //
 // READ ONLY, AND APART FROM `/api/health`. `/api/health` is the watchdog's probe, and a `systemctl` call per service there would slow the probe that decides restarts; `board_status` reads this route beside it. The load and
 // cores are the figures `fill` judges a hold by (`pool-start.ts`), each service's state is `serviceState`'s (`agent-org service status`), and the update is the status file `doctor`'s `update lag` reads. A service whose
@@ -11,23 +11,45 @@ import { execFile } from "node:child_process";
 import { availableParallelism, homedir, loadavg } from "node:os";
 import { defaultServiceDeps, type RunResult, SERVICE_NAMES, type ServiceName, type ServiceState, serviceStateAsync } from "../install/service.ts";
 import { readUpdateStatus, type StatusFile, updateStatusPath } from "../install/update-safety.ts";
-import { type HostMemory, type MemoryReading, readLiveMemory } from "./host-memory/reading.ts";
+import type { Psi } from "./host-pressure/psi.ts";
+import type { Resource, Sample } from "./host-pressure/sample.ts";
+import { heavyServices } from "./host-pressure/services.ts";
+import type { Pressure, PressureState } from "./host-pressure/state.ts";
 import { runLabel } from "./host-memory/words.ts";
 
 /** One service: its state, or `unknown` with why. */
 export type ServiceRow = Readonly<{ name: ServiceName; state: ServiceState | "unknown"; why?: string }>;
 
-/** One run by the memory it uses: its ticket's key, or its unit for a run that is no ticket's (`runLabel`). */
-export type HostRun = Readonly<{ run: string; bytes: number }>;
+/** A start that waits to fit the host, by what it is called: why, in full and in a few words. */
+export type HeldStart = Readonly<{ run: string; reason: string; brief: string }>;
 
-/** What `GET /api/host` answers: the 1, 5 and 15 minute load, the cores `fill` counts, every service of `SERVICE_NAMES`, the update status file as read, and the memory with the {@link RUNS_LISTED} runs that use most of it. A board from before HEY-141 serves no `memory` and no `runs`. */
-export type HostRead = Readonly<{ load: readonly number[]; cores: number; services: readonly ServiceRow[]; update: StatusFile; memory?: HostMemory | Readonly<{ unavailable: string }>; runs?: readonly HostRun[] }>;
+/** A frozen run: its ticket's key, or its unit for a run that is no ticket's (`runLabel`), since when, and what it used. */
+export type FrozenHost = Readonly<{ run: string; since: number; bytes: number }>;
 
-/** How many runs the read names. */
-const RUNS_LISTED = 3;
+/** A service outside the runs that holds a token (HEY-143): its unit, what it uses now and the most it lately used. */
+export type HostService = Readonly<{ service: string; bytes: number; recentBytes: number }>;
 
-/** What the read reads through. */
-export type HostDeps = Readonly<{ load: () => readonly number[]; cores: () => number; state: (name: ServiceName) => Promise<ServiceState>; update: () => StatusFile; memory: () => Promise<MemoryReading> }>;
+/** The host's pressure: its figures and heavy services, or why it cannot be read; with the starts that wait to fit it and the runs frozen for it. */
+export type PressureRead = Readonly<{ held: readonly HeldStart[]; frozen: readonly FrozenHost[] }> & (Readonly<{ unavailable: string }> | Readonly<{
+  state: Pressure; psi: Readonly<Record<Resource, Psi>>; availableBytes: number; totalBytes: number; swapUsedBytes: number; swapTotalBytes: number; load: number; cores: number; services: readonly HostService[];
+}>);
+
+/** What `GET /api/host` answers: the 1, 5 and 15 minute load, the cores `fill` counts, every service of `SERVICE_NAMES`, the update status file as read, and the pressure. A board with no jobserver serves no `pressure`. */
+export type HostRead = Readonly<{ load: readonly number[]; cores: number; services: readonly ServiceRow[]; update: StatusFile; pressure?: PressureRead }>;
+
+/** What the read reads through. `pressure` is absent on a board with no jobserver. */
+export type HostDeps = Readonly<{ load: () => readonly number[]; cores: () => number; state: (name: ServiceName) => Promise<ServiceState>; update: () => StatusFile; pressure?: () => PressureRead }>;
+
+/** What the pressure is made of: the last sample and its state, what waits to fit, and what is frozen. */
+export type PressureSource = Readonly<{ sample: Sample; state: PressureState | null; held: readonly (Readonly<{ run: string; wait: string; brief: string }>)[]; frozen: readonly Readonly<{ unit: string; since: number; bytes: number }>[] }>;
+
+/** A source of `sample` judged `state`, with the starts `held` and the runs `frozen`, as the route answers it. PURE. */
+export function pressureRead({ sample, state, held, frozen }: PressureSource): PressureRead {
+  const waiting = { held: held.map(({ run, wait, brief }) => ({ run, reason: wait, brief })), frozen: frozen.map((run) => ({ run: runLabel(run), since: run.since, bytes: run.bytes })) };
+  if ("unavailable" in sample || state === null) return { ...waiting, unavailable: "unavailable" in sample ? sample.unavailable : "the host has not been judged yet" };
+  const { psi, availableBytes, totalBytes, swapTotalBytes, swapFreeBytes, load, cores } = sample;
+  return { ...waiting, state: state.state, psi, availableBytes, totalBytes, swapUsedBytes: swapTotalBytes - swapFreeBytes, swapTotalBytes, load, cores, services: heavyServices(sample.services) };
+}
 
 /** The longest one service's state call may take before it is answered as failed. */
 const STATE_MS = 5_000;
@@ -43,8 +65,8 @@ export async function hostRoute(deps: HostRouteDeps, method: string, path: strin
 
 /** The host as it stands, through `deps`, every service's state read at once. */
 export async function readHost(deps: HostDeps = defaultHostDeps()): Promise<HostRead> {
-  const [services, memory] = await Promise.all([Promise.all(SERVICE_NAMES.map((name) => serviceRow(deps, name))), deps.memory()]);
-  return { load: deps.load(), cores: deps.cores(), services, update: deps.update(), ...memoryOf(memory) };
+  const services = await Promise.all(SERVICE_NAMES.map((name) => serviceRow(deps, name)));
+  return { load: deps.load(), cores: deps.cores(), services, update: deps.update(), ...(deps.pressure === undefined ? {} : { pressure: deps.pressure() }) };
 }
 
 /** The state of the service `name` as `deps` read it, or `unknown` with why. */
@@ -56,17 +78,10 @@ async function serviceRow(deps: HostDeps, name: ServiceName): Promise<ServiceRow
   }
 }
 
-/** `reading` as the route answers it: the host's figures, and the runs that use most. PURE. */
-function memoryOf(reading: MemoryReading): Pick<HostRead, "memory" | "runs"> {
-  if ("unavailable" in reading) return { memory: reading, runs: [] };
-  const { runs, ...memory } = reading;
-  return { memory, runs: runs.slice(0, RUNS_LISTED).map((run) => ({ run: runLabel(run), bytes: run.bytes })) };
-}
-
-/** This machine's load, cores, services, update status file and memory. */
-export function defaultHostDeps(): HostDeps {
+/** This machine's load, cores, services and update status file, with the `pressure` the board's jobserver reads. */
+export function defaultHostDeps(pressure?: () => PressureRead): HostDeps {
   const service = defaultServiceDeps();
-  return { load: loadavg, cores: availableParallelism, state: (name) => serviceStateAsync(name, service, stateCall), update: () => readUpdateStatus(updateStatusPath(process.env, homedir())), memory: readLiveMemory };
+  return { load: loadavg, cores: availableParallelism, state: (name) => serviceStateAsync(name, service, stateCall), update: () => readUpdateStatus(updateStatusPath(process.env, homedir())), ...(pressure === undefined ? {} : { pressure }) };
 }
 
 /** `launchctl` or `systemctl` run asynchronously within {@link STATE_MS}; a call that cannot start, or does not finish, THROWS. Each command is named literally. */

@@ -1,59 +1,57 @@
 // @ts-check
 /**
- * The watchdog's say on memory (HEY-141), from its own reading, so a board whose loop is held is still reported. At or past 85% used it logs a line on every run, and one line once memory is under 80% again: a marker
- * file beside the watchdog's record says that the line was passed, since each run of the watchdog is a process of its own, and the record is left as it is. It never kills or restarts anything for memory.
+ * The watchdog's say on the host's pressure (HEY-141, HEY-143), from its own sample, so a board whose loop is held is still reported. A host under pressure is logged on every run, and one line once it is calm again: a
+ * marker file beside the watchdog's record says that pressure was seen, since each run of the watchdog is a process of its own, and the record is left as it is. It never kills or restarts anything for memory.
  */
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { attempt, attemptAsync, messageOf } from "../../lib/attempt.ts";
-import type { MemoryReading } from "./reading.ts";
-import { amountWords, gbWords, keepsHold, percentWords, runLabel, startsHold, usedPercent } from "./words.ts";
+import { type HostSample, runUsage, type Sample } from "../host-pressure/sample.ts";
+import { type PressureState, pressureState } from "../host-pressure/state.ts";
+import { amountWords, gbWords, runLabel } from "./words.ts";
 
-/** A reading that has figures. */
-type Figures = Exclude<MemoryReading, Readonly<{ unavailable: string }>>;
+/** What the report reads and writes: the sample (none when absent), the watchdog's record, which the marker lies beside, and its log. */
+export type PressureReport = Readonly<{ sample?: () => Promise<Sample>; recordPath: string; log: (line: string) => void }>;
 
-/** What the report reads and writes: the reading (none when absent), the watchdog's record, which the marker lies beside, and its log. */
-export type MemoryReport = Readonly<{ memory?: () => Promise<MemoryReading>; recordPath: string; log: (line: string) => void }>;
+/** The marker that the host was under pressure, beside the record at `recordPath`. PURE. */
+export const pressureMarkerPath = (recordPath: string): string => join(dirname(recordPath), "watchdog-memory-high");
 
-/** The marker that memory was at or past the line, beside the record at `recordPath`. PURE. */
-export const memoryMarkerPath = (recordPath: string): string => join(dirname(recordPath), "watchdog-memory-high");
-
-/** Say what the host's memory is when it is short, or has just stopped being: `report` gives the reading, the marker's place and the log. A reading that cannot be made says nothing: `board_status` says why. Never throws. */
-export async function reportMemory(report: MemoryReport): Promise<void> {
-  const reading = await figuresOf(report);
-  if (reading === null) return;
-  const marker = memoryMarkerPath(report.recordPath);
-  const percent = usedPercent(reading);
-  if (startsHold(percent)) return sayShort(report, reading, marker);
-  if (!keepsHold(percent) && existsSync(marker)) sayBack(report, reading, marker);
+/** Say what the host is when it is under pressure, or has just stopped being: `report` gives the sample, the marker's place and the log. A host that cannot be read says nothing: `board_status` says why. Never throws. */
+export async function reportPressure(report: PressureReport): Promise<void> {
+  const sample = await readOf(report);
+  if (sample === null) return;
+  const marker = pressureMarkerPath(report.recordPath);
+  const state = pressureState(sample, null);
+  if (state.state === "pressure") return sayPressed(report, { sample, state }, marker);
+  if (state.state === "calm" && existsSync(marker)) sayCalm(report, marker);
 }
 
-/** The figures of the reading of `memory`, or null when there is none to make, or it could not be made. */
-async function figuresOf({ memory }: Pick<MemoryReport, "memory">): Promise<Figures | null> {
-  if (memory === undefined) return null;
-  const read = await attemptAsync(memory);
+/** The host as `sample` reads it, or null when there is no reading to make, or it could not be made. */
+async function readOf({ sample }: Pick<PressureReport, "sample">): Promise<HostSample | null> {
+  if (sample === undefined) return null;
+  const read = await attemptAsync(sample);
   return read.ok && !("unavailable" in read.value) ? read.value : null;
 }
 
-/** Log the figures of `reading` and the largest run through `log`, and leave the `marker`. */
-function sayShort({ log }: Pick<MemoryReport, "log">, reading: Figures, marker: string): void {
-  const top = reading.runs[0];
+/** Log through `log` the figures of the host of `sample`, which `state` says is under pressure, with its largest run, and leave the `marker`. */
+function sayPressed({ log }: Pick<PressureReport, "log">, { sample, state }: Readonly<{ sample: HostSample; state: PressureState }>, marker: string): void {
+  const top = runUsage(sample.scopes)[0];
   const largest = top === undefined ? "" : `; largest run ${runLabel(top)} (${gbWords(top.bytes)})`;
-  log(`watchdog: memory ${percentWords(reading)} used ${amountWords(reading)}${largest}`);
+  log(`watchdog: the host is under pressure (${state.why}); ${amountWords(sample)}${largest}`);
   marked(log, () => {
     mkdirSync(dirname(marker), { recursive: true });
     writeFileSync(marker, "");
   });
 }
 
-/** Log through `log` that memory, as `reading` has it, is back under the line, and take the `marker` away. */
-function sayBack({ log }: Pick<MemoryReport, "log">, reading: Figures, marker: string): void {
-  log(`watchdog: memory back to ${percentWords(reading)} used`);
+/** Log through `log` that the host is calm again, and take the `marker` away. */
+function sayCalm({ log }: Pick<PressureReport, "log">, marker: string): void {
+  log("watchdog: the host is calm again");
   marked(log, () => rmSync(marker, { force: true }));
 }
 
 /** Run `write` on the marker; one that is refused is said through `log`, and the watchdog's own work goes on. */
 function marked(log: (line: string) => void, write: () => void): void {
   const written = attempt(write);
-  if (!written.ok) log(`ERROR watchdog: its memory marker could not be written: ${messageOf(written.error).split("\n")[0]}`);
+  if (!written.ok) log(`ERROR watchdog: its pressure marker could not be written: ${messageOf(written.error).split("\n")[0]}`);
 }

@@ -1,0 +1,171 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: none -- the state is in a throwaway folder and no cgroup is written; nothing is spawned
+/** HEY-143: under memory pressure the largest run that is not the board's own is frozen, one at a time, and thawed once the host is calm */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { loadSignals } from "../board-signals/store.ts";
+import { FROZEN_FILE, Relief, type ReliefSeams } from "./relief.ts";
+import type { HostSample, ScopeSample } from "./sample.ts";
+import { GB, hostSample, scopeSample, stall } from "./samples.test.support.ts";
+import { pressureState, type PressureState } from "./state.ts";
+
+const OWN = "agent-org-run-HEY_1";
+const BIG = "agent-org-run-HEY_2";
+const SMALL = "agent-org-run-HEY_3";
+
+/** A scope of the run `unit` using `gigabytes`, with `over` in place of what it names. */
+const scope = (unit: string, gigabytes: number, over: Partial<ScopeSample> = {}): ScopeSample => scopeSample({ unit, scope: `${unit}-1.scope`, bytes: gigabytes * GB, ...over });
+
+/** The board's own run, the publish run, a large run and a small one. */
+const SCOPES = [scope(OWN, 12), scope("agent-org-run-publish", 11), scope(BIG, 9), scope(SMALL, 2)];
+
+/** A relief's seams over `stateDir`, a throwaway one, with what it wrote, told and logged, and the board's phase of each run. */
+function reliefOver(stateDir: string = tmpDir("relief-")) {
+  const writes: string[] = [];
+  const told: string[] = [];
+  const logged: string[] = [];
+  const phases = new Map<string, string>([[OWN, "running"], [BIG, "running"], [SMALL, "running"]]);
+  const seams: ReliefSeams = {
+    sliceDir: async () => "/slice", ownUnit: OWN, stateDir,
+    write: async (path, text) => void writes.push(`${path.replace("/slice/", "").replace("/cgroup.freeze", "")}=${text}`),
+    phaseOf: (unit) => phases.get(unit) ?? null, tell: (unit, text) => void told.push(`${unit}: ${text}`), log: (line) => void logged.push(line),
+  };
+  let at = 0;
+  const look = async (relief: Relief, over: Partial<HostSample> = {}): Promise<void> => {
+    const sample = hostSample({ scopes: SCOPES, ...over, at: at += 5_000 });
+    await relief.onSample(sample, pressureState(sample, null) satisfies PressureState);
+  };
+  const looks = async (relief: Relief, count: number, over: Partial<HostSample> = {}): Promise<void> => {
+    for (let done = 0; done < count; done += 1) await look(relief, over);
+  };
+  return { seams, writes, told, logged, phases, stateDir, look, looks };
+}
+
+/** Memory stalls, and does not fall from one look to the next. */
+const PRESSED: Partial<HostSample> = { psi: { memory: stall(30), cpu: stall(), io: stall() } };
+
+const units = (relief: Relief): string[] => relief.frozen().map(({ unit }) => unit);
+
+test("HEY-143: the largest run that is not the board's own is frozen after two looks of pressure, and written down first", async () => {
+  const host = reliefOver();
+  const onDisk: string[] = [];
+  const relief = new Relief({ ...host.seams, write: async (path, text) => void onDisk.push(`${text} ${readFileSync(join(host.stateDir, FROZEN_FILE), "utf8").includes(BIG)} ${path}`) });
+  await host.look(relief, PRESSED);
+  assert.deepEqual(onDisk, [], "one look is not enough");
+  await host.look(relief, PRESSED);
+  assert.deepEqual(onDisk, [`1 true /slice/${BIG}-1.scope/cgroup.freeze`], "the publish run is larger and is the board's own; so is the instance's");
+});
+
+test("HEY-143: one run is frozen at a time, the next only after 30 seconds more of pressure, and it is said once when none is left", async () => {
+  const host = reliefOver();
+  const relief = new Relief(host.seams);
+  await host.looks(relief, 7, PRESSED);
+  assert.deepEqual(units(relief), [BIG]);
+  await host.look(relief, PRESSED);
+  assert.deepEqual(units(relief), [BIG, SMALL]);
+  await host.looks(relief, 20, PRESSED);
+  assert.deepEqual(units(relief), [BIG, SMALL]);
+  assert.deepEqual(host.logged.filter((line) => line.includes("nothing is killed")).length, 1);
+});
+
+test("HEY-143: pressure that is falling, or that is not of memory, freezes nothing", async () => {
+  const host = reliefOver();
+  const relief = new Relief(host.seams);
+  for (const some of [40, 30, 20, 12]) await host.look(relief, { psi: { memory: stall(some), cpu: stall(), io: stall() } });
+  assert.deepEqual(units(relief), [], "the pressure is going away by itself");
+  await host.look(relief, { psi: { memory: stall(12), cpu: stall(), io: stall() } });
+  assert.deepEqual(units(relief), [BIG], "and it is frozen once it stops falling");
+  const other = reliefOver();
+  const idle = new Relief(other.seams);
+  await other.looks(idle, 10, { psi: { memory: stall(), cpu: stall(90), io: stall(0, 50) } });
+  assert.deepEqual(units(idle), []);
+});
+
+test("HEY-143: a frozen run is thawed after 30 seconds of calm, last first, and its worker is told then", async () => {
+  const host = reliefOver();
+  const relief = new Relief(host.seams);
+  await host.looks(relief, 8, PRESSED);
+  await host.looks(relief, 5);
+  assert.deepEqual(units(relief), [BIG, SMALL]);
+  assert.deepEqual(host.told, [], "a frozen agent cannot read");
+  await host.look(relief);
+  assert.deepEqual(units(relief), [BIG]);
+  assert.equal(host.writes.at(-1), `${SMALL}-1.scope=0`);
+  await host.looks(relief, 6);
+  assert.deepEqual(units(relief), []);
+  assert.equal(host.told.length, 2);
+  assert.equal(host.told[1], `${BIG}: Your run was frozen for 2 min while the host's memory was under pressure (it used 9.0 GB). Before your next batch, run agent-org budget and size it from the answer.`);
+});
+
+test("HEY-143: the swap a frozen run holds does not keep it frozen", async () => {
+  const host = reliefOver();
+  const relief = new Relief(host.seams);
+  await host.looks(relief, 2, PRESSED);
+  await host.looks(relief, 6, { swapFreeBytes: 2 * GB, scopes: [scope(BIG, 3, { swapBytes: 6 * GB })] });
+  assert.deepEqual(units(relief), []);
+});
+
+test("HEY-143: a restarted instance thaws what the one before it froze", async () => {
+  const host = reliefOver();
+  await host.looks(new Relief(host.seams), 2, PRESSED);
+  const restarted = new Relief(host.seams);
+  assert.deepEqual(units(restarted), [BIG]);
+  await host.looks(restarted, 6);
+  assert.deepEqual(units(restarted), []);
+  assert.equal(host.writes.at(-1), `${BIG}-1.scope=0`);
+});
+
+test("HEY-143: a run the board moves on is thawed at once, and one whose scopes are gone is forgotten", async () => {
+  const host = reliefOver();
+  const relief = new Relief(host.seams);
+  await host.looks(relief, 2, PRESSED);
+  host.phases.set(BIG, "needs-human");
+  await host.look(relief, PRESSED);
+  assert.deepEqual([units(relief), host.writes.at(-1)], [[], `${BIG}-1.scope=0`]);
+  const other = reliefOver();
+  const gone = new Relief(other.seams);
+  await other.looks(gone, 2, PRESSED);
+  await other.look(gone, { scopes: [scope(SMALL, 2)] });
+  assert.deepEqual([units(gone), other.told], [[], []]);
+});
+
+test("HEY-143: a heavy command's scope a frozen run gains is frozen too", async () => {
+  const host = reliefOver();
+  const relief = new Relief(host.seams);
+  await host.looks(relief, 2, PRESSED);
+  await host.look(relief, { ...PRESSED, scopes: [...SCOPES, scope(BIG, 1, { scope: `${BIG}-cmd-9.scope` })] });
+  assert.equal(host.writes.at(-1), `${BIG}-cmd-9.scope=1`);
+});
+
+test("HEY-143: a scope that cannot be frozen is said and not held as frozen", async () => {
+  const host = reliefOver();
+  const relief = new Relief({ ...host.seams, write: async () => { throw new Error("EACCES: denied"); } });
+  await host.looks(relief, 2, PRESSED);
+  assert.deepEqual(units(relief), []);
+  assert.match(host.logged.join("\n"), /could not be frozen: EACCES/);
+});
+
+test("HEY-143: a run frozen for ten minutes raises a run-frozen signal with its ticket's key, and thawing clears it", async () => {
+  const host = reliefOver();
+  const relief = new Relief(host.seams);
+  const only = { ...PRESSED, scopes: [scope(BIG, 9)] };
+  await host.looks(relief, 121, only);
+  assert.deepEqual(loadSignals(host.stateDir), [], "frozen at the second look, so 9 min 55 s by now");
+  await host.look(relief, only);
+  const [signal] = loadSignals(host.stateDir);
+  assert.deepEqual([signal?.kind, signal?.key, signal?.since], ["run-frozen", "HEY-2", 10_000]);
+  assert.match(signal?.reason ?? "", /^HEY-2's run has been frozen for 10 min while the host's memory was short \(it uses 9\.0 GB\)$/);
+  await host.looks(relief, 6, { scopes: only.scopes });
+  assert.deepEqual(loadSignals(host.stateDir), []);
+});
+
+test("HEY-143: a host that cannot be read freezes nothing, and thaws what is frozen", async () => {
+  const host = reliefOver();
+  const relief = new Relief(host.seams);
+  await host.looks(relief, 2, PRESSED);
+  for (let at = 0; at < 6; at += 1) await relief.onSample({ at: 100_000 + at, unavailable: "no PSI", cores: 1, freeBytes: 0 }, null);
+  assert.deepEqual([units(relief), host.writes.at(-1)], [[], `${BIG}-1.scope=0`]);
+});

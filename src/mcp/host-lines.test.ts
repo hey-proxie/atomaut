@@ -1,33 +1,41 @@
 // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- a host read held in memory
-/** HEY-141: `board_status`'s memory line, after the load line */
+/** HEY-143: `board_status`'s pressure line, after the load line */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { HostRead } from "../ticket-mode/host-route.ts";
+import type { HostRead, PressureRead } from "../ticket-mode/host-route.ts";
 import { hostLines } from "./host-lines.ts";
 
 const GB = 1024 ** 3;
 
 const host = (over: Partial<HostRead> = {}): HostRead => ({ load: [1, 1, 1], cores: 16, services: [], update: { kind: "absent" }, ...over });
 
-const memory = (usedGb: number) => ({ totalBytes: 30 * GB, availableBytes: (30 - usedGb) * GB, swapTotalBytes: 8 * GB, swapFreeBytes: 7.9 * GB });
+const stalled = (avg10: number) => ({ some: { avg10, avg60: avg10 }, full: { avg10: 0, avg60: 0 } });
 
-const HELD = "held for memory: the host's memory is 90% used";
-const lineOf = (read: HostRead, holding?: string): string | undefined => hostLines(read, null, { now: 0, holding })[1];
-
-test("HEY-141: the memory line follows the load line, with swap and the largest run", () => {
-  const read = host({ memory: memory(18.6), runs: [{ run: "HEY-114", bytes: 6.2 * GB }, { run: "HEY-2", bytes: GB }] });
-  assert.equal(lineOf(read), "Memory: 62% used (18.6 of 30.0 GB), swap 0.1 of 8.0 GB; largest run HEY-114 (6.2 GB)");
-  assert.equal(lineOf(host({ memory: memory(18.6), runs: [] })), "Memory: 62% used (18.6 of 30.0 GB), swap 0.1 of 8.0 GB");
+/** The pressure of a busy host, with `over` in place of what it names. */
+const pressure = (over: Partial<Extract<PressureRead, { state: string }>> = {}): PressureRead => ({
+  state: "busy", psi: { memory: stalled(3.1), cpu: stalled(22), io: stalled(0.4) }, availableBytes: 18.2 * GB, totalBytes: 30 * GB, swapUsedBytes: 2.9 * GB, swapTotalBytes: 8 * GB, load: 9.1, cores: 16,
+  held: [], frozen: [], services: [], ...over,
 });
 
-test("HEY-141: while the hold stands the line ends by saying the board starts nothing, at whichever side of 85%", () => {
-  assert.equal(lineOf(host({ memory: memory(27) }), HELD), "Memory: 90% used (27.0 of 30.0 GB), swap 0.1 of 8.0 GB, at or past 85%: the board starts nothing");
-  assert.equal(lineOf(host({ memory: memory(24.6) }), HELD), "Memory: 82% used (24.6 of 30.0 GB), swap 0.1 of 8.0 GB, not yet under 80%: the board starts nothing");
-  assert.doesNotMatch(lineOf(host({ memory: memory(27) }), "3 queued, and the queue is paused") ?? "", /starts nothing/);
+const lineOf = (read: HostRead, now: number = 0): string | undefined => hostLines(read, null, { now })[1];
+
+test("HEY-143: the pressure line follows the load line, with what stalls, the memory and swap free and the load", () => {
+  assert.equal(lineOf(host({ pressure: pressure() })), "Pressure: busy (memory 3.1%, cpu 22%, io 0.4%); 18.2 of 30.0 GB free, swap 2.9 of 8.0 GB; load 9.1 of 16 cores");
 });
 
-test("HEY-141: a reading that cannot be made says why, and a board that serves no memory has no line", () => {
-  assert.equal(lineOf(host({ memory: { unavailable: "no meminfo" } })), "Memory: unknown (no meminfo)");
-  assert.equal(hostLines(host(), null, { now: 0 }).some((line) => line.startsWith("Memory")), false);
+test("HEY-143: the line names what waits to fit and what is frozen, only when there is any", () => {
+  const held = [{ run: "HEY-12", reason: "waits for memory: needs about 6.0 GB (assumed), 4.1 GB free", brief: "needs 6.0 GB" }];
+  const read = host({ pressure: pressure({ held, frozen: [{ run: "HEY-7", since: 0, bytes: GB }] }) });
+  assert.match(lineOf(read, 3 * 60_000) ?? "", /; load 9\.1 of 16 cores; held: HEY-12 \(needs 6\.0 GB\); frozen: HEY-7 for 3 min/);
+});
+
+test("HEY-143: a host that cannot be read says why, and a board that serves no pressure has no line", () => {
+  assert.equal(lineOf(host({ pressure: { unavailable: "no /proc/pressure", held: [], frozen: [] } })), "Pressure: not read on this host (no /proc/pressure)");
+  assert.equal(hostLines(host(), null, { now: 0 }).some((line) => line.startsWith("Pressure")), false);
+});
+
+test("HEY-143: the line names each service that holds a token, and what it lately used when that is more", () => {
+  const services = [{ service: "agent-org-herdr.service", bytes: 8 * GB, recentBytes: 8 * GB }, { service: "bookctx-mcp.service", bytes: GB, recentBytes: 10.7 * GB }];
+  assert.match(lineOf(host({ pressure: pressure({ services }) })) ?? "", /; services: agent-org-herdr 8\.0 GB, bookctx-mcp 1\.0 GB \(lately 10\.7 GB\)$/);
 });

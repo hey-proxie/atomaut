@@ -8,19 +8,21 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { dirname, join } from "node:path";
 
 /** The kinds of signal, each one item kind of `needs_attention`. */
-export const BOARD_SIGNAL_KINDS = ["tracker-full", "workflow-not-starting", "ticketless-pull", "approval-not-covering-head", "unread-pull", "stalled", "target-missed", "filing-held", "idle-fill-cap", "claude-login", "needs-you", "host-memory"] as const;
+export const BOARD_SIGNAL_KINDS = ["tracker-full", "workflow-not-starting", "ticketless-pull", "approval-not-covering-head", "unread-pull", "stalled", "target-missed", "filing-held", "idle-fill-cap", "claude-login", "needs-you", "run-frozen"] as const;
 export type BoardSignalKind = (typeof BOARD_SIGNAL_KINDS)[number];
 
 /** The sources that write signals, each replacing its own list. */
-export const BOARD_SIGNAL_SOURCES = ["tracker-upkeep", "workflow-startups", "ticketless-pulls", "approval-coverage", "unread-pulls", "stalls", "readings", "board-filing", "idle-fill", "claude-login", "repo-moves", "host-memory"] as const;
+export const BOARD_SIGNAL_SOURCES = ["tracker-upkeep", "workflow-startups", "ticketless-pulls", "approval-coverage", "unread-pulls", "stalls", "readings", "board-filing", "idle-fill", "claude-login", "repo-moves", "run-frozen"] as const;
 export type BoardSignalSource = (typeof BOARD_SIGNAL_SOURCES)[number];
+
+/** Sources no longer written, whose list is dropped from the file at the next write: `host-memory`, the fixed hold the pressure guard replaced (HEY-143). */
+const RETIRED_SOURCES: readonly string[] = ["host-memory"];
 
 /**
  * One signal: its kind, the ticket it is about (null for the board itself), why in the board's words, since when (ms, or null), and what acts on it. `target` (A11-552, shared with A11-554) is what the signal is about, for a source to
- * dedupe on: a pull request's address, or a run's ticket key. A source that sets none is matched on its key and its words; a file written before the field existed reads as one that sets none. `told` (HEY-141) is what the
- * `host-memory` source keeps of its own across a restart: the key of the run whose worker it typed to. It is no part of the item.
+ * dedupe on: a pull request's address, or a run's ticket key. A source that sets none is matched on its key and its words; a file written before the field existed reads as one that sets none.
  */
-export type BoardSignal = Readonly<{ kind: BoardSignalKind; key: string | null; reason: string; since: number | null; act: string; target?: string; told?: string }>;
+export type BoardSignal = Readonly<{ kind: BoardSignalKind; key: string | null; reason: string; since: number | null; act: string; target?: string }>;
 
 /** The file: each source's signals. */
 export type BoardSignalsFile = Readonly<Partial<Record<BoardSignalSource, readonly BoardSignal[]>>>;
@@ -31,8 +33,7 @@ export const boardSignalsPath = (stateDir: string): string => join(stateDir, "bo
 const isPlainObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
 const isSignal = (value: unknown): value is BoardSignal => isPlainObject(value) && BOARD_SIGNAL_KINDS.includes(value.kind as BoardSignalKind) && (value.key === null || typeof value.key === "string")
-  && typeof value.reason === "string" && (value.since === null || typeof value.since === "number") && typeof value.act === "string" && (value.target === undefined || typeof value.target === "string")
-  && (value.told === undefined || typeof value.told === "string");
+  && typeof value.reason === "string" && (value.since === null || typeof value.since === "number") && typeof value.act === "string" && (value.target === undefined || typeof value.target === "string");
 
 /**
  * Whether `value` is what {@link setSignals} writes: each known source a list of signals. A source this version does not know (one a newer release wrote, before a roll back) is left unread rather than refused: refused,
@@ -55,7 +56,8 @@ export function setSignals(stateDir: string, source: BoardSignalSource, signals:
   const path = boardSignalsPath(stateDir);
   const next = `${path}.${source}.next`;
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(next, `${JSON.stringify({ ...loadFile(stateDir), [source]: signals }, null, 2)}\n`);
+  const kept = Object.fromEntries(Object.entries(loadFile(stateDir)).filter(([each]) => !RETIRED_SOURCES.includes(each)));
+  writeFileSync(next, `${JSON.stringify({ ...kept, [source]: signals }, null, 2)}\n`);
   renameSync(next, path);
 }
 

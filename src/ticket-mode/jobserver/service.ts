@@ -1,7 +1,7 @@
 // @ts-check
 /**
- * The instance's jobserver (HEY-143): it looks at the host every few seconds, says whether it is calm, busy or under pressure, learns what each run and command took, and serves leases on the socket. It changes
- * nothing about what the board starts.
+ * The instance's jobserver (HEY-143): it looks at the host every few seconds, says whether it is calm, busy or under pressure, learns what each run and command took, and serves leases on the socket. What it sees is
+ * what each start is admitted on (`host-pressure/admission.ts`), and each look is handed to the pressure guard (`host-pressure/relief.ts`).
  *
  * IT NEVER STOPS THE INSTANCE: a socket that cannot be served is logged, and the workers then estimate for themselves. A host that cannot be read is said once, and every request is then granted as before.
  */
@@ -9,10 +9,12 @@ import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { attempt, attemptAsync, messageOf } from "../../lib/attempt.ts";
 import type { BudgetView } from "../budget-route.ts";
+import type { HostView } from "../host-pressure/admission.ts";
 import { RUN_SCOPE } from "../host-memory/reading.ts";
 import { commandKey, loadPeaks, type Peak, peakLearner, type Peaks, savePeaks, withPeak } from "../host-pressure/peaks.ts";
 import { type KeySource, runKeysOf } from "../host-pressure/run-keys.ts";
 import { type HostSample, liveSampleSeams, type Sample, SAMPLE_MS, type SampleSeams, takeSample } from "../host-pressure/sample.ts";
+import { serviceWatch } from "../host-pressure/services.ts";
 import { type PressureState, pressureState } from "../host-pressure/state.ts";
 import { liveRunCount } from "../queue/live-runs.ts";
 import { Desk } from "./desk.ts";
@@ -26,6 +28,8 @@ export type JobserverOptions = Readonly<{
   seams?: SampleSeams;
   unitOf?: (pid: number) => string | null;
   isAlive?: (pid: number) => boolean;
+  /** Told of each look, after it is judged. */
+  onSample?: (sample: Sample, state: PressureState | null) => Promise<void>;
 }>;
 
 export class Jobserver {
@@ -36,6 +40,7 @@ export class Jobserver {
   #sample: Sample;
   #pressure: PressureState | null = null;
   #peaks: Peaks;
+  readonly #services = serviceWatch();
   #socket: JobserverSocket | null = null;
   #timer: NodeJS.Timeout | null = null;
   #unreadSaid = false;
@@ -77,15 +82,22 @@ export class Jobserver {
     return { budget: this.#desk.budget(null), runs: this.#runs(), leases };
   }
 
+  /** The host as last looked at, with the leases and the learnt peaks. */
+  hostView(): HostView {
+    return { sample: this.#sample, state: this.#pressure, ledger: this.#desk.leases(), peaks: this.#peaks };
+  }
+
   async close(): Promise<void> {
     if (this.#timer !== null) clearInterval(this.#timer);
     await this.#socket?.close();
   }
 
   async #look(): Promise<void> {
-    this.#judge(await takeSample(this.#seams));
+    const sample = await takeSample(this.#seams);
+    this.#judge("unavailable" in sample ? sample : this.#services(sample));
     if (!("unavailable" in this.#sample)) this.#learn(this.#sample);
     this.#desk.sweep();
+    await this.#options.onSample?.(this.#sample, this.#pressure);
   }
 
   /** Take `sample` as how the host is now. */

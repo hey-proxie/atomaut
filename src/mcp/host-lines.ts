@@ -3,37 +3,50 @@
 //
 // They come from the board's `GET /api/host` (`host-route.ts`). A load past the cores is said with what it does (`fill` starts nothing while it lasts, `pool-start.ts`), and a service that is not running is listed
 // first, in capitals, so it is seen. The version and the last check are the update status file's, as `doctor`'s `update lag` reads it. A route that fails is one line that says so; the rest of `board_status` stands.
-import type { ServiceRow, HostRead } from "../ticket-mode/host-route.ts";
+import type { ServiceRow, HostRead, PressureRead } from "../ticket-mode/host-route.ts";
 import type { StatusFile } from "../install/update-safety.ts";
 import { compareReleaseTags, isReleaseTag } from "../lib/release-tag.ts";
-import type { HostMemory } from "../ticket-mode/host-memory/reading.ts";
-import { amountWords, gbWords, HOLD_AT_PERCENT, LIFT_UNDER_PERCENT, MEMORY_HOLD_PREFIX, percentWords, startsHold, usedPercent } from "../ticket-mode/host-memory/words.ts";
+import { amountWords, gbWords } from "../ticket-mode/host-memory/words.ts";
 import { agoWords } from "./cap.ts";
 
-/** When the lines are said, and why the board holds every start, when `/api/health` says it does. */
-type Said = Readonly<{ now: number; holding?: string | null }>;
+/** When the lines are said. */
+type Said = Readonly<{ now: number }>;
 
-/** `board_status`'s host lines from `host`, or the one line that says `/api/host` could not be read and why (`failure`), as at `now` while `holding` is why nothing starts. PURE. */
-export function hostLines(host: HostRead | null, failure: string | null, { now, holding = null }: Said): string[] {
+/** `board_status`'s host lines from `host`, or the one line that says `/api/host` could not be read and why (`failure`), as at `now`. PURE. */
+export function hostLines(host: HostRead | null, failure: string | null, { now }: Said): string[] {
   if (host === null) return [`Host: unknown (/api/host: ${failure ?? "not served"})`];
-  return [loadLine(host), ...memoryLines(host, holding), servicesLine(host.services), versionLine(host.update), autoUpdateLine(host.update, now)];
+  return [loadLine(host), ...pressureLines(host, now), servicesLine(host.services), versionLine(host.update), autoUpdateLine(host.update, now)];
 }
 
-/** The line of `memory`: what is used, the run of `runs` that uses most, and that the board starts nothing while `holding` says the memory hold stands. None from a board that serves no memory. PURE. */
-function memoryLines({ memory, runs }: HostRead, holding: string | null): string[] {
-  if (memory === undefined) return [];
-  if ("unavailable" in memory) return [`Memory: unknown (${memory.unavailable})`];
-  const top = runs?.[0];
-  const largest = top === undefined ? "" : `; largest run ${top.run} (${gbWords(top.bytes)})`;
-  return [`Memory: ${percentWords(memory)} used ${amountWords(memory)}${largest}${heldWords(memory, holding)}`];
+/** The pressure line of a host read: its `pressure` as the state with what stalls, the memory and swap free and the load, with what waits to fit and what is frozen, as at `now`. None from a board that serves none. PURE. */
+function pressureLines({ pressure }: HostRead, now: number): string[] {
+  if (pressure === undefined) return [];
+  const figures = "unavailable" in pressure ? [`not read on this host (${pressure.unavailable})`] : [figureWords(pressure), ...heavyServiceWords(pressure)];
+  return [`Pressure: ${[...figures, ...heldWords(pressure), ...frozenWords(pressure, now)].join("; ")}`];
 }
 
-/** How the line of `memory` ends while `holding` says the memory hold stands, else nothing. PURE. */
-function heldWords(memory: HostMemory, holding: string | null): string {
-  if (holding?.startsWith(MEMORY_HOLD_PREFIX) !== true) return "";
-  const stands = startsHold(usedPercent(memory)) ? `at or past ${HOLD_AT_PERCENT}%` : `not yet under ${LIFT_UNDER_PERCENT}%`;
-  return `, ${stands}: the board starts nothing`;
+/** The figures in `pressure`, of a host that was read. PURE. */
+function figureWords(pressure: Extract<PressureRead, Readonly<{ state: string }>>): string {
+  const { state, psi, availableBytes, totalBytes, swapTotalBytes, swapUsedBytes, load, cores } = pressure;
+  const stalled = (["memory", "cpu", "io"] as const).map((name) => `${name} ${Number(psi[name].some.avg10.toFixed(1))}%`).join(", ");
+  const memory = amountWords({ availableBytes, totalBytes, swapTotalBytes, swapFreeBytes: swapTotalBytes - swapUsedBytes });
+  return `${state} (${stalled}); ${memory}; load ${load.toFixed(1)} of ${cores} cores`;
 }
+
+/** The `services` outside the runs that hold a token, when any does, of a host's pressure: what each uses, and the most it lately used when that is more. PURE. */
+function heavyServiceWords({ services }: Extract<PressureRead, Readonly<{ state: string }>>): string[] {
+  const words = services.map(({ service, bytes, recentBytes }) => {
+    const lately = gbWords(recentBytes) === gbWords(bytes) ? "" : ` (lately ${gbWords(recentBytes)})`;
+    return `${service.replace(/\.service$/, "")} ${gbWords(bytes)}${lately}`;
+  });
+  return words.length === 0 ? [] : [`services: ${words.join(", ")}`];
+}
+
+/** What is `held` to fit the host, when anything is. PURE. */
+const heldWords = ({ held }: PressureRead): string[] => (held.length === 0 ? [] : [`held: ${held.map(({ run, brief }) => `${run} (${brief})`).join(", ")}`]);
+
+/** What is `frozen` and for how long at `now`, when anything is. PURE. */
+const frozenWords = ({ frozen }: PressureRead, now: number): string[] => (frozen.length === 0 ? [] : [`frozen: ${frozen.map(({ run, since }) => `${run} for ${agoWords(since, now)}`).join(", ")}`]);
 
 /** The auto-update line: when it last checked, from the status file's `checkedAt`. PURE. */
 function autoUpdateLine(update: StatusFile, now: number): string {

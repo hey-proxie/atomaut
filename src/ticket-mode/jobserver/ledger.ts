@@ -2,10 +2,11 @@
 /**
  * The host's leases (HEY-143): who holds how many CPU tokens and how much memory, and what that leaves. PURE.
  *
- * ONE TOKEN A CORE, AND EVERY LIVE RUN HOLDS ONE. The memory pool is all of the live `MemAvailable`. A reservation its holder already uses is in that figure, so only the unused part of it is held back.
+ * ONE TOKEN A CORE, AND EVERY LIVE RUN HOLDS ONE, as does every heavy service outside the runs (`host-pressure/services.ts`). The memory pool is all of the live `MemAvailable`. A reservation its holder already uses is in that figure, so only the unused part of it is held back.
  */
 import { groupBy } from "../../lib/group-by.ts";
 import type { HostSample } from "../host-pressure/sample.ts";
+import { serviceMemory, serviceTokens } from "../host-pressure/services.ts";
 
 /**
  * A lease. `unit` is the caller's run, null for a person's shell. `scope` is the scope its command runs in, when it has one of its own. `baselineBytes` is what the holder used when the lease was given, so only what
@@ -15,11 +16,13 @@ export type Lease = Readonly<{ id: string; unit: string | null; name: string; jo
 
 export type Ledger = readonly Lease[];
 
-/** The memory of `sample` that no lease of `ledger` has a claim on. PURE. */
-export const freeMemory = (ledger: Ledger, sample: HostSample): number => Math.max(0, sample.availableBytes - unusedInScopes(ledger, sample) - unusedByHolders(ledger, sample));
+/** The memory of `sample` that no lease of `ledger` and no heavy service has a claim on. PURE. */
+export const freeMemory = (ledger: Ledger, sample: HostSample): number =>
+  Math.max(0, sample.availableBytes - unusedInScopes(ledger, sample) - unusedByHolders(ledger, sample) - serviceMemory(sample.services));
 
-/** The CPU tokens of `cores` that neither a lease of `ledger` nor one of the `runs` live runs holds. PURE. */
-export const freeTokens = (ledger: Ledger, cores: number, runs: number): number => Math.max(0, cores - runs - ledger.reduce((sum, lease) => sum + lease.jobs, 0));
+/** The CPU tokens, of a host's `cores`, that no lease of `ledger`, none of the `runs` live runs and no heavy one of its `services` holds. PURE. */
+export const freeTokens = (ledger: Ledger, { cores, services }: Pick<HostSample, "cores" | "services">, runs: number): number =>
+  Math.max(0, cores - runs - serviceTokens(services) - ledger.reduce((sum, lease) => sum + lease.jobs, 0));
 
 /** The reserved memory of the leases of `ledger` that their scopes, among the `scopes` sampled, do not use yet. PURE. */
 function unusedInScopes(ledger: Ledger, { scopes }: HostSample): number {
