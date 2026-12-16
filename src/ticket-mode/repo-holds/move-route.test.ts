@@ -31,8 +31,8 @@ const HELD = { ticket: { key: "X-1" }, phase: "queued", repos: ["agent-org"] } a
 
 const seed = () => createFakeTracker([fakeTicket("X-1", { team: "X", title: "Fix the red test", description: DESCRIPTION, priority: 2 })]);
 
-/** What a test changes of its board: the run, the connections, what the owning board answers, and operations of the tracker. */
-type Options = Readonly<{ entry?: Entry; connections?: readonly Connection[]; answer?: () => Promise<ForwardAnswer>; over?: Partial<TicketSource> }>;
+/** What a test changes of its board: the run, the connections, what the owning board answers, operations of the tracker, and the pool's Remove. */
+type Options = Readonly<{ entry?: Entry; connections?: readonly Connection[]; answer?: () => Promise<ForwardAnswer>; over?: Partial<TicketSource>; remove?: MoveRouteDeps["remove"] }>;
 
 /**
  * The route over a queue holding one run of the moved agent-org.
@@ -49,7 +49,7 @@ function boardOf(options: Options = {}) {
     store: { get: () => queue, set: (next) => { queue = next; } },
     source,
     now: () => NOW,
-    remove: async (key) => { queue = { ...queue, entries: queue.entries.filter((entry) => entry.ticket.key !== key) }; },
+    remove: options.remove ?? (async (key) => { queue = { ...queue, entries: queue.entries.filter((entry) => entry.ticket.key !== key) }; }),
     wake: () => { woken.push(1); },
     owning: {
       read: () => ({ connections: options.connections ?? [OWNER], refusal: null, migrated: null }),
@@ -151,6 +151,34 @@ test("HEY-138: a state the team does not have stops at that step, and a second c
   await board.move({ confirm: true, state: "Duplicate" });
   assert.equal(board.tracker.ticketOf("X-1")?.status, "Duplicate");
   assert.equal(board.sent.length, 1);
+  assert.deepEqual(board.entries(), []);
+});
+
+test("HEY-138: a call that finishes a move writes no second comment, and no second Decisions entry under one added in between", async () => {
+  const board = boardOf();
+  await board.move({ confirm: true, state: "Moved away" });
+  const between = `${board.tracker.ticketOf("X-1")?.description}\n* **Decision:** keep the old branch\n`;
+  await board.tracker.updateTicketText!("X-1", { description: between });
+  assert.deepEqual(await board.move(), [200, { key: "X-1", filed: FILED_AS, state: "Canceled", done: DONE }]);
+  assert.equal(board.tracker.comments.length, 1);
+  assert.equal(board.tracker.ticketOf("X-1")?.description, between);
+});
+
+test("HEY-138: after a Remove that failed, the next call only removes, and says the state the first call left the ticket in", async () => {
+  let busy = true;
+  const states: string[] = [];
+  const tracker = seed();
+  const board: ReturnType<typeof boardOf> = boardOf({
+    over: { setState: async (key, state) => { states.push(state); return tracker.setState!(key, state); } },
+    remove: async () => {
+      if (busy) throw new Error("the pool is busy");
+      board.deps.store.set({ ...board.deps.store.get(), entries: [] });
+    },
+  });
+  assert.deepEqual(await board.move({ confirm: true, state: "Duplicate" }), [200, { key: "X-1", filed: FILED_AS, done: ["comment", "decision", "state"], failed: "remove: the pool is busy" }]);
+  busy = false;
+  assert.deepEqual(await board.move(), [200, { key: "X-1", filed: FILED_AS, state: "Duplicate", done: DONE }]);
+  assert.deepEqual(states, ["Duplicate"]);
   assert.deepEqual(board.entries(), []);
 });
 

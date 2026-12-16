@@ -3,7 +3,8 @@
  * `POST /api/tracker/<KEY>/move` with `{ state?, who?, confirm }` (HEY-138): a queued run of a moved repository is moved to the board that owns it, in one call.
  *
  * THE ROUTE `move_ticket` (`mcp/move-tool.ts`) POSTS. A person did this by hand for each ticket: filed it again on the other board, cancelled it here and removed it. It runs those steps in that order, and FILES BEFORE IT ACTS HERE: acting
- * here first could leave a cancelled ticket with no new one. What the owning board answered is written on the run at once (`Entry.refiled`), so a step that fails after it is finished by the same call again, which files nothing.
+ * here first could leave a cancelled ticket with no new one. What the owning board answered is written on the run at once (`Entry.refiled`), so a step that fails after it is finished by the same call again, which files nothing. Each step done here is written there too (`progress`), and that call starts at the first one that was not: a second comment or
+ * Decisions entry would be a second record of one move.
  *
  * A RUN THAT STARTED WHILE ITS TICKET WAS BEING FILED IS LEFT ALONE, since cancelling would close the ticket under its worker. The answer says to finish by hand (`byHand`): a stopped run is not a queued one, which this route moves.
  *
@@ -12,6 +13,7 @@
  *
  * IT LIVES UNDER `/api/tracker/`, WHICH THE TICKET HOOK REFUSES TO EVERY RUN (`BOARD_ROUTE_REFUSAL`): no run moves a ticket.
  */
+import { withoutKeys } from "../../lib/without-keys.ts";
 import { firstLine, recordDecision } from "../decision-route.ts";
 import { nameOf } from "../pool-answer.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
@@ -55,8 +57,8 @@ type Asked = Omit<Move, "filed">;
 /** Why nothing was filed, and the status it is answered with. */
 type Refused = Readonly<{ status: number; error: string }>;
 
-/** One step that closes the ticket here: its name in the answer, and what it does. */
-type Step = Readonly<{ name: string; run: () => Promise<unknown> }>;
+/** One step that closes the ticket here: its name in the answer, what it does, and for the state step the state it leaves the ticket in. */
+type Step = Readonly<{ name: string; run: () => Promise<unknown>; state?: string }>;
 
 /** The steps that were done, and why the first that failed did. */
 type Ran = Readonly<{ done: readonly string[]; failed?: string }>;
@@ -210,11 +212,13 @@ const priorityOf = (priority: number): Priority => PRIORITIES[priority - 1] ?? "
 async function finish(move: Move): Promise<Answer> {
   const { deps, key, body, filed } = move;
   if (hasStarted(deps.store.get(), key)) return [200, { key, filed, done: [], byHand: true, failed: `${key} started while it was being filed: stop its run, cancel ${key} and remove it by hand` }];
-  const state = typeof body.state === "string" ? body.state.trim() : MOVED_STATE;
-  const { done, failed } = await runSteps(stepsOf(move, state));
-  if (failed !== undefined) return [200, { key, filed, done, failed }];
+  const asked = typeof body.state === "string" ? body.state.trim() : MOVED_STATE;
+  const state = filed.progress?.state ?? asked;
+  const { done, failed } = await runSteps(move, stepsOf(move, state));
+  const copy = withoutKeys(filed, "progress");
+  if (failed !== undefined) return [200, { key, filed: copy, done, failed }];
   deps.wake();
-  return [200, { key, filed, state, done }];
+  return [200, { key, filed: copy, state, done }];
 }
 
 /**
@@ -235,7 +239,7 @@ function stepsOf(move: Move, state: string): readonly Step[] {
   return [
     { name: "comment", run: () => commentMoved(move) },
     { name: "decision", run: () => recordMoved(move) },
-    { name: "state", run: () => leaveIn(move, state) },
+    { name: "state", run: () => leaveIn(move, state), state },
     { name: "remove", run: () => move.deps.remove(move.key) },
   ];
 }
@@ -275,16 +279,52 @@ async function leaveIn(move: Move, state: string): Promise<void> {
 }
 
 /**
- * Run the steps in order until one fails.
+ * Run the steps in order until one fails, passing over those an earlier call did.
  *
- * @param steps the steps still to run
+ * @param move the move under way
+ * @param steps the steps from here on
  * @param done the names of those done
  */
-async function runSteps(steps: readonly Step[], done: readonly string[] = []): Promise<Ran> {
+async function runSteps(move: Move, steps: readonly Step[], done: readonly string[] = []): Promise<Ran> {
   const [step, ...rest] = steps;
   if (step === undefined) return { done };
+  const failed = move.filed.progress?.done.includes(step.name) === true ? undefined : await runAndNote(move, step);
+  return failed === undefined ? runSteps(move, rest, [...done, step.name]) : { done, failed };
+}
+
+/**
+ * Run one step and write on the run that it is done: undefined when it was, else its name and why not.
+ *
+ * @param move the move under way
+ * @param step what to run
+ */
+async function runAndNote(move: Move, step: Step): Promise<string | undefined> {
   const failed = await failureOf(step);
-  return failed === undefined ? runSteps(rest, [...done, step.name]) : { done, failed };
+  if (failed === undefined) noteDone(move, step);
+  return failed;
+}
+
+/**
+ * Add `step` to the progress of the run being moved. A run already off the queue has nothing to write it on.
+ *
+ * @param move the move under way
+ * @param step the step that was done
+ */
+function noteDone(move: Move, step: Step): void {
+  const { deps: { store }, key } = move;
+  const queue = store.get();
+  store.set({ ...queue, entries: queue.entries.map((entry) => (entry.ticket.key === key && entry.refiled !== undefined ? { ...entry, refiled: withStep(entry.refiled, step) } : entry)) });
+}
+
+/**
+ * `refiled` with `step` among those done. PURE.
+ *
+ * @param refiled what the run keeps of its move
+ * @param step the step that was done
+ */
+function withStep(refiled: Refiled, step: Step): Refiled {
+  const done = [...(refiled.progress?.done ?? []), step.name];
+  return { ...refiled, progress: { ...refiled.progress, done, ...(step.state === undefined ? {} : { state: step.state }) } };
 }
 
 /**
