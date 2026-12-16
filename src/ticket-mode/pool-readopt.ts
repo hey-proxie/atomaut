@@ -32,7 +32,7 @@ const RESTARTED = "the pool restarted while it was running";
  * After a restart: every run the file holds as `starting` or `running` is looked up in herdr's listing by its name. One that herdr lists with a pane is adopted ({@link adoptRun}); one it does not list, or lists with
  * its pane gone, ended lost in a restart and is queued again once if the board has no pull request on record for it ({@link loseInRestart}); its worktree is kept either way. A parked run herdr no longer lists is unparked, keeping its
  * outcome. A publish run or a new-ticket run is adopted the same way when it was starting, and failed when herdr no longer has it. It reads herdr's listing and the queue file and nothing else: a run herdr lists is
- * adopted as it is, its pane sent no key, no prompt and no second start (A11-78). Each run it lists with a pane is put under its memory cap ({@link capListed}).
+ * adopted as it is, its pane sent no key, no prompt and no second start (A11-78). Each run it lists with a pane is put in its scope ({@link capListed}).
  */
 export async function reconcile(ctx: PoolContext): Promise<void> {
   const { store } = ctx;
@@ -70,8 +70,8 @@ const panesIn = (listed: ReadonlyMap<string, ListedAgent>) => (name: string): Li
 };
 
 /**
- * The memory caps and OOM scores, checked again while the instance of `ctx` runs (HEY-141): a herdr that restarted gave its restored panes new shells outside every scope, and the panes that are no run's have
- * herdr's own score. Each run herdr lists with a pane is capped when it is not, a reviewer too, whose peaks are learnt from its scope (HEY-143), and every pane is raised to a run's score.
+ * The runs' scopes and OOM scores, checked again while the instance of `ctx` runs (HEY-141): a herdr that restarted gave its restored panes new shells outside every scope, and the panes that are no run's have
+ * herdr's own score. Each run herdr lists with a pane is put in its scope when it is not, a reviewer too, whose peaks are learnt from its scope (HEY-143), and every pane is raised to a run's score.
  */
 export async function keepRunsCapped(ctx: PoolContext): Promise<void> {
   if (ctx.deps.runScopes === undefined) return;
@@ -195,7 +195,7 @@ export function readoptCrashed(ctx: PoolContext, agents: readonly ListedAgent[])
 /** A run that may have a pane: the name herdr lists it under, the unit its scope is named after, and what the log calls it. */
 type Seated = Readonly<{ name: string; runId: string; label: string }>;
 
-/** Cap each run of `ctx` that `withPane` says herdr still lists with a pane, as one started now is (HEY-141): a run open before this release is capped without its pane or herdr being restarted. One already capped is left as it is. */
+/** Scope each run of `ctx` that `withPane` says herdr still lists with a pane, as one started now is (HEY-141): a run open before this release is moved without its pane or herdr being restarted, and one already in its scope has an earlier release's memory cap lifted (HEY-143). */
 async function capListed(ctx: PoolContext, withPane: (name: string) => ListedAgent | undefined): Promise<void> {
   const runs = new Map(seatedRuns(ctx).map((run) => [run.name, run]));
   for (const { name, runId, label } of runs.values()) {

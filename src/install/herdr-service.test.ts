@@ -70,7 +70,8 @@ test("herdr is not a service an update restarts", () => {
 test("starting herdr STARTS the unit and never restarts it, on systemd and on launchd; restarting the instance never names it", async () => {
   const { services, calls } = setup();
   await startService("herdr", services);
-  assert.deepEqual(calls, ["systemctl --user daemon-reload", "systemctl --user enable agent-org-herdr.service", "systemctl --user start agent-org-herdr.service"]);
+  const lift = "systemctl --user set-property --runtime agent-org-runs.slice MemoryMax=infinity MemorySwapMax=infinity";
+  assert.deepEqual(calls, ["systemctl --user daemon-reload", lift, "systemctl --user enable agent-org-herdr.service", "systemctl --user start agent-org-herdr.service"]);
   calls.length = 0;
   await startService("instance", services);
   assert.equal(calls.some((call) => call.includes("herdr")), false, "starting the instance names no herdr call: the Wants= does it");

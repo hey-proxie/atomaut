@@ -1,6 +1,6 @@
 // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `launchctl` and `systemctl` are a recording stand-in, and every unit is written into a temporary HOME
-/** HEY-141: the slice every run is capped in, the OOM settings of the board's services, and how a host installed before them gets them */
+/** HEY-141, HEY-143: the slice every run is in, the OOM settings of the board's services, and how a host installed before them gets them */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -45,9 +45,13 @@ test("HEY-141: the launchd agents are unchanged", () => {
   for (const name of ["herdr", "instance", "ui"] as const) assert.doesNotMatch(unitFor(name, services).text, /OOM|Memory/);
 });
 
-test("HEY-141: the runs slice caps all runs together at 80% with no swap", () => {
-  assert.match(RUNS_SLICE_TEXT, /^\[Slice\]\nMemoryMax=80%\nMemorySwapMax=0$/m);
+test("HEY-143: the runs slice groups the runs and caps nothing", () => {
+  assert.match(RUNS_SLICE_TEXT, /^\[Slice\]$/m);
+  assert.doesNotMatch(RUNS_SLICE_TEXT, /Memory|cap/i);
 });
+
+/** The call that takes an earlier release's caps off a slice that is running. */
+const LIFT = "systemctl --user set-property --runtime agent-org-runs.slice MemoryMax=infinity MemorySwapMax=infinity";
 
 test("HEY-141: starting herdr writes the runs slice before the reload, and starting another service writes none", async () => {
   const made = stubServices(tmpDir("service-oom-"));
@@ -61,6 +65,14 @@ test("HEY-141: starting herdr writes the runs slice before the reload, and start
   };
   await startService("herdr", { ...made.services, run });
   assert.equal(atReload, RUNS_SLICE_TEXT);
+  assert.deepEqual(made.calls.filter((call) => /daemon-reload|set-property/.test(call)).slice(-2), ["systemctl --user daemon-reload", LIFT], "a running slice loses its caps once the new unit is read");
+});
+
+test("HEY-143: herdr starts though a running slice's caps cannot be lifted", async () => {
+  const made = stubServices(tmpDir("service-oom-"));
+  const run = (file: string, args: string[]) => (args.includes("set-property") ? { status: 1, stdout: "", stderr: "Access denied" } : made.services.run(file, args));
+  await startService("herdr", { ...made.services, run });
+  assert.deepEqual(made.calls.slice(-1), ["systemctl --user start agent-org-herdr.service"]);
 });
 
 test("HEY-141: a host installed earlier gets the slice and a reload, its units left to the migration, and no start or restart", () => {
@@ -69,10 +81,10 @@ test("HEY-141: a host installed earlier gets the slice and a reload, its units l
   assert.deepEqual(keepRunsSlice(made.services), [slice]);
   assert.equal(made.files.get(slice), RUNS_SLICE_TEXT);
   assert.equal(made.files.get(serviceFile(made.home, "agent-org-herdr.service")), "[Service]\n", "the unit itself is not rewritten");
-  assert.deepEqual(made.calls, ["systemctl --user daemon-reload"]);
+  assert.deepEqual(made.calls, ["systemctl --user daemon-reload", LIFT]);
   made.calls.length = 0;
   assert.deepEqual(keepRunsSlice(made.services), [], "the next update writes nothing");
-  assert.deepEqual(made.calls, ["systemctl --user daemon-reload"], "and reloads again, so a refused reload is retried");
+  assert.deepEqual(made.calls, ["systemctl --user daemon-reload", LIFT], "and reloads and lifts again, so a refused call is retried");
 });
 
 test("HEY-141: the update's migration rewrites an installed host's board units with their settings, and restarts no herdr", () => {
@@ -97,10 +109,14 @@ test("HEY-141: the update writes the slice and says so, and a refused reload is 
   const stub = stubServices(rig.home);
   stub.files.set(serviceFile(rig.home, "agent-org-herdr.service"), "[Service]\n");
   update({ version: undefined, channel: "release" }, rig.deps({ ...runsSliceWiring(stub.services) }));
-  assert.ok(rig.said.some((line) => line.startsWith("agent-org update: wrote the cap on all runs' memory together: ")), rig.said.join("\n"));
+  assert.ok(rig.said.some((line) => line.startsWith("agent-org update: wrote the slice the runs are accounted in: ")), rig.said.join("\n"));
   assert.ok(stub.files.has(serviceFile(rig.home, "agent-org-runs.slice")));
 
   const refused = installed(["herdr"]);
   const failing = { ...refused.services, run: () => ({ status: 1, stdout: "", stderr: "Failed to connect to bus" }) };
-  assert.deepEqual(runsSliceWiring(failing).runsSlice(), { said: [], failed: ["the runs' memory cap could not be set: systemctl --user daemon-reload failed: Failed to connect to bus"] });
+  assert.deepEqual(runsSliceWiring(failing).runsSlice(), { said: [], failed: ["the runs' slice could not be set up: systemctl --user daemon-reload failed: Failed to connect to bus"] });
+
+  const unlifted = installed(["herdr"]);
+  const refusing = { ...unlifted.services, run: (file: string, args: string[]) => (args.includes("set-property") ? { status: 1, stdout: "", stderr: "Access denied" } : unlifted.services.run(file, args)) };
+  assert.match(runsSliceWiring(refusing).runsSlice().failed[0]!, /set-property --runtime agent-org-runs\.slice .*failed: Access denied$/);
 });

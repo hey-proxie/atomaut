@@ -639,9 +639,9 @@ export function runsSliceWiring(services: ServiceDeps): Pick<UpdateDeps, "runsSl
     runsSlice: () => {
       try {
         const written = keepRunsSlice(services);
-        return { said: written.length === 0 ? [] : [`wrote the cap on all runs' memory together: ${written.join(", ")}`], failed: [] };
+        return { said: written.length === 0 ? [] : [`wrote the slice the runs are accounted in: ${written.join(", ")}`], failed: [] };
       } catch (err) {
-        return { said: [], failed: [`the runs' memory cap could not be set: ${String((err as Error)?.message ?? err).split("\n")[0]}`] };
+        return { said: [], failed: [`the runs' slice could not be set up: ${String((err as Error)?.message ?? err).split("\n")[0]}`] };
       }
     },
   };

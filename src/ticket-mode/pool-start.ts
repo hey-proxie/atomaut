@@ -592,7 +592,7 @@ async function startAgent(ctx: PoolContext, place: RunPlace & Readonly<{ runId?:
 }
 
 /**
- * Open the workspace of `place` in the pool `ctx`, with the env of `shell` in its shell, and put the shell under its memory cap before anything starts in it (HEY-141). The unit is named after `place.runId`, or after the
+ * Open the workspace of `place` in the pool `ctx`, with the env of `shell` in its shell, and put the shell in its run's scope before anything starts in it (HEY-141). The unit is named after `place.runId`, or after the
  * workspace for a run of the board's own, and its `label` is what the log calls the run. THROWS with herdr's reason when no pane opens.
  */
 async function openCappedPane(ctx: PoolContext, place: RunPlace & Readonly<{ runId?: string }>, shell: Readonly<{ env: Record<string, string>; label: string }>): Promise<{ pane: string; workspace: string }> {

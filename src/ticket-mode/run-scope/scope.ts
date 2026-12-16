@@ -1,18 +1,16 @@
 // @ts-check
 /**
- * A run's pane is moved into a capped systemd scope of its own, so a run that uses too much memory is killed alone (HEY-141; the ticket's ADR 0001, attached to it)
+ * A run's pane is moved into a systemd scope of its own (HEY-141), so the board can count what the run takes and freeze it alone. NO SCOPE HAS A MEMORY CAP (HEY-143): the jobserver shares the host and the
+ * pressure guard freezes, and a scope an earlier release capped has its cap lifted.
  *
  * THE SHELL IS MOVED, THE AGENT COMMAND IS NOT WRAPPED, because herdr's `agent start --kind claude` runs a fixed executable. A process born after the move is born in the scope and inherits
- * its cap and its score. One born before it is moved by itself, each before its children are listed, so no child can slip past between the listing and the move.
+ * its scope and its score. One born before it is moved by itself, each before its children are listed, so no child can slip past between the listing and the move.
  */
 import { HERDR_UNIT } from "../../install/herdr-place.ts";
 import { RUNS_SLICE } from "../../install/service-memory.ts";
 
-/** The variable a pane's shell carries with its run's unit name, which the brief's heavy commands name their own scope after. */
+/** The variable a pane's shell carries with its run's unit name, which `agent-org budget run` names a heavy command's scope after. */
 export const RUN_UNIT_ENV = "AGENT_ORG_RUN_UNIT";
-
-/** The part of the host's memory one run may use. */
-const RUN_MEMORY_SHARE = 0.6;
 
 /** A pane's processes, a run's among them, are killed before the board's services (100) and before any other user process (200). */
 const PANE_OOM_SCORE = 500;
@@ -22,10 +20,13 @@ const MOVE_TRIES = 40;
 
 const MANAGER = ["--user", "call", "org.freedesktop.systemd1", "/org/freedesktop/systemd1", "org.freedesktop.systemd1.Manager"] as const;
 
+/** systemd's `infinity` for a memory limit: the largest 64-bit number, written out because a JavaScript number cannot hold it. */
+const NO_LIMIT = "18446744073709551615";
+
 /** The unit name of the run `runId`. A `-` in the id is written `_`, so the id stays one part of a scope name that `-` separates. PURE. */
 export const runUnitName = (runId: string): string => `agent-org-run-${runId.replace(/[^A-Za-z0-9_.]/g, "_")}`;
 
-/** What capping a run reads and does on the machine. `live.ts` gives the machine's own; a test gives fakes. */
+/** What scoping a run reads and does on the machine. `live.ts` gives the machine's own; a test gives fakes. */
 export type ScopeSeams = Readonly<{
   /** `busctl` with `args`; rejects with what it said. */
   busctl: (args: readonly string[]) => Promise<void>;
@@ -34,47 +35,66 @@ export type ScopeSeams = Readonly<{
   /** A directory's entries; throws when it cannot be read. */
   list: (path: string) => readonly string[];
   write: (path: string, text: string) => void;
-  totalMemory: () => number;
   wait: (ms: number) => Promise<void>;
 }>;
 
-/** The run to cap: its unit, when it is capped (which makes the scope's name its own) and its pane's shell. */
+/** The run to put in a scope: its unit, when that is done (which makes the scope's name its own) and its pane's shell. */
 export type RunShell = Readonly<{ unit: string; at: number; shellPid: number }>;
 
 /** A scope being filled: its name, and whether a cgroup is one its processes are moved out of. */
 type Move = Readonly<{ seams: ScopeSeams; scope: string; isLeft: (cgroup: string | null) => boolean }>;
 
 /**
- * Put the shell `run` names, and what already runs under it, into a capped scope, and raise their OOM score, over `seams`. A shell that is in a run's scope gets no second one. A scope that cannot be made
- * never stops the run: the score is still raised. Returns the sentence that says what is not capped, or null.
+ * Put the shell `run` names, and what already runs under it, into a scope of its own, and raise their OOM score, over `seams`. A shell that is in a run's scope gets no second one. A scope that cannot be made
+ * never stops the run: the score is still raised. Returns the sentence that says what is wrong with the run's scope, or null.
  */
-export async function capShell(seams: ScopeSeams, run: RunShell): Promise<string | null> {
+export async function scopeShell(seams: ScopeSeams, run: RunShell): Promise<string | null> {
   const from = cgroupOf(seams, run.shellPid);
   if (from !== null && isRunScope(from)) return finishScope(seams, from, run.shellPid);
   return fillScope({ seams, scope: `${run.unit}-${run.at}.scope`, isLeft: (cgroup) => cgroup === from }, run.shellPid);
 }
 
-/** A capping that was cut short (the instance stopped, or the shell moved late) left processes in herdr's cgroup: move them, over `seams`, into the scope of `cgroup`, which the shell `shellPid` is in. */
+/**
+ * The shell `shellPid` is in the run's scope of `cgroup` already. An earlier release may have capped that scope, so its caps are lifted, over `seams`. A scoping that was cut short (the instance stopped, or the
+ * shell moved late) left processes in herdr's cgroup: they are moved into the scope.
+ */
 async function finishScope(seams: ScopeSeams, cgroup: string, shellPid: number): Promise<string | null> {
   const move = { seams, scope: cgroup.slice(cgroup.lastIndexOf("/") + 1), isLeft: (at: string | null) => at?.endsWith(`/${HERDR_UNIT.systemd}`) === true };
-  return takeInto(move, shellPid);
+  const stillCapped = await liftCaps(move);
+  const stayed = await takeInto(move, shellPid);
+  return stillCapped ?? stayed;
 }
 
-/** Make `move`'s scope around `shellPid` and take what runs under the shell with it. Returns what is not capped, or null. */
+/** Lift, over the `seams` of the move, the memory caps of its `scope`. Returns why one may still stand, or null. */
+async function liftCaps({ seams, scope }: Move): Promise<string | null> {
+  try {
+    await seams.busctl(liftCapsArgs(scope));
+    return null;
+  } catch (err) {
+    return `a memory cap of an earlier release may still be on the run's scope (${reasonOf(err)})`;
+  }
+}
+
+/** The `SetUnitProperties` call that takes the memory and swap limits off `scope` until the next boot. PURE. */
+export function liftCapsArgs(scope: string): string[] {
+  return [...MANAGER, "SetUnitProperties", "sba(sv)", scope, "true", "2", "MemoryMax", "t", NO_LIMIT, "MemorySwapMax", "t", NO_LIMIT];
+}
+
+/** Make `move`'s scope around `shellPid` and take what runs under the shell with it. Returns what stayed out of a scope, or null. */
 async function fillScope(move: Move, shellPid: number): Promise<string | null> {
   const refused = await makeScope(move, shellPid);
   if (refused !== null) {
     await raiseTree(move.seams, shellPid);
-    return `memory scope not made (${refused}); the run is not capped`;
+    return `run scope not made (${refused}); the run is not in a scope`;
   }
   raiseScore(move.seams, shellPid);
   return takeInto(move, shellPid);
 }
 
-/** Move what runs under `shellPid` into the scope of `move`. Returns what is not capped, or null. */
+/** Move what runs under `shellPid` into the scope of `move`. Returns what stayed out of it, or null. */
 async function takeInto(move: Move, shellPid: number): Promise<string | null> {
   const stayed = await takeDescendants(move.seams, shellPid, (pid) => moveOne(move, pid));
-  return stayed === null ? null : `a process of the run stayed outside its memory scope (${stayed}), so it is not capped`;
+  return stayed === null ? null : `a process of the run stayed outside its run scope (${stayed}), so it is not in a scope`;
 }
 
 /** Raise the score, through `seams`, of the shell `shellPid` and of all that runs under it to a pane's. */
@@ -95,27 +115,25 @@ async function makeScope(move: Move, pid: number): Promise<string | null> {
 
 /** Ask the manager, over the `seams` of the move, for its `scope` around `pid`, and wait until it has moved it: the agent must start inside the scope. THROWS when the call is refused or the shell does not move. */
 async function startScope({ seams, scope }: Move, pid: number): Promise<void> {
-  await seams.busctl(startScopeArgs(scope, pid, Math.floor(seams.totalMemory() * RUN_MEMORY_SHARE)));
+  await seams.busctl(startScopeArgs(scope, pid));
   await untilMoved(seams, pid, scope);
 }
 
 /**
- * The `StartTransientUnit` call that makes `scope` around `pid`, capped at `memoryMax` bytes with no swap. `OOMPolicy=continue` kills only the largest process, so the agent sees its command fail.
+ * The `StartTransientUnit` call that makes `scope` around `pid`, with no memory limit. `OOMPolicy=continue` keeps the scope when the kernel kills one of its processes, so the agent sees its command fail.
  * `PartOf` herdr's unit keeps what stopping herdr did before a pane left its cgroup: every process of its panes ends with it. Without `Delegate` the manager refuses to attach the processes
  * that already run under the shell ("Process migration not available on non-delegated units", measured on systemd 259). PURE.
  */
-export function startScopeArgs(scope: string, pid: number, memoryMax: number): string[] {
-  const properties = scopeProperties(pid, memoryMax);
+export function startScopeArgs(scope: string, pid: number): string[] {
+  const properties = scopeProperties(pid);
   return [...MANAGER, "StartTransientUnit", "ssa(sv)a(sa(sv))", scope, "fail", String(properties.length), ...properties.flat(), "0"];
 }
 
-/** A run scope's properties, each as `busctl` takes it: its name, its type and its value. It starts around `pid`, capped at `memoryMax` bytes. PURE. */
-function scopeProperties(pid: number, memoryMax: number): readonly (readonly string[])[] {
+/** A run scope's properties, each as `busctl` takes it: its name, its type and its value. It starts around `pid`. PURE. */
+function scopeProperties(pid: number): readonly (readonly string[])[] {
   return [
     ["PIDs", "au", "1", String(pid)],
     ["Slice", "s", RUNS_SLICE],
-    ["MemoryMax", "t", String(memoryMax)],
-    ["MemorySwapMax", "t", "0"],
     ["OOMPolicy", "s", "continue"],
     ["PartOf", "as", "1", HERDR_UNIT.systemd],
     ["Delegate", "b", "true"],
@@ -149,7 +167,7 @@ function childrenAfterScore(seams: ScopeSeams, pid: number): number[] {
   return childrenOf(seams, pid);
 }
 
-/** Move `pid` into `move`'s scope when it is still in the cgroup the move empties: one in a scope of its own keeps that scope's cap. Returns why a process that is still there stayed outside, or null. */
+/** Move `pid` into `move`'s scope when it is still in the cgroup the move empties: one in a scope of its own keeps it. Returns why a process that is still there stayed outside, or null. */
 async function moveOne(move: Move, pid: number): Promise<string | null> {
   const isOutside = () => move.isLeft(cgroupOf(move.seams, pid));
   return isOutside() ? attach(move, pid).then(() => null, (err: unknown) => (isOutside() ? reasonOf(err) : null)) : null;
