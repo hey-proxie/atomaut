@@ -22,6 +22,8 @@ import { markPublishRunning, publishFailed, unpark } from "./queue/queue-transit
 import { adoptCrashed, adoptStarting, loseInRestart, requeueStarting, agentNotOpened } from "./queue/queue-readopt.ts";
 import { joined, markWriterRunning, writerEnded } from "./queue.ts";
 import { HERDR_CALL_MS } from "./pool-herdr.ts";
+import { capPane, raisePanes } from "./run-scope/cap-pane.ts";
+import { runUnitName } from "./run-scope/scope.ts";
 
 /** Why a publish run or a new-ticket run herdr no longer has is failed. */
 const RESTARTED = "the pool restarted while it was running";
@@ -30,18 +32,13 @@ const RESTARTED = "the pool restarted while it was running";
  * After a restart: every run the file holds as `starting` or `running` is looked up in herdr's listing by its name. One that herdr lists with a pane is adopted ({@link adoptRun}); one it does not list, or lists with
  * its pane gone, ended lost in a restart and is queued again once if the board has no pull request on record for it ({@link loseInRestart}); its worktree is kept either way. A parked run herdr no longer lists is unparked, keeping its
  * outcome. A publish run or a new-ticket run is adopted the same way when it was starting, and failed when herdr no longer has it. It reads herdr's listing and the queue file and nothing else: a run herdr lists is
- * adopted as it is, its pane sent no key, no prompt and no second start (A11-78).
+ * adopted as it is, its pane sent no key, no prompt and no second start (A11-78). Each run it lists with a pane is put under its memory cap ({@link capListed}).
  */
 export async function reconcile(ctx: PoolContext): Promise<void> {
-  const { herdrCall, session, store } = ctx;
-  // Listed without holding the loop (A11-282): an instance reconciles with herdr at every start, and each unknown agent it lists is a pane read besides.
-  const agents = await readAgentsAsync((args) => herdrCall(args, HERDR_CALL_MS), session);
-  if (agents === null) return;
-  const listed = new Map(agents.map((agent) => [agent.label, agent]));
-  const withPane = (name: string): ListedAgent | undefined => {
-    const agent = listed.get(name);
-    return agent === undefined || agent.paneless === true ? undefined : agent;
-  };
+  const { store } = ctx;
+  const listed = await listedByName(ctx);
+  if (listed === null) return;
+  const withPane = panesIn(listed);
   const seen = new Set<string>();
   for (const entry of store.get().entries.filter(isLive)) {
     const { name } = runPlace(ctx, entry);
@@ -57,6 +54,31 @@ export async function reconcile(ctx: PoolContext): Promise<void> {
   }
   reconcilePublish(ctx, withPane, listed);
   reconcileWriters(ctx, withPane, listed);
+  await capListed(ctx, withPane);
+}
+
+/** herdr's listing of the board of `ctx` by agent name, or null when it cannot be read. Listed without holding the loop (A11-282): each unknown agent it lists is a pane read besides. */
+async function listedByName(ctx: PoolContext): Promise<ReadonlyMap<string, ListedAgent> | null> {
+  const agents = await readAgentsAsync((args) => ctx.herdrCall(args, HERDR_CALL_MS), ctx.session);
+  return agents === null ? null : new Map(agents.map((agent) => [agent.label, agent]));
+}
+
+/** What `listed` holds for a name, when herdr lists it with a pane. */
+const panesIn = (listed: ReadonlyMap<string, ListedAgent>) => (name: string): ListedAgent | undefined => {
+  const agent = listed.get(name);
+  return agent === undefined || agent.paneless === true ? undefined : agent;
+};
+
+/**
+ * The memory caps and OOM scores, checked again while the instance of `ctx` runs (HEY-141): a herdr that restarted gave its restored panes new shells outside every scope, and the panes that are no run's have
+ * herdr's own score. Each run herdr lists with a pane is capped when it is not, and every pane is raised to a run's score.
+ */
+export async function keepRunsCapped(ctx: PoolContext): Promise<void> {
+  if (ctx.deps.runScopes === undefined) return;
+  const listed = await listedByName(ctx);
+  if (listed === null) return;
+  await capListed(ctx, panesIn(listed));
+  await raisePanes(ctx);
 }
 
 /** A run herdr lists with a pane, caught `starting`: running in the workspace herdr lists, and then what its start was cut short of is done (the tracker move and claim). */
@@ -168,4 +190,27 @@ export function readoptCrashed(ctx: PoolContext, agents: readonly ListedAgent[])
     log(`${members.map(({ ticket }) => ticket.key).join(", ")}: marked crashed, but its worker is working in ${name}, so the run is running again`);
     for (const member of members.filter(({ movedFrom }) => movedFrom === undefined)) takeBack(ctx, store.get().entries.find((e) => e.ticket.key === member.ticket.key) ?? member);
   }
+}
+
+/** A run that may have a pane: the name herdr lists it under, the unit its scope is named after, and what the log calls it. */
+type Seated = Readonly<{ name: string; runId: string; label: string }>;
+
+/** Cap each run of `ctx` that `withPane` says herdr still lists with a pane, as one started now is (HEY-141): a run open before this release is capped without its pane or herdr being restarted. One already capped is left as it is. */
+async function capListed(ctx: PoolContext, withPane: (name: string) => ListedAgent | undefined): Promise<void> {
+  const runs = new Map(seatedRuns(ctx).map((run) => [run.name, run]));
+  for (const { name, runId, label } of runs.values()) {
+    const workspace = withPane(name)?.workspace;
+    if (workspace !== undefined) await capPane(ctx, { label, unit: runUnitName(runId), pane: rootPaneOf(workspace) });
+  }
+}
+
+/** Every run the board of `ctx` holds that may still have a pane: live and parked ticket runs, the publish run and the new-ticket runs. */
+function seatedRuns(ctx: PoolContext): Seated[] {
+  const { entries, publish, writers = [] } = ctx.store.get();
+  const tickets = entries.filter((entry) => isLive(entry) || isParked(entry)).map((entry) => {
+    const runId = entry.batch ?? entry.ticket.key;
+    return { name: runPlace(ctx, entry).name, runId, label: runId };
+  });
+  const boardRun = (name: string, label: string): Seated => ({ name, runId: name, label });
+  return [...tickets, ...(publish === undefined ? [] : [boardRun(publishPlace(ctx, publish).name, "the publish run")]), ...writers.map((run) => boardRun(writerPlace(ctx, run).name, "the new-ticket run"))];
 }

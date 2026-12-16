@@ -19,8 +19,16 @@ test("A11-509: the shell line is one line, says commands are checked as bash, na
 });
 
 test("A11-509: the stalling-commands section, and so the worker brief, carries the shell line", () => {
-  assert.ok(STALLING_COMMANDS.endsWith(` ${BOTH_SHELLS_LINE}`));
+  assert.ok(STALLING_COMMANDS.includes(` ${BOTH_SHELLS_LINE}`), "it closes the stalling paragraph");
   const work = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones: { "agent-org": "/work/agent-org" }, worktreeCommand: "w", prOpenCommand: "pr:open" });
   assert.ok(work.includes(`## Commands that stall an unattended run\n\n`), "the section is there");
   assert.ok(work.includes(BOTH_SHELLS_LINE), "the worker brief says it");
+});
+
+test("HEY-141: every brief's section says heavy parallel commands run in a memory-capped scope of the run's own", () => {
+  const command = "`systemd-run --user --scope --quiet --slice-inherit --unit=\"${AGENT_ORG_RUN_UNIT:-agent-org-run-x}-cmd-$(date +%s%N)\" -p PartOf=agent-org-herdr.service -p MemoryMax=25% -p MemorySwapMax=0 -- <command>`";
+  assert.ok(STALLING_COMMANDS.includes("**Heavy parallel commands** (readings, browser pools, test matrices"));
+  assert.ok(STALLING_COMMANDS.includes(command), command);
+  const work = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones: { "agent-org": "/work/agent-org" }, worktreeCommand: "w", prOpenCommand: "pr:open" });
+  assert.ok(work.includes(command), "the worker brief says it");
 });
