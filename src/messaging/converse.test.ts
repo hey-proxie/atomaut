@@ -25,9 +25,7 @@ import { after, describe, test, test as skippableTest } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { ACCOUNT_LIMIT_FILE, ACCOUNT_LIMIT_FLAG, writeAccountLimits } from "../account-limit.ts";
-import { withMachineryFlag } from "../org-health.ts";
-import { CANARY_STATE_FILE } from "../org-health/claim-and-tick-readings.ts";
-import { emptyCanaryState } from "../org-health/fleet-build-readings.ts";
+import { CANARY_STATE_FILE, emptyCanaryState, type FlagRecord } from "../ticket-mode/seat-prompt/canary-state.ts";
 import { ACKNOWLEDGEMENT, CHAIRMAN_SENDER, FALLBACK_RECIPIENT, PASSED_REFUSED, PASSED_SEAT_ABSENT, RECIPIENT, SOURCE_LINE, buttonOrderText, createConverse, inHostSession, notReached, provenanceText } from "./converse.ts";
 import { createFakeProvider } from "./fake-provider.ts";
 import { createInbound } from "./inbound.ts";
@@ -616,7 +614,8 @@ describe("real queue (prompt-session.ts)", () => {
 async function assertHeldByPause(run: ReturnType<typeof harness>): Promise<void> {
   const dir = dirname(run.queuePath);
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, CANARY_STATE_FILE), JSON.stringify(withMachineryFlag(emptyCanaryState(), { name: ACCOUNT_LIMIT_FLAG, on: true })));
+  const on: FlagRecord = { on: true, signals: [], onAt: null, verdict: null, decidedAt: null, readings: [], incident: null };
+  writeFileSync(join(dir, CANARY_STATE_FILE), JSON.stringify({ ...emptyCanaryState(), flags: { [ACCOUNT_LIMIT_FLAG]: on } }));
   writeAccountLimits(join(dir, ACCOUNT_LIMIT_FILE), { [homedir()]: { limitedUntil: Date.now() + 3_600_000, seenOn: "ceo", text: "You've hit your session limit" } });
   assert.equal((await run.converse.forward(run.accept(chairmanUpdate(1)))).outcome, "queued");
   assert.deepEqual(run.delivered(), []);

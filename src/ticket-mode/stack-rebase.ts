@@ -12,8 +12,9 @@
 // ASYNCHRONOUS git, through the same `Git` the worktrees use, so a test runs it on real repositories in temporary directories.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { leftAlone } from "./board-view/pull-status-and-notes.ts";
 import type { StackBaseRecord } from "./board-view/view-types-and-filters.ts";
-import { find, type Queue } from "./queue/queue-entries-and-outcomes.ts";
+import { find, type Entry, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { ticketDir } from "./ticket-paths.ts";
 import type { TicketSettings } from "./settings.ts";
 import { conflictLine } from "./worker-files.ts";
@@ -27,6 +28,15 @@ export const STACK_BASE_FILE = "stack-base.json";
 
 /** What `stack-base.json` holds. */
 export type StackBaseFile = Readonly<{ repo: string; branch: string; sha: string }>;
+
+/** Whether the branch of the run `entry` may be merged into: the run is finished, and no workspace is open in it. PURE. */
+export const mergeable = (entry: Entry): boolean => entry.phase === "finished" && entry.workspace === undefined;
+
+/**
+ * Whether a moved blocker branch is merged into the branch of the run `entry` and pushed: it is {@link mergeable}, and the board does not leave it alone ({@link leftAlone}). It asks for no
+ * open pull request, unlike the base merge: a run that pushed its branch and opened none is merged into as well. No run (`undefined`) is merged into. PURE.
+ */
+export const mergesMovedBlocker = (entry: Entry | undefined): boolean => entry !== undefined && mergeable(entry) && !leftAlone(entry);
 
 /** The stacked branch a run carries now, as the queue holds it: a merge writes it back on top of what is there, not on a copy read before it. PURE. */
 export const stackBaseIn = (queue: Queue, key: string, fallback: StackBaseRecord): StackBaseRecord => find(queue, key)?.stackBase ?? fallback;
@@ -154,14 +164,11 @@ async function catchUp(git: Git, worktree: string, own: string): Promise<void> {
 }
 
 /**
- * Whether `head` is already in the run's branch, as a worker's round merged it in by hand (`git merge-base --is-ancestor`). The blocker's branch is fetched
- * first, so `head` is there to ask about; a fetch that fails says no, and the next sweep asks again.
+ * Whether `head` is already in the run's branch, as a worker's round merged it in by hand (`git merge-base --is-ancestor`). Nothing is fetched: a head that is
+ * in the branch is in the clone, and the blocker's branch may be deleted by now. A git that cannot say says no, and the next sweep asks again.
  */
-export async function mergedIn({ git, worktree, base, head }: {
-  git: Git; worktree: string; base: Pick<StackBaseRecord, "branch">; head: string;
-}): Promise<boolean> {
+export async function mergedIn({ git, worktree, head }: { git: Git; worktree: string; head: string }): Promise<boolean> {
   try {
-    await git(worktree, ["fetch", "--quiet", "origin", base.branch]);
     await git(worktree, ["merge-base", "--is-ancestor", head, "HEAD"]);
     return true;
   } catch {

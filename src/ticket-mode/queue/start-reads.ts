@@ -2,7 +2,7 @@
 // module: what a queued run's start is decided on (A11-364) -- the last known state of its blockers and plan, its age, and the reason a run is held when that state is not known
 //
 // A LIVE READ NEVER GATES A START. The pool reads blockers, stacked heads and plan paths in the background, each with a timeout (`pool-start-reads.ts`), and `fill` decides from what those reads last recorded. A run
-// whose blockers or plan have never been read, or whose last read failed and whose known state is too old to start on, is held with the reason below; every other run starts. PURE: the pool's clock is given.
+// whose blockers or plan have never been read, or whose last read failed and whose known state is too old to start on, is held with the reason below; every other run starts, and so does a Decisions round with its blockers unread (HEY-135). PURE: the pool's clock is given.
 
 /** How long the pool waits for one read of the tracker, the code host or a remote before it counts as failed. */
 export const READ_TIMEOUT_MS = 20_000;
@@ -22,6 +22,7 @@ export type ReadState = Readonly<{
   paths?: readonly string[];
   plan?: unknown;
   review?: unknown;
+  decisions?: boolean;
   pathsFailure?: string;
   pathsRetryAt?: number;
 }>;
@@ -56,8 +57,15 @@ const failedWords = ({ error, retryAt }: NonNullable<ReadState["blockersFailure"
 export const blockersFailureNote = (entry: ReadState): string | null =>
   entry.phase === "queued" && entry.blockersFailure !== undefined ? blockersHold(entry, entry.blockersFailure.retryAt) : null;
 
-/** The reason a queued run's blockers keep it from starting, or null: they were never read, or are too old and not read again yet. Without `now` age is not judged. PURE. */
+/**
+ * Whether what the tracker lists as blocking `entry`'s ticket decides nothing about its start: a Decisions round answers an open pull request, which waits on none of them (`sequencedBlockers`), and held until they were read it would give its free
+ * slot to a run behind it (HEY-135). PURE.
+ */
+const startsUnreadBlockers = (entry: ReadState): boolean => entry.decisions === true && entry.review !== undefined;
+
+/** The reason a queued run's blockers keep it from starting, or null: they were never read, or are too old and not read again yet, and the run is not one that starts without them ({@link startsUnreadBlockers}). Without `now` age is not judged. PURE. */
 export function blockersHold(entry: ReadState, now?: number, wording: HoldWording = WITH_RETRY): string | null {
+  if (startsUnreadBlockers(entry)) return null;
   const failure = entry.blockersFailure;
   if (entry.blockers === undefined) return `blockers unread: ${failure === undefined ? "not read yet" : failedWords(failure, wording)}`;
   if (now === undefined || !blockersStale(entry, now)) return null;

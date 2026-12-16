@@ -216,14 +216,14 @@ test("A11-150: a conflict a worker's round resolved by hand is cleared once its 
   const head = conflictingEdits(worktree, seed);
   const record = { key: "NBF-1", repo: "agent-org", branch: "blocker", sha: base.sha, conflict: { head, files: ["blocker.txt"] } };
   assert.equal((await mergeBaseIn({ git: defaultGit, worktree, own: "ticket", base })).ok, false);
-  assert.equal(await mergedIn({ git: defaultGit, worktree, base, head }), false, "the head is not in the branch yet");
+  assert.equal(await mergedIn({ git: defaultGit, worktree, head }), false, "the head is not in the branch yet");
   // The worker's round merges the base in itself, keeps both changes, and pushes.
   assert.throws(() => gitSync(worktree, [...IDENTITY, "merge", "--no-edit", "origin/blocker"]), "its own merge conflicts too");
   writeFileSync(join(worktree, "blocker.txt"), "both\n");
   gitSync(worktree, ["add", "blocker.txt"]);
   gitSync(worktree, [...IDENTITY, "commit", "-q", "--no-edit"]);
   gitSync(worktree, ["push", "-q", "origin", "HEAD:ticket"]);
-  assert.equal(await mergedIn({ git: defaultGit, worktree, base, head }), true, "the head is in the branch now");
+  assert.equal(await mergedIn({ git: defaultGit, worktree, head }), true, "the head is in the branch now");
   assert.deepEqual(afterConflictCleared(record), { key: "NBF-1", repo: "agent-org", branch: "blocker", sha: head }, "branched from that head, and no conflict is named");
 });
 

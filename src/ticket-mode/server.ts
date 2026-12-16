@@ -89,6 +89,7 @@ import { instanceReadiness, type Readiness, type ReadinessDeps } from "./readine
 import { answerKeyed, holdsRun, plansOf, readChoice, type ReadBoard, readinessAnswer, readRoute, type SavedChoice, terminalRunFor, trackerReads, writersViewOf } from "./read-routes.ts";
 import { queueView, type QueueView } from "./queue-view.ts";
 import { startBoardThread } from "./board-thread.ts";
+import { startExitCode } from "./start-exit.ts";
 import { REQUEST_THREAD } from "./thread-messages.ts";
 import { toolVersionOf } from "../plugins/health-read.ts";
 import { agentOrgVersionDefault } from "./plugin-contract.ts";
@@ -1046,6 +1047,6 @@ export function dependencyUpdatesOf(board: Pick<ReturnType<typeof createBoard>, 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
   serve().catch((err) => {
     process.stderr.write(`ticket:serve: ${String((err as Error)?.message ?? err)}\n`);
-    process.exit(1);
+    process.exit(startExitCode(err));
   });
 }

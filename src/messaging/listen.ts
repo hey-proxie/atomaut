@@ -27,8 +27,8 @@ import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
-import { LISTENER_REFUSED_EXIT_ENV } from "../install/listener-service.ts";
 import { hostFilePath } from "../install/paths.ts";
+import { REFUSED_EXIT } from "../install/refused-exit.ts";
 import { toolVersionLine } from "../lib/tool-version.ts";
 import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT } from "../project-config.ts";
 import { ANSWER_PREFIX } from "../project-vocabulary.ts";
@@ -54,7 +54,7 @@ import { attemptAsync } from "../lib/attempt.ts";
 
 export { acquireLock, ListenerLockHeld, processStart } from "./listener-lock.ts";
 
-export const EXIT = Object.freeze({ ok: 0, failed: 1, refused: 2 });
+export const EXIT = Object.freeze({ ok: 0, failed: 1, refused: REFUSED_EXIT });
 
 export const USAGE = [
   "usage: messaging:listen [-h | --help]",
@@ -416,18 +416,12 @@ function refuseFlags(error: unknown, streams: Streams): number {
   return exitRefusing(`messaging:listen: ${error.message}\n${USAGE}`, streams);
 }
 
-/** What `main` writes to and reads its environment from. */
-type Streams = { out: (line: string) => void; err: (line: string) => void; env: Record<string, string | undefined>; };
+/** What `main` writes to. */
+type Streams = { out: (line: string) => void; err: (line: string) => void; };
 
-/**
- * Says `line`, a refusal, on `err`, and returns its exit code: `refused`, or `ok` where `env` has `AGENT_ORG_REFUSED_EXIT` at `0`, after saying so, so the log tells why the listener ended.
- * THAT IS HOW A REFUSAL IS NOT RESTARTED UNDER LAUNCHD (HEY-71): launchd has no `RestartPreventExitStatus=`, and `KeepAlive { SuccessfulExit = false }` restarts every non-zero exit, so a 2 would start again
- * every ten seconds. The macOS `listener` service sets the variable; the systemd unit and a hand run do not. A crash or a failure (1, a signal) is restarted, which is what a restart can mend.
- */
-function exitRefusing(line: string, { err, env }: Streams): number {
-  err(line);
-  if (env[LISTENER_REFUSED_EXIT_ENV] !== "0") return EXIT.refused;
-  return exitSaying(EXIT.ok, err, "messaging:listen: refused; exiting 0 so launchd does not restart a refusal");
+/** Says `line`, a refusal, on `err`, and returns its exit code. Under launchd `bin.ts` turns it into 0, so it is not restarted (`install/refused-exit.ts`). */
+function exitRefusing(line: string, { err }: Streams): number {
+  return exitSaying(EXIT.refused, err, line);
 }
 
 /** Writes `line` with `say` and returns `code`. */

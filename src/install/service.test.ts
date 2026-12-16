@@ -193,7 +193,7 @@ test("systemd-analyze reads the written unit and reports no WorkingDirectory fin
   assert.doesNotMatch(`${verify.stdout}${verify.stderr}`, /WorkingDirectory/);
 });
 
-test("the launchd plist is byte-identical to before the linux unit changed", () => {
+test("the launchd plist of the instance, byte for byte: the linux unit's settings are not in it, and the refusal variable is (HEY-123)", () => {
   const { deps: serviceDeps } = deps("darwin", {}, { home: "/home/tester", toolRoot: "/opt/agent-org" });
   assert.equal(unitFor("instance", serviceDeps).text, `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -216,6 +216,8 @@ test("the launchd plist is byte-identical to before the linux unit changed", () 
     <string>/home/tester/.agent-org</string>
     <key>PATH</key>
     <string>/opt/bin:/usr/bin</string>
+    <key>AGENT_ORG_REFUSED_EXIT</key>
+    <string>0</string>
   </dict>
   <key>WorkingDirectory</key>
   <string>/opt/agent-org</string>

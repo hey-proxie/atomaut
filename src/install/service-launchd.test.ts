@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { COMMANDS } from "../commands.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { main, reloadService, restartService, runAutoUpdateNow, ServiceRefusal, startService, stopService, unitFor, type RunResult, type ServiceDeps } from "./service.ts";
+import { main, reloadService, restartService, runAutoUpdateNow, SERVICE_NAMES, ServiceRefusal, startService, stopService, unitFor, type RunResult, type ServiceDeps, type ServiceName } from "./service.ts";
 
 const done = (stdout = ""): RunResult => ({ status: 0, stdout, stderr: "" });
 const absent: RunResult = { status: 113, stdout: "", stderr: "Could not find service" };
@@ -21,6 +21,17 @@ type Launchd = Readonly<{
   /** Answers that replace the stand-in's own, by launchctl verb. */
   answers?: Record<string, RunResult>;
 }>;
+
+/** The unit text of every service over one machine of `platform` with a herdr web ui plugin, so the terminal has a unit too. The listener is macOS alone. */
+function unitsOf(platform: NodeJS.Platform) {
+  const { services, files } = mac({}, platform);
+  files.set(join(services.home, ".config", "herdr", "plugins.json"), JSON.stringify([{ plugin_id: "devswha.herdr-web-ui", plugin_root: "/h/plugins/herdr-web-ui" }]));
+  const textOf = (name: ServiceName) => {
+    const unit = unitFor(name, services);
+    return `${unit.text}${unit.companion?.text ?? ""}`;
+  };
+  return SERVICE_NAMES.filter((name) => platform === "darwin" || name !== "listener").map((name) => ({ name, text: textOf(name) }));
+}
 
 /** A Mac whose launchd keeps the `gui/501` domain: `bootstrap` of a loaded label fails with 5, `kickstart` of an absent one with 113, and a bootout takes `lag` prints to finish. */
 function mac({ loaded = false, lag = 0, answers = {} }: Launchd = {}, platform: NodeJS.Platform = "darwin") {
@@ -243,4 +254,15 @@ test("systemd keeps its own way: a start there never reaches launchctl", async (
   const { services, calls } = mac({}, "linux");
   await startService("instance", services);
   assert.ok(calls.every((call) => call.startsWith("systemctl")));
+});
+
+test("HEY-123: the plists of the tool's daemons ask for exit 0 on a refusal, and no interval job's or other program's plist does", () => {
+  const carrying = unitsOf("darwin").filter(({ text }) => /<key>AGENT_ORG_REFUSED_EXIT<\/key>\s*<string>0<\/string>/.test(text)).map(({ name }) => name);
+  assert.deepEqual(carrying, ["instance", "ui", "listener"]);
+});
+
+test("HEY-123: no systemd unit or timer carries the variable, and the instance and ui still stop on exit 2", () => {
+  const units = unitsOf("linux");
+  assert.deepEqual(units.filter(({ text }) => text.includes("AGENT_ORG_REFUSED_EXIT")), []);
+  for (const daemon of ["instance", "ui"]) assert.match(units.find(({ name }) => name === daemon)?.text ?? "", /^RestartPreventExitStatus=2$/m);
 });

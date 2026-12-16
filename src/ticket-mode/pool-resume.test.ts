@@ -3,7 +3,7 @@
 // a run whose workspace is gone starts again first; an idle run is resumed once, then given one fresh agent (A11-490), then handed to a person
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { poolFixture } from "./pool-fixture.ts";
 import { herdrName } from "./pool.ts";
@@ -22,12 +22,12 @@ import type { PoolDeps } from "./pool-context.ts";
 import { herdrThroughClient, type ExecAsync } from "./pool-herdr.ts";
 import { createOutsideClient } from "./outside-client.ts";
 import { createCallLedger } from "./call-outcomes.ts";
+import { agentEnded, agentStarted, LONE_AGENT_PANE, ONE_SHELL_PANE } from "./background-transcript-fixture.ts";
 
 const MIN = 60_000;
 const T0 = Date.UTC(2026, 9, 25, 15, 0, 0);
 const INTERRUPTED = "⎿  Interrupted · What should Claude do instead?\n\n> ";
 const PANES = { "NBF-1": "w1:p1", "NBF-2": "w2:p1" } as const;
-
 test("A11-279: herdr restarts under two live runs: both are resumed at their panes in the next pass, carry on, and end on their own outcomes, with no person", async () => {
   const run = await liveRuns();
   // herdr's service starts again: it brings each session back interrupted, and Claude waits at its prompt.
@@ -184,17 +184,23 @@ test("A11-279: a run whose pane shows background work running is not idle, howev
   assert.deepEqual([run.entry("NBF-1").idleSince, run.entry("NBF-1").idleBackground], [undefined, undefined], "both go when it works again");
 });
 
+/** Have `run` stop NBF-1 while the idle watch reads its pane. */
+function stopOnIdleWatchRead(run: Awaited<ReturnType<typeof liveRuns>>): void {
+  const { herdr, pool } = run;
+  const answer = herdr.run;
+  herdr.run = (args: string[]) => {
+    const isIdleWatchRead = args[3] === "read" && !args.includes("--lines");
+    if (isIdleWatchRead) void pool.stop("NBF-1");
+    return answer(args);
+  };
+}
+
 test("HEY-5: a run that ends while its pane is read for background work is not marked as waiting on any", async () => {
   const run = await liveRuns(["NBF-1"]);
   run.herdr.screens.set("w1:p1", "> \n  ⏵⏵ bypass permissions on · 1 shell");
   run.status.set(herdrName("NBF-1"), "idle");
   await run.advance(MIN);
-  const herdr = run.herdr.run;
-  run.herdr.run = (args: string[]) => {
-    const isIdleWatchRead = args[3] === "read" && !args.includes("--lines");
-    if (isIdleWatchRead) void run.pool.stop("NBF-1");
-    return herdr(args);
-  };
+  stopOnIdleWatchRead(run);
   await run.advance(IDLE_RESUME_MS);
   assert.deepEqual([run.entry("NBF-1").phase, run.entry("NBF-1").idleBackground], ["finished", undefined]);
 });
@@ -329,6 +335,38 @@ test("A11-279: an instance-only restart leaves alone a run stalled after its wai
   assert.deepEqual([run.prompts("w1:p1").length, run.prompts("w2:p1").length], before, "the instance's start sends neither a prompt");
 });
 
+test("HEY-126: an instance-only restart leaves alone an idle run waiting on a lone background agent, and resumes the one whose agent has ended", async () => {
+  const run = await liveRuns(["NBF-1", "NBF-2"]);
+  writeTranscript(run.root, "NBF-1", agentStarted);
+  writeTranscript(run.root, "NBF-2", agentEnded);
+  for (const [key, pane] of Object.entries(PANES)) {
+    run.herdr.screens.set(pane, LONE_AGENT_PANE);
+    run.status.set(herdrName(key), "idle");
+  }
+  await run.advance(MIN);
+  const next = run.restart({ restartReads: { bootId: () => "boot-1", herdrStart: () => "1" } });
+  await next.tick();
+  assert.deepEqual([run.resumes("w1:p1").length, run.resumes("w2:p1").length], [0, 1]);
+});
+
+test("HEY-126: a restart's resume prompt herdr refused is tried again though the transcript still shows the agent the restart killed, and a pane that counts a shell still holds it", async () => {
+  const run = await liveRuns(["NBF-1", "NBF-2"]);
+  writeTranscript(run.root, "NBF-1", agentStarted);
+  writeTranscript(run.root, "NBF-2", agentStarted);
+  run.herdr.screens.set("w1:p1", LONE_AGENT_PANE);
+  run.herdr.screens.set("w2:p1", ONE_SHELL_PANE);
+  for (const key of ["NBF-1", "NBF-2"]) run.status.set(herdrName(key), "idle");
+  run.held.herdr = "2";
+  run.refusing.reason = "agent target is busy";
+  await run.advance(30_000);
+  assert.deepEqual([run.resumes("w1:p1").length, run.entry("NBF-1").resume?.refused], [0, "agent target is busy"]);
+  run.refusing.reason = null;
+  const startIdleClockPastTheRestartPass = () => run.advance(MIN);
+  await startIdleClockPastTheRestartPass();
+  await run.advance(IDLE_RESUME_MS);
+  assert.deepEqual([run.resumes("w1:p1").length, run.resumes("w2:p1").length], [1, 0]);
+});
+
 test("A11-279: a run whose workspace came back under a new id is reached at its new pane, and one whose workspace is still listed keeps its own", async () => {
   const run = await liveRuns(["NBF-1", "NBF-2"]);
   // herdr restored NBF-1 in a new workspace: the label is listed there, and its old one is gone.
@@ -434,6 +472,26 @@ test("A11-279: an environment that cannot be read leaves the run alone, and a ru
   assert.equal(made.entry("NBF-1").resume?.environment, "missing");
   assert.ok(resumeLine(made.entry("NBF-1"))?.endsWith("environment missing: the gh wrapper will refuse its pull request until it is restarted"));
 });
+
+/** A run noted as lacking its environment while it worked, now idle with a lone background agent in its transcript and one pass run; its note's wait ends at `until`, when given. */
+async function lostEnvironmentOnAgent(until?: number) {
+  const { run, before } = await restoredWithoutEnvironment();
+  await run.advance(30_000);
+  if (until !== undefined) run.write("NBF-1", { kind: "working", reason: "the review runs", until: new Date(until).toISOString() });
+  writeTranscript(run.root, "NBF-1", agentStarted);
+  run.herdr.screens.set("w1:p1", LONE_AGENT_PANE);
+  run.status.set(herdrName("NBF-1"), "idle");
+  await run.advance(30_000);
+  const reseats = () => createdWith(run.herdr.calls).length - before;
+  return { run, reseats };
+}
+
+/** Write `lines` as the transcript of the run `key`, where the pool of the fixture at `root` looks for its session. */
+function writeTranscript(root: string, key: string, lines: readonly string[]): void {
+  const dir = join(root, "transcripts", "-ticket-folder");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, `session-${herdrName(key)}.jsonl`), `${lines.join("\n")}\n`);
+}
 
 /** One live run whose pane herdr restored without its environment after a restart of herdr's service, and the number of workspaces opened so far. */
 async function restoredWithoutEnvironment() {
@@ -621,6 +679,31 @@ async function restartedHolding(env: Record<string, string>) {
   await run.advance(30_000);
   return { run, opened: createdWith(run.herdr.calls).length - before };
 }
+
+test("HEY-126: a run noted as lacking its environment is not started again while its transcript shows a lone background agent, and is once the agent has ended", async () => {
+  const { run, reseats } = await lostEnvironmentOnAgent();
+  assert.equal(reseats(), 0, "a new Claude would end the agent");
+  writeTranscript(run.root, "NBF-1", agentEnded);
+  await run.advance(30_000);
+  assert.equal(reseats(), 1);
+});
+
+test("HEY-126: past its note's `until` a run lacking its environment is started again, though its transcript still shows an agent", async () => {
+  const { run, reseats } = await lostEnvironmentOnAgent(T0 + 5 * MIN);
+  assert.equal(reseats(), 0, "held inside its wait");
+  await run.advance(5 * MIN);
+  assert.equal(reseats(), 1);
+});
+
+test("HEY-126: a run lacking its environment that is stopped while its background work is read gets no idle clock", async () => {
+  const { run } = await restoredWithoutEnvironment();
+  await run.advance(30_000);
+  run.herdr.screens.set("w1:p1", "> \n  ⏵⏵ bypass permissions on · 1 shell");
+  run.status.set(herdrName("NBF-1"), "idle");
+  stopOnIdleWatchRead(run);
+  await run.advance(30_000);
+  assert.deepEqual([run.entry("NBF-1").phase, run.entry("NBF-1").idleSince], ["finished", undefined]);
+});
 
 test("A11-279: a pane that kept its environment under a moved host file is resumed where it is: the host file's path only has to be there", async () => {
   const { run, opened } = await restartedHolding({ AGENT_ORG_TICKET: "NBF-1", AGENT_ORG_TICKET_BRANCH: "nbf-1", AGENT_ORG_TICKET_HOST: "/old/host.json" });

@@ -11,7 +11,7 @@ import { finish, recordPullStates } from "./queue-transitions.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 
 /** Whether a run is a queued review round: it answers the pull requests it names and has not started. A talk session is a person's, and keeps the pull requests it borrowed. PURE. */
-const isQueuedRound = (entry: Entry): boolean => entry.phase === "queued" && entry.review !== undefined && entry.talk !== true && entry.plan === undefined;
+export const isQueuedRound = (entry: Entry): boolean => entry.phase === "queued" && entry.review !== undefined && entry.talk !== true && entry.plan === undefined;
 
 /** The queued review rounds on the board. PURE. */
 export const queuedRounds = (queue: Queue): Entry[] => queue.entries.filter(isQueuedRound);

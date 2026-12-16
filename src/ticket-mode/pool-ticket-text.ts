@@ -297,7 +297,8 @@ export async function followTicketTexts(ctx: PoolContext): Promise<void> {
     const read = ticketReadOf({ description: text.description, updatedAt: text.updatedAt }, ctx.now());
     // The Region of a ticket whose text changed is the one the overlap hold claims for it (A11-374).
     noteRegion(ctx, entry.ticket.key, read.description);
-    if (entry.phase === "queued") markStale(ctx, entry, read);
+    if (entry.phase === "queued" && entry.review !== undefined) followDecisionsOf(ctx, entry, read);
+    else if (entry.phase === "queued") markStale(ctx, entry, read);
     else if (entry.phase === "finished") followFinished(ctx, entry, read);
     else await tellLiveRun(ctx, entry, read);
   }
@@ -305,12 +306,12 @@ export async function followTicketTexts(ctx: PoolContext): Promise<void> {
 
 /**
  * The runs whose tickets are asked about: queued work runs with a stamped plan, live runs whose text is known and whose agent is not planning (A11-167), finished runs that hold a blocked pull request, whose
- * Decisions the reviewer re-reads (A11-250), and finished runs with a pull request open, whose Decisions start a round when they gain lines (A11-305).
+ * Decisions the reviewer re-reads (A11-250), finished runs with a pull request open, whose Decisions start a round when they gain lines (A11-305), and rounds queued to answer one, which take the next free slot when they do (HEY-135).
  */
 function watchedKeys(ctx: PoolContext): string[] {
   const { store } = ctx;
   const watched = store.get().entries.filter((entry) => {
-    if (entry.review !== undefined && entry.phase === "queued") return false;
+    if (entry.review !== undefined && entry.phase === "queued") return followsDecisions(entry);
     if (entry.talk === true) return false;
     if (holdsBlockedPull(ctx, entry) || followsDecisions(entry)) return true;
     if (entry.phase === "queued") return entry.plan === undefined && entry.plannedAgainst !== undefined && !resumesStoppedSession(entry) && canReplan(ctx);

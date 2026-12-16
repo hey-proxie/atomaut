@@ -141,7 +141,7 @@ test("A11-181: a merged Partial the outcome did not declare, naming no step, sta
   await made.pool.refreshTracker();
   const left = run(made);
   assert.deepEqual([left.phase, runStatus(left), left.partial, left.partialOverruled], ["finished", "needs-you", "the docs", { outcome: null, pull: "Partial: the docs", urls: [PR] }]);
-  assert.equal(reasonOf(left).line, "Partial merged: the docs. It names no step, so nothing was queued: Dismiss it and queue the ticket. "
+  assert.equal(reasonOf(left).line, "Off the escalation list: Partial merged: the docs. It names no step, so nothing was queued: Dismiss it and queue the ticket. "
     + "its outcome said nothing remains, but a11ign/announcement-emulator #2 said Partial: the docs, so the board followed the pull request");
 });
 
@@ -168,7 +168,7 @@ test("A11-181: a merged pull request the code host cannot read, under an outcome
   const open = world();
   finishedOn(open, { partial: STEP_ONE });
   await open.pool.refreshTracker();
-  assert.equal(reasonOf(run(open)).line, "reading what a11ign/announcement-emulator #2 declared (Closes or Partial:) before acting on its merge", "and a run whose ticket is not Done says what it waits on, not a silent Needs you");
+  assert.equal(reasonOf(run(open)).line, "Off the escalation list: reading what a11ign/announcement-emulator #2 declared (Closes or Partial:) before acting on its merge", "and a run whose ticket is not Done says what it waits on, not a silent Needs you");
   assert.deepEqual([run(open).phase, run(open).steps, runStatus(run(open))], ["finished", undefined, "needs-you"]);
   seed(open.codeHost, PR, `Refs NBF-1\n\nPartial: ${STEP_ONE}\n`);
   await open.pool.refreshTracker();
@@ -264,5 +264,5 @@ test("A11-181: the card quotes the outcome's words as written, cut at a sensible
   const line = reasonOf(view({ partialOverruled: { outcome: long, pull: "Closes NBF-1", urls: [PR] } })).line ?? "";
   assert.ok(line.includes(`Partial: "${"word ".repeat(16).trim()} …"`), line);
   assert.equal(reasonOf(view({ partial: "step 1 of 3", declared: { kind: "partial", remains: "step 1 of 3", urls: [PR] }, steps: undefined })).line, null, "a declared run with a next step to queue says nothing");
-  assert.equal(reasonOf(view({ partial: "step 1 of 3" })).line, "reading what a11ign/announcement-emulator #2 declared (Closes or Partial:) before acting on its merge");
+  assert.equal(reasonOf(view({ partial: "step 1 of 3" })).line, "Off the escalation list: reading what a11ign/announcement-emulator #2 declared (Closes or Partial:) before acting on its merge");
 });

@@ -2,6 +2,8 @@
 // module: an approved, armed pull request that sits BLOCKED behind a cancelled run of its required check has the run rerun on a quiet head, up to a bound, on the board's own, and the card says when the board stops (A11-342, A11-403)
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { createFakeCodeHost, fakePullUrl, type FakePull } from "../plugins/fakes/code-host.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { finishedWith } from "./kept-pulls-fixture.ts";
@@ -28,14 +30,16 @@ const incident = (over: FakePull["feedback"] = {}): FakePull["feedback"] => ({
   verdictAtHead: "approved", reviewDecision: "approved", armed: true, blocked: true, cancelledRequired: [{ name: "gate", detailsUrl: CANCELLED_RUN }], ...over,
 });
 
-/** The pool over a world with pull request #32 (`feedback` is what the host says of it), the ticket finished on it. */
+/** The pool over a world with pull request #32 (`feedback` is what the host says of it), the ticket finished on it. Its host file is there, since the CI sweep says in the log, which these tests read, when it cannot read one (HEY-122). */
 function world({ feedback = incident(), rerunnable = true }: { feedback?: FakePull["feedback"]; rerunnable?: boolean } = {}) {
   const host = createFakeCodeHost("worker-bot");
   host.seedPull(REPOSITORY, 32, { head: HEAD, feedback });
   if (!rerunnable) delete (host as { rerunRuns?: unknown }).rerunRuns;
   const fixture = poolFixture({ keys: [KEY], now: () => NOW });
   fixture.store.set(finishedWith(KEY, { kind: "ready-pr", prs: [{ repo: "announcement-emulator", url: URL }] }, NOW - 10));
-  const pool = fixture.restart({ codeHost: host });
+  const hostFile = join(fixture.root, "host.json");
+  writeFileSync(hostFile, "{}");
+  const pool = fixture.restart({ codeHost: host, hostFile });
   const reruns = () => host.checksAndClaims.runReruns;
   const events = () => logOf(fixture.store.get(), KEY).filter((event) => event.kind === "cancelled-rerun");
   /** The line the run's card shows, read from the run as the queue holds it. */

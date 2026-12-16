@@ -197,6 +197,10 @@ export type TicketSettings = Readonly<{
    */
   ciBudgetMinutes: number;
   /**
+   * Whether a ticket whose run works only in public repositories is held for its CI spend too (`tickets.ciHoldPublic`, HEY-122). False by default: their minutes are not billed, so it is warned only. Optional, so a settings object made by hand (a test's) leaves it off.
+   */
+  ciHoldPublic?: boolean;
+  /**
    * How many whole hours a BREAKING release (a changeset whose first line starts `Breaking:`) drains for: no new run starts, the live runs finish, and those still live
    * once it has passed are stopped and queued again, and the update applies (A11-90, A11-169). A release that is not breaking waits for nothing. 2 by default.
    */
@@ -298,6 +302,7 @@ const PICK_SHAPE = "must be \"assigned\", { \"team\": \"<team key, such as A11>\
 /** A team's key as Linear spells one: a letter, then letters and digits. */
 const TEAM_KEY = /^[A-Za-z][A-Za-z0-9]*$/;
 
+const HIGHEST_PORT = 65_535;
 const SERVE_PORTS_SHAPE = "must be { \"ui\": <port>, \"terminal\": <port> }, each optional, each a port from 1 to 65535";
 
 /** `tickets.uiPort`, read from a `tickets` block as the settings read it: the loopback port the page listens on, 4748 by default. */
@@ -786,7 +791,7 @@ function refuseUnservablePorts({ value, at }: Setting): Record<string, never> {
 /** A tailnet HTTPS port: a whole number from 1 to 65535. */
 function servePort(value: unknown, field: string, fallback: number): number {
   if (value === undefined) return fallback;
-  if (!Number.isInteger(value) || (value as number) < 1 || (value as number) > 65535) throw new TicketSettingsRefusal(field, `must be a port from 1 to 65535, not ${JSON.stringify(value)}`);
+  if (!Number.isInteger(value) || (value as number) < 1 || (value as number) > HIGHEST_PORT) throw new TicketSettingsRefusal(field, `must be a port from 1 to ${HIGHEST_PORT}, not ${JSON.stringify(value)}`);
   return value as number;
 }
 
@@ -835,7 +840,7 @@ export const DEFAULT_FILING_AFTER_HOURS = 6;
 export const DEFAULT_FILING_DAILY_CAP = 10;
 
 /** The whole-number limits on a worker's run, in the order they are checked: its idle time, the runs a suggestion needs (A11-435), an eval run's tokens (A11-431), its CI budget and how long an update may wait for it. */
-function workerLimitsOf(tickets: Readonly<Record<string, unknown>>): Pick<TicketSettings, "stallMinutes" | "overlapReserveMinutes" | "stallTimeoutHours" | "filing" | "idleFill" | "operator" | "suggestMinSample" | "evalTokenCap" | "ciBudgetMinutes" | "updateMaxDeferHours"> {
+function workerLimitsOf(tickets: Readonly<Record<string, unknown>>): Pick<TicketSettings, "stallMinutes" | "overlapReserveMinutes" | "stallTimeoutHours" | "filing" | "idleFill" | "operator" | "suggestMinSample" | "evalTokenCap" | "ciBudgetMinutes" | "ciHoldPublic" | "updateMaxDeferHours"> {
   return {
     stallMinutes: positiveInteger(tickets.stallMinutes, "tickets.stallMinutes", 30),
     overlapReserveMinutes: positiveInteger(tickets.overlapReserveMinutes, "tickets.overlapReserveMinutes", DEFAULT_OVERLAP_RESERVE_MINUTES),
@@ -843,7 +848,7 @@ function workerLimitsOf(tickets: Readonly<Record<string, unknown>>): Pick<Ticket
     filing: filingOf(tickets.filing), idleFill: idleFillOf(tickets.idleFill), operator: operatorSettingsOf(tickets.operator),
     suggestMinSample: positiveInteger(tickets.suggestMinSample, "tickets.suggestMinSample", 20),
     evalTokenCap: positiveInteger(tickets.evalTokenCap, "tickets.evalTokenCap", DEFAULT_EVAL_TOKEN_CAP),
-    ciBudgetMinutes: nonNegativeInteger(tickets.ciBudgetMinutes, "tickets.ciBudgetMinutes", DEFAULT_CI_BUDGET_MINUTES),
+    ...ciLimitsOf(tickets),
     updateMaxDeferHours: positiveInteger(tickets.updateMaxDeferHours, "tickets.updateMaxDeferHours", 2),
   };
 }
@@ -950,6 +955,13 @@ function operatorBudget(value: unknown): number {
   return value;
 }
 
+/** The two CI keys of the `tickets` block: `ciBudgetMinutes` and `ciHoldPublic`, refused by name. The board's start reads them with this, and so does each CI sweep (`ci-spend/live-settings.ts`). */
+export function ciLimitsOf(tickets: Readonly<Record<string, unknown>>): Readonly<{ ciBudgetMinutes: number; ciHoldPublic: boolean }> {
+  const ciHoldPublic = tickets.ciHoldPublic === undefined ? false : tickets.ciHoldPublic;
+  if (typeof ciHoldPublic !== "boolean") throw new TicketSettingsRefusal("tickets.ciHoldPublic", `must be true or false, not ${JSON.stringify(ciHoldPublic)}`);
+  return { ciBudgetMinutes: nonNegativeInteger(tickets.ciBudgetMinutes, "tickets.ciBudgetMinutes", DEFAULT_CI_BUDGET_MINUTES), ciHoldPublic };
+}
+
 /** A whole number of 0 or more read from the host file as `value`, named `field` when refused, or `fallback` when the key is absent: for a setting where 0 is "off". */
 function nonNegativeInteger(value: unknown, field: string, fallback: number): number {
   if (value === undefined) return fallback;
@@ -966,8 +978,15 @@ function nonNegativeInteger(value: unknown, field: string, fallback: number): nu
 function portsOf(exposure: BlockReport): Readonly<{ port: number; uiPort: number }> {
   const port = settingOf(exposure, "port");
   const uiPort = settingOf(exposure, "uiPort");
-  const portNumber = positiveInteger(port.value, port.at, 4747);
-  const uiPortNumber = positiveInteger(uiPort.value, uiPort.at, 4748);
+  const portNumber = listenPortOf(port.value, port.at, 4747);
+  const uiPortNumber = listenPortOf(uiPort.value, uiPort.at, 4748);
   if (uiPortNumber === portNumber) throw new TicketSettingsRefusal(uiPort.at, `must differ from ${port.at}, which is ${portNumber} too`);
   return { port: portNumber, uiPort: uiPortNumber };
+}
+
+/** The port a daemon listens on, `value` or `fallback`. REFUSES, naming `field`, one past the last port there is: `listen` would throw on it at every start. */
+function listenPortOf(value: unknown, field: string, fallback: number): number {
+  const port = positiveInteger(value, field, fallback);
+  if (port > HIGHEST_PORT) throw new TicketSettingsRefusal(field, `must be a port from 1 to ${HIGHEST_PORT}, not ${port}`);
+  return port;
 }

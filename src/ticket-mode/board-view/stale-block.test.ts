@@ -89,7 +89,7 @@ test("A11-213: a note becomes the run's handedBack and reads Needs you; a null n
   const flagged = recordStaleBlock(finishedQueue(), "A11-203", NOTE);
   assert.equal(handedBackOf(flagged), NOTE);
   assert.equal(runStatus(flagged.entries[0] as ViewEntry), "needs-you");
-  assert.equal(reasonOf(flagged.entries[0] as ViewEntry).line, NOTE, "the card shows the note");
+  assert.equal(reasonOf(flagged.entries[0] as ViewEntry).line, `Off the escalation list: ${NOTE}`, "the card shows the note");
   assert.equal(handedBackOf(recordStaleBlock(flagged, "A11-203", null)), undefined, "a push, an approval or a round clears the note it set");
   const capped = { ...finishedQueue(), entries: [{ ...finishedQueue().entries[0], handedBack: "The pull requests keep getting feedback: the board answered 3 rounds on its own and stopped." }] } as Queue;
   assert.equal(handedBackOf(recordStaleBlock(capped, "A11-203", null)), capped.entries[0].handedBack, "another hand-back is left alone when the block goes");
@@ -145,7 +145,7 @@ test("A11-213: the watch flags a pull request blocked for 31 minutes as Needs yo
   await pool.watchFeedback();
   assert.equal(entry().handedBack, NOTE);
   assert.equal(runStatus(entry()), "needs-you");
-  assert.equal(reasonOf(entry()).line, NOTE);
+  assert.equal(reasonOf(entry()).line, `Off the escalation list: ${NOTE}`);
   const written = JSON.stringify(entry());
   clock.now = NOW + 45 * MINUTE;
   await pool.watchFeedback();

@@ -102,11 +102,11 @@ describe("the callout says the backend's own words", () => {
   });
 
   it("says what a waiting agent's dialog says (promptNote), then the board's help line", () => {
-    expect(calloutFor("needs")).toEqual({ title: "Needs you", paragraphs: ["Waiting on a person: Do you want to overwrite fleet.ts?"], help: "The agent is waiting on a dialog in its session. Talk to it opens that session in herdr." });
+    expect(calloutFor("needs")).toEqual({ title: "Needs you", paragraphs: ["Off the escalation list: Waiting on a person: Do you want to overwrite fleet.ts?"], help: "The agent is waiting on a dialog in its session. Talk to it opens that session in herdr." });
   });
 
   it("says what a run handed back, then the board's other help line", () => {
-    expect(calloutFor("handback")).toEqual({ title: "Needs you", paragraphs: ["Two plans disagree about who owns the retry: which one should win?"], help: "Talk to it opens this run's own session in herdr, with everything it knew." });
+    expect(calloutFor("handback")).toEqual({ title: "Needs you", paragraphs: ["Off the escalation list: Two plans disagree about who owns the retry: which one should win?"], help: "Talk to it opens this run's own session in herdr, with everything it knew." });
   });
 
   it("says what a blocked run waits on (waitNote)", () => {
@@ -136,7 +136,7 @@ describe("the callout says the backend's own words", () => {
 
   it("adds the question a worker asked as a second paragraph", () => {
     const entry = { ...runFor("handback"), handedBack: "the board stopped answering its review" } as RunEntry;
-    expect(calloutOf(entry, queueFor("handback"), "handback").paragraphs).toEqual(["the board stopped answering its review", "Two plans disagree about who owns the retry: which one should win?"]);
+    expect(calloutOf(entry, queueFor("handback"), "handback").paragraphs).toEqual(["Off the escalation list: the board stopped answering its review", "Off the escalation list: Two plans disagree about who owns the retry: which one should win?"]);
   });
 
   it("adds a declined safety prompt beside what a running worker is doing", () => {

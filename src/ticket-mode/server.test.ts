@@ -1760,6 +1760,9 @@ test("A11-261: /api/queue sends each run's CI as figures and where the ticket st
   served.store.set({ ...served.store.get(), ciSpend: { "NBF-1": { ...ciSpend["NBF-1"], runs: { ...ciSpend["NBF-1"].runs, 3: run(3, [job(["macos-14"], 12)]) } } } });
   const [, over] = await served.api("GET", "/api/queue", {}) as [number, { entries: { ci?: { state: string } }[] }];
   assert.equal(over.entries[0]!.ci?.state, "held", "205 weighted minutes of a budget of 100");
+  served.store.set({ ...served.store.get(), ciBudget: 1000 });
+  const [, live] = await served.api("GET", "/api/queue", {}) as [number, { ciBudget?: number; entries: { ci?: { budget: number; state: string } }[] }];
+  assert.deepEqual([live.entries[0]!.ci?.budget, live.entries[0]!.ci?.state, live.ciBudget], [1000, "ok", undefined], "HEY-122: the budget the sweep applied, not the one the board started with");
 });
 
 /** The sweeps `startFeedbackSweeps` schedules over an idle pool and the board's own sweeps `board`, in order. */

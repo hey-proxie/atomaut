@@ -13,7 +13,7 @@ import { hasNoAgent, REVIEWER_DEAD_AFTER_TICKS } from "../ticket-mode/reviewer-g
 import { closeReviewer } from "../ticket-mode/reviewer-gate/reviewer-workspaces.ts";
 export { closeReviewerAsync, closeReviewer, workspaceIdsOf, workspaceIdsOfAsync } from "../ticket-mode/reviewer-gate/reviewer-workspaces.ts";
 import { HANDOFF_STALE_MS } from "../ticket-mode/seat-prompt/handoff-queue.ts";
-export { FYI_STALE_MS, HANDOFF_QUEUE_FILE, HANDOFF_STALE_MS, declaresDecision, deliveredId, handoffId, handoffQueuePath, isLeadSeat, ledgerPathFrom, queueHandoff, readHandoffs, sessionsFile } from "../ticket-mode/seat-prompt/handoff-queue.ts";
+export { FYI_STALE_MS, HANDOFF_QUEUE_FILE, HANDOFF_STALE_MS, declaresDecision, deliveredId, dropHandoffs, handoffId, handoffQueuePath, isLeadSeat, ledgerPathFrom, queueHandoff, readHandoffs, sessionsFile } from "../ticket-mode/seat-prompt/handoff-queue.ts";
 
 /**
  * `absentTicks` counts complete listings that lacked it; `absentNoted` is the last thing written to the absences ledger about it, so a state that does not change writes one line and not one per tick. `duplicateNoted` is how many agentless duplicates the ledger last said it saw (#3482).
@@ -339,36 +339,6 @@ export function parseOrders(text: string): { session: string; causeKey: string; 
 // there. The first cut of this section retired an order by rewriting the file without it, and a reviewer
 // reproduced the obvious consequence: an author appending between that read and that write lost the
 // append, having already been told `QUEUED` and told not to retry. See {@link dropHandoffs}.
-
-/**
- * Retire the orders that landed, by APPENDING that they landed.
- *
- * NO WRITER IN THIS FILE EVER REMOVES A LINE ANOTHER WRITER WROTE, and that is the whole rule. This used
- * to re-read the queue and rewrite it without the delivered ids, which is a read-then-write with no lock
- * against `queueHandoff`'s append: an author appending between the read and the write lost that append
- * outright. #2009's reviewer reproduced it against the committed function -- injecting an append into the
- * write callback left the final queue EMPTY and the concurrent order gone. The comment there conceded the
- * window and argued the loss was visible and re-sendable; IT IS NEITHER. `prompt-session.ts` has by then
- * printed `QUEUED <id>` and `DO NOT RETRY` to the only process that holds a copy, so the author believes
- * the order is held, does not re-send by design, and nothing anywhere ever says otherwise. A queue whose
- * whole purpose is that an order survives to the next tick cannot have a path that silently deletes one.
- *
- * SO THE DELIVERY IS A LINE, NOT AN ERASURE. Both writers now only ever `O_APPEND`, which is atomic for a
- * short write, so the race has no losing side left to have -- not a smaller window, no window. {@link
- * readHandoffs} folds the log in order and a `{delivered: id}` line retires what precedes it.
- *
- * THE FILE THEREFORE GROWS AND IS NEVER COMPACTED, deliberately, and that is the trade this makes in the
- * open: compaction is a rewrite, and a rewrite is the very window just removed. It is also the ledger's
- * own bargain ten screens down -- `record` appends forever and `readLedger` ages lines out on read,
- * without this file ever having wanted a compactor. A queued order is written only when `prompt:session`
- * is refused, which happens a handful of times a day at a few KB each; losing an order is silent and
- * unrecoverable, while a file that is larger than it needs to be is neither.
- */
-export function dropHandoffs(path: string, ids: readonly string[], { write = writeFileSync, now = Date.now() }: { write?: typeof writeFileSync; now?: number; } = {}) {
-  if (ids.length === 0) return;
-  const lines = [...new Set(ids)].map((id) => `${JSON.stringify({ delivered: id, at: now })}\n`).join("");
-  write(path, lines, { flag: "a" });
-}
 
 /**
  * Is there nothing for this tick to deliver?

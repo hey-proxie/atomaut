@@ -58,7 +58,7 @@ test("A11-221: the note becomes the run's handedBack and reads Needs you; a null
   const flagged = recordReviewerDialog(finishedQueue(), "A11-203", NOTE);
   assert.equal(handedBackOf(flagged), NOTE);
   assert.equal(runStatus(flagged.entries[0] as ViewEntry), "needs-you");
-  assert.equal(reasonOf(flagged.entries[0] as ViewEntry).line, NOTE, "the card quotes the dialog's first line");
+  assert.equal(reasonOf(flagged.entries[0] as ViewEntry).line, `Off the escalation list: ${NOTE}`, "the card quotes the dialog's first line");
   assert.equal(handedBackOf(recordReviewerDialog(flagged, "A11-203", null)), undefined, "the next look that finds no dialog clears it");
   const capped = { ...finishedQueue(), entries: [{ ...finishedQueue().entries[0], handedBack: "The pull requests keep getting feedback: the board answered 3 rounds on its own and stopped." }] } as Queue;
   assert.equal(handedBackOf(recordReviewerDialog(capped, "A11-203", null)), capped.entries[0].handedBack, "another hand-back is left alone when the dialog goes");

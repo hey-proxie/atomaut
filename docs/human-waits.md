@@ -17,6 +17,14 @@ Columns: **Item** is the list item the path maps to, or `none`. **Fallback** is 
 7. A `needs:chairman` label or order from the work gate (`src/work-gate/`).
 8. A refusal that stops the run until a person acts (`queue/queue-retry-refusal.ts`, `queue/queue-respond-refusal.ts`).
 
+## The board's own stops
+
+Each Needs-you card for a `needs-human`, a `handedBack`, a `mergeNote`, a `reviewerRefused` note, a live dialog, a ticket completed early or a plan step that did not queue starts with its list item, or with "Off the escalation list:" (HEY-136). A stop that is off the list is a failure and no question: it says so in order that its cause is fixed. `boardStopReason` (`escalation.ts`) adds the words where a card and a `needs-you` event are read, so the stored notes stay as written.
+
+- **Named:** the merge note and a refused tracker write are `access`. A reviewer's "needs a decision" note, and a plan that states a conflict with a person's decision, are `contradicts`.
+- **Off the list:** every other stop of the board's own. A dialog is one of them, since its first line does not say which item it is.
+- **Left as written:** a talk session, which a person is already at, and a `wrong-repo` or `no-outcome` card, whose line says what happened.
+
 ## A. An agent's own stop
 
 | Path | Trigger | Item | Fallback | Gap |
@@ -42,7 +50,8 @@ Columns: **Item** is the list item the path maps to, or `none`. **Fallback** is 
 |---|---|---|---|---|
 | `pool-settle.ts:176` (via `pool-standoff.ts:151-174`, `pool-cap.ts:30-34`) | A stand-off's deciding agent or the cap's planner left no usable decision, or its amended plan was refused | none | the hook refuses `reviewed` with no decision twice (`hook.ts:777`); a further `round` decision after `MAX_CAP_PLANS` (3) is refused; the same planner's round again with a fresh agent and the run's own brief, told why, once, counting no cap plan; the second time it parks (A11-490) | fixed (A11-490) |
 | `pool-settle.ts:270` | The tracker cannot complete a ticket | none | the result is posted as a comment and the run ends `done` in the board's record (A11-491) | fixed (A11-491) |
-| `pool-settle.ts:274`, `:280` (`handedBackForWrite`, `:306`) | A tracker write was refused, or kept failing for an hour | `access` | transient errors are retried until `WRITE_GIVE_UP_MS` (60 min) | on the list |
+| `pool-settle.ts` (`resultWriteFailed`, `handedBackForWrite`) | A tracker write was refused, or the tracker has no state to complete the ticket in | `access` | none | on the list |
+| `pool-settle.ts` (`resultWriteFailed`) | A tracker write kept failing on the network, a 5xx or a 429 for an hour | none | transient errors are retried until `WRITE_GIVE_UP_MS` (60 min) | the card reads "Off the escalation list:", so that the cause is fixed (HEY-136) |
 | `pool-settle.ts:228-247` | A worker claimed lost push access and the board's own push also failed | `access` | the board pushes first (`pool-push-check.ts:39`) | on the list |
 | `pool-settle.ts:571`, `:572` | A plan attach was refused, or failed `ATTACH_TRIES` (4) times | none | transient failures retry (`attach-retry.ts`); one fresh planner run, with the tracker's words in its brief, once; the second time it parks (A11-492) | fixed (A11-492) |
 | `pool-settle.ts:617`, `:618`, `:654`, `:655`, `:662` | A plan was refused for a reason its planner cannot fix (no plan, a file that is not plain markdown, an unreadable claims file, a stated conflict with a person's decision), a fixable refusal passed `MAX_SEND_BACKS` (2) send-backs, or the tracker takes no plans | none | every refusal the planner can fix (a move to After merge, the After-merge checks, findings, closed-work, Decisions or behaviour section, a folder claim) goes back to the planner's pane with the board's words (`pool-plan-send-back.ts`, A11-484); a card parked on one is checked again once per release, and attached or re-planned (A11-487); one fresh planner run with the refusal in its brief, once; a stated conflict with a person's decision ends on `contradicts` (A11-492); the tracker taking no plans is unchanged | fixed (A11-492) |

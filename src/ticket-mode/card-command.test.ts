@@ -74,7 +74,7 @@ test("HEY-15: an approved run nothing merges reads Needs you with the board's no
 
 test("HEY-15: the line holds what else the card says a run waits on: a removal from the merge queue, and a dialog only a person can answer", () => {
   assert.equal(cardOf(QUEUE, "HEY-7", NOW)?.line, "removed from the merge queue: merge_conflict");
-  assert.equal(cardOf(QUEUE, "HEY-8", NOW)?.line, "Waiting on a person: Allow this command?");
+  assert.equal(cardOf(QUEUE, "HEY-8", NOW)?.line, "Off the escalation list: Waiting on a person: Allow this command?");
 });
 
 test("HEY-15: a `ready-pr` run awaiting its first review reads Awaiting review, and names no wait, as its card does", () => {

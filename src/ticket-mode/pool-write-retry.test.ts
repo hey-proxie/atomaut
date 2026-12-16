@@ -134,7 +134,7 @@ test("a tracker that has no state to complete the ticket in ends Needs you under
   assert.equal((run.entry(KEY).outcome as { escalation?: string }).escalation, "access");
 });
 
-test("a transient error that lasts more than an hour ends Needs you under the access item, with the tracker's words and the worker's reason; before the hour it is still tried again", async () => {
+test("a transient error that lasts more than an hour ends Needs you off the escalation list, with the tracker's words and the worker's reason; before the hour it is still tried again", async () => {
   const failure = networkBlip();
   const run = await doneRun(() => { throw failure; });
   const started = run.clock.now;
@@ -148,8 +148,8 @@ test("a transient error that lasts more than an hour ends Needs you under the ac
   await run.tick(1);
   await run.tick(writeWait(tries));
   const outcome = run.entry(KEY).outcome as Extract<Outcome, { kind: "needs-human" }>;
-  assert.deepEqual([outcome.kind, outcome.escalation], ["needs-human", "access"]);
-  assert.match(outcome.reason, new RegExp(`^money, access or security — ${KEY} could not be completed \\(fetch failed \\(ECONNRESET\\); it has failed since .+, more than an hour\\): ${DONE.reason}$`));
+  assert.deepEqual([outcome.kind, outcome.escalation], ["needs-human", undefined]);
+  assert.match(outcome.reason, new RegExp(`^Off the escalation list: ${KEY} could not be completed \\(fetch failed \\(ECONNRESET\\); it has failed since .+, more than an hour\\): ${DONE.reason}$`));
   assert.equal(run.log().some((event) => event.kind === "tracker-write" && event.step === "gave-up"), true);
   assert.ok(WRITE_GIVE_UP_MS === HOUR);
   const after = run.calls.length;

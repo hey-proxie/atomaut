@@ -48,7 +48,7 @@ test("A11-258: a needs-human that did not stop on a requested change is left alo
   assert.equal(pullAnswer(read({}, { outcomeBlocks: undefined })), null, "nothing was blocked at its end: no review, mergeable");
   assert.equal(pullAnswer(read({}, { outcomeBlocks: { [OTHER]: "k1" } })), null, "it was blocked on a pull request it does not hold");
   assert.equal(runStatus(read({}, { outcomeBlocks: undefined })), "needs-you");
-  assert.equal(reasonOf(read({}, { outcomeBlocks: undefined })).line, QUESTION);
+  assert.equal(reasonOf(read({}, { outcomeBlocks: undefined })).line, `Off the escalation list: ${QUESTION}`);
   assert.equal(pullAnswer(read({}, { outcome: { kind: "crashed", reason: "x" } })), null, "another hand-back");
   assert.equal(pullAnswer(read({}, { outcome: { kind: "needs-human", reason: "the outcome file", unreadable: true } })), null);
   assert.equal(pullAnswer(read({}, { phase: "running" })), null);

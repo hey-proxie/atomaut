@@ -46,7 +46,8 @@ import { writeAtomic } from "./write-atomic.ts";
 import { MS_PER_SECOND } from "./time-limit.ts";
 import { TOOL_HERDR_VERSION } from "./herdr-install.ts";
 import { ServiceRefusal } from "./service-refusal.ts";
-import { LISTENER_REFUSED_EXIT_ENV, stableNode } from "./listener-service.ts";
+import { stableNode } from "./listener-service.ts";
+import { REFUSED_EXIT, REFUSED_EXIT_ENV } from "./refused-exit.ts";
 
 export { ServiceRefusal };
 
@@ -334,8 +335,8 @@ function watchdogProgram(deps: ServiceDeps): Program {
 }
 
 /**
- * The voice listener over `deps`: `messaging:listen`, run by node itself so that node is the program macOS gives the microphone to, and no shell or wrapper stands between launchd and it. A refusal exits 0
- * (`LISTENER_REFUSED_EXIT_ENV`), which `KeepAlive { SuccessfulExit = false }` does not restart; a crash or a failure still is, after the throttle. It is started by `agent-org start listener` and never by onboard: an
+ * The voice listener over `deps`: `messaging:listen`, run by node itself so that node is the program macOS gives the microphone to, and no shell or wrapper stands between launchd and it. A refusal of it
+ * is not restarted, as no tool daemon's is (`launchdUnit`). It is started by `agent-org start listener` and never by onboard: an
  * always-on microphone is switched on on purpose. REFUSES a machine that is not a Mac (on Linux the `chairman-listen` host unit is the listener, and a second one would fight it for the lock), and a tool with no `messaging:listen`.
  */
 function listenerProgram(deps: ServiceDeps): Program {
@@ -343,7 +344,7 @@ function listenerProgram(deps: ServiceDeps): Program {
   if (deps.platform !== "darwin") throw new ServiceRefusal("the listener service runs on macOS; on Linux the chairman-listen host unit runs `messaging:listen`");
   if (!Object.hasOwn(deps.commands, command)) throw new ServiceRefusal(`the listener service runs \`agent-org ${command}\`, which this version of agent-org does not have. Run \`agent-org update\` for a version that does.`);
   return { description: `agent-org listener service (agent-org ${command}): the voice microphone loop`, argv: toolArgv({ ...deps, node: stableNode(deps.node, deps.exists) }, [command]),
-    environment: { ...toolEnvironment(deps), [LISTENER_REFUSED_EXIT_ENV]: "0" }, workingDirectory: deps.toolRoot, tool: true, everySeconds: null };
+    environment: toolEnvironment(deps), workingDirectory: deps.toolRoot, tool: true, everySeconds: null };
 }
 
 function terminalServiceProgram(deps: ServiceDeps): Program {
@@ -438,11 +439,12 @@ export function updateChannel(deps: Pick<ServiceDeps, "env" | "home" | "read">):
   return deps.read(updateChannelPath(deps.env, deps.home))?.trim() === "main" ? "main" : "release";
 }
 
-/** The launchd plist for `name`. PURE over `deps`. */
-function launchdUnit(name: ServiceName, deps: ServiceDeps, { argv, environment, workingDirectory, everySeconds, log }: UnitSource): Unit {
+/** The launchd plist for `name`. PURE over `deps`. A `tool` daemon's asks `bin.ts` to exit 0 on a refusal, which is how launchd is told not to restart it (`refused-exit.ts`). */
+function launchdUnit(name: ServiceName, deps: ServiceDeps, { argv, environment, workingDirectory, tool, everySeconds, log }: UnitSource): Unit {
   const id = `io.github.agent-org.${name}`;
   const strings = (values: string[]) => values.map((value) => `    <string>${escapeXml(value)}</string>`).join("\n");
-  const env = Object.entries(environment).map(([key, value]) => `    <key>${key}</key>\n    <string>${escapeXml(value)}</string>`).join("\n");
+  const variables = tool && everySeconds === null ? { ...environment, [REFUSED_EXIT_ENV]: "0" } : environment;
+  const env = Object.entries(variables).map(([key, value]) => `    <key>${key}</key>\n    <string>${escapeXml(value)}</string>`).join("\n");
   // A daemon starts at load and again after a crash; an interval job runs every `everySeconds`, and not at load, so a login is not an update.
   const schedule = everySeconds === null
     ? `  <key>RunAtLoad</key>
@@ -509,9 +511,9 @@ ${herdr}After=network-online.target${herdr === "" ? "" : ` ${HERDR_UNIT.systemd}
 [Service]
 Type=simple
 ${body}
-${tool ? "# Exit 2 is a refusal (a host file that does not parse, a port in use), which a restart does not mend.\n" : ""}Restart=on-failure
+${tool ? `# Exit ${REFUSED_EXIT} is a refusal (a host file that does not parse, a port in use), which a restart does not mend.\n` : ""}Restart=on-failure
 RestartSec=10
-${tool ? "RestartPreventExitStatus=2\n" : ""}
+${tool ? `RestartPreventExitStatus=${REFUSED_EXIT}\n` : ""}
 [Install]
 WantedBy=default.target
 `;
@@ -788,7 +790,6 @@ export function runAutoUpdateNow(deps: ServiceDeps): void {
 const STATE_WORDS: Readonly<Record<ServiceState, string>> = { "not-registered": "not registered", stopped: "stopped", running: "running" };
 /** `status`'s exit code when the service does not run, as an init script's `status` answers. */
 const NOT_RUNNING = 3;
-const REFUSED = 2;
 
 /** `agent-org start|stop|status [herdr|instance|ui|terminal|auto-update]`, and `start herdr --move`. @returns the exit code */
 export async function main(argv: string[], deps: ServiceDeps = defaultServiceDeps(), out: Pick<Console, "log" | "error"> = console, moveDeps?: MoveDeps): Promise<number> {
@@ -796,7 +797,7 @@ export async function main(argv: string[], deps: ServiceDeps = defaultServiceDep
     return await runAction(argv, { deps, out, moveDeps });
   } catch (err) {
     out.error(`agent-org: ${(err as Error).message}`);
-    return REFUSED;
+    return REFUSED_EXIT;
   }
 }
 

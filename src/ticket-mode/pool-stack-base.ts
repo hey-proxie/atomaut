@@ -5,7 +5,9 @@ import { stackBlockersOf } from "./board-view/waits-on.ts";
 import type { PoolContext } from "./pool-context.ts";
 import { pullsOf } from "./board-view/view-types-and-filters.ts";
 import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
-import { readStackBase, stackBaseFile } from "./stack-rebase.ts";
+import { recordStackBase } from "./queue/queue-transitions.ts";
+import { update } from "./pool-state.ts";
+import { afterConflictCleared, mergeable, mergedIn, readStackBase, releaseStack, stackBaseFile, stackBaseIn, stackRef } from "./stack-rebase.ts";
 
 /**
  * The branch the run `entry` was branched from, as the pool `ctx` keeps it: the one it recorded, or the one `ticket:worktree --from` wrote, matched to its blocker or, for a plan step stacked on the open pull request of the step before it (A11-557),
@@ -38,4 +40,24 @@ export const mayMoveBase = (entry: Entry): boolean => entry.phase === "finished"
 export function basePullsOf(entry: Entry, stack: StackBaseRecord, blocker: Entry | undefined): readonly string[] {
   if (entry.stepBase !== undefined && stack.key === stepBaseKey(entry.ticket.key, entry.stepBase)) return [entry.stepBase.url];
   return blocker === undefined ? [] : pullsOf(blocker).filter((pr) => pr.repo === stack.repo).map((pr) => pr.url);
+}
+
+/**
+ * Let go of the stack base `record` of the run `entry`, which is settled, as the pool `ctx` keeps it: a conflict merged in by hand into `worktree` is cleared first, where no worker is in
+ * the run, and the ref that kept the base reachable in `clone` is deleted.
+ */
+export async function releaseSettledStack(ctx: PoolContext, entry: Entry, { record, clone, worktree }: Readonly<{ record: StackBaseRecord; clone: string; worktree: string }>): Promise<void> {
+  const key = entry.ticket.key;
+  if (mergeable(entry)) await clearHandMerged(ctx, { key, record, worktree });
+  await releaseStack(ctx.git, clone, stackRef(key, record.key)).catch(() => undefined);
+}
+
+/**
+ * The stack base `record` of the run `key`, with its conflict cleared from the queue of `ctx` when the head it names is already in the branch of `worktree`,
+ * where a merge by hand put it. Nothing is merged or pushed. Returns `record` as it was when it names no conflict, or one still to resolve.
+ */
+export async function clearHandMerged(ctx: PoolContext, { key, record, worktree }: Readonly<{ key: string; record: StackBaseRecord; worktree: string }>): Promise<StackBaseRecord> {
+  if (record.conflict === undefined || !await mergedIn({ git: ctx.git, worktree, head: record.conflict.head })) return record;
+  update(ctx, (queue) => recordStackBase(queue, key, afterConflictCleared(stackBaseIn(queue, key, record))));
+  return afterConflictCleared(record);
 }

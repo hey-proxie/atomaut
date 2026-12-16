@@ -17,6 +17,7 @@ import type { TicketRead } from "../ticket-read.ts";
 import type { Learned, PlannedAgainst, TicketChange } from "./queue-ticket-text.ts";
 import { logEvent, type RequeueWhy, type RunEvent } from "./run-log.ts";
 import { retryRefusal } from "./queue-retry-refusal.ts";
+import { withDecisionsRound } from "./queue-decisions-place.ts";
 import type { CrashRetry } from "../crash-retry.ts";
 import type { Standoff } from "./standoff-types.ts";
 import type { FindingRounds } from "./queue-finding-rounds.ts";
@@ -436,7 +437,7 @@ export type Entry = Readonly<{
   feedback?: string;
   /** Set on a review round a person asked for with Respond to review: it answers the pull requests' current feedback. See {@link respond}. */
   asked?: boolean;
-  /** Set on a review round the board started because the ticket's Decisions changed (A11-305): it makes the pull requests meet the new lines, or replies quoting why they already do. See {@link decisionsRound}. */
+  /** Set on a review round that answers a change of the ticket's Decisions, one the board started for it (A11-305) or one already waiting when they changed (HEY-135): it makes the pull requests meet the new lines, or replies quoting why they already do, and it waits ahead of the queued runs. See {@link decisionsRound}. */
   decisions?: boolean;
   /**
    * Set on a finished run whose ticket's Decisions gained lines that no round has answered yet (A11-305): when the board noticed, and the lines. The first-merge-flow card waits while it is set, since the pull request is about to change. A round
@@ -518,7 +519,7 @@ export type Entry = Readonly<{
    * waiting, and when the run ends.
    */
   idleSince?: number;
-  /** Set while the idle watch's last read of an idle run's pane showed background work running (HEY-5): the run waits on it, so `needs_attention` does not list it as idle. Dropped with `idleSince`. */
+  /** Set while the idle watch's last read of an idle run, its transcript or its pane, showed background work running (HEY-5, HEY-126): the run waits on it, so `needs_attention` does not list it as idle. Dropped with `idleSince`. */
   idleBackground?: true;
   /** The board's last resume prompt to this running run (A11-279), which its card says: see {@link ResumeNote}. Dropped once the run writes an outcome after it, and when the run ends. */
   resume?: ResumeNote;
@@ -587,6 +588,8 @@ export type Queue = Readonly<{ entries: readonly Entry[]; max: number; paused: b
   runLog?: Readonly<Record<string, readonly RunEvent[]>>;
   /** What each ticket's pushes have cost in CI, by ticket key, as the board last read it (A11-261, `ci-spend/store.ts`). Kept beside the entries for the reason the run log is: a run that is dropped or retried keeps its ticket's total. Unset until something is read. */
   ciSpend?: Readonly<Record<string, TicketCi>>;
+  /** The CI budget the sweep last applied, in weighted minutes (HEY-122): the host file's is read on every sweep, and the page shows this one. Unset until a sweep has run. */
+  ciBudget?: number;
   /** How often a person had to step in, by UTC day: the runs that went to Needs you and the fixes a chairman session recorded, for the last 30 days (A11-257, `queue/interventions.ts`). Unset until one is counted. */
   interventions?: Interventions;
   /**
@@ -845,7 +848,7 @@ export function dismiss(queue: Queue, key: string, now?: number): Queue {
 }
 
 /**
- * Put a finished entry back at the end of the queue. A draft pull request is not retried: it is the result. Nor is a run that concluded with
+ * Put a finished entry back at the end of the queue, or, when it is a Decisions round, ahead of the queued runs again ({@link withDecisionsRound}). A draft pull request is not retried: it is the result. Nor is a run that concluded with
  * nothing more to do (`checked`), nor a parked run, until its workspace is closed: a second workspace would take the same herdr name.
  */
 export function retry(queue: Queue, key: string, now: number, why: RequeueWhy = "retry"): Queue {
@@ -863,7 +866,8 @@ export function retry(queue: Queue, key: string, now: number, why: RequeueWhy = 
   // steps already merged: a fresh worker for a step that crashed is still on that step (A11-168).
   const retried: Entry = { ticket, repos, model, effort, ...(plan ? { plan } : {}), ...(plannedWith ? { plannedWith } : {}), ...(planned ? { planned } : {}), ...(movedFrom ? { movedFrom } : {}), ...(steps ? { steps } : {}), ...(stepBase ? { stepBase: { ...stepBase, started: true } } : {}),
     ...(brokenBlockers ? { brokenBlockers } : {}), ...(review ? { review, ...round } : {}), ...boardsFallbacks(fallbacks, why), phase: "queued", queuedAt: now };
-  return logEvent({ ...queue, entries: [...queue.entries.filter((e) => e.ticket.key !== key), retried] }, key, now, { kind: "requeued", why });
+  const entries = retried.decisions === true ? withDecisionsRound(queue.entries, retried) : [...queue.entries.filter((e) => e.ticket.key !== key), retried];
+  return logEvent({ ...queue, entries }, key, now, { kind: "requeued", why });
 }
 
 /** The `fallbacks` a requeue for `why` keeps (A11-490): every requeue the board makes keeps them, and a person's Retry starts the ticket with none. PURE. */

@@ -233,11 +233,10 @@ async function watchEach(ctx: PoolContext): Promise<void> {
       const lines = [feedbackSince(readable, entry.finishedAt ?? 0, ctx.baseMerges), checks.feedback, removals.feedback, removals.conflict, ...reviewer, ...unanswered]
         .filter((line): line is string => line !== null);
       // A re-review that stayed not convinced at an unchanged head is routed to the planner or the worker, once for each head (A11-290), when no other round is due: feedback of another kind is answered first, and the stand-off is still open when that round ends.
-      if (lines.length === 0 && routeStandoff(ctx, entry.ticket.key)) queued = true;
-      else if (lines.length === 0) recordWithoutRound(ctx, entry, checks, removals);
-      else {
-        if (await queueFeedbackRound(ctx, entry, { lines, blocks, reviewer, checks, removals, readable })) queued = true;
-      }
+      if (lines.length === 0) {
+        recordWithoutRound(ctx, entry, checks, removals);
+        if (routeStandoff(ctx, entry.ticket.key)) queued = true;
+      } else if (await queueFeedbackRound(ctx, entry, { lines, blocks, reviewer, checks, removals, readable })) queued = true;
       continue;
     }
     if (await resumeUnwatched(ctx, entry, readable, checks, removals)) queued = true;
@@ -916,7 +915,7 @@ function recordQueueAnswer(ctx: PoolContext, entry: Entry, heads: QueueAnswer["h
 
 /**
  * Record the reruns and the names the pass over a run's red checks made when it queued no round ({@link CheckAnswer.withoutRound}), and the removals from the merge queue it named or held ({@link QueueAnswer.withoutRound}). Written only when
- * they changed.
+ * they changed, and only while the run is finished: a pass that routes a stand-off records first, since that round queues the run (HEY-132).
  */
 function recordWithoutRound(ctx: PoolContext, entry: Entry, checks: CheckAnswer, removals: QueueAnswer): void {
   if (JSON.stringify(checks.withoutRound) !== JSON.stringify(entry.checkHeads ?? {})) update(ctx, (queue) => recordCheckHeads(queue, entry.ticket.key, checks.withoutRound));

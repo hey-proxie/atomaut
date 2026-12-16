@@ -1,7 +1,7 @@
 /**
  * Whether a seat may be prompted (HEY-91): the allowance its last reply says is spent, the account-wide pause, and the reason a prompt is refused.
  *
- * Moved, unchanged, from `wake/exit-and-limits.ts` and `account-limit.ts`.
+ * Moved, unchanged, from `wake/exit-and-limits.ts` and `account-limit.ts`; the account's pause for a delivery (`accountPauseTick`) followed it (HEY-129).
  *
  * @module
  */
@@ -11,7 +11,8 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { lastSaidIn, spentIn } from "../../account-limit-message.ts";
 import { ACCOUNT_LIMIT_FILE, ACCOUNT_LIMIT_FLAG, type AccountLimit, pauseRecorded, UNREADABLE_RECORD } from "../../account-limit-record.ts";
-import { firstLine, herdrAgentName, ORG_SESSION } from "../../herdr-agents.ts";
+import { tickAccountLimit } from "../../account-limit.ts";
+import { firstLine, herdrAgentName, ORG_SESSION, type SessionOption } from "../../herdr-agents.ts";
 import { reviewerInstance } from "../../review-attribution.ts";
 import { defaultRun } from "../../reviewer-gate-sync.ts";
 import { type CanaryState, machineryFlagOn } from "./canary-state.ts";
@@ -25,6 +26,25 @@ export const WAKEABLE = Object.freeze(["idle", "done"]);
 
 /** Whether the flag is on, off, or unknown because the canary state it is read from cannot be read. */
 export type FlagReading = "on" | "off" | "unknown";
+
+/** What the limit tick reads and writes, each defaulted to the production read. A test gives its own herdr, home, state directory and flag state. */
+export type LimitTickDeps = { now?: number; run?: (args: string[]) => string; home?: string; dir?: string; state?: CanaryState; say?: (line: string) => void; };
+
+/**
+ * agent-org#1307: THE ACCOUNT'S PAUSE FOR THIS TICK, or `null`. ONE Claude seat that shows the allowance message is the account limited, because every
+ * Claude seat draws on the one allowance. Flag read OFF: `null`, and nothing is read beyond the flag. Flag UNKNOWN (its state cannot be read) is not off:
+ * the record decides, and an unreadable record holds (see {@link tickAccountLimit}). A change is said once (stdout) and logged (ndjson); nothing is said
+ * on a tick that changes nothing. `session` is the herdr session the seats are asked in, `org` by default (HEY-103).
+ */
+export function accountPauseTick(labels: readonly string[], { now = Date.now(), run, home, dir = REVIEWER_STATE_DIR, state, session,
+  say = (line: string) => process.stdout.write(`${line}\n`) }: LimitTickDeps & SessionOption = {}): AccountLimit | null {
+  if (accountLimitFlag(dir, state) === "off") return null;
+  const seen = labels.map((label) => {
+    const allowance = sessionAllowance(label, { now, run, home, session });
+    return allowance.state === "limited" ? { limitedUntil: allowance.until, seenOn: label, text: allowance.text } : null;
+  }).find((limit) => limit !== null) ?? null;
+  return tickAccountLimit(seen, now, say, dir, home);
+}
 
 /**
  * Why a seat is not to be prompted for allowance, or `null`: the one rule the tick, the early drain and `prompt:session` ask. While the account's `pause`

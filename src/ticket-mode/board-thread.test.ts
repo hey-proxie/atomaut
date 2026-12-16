@@ -234,11 +234,11 @@ test(`a request thread that exits is started again, and its ${RESTARTS + 1}th ex
   assert.match(said.err.at(-1) ?? "", /ERROR ticket:serve: the request thread exited 1/);
 });
 
-test("a request thread that cannot listen ends the instance at once, as the instance's own listen did, and is not started again", () => {
+test("a request thread that cannot listen ends the instance at once with the refusal's exit 2, and is not started again", () => {
   const { threads, said } = startedThread();
   threads[0].emit("exit", LISTEN_FAILED);
   assert.equal(threads.length, 1);
-  assert.deepEqual(said.exits, [1]);
+  assert.deepEqual(said.exits, [2], "a port in use is a refusal, which the service does not restart (HEY-123)");
 });
 
 test("A11-282: stop tells the request thread to stop and answers once it has exited, and it is not started again", async () => {

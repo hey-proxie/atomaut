@@ -44,6 +44,8 @@ import { reliabilityRows } from "../ticket-mode/reliability/rows.ts";
 import { loadWatches, reliabilityWatchesPath } from "../ticket-mode/reliability/store.ts";
 import type { Watch } from "../ticket-mode/reliability/watch.ts";
 import { viewOfFile, watchdogPath, type WatchdogView } from "../ticket-mode/watchdog-record.ts";
+import { loopMinutesPath } from "../ticket-mode/loop-minutes.ts";
+import { loopRows } from "./doctor-loop.ts";
 import { type MessagingState, messagingPlaceWords, PROJECT_MESSAGING, sourceWords } from "../plugins/view.ts";
 import { describeMoves, planHostFix, writeHostFix, type HostFix } from "./migrate-host.ts";
 import { runPreflights, shellPreflight, type PreflightExec } from "../ticket-mode/preflight.ts";
@@ -92,9 +94,9 @@ export const MIN_NODE_MAJOR = 24;
  * One row of the report. `section` heads the rows of one agent-org plugin (A11-163): consecutive rows with the same section are printed under it, indented, so each plugin has a
  * section of its own. A row with no section is a machine check. A `warning` row (A11-184) is `ok`, so the exit code and every reader of `ok` are unchanged; the report prints it as `WARN`
  * with its fix, for something to do at a person's moment that is not broken. A failing or warning row may carry its fix as a `repair` (A11-500), which `doctor --fix` and the update run, unless it names an item of the
- * escalation list. A row leaves this process only as `{ name, ok, detail }` or with its repair dropped (`host-doctor.ts`, `plugins-api.ts`).
+ * escalation list. `at` is when the latest thing that failed a row ended, for a row that looks back over time (HEY-28). A row leaves this process only as `{ name, ok, detail }` or with its repair dropped (`host-doctor.ts`, `plugins-api.ts`).
  */
-export type Check = Readonly<{ name: string; ok: boolean; detail: string; fix: string | null; section?: string; warning?: true; repair?: Repair }>;
+export type Check = Readonly<{ name: string; ok: boolean; detail: string; fix: string | null; section?: string; warning?: true; repair?: Repair; at?: number }>;
 
 /** The board UI's build as this machine has it (A11-191): the folder `/` is served from, or null; whether the running version's release ships one; and where it is looked for. */
 export type UiBuildReading = Readonly<{ found: string | null; declared: boolean; looked: string; version: string | null }>;
@@ -373,6 +375,7 @@ export async function diagnose(deps: DoctorDeps): Promise<Check[]> {
     ...await preflightChecks(settings, deps),
     ...instance,
     ...boardHealthChecks(settings, boardFigures, deps),
+    ...loopChecks(settings, deps),
     ...reliabilityChecks(settings, boardFigures, deps),
     ...herdrScopeChecks(settings, herdrPlace, deps),
     ...ui,
@@ -1010,6 +1013,13 @@ function boardHealthChecks(settings: TicketSettings | null, figures: HealthFigur
   const flags = healthFlags(figures, watchdog);
   if (flags.length === 0) return [ok("board health", figures === null ? "the watchdog has restarted nothing" : `loop p99 ${figures.loop.lastMinute.p99Ms} ms over the last minute and ${figures.loop.lastHour.p99Ms} ms over the last hour, and no call failure rate over ${CALL_FAILURES_WARN_PER_100}%`)];
   return flags.map((flag) => warned(`board ${flag.figure}`, flag.text, HEALTH_FIXES[flag.figure]));
+}
+
+/** The last hour of the instance's event loop and page reads (HEY-28), from the minutes it keeps in the state directory `settings` names, read through `deps`, so with no key and after a restart. */
+function loopChecks(settings: TicketSettings | null, deps: DoctorDeps): Check[] {
+  if (settings === null) return [];
+  const path = loopMinutesPath(settings.stateDir);
+  return loopRows(textOrNull(deps, path), deps.now(), path);
 }
 
 /** What a person does about each figure `healthFlags` flags, said on its WARN row. */

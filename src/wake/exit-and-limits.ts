@@ -4,7 +4,7 @@ import { ORDER_STALL_MINUTES } from "../org-health/thresholds.ts";
 import type { CanaryState } from "../org-health/fleet-build-readings.ts";
 import { REVIEWER_STATE_DIR } from "../work-gate/vocabulary.ts";
 import { rows } from "../plugins/rows.ts";
-import { accountLimitFlag, tickAccountLimit, type AccountLimit } from "../account-limit.ts";
+import { accountLimitFlag, type AccountLimit } from "../account-limit.ts";
 
 // The message and its reset are read in one leaf, which ticket mode reads too (A11-434); re-exported here so the gate's importers keep their names.
 export { LIMIT_UNREADABLE_HOLD_MS, lastSaidIn, limitResetAt } from "../account-limit-message.ts";
@@ -12,15 +12,15 @@ import { isLimitMenu } from "../worker-state.ts";
 import { inBuildReason, isInBuild, unansweredRefusal, lookupHeldRows } from "../row-claim/own-pr-health-rule.ts";
 import { SPARE_FAMILIES, familyMember } from "../arm-pr.ts";
 import { assertNoLeakInArgv } from "../lib/leak-patterns.ts";
-import { herdrAgentName, type SessionOption } from "../herdr-agents.ts";
+import { herdrAgentName } from "../herdr-agents.ts";
 import { defaultRun } from "../reviewer-gate-sync.ts";
 import { codeRepositoryOf } from "../ticket-mode/reviewer-gate/repository-scopes.ts";
 export { defaultRun } from "../reviewer-gate-sync.ts";
 export { codeRepositoryOf } from "../ticket-mode/reviewer-gate/repository-scopes.ts";
 import { type RowRef, rowMention } from "../ticket-mode/seat-prompt/delivered-text.ts";
 export { type RowRef, rowMention } from "../ticket-mode/seat-prompt/delivered-text.ts";
-import { SESSION_ID, WAKEABLE, limitSaidBy, sessionAllowance } from "../ticket-mode/seat-prompt/seat-allowance.ts";
-export { SESSION_ID, WAKEABLE, allowanceRefusal, sessionAllowance, transcriptOf, unavailableReason } from "../ticket-mode/seat-prompt/seat-allowance.ts";
+import { SESSION_ID, WAKEABLE, accountPauseTick, limitSaidBy, type LimitTickDeps } from "../ticket-mode/seat-prompt/seat-allowance.ts";
+export { SESSION_ID, WAKEABLE, accountPauseTick, allowanceRefusal, sessionAllowance, transcriptOf, unavailableReason, type LimitTickDeps } from "../ticket-mode/seat-prompt/seat-allowance.ts";
 
 /**
  * `0` QUIET nothing to deliver; `1` ATTENTION an order had nowhere to go; `2` CANNOT_ASK herdr did not
@@ -52,9 +52,6 @@ export function blockedSessions(agents: { label: string; status: string; }[]): s
 
 // --- #2256: A SESSION OUT OF ALLOWANCE CANNOT ANSWER, SO A PROMPT SENT TO IT IS NOT A DELIVERY ---
 
-/** What the limit tick reads and writes, each defaulted to the production read. A test gives its own herdr, home, state directory and flag state. */
-export type LimitTickDeps = { now?: number; run?: (args: string[]) => string; home?: string; dir?: string; state?: CanaryState; say?: (line: string) => void; };
-
 /**
  * agent-org#1307 and #1412, THE TICK'S WHOLE LIMIT STEP: the account's pause for this tick (`accountPauseTick`), and, with no pause in force, the seats parked
  * on the limit menu freed (`freeLimitMenuSeats`). `main` takes its pause from here, so the test that drives this drives the tick's own step.
@@ -63,22 +60,6 @@ export function limitMenuTick(agents: readonly { label: string; status: string; 
   const pause = accountPauseTick(agents.map((a) => a.label), deps);
   if (pause === null) freeLimitMenuSeats(agents, deps);
   return pause;
-}
-
-/**
- * agent-org#1307: THE ACCOUNT'S PAUSE FOR THIS TICK, or `null`. ONE Claude seat that shows the allowance message is the account limited, because every
- * Claude seat draws on the one allowance. Flag read OFF: `null`, and nothing is read beyond the flag. Flag UNKNOWN (its state cannot be read) is not off:
- * the record decides, and an unreadable record holds (see {@link tickAccountLimit}). A change is said once (stdout) and logged (ndjson); nothing is said
- * on a tick that changes nothing. `session` is the herdr session the seats are asked in, `org` by default (HEY-103).
- */
-export function accountPauseTick(labels: readonly string[], { now = Date.now(), run, home, dir = REVIEWER_STATE_DIR, state, session,
-  say = (line: string) => process.stdout.write(`${line}\n`) }: LimitTickDeps & SessionOption = {}): AccountLimit | null {
-  if (accountLimitFlag(dir, state) === "off") return null;
-  const seen = labels.map((label) => {
-    const allowance = sessionAllowance(label, { now, run, home, session });
-    return allowance.state === "limited" ? { limitedUntil: allowance.until, seenOn: label, text: allowance.text } : null;
-  }).find((limit) => limit !== null) ?? null;
-  return tickAccountLimit(seen, now, say, dir, home);
 }
 
 /**
