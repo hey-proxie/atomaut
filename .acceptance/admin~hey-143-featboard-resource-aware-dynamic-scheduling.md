@@ -2,7 +2,7 @@ The board admits by fit and freezes instead of holding at a fixed percentage (HE
 
 Acceptance:
 ```bash
-npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/host-pressure src/ticket-mode/jobserver src/ticket-mode/host-route.test.ts src/mcp/host-lines.test.ts src/mcp/read-tools.test.ts src/ticket-mode/watchdog.test.ts src/ticket-mode/board-signals
+npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/host-pressure src/ticket-mode/jobserver src/ticket-mode/host-route.test.ts src/mcp/host-lines.test.ts src/mcp/read-tools.test.ts src/ticket-mode/watchdog.test.ts src/ticket-mode/board-signals src/ticket-mode/stalls src/ticket-mode/run-scope/cap-pane.test.ts src/ticket-mode/pool-resume.test.ts
 ```
 
 The tests drive a made-up host, fake herdr and fake cgroup writes, so they say nothing about how a live host stalls under load or whether the kernel freezes a real scope.
