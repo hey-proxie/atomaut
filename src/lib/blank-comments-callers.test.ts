@@ -56,19 +56,6 @@ test("the import graph reads a .ts file's type assertion as no element, so a clo
   assert.deepEqual(readImportsOf(root, loadSources(root, ["view.ts"])[0]), []);
 });
 
-test("the import graph keeps the import written below the words `import type` in JSX text, or below a type alias with no semicolon (HEY-128)", () => {
-  const below = `export { reached } fr${"om"} "./reached.ts";\n`;
-  const root = tree({ "reached.ts": "", "view.tsx": `const v = <p>// import type names</p>\n${below}`, "alias.ts": `export type Name = string\n${below}` });
-  for (const file of ["view.tsx", "alias.ts"]) assert.deepEqual(readImportsOf(root, loadSources(root, [file])[0]), ["reached.ts"], file);
-});
-
-test("every form of a type-only import or re-export is still no edge (A11-512)", () => {
-  const forms = ["import type { A }", "import type A", "import type $A", "import type * as A", "export type { A, B as C }", "export type *", "export type * as A"];
-  const sources = Object.fromEntries(forms.map((form, at) => [`form${at}.ts`, `${form} fr${"om"} "./reached.ts";\n`]));
-  const root = tree({ "reached.ts": "", ...sources });
-  for (const [at, form] of forms.entries()) assert.deepEqual(readImportsOf(root, loadSources(root, [`form${at}.ts`])[0]), [], form);
-});
-
 /** The guards that stripped comments with a regex of their own, which took a `/*` or a `//` that opened no comment for one and dropped the code after it. */
 const GUARDS_THAT_HAD_THEIR_OWN = [
   "../packaging/board-document-chrome-resolver.test.ts",

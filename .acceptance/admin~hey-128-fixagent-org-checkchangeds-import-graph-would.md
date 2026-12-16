@@ -2,7 +2,7 @@ HEY-128: `check:changed`'s import graph now reads a `.tsx` or `.jsx` file with J
 
 Nothing is affected today: no `.tsx` or `.jsx` file is tracked under `src/`, `plugins/` or `scripts/`, and no suite runs a `.test.tsx`.
 
-On the base, the `.tsx`/`.jsx` import case, the `.tsx` listing case and the `alias.ts` assertion of the `import type` case fail. The cases for `.ts` files and type-only forms pass there and here.
+On the base, the `.tsx`/`.jsx` import case, the `.tsx` listing case and the `alias.ts` assertion of the re-export case fail. The cases for `.ts` files and type-only forms pass there and here.
 
 Acceptance:
 ```bash

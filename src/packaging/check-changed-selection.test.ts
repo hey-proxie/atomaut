@@ -19,7 +19,7 @@ import { sandboxGitEnv } from "../lib/git-env.ts";
 import { testEach } from "../lib/test-each.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import rstestConfig from "../../scripts/rstest/rstest.config.ts";
-import { buildImporterMap, loadSources } from "../../scripts/rstest/import-graph.ts";
+import { buildImporterMap, loadSources, readImportsOf } from "../../scripts/rstest/import-graph.ts";
 import { fallbackReasonFor, readsRepositoryTree, RUNNER_SETUP_FILES, selectLintScope, selectTests, suiteTestFiles, type TestSelection } from "../../scripts/rstest/select-tests.ts";
 import { changedSince, describePlan, mergeBaseOf, needsSlot, parseArguments, planChecks, suiteEnvironment } from "../../scripts/check-changed.ts";
 
@@ -88,6 +88,19 @@ test("a type-only import or re-export is not an edge, a value import beside a ty
     "src/named-type.test.ts": 'import type from "./leaf.ts";\ntype;\n',
   };
   assert.deepEqual(selectedFiles(select(files, ["src/leaf.ts"])), ["src/mixed.test.ts", "src/named-type.test.ts"]);
+});
+
+test("every form of a type-only import or re-export is no edge (A11-512)", () => {
+  const forms = ["import type { A }", "import type A", "import type $A", "import type * as A", "export type { A, B as C }", "export type *", "export type * as A"];
+  const sources = Object.fromEntries(forms.map((form, at) => [`src/form${at}.ts`, `${form} from "./leaf.ts";\n`]));
+  const root = writeTree({ "src/leaf.ts": "", ...sources });
+  for (const [at, form] of forms.entries()) assert.deepEqual(readImportsOf(root, loadSources(root, [`src/form${at}.ts`])[0]), [], form);
+});
+
+test("a re-export below the words `import type` in JSX text, or below a type alias with no semicolon, is still an edge (HEY-128)", () => {
+  const reexport = 'export { leaf } from "./leaf.ts";\n';
+  const root = writeTree({ "src/leaf.ts": "", "src/view.tsx": `const v = <p>// import type names</p>\n${reexport}`, "src/alias.ts": `export type Name = string\n${reexport}` });
+  for (const path of ["src/view.tsx", "src/alias.ts"]) assert.deepEqual(readImportsOf(root, loadSources(root, [path])[0]), ["src/leaf.ts"], path);
 });
 
 test("an import inside a comment is not an edge", () => {
@@ -193,7 +206,7 @@ const IMPORTS = 'import { readdirSync } from "node:fs";\nimport { fileURLToPath 
 const HERE = "const HERE = dirname(fileURLToPath(import.meta.url));\n";
 const TEMPORARY = 'import { tmpDir } from "../lib/tmp-fixture.ts";\n';
 
-/** Does a test file with this `body` count as one that reads the repository's tree? */
+/** Does a test file at `path` with this `body` count as one that reads the repository's tree? */
 const reads = (body: string, path = "src/x.test.ts"): boolean => {
   const raw = `${IMPORTS}${body}`;
   return readsRepositoryTree(loadSources(writeTree({ [path]: raw }), [path])[0]);

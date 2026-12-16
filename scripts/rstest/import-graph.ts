@@ -27,14 +27,15 @@ export interface SourceText { path: string; text: string; raw: string }
 export interface Reach { changed: string; via: readonly string[]; kind: "imports" | "names" }
 
 const SPECIFIER = /(?:from|import)\s*\(?\s*['"](\.[^'"]+)['"]/g;
+/** What stands between `type` and `from`: `{ A }`, `* as A` or `A`, and nothing else, so that `import type` in JSX text, or a type alias with no semicolon, takes no statement below it (HEY-128). */
+const TYPE_CLAUSE = /\{[^{}'";]*\}|\*(?:\s*as\s+[^\s;'"{}]+)?|[^\s;'"{}*<>=,]+/.source;
 /**
  * A statement that imports or re-exports types only (`import type { X } from "./x.ts"`, `export type { X } from "./x.ts"`). TypeScript erases it, so the file it names never runs because of it,
  * and no test's behaviour can change through it; a type the change breaks is the whole-program typecheck's to find, and it always runs (A11-512). Before this, one `import type` in
  * `worker-files.ts` put 638 tests behind every change to `board-view/pull-status-and-notes.ts`. `import type from "./x"` is a value import of a default named `type`, so `type` must be
- * followed by something other than `from`. A mixed `import { type A, b }` is a value import and stays an edge. Between `type` and `from` stands one clause (`{ A }`, `* as A` or `A`) and nothing else,
- * so the words `import type` in JSX text, or a type alias with no semicolon, do not take the statement below them with it (HEY-128).
+ * followed by something other than `from`. A mixed `import { type A, b }` is a value import and stays an edge.
  */
-const TYPE_ONLY_STATEMENT = /\b(?:import|export)\s+type\s+(?!from\b)(?:\{[^{}'";]*\}|\*(?:\s*as\s+[^\s;'"{}]+)?|[^\s;'"{}*<>=,]+)\s*\bfrom\s*['"][^'"]+['"]/g;
+const TYPE_ONLY_STATEMENT = new RegExp(String.raw`\b(?:import|export)\s+type\s+(?!from\b)(?:${TYPE_CLAUSE})\s*\bfrom\s*['"][^'"]+['"]`, "g");
 /** A string literal that is a relative path (`./x`, `../x/y.ts`), with no space or interpolation in it. */
 const RELATIVE_PATH_LITERAL = /['"`](\.{1,2}\/[^'"`\s${}]+)['"`]/g;
 const EXTENSION_TRIES = ["", ".ts", ".tsx", ".mjs", ".js"] as const;
