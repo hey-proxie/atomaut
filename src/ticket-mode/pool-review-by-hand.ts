@@ -11,15 +11,18 @@
  * A HEAD THE REVIEWER ASKS A DECISION ON IS REVIEWED AGAIN WITH `restart` (HEY-100): the old reviewer is retired and a re-review is started, which reads the ticket's Decisions. What the pool remembers of the head is kept, since its look is
  * what tells what changed.
  *
+ * A REVIEWER A RESTART TOOK IS STARTED AGAIN BY THE BOARD (HEY-141): {@link restartLostReviewer}, and for a re-review, of a block as of a request for a decision, {@link restartLostRereview}. A person's ask is as above: it leaves a blocked head alone.
+ *
  * A HEAD THE SWEEPS WOULD NOT START IS NOT ASKED FOR, one whose required checks have not settled green, unless they are red only for want of an approval: the reviewer refuses it, a refused head drops out of the early sweep until the board
  * restarts, and a restart would retire a reviewer with none to follow it.
  */
+import type { ReviewBrief } from "../plugins/contracts/reviewer.ts";
 import type { PoolContext } from "./pool-context.ts";
 import { onlyApprovalRed } from "./pool-approval-coverage.ts";
 import { carryEqualPatchApproval } from "./pool-equal-patch.ts";
-import { adoptRememberedReviewers, forgetPull, oneLookAtATime, rememberReviewers, rereviewByHand, showStartRefusals, startFor } from "./pool-reviewers.ts";
+import { adoptRememberedReviewers, forgetPull, oneLookAtATime, rememberReviewers, rereviewAgain, rereviewOnAsk, showStartRefusals, startFor } from "./pool-reviewers.ts";
 import { log } from "./pool-state.ts";
-import { reviewPostedAt, reviewVerdict, reviewWordAt, type ReviewerPort, type ReviewState, startedWords } from "./reviewer-port.ts";
+import { answerableReview, reviewPostedAt, reviewVerdict, reviewWordAt, standingBlock, type ReviewerPort, type ReviewState, startedWords } from "./reviewer-port.ts";
 
 /** What a person is told of their ask, when the board did not refuse it. */
 export type HandReview = Readonly<{ said: string }>;
@@ -33,8 +36,8 @@ export class HandReviewRefusal extends Error {
   }
 }
 
-/** One ask: the pool, its reviewer, and the pull request's address. */
-type Ask = Readonly<{ ctx: PoolContext; reviewer: ReviewerPort; url: string }>;
+/** One ask: the pool, its reviewer, and the pull request's address. `byBoard` marks the board's own restart, and `summoned` is what a lost re-review was told had answered the review (HEY-141). */
+type Ask = Readonly<{ ctx: PoolContext; reviewer: ReviewerPort; url: string; byBoard?: true; summoned?: ReviewBrief["rereview"] }>;
 
 const NOT_GREEN = "its required checks have not settled green";
 
@@ -51,9 +54,39 @@ const alreadyOn = (url: string, head: string): string => `a reviewer is already 
  * @param how `restart` retires the reviewer the pull request has before one is started
  */
 export async function reviewByHand(ctx: PoolContext, url: string, how: Readonly<{ restart: boolean }>): Promise<HandReview> {
-  const { reviewer } = ctx;
-  if (reviewer === undefined) throw new HandReviewRefusal(409, "this board starts no reviewer: none is enabled, drafts are on, or the reviewer cannot start on this host");
+  const reviewer = requireReviewer(ctx);
   return oneLookAtATime(ctx, url, () => reviewNow({ ctx, reviewer, url }, how));
+}
+
+/**
+ * The board's restart of a reviewer a restart left without a pane (HEY-141): a person's `restart`, counted as a restart in the reviewer figures. THE CALLER HOLDS THE PULL REQUEST'S LOOK (`oneLookAtATime`), so what it judged
+ * lost is still lost when it is retired. THROWS {@link HandReviewRefusal} as {@link reviewByHand} does.
+ *
+ * @param ctx the pool
+ * @param url the pull request's address
+ */
+export async function restartLostReviewer(ctx: PoolContext, url: string): Promise<HandReview> {
+  return reviewNow({ ctx, reviewer: requireReviewer(ctx), url, byBoard: true }, { restart: true });
+}
+
+/**
+ * The board's restart of a re-review a restart left without a pane (HEY-141): the old reviewer is retired and the head is re-reviewed again, told what the lost one was told, whether the review it answers is a block or a request for
+ * a decision. A head with neither is left as it is. THE CALLER HOLDS THE PULL REQUEST'S LOOK. THROWS {@link HandReviewRefusal} as {@link reviewByHand} does.
+ *
+ * @param ctx the pool
+ * @param url the pull request's address
+ */
+export async function restartLostRereview(ctx: PoolContext, url: string): Promise<HandReview> {
+  const ask = { ctx, reviewer: requireReviewer(ctx), url };
+  const state = await openStateOf(ask);
+  if (answerableReview(state.reviews, state.head) === null) return { said: `${url} at ${shortOf(state.head)} has no review to answer, so nothing is started` };
+  const summoned = ctx.reviewerMemory.looks.get(`${url}@${state.head}`)?.rereview;
+  return restartRereview({ ...ask, summoned }, state);
+}
+
+function requireReviewer(ctx: PoolContext): ReviewerPort {
+  if (ctx.reviewer === undefined) throw new HandReviewRefusal(409, "this board starts no reviewer: none is enabled, drafts are on, or the reviewer cannot start on this host");
+  return ctx.reviewer;
 }
 
 /**
@@ -69,7 +102,7 @@ async function reviewNow(ask: Ask, { restart }: Readonly<{ restart: boolean }>):
   const reviewed = await reviewedWords(ask, state);
   if (reviewed === null) return restart ? restartReviewer(ask, state) : startUnlessStanding(ask, state);
   if (!asksDecision(state)) return { said: reviewed };
-  return restart ? restartDecisionReview(ask, state) : { said: `${reviewed}; restart: true starts a re-review that reads the ticket's Decisions` };
+  return restart ? restartRereview(ask, state) : { said: `${reviewed}; restart: true starts a re-review that reads the ticket's Decisions` };
 }
 
 /** Whether the reviewer's verdict on the head of `state` is `needs a decision`. */
@@ -164,17 +197,19 @@ async function restartReviewer(ask: Ask, state: ReviewState): Promise<HandReview
 }
 
 /**
- * Retire the reviewer of a head that asks a decision, and start a re-review of it (HEY-100). A head that moved or was ruled on during the retire is treated as what it has become: a new head owes a first review, and a ruled one owes none.
+ * Retire the reviewer of a head whose review is being answered, a request for a decision (HEY-100) or a block (HEY-141), and start a re-review of it. A head that moved or was ruled on during the retire is treated as what it has
+ * become: a new head owes a first review, and a ruled one owes none.
  *
  * @param ask the pool, reviewer and pull request
  * @param state what the code host says of it
  */
-async function restartDecisionReview(ask: Ask, state: ReviewState): Promise<HandReview> {
+async function restartRereview(ask: Ask, state: ReviewState): Promise<HandReview> {
   const { ctx, url } = ask;
   await requireStartable(ask, state);
   await retireReviewer(ask);
   const now = await stateAfterRetire(ask, state);
   if (asksDecision(now)) return startNow(ask, now, "restart-decision");
+  if (!asksDecision(state) && standingBlock(now.reviews, now.head) !== null) return startNow(ask, now, "restart-block");
   const reviewed = await reviewedWords(ask, now);
   if (reviewed !== null) return { said: `the reviewer was retired; ${reviewed}` };
   forgetPull(ctx, url);
@@ -205,11 +240,11 @@ async function stateAfterRetire(ask: Ask, before: ReviewState): Promise<ReviewSt
   throw refusedStart(`review ${url} at ${shortOf(state.head)}`, "restart", NOT_GREEN);
 }
 
-/** What was asked: a start, or a restart, which has retired a reviewer by the time one is started; a `restart-decision` one reviews again a head that asks a decision. */
-type Asked = "start" | "restart" | "restart-decision";
+/** What was asked: a start, or a restart, which has retired a reviewer by the time one is started; a `restart-decision` or `restart-block` one reviews again a head that asks a decision or is blocked. */
+type Asked = "start" | "restart" | "restart-decision" | "restart-block";
 
 /** What the answer says before the start's own words, by what was asked. */
-const SAID_FIRST: Readonly<Record<Asked, string>> = { start: "", restart: "restarted: ", "restart-decision": "restarted: re-review of the request for a decision: " };
+const SAID_FIRST: Readonly<Record<Asked, string>> = { start: "", restart: "restarted: ", "restart-decision": "restarted: re-review of the request for a decision: ", "restart-block": "restarted: re-review of the block: " };
 
 /**
  * Start the reviewer for the head as a sweep does, record it in the board's log, and say what started. A start with no label is one that found a reviewer herdr already lists for the head, and took it as its own.
@@ -219,9 +254,9 @@ const SAID_FIRST: Readonly<Record<Asked, string>> = { start: "", restart: "resta
  * @param asked whether a reviewer was retired for this start, and what kind of review is started
  */
 async function startNow(ask: Ask, state: ReviewState, asked: Asked): Promise<HandReview> {
-  const { ctx, reviewer, url } = ask;
+  const { ctx, url } = ask;
   const named = `review ${url} at ${shortOf(state.head)}`;
-  const started = asked === "restart-decision" ? await rereviewByHand({ ...ask, state }) : await startFor(ctx, reviewer, url, state);
+  const started = await startKind(ask, state, asked);
   showStartRefusals(ctx, url);
   if (started.refusal !== null) throw refusedStart(named, asked, started.refusal);
   if (started.label === undefined) return { said: alreadyOn(url, state.head) };
@@ -229,6 +264,19 @@ async function startNow(ask: Ask, state: ReviewState, asked: Asked): Promise<Han
   log(`operator: ${named}: ${restarted ? `restarted: retired the reviewer and started ${started.label}` : `started ${started.label}`}`);
   const words = startedWords({ ...started, label: started.label }, url, state.head);
   return { said: `${SAID_FIRST[asked]}${words}` };
+}
+
+/**
+ * The start itself: a re-review of the review the head has, or a first review, which the board's own restart counts as a restart in the reviewer figures (A11-519).
+ *
+ * @param ask the pool, reviewer and pull request
+ * @param state what the code host says of it
+ * @param asked what was asked
+ */
+async function startKind(ask: Ask, state: ReviewState, asked: Asked): ReturnType<typeof startFor> {
+  const { ctx, reviewer, url, byBoard, summoned } = ask;
+  if (asked !== "restart-decision" && asked !== "restart-block") return startFor(ctx, reviewer, url, state, byBoard === true ? { restarts: true } : {});
+  return summoned === undefined ? rereviewOnAsk({ ...ask, state }) : rereviewAgain({ ...ask, state }, summoned);
 }
 
 /**

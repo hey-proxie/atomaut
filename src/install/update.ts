@@ -35,7 +35,7 @@ import { pathToFileURL } from "node:url";
 import { runCommand } from "./command-exit.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { chooseReleaseTag, compareReleaseTags, isReleaseTag, isToolVersion, LATEST } from "../lib/release-tag.ts";
-import { defaultServiceDeps, registerService, reloadService, restartService, serviceState, TOOL_SERVICES, type ServiceDeps, type ServiceName, type ServiceState } from "./service.ts";
+import { defaultServiceDeps, keepRunsSlice, registerService, reloadService, restartService, serviceState, TOOL_SERVICES, type ServiceDeps, type ServiceName, type ServiceState } from "./service.ts";
 import { hostFilePath, readOrNull, TOOL_ROOT } from "./paths.ts";
 import { hostSettings, readLiveRuns, readQueue, readStartingRuns } from "./instance-queue.ts";
 import { toolRootsInUse } from "../ticket-mode/queue/queue-pins.ts";
@@ -118,6 +118,8 @@ export type UpdateDeps = Readonly<{
   hostCheckHistory: (move: Move) => ConventionsUpdate;
   /** The watchdog service (A11-363): registered on a machine that runs the instance and has none, so every board is watched without a person remembering to start it. Never throws. */
   watchdog: () => ConventionsUpdate;
+  /** The runs slice (HEY-141), written on a host whose herdr service was installed before it, with no restart. Run at every update. Never throws. */
+  runsSlice: () => ConventionsUpdate;
   /**
    * The doctor's rows read now, and whether a run is live (A11-500): after its keep steps the update runs the repair each failing row carries, as `doctor --fix` does, through the same runner. `diagnose` may
    * throw; the update says so and goes on.
@@ -186,6 +188,7 @@ function runUpkeep(deps: UpdateDeps): void {
   keepHost(deps);
   keepHerdr(deps);
   sayUpkeep(deps, deps.watchdog());
+  sayUpkeep(deps, deps.runsSlice());
 }
 
 /**
@@ -525,6 +528,7 @@ function defaultUpdateDeps(upkeep: UpdateDeps["upkeep"], newestHerdr: HerdrNewes
     ...conventionsWiring(settings, home),
     ...herdrWiring(newestHerdr, services),
     ...watchdogWiring(services),
+    ...runsSliceWiring(services),
     hostInstall: () => hostInstallUpkeep(tool),
     hostCheckHistory: (move) => recordHostCheck({ tool, path: hostCheckHistoryPath(process.env, home), move }),
     repair: doctorRepairWiring(),
@@ -627,6 +631,20 @@ function keepWatchdog(services: ServiceDeps): ConventionsUpdate {
 function registerWatchdog(services: ServiceDeps): ConventionsUpdate {
   registerService("watchdog", services);
   return { said: ["registered the watchdog service, which restarts the instance when it stalls: `agent-org stop watchdog` turns it off"], failed: [] };
+}
+
+/** The production wiring of the runs slice's upkeep (HEY-141) over `services`, so the slice reaches a host that is already installed. Exported so the wiring is tested with stand-in services. */
+export function runsSliceWiring(services: ServiceDeps): Pick<UpdateDeps, "runsSlice"> {
+  return {
+    runsSlice: () => {
+      try {
+        const written = keepRunsSlice(services);
+        return { said: written.length === 0 ? [] : [`wrote the cap on all runs' memory together: ${written.join(", ")}`], failed: [] };
+      } catch (err) {
+        return { said: [], failed: [`the runs' memory cap could not be set: ${String((err as Error)?.message ?? err).split("\n")[0]}`] };
+      }
+    },
+  };
 }
 
 /**

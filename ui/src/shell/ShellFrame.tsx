@@ -8,6 +8,7 @@ import { useShell } from "./ShellProvider.tsx";
 import { DrainBanner } from "../updating/DrainBanner.tsx";
 import { UpdatingScreen } from "../updating/UpdatingScreen.tsx";
 import { useUpdateReport } from "../updating/use-update-report.ts";
+import { useDrawReport } from "./use-draw-report.ts";
 
 /** The padding and spacing of a page's main column: a list page, the run's, or Settings', as the boards have them. */
 export type Layout = "list" | "detail" | "settings";
@@ -18,11 +19,12 @@ const hasDrainBanner = (page: Page): boolean => page === "tickets" || page === "
 /**
  * The frame every page sits in: the sidebar of the boards and the page's main column beside it. At 1024px and below the sidebar is the sticky top bar over the page, and at 640px and below its tabs are
  * the bottom tab bar (`shell.css`, A11-427). While the page is in the middle of an update (A11-217) the main column shows the Updating card and keeps the page, hidden, and the sidebar stays as the last known state; otherwise the Tickets and
- * Runs pages carry the drain banner above the page. The frame also writes down what the page showed of an update and sends it once it is Back (HEY-22), which changes nothing on screen. `children` is the page. `middle`, when a page gives it, is the sidebar's middle section in place of the one the frame knows for that page: the Runs page's status rail.
+ * Runs pages carry the drain banner above the page. The frame also writes down what the page showed of an update and sends it once it is Back (HEY-22), and sends how long the page took to draw (HEY-30); neither changes anything on screen. `children` is the page. `middle`, when a page gives it, is the sidebar's middle section in place of the one the frame knows for that page: the Runs page's status rail.
  */
 export function ShellFrame({ page, middle, children }: Readonly<{ page: Page; middle?: ReactNode; children: ReactNode }>) {
   const { update, connection, client } = useShell();
   useUpdateReport({ page, update, connection, client });
+  useDrawReport(page, client);
   const updating = update.kind !== "none";
   return (
     <div className="shell">

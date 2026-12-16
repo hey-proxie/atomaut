@@ -51,6 +51,7 @@ import { callOutcomes, type CallLedger } from "./call-outcomes.ts";
 import { DEPENDENCY_TICKETS_FILE } from "./dependency-updates/board.ts";
 import { fixReadsOf, type FixReads } from "./main-red/fix-owners.ts";
 import { defaultTrustDirs, trustRoots } from "./claude-trust.ts";
+import type { ScopeSeams } from "./run-scope/scope.ts";
 
 /** What {@link PoolDeps.queueWritten} answers (A11-420): how many tickets it queued, or the sentence its refusal gave. */
 export type QueuedWritten = Readonly<{ queued: number } | { refused: string }>;
@@ -153,6 +154,8 @@ export type PoolDeps = Readonly<{
    * are not trusted, and the run is then not started. Absent: the real config Claude Code reads, with the board's two trust roots, except in a test run, where nothing is written or checked.
    */
   trustDirs?: (dirs: readonly string[]) => void;
+  /** Caps each run's memory (HEY-141, `run-scope/`); the instance passes the machine's. Absent: no run is capped, as in every test that does not give one. */
+  runScopes?: ScopeSeams;
 }>;
 
 /** A run the board will start again where it is, because its pane lacks the environment the board set at start (A11-279): by ticket key, with the resume note its card will carry. */
@@ -279,6 +282,10 @@ export type PoolContext = Readonly<{
   namingReads: Map<string, number>;
   /** The problems with a run's record of the pull requests it opened that the log has said, as `KEY: problem` (A11-358): each is said once while it lasts. In memory, so a restart says it again. */
   recordSaid: Set<string>;
+  /** The panes whose run the log has said could not be capped (HEY-141): a pane is tried again every minute, and said once. */
+  capSaid: Set<string>;
+  /** The panes being capped now, by pane id (HEY-141): a second caller waits for the first. */
+  capping: Map<string, Promise<void>>;
   /** The runs whose waited-on pull requests are being read now (A11-358): a read the host has not answered is not started again. */
   waitReading: Set<string>;
   /** Whether this instance's first watch pass has read the restart record (A11-279): that first pass is itself a restart, and only it. */
@@ -391,7 +398,7 @@ export function newPoolContext(store: QueueStore, deps: PoolDeps): PoolContext {
   return {
     store, settings, source, codeHost, hook, deps, herdr, herdrAsync, herdrCall, herdrProbe, wait, now, calls: deps.calls ?? callOutcomes, gate, transcripts, codexSessions, git, feedbackIgnores, hostFile, stallMs, session, misses, answered, rebasing: new Set<string>(),
     startedHere, attaching, cloning: new Map<string, Promise<string>>(), cloneSweep: new SweepGate(), attachRetries, writeRetries, telling: new Set<string>(), answering: new Set<string>(), pendingMoves, removing, batches, reviewerOn, reviewerFile, reviewerMemory, reviewer, reviewerState, offPulls: new Set<string>(), publisher: deps.publisher, reviewerStarted, reviewerResumed,
-    reviewerReposts, reviewerRereviewed, closing, pullReads, refusedHeads, reviewerDialogRestarts: new Set<string>(), greenSeen, reviewerDropped, claudeSessions, finishing, tickState: { busy: false, again: false }, fillState: new FillLog(), ownLogin: new OwnLogin(), flakes: flakeLog(settings.stateDir, now), repliesRead: new Set<string>(), baseMerges: new Map<string, BaseMerge>(), mergeFlows: new Map(), settledPulls: new Set<string>(), listingMs: deps.listingMs ?? 60_000, readMs: deps.readMs ?? READ_TIMEOUT_MS, idleSaid: new IdleReason(), keptSweep: new SweepGate(), stackMergeAsked: new Map<string, StackMergeAsk>(), restacked: new Map<string, RestackDone>(), restackSaid: new Set<string>(), waitPolls: new Map(), pullReadAt: new Map<string, number>(), namingReads: new Map<string, number>(), recordSaid: new Set<string>(), waitReading: new Set<string>(), restart: new FirstPass(),
+    reviewerReposts, reviewerRereviewed, closing, pullReads, refusedHeads, reviewerDialogRestarts: new Set<string>(), greenSeen, reviewerDropped, claudeSessions, finishing, tickState: { busy: false, again: false }, fillState: new FillLog(), ownLogin: new OwnLogin(), flakes: flakeLog(settings.stateDir, now), repliesRead: new Set<string>(), baseMerges: new Map<string, BaseMerge>(), mergeFlows: new Map(), settledPulls: new Set<string>(), listingMs: deps.listingMs ?? 60_000, readMs: deps.readMs ?? READ_TIMEOUT_MS, idleSaid: new IdleReason(), keptSweep: new SweepGate(), stackMergeAsked: new Map<string, StackMergeAsk>(), restacked: new Map<string, RestackDone>(), restackSaid: new Set<string>(), waitPolls: new Map(), pullReadAt: new Map<string, number>(), namingReads: new Map<string, number>(), recordSaid: new Set<string>(), capSaid: new Set<string>(), capping: new Map<string, Promise<void>>(), waitReading: new Set<string>(), restart: new FirstPass(),
     reseating: new Map<string, Reseat>(), envLost: new Map<string, readonly string[]>(), paneEnv: deps.paneEnv ?? livePaneEnv(herdrCall, settings.herdrSession),
     exposure: { at: null, checks: [], said: new Map<string, string>() }, hostAlerts: newHostAlertState(), claudeLogin: newClaudeLoginState(), runTmpBase: deps.privateTmpBase === undefined ? undefined : resolve(deps.privateTmpBase), legacySweep: newLegacySweepState(),
     startReads: { pending: new Set<Promise<void>>(), reading: new Set<string>() }, workspaceCloses: new Set<Promise<void>>(), wake: { run: () => {} },

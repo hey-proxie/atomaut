@@ -76,7 +76,7 @@ describe("the list, over a stand-in instance in Chromium", () => {
     const { page, asked, context } = await open({ stand });
     await page.locator("#run-A11-179").getByRole("button", { name: "Dismiss from list" }).click();
     await page.waitForFunction(() => performance.getEntriesByType("resource").some((entry) => entry.name.endsWith("/api/queue/A11-179/dismiss")));
-    expect(asked.requests.filter(({ method }) => method === "POST").map(({ path }) => path)).toEqual(["/c/personal/api/queue/A11-179/dismiss"]);
+    expect(asked.requests.filter(({ method, path }) => method === "POST" && path !== "/api/page-draws").map(({ path }) => path)).toEqual(["/c/personal/api/queue/A11-179/dismiss"]);
     await context.close();
   });
 

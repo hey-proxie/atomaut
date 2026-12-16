@@ -16,7 +16,7 @@ import { realExecAsync } from "../plugins/real-seams.ts";
 import type { ReviewWord } from "./board-view/pull-review-state.ts";
 import type { Review, ReviewState } from "../plugins/contracts/code-host.ts";
 import type { ReviewJudge } from "../plugins/manifest.ts";
-import type { ReviewerRef, ReviewerPort, ReviewerSettled, RepostAnswer, PromptAnswer, CloseAnswer, RetireAnswer } from "../plugins/contracts/reviewer.ts";
+import type { ReviewBrief, ReviewerRef, ReviewerPort, ReviewerSettled, RepostAnswer, PromptAnswer, CloseAnswer, RetireAnswer } from "../plugins/contracts/reviewer.ts";
 import { isReviewerStart, type ReviewerStart } from "./reviewer-restarts.ts";
 import type { ReviewerApp } from "./reviewer-gate/reviewer-environment.ts";
 
@@ -307,9 +307,10 @@ export type Repost = { attempts: number; reason?: string; fresh?: true; retryAt?
  * the body with, and the time a reply has to follow. The newest start of the head is the one kept. `decisions` is the ticket's decisions the start was briefed with, empty when it was briefed with none (A11-250);
  * a look written before then has none, and its decisions are unknown: the head is never re-reviewed for them. A Decisions change is a new decision, so this is what a later look compares them with. `plan` is the plan's decisions the start was briefed
  * with (A11-290), kept the same way: a planner's amendment of a decision is a new decision too, and a look without it is never re-reviewed for the plan. `decided` is the lines of the ticket's Decisions that changed and so summoned this re-review (A11-290),
- * absent for a start no Decisions change summoned: a re-review that stays not convinced after them is a stand-off the planner is shown at once.
+ * absent for a start no Decisions change summoned: a re-review that stays not convinced after them is a stand-off the planner is shown at once. `rereview` is what a re-review's brief was told had
+ * answered the review (HEY-141), so a re-review a restart took is briefed with it again: the look then holds the description and the Decisions as that start saw them, and no later comparison finds the change.
  */
-export type Look = { at: number; body: string; decisions?: string; plan?: string; decided?: string; asked?: string };
+export type Look = { at: number; body: string; decisions?: string; plan?: string; decided?: string; asked?: string; rereview?: ReviewBrief["rereview"] };
 
 /**
  * What herdr's refusals to start the reviewer for one `url@head` have come to (A11-241): herdr's reason for the last one, and how many in a row gave that same reason. A different reason starts the count again at 1.
@@ -366,7 +367,8 @@ export function readReviewerMemory(path: string): { memory: ReviewerMemory; unre
     // `looks` is absent in a file written before A11-235 (and a look has no `decisions` before A11-250), and a look that is not the right shape is left out like a `seen` entry: the head then has none, and is re-reviewed by a reply only.
     const lookOf = (value: unknown): value is Look => value !== null && typeof value === "object" && Number.isFinite((value as Look).at) && typeof (value as Look).body === "string"
       && ((value as Look).decisions === undefined || typeof (value as Look).decisions === "string") && ((value as Look).plan === undefined || typeof (value as Look).plan === "string")
-      && ((value as Look).decided === undefined || typeof (value as Look).decided === "string") && ((value as Look).asked === undefined || typeof (value as Look).asked === "string");
+      && ((value as Look).decided === undefined || typeof (value as Look).decided === "string") && ((value as Look).asked === undefined || typeof (value as Look).asked === "string")
+      && ((value as Look).rereview === undefined || Array.isArray((value as Look).rereview?.replies));
     // `refusals` is absent in a file written before A11-241, and in one for a pool whose starts herdr never refused. One that is not the right shape is left out like a `look`: its head is then refused again from a count of 1.
     const refusalOf = (value: unknown): value is StartRefusal => value !== null && typeof value === "object" && typeof (value as StartRefusal).reason === "string"
       && Number.isInteger((value as StartRefusal).count) && (value as StartRefusal).count >= 1;

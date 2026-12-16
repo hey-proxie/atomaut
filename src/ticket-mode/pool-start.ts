@@ -58,6 +58,8 @@ import { trackerWritingOf } from "../plugins/registry.ts";
 import { checkRunBrief } from "./pool-check-runs.ts";
 import { isCheckRun, VERIFIER_EFFORT, VERIFIER_MODEL } from "./after-merge/verify.ts";
 import { settleSessions } from "./pool-sessions.ts";
+import { capPane } from "./run-scope/cap-pane.ts";
+import { RUN_UNIT_ENV, runUnitName } from "./run-scope/scope.ts";
 import { endCrashed } from "./pool-crash-retry.ts";
 import { ATTACH_WAITS_MS, isTransient, MS_PER_SECOND } from "./attach-retry.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
@@ -533,7 +535,7 @@ export async function start(ctx: PoolContext, entry: Entry, folder: string, dir:
   const { model, effort } = runChoice(ctx, entry);
   const cause = entry.asked ? "asked" : entry.feedback !== undefined ? "feedback" : entry.decisions ? "decisions" : "approved";
   const prompt = first ?? (entry.talk ? talkPrompt(dir) : entry.review === undefined ? firstPrompt(dir) : reviewPrompt(dir, cause));
-  return startAgent(ctx, { ...runPlace(ctx, entry), folder, dir }, env, [prompt, ...workerFlags({ name: runId, model, effort, addDirs: [dir], resume })], runId);
+  return startAgent(ctx, { ...runPlace(ctx, entry), folder, dir, runId }, env, [prompt, ...workerFlags({ name: runId, model, effort, addDirs: [dir], resume })], runId);
 }
 
 /**
@@ -541,14 +543,13 @@ export async function start(ctx: PoolContext, entry: Entry, folder: string, dir:
  * the workspace and its pane, or throws with herdr's reason, naming `what`, after closing anything it opened. The folder and `place.dir`, the one `--add-dir` names, must be
  * trusted in Claude Code's config first ({@link pretrust}): when they are not, it throws before opening anything.
  */
-async function startAgent(ctx: PoolContext, place: RunPlace, env: Record<string, string>, tail: readonly string[], what: string): Promise<{ workspace: string; pane: string }> {
+async function startAgent(ctx: PoolContext, place: RunPlace & Readonly<{ runId?: string }>, env: Record<string, string>, tail: readonly string[], what: string): Promise<{ workspace: string; pane: string }> {
   const { session, startedHere } = ctx;
   pretrust(ctx, place, what);
   // A run queued again at once opens its workspace after the close of the one it replaces, as when that close held the loop (A11-282).
   if (closesOut(ctx)) await closesSettled(ctx);
   const run = readRunner(ctx);
-  const opened = await openPaneAsync(run, place.name, env, place.folder, { ...session, tmpBase: ctx.runTmpBase });
-  if ("refusal" in opened) throw new Error(opened.refusal, { cause: opened.cause });
+  const opened = await openCappedPane(ctx, place, { env, label: what });
   try {
     await startOnceShellReady(ctx, agentStartArgs(place.name, "claude", opened.pane, [...tail], session));
   } catch (err) {
@@ -562,6 +563,20 @@ async function startAgent(ctx: PoolContext, place: RunPlace, env: Record<string,
   startedHere.add(place.name);
   ctx.envLost.delete(place.name);
   return { workspace: opened.workspace, pane: opened.pane };
+}
+
+/**
+ * Open the workspace of `place` in the pool `ctx`, with the env of `shell` in its shell, and put the shell under its memory cap before anything starts in it (HEY-141). The unit is named after `place.runId`, or after the
+ * workspace for a run of the board's own, and its `label` is what the log calls the run. THROWS with herdr's reason when no pane opens.
+ */
+async function openCappedPane(ctx: PoolContext, place: RunPlace & Readonly<{ runId?: string }>, shell: Readonly<{ env: Record<string, string>; label: string }>): Promise<{ pane: string; workspace: string }> {
+  const { env, label } = shell;
+  const unit = runUnitName(place.runId ?? place.name);
+  const paneEnv = ctx.deps.runScopes === undefined ? env : { ...env, [RUN_UNIT_ENV]: unit };
+  const opened = await openPaneAsync(readRunner(ctx), place.name, paneEnv, place.folder, { ...ctx.session, tmpBase: ctx.runTmpBase });
+  if ("refusal" in opened) throw new Error(opened.refusal, { cause: opened.cause });
+  await capPane(ctx, { label, unit, pane: opened.pane });
+  return opened;
 }
 
 /** Run herdr's `agent start` for `args`, trying again while herdr says the pane's shell is not ready, and throw whatever else it refuses with. */

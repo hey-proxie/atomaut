@@ -1,0 +1,93 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- herdr, the tracker, the code host, the reviewer and the restart reads are injected fakes; nothing is spawned
+/** HEY-141: the pass that reads a restart starts again the reviewers it left without a pane, by the board's own review path, and a pass with no restart starts none */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import { createFakeReviewer } from "../plugins/fakes/reviewer.ts";
+import { newPoolContext } from "./pool-context.ts";
+import { poolFixture } from "./pool-fixture.ts";
+import { resumeAfterRestart, type RestartReads } from "./pool-resume.ts";
+import { reviewByHand } from "./pool-review-by-hand.ts";
+import { reviewerRestartsOf } from "./reviewer-after-restart/restart-reviewers.ts";
+import { loadReviewerGate, REVIEWER_LOGIN, writeReviewerMemory } from "./reviewer-port.ts";
+
+const REPO = "a11ign/nbl-ui-netbox";
+const HEAD = "h1";
+
+/** A board with the reviewer on and pull request 1 open at `HEAD`, whose started reviewer is gone, and herdr's start as `held` says it. */
+async function board() {
+  await loadReviewerGate();
+  const held = { herdr: "1" };
+  const restartReads: RestartReads = { bootId: () => "boot-1", herdrStart: () => held.herdr };
+  const fixture = poolFixture({ tickets: { reviewer: "atomic", drafts: false }, restartReads });
+  const host = createFakeCodeHost();
+  const { url } = host.seedPull(REPO, 1, { head: HEAD, settled: true, trust: "inside" });
+  const reviewer = createFakeReviewer();
+  await reviewer.load();
+  const ctx = newPoolContext(fixture.store, { settings: fixture.settings, source: { assigned: async () => [], read: async () => { throw new Error("unused"); }, download: async () => [] }, codeHost: host,
+    hook: { node: "n", bin: "b" }, restartReads, reviewer, herdr: fixture.herdr.run, now: () => 100_000 });
+  ctx.reviewerStarted.add(`${url}@${HEAD}`);
+  const pass = (): Promise<string> => loggedBy(async () => {
+    await resumeAfterRestart(ctx, new Map());
+    await reviewerRestartsOf(ctx);
+  });
+  return { held, ctx, host, reviewer, url, pass };
+}
+
+/** What the board logs while `work` runs. */
+async function loggedBy(work: () => Promise<void>): Promise<string> {
+  const written: string[] = [];
+  const write = process.stderr.write;
+  process.stderr.write = ((chunk: string) => { written.push(String(chunk)); return true; }) as typeof process.stderr.write;
+  await work().finally(() => { process.stderr.write = write; });
+  return written.join("");
+}
+
+const restartedLine = (url: string, restart: string, who = "reviewer") => new RegExp(`${url}: the ${who} for ${HEAD} lost its pane in the ${restart} restart, so a fresh reviewer was started at once`);
+
+test("HEY-141: a restart pass starts the gone reviewer again, counted as a restart, and a pass with no restart starts none", async () => {
+  const run = await board();
+  const first = await run.pass();
+  assert.deepEqual(run.reviewer.started, [{ pr: run.url, head: HEAD }]);
+  assert.match(first, restartedLine(run.url, "instance"));
+  assert.deepEqual(run.ctx.reviewerMemory.starts.map(({ restart }) => restart), [true], "the reviewer figures count it as a restart");
+  run.reviewer.wrote({ pr: run.url, head: HEAD }, null);
+  await run.pass();
+  assert.equal(run.reviewer.started.length, 1, "no restart was read, so nothing is looked at");
+  run.held.herdr = "2";
+  const third = await run.pass();
+  assert.equal(run.reviewer.started.length, 2);
+  assert.match(third, restartedLine(run.url, "herdr"));
+});
+
+test("HEY-141: a restart starts again the re-review of a block it took, with the re-review's brief, while a person's restart still leaves the block alone", async () => {
+  const run = await board();
+  run.host.pullAt(run.url)!.reviews = [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: HEAD, at: 1000 }];
+  run.ctx.reviewerRereviewed.add(`${run.url}@${HEAD}`);
+  const answered = { replies: [{ author: "worker-bot", url: `${run.url}#c1`, text: "fixed in the description" }], body: [{ kind: "added" as const, text: "the description now says it" }] };
+  run.ctx.reviewerMemory.looks.set(`${run.url}@${HEAD}`, { at: 2000, body: "", rereview: answered });
+  await run.pass();
+  assert.match((await reviewByHand(run.ctx, run.url, { restart: true })).said, /^already reviewed/);
+  assert.equal(run.reviewer.started.length, 0, "neither the instance's start nor a person's restart starts a reviewer for a blocked head");
+  run.held.herdr = String(Number(process.hrtime.bigint() / 1000n) - 50_000_000);
+  const lines = await run.pass();
+  assert.deepEqual(run.reviewer.started, [{ pr: run.url, head: HEAD }]);
+  assert.deepEqual(run.reviewer.briefs[0]?.rereview, answered, "told what the lost re-review was told had answered the block");
+  assert.deepEqual(run.ctx.reviewerMemory.looks.get(`${run.url}@${HEAD}`)?.rereview, answered, "and the new look keeps it, for a restart after this one");
+  assert.match(lines, restartedLine(run.url, "herdr", "re-reviewer"));
+});
+
+test("HEY-141: a person's restart of a reviewer is not counted as a restart in the reviewer figures, as before", async () => {
+  const run = await board();
+  await reviewByHand(run.ctx, run.url, { restart: true });
+  assert.deepEqual(run.ctx.reviewerMemory.starts.map(({ restart }) => restart), [false]);
+});
+
+test("HEY-141: a reviewer only the memory file knows of, one `ticket:review` started, is looked at after a restart too", async () => {
+  const run = await board();
+  run.ctx.reviewerStarted.delete(`${run.url}@${HEAD}`);
+  writeReviewerMemory(run.ctx.reviewerFile, { ...run.ctx.reviewerMemory, heads: new Map(), started: new Set([`${run.url}@${HEAD}`]) });
+  await run.pass();
+  assert.equal(run.reviewer.briefs.length, 1);
+});

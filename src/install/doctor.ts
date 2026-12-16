@@ -48,6 +48,8 @@ import { loopMinutesPath } from "../ticket-mode/loop-minutes.ts";
 import { loopRows } from "./doctor-loop.ts";
 import { hostCheckHistoryPath } from "./host-check-history.ts";
 import { hostHistoryRows } from "./doctor-host-history.ts";
+import { drawRows } from "./doctor-draws.ts";
+import { pageDrawsPath } from "../ticket-mode/page-draws-file.ts";
 import { type MessagingState, messagingPlaceWords, PROJECT_MESSAGING, sourceWords } from "../plugins/view.ts";
 import { describeMoves, planHostFix, writeHostFix, type HostFix } from "./migrate-host.ts";
 import { runPreflights, shellPreflight, type PreflightExec } from "../ticket-mode/preflight.ts";
@@ -382,6 +384,7 @@ export async function diagnose(deps: DoctorDeps): Promise<Check[]> {
     ...boardHealthChecks(settings, boardFigures, deps),
     ...loopChecks(settings, deps),
     ...hostHistoryChecks(deps),
+    ...drawChecks(settings, deps),
     ...reliabilityChecks(settings, boardFigures, deps),
     ...herdrScopeChecks(settings, herdrPlace, deps),
     ...ui,
@@ -1033,6 +1036,13 @@ function loopChecks(settings: TicketSettings | null, deps: DoctorDeps): Check[] 
 function hostHistoryChecks(deps: DoctorDeps): Check[] {
   const path = hostCheckHistoryPath(deps.env, deps.home);
   return hostHistoryRows(textOrNull(deps, path), deps.now(), path);
+}
+
+/** The last hour of the draw times the pages reported (HEY-30), from the file `ticket:ui` keeps them in under the state directory `settings` names, read through `deps` as the loop rows are. */
+function drawChecks(settings: TicketSettings | null, deps: DoctorDeps): Check[] {
+  if (settings === null) return [];
+  const path = pageDrawsPath(settings.stateDir);
+  return drawRows(textOrNull(deps, path), deps.now(), path);
 }
 
 /** What a person does about each figure `healthFlags` flags, said on its WARN row. */

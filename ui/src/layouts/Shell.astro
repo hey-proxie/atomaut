@@ -25,6 +25,26 @@ const keptList = cacheKey(null, "/api/connections");
       } catch {
         // Refused storage keeps nothing, so the skeleton is what the page draws first.
       }
+      /** How long the page takes to draw, watched from before its first paint and sent once it has drawn (HEY-30, `draw-report.ts`, `use-draw-report.ts`). A tab opened in the background is hidden from the start. */
+      const draw = {
+        kind: document.documentElement.dataset.kept === undefined ? "first-load" : "navigation",
+        skeleton: false,
+        hidden: document.visibilityState === "hidden",
+        sent: false,
+        stop: () => {
+          draw.sent = true;
+        },
+        busy: () => [...document.querySelectorAll('[aria-busy="true"]')].some((element) => getComputedStyle(element).visibility !== "hidden"),
+      };
+      window.__atomautDraw = draw;
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "hidden") draw.hidden = true;
+      });
+      requestAnimationFrame(function watch() {
+        if (draw.sent) return;
+        if (draw.busy()) draw.skeleton = true;
+        requestAnimationFrame(watch);
+      });
     </script>
   </head>
   <body>

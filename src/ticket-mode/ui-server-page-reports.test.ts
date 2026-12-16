@@ -3,7 +3,6 @@
 /** HEY-22: only a paired page writes a report of the update it showed, the report is checked and kept in the reports file, and it goes to no instance. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
@@ -14,6 +13,7 @@ import type { PageReport } from "./page-reports.ts";
 import { pageReportsPath, readPageReports } from "./page-reports-file.ts";
 import type { Forward } from "./remote-proxy.ts";
 import { createUi } from "./ui-server.ts";
+import { listen, verdictOf } from "./ui-server-fixture.ts";
 
 const report = (over: Partial<PageReport> = {}): PageReport => ({
   id: "r1", connection: "local", page: "Tickets", from: "v0.323.0", to: "v0.324.0", views: ["updating", "back"], updatingAt: 1_000, slowAt: null, backAt: 2_000, ...over,
@@ -50,26 +50,11 @@ async function serviceOf({ reports = true }: Readonly<{ reports?: boolean }>): P
   return { base: page.base, key, cookie: `ticket_session=${sessions.open()}`, file, stateDir, forwarded, post, close: async () => { await page.close(); connections.close(); } };
 }
 
-/** A server for `handle` on a free port on 127.0.0.1: its base address, and what closes it. */
-async function listen(handle: (port: number) => (req: IncomingMessage, res: ServerResponse) => Promise<void>) {
-  const probe = createServer();
-  await new Promise<void>((done) => probe.listen(0, "127.0.0.1", done));
-  const port = (probe.address() as { port: number }).port;
-  await new Promise<void>((done) => probe.close(() => done()));
-  const handler = handle(port);
-  const server = createServer((req, res) => { void handler(req, res); });
-  await new Promise<void>((done) => server.listen(port, "127.0.0.1", done));
-  return { base: `http://127.0.0.1:${port}`, close: () => new Promise<void>((done) => server.close(() => done())) };
-}
-
 /** Every file under `dir` but `except`, with its bytes. */
 const others = (dir: string, except: string): string[] => readdirSync(dir, { recursive: true, encoding: "utf8" }).sort().flatMap((name) => {
   const path = join(dir, name);
   return path === except || !statSync(path).isFile() ? [] : [`${name} ${readFileSync(path, "utf8")}`];
 });
-
-/** The status and the answer's JSON of `answer`. */
-const verdictOf = async (answer: Response): Promise<readonly [number, unknown]> => [answer.status, await answer.json()];
 
 /** The status and the refusal's sentence of `answer`. */
 const refusalOf = async (answer: Response): Promise<readonly [number, string]> => [answer.status, String(((await answer.json()) as { error?: unknown }).error)];

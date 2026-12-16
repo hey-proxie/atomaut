@@ -17,7 +17,7 @@
 // stopped working, in whatever state the run is (`mayRereview`, A11-274), and while a round is left: a dispute ends at the cap, with the cap round's deciding agent (A11-495), or handed to a person when the board does not watch the run. A `needs a decision` a person has answered is held to no round (HEY-100, `rereviewFor`).
 
 import { readFileSync } from "node:fs";
-import { answerableReview, decisionVerdict, earlierReviewWord, type Look, readReviewerMemory, replyAuthorsOf, type Repost, reviewerLogin, reviewedRepositoriesOf, type ReviewerPort, type ReviewState, newestReviewOn, reviewPostedAt, reviewVerdict, splitHeadKey, reviewWordAt, standingBlock, warmOrigins, writeReviewerMemory } from "./reviewer-port.ts";
+import { answerableReview, earlierReviewWord, type Look, readReviewerMemory, replyAuthorsOf, type Repost, reviewerLogin, reviewedRepositoriesOf, type ReviewerPort, type ReviewState, newestReviewOn, reviewPostedAt, reviewVerdict, splitHeadKey, reviewWordAt, standingBlock, warmOrigins, writeReviewerMemory } from "./reviewer-port.ts";
 import { log, messageOf, update } from "./pool-state.ts";
 import { onlyApprovalRed, rerunCoveredRefusal, startedOnApprovalRedWords } from "./pool-approval-coverage.ts";
 import { recordStart } from "./reviewer-restarts.ts";
@@ -466,7 +466,7 @@ async function startWith(ctx: PoolContext, reviewer: ReviewerPort, url: string, 
   const decisions = heldBy(ctx, url) === undefined ? {} : { decisions: kind.brief.decisions ?? "", plan: kind.brief.planDecisions ?? "" };
   // The lines of the ticket's Decisions that summoned this re-review, kept so that a re-review that stays not convinced after them can be shown to the planner (A11-290).
   const decided = (kind.brief.rereview?.decisions ?? []).filter(({ kind: change }) => change === "added").map(({ text }) => text).join("\n");
-  looks.set(key, { at: ctx.now(), body: kind.body, ...decisions, ...(decided === "" ? {} : { decided }) });
+  looks.set(key, { at: ctx.now(), body: kind.body, ...decisions, ...(decided === "" ? {} : { decided }), ...(kind.brief.rereview === undefined ? {} : { rereview: kind.brief.rereview }) });
   reviewerDropped.delete(dropped);
   rememberReviewers(ctx);
   const adopted = kind.adopts && await reviewer.live({ pr: url, head });
@@ -627,9 +627,9 @@ function forgetGreen(ctx: PoolContext, url: string, kept: string | null): void {
   for (const key of [...ctx.greenSeen.keys()]) if (key.startsWith(`${url}@`) && key !== kept) ctx.greenSeen.delete(key);
 }
 
-/** The first review of a head, whose refusals of herdr's count toward asking a person (A11-241). */
-export async function startFor(ctx: PoolContext, reviewer: ReviewerPort, url: string, state: ReviewState): Promise<StartAnswer> {
-  return startWith(ctx, reviewer, url, state.head, { ...await firstReviewKind(ctx, url, state), counts: true });
+/** The first review of a head, whose refusals of herdr's count toward asking a person (A11-241). `how` says whether it replaces a retired reviewer, for the reviewer figures (A11-519). */
+export async function startFor(ctx: PoolContext, reviewer: ReviewerPort, url: string, state: ReviewState, how: Readonly<{ restarts?: true }> = {}): Promise<StartAnswer> {
+  return startWith(ctx, reviewer, url, state.head, { ...await firstReviewKind(ctx, url, state), ...how, counts: true });
 }
 
 /** The first review of a head, started by the early pass of green heads (A11-306): the same start, whose refusals count nothing, since the full sweep counts them. */
@@ -740,21 +740,22 @@ async function rereviewFor(ctx: PoolContext, reviewer: ReviewerPort, url: string
 }
 
 /**
- * The re-review of a head the reviewer asks a decision on, started because a person asked for it by hand (HEY-100): it waits for nothing new, and counts no round. It quotes what has answered the review since it was posted, and goes on without
- * the replies when they cannot be read, since the reviewer reads the pull request itself. THROWS for a head that asks no decision.
+ * The re-review of a head with a review to answer, started because a person asked for it by hand (HEY-100, a request for a decision) or because a restart took its re-reviewer's pane (HEY-141, a block too): it waits for nothing new, and counts
+ * no round. It quotes what has answered the review since it was posted, and goes on without the replies when they cannot be read, since the reviewer reads the pull request itself. THROWS for a head with no review to answer.
  *
  * @param on the pool, its reviewer with none left on the pull request, and the pull request's address and state
  */
-export async function rereviewByHand(on: ReviewedHead): Promise<StartAnswer> {
+export async function rereviewOnAsk(on: ReviewedHead): Promise<StartAnswer> {
   const { ctx, url, state } = on;
   const { head } = state;
-  const answered = decisionVerdict(state.reviews, head);
-  if (answered === null) throw new Error(`${url} at ${head.slice(0, 8)} asks no decision, so there is nothing to re-review`);
+  const answered = answerableReview(state.reviews, head);
+  if (answered === null) throw new Error(`${url} at ${head.slice(0, 8)} has no review to answer, so there is nothing to re-review`);
+  const askedDecision = standingBlock(state.reviews, head) === null;
   const look = ctx.reviewerMemory.looks.get(`${url}@${head}`);
   const held = heldBy(ctx, url);
-  const answeredBy = { ...personAnsweredSince(on, held, { answered, look, askedDecision: true, sessionSince: answered.at }), ...editedSince(on, held, { answered, look }) };
+  const answeredBy = { ...personAnsweredSince(on, held, { answered, look, askedDecision, sessionSince: answered.at }), ...editedSince(on, held, { answered, look }) };
   const replies = await repliesToQuote(on, answered.at) ?? [];
-  return startRereview(on, { ...answeredBy, replies, askedDecision: true });
+  return startRereview(on, { ...answeredBy, replies, askedDecision });
 }
 
 /**
@@ -820,8 +821,22 @@ function sessionAnswersSince(ctx: PoolContext, held: Entry, since: number): Revi
  * @param answers what the brief tells the reviewer has answered its review
  */
 async function startRereview(on: ReviewedHead, answers: Answers): Promise<StartAnswer> {
-  const { ctx, reviewer, url, state } = on;
-  const brief = rereviewBrief(await briefOf(ctx, url, state), heldBy(ctx, url), answers);
+  const { ctx, url, state } = on;
+  return startBriefedRereview(on, rereviewBrief(await briefOf(ctx, url, state), heldBy(ctx, url), answers));
+}
+
+/**
+ * The re-review a restart took (HEY-141), started again with what its brief was told had answered the review (`answered`, kept on the head's look).
+ *
+ * @param on the pool `ctx`, its `reviewer`, and the pull request's `url` and `state`
+ * @param answered what had answered the review
+ */
+export async function rereviewAgain(on: ReviewedHead, answered: NonNullable<ReviewBrief["rereview"]>): Promise<StartAnswer> {
+  const { ctx, url, state } = on;
+  return startBriefedRereview(on, { ...await briefOf(ctx, url, state), rereview: answered });
+}
+
+async function startBriefedRereview({ ctx, reviewer, url, state }: ReviewedHead, brief: ReviewBrief): Promise<StartAnswer> {
   return startWith(ctx, reviewer, url, state.head, { recorded: ctx.reviewerRereviewed, droppedKey: rereviewKey, says: "to re-review", brief, adopts: false, body: bodyOf(state), counts: true });
 }
 
@@ -1004,7 +1019,7 @@ async function freshReviewerOnce(ctx: PoolContext, port: ReviewerPort, { url, st
 }
 
 /** Logs `line` once per `key`: the pool looks at the same pull request on every sweep. */
-function sayOnce(ctx: PoolContext, key: string, line: string): void {
+export function sayOnce(ctx: PoolContext, key: string, line: string): void {
   if (ctx.refusedHeads.has(key)) return;
   ctx.refusedHeads.add(key);
   log(line);

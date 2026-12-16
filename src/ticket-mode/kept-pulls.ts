@@ -37,6 +37,11 @@ export function keptPullsOf(queue: Queue, key: string, settled: ReadonlySet<stri
   return [...held, ...opened].filter(({ url }) => open(url) && !seen.has(url) && seen.add(url));
 }
 
+/** The address of every pull request a ticket on `queue` holds, settled tickets included: the kept ones, less those `settled` says merged or closed, and the ones its outcome, round or run names. The pass over the pull requests no ticket holds leaves these alone (HEY-31). PURE. */
+export function heldPullUrlsOf(queue: Queue, settled: ReadonlySet<string>): ReadonlySet<string> {
+  return new Set(queue.entries.flatMap((entry) => [...keptPullsOf(queue, entry.ticket.key, settled), ...pullsOf<PullRequest>(entry)]).map(({ url }) => url));
+}
+
 /** Every kept pull request of every ticket on the queue that the tracker has not settled, each once: what the board's `pulls` map lists whatever phase the run is in. PURE. */
 export function boardPullsOf(queue: Queue, settled: ReadonlySet<string>): readonly PullRequest[] {
   const seen = new Set<string>();

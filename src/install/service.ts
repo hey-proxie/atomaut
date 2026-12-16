@@ -39,6 +39,7 @@ import type { PluginDeps } from "../plugins/manifest.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
 import { toolEntryOf } from "./tool-versions.ts";
 import { HERDR_UNIT } from "./herdr-place.ts";
+import { memoryLines, RUNS_SLICE, RUNS_SLICE_TEXT } from "./service-memory.ts";
 import type { MoveDeps } from "./herdr-move.ts";
 import { resolveProviders } from "../ticket-mode/providers.ts";
 import { uiPortOf } from "../ticket-mode/settings.ts";
@@ -494,10 +495,14 @@ ${schedule}
 export const CLAUDE_ENV_UNITS: readonly ServiceName[] = ["herdr", "instance"];
 export const CLAUDE_ENV_LINE = "EnvironmentFile=-%h/.config/agent-org/claude.env";
 
+/** Where the systemd units of the person `deps` acts for are. */
+const systemdUserDir = (deps: ServiceDeps): string => join(deps.home, ".config", "systemd", "user");
+
 /** The systemd units for `name`: a service that restarts on failure, or a oneshot service with the timer that starts it. PURE over `deps`. */
 function systemdUnit(name: ServiceName, deps: ServiceDeps, { description, argv, environment, workingDirectory, tool, everySeconds }: UnitSource): Unit {
-  const dir = join(deps.home, ".config", "systemd", "user");
+  const dir = systemdUserDir(deps);
   const service = `agent-org-${name}.service`;
+  const memory = memoryLines(name);
   const body = `WorkingDirectory=${systemdPath(workingDirectory)}
 ExecStart=${argv.map(systemdQuoted).join(" ")}
 ${Object.entries(environment).map(([key, value]) => `Environment=${systemdQuoted(`${key}=${value}`)}`).join("\n")}${CLAUDE_ENV_UNITS.includes(name) ? `\n${CLAUDE_ENV_LINE}` : ""}`;
@@ -510,7 +515,7 @@ ${herdr}After=network-online.target${herdr === "" ? "" : ` ${HERDR_UNIT.systemd}
 
 [Service]
 Type=simple
-${body}
+${body}${memory === "" ? "" : `\n${memory}`}
 ${tool ? `# Exit ${REFUSED_EXIT} is a refusal (a host file that does not parse, a port in use), which a restart does not mend.\n` : ""}Restart=on-failure
 RestartSec=10
 ${tool ? `RestartPreventExitStatus=${REFUSED_EXIT}\n` : ""}
@@ -586,10 +591,30 @@ function installUnit(name: ServiceName, unit: Unit, deps: ServiceDeps): void {
     installLaunchd({ name, unit, deps }, previous);
     return;
   }
+  if (name === "herdr") writeRunsSlice(deps);
   must(deps.run("systemctl", ["--user", "daemon-reload"]), "systemctl --user daemon-reload");
   must(deps.run("systemctl", ["--user", "enable", unit.id]), `systemctl --user enable ${unit.id}`);
   const verb = name === "herdr" ? "start" : "restart";
   must(deps.run("systemctl", ["--user", verb, unit.id]), `systemctl --user ${verb} ${unit.id}`);
+}
+
+/**
+ * Write the runs slice on a host whose herdr service was installed before it (HEY-141), and reload systemd. A unit's own settings reach such a host as any change to a unit does, through `update`'s migration;
+ * the slice is no service's unit, so nothing else writes it. It reads and writes through `deps`, and reloads even when nothing was written, so a reload that was refused is tried again. Returns the files written.
+ */
+export function keepRunsSlice(deps: ServiceDeps): readonly string[] {
+  if (deps.platform !== "linux" || !deps.exists(join(systemdUserDir(deps), HERDR_UNIT.systemd))) return [];
+  const written = writeRunsSlice(deps);
+  must(deps.run("systemctl", ["--user", "daemon-reload"]), "systemctl --user daemon-reload");
+  return written;
+}
+
+/** herdr's panes hold the runs, so the slice every run is capped in is written beside its unit, through `deps` (HEY-141). Returns the files written. */
+function writeRunsSlice(deps: ServiceDeps): readonly string[] {
+  const path = join(systemdUserDir(deps), RUNS_SLICE);
+  if (deps.read(path) === RUNS_SLICE_TEXT) return [];
+  deps.write(path, RUNS_SLICE_TEXT);
+  return [path];
 }
 
 /** Registers the `agent`'s plist, just written over the `previous` text, with launchd and loads it. */
