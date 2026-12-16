@@ -158,7 +158,7 @@ All are keys of `messaging`.
 | `inputDevice` | `default` | the `avfoundation` audio device, by name or index (`ffmpeg -f avfoundation -list_devices true -i ""` lists them); `default` is the input System Settings › Sound picks. An index is the order avfoundation finds devices in, so `0` can be a Continuity iPhone microphone, which sends no sound. Not used with `capture: "helper"`, which records from the system's default input |
 | `capture` | `ffmpeg` | `ffmpeg` (ffmpeg records, ffplay or afplay speak) or `helper` (the signed `VoiceHelper.app` does both, with echo cancellation: see "Speakers: the voice helper") |
 | `wakePhrases` | `["hey claude"]` | what wakes it, anywhere in an utterance while asleep |
-| `stopPhrases` | `["stop", "stop claude", "claude stop"]` | what stops it, as a whole utterance |
+| `stopPhrases` | `["stop", "stop claude", "claude stop", "stop talking", "stop it", "be quiet", "quiet", "shush", "hold on", "enough"]` | what stops it, as a whole utterance, with only filler words ("okay", "Claude", "please", "no", "wait") around it |
 | `sleepAfterSeconds` | `120` | the quiet after which it sleeps |
 | `ack` | `earcon` | how a message it took is acknowledged: `earcon` (the `Tink` sound, as `earcons` allows), `spoken` (a short phrase) or `off` |
 | `endSilenceMs` | `1500` | the pause, in milliseconds (30 to under 30000), that ends what you are saying |

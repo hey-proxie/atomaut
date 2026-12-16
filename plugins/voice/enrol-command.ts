@@ -13,7 +13,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { captureFrames } from "./capture.ts";
-import { ENROL_LINES, ENROL_SECONDS, enrolmentOf, segmentsOf } from "./enrol.ts";
+import { ENROL_LINES, ENROL_SECONDS, type EnrolSource, enrolSourceOf, enrolmentOf, type Recorders, recordingOf, segmentsOf } from "./enrol.ts";
 import { voiceHelperOf } from "./index.ts";
 import { realProcesses, realSleep } from "./seams.ts";
 import { SAMPLE_RATE } from "./levels.ts";
@@ -30,15 +30,11 @@ async function runCommand(args: string[]): Promise<void> {
   const unknown = args.filter((arg, at) => arg.startsWith("-") && !FLAGS.has(arg) && !SWITCHES.has(arg) && !FLAGS.has(args[at - 1] ?? ""));
   if (unknown.length > 0) return refuse(`agent-org voice:enrol: ${unknown[0]} is not a flag this command reads`);
   const stateDir = flagOf(args, "--state-dir") ?? join(homedir(), ".local", "state", "agent-org");
-  const source: Source = args.includes("--helper") ? { helper: stateDir } : { device: flagOf(args, "--device") ?? "default" };
-  return enrolOrSayWhy({ source, stateDir });
+  return enrolOrSayWhy({ source: enrolSourceOf(args, stateDir), stateDir });
 }
 
-/** Where the recording comes from: a microphone through ffmpeg, or the voice helper whose socket is in the state directory `helper`. */
-type Source = Readonly<{ device: string } | { helper: string }>;
-
 /** Enrols from `where`, and says why when it cannot, with exit code 1. */
-async function enrolOrSayWhy(where: Readonly<{ source: Source; stateDir: string }>): Promise<void> {
+async function enrolOrSayWhy(where: Readonly<{ source: EnrolSource; stateDir: string }>): Promise<void> {
   try {
     await enrol(where);
   } catch (error) {
@@ -48,11 +44,10 @@ async function enrolOrSayWhy(where: Readonly<{ source: Source; stateDir: string 
 }
 
 /** Records the person reading {@link ENROL_LINES} from `source`, and keeps their voiceprint in `stateDir`. */
-async function enrol({ source, stateDir }: Readonly<{ source: Source; stateDir: string }>): Promise<void> {
+async function enrol({ source, stateDir }: Readonly<{ source: EnrolSource; stateDir: string }>): Promise<void> {
   await ensureModel(modelPath(stateDir));
   console.log(`Recording for ${ENROL_SECONDS} seconds now. Read each line, pausing a second between them:\n\n${ENROL_LINES.join("\n")}\n`);
-  const recording = "helper" in source ? await recordedThroughHelper(source.helper) : await recorded(source.device);
-  const enrolment = enrolmentOf(segmentsOf(recording), sherpaEmbed(modelPath(stateDir)));
+  const enrolment = enrolmentOf(segmentsOf(await recordingOf(source, RECORDERS)), sherpaEmbed(modelPath(stateDir)));
   writeVoiceprint(stateDir, enrolment.embedding);
   console.log(`Kept your voiceprint in ${voiceprintPath(stateDir)}, from ${enrolment.used} of ${enrolment.sentences} sentences.`);
   console.log(`Each thing you said scored: ${enrolment.scores.map((score) => score.toFixed(2)).join(" ")} (0.35 or more is heard).`);
@@ -81,25 +76,14 @@ function recorded(device: string): Promise<Int16Array> {
   });
 }
 
-/** {@link ENROL_SECONDS} of what the voice helper whose socket is in `stateDir` hears, echo cancelled, held in memory. */
-async function recordedThroughHelper(stateDir: string): Promise<Int16Array> {
-  const controller = new AbortController();
-  const helper = voiceHelperOf({ env: process.env, stateDir, mode: (path) => (existsSync(path) ? 0 : null) });
-  const frames: Int16Array[] = [];
-  const capture = captureFrames({ device: "default", processes: realProcesses, sleep: realSleep, log: (line) => console.error(line), signal: controller.signal, helper });
-  for await (const frame of capture) {
-    frames.push(frame);
-    if (frames.length * frame.length >= ENROL_SECONDS * SAMPLE_RATE) controller.abort();
-  }
-  return joined(frames);
-}
-
-/** `frames`, one after another. */
-function joined(frames: readonly Int16Array[]): Int16Array {
-  const all = new Int16Array(frames.reduce((sum, frame) => sum + frame.length, 0));
-  frames.reduce((at, frame) => { all.set(frame, at); return at + frame.length; }, 0);
-  return all;
-}
+/** The real recorders: ffmpeg for a microphone, and the voice helper, echo cancelled, as the listener's capture runs it. */
+const RECORDERS: Recorders = {
+  device: (device) => recorded(device),
+  helper: (stateDir, signal) => captureFrames({
+    device: "default", processes: realProcesses, sleep: realSleep, log: (line) => console.error(line), signal,
+    helper: voiceHelperOf({ env: process.env, stateDir, mode: (path) => (existsSync(path) ? 0 : null) }),
+  }),
+};
 
 /** The 16-bit samples in `bytes`, copied so they are aligned. */
 function samplesOf(bytes: Buffer): Int16Array {
