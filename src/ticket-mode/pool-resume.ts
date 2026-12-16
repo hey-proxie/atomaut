@@ -35,6 +35,7 @@ import { transcriptBackground } from "./transcript-background.ts";
 import { BACKGROUND_WAIT_MS, deadlineOf } from "./wait-on/wait-note.ts";
 import { subjectOf } from "./wait-on/wait-types.ts";
 import { escalationReason } from "./escalation.ts";
+import { restartReviewersAfter } from "./reviewer-after-restart/restart-reviewers.ts";
 import { lostKeys, runEnvOf } from "./run-env.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
 import { attempt, messageOf } from "../lib/attempt.ts";
@@ -118,10 +119,21 @@ const stillIdleSince = (ctx: PoolContext, entry: Entry, since: number): boolean 
  */
 export function resumeAfterRestart(ctx: PoolContext, status: ReadonlyMap<string, string>): ReadonlySet<string> | Promise<ReadonlySet<string>> {
   const restart = readRestart(ctx);
-  if (restart instanceof Promise) return restart.then((read) => (read === null ? new Set<string>() : promptAfter(ctx, status, read)));
+  if (restart instanceof Promise) return restart.then((read) => (read === null ? new Set<string>() : afterRestart(ctx, status, read)));
   // No restart, which is nearly every pass: nothing is asked of herdr and the pass takes no turn of the event loop (A11-282).
-  return restart === null ? new Set<string>() : promptAfter(ctx, status, restart);
+  return restart === null ? new Set<string>() : afterRestart(ctx, status, restart);
 }
+
+/**
+ * A pass after the restart `restart`, on the `status` it read: the reviewers the restart left without a pane are started again (HEY-141, reviewer-after-restart/restart-reviewers.ts), beside the resume of the runs of `ctx` left
+ * at a prompt and not waited for, so a slow code host delays no run's prompt.
+ */
+function afterRestart(ctx: PoolContext, status: ReadonlyMap<string, string>, restart: Restart): Promise<ReadonlySet<string>> {
+  void restartReviewersAfter(ctx, { restart, herdrStartedAt: readRestartRecord(restartsPath(ctx))?.herdrStartedAt ?? null });
+  return promptAfter(ctx, status, restart);
+}
+
+const restartsPath = (ctx: PoolContext): string => join(ctx.settings.stateDir, "tickets", RESTARTS_FILE);
 
 /**
  * Whether this pass comes after a restart, and which: the boot id or herdr's start differs from the record, or this is the instance's first pass. The record is written whenever it changes, so each
@@ -130,7 +142,7 @@ export function resumeAfterRestart(ctx: PoolContext, status: ReadonlyMap<string,
  */
 export function readRestart(ctx: PoolContext): Restart | null | Promise<Restart | null> {
   const reads = ctx.deps.restartReads ?? LIVE_RESTART_READS;
-  const path = join(ctx.settings.stateDir, "tickets", RESTARTS_FILE);
+  const path = restartsPath(ctx);
   const before = readRestartRecord(path);
   const bootId = reads.bootId();
   const herdrStartedAt = reads.herdrStart();
