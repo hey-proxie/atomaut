@@ -144,8 +144,8 @@ async function observeFacts(ctx: PoolContext, file: ChecksFile): Promise<Observe
     reviewOn: (url) => reviews.get(url) ?? null,
     ciFailures: (repository, workflow, branch) => failures.get(ciKey(repository, workflow, branch)) ?? null,
     stackSettles: (repository) => stacks.get(repository) ?? null,
-    doctor: (host) => (isThisHost(host) ? doctor : null),
-    doctorReadAt: memoryOf(ctx).doctor?.at,
+    doctor: (host) => (isThisHost(host) ? doctor?.lines ?? null : null),
+    doctorReadAt: doctor?.at,
     installed: installedReader(ctx),
   };
 }
@@ -203,16 +203,16 @@ async function reviewOn(codeHost: PoolContext["codeHost"], url: string): Promise
   }
 }
 
-/** This host's doctor for `ctx`, read now, stamped with when the read began (what it says is no newer than that) and kept for {@link DOCTOR_EVERY_MS}: `diagnose`, as `agent-org doctor` prints it, run in a child so its spawns never hold the board's loop (A11-377). Null when it could not run. */
-async function hostDoctor(ctx: PoolContext): Promise<readonly DoctorLine[] | null> {
+/** This host's doctor for `ctx`, read now, stamped with when the read began (what it says is no newer than that) and kept for {@link DOCTOR_EVERY_MS}: `diagnose`, as `agent-org doctor` prints it, run in a child so its spawns never hold the board's loop (A11-377). The lines come with the time of their own read; they are null when it could not run. */
+async function hostDoctor(ctx: PoolContext): Promise<NonNullable<SweepMemory["doctor"]>> {
   const held = memoryOf(ctx);
-  if (held.doctor !== null && ctx.now() - held.doctor.at < DOCTOR_EVERY_MS) return held.doctor.lines;
+  if (held.doctor !== null && ctx.now() - held.doctor.at < DOCTOR_EVERY_MS) return held.doctor;
   const startedAt = ctx.now();
   const read = await hostDoctorLines(realExecAsync);
   const lines = "lines" in read ? read.lines : null;
   if ("failure" in read) log(`the host's doctor could not be read for the After-merge checks that watch it: ${read.failure}`);
   held.doctor = { at: startedAt, lines };
-  return lines;
+  return held.doctor;
 }
 
 /** The dependency sweep's requests by key, or null when its file cannot be read, which is logged: no check is passed or begins to watch on a file the board could not read. */

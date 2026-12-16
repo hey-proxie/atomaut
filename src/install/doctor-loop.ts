@@ -4,6 +4,8 @@
  *
  * AN HOUR WITH NOTHING TO JUDGE PRINTS NEITHER ROW. The board's `doctor` window reads a missing row as a source it could not read, so an hour with no run live is never a pass. A "live-run hour" row says why the others
  * are missing; its name holds neither of theirs, since the window finds a row by its name.
+ *
+ * A FAILING ROW SAYS WHEN ITS LATEST SLOW MINUTE ENDED (`at`). The row looks back an hour, so a window that has just begun would otherwise fail on minutes from before it.
  */
 import { parseMinutes, type LoopMinute } from "../ticket-mode/loop-minutes.ts";
 import type { Check } from "./doctor.ts";
@@ -34,14 +36,18 @@ const unmeasured = (why: string): Check => ({ name: "live-run hour", ok: true, w
 function eventLoopRow(live: readonly LoopMinute[]): Check {
   const worst = live.reduce((most, minute) => (minute.p99Ms > most.p99Ms ? minute : most));
   return judged("event loop", {
-    ok: worst.p99Ms < LOOP_LIMIT_MS,
+    failedAt: latest(live.filter((minute) => minute.p99Ms >= LOOP_LIMIT_MS)),
     detail: `worst request-thread p99 ${worst.p99Ms} ms at ${clock(worst.at)}, over ${counted(live.length, "minute")} with a run live in the last hour`,
     fix: "`GET /api/health` names the calls that held the loop (`blocking`): file a ticket naming the call sites",
   });
 }
 
-/** The row of `name` that says `detail`, with its `fix` only when it is not `ok`. PURE. */
-const judged = (name: string, { ok, detail, fix }: Readonly<{ ok: boolean; detail: string; fix: string }>): Check => ({ name, ok, detail, fix: ok ? null : fix });
+/** The row of `name` that says `detail`: `ok` when nothing failed it, else with its `fix` and, as its `at`, when the latest thing that did was (`failedAt`). PURE. */
+const judged = (name: string, { failedAt, detail, fix }: Readonly<{ failedAt: number | undefined; detail: string; fix: string }>): Check =>
+  (failedAt === undefined ? { name, ok: true, detail, fix: null } : { name, ok: false, detail, fix, at: failedAt });
+
+/** When the last of `minutes` ended, or undefined for none. PURE. */
+const latest = (minutes: readonly LoopMinute[]): number | undefined => (minutes.length === 0 ? undefined : Math.max(...minutes.map((minute) => minute.at)));
 
 /** The time of day of `at`, to the minute, in UTC. PURE. */
 const clock = (at: number): string => `${new Date(at).toISOString().slice(11, 16)}Z`;
@@ -53,12 +59,16 @@ const counted = (count: number, one: string): string => `${count} ${one}${count 
 function pageReadsRow(minutes: readonly LoopMinute[]): Check {
   const routes = routesOf(minutes);
   if (routes.length === 0) return unmeasured("no page read in the last hour, so page reads are not measured");
+  const slow = routes.filter((route) => route.p99Ms >= READ_LIMIT_MS);
   return judged("page reads", {
-    ok: routes[0].p99Ms < READ_LIMIT_MS,
+    failedAt: latest(minutes.filter((minute) => hadSlowRead(minute, slow))),
     detail: `${slowestWords(routes)}, ${counted(routes.reduce((sum, { count }) => sum + count, 0), "read")} in the last hour`,
     fix: "the request thread answers this route too slowly: file a ticket naming it",
   });
 }
+
+/** Whether `minute` holds a read of one of `routes` that took the limit or more. PURE. */
+const hadSlowRead = (minute: LoopMinute, routes: readonly Route[]): boolean => routes.some(({ route }) => minute.reads[route]?.some((ms) => ms >= READ_LIMIT_MS));
 
 /** The routes read in `minutes`, the slowest p99 first. PURE. */
 function routesOf(minutes: readonly LoopMinute[]): Route[] {

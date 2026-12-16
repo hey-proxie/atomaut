@@ -70,3 +70,20 @@ test("a doctor read that began before the window ended does not pass it: the boa
   assert.equal(theCheck(watchWindows(waiting, slowAtTheEnd, END + 2 * MINUTE)).state, "failed");
   assert.equal(theCheck(watchWindows(waiting, factsAt(END + 2 * MINUTE, { readAt: END }), END + 2 * MINUTE)).state, "passed", "a read begun as the window ended has seen all of it");
 });
+
+/** The facts at `now` of a record with one `minute` from before the window and one `inside` it, each with a run live. */
+function factsAfter(minute: Readonly<{ p99Ms: number; readMs: number }>, inside: Readonly<{ p99Ms: number; readMs: number }>, now: number): ObserveFacts {
+  const line = (at: number, { p99Ms, readMs }: Readonly<{ p99Ms: number; readMs: number }>) => `${JSON.stringify({ at, p99Ms, live: 1, reads: { "/api/config": [readMs] } })}\n`;
+  const lines = loopRows(line(BEGAN - 20 * MINUTE, minute) + line(BEGAN + 5 * MINUTE, inside), now, "/state/loop-minutes.jsonl").map(doctorLineOf);
+  return { dependencyTickets: {}, queue: { entries: [] }, reviewOn: () => null, doctor: () => lines };
+}
+
+test("a slow minute or read from before the window began, still in the rows' hour, is no breach of it; one inside it is, however much slower the earlier one was", () => {
+  const slow = { p99Ms: 900, readMs: 900 };
+  const quick = { p99Ms: 5, readMs: 5 };
+  const now = BEGAN + 10 * MINUTE;
+  for (const row of ["event loop", "page reads"]) {
+    assert.equal(theCheck(watchWindows(eventLoopCheck(row), factsAfter(slow, quick, now), now)).state, "open", row);
+    assert.equal(theCheck(watchWindows(eventLoopCheck(row), factsAfter(slow, { p99Ms: 250, readMs: 250 }, now), now)).state, "failed", row);
+  }
+});
