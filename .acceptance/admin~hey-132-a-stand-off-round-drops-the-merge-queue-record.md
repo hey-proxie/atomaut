@@ -5,5 +5,5 @@ When a watch starts a run's re-review stand-off round, it first records what the
 Acceptance:
 
 ```bash
-pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/pool-standoff-queue-record.test.ts src/ticket-mode/pool-standoff-route.test.ts src/ticket-mode/pool-standoff-record.test.ts src/ticket-mode/pool-standoff-worker.test.ts src/ticket-mode/pool-standoff-planner.test.ts src/ticket-mode/pool-standoff-deciding.test.ts src/ticket-mode/pool-merge-queue.test.ts src/ticket-mode/pool-merge-queue-unarmed.test.ts src/ticket-mode/pool-merge-queue-named-again.test.ts
+pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/pool-standoff-queue-record.test.ts src/ticket-mode/pool-standoff-route.test.ts src/ticket-mode/pool-standoff-record.test.ts src/ticket-mode/pool-standoff-worker.test.ts src/ticket-mode/pool-standoff-planner.test.ts src/ticket-mode/pool-merge-queue.test.ts src/ticket-mode/pool-merge-queue-unarmed.test.ts src/ticket-mode/pool-merge-queue-named-again.test.ts
 ```
