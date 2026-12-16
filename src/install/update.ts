@@ -57,6 +57,7 @@ import { gitRemoteTags, fetchHerdrNewest, herdrStatusPath, herdrUpkeep, readHerd
 import { runPluginAction, type PluginActionRun } from "./herdr-program.ts";
 import { herdrConfigDir } from "./terminal.ts";
 import { hostInstallUpkeep } from "./host-install.ts";
+import { hostCheckHistoryPath, recordHostCheck, type Move } from "./host-check-history.ts";
 import { messageOf, repairAll, type RepairableRow } from "./doctor-repair.ts";
 import { attempt, attemptAsync } from "../lib/attempt.ts";
 
@@ -113,6 +114,8 @@ export type UpdateDeps = Readonly<{
   herdr: () => HerdrUpkeep;
   /** What the release `current` names ships to the agents host, installed from that release (A11-354): the units, the launcher, the workers README, the reviewers' door. Run at every update, the one that finds nothing newer included. Never throws. */
   hostInstall: () => ConventionsUpdate;
+  /** What `host:check` of the release `current` names says, kept after a move of `current` (HEY-37), which the doctor reads over 7 days. Run once everything else the update keeps is kept, so after `hostInstall`. Never throws. */
+  hostCheckHistory: (move: Move) => ConventionsUpdate;
   /** The watchdog service (A11-363): registered on a machine that runs the instance and has none, so every board is watched without a person remembering to start it. Never throws. */
   watchdog: () => ConventionsUpdate;
   /** The runs slice (HEY-141), written on a host whose herdr service was installed before it, with no restart. Run at every update. Never throws. */
@@ -168,10 +171,14 @@ async function moveThenRepair(deps: UpdateDeps, lock: UpdateLock, move: () => vo
  * @returns whether `current` moved
  */
 export function update(options: { version: string | undefined; channel: Channel; force?: boolean }, deps: UpdateDeps): boolean {
+  const from = deps.current();
+  let moved = false;
   try {
-    return moveTool(options, deps);
+    moved = moveTool(options, deps);
+    return moved;
   } finally {
     runUpkeep(deps);
+    if (moved) keepHostCheck(deps, from);
   }
 }
 
@@ -230,6 +237,15 @@ function sayUpkeep(deps: UpdateDeps, { said, failed }: ConventionsUpdate): void 
  */
 function keepHost(deps: UpdateDeps): void {
   sayUpkeep(deps, deps.hostInstall());
+}
+
+/**
+ * The reading of the host after a move of `current`, kept through `deps` (HEY-37). `from` is what `current` named before the move. Asked for only when `moveTool` answered that it moved: a move whose restart or status write then
+ * threw answers nothing, so it keeps no reading, and the next move's entry shows the gap.
+ */
+function keepHostCheck(deps: UpdateDeps, from: string | null): void {
+  const to = deps.current();
+  if (to !== null) sayUpkeep(deps, deps.hostCheckHistory({ from, to }));
 }
 
 /**
@@ -514,6 +530,7 @@ function defaultUpdateDeps(upkeep: UpdateDeps["upkeep"], newestHerdr: HerdrNewes
     ...watchdogWiring(services),
     ...runsSliceWiring(services),
     hostInstall: () => hostInstallUpkeep(tool),
+    hostCheckHistory: (move) => recordHostCheck({ tool, path: hostCheckHistoryPath(process.env, home), move }),
     repair: doctorRepairWiring(),
     out: console,
   };

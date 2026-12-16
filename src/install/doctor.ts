@@ -46,6 +46,8 @@ import type { Watch } from "../ticket-mode/reliability/watch.ts";
 import { viewOfFile, watchdogPath, type WatchdogView } from "../ticket-mode/watchdog-record.ts";
 import { loopMinutesPath } from "../ticket-mode/loop-minutes.ts";
 import { loopRows } from "./doctor-loop.ts";
+import { hostCheckHistoryPath } from "./host-check-history.ts";
+import { hostHistoryRows } from "./doctor-host-history.ts";
 import { drawRows } from "./doctor-draws.ts";
 import { pageDrawsPath } from "../ticket-mode/page-draws-file.ts";
 import { type MessagingState, messagingPlaceWords, PROJECT_MESSAGING, sourceWords } from "../plugins/view.ts";
@@ -381,6 +383,7 @@ export async function diagnose(deps: DoctorDeps): Promise<Check[]> {
     ...instance,
     ...boardHealthChecks(settings, boardFigures, deps),
     ...loopChecks(settings, deps),
+    ...hostHistoryChecks(deps),
     ...drawChecks(settings, deps),
     ...reliabilityChecks(settings, boardFigures, deps),
     ...herdrScopeChecks(settings, herdrPlace, deps),
@@ -1027,6 +1030,12 @@ function loopChecks(settings: TicketSettings | null, deps: DoctorDeps): Check[] 
   if (settings === null) return [];
   const path = loopMinutesPath(settings.stateDir);
   return loopRows(textOrNull(deps, path), deps.now(), path);
+}
+
+/** What `host:check` said after each update of the last 7 days (HEY-37), from the history the update keeps, read through `deps`. */
+function hostHistoryChecks(deps: DoctorDeps): Check[] {
+  const path = hostCheckHistoryPath(deps.env, deps.home);
+  return hostHistoryRows(textOrNull(deps, path), deps.now(), path);
 }
 
 /** The last hour of the draw times the pages reported (HEY-30), from the file `ticket:ui` keeps them in under the state directory `settings` names, read through `deps` as the loop rows are. */
