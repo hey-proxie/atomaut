@@ -22,7 +22,7 @@ export type Resource = "memory" | "cpu" | "io";
 /** One scope of the runs' slice: its own name, the run's unit it counts to, what it uses now and at most, and the CPU time it has used (null when it cannot be read). */
 export type ScopeSample = Readonly<{ scope: string; unit: string; bytes: number; peakBytes: number; cpuUsec: number | null }>;
 
-/** A service outside the runs' slice: its unit's name, what it uses now, and the most it has lately used, which is what it uses now until a watch over the looks raises it (`services.ts`). */
+/** A service outside the runs' slice: its unit's name, what it holds now (the page cache and reclaimable slab the kernel counts as available left out), and the most it has lately used, which is what it uses now until a watch over the looks raises it (`services.ts`). */
 export type ServiceSample = Readonly<{ service: string; bytes: number; recentBytes: number }>;
 
 /** The host at `at`, when it can be read. */
@@ -113,9 +113,20 @@ async function servicesUnder(walk: Readonly<{ seams: MemorySeams; runs: string }
 
 /** The service `name` whose cgroup is at `path`, read through `seams`, as a list of one, or none when it ended before it was read. */
 async function serviceAt(seams: MemorySeams, path: string, name: string): Promise<ServiceSample[]> {
-  const bytes = wholeNumber(await seams.read(join(path, "memory.current")).catch(() => ""));
-  return bytes === null ? [] : [{ service: name, bytes, recentBytes: bytes }];
+  const read = (file: string): Promise<string> => seams.read(join(path, file)).catch(() => "");
+  const [current, stat] = await Promise.all([read("memory.current"), read("memory.stat")]);
+  const charged = wholeNumber(current);
+  if (charged === null) return [];
+  const bytes = Math.max(0, charged - reclaimableOf(stat));
+  return [{ service: name, bytes, recentBytes: bytes }];
 }
+
+/**
+ * The bytes the `memory.stat` file `text` counts that the kernel can take back, so that `MemAvailable` has them already: the file pages of the page cache and the reclaimable slab. A service is charged for
+ * the cache of every file it read, which it does not hold, and which would be taken for a spike it is about to repeat. PURE.
+ */
+const reclaimableOf = (text: string): number =>
+  ["active_file", "inactive_file", "slab_reclaimable"].reduce((sum, name) => sum + Number(new RegExp(`^${name} (\\d+)$`, "m").exec(text)?.[1] ?? 0), 0);
 
 /** What each run of `scopes` uses, over its own scope and its heavy commands', the largest first. PURE. */
 export function runUsage(scopes: readonly ScopeSample[]): Readonly<{ unit: string; bytes: number }>[] {

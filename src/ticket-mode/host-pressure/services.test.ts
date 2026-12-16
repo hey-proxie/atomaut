@@ -74,3 +74,12 @@ test("HEY-143: what a heavy service holds is free neither to a start nor to a wo
   const budget = budgetFor({ unit: null, pid: 1 }, { sample, state, ledger: [], runs: 0 });
   assert.deepEqual([budget.memoryBytes, budget.jobs], [2 * GB, 15]);
 });
+
+test("HEY-143: a service's page cache and reclaimable slab are free memory, not what it holds, so reading files makes no service heavy", async () => {
+  const seams = manager({ "app.slice/agent-org-herdr.service": 8000 });
+  const stat = "anon 200\nshmem 700\nactive_file 400\ninactive_file 6000\nslab_reclaimable 500\ninactive_anon 1000\n";
+  const read = async (path: string): Promise<string> => (path.endsWith("memory.stat") ? stat : seams.read(path));
+  const sample = await takeSample({ ...seams, read });
+  assert.ok(!("unavailable" in sample));
+  assert.deepEqual(sample.services.map(({ bytes }) => bytes), [1100]);
+});

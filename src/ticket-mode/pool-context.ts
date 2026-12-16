@@ -156,7 +156,7 @@ export type PoolDeps = Readonly<{
    * are not trusted, and the run is then not started. Absent: the real config Claude Code reads, with the board's two trust roots, except in a test run, where nothing is written or checked.
    */
   trustDirs?: (dirs: readonly string[]) => void;
-  /** Caps each run's memory (HEY-141, `run-scope/`); the instance passes the machine's. Absent: no run is capped, as in every test that does not give one. */
+  /** Puts each run in a scope of its own (HEY-141, `run-scope/`); the instance passes the machine's. Absent: no run is scoped, as in every test that does not give one. */
   runScopes?: ScopeSeams;
   /** The host as the jobserver last looked at it (HEY-143), which each start is admitted on. Without it, as in every test that names none, nothing waits to fit; the instance gives the jobserver's. */
   hostView?: () => HostView;
@@ -286,9 +286,9 @@ export type PoolContext = Readonly<{
   namingReads: Map<string, number>;
   /** The problems with a run's record of the pull requests it opened that the log has said, as `KEY: problem` (A11-358): each is said once while it lasts. In memory, so a restart says it again. */
   recordSaid: Set<string>;
-  /** The panes whose run the log has said could not be capped (HEY-141): a pane is tried again every minute, and said once. */
+  /** The panes the log has said something was wrong with the run's scope of (HEY-141): a pane is tried again every minute, and said once. */
   capSaid: Set<string>;
-  /** The panes being capped now, by pane id (HEY-141): a second caller waits for the first. */
+  /** The panes being put in a scope now, by pane id (HEY-141): a second caller waits for the first. */
   capping: Map<string, Promise<void>>;
   /** What the pool keeps of admission by fit (HEY-143). */
   fit: FitState;

@@ -593,6 +593,7 @@ function installUnit(name: ServiceName, unit: Unit, deps: ServiceDeps): void {
   }
   if (name === "herdr") writeRunsSlice(deps);
   must(deps.run("systemctl", ["--user", "daemon-reload"]), "systemctl --user daemon-reload");
+  if (name === "herdr") liftRunsSliceCaps(deps);
   must(deps.run("systemctl", ["--user", "enable", unit.id]), `systemctl --user enable ${unit.id}`);
   const verb = name === "herdr" ? "start" : "restart";
   must(deps.run("systemctl", ["--user", verb, unit.id]), `systemctl --user ${verb} ${unit.id}`);
@@ -600,16 +601,24 @@ function installUnit(name: ServiceName, unit: Unit, deps: ServiceDeps): void {
 
 /**
  * Write the runs slice on a host whose herdr service was installed before it (HEY-141), and reload systemd. A unit's own settings reach such a host as any change to a unit does, through `update`'s migration;
- * the slice is no service's unit, so nothing else writes it. It reads and writes through `deps`, and reloads even when nothing was written, so a reload that was refused is tried again. Returns the files written.
+ * the slice is no service's unit, so nothing else writes it. It reads and writes through `deps`, and reloads and lifts the slice's caps even when nothing was written, so a call that was refused is tried again.
+ * Returns the files written.
  */
 export function keepRunsSlice(deps: ServiceDeps): readonly string[] {
   if (deps.platform !== "linux" || !deps.exists(join(systemdUserDir(deps), HERDR_UNIT.systemd))) return [];
   const written = writeRunsSlice(deps);
   must(deps.run("systemctl", ["--user", "daemon-reload"]), "systemctl --user daemon-reload");
+  liftRunsSliceCaps(deps);
   return written;
 }
 
-/** herdr's panes hold the runs, so the slice every run is capped in is written beside its unit, through `deps` (HEY-141). Returns the files written. */
+/** An earlier release capped the runs' slice (HEY-141), and a slice that is running is told, through `deps`, to drop its limits now, until the next boot (HEY-143). */
+function liftRunsSliceCaps(deps: ServiceDeps): void {
+  const args = ["--user", "set-property", "--runtime", RUNS_SLICE, "MemoryMax=infinity", "MemorySwapMax=infinity"];
+  must(deps.run("systemctl", args), `systemctl ${args.join(" ")}`);
+}
+
+/** herdr's panes hold the runs, so the slice every run is in is written beside its unit, through `deps` (HEY-141). Returns the files written. */
 function writeRunsSlice(deps: ServiceDeps): readonly string[] {
   const path = join(systemdUserDir(deps), RUNS_SLICE);
   if (deps.read(path) === RUNS_SLICE_TEXT) return [];

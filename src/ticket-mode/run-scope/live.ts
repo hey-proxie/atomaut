@@ -1,8 +1,7 @@
 // @ts-check
-/** The machine's own reads and calls for capping a run (HEY-141): `busctl`, `/proc` and the host's memory */
+/** The machine's own reads and calls for a run's scope (HEY-141): `busctl` and `/proc` */
 import { execFile } from "node:child_process";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { totalmem } from "node:os";
 import { setTimeout as wait } from "node:timers/promises";
 import type { ScopeSeams } from "./scope.ts";
 
@@ -18,5 +17,5 @@ const busctl = (args: readonly string[]): Promise<void> => new Promise((done, fa
 });
 
 export function liveScopeSeams(): ScopeSeams {
-  return { busctl, read: (path) => readFileSync(path, "utf8"), list: (path) => readdirSync(path), write: (path, text) => writeFileSync(path, text), totalMemory: totalmem, wait: (ms) => wait(ms) };
+  return { busctl, read: (path) => readFileSync(path, "utf8"), list: (path) => readdirSync(path), write: (path, text) => writeFileSync(path, text), wait: (ms) => wait(ms) };
 }
