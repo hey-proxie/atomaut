@@ -11,7 +11,7 @@
 // first (`pool-start.ts`) and they are never read as safety prompts here. A start trust dialog the pool does not answer (not its own folder, or out of answers) reads as a trust prompt.
 //
 // PURE, and a leaf: the dialog reader it builds on (`pane-dialog-read.ts`) imports nothing.
-import { isFrame, readDialogLines } from "../pane-dialog-read.ts";
+import { isFrame, paneLines, readDialogLines } from "../pane-dialog-read.ts";
 
 /** The longest command quoted: a pasted script is cut. */
 const COMMAND_CHARS = 200;
@@ -27,8 +27,9 @@ const NO_CHOICE_ESC = /^No\b.*\(esc\)$/i;
 const NO_CHOICE = /^No$/i;
 /**
  * The heading of the box a tool asks about: `Bash command`, `Edit file`. The command is under it. A subagent's tool call adds ` · from the <name> agent`, and `<name>` is kept.
+ * Claude Code 2.1.348 draws `ctrl+x r to report unwanted prompt` at the right of a background agent's heading (HEY-139).
  */
-const TOOL_HEADING = /^(?:Bash command|(?:Edit|Create|Write|Read|Update|Delete) files?|Fetch|Web fetch|Web search|Tool use)(?: · from the (.+?) agent)?$/i;
+const TOOL_HEADING = /^(?:Bash command|(?:Edit|Create|Write|Read|Update|Delete) files?|Fetch|Web fetch|Web search|Tool use)(?: · from the (.+?) agent)?(?:\s+ctrl\+x r to report unwanted prompt)?$/i;
 /** A line that is only a dashed rule, which 2.1.310 draws above and below the command. */
 const RULE = /^[╌╍┄┅┈┉╎╏\s]+$/;
 /** The line 2.1.310 adds to a dialog that has sat a while ("automatically deny"), and 2.1.337 ("automatically block", A11-509): it is neither the command nor the warning. */
@@ -39,6 +40,20 @@ export const EMPTY_VARIABLE_WARNING = /possibly-empty variable/i;
 const UNRESOLVABLE_TARGET_WARNING = /statically-unresolvable target/i;
 /** The warning Claude Code gives for a command its bash parser cannot read, such as zsh's `${(f)…}` (A11-509): 2.1.337's wording, and the older one. */
 const PARSE_WARNING = /can't be sure it read this command the way the shell will|the shell may read it differently than it was parsed/i;
+/** The first words of the warnings Claude Code gives an `rm` it calls dangerous, which are what a prompt read by its text starts from (HEY-139). */
+const DANGEROUS_RM_WARNING = /^Dangerous rm operation on (?:possibly-empty variable|statically-unresolvable target)/i;
+/** The lines a dangerous `rm`'s prompt ends with, when it is read by its text: its question, its two choices, and a key hint that may be wrapped. */
+const PROCEED_QUESTION = /^Do you want to proceed\?$/;
+const YES_CHOICE_LINE = /^(?:[›❯▶➤]\s*)?(?:1[.)]\s+)?Yes$/;
+const NO_CHOICE_LINE = /^(?:[›❯▶➤]\s*)?(?:2[.)]\s+)?No(?:\s+\(esc\))?$/;
+const KEY_HINT_START = /^(?:tab to amend|esc to cancel)\b/i;
+const CANCEL_HINT = /\besc to cancel\b/i;
+/** A mark that starts a line of output or an input box, which no key hint holds. */
+const OUTPUT_MARK = /[›❯●⏺]/;
+/** The most lines a narrow pane wraps the key hint into. */
+const HINT_LINES = 3;
+/** The heading whose command may hold blank lines, so it runs to the rule that closes it. Another tool's is one block: an edit's blank diff line must not make the diff its command. */
+const COMMAND_HEADING = /^Bash command\b/i;
 
 /**
  * The question of every Claude Code trust dialog: the start dialog's ("a project", "is" in 2.1.336) and the one `--add-dir` and `/cd` raise since 2.1.326 ("a directory"). It starts its
@@ -72,6 +87,14 @@ export const trustSentence = (dir: string | null): string => `Claude Code is ask
  * What a running agent's pane shows, or null when it shows no dialog (or could not be read). PURE. @param {string | null} pane
  */
 export function readSafetyPrompt(pane: string | null): PanePrompt | null {
+  if (pane === null) return null;
+  const read = dialogPrompt(pane);
+  if (read !== null && read.kind !== "unrecognised") return read;
+  return promptByText(pane) ?? read;
+}
+
+/** What the dialog reader makes of the text `pane`, or null when it finds no dialog on it. PURE. */
+function dialogPrompt(pane: string): PanePrompt | null {
   const read = readDialogLines(pane);
   if (read === null) return null;
   const { dialog, paragraph, above } = read;
@@ -87,6 +110,40 @@ export function readSafetyPrompt(pane: string | null): PanePrompt | null {
 }
 
 /**
+ * A dangerous `rm` prompt in the text `pane` that the dialog reader could not read, by its fixed text (HEY-139): the warning, then the question, its two choices and the key hint at the foot of the
+ * pane, however the box above them is drawn. A question menu, or output that quotes a prompt, does not end that way. The command is the one under the tool heading, or "" when none is on screen. PURE.
+ */
+function promptByText(pane: string): PanePrompt | null {
+  const lines = paneLines(pane).map((line) => line.trim());
+  const asked = lines.findLastIndex((line) => PROCEED_QUESTION.test(line));
+  if (asked < 0 || !isMenuAtFoot(lines.slice(asked + 1))) return null;
+  const above = lines.slice(0, asked);
+  const warning = rmWarning(above);
+  if (warning === undefined) return null;
+  const { command = "", agent } = toolBox(blocksOf(above)) ?? {};
+  return { kind: "safety", command, warning, firstLine: lines[asked], ...(agent === undefined ? {} : { agent }) };
+}
+
+/** Whether `under`, the lines below a question, are its `Yes` and `No` choices and the key hint, and nothing else. PURE. */
+function isMenuAtFoot(under: readonly string[]): boolean {
+  const [yes = "", no = "", ...hint] = under.filter((line) => line !== "" && !isFrame(line) && !RULE.test(line));
+  return YES_CHOICE_LINE.test(yes) && NO_CHOICE_LINE.test(no) && isKeyHint(hint);
+}
+
+/** Whether `lines` are one key hint that offers Esc, as a narrow pane may wrap it. PURE. */
+function isKeyHint(lines: readonly string[]): boolean {
+  const hint = lines.join(" ");
+  return lines.length <= HINT_LINES && KEY_HINT_START.test(hint) && CANCEL_HINT.test(hint) && !OUTPUT_MARK.test(hint);
+}
+
+/** The dangerous-`rm` warning that ends the lines `above` the question: the whole of their last block, since a pane wraps it. Undefined when that block is not one. PURE. */
+function rmWarning(above: readonly string[]): string | undefined {
+  const last = blocksOf(above.filter((line) => !AUTO_DENY_NOTICE.test(line))).at(-1);
+  const text = squeeze(last?.lines ?? [], COMMAND_CHARS);
+  return DANGEROUS_RM_WARNING.test(text) ? text : undefined;
+}
+
+/**
  * The dialog's own lines above its paragraph: those under the last frame line, or the last {@link BOX_LINES} when none is on screen. Never the agent's output above the dialog, which may
  * quote any question. PURE.
  */
@@ -96,23 +153,44 @@ function dialogBox(above: readonly string[]): readonly string[] {
 }
 
 /**
- * The command and the warning of a prompt, and the subagent that raised it. The command is the block under the tool's heading, and the warning is the text between it and the question:
- * the blocks after the command, and the paragraph lines above the question's own. 2.1.310 puts a description under the heading, closed by a dashed rule, and the command between two
- * rules: then the description is not the command. A pane whose heading is not on screen has no command to name: the block nearest the question stands for it, with no warning.
- * `boxed` is whether the heading is the top of a box drawn with a dashed rule under it, which is what makes a bare `No` a safety prompt's.
+ * The command and the warning of a prompt, and the subagent that raised it, from the lines `above` the question and the lines of its paragraph before it, `preface`. The command is the block under the
+ * tool's heading, and the warning is the text between it and the question: the blocks after the command, and `preface`. A pane whose heading is not on screen has no command to name: the block nearest the question stands for it,
+ * with no warning. `boxed` is whether the heading is the top of a box drawn with a dashed rule under it, which is what makes a bare `No` a safety prompt's.
  */
 function whatIsAsked(above: readonly string[], preface: readonly string[]): { command: string; warning: string; agent?: string; boxed: boolean } {
   const blocks = blocksOf(above);
+  const box = toolBox(blocks);
+  if (box === null) return { command: squeeze(blocks.at(-1)?.lines ?? [], COMMAND_CHARS), warning: squeeze(preface, COMMAND_CHARS), boxed: false };
+  const { after, ...what } = box;
+  const warned = [...after, ...preface].filter((line) => !AUTO_DENY_NOTICE.test(line));
+  return { ...what, warning: squeeze(warned, COMMAND_CHARS) };
+}
+
+/** A tool's box: its command, the lines after the command, whether a dashed rule closes the heading's block, and the subagent the heading names. */
+type ToolBox = { command: string; after: string[]; boxed: boolean; agent?: string };
+
+/**
+ * The box under the last tool heading among `blocks`, or null when no heading is on screen. 2.1.310 puts a description under the heading, closed by a dashed rule, and the command between two
+ * rules: then the description is not the command, and what lies between the rules is: every block of it for a Bash command, which may hold blank lines (HEY-139). One rule only closes the command itself.
+ */
+function toolBox(blocks: readonly Block[]): ToolBox | null {
   const heading = blocks.findLastIndex((block) => TOOL_HEADING.test(block.lines[0]));
-  if (heading < 0) return { command: squeeze(blocks.at(-1)?.lines ?? [], COMMAND_CHARS), warning: squeeze(preface, COMMAND_CHARS), boxed: false };
+  if (heading < 0) return null;
   const beside = blocks[heading].lines.slice(1);
-  // A description under the heading is closed by a rule and the command after it is closed by another; one rule only closes the command itself.
-  const described = beside.length > 0 && blocks[heading].ruled && blocks[heading + 1]?.ruled === true;
-  const inline = beside.length > 0 && !described;
-  const command = inline ? beside : (blocks[heading + 1]?.lines ?? []);
-  const warned = [...blocks.slice(heading + (inline ? 1 : 2)).flatMap((block) => block.lines), ...preface].filter((line) => !AUTO_DENY_NOTICE.test(line));
+  const boxed = blocks[heading].ruled;
+  const closing = closingRule(blocks, heading);
+  const inline = closing < 0 && beside.length > 0;
+  const last = inline ? heading : Math.max(closing, heading + 1);
+  const command = inline ? beside : blocks.slice(heading + 1, last + 1).flatMap((block) => block.lines);
   const agent = TOOL_HEADING.exec(blocks[heading].lines[0])?.[1];
-  return { command: squeeze(command, COMMAND_CHARS), warning: squeeze(warned, COMMAND_CHARS), boxed: blocks[heading].ruled, ...(agent === undefined ? {} : { agent }) };
+  return { command: squeeze(command, COMMAND_CHARS), after: blocks.slice(last + 1).flatMap((block) => block.lines), boxed, ...(agent === undefined ? {} : { agent }) };
+}
+
+/** Which of `blocks` the second dashed rule of the box headed at `heading` closes: the end of its command. -1 when the box has not both rules. PURE. */
+function closingRule(blocks: readonly Block[], heading: number): number {
+  if (!blocks[heading].ruled) return -1;
+  const reach = COMMAND_HEADING.test(blocks[heading].lines[0]) ? blocks.length : heading + 2;
+  return blocks.slice(0, reach).findIndex((block, at) => at > heading && block.ruled);
 }
 
 /** The lines above the question in blocks, nearest the question last. */

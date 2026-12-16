@@ -102,7 +102,8 @@ test("A11-209: a subagent's name is kept whatever it is, and a heading without `
 
 test("A11-209: a bare `No` is a safety prompt's only in a tool's ruled box: a heading-like line, a start dialog or a longer No elsewhere stays unrecognised", () => {
   const headless = SUBAGENT_RM.replace("Bash command · from the general-purpose agent", "Something else");
-  assert.equal(readSafetyPrompt(headless)?.kind, "unrecognised", "no tool heading");
+  assert.equal(readSafetyPrompt(headless.replace("Dangerous rm operation on statically-unresolvable target:", "This writes outside the project:"))?.kind, "unrecognised", "no tool heading");
+  assert.equal(readSafetyPrompt(headless)?.kind, "safety", "HEY-139: an rm's fixed warning is read by its text, with no tool heading");
   const unrecognised = (name: string, pane: string): void => assert.equal(readSafetyPrompt(pane)?.kind, "unrecognised", name);
   unrecognised("a question with no heading", BOX("Do you want to leave?", "❯ 1. Yes", "  2. No"));
   unrecognised("a heading far above an unrelated question", ["Read file", "notes.md", "", "● Done reading.", "", "Do you want to use the staging database?", "❯ 1. Yes", "  2. No", "Esc to cancel"].join("\n"));
