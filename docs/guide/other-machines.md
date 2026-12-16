@@ -25,6 +25,9 @@ shows its reason without affecting the others. The connections file is `~/.confi
   is the instance's address alone. Plain `http://` is refused unless the host is `127.0.0.1`, `localhost` or `[::1]`, because the key
   would cross the network in the clear. The key file holds a copy of that instance's `board.key`. It must be yours and mode 600, or that
   connection is refused when it is reached.
+- An `ssh` or `https` connection may also name `repos`, the repositories that instance's board owns, each as `owner/name`, such as
+  `"repos": ["hey-proxie/atomaut"]`. When this board holds a repository because it moved to one of them, it files that repository's
+  new tickets on that instance, and `move_ticket` moves a queued one there. This machine's own connection takes no `repos`.
 - A name is 1 to 32 letters, digits, `-` or `_`. With no file, the page shows this machine's instance alone, as
   `{ "local": { "local": true } }`. A file that is not JSON or breaks a rule above is refused, the page's service names why in its log and
   on the page, and it shows this machine's instance alone.

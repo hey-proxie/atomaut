@@ -8,6 +8,7 @@
  * - `seen`: when a pass first saw a detector item, which is what an item is held for. An item no pass sees any more is dropped, so one that flaps starts again.
  * - `filed`: the ticket filed (or linked) for an id, and when. A detector's entry is kept for {@link WINDOW_MS}, the time a filed or closed ticket still counts as the item's ticket; a worker's finding's is kept, since its file stays
  *   in the run's folder and would be filed again.
+ * - `unconfirmed`: the sentence for a finding sent to the board that owns a moved repository that got no answer (HEY-138). It may have been filed there, so it is never sent again: it is held for a person. Absent until there is one.
  * - `quiet`: until when a pass leaves an id alone, after a search found it covered or the tracker refused it, so a lasting duplicate is not searched for at every refresh.
  * - `perDay`: how many tickets were filed on each UTC date, for the last {@link WINDOW_DAYS} days.
  */
@@ -31,6 +32,7 @@ export type FilingLedger = Readonly<{
   filed: Readonly<Record<string, Filed>>;
   quiet: Readonly<Record<string, number>>;
   perDay: Readonly<Record<string, number>>;
+  unconfirmed?: Readonly<Record<string, string>>;
 }>;
 
 /** A ledger that holds nothing. */
@@ -60,6 +62,7 @@ export const ledgerPath = (stateDir: string): string => join(stateDir, FILING_LE
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const isNumberMap = (value: unknown): boolean => isPlainObject(value) && Object.values(value).every((each) => typeof each === "number" && Number.isFinite(each));
+const isStringMapOrNone = (value: unknown): boolean => value === undefined || (isPlainObject(value) && Object.values(value).every((each) => typeof each === "string"));
 const isFiledMap = (value: unknown): boolean => isPlainObject(value)
   && Object.values(value).every((each) => isPlainObject(each) && typeof each.key === "string" && typeof each.filedAt === "number" && Number.isFinite(each.filedAt));
 
@@ -67,7 +70,7 @@ const isFiledMap = (value: unknown): boolean => isPlainObject(value)
  * Whether `value` is what {@link saveLedger} writes. PURE.
  * @param value the parsed file
  */
-const isLedger = (value: unknown): value is FilingLedger => isPlainObject(value) && isNumberMap(value.seen) && isFiledMap(value.filed) && isNumberMap(value.quiet) && isNumberMap(value.perDay);
+const isLedger = (value: unknown): value is FilingLedger => isPlainObject(value) && isNumberMap(value.seen) && isFiledMap(value.filed) && isNumberMap(value.quiet) && isNumberMap(value.perDay) && isStringMapOrNone(value.unconfirmed);
 
 /**
  * The ledger in `stateDir`, or an empty one when there is no file. A file that cannot be read THROWS: read as empty, it would file again what it had filed.
@@ -143,6 +146,14 @@ export const isQuiet = (ledger: FilingLedger, id: string, now: number): boolean 
  * @param until when it is looked at again (ms)
  */
 export const quietedUntil = (ledger: FilingLedger, id: string, until: number): FilingLedger => ({ ...ledger, quiet: { ...ledger.quiet, [id]: until } });
+
+/**
+ * `ledger` with the finding `id` sent and unanswered, told in `words`. PURE.
+ * @param ledger the ledger as the pass holds it
+ * @param id the finding's id
+ * @param words what was said of the send
+ */
+export const unconfirmedAs = (ledger: FilingLedger, id: string, words: string): FilingLedger => ({ ...ledger, unconfirmed: { ...ledger.unconfirmed, [id]: words } });
 
 /**
  * How many tickets were filed on the UTC day of `now`. PURE.

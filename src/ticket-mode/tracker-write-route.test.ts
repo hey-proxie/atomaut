@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { testEach } from "../lib/test-each.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { holdDecisions, releaseDecisions } from "./decisions-lock.ts";
+import type { OwnerAnswer } from "./repo-holds/owning-board.ts";
 import type { TicketSource } from "./source.ts";
 import { decisionsOf } from "./ticket-decisions.ts";
 import { fileWith, trackerWriteRoute } from "./tracker-write-route.ts";
@@ -246,4 +247,46 @@ test("A11-554: fileWith is the write file_ticket makes: the label, the Decisions
   assert.equal(refused, 502);
   assert.equal((refusal as { error: string }).error, "the tracker did not file the ticket: usage limit exceeded");
   assert.deepEqual(noted, ["filed", "usage limit exceeded"]);
+});
+
+const MOVED_TO = "hey-proxie/atomaut";
+
+/** The routes over a board that holds the clone agent-org because it moved, whose owning board answers `answer`; `sent` records what it was asked to file. */
+function overMovedRepo(answer: OwnerAnswer) {
+  const tracker = createFakeTracker([fakeTicket("A11-475", { team: "A11" })]);
+  tracker.setFiling({ teams: ["A11"], labels: { A11: ["Ticket mode"] } });
+  const sent: unknown[] = [];
+  const deps = { source: tracker, now: () => NOW, movedRepo: (repo: string) => (repo === "agent-org" ? { movedTo: MOVED_TO } : undefined),
+    fileElsewhere: async (movedTo: string, filing: unknown) => { sent.push({ movedTo, filing }); return answer; } };
+  return { tracker, sent, post: (body: Record<string, unknown>) => trackerWriteRoute(deps, "POST", "/api/tracker/tickets", body) };
+}
+
+const MOVED_FILE = { title: " t ", description: "d", priority: "low", repo: "agent-org", who: "the chairman", confirm: true };
+
+test("HEY-138: a ticket for a moved repository is filed on the board that owns it, and not here", async () => {
+  const { post, sent, tracker } = overMovedRepo({ filed: { key: "B-9", url: "u", board: "atomaut" } });
+  assert.deepEqual(await post(MOVED_FILE), [200, { key: "B-9", url: "u", board: "atomaut", movedTo: MOVED_TO }]);
+  assert.deepEqual(sent, [{ movedTo: MOVED_TO, filing: { title: "t", description: "d", priority: "low", who: "the chairman" } }]);
+  assert.equal(tracker.ticketOf("FAKE-1"), undefined);
+});
+
+testEach("a ticket for a moved repository that no board takes is refused with where it went, and is not filed here", [
+  { name: "no connection owns it", answer: { refused: "no connection", unowned: true }, body: MOVED_FILE, status: 409,
+    said: /^agent-org moved to hey-proxie\/atomaut: this board does not file its tickets; file it on the board that owns hey-proxie\/atomaut, or add "hey-proxie\/atomaut" to the repos/ },
+  { name: "the owning board refuses", answer: { refused: "atomaut did not file it: no label", unowned: false }, body: MOVED_FILE, status: 502, said: /this board does not file its tickets, and atomaut did not file it: no label$/ },
+  { name: "it names a parent of this board", answer: { refused: "unused", unowned: false }, body: { ...MOVED_FILE, parent: "A11-475" }, status: 409, said: /A11-475 is a ticket of this board's tracker: file it without a parent$/ },
+  { name: "repo is a path", answer: { refused: "unused", unowned: false }, body: { ...MOVED_FILE, repo: "a11ign/agent-org" }, status: 400, said: /^repo must be a clone key, such as agent-org$/ },
+], async ({ answer, body, status, said }) => {
+  const { post, tracker } = overMovedRepo(answer as OwnerAnswer);
+  const [answered, refusal] = (await post(body)) ?? [0, {}];
+  assert.equal(answered, status);
+  assert.match((refusal as { error: string }).error, said);
+  assert.equal(tracker.ticketOf("FAKE-1"), undefined);
+});
+
+test("HEY-138: a ticket naming a repository that has not moved is filed here", async () => {
+  const { post, sent, tracker } = overMovedRepo({ refused: "unused", unowned: false });
+  assert.equal((await post({ ...MOVED_FILE, repo: "plugin" }))?.[0], 200);
+  assert.equal(tracker.ticketOf("FAKE-1")?.title, "t");
+  assert.deepEqual(sent, []);
 });

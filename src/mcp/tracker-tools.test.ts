@@ -87,6 +87,13 @@ test("the board's refusal is answered unchanged", async () => {
     { text: "the decision was recorded in A11-9's Decisions under \"h\", but the tracker did not move A11-9 to Shipped: A11-9's team has no state named Shipped", isError: true });
 });
 
+test("HEY-138: file_ticket sends the repository it is given, and says which board filed a ticket for one that moved", async () => {
+  const routes: Routes = { "POST /api/tracker/tickets": { key: "B-9", url: "https://tracker.example.invalid/B-9", board: "atomaut", movedTo: "hey-proxie/atomaut" } };
+  const answer = await call("file_ticket", { title: "t", description: "d", repo: "agent-org", confirm: true }, routes);
+  assert.deepEqual({ text: answer.text, isError: answer.isError }, { text: "filed B-9 on atomaut (agent-org moved to hey-proxie/atomaut): https://tracker.example.invalid/B-9", isError: undefined });
+  assert.deepEqual(answer.calls, [{ method: "POST", path: "/api/tracker/tickets", body: { title: "t", description: "d", priority: "none", repo: "agent-org", confirm: true } }]);
+});
+
 test("set_state and unlink are marked destructive and the other writes are not; every write is open-world and needs confirm", () => {
   const tools = trackerTools({ board: fakeBoard({}) });
   assert.deepEqual(tools.map(({ name, annotations }) => [name, annotations?.destructiveHint, annotations?.openWorldHint]),
