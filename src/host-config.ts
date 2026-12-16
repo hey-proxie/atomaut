@@ -318,7 +318,7 @@ function eventReceiverValues(host: HostConfig): Record<string, string> {
  * A host with NO `host.json` declares none; one that is there and cannot be read or parsed is REFUSED. With `HOME` unset the home is the account's.
  * UNDER `$A11IGN_SHADOW_STATE_DIR` (the candidate gate, #2623 done-when 6) the answer is the runner's COPY, ahead of both, and `host.json` is not read.
  * IN A TEST RUN a host that declares none gets the run's directory in place of the machine's `${HOME}/.cache/a11ign` (`lib/test-run-state.ts`, HEY-96).
- * @param {string} name @param {{ host?: HostConfig, home?: string | undefined, env?: Record<string, string | undefined> }} [where]
+ * @param {string} name @param {{ host?: Pick<HostConfig, "stateDir">, home?: string | undefined, env?: Record<string, string | undefined> }} [where]
  */
 export function stateEntryPath(name: string, { host, home = process.env.HOME, env = process.env }: { host?: Pick<HostConfig, "stateDir">; home?: string | undefined; env?: Record<string, string | undefined>; } = {}) {
   const copy = shadowStateDir(env);
@@ -726,7 +726,7 @@ export function hostConfigPath({ env = process.env, root = HOME_CHECKOUT }: { en
 /**
  * Where one of the org's state entries lives on THIS host: under `host.json`'s `stateDir`. REFUSED when the host declares none, and
  * never answered with `~/.cache/a11ign` -- the directory a11ign's host uses is a value of its `host.json`, not a fact of the tool.
- * @param {HostConfig} host @param {string} name a file name in the state directory, as `wake.ts` and `work-gate.ts` spell it
+ * @param {Pick<HostConfig, "stateDir">} host @param {string} name a file name in the state directory, as `wake.ts` and `work-gate.ts` spell it
  */
 export function stateFilePath(host: Pick<HostConfig, "stateDir">, name: string) {
   if (host.stateDir === undefined) throw new HostConfigRefusal("stateDir", "it is missing; the host declares no state directory", HOST_DECLARATION_PATH);

@@ -177,7 +177,7 @@ async function realPorts(host: HostFile, home: string): Promise<Ports> {
 }
 
 /**
- * The org's state directory, resolved from the `host` this run already read, so the declaration is not parsed again, by the strict reader.
+ * The org's state directory, resolved from the `host` this run already read, so the strict reader does not parse the declaration a second time.
  * Imported when called, for the reason `main` gives. `home` is where a host with no `stateDir` keeps it.
  */
 export async function recoveryStateDir(host: HostFile, home: string): Promise<string> {
