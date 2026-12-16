@@ -9,7 +9,7 @@
 import { HERDR_UNIT } from "../../install/herdr-place.ts";
 import { RUNS_SLICE } from "../../install/service-memory.ts";
 
-/** The variable a pane's shell carries with its run's unit name, which the brief's heavy commands name their own scope after. */
+/** The variable a pane's shell carries with its run's unit name, which `agent-org budget run` names a heavy command's scope after. */
 export const RUN_UNIT_ENV = "AGENT_ORG_RUN_UNIT";
 
 /** A pane's processes, a run's among them, are killed before the board's services (100) and before any other user process (200). */
@@ -60,9 +60,9 @@ export async function scopeShell(seams: ScopeSeams, run: RunShell): Promise<stri
  */
 async function finishScope(seams: ScopeSeams, cgroup: string, shellPid: number): Promise<string | null> {
   const move = { seams, scope: cgroup.slice(cgroup.lastIndexOf("/") + 1), isLeft: (at: string | null) => at?.endsWith(`/${HERDR_UNIT.systemd}`) === true };
-  const capped = await liftCaps(move);
+  const stillCapped = await liftCaps(move);
   const stayed = await takeInto(move, shellPid);
-  return capped ?? stayed;
+  return stillCapped ?? stayed;
 }
 
 /** Lift, over the `seams` of the move, the memory caps of its `scope`. Returns why one may still stand, or null. */
@@ -80,7 +80,7 @@ export function liftCapsArgs(scope: string): string[] {
   return [...MANAGER, "SetUnitProperties", "sba(sv)", scope, "true", "2", "MemoryMax", "t", NO_LIMIT, "MemorySwapMax", "t", NO_LIMIT];
 }
 
-/** Make `move`'s scope around `shellPid` and take what runs under the shell with it. Returns what is not capped, or null. */
+/** Make `move`'s scope around `shellPid` and take what runs under the shell with it. Returns what stayed out of a scope, or null. */
 async function fillScope(move: Move, shellPid: number): Promise<string | null> {
   const refused = await makeScope(move, shellPid);
   if (refused !== null) {
@@ -91,7 +91,7 @@ async function fillScope(move: Move, shellPid: number): Promise<string | null> {
   return takeInto(move, shellPid);
 }
 
-/** Move what runs under `shellPid` into the scope of `move`. Returns what is not capped, or null. */
+/** Move what runs under `shellPid` into the scope of `move`. Returns what stayed out of it, or null. */
 async function takeInto(move: Move, shellPid: number): Promise<string | null> {
   const stayed = await takeDescendants(move.seams, shellPid, (pid) => moveOne(move, pid));
   return stayed === null ? null : `a process of the run stayed outside its run scope (${stayed}), so it is not in a scope`;

@@ -2,7 +2,8 @@
 /**
  * Whether the host is calm, busy or under pressure (HEY-143): one function, over one sample and what was said before it. PURE.
  *
- * THE MARKS ARE oomd's, NOT A SHARE OF MEMORY: what is judged is how long work stalls (PSI `avg10`), with a floor under the memory still available. Leaving `pressure` takes {@link QUIET_SAMPLES} samples in a row
+ * THE MARKS ARE oomd's, NOT A SHARE OF MEMORY: what is judged is how long work stalls (PSI `avg10`), with a floor under the memory still available. OCCUPIED SWAP IS NO MARK: pages stay swapped out long after the
+ * pressure that put them there, so a host judged by it stayed busy with nothing stalling and never thawed a frozen run; swapping that slows work shows as memory and io stalls. Leaving `pressure` takes {@link QUIET_SAMPLES} samples in a row
  * under its marks, so a host at the line does not start and stop work on every look.
  */
 import type { HostSample } from "./sample.ts";
@@ -17,9 +18,6 @@ export const QUIET_SAMPLES = 3;
 
 /** The share of memory still available under which the host is under pressure, whatever stalls. */
 export const LOW_AVAILABLE_SHARE = 0.05;
-
-/** The share of swap in use past which the host is busy. */
-const BUSY_SWAP_SHARE = 0.5;
 
 /** One mark: what it is called, the figure a sample has, and the line it is held against. */
 type Mark = Readonly<{ name: string; of: (sample: HostSample) => number; atLeast: number }>;
@@ -72,7 +70,5 @@ const hit = (marks: readonly Mark[], sample: HostSample): string[] =>
 /** What of `sample` says busy. PURE. */
 function busyReasons(sample: HostSample): string[] {
   const load = sample.load > sample.cores ? [`load ${sample.load.toFixed(1)} past ${sample.cores} cores`] : [];
-  const swapUsed = sample.swapTotalBytes - sample.swapFreeBytes;
-  const swap = swapUsed > sample.swapTotalBytes * BUSY_SWAP_SHARE ? [`over ${BUSY_SWAP_SHARE * 100}% of swap used`] : [];
-  return [...hit(BUSY_MARKS, sample), ...load, ...swap];
+  return [...hit(BUSY_MARKS, sample), ...load];
 }
