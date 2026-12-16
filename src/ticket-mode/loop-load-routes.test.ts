@@ -5,7 +5,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { readRounds, ROUTES } from "../../scripts/loop-load.ts";
+import { portApartFrom, readRounds, ROUTES } from "../../scripts/loop-load.ts";
 
 const TICKET_MODE = dirname(fileURLToPath(import.meta.url));
 
@@ -27,6 +27,11 @@ test("the load script reads every GET route the instance answers, and no route i
   assert.deepEqual([...inSource].filter((route) => !read.has(route)), [], "a route the script does not time");
   assert.deepEqual([...read].filter((route) => !inSource.has(route)), [], "a route the instance does not answer");
   assert.ok(ROUTES.some((route) => route.startsWith("/api/tickets?assignee=")), "the Assignee scope's page of /api/tickets, its own branch of the route");
+});
+
+test("a throwaway instance's second port is never its first, though a port just let go may be given out again", async () => {
+  const givenOut = [36991, 36991, 40000];
+  assert.equal(await portApartFrom(36991, async () => givenOut.shift() ?? 0), 40000);
 });
 
 test("no round starts after the read phase's time is up, so an instance that holds every read still ends the run", async () => {

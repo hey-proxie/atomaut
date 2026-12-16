@@ -268,13 +268,16 @@ function amendHost(hostFile: string, amend: (host: LaidHost) => LaidHost): void 
 /**
  * The project CI's `suite` job runs the suite against: the committed fixture of the tool at `root`, copied `into` a directory, `git init`ed and
  * committed, its host declaration naming the copy. Returns the host file's path. The machine's own git settings stay out of the commit: a signing key
- * or a commit hook that fails would fail every test run.
+ * or a commit hook that fails would fail every test run. The copy never maintains itself: the commit would otherwise start a DETACHED `git maintenance`,
+ * which nothing awaits and which can write into the copy while its caller removes it (as in `lib/git-sandbox.ts`).
  */
 export function layFixtureProject(root: string, into: string): string {
   cpSync(join(root, FIXTURE_PROJECT), into, { recursive: true });
   const hostFile = join(into, ".agent-org", "host.json");
   writeFileSync(hostFile, readFileSync(hostFile, "utf8").replaceAll("@@PROJECT@@", into));
   git(into, ["init", "-q"]);
+  git(into, ["config", "maintenance.auto", "false"]);
+  git(into, ["config", "gc.auto", "0"]);
   git(into, ["add", "-A"]);
   const own = ["user.name=fixture", "user.email=fixture@example.invalid", "commit.gpgsign=false", "core.hooksPath=/dev/null"];
   git(into, [...own.flatMap((setting) => ["-c", setting]), "commit", "-q", "-m", "the fixture project"]);

@@ -65,6 +65,8 @@ import { pageAddressOf } from "./page-address-route.ts";
 import { paneInputRoute } from "./pane-input-route.ts";
 import { liveHostAlertReads } from "./host-alerts.ts";
 import { readLiveMemory } from "./host-memory/reading.ts";
+import { budgetRoute, type BudgetView } from "./budget-route.ts";
+import { Jobserver } from "./jobserver/service.ts";
 import { privateBase } from "../private-tmp.ts";
 import { LEGACY_TMP_ROOT } from "./legacy-tmp.ts";
 import { liveScopeSeams } from "./run-scope/live.ts";
@@ -153,6 +155,8 @@ export type BoardDeps = Readonly<{
   warmPlugins?: boolean;
   /** What `/api/health` answers (A11-282): the loop's delay and the spawns that held it, or the request thread's view of both threads. Absent, the route is not served, as on an instance from before it. */
   health?: () => unknown;
+  /** What `/api/budget` answers (HEY-143): the jobserver's budget and leases. Absent, the route is not served. */
+  budget?: () => BudgetView;
   /** Told the queue after every change to it: the board thread posts the request thread a snapshot (A11-282). */
   queueChanged?: (queue: Queue) => void;
   /** How a ticket's readiness is asked of the model (A11-443): a headless `claude` on the cheap model unless a test names its own. */
@@ -265,7 +269,9 @@ async function serve(): Promise<void> {
   // The reliability watches read the figures `/api/health` serves (A11-366), which are worked out from the board once it is made: the pool is made inside it, so it is given a reader that is pointed at them below.
   const served = servedFigures();
   const savedChoice = (): RunChoice => { const { model, effort } = readChoice(paths.choicePath); return { model, effort }; };
-  const boardDeps: BoardDeps = { settings, source, codeHost, key, ...paths, exposure: active.exposure(), queueChanged: () => thread?.queueChanged(),
+  const jobserver = new Jobserver({ stateDir: settings.stateDir, log: (line) => void process.stderr.write(`ticket:serve: ${line}\n`),
+    keys: () => ({ queue: board.store.get(), clones: Object.keys(settings.clones), plans: settings.planner !== null }) });
+  const boardDeps: BoardDeps = { settings, source, codeHost, key, ...paths, exposure: active.exposure(), queueChanged: () => thread?.queueChanged(), budget: () => jobserver.view(),
     poolDeps: { ...(publisher === undefined ? {} : { publisher }), ...(reviewer === undefined ? {} : { reviewer }), reviewerHeads, reviewerSeen, serveCheck: liveServeCheck, hostAlertReads: liveHostAlertReads(), claudeLoginReads: liveClaudeLoginReads(), privateTmpBase: privateBase(), legacyTmp: { root: LEGACY_TMP_ROOT }, runScopes: liveScopeSeams(), memory: readLiveMemory,
       healthFigures: served.read, runChoice: savedChoice } };
   const board = createBoard(boardDeps);
@@ -274,7 +280,7 @@ async function serve(): Promise<void> {
   // The runs that are still starting are waited for first (A11-363): an instance that ends while a run's agent is not open yet leaves herdr nothing to list, and the next one queues the run again. No run starts
   // meanwhile. A second signal is a person who will not wait, and stops at once.
   let stopping = false;
-  const endNow = (signal: "SIGINT" | "SIGTERM" | "SIGHUP"): Promise<void> => (thread?.stop() ?? Promise.resolve()).finally(() => process.exit(128 + constants.signals[signal]));
+  const endNow = (signal: "SIGINT" | "SIGTERM" | "SIGHUP"): Promise<void> => Promise.all([thread?.stop(), jobserver.close()]).then(() => {}).finally(() => process.exit(128 + constants.signals[signal]));
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
     process.on(signal, () => {
       if (stopping) return void endNow(signal);
@@ -303,6 +309,7 @@ async function serve(): Promise<void> {
   const unroutedWaits = unroutedWaitsOf(board, boardDeps);
   startFeedbackSweeps(board.pool, (run, ms) => { setInterval(run, intervalMs(process.env, ms === REVIEW_START_MS ? "REVIEW_START_MS" : "FEEDBACK_MS", ms)); }, { dependencyUpdates: dependencyUpdatesOf(board, boardDeps, unroutedWaits), unroutedWaits: unroutedWaits.sweep, idleBlockers: idleBlockersOf(board, boardDeps), idleFill: idleFillOf(board, boardDeps), retro: retroOf(board, boardDeps), operator: operatorOf(boardDeps),
     ciLedger: ciLedgerSweep({ path: ciDaysPath(settings.stateDir), queue: board.store.get, now: boardDeps.now ?? Date.now }) });
+  await jobserver.start();
 }
 
 /**
@@ -571,13 +578,28 @@ async function routeApi(board: Board, method: string, path: string, body: Json, 
     ?? (await queueActionRoute(board, method, path, body))
     ?? (await heldRepoRoutes(board, { method, path, body }))
     ?? (await mcpRoutes(mcpDepsOf(board), method, path, body, query))
+    ?? budgetRoute(board.deps.budget, method, path)
     ?? readinessAnswer(board, method, path, body)
-    ?? afterMergeRoute({ stateDir: board.settings.stateDir, now: board.now }, method, path, body)
-    ?? lessonsRoute({ stateDir: board.settings.stateDir, on: board.settings.lessons === true }, method, path, body)
-    ?? sessionAsksRoute({ stateDir: board.settings.stateDir, now: board.now, queue: board.store.get }, method, path, query)
-    ?? sessionAnswerRoute({ stateDir: board.settings.stateDir, now: board.now, queue: board.store.get }, method, path, body)
-    ?? boardSignalsRoute({ stateDir: board.settings.stateDir, now: board.now }, method, path)
+    ?? storeRoute(board, { method, path, body, query })
     ?? [404, { error: `no route ${method} ${path}` }];
+}
+
+/**
+ * The routes over the files the board keeps beside its queue: its After-merge checks, lessons, session asks and signals.
+ *
+ * @param board what holds the settings, the queue and the clock
+ * @param request the request's method, path, body and query
+ */
+function storeRoute(board: Board, request: Readonly<{ method: string; path: string; body: Json; query: URLSearchParams }>): [number, unknown] | undefined {
+  const { settings, store, now } = board;
+  const { method, path, body, query } = request;
+  const { stateDir } = settings;
+  const asks = { stateDir, now, queue: store.get };
+  return afterMergeRoute({ stateDir, now }, method, path, body)
+    ?? lessonsRoute({ stateDir, on: settings.lessons === true }, method, path, body)
+    ?? sessionAsksRoute(asks, method, path, query)
+    ?? sessionAnswerRoute(asks, method, path, body)
+    ?? boardSignalsRoute({ stateDir, now }, method, path);
 }
 
 /**

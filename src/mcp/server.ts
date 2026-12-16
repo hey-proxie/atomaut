@@ -14,6 +14,7 @@ import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { runningToolVersion } from "../install/tool-versions.ts";
 import { actionTools } from "./action-tools.ts";
 import { armTools } from "./arm-tool.ts";
+import { budgetTools } from "./budget-tool.ts";
 import { type BoardClient, type BoardClients, readBoardClients } from "./board-client.ts";
 import { configTools } from "./config-tools.ts";
 import { doctorTools } from "./doctor-tool.ts";
@@ -40,11 +41,11 @@ const NO_PAGE: BoardClient = { read: refuseNoPage, send: refuseNoPage };
 const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 
 /**
- * Every tool, read tools first (the board's log, a run's pane, a host setting and the doctor among them), then the board's actions with its restart, the tracker's writes, the pull request tools, the ask to the arm bot (A11-506), a repository's file (A11-505) and the pairing code,
+ * Every tool, read tools first (the board's log, a run's pane, a host setting, the doctor and the host's budget among them), then the board's actions with its restart, the tracker's writes, the pull request tools, the ask to the arm bot (A11-506), a repository's file (A11-505) and the pairing code,
  * over `board`, with `now` as the clock. `page` is the client of the board's page, which only `pair_code` calls (A11-480), then typing into a run's pane (HEY-5), and last a pull request's checks rerun and a dependency bot asked to rebase (A11-555). `services` are the host's services, which only `restart_board` restarts (A11-504).
  */
 export const boardTools = (board: BoardClient, now: () => number = Date.now, page: BoardClient = NO_PAGE, services: ServiceControl = hostServices()): Tool[] =>
-  [...readTools({ board, now }), ...logTools({ board, now }), ...paneTools({ board, now }), ...configTools({ board }), ...doctorTools({ board }), ...actionTools({ board }),
+  [...readTools({ board, now }), ...logTools({ board, now }), ...budgetTools({ board }), ...paneTools({ board, now }), ...configTools({ board }), ...doctorTools({ board }), ...actionTools({ board }),
     ...restartTools({ board, services, sleep, now }), ...trackerTools({ board }), ...pullTools({ board }), ...armTools({ board, sleep }), ...repoFileTools({ board }), ...pairTools({ board, page, now }), ...paneInputTools({ board }), ...moveTools({ board }), ...pullRerunTools({ board }), ...repoHoldTools({ board })];
 
 /** `agent-org mcp` itself: the board's tools served on stdin and stdout, unless the arguments, the environment or the board's key refuse the start. */
