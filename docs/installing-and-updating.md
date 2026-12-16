@@ -82,3 +82,15 @@ agent-org update: refused: this ran ~/old/agent-org (v0.276.0), which is not the
 `--allow-older-copy`, anywhere in the arguments, runs the command from that copy anyway, for development. The bin removes it, so the command never sees it. The installed tool, a newer copy, and a machine with no `current` yet (an install that has not migrated) run as they always did. Every other command starts without any comparison.
 
 A copy older than this change has no guard; the doctor row and the end-of-install check cover that case.
+
+## Reading the herdr plugin row
+
+`agent-org doctor` has a `herdr plugin <owner/repo>` row for each herdr plugin agent-org installs and herdr lists, when `herdr` is on `PATH`: whether it is at the newest release the last `agent-org update` saw. Read a host's row from the installed tool's doctor:
+
+```
+node ~/.agent-org/tool/current/src/bin.ts doctor
+```
+
+The `agent-org` on `PATH` can run an older checkout, and a checkout from before these rows prints none. On the agents host it ran `/home/agent/repos/agent-org` at v0.277.0, which predates them (A11-184), so its doctor had no herdr rows at all. A missing row there says nothing about the plugin. The update that carries A11-310 points an org host's launcher at `current`; until a host has had it, and whenever doctor's `agent-org command` row fails, read the herdr rows through `current`.
+
+The Mac of A11-287's check, which no run can reach, has a stand-in. `agent-org herdr-upkeep:rows <dir>` reads no Mac: it always replays what was recorded of that one (the web UI installed with no `--ref` at commit `57d1f327`, with v0.4.18 the newest release). On any host, and without changing it, it writes the row before upkeep (`herdr-plugin-row-before.txt`) and after it (`herdr-plugin-row-after.txt`), and what upkeep did (`herdr-upkeep-run.txt`). It exits 0 when the row warns before, upkeep reports no failure and the row is ok at the newest release after. A stand-in shows wording and order only.

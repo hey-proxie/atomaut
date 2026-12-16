@@ -4,9 +4,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { tree, writeSpy } from "../lib/spy-fixture.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { toolVerdict } from "../ticket-mode/hook.ts";
 import { main, writeHerdrMoveTranscripts } from "./herdr-move-transcript.ts";
@@ -43,28 +44,6 @@ function scratchMachine() {
   const run = (...args: string[]) => spawnSync(process.execPath, [BIN, "herdr-move:transcript", ...args], { env, encoding: "utf8", timeout: CHILD_LIMIT_MS, stdio: ["ignore", "pipe", "pipe"] });
   const spyCalls = () => readFileSync(spyLog, "utf8").split("\n").filter((line) => line !== "");
   return { root, home, tmp, spyLog, env, run, spyCalls, out: join(root, "out") };
-}
-
-/**
- * A program that appends its name and arguments to `log` and exits 1, as a machine-wide program that is not running does.
- * @param path where the program is written
- * @param name the program it stands in for
- * @param log where each call is recorded
- */
-function writeSpy(path: string, name: string, log: string): void {
-  writeFileSync(path, `#!/bin/sh\necho "${name} $*" >> "${log}"\nexit 1\n`);
-  chmodSync(path, 0o755);
-}
-
-/**
- * Every file under `dir` with its text, by relative path: what a run left there.
- * @param dir the folder to read
- * @param prefix the path of `dir` below the folder the caller started from
- */
-function tree(dir: string, prefix = ""): Record<string, string> {
-  return Object.fromEntries(readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory()
-    ? Object.entries(tree(join(dir, entry.name), `${prefix}${entry.name}/`))
-    : [[`${prefix}${entry.name}`, readFileSync(join(dir, entry.name), "utf8")]])));
 }
 
 const linesOf = (path: string): string[] => readFileSync(path, "utf8").trimEnd().split("\n");

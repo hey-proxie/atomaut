@@ -1,5 +1,6 @@
 /**
  * No token: herdr, `git ls-remote`, herdr.dev and the service manager are stand-ins. What the herdr upkeep tests share (A11-184, A11-287, A11-500): the web UI's `plugins.json` entries and tags, and `world`, herdr and its surroundings as one upkeep run sees them.
+ * Shipped, and not a test file, so `agent-org herdr-upkeep:rows` can run the upkeep on it on any host (HEY-29).
  * @module
  */
 import type { RunResult, ServiceState } from "./service.ts";
