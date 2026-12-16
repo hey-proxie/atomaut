@@ -83,7 +83,7 @@
         "group": "Project",
         "type": "non-empty list of phrases",
         "absent": "default",
-        "default": "stop, stop claude, claude stop",
+        "default": "stop, stop claude, claude stop, stop talking, stop it, be quiet, quiet, shush, hold on, enough",
         "explanation": "What stops the speech and interrupts the liaison, when it is the whole utterance.",
         "breaks": "An empty list, or a phrase with no words, is refused by name.",
         "edit": { "editable": true, "input": "json", "applies": "unit", "unit": "the messaging listener" }
