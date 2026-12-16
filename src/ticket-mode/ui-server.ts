@@ -51,8 +51,9 @@ import { declaresUiBuild, type UiSource } from "../install/ui-asset.ts";
 import { runningToolVersion } from "../install/tool-versions.ts";
 import { fetchMissingUiBuild } from "../install/tool-install.ts";
 import { startLoopMonitor, type LoopReading } from "./loop-delay.ts";
-import { pageReportOf, type PageReport } from "./page-reports.ts";
-import { pageReportsPath, savePageReport } from "./page-reports-file.ts";
+import { pageReportsPath } from "./page-reports-file.ts";
+import { pageDrawsPath } from "./page-draws-file.ts";
+import { reportRoutes } from "./ui-server-reports.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 /** What a browser that has not paired is shown, in place of the board. */
@@ -60,8 +61,6 @@ const PAIR_PAGE = join(HERE, "pair.html");
 const COOKIE = "ticket_session";
 /** The most a pairing request may send. It is read before the request is known to be anyone's, so it is kept small. */
 const PAIR_BODY_BYTES = 1024;
-/** The most a page report may send (HEY-22): a report is a few names, two versions and three times. */
-const REPORT_BODY_BYTES = 2048;
 /** A call to a connection's instance: `/c/<connection>/api/...`. */
 const CONNECTION_PATH = /^\/c\/([A-Za-z0-9_-]+)(\/api\/.*)$/;
 /** A paired browser's follow of a worker link: `/c/<connection>/terminal?link=<the plain link>`. */
@@ -117,6 +116,8 @@ export type UiDeps = Readonly<{
   loop?: () => LoopReading;
   /** The file the page reports of an update are kept in (HEY-22). Absent, `POST /api/page-reports` is not served, as on a service from before it. */
   pageReports?: string;
+  /** The file the pages' draw times are kept in (HEY-30). Absent, `POST /api/page-draws` is not served, as on a service from before it. */
+  pageDraws?: string;
 }>;
 
 /** Whether `path` is an instance call (`/api/...`) or a call to a connection's instance (`/c/...`): the paths that are never a page of the build, whatever follows them. */
@@ -141,7 +142,7 @@ async function serve(): Promise<void> {
   if (read.refusal !== null) log(read.refusal);
   const connections = createConnections(read.connections, { local: { port: settings.port, keyPath } });
   const pairing = createPairing();
-  const ui = createUi({ port: settings.uiPort, key: boardKey(keyPath), sessions: browserSessions(browserSessionsPath(settings.stateDir)), pairing, read, connections, lastKnown: createLastKnown(lastKnownDir(settings.stateDir)), exposure: active.exposure(), loop: loop.read, pageReports: pageReportsPath(settings.stateDir) });
+  const ui = createUi({ port: settings.uiPort, key: boardKey(keyPath), sessions: browserSessions(browserSessionsPath(settings.stateDir)), pairing, read, connections, lastKnown: createLastKnown(lastKnownDir(settings.stateDir)), exposure: active.exposure(), loop: loop.read, pageReports: pageReportsPath(settings.stateDir), pageDraws: pageDrawsPath(settings.stateDir) });
   // Every tunnel this service opened ends with it.
   process.on("exit", () => connections.close());
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, () => process.exit(128 + constants.signals[signal]));
@@ -170,6 +171,7 @@ export function createUi(deps: UiDeps) {
   const { port, key, sessions, read, connections } = deps;
   const pairing = deps.pairing ?? createPairing();
   const heal = deps.healBuild ?? (deps.uiBuilds === undefined ? healBuildOf() : undefined);
+  const reports = reportRoutes(deps);
 
   async function handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const refused = refusal(request, port, await servedFor(deps.exposure, request, port));
@@ -185,9 +187,8 @@ export function createUi(deps: UiDeps) {
       if (by !== "key") return sendJson(response, 403, { error: "a pairing code is made with the board key: run agent-org ticket:pair" });
       return sendJson(response, 200, { code: pairing.mint(), minutes: PAIR_MINUTES });
     }
-    if (request.method === "POST" && url.pathname === "/api/page-reports" && deps.pageReports !== undefined) {
-      return by === "browser" ? keepPageReport(request, response, deps.pageReports) : sendJson(response, 403, { error: "only a paired page reports what it showed" });
-    }
+    const report = request.method === "POST" ? reports.get(url.pathname) : undefined;
+    if (report !== undefined) return by === "browser" ? report.keep(request, response) : sendJson(response, 403, { error: report.refusal });
     const worker = TERMINAL_LINK.exec(url.pathname);
     if (request.method === "GET" && worker !== null) return workerLink(response, by, worker[1], url.searchParams.get("link"));
     if (request.method === "GET" && url.pathname === "/api/connections") {
@@ -242,27 +243,6 @@ export function createUi(deps: UiDeps) {
   }
 
   return { handle };
-}
-
-/**
- * A paired page's report of the update it showed (HEY-22), kept in the reports file at `path`. Only a paired browser gets here: a script holding the key has no page to report (a 403), and a request with neither
- * never reaches a route (`pairBrowser` answers it). The body of `request` is checked by `pageReportOf`, which refuses whatever is not a report, so nothing but views and times is kept. The report goes to no
- * instance, and `response` says whether it was kept.
- */
-async function keepPageReport(request: IncomingMessage, response: ServerResponse, path: string): Promise<void> {
-  const report = await reportOf(request);
-  if (typeof report === "string") return sendJson(response, 400, { error: report });
-  savePageReport(path, report);
-  sendJson(response, 200, { stored: true });
-}
-
-/** The page report in the body of `request`, or why it is not one: a body that is too long, not JSON, or not a report. */
-async function reportOf(request: IncomingMessage): Promise<PageReport | string> {
-  try {
-    return pageReportOf(await readJson(request, REPORT_BODY_BYTES));
-  } catch (err) {
-    return String((err as Error)?.message ?? err);
-  }
 }
 
 /**

@@ -118,6 +118,15 @@ describe("the client's run actions and addressing", () => {
     expect(headersOf(seen[0].init)["Content-Type"]).toBe("application/json");
   });
 
+  it("sends how long a page took to draw to the service's own /api/page-draws at the root, whatever the connection, as a POST that outlives the page (keepalive)", async () => {
+    const { fetch, seen } = answering(200, { stored: true });
+    const draw = { page: "Plugins", kind: "navigation", ms: 640, skeleton: false } as const;
+    expect(await createClient(SSH, { fetch }).reportDraw(draw)).toEqual({ ok: true, data: { stored: true } });
+    expect(seen.map(({ url, init }) => [init.method, url, init.keepalive])).toEqual([["POST", "/api/page-draws", true]]);
+    expect(seen[0].init.body).toBe(JSON.stringify(draw));
+    expect(headersOf(seen[0].init)["Content-Type"]).toBe("application/json");
+  });
+
   it("sends the paired browser's cookie as the page does and no token of its own", async () => {
     const { fetch, seen } = answering(200, {});
     const client = createClient(LOCAL, { fetch });
