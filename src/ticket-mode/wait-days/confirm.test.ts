@@ -58,3 +58,9 @@ test("HEY-33: a read that said merged during a wait that ended is not the first 
   const { asked, wait } = await passes(["15:15", "15:20", "15:30", "15:35"], ["MERGED", "MERGED"], (clock) => (clock === "15:20" ? gone : held()));
   assert.deepEqual([asked.length, wait.merged], [2, false]);
 });
+
+test("HEY-33: a wait that drops out and comes back does not ask the host again within ten minutes", async () => {
+  const gone = replace(held(), "A11-229", ({ waitSince: _since, ...entry }) => entry);
+  const { asked } = await passes(["15:15", "15:18", "15:20"], ["MERGED", "MERGED"], (clock) => (clock === "15:18" ? gone : held()));
+  assert.equal(asked.length, 1);
+});

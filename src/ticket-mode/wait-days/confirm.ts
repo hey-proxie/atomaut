@@ -36,11 +36,14 @@ export function askAboutLongWaits(ctx: PoolContext, held: readonly RecordedWait[
   }
 }
 
-/** Drop from `pulls` those no `held` wait names any more and not yet confirmed: two reads count only while a run waits, so one taken during an earlier wait is not the first of a later one. */
+/**
+ * Forget what the host said of each of `pulls` not yet confirmed that no `held` wait names any more: two reads count only while a run waits, so one taken during an earlier wait is not the first of a later one. When each was
+ * last asked about is kept, so a wait that comes back does not ask again early.
+ */
 function forgetUnwaited(pulls: Map<string, Asked>, held: readonly RecordedWait[]): void {
   const waitedOn = new Set(held.map(({ pull }) => pull));
   for (const [url, asked] of pulls) {
-    if (!asked.confirmed && !waitedOn.has(url)) pulls.delete(url);
+    if (!asked.confirmed && !waitedOn.has(url)) pulls.set(url, { at: asked.at });
   }
 }
 
@@ -52,13 +55,14 @@ const isWorthAsking = (wait: RecordedWait, asked: Asked | undefined, at: number)
 async function ask(ctx: PoolContext, url: string, at: number): Promise<void> {
   const pulls = ASKED.get(ctx);
   const before = pulls?.get(url);
-  pulls?.set(url, { ...before, at });
+  const asking = { ...before, at };
+  pulls?.set(url, asking);
   const read = await attemptAsync(() => ctx.codeHost.readPullState(url));
   if (!read.ok || read.value === null) {
     log(`a run has waited long on the files of ${url}, and its state could not be read${read.ok ? "" : ` (${messageOf(read.error).split("\n")[0]})`}, so the wait is not recorded as on merged files`);
     return;
   }
-  if (pulls?.has(url)) pulls.set(url, answered(before, read.value, at));
+  if (pulls?.get(url) === asking) pulls.set(url, answered(before, read.value, at));
 }
 
 /** What is noted of a pull request the host said is in `state` at `at`, after what was noted `before`. PURE. */
