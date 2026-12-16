@@ -1,6 +1,5 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { ANSWER_PREFIX } from "../waiting-condition.ts";
 import { readReviewerRegistry } from "../work-gate/causes/org-health-reviewer-auth.ts";
 import { reviewerInstance } from "../review-attribution.ts";
 import { REPO } from "../project-identity.ts";
@@ -9,10 +8,12 @@ import { roleBriefPath } from "../project-roles.ts";
 import { SESSION_PREFIX } from "../project-vocabulary.ts";
 import { firstLine } from "../herdr-agents.ts";
 import { reviewerPathsFrom, type CheckoutDeps } from "./reviewer-tokens-and-checkouts.ts";
-import { CONTEXT_PLACEHOLDER, YOU_PLACEHOLDER_BYTES, authorOf, deliver, fitBatch, isAbsent, orderHeading, readReviewerEndings, waitedFor } from "./fyi-queue.ts";
+import { authorOf, deliver, isAbsent, readReviewerEndings, waitedFor } from "./fyi-queue.ts";
 import { readSpareRegistry, type OrderClock, type SpareCycle } from "./fyi-delivery-and-limits.ts";
-import { ESCALATED, HANDOFF_STALE_MS, JUDGMENT_TTL_MS, RESET, VOIDED, declaresDecision, dropHandoffs, ledgerKeyOf, queueHandoff } from "./seat-reset.ts";
+import { ESCALATED, HANDOFF_STALE_MS, JUDGMENT_TTL_MS, RESET, VOIDED, dropHandoffs, ledgerKeyOf, queueHandoff } from "./seat-reset.ts";
 import { defaultGh, defaultRun } from "./exit-and-limits.ts";
+import { HANDOFF_BATCH_BYTES, handoffBatches } from "../ticket-mode/seat-prompt/handoff-batch.ts";
+export { HANDOFF_BATCH_BYTES, MAX_LISTED_DECISIONS, decisionHeader, handoffBatches, handoffOrder, targetLabelBytes } from "../ticket-mode/seat-prompt/handoff-batch.ts";
 
 /**
  * The ended labels, read from the state beside the ledger. THROWS on an unreadable file, and the tick treats that
@@ -336,30 +337,6 @@ export function holderOf(ref: number, run: (args: string[]) => string = defaultG
 export const PROMPT_ARG_MAX = 131_072;
 
 /**
- * How many bytes one delivery carries -- MEASURED ON WHAT REACHES `execFileSync`, not on what the
- * senders wrote.
- *
- * HALF THE MEASURED CEILING, ON PURPOSE, and the margin is not superstition: a batch of one order that
- * happens to be enormous is taken anyway (see {@link fitBatch}), so the budget has to leave the kernel's
- * ceiling somewhere above it rather than exactly at it. The ceiling also counts BYTES while a prompt
- * full of em dashes counts fewer characters than bytes, which is why `Buffer.byteLength` is the measure
- * everywhere below.
- *
- * It is also as much as a reader can use. 64 KiB is roughly 16k tokens of somebody else's reports in one
- * turn; the remainder is not lost, it is the next tick's delivery, and the backlog report says how much
- * of it there is.
- */
-export const HANDOFF_BATCH_BYTES = 64 * 1024;
-
-/**
- * HOW MANY ORDER NUMBERS THE HEADER LISTS before it says "and N more". The list rides inside
- * {@link BATCH_WRAPPER_BYTES}'s reserve, which is a fixed size, so it cannot grow with the batch: a batch
- * can hold over a thousand orders, and every one of them being a declared decision must not spend the
- * reserve. Each order past the cap is still tagged `(DECISION)` at its own heading ({@link orderHeading}).
- */
-export const MAX_LISTED_DECISIONS = 40;
-
-/**
  * Deliver what is queued, drop what landed, and say which sessions are now busy.
  *
  * REUSES `deliver` WHOLE, AND `record` IS THE SEAM THAT MAKES THAT HONEST. `deliver` calls `record` only
@@ -402,152 +379,6 @@ export function deliverHandoffs(handoffs: { id: string; session: string; prompt:
   const ids = delivered.flatMap((b) => b.ids);
   if (queuePath) drop(queuePath, ids);
   return { sent, refused, settled, goneSeats: gone, ids, busied: new Set(delivered.map((b) => b.session)) };
-}
-
-/**
- * ONE DELIVERY PER TARGET, whose body is every order that fits.
- *
- * 57 ORDERS FOR ONE SESSION ARE NOT 57 WAKE-UPS, AND DELIVERING THEM AS 57 IS WORSE THAN NOT DELIVERING
- * THEM. `deliver` marks a session `working` the moment it accepts a prompt, so a per-order loop reached
- * exactly ONE of them per tick and refused the other 56 -- the queue's throughput was one order every two
- * minutes against an inbox filling faster than that, which is the arithmetic behind a ten-hour wait. And
- * the throughput was the kinder half: every delivery CLEARS its target first, so a mechanism that did
- * manage to send two in a row would erase the context the first one created before the session had
- * answered it.
- *
- * SO THE BATCH IS THE UNIT, and `held` is what did not fit rather than what was dropped. Nothing leaves
- * the queue until herdr has accepted the batch carrying it ({@link deliverHandoffs}), and the ids a batch
- * covers travel with it because the drop is keyed on them.
- *
- * THE ROSTER IS HERE FOR THE BUDGET, not for the routing -- `deliver` still decides which engineer takes
- * an `engineers` batch. {@link targetLabelBytes} needs it to know how wide that name could be, because
- * the batch is built before the decision and the charge has to hold for whichever way it goes.
- */
-export function handoffBatches(handoffs: readonly {
-        id: string; session: string; prompt: string; queuedAt?: number;
-        decision?: boolean;
-    }[],
-  { now = Date.now(), budget = HANDOFF_BATCH_BYTES, roster = [] }: { now?: number; budget?: number; roster?: readonly string[]; } = {}): { session: string; causeKey: string; prompt: string; ids: string[]; }[] {
-  const bySession: Map<string, {
-      id: string; session: string; prompt: string; queuedAt?: number;
-      decision?: boolean;
-  }[]> = new Map();
-  for (const h of handoffs) bySession.set(h.session, [...(bySession.get(h.session) ?? []), h]);
-  return [...bySession.values()].map((forSession) => {
-    const { take, held } = fitBatch(forSession, budget, now,
-      targetLabelBytes(forSession[0].session, roster));
-    // ONE ORDER IS STILL ONE ORDER, and it keeps `handoffOrder`'s exact wording and its own id as the
-    // causeKey. The common case -- an author prompting one reviewer about one draft -- must not start
-    // reading like a digest of itself, and `WOKE reviewer <- handoff/reviewer/1a2b3c4d` stays the line
-    // an operator can grep back to the queue.
-    if (take.length === 1 && held.length === 0) {
-      return { ...handoffOrder(take[0], now), ids: [take[0].id] };
-    }
-    return { ...batchedOrder(take, held, now), ids: take.map((h) => h.id) };
-  });
-}
-
-/**
- * The batch body: the header that explains why it is a batch, then every order, oldest first.
- *
- * THE HEADER IS NOT DECORATION. A session handed 30 reports in one turn will otherwise read them as one
- * message from one sender, and they are 30 messages from six senders written over ten hours, several of
- * which have since been answered. Saying so is the same duty `handoffOrder` already discharges for a
- * single stale order -- *"re-read anything it names, a head may have moved"* -- at the scale that
- * actually occurred.
- */
-function batchedOrder(take: readonly { session: string; prompt: string; queuedAt?: number; decision?: boolean; resume?: boolean; }[], held: readonly unknown[], now: number) {
-  const oldest = waitedFor(Math.max(...take.map((h) => now - Number(h.queuedAt ?? now)), 0));
-  const body = take.map((h, i) => `${orderHeading(h, i, take.length, now)}${h.prompt}`).join("\n\n");
-  return {
-    session: take[0].session,
-    // ONE RE-SENT ORDER IN THE BATCH SPARES THE WHOLE BATCH THE CLEAR (#2470): the clear would wipe the very context the re-send exists to keep.
-    ...(take.some((h) => h.resume === true) ? { resume: true } : {}),
-    // NOT ANY ONE ORDER'S ID. This wake answers all of them, and naming one of them in the log would
-    // read as the other N-1 having gone somewhere else.
-    causeKey: `handoff/${take[0].session}/batch-of-${take.length}`,
-    prompt: `${take.length} ORDERS WERE QUEUED FOR YOU AND ARRIVE TOGETHER, oldest first; the oldest has `
-      + `waited ${oldest}. \`prompt:session\` could not deliver any of them when they were written, `
-      + "because you were mid-turn each time, so the gate held them until you were between tasks.\n"
-      + `${decisionHeader(take)}\n`
-      + `THIS IS ONE WAKE CARRYING MANY REPORTS, NOT MANY WAKES: ${CONTEXT_PLACEHOLDER} Sending them one at a time `
-      + "would pay that again for each (#1966, #2102, #3440).\n"
-      + "They are from several senders and were written over the whole period above. RE-READ WHAT THEY "
-      + "NAME BEFORE ACTING: some will already be settled, and the row, the PR and the API are the "
-      + "state -- not this message."
-      + (held.length > 0 ? `\n${held.length} further order(s) for you did not fit in one delivery and `
-        + "are STILL QUEUED; the next tick brings them. Nothing has been dropped." : "")
-      + `\n\n${body}`,
-  };
-}
-
-/**
- * WHICH OF THESE ORDERS THEIR SENDERS SAID ASK FOR AN ANSWER -- the line a reader triages by (#2222).
- *
- * THE SENDER KNOWS AND NOBODY ELSE CAN COMPUTE IT. Measured on the 27-order delivery this row was filed
- * on: 22 of the 30 orders that opened as a routine report also asked for a decision, so a classifier on
- * the opening line demotes exactly the messages that need an answer. The fact is therefore DECLARED at
- * `prompt:session` and only READ here -- there is no inference in this function, and adding one would
- * rebuild the classifier the measurement rules out.
- *
- * THE NUMBERS ARE THOSE OF THE HEADINGS BELOW, oldest first, because a list a reader must translate is
- * one they will not use.
- *
- * WHEN NONE IS DECLARED IT SAYS SO AND SAYS WHAT THAT MEANS: an order with no flag is FYI, so silence
- * here is a reading of what senders DECLARED, not a finding that nothing asks. Printing nothing instead
- * would look identical to a queue whose senders had never heard of the flag. A question attached to a
- * ROW is not this line's business -- that stays on the row's `answer:` label, which is the place to look
- * for it.
- */
-export function decisionHeader(take: readonly { decision?: boolean; }[]): string {
-  const numbers = take.flatMap((h, i) => (declaresDecision(h) ? [i + 1] : []));
-  if (numbers.length === 0) {
-    return `DECISIONS DECLARED: none of these ${take.length} orders. A sender that gave no flag is counted `
-      + "as FYI, so this is what was DECLARED, not proof that nothing here asks -- an ask that belongs to "
-      + `a row is on that row's \`${ANSWER_PREFIX}\` label.`;
-  }
-  const listed = numbers.slice(0, MAX_LISTED_DECISIONS).map((n) => `ORDER ${n}`).join(", ");
-  const more = numbers.length > MAX_LISTED_DECISIONS
-    ? `, and ${numbers.length - MAX_LISTED_DECISIONS} more (each is tagged (DECISION) at its own heading)` : "";
-  return `DECISIONS DECLARED: ${numbers.length} of ${take.length} orders ask you for an answer -- ${listed}`
-    + `${more}. Read those first. The rest are FYI, or gave no flag and are counted as FYI.`;
-}
-
-/**
- * A queued order as `deliver` takes one -- AND THE TEXT SAYS IT WAITED.
- *
- * A reviewer woken with a prompt written 40 minutes ago must be able to tell that from a fresh one: the
- * head it names may have moved, and `update-branch` invalidates a verdict sha. Silently handing over a
- * stale order would trade one invisible failure for another.
- */
-export function handoffOrder(handoff: { id: string; session: string; prompt: string; queuedAt?: number; resume?: boolean; }, now: number = Date.now()) {
-  const waited = waitedFor(now - Number(handoff.queuedAt ?? now));
-  return {
-    session: handoff.session,
-    causeKey: handoff.id,
-    ...(handoff.resume === true ? { resume: true } : {}),
-    prompt: `${handoff.prompt}\n\n(Queued ${waited} ago: \`prompt:session\` could not deliver `
-      + "this when it was written, because you were mid-turn, so the gate held it until you were between "
-      + "tasks. Re-read anything it names -- a head may have moved since.)",
-  };
-}
-
-/**
- * The WIDEST name {@link route} could substitute into this target's batch.
- *
- * EXACT FOR A NAMED SESSION AND WORST-CASE FOR THE POOL, because those are the two things `route` can
- * do. An order addressed to `reviewer-2` renders `reviewer-2` and nothing else; an order addressed to
- * `engineers` renders whichever roster member is free at delivery time, which this cannot know and must
- * not guess low -- the batch is built before the routing decision, so the charge has to hold for every
- * label the decision could produce.
- *
- * AN EMPTY ROSTER CHARGES THE PLACEHOLDER, i.e. nothing: with no engineer to route to, `deliver` refuses
- * the batch and no argv is ever built, so there is nothing to over-charge for.
- */
-export function targetLabelBytes(session: string, roster: readonly string[] = []): number {
-  if (session !== "engineers") return Buffer.byteLength(session, "utf8");
-  const widths = roster.map((label) => Buffer.byteLength(label, "utf8"));
-  return widths.length === 0 ? YOU_PLACEHOLDER_BYTES : Math.max(...widths);
 }
 
 /**

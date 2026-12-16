@@ -10,8 +10,8 @@ import type { OrchestratorOneShot } from "../orchestrator-one-shot.ts";
 import type { CeoOneShot } from "../ceo-one-shot.ts";
 import { firstLine, herdrAgentName, herdrReason, closedNote, ORG_SESSION } from "../herdr-agents.ts";
 import { isAbsentReviewerSeat } from "../seat-retire-reset.ts";
-import { FYI_STALE_MS, HANDOFF_STALE_MS, declaresDecision, dropHandoffs, isLeadSeat, staleHandoffs } from "./seat-reset.ts";
-import { CONTEXT_ACTION, CONTINUATION_ESCALATE_TO, MAX_DELIVERIES, continuationOf, endedSeatLine, engineerStarts, escalatedContinuation, holdsAsFyi, postOutsideVerdictsOf, recordCapped, sleepSync, targetFor, type ClaimOrders, type HostLoad, type LaunchFacts, type OrderClock, whyUnavailable } from "./fyi-delivery-and-limits.ts";
+import { FYI_STALE_MS, HANDOFF_STALE_MS, dropHandoffs, staleHandoffs } from "./seat-reset.ts";
+import { CONTEXT_ACTION, CONTINUATION_ESCALATE_TO, MAX_DELIVERIES, continuationOf, endedSeatLine, engineerStarts, escalatedContinuation, postOutsideVerdictsOf, recordCapped, sleepSync, targetFor, type ClaimOrders, type HostLoad, type LaunchFacts, type OrderClock, whyUnavailable } from "./fyi-delivery-and-limits.ts";
 import { spawnEnvironment, startBudgetOf, type ClaimRefused, type ClaimedRow, type SpawnClaimer, type ToolchainGate } from "./pull-request-spawn-orders.ts";
 import { type ReviewerDeps } from "./reviewer-tokens-and-checkouts.ts";
 import { defaultRun } from "./exit-and-limits.ts";
@@ -21,23 +21,10 @@ import { prepareContext } from "../ticket-mode/seat-prompt/context-reset.ts";
 export { CLEAR_SETTLE_MS, clearContext, compactContext, prepareContext } from "../ticket-mode/seat-prompt/context-reset.ts";
 import { addressed } from "../ticket-mode/seat-prompt/delivered-text.ts";
 export { CONTEXT_PLACEHOLDER, HOST_REPOS, PRIMARY_CHECKOUT, addressed, launchAdvice, spawnedPrompt, trackerRepositoryOf } from "../ticket-mode/seat-prompt/delivered-text.ts";
-
-/**
- * SPLIT THE QUEUE INTO WHAT THIS TICK MAY DELIVER, WHAT STAYS HELD, AND WHAT HAS EXPIRED (#3562).
- *
- * A REAL ORDER IS THE SEAT'S WAKE-UP AND AN FYI IS LUGGAGE ON IT. `deliver` is the unit of a wake and clears a seat's window first, so an FYI that
- * delivered itself paid a whole starting-context write to say nothing was asked. Here the seats that have a real handoff this tick take their
- * FYIs in the same batch; the gate's own orders carry theirs through {@link ridingGateOrders}; every other FYI is `held`, and one past
- * {@link FYI_STALE_MS} is `expired` -- dropped by the caller with a line, never delivered late.
- */
-export function foldFyis<T extends {id: string, session: string, queuedAt?: number, decision?: boolean, fyi?: boolean, resume?: boolean}>(handoffs: readonly T[], { now = Date.now(), isLead = isLeadSeat }: { now?: number; isLead?: (label: string) => boolean; } = {}): { deliver: T[]; held: T[]; expired: T[]; } {
-  const fyis = handoffs.filter((h) => holdsAsFyi(h, isLead));
-  const real = handoffs.filter((h) => !fyis.includes(h));
-  const expired = fyis.filter((h) => now - Number(h.queuedAt ?? 0) >= FYI_STALE_MS);
-  const live = fyis.filter((h) => !expired.includes(h));
-  const waking = new Set(real.map((h) => h.session));
-  return { deliver: [...real, ...live.filter((h) => waking.has(h.session))], held: live.filter((h) => !waking.has(h.session)), expired };
-}
+import { fitBatch } from "../ticket-mode/seat-prompt/handoff-batch.ts";
+export { BATCH_WRAPPER_BYTES, fitBatch, foldFyis } from "../ticket-mode/seat-prompt/handoff-batch.ts";
+import { AGENT_ABSENT, NO_CLEAR_NOTE, wakeIdOf } from "../ticket-mode/seat-prompt/seat-delivery.ts";
+export { NO_CLEAR_NOTE, wakeIdOf } from "../ticket-mode/seat-prompt/seat-delivery.ts";
 
 /**
  * DROP THE EXPIRED FYIs, SAYING SO. `dropHandoffs` appends a retirement and the text stays in the log, so a drop loses nothing a person cannot read back.
@@ -222,138 +209,6 @@ export function isAbsent(session: string, agents: readonly { label: string; }[])
   return session !== "engineers" && !agents.some((a) => a.label === session);
 }
 
-/**
- * WHAT RIDES ON TOP OF THE ORDERS, reserved before the first one is charged: `batchedOrder`'s header
- * plus `addressed`'s prefix and autonomy footer.
- *
- * MEASURED 2026-09-23 on a rendered batch: 647 bytes of header and 1,429 of wrapper, 2,076 together.
- * The reserve is roughly double that because both are prose somebody will edit, and prose that grows
- * past its reserve must fail a test rather than an `execFileSync`. `a batch reserves more than the
- * wrapper it actually renders` is that test; this comment is not the guarantee, it is.
- */
-export const BATCH_WRAPPER_BYTES = 4 * 1024;
-
-const oldestFirst = (a: { queuedAt?: number; }, b: { queuedAt?: number; }) => Number(a.queuedAt ?? 0) - Number(b.queuedAt ?? 0);
-
-/** The blank line `batchedOrder` joins consecutive orders with -- charged like everything else. */
-const ORDER_SEPARATOR_BYTES = 2;
-
-/**
- * THE PLACEHOLDER `addressed` EXPANDS, and the reason the authored text is still not the rendered argv.
- *
- * THE DEFECT THIS CLOSES (second review of #2125, reproduced before fixing). `orderHeading` above had
- * already moved the budget off the authored prompt and onto the heading and the wrapper -- but
- * {@link addressed} does one more thing to the body on its way to `execFileSync`: it substitutes the
- * target's name for every `<you>`, and `work-gate.ts` writes that placeholder into the row orders it
- * queues. `<you>` is five bytes and `worker-capture` is fourteen, so an order that mentions the
- * placeholder a hundred times is charged 900 bytes less than it renders. Reproduced: 3,000 queued
- * `engineers` orders each repeating `<you>` 100 times were charged as fitting and rendered 163,952
- * bytes -- past the 65,536-byte budget AND past the kernel's 131,072-byte ceiling, which is `E2BIG`
- * again from the one direction the first fix did not close.
- */
-const YOU_PLACEHOLDER = "<you>";
-export const YOU_PLACEHOLDER_BYTES = Buffer.byteLength(YOU_PLACEHOLDER, "utf8");
-
-/**
- * The orders for one target that fit in one delivery, OLDEST FIRST.
- *
- * FIFO IS THE WHOLE POINT. The failure being fixed is an order that waited ten hours; filling a batch
- * with whatever is newest would starve exactly that order for ever while the queue looked like it was
- * draining. The first order is taken WHATEVER ITS SIZE -- a single order bigger than the budget must
- * still be attempted, because skipping it is the starvation this row is about, and if it is bigger than
- * the kernel's ceiling too then herdr refuses it and the refusal is printed, which is a loud failure
- * rather than a silent one.
- *
- * THE BUDGET IS SPENT BEFORE THE LOOP STARTS, by {@link BATCH_WRAPPER_BYTES}, and each order is charged
- * by {@link chargeFor} rather than by its own length. Both exist because budgeting the authored text
- * alone let many small orders render an argv the kernel refuses; see {@link orderHeading}.
- *
- *
- *
- * @param [labelBytes] the width of the name `addressed` will put in this batch's `<you>`;
- *   the default charges no expansion and is for a caller with no target -- see {@link chargeFor}
- */
-export function fitBatch<T extends {prompt: string, queuedAt?: number}>(handoffs: readonly T[], budget: number, now: number = Date.now(), labelBytes: number = YOU_PLACEHOLDER_BYTES): { take: T[]; held: T[]; } {
-  const queue = [...handoffs].sort(oldestFirst);
-  const take: T[] = [];
-  let used = BATCH_WRAPPER_BYTES;
-  for (const order of queue) {
-    const size = chargeFor(order, queue.length, now, labelBytes);
-    if (take.length > 0 && used + size > budget) break;
-    take.push(order);
-    used += size;
-  }
-  return { take, held: queue.slice(take.length) };
-}
-
-/**
- * What one order adds to the rendered delivery: its own bytes AS RENDERED, its heading and its separator.
- *
- * THE HEADING IS CHARGED AT ITS WORST CASE, which is the last position in the longest batch this queue
- * could produce -- `ORDER 1000 of 1000` is four bytes wider than `ORDER 1 of 9`, and the batch's own
- * size is what decides which is written. Over-charging by a few bytes an order costs a long batch its
- * last entry at worst; under-charging costs the delivery, which is the failure above.
- *
- * `labelBytes` IS REQUIRED HERE AND HAS A DEFAULT ON {@link fitBatch}, and the asymmetry is deliberate:
- * a default that charges no expansion is the defect {@link YOU_PLACEHOLDER} records, so the function
- * doing the arithmetic may not have one. `fitBatch`'s default serves a caller with no target to name,
- * and it is safe only because the path that reaches `execFileSync` -- `deliverHandoffs` ->
- * `handoffBatches` -> `fitBatch` -- always supplies the real width, which is itself pinned by a test
- * against the delivered argv rather than by this sentence.
- */
-function chargeFor(order: { prompt: string; queuedAt?: number; decision?: boolean; }, queued: number, now: number, labelBytes: number) {
-  return Buffer.byteLength(order.prompt, "utf8")
-    + expansionBytes(order.prompt, labelBytes)
-    + Buffer.byteLength(orderHeading(order, queued - 1, queued, now), "utf8")
-    + ORDER_SEPARATOR_BYTES;
-}
-
-/**
- * ONE ORDER'S HEADING INSIDE A BATCH -- written by {@link batchedOrder} AND CHARGED BY {@link fitBatch},
- * from this one function so that the two can never disagree about what an order costs.
- *
- * THE DEFECT THIS CLOSES (review of #2125, reproduced before fixing): the budget counted only the
- * AUTHORED prompt, and the heading, the batch header and `addressed`'s wrapper all rode on top of it
- * uncharged. 3,000 valid one-byte orders therefore "fitted" in 64 KiB of authored text and rendered a
- * 165,408-byte argv -- `E2BIG` from the kernel, a herdr refusal, and `deliverHandoffs` retaining every
- * one of them. That is this row's own stall reached from the other side: a queue that cannot drain.
- * The authored text is not what `execFileSync` is handed; the rendered argv is, so the rendered argv is
- * what a budget has to be about.
- *
- * A DECLARED DECISION IS TAGGED HERE AS WELL AS LISTED IN THE HEADER (#2222), so a reader who reaches the
- * order without having read the list still sees what it is. The tag is part of this string, so
- * {@link chargeFor} charges it by construction.
- */
-export function orderHeading(order: { prompt: string; queuedAt?: number; decision?: boolean; }, index: number, total: number, now: number) {
-  const tag = declaresDecision(order) ? " (DECISION)" : "";
-  return `--- ORDER ${index + 1} of ${total}${tag}, queued `
-    + `${waitedFor(now - Number(order.queuedAt ?? now))} ago ---\n`;
-}
-
-/**
- * What this order GAINS when `addressed` substitutes a name of `labelBytes` for each `<you>`.
- *
- * ZERO WHEN THE NAME IS NO WIDER THAN THE PLACEHOLDER, never negative: a shorter name renders a shorter
- * argv than the charge, and under-spending a budget is safe in the direction that matters. Only growth
- * can reach the kernel.
- */
-function expansionBytes(prompt: string, labelBytes: number): number {
-  const grown = labelBytes - YOU_PLACEHOLDER_BYTES;
-  if (grown <= 0) return 0;
-  return (prompt.split(YOU_PLACEHOLDER).length - 1) * grown;
-}
-
-/** What an instance's delivery line and ledger line say in place of a clear (#2483). */
-export const NO_CLEAR_NOTE = " (no clear)";
-
-/** The wake id a delivery's order header and its ledger line share: `wake:<session>:<epoch ms>`, the trace store's own spelling (#4068). */
-export const wakeIdOf = (label: string, at: number) => `wake:${label}:${at}`;
-
-/**
- * A refusal that says the AGENT IS GONE (herdr's `agent_not_found`), as {@link settleAfter} quotes it. Such an order cannot land at all,
- * so it is UNDELIVERED; every other refusal of a context command leaves a session the prompt can still reach.
- */
-const AGENT_ABSENT = /agent_not_found/;
 
 // --- #3546: A STARTED AGENT'S FIRST PROMPT IS CONFIRMED SUBMITTED, NOT ASSUMED ---
 

@@ -39,7 +39,9 @@ import { orderClockIn } from "./ticket-mode/seat-prompt/order-clock.ts";
 import { CONTEXT_ACTION } from "./ticket-mode/seat-prompt/context-window.ts";
 import { herdrAgentName, ORG_SESSION, readAgents, type SessionOption } from "./herdr-agents.ts";
 import { homeSeatSession, SeatSessionRefusal } from "./seat-session.ts";
-import { WAKEABLE, allowanceRefusal, pausedNow, unavailableReason } from "./ticket-mode/seat-prompt/seat-allowance.ts";
+import { allowanceRefusal, pausedNow, unavailableReason } from "./ticket-mode/seat-prompt/seat-allowance.ts";
+import { promptable } from "./ticket-mode/seat-prompt/seat-delivery.ts";
+export { promptable } from "./ticket-mode/seat-prompt/seat-delivery.ts";
 import { attempt } from "./lib/attempt.ts";
 import { queueHandoff, handoffQueuePath, ledgerPathFrom, readHandoffs, isLeadSeat, FYI_STALE_MS } from "./ticket-mode/seat-prompt/handoff-queue.ts";
 import { repointedForReviewer } from "./reviewer-gate-sync.ts";
@@ -301,30 +303,6 @@ function typingRefusal({ label, agents, typedLive, allowance }: { label: string;
  */
 export function allowanceRead(run: PromptOrder["run"], stateDir: string, { session }: SessionOption = {}): (label: string) => string | null {
   return (label) => allowanceRefusal(pausedNow(Date.now(), stateDir), (seat) => unavailableReason(seat, { run, session }))(label);
-}
-
-/**
- * PURE. Whether this session may be prompted at all, and why not when it may not.
- *
- * THE SAME RULE `wake` APPLIES, AND FOR ITS REASON: `agent prompt` types into a live terminal, so sending
- * to a WORKING agent interleaves with whatever it is mid-turn on. `blocked` is herdr's own refusal and
- * `unknown` is no agent at all -- neither is a session, and neither becomes one by being typed at.
- *
- * ONE EXCEPTION (HEY-69, {@link takesChatWhileBusy}): Claude Code takes a user message mid-turn and folds it into the running turn, so for the one seat
- * whose job is the chat, typing into a live turn is the point and not interleaving. This function still refuses that seat; only an order that says `live` passes it.
- *
- * @param {string} label @param {{label: string, status: string}[] | null} agents
- * @returns {string | null} the refusal, or `null` when the session may be prompted
- */
-export function promptable(label: string, agents: { label: string; status: string; }[] | null): string | null {
-  if (agents === null) return `could not ask herdr which sessions exist -- refusing to type blind`;
-  const found = agents.find((a) => a.label === label);
-  if (!found) return `no session named "${label}" (herdr knows: ${agents.map((a) => a.label).join(", ")})`;
-  if (!WAKEABLE.includes(found.status)) {
-    return `"${label}" is ${found.status}, and only ${WAKEABLE.join(" or ")} may receive a prompt `
-      + `-- typing into a live turn interleaves with it`;
-  }
-  return null;
 }
 
 /** Whether `label` is a seat of {@link LIVE_SEATS} that `agents` reports working: a `blocked` or `unknown` one is refused and queued as any seat is. */

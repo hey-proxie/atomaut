@@ -11,16 +11,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { createSeatDrain, type DrainDeps } from "./seat-drain.ts";
-import { queueHandoff, readHandoffs } from "./wake/seat-reset.ts";
-import { deliverHandoffs } from "./wake/session-endings.ts";
+import { queueHandoff, readHandoffs } from "./ticket-mode/seat-prompt/handoff-queue.ts";
+import { deliverToSeat } from "./ticket-mode/seat-prompt/seat-delivery.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "seat-drain-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 let nextDir = 0;
 
-/** The tick's own delivery, typing into a herdr that only records each call in `calls`. */
-const recordingDelivery = (calls: string[][]): typeof deliverHandoffs => (...[handoffs, agents, roster, options]) =>
-  deliverHandoffs(handoffs, agents, roster, { ...options, run: (args) => { calls.push(args); return ""; }, sleep: () => {}, contextRoot: scratch });
+/** The real delivery, typing into a herdr that only records each call in `calls`. */
+const recordingDelivery = (calls: string[][]): typeof deliverToSeat => (handoffs, agents, options) =>
+  deliverToSeat(handoffs, agents, { ...options, run: (args) => { calls.push(args); return ""; }, sleep: () => {}, contextRoot: scratch });
 
 const IDLE = [{ label: "liaison", status: "idle" }, { label: "ceo", status: "idle" }];
 
@@ -37,9 +37,9 @@ function harness({ herdr = async () => {}, ...deps }: DrainDeps = {}) {
     herdr: (args, timeoutMs, until) => { waits.push({ args, timeoutMs }); return herdr(args, timeoutMs, until); },
     agents: () => IDLE,
     pause: () => null,
-    deliver: (...[handoffs, , , options]) => {
-      delivered.push({ handoffs: handoffs.map((handoff) => handoff.id), queuePath: options?.queuePath });
-      return { sent: ["liaison <- handoff"], refused: [], settled: [], goneSeats: new Map(), ids: [], busied: new Set() };
+    deliver: (handoffs, _agents, options) => {
+      delivered.push({ handoffs: handoffs.map((handoff) => handoff.id), queuePath: options.queuePath });
+      return { sent: ["liaison <- handoff"], refused: [], ids: [] };
     },
     log: (line) => logs.push(line),
     ...deps,
@@ -60,7 +60,7 @@ test("the wait is herdr's own, for idle or done, bounded at ten minutes, with th
   assert.deepEqual(run.waits, [{ args: ["--session", "org", "agent", "wait", "liaison", "--until", "idle", "--until", "done", "--timeout", "600000"], timeoutMs: 605_000 }]);
 });
 
-test("the tick's own delivery, over a recording herdr, types the order into the free seat and takes it off the queue", async () => {
+test("the delivery, over a recording herdr, types the order into the free seat and takes it off the queue", async () => {
   const calls: string[][] = [];
   const run = harness({
     unavailable: () => null,
