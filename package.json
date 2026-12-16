@@ -37,6 +37,9 @@
     "smol-toml": "1.9.1",
     "yaml": "^2.9.0"
   },
+  "optionalDependencies": {
+    "sherpa-onnx-node": "2.0.4"
+  },
   "devDependencies": {
     "@changesets/cli": "3.1.0",
     "@rstest/core": "^0.12.6",
