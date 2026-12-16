@@ -300,3 +300,14 @@ test("HEY-5: an idle item does not hide the same run's stalled item, which the o
   const items = attentionItems({ asks: [], queue: queueOf([idleRun(11)]), health: quiet, signals: [stalled] }, NOW);
   assert.deepEqual(items.map(({ kind }) => kind), ["idle-at-prompt", "stalled"]);
 });
+
+/** The `needs-you` reason `needs_attention` gives a running run waiting at a dialog, with the `working` note it left. */
+const dialogReason = (working?: ViewEntry["working"]): string => {
+  const entry: ViewEntry = { ticket: { key: "A11-468", url: "u", branch: "b" }, phase: "running", startedAt: NOW - HOUR, workspace: "w8", pane: "w8-1", waiting: true, prompt: "Which database?", working };
+  return attentionItems({ asks: [], queue: queueOf([entry]), health: quiet }, NOW).find(({ kind }) => kind === "needs-you")?.reason ?? "";
+};
+
+test("HEY-136: a run at a dialog is off the list in needs_attention as on its card, with a working note too", () => {
+  assert.match(dialogReason(), /^Off the escalation list: Which database\?/);
+  assert.match(dialogReason({ reason: "step 2", at: NOW - HOUR }), /^Off the escalation list: step 2/);
+});

@@ -28,8 +28,14 @@ export function promptNote(entry: ViewEntry): string | null {
   return `A safety prompt${agent === undefined ? "" : ` from the ${agent} subagent`} was declined automatically: ${command}`;
 }
 
-/** `line`, a stop the board raised on the run `entry`, saying which item of the escalation list it is, or that it is on none (HEY-136). A talk session's stays as written: it only says a person is waited for in its terminal. PURE. */
-const namingItsStop = (entry: ViewEntry, line: string): string => (entry.talk === true ? line : boardStopReason(line));
+/**
+ * `line`, a stop the board raised on the run `entry`, saying which item of the escalation list it is, or that it is on none (HEY-136). When the line is what the run itself asked, the item it named is the one. A talk
+ * session's stays as written: it only says a person is waited for in its terminal. PURE.
+ */
+export function namingItsStop(entry: ViewEntry, line: string): string {
+  if (entry.talk === true) return line;
+  return boardStopReason(line, entry.outcome?.kind === "needs-human" && line === entry.outcome.reason ? entry.outcome.escalation : undefined);
+}
 
 /** The day of a reset that is not today, as the card names it, `15 Oct `, or nothing for one later today: the viewer's clock, as {@link clockOf} is. PURE. */
 export const dayOf = (ms: number, now: number): string =>
@@ -87,9 +93,9 @@ function namedWhenStop(entry: ViewEntry, text: string | null): string | null {
   return stop ? namingItsStop(entry, text) : text;
 }
 
-/** `line` named as {@link namingItsStop} names a stop when the run `entry` is a Needs-you card because of its plan: the tracker completed it early (A11-178), or a merged step left no next one to queue (A11-168). PURE. */
+/** `line` named as {@link namingItsStop} names a stop when the run `entry` is a Needs-you card because of its plan: the tracker completed it early (A11-178), or its merged partial pull requests have queued no next step, their declaration still unread included (A11-168, A11-181). PURE. */
 function namedWhenStuckOnItsPlan(entry: ViewEntry, line: string | null): string | null {
-  const stuck = runStatus(entry) === "needs-you" && (completedEarly(entry) || stalledAfterMerge(entry) !== null);
+  const stuck = runStatus(entry) === "needs-you" && (completedEarly(entry) || (entry.partial !== undefined && settledByPulls(entry) === "completed"));
   return line !== null && stuck ? namingItsStop(entry, line) : line;
 }
 

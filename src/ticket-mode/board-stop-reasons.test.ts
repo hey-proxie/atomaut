@@ -164,3 +164,22 @@ test("a merged step that left no next step to queue is a card off the list, its 
   const asked = entryOf(finished({ outcome: { kind: "needs-human", reason: "reserved to the person — which colour?", escalation: "reserved" }, ...merged }));
   assert.match(reasonOf(asked).line ?? "", /^Off the escalation list: the blocker cleared: .*; Partial merged: the docs\./);
 });
+
+test("what a talk session asked keeps the item it named once the session is over, on its card and in its log", () => {
+  const outcome = parseOutcome(JSON.stringify({ kind: "needs-human", reason: "post the note", escalation: "outward" }), { talk: true });
+  assert.ok(outcome.kind === "needs-human");
+  const ended = finish(running({ talk: true }), KEY, outcome, NOW);
+  assert.equal(reasonOf(entryOf(ended)).line, "outward-facing — post the note");
+  assert.deepEqual(needsYou(ended), ["outward-facing — post the note"]);
+});
+
+test("a run's reason that starts with a new line is not named twice in its log", () => {
+  const outcome = parseOutcome(JSON.stringify({ kind: "needs-human", reason: "\npost the note", escalation: "outward" }));
+  assert.ok(outcome.kind === "needs-human");
+  assert.deepEqual(needsYou(finish(running(), KEY, outcome, NOW)), ["outward-facing —"]);
+});
+
+test("a merged partial run whose declaration is not read yet is a card off the list", () => {
+  const unread = entryOf(finished({ outcome: { kind: "ready-pr", prs: PRS, partial: "the docs" }, partial: "the docs", pullStates: { [URL]: "merged" } }));
+  assert.match(reasonOf(unread).line ?? "", /^Off the escalation list: reading what /);
+});

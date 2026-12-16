@@ -150,8 +150,10 @@ export function logEvent(queue: Queue, key: string, at: number | undefined, body
  * only says it waits for the person in its terminal, and stays as written. PURE.
  */
 function namingItsStop(queue: Queue, key: string, body: EventBody): EventBody {
-  if (body.kind !== "needs-you" || queue.entries.some((entry) => entry.ticket.key === key && entry.talk === true)) return body;
-  const reason = boardStopReason(body.reason);
+  const entry = queue.entries.find((each) => each.ticket.key === key);
+  if (body.kind !== "needs-you" || entry?.talk === true) return body;
+  const asked = entry?.outcome?.kind === "needs-human" && shortReason(entry.outcome.reason) === body.reason ? entry.outcome.escalation : undefined;
+  const reason = boardStopReason(body.reason, asked);
   return { ...body, reason: shortReason(reason) ?? reason };
 }
 
