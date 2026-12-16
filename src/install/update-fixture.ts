@@ -80,6 +80,7 @@ export function updateFixture(options: { states?: Partial<Record<ServiceName, Se
     conventions: () => ({ said: [], failed: [] }),
     herdr: () => ({ said: [], failed: [], newFailures: 0 }),
     hostInstall: () => ({ said: [], failed: [] }),
+    hostCheckHistory: () => ({ said: [], failed: [] }),
     runsSlice: () => ({ said: [], failed: [] }),
     watchdog: () => ({ said: [], failed: [] }),
     repair: { diagnose: () => Promise.resolve([]), runsLive: () => false },

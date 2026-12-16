@@ -23,6 +23,8 @@ import { statusText } from "./herdr-upkeep-fixture.ts";
 import { migrateInstall } from "./tool-migrate.ts";
 import { bsdtarLikeExec, publishUiAsset, startReleaseServer } from "./fixtures/release-server.ts";
 import { swapCurrent, uiBuildReleased } from "./tool-install.ts";
+import { parseHistory, recordHostCheck } from "./host-check-history.ts";
+import { hostHistoryRows } from "./doctor-host-history.ts";
 
 test("update moves to the newest release by numeric order, and restarts only the service that was running", () => {
   const rig = installed({ states: { instance: "running", ui: "stopped" } });
@@ -850,4 +852,80 @@ test("A11-500: doctor rows that cannot be read are one error line, and fail noth
   const unreadable = rig.deps({ repair: { diagnose: () => Promise.reject(new Error("the host file is not JSON\nat line 3")), runsLive: () => false } });
   assert.equal(await runUpdate({ version: undefined, channel: "release" }, unreadable), 0);
   assert.deepEqual(rig.errors, ["agent-org update: the doctor's repairs stopped: the host file is not JSON"]);
+});
+
+const HOST_CHECK = [
+  { unit: "a11ign-work-tick.timer", problem: "NOT ENABLED" }, { unit: "a11ign-board-report.service", problem: "PROGRAM MISSING" }, { unit: "a11ign-tmp-prune.service", problem: "DIVERGED" },
+];
+const HOST_CHECK_SAYS = JSON.stringify({ asked: true, findings: HOST_CHECK.map((finding) => ({ ...finding, detail: "prose" })), notes: [] });
+
+/** HEY-37: an install at v0.327.2 with v0.327.3 cut since, its update keeping the history with a `host:check` that prints `stdout` and exits `status`, and the order the host install and that run happened in. */
+function keepingHistory(stdout = HOST_CHECK_SAYS, status = 0) {
+  const rig = updateFixture();
+  rig.release("0.327.2");
+  update({ version: "v0.327.2", channel: "release" }, rig.deps());
+  rig.runFromVersion("v0.327.2");
+  rig.release("0.327.3");
+  rig.said.length = 0;
+  const path = join(rig.home, ".agent-org", "host-check-history.jsonl");
+  const order: string[] = [];
+  const run = () => { order.push(`host:check of ${currentVersionName(rig.tool)}`); return { status, stdout, stderr: "" }; };
+  const deps = (over: Parameters<typeof rig.deps>[0] = {}) => rig.deps({
+    hostInstall: () => { order.push("host:install"); return { said: [], failed: [] }; },
+    hostCheckHistory: (move) => recordHostCheck({ tool: rig.tool, path, move }, { run, now: () => rig.state.now }),
+    ...over,
+  });
+  const history = () => (existsSync(path) ? parseHistory(readFileSync(path, "utf8")) : []);
+  return { rig, deps, history, order, path };
+}
+
+test("HEY-37: an update that moves the release adds one reading, taken from the new release after the host install, with every finding", () => {
+  const { rig, deps, history, order, path } = keepingHistory();
+  assert.equal(update({ version: undefined, channel: "release" }, deps()), true);
+  assert.deepEqual(history(), [{ at: rig.state.now, from: "v0.327.2", to: "v0.327.3", reading: { ok: true, findings: HOST_CHECK } }]);
+  assert.deepEqual(order, ["host:install", "host:check of v0.327.3"]);
+  assert.ok(rig.said.includes(`agent-org update: host check history: kept 3 findings for v0.327.3 in ${path}`));
+});
+
+test("HEY-37: an update that finds nothing newer, a drain and a refused move add no entry", () => {
+  const nothing = keepingHistory();
+  update({ version: "v0.327.2", channel: "release" }, nothing.deps());
+  const drained = keepingHistory();
+  drained.rig.release("0.327.4", "Breaking: a run cannot resume");
+  drained.rig.state.live = 1;
+  assert.equal(update({ version: undefined, channel: "release" }, drained.deps({ state: () => "running" })), false);
+  const refused = keepingHistory();
+  refused.rig.state.failBuild = true;
+  assert.throws(() => update({ version: undefined, channel: "release" }, refused.deps()), UpdateRefusal);
+  for (const [label, { history, order }] of Object.entries({ nothing, drained, refused })) {
+    assert.deepEqual([history(), order], [[], ["host:install"]], label);
+  }
+});
+
+test("HEY-37: a host:check that gives no reading after a move is an entry that says it failed", () => {
+  const { deps, history } = keepingHistory("Error: no project\n", 1);
+  update({ version: undefined, channel: "release" }, deps());
+  assert.deepEqual(history().map(({ to, reading }) => [to, reading]), [["v0.327.3", { ok: false, why: "host:check exited 1 without a report" }]]);
+});
+
+test("HEY-37: a move whose status write then throws keeps no reading, since moveTool answered nothing, and the next move's entry shows the gap", () => {
+  const { rig, deps, history, path } = keepingHistory();
+  update({ version: undefined, channel: "release" }, deps());
+  rig.release("0.327.4");
+  assert.throws(() => update({ version: undefined, channel: "release" }, deps({ status: { write: () => { throw new Error("EACCES: status"); } } })), /EACCES: status/);
+  assert.equal(currentVersionName(rig.tool), "v0.327.4");
+  assert.deepEqual(history().map(({ to }) => to), ["v0.327.3"]);
+  rig.release("0.327.5");
+  update({ version: undefined, channel: "release" }, deps());
+  const [row] = hostHistoryRows(readFileSync(path, "utf8"), rig.state.now, path);
+  assert.deepEqual([row?.name, row?.ok], ["host-check history", false]);
+  assert.match(row?.detail ?? "", /a move from v0\.327\.3 to v0\.327\.4 left no entry/);
+});
+
+test("HEY-37: a history that cannot be written is one error line in the update's log, and fails nothing", () => {
+  const { rig, deps, path } = keepingHistory();
+  mkdirSync(path);
+  assert.equal(update({ version: undefined, channel: "release" }, deps()), true);
+  assert.equal(rig.errors.length, 1);
+  assert.match(rig.errors[0] ?? "", /agent-org update: host check history: the reading for v0\.327\.3 was not kept/);
 });
