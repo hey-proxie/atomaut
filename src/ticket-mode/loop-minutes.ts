@@ -5,13 +5,23 @@
  * THE DOCTOR READS THE HOUR FROM THIS FILE, SO IT NEEDS NO KEY. `/api/health` answers only to the board's key, which a run is refused (A11-250), and it holds nothing across a restart. `agent-org doctor` reads these
  * lines instead (`install/doctor-loop.ts`), and the board closes a window over its rows.
  *
+ * THE `loop-hour` CHECK READS TWO MORE FIELDS (HEY-42): the board thread's rolling hour figure as of the minute, and the reads forwarded to that thread. A forwarded read waits on the board thread, which the
+ * doctor's 200 ms bound does not cover, so those are kept apart from `reads`.
+ *
  * ONLY THE REQUEST THREAD WRITES IT, so every call here is `node:fs/promises`: that thread holds no request on a synchronous one (`request-thread-guard.test.ts`).
  */
 import { appendFile, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
-/** One minute of the request thread: when it ended (ms since the epoch), its loop's p99 over it, the runs live at its end, and each page read's duration in ms by path. */
-export type LoopMinute = Readonly<{ at: number; p99Ms: number; live: number; reads: Readonly<Record<string, readonly number[]>> }>;
+/** Each read's durations in ms, by path. */
+export type ReadDurations = Readonly<Record<string, readonly number[]>>;
+
+/**
+ * One minute of the request thread: when it ended (ms since the epoch), its loop's p99 over it, the runs live at its end, and each duration in ms of the page reads it answered itself (`reads`) and of those it
+ * forwarded to the board thread (`forwarded`), by path. `boardHourP99Ms` is the board thread's p99 over its last hour as this thread last heard it, null when it had heard none. A minute written before HEY-42 has
+ * neither of the last two.
+ */
+export type LoopMinute = Readonly<{ at: number; p99Ms: number; live: number; reads: ReadDurations; boardHourP99Ms?: number | null; forwarded?: ReadDurations }>;
 
 /** The most durations a minute keeps of one path: past it the longest are kept, so a percentile over them is never lower than over all. */
 export const READS_A_ROUTE = 2000;
@@ -43,17 +53,31 @@ function minuteOfLine(line: string): LoopMinute[] {
 /** Whether a parsed `value` is a minute. PURE. */
 function isMinute(value: unknown): value is LoopMinute {
   const minute = value as Partial<LoopMinute> | null;
-  return [minute?.at, minute?.p99Ms, minute?.live].every(Number.isFinite) && isReads(minute?.reads);
+  return [minute?.at, minute?.p99Ms, minute?.live].every(Number.isFinite) && isReads(minute?.reads) && hasCheckFields(minute as Partial<LoopMinute>);
 }
+
+/** Whether the two fields the `loop-hour` check reads, `boardHourP99Ms` and `forwarded`, are each absent or of their type. PURE. */
+const hasCheckFields = ({ boardHourP99Ms = null, forwarded = {} }: Partial<LoopMinute>): boolean => (boardHourP99Ms === null || Number.isFinite(boardHourP99Ms)) && isReads(forwarded);
 
 /** Whether a parsed `reads` is durations by path. PURE. */
 const isReads = (reads: unknown): boolean => typeof reads === "object" && reads !== null && Object.values(reads).every(isDurations);
 
 const isDurations = (value: unknown): boolean => Array.isArray(value) && value.every((each) => Number.isFinite(each));
 
+/**
+ * The name a read of `path` with `query` is timed under. A forced re-check of the plugins (`?check`, A11-270) runs their programs for a person who asks once the page is open, so `loop-hour` (HEY-42) is not to
+ * judge it as the page's read. PURE.
+ */
+export const timedAs = (path: string, query: URLSearchParams): string => (query.has("check") ? `${path}?check` : path);
+
+/** The route that `name`, what a read is timed under ({@link timedAs}), is a read of: the doctor's rows count a forced re-check with its route. PURE. */
+export const routeOf = (name: string): string => name.split("?")[0];
+
 export type LoopRecorder = Readonly<{
   /** A page read of `route` that took `ms`, counted in the minute under way. */
   read: (route: string, ms: number) => void;
+  /** A read of `route` the board thread answered, which took `ms`, counted in the minute under way. */
+  forwarded: (route: string, ms: number) => void;
   /** Ends the minute under way with the loop's reading of it, and writes it. Never rejects. */
   minute: (reading: Readonly<{ at: number; p99Ms: number }>) => Promise<void>;
 }>;
@@ -62,19 +86,32 @@ export type LoopRecorderDeps = Readonly<{
   path: string;
   /** How many runs are live now. */
   live: () => number;
+  /** The board thread's p99 over its last hour, or null when none has been heard. */
+  boardHourP99Ms?: () => number | null;
   err?: (line: string) => void;
 }>;
 
-/** Keeps the reads of the minute under way, and appends each finished minute to the file at `path`, saying a failed write to `err`. `live` counts the runs live as a minute ends. */
-export function createLoopRecorder({ path, live, err = (line) => process.stderr.write(line) }: LoopRecorderDeps): LoopRecorder {
-  const reads = new Map<string, number[]>();
+/** Keeps the reads of the minute under way, and appends each finished minute to the file at `path`, saying a failed write to `err`. `live` counts the runs live as a minute ends, and `boardHourP99Ms` gives the board's hour figure. */
+export function createLoopRecorder({ path, live, boardHourP99Ms = () => null, err = (line) => process.stderr.write(line) }: LoopRecorderDeps): LoopRecorder {
+  const reads = readTally();
+  const forwarded = readTally();
   const write = minuteWriter(path, err);
   return {
-    read: (route, ms) => addRead(reads, route, ms),
-    minute: ({ at, p99Ms }) => {
-      const minute = { at, p99Ms, live: live(), reads: longestByRoute(reads) };
+    read: reads.add,
+    forwarded: forwarded.add,
+    minute: ({ at, p99Ms }) => write({ at, p99Ms, live: live(), reads: reads.take(), boardHourP99Ms: boardHourP99Ms(), forwarded: forwarded.take() }),
+  };
+}
+
+/** The reads counted since the last `take`, which answers each path's longest and starts again. */
+function readTally(): Readonly<{ add: LoopRecorder["read"]; take: () => ReadDurations }> {
+  const reads = new Map<string, number[]>();
+  return {
+    add: (route, ms) => addRead(reads, route, ms),
+    take: () => {
+      const taken = longestByRoute(reads);
       reads.clear();
-      return write(minute);
+      return taken;
     },
   };
 }
@@ -87,7 +124,7 @@ function addRead(reads: Map<string, number[]>, route: string, ms: number): void 
 }
 
 /** The minute's `reads`, each path's cut to its longest {@link READS_A_ROUTE}. PURE. */
-const longestByRoute = (reads: ReadonlyMap<string, number[]>): LoopMinute["reads"] => Object.fromEntries([...reads].map(([route, durations]) => [route, longest(durations)]));
+const longestByRoute = (reads: ReadonlyMap<string, number[]>): ReadDurations => Object.fromEntries([...reads].map(([route, durations]) => [route, longest(durations)]));
 
 const longest = (durations: readonly number[]): readonly number[] => (durations.length <= READS_A_ROUTE ? durations : [...durations].sort((a, b) => b - a).slice(0, READS_A_ROUTE));
 

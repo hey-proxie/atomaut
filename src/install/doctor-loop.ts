@@ -7,7 +7,8 @@
  *
  * A FAILING ROW SAYS WHEN ITS LATEST SLOW MINUTE ENDED (`at`). The row looks back an hour, so a window that has just begun would otherwise fail on minutes from before it.
  */
-import { parseMinutes, type LoopMinute } from "../ticket-mode/loop-minutes.ts";
+import { clock, counted, nearestRank } from "../lib/reading-words.ts";
+import { parseMinutes, routeOf, type LoopMinute } from "../ticket-mode/loop-minutes.ts";
 import type { Check } from "./doctor.ts";
 
 const HOUR_MS = 60 * 60_000;
@@ -49,12 +50,6 @@ const judged = (name: string, { failedAt, detail, fix }: Readonly<{ failedAt: nu
 /** When the last of `minutes` ended, or undefined for none. PURE. */
 const latest = (minutes: readonly LoopMinute[]): number | undefined => (minutes.length === 0 ? undefined : Math.max(...minutes.map((minute) => minute.at)));
 
-/** The time of day of `at`, to the minute, in UTC. PURE. */
-export const clock = (at: number): string => `${new Date(at).toISOString().slice(11, 16)}Z`;
-
-/** `count` of `one`, in the plural unless it is one. PURE. */
-export const counted = (count: number, one: string): string => `${count} ${one}${count === 1 ? "" : "s"}`;
-
 /** Each route's p99 over every read of `minutes`, the slowest first. PURE. */
 function pageReadsRow(minutes: readonly LoopMinute[]): Check {
   const routes = routesOf(minutes);
@@ -68,7 +63,8 @@ function pageReadsRow(minutes: readonly LoopMinute[]): Check {
 }
 
 /** Whether `minute` holds a read of one of `routes` that took the limit or more. PURE. */
-const hadSlowRead = (minute: LoopMinute, routes: readonly Route[]): boolean => routes.some(({ route }) => minute.reads[route]?.some((ms) => ms >= READ_LIMIT_MS));
+const hadSlowRead = (minute: LoopMinute, routes: readonly Route[]): boolean =>
+  Object.entries(minute.reads).some(([name, durations]) => routes.some(({ route }) => route === routeOf(name)) && durations.some((ms) => ms >= READ_LIMIT_MS));
 
 /** The routes read in `minutes`, the slowest p99 first. PURE. */
 function routesOf(minutes: readonly LoopMinute[]): Route[] {
@@ -78,12 +74,12 @@ function routesOf(minutes: readonly LoopMinute[]): Route[] {
 /** Every duration of `minutes`, by route. PURE. */
 function durationsByRoute(minutes: readonly LoopMinute[]): Map<string, number[]> {
   const routes = new Map<string, number[]>();
-  for (const [route, durations] of minutes.flatMap((minute) => Object.entries(minute.reads))) routes.set(route, [...(routes.get(route) ?? []), ...durations]);
+  for (const [name, durations] of minutes.flatMap((minute) => Object.entries(minute.reads))) {
+    const route = routeOf(name);
+    routes.set(route, [...(routes.get(route) ?? []), ...durations]);
+  }
   return routes;
 }
-
-/** The nearest rank of `share` (0.99 is the p99) in `durations`, which holds at least one: the smallest with that share of them at or below it. PURE. */
-export const nearestRank = (durations: readonly number[], share: number): number => [...durations].sort((a, b) => a - b)[Math.ceil(durations.length * share) - 1];
 
 /** The `slowest` route, which a list holds at least, and the few of the `rest` after it. PURE. */
 function slowestWords([slowest, ...rest]: readonly Route[]): string {

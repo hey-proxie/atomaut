@@ -21,7 +21,8 @@ import { isInstalled, mergesIn, type InstalledReads } from "./installed.ts";
 import { closeObserved, filedKeys, observedChecks, watchedCiHistories, watchedReviewUrls, watchedSources, watchedStackMerges, watchesSweep, watchWindows, withFiledBaselines, type DoctorLine, type ObserveFacts, type Sighting } from "./observe.ts";
 import { plannedChecksLeniently } from "./plan-section.ts";
 import { stackSettlesSaid, type KeptSettles } from "./stack-settles-read.ts";
-import { afterMergeChecksPath, changeChecks, loadChecks, saveChecks } from "./store.ts";
+import { afterMergeChecksPath, changeChecks, loadChecks, loadLoopReadings, saveChecks } from "./store.ts";
+import { adoptChecks } from "./adopted.ts";
 
 /**
  * One sweep, run at the end of each tracker refresh: every After-merge line a run listed (A11-173) that has no record yet becomes an open check, with what its ticket's plan says of it, so a check outlives its run's
@@ -33,7 +34,8 @@ export async function syncAfterMergeChecks(ctx: PoolContext): Promise<void> {
   const { settings, now } = ctx;
   const path = afterMergeChecksPath(settings.stateDir);
   const swept = await attemptAsync(async () => {
-    await closeWhatTheBoardSaw(ctx, path, seedListedChecks(ctx));
+    seedListedChecks(ctx);
+    await closeWhatTheBoardSaw(ctx, path);
     changeChecks(path, (before) => markOverdue(markShownToPerson(before, now()), now()));
     queueCheckRuns(ctx, installedReader(ctx));
     fileFollowUps(ctx, followUpsSaid);
@@ -73,8 +75,10 @@ function installedReader(ctx: PoolContext): (check: CheckRecord) => boolean {
  * Pass each check the board watches and saw happen, with its evidence, after recording the dependency sweep's filed tickets on each `sweep-ticket` check that began to watch in this sweep, so only a ticket filed
  * later passes it. Then each windowed check is looked at once (A11-302): failed on the first breach, passed when its window closes clean, handed to an agent when the board cannot say; and an event the board waited a week for
  * and did not see hands its check to an agent.
+ * An adopted check (HEY-42) is made the board's before anything is read, so its source is read in this sweep.
  */
-async function closeWhatTheBoardSaw(ctx: PoolContext, path: string, file: ChecksFile): Promise<void> {
+async function closeWhatTheBoardSaw(ctx: PoolContext, path: string): Promise<void> {
+  const file = changeChecks(path, (before) => adoptChecks(before, ctx.now()));
   const facts = await observeFacts(ctx, file);
   const { dependencyTickets } = facts;
   const watched = dependencyTickets === null ? file : changeChecks(path, (before) => withFiledBaselines(before, filedKeys(dependencyTickets)));
@@ -128,7 +132,7 @@ const ciKey = (repository: string, workflow: string, branch: string | undefined)
 
 /**
  * What the board reads to pass or fail a watched check: the dependency sweep's file, read only while a check watches it (null when none does, or it cannot be read), the queue, a pull request's review through the code host, and, for the
- * windowed specs (A11-302) and only while one watches them, the code host's failed runs and the stacked pull requests it says were settled (HEY-23), this host's doctor, the CI ledger (HEY-26) and whether a ticket's change is installed. The releases of a repository have no reader on this host: a `release-assets` window the
+ * windowed specs (A11-302) and only while one watches them, the code host's failed runs and the stacked pull requests it says were settled (HEY-23), this host's doctor, the CI ledger (HEY-26), the instance's minutes and draw reports (HEY-42) and whether a ticket's change is installed. The releases of a repository have no reader on this host: a `release-assets` window the
  * board cannot read is handed to an agent when it closes.
  */
 async function observeFacts(ctx: PoolContext, file: ChecksFile): Promise<ObserveFacts> {
@@ -136,6 +140,7 @@ async function observeFacts(ctx: PoolContext, file: ChecksFile): Promise<Observe
   const sources = watchedSources(file);
   const doctor = sources.has("doctor") ? await hostDoctor(ctx) : null;
   const ledger = sources.has("ci-total") ? ciLedger(ciDaysPath(settings.stateDir), now()) : null;
+  const loop = sources.has("loop-hour") ? loopReadings(settings.stateDir) : null;
   // The code host answers a promise (contract 2.0) and the readers of the facts are pure, so what the open checks name is read here, once, before they look.
   const reviews = new Map(await Promise.all(watchedReviewUrls(file).map(async (url) => [url, await reviewOn(codeHost, url)] as const)));
   // One watch after another: they share what was read of a run, and a run is read once.
@@ -152,6 +157,7 @@ async function observeFacts(ctx: PoolContext, file: ChecksFile): Promise<Observe
     doctor: (host) => (isThisHost(host) ? doctor?.lines ?? null : null),
     doctorReadAt: doctor?.at,
     ciLedger: () => ledger,
+    loopReadings: () => loop,
     installed: installedReader(ctx),
   };
 }
@@ -227,6 +233,16 @@ function ciLedger(path: string, now: number): CiLedger | null {
     return loadLedger(path) ?? emptyLedger(now);
   } catch (err) {
     log(`the CI ledger ${path} could not be read for the After-merge checks that watch it: ${messageOf(err)}`);
+    return null;
+  }
+}
+
+/** What a `loop-hour` watch of the board in `stateDir` is judged on, or null when a file of it cannot be read, which is logged: no check is judged on a file the board could not read. */
+function loopReadings(stateDir: string): ReturnType<typeof loadLoopReadings> | null {
+  try {
+    return loadLoopReadings(stateDir);
+  } catch (err) {
+    log(`the instance's minute record and draw reports in ${stateDir} could not be read for the After-merge checks that watch them: ${messageOf(err)}`);
     return null;
   }
 }

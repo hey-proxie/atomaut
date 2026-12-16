@@ -50,7 +50,23 @@ test("a minute holds its own reads, to 0.1 ms, and the runs live as it ends", as
   await recorder.minute({ at: START, p99Ms: 3.2 });
   live = 0;
   await recorder.minute({ at: START + MINUTE, p99Ms: 0 });
-  assert.deepEqual(read(path), [{ at: START, p99Ms: 3.2, live: 2, reads: { "/api/config": [12.3] } }, { at: START + MINUTE, p99Ms: 0, live: 0, reads: {} }]);
+  assert.deepEqual(read(path), [{ at: START, p99Ms: 3.2, live: 2, reads: { "/api/config": [12.3] }, boardHourP99Ms: null, forwarded: {} },
+    { at: START + MINUTE, p99Ms: 0, live: 0, reads: {}, boardHourP99Ms: null, forwarded: {} }]);
+});
+
+test("HEY-42: a minute holds the board's hour figure and the forwarded reads, apart from the reads the doctor judges", async () => {
+  const path = loopMinutesPath(tmpDir("loop-minutes-"));
+  const recorder = createLoopRecorder({ path, live: () => 1, boardHourP99Ms: () => 62 });
+  recorder.forwarded("/api/lessons", 500);
+  await recorder.minute({ at: START, p99Ms: 1 });
+  assert.deepEqual(read(path), [{ at: START, p99Ms: 1, live: 1, reads: {}, boardHourP99Ms: 62, forwarded: { "/api/lessons": [500] } }]);
+  assert.equal(loopRows(readFileSync(path, "utf8"), START, path)[1].name, "live-run hour", "the doctor sees no page read");
+});
+
+test("HEY-42: a line written before the two fields still reads, and one whose fields are not of their type does not", () => {
+  const old = { at: START, p99Ms: 1, live: 1, reads: {} };
+  const lines = [old, { ...old, boardHourP99Ms: "62" }, { ...old, forwarded: { "/api/lessons": 5 } }].map((line) => JSON.stringify(line)).join("\n");
+  assert.deepEqual(parseMinutes(lines), [old]);
 });
 
 test(`a minute keeps at most ${READS_A_ROUTE} durations of a route, the longest`, async () => {
@@ -116,6 +132,34 @@ test("the request thread writes each minute the reads it answered itself, by pat
   }
 });
 
+test("HEY-42: a forced re-check of the plugins is timed apart from the read a page opens with", async () => {
+  const thread = await startedThread();
+  try {
+    await assertTimesAReCheckApart(thread);
+  } finally {
+    thread.stop();
+  }
+});
+
+test("HEY-42: a minute records the hour figure of the board thread's latest snapshot", async () => {
+  const thread = await startedThread({ loop: { lastHour: { p99Ms: 62 } } });
+  try {
+    thread.endMinute();
+    await written(thread.path).then(() => assert.equal(read(thread.path)[0].boardHourP99Ms, 62));
+  } finally {
+    thread.stop();
+  }
+});
+
+/** Reads the plugins on `port` as a page opens them and then with a forced re-check, ends the minute with `endMinute` and asserts the file at `path` holds each under its own name. */
+async function assertTimesAReCheckApart({ port, path, endMinute }: Awaited<ReturnType<typeof startedThread>>): Promise<void> {
+  await statusOf(port, "/api/plugins");
+  await statusOf(port, "/api/plugins?check");
+  endMinute();
+  await written(path);
+  assert.deepEqual(Object.entries(read(path)[0].reads).map(([name, durations]) => [name, durations.length]), [["/api/plugins", 1], ["/api/plugins?check", 1]]);
+}
+
 /** Makes one request of each kind of the request thread on `port`, ends its minute with `endMinute` and asserts what the file at `path` holds of them. */
 async function assertRecordsItsOwnReads({ port, path, endMinute }: Awaited<ReturnType<typeof startedThread>>): Promise<void> {
   const startedAt = Date.now();
@@ -133,6 +177,8 @@ async function assertRecordsItsOwnReads({ port, path, endMinute }: Awaited<Retur
   assert.deepEqual(rest, []);
   assert.equal(minute.live, 1, "the running run, not the queued one");
   assert.deepEqual(Object.entries(minute.reads).map(([route, durations]) => [route, durations.length]), [["/api/config", 1], ["/api/writer", 2], ["/api/tickets", 1]]);
+  assert.deepEqual(Object.entries(minute.forwarded ?? {}).map(([route, durations]) => [route, durations.length]), [["/api/session-asks", 1]], "HEY-42: a forwarded read is kept apart, and a write is not a read");
+  assert.equal(minute.boardHourP99Ms, null, "the board thread has sent no figures");
   assert.ok(minute.reads["/api/config"].every((ms) => ms >= 0 && ms < 10_000));
   assert.ok(minute.p99Ms >= 0 && minute.at >= startedAt - MINUTE);
 }
@@ -147,11 +193,11 @@ async function written(path: string): Promise<void> {
 }
 
 /**
- * A started request thread on a free port, its minutes ended by hand. The server warms the plugins' checks in child processes as it starts, so their `PATH` holds nothing: they run no `gh` of the machine's.
+ * A started request thread on a free port whose board thread sent `figures`, its minutes ended by hand. The server warms the plugins' checks in child processes as it starts, so their `PATH` holds nothing: they run no `gh` of the machine's.
  */
-async function startedThread() {
+async function startedThread(figures: unknown = null) {
   const port = await freePort();
-  const data = requestData(port);
+  const data = requestData(port, figures);
   const board = standInBoard();
   const minutes: (() => void)[] = [];
   const machinePath = process.env.PATH;
@@ -166,15 +212,15 @@ async function startedThread() {
   return { port, path: loopMinutesPath(data.settings.stateDir), endMinute: () => minutes[0](), stop };
 }
 
-/** What the request thread starts with over a throwaway host on `port`: one run running and one queued. */
-function requestData(port: number): RequestThreadData {
+/** What the request thread starts with over a throwaway host on `port`: one run running and one queued, and the board thread's `figures`. */
+function requestData(port: number, figures: unknown): RequestThreadData {
   const dir = tmpDir("request-minutes-");
   const keyPath = join(dir, "linear-key");
   writeFileSync(keyPath, "placeholder\n", { mode: 0o600 });
   const settings = parseTicketSettings(captureHost({ checkout: dir, stateDir: join(dir, "state"), binDir: join(dir, "bin"), port, uiPort: port + 1, keyPath }));
   const queue = { max: 2, paused: false, entries: [{ ticket: { key: "NBF-1" }, phase: "running" }, { ticket: { key: "NBF-2" }, phase: "queued" }] };
   const snapshot = { queue, held: null, pullReviews: {}, claimWarning: null, hostAlerts: [], reviewerState: null, terminal: null, update: { version: "v1", note: null, next: null }, loop: null, blocking: [],
-    figures: null, githubCalls: null, at: 0 } as unknown as RequestThreadData["snapshot"];
+    figures, githubCalls: null, at: 0 } as unknown as RequestThreadData["snapshot"];
   return { role: REQUEST_THREAD, settings, key: KEY, claimant: claimantOf(settings), paths: { queuePath: join(dir, "queue.json"), choicePath: join(dir, "choice.json") },
     snapshot, toolVersion: "v0.1.0", agentOrgVersion: "0.1.0" };
 }
