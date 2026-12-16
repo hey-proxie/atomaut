@@ -6,7 +6,8 @@
 import type { ServiceRow, HostRead } from "../ticket-mode/host-route.ts";
 import type { StatusFile } from "../install/update-safety.ts";
 import { compareReleaseTags, isReleaseTag } from "../lib/release-tag.ts";
-import { amountWords, gbWords, HOLD_AT_PERCENT, LIFT_UNDER_PERCENT, MEMORY_HOLD_PREFIX, percentWords, usedPercent } from "../ticket-mode/host-memory/words.ts";
+import type { HostMemory } from "../ticket-mode/host-memory/reading.ts";
+import { amountWords, gbWords, HOLD_AT_PERCENT, LIFT_UNDER_PERCENT, MEMORY_HOLD_PREFIX, percentWords, startsHold, usedPercent } from "../ticket-mode/host-memory/words.ts";
 import { agoWords } from "./cap.ts";
 
 /** When the lines are said, and why the board holds every start, when `/api/health` says it does. */
@@ -24,8 +25,14 @@ function memoryLines({ memory, runs }: HostRead, holding: string | null): string
   if ("unavailable" in memory) return [`Memory: unknown (${memory.unavailable})`];
   const top = runs?.[0];
   const largest = top === undefined ? "" : `; largest run ${top.run} (${gbWords(top.bytes)})`;
-  const line = usedPercent(memory) >= HOLD_AT_PERCENT ? `at or past ${HOLD_AT_PERCENT}%` : `not yet under ${LIFT_UNDER_PERCENT}%`;
-  return [`Memory: ${percentWords(memory)} used ${amountWords(memory)}${largest}${holding?.startsWith(MEMORY_HOLD_PREFIX) === true ? `, ${line}: the board starts nothing` : ""}`];
+  return [`Memory: ${percentWords(memory)} used ${amountWords(memory)}${largest}${heldWords(memory, holding)}`];
+}
+
+/** How the line of `memory` ends while `holding` says the memory hold stands, else nothing. PURE. */
+function heldWords(memory: HostMemory, holding: string | null): string {
+  if (holding?.startsWith(MEMORY_HOLD_PREFIX) !== true) return "";
+  const stands = startsHold(usedPercent(memory)) ? `at or past ${HOLD_AT_PERCENT}%` : `not yet under ${LIFT_UNDER_PERCENT}%`;
+  return `, ${stands}: the board starts nothing`;
 }
 
 /** The auto-update line: when it last checked, from the status file's `checkedAt`. PURE. */

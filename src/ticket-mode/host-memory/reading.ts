@@ -11,7 +11,7 @@ import { RUNS_SLICE } from "../../install/service-memory.ts";
 import { MEMINFO_ENV, MEMINFO_PATH } from "../../spawn-memory-floor.ts";
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 
-/** A run may name the runs' cgroup directory, which is what lets a test read one without a slice. The host never sets it. */
+/** A test may name the runs' cgroup directory here, which lets it read one without a slice. The host never sets it. */
 export const RUNS_CGROUP_ENV = "AGENT_ORG_RUNS_CGROUP";
 
 const CGROUP_ROOT = "/sys/fs/cgroup";
@@ -37,6 +37,9 @@ export type MemorySeams = Readonly<{
 
 /** A run's scope, or a heavy command's: the unit is what comes before the first `-` after `agent-org-run-`, which a run's id cannot hold. */
 const RUN_SCOPE = /^(agent-org-run-[^-]+)-.*\.scope$/;
+
+/** The machine's memory and its runs' as they are now. */
+export const readLiveMemory = (): Promise<MemoryReading> => readMemory(liveMemorySeams());
 
 /** The host's memory as `seams` read it now. */
 export async function readMemory(seams: MemorySeams): Promise<MemoryReading> {

@@ -318,6 +318,7 @@ export async function fill(ctx: PoolContext): Promise<void> {
   if (ctx.fillState.isStopping()) return holdForStop(ctx);
   // One turn first: a pass asked for by code that is still running (a watch that queued a round and asked for a tick) decides after that code has finished, as it did when this awaited the reads.
   await Promise.resolve();
+  const short = deps.memory === undefined ? null : await memoryHold(ctx, deps.memory);
   // The workspaces the watch just asked herdr to close are closed first, so the listing below never reads one that is closing as a leftover or an agent that holds a name (A11-282).
   if (closesOut(ctx)) await closesSettled(ctx);
   // A round or a talk session never starts beside an agent that holds its Claude session or its name (A11-154): one that works holds it back, a leftover is closed.
@@ -332,8 +333,6 @@ export async function fill(ctx: PoolContext): Promise<void> {
   // The instance may have been told to stop during the waits above (A11-504): the stop counted the runs starting then, so a run this pass recorded now would be cut off by the exit.
   if (ctx.fillState.isStopping()) return holdForStop(ctx);
   noteFillHeld(ctx, heldRuns(store.get(), at));
-  const short = deps.memory === undefined ? null : await memoryHold(ctx, deps.memory);
-  if (ctx.fillState.isStopping()) return holdForStop(ctx);
   // A breaking update that is draining (A11-169) starts nothing: no run, no round, no talk session, no publish run and no new-ticket run, until the update has applied and the record is gone.
   if (isDraining(ctx)) {
     // The pass did what a draining board does, which is start nothing: it is a completed pass that ended early on purpose, so a drain that lasts is not a stalled board (A11-363).
@@ -424,7 +423,8 @@ async function preflightHold(ctx: PoolContext): Promise<string | null> {
 
 /**
  * A pass of `ctx` on a host short of memory (HEY-141): it starts nothing, and is a completed pass that ended early on purpose. `holding` carries `reason`, in the figures of now; the log says `said` once, the hold as it began.
- * `fill()` asks on every pass, not only when a start is due, since the card and the message do not wait for a queue; a pool given no reader asks nothing and takes no turn.
+ * `fill()` asks on every pass, not only when a start is due, since the card and the message do not wait for a queue; a pool given no reader asks nothing and takes no turn. It asks before the queued rounds and talk
+ * sessions are settled, so nothing waits between settling one and starting it: one queued while the read is out is settled too (A11-154).
  */
 function holdForMemory(ctx: PoolContext, { reason, said }: MemoryHold): void {
   noteFillHolding(ctx, reason);

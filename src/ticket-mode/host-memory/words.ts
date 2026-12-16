@@ -35,16 +35,17 @@ export const percentWords = (memory: HostMemory): string => `${Math.floor(usedPe
 export const amountWords = (memory: HostMemory): string =>
   `(${inGb(memory.totalBytes - memory.availableBytes)} of ${gbWords(memory.totalBytes)}), swap ${inGb(memory.swapTotalBytes - memory.swapFreeBytes)} of ${gbWords(memory.swapTotalBytes)}`;
 
-/**
- * What a run is called where no queue says which it is: its ticket's key, which its `unit` holds with `_` for `-` (`scope.ts`'s `runUnitName`), else the unit itself, as for a run of the board's own. PURE.
- */
-export function runLabel({ unit }: Pick<RunMemory, "unit">): string {
+/** What a run is called where no queue says which it is: its ticket's key, else its unit, both of which `run` gives. PURE. */
+export const runLabel = (run: Pick<RunMemory, "unit">): string => ticketKeyOf(run) ?? run.unit;
+
+/** The ticket's key a run's `unit` holds, with `_` for `-` (`scope.ts`'s `runUnitName`), or null for a unit that holds none, as of a run of the board's own. PURE. */
+export function ticketKeyOf({ unit }: Pick<RunMemory, "unit">): string | null {
   const ticket = /^agent-org-run-([A-Z][A-Z0-9]*)_(\d+)$/.exec(unit);
-  return ticket === null ? unit : `${ticket[1]}-${ticket[2]}`;
+  return ticket === null ? null : `${ticket[1]}-${ticket[2]}`;
 }
 
 /** Why nothing starts while the hold stands, in the figures of `memory`. A hold that stands under the line it began at says that it began there. PURE. */
 export function holdSentence(memory: HostMemory): string {
-  const line = usedPercent(memory) >= HOLD_AT_PERCENT ? `at or past ${HOLD_AT_PERCENT}%` : `which reached ${HOLD_AT_PERCENT}%`;
-  return `${MEMORY_HOLD_PREFIX}the host's memory is ${percentWords(memory)} used ${amountWords(memory)}, ${line}; nothing starts until it is under ${LIFT_UNDER_PERCENT}%`;
+  const stands = startsHold(usedPercent(memory)) ? `at or past ${HOLD_AT_PERCENT}%` : `which reached ${HOLD_AT_PERCENT}%`;
+  return `${MEMORY_HOLD_PREFIX}the host's memory is ${percentWords(memory)} used ${amountWords(memory)}, ${stands}; nothing starts until it is under ${LIFT_UNDER_PERCENT}%`;
 }

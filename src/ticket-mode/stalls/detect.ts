@@ -50,15 +50,18 @@ export type Named = Readonly<{ kind: string; key: string | null; reason: string;
 /** What one run came to: its signal (null when it is not stalled), or unknown when a pull request of it could not be read. */
 export type RunReading = Readonly<{ signal: BoardSignal | null }> | "unknown";
 
+/** The kinds of item that name a run or a pull request and say nothing of why it went quiet. */
+const EXPLAINS_NO_STALL: ReadonlySet<string> = new Set(["stalled", "host-memory"]);
+
 /**
  * Whether `others`, the items that are not stalls, already explain a stall of `target`: a pull request's address is explained by an item that has it as its `target` or names its label in its reason, and a run's ticket key by an
- * item about that key. A stalled item never explains another stalled item. PURE.
+ * item about that key. A stalled item never explains another stalled item, and the `host-memory` item explains none (HEY-141): a run is not quiet because it uses the most memory. PURE.
  * @param target the address of a pull request, or the key of a run's ticket
  * @param others the items of the list, or the board's other signals
  */
 export function explainedBy(target: string, others: readonly Named[]): boolean {
   const isPull = target.startsWith("https://");
-  return others.some((other) => other.kind !== "stalled" && (isPull ? other.target === target || namesPull(other.reason, target) : other.key === target));
+  return others.some((other) => !EXPLAINS_NO_STALL.has(other.kind) && (isPull ? other.target === target || namesPull(other.reason, target) : other.key === target));
 }
 
 /**

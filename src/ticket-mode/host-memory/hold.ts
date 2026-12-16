@@ -3,8 +3,10 @@
  * The pool's hold on starts while the host runs short of memory (HEY-141): `fill()` asks it on each pass. While it stands nothing starts, one `host-memory` board signal names the largest run, and that run's
  * worker is told once. The board kills nothing for memory: the caps of `run-scope/` do that.
  *
- * THE HOLD OUTLIVES A RESTART OF THE INSTANCE THROUGH ITS OWN SIGNAL. An instance that starts while its signal is on file takes the hold as standing and its worker as told, so a restart at 82% neither starts
- * runs into the shortage nor tells the worker again.
+ * ONLY A RUNNING RUN IS TYPED INTO. A parked run waits on a person, and typing into it would set its agent working: the board would then drop the question it parked on.
+ *
+ * THE HOLD OUTLIVES A RESTART OF THE INSTANCE THROUGH ITS OWN SIGNAL, whose `target` is the run whose worker was told. An instance that starts while the signal is on file takes the hold as standing, so a restart
+ * at 82% neither starts runs into the shortage nor tells a worker again.
  */
 import { withinTime } from "../../install/time-limit.ts";
 import { attempt } from "../../lib/attempt.ts";
@@ -12,25 +14,31 @@ import { type BoardSignal, loadSignals, setSignals } from "../board-signals/stor
 import type { PoolContext } from "../pool-context.ts";
 import { tellFromBoard } from "../pool-pane-input.ts";
 import { log, messageOf } from "../pool-state.ts";
-import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { type Entry, isLive } from "../queue/queue-entries-and-outcomes.ts";
 import { runUnitName } from "../run-scope/scope.ts";
 import type { MemoryReading, RunMemory } from "./reading.ts";
-import { gbWords, holdSentence, keepsHold, LIFT_UNDER_PERCENT, percentWords, runLabel, startsHold, usedPercent } from "./words.ts";
+import { gbWords, holdSentence, keepsHold, LIFT_UNDER_PERCENT, percentWords, startsHold, ticketKeyOf, usedPercent } from "./words.ts";
 
 /** A reading that has figures. */
 type Figures = Exclude<MemoryReading, Readonly<{ unavailable: string }>>;
 
-/** What the pool keeps of the hold between passes. `since` is when the hold that stands began, `said` the sentence it began with, `signalled` the signal list last written and `telling` the message under way. */
-export type MemoryHoldState = { restored: boolean; since: number | null; said: string | null; told: boolean; unreadableSaid: boolean; signalled: string | null; telling: Promise<void> };
+/**
+ * What the pool keeps of the hold between passes. `since` is when the hold that stands began, `said` the sentence it began with, `told` the key of the run whose worker was told, `passedOver` the largest run last said to be
+ * one that cannot be told, `signalled` the signal list last written and `telling` the message under way.
+ */
+export type MemoryHoldState = {
+  restored: boolean; since: number | null; said: string | null; told: string | null; passedOver: string | null; unreadableSaid: boolean; unwrittenSaid: boolean; signalled: string | null; telling: Promise<void>;
+};
 
 /** A pool's hold state before anything has been read. */
-export const newMemoryHoldState = (): MemoryHoldState => ({ restored: false, since: null, said: null, told: false, unreadableSaid: false, signalled: null, telling: Promise.resolve() });
+export const newMemoryHoldState = (): MemoryHoldState =>
+  ({ restored: false, since: null, said: null, told: null, passedOver: null, unreadableSaid: false, unwrittenSaid: false, signalled: null, telling: Promise.resolve() });
 
 /** A hold that stands: `reason` as the figures are now, and `said` as it was when the hold began, which the log says once. */
 export type MemoryHold = Readonly<{ reason: string; said: string }>;
 
-/** The run that uses the most: the ticket's key when it is a ticket's run, what it is called, and what it uses. */
-type Largest = Readonly<{ key: string | null; name: string; bytes: number }>;
+/** The run that uses the most: the ticket's key when it is a ticket's run, what it is called, what it uses, and the board's entry for it when it has one. */
+type Largest = Readonly<{ key: string | null; name: string; bytes: number; entry: Entry | undefined }>;
 
 /** The hold on the starts of the pool `ctx` as `read` finds the host's memory now, or null when nothing is held. A reading that cannot be made holds nothing. Never throws. */
 export async function memoryHold(ctx: PoolContext, read: () => Promise<MemoryReading>): Promise<MemoryHold | null> {
@@ -59,7 +67,7 @@ function restore(ctx: PoolContext): void {
   state.restored = true;
   const signal = filedSignal(ctx);
   if (signal === undefined) return;
-  Object.assign(state, { since: signal.since ?? ctx.now(), said: signal.reason, told: true, signalled: JSON.stringify([signal]) });
+  Object.assign(state, { since: signal.since ?? ctx.now(), said: signal.reason, told: signal.target ?? null, signalled: JSON.stringify([signal]) });
 }
 
 /** The `host-memory` signal on the board's file of `ctx`, if there is one and the file can be read. */
@@ -75,14 +83,14 @@ function hold(ctx: PoolContext, reading: Figures): MemoryHold {
   state.since ??= ctx.now();
   state.said ??= reason;
   const largest = largestRun(ctx, reading.runs);
-  writeSignal(ctx, [signalOf({ reason, since: state.since, largest })]);
   tell(ctx, reading, largest);
+  writeSignal(ctx, [signalOf({ reason, since: state.since, largest, told: state.told })]);
   return { reason, said: state.said };
 }
 
 /** A pass of `ctx` that holds nothing on the figures `reading`: a hold that stood is over, and its signal is cleared. */
 function lift(ctx: PoolContext, reading: Figures): null {
-  if (ctx.memoryHold.since !== null) log(`fill: the host's memory is ${percentWords(reading)} used, under ${LIFT_UNDER_PERCENT}%, so runs start again`);
+  if (ctx.memoryHold.since !== null) log(`fill: the host's memory is ${percentWords(reading)} used, under ${LIFT_UNDER_PERCENT}%, so the hold on starts for memory is over`);
   release(ctx);
   return null;
 }
@@ -99,7 +107,7 @@ function unreadable(ctx: PoolContext, why: string): null {
 /** Forget the hold of `ctx`, and clear its signal if one was written. */
 function release(ctx: PoolContext): void {
   const state = ctx.memoryHold;
-  Object.assign(state, { since: null, said: null, told: false });
+  Object.assign(state, { since: null, said: null, told: null, passedOver: null });
   if (state.signalled !== null) writeSignal(ctx, []);
 }
 
@@ -107,22 +115,23 @@ function release(ctx: PoolContext): void {
 function largestRun(ctx: PoolContext, runs: readonly RunMemory[]): Largest | null {
   const top = runs[0];
   if (top === undefined) return null;
-  const entry = ctx.store.get().entries.find((each) => runOf(each) === top.unit);
-  const label = runLabel(top);
-  const key = entry?.ticket.key ?? (label === top.unit ? null : label);
-  return { key, name: key ?? label, bytes: top.bytes };
+  const members = ctx.store.get().entries.filter((each) => runOf(each) === top.unit);
+  const entry = members.find((each) => each.phase === "running") ?? members[0];
+  const key = entry?.ticket.key ?? ticketKeyOf(top);
+  return { key, name: key ?? top.unit, bytes: top.bytes, entry };
 }
 
 /** The unit the run of `entry` is capped under. PURE. */
 const runOf = (entry: Entry): string => runUnitName(entry.batch ?? entry.ticket.key);
 
-/** The one signal of a hold, which `reason` says, standing `since`, over the `largest` run. Its `act` names `stop` only for a run it can stop. PURE. */
-function signalOf({ reason, since, largest }: Readonly<{ reason: string; since: number; largest: Largest | null }>): BoardSignal {
+/** The one signal of a hold, which `reason` says, standing `since`, over the `largest` run, with the run whose worker was `told`. Its `act` names `stop` only for a live run, the only kind it ends. PURE. */
+function signalOf({ reason, since, largest, told }: Readonly<{ reason: string; since: number; largest: Largest | null; told: string | null }>): BoardSignal {
   const lifts = `the hold lifts by itself under ${LIFT_UNDER_PERCENT}%`;
   return {
     kind: "host-memory", key: largest?.key ?? null, since,
     reason: largest === null ? reason : `${reason}; the largest run is ${largest.name} at ${gbWords(largest.bytes)}`,
-    act: (largest?.key ?? null) === null ? `no board action: ${lifts}` : `\`stop\` that run if its memory does not fall; ${lifts}`,
+    act: largest?.entry !== undefined && isLive(largest.entry) ? `\`stop\` that run if its memory does not fall; ${lifts}` : `no board action: ${lifts}`,
+    ...(told === null ? {} : { target: told }),
   };
 }
 
@@ -131,20 +140,40 @@ function writeSignal(ctx: PoolContext, signals: readonly BoardSignal[]): void {
   const text = JSON.stringify(signals);
   if (ctx.memoryHold.signalled === text) return;
   const written = attempt(() => setSignals(ctx.settings.stateDir, "host-memory", signals));
-  if (!written.ok) return log(`host memory: the card could not be written, so it is tried again on the next pass: ${messageOf(written.error).split("\n")[0]}`);
   const state = ctx.memoryHold;
+  if (!written.ok) return sayUnwritten(ctx, messageOf(written.error).split("\n")[0]!);
+  state.unwrittenSaid = false;
   state.signalled = signals.length === 0 ? null : text;
 }
 
-/** Tell the `largest` run of the hold of `ctx`, on the figures `reading`, once: a run that cannot be typed into is said in the log, and the card still names it. */
+/** Say once, while it lasts, that the card of `ctx` could not be written, for `why`. */
+function sayUnwritten(ctx: PoolContext, why: string): void {
+  const state = ctx.memoryHold;
+  if (!state.unwrittenSaid) log(`host memory: the card could not be written, so it is tried again on each pass: ${why}`);
+  state.unwrittenSaid = true;
+}
+
+/** Tell the `largest` run of the hold of `ctx`, on the figures `reading`, once: the message stays owed while the largest is a run that cannot be told. A refused typing is said, and the card still names the run. */
 function tell(ctx: PoolContext, reading: Figures, largest: Largest | null): void {
   const state = ctx.memoryHold;
-  if (state.told || largest === null) return;
-  state.told = true;
-  if (largest.key === null) return log(`host memory: the largest run, ${largest.name}, is no ticket's, so no worker is told`);
-  const text = `The host's memory is ${percentWords(reading)} used and your run is the largest (${gbWords(largest.bytes)}). Stop or shrink the heavy command you are running now, and run heavy parallel commands under systemd-run as your brief says.`;
-  state.telling = tellFromBoard(ctx, largest.key, text).then(
+  if (state.told !== null || largest === null) return;
+  const { entry, name } = largest;
+  if (entry?.phase !== "running") return passOver(ctx, name);
+  const { key } = entry.ticket;
+  state.told = key;
+  state.telling = tellFromBoard(ctx, key, workerWords(reading, largest.bytes)).then(
     () => {},
-    (err: unknown) => log(`host memory: ${largest.key}'s worker was not told (${messageOf(err).split("\n")[0]})`),
+    (err: unknown) => log(`host memory: ${key}'s worker was not told (${messageOf(err).split("\n")[0]})`),
   );
+}
+
+/** What the worker of the largest run is told: the figures of `reading`, and the `bytes` its run uses. PURE. */
+const workerWords = (reading: Figures, bytes: number): string =>
+  `The host's memory is ${percentWords(reading)} used and your run is the largest (${gbWords(bytes)}). Stop or shrink the heavy command you are running now, and run heavy parallel commands under systemd-run as your brief says.`;
+
+/** Say that the largest run, `name`, is not one the board of `ctx` types into, once while it stays the largest. */
+function passOver(ctx: PoolContext, name: string): void {
+  const state = ctx.memoryHold;
+  if (state.passedOver !== name) log(`host memory: the largest run, ${name}, is not a running ticket run, so no worker is told`);
+  state.passedOver = name;
 }

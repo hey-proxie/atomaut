@@ -11,7 +11,7 @@ import { execFile } from "node:child_process";
 import { availableParallelism, homedir, loadavg } from "node:os";
 import { defaultServiceDeps, type RunResult, SERVICE_NAMES, type ServiceName, type ServiceState, serviceStateAsync } from "../install/service.ts";
 import { readUpdateStatus, type StatusFile, updateStatusPath } from "../install/update-safety.ts";
-import { type HostMemory, liveMemorySeams, type MemoryReading, readMemory } from "./host-memory/reading.ts";
+import { type HostMemory, type MemoryReading, readLiveMemory } from "./host-memory/reading.ts";
 import { runLabel } from "./host-memory/words.ts";
 
 /** One service: its state, or `unknown` with why. */
@@ -43,14 +43,17 @@ export async function hostRoute(deps: HostRouteDeps, method: string, path: strin
 
 /** The host as it stands, through `deps`, every service's state read at once. */
 export async function readHost(deps: HostDeps = defaultHostDeps()): Promise<HostRead> {
-  const services = await Promise.all(SERVICE_NAMES.map(async (name): Promise<ServiceRow> => {
-    try {
-      return { name, state: await deps.state(name) };
-    } catch (err) {
-      return { name, state: "unknown", why: String((err as Error)?.message ?? err) };
-    }
-  }));
-  return { load: deps.load(), cores: deps.cores(), services, update: deps.update(), ...memoryOf(await deps.memory()) };
+  const [services, memory] = await Promise.all([Promise.all(SERVICE_NAMES.map((name) => serviceRow(deps, name))), deps.memory()]);
+  return { load: deps.load(), cores: deps.cores(), services, update: deps.update(), ...memoryOf(memory) };
+}
+
+/** The state of the service `name` as `deps` read it, or `unknown` with why. */
+async function serviceRow(deps: HostDeps, name: ServiceName): Promise<ServiceRow> {
+  try {
+    return { name, state: await deps.state(name) };
+  } catch (err) {
+    return { name, state: "unknown", why: String((err as Error)?.message ?? err) };
+  }
 }
 
 /** `reading` as the route answers it: the host's figures, and the runs that use most. PURE. */
@@ -63,7 +66,7 @@ function memoryOf(reading: MemoryReading): Pick<HostRead, "memory" | "runs"> {
 /** This machine's load, cores, services, update status file and memory. */
 export function defaultHostDeps(): HostDeps {
   const service = defaultServiceDeps();
-  return { load: loadavg, cores: availableParallelism, state: (name) => serviceStateAsync(name, service, stateCall), update: () => readUpdateStatus(updateStatusPath(process.env, homedir())), memory: () => readMemory(liveMemorySeams()) };
+  return { load: loadavg, cores: availableParallelism, state: (name) => serviceStateAsync(name, service, stateCall), update: () => readUpdateStatus(updateStatusPath(process.env, homedir())), memory: readLiveMemory };
 }
 
 /** `launchctl` or `systemctl` run asynchronously within {@link STATE_MS}; a call that cannot start, or does not finish, THROWS. Each command is named literally. */

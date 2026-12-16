@@ -49,3 +49,10 @@ test("HEY-141: a memory reading that cannot be made is served with why, and no r
   const host = await readHost({ ...DEPS, memory: async () => ({ unavailable: "no meminfo" }) });
   assert.deepEqual([host.memory, host.runs], [{ unavailable: "no meminfo" }, []]);
 });
+
+test("HEY-141: the memory is read beside the services' states, not after them", async () => {
+  let asked = () => {};
+  const memoryAsked = new Promise<void>((done) => { asked = done; });
+  const host = await readHost({ ...DEPS, state: async () => { await memoryAsked; return "running"; }, memory: async () => { asked(); return { unavailable: "none" }; } });
+  assert.equal(host.services.length, SERVICE_NAMES.length);
+});

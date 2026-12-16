@@ -20,7 +20,7 @@ import { realpathSync } from "node:fs";
 import { uptime } from "node:os";
 import type { HealthFigures } from "./health-figures.ts";
 import { attempt } from "../lib/attempt.ts";
-import { liveMemorySeams, type MemoryReading, readMemory } from "./host-memory/reading.ts";
+import { type MemoryReading, readLiveMemory } from "./host-memory/reading.ts";
 import { reportMemory } from "./host-memory/report.ts";
 import { DEFECT_RESTARTS, hourOf, readRecord, restartsInHour, setUnreadableAside, watchdogPath, withRestart, writeRecord, type WatchdogReason, type WatchdogRecord, type WatchdogRestart, emptyRecord } from "./watchdog-record.ts";
 
@@ -91,7 +91,7 @@ export async function main(argv: string[]): Promise<number> {
   const key = keyOf(() => readBoardKey(boardKeyPath(settings.stateDir)), log);
   try {
     await runWatchdog({ now: Date.now, probe: () => probeHealth(settings.port, PROBE_MS, { key }), activeForMs: () => service.activeForMs("instance", deps, uptime() * 1000), restart: () => service.restartService("instance", deps),
-      recordPath: watchdogPath(settings.stateDir), log, memory: () => readMemory(liveMemorySeams()) });
+      recordPath: watchdogPath(settings.stateDir), log, memory: readLiveMemory });
     return 0;
   } catch {
     return 1;

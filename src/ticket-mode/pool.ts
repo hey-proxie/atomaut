@@ -187,6 +187,7 @@ export function createPool(store: QueueStore, deps: PoolDeps) {
     startReadsSettled: () => startReadsSettled(ctx),
     /** Why runs are held: the `tickets.preflight` command that failed and what it said, or null while none has. */
     held: () => ctx.gate.held(),
+    holdsForMemory: () => ctx.memoryHold.since !== null,
     /** The runs and `fill()` passes as `/api/health` serves them (A11-363): the latest start, the startable entries, the free slots, and when a pass last completed. */
     figures: () => poolFigures(ctx),
     /** The instance is stopping (A11-363): no run starts from now on, so the runs still starting are the last. */

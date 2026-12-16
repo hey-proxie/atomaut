@@ -3,8 +3,11 @@
 /** HEY-141: the pool starts nothing at 85% of memory used until it is under 80%, names the largest run on one card and tells that run's worker once */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { attentionItems } from "../../mcp/needs-attention.ts";
-import { type BoardSignal, loadSignals, setSignals } from "../board-signals/store.ts";
+import { explainedBy } from "../stalls/detect.ts";
+import { type BoardSignal, boardSignalsPath, loadSignals, setSignals } from "../board-signals/store.ts";
 import { poolFixture } from "../pool-fixture.ts";
 import { herdrName } from "../pool.ts";
 import type { MemoryReading } from "./reading.ts";
@@ -75,7 +78,7 @@ test("HEY-141: one card names the largest run while the hold stands, and it is c
   await run.pass(at(91));
   assert.deepEqual(run.signals(), [{ kind: "host-memory", key: "NBF-1", since: 100,
     reason: "held for memory: the host's memory is 91% used (91.0 of 100.0 GB), swap 1.0 of 8.0 GB, at or past 85%; nothing starts until it is under 80%; the largest run is NBF-1 at 62.0 GB",
-    act: "`stop` that run if its memory does not fall; the hold lifts by itself under 80%" }]);
+    act: "`stop` that run if its memory does not fall; the hold lifts by itself under 80%", target: "NBF-1" }]);
   await run.pass(at(70));
   assert.deepEqual(run.signals(), []);
 });
@@ -157,6 +160,86 @@ test("HEY-141: needs_attention lists the memory card once, without a second item
   const runs = { startable: 1, freeSlots: 3, sinceLastStartMs: null, holding: run.pool.figures().runs.holding, holdingForMs: 60 * 60_000 };
   const items = attentionItems({ asks: [], queue: run.store.get() as never, health: { figures: { at: 100, runs, fill: { held: [], lastEarlyReturn: null } } } as never, signals: run.signals() }, 100);
   assert.deepEqual(items.map(({ kind }) => kind), ["host-memory"]);
+});
+
+test("HEY-141: a parked run is never typed into, since that would take up the question it waits on; the card still names it", async () => {
+  const run = watched();
+  await run.pass();
+  const parked = { ...run.entry("NBF-1"), phase: "finished" as const, outcome: { kind: "needs-human" as const, reason: "a question", escalation: "access" as const }, finishedAt: 100 };
+  run.store.set({ ...run.store.get(), entries: [parked] });
+  const said = await logged(async () => {
+    for (const percent of [91, 92]) {
+      run.status.set(NAME, "idle");
+      await run.pass(at(percent));
+    }
+  });
+  assert.deepEqual(run.told(), []);
+  assert.equal(run.entry("NBF-1").outcome?.kind, "needs-human", "the question still waits for the person");
+  assert.equal(run.signals()[0]!.key, "NBF-1");
+  assert.equal(run.signals()[0]!.act, "no board action: the hold lifts by itself under 80%");
+  assert.equal(said.filter((line) => line.includes("the largest run, NBF-1, is not a running ticket run, so no worker is told")).length, 1, said.join(""));
+});
+
+test("HEY-141: a largest run that has ended gets no stop on its card, and the message stays owed to a running run", async () => {
+  const run = watched();
+  await run.pass();
+  const ended = { ...run.entry("NBF-1"), phase: "finished" as const, outcome: { kind: "checked" as const, reason: "done" }, finishedAt: 100 };
+  const running = run.entry("NBF-1");
+  run.store.set({ ...run.store.get(), entries: [ended] });
+  run.status.set(NAME, "idle");
+  await run.pass(at(91));
+  assert.deepEqual(run.told(), []);
+  assert.equal(run.signals()[0]!.act, "no board action: the hold lifts by itself under 80%");
+  run.store.set({ ...run.store.get(), entries: [running] });
+  await run.pass(at(91));
+  assert.equal(run.told().length, 1);
+});
+
+test("HEY-141: an instance restarted before any worker was told still tells one", async () => {
+  const run = watched();
+  await run.pass();
+  await run.pass(at(91, {}));
+  const restarted = run.restart({ memory: async () => at(91) });
+  await restarted.tick();
+  await restarted.memoryToldSettled();
+  assert.equal(run.told().length, 1);
+});
+
+test("HEY-141: a talk session queued while memory is being read is still settled against the agent that holds its name", async () => {
+  const run = watched();
+  run.status.set(NAME, "working");
+  const pool = run.restart({ memory: async () => {
+    run.store.set({ ...run.store.get(), entries: run.store.get().entries.map((entry) => ({ ...entry, talk: true })) });
+    return at(50);
+  } });
+  await pool.tick();
+  assert.equal(run.opened(), 0);
+  assert.match(run.entry("NBF-1").sessionWait ?? "", /^Waits for the Talk session in /);
+});
+
+test("HEY-141: a card that cannot be written is said once, not on every pass", async () => {
+  const run = watched();
+  await run.pass();
+  mkdirSync(dirname(boardSignalsPath(run.settings.stateDir)), { recursive: true });
+  writeFileSync(boardSignalsPath(run.settings.stateDir), "{ not json");
+  const said = await logged(async () => {
+    await run.pass(at(91));
+    await run.pass(at(92));
+  });
+  assert.equal(said.filter((line) => line.includes("host memory: the card could not be written")).length, 1, said.join(""));
+});
+
+test("HEY-141: the pool says that it holds for memory, which is what keeps the idle fill from queueing", async () => {
+  const run = watched();
+  await run.pass(at(91));
+  assert.equal(run.pool.holdsForMemory(), true);
+  await run.pass(at(50));
+  assert.equal(run.pool.holdsForMemory(), false);
+});
+
+test("HEY-141: the memory card explains no stall of the run it names", () => {
+  assert.equal(explainedBy("NBF-1", [{ kind: "host-memory", key: "NBF-1", reason: "held for memory" }]), false);
+  assert.equal(explainedBy("NBF-1", [{ kind: "crashed", key: "NBF-1", reason: "crashed" }]), true);
 });
 
 /** What the board logs while `work` runs. */
