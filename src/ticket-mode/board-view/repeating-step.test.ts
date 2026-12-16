@@ -42,7 +42,7 @@ test("HEY-140: a run on a repeating step is on that step, with a record of the s
   assert.equal(currentStepOf({ partial: passWords(4), stepPaths: { "1": ["a:src/"] } }), 3);
 });
 
-/** Asserts that the merged pass `pass` of step 3 queues nothing, reads Waiting with its line, and as its card shows it too. */
+/** Asserts that the merged pass `pass` of step 3 queues nothing, reads Waiting, on its card too, with its line. */
 function assertPassAsksNobody(pass: number): void {
   const entry = mergedRun(passWords(pass));
   const queue = queueOf(entry);
