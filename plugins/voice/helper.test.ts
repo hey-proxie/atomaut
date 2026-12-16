@@ -137,3 +137,9 @@ test("the workflow builds on macOS only for a change to the helper, and never fo
   assert.match(text, /types: \[opened, synchronize, reopened, ready_for_review\]/);
   assert.match(text, /sh plugins\/voice\/helper\/build\.sh/);
 });
+
+test("the workflow is one GitHub accepts: it has no runner context expression, and the install folder reaches the later steps through GITHUB_ENV", () => {
+  const text = readFileSync(workflow, "utf8");
+  assert.doesNotMatch(text, /\$\{\{\s*runner\./);
+  assert.match(text, /echo "VOICE_HELPER_INSTALL_DIR=\$RUNNER_TEMP\/voice-helper" >> "\$GITHUB_ENV"/);
+});
