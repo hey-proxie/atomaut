@@ -646,6 +646,7 @@ export function describeObserve(spec: ObserveSpec): string {
     case "review": return `a review on ${spec.url}`;
     case "queue-merge": return `a pull request merged in ${spec.repository} with no person`;
     case "wake": return `the board waking a run on its declared wait${spec.wait === undefined ? "" : ` (${spec.wait})`}`;
+    case "ci-total": return describeSpec(spec);
     default: return `${spec.pass === "absent" ? "no " : ""}${describeSpec(spec).replace(/^an? /, "")} within ${windowWords(spec.windowMs)}`;
   }
 }

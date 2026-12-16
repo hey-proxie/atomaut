@@ -116,7 +116,7 @@ test("the sweep reads the ledger only while a ci-total check is open, and Run de
   const closed = closeCheck(fileWith(), "HEY-26#1", { result: "passed", evidence: "seen", by: "board" }, END);
   assert.ok(closed.ok);
   assert.deepEqual([...watchedSources(closed.file)], []);
-  assert.equal(describeObserve(spec()), "fall in the weekly CI total within 14 d");
+  assert.equal(describeObserve(spec()), "a fall in the weekly CI total", "no window length: the weeks end later than the written window");
 });
 
 const LINE = "Runner: board. Observe: ci-total, two full UTC weeks from the install. Pass: the second week is lower.";
