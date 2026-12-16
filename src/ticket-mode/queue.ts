@@ -2,7 +2,7 @@
 // module: ticket mode's queue -- what you queued, what is running, and how each run ended; pure transitions plus one file
 //
 // THE PERSON CHOOSES EVERY ENTRY. Nothing is added by a filter or a label: an entry exists because someone selected the ticket on the board (or
-// named it to `ticket:serve`'s API) with the model and effort it runs with. The queue runs in the order entries were added. Which repositories a
+// named it to `ticket:serve`'s API) with the model and effort it runs with. The queue runs in the order entries were added, except that a round answering a change of a ticket's Decisions goes ahead (HEY-135, `queue/queue-decisions-place.ts`). Which repositories a
 // ticket is worked in is the worker's call, made from the ticket itself, and is recorded here as the worker makes its worktrees.
 //
 // EVERY TRANSITION IS A PURE FUNCTION of the queue and returns a new one, so the board, the pool and the tests share one set of rules. The server is

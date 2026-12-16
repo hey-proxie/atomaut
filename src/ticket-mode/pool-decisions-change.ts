@@ -1,5 +1,5 @@
 // @ts-check
-// module: a finished run follows its ticket's Decisions (A11-305) -- a decision a person adds while its pull requests are open starts a round that answers it
+// module: a finished run follows its ticket's Decisions (A11-305) -- a decision a person adds while its pull requests are open starts a round that answers it, and one already queued for the run takes the next free slot (HEY-135)
 
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -8,16 +8,16 @@ import { asksForWork, decisionsChange } from "./decisions-change.ts";
 import { DECISIONS_ROUND_FILE } from "./decisions-files.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { update } from "./pool-state.ts";
-import { clearDecisionsPending, decisionsRound } from "./queue/queue-decisions.ts";
+import { awaitsDecisionsPlace, clearDecisionsPending, decisionsRound } from "./queue/queue-decisions.ts";
 import { SETTLED, type Entry } from "./queue/queue-entries-and-outcomes.ts";
 import { type TicketRead } from "./ticket-read.ts";
 
 /**
- * Whether the board follows the Decisions of a finished run: a pull request of its ticket is open, the tracker has not settled the ticket, it is no talk session, and the text it was briefed with is known, which is what a change is told from. A run that
- * ended before the board kept that text has nothing to compare, and the tracker is not asked about it. PURE.
+ * Whether the board follows the Decisions of a run, one that is finished or a round queued to answer it ({@link awaitsDecisionsPlace}): a pull request of its ticket is open, the tracker has not settled the ticket, it is no talk session, and the text it was
+ * briefed with is known, which is what a change is told from. A run that ended before the board kept that text has nothing to compare, and the tracker is not asked about it. PURE.
  */
 export const followsDecisions = (entry: Entry): boolean =>
-  entry.phase === "finished" && entry.talk !== true && entry.briefedAgainst !== undefined && openPulls(entry).length > 0 && !SETTLED.has(entry.trackerState ?? "");
+  (entry.phase === "finished" || awaitsDecisionsPlace(entry)) && entry.talk !== true && entry.briefedAgainst !== undefined && openPulls(entry).length > 0 && !SETTLED.has(entry.trackerState ?? "");
 
 /**
  * Start the round a change of the Decisions asks for (A11-305). The run was briefed with a text of its ticket (`briefedAgainst`); when the ticket's Decisions now hold lines that text did not, the board queues a review round that answers them, with no one pressing
