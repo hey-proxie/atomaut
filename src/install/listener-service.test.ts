@@ -99,14 +99,14 @@ test("it is refused on Linux, where the chairman-listen host unit is the listene
   assert.throws(() => unitFor("listener", mac({ commands: without }).services), (error: Error) => error instanceof ServiceRefusal && /runs `agent-org messaging:listen`, which this version of agent-org does not have/.test(error.message));
 });
 
-test("on Linux start, stop and status each refuse it, as the services guide says", async () => {
-  for (const action of ["start", "stop", "status"]) {
+for (const action of ["start", "stop", "status"]) {
+  test(`on Linux, \`agent-org ${action} listener\` refuses, as the services guide says`, async () => {
     const errors: string[] = [];
     const code = await main([action, "listener"], mac({ platform: "linux" }).services, { log: () => {}, error: (line: string) => { errors.push(line); } });
-    assert.equal(code, 2, action);
-    assert.match(errors.join("\n"), /the listener service runs on macOS/, action);
-  }
-});
+    assert.equal(code, 2);
+    assert.match(errors.join("\n"), /the listener service runs on macOS/);
+  });
+}
 
 test("update restarts it with the other services that run the tool's code, and onboard does not start it", () => {
   assert.ok(TOOL_SERVICES.includes("listener"));
