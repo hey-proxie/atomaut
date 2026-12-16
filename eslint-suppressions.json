@@ -22423,7 +22423,7 @@
       "count": 11
     },
     "complexity": {
-      "count": 3
+      "count": 2
     },
     "max-depth": {
       "count": 3
@@ -24831,10 +24831,10 @@
       "count": 11
     },
     "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 32
+      "count": 31
     },
     "clean-code-book/max-block-statements": {
-      "count": 4
+      "count": 3
     },
     "max-lines-per-function": {
       "count": 1

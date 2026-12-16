@@ -10,7 +10,7 @@ import { completableRuns, MAX_FEEDBACK_ROUNDS, recordPullStates, recordRetargets
 import { find, SETTLED, type Entry } from "./queue/queue-entries-and-outcomes.ts";
 import { earlyCompletions } from "./queue/queue-next-step.ts";
 import { queueSteps } from "./pool-step-stack.ts";
-import { mayMoveBase, stackBaseOf } from "./pool-stack-base.ts";
+import { clearHandMerged, mayMoveBase, releaseSettledStack, stackBaseOf } from "./pool-stack-base.ts";
 import { afterMergeDue, afterMergeUnposted, markAfterMergePosted, markAfterMergeUnposted, recordAfterMerge } from "./queue/queue-after-merge.ts";
 import { moveOutcomeHeads } from "./queue/queue-pull-heads.ts";
 import { log, messageOf, update } from "./pool-state.ts";
@@ -26,7 +26,7 @@ import { settledByPulls } from "./board-view/pull-settled.ts";
 import { recordClosedByBoard } from "./queue.ts";
 import type { StackMergeFacts } from "../plugins/contracts/code-host.ts";
 import { generatedOf } from "./generated-files/read.ts";
-import { afterConflictCleared, afterMerge, conflictFeedback, mergedIn, mergeBaseIn, mergeDue, protectStack, releaseStack, remoteHead, mergeable, mergesMovedBlocker, stackBaseIn, stackRef, type MergeResult } from "./stack-rebase.ts";
+import { afterMerge, conflictFeedback, mergeBaseIn, mergeDue, protectStack, remoteHead, mergeable, mergesMovedBlocker, stackBaseIn, stackRef, type MergeResult } from "./stack-rebase.ts";
 import { worktreePath } from "./worktree.ts";
 import { followTicketTexts, learnFromBlockers } from "./pool-ticket-text.ts";
 import { readPlanSteps } from "./pool-plan-steps.ts";
@@ -212,13 +212,13 @@ async function rebaseOneStack(ctx: PoolContext, entry: Entry): Promise<void> {
   const clone = settings.clones[found.repo];
   if (clone === undefined) return;
   const ref = stackRef(key, found.key);
+  const worktree = worktreePath(settings.worktreeRoot, key, found.repo);
   // A run whose pull requests all merged or closed, or whose tracker state settled it, no longer needs its base kept.
   if (settledByPulls(entry) !== null || SETTLED.has(entry.trackerState ?? "")) {
-    await releaseStack(git, clone, ref).catch(() => undefined);
+    await releaseSettledStack(ctx, entry, { record: found, clone, worktree });
     return;
   }
   // Without its worktree on this machine there is nothing to merge into, and no base to keep reachable for it: nothing is asked of the remote.
-  const worktree = worktreePath(settings.worktreeRoot, key, found.repo);
   if (!existsSync(worktree)) return;
   await protectStack(git, clone, ref, found.sha);
   const head = await remoteHead(git, clone, found.branch);
@@ -249,9 +249,7 @@ async function mergeMoved({ ctx, entry, found, record, head, worktree }: {
 }): Promise<void> {
   const { git, now, store } = ctx;
   const key = entry.ticket.key;
-  const cleared = record.conflict !== undefined && await mergedIn({ git, worktree, base: found, head: record.conflict.head });
-  if (cleared) update(ctx, (queue) => recordStackBase(queue, key, afterConflictCleared(stackBaseIn(queue, key, record))));
-  const current = cleared ? afterConflictCleared(record) : record;
+  const current = await clearHandMerged(ctx, { key, record, worktree });
   if (!mergeDue(current, head) || !mergesMovedBlocker(find(store.get(), key))) return;
   const result = await mergeBaseIn({ git, worktree, own: entry.ticket.branch, base: current });
   const latest = store.get().entries.find((e) => e.ticket.key === key) ?? entry;

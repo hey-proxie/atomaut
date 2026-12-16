@@ -164,14 +164,11 @@ async function catchUp(git: Git, worktree: string, own: string): Promise<void> {
 }
 
 /**
- * Whether `head` is already in the run's branch, as a worker's round merged it in by hand (`git merge-base --is-ancestor`). The blocker's branch is fetched
- * first, so `head` is there to ask about; a fetch that fails says no, and the next sweep asks again.
+ * Whether `head` is already in the run's branch, as a worker's round merged it in by hand (`git merge-base --is-ancestor`). Nothing is fetched: a head that is
+ * in the branch is in the clone, and the blocker's branch may be deleted by now. A git that cannot say says no, and the next sweep asks again.
  */
-export async function mergedIn({ git, worktree, base, head }: {
-  git: Git; worktree: string; base: Pick<StackBaseRecord, "branch">; head: string;
-}): Promise<boolean> {
+export async function mergedIn({ git, worktree, head }: { git: Git; worktree: string; head: string }): Promise<boolean> {
   try {
-    await git(worktree, ["fetch", "--quiet", "origin", base.branch]);
     await git(worktree, ["merge-base", "--is-ancestor", head, "HEAD"]);
     return true;
   } catch {
