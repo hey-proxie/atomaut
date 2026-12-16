@@ -1,5 +1,0 @@
----
-"agent-org": patch
----
-
-An expired Claude login on a host no longer makes every run idle at `/login` while the board restarts it. A worker whose pane shows the login screen is held as Waiting: Claude login, and every start is held (a talk session's is not) while `claude auth status --json` says the login ended. One `claude-login` item in `needs_attention`, and one banner on the Runs page, say ``the Claude login on <host> expired: run `claude auth login` on <host>``, and go by themselves when a read says the login works, after which each held run is queued again with its session and spends no fallback. `agent-org doctor` gains a `claude login` row (a failure when the login ended, a warning within 72 hours) and a `claude token` row (a warning when an unattended Linux host has no token). The herdr and instance systemd units read an optional `EnvironmentFile=-%h/.config/agent-org/claude.env`, and `docs/guide/install.md` says how to use `claude setup-token` and `CLAUDE_CODE_OAUTH_TOKEN` on an unattended host. Run `agent-org start herdr` and `agent-org start instance` to rewrite the units.
