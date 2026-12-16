@@ -53,11 +53,11 @@ const CONNECTION = /^[A-Za-z0-9_-]{1,64}$/;
 /** The view lists a page can show: Back alone (the instance moved with no Updating shown), Updating then Back, and Updating, Slow, then Back. */
 const VIEW_LISTS: readonly string[] = ["back", "updating,back", "updating,slow,back"];
 
-const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> => typeof value === "object" && value !== null && !Array.isArray(value);
+export const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> => typeof value === "object" && value !== null && !Array.isArray(value);
 const isVersion = (value: unknown): value is string => typeof value === "string" && value.length <= VERSION_CHARS && VERSION.test(value);
 const isVersionOrNull = (value: unknown): boolean => value === null || isVersion(value);
 const isTime = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
-const isPageName = (value: unknown): value is PageName => PAGE_NAMES.some((name) => name === value);
+export const isPageName = (value: unknown): value is PageName => PAGE_NAMES.some((name) => name === value);
 
 /**
  * The file `json` holds, or why it is not one: every page of every update is a report. PURE.
@@ -84,9 +84,13 @@ function updateOf(entry: unknown): ReportedUpdate | string {
  */
 export function pageReportOf(json: unknown): PageReport | string {
   if (!isRecord(json)) return "a page report is an object";
-  const extra = Object.keys(json).filter((key) => !(REPORT_KEYS as readonly string[]).includes(key));
-  if (extra.length > 0) return `a page report holds ${REPORT_KEYS.join(", ")} and no other key (it has ${extra.map((key) => JSON.stringify(key)).join(", ")})`;
-  return identityRefusal(json) ?? viewsRefusal(json) ?? (json as unknown as PageReport);
+  return otherKeyRefusal(json, "a page report", REPORT_KEYS) ?? identityRefusal(json) ?? viewsRefusal(json) ?? (json as unknown as PageReport);
+}
+
+/** Why `json` has a key that `what`, a shape of the `keys` alone, does not, or null. PURE. */
+export function otherKeyRefusal(json: Readonly<Record<string, unknown>>, what: string, keys: readonly string[]): string | null {
+  const extra = Object.keys(json).filter((key) => !keys.includes(key));
+  return extra.length === 0 ? null : `${what} holds ${keys.join(", ")} and no other key (it has ${extra.map((key) => JSON.stringify(key)).join(", ")})`;
 }
 
 /** Why the page, connection, id and versions of `json` are not a report's, or null. PURE. */

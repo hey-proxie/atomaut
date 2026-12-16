@@ -195,8 +195,9 @@ describe("the sidebar over a stand-in instance", () => {
     await page.getByRole("heading", { level: 1 }).waitFor();
     await page.waitForFunction(() => (document.querySelector("select") as HTMLSelectElement | null)?.value === "personal");
     // The Runs page asks after the heading is drawn: wait for its first request, as for the other islands above.
-    // The page service's own `/api/health`, which the loop line reads at the root beside the instance's (A11-282), is the service's and no instance's.
-    const afterConnections = () => asked.slice(asked.lastIndexOf("/api/connections") + 1).filter((path) => path !== "/api/health");
+    // Two calls at the root are the service's own and no instance's: `/api/health`, which the loop line reads beside the instance's (A11-282), and `/api/page-draws`, where the page says how long it took to draw (HEY-30).
+    const ofTheService = ["/api/health", "/api/page-draws"];
+    const afterConnections = () => asked.slice(asked.lastIndexOf("/api/connections") + 1).filter((path) => !ofTheService.includes(path));
     await expect.poll(() => afterConnections().length, { timeout: HYDRATION_MS }).toBeGreaterThan(0);
     const afterNavigation = afterConnections();
     expect(afterNavigation.every((path) => path.startsWith("/c/personal/api/"))).toBe(true);

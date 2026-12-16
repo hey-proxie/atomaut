@@ -50,10 +50,10 @@ const judged = (name: string, { failedAt, detail, fix }: Readonly<{ failedAt: nu
 const latest = (minutes: readonly LoopMinute[]): number | undefined => (minutes.length === 0 ? undefined : Math.max(...minutes.map((minute) => minute.at)));
 
 /** The time of day of `at`, to the minute, in UTC. PURE. */
-const clock = (at: number): string => `${new Date(at).toISOString().slice(11, 16)}Z`;
+export const clock = (at: number): string => `${new Date(at).toISOString().slice(11, 16)}Z`;
 
 /** `count` of `one`, in the plural unless it is one. PURE. */
-const counted = (count: number, one: string): string => `${count} ${one}${count === 1 ? "" : "s"}`;
+export const counted = (count: number, one: string): string => `${count} ${one}${count === 1 ? "" : "s"}`;
 
 /** Each route's p99 over every read of `minutes`, the slowest first. PURE. */
 function pageReadsRow(minutes: readonly LoopMinute[]): Check {
@@ -72,7 +72,7 @@ const hadSlowRead = (minute: LoopMinute, routes: readonly Route[]): boolean => r
 
 /** The routes read in `minutes`, the slowest p99 first. PURE. */
 function routesOf(minutes: readonly LoopMinute[]): Route[] {
-  return [...durationsByRoute(minutes)].map(([route, durations]) => ({ route, count: durations.length, p99Ms: p99Of(durations) })).sort((a, b) => b.p99Ms - a.p99Ms);
+  return [...durationsByRoute(minutes)].map(([route, durations]) => ({ route, count: durations.length, p99Ms: nearestRank(durations, 0.99) })).sort((a, b) => b.p99Ms - a.p99Ms);
 }
 
 /** Every duration of `minutes`, by route. PURE. */
@@ -82,8 +82,8 @@ function durationsByRoute(minutes: readonly LoopMinute[]): Map<string, number[]>
   return routes;
 }
 
-/** The nearest-rank p99 of `durations`, which holds at least one: the smallest with 99 in a hundred of them at or below it. PURE. */
-const p99Of = (durations: readonly number[]): number => [...durations].sort((a, b) => a - b)[Math.ceil(durations.length * 0.99) - 1];
+/** The nearest rank of `share` (0.99 is the p99) in `durations`, which holds at least one: the smallest with that share of them at or below it. PURE. */
+export const nearestRank = (durations: readonly number[], share: number): number => [...durations].sort((a, b) => a - b)[Math.ceil(durations.length * share) - 1];
 
 /** The `slowest` route, which a list holds at least, and the few of the `rest` after it. PURE. */
 function slowestWords([slowest, ...rest]: readonly Route[]): string {
