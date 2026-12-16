@@ -115,3 +115,22 @@ test("a file that is not a ledger is refused, never read as empty", () => inStat
   assert.deepEqual(await refusal(path, "{}"), [false, true, true]);
   assert.deepEqual(await refusal(path, JSON.stringify({ ...begun(), days: { "2026-10-28": { weighted: "105" } } })), [false, true, true]);
 }));
+
+/** A ledger as the board writes it, with `over` in place of those parts of its day. */
+function withDay(over: Readonly<Record<string, unknown>>): string {
+  const ledger = recordSettled(begun(), [macAndLinux], NOW);
+  return JSON.stringify({ ...ledger, days: { "2026-10-28": { ...ledger.days["2026-10-28"], ...over } } });
+}
+
+test("a day whose runner spends are not the whole of what the board writes is refused, so no later run is added to it", () => inState(async (path) => {
+  const { byOs } = recordSettled(begun(), [macAndLinux], NOW).days["2026-10-28"]!;
+  saveLedger(path, begun());
+  const broken = [
+    { byOs: { ...byOs, linux: null } },
+    { byOs: { linux: byOs.linux, windows: byOs.windows, macos: byOs.macos } },
+    { byOs: { ...byOs, macos: { ...byOs.macos, weighted: "100" } } },
+    { heads: [1] },
+    { minutes: null },
+  ];
+  for (const over of broken) assert.deepEqual(await refusal(path, withDay(over)), [false, true, true], JSON.stringify(over));
+}));

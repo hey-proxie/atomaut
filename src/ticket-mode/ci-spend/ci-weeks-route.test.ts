@@ -10,10 +10,11 @@ import { passedOn } from "../remote-proxy.ts";
 import { localRoute } from "../request-thread.ts";
 import type { ReadBoard } from "../read-routes.ts";
 import { ciDaysPath, saveLedger, type DayCi } from "./ledger.ts";
+import { totalsOf } from "./weigh.ts";
 
 const NOW = Date.parse("2026-10-29T12:00:00Z");
 /** A day holding `weighted` minutes. */
-const day = (weighted: number): DayCi => ({ weighted, minutes: weighted, jobs: 1, heads: [`sha-${weighted}`], byOs: {} as DayCi["byOs"] });
+const day = (weighted: number): DayCi => ({ weighted, minutes: weighted, jobs: 1, heads: [`sha-${weighted}`], byOs: totalsOf([]).byOs });
 
 /** The answer of `GET /api/ci-weeks` on the request thread, over the state directory `stateDir`. */
 async function answerOf(stateDir: string): Promise<[number, unknown]> {

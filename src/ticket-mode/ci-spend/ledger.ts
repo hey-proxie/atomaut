@@ -11,7 +11,7 @@ import { dirname, join } from "node:path";
 import { messageOf } from "../../lib/attempt.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
-import { add, addByOs, totalsOf, type RunnerOs, type Spend } from "./weigh.ts";
+import { add, addByOs, RUNNER_OSES, totalsOf, type RunnerOs, type Spend } from "./weigh.ts";
 
 const DAY_MS = 86_400_000;
 export const WEEK_MS = 7 * DAY_MS;
@@ -154,8 +154,14 @@ function isLedger(value: unknown): value is CiLedger {
   return typeof value.since === "string" && Object.values(value.runs).every((day) => typeof day === "string") && Object.values(value.days).every(isDay);
 }
 
-/** Whether `value` is one day's totals as {@link saveLedger} writes them. PURE. */
+/** Whether `value` is one day's totals as {@link saveLedger} writes them: every part a later run is added to. PURE. */
 function isDay(value: unknown): boolean {
-  if (!isPlainObject(value) || !isPlainObject(value.byOs)) return false;
-  return Array.isArray(value.heads) && [value.weighted, value.minutes, value.jobs].every(Number.isFinite);
+  if (!isPlainObject(value) || !Array.isArray(value.heads)) return false;
+  return isSpend(value) && value.heads.every((head) => typeof head === "string") && isByOs(value.byOs);
 }
+
+/** Whether `value` holds a spend for each runner kind. PURE. */
+const isByOs = (value: unknown): boolean => isPlainObject(value) && RUNNER_OSES.every((os) => isSpend(value[os]));
+
+/** Whether `value` holds the jobs, minutes and weighted minutes of some work. PURE. */
+const isSpend = (value: unknown): boolean => isPlainObject(value) && [value.jobs, value.minutes, value.weighted].every(Number.isFinite);
