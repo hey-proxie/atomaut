@@ -5,4 +5,4 @@ Acceptance:
 pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/dependency-updates/sweep.test.ts
 ```
 
-Mutation: drop the `forgetGoneFailures` call in `sweep.ts` and "a failed major whose pull request merged is dropped" fails; drop the release clause of `due` in `context.ts` and "an exhausted failure on an open pull request is asked once more in a newer release" fails; record no `release` in `settle.ts`'s `failed` and "that extra run is the only one for the release" fails.
+Mutation: drop the `forgetGoneFailures` call in `sweep.ts` and "a failed major whose pull request merged is dropped" fails; drop the release clause of `due` in `context.ts` and "an exhausted failure on an open pull request is asked once more in a newer release" fails; record no `release` in `settle.ts`'s `failedEntry` and "that extra run is the only one for the release" fails.

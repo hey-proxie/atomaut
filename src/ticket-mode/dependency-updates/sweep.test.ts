@@ -34,8 +34,10 @@ type Overrides = Partial<{ dependencyEpic: string | null; toolRepository: string
   queueSaveFails: boolean;
   /** What the tracker answers for the epic the requests' team is read from: its ticket (the default, in team A11), none, or a failed read. */
   epic: Ticket | null | "throws";
-  /** The release the board runs, or null for one it cannot read; "unnamed" hands the sweep no `release` at all, as the board does. */
+  /** The release the board runs, or null for one it cannot read. */
   release: string | null;
+  /** Hand the sweep no `release` at all, as the board does. */
+  handsNoRelease: boolean;
   requests: readonly TicketRequest[] }>;
 
 test("A11-255: a major creates one ticket: one writer run, whose request names the package, from, to, the repository, the pull request and the changelog", async () => {
@@ -215,7 +217,7 @@ function board(over: Overrides = {}) {
   const logs: string[] = [];
   const clock = { at: 1_700_000_000_000 };
   let release = over.release === undefined ? "v1.0.0" : over.release;
-  const releaseDep = over.release === "unnamed" ? {} : { release: () => release };
+  const releaseDep = over.handsNoRelease === true ? {} : { release: () => release };
   const requests = over.requests;
   let epic = over.epic === undefined ? ({ key: DEPENDENCY_EPIC, title: "Dependencies", team: "A11" } as Ticket) : over.epic;
   const read = (key: string): Promise<Ticket | null> => {
@@ -750,10 +752,10 @@ test("that extra run is the only one for the release", async () => {
   await rig.sweep();
   rig.finish(0, []);
   await rig.sweep();
+  const endedAt = rig.clock.at;
   rig.advance(RETRY_MS + 60_000);
   await rig.sweep();
-  const entry = rig.state().tickets["o/r#147@head-147"]!;
-  assert.deepEqual(entry, { state: "failed", attempts: MAX_ATTEMPTS + 1, at: entry.state === "failed" ? entry.at : 0, reason: "the run made no ticket", release: "v2.0.0" });
+  assert.deepEqual(rig.state().tickets["o/r#147@head-147"], { state: "failed", attempts: MAX_ATTEMPTS + 1, at: endedAt, reason: "the run made no ticket", release: "v2.0.0" });
   assert.equal(rig.writers().length, 1);
   await rig.again()();
   assert.equal(rig.writers().length, 1, "nor after a restart on the same release");
@@ -796,11 +798,11 @@ test("HEY-27: a release that cannot be read asks nothing early: the daily rule a
 
 test("HEY-27: a sweep handed no release, as the board's is, runs on the tool version that is running", async () => {
   const running = runningToolVersion()!;
-  const same = exhaustedGroup({ release: "unnamed" });
+  const same = exhaustedGroup({ handsNoRelease: true });
   same.holds({ "o/r#147@head-147": failedEntry({ ago: TEN_MINUTES, release: running }) }, { "o/r#147": "head-147" });
   await same.sweep();
   assert.equal(same.writers().length, 0);
-  const older = exhaustedGroup({ release: "unnamed" });
+  const older = exhaustedGroup({ handsNoRelease: true });
   await older.sweep();
   assert.equal(older.writers().length, 1);
   older.finish(0, []);

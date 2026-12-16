@@ -2,7 +2,7 @@
 // module: what the board has asked the ticket writer for on a dependency update's behalf, in one file (A11-255)
 //
 // `dependency-tickets.json` in the board's tickets directory, replaced whole by rename as the queue is. `tickets` maps a key (`majorKey`, `redGroupKey`) to where its request is: `requested` (a writer run was queued and has not
-// ended), `filed` (the run made a ticket), or `failed` (it made none). A key in the file is never requested again, except a `failed` one, which is asked again after a wait and a few times only, and a `filed` one the board could
+// ended), `filed` (the run made a ticket), or `failed` (it made none). A key in the file is never requested again, except a `failed` one, which is asked again after a wait (`due`), and a `filed` one the board could
 // not queue, which is asked again once, at once, with the refusal's words (A11-498). `reruns` maps a pull request
 // to the head whose failed checks were rerun once, so a red head is rerun once and the second red files. The sweep removes a `failed` entry whose pull request is no longer open (HEY-27), so no one edits the file by hand.
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";

@@ -24,7 +24,7 @@ async function settleRun(ctx: SweepContext, key: string, entry: Requested): Prom
   const run = writerOf(deps.store.get(), entry.writerRun);
   if (run === undefined && entry.refusal !== undefined) {
     // A re-ask whose run is gone keeps its refusal, so it is asked again with the same words and is still asked no third time (A11-498).
-    state.tickets[key] = failed(ctx, entry, { attempts: entry.attempts, reason: "the run is not on the board" });
+    state.tickets[key] = failedEntry(ctx, entry, { attempts: entry.attempts, reason: "the run is not on the board" });
     commit();
     deps.log(`dependency updates: the writer run ${entry.writerRun} for ${key} is not on the board, so it is asked again with the refusal later`);
   } else if (run === undefined) {
@@ -45,7 +45,7 @@ function recordEnd(ctx: SweepContext, key: string, entry: Requested, run: Writer
   const { deps, state } = ctx;
   if (run.tickets.length === 0) {
     const reason = run.failure ?? "the run made no ticket";
-    state.tickets[key] = failed(ctx, entry, { attempts: entry.attempts + 1, reason });
+    state.tickets[key] = failedEntry(ctx, entry, { attempts: entry.attempts + 1, reason });
     deps.log(`dependency updates: the writer run ${entry.writerRun} for ${key} made no ticket (${reason})`);
     return;
   }
@@ -66,7 +66,7 @@ function recordEnd(ctx: SweepContext, key: string, entry: Requested, run: Writer
 }
 
 /** The entry of a request whose run made no ticket: how it `ended`, when by `deps` and in which release; it keeps the refusal `entry` was asked with. */
-function failed({ deps }: SweepContext, entry: Requested, ended: Readonly<{ attempts: number; reason: string }>): Failed {
+function failedEntry({ deps }: SweepContext, entry: Requested, ended: Readonly<{ attempts: number; reason: string }>): Failed {
   const release = releaseOf(deps);
   return { state: "failed", ...ended, at: deps.now(), ...(release === null ? {} : { release }), ...reaskOf(entry) };
 }

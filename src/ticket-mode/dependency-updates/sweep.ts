@@ -169,8 +169,8 @@ function goneFailures(state: DependencyState, repository: string, open: readonly
 /** The keys the open `pull` of `repository` can be asked for under: its number and head, and its package and major when it is a major. PURE. */
 function keysOf(repository: string, pull: DependencyPull): string[] {
   const update = classifyDependencyPull(pull);
-  const group = redGroupKey(repository, pull.number, pull.headSha);
-  return update.kind === "major" ? [group, majorKey(repository, update)] : [group];
+  const atHead = redGroupKey(repository, pull.number, pull.headSha);
+  return update.kind === "major" ? [atHead, majorKey(repository, update)] : [atHead];
 }
 
 /** The reruns recorded for pull requests of `repository` that are no longer open, to be forgotten, so a pull request number never carries a record into another life. PURE. */
