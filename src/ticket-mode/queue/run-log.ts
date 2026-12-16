@@ -7,7 +7,7 @@
 // EACH TRANSITION THAT RECORDS ONE LOGS IT ON A CHANGE IT ALREADY DETECTS, through {@link logEvent}, and a transition that is not given a time logs nothing, so the pure transitions the board and the tests share keep their
 // old signatures. Every call the pool and the server make gives it.
 import { countAutoAnswer, countNeedsYou, countPersonAnswer } from "./interventions.ts";
-import { boardStopReason } from "../escalation.ts";
+import { boardStopReason, itemAsked } from "../escalation.ts";
 import type { Verdict } from "../../review-verdict.ts";
 import type { Queue } from "./queue-entries-and-outcomes.ts";
 
@@ -138,7 +138,7 @@ export const logHas = (queue: Queue, key: string, matches: (event: RunEvent) => 
  */
 export function logEvent(queue: Queue, key: string, at: number | undefined, body: EventBody): Queue {
   if (at === undefined) return queue;
-  const event: RunEvent = { ...namingItsStop(queue, key, body), at };
+  const event: RunEvent = { ...withStopNamed(queue, key, body), at };
   const kept = [...logOf(queue, key), event].slice(-RUN_LOG_MAX);
   const logged = { ...queue, runLog: withoutOldGone(queue, { ...queue.runLog, [key]: kept }) };
   if (repeats(queue, key, event)) return logged;
@@ -149,11 +149,10 @@ export function logEvent(queue: Queue, key: string, at: number | undefined, body
  * `body`, an event of ticket `key` on `queue`, with a Needs-you reason that says which item of the escalation list it is, or that it is on none (HEY-136): every writer's event passes here, so the board's own stops are named as a run's are. A talk session's stop
  * only says it waits for the person in its terminal, and stays as written. PURE.
  */
-function namingItsStop(queue: Queue, key: string, body: EventBody): EventBody {
+function withStopNamed(queue: Queue, key: string, body: EventBody): EventBody {
   const entry = queue.entries.find((each) => each.ticket.key === key);
   if (body.kind !== "needs-you" || entry?.talk === true) return body;
-  const asked = entry?.outcome?.kind === "needs-human" && shortReason(entry.outcome.reason) === body.reason ? entry.outcome.escalation : undefined;
-  const reason = boardStopReason(body.reason, asked);
+  const reason = boardStopReason(body.reason, itemAsked(entry?.outcome, (asked) => shortReason(asked) === body.reason));
   return { ...body, reason: shortReason(reason) ?? reason };
 }
 

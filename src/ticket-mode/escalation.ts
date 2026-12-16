@@ -38,12 +38,20 @@ export const DECISION_ASK_OPENING = "The reviewer asks for a decision on ";
 
 /**
  * The words `reason` of a stop the BOARD raised, as a card and the run log say them (HEY-136): unchanged when they already start with an item's label or "Off the escalation list:", under `contradicts` for a reviewer's ask for a decision,
- * and else off the list. A board stop that is a failure and no question reads so, so that its cause is fixed. Words a run itself wrote as `needs-human` pass the `asked` item it named, which a talk session's are stored
- * without. Applying it twice is applying it once. PURE.
+ * and else off the list. A board stop that is a failure and no question reads so, so that its cause is fixed. Words a run itself wrote pass the `asked` item it named ({@link itemAsked}). Applying it twice is applying it
+ * once. PURE.
  */
 export function boardStopReason(reason: string, asked?: string): string {
   if (reason.startsWith(OFF_LIST_PREFIX) || ESCALATION_ITEMS.some(({ label }) => reason.startsWith(`${label} —`))) return reason;
   return escalationReason(asked ?? (reason.startsWith(DECISION_ASK_OPENING) ? "contradicts" : undefined), reason);
+}
+
+/**
+ * The item the run's own `needs-human` `outcome` named, when the words a reader has are its reason (`isItsReason`), else undefined. A talk session's stop is stored without the item's label (`parseOutcome`), so the
+ * words alone would read off the list once the session is over. PURE.
+ */
+export function itemAsked(outcome: Readonly<{ kind: string; reason?: string; escalation?: string }> | undefined, isItsReason: (reason: string) => boolean): string | undefined {
+  return outcome?.kind === "needs-human" && outcome.reason !== undefined && isItsReason(outcome.reason) ? outcome.escalation : undefined;
 }
 
 /** The reason a card shows for a stop that names `id`: the item's label first, so the card says which item it is; "Off the escalation list:" for a stop that names none, or one not on the list. PURE. */

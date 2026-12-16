@@ -12,7 +12,7 @@ import { pullLabel } from "./pull-label.ts";
 import { clockOf, shortVersion, versionLine, type UpdateView } from "./update-banner.ts";
 import { ticketChangeLine } from "./ticket-change.ts";
 import { blockerClearedLine, liftedBlockLine } from "./blocker-cleared.ts";
-import { boardStopReason } from "../escalation.ts";
+import { boardStopReason, itemAsked } from "../escalation.ts";
 
 /** The words a card's reason line says for an answered run, in place of its question. */
 const ANSWER_LINE: Readonly<Record<Exclude<PullAnswer, "cleared">, string>> = { approved: "Approved", answered: "Answered: awaiting review" };
@@ -34,7 +34,7 @@ export function promptNote(entry: ViewEntry): string | null {
  */
 export function namingItsStop(entry: ViewEntry, line: string): string {
   if (entry.talk === true) return line;
-  return boardStopReason(line, entry.outcome?.kind === "needs-human" && line === entry.outcome.reason ? entry.outcome.escalation : undefined);
+  return boardStopReason(line, itemAsked(entry.outcome, (asked) => asked === line));
 }
 
 /** The day of a reset that is not today, as the card names it, `15 Oct `, or nothing for one later today: the viewer's clock, as {@link clockOf} is. PURE. */
