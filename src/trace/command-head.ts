@@ -38,8 +38,8 @@ const BEFORE_REDIRECTION = /(?<=[^0-9<>])(?=[0-9]*[<>])/;
 /**
  * What a trace turn stores of a Bash command (`toolCall.commands`, HEY-134): the head of its first command that runs a check, else of its first command that is not setup; `""` when none
  * can be read. A head is at most 3 words: the program by its file name, and only the words that name what it runs (`namingWords`). Never an argument of a program no subcommand names, and
- * never a word shaped like a token: a command line holds paths, comment bodies and tokens, and the store is kept for months. A check is looked for past the first command because half the check time measured on the host ran behind another one
- * (`git add -A && pnpm run check:changed`).
+ * never a word shaped like a token: a command line holds paths, comment bodies and tokens, and the store is kept for months.
+ * A check is looked for past the first command because half the check time measured on the host ran behind another one (`git add -A && pnpm run check:changed`).
  * @param command a `Bash` call's `command` input
  */
 export function commandHead(command: string): string {
