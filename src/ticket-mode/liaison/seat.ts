@@ -212,12 +212,13 @@ class SeatKeeper {
   /** The folder made and trusted, `mcp.json` written, and the start line's tail. Throws when any of that cannot be done. */
   #prepared(): string[] {
     const { entry, brief } = shippedSeat();
-    const seat = { ...entry, ...liaisonTierOf(readHost(this.#hostFile)) };
+    const host = readHost(this.#hostFile);
+    const seat = { ...entry, ...liaisonTierOf(host) };
     mkdirSync(this.#folder, { recursive: true });
     this.#ctx.trustDirs([this.#folder]);
     const mcp = join(this.#folder, "mcp.json");
     writeFileSync(mcp, `${JSON.stringify(liaisonMcpConfig(this.#hostFile), null, 2)}\n`);
-    return [seatFirstPrompt(LIAISON_SEAT, brief), "--mcp-config", mcp, ...seatStartFlags(seat)];
+    return [liaisonFirstPrompt(brief, host), "--mcp-config", mcp, ...liaisonAssistantFlags(host), ...seatStartFlags(seat)];
   }
 
   /**
@@ -387,6 +388,36 @@ export function liaisonTierOf(host: ParsedHost | null): { model?: string; effort
   const tier = tickets?.liaison ?? {};
   const word = (value: unknown): value is string => typeof value === "string" && TIER_WORD.test(value);
   return { ...(word(tier.model) ? { model: tier.model } : {}), ...(word(tier.effort) ? { effort: tier.effort } : {}) };
+}
+
+/** The brief beside the roster that widens the seat into the person's assistant, read when `tickets.liaison.assistant` is on. */
+export const LIAISON_ASSISTANT_BRIEF = join(dirname(LIAISON_ROSTER), "assistant.md");
+
+/**
+ * The flags an assistant liaison adds: `--chrome`, so the Claude in Chrome tools are there. None for a liaison that is not one. They go before the seat's own flags, which end with the list `--disallowedTools` takes.
+ * @param host the parsed host file, or null when it could not be read
+ */
+export function liaisonAssistantFlags(host: ParsedHost | null): string[] {
+  return isLiaisonAssistant(host) ? ["--chrome"] : [];
+}
+
+/**
+ * What the seat is told when it starts: the seat's first prompt, and for an assistant liaison, the brief that widens it ({@link LIAISON_ASSISTANT_BRIEF}) to read next.
+ * @param brief the path of the seat's brief
+ * @param host the parsed host file, or null when it could not be read
+ */
+export function liaisonFirstPrompt(brief: string, host: ParsedHost | null): string {
+  const first = seatFirstPrompt(LIAISON_SEAT, brief);
+  return isLiaisonAssistant(host) ? `${first} Then read \`${LIAISON_ASSISTANT_BRIEF}\`: on this host you are also the person's assistant on their Mac.` : first;
+}
+
+/**
+ * Whether the host file's `tickets.liaison.assistant` is on: the person wants the liaison to act for them on the machine, and in their Chrome, and not only read the board. Anything but `true` is off.
+ * @param host the parsed host file, or null when it could not be read
+ */
+export function isLiaisonAssistant(host: ParsedHost | null): boolean {
+  const tickets = host?.tickets as { liaison?: { assistant?: unknown } } | undefined;
+  return tickets?.liaison?.assistant === true;
 }
 
 /** The shipped roster's entry for the seat, and the path of the brief beside it. Throws when the file is not what the tool ships. */
