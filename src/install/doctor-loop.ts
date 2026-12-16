@@ -53,7 +53,7 @@ const latest = (minutes: readonly LoopMinute[]): number | undefined => (minutes.
 const clock = (at: number): string => `${new Date(at).toISOString().slice(11, 16)}Z`;
 
 /** `count` of `one`, in the plural unless it is one. PURE. */
-const counted = (count: number, one: string): string => `${count} ${one}${count === 1 ? "" : "s"}`;
+export const counted = (count: number, one: string): string => `${count} ${one}${count === 1 ? "" : "s"}`;
 
 /** Each route's p99 over every read of `minutes`, the slowest first. PURE. */
 function pageReadsRow(minutes: readonly LoopMinute[]): Check {

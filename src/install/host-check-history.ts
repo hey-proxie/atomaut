@@ -11,11 +11,10 @@
  */
 import { appendFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { agentOrgHome, hostFilePath, type Env } from "./paths.ts";
+import { agentOrgHome, hostFilePath, readOrNull, type Env } from "./paths.ts";
 import { runProgram, type ConventionsUpdate } from "./plugin-install.ts";
 import type { RunResult } from "./service.ts";
 import { currentLink } from "./tool-versions.ts";
-import { readStatusText } from "./update-safety.ts";
 import { writeAtomic } from "./write-atomic.ts";
 import { attempt } from "../lib/attempt.ts";
 
@@ -110,7 +109,7 @@ function tellingLines(stderr: string): string[] {
  * THROWS what the file system threw.
  */
 export function appendHistory(path: string, entry: HistoryEntry): void {
-  const before = readStatusText(path) ?? "";
+  const before = readOrNull(path) ?? "";
   const line = `${before === "" || before.endsWith("\n") ? "" : "\n"}${JSON.stringify(entry)}\n`;
   const lines = linesOf(before + line);
   if (lines.length > TRIM_ABOVE_LINES) return writeAtomic(path, `${lines.slice(-TRIM_TO_LINES).join("\n")}\n`, FILE_MODE);

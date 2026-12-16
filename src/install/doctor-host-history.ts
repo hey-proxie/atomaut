@@ -11,6 +11,7 @@
  * A FAILING ROW SAYS WHEN ITS LATEST BREACH WAS READ (`at`), so a window that began after it does not fail on it.
  */
 import { parseHistory, type HistoryEntry, type HistoryFinding } from "./host-check-history.ts";
+import { counted } from "./doctor-loop.ts";
 import type { Check } from "./doctor.ts";
 
 const DAY_MS = 24 * 60 * 60_000;
@@ -20,7 +21,7 @@ const WINDOW_DAYS = 7;
 type Breach = Readonly<{ at: number; words: string }>;
 
 /** An entry whose reading succeeded, with its findings. */
-type Read = Readonly<{ at: number; findings: readonly HistoryFinding[] }>;
+type SuccessfulRead = Readonly<{ at: number; findings: readonly HistoryFinding[] }>;
 
 /** Whether `problem` is one of the classes that must not outlast an update. PURE. */
 const isNamedClass = (problem: string): boolean => problem.startsWith("DIVERGED") || problem.startsWith("DRIFTED") || problem === "host-install-pending";
@@ -39,8 +40,8 @@ export function hostHistoryRows(text: string | null, now: number, path: string):
 /** The row for a `week` nothing fails: ok, or the warning when its latest reading failed. PURE. */
 function unbreachedRow(week: readonly HistoryEntry[]): Check {
   const failed = week.filter((entry) => !entry.reading.ok).length;
-  const latest = week[week.length - 1].reading;
-  if (!latest.ok) return unmeasured(`the latest reading failed (${failed} of ${week.length} in the last ${WINDOW_DAYS} days did), so nothing says the host is clear: ${latest.why}`);
+  const latestReading = week[week.length - 1].reading;
+  if (!latestReading.ok) return unmeasured(`the latest reading failed (${failed} of ${week.length} in the last ${WINDOW_DAYS} days did), so nothing says the host is clear: ${latestReading.why}`);
   return { name: "host-check history", ok: true, fix: null, detail: cleanWords(week, failed) };
 }
 
@@ -61,16 +62,16 @@ const cleanWords = (week: readonly HistoryEntry[], failed: number): string =>
 
 /** A breach for each unit of `week` with a named-class finding in two consecutive successful readings: its latest such pair. PURE. */
 function lastingFindings(week: readonly HistoryEntry[]): Breach[] {
-  const reads = week.flatMap(({ at, reading }): Read[] => (reading.ok ? [{ at, findings: reading.findings }] : []));
-  const latest = new Map<string, Breach>();
+  const reads = week.flatMap(({ at, reading }): SuccessfulRead[] => (reading.ok ? [{ at, findings: reading.findings }] : []));
+  const latestByUnit = new Map<string, Breach>();
   reads.slice(1).forEach((later, index) => {
-    for (const [unit, breach] of lastedInto(reads[index], later)) latest.set(unit, breach);
+    for (const [unit, breach] of lastedInto(reads[index], later)) latestByUnit.set(unit, breach);
   });
-  return [...latest.values()];
+  return [...latestByUnit.values()];
 }
 
 /** The units whose named-class finding was in `earlier` and is still in `later`, each with its breach. PURE. */
-function lastedInto(earlier: Read, later: Read): [string, Breach][] {
+function lastedInto(earlier: SuccessfulRead, later: SuccessfulRead): [string, Breach][] {
   const before = namedByUnit(earlier.findings);
   return [...namedByUnit(later.findings)].flatMap(([unit, problem]): [string, Breach][] => {
     const was = before.get(unit);
@@ -95,6 +96,3 @@ function gaps(chain: readonly HistoryEntry[]): Breach[] {
 
 /** `at` to the minute, in UTC, with its date: a week holds the same time of day seven times. PURE. */
 const stamp = (at: number): string => `${new Date(at).toISOString().slice(0, 16).replace("T", " ")}Z`;
-
-/** `count` of `one`, in the plural unless it is one. PURE. */
-const counted = (count: number, one: string): string => `${count} ${one}${count === 1 ? "" : "s"}`;
