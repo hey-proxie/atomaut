@@ -122,15 +122,17 @@ test("HEY-111: a variable that already says where Playwright looks is not covere
   assert.deepEqual(laid.map((env) => env.PLAYWRIGHT_BROWSERS_PATH), decidedElsewhere.map(() => undefined), "the run's HOME does not hide what these name");
 });
 
-test("A11-587: a ticket run's variables are taken out of the run's environment, by the laid host and by a preload that finds one laid", async () => {
-  const ticketRun = { AGENT_ORG_TICKET: "A11-1", GH_CONFIG_DIR: "/workers/gh", AGENT_ORG_TICKET_HOST: "/live/host.json" };
-  const laying: NodeJS.ProcessEnv = { ...ticketRun };
-  assert.deepEqual(Object.keys(ticketRun).filter((name) => laying[name] === undefined), [], "the control: each is set before the call");
+test("A11-587: a ticket run's variables and, HEY-133, the ones `gh` is routed by are taken out of the run's environment, by the laid host and by a preload that finds one laid", async () => {
+  const agentRun = {
+    AGENT_ORG_TICKET: "A11-1", GH_CONFIG_DIR: "/workers/gh", AGENT_ORG_TICKET_HOST: "/live/host.json", HERDR_WORKSPACE_ID: "w1", AGENT_ORG_GH_ROLE: "workers",
+  };
+  const laying: NodeJS.ProcessEnv = { ...agentRun };
+  assert.deepEqual(Object.keys(agentRun).filter((name) => laying[name] === undefined), [], "the control: each is set before the call");
   layTestHost(laying)();
-  assert.deepEqual(Object.keys(ticketRun).filter((name) => name in laying), []);
-  const laid: NodeJS.ProcessEnv = { AGENT_ORG_HOST: "/laid/host.json", [TEST_HOST_LAID_ENV]: "/laid/host.json", ...ticketRun };
+  assert.deepEqual(Object.keys(agentRun).filter((name) => name in laying), []);
+  const laid: NodeJS.ProcessEnv = { AGENT_ORG_HOST: "/laid/host.json", [TEST_HOST_LAID_ENV]: "/laid/host.json", ...agentRun };
   await preloadTestHost(laid);
-  assert.deepEqual(Object.keys(ticketRun).filter((name) => name in laid), []);
+  assert.deepEqual(Object.keys(agentRun).filter((name) => name in laid), []);
 });
 
 test("HEY-96: the laid host declares a state directory of the run's own, which is there until the host is removed", () => {
