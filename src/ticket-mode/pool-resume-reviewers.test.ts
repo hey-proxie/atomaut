@@ -10,7 +10,7 @@ import { poolFixture } from "./pool-fixture.ts";
 import { resumeAfterRestart, type RestartReads } from "./pool-resume.ts";
 import { reviewByHand } from "./pool-review-by-hand.ts";
 import { reviewerRestartsOf } from "./reviewer-after-restart/restart-reviewers.ts";
-import { loadReviewerGate, REVIEWER_LOGIN } from "./reviewer-port.ts";
+import { loadReviewerGate, REVIEWER_LOGIN, writeReviewerMemory } from "./reviewer-port.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";
 const HEAD = "h1";
@@ -82,4 +82,12 @@ test("HEY-141: a person's restart of a reviewer is not counted as a restart in t
   const run = await board();
   await reviewByHand(run.ctx, run.url, { restart: true });
   assert.deepEqual(run.ctx.reviewerMemory.starts.map(({ restart }) => restart), [false]);
+});
+
+test("HEY-141: a reviewer only the memory file knows of, one `ticket:review` started, is looked at after a restart too", async () => {
+  const run = await board();
+  run.ctx.reviewerStarted.delete(`${run.url}@${HEAD}`);
+  writeReviewerMemory(run.ctx.reviewerFile, { ...run.ctx.reviewerMemory, heads: new Map(), started: new Set([`${run.url}@${HEAD}`]) });
+  await run.pass();
+  assert.equal(run.reviewer.briefs.length, 1);
 });

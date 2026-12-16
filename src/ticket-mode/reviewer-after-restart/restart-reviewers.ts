@@ -22,7 +22,7 @@ import { REVIEW_LEASE_MS } from "../../ticket-port/review-claim.ts";
 import type { PoolContext } from "../pool-context.ts";
 import type { Restart } from "../pool-resume.ts";
 import { restartLostRereview, restartLostReviewer, type HandReview } from "../pool-review-by-hand.ts";
-import { oneLookAtATime } from "../pool-reviewers.ts";
+import { adoptRememberedReviewers, oneLookAtATime } from "../pool-reviewers.ts";
 import { log } from "../pool-state.ts";
 import { answerableReview, reviewPostedAt, splitHeadKey, type ReviewerPort, type ReviewerRef, type ReviewState } from "../reviewer-port.ts";
 
@@ -80,6 +80,7 @@ export function restartReviewersAfter(ctx: PoolContext, read: RestartRead, seams
 async function restartLost(ctx: PoolContext, { restart, herdrStartedAt }: RestartRead, seams: RestartSeams): Promise<void> {
   const { reviewer } = ctx;
   if (reviewer === undefined) return;
+  adoptRememberedReviewers(ctx);
   const urls = new Set([...ctx.reviewerStarted].map((key) => splitHeadKey(key).url));
   if (urls.size === 0) return;
   const herdrStartedMs = herdrStartedAt === null ? null : ctx.now() - (seams.monotonicUs() - Number(herdrStartedAt)) / 1000;
@@ -95,22 +96,22 @@ async function restartPull(pass: Pass, url: string): Promise<void> {
 
 async function restartIfLost(pass: Pass, url: string): Promise<void> {
   await pass.seams.oneAtATime(url, async () => {
-    const lost = await lostAt(pass, url);
-    if (lost !== null) await restartLostAt(pass, url, lost);
+    const lost = await lostReviewerOf(pass, url);
+    if (lost !== null) await replaceLost(pass, url, lost);
   });
 }
 
 /** Starts again in `pass` the reviewer `lost` of the pull request at `url`, under the look that found it lost, unless it had written its verdict and that is now posted. */
-async function restartLostAt(pass: Pass, url: string, lost: Lost): Promise<void> {
+async function replaceLost(pass: Pass, url: string, lost: Lost): Promise<void> {
   const { seams, restart } = pass;
-  if (!lost.rereview && await isWrittenVerdictPosted(pass, { pr: url, head: lost.head })) return;
+  if (!lost.rereview && await postWrittenVerdict(pass, { pr: url, head: lost.head })) return;
   const { said } = await (lost.rereview ? seams.rereview : seams.review)(url);
   const who = `${lost.rereview ? "re-reviewer" : "reviewer"} for ${lost.head.slice(0, 8)}`;
   seams.log(said.startsWith("restarted: ") ? `${url}: the ${who} lost its pane in the ${restart} restart, so a fresh reviewer was started at once` : `${url}: ${said}`);
 }
 
 /** The reviewer of the current head of `url` that the restart of `pass` left without a pane, or null. THROWS when the pull request cannot be read. */
-async function lostAt(pass: Pass, url: string): Promise<Lost | null> {
+async function lostReviewerOf(pass: Pass, url: string): Promise<Lost | null> {
   const state = await pass.ctx.codeHost.readReviewState(url, { fresh: true });
   if (state === null) throw new Error("the pull request could not be read");
   const { head } = state;
@@ -146,7 +147,7 @@ function isJustBeforeHerdr(pass: Pass, at: number): boolean {
 }
 
 /** Whether the verdict the reviewer for `ref`, lost in `pass`, had written since it started is now on the pull request: it ran to its end, so what it wrote is posted through the door and not reviewed again. */
-async function isWrittenVerdictPosted(pass: Pass, ref: ReviewerRef): Promise<boolean> {
+async function postWrittenVerdict(pass: Pass, ref: ReviewerRef): Promise<boolean> {
   const { ctx, reviewer, restart, seams } = pass;
   const started = ctx.reviewerMemory.looks.get(`${ref.pr}@${ref.head}`)?.at;
   const file = reviewer.verdictFileOf(ref);

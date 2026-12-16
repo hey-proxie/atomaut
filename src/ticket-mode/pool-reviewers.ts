@@ -745,7 +745,7 @@ async function rereviewFor(ctx: PoolContext, reviewer: ReviewerPort, url: string
  *
  * @param on the pool, its reviewer with none left on the pull request, and the pull request's address and state
  */
-export async function rereviewByHand(on: ReviewedHead): Promise<StartAnswer> {
+export async function rereviewOnAsk(on: ReviewedHead): Promise<StartAnswer> {
   const { ctx, url, state } = on;
   const { head } = state;
   const answered = answerableReview(state.reviews, head);

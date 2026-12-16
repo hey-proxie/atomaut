@@ -20,9 +20,9 @@ import type { ReviewBrief } from "../plugins/contracts/reviewer.ts";
 import type { PoolContext } from "./pool-context.ts";
 import { onlyApprovalRed } from "./pool-approval-coverage.ts";
 import { carryEqualPatchApproval } from "./pool-equal-patch.ts";
-import { adoptRememberedReviewers, forgetPull, oneLookAtATime, rememberReviewers, rereviewAgain, rereviewByHand, showStartRefusals, startFor } from "./pool-reviewers.ts";
+import { adoptRememberedReviewers, forgetPull, oneLookAtATime, rememberReviewers, rereviewAgain, rereviewOnAsk, showStartRefusals, startFor } from "./pool-reviewers.ts";
 import { log } from "./pool-state.ts";
-import { reviewPostedAt, reviewVerdict, reviewWordAt, standingBlock, type ReviewerPort, type ReviewState, startedWords } from "./reviewer-port.ts";
+import { answerableReview, reviewPostedAt, reviewVerdict, reviewWordAt, standingBlock, type ReviewerPort, type ReviewState, startedWords } from "./reviewer-port.ts";
 
 /** What a person is told of their ask, when the board did not refuse it. */
 export type HandReview = Readonly<{ said: string }>;
@@ -79,7 +79,7 @@ export async function restartLostReviewer(ctx: PoolContext, url: string): Promis
 export async function restartLostRereview(ctx: PoolContext, url: string): Promise<HandReview> {
   const ask = { ctx, reviewer: requireReviewer(ctx), url };
   const state = await openStateOf(ask);
-  if (!asksDecision(state) && standingBlock(state.reviews, state.head) === null) return { said: `${url} at ${shortOf(state.head)} has no review to answer, so nothing is started` };
+  if (answerableReview(state.reviews, state.head) === null) return { said: `${url} at ${shortOf(state.head)} has no review to answer, so nothing is started` };
   const summoned = ctx.reviewerMemory.looks.get(`${url}@${state.head}`)?.rereview;
   return restartRereview({ ...ask, summoned }, state);
 }
@@ -276,7 +276,7 @@ async function startNow(ask: Ask, state: ReviewState, asked: Asked): Promise<Han
 async function startKind(ask: Ask, state: ReviewState, asked: Asked): ReturnType<typeof startFor> {
   const { ctx, reviewer, url, byBoard, summoned } = ask;
   if (asked !== "restart-decision" && asked !== "restart-block") return startFor(ctx, reviewer, url, state, byBoard === true ? { restarts: true } : {});
-  return summoned === undefined ? rereviewByHand({ ...ask, state }) : rereviewAgain({ ...ask, state }, summoned);
+  return summoned === undefined ? rereviewOnAsk({ ...ask, state }) : rereviewAgain({ ...ask, state }, summoned);
 }
 
 /**
