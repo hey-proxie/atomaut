@@ -3,8 +3,10 @@
  * `POST /api/tracker/<KEY>/move` with `{ state?, who?, confirm }` (HEY-138): a queued run of a moved repository is moved to the board that owns it, in one call.
  *
  * THE ROUTE `move_ticket` (`mcp/move-tool.ts`) POSTS. A person did this by hand for each ticket: filed it again on the other board, cancelled it here and removed it. It runs those steps in that order, and FILES BEFORE IT ACTS HERE: acting
- * here first could leave a cancelled ticket with no new one. What the owning board answered is written on the run at once (`Entry.refiled`), so a step that fails after it is finished by the same call again, which files nothing. Each step done here is written there too (`progress`), and that call starts at the first one that was not: a second comment or
- * Decisions entry would be a second record of one move.
+ * here first could leave a cancelled ticket with no new one. What the owning board answered is written on the run at once (`Entry.refiled`), so a step that fails after it is finished by the same call again, which files nothing.
+ *
+ * NO STEP DONE HERE IS DONE AGAIN. Each is written on the run as it is done (`progress`), and the next call starts at the first that was not: a second comment or Decisions entry would be a second record of one move. A state
+ * already set stands, whatever a later call names.
  *
  * A RUN THAT STARTED WHILE ITS TICKET WAS BEING FILED IS LEFT ALONE, since cancelling would close the ticket under its worker. The answer says to finish by hand (`byHand`): a stopped run is not a queued one, which this route moves.
  *
@@ -211,14 +213,14 @@ const priorityOf = (priority: number): Priority => PRIORITIES[priority - 1] ?? "
  */
 async function finish(move: Move): Promise<Answer> {
   const { deps, key, body, filed } = move;
-  if (hasStarted(deps.store.get(), key)) return [200, { key, filed, done: [], byHand: true, failed: `${key} started while it was being filed: stop its run, cancel ${key} and remove it by hand` }];
+  const newTicket = withoutKeys(filed, "progress");
+  if (hasStarted(deps.store.get(), key)) return [200, { key, filed: newTicket, done: [], byHand: true, failed: `${key} started while it was being filed: stop its run, cancel ${key} and remove it by hand` }];
   const asked = typeof body.state === "string" ? body.state.trim() : MOVED_STATE;
   const state = filed.progress?.state ?? asked;
   const { done, failed } = await runSteps(move, stepsOf(move, state));
-  const copy = withoutKeys(filed, "progress");
-  if (failed !== undefined) return [200, { key, filed: copy, done, failed }];
+  if (failed !== undefined) return [200, { key, filed: newTicket, done, failed }];
   deps.wake();
-  return [200, { key, filed: copy, state, done }];
+  return [200, { key, filed: newTicket, state, done }];
 }
 
 /**
