@@ -13,7 +13,7 @@ import { fakeServers } from "./fake-servers.ts";
 import { createVoiceProvider, type VoiceOptions } from "./index.ts";
 import { type Processes, realProcesses, realSleep } from "./seams.ts";
 import { firstSentenceOf, LEAD_IN_MS } from "./tts.ts";
-import { ACK_PHRASES, Speaker, spokenWords } from "./send.ts";
+import { ACK_PHRASES, SLEEP_WORDS, Speaker, spokenWords, WAKE_PHRASES } from "./send.ts";
 import { SpeechQueue } from "./queue.ts";
 import { voiceSettings } from "./settings.ts";
 import { TURN_TIMEOUT_MS } from "./turn.ts";
@@ -24,9 +24,9 @@ let next = 0;
 
 type Setup = FakeOptions & { settings?: Record<string, unknown>; players?: string[]; over?: Partial<VoiceOptions> };
 
-/** A speaker with `ack: "front"` over the fakes of `setup`, telling `told` each reply it says. */
-function frontSpeaker(setup: ReturnType<typeof voice>, told: string[]): Speaker {
-  const settings = voiceSettings({ ack: "front" });
+/** A speaker with `ack` ("front" unless given) over the fakes of `setup`, telling `told` each reply it says. */
+function frontSpeaker(setup: ReturnType<typeof voice>, told: string[], ack: "front" | "spoken" = "front"): Speaker {
+  const settings = voiceSettings({ ack });
   const synthesis = { url: settings.ttsUrl, voice: settings.voice, fetch: setup.servers.fetch, processes: setup.processes, findProgram: (name: string) => `/bin/${name}`, temporaryDirectory: setup.temporaryDirectory };
   const queue = new SpeechQueue({ directory: join(setup.stateDir, "voice"), now: Date.now, isAlive: setup.processes.isAlive });
   return new Speaker({ queue, synthesis, sleep: realSleep, now: Date.now, log: () => {}, settings, isHearing: () => false, told: (reply) => told.push(reply) });
@@ -316,6 +316,17 @@ test("firstSentenceOf splits after the first sentence only when the rest is wort
   assert.deepEqual(firstSentenceOf("No full stop here"), ["No full stop here", ""]);
   assert.deepEqual(firstSentenceOf("Version 0.4.1 is out"), ["Version 0.4.1 is out", ""]);
 });
+
+for (const ack of ["front", "spoken"] as const) {
+  test(`ack ${ack}: hey Claude on its own is answered aloud, and asking it to stop listening is answered aloud; the sleep sound at start and after quiet is never spoken`, async () => {
+    const setup = voice();
+    const speaker = frontSpeaker(setup, [], ack);
+    await speaker.earcon("sleep");
+    await speaker.earcon("wake");
+    await speaker.earcon("bye");
+    assert.deepEqual(setup.servers.spoken(), [WAKE_PHRASES[0], SLEEP_WORDS]);
+  });
+}
 
 test("ack front: the front's sentence is the acknowledgement, the plain phrase is said only when the front said nothing, and each reply is told to the front", async () => {
   const setup = voice();

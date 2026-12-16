@@ -15,7 +15,12 @@ export type IntentMatcher = Readonly<{ match(transcript: string): Match; wakeWit
 /** What Whisper often writes for "Claude". */
 const ALIASES = new Set(["cloud", "clod", "claud", "clawed", "klaud"]);
 const WORD = /[\p{L}\p{N}_]+(?:['’][\p{L}\p{N}]+)*/gu;
-const SLEEP_PHRASES = Object.freeze(["goodbye claude", "good bye claude", "bye claude"]);
+/** What puts the listener to sleep until the wake phrase: the whole utterance, so "stop listening to that podcast" is a message. */
+const SLEEP_PHRASES = Object.freeze([
+  "goodbye", "good bye", "bye", "stop listening", "can stop listening", "go to sleep", "can go to sleep", "thats all", "thats all for now", "thats it for now",
+]);
+/** Words said around a sleep phrase that do not change it: "okay, thanks, you can stop listening now, Claude". */
+const SLEEP_FILLER = Object.freeze(["okay", "ok", "thanks", "thank", "you", "cheers", "alright", "right", "great", "claude", "please", "now", "so"].map((word) => [word]));
 
 type Word = Readonly<{ word: string; end: number }>;
 type Phrases = Readonly<Record<IntentKind, readonly (readonly string[])[]>>;
@@ -33,7 +38,7 @@ export function createIntentMatcher(settings: Readonly<{ wakePhrases: readonly s
 function matchOf(transcript: string, phrases: Phrases): Match {
   const found = foldedWords(transcript);
   const words = found.map(({ word }) => word);
-  const whole = (["stop", "sleep"] as const).find((kind) => words.length > 0 && isMadeOf(words, phrases[kind]));
+  const whole = (["stop", "sleep"] as const).find((kind) => (kind === "sleep" ? isSleep(words, phrases.sleep) : isWhole(words, phrases.stop)));
   if (whole !== undefined) return { kind: whole, rest: "" };
   const woke = phrases.wake.find((phrase) => startsWith(words, phrase));
   return woke === undefined ? { kind: null, rest: "" } : { kind: "wake", rest: textAfter(transcript, found[woke.length - 1].end) };
@@ -55,6 +60,15 @@ function foldedWords(text: string): Word[] {
     const word = found[0].toLowerCase().replace(/['’]/g, "");
     return { word: ALIASES.has(word) ? "claude" : word, end: found.index + found[0].length };
   });
+}
+
+/** Whether `words` is not empty and is one or more of `phrases`, and nothing else. */
+const isWhole = (words: readonly string[], phrases: readonly (readonly string[])[]): boolean => words.length > 0 && isMadeOf(words, phrases);
+
+/** Whether `words` is one of the `sleep` phrases, alone or with the {@link SLEEP_FILLER} said around it, and nothing else. */
+function isSleep(words: readonly string[], sleep: readonly (readonly string[])[]): boolean {
+  const hasSleep = words.some((_, at) => sleep.some((phrase) => startsWith(words.slice(at), phrase)));
+  return hasSleep && isWhole(words, [...sleep, ...SLEEP_FILLER]);
 }
 
 /** Whether `words` is one or more of `phrases` and nothing else ("stop, stop"). Each place is tried once, however the phrases overlap. */

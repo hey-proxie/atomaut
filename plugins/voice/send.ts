@@ -23,11 +23,13 @@ const TRAILING_STAMP = /(?:(?:^|\n)[ \t]*as of \d{2}:\d{2}Z)+\s*$/;
 const ISO_STAMP = /\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?/g;
 const CLOCK = /(?:\bas of )?\b(?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?Z?\b/gi;
 
-export const EARCONS = Object.freeze({ wake: "Pop", ack: "Tink", sleep: "Bottle" });
+export const EARCONS = Object.freeze({ wake: "Pop", ack: "Tink", sleep: "Bottle", bye: "Bottle" });
 /** What `ack: "spoken"` says, in turn, so that two messages in a row are not acknowledged in the same words. Short, so that the liaison's reply is not held behind it. */
 export const ACK_PHRASES = Object.freeze(["Got it.", "On it.", "One sec."]);
-/** What `ack: "spoken"` says in place of the wake sound, when "hey Claude" is said on its own: an answer, so the person knows they were heard and can go on. */
+/** What a spoken `ack` ("spoken" or "front") says in place of the wake sound, when "hey Claude" is said on its own: an answer, so the person knows they were heard and can go on. */
 export const WAKE_PHRASES = Object.freeze(["Yeah?", "I'm here.", "Go ahead."]);
+/** What a spoken `ack` says for `bye`, the sleep someone asked for, so they know it has stopped listening. The `sleep` sound, at start and after quiet, is never spoken. */
+export const SLEEP_WORDS = "Okay, I'll stop listening.";
 export type Earcon = keyof typeof EARCONS;
 
 /** `text` as it is to be said: no markdown, no address and no time stamp, on any line. Empty when there is nothing left to say. */
@@ -117,11 +119,19 @@ export class Speaker {
 
   /** Plays the macOS system sound for `name`, unless something else is playing. It never rejects: a sound that cannot be played is logged, and nothing else depends on it. */
   async earcon(name: Earcon): Promise<void> {
-    if (name === "wake" && this.#ports.settings.ack === "spoken") return this.#sayShort(WAKE_PHRASES[this.#wakes++ % WAKE_PHRASES.length], "wake");
+    const words = this.#spokenCue(name);
+    if (words !== null) return this.#sayShort(words, name);
     const { settings, synthesis, isHearing, log } = this.#ports;
     const play = earconPlayer(`/System/Library/Sounds/${EARCONS[name]}.aiff`, synthesis);
     if (!settings.earcons || play === null || isHearing()) return;
     await inTurnNow(this.#ports, play).catch((error: unknown) => log(`voice: the ${name} sound did not play: ${String(error)}`));
+  }
+
+  /** What a spoken `ack` ("spoken" or "front") says for `name` in place of its sound; null for a sound, or for any other `ack`. */
+  #spokenCue(name: Earcon): string | null {
+    if (this.#ports.settings.ack !== "spoken" && this.#ports.settings.ack !== "front") return null;
+    if (name === "bye") return SLEEP_WORDS;
+    return name === "wake" ? WAKE_PHRASES[this.#wakes++ % WAKE_PHRASES.length] : null;
   }
 
   /** What `send` answers for a message of `text` to `audience`. THROWS for one that cannot be said. */

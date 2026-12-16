@@ -303,7 +303,13 @@ test("goodbye Claude puts it to sleep, and what is said afterwards is dropped", 
     await room.say("Goodbye, Claude.");
     await room.say("a private remark");
   });
-  assert.deepEqual(heard.did, [...WOKE, "earcon sleep", "intent sleep"]);
+  assert.deepEqual(heard.did, [...WOKE, "earcon bye", "intent sleep"]);
+});
+
+test("stop listening over a reply stops the reply and puts it to sleep, so the room is not heard until hey Claude", async () => {
+  const said = ["stop listening", "a private remark", "hey claude"];
+  const heard = await listen(async (room) => { await room.say("hey claude"); room.queued(true); for (const words of said) await room.say(words); });
+  assert.deepEqual(heard.did, [...WOKE, "interrupt", "earcon bye", "intent sleep", ...WOKE]);
 });
 
 test("it goes back to sleep after the quiet the project set, which a reply being spoken does not count towards", async () => {
@@ -482,12 +488,12 @@ test("quick end: quickEndMs 0 waits for the full pause", async () => {
 });
 
 test("with a voice front, its sentence is said first, and the liaison is given what the front passes on: a question, not small talk, and anything the front gave nothing for", async () => {
-  const cases = [["what is the board doing", { say: "Let me check.", pass: true }], ["thanks, that's all", { say: "You're welcome.", pass: false }], ["what is the board doing", { say: "", pass: true }]] as const;
+  const cases = [["what is the board doing", { say: "Let me check.", pass: true }], ["thanks, nice one", { say: "You're welcome.", pass: false }], ["what is the board doing", { say: "", pass: true }]] as const;
   const seen: unknown[] = [];
   for (const [said, answer] of cases) seen.push(await withFront(said, answer));
   assert.deepEqual(seen, [
     { front: ["asked what is the board doing", "says Let me check."], forwarded: ["forward what is the board doing"] },
-    { front: ["asked thanks, that's all", "says You're welcome. alone"], forwarded: [] },
+    { front: ["asked thanks, nice one", "says You're welcome. alone"], forwarded: [] },
     { front: ["asked what is the board doing"], forwarded: ["forward what is the board doing"] },
   ]);
 });
