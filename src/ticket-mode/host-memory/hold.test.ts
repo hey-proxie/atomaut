@@ -8,6 +8,7 @@ import { dirname } from "node:path";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import { explainedBy } from "../stalls/detect.ts";
 import { idleFillOf } from "../server.ts";
+import { logOf } from "../queue/run-log.ts";
 import { type BoardSignal, boardSignalsPath, loadSignals, setSignals } from "../board-signals/store.ts";
 import { poolFixture } from "../pool-fixture.ts";
 import { herdrName } from "../pool.ts";
@@ -93,6 +94,16 @@ test("HEY-141: who was told is kept apart from what the card is about, and is no
   assert.deepEqual([signal!.key, signal!.told, signal!.target], [null, "NBF-1", undefined]);
   const [item] = attentionItems({ asks: [], queue: { entries: [], max: 5 }, health: null, signals: run.signals() } as never, 100);
   assert.equal(Object.hasOwn(item!, "told"), false);
+});
+
+test("HEY-141: the line typed to the worker is recorded as the board's, not a person's", async () => {
+  const run = watched();
+  await run.pass();
+  const said = await logged(() => run.pass(at(91)));
+  const typed = logOf(run.store.get(), "NBF-1").filter((event) => event.kind === "pane-input");
+  assert.deepEqual(typed.map((event) => event.by), ["board"]);
+  assert.ok(said.some((line) => /\bboard: NBF-1 pane /.test(line)), said.join(""));
+  assert.ok(!said.some((line) => /\boperator: NBF-1 pane /.test(line)), said.join(""));
 });
 
 test("HEY-141: the largest run's worker is told once for a hold, and again for the next hold", async () => {

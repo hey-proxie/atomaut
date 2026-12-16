@@ -59,6 +59,8 @@ test("A11-277: a merge in the repository on a run with no person's action passes
   }
   const board = { kind: "round", cause: "feedback", reason: "red checks", at: 1 } as const;
   assert.equal(observed(check, facts({ queue: runLog({ "A11-270": [board, merged(ours, LISTED + 1)] }) })), "a11ign/agent-org #1920 merged with no person (run A11-270)", "a round the board started is no person's");
+  const typed = { kind: "pane-input", by: "board", sent: "text the host's memory is short", at: 1 } as const;
+  assert.equal(observed(check, facts({ queue: runLog({ "A11-270": [typed, merged(ours, LISTED + 1)] }) })), "a11ign/agent-org #1920 merged with no person (run A11-270)", "a line the board typed is no person's (HEY-141)");
 });
 
 test("A11-277: the board waking a worker on its finished or failed wait after it began to watch passes the check; a late wake, an earlier one, or another kind of wait does not", () => {
