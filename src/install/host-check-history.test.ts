@@ -22,6 +22,8 @@ test("a reading keeps every finding's unit and problem, and nothing else of it, 
 
 test("a host:check that gives no reading is a failed reading that says why, never an empty one", () => {
   assert.deepEqual(readingOf({ status: 1, stdout: "host units: 3 problem(s).\n", stderr: "\nError: no project\n    at x\n" }), { ok: false, why: "host:check exited 1 without a report: Error: no project" });
+  const uncaught = "file:///tool/current/src/host-units.ts:12\n    throw new Error(why);\n          ^\n\nError: no project\n    at x\n";
+  assert.deepEqual(readingOf({ status: 1, stdout: "", stderr: uncaught }), { ok: false, why: "host:check exited 1 without a report: file:///tool/current/src/host-units.ts:12: Error: no project" });
   assert.deepEqual(readingOf({ status: 0, stdout: "", stderr: "" }), { ok: false, why: "host:check exited 0 without a report" });
   assert.deepEqual(readingOf({ status: null, stdout: "", stderr: "spawnSync node ENOENT" }), { ok: false, why: "host:check did not run to an end: spawnSync node ENOENT" });
   assert.deepEqual(readingOf(report({ asked: false, findings: [], notes: [] })), { ok: false, why: "not asked: no systemd user manager" });
@@ -63,7 +65,7 @@ test("a file past the limit is cut to its newest lines, and one at the limit is 
   assert.deepEqual([kept(path).length, kept(path)[0]?.at, kept(path).at(-1)?.at], [TRIM_TO_LINES, TRIM_ABOVE_LINES + 1 - TRIM_TO_LINES, TRIM_ABOVE_LINES]);
 });
 
-/** A tool whose `current` release has a `host:check` that reports the arguments and host file it was given, as findings. */
+/** A tool, in a directory named from `prefix`, whose `current` release has a `host:check` that reports the arguments and host file it was given, as findings. */
 function toolThatReports(prefix: string): string {
   const tool = join(tmpDir(prefix), "tool");
   mkdirSync(join(tool, "current", "src"), { recursive: true });

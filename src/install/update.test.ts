@@ -853,13 +853,12 @@ test("A11-500: doctor rows that cannot be read are one error line, and fail noth
   assert.deepEqual(rig.errors, ["agent-org update: the doctor's repairs stopped: the host file is not JSON"]);
 });
 
-// HEY-37: after a move of `current`, what the new release's `host:check` says is kept.
 const HOST_CHECK = [
   { unit: "a11ign-work-tick.timer", problem: "NOT ENABLED" }, { unit: "a11ign-board-report.service", problem: "PROGRAM MISSING" }, { unit: "a11ign-tmp-prune.service", problem: "DIVERGED" },
 ];
 const HOST_CHECK_SAYS = JSON.stringify({ asked: true, findings: HOST_CHECK.map((finding) => ({ ...finding, detail: "prose" })), notes: [] });
 
-/** An install at v0.327.2 with v0.327.3 cut since, its update keeping the history with a `host:check` that prints `stdout`, and the order the host install and that run happened in. */
+/** HEY-37: an install at v0.327.2 with v0.327.3 cut since, its update keeping the history with a `host:check` that prints `stdout` and exits `status`, and the order the host install and that run happened in. */
 function keepingHistory(stdout = HOST_CHECK_SAYS, status = 0) {
   const rig = updateFixture();
   rig.release("0.327.2");

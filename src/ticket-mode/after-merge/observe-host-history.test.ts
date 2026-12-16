@@ -12,14 +12,6 @@ import type { CheckRecord, ChecksFile } from "./checks.ts";
 const DAY = 24 * 60 * 60_000;
 const BEGAN = Date.UTC(2026, 11, 20, 12, 0);
 
-/** The ticket's check as its plan writes it, its window begun as the change was installed. */
-function historyCheck(): ChecksFile {
-  const spec = parseObserve('doctor here "host-check history"', { pass: "absent", window: "7d" });
-  assert.ok(typeof spec === "object", String(spec));
-  const check: CheckRecord = { id: "HEY-37#1", key: "HEY-37", url: null, line: "a line", owner: null, runner: "board", listedAt: BEGAN, state: "open", observe: { spec, from: BEGAN, began: BEGAN } };
-  return { checks: { [check.id]: check } };
-}
-
 /** One entry for each day in `days` counted from {@link BEGAN}, each update starting where the one before ended, with `gh` DIVERGED on the days in `diverged`. */
 const entriesOn = (days: readonly number[], diverged: readonly number[] = []): HistoryEntry[] => days.map((day, index) => ({
   at: BEGAN + day * DAY, from: `v0.${index}.0`, to: `v0.${index + 1}.0`, reading: { ok: true, findings: diverged.includes(day) ? [{ unit: "gh", problem: "DIVERGED" }] : [] },
@@ -35,6 +27,14 @@ function throughTheWeek(entries: readonly HistoryEntry[]): CheckRecord {
     return watchWindows(file, facts, now);
   }, historyCheck());
   return after.checks["HEY-37#1"]!;
+}
+
+/** The ticket's check as its plan writes it, its window begun as the change was installed. */
+function historyCheck(): ChecksFile {
+  const spec = parseObserve('doctor here "host-check history"', { pass: "absent", window: "7d" });
+  assert.ok(typeof spec === "object", String(spec));
+  const check: CheckRecord = { id: "HEY-37#1", key: "HEY-37", url: null, line: "a line", owner: null, runner: "board", listedAt: BEGAN, state: "open", observe: { spec, from: BEGAN, began: BEGAN } };
+  return { checks: { [check.id]: check } };
 }
 
 test("a clean week of updates passes the check, citing what was read", () => {

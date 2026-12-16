@@ -17,7 +17,7 @@ const CLEAR = found();
 const DIVERGED = found([UNIT, "DIVERGED"]);
 const FAILED: Reading = { ok: false, why: "not asked: no systemd user manager" };
 
-/** One entry for each reading, an hour apart and ending an hour before {@link NOW}, each update starting where the one before ended. */
+/** One entry for each of `readings`, an hour apart and ending an hour before {@link NOW}, each update starting where the one before ended. */
 const chain = (...readings: Reading[]): HistoryEntry[] => readings.map((reading, index) => ({ at: NOW - (readings.length - index) * HOUR, from: `v0.${index}.0`, to: `v0.${index + 1}.0`, reading }));
 const rowsOf = (entries: readonly HistoryEntry[]) => hostHistoryRows(entries.map((each) => `${JSON.stringify(each)}\n`).join(""), NOW, PATH);
 const onlyRow = (entries: readonly HistoryEntry[]) => {
@@ -71,7 +71,7 @@ test("an update that left no entry is a gap that fails the row, at the entry aft
   assert.equal(row.detail, "a move from v0.1.0 to v0.2.0 left no entry before the one at 2026-12-20 14:00Z");
 });
 
-/** That `rows` are the one warning row, which the board's window for "host-check history" cannot match, so it reads the source as missing. */
+/** That `rows` are the one warning row, saying `why`, which the board's window for "host-check history" cannot match, so it reads the source as missing. */
 function assertUnmeasured(rows: ReturnType<typeof rowsOf>, why: RegExp): void {
   assert.deepEqual(rows.map((row) => [row.name, row.ok, row.warning]), [["update readings", true, true]]);
   assert.ok(!rows[0]!.name.includes("host-check history"));
@@ -80,12 +80,22 @@ function assertUnmeasured(rows: ReturnType<typeof rowsOf>, why: RegExp): void {
 
 test("a missing or empty file, and a week with no update, print only the warning row", () => {
   assertUnmeasured(hostHistoryRows(null, NOW, PATH), /no reading is kept at .*host-check-history\.jsonl yet/);
-  assertUnmeasured(rowsOf([]), /no update moved the release in the last 7 days/);
-  assertUnmeasured(rowsOf([{ at: NOW - 7 * DAY, from: "v0.1.0", to: "v0.2.0", reading: DIVERGED }]), /no update moved the release/);
+  assertUnmeasured(rowsOf([]), /no reading was kept in the last 7 days/);
+  assertUnmeasured(rowsOf([{ at: NOW - 7 * DAY, from: "v0.1.0", to: "v0.2.0", reading: DIVERGED }]), /no reading was kept/);
 });
 
-test("a week of failed readings only is never a clear host: it prints the warning row, with the latest reason", () => {
-  assertUnmeasured(rowsOf(chain(FAILED, FAILED)), /every one of the 2 readings of the last 7 days failed, the latest with: not asked: no systemd user manager/);
+test("a week whose latest reading failed is never a clear host: it prints the warning row, with the reason", () => {
+  assertUnmeasured(rowsOf(chain(FAILED, FAILED)), /the latest reading failed \(2 of 2 in the last 7 days did\), so nothing says the host is clear: not asked: no systemd user manager/);
+  assertUnmeasured(rowsOf(chain(CLEAR, FAILED)), /1 of 2/);
+  assertUnmeasured(rowsOf(chain(DIVERGED, FAILED, FAILED)), /2 of 3/);
+});
+
+test("a move that left no entry just before the week's first one fails the row too", () => {
+  const old: HistoryEntry = { at: NOW - 8 * DAY, from: "v0.1.0", to: "v0.2.0", reading: CLEAR };
+  const recent: HistoryEntry = { at: NOW - HOUR, from: "v0.3.0", to: "v0.4.0", reading: CLEAR };
+  const row = onlyRow([old, recent]);
+  assert.deepEqual([row.ok, row.at], [false, recent.at]);
+  assert.match(row.detail, /a move from v0\.2\.0 to v0\.3\.0 left no entry/);
 });
 
 test("a gap among failed readings still fails the row", () => {

@@ -5,8 +5,8 @@
  * IT FAILS on a unit that carries a DIVERGED, DRIFTED or `host-install-pending` finding in two consecutive readings, which therefore lasted longer than one update, and on a move that left no entry. A failed reading is no reading:
  * the two around it are consecutive, so it never breaks a streak in the host's favour.
  *
- * A WEEK WITH NOTHING TO JUDGE PRINTS NO SUCH ROW. The board's `doctor` window reads a missing row as a source it could not read, so a week with no update, or with only failed readings, is never a pass. An "update readings" row
- * says why it is missing; its name does not hold the other's, since the window finds a row by its name.
+ * A WEEK THAT CANNOT SAY THE HOST IS CLEAR PRINTS NO SUCH ROW, unless something fails it. The board's `doctor` window reads a missing row as a source it could not read, so a week with no update, or whose latest reading failed, is never
+ * a pass. An "update readings" row says why it is missing; its name does not hold the other's, since the window finds a row by its name.
  *
  * A FAILING ROW SAYS WHEN ITS LATEST BREACH WAS READ (`at`), so a window that began after it does not fail on it.
  */
@@ -28,17 +28,24 @@ const isNamedClass = (problem: string): boolean => problem.startsWith("DIVERGED"
 /** The row over the 7 days before `now`, or why it is not there. `text` is the file at `path`, null when it cannot be read. PURE. */
 export function hostHistoryRows(text: string | null, now: number, path: string): Check[] {
   if (text === null) return [unmeasured(`no reading is kept at ${path} yet`)];
-  const week = parseHistory(text).filter((entry) => entry.at > now - WINDOW_DAYS * DAY_MS && entry.at <= now);
-  if (week.length === 0) return [unmeasured(`no update moved the release in the last ${WINDOW_DAYS} days, so nothing was read`)];
-  const breaches = [...lastingFindings(week), ...gaps(week)];
-  if (breaches.length > 0) return [failingRow(breaches)];
+  const entries = parseHistory(text).filter((entry) => entry.at <= now);
+  const week = entries.filter((entry) => entry.at > now - WINDOW_DAYS * DAY_MS);
+  if (week.length === 0) return [unmeasured(`no reading was kept in the last ${WINDOW_DAYS} days`)];
+  const weekAndTheOneBefore = entries.slice(-(week.length + 1));
+  const breaches = [...lastingFindings(week), ...gaps(weekAndTheOneBefore)];
+  return [breaches.length > 0 ? failingRow(breaches) : unbreachedRow(week)];
+}
+
+/** The row for a `week` nothing fails: ok, or the warning when its latest reading failed. PURE. */
+function unbreachedRow(week: readonly HistoryEntry[]): Check {
   const failed = week.filter((entry) => !entry.reading.ok).length;
-  if (failed === week.length) return [unmeasured(`every one of the ${counted(failed, "reading")} of the last ${WINDOW_DAYS} days failed, the latest with: ${latestWhy(week)}`)];
-  return [{ name: "host-check history", ok: true, fix: null, detail: cleanWords(week, failed) }];
+  const latest = week[week.length - 1].reading;
+  if (!latest.ok) return unmeasured(`the latest reading failed (${failed} of ${week.length} in the last ${WINDOW_DAYS} days did), so nothing says the host is clear: ${latest.why}`);
+  return { name: "host-check history", ok: true, fix: null, detail: cleanWords(week, failed) };
 }
 
 /** The row that says `why` the history row is missing. PURE. */
-const unmeasured = (why: string): Check => ({ name: "update readings", ok: true, warning: true, detail: why, fix: "nothing to do: they are read again after the next update that moves the release" });
+const unmeasured = (why: string): Check => ({ name: "update readings", ok: true, warning: true, detail: why, fix: "nothing to do: the next update that moves the release reads again. A reading that keeps failing has its cause shown by `agent-org host:check`" });
 
 function failingRow(breaches: readonly Breach[]): Check {
   return {
@@ -48,13 +55,11 @@ function failingRow(breaches: readonly Breach[]): Check {
   };
 }
 
-const latestWhy = (week: readonly HistoryEntry[]): string => week.flatMap(({ reading }) => (reading.ok ? [] : [reading.why])).at(-1) ?? "";
-
-/** What a clean week says: how many entries, the releases they span, and how many readings failed. PURE. */
+/** What a clean `week` says: how many entries it has, the releases they span, and how many of its readings `failed`. PURE. */
 const cleanWords = (week: readonly HistoryEntry[], failed: number): string =>
   `${counted(week.length, "update")} read in the last ${WINDOW_DAYS} days, ${week[0].to} to ${week[week.length - 1].to}, ${counted(failed, "failed reading")}; no DIVERGED, DRIFTED or host-install-pending finding outlasted an update`;
 
-/** A breach for each unit with a named-class finding in two consecutive successful readings: its latest such pair. PURE. */
+/** A breach for each unit of `week` with a named-class finding in two consecutive successful readings: its latest such pair. PURE. */
 function lastingFindings(week: readonly HistoryEntry[]): Breach[] {
   const reads = week.flatMap(({ at, reading }): Read[] => (reading.ok ? [{ at, findings: reading.findings }] : []));
   const latest = new Map<string, Breach>();
@@ -73,17 +78,17 @@ function lastedInto(earlier: Read, later: Read): [string, Breach][] {
   });
 }
 
-/** Each unit's named-class problems, joined. PURE. */
+/** Each unit's named-class problems among `findings`, joined. PURE. */
 function namedByUnit(findings: readonly HistoryFinding[]): Map<string, string> {
   const units = new Map<string, string>();
   for (const { unit, problem } of findings.filter((finding) => isNamedClass(finding.problem))) units.set(unit, units.has(unit) ? `${units.get(unit)} and ${problem}` : problem);
   return units;
 }
 
-/** A breach for each entry that does not start at the release the one before it ended at: a move in between left no entry. PURE. */
-function gaps(week: readonly HistoryEntry[]): Breach[] {
-  return week.slice(1).flatMap((entry, index) => {
-    const { to } = week[index];
+/** A breach for each entry of `chain` after its first that does not start at the release the one before it ended at: a move in between left no entry. PURE. */
+function gaps(chain: readonly HistoryEntry[]): Breach[] {
+  return chain.slice(1).flatMap((entry, index) => {
+    const { to } = chain[index];
     return entry.from === to ? [] : [{ at: entry.at, words: `a move from ${to} to ${entry.from ?? "no release"} left no entry before the one at ${stamp(entry.at)}` }];
   });
 }
