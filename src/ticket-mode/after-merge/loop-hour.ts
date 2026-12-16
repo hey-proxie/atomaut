@@ -3,9 +3,8 @@
  * module: the verdict of one hour on the event loop and the sidebar's page reads (HEY-42), from the minutes the instance wrote and the draws the pages reported. PURE over both and the clock.
  *
  * AN HOUR IS JUDGED ONLY WHEN A RUN WAS LIVE IN EVERY MINUTE OF IT. A minute with no line counts as one with no run live: an instance that was down measured nothing. Minutes are counted by the spacing of the
- * lines, never by how many fall inside sixty minutes of the clock, since the timer that writes them runs a little over a minute.
- *
- * A GAP OUTRANKS A FAIL. An hour with one judges neither half, however slow its readings or page reads: the check is about an hour with live runs, and an idle or restarting instance must not close it.
+ * lines, never by how many fall inside sixty minutes of the clock, since the timer that writes them runs a little over a minute. So a gap outranks a fail: however slow its readings or page reads, an hour with one
+ * judges neither half, since the check is about an hour with live runs, and an idle or restarting instance must not close it.
  *
  * TWO HALVES. The loop half is the board thread's rolling 1-hour p99 (A11-363's figure), the highest one recorded in the hour. The navigation half is each sidebar page's slowest read, by p99 over the hour. A read is
  * timed by its path, which many pages share, so a page's figure counts only once the page was opened in the hour, as its draw report says (HEY-30), and a read the shell does not make was timed for it. In a
