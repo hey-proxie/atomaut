@@ -221,6 +221,9 @@ Ticket mode is two services, both on `127.0.0.1`:
   the worker fix what is right with a test, answer what is wrong with evidence, push, and end at the push (A11-306). The board starts at most 3 such
   rounds. The next trigger goes to the round cap's deciding agent and not to you (see "At the round cap" below). Feedback that arrived while a
   round was running is not answered twice. Merged or closed pull requests are never watched.
+- **A change of the Decisions is answered first (A11-305, HEY-135).** When a finished run's ticket gains Decisions while a pull request is open, the board starts a round that answers them. It takes the next free slot, ahead of every other
+  queued run, a talk session included, since a queued round is dropped once its pull requests merge. A round already waiting to answer feedback or your Respond moves there too. It is held by what holds any run (a spent allowance, a full
+  host, overlapping files or a reservation on them), and a queued run with a pull request stacked on it can still go first.
 - **A round that did nothing for a block goes to you (HEY-83).** A round that answers feedback, changed Decisions or your Respond to review does not end `reviewed` on the worker's word alone. When the reviewer still
   requests changes at a head it blocked before the round started, with no reply to that block, no changed description or Decisions and no stand-off still being decided, the run is Needs you instead, quoting the finding. The
   round's brief has the worker ask your session (`contradicts`) about a finding it cannot meet, and the run waits for your answer. A finding the board has started 2 rounds on starts no third: the run is Needs you, and Respond

@@ -82,7 +82,7 @@ export const requeueForUpdate = (queue: Queue, key: string, target: string, now:
 
 /**
  * A live run the board stopped is queued again where it was (A11-169, A11-272): the same ticket, plan, review round, branch records and worktrees, without what its live agent held, with `session` as the Claude
- * session its next round resumes and `record` saying why. It goes to the end of the queue, as a retry does, and the log says why it was queued again. Only a live entry is changed. PURE.
+ * session its next round resumes and `record` saying why. It keeps its place in the queue, and the log says why it was queued again. Only a live entry is changed. PURE.
  */
 export function requeueStopped(queue: Queue, key: string, now: number, { why, record, drops = [], session }: Stop): Queue {
   const entry = find(queue, key);
