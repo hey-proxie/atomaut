@@ -59,6 +59,7 @@ import { checkRunBrief } from "./pool-check-runs.ts";
 import { isCheckRun, VERIFIER_EFFORT, VERIFIER_MODEL } from "./after-merge/verify.ts";
 import { settleSessions } from "./pool-sessions.ts";
 import { capPane } from "./run-scope/cap-pane.ts";
+import { type MemoryHold, memoryHold } from "./host-memory/hold.ts";
 import { RUN_UNIT_ENV, runUnitName } from "./run-scope/scope.ts";
 import { endCrashed } from "./pool-crash-retry.ts";
 import { ATTACH_WAITS_MS, isTransient, MS_PER_SECOND } from "./attach-retry.ts";
@@ -331,6 +332,8 @@ export async function fill(ctx: PoolContext): Promise<void> {
   // The instance may have been told to stop during the waits above (A11-504): the stop counted the runs starting then, so a run this pass recorded now would be cut off by the exit.
   if (ctx.fillState.isStopping()) return holdForStop(ctx);
   noteFillHeld(ctx, heldRuns(store.get(), at));
+  const short = deps.memory === undefined ? null : await memoryHold(ctx, deps.memory);
+  if (ctx.fillState.isStopping()) return holdForStop(ctx);
   // A breaking update that is draining (A11-169) starts nothing: no run, no round, no talk session, no publish run and no new-ticket run, until the update has applied and the record is gone.
   if (isDraining(ctx)) {
     // The pass did what a draining board does, which is start nothing: it is a completed pass that ended early on purpose, so a drain that lasts is not a stalled board (A11-363).
@@ -339,6 +342,7 @@ export async function fill(ctx: PoolContext): Promise<void> {
     noteFillEarly(ctx, DRAINING);
     return saidWhyIdle(ctx, "an update is draining, so nothing starts until it has applied");
   }
+  if (short !== null) return holdForMemory(ctx, short);
   const starts = await startsAfterLoginCheck(ctx, () => nextStarts(store.get(), load, cores, at));
   // A pass that starts nothing because the board holds on purpose says so in `holding` (A11-472): the figures then read nothing startable, as this pass decided, and not what a fresh load sample between passes would.
   // A pass that would start runs ends any other hold before it asks the preflight, so the figures never show an ended hold while it is asked; a failing preflight's own hold stands until the answer, so a hold that
@@ -416,6 +420,17 @@ async function preflightHold(ctx: PoolContext): Promise<string | null> {
   } catch (err) {
     return `the host's preflight could not be asked (${messageOf(err)})`;
   }
+}
+
+/**
+ * A pass of `ctx` on a host short of memory (HEY-141): it starts nothing, and is a completed pass that ended early on purpose. `holding` carries `reason`, in the figures of now; the log says `said` once, the hold as it began.
+ * `fill()` asks on every pass, not only when a start is due, since the card and the message do not wait for a queue; a pool given no reader asks nothing and takes no turn.
+ */
+function holdForMemory(ctx: PoolContext, { reason, said }: MemoryHold): void {
+  noteFillHolding(ctx, reason);
+  noteFillCompleted(ctx);
+  noteFillEarly(ctx, reason);
+  saidWhyIdle(ctx, said);
 }
 
 /** A pass of a stopping instance: it starts nothing, and is a completed pass that ended early on purpose, saying why (A11-363). */

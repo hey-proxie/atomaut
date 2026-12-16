@@ -310,7 +310,7 @@ function statusText(reads: StatusReads, now: number): string {
     ...(queue.idleFill === undefined ? [] : [idleFillText(queue.idleFill)]),
     `Last start: ${lastStartWords(since, now)}`,
     hourLine(health, healthFailure),
-    ...hostLines(reads.host, reads.hostFailure, now),
+    ...hostLines(reads.host, reads.hostFailure, { now, holding: runs?.holding }),
     ...(queued.length === 0 ? [] : ["Queued, and why each is not starting:"]),
   ].join("\n");
   return fitLines(head, queued.map((entry) => `  ${entry.ticket.key}: ${oneLine(queuedReason(entry, queue, health, free), 140)}`), CONCISE_BYTES);

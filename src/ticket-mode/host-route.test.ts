@@ -17,6 +17,7 @@ const DEPS: HostDeps = {
     return name === "terminal" ? "stopped" : "running";
   },
   update: () => readUpdateStatus("/home/user/.agent-org/update-status.json", () => JSON.stringify(STATUS)),
+  memory: async () => ({ totalBytes: 100, availableBytes: 38, swapTotalBytes: 8, swapFreeBytes: 7, runs: ["HEY_114", "HEY_2", "HEY_3", "HEY_4"].map((id, at) => ({ unit: `agent-org-run-${id}`, bytes: 40 - at })) }),
 };
 
 test("the host's load, cores, each service's state and the update status are read; a service whose state throws is unknown with why, and the rest are read", async () => {
@@ -29,6 +30,8 @@ test("the host's load, cores, each service's state and the update status are rea
       { name: "listener", state: "running" },
     ],
     update: { kind: "status", status: STATUS },
+    memory: { totalBytes: 100, availableBytes: 38, swapTotalBytes: 8, swapFreeBytes: 7 },
+    runs: [{ run: "HEY-114", bytes: 40 }, { run: "HEY-2", bytes: 39 }, { run: "HEY-3", bytes: 38 }],
   });
   assert.deepEqual(host.services.map(({ name }) => name), [...SERVICE_NAMES], "every service, in SERVICE_NAMES' order");
 });
@@ -40,4 +43,9 @@ test("the route answers only GET /api/host, and is one of the MCP routes", async
   assert.equal(await hostRoute({ host }, "GET", "/api/hosts"), undefined);
   const deps = { source: {} as never, now: () => 0, codeHost: {} as never, repositories: async () => [], host };
   assert.deepEqual(await mcpRoutes(deps, "GET", "/api/host", {}), [200, await readHost(DEPS)]);
+});
+
+test("HEY-141: a memory reading that cannot be made is served with why, and no run", async () => {
+  const host = await readHost({ ...DEPS, memory: async () => ({ unavailable: "no meminfo" }) });
+  assert.deepEqual([host.memory, host.runs], [{ unavailable: "no meminfo" }, []]);
 });
