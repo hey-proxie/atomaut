@@ -7,7 +7,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { runDecision, decisionRunArgv, checkAgainstSchema } from "./run.ts";
+import { runDecision, decisionRunArgv } from "./run.ts";
 import type { DecisionRunInput, ExecOptions, ExecResult } from "./run.ts";
 
 const SCHEMA = {
@@ -100,9 +100,4 @@ test("a failure is never retried: exec is called once", async () => {
   const execStub = stub({ exitCode: 1, stdout: "" });
   await runDecision(INPUT, execStub.deps);
   assert.equal(execStub.calls.length, 1);
-});
-
-test("checkAgainstSchema: the enum check is not vacuous", () => {
-  assert.equal(checkAgainstSchema(SCHEMA, { answer: "merge", reason: "r" }), null);
-  assert.notEqual(checkAgainstSchema(SCHEMA, { answer: "nope", reason: "r" }), null);
 });

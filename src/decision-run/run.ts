@@ -9,10 +9,8 @@
 // The flags were checked against `claude --help` 2.1.296 and one real `--output-format json --json-schema` call (its result is read below as it
 // came: `structured_output`, `usage.cache_read_input_tokens`, `usage.cache_creation_input_tokens`, `total_cost_usd`, `session_id`, `subtype`,
 // `is_error`). `--max-turns` is accepted by 2.1.296 but is not listed by `--help`; the real call ran with it.
+import { checkAgainstSchema, type JsonSchema } from "../lib/json-schema-check.ts";
 import type { Brief } from "./brief.ts";
-
-/** A JSON schema as far as {@link checkAgainstSchema} reads one: type, enum, const, required, properties, items, additionalProperties. */
-export type JsonSchema = Readonly<Record<string, unknown>>;
 
 export type DecisionRunInput = Readonly<{
   brief: Brief;
@@ -107,51 +105,6 @@ function structuredDecision(parsed: Record<string, unknown>, schema: JsonSchema)
     runId: typeof parsed.session_id === "string" ? parsed.session_id : "",
     usage: { cacheReadTokens: count(usage.cache_read_input_tokens), cacheCreationTokens: count(usage.cache_creation_input_tokens), costUsd: count(parsed.total_cost_usd) },
   };
-}
-
-/** A small structural check of `value` against `schema`. Returns the first problem, or null when it conforms. */
-export function checkAgainstSchema(schema: unknown, value: unknown, path = "$"): string | null {
-  if (!isRecord(schema)) return null;
-  const { type, enum: allowed, const: constant, items } = schema;
-  if (type !== undefined) {
-    const types = Array.isArray(type) ? type : [type];
-    if (!types.some((t) => typeof t === "string" && typeMatches(t, value))) return `${path}: expected ${types.join("|")}`;
-  }
-  if (Array.isArray(allowed) && !allowed.some((a) => JSON.stringify(a) === JSON.stringify(value))) return `${path}: not one of the allowed values`;
-  if ("const" in schema && JSON.stringify(constant) !== JSON.stringify(value)) return `${path}: not the const value`;
-  if (isRecord(value)) {
-    const bad = objectMismatch(schema, value, path);
-    if (bad !== null) return bad;
-  }
-  if (Array.isArray(value) && isRecord(items)) {
-    for (let i = 0; i < value.length; i += 1) { const bad = checkAgainstSchema(items, value[i], `${path}[${i}]`); if (bad) return bad; }
-  }
-  return null;
-}
-
-function objectMismatch({ required, properties, additionalProperties }: Record<string, unknown>, value: Record<string, unknown>, path: string): string | null {
-  const missing = Array.isArray(required) ? required.find((key) => typeof key === "string" && !(key in value)) : undefined;
-  if (missing !== undefined) return `${path}.${missing}: required and missing`;
-  const props = isRecord(properties) ? properties : {};
-  for (const [key, sub] of Object.entries(props)) {
-    const bad = key in value ? checkAgainstSchema(sub, value[key], `${path}.${key}`) : null;
-    if (bad) return bad;
-  }
-  const extra = additionalProperties === false ? Object.keys(value).find((key) => !(key in props)) : undefined;
-  return extra === undefined ? null : `${path}.${extra}: not an allowed property`;
-}
-
-function typeMatches(type: string, value: unknown): boolean {
-  switch (type) {
-    case "string": return typeof value === "string";
-    case "number": return typeof value === "number" && Number.isFinite(value);
-    case "integer": return typeof value === "number" && Number.isInteger(value);
-    case "boolean": return typeof value === "boolean";
-    case "null": return value === null;
-    case "array": return Array.isArray(value);
-    case "object": return isRecord(value);
-    default: return false; // an unknown type name is not satisfied: a schema this check cannot read must not pass a decision
-  }
 }
 
 /** The argv of the headless call, without the executable. Throws on a cap that is missing or not positive, as `headlessClaudeArgs` does. */
