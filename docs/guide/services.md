@@ -11,6 +11,8 @@
 
 The macOS service writes its log to `~/.agent-org/logs/<service>.log`. On Linux, read it with `journalctl --user -u agent-org-<service>`.
 
+**A refused start is not restarted.** The instance, the ui and the listener are restarted ten seconds after a crash or a failure. A refusal is one a restart cannot mend, so the service stays stopped: for the instance and the ui, a host file the settings refuse or a port they cannot listen on; for the listener, what [its README](../../plugins/voice/README.md#running-it-on-macos-as-a-service) lists. The log says why. `agent-org update` does not start a stopped service, so fix the cause and run `agent-org start <service>`. On a Mac, an instance or ui registered by an earlier release gets this rule from `agent-org start instance` and `agent-org start ui`, run once: `update` does not rewrite their plists.
+
 **Kept up to date.** The auto-update service runs `agent-org update` every ten minutes, following `release` or, when `~/.agent-org/update-channel`
 says `main`, `main`. A tag fetch with nothing new restarts nothing. A new release is built into `tool/versions/<tag>` and `tool/current` is pointed at it; the
 instance, the ui and the listener restart onto it at once, whatever is live, because **a run is pinned to the version it started on**: its hooks and its brief's commands (the Stop
