@@ -145,6 +145,7 @@ async function observeFacts(ctx: PoolContext, file: ChecksFile): Promise<Observe
     ciFailures: (repository, workflow, branch) => failures.get(ciKey(repository, workflow, branch)) ?? null,
     stackSettles: (repository) => stacks.get(repository) ?? null,
     doctor: (host) => (isThisHost(host) ? doctor : null),
+    doctorReadAt: memoryOf(ctx).doctor?.at,
     installed: installedReader(ctx),
   };
 }
@@ -202,14 +203,15 @@ async function reviewOn(codeHost: PoolContext["codeHost"], url: string): Promise
   }
 }
 
-/** This host's doctor, read now and kept for {@link DOCTOR_EVERY_MS}: `diagnose`, as `agent-org doctor` prints it, run in a child so its spawns never hold the board's loop (A11-377). Null when it could not run. */
+/** This host's doctor for `ctx`, read now, stamped with when the read began (what it says is no newer than that) and kept for {@link DOCTOR_EVERY_MS}: `diagnose`, as `agent-org doctor` prints it, run in a child so its spawns never hold the board's loop (A11-377). Null when it could not run. */
 async function hostDoctor(ctx: PoolContext): Promise<readonly DoctorLine[] | null> {
   const held = memoryOf(ctx);
   if (held.doctor !== null && ctx.now() - held.doctor.at < DOCTOR_EVERY_MS) return held.doctor.lines;
+  const startedAt = ctx.now();
   const read = await hostDoctorLines(realExecAsync);
   const lines = "lines" in read ? read.lines : null;
   if ("failure" in read) log(`the host's doctor could not be read for the After-merge checks that watch it: ${read.failure}`);
-  held.doctor = { at: ctx.now(), lines };
+  held.doctor = { at: startedAt, lines };
   return lines;
 }
 

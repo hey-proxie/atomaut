@@ -42,6 +42,8 @@ export type LoopMonitorDeps = Readonly<{
   every?: (run: () => void, ms: number) => () => void;
   /** Keep the finished windows for the hour (`readHour`): off unless asked, since sixty windows are some 9 MB of native memory and only the board thread reads the hour. Without it `readHour` is the window so far. */
   keepHour?: boolean;
+  /** Told each window's reading as the window ends. */
+  onWindow?: (reading: LoopReading) => void;
   /** A histogram to merge windows into: Node's own unless a test gives its own. */
   merged?: () => RecordableHistogram;
   /** Adds the samples of `from` into `into`: `into.add(from)`, which Node does only for its own histograms, unless a test gives its own. */
@@ -64,9 +66,9 @@ const unrefInterval = (run: () => void, ms: number): (() => void) => {
   return () => clearInterval(timer);
 };
 
-/** Starts measuring this thread's loop. `read` answers the last whole window, or the one so far before the first ends; `stop` ends the sampling. */
+/** Starts measuring this thread's loop. `read` answers the last whole window, or the one so far before the first ends; `stop` ends the sampling. `onWindow` is told each window's reading as it ends. */
 export function startLoopMonitor({ histogram = () => monitorEventLoopDelay({ resolution: RESOLUTION_MS }), now = Date.now, every = unrefInterval, keepHour = false, merged = createHistogram,
-  merge = mergeHistogram }: LoopMonitorDeps = {}): LoopMonitor {
+  merge = mergeHistogram, onWindow }: LoopMonitorDeps = {}): LoopMonitor {
   const samples = histogram();
   samples.enable();
   let windowStart = now();
@@ -104,6 +106,7 @@ export function startLoopMonitor({ histogram = () => monitorEventLoopDelay({ res
     if (keepHour) keep(kept.at);
     samples.reset();
     windowStart = kept.at;
+    onWindow?.(kept);
   }, LOOP_WINDOW_MS);
 
   /** The finished windows and the one so far, merged, as a span. */

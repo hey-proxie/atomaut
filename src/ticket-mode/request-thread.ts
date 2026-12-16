@@ -12,13 +12,15 @@
 // gate's modules. `request-thread-guard.test.ts` walks what this module imports, and its ledger counts any synchronous spawn after `listen` in `/api/health`'s
 // `requestThreadSyncCalls`, each said as an ERROR.
 import { accessSync, constants, statSync } from "node:fs";
-import { createServer } from "node:http";
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { delimiter, join } from "node:path";
 import { isMainThread, parentPort, workerData } from "node:worker_threads";
 import { loadActive, realPluginDeps } from "../plugins/active.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
 import { reviewerStateOf } from "./concern-states.ts";
-import { startRequestHealth } from "./health-route.ts";
+import { startRequestHealth, type RequestHealthDeps } from "./health-route.ts";
+import { createLoopRecorder, loopMinutesPath, type LoopRecorder } from "./loop-minutes.ts";
+import { isLive } from "./queue/queue-entries-and-outcomes.ts";
 import { cachedWatchdogView, watchdogPath } from "./watchdog-record.ts";
 import { sendJson, type Json } from "./local-http.ts";
 import { pluginsApi } from "./plugins-api.ts";
@@ -50,17 +52,21 @@ export function onPathOf(path: string | undefined): (command: string) => boolean
   };
 }
 
-/** Answers the instance's requests on `data.settings.port` until the thread ends. */
-export async function serveRequests(data: RequestThreadData, port: BoardPort): Promise<void> {
+/**
+ * Answers the instance's requests on `data.settings.port` until the thread ends, telling the board thread over `port`, and keeps each minute of this thread's loop and page reads for the doctor (HEY-28): this loop's
+ * delay is how long a page read waits. Returns its server. `every` drives the minutes, a real interval unless a test drives them itself.
+ */
+export async function serveRequests(data: RequestThreadData, port: BoardPort, { every }: Pick<RequestHealthDeps, "every"> = {}): Promise<Server> {
   let latest = { snapshot: data.snapshot, receivedAt: Date.now() };
-  const health = startRequestHealth({ latest: () => latest, watchdog: cachedWatchdogView(watchdogPath(data.settings.stateDir)) });
+  const recorder = createLoopRecorder({ path: loopMinutesPath(data.settings.stateDir), live: () => latest.snapshot.queue.entries.filter(isLive).length });
+  const health = startRequestHealth({ latest: () => latest, watchdog: cachedWatchdogView(watchdogPath(data.settings.stateDir)), every, onWindow: (reading) => void recorder.minute(reading) });
   // The Plugins section's checks run here, in child processes, as they ran on the instance's one thread: the board thread starts none.
   const plugins = pluginsApi({ hostPath: data.paths.hostPath ?? hostFilePath(), settings: data.settings, seam: { version: data.toolVersion, claude: problemsOf(data) }, warm: true });
   const board = readBoardOf(data, { source: await trackerOf(data.settings), plugins, latest: () => latest.snapshot, health: health.view, terminalRead: () => port.postMessage({ kind: "terminal" }) });
-  const api = apiOf(board, port, (snapshot) => { latest = { snapshot, receivedAt: Date.now() }; });
+  const routes = routesOf(board, port, (snapshot) => { latest = { snapshot, receivedAt: Date.now() }; });
   // One request's failure ends that request, never the thread.
   const server = createServer((request, response) => {
-    answerKeyed(request, response, { port: data.settings.port, key: data.key, api }).catch((err: unknown) => {
+    answerTimed(request, response, { port: data.settings.port, key: data.key, routes, record: recorder.read }).catch((err: unknown) => {
       process.stderr.write(`ticket:serve: ${request.method} ${request.url?.split("?")[0]}: ${String((err as Error)?.message ?? err)}\n`);
       if (response.headersSent) response.destroy();
       else sendJson(response, 500, { error: "the instance failed to answer" });
@@ -75,10 +81,38 @@ export async function serveRequests(data: RequestThreadData, port: BoardPort): P
     health.listening();
     port.postMessage({ kind: "listening", port: data.settings.port });
   });
+  return server;
 }
 
-/** The route table of this thread: its own routes, and every other request forwarded to the board thread with the copies of the tickets it names. */
-function apiOf(board: ReadBoard, port: BoardPort, onSnapshot: (snapshot: BoardSnapshot) => void): Api {
+/** The route table of this thread in two parts: its own routes, which answer `undefined` for a request that is not theirs, and the board thread's, which every other request is forwarded to. */
+type Routes = Readonly<{ local: (...call: Parameters<Api>) => Promise<[number, unknown] | undefined>; forward: Api }>;
+
+/**
+ * Answers one `request` with `response`, letting in the callers of `port` that hold `key`, by `routes`, and hands `record` how long it took when it was a page read: a GET this thread answered itself, a refusal of
+ * the route's own included. `/api/health` is polled by the status line and the watchdog and is no page's read, and a forwarded request waits on the board thread, which the 200 ms bound does not cover.
+ */
+async function answerTimed(request: IncomingMessage, response: ServerResponse,
+  { port, key, routes, record }: Readonly<{ port: number; key: string; routes: Routes; record: LoopRecorder["read"] }>): Promise<void> {
+  const started = performance.now();
+  const page: { path: string | null } = { path: null };
+  await answerKeyed(request, response, { port, key, api: notingPageRead(routes, (path) => { page.path = path; }) });
+  if (page.path !== null) record(page.path, performance.now() - started);
+}
+
+/** The thread's route table over `routes`, for one request: it tells `noted` the path of a page read this thread answers itself, and null when the request turns out to be the board thread's. */
+function notingPageRead(routes: Routes, noted: (path: string | null) => void): Api {
+  return async (...call) => {
+    const [method, path] = call;
+    if (method === "GET" && path !== "/api/health") noted(path);
+    const local = await routes.local(...call);
+    if (local !== undefined) return local;
+    noted(null);
+    return routes.forward(...call);
+  };
+}
+
+/** The routes of this thread over `board`, the forwarded ones sent over `port`. `onSnapshot` is told each snapshot the board thread posts. */
+function routesOf(board: ReadBoard, port: BoardPort, onSnapshot: (snapshot: BoardSnapshot) => void): Routes {
   const waiting = new Map<number, (answer: [number, unknown]) => void>();
   let calls = 0;
   port.on("message", (message) => {
@@ -89,18 +123,20 @@ function apiOf(board: ReadBoard, port: BoardPort, onSnapshot: (snapshot: BoardSn
     waiting.get(message.id)?.([message.status, message.value]);
     waiting.delete(message.id);
   });
-  const forward = (method: string, path: string, body: Json, query: URLSearchParams) => new Promise<[number, unknown]>((done) => {
+  const send = (...[method, path, body, query]: Parameters<Api>) => new Promise<[number, unknown]>((done) => {
     calls += 1;
     waiting.set(calls, done);
     port.postMessage({ kind: "call", id: calls, method, path, body, query: query.toString(), known: copiesOf(board.known, namedKeys(body, board.known)) });
   });
-  return async (method, path, body, query) => {
-    const local = await localRoute(board, method, path, body, query);
-    if (local !== undefined) return local;
-    const answer = await forward(method, path, body, query);
-    // A plugin action the board thread took changes what the checks find, and the Plugins section is read here: its checks are asked for again, as the action asked on one thread.
-    if (method === "POST" && path === "/api/plugins/action" && answer[0] === 200) void board.plugins.read({ check: true }).catch(() => undefined);
-    return answer;
+  return {
+    local: (...call) => localRoute(board, ...call),
+    forward: async (...call) => {
+      const [method, path] = call;
+      const answer = await send(...call);
+      // A plugin action the board thread took changes what the checks find, and the Plugins section is read here: its checks are asked for again, as the action asked on one thread.
+      if (method === "POST" && path === "/api/plugins/action" && answer[0] === 200) void board.plugins.read({ check: true }).catch(() => undefined);
+      return answer;
+    },
   };
 }
 

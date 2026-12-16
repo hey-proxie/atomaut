@@ -44,6 +44,8 @@ import { reliabilityRows } from "../ticket-mode/reliability/rows.ts";
 import { loadWatches, reliabilityWatchesPath } from "../ticket-mode/reliability/store.ts";
 import type { Watch } from "../ticket-mode/reliability/watch.ts";
 import { viewOfFile, watchdogPath, type WatchdogView } from "../ticket-mode/watchdog-record.ts";
+import { loopMinutesPath } from "../ticket-mode/loop-minutes.ts";
+import { loopRows } from "./doctor-loop.ts";
 import { type MessagingState, messagingPlaceWords, PROJECT_MESSAGING, sourceWords } from "../plugins/view.ts";
 import { describeMoves, planHostFix, writeHostFix, type HostFix } from "./migrate-host.ts";
 import { runPreflights, shellPreflight, type PreflightExec } from "../ticket-mode/preflight.ts";
@@ -373,6 +375,7 @@ export async function diagnose(deps: DoctorDeps): Promise<Check[]> {
     ...await preflightChecks(settings, deps),
     ...instance,
     ...boardHealthChecks(settings, boardFigures, deps),
+    ...loopChecks(settings, deps),
     ...reliabilityChecks(settings, boardFigures, deps),
     ...herdrScopeChecks(settings, herdrPlace, deps),
     ...ui,
@@ -1010,6 +1013,13 @@ function boardHealthChecks(settings: TicketSettings | null, figures: HealthFigur
   const flags = healthFlags(figures, watchdog);
   if (flags.length === 0) return [ok("board health", figures === null ? "the watchdog has restarted nothing" : `loop p99 ${figures.loop.lastMinute.p99Ms} ms over the last minute and ${figures.loop.lastHour.p99Ms} ms over the last hour, and no call failure rate over ${CALL_FAILURES_WARN_PER_100}%`)];
   return flags.map((flag) => warned(`board ${flag.figure}`, flag.text, HEALTH_FIXES[flag.figure]));
+}
+
+/** The last hour of the instance's event loop and page reads (HEY-28), from the minutes it keeps in the state directory `settings` names, read through `deps`, so with no key and after a restart. */
+function loopChecks(settings: TicketSettings | null, deps: DoctorDeps): Check[] {
+  if (settings === null) return [];
+  const path = loopMinutesPath(settings.stateDir);
+  return loopRows(textOrNull(deps, path), deps.now(), path);
 }
 
 /** What a person does about each figure `healthFlags` flags, said on its WARN row. */
