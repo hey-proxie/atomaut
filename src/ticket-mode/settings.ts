@@ -787,7 +787,7 @@ function refuseUnservablePorts({ value, at }: Setting): Record<string, never> {
 /** A tailnet HTTPS port: a whole number from 1 to 65535. */
 function servePort(value: unknown, field: string, fallback: number): number {
   if (value === undefined) return fallback;
-  if (!Number.isInteger(value) || (value as number) < 1 || (value as number) > 65535) throw new TicketSettingsRefusal(field, `must be a port from 1 to 65535, not ${JSON.stringify(value)}`);
+  if (!Number.isInteger(value) || (value as number) < 1 || (value as number) > HIGHEST_PORT) throw new TicketSettingsRefusal(field, `must be a port from 1 to ${HIGHEST_PORT}, not ${JSON.stringify(value)}`);
   return value as number;
 }
 

@@ -17,7 +17,7 @@ export const REFUSED_EXIT_ENV = "AGENT_ORG_REFUSED_EXIT";
 const isUnderLaunchd = (env: NodeJS.ProcessEnv): boolean => env[REFUSED_EXIT_ENV] === "0";
 
 /** The code `bin.ts` exits with, and the line that says why it is not the program's, or null when it is. */
-export type ExitVerdict = Readonly<{ code: number; line: string | null }>;
+type ExitVerdict = Readonly<{ code: number; line: string | null }>;
 
 /** What `agent-org <command>` (`command`), whose program exited `code`, exits with in the environment `env`: 0 for a refusal under launchd, `code` otherwise. PURE. */
 export function launchdExit(command: string, code: number, env: NodeJS.ProcessEnv): ExitVerdict {

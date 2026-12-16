@@ -43,7 +43,7 @@ import { createPairing, PAIR_MINUTES, type Pairing } from "./pairing.ts";
 import { createLastKnown, lastKnownDir, type LastKnown } from "./last-known.ts";
 import { proxy, type Forward } from "./remote-proxy.ts";
 import { readTicketSettings } from "./settings.ts";
-import { refuseIfUnlistenable, startExitCode } from "./start-exit.ts";
+import { refuseOnListenFailure, startExitCode } from "./start-exit.ts";
 import type { TerminalRun } from "./terminal-pair.ts";
 import { fileHeaders, findBuild, isAssetPath, isPage, isReleaseFolder, locate, movedFromNext, servedCandidates } from "./ui-build.ts";
 import { TOOL_ROOT } from "../install/paths.ts";
@@ -153,7 +153,7 @@ async function serve(): Promise<void> {
       else sendJson(response, 500, { error: "the board failed to answer" });
     });
   });
-  refuseIfUnlistenable(server, settings.uiPort, log);
+  refuseOnListenFailure(server, settings.uiPort, log);
   server.listen(settings.uiPort, "127.0.0.1", () => {
     const url = `http://127.0.0.1:${settings.uiPort}/`;
     // A code is printed only to a person's terminal. Run detached, the output goes to a log, which a code has no reason to sit in.

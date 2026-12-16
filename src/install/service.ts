@@ -47,7 +47,7 @@ import { MS_PER_SECOND } from "./time-limit.ts";
 import { TOOL_HERDR_VERSION } from "./herdr-install.ts";
 import { ServiceRefusal } from "./service-refusal.ts";
 import { stableNode } from "./listener-service.ts";
-import { REFUSED_EXIT_ENV } from "./refused-exit.ts";
+import { REFUSED_EXIT, REFUSED_EXIT_ENV } from "./refused-exit.ts";
 
 export { ServiceRefusal };
 
@@ -511,9 +511,9 @@ ${herdr}After=network-online.target${herdr === "" ? "" : ` ${HERDR_UNIT.systemd}
 [Service]
 Type=simple
 ${body}
-${tool ? "# Exit 2 is a refusal (a host file that does not parse, a port in use), which a restart does not mend.\n" : ""}Restart=on-failure
+${tool ? `# Exit ${REFUSED_EXIT} is a refusal (a host file that does not parse, a port in use), which a restart does not mend.\n` : ""}Restart=on-failure
 RestartSec=10
-${tool ? "RestartPreventExitStatus=2\n" : ""}
+${tool ? `RestartPreventExitStatus=${REFUSED_EXIT}\n` : ""}
 [Install]
 WantedBy=default.target
 `;
@@ -790,7 +790,6 @@ export function runAutoUpdateNow(deps: ServiceDeps): void {
 const STATE_WORDS: Readonly<Record<ServiceState, string>> = { "not-registered": "not registered", stopped: "stopped", running: "running" };
 /** `status`'s exit code when the service does not run, as an init script's `status` answers. */
 const NOT_RUNNING = 3;
-const REFUSED = 2;
 
 /** `agent-org start|stop|status [herdr|instance|ui|terminal|auto-update]`, and `start herdr --move`. @returns the exit code */
 export async function main(argv: string[], deps: ServiceDeps = defaultServiceDeps(), out: Pick<Console, "log" | "error"> = console, moveDeps?: MoveDeps): Promise<number> {
@@ -798,7 +797,7 @@ export async function main(argv: string[], deps: ServiceDeps = defaultServiceDep
     return await runAction(argv, { deps, out, moveDeps });
   } catch (err) {
     out.error(`agent-org: ${(err as Error).message}`);
-    return REFUSED;
+    return REFUSED_EXIT;
   }
 }
 

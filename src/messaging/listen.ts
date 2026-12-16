@@ -28,6 +28,7 @@ import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
 import { hostFilePath } from "../install/paths.ts";
+import { REFUSED_EXIT } from "../install/refused-exit.ts";
 import { toolVersionLine } from "../lib/tool-version.ts";
 import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT } from "../project-config.ts";
 import { ANSWER_PREFIX } from "../project-vocabulary.ts";
@@ -53,7 +54,7 @@ import { attemptAsync } from "../lib/attempt.ts";
 
 export { acquireLock, ListenerLockHeld, processStart } from "./listener-lock.ts";
 
-export const EXIT = Object.freeze({ ok: 0, failed: 1, refused: 2 });
+export const EXIT = Object.freeze({ ok: 0, failed: 1, refused: REFUSED_EXIT });
 
 export const USAGE = [
   "usage: messaging:listen [-h | --help]",

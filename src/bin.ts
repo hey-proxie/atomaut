@@ -39,13 +39,13 @@ const FORWARDED_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
  * daemon, and {@link programEnv} keeps the variable that asks for it from the program.
  */
 async function main(argv: readonly string[]) {
-  const { code, line } = launchdExit(argv[0] ?? "", await exitOf(argv), process.env);
+  const { code, line } = launchdExit(argv[0] ?? "", await runCommand(argv), process.env);
   if (line !== null) console.error(line);
   process.exitCode = code;
 }
 
 /** Runs what `argv` names, or says why not. @returns the exit code before launchd's rule */
-async function exitOf(argv: readonly string[]): Promise<number> {
+async function runCommand(argv: readonly string[]): Promise<number> {
   const plan = isGuarded(argv[0] ?? "") ? planGuardedInvocation(argv, realGuard()) : planInvocation(argv);
   if ("refusal" in plan) {
     console.error(plan.refusal);

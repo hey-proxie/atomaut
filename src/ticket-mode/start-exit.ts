@@ -11,7 +11,7 @@ const FAILED_EXIT = 1;
 export const startExitCode = (error: unknown): number => error instanceof TicketSettingsRefusal ? REFUSED_EXIT : FAILED_EXIT;
 
 /** Ends the process with the refusal's status when `server` cannot listen on `port`, saying so through `say`. Call it before `listen`. */
-export function refuseIfUnlistenable(server: Server, port: number, say: (line: string) => void): void {
+export function refuseOnListenFailure(server: Server, port: number, say: (line: string) => void): void {
   onListenFailure(server, (error) => {
     say(`cannot listen on 127.0.0.1:${port}: ${error.message}`);
     process.exit(REFUSED_EXIT);

@@ -56,7 +56,7 @@ export type CallMessage = Readonly<{ kind: "call"; id: number; method: string; p
  */
 export type ToBoard = CallMessage | Readonly<{ kind: "listening"; port: number }> | Readonly<{ kind: "terminal" }>;
 
-/** The code a request thread exits with when it cannot listen (the port is taken): the instance then stops at once, as it did when it listened itself. */
+/** The code a request thread exits with when it cannot listen (the port is taken): the instance then refuses to start, and stops at once. */
 export const LISTEN_FAILED = 3;
 
 /**
