@@ -608,15 +608,17 @@ export function keepRunsSlice(deps: ServiceDeps): readonly string[] {
   if (deps.platform !== "linux" || !deps.exists(join(systemdUserDir(deps), HERDR_UNIT.systemd))) return [];
   const written = writeRunsSlice(deps);
   must(deps.run("systemctl", ["--user", "daemon-reload"]), "systemctl --user daemon-reload");
-  liftRunsSliceCaps(deps);
+  must(liftRunsSliceCaps(deps), `systemctl ${LIFT_SLICE_CAPS.join(" ")}`);
   return written;
 }
 
-/** An earlier release capped the runs' slice (HEY-141), and a slice that is running is told, through `deps`, to drop its limits now, until the next boot (HEY-143). */
-function liftRunsSliceCaps(deps: ServiceDeps): void {
-  const args = ["--user", "set-property", "--runtime", RUNS_SLICE, "MemoryMax=infinity", "MemorySwapMax=infinity"];
-  must(deps.run("systemctl", args), `systemctl ${args.join(" ")}`);
-}
+const LIFT_SLICE_CAPS = ["--user", "set-property", "--runtime", RUNS_SLICE, "MemoryMax=infinity", "MemorySwapMax=infinity"];
+
+/**
+ * An earlier release capped the runs' slice (HEY-141), and a slice that is running is told, through `deps`, to drop its limits now, until the next boot (HEY-143). Returns how the call ended: a refusal does not
+ * stop herdr from starting, whose old server `start herdr --move` has already stopped, and the next update lifts again and says when it cannot.
+ */
+const liftRunsSliceCaps = (deps: ServiceDeps) => deps.run("systemctl", [...LIFT_SLICE_CAPS]);
 
 /** herdr's panes hold the runs, so the slice every run is in is written beside its unit, through `deps` (HEY-141). Returns the files written. */
 function writeRunsSlice(deps: ServiceDeps): readonly string[] {

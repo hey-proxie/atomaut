@@ -68,6 +68,13 @@ test("HEY-141: starting herdr writes the runs slice before the reload, and start
   assert.deepEqual(made.calls.filter((call) => /daemon-reload|set-property/.test(call)).slice(-2), ["systemctl --user daemon-reload", LIFT], "a running slice loses its caps once the new unit is read");
 });
 
+test("HEY-143: herdr starts though a running slice's caps cannot be lifted", async () => {
+  const made = stubServices(tmpDir("service-oom-"));
+  const run = (file: string, args: string[]) => (args.includes("set-property") ? { status: 1, stdout: "", stderr: "Access denied" } : made.services.run(file, args));
+  await startService("herdr", { ...made.services, run });
+  assert.deepEqual(made.calls.slice(-1), ["systemctl --user start agent-org-herdr.service"]);
+});
+
 test("HEY-141: a host installed earlier gets the slice and a reload, its units left to the migration, and no start or restart", () => {
   const made = installed(["herdr", "instance"]);
   const slice = serviceFile(made.home, "agent-org-runs.slice");

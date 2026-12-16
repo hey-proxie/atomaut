@@ -4,8 +4,10 @@
  * HEY-143, ON THE HOST: memory ramped across three runs' scopes is slowed, then frozen and thawed, with nothing OOM-killed and the board up; and no run scope is capped, one an earlier release capped included.
  * Run with AGENT_ORG_HOST_TESTS=1 on a calm Linux host with PSI and a user systemd bus: it fills memory until about 4% is left.
  *
- * THE RAMP TOUCHES NO REAL RUN. Its three scopes are in a slice of its own, outside the runs' slice, and the relief it runs reads that slice alone, so it can freeze nothing else. Each allocator stops growing
- * before the host is out of memory, ends by itself after a few minutes, and is the first thing the kernel would kill.
+ * THE RELIEF UNDER TEST TOUCHES NO REAL RUN: the three scopes are in a slice of their own, outside the runs' slice, and that relief reads that slice alone. THE MEMORY IT FILLS IS THE HOST'S, so a board running on
+ * the host reads the same pressure and may hold starts and freeze its own largest run meanwhile, and the pages pushed to swap stay there afterwards. Run it when that is acceptable, from outside the runs' slice,
+ * so that a board that freezes the run that started it does not freeze the test too. Each allocator stops growing before the host is out of memory, ends by itself after a few minutes, and is the first thing the
+ * kernel would kill.
  */
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
@@ -263,13 +265,16 @@ test("HEY-143: a new run's scope has no memory cap, and one an earlier release c
     old.child.kill("SIGKILL");
     systemctl("stop", slice, `agent-org-run-HOSTTEST_9-${stamp}.scope`);
   });
-  await until("the shell is started", () => cgroupOf(shell.pid!).includes("/app.slice/"), UNIT_WAIT_MS);
+  const childOf = (): number => Number(readFileSync(`/proc/${shell.pid}/task/${shell.pid}/children`, "utf8").trim().split(" ")[0]);
+  await until("the shell has its child", () => cgroupOf(shell.pid!).includes("/app.slice/") && childOf() > 0, UNIT_WAIT_MS);
+  const child = childOf();
 
   assert.equal(await scopeShell(liveScopeSeams(), { unit: "agent-org-run-HOSTTEST_9", at: stamp, shellPid: shell.pid! }), null);
   const made = cgroupOf(shell.pid!);
   assert.match(made, /\/agent-org-runs\.slice\/agent-org-run-HOSTTEST_9-\d+\.scope$/);
   assert.deepEqual(limitsOf(made), ["max", "max"]);
-  assert.equal(readFileSync(`/proc/${shell.pid}/oom_score_adj`, "utf8").trim(), "500");
+  assert.equal(cgroupOf(child), made, "the child born before the move was moved too");
+  for (const pid of [shell.pid!, child]) assert.equal(readFileSync(`/proc/${pid}/oom_score_adj`, "utf8").trim(), "500");
 
   const capped = limitsOf(old.dir);
   assert.match(capped[0]!, /^\d+$/);
