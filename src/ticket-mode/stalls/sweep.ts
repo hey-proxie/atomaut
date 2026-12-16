@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * The stalls source of the board's signals (A11-552). Each tracker refresh it takes every run of the queue that is not finished and every open pull request of the repositories the reviewer watches, works out the last event
+ * The stalls source of the board's signals (A11-552). Each tracker refresh it takes every run of the queue that is not finished, or is between passes of a repeating plan step (HEY-140), and every open pull request of the repositories the reviewer watches, works out the last event
  * of each (`detect.ts`), and writes a `stalled` signal (`../board-signals/store.ts`) for each one that has had none for longer than its kind's `tickets.stallTimeoutHours`. It is the catch-all: it asks only how long since anything
  * happened, so a stall of a shape no detector knows is listed too. A draft, and a pull request from an author outside the organisation, are left out as `ticketless-pulls` leaves them: each waits on its own author.
  *
@@ -122,13 +122,13 @@ async function readPulls(ctx: PoolContext, entries: readonly Entry[], urls: read
 const eventsOf = (reads: Reads): PullEvents => new Map([...reads].map(([url, state]) => [url, state === null ? null : pullLastEvent(state.view)] as const));
 
 /**
- * The `stalled` signals of the runs of the sweep that are not finished and not explained; the last one written for a run whose pull request could not be read.
+ * The `stalled` signals of the runs of the sweep that are not explained and that {@link runStall} finds stalled; the last one written for a run whose pull request could not be read.
  * @param sweep what the sweep reads
  */
 function runSignals(sweep: Sweep): BoardSignal[] {
   const { ctx, queue, last, reads, explained } = sweep;
   const stalls = { queue, pulls: eventsOf(reads), now: ctx.now(), timeouts: ctx.settings.stallTimeoutHours };
-  return queue.entries.filter((entry) => entry.phase !== "finished" && !explained.has(entry.ticket.key)).flatMap((entry) => {
+  return queue.entries.filter((entry) => !explained.has(entry.ticket.key)).flatMap((entry) => {
     const reading = runStall(entry, stalls);
     if (reading === "unknown") return last.filter(({ target }) => target === entry.ticket.key);
     return reading.signal === null ? [] : [reading.signal];

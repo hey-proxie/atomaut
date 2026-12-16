@@ -187,3 +187,10 @@ test("A11-552: nothing to write, and nothing written before, writes no file", as
   await sync(ctx);
   assert.deepEqual(loadSignals(stateDir), []);
 });
+
+test("HEY-140: the sweep lists a run that went quiet between passes of a repeating step, though it is finished", async () => {
+  const entry = holding(run("A11-9", "finished", { partial: "pass 2 of step 3 (repeats)", pullStates: { [HELD]: "merged" }, queuedAt: NOW - 5 * HOUR }), HELD);
+  const { ctx, stateDir } = boardOf(world({ urls: [], states: {}, entries: [entry] }));
+  await sync(ctx);
+  assert.deepEqual(stalled(stateDir).map(({ key, target }) => [key, target]), [["A11-9", "A11-9"]]);
+});

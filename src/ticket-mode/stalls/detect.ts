@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * What a stall is (A11-552): a run of the board that is not finished, or an open pull request, that has had no new event for longer than its kind's stall timeout, WHATEVER THE CAUSE. PURE.
+ * What a stall is (A11-552): a run of the board that is not finished, or is finished between passes of a repeating plan step (HEY-140: no pull request of it is open and no card asks for it, so nothing else would say it went quiet), or an open pull request, that has had no new event for longer than its kind's stall timeout, WHATEVER THE CAUSE. PURE.
  *
  * On 2026-12-05 four stalls each sat for 10 hours or more (an approval deadlock, a fixture pull request in live state, #5755 and a session ask), and each needed a detector of its own. This asks the one general question those share: how
  * long since anything happened? It keys on the time since the last event and on nothing else, so a stall of a shape no detector knows is listed too. Specific detectors keep priority: what another item already explains is left out
@@ -8,6 +8,7 @@
  */
 import { pullLabel } from "../board-view/pull-label.ts";
 import { overlapWait } from "../board-view/overlap-hold.ts";
+import { awaitsNextPass } from "../board-view/plan-steps.ts";
 import { reservedBy } from "../board-view/overlap-reserve.ts";
 import { waitsOn } from "../board-view/pull-status-and-notes.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
@@ -85,13 +86,14 @@ export function pullLastEvent(view: Readonly<Record<string, unknown>>): LastEven
 }
 
 /**
- * The reading of `entry`, a run, at the time `reads` names: its `stalled` signal when its last event is older than the run timeout, null when it is not stalled, is finished or is owned (`isOwned`), unknown when its last event cannot
+ * The reading of `entry`, a run, at the time `reads` names: its `stalled` signal when its last event is older than the run timeout, null when it is not stalled, is finished (other than between passes of a repeating step) or is owned (`isOwned`), unknown when its last event cannot
  * be said. The signal's target is its ticket key. PURE.
  * @param entry the run
  * @param reads the queue, the pull requests' last events, the time now and the timeouts
  */
 export function runStall(entry: Entry, reads: StallReads): RunReading {
-  if (entry.phase === "finished" || isOwned(entry, reads)) return { signal: null };
+  const isOver = entry.phase === "finished" && !awaitsNextPass(entry);
+  if (isOver || isOwned(entry, reads)) return { signal: null };
   const last = runLastEvent(entry, reads);
   if (last === null) return "unknown";
   const limit = runLimit(reads);
@@ -198,12 +200,13 @@ function isHeldOnPurpose(queue: Queue): boolean {
 }
 
 /**
- * What acts on a stalled run: a queued one is read on the board and retried or removed, a running one is looked at in its pane and nudged or stopped. PURE.
+ * What acts on a stalled run: a queued one is read on the board and retried or removed, a running one is looked at in its pane and nudged or stopped, and a finished one between passes, which has no pane and no open pull request, is talked to or dismissed. PURE.
  * @param entry the run
  */
 function runAct(entry: Entry): string {
   const key = entry.ticket.key;
   if (entry.phase === "queued") return `board_status(detail: true) names what holds it; retry(key: "${key}") once it is free, or remove it`;
+  if (entry.phase === "finished") return `no worker is on its next pass: talk(key: "${key}") opens a session on it, or dismiss it and queue the ticket again`;
   return `pane(key: "${key}") shows where it sits; respond(key: "${key}") to nudge it, or stop it`;
 }
 

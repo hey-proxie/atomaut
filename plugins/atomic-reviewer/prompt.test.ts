@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CI_COST_RULE } from "./ci-rule.ts";
-import { closedWorkWords, closingWords, DECISION_RULE, decisionWords, EQUAL_PATCH_RULE, IMPOSSIBLE_BEFORE_MERGE_RULE, NO_SECTION_LINE, NO_TICKET_LINE, PLAN_DECISION_RULE, PLAN_DEVIATION_RULE, planDecisionWords, POST_MERGE_RULE, RATCHET_RULE, rereviewWords, REVIEW_DIFF_LIST_LIMIT, reviewDiffRule, reviewDiffWords, reviewWords, UNSUPPORTED_RULE, unrequiredRedWords } from "./prompt.ts";
+import { CLOSING_DEFERS, closedWorkWords, closingWords, DECISION_RULE, decisionWords, EQUAL_PATCH_RULE, IMPOSSIBLE_BEFORE_MERGE_RULE, NO_SECTION_LINE, NO_TICKET_LINE, PLAN_DECISION_RULE, PLAN_DEVIATION_RULE, planDecisionWords, POST_MERGE_RULE, RATCHET_RULE, rereviewWords, REVIEW_DIFF_LIST_LIMIT, reviewDiffRule, reviewDiffWords, reviewWords, UNSUPPORTED_RULE, unrequiredRedWords } from "./prompt.ts";
 
 const GATE = "Ready (not a draft) #7 at `h1` has settled green checks and no verdict at that head. Review it per .agent-org/roles/reviewer.md and post the verdict as it says.";
 const DONE_WHEN = "## Done-when\n\n### Before merge\n\n- a test\n\n### After merge (who runs it)\n\n- the chairman, after 0.9.0";
@@ -271,8 +271,8 @@ const OPEN_SIBLING = "https://github.com/a11ign/one/pull/4";
 const MERGED_SIBLING = "https://github.com/a11ign/two/pull/5";
 const REFS = { key: "A11-253", word: "refs", open: [OPEN_SIBLING], merged: [MERGED_SIBLING] } as const;
 const CLOSES = { key: "A11-253", word: "closes", open: [], merged: [OPEN_SIBLING, MERGED_SIBLING] } as const;
-const REFS_SENTENCE = `Other pull requests of this ticket are still open: ${OPEN_SIBLING}. This one is not the last to merge, so \`Refs A11-253\` with a \`Partial:\` line is right. Do not ask for \`Closes A11-253\`.`;
-const CLOSES_SENTENCE = `Every other pull request of this ticket has merged (${OPEN_SIBLING}, ${MERGED_SIBLING}), and this is the last step. It names the ticket \`Closes A11-253\`, with no \`Partial:\` line. \`Refs A11-253\` here is a finding.`;
+const REFS_SENTENCE = `Other pull requests of this ticket are still open: ${OPEN_SIBLING}. This one is not the last to merge, so \`Refs A11-253\` with a \`Partial:\` line is right. Do not ask for \`Closes A11-253\`. Do not block it for a Done-when line that its \`Partial:\` line leaves for later. ${CLOSING_DEFERS}`;
+const CLOSES_SENTENCE = `Every other pull request of this ticket has merged (${OPEN_SIBLING}, ${MERGED_SIBLING}), and this is the last step. It names the ticket \`Closes A11-253\`, with no \`Partial:\` line. \`Refs A11-253\` here is a finding. ${CLOSING_DEFERS}`;
 
 test("A11-274: each word's sentence is in the first review's prompt and in the re-review's, after the Done-when and before the CI cost rule", () => {
   for (const [closing, sentence] of [[REFS, REFS_SENTENCE], [CLOSES, CLOSES_SENTENCE]] as const) assertSentenceInBothPrompts(closing, sentence);
@@ -288,9 +288,21 @@ function assertSentenceInBothPrompts(closing: typeof REFS | typeof CLOSES, sente
   }
 }
 
-test("A11-274: a Refs with no sibling open is for a step that is not the plan's last, and a Closes with none merged says no other is open", () => {
-  assert.equal(closingWords({ key: "A11-1", word: "refs", open: [], merged: [] }), "This pull request finishes a step that is not the plan's last, so `Refs A11-1` with a `Partial:` line is right. Do not ask for `Closes A11-1`.");
-  assert.equal(closingWords({ key: "A11-1", word: "closes", open: [], merged: [] }), "No other pull request of this ticket is open, and this is the last step. It names the ticket `Closes A11-1`, with no `Partial:` line. `Refs A11-1` here is a finding.");
+test("A11-274: a Refs with no sibling open is for a body that says the ticket is not done, and a Closes with none merged says no other is open", () => {
+  assert.equal(closingWords({ key: "A11-1", word: "refs", open: [], merged: [] }), `This pull request's body says the ticket is not done (its \`Partial:\` line), so \`Refs A11-1\` with that line is right. Do not ask for \`Closes A11-1\`. Do not block it for a Done-when line that its \`Partial:\` line leaves for later. ${CLOSING_DEFERS}`);
+  assert.equal(closingWords({ key: "A11-1", word: "closes", open: [], merged: [] }), `No other pull request of this ticket is open, and this is the last step. It names the ticket \`Closes A11-1\`, with no \`Partial:\` line. \`Refs A11-1\` here is a finding. ${CLOSING_DEFERS}`);
+});
+
+test("HEY-140: a ticket Decision on how a pull request names its ticket is told before the computed word, and the word's sentence says it comes first", () => {
+  const decisions = "Pass PRs are intermediate: each says Refs";
+  const brief = { doneWhen: DONE_WHEN, decisions, closing: CLOSES };
+  const first = reviewWords(GATE, brief);
+  const again = rereviewWords({ number: 7, head: "a1b2c3d4e5f6", pr: "u", roleFile: "r.md", replies: [], ...brief });
+  for (const words of [first, again]) {
+    assert.ok(words.includes(CLOSES_SENTENCE) && CLOSES_SENTENCE.endsWith(CLOSING_DEFERS));
+    assert.ok(words.indexOf(decisions) < words.indexOf(CLOSES_SENTENCE), "the decision is read before the word");
+  }
+  assert.match(CLOSING_DEFERS, /^The ticket's Decisions, and then the plan's decisions, come before this word: .*follow it, and do not raise this word against it\.$/);
 });
 
 test("A11-274: a brief with no word reads as it did", () => {

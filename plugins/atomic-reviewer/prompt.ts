@@ -22,6 +22,9 @@ import type { ReviewDiff } from "../../src/plugins/manifest.ts";
 import type { ReviewBodyLine, ReviewBrief, ReviewClosing, ReviewerReply, ReviewStep } from "../../src/plugins/contracts/reviewer.ts";
 import { CI_COST_RULE } from "./ci-rule.ts";
 
+/** What ends the sentence that gives the closing word (HEY-140): the word is worked out by the board, and a person's or the plan's decision on it outranks it. */
+export const CLOSING_DEFERS = "The ticket's Decisions, and then the plan's decisions, come before this word: where one says how this pull request names its ticket, follow it, and do not raise this word against it.";
+
 /** What the reviewer is told about a Done-when line the ticket puts under "After merge". */
 export const POST_MERGE_RULE = "A Done-when line under the ticket's \"After merge\" part is not a merge condition: do not block the pull request on it. "
   + "Check instead that the pull request names how that line will be run and by whom. A pull request that names neither has a defect, and that line names it.";
@@ -159,15 +162,22 @@ const afterGateWords = (brief: Pick<ReviewBrief, "doneWhen" | "decisions" | "pla
 
 /**
  * Which word the pull request names its ticket with (A11-274), as the board worked it out: `Refs` on each pull request that is not the last to merge, and `Closes` on the last, as the chairman decided it for A11-253. Nothing when the
- * board gave no word, so the reviewer judges the word as before.
+ * board gave no word, so the reviewer judges the word as before. Either word is said with {@link CLOSING_DEFERS}.
  */
 export function closingWords(closing: ReviewClosing | undefined): string {
-  if (closing === undefined) return "";
-  const { key, word, open, merged } = closing;
-  if (word === "refs") {
-    const why = open.length > 0 ? `Other pull requests of this ticket are still open: ${open.join(", ")}. This one is not the last to merge` : "This pull request finishes a step that is not the plan's last";
-    return `${why}, so \`Refs ${key}\` with a \`Partial:\` line is right. Do not ask for \`Closes ${key}\`.`;
-  }
+  return closing === undefined ? "" : `${closing.word === "refs" ? refsWords(closing) : closesWords(closing)} ${CLOSING_DEFERS}`;
+}
+
+/** What the reviewer is told of a `Refs` pull request of ticket `key`: why (the siblings still `open`, else its own `Partial:` line), and that it is not held to what that line leaves for later (HEY-140). */
+function refsWords({ key, open }: ReviewClosing): string {
+  const why = open.length > 0
+    ? `Other pull requests of this ticket are still open: ${open.join(", ")}. This one is not the last to merge, so \`Refs ${key}\` with a \`Partial:\` line is right.`
+    : `This pull request's body says the ticket is not done (its \`Partial:\` line), so \`Refs ${key}\` with that line is right.`;
+  return `${why} Do not ask for \`Closes ${key}\`. Do not block it for a Done-when line that its \`Partial:\` line leaves for later.`;
+}
+
+/** What the reviewer is told of the last pull request of ticket `key` to merge, after the siblings `merged`. */
+function closesWords({ key, merged }: ReviewClosing): string {
   const why = merged.length > 0 ? `Every other pull request of this ticket has merged (${merged.join(", ")}), and this is the last step` : "No other pull request of this ticket is open, and this is the last step";
   return `${why}. It names the ticket \`Closes ${key}\`, with no \`Partial:\` line. \`Refs ${key}\` here is a finding.`;
 }

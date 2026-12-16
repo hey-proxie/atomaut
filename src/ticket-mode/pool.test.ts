@@ -7782,6 +7782,15 @@ test("A11-173: a review round's done on a plan step with steps after it is refus
   assert.equal(last.calls.length, 1, "the last step's done completes the ticket");
 });
 
+test("HEY-140: a review round's done on a pass of a repeating step is refused: no pass ends the step, so nothing is completed", async () => {
+  const partial = "pass 2 of step 3 (repeats): the loop goes on";
+  const { run, calls } = await reviewRoundDone({ [REVIEWED_PR]: "merged" }, WORKER_DONE, { partial, spent: true });
+  assert.deepEqual(calls, []);
+  assert.equal(run.entry("NBF-1").outcome?.kind, "needs-human");
+  assert.match((run.entry("NBF-1").outcome as { reason: string }).reason, /done in a review round of repeating step 3, which no pass ends: PR #1804 is merged/);
+  assert.equal(run.entry("NBF-1").partial, partial);
+});
+
 test("A11-173: a review round's done from a tracker that cannot read pull request states keeps the ticket open: the round is reviewed", async () => {
   const made = doneTracker();
   const tracker = withoutKeys(made.tracker, "pullStates");
@@ -8001,12 +8010,13 @@ test("A11-175: a step the plan numbers as a table row is quoted with its header,
 });
 
 test("A11-175: a pull request without a Partial: step in its body is briefed as it always was: no step in the brief", async () => {
-  for (const body of [undefined, "Closes NBF-1\n\nThe whole ticket.", "Refs NBF-1\n\nPartial: the settings page\n"]) {
+  const cases = [[undefined, ["doneWhen"]], ["Closes NBF-1\n\nThe whole ticket.", ["doneWhen"]], ["Refs NBF-1\n\nPartial: the settings page\n", ["doneWhen", "closing"]]] as const;
+  for (const [body, keys] of cases) {
     const { port, starts } = rereviewer();
     const ctx = await sweptWithPlan(port, { 1: feedbackPull(body === undefined ? {} : { body }) }, STEPPED_PLAN);
     await ctx.pool.reviewNewHeads();
     assert.equal(starts.length, 1);
-    assert.deepEqual(Object.keys(starts[0].brief ?? {}), ["doneWhen"], String(body));
+    assert.deepEqual(Object.keys(starts[0].brief ?? {}), keys, String(body));
   }
 });
 

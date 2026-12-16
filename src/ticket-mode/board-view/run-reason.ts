@@ -1,7 +1,7 @@
 // @ts-check
 // module: the reason line a run's card shows, and the question it keeps one click away (PURE)
 import { pullAnswer, type PullAnswer } from "./pull-answer.ts";
-import { stalledAfterMerge, stepQueuedLine, stepRunningLine } from "./plan-steps.ts";
+import { repeatedAfterMerge, stalledAfterMerge, stepQueuedLine, stepRunningLine } from "./plan-steps.ts";
 import { stackDepthLine, stepPausedLine } from "./step-stack.ts";
 import { completedEarly, settledByPulls } from "./pull-settled.ts";
 import { mergeWaitLine } from "./pull-readiness.ts";
@@ -137,7 +137,7 @@ function overruledNote(entry: ViewEntry): string | null {
 
 /**
  * What the card says of a plan's steps (A11-168), or null: that a step merged and the next is queued, or running once it started; and, on a finished run whose partial pull
- * requests merged with no next step to queue, why nothing was queued. The tracker's own word on the ticket comes first, as it does for the run's status. PURE.
+ * requests merged with no next step to queue, why nothing was queued, or that they were a pass of a repeating step. The tracker's own word on the ticket comes first, as it does for the run's status. PURE.
  */
 function stepNote(entry: ViewEntry): string | null {
   const merged = entry.steps ?? [];
@@ -147,10 +147,13 @@ function stepNote(entry: ViewEntry): string | null {
   if (entry.partial === undefined || settled || settledByPulls(entry) !== "completed") return stepPausedLine(entry) ?? stackDepthLine(entry);
   // Its outcome's words are not acted on until the merged bodies are read against them: said, so a run held on a read that cannot be answered is not a silent Needs you (A11-181).
   if (entry.declared === undefined) return `reading what ${mergedLabels(entry).join(", ")} declared (Closes or Partial:) before acting on its merge`;
-  const stalled = stalledAfterMerge(entry);
-  const disagreement = overruledNote(entry);
-  if (stalled !== null) return disagreement === null ? stalled : `${stalled}. ${disagreement}`;
-  return disagreement;
+  return mergedNote(entry);
+}
+
+/** What the card says of the merged partial pull requests of `entry` whose bodies were read, or null: why they queued nothing or that they were a pass of a repeating step, and that they overruled the outcome's words. PURE. */
+function mergedNote(entry: ViewEntry): string | null {
+  const said = [stalledAfterMerge(entry) ?? repeatedAfterMerge(entry), overruledNote(entry)].filter((part) => part !== null);
+  return said.length === 0 ? null : said.join(". ");
 }
 
 /**

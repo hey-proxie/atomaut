@@ -18833,9 +18833,6 @@
   "src/ticket-mode/closing-word.ts": {
     "clean-code-book/ai-no-inline-comments": {
       "count": 5
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 1
     }
   },
   "src/ticket-mode/concern-states.ts": {
@@ -22040,7 +22037,7 @@
       "count": 11
     },
     "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 132
+      "count": 131
     },
     "clean-code-book/max-block-statements": {
       "count": 17
