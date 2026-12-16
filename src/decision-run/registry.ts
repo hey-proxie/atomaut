@@ -13,9 +13,9 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import type { JsonSchema } from "../lib/json-schema-check.ts";
 import type { ItemRef, StateChange, TicketPort } from "../ticket-port/port.ts";
 import type { BriefQuestion } from "./brief.ts";
-import type { JsonSchema } from "./run.ts";
 
 /** The part of a gate order a class reads: the cause it is woken for and who it was addressed to. `GateOrder` and `shadow-gate`'s `Order` both satisfy it. */
 export type DecisionOrder = Readonly<{ causeKey: string; cause?: string; session?: string; subject?: string; discriminator?: string; prompt?: string }>;

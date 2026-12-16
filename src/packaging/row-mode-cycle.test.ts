@@ -30,7 +30,6 @@ export const TICKET_SIDE = ["src/ticket-mode/", "src/plugins/", "src/install/", 
 const CLOSED = ["src/ticket-mode/reviewer-port.ts", "src/ticket-mode/reviewer-gate/", "src/plugins/reviewing-gate.ts", "src/plugins/reviewing-helpers.ts", "plugins/atomic-reviewer/", "src/prompt-session.ts", "src/seat-drain.ts", "src/ticket-mode/seat-prompt/", "src/ticket-mode/outcomes/"] as const;
 /** Every import of row mode the ticket side still reaches, with what removes it. A line leaves this list in the pull request that cuts its seam, and no line joins it. */
 const KNOWN_SEAMS: Readonly<Record<string, string>> = {
-  "src/ticket-mode/operator/order.ts -> src/decision-run/run.ts": "follow-up: the operator's order runs a decision",
   "src/pr-open.ts -> src/org-health/fleet-build-readings.ts": "follow-up: pr-open, reached from ticket mode's local review",
   "src/pr-open.ts -> src/row-file/issue-body-and-region-checks.ts": "follow-up: pr-open, reached from ticket mode's local review",
   "src/found-by-chairman.ts -> src/org-retro/journal-stats-and-verdicts.ts": "follow-up: pr-open, reached from ticket mode's local review",

@@ -1,12 +1,12 @@
 // @ts-check
 /**
  * What the operator asks its model, and how the answer is read (A11-555). The order is short and carries the item list, not a statement of who the model is: one numbered line for each offered item (its kind, its subject, the board's
- * reason, its `act`, and the actions the board allows), then the answer's shape. The answer is ONE JSON OBJECT, checked with `checkAgainstSchema` (the decision run's own check) and then for the entries that need another field. The model has no tool and
+ * reason, its `act`, and the actions the board allows), then the answer's shape. The answer is ONE JSON OBJECT, checked with `checkAgainstSchema` (the shared check in `lib/json-schema-check.ts`) and then for the entries that need another field. The model has no tool and
  * cannot act: the board carries out what it answers (`carry-out.ts`), under the caps.
  *
  * A reply that holds no object is `unreadable`, one that breaks the shape is `schema-mismatch`, a run `claude` cut at its budget is `over-budget`, one it cut at the timeout is `timeout`, and a failed one is `exit-nonzero`. Each takes no action.
  */
-import { checkAgainstSchema, type JsonSchema } from "../../decision-run/run.ts";
+import { checkAgainstSchema, type JsonSchema } from "../../lib/json-schema-check.ts";
 import type { ExecResult } from "../../plugins/manifest.ts";
 import { objectIn, replyOf } from "../retro/retro-prompt.ts";
 import { LINK_KINDS } from "../source.ts";
