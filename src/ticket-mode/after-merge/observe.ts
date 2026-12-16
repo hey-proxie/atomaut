@@ -220,6 +220,8 @@ export type ObserveFacts = Readonly<{
   ciFailures?: (repository: string, workflow: string, branch: string | undefined) => readonly Sighting[] | null;
   /** The lines of a host's doctor, or null when that host's doctor cannot be read from here (A11-302). Absent: no host's can. */
   doctor?: (host: string) => readonly DoctorLine[] | null;
+  /** When the read of those lines began (HEY-28): the board keeps a read for some minutes. Absent: they are read now. */
+  doctorReadAt?: number;
   /** The releases of a repository with the assets each carries, or null when they cannot be read from here (A11-302). Absent: none can. */
   releases?: (repository: string) => readonly Release[] | null;
   /** The stacked pull requests of a repository settled since its watches began, each with who settled it, or null when the code host could not be asked (HEY-23). Absent: the host cannot be asked. */
@@ -231,8 +233,8 @@ export type ObserveFacts = Readonly<{
 /** One thing a source showed that a windowed spec looks for: a stable `id`, its `text` as the evidence quotes it, and when it happened when the source says (`at`). A sighting with no time is judged against what was there when the window began. */
 export type Sighting = Readonly<{ id: string; text: string; at?: number }>;
 
-/** One line of a host's doctor: the name of the check, whether it is ok, and what it says; and, when the doctor gives them, whether a failing check is only a warning, and the command that fixes it (A11-504). */
-export type DoctorLine = Readonly<{ name: string; ok: boolean; detail: string; warning?: true; fix?: string | null }>;
+/** One line of a host's doctor: the name of the check, whether it is ok, and what it says; and, when the doctor gives them, whether a failing check is only a warning, and the command that fixes it (A11-504). `at` is when what failed it happened, for a row that looks back over time; a line without it says how the host stands now (HEY-28). */
+export type DoctorLine = Readonly<{ name: string; ok: boolean; detail: string; warning?: true; fix?: string | null; at?: number }>;
 
 /** A release of a repository: its tag, when it was published (epoch milliseconds) and the names of its assets. */
 export type Release = Readonly<{ tag: string; at: number; assets: readonly string[] }>;
@@ -499,18 +501,27 @@ function sightingStep(spec: SightingSpec, watch: Watch, facts: ObserveFacts, now
   const began = watch.began ?? now;
   const { fresh, baseline } = freshSightings(sightings, watch, began);
   const next: Watch = { ...watch, began, seen: baseline, reads: (watch.reads ?? 0) + 1 };
-  if (spec.pass === "absent") return absentStep(spec, next, fresh[0], now);
+  if (spec.pass === "absent") return absentStep(spec, next, { breach: fresh[0], now, facts });
   if (fresh[0] !== undefined) return { close: { result: "passed", evidence: fitted(quoted(fresh[0])) } };
   return closedOrKept(next, spec.windowMs, now, `did not see ${describeSpec(spec)}`);
 }
 
-/** An `absent` window: the first breach fails it at once, citing the event; with none, it passes once it has closed. PURE. */
-function absentStep(spec: SightingSpec, watch: Watch, first: Sighting | undefined, now: number): Step {
+/**
+ * An `absent` window of `spec` as `watch` has it: the first `breach` fails it at once, citing the event; with none, it passes once it has closed by `now`. A doctor read of `facts` that began before the window ended has
+ * not seen the whole of it, so the pass waits for the next one. PURE over the facts.
+ */
+function absentStep(spec: SightingSpec, watch: Watch, { breach, now, facts }: Readonly<{ breach: Sighting | undefined; now: number; facts: ObserveFacts }>): Step {
   const began = watch.began ?? now;
-  if (first !== undefined) return { close: { result: "failed", evidence: fitted(`${quoted(first)}: ${describeSpec(spec)} inside the ${windowWords(spec.windowMs)} window from ${stamp(began)}`) } };
-  if (now < windowEnd(watch)) return { watch };
-  return { close: { result: "passed", evidence: fitted(`no ${describeSpec(spec).replace(/^an? /, "")} from ${stamp(began)} to ${stamp(now)} (${windowWords(spec.windowMs)} window, read ${watch.reads} times)`) } };
+  if (breach !== undefined) return { close: { result: "failed", evidence: fitted(`${quoted(breach)}: ${describeSpec(spec)} inside the ${windowWords(spec.windowMs)} window from ${stamp(began)}`) } };
+  const seenTo = spec.kind === "doctor" ? facts.doctorReadAt ?? now : now;
+  if (seenTo < windowEnd(watch)) return { watch };
+  const clean = `no ${describeSpec(spec).replace(/^an? /, "")} from ${stamp(began)} to ${stamp(now)} (${windowWords(spec.windowMs)} window, read ${watch.reads} times)`;
+  const said = spec.kind === "doctor" ? detailsOf(namedLines(spec, facts)) : "";
+  return { close: { result: "passed", evidence: fitted(said === "" ? clean : `${clean}: ${said}`) } };
 }
+
+/** What `lines` say, those that say anything. PURE. */
+const detailsOf = (lines: readonly DoctorLine[]): string => lines.map((line) => line.detail).filter((detail) => detail !== "").join("; ");
 
 /** The sightings a look at the source adds to what the window already saw: the ones not in its baseline, and none that happened before the window began, earliest first. The baseline is the sightings with no time that were there at the first look. PURE. */
 function freshSightings(sightings: readonly Sighting[], watch: Watch, began: number): Readonly<{ fresh: Sighting[]; baseline: string[] }> {
@@ -550,12 +561,16 @@ function mergeQueueSightings({ repository, match }: Extract<WindowedSpec, { kind
   }));
 }
 
+/** The lines of the host's doctor in `facts` that carry the check the spec names; none when it cannot be read. PURE over the facts. */
+const namedLines = ({ host, check }: Extract<WindowedSpec, { kind: "doctor" }>, facts: ObserveFacts): DoctorLine[] =>
+  facts.doctor?.(host)?.filter((line) => line.name.toLowerCase().includes(check.toLowerCase())) ?? [];
+
 /** The lines of a host's doctor the spec asks for: the named check failing for `absent`, passing for `present`. Null when the host's doctor cannot be read, or shows no such check, so a clean window is never read from nothing. PURE. */
-function doctorSightings({ host, check, pass }: Extract<WindowedSpec, { kind: "doctor" }>, facts: ObserveFacts, now: number): Sighting[] | null {
-  const lines = facts.doctor?.(host) ?? null;
-  const named = lines?.filter((line) => line.name.toLowerCase().includes(check.toLowerCase())) ?? [];
+function doctorSightings(spec: Extract<WindowedSpec, { kind: "doctor" }>, facts: ObserveFacts, now: number): Sighting[] | null {
+  const { host, pass } = spec;
+  const named = namedLines(spec, facts);
   if (named.length === 0) return null;
-  return named.filter((line) => line.ok === (pass === "present")).map((line) => ({ id: `${host}:${line.name}`, at: now, text: `${host} doctor: ${line.name} ${line.ok ? "ok" : "not ok"}${line.detail === "" ? "" : ` (${line.detail})`}` }));
+  return named.filter((line) => line.ok === (pass === "present")).map((line) => ({ id: `${host}:${line.name}`, at: line.at ?? now, text: `${host} doctor: ${line.name} ${line.ok ? "ok" : "not ok"}${line.detail === "" ? "" : ` (${line.detail})`}` }));
 }
 
 /** Whether any open board check watches a source that is read from outside the queue, so the sweep reads it only then: the code host's workflow runs, a host's doctor, a repository's releases. PURE. */

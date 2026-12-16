@@ -676,3 +676,11 @@ test("HEY-122: tickets.ciHoldPublic is true or false, off by default", () => {
   assert.equal(parseTicketSettings({ clones, tickets: { ciHoldPublic: true } }).ciHoldPublic, true);
   for (const refused of [1, "true", null]) assert.throws(() => parseTicketSettings({ clones, tickets: { ciHoldPublic: refused } }), /tickets\.ciHoldPublic.*must be true or false/, String(refused));
 });
+
+test("HEY-123: a port past 65535, which `listen` would throw on at every start, is refused by its field, so the start is not restarted", () => {
+  const clones = { app: "/repo/app" };
+  for (const [field, tickets] of [["port", { port: 65_536 }], ["uiPort", { uiPort: 70_000 }]] as const) {
+    assert.throws(() => parseTicketSettings({ clones, tickets }), new RegExp(`tickets\\.${field}\` in the host file must be a port from 1 to 65535`));
+  }
+  assert.equal(parseTicketSettings({ clones, tickets: { uiPort: 65_535 } }).uiPort, 65_535);
+});

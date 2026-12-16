@@ -1,18 +1,10 @@
 /**
- * module: what the macOS `listener` service needs that `service.ts` does not -- the node path a microphone grant keeps, and the variable that turns a refusal into exit 0 (HEY-71)
+ * module: what the macOS `listener` service needs that `service.ts` does not -- the node path a microphone grant keeps (HEY-71)
  *
  * macOS gives the microphone to the PROGRAM LAUNCHD STARTS, by its path. A Homebrew node's real path holds its version (`/opt/homebrew/Cellar/node/25.1.0/bin/node`), so `brew upgrade` moves the program and the
  * grant stays behind, with no error: the microphone then records silence. Homebrew keeps a symlink that does not move, `<prefix>/opt/node/bin/node`, so that is the path the unit runs. Whether the grant follows the
  * symlink to the real file is something only a Mac can say, and the listener's own silence check (`plugins/voice/capture.ts`) and doctor name the grant when it does not.
- *
- * THIS FILE IMPORTS NOTHING FROM `service.ts` (which imports it), so `listen.ts` can read the variable's name without loading the service writer.
  */
-/**
- * The variable the listener's plist sets to `0`. launchd has no `RestartPreventExitStatus=`: the one way to not restart a refusal is to exit 0 on it, since `KeepAlive { SuccessfulExit = false }` restarts
- * only a non-zero exit. `messaging/listen.ts` exits 0 on a refusal when it is `0`; the systemd unit and a hand run do not set it, so they exit 2 as they did.
- */
-export const LISTENER_REFUSED_EXIT_ENV = "AGENT_ORG_REFUSED_EXIT";
-
 /** `<prefix>/Cellar/<formula>/<version>/bin/node`, for `node` and the versioned formulae (`node@22`). */
 const CELLAR_NODE = /^(.*)\/Cellar\/(node(?:@[0-9]+)?)\/[^/]+\/bin\/node$/;
 

@@ -104,8 +104,11 @@ const CI_RUNS_READ = 20;
 /** A completed run as the sweep read it once: its workflow's name, and the sighting of it when it failed. A completed run's conclusion does not change, so it is not read again. */
 type ReadRun = Readonly<{ name: string; failure: Sighting | null }>;
 
+/** One read of this host's doctor: when it began, and its lines, null when it could not run. */
+type DoctorRead = Readonly<{ at: number; lines: readonly DoctorLine[] | null }>;
+
 /** What the sweep last read of this host's doctor, and the completed runs it has read. */
-type SweepMemory = { doctor: { at: number; lines: readonly DoctorLine[] | null } | null; runs: Map<string, ReadRun>; branches: Map<string, { at: number; runs: readonly BranchCiRun[] }>; stacks: Map<string, KeptSettles> };
+type SweepMemory = { doctor: DoctorRead | null; runs: Map<string, ReadRun>; branches: Map<string, { at: number; runs: readonly BranchCiRun[] }>; stacks: Map<string, KeptSettles> };
 const memory = new WeakMap<PoolContext, SweepMemory>();
 const memoryOf = (ctx: PoolContext): SweepMemory => {
   const held = memory.get(ctx) ?? { doctor: null, runs: new Map(), branches: new Map(), stacks: new Map() };
@@ -144,7 +147,8 @@ async function observeFacts(ctx: PoolContext, file: ChecksFile): Promise<Observe
     reviewOn: (url) => reviews.get(url) ?? null,
     ciFailures: (repository, workflow, branch) => failures.get(ciKey(repository, workflow, branch)) ?? null,
     stackSettles: (repository) => stacks.get(repository) ?? null,
-    doctor: (host) => (isThisHost(host) ? doctor : null),
+    doctor: (host) => (isThisHost(host) ? doctor?.lines ?? null : null),
+    doctorReadAt: doctor?.at,
     installed: installedReader(ctx),
   };
 }
@@ -202,15 +206,16 @@ async function reviewOn(codeHost: PoolContext["codeHost"], url: string): Promise
   }
 }
 
-/** This host's doctor, read now and kept for {@link DOCTOR_EVERY_MS}: `diagnose`, as `agent-org doctor` prints it, run in a child so its spawns never hold the board's loop (A11-377). Null when it could not run. */
-async function hostDoctor(ctx: PoolContext): Promise<readonly DoctorLine[] | null> {
+/** This host's doctor for `ctx`, read now, stamped with when the read began (what it says is no newer than that) and kept for {@link DOCTOR_EVERY_MS}: `diagnose`, as `agent-org doctor` prints it, run in a child so its spawns never hold the board's loop (A11-377). The lines come with the time of their own read; they are null when it could not run. */
+async function hostDoctor(ctx: PoolContext): Promise<DoctorRead> {
   const held = memoryOf(ctx);
-  if (held.doctor !== null && ctx.now() - held.doctor.at < DOCTOR_EVERY_MS) return held.doctor.lines;
+  if (held.doctor !== null && ctx.now() - held.doctor.at < DOCTOR_EVERY_MS) return held.doctor;
+  const startedAt = ctx.now();
   const read = await hostDoctorLines(realExecAsync);
   const lines = "lines" in read ? read.lines : null;
   if ("failure" in read) log(`the host's doctor could not be read for the After-merge checks that watch it: ${read.failure}`);
-  held.doctor = { at: ctx.now(), lines };
-  return lines;
+  held.doctor = { at: startedAt, lines };
+  return held.doctor;
 }
 
 /** The dependency sweep's requests by key, or null when its file cannot be read, which is logged: no check is passed or begins to watch on a file the board could not read. */

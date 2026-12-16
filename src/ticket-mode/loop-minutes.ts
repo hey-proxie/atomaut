@@ -1,0 +1,157 @@
+// @ts-check
+/**
+ * What the request thread measured each minute, kept in a file in the board's state (HEY-28): its loop's p99, the runs live then and how long each page read took.
+ *
+ * THE DOCTOR READS THE HOUR FROM THIS FILE, SO IT NEEDS NO KEY. `/api/health` answers only to the board's key, which a run is refused (A11-250), and it holds nothing across a restart. `agent-org doctor` reads these
+ * lines instead (`install/doctor-loop.ts`), and the board closes a window over its rows.
+ *
+ * ONLY THE REQUEST THREAD WRITES IT, so every call here is `node:fs/promises`: that thread holds no request on a synchronous one (`request-thread-guard.test.ts`).
+ */
+import { appendFile, mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+
+/** One minute of the request thread: when it ended (ms since the epoch), its loop's p99 over it, the runs live at its end, and each page read's duration in ms by path. */
+export type LoopMinute = Readonly<{ at: number; p99Ms: number; live: number; reads: Readonly<Record<string, readonly number[]>> }>;
+
+/** The most durations a minute keeps of one path: past it the longest are kept, so a percentile over them is never lower than over all. */
+export const READS_A_ROUTE = 2000;
+/** A file of more lines than this is cut to its newest {@link TRIM_TO_LINES}. */
+export const TRIM_ABOVE_LINES = 240;
+/** How many minutes a cut file keeps: two hours, of which the doctor reads one. */
+export const TRIM_TO_LINES = 120;
+
+/** Where the minutes of the instance whose state is in `stateDir` are kept. PURE. */
+export const loopMinutesPath = (stateDir: string): string => join(stateDir, "loop-minutes.jsonl");
+
+/** The minutes the file's `text` holds. A line that does not parse or is no minute is skipped: a write cut short leaves one. PURE. */
+export function parseMinutes(text: string): LoopMinute[] {
+  return linesOf(text).flatMap(minuteOfLine);
+}
+
+const linesOf = (text: string): string[] => text.split("\n").filter((line) => line !== "");
+
+/** The minute a `line` holds, as a one-item list, or none. PURE. */
+function minuteOfLine(line: string): LoopMinute[] {
+  try {
+    const value: unknown = JSON.parse(line);
+    return isMinute(value) ? [value] : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Whether a parsed `value` is a minute. PURE. */
+function isMinute(value: unknown): value is LoopMinute {
+  const minute = value as Partial<LoopMinute> | null;
+  return [minute?.at, minute?.p99Ms, minute?.live].every(Number.isFinite) && isReads(minute?.reads);
+}
+
+/** Whether a parsed `reads` is durations by path. PURE. */
+const isReads = (reads: unknown): boolean => typeof reads === "object" && reads !== null && Object.values(reads).every(isDurations);
+
+const isDurations = (value: unknown): boolean => Array.isArray(value) && value.every((each) => Number.isFinite(each));
+
+export type LoopRecorder = Readonly<{
+  /** A page read of `route` that took `ms`, counted in the minute under way. */
+  read: (route: string, ms: number) => void;
+  /** Ends the minute under way with the loop's reading of it, and writes it. Never rejects. */
+  minute: (reading: Readonly<{ at: number; p99Ms: number }>) => Promise<void>;
+}>;
+
+export type LoopRecorderDeps = Readonly<{
+  path: string;
+  /** How many runs are live now. */
+  live: () => number;
+  err?: (line: string) => void;
+}>;
+
+/** Keeps the reads of the minute under way, and appends each finished minute to the file at `path`, saying a failed write to `err`. `live` counts the runs live as a minute ends. */
+export function createLoopRecorder({ path, live, err = (line) => process.stderr.write(line) }: LoopRecorderDeps): LoopRecorder {
+  const reads = new Map<string, number[]>();
+  const write = minuteWriter(path, err);
+  return {
+    read: (route, ms) => addRead(reads, route, ms),
+    minute: ({ at, p99Ms }) => {
+      const minute = { at, p99Ms, live: live(), reads: longestByRoute(reads) };
+      reads.clear();
+      return write(minute);
+    },
+  };
+}
+
+/** Adds a read of `route` that took `ms`, to 0.1 ms, to `reads`. */
+function addRead(reads: Map<string, number[]>, route: string, ms: number): void {
+  const durations = reads.get(route) ?? [];
+  durations.push(Math.round(ms * 10) / 10);
+  reads.set(route, durations);
+}
+
+/** The minute's `reads`, each path's cut to its longest {@link READS_A_ROUTE}. PURE. */
+const longestByRoute = (reads: ReadonlyMap<string, number[]>): LoopMinute["reads"] => Object.fromEntries([...reads].map(([route, durations]) => [route, longest(durations)]));
+
+const longest = (durations: readonly number[]): readonly number[] => (durations.length <= READS_A_ROUTE ? durations : [...durations].sort((a, b) => b - a).slice(0, READS_A_ROUTE));
+
+/**
+ * Appends one minute after another to the file at `path`, so a slow write is not cut across by the next minute's. A write that fails is said to `err` once, until one works again. Never rejects.
+ */
+function minuteWriter(path: string, err: (line: string) => void): (minute: LoopMinute) => Promise<void> {
+  const append = minuteAppender(path);
+  const failures = sayOnce((cause) => err(`ticket:serve: the minute's readings could not be written to ${path}: ${String((cause as Error)?.message ?? cause)}\n`));
+  let writing = Promise.resolve();
+  return (minute) => {
+    writing = writing.then(() => append(minute)).then(failures.over, failures.failed);
+    return writing;
+  };
+}
+
+/** Tells `say` the first of a run of failures, and nothing more until the run is `over`. */
+function sayOnce(say: (cause: unknown) => void): Readonly<{ failed: (cause: unknown) => void; over: () => void }> {
+  let failing = false;
+  return {
+    failed: (cause) => {
+      if (!failing) say(cause);
+      failing = true;
+    },
+    over: () => { failing = false; },
+  };
+}
+
+/**
+ * Appends a minute to the file at `path` and cuts the file when it is long. It counts the file's lines, and has none until the file is made ready: before the first minute, and again after a failure, which may have left
+ * a line cut short.
+ */
+function minuteAppender(path: string): (minute: LoopMinute) => Promise<void> {
+  let lines: number | null = null;
+  const append = async (minute: LoopMinute): Promise<void> => {
+    lines ??= await prepare(path);
+    await appendFile(path, `${JSON.stringify(minute)}\n`);
+    lines = await trimmed(path, lines + 1);
+  };
+  return (minute) => append(minute).catch((cause: unknown) => {
+    lines = null;
+    throw cause;
+  });
+}
+
+/** Makes the file at `path` ready to be appended to, and answers how many lines it holds. A line cut short is ended, so the next minute does not join it. */
+async function prepare(path: string): Promise<number> {
+  await mkdir(dirname(path), { recursive: true });
+  const text = await readFile(path, "utf8").catch(emptyWhenMissing);
+  if (text !== "" && !text.endsWith("\n")) await appendFile(path, "\n");
+  return linesOf(text).length;
+}
+
+/** "" for a file that is not there; any other `err` is thrown on. */
+function emptyWhenMissing(err: NodeJS.ErrnoException): string {
+  if (err.code === "ENOENT") return "";
+  throw err;
+}
+
+/** Cuts the file at `path`, of `lines` lines, to its newest {@link TRIM_TO_LINES} when it is long, by a rename, so a reader never sees half of it. Answers the lines it now holds. */
+async function trimmed(path: string, lines: number): Promise<number> {
+  if (lines <= TRIM_ABOVE_LINES) return lines;
+  const kept = linesOf(await readFile(path, "utf8")).slice(-TRIM_TO_LINES);
+  await writeFile(`${path}.tmp`, `${kept.join("\n")}\n`);
+  await rename(`${path}.tmp`, path);
+  return kept.length;
+}
