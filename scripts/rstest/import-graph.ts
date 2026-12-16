@@ -15,7 +15,7 @@
 // the graph misses is caught there; `check:changed` is the fast check, not the gate.
 import { readFileSync, statSync } from "node:fs";
 import { dirname, join, posix, relative, resolve, sep } from "node:path";
-import { blankComments } from "../../src/lib/blank-comments.ts";
+import { blankComments, isJsxFile } from "../../src/lib/blank-comments.ts";
 
 /** Every file mapped to the files that import it directly, all paths relative to the repository root with `/` separators. */
 export type ImporterMap = ReadonlyMap<string, readonly string[]>;
@@ -27,13 +27,15 @@ export interface SourceText { path: string; text: string; raw: string }
 export interface Reach { changed: string; via: readonly string[]; kind: "imports" | "names" }
 
 const SPECIFIER = /(?:from|import)\s*\(?\s*['"](\.[^'"]+)['"]/g;
+/** What stands between `type` and `from`: `{ A }`, `* as A` or `A`, and nothing else, so that `import type` in JSX text, or a type alias with no semicolon, takes no statement below it (HEY-128). */
+const TYPE_CLAUSE = /\{[^{}'";]*\}|\*(?:\s*as\s+[^\s;'"{}]+)?|[^\s;'"{}*<>=,]+/.source;
 /**
  * A statement that imports or re-exports types only (`import type { X } from "./x.ts"`, `export type { X } from "./x.ts"`). TypeScript erases it, so the file it names never runs because of it,
  * and no test's behaviour can change through it; a type the change breaks is the whole-program typecheck's to find, and it always runs (A11-512). Before this, one `import type` in
  * `worker-files.ts` put 638 tests behind every change to `board-view/pull-status-and-notes.ts`. `import type from "./x"` is a value import of a default named `type`, so `type` must be
  * followed by something other than `from`. A mixed `import { type A, b }` is a value import and stays an edge.
  */
-const TYPE_ONLY_STATEMENT = /\b(?:import|export)\s+type\s+(?!from\b)[^;'"]*?\bfrom\s*['"][^'"]+['"]/g;
+const TYPE_ONLY_STATEMENT = new RegExp(String.raw`\b(?:import|export)\s+type\s+(?!from\b)(?:${TYPE_CLAUSE})\s*\bfrom\s*['"][^'"]+['"]`, "g");
 /** A string literal that is a relative path (`./x`, `../x/y.ts`), with no space or interpolation in it. */
 const RELATIVE_PATH_LITERAL = /['"`](\.{1,2}\/[^'"`\s${}]+)['"`]/g;
 const EXTENSION_TRIES = ["", ".ts", ".tsx", ".mjs", ".js"] as const;
@@ -43,7 +45,7 @@ const toRepoPath = (root: string, absolute: string): string => relative(root, ab
 const isFile = (path: string): boolean => statSync(path, { throwIfNoEntry: false })?.isFile() === true;
 
 /**
- * Read every file in `paths` (repo-relative), as written and with its comments blanked. A path with no file is skipped: `git ls-files` lists a tracked file deleted in the working tree, and its importers are
+ * Read every file in `paths` (repo-relative), as written and with its comments blanked, a `.tsx` or `.jsx` file with JSX (HEY-128). A path with no file is skipped: `git ls-files` lists a tracked file deleted in the working tree, and its importers are
  * reached through the specifier they keep. Any other failure (permission, a directory, an I/O error) THROWS, naming the path: a file the graph could not read looks like a file with no imports,
  * and the tests that import the changed file through it would be left out without a word.
  */
@@ -51,7 +53,7 @@ export function loadSources(root: string, paths: readonly string[]): SourceText[
   return paths.flatMap((path) => {
     try {
       const raw = readFileSync(join(root, path), "utf8");
-      return [{ path, text: blankComments(raw), raw }];
+      return [{ path, text: blankComments(raw, { jsx: isJsxFile(path) }), raw }];
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
       throw new Error(`check:changed cannot read ${path}, so the import graph would silently omit its imports: ${(error as Error).message}`, { cause: error });

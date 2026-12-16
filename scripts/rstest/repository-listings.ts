@@ -12,6 +12,8 @@
  * @module
  */
 import ts from "typescript";
+import { isJsxFile } from "../../src/lib/blank-comments.ts";
+import type { SourceText } from "./import-graph.ts";
 
 const LISTERS: ReadonlySet<string> = new Set(["readdirSync", "readdir", "opendirSync", "globSync"]);
 /** The expressions that are the repository wherever they stand: this file's own place, the process's directory and the two helpers that answer a checkout. */
@@ -41,20 +43,23 @@ interface Trail {
   calls: readonly ts.Node[];
 }
 
-/** Whether the test file `source` (`raw` as written, `text` with its comments blanked) lists a directory that is, or may be, the repository's. */
-export function listsRepositoryPath(source: { raw: string; text: string }): boolean {
+/** Whether the test file `source` lists a directory that is, or may be, the repository's. */
+export function listsRepositoryPath(source: SourceText): boolean {
   if (![...LISTERS].some((lister) => source.text.includes(lister))) return false;
-  const { file, checker } = parse(source.raw);
+  const { file, checker } = parse(source);
   const tracer = new PathTracer(checker);
   for (const path of listedPaths(file)) tracer.follow(path, { startsPath: true, bindings: 0, properties: [], calls: [] });
   return tracer.found.has("repository") || (tracer.found.has("unknown") && namesRepository(file, source.text));
 }
 
-/** A one-file program of `text`: names resolve within the file, and no library or import is read. */
-function parse(text: string): { file: ts.SourceFile; checker: ts.TypeChecker } {
-  const name = "/listing.ts";
-  const file = ts.createSourceFile(name, text, ts.ScriptTarget.Latest, true);
-  const checker = ts.createProgram({ rootNames: [name], options: { noLib: true, noResolve: true }, host: hostOf({ name, text, file }) }).getTypeChecker();
+/**
+ * A one-file program of `raw`: names resolve within the file, and no library or import is read. TypeScript decides by the file name's extension whether `<x>` opens an element or asserts a type,
+ * so the name it is given follows `path`'s (HEY-128).
+ */
+function parse({ path, raw }: SourceText): { file: ts.SourceFile; checker: ts.TypeChecker } {
+  const name = isJsxFile(path) ? "/listing.tsx" : "/listing.ts";
+  const file = ts.createSourceFile(name, raw, ts.ScriptTarget.Latest, true);
+  const checker = ts.createProgram({ rootNames: [name], options: { noLib: true, noResolve: true }, host: hostOf({ name, text: raw, file }) }).getTypeChecker();
   return { file, checker };
 }
 
