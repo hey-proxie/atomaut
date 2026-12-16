@@ -6,10 +6,10 @@
 //  - a GROUP is read for its checks (`red-group.ts`). Red with nothing required pending, the first time at a head, its failed jobs are rerun once and the head is recorded; red again at that head, a ticket is asked for, keyed by
 //    pull request and head (`redGroupKey`), naming each failing job and its error lines; green clears the record.
 // A request is `queueWriter`, the entry point `POST /api/writer` uses: a quick writer run, so the ticket is made by the writer path and never by a worker (`request.ts`). The key is recorded `requested` BEFORE the run is queued,
-// so two ticks never ask twice, and when the run ends with exactly one ticket the sweep queues that ticket as `POST /api/queue` does (`settle.ts`). A tick never overlaps another. The file is `filed.ts`'s.
+// so two ticks never ask twice, and when the run ends with exactly one ticket the sweep queues that ticket as `POST /api/queue` does (`settle.ts`). A tick never overlaps another. The file is `filed.ts`'s. A `failed` entry of a major or a group that is no longer open is removed, for a repository that could be listed (HEY-27).
 import type { DependencyPull } from "../../plugins/contracts/code-host.ts";
-import { classifyDependencyPull, majorKey, type MajorUpdate } from "./classify.ts";
-import { due, firstLine, sayOnce, type DependencySweepDeps, type SweepContext } from "./context.ts";
+import { classifyDependencyPull, majorKey, redGroupKey, type MajorUpdate } from "./classify.ts";
+import { due, firstLine, releaseOf, sayOnce, type DependencySweepDeps, type SweepContext } from "./context.ts";
 import { attempt } from "../../lib/attempt.ts";
 import { loadState, saveState, type DependencyState, type Entry } from "./filed.ts";
 import { watchGroup } from "./red-group.ts";
@@ -81,7 +81,7 @@ async function sweepOnce(deps: DependencySweepDeps, memory: SweepContext["memory
 
 /** The requests the board makes of its own accord (the watchdog's defect hours, the fixes of checks red on main): each key that has no entry yet, or whose failed entry is due again, is asked for. */
 async function askOwnRequests({ deps, state }: SweepContext, ask: (request: TicketRequest) => Promise<void>): Promise<void> {
-  for (const request of deps.requests?.(state.tickets) ?? []) if (due(state.tickets[request.key], deps.now())) await ask(request);
+  for (const request of deps.requests?.(state.tickets) ?? []) if (due(state.tickets[request.key], deps.now(), releaseOf(deps))) await ask(request);
 }
 
 /**
@@ -133,6 +133,7 @@ function repositoriesOf(ctx: SweepContext): readonly string[] {
 /** One repository's open pull requests: each is skipped, asked for as a major, or watched as a group. */
 async function sweepRepository(ctx: SweepContext, ask: (request: TicketRequest) => Promise<void>, { repository, pulls, self }: Readonly<{ repository: string; pulls: readonly DependencyPull[]; self: string }>): Promise<void> {
   ctx.forgetReruns(closedReruns(ctx.state, repository, pulls));
+  forgetGoneFailures(ctx, repository, pulls);
   for (const pull of pulls) {
     const update = classifyDependencyPull(pull);
     if (update.kind === "skip") sayOnce(ctx, `dependency updates: ${pull.url} is left alone: ${update.reason}`);
@@ -144,7 +145,32 @@ async function sweepRepository(ctx: SweepContext, ask: (request: TicketRequest) 
 /** The key of a major that has no entry yet, or whose failed entry is due again, is asked for. */
 async function askMajor({ deps, state }: SweepContext, ask: (request: TicketRequest) => Promise<void>, { repository, pull, update }: Readonly<{ repository: string; pull: DependencyPull; update: MajorUpdate }>): Promise<void> {
   const key = majorKey(repository, update);
-  if (due(state.tickets[key], deps.now())) await ask({ key, repository, request: (team, epic) => majorRequest({ team, epic, repository, url: pull.url, headRefName: pull.headRefName, body: pull.body, update }) });
+  if (due(state.tickets[key], deps.now(), releaseOf(deps))) await ask({ key, repository, request: (team, epic) => majorRequest({ team, epic, repository, url: pull.url, headRefName: pull.headRefName, body: pull.body, update }) });
+}
+
+/** Removes from the state of `ctx` the failed entries of `repository`'s pull requests that are gone from `open`, says each and writes the file: nothing would ever ask for them again. */
+function forgetGoneFailures(ctx: SweepContext, repository: string, open: readonly DependencyPull[]): void {
+  const { deps, state, commit } = ctx;
+  const gone = goneFailures(state, repository, open);
+  for (const key of gone) {
+    delete state.tickets[key];
+    deps.log(`dependency updates: ${key} retired: its pull request is no longer open`);
+  }
+  if (gone.length > 0) commit();
+}
+
+/** The keys in `state` of the failed entries of a major or a group of `repository` that no pull request in `open` has: a group's is its number at the head it was red at. The board's own requests have keys of other forms. PURE. */
+function goneFailures(state: DependencyState, repository: string, open: readonly DependencyPull[]): string[] {
+  const live = new Set(open.flatMap((pull) => keysOf(repository, pull)));
+  const ofPulls = (key: string): boolean => key.startsWith(`${repository}:`) || key.startsWith(`${repository}#`);
+  return Object.entries(state.tickets).flatMap(([key, entry]) => (entry.state === "failed" && ofPulls(key) && !live.has(key) ? [key] : []));
+}
+
+/** The keys the open `pull` of `repository` can be asked for under: its number and head, and its package and major when it is a major. PURE. */
+function keysOf(repository: string, pull: DependencyPull): string[] {
+  const update = classifyDependencyPull(pull);
+  const atHead = redGroupKey(repository, pull.number, pull.headSha);
+  return update.kind === "major" ? [atHead, majorKey(repository, update)] : [atHead];
 }
 
 /** The reruns recorded for pull requests of `repository` that are no longer open, to be forgotten, so a pull request number never carries a record into another life. PURE. */
