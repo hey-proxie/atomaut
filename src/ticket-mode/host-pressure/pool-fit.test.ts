@@ -9,7 +9,7 @@ import { waitNote } from "../board-view/pull-status-and-notes.ts";
 import { newPoolContext, type PoolContext } from "../pool-context.ts";
 import { poolFixture } from "../pool-fixture.ts";
 import { restartLostRereview } from "../pool-review-by-hand.ts";
-import { reviewerLines } from "../pool-reviewers.ts";
+import { reviewerLines, startGreenReviewers } from "../pool-reviewers.ts";
 import type { Entry, Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { loadReviewerGate, type Look, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath } from "../reviewer-port.ts";
 import { nextStarts } from "../queue.ts";
@@ -99,14 +99,20 @@ test("HEY-143: what the guard says to a run is typed into it only while it runs"
 
 const REPO = "a11ign/nbl-ui-netbox";
 
-/** How many reviewers a restart starts for a lost re-review on a host with no room, its look keeping `rereview` or nothing. */
-async function rereviewRestartsWith(rereview: NonNullable<Look["rereview"]> | undefined): Promise<number> {
+/** How many reviewers are started for a lost re-review, its look keeping `rereview` or nothing: with no room, on the pass after room is made, and on the one after that. */
+async function reviewersOfALostRereview(rereview: NonNullable<Look["rereview"]> | undefined): Promise<number[]> {
   const run = await reviewable(0.5);
   const ctx = run.context();
   run.codeHost.pullAt(run.url)!.reviews = [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: "h1", at: 1000 }];
   if (rereview !== undefined) ctx.reviewerMemory.looks.set(`${run.url}@h1`, { at: 2000, body: "", rereview });
   await restartLostRereview(ctx, run.url);
-  return run.reviewer.started.length;
+  const counts = [run.reviewer.started.length];
+  run.host.view = hostWith(8, { at: 200 });
+  for (let pass = 0; pass < 2; pass += 1) {
+    await startGreenReviewers(ctx);
+    counts.push(run.reviewer.started.length);
+  }
+  return counts;
 }
 
 /** A finished run holding a green pull request with no review, on a host with `free` GB, the reviewer on. */
@@ -173,9 +179,9 @@ test("HEY-143: the wait of a publish or new-ticket run that was removed goes wit
   assert.deepEqual(run.pool.heldForFit(), []);
 });
 
-test("HEY-143: a restart of a re-review is started even on a host with no room, since nothing would ask for it again", async () => {
+test("HEY-143: a re-review that replaces a lost reviewer waits to fit, and is started by a later pass once it does", async () => {
   const answered = { replies: [], body: [{ kind: "added" as const, text: "now said" }] };
-  for (const rereview of [undefined, answered]) assert.equal(await rereviewRestartsWith(rereview), 1);
+  for (const rereview of [undefined, answered]) assert.deepEqual(await reviewersOfALostRereview(rereview), [0, 1, 1]);
 });
 
 test("HEY-143: the wait of a replacement reviewer outlasts the look that found no room for it", async () => {

@@ -6,6 +6,7 @@
  */
 import { tellFromBoard } from "../pool-pane-input.ts";
 import type { PoolContext } from "../pool-context.ts";
+import type { ReviewBrief } from "../../plugins/contracts/reviewer.ts";
 import { log, messageOf, updateEach } from "../pool-state.ts";
 import { type Entry, isLive, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { liveRunCount } from "../queue/live-runs.ts";
@@ -19,11 +20,11 @@ export type Wait = Readonly<{ wait: string; brief: string }>;
 
 /**
  * What the pool keeps of admission between passes: the claims of the starts no sample shows yet, each with what it is `for`, the waits of what is no queue entry (a reviewer, the publish and new-ticket runs) by what each
- * is called, the keys of each reviewer started, by its unit, and the waits already said.
+ * is called, the keys of each reviewer started, by its unit, the waits already said, and the brief of each re-review `owed` to a head (`url@head`) whose retired reviewer could not be replaced for want of room.
  */
-export type FitState = { claims: (Claim & Readonly<{ for: string }>)[]; readonly waits: Map<string, Wait>; readonly reviewerKeys: Map<string, readonly string[]>; readonly said: Set<string> };
+export type FitState = { claims: (Claim & Readonly<{ for: string }>)[]; readonly waits: Map<string, Wait>; readonly reviewerKeys: Map<string, readonly string[]>; readonly said: Set<string>; readonly owed: Map<string, ReviewBrief> };
 
-export const newFitState = (): FitState => ({ claims: [], waits: new Map(), reviewerKeys: new Map(), said: new Set() });
+export const newFitState = (): FitState => ({ claims: [], waits: new Map(), reviewerKeys: new Map(), said: new Set(), owed: new Map() });
 
 /** {@link waitFor} on `ctx`, for `candidate`, which is no queue entry and is called `label`: its wait is kept for the board until it is admitted. */
 export function waitKept(ctx: PoolContext, label: string, candidate: Candidate): Wait | null {
