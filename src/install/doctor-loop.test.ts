@@ -76,8 +76,11 @@ test("live minutes with no page read print the event loop and say the page reads
   assert.equal(found[1].detail, "no page read in the last hour, so page reads are not measured");
 });
 
-test("no file says where it was looked for, and a line cut short or not a minute is skipped", () => {
+test("no file says where it was looked for", () => {
   assert.deepEqual(loopRows(null, NOW, PATH).map(({ name, detail }) => [name, detail]), [["live-run hour", `no minute record at ${PATH} yet`]]);
+});
+
+test("a line cut short or not a minute is skipped", () => {
   const text = `{"at":${NOW},"p99Ms":\n[1,2]\nnull\n{"at":${NOW},"p99Ms":500,"live":1,"reads":{"/api/config":"slow"}}\n${JSON.stringify(minute(1, { p99Ms: 9 }))}\n`;
   assert.match(loopRows(text, NOW, PATH)[0].detail, /p99 9 ms at 14:59Z, over 1 minute /);
 });

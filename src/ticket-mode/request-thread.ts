@@ -94,20 +94,19 @@ type Routes = Readonly<{ local: (...call: Parameters<Api>) => Promise<[number, u
 async function answerTimed(request: IncomingMessage, response: ServerResponse,
   { port, key, routes, record }: Readonly<{ port: number; key: string; routes: Routes; record: LoopRecorder["read"] }>): Promise<void> {
   const started = performance.now();
-  const page: { path: string | null } = { path: null };
-  await answerKeyed(request, response, { port, key, api: notingPageRead(routes, (path) => { page.path = path; }) });
-  if (page.path !== null) record(page.path, performance.now() - started);
+  let pageRead: string | undefined;
+  await answerKeyed(request, response, { port, key, api: notingPageRead(routes, (path) => { pageRead = path; }) });
+  if (pageRead !== undefined) record(pageRead, performance.now() - started);
 }
 
-/** The thread's route table over `routes`, for one request: it tells `noted` the path of a page read this thread answers itself, and null when the request turns out to be the board thread's. */
-function notingPageRead(routes: Routes, noted: (path: string | null) => void): Api {
+/** The thread's route table over `routes`, for one request: it tells `noted` the path of a page read this thread answers itself. */
+function notingPageRead(routes: Routes, noted: (path: string) => void): Api {
   return async (...call) => {
     const [method, path] = call;
-    if (method === "GET" && path !== "/api/health") noted(path);
     const local = await routes.local(...call);
-    if (local !== undefined) return local;
-    noted(null);
-    return routes.forward(...call);
+    if (local === undefined) return routes.forward(...call);
+    if (method === "GET" && path !== "/api/health") noted(path);
+    return local;
   };
 }
 

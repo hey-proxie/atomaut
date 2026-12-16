@@ -96,14 +96,23 @@ const longest = (durations: readonly number[]): readonly number[] => (durations.
  */
 function minuteWriter(path: string, err: (line: string) => void): (minute: LoopMinute) => Promise<void> {
   const append = minuteAppender(path);
-  let [failing, writing] = [false, Promise.resolve()];
-  const failed = (cause: unknown): void => {
-    if (!failing) err(`ticket:serve: the minute's readings could not be written to ${path}: ${String((cause as Error)?.message ?? cause)}\n`);
-    failing = true;
-  };
+  const failures = sayOnce((cause) => err(`ticket:serve: the minute's readings could not be written to ${path}: ${String((cause as Error)?.message ?? cause)}\n`));
+  let writing = Promise.resolve();
   return (minute) => {
-    writing = writing.then(() => append(minute)).then(() => { failing = false; }, failed);
+    writing = writing.then(() => append(minute)).then(failures.over, failures.failed);
     return writing;
+  };
+}
+
+/** Tells `say` the first of a run of failures, and nothing more until the run is `over`. */
+function sayOnce(say: (cause: unknown) => void): Readonly<{ failed: (cause: unknown) => void; over: () => void }> {
+  let failing = false;
+  return {
+    failed: (cause) => {
+      if (!failing) say(cause);
+      failing = true;
+    },
+    over: () => { failing = false; },
   };
 }
 

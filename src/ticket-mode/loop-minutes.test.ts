@@ -3,7 +3,7 @@
 /** HEY-28: the request thread keeps each minute of its loop and its page reads in a file, which outlives a restart. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -81,8 +81,7 @@ test("a line a stopped instance cut short does not take the next minute with it"
 });
 
 test("a write that fails is said once, never thrown, and the next minute is written when it can be", async () => {
-  const dir = join(tmpDir("loop-minutes-"), "state");
-  const path = loopMinutesPath(dir);
+  const path = loopMinutesPath(tmpDir("loop-minutes-"));
   mkdirSync(path, { recursive: true });
   const said: string[] = [];
   const recorder = createLoopRecorder({ path, live: () => 1, err: (line) => said.push(line) });
@@ -90,9 +89,15 @@ test("a write that fails is said once, never thrown, and the next minute is writ
   await recorder.minute({ at: START + MINUTE, p99Ms: 1 });
   assert.equal(said.length, 1);
   assert.match(said[0], /the minute's readings could not be written to .*loop-minutes\.jsonl/);
-  const elsewhere = createLoopRecorder({ path: loopMinutesPath(join(dir, "new")), live: () => 1 });
-  await elsewhere.minute({ at: START, p99Ms: 1 });
-  assert.equal(read(loopMinutesPath(join(dir, "new"))).length, 1, "a state folder that is not there yet is made");
+  rmdirSync(path);
+  await recorder.minute({ at: START + 2 * MINUTE, p99Ms: 1 });
+  assert.deepEqual(read(path).map(({ at }) => at), [START + 2 * MINUTE]);
+});
+
+test("a state folder that is not there yet is made", async () => {
+  const path = loopMinutesPath(join(tmpDir("loop-minutes-"), "state"));
+  await createLoopRecorder({ path, live: () => 1 }).minute({ at: START, p99Ms: 1 });
+  assert.equal(read(path).length, 1);
 });
 
 const freePort = (): Promise<number> => new Promise((done) => {
