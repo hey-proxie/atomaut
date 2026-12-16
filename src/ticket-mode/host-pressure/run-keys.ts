@@ -35,10 +35,19 @@ export function roleOf(entry: Entry, { plans }: Pick<KeySource, "plans">): strin
   return entry.plan !== undefined && plans ? "plan" : "worker";
 }
 
+/** The keys the peaks of the publish run are kept under, which admission asks by too. */
+export const PUBLISH_KEYS: readonly string[] = ["run:publish"];
+
+/** The role the board starts the new-ticket or check run `run` as. PURE. */
+export const writerRole = (run: WriterRun): string => (isCheckRun(run.mode) ? "verifier" : "writer");
+
+/** The keys the peaks of the runs of `role` with no ticket are kept under. PURE. */
+export const roleRunKeys = (role: string): string[] => [`run:${role}`];
+
 /** The unit of the new-ticket or check run `run`, and its key. PURE. */
-const writerKey = (run: WriterRun): readonly [string, string[]] => [runUnitName(herdrName(`writer-${run.id}`)), [`run:${isCheckRun(run.mode) ? "verifier" : "writer"}`]];
+const writerKey = (run: WriterRun): readonly [string, string[]] => [runUnitName(herdrName(`writer-${run.id}`)), roleRunKeys(writerRole(run))];
 
 /** The publish run's key when `unit` is that of the queue's `publish` run, else none. PURE. */
 function publishKeys({ publish }: Queue, unit: string): string[] {
-  return publish !== undefined && runUnitName(herdrName(`publish-${publish.id}`)) === unit ? ["run:publish"] : [];
+  return publish !== undefined && runUnitName(herdrName(`publish-${publish.id}`)) === unit ? [...PUBLISH_KEYS] : [];
 }

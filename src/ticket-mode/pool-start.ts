@@ -59,7 +59,8 @@ import { checkRunBrief } from "./pool-check-runs.ts";
 import { isCheckRun, VERIFIER_EFFORT, VERIFIER_MODEL } from "./after-merge/verify.ts";
 import { settleSessions } from "./pool-sessions.ts";
 import { capPane } from "./run-scope/cap-pane.ts";
-import { fitGate, recordFitWaits, type Wait, waitKept, forgetBoardWaits } from "./host-pressure/pool-fit.ts";
+import { fitGate, recordFitWaits, type Wait, waitKept, forgetBoardWaits, boardRunLabel } from "./host-pressure/pool-fit.ts";
+import { PUBLISH_KEYS, roleRunKeys, writerRole } from "./host-pressure/run-keys.ts";
 import { RUN_UNIT_ENV, runUnitName } from "./run-scope/scope.ts";
 import { endCrashed } from "./pool-crash-retry.ts";
 import { ATTACH_WAITS_MS, isTransient, MS_PER_SECOND } from "./attach-retry.ts";
@@ -377,11 +378,11 @@ function fitHold(unfit: ReadonlyMap<string, Wait>): string | null {
 async function startBoardRuns(ctx: PoolContext, at: number): Promise<void> {
   const { store } = ctx;
   forgetBoardWaits(ctx);
-  if (!ctx.fillState.isStopping() && publishStarts(store.get()) && waitKept(ctx, "the publish run", { role: "publish", keys: ["run:publish"] }) === null) await startPublish(ctx);
+  if (!ctx.fillState.isStopping() && publishStarts(store.get()) && waitKept(ctx, boardRunLabel("publish"), { role: "publish", keys: PUBLISH_KEYS }) === null) await startPublish(ctx);
   const writer = ctx.fillState.isStopping() ? undefined : writerToStart(store.get(), at);
   if (writer === undefined) return;
-  const role = isCheckRun(writer.mode) ? "verifier" : "writer";
-  if (waitKept(ctx, `the ${role} run ${writer.id}`, { role, keys: [`run:${role}`] }) === null) await startWriter(ctx);
+  const role = writerRole(writer);
+  if (waitKept(ctx, boardRunLabel(role, writer.id), { role, keys: roleRunKeys(role) }) === null) await startWriter(ctx);
 }
 
 /**

@@ -96,8 +96,8 @@ const SERVICE_DEPTH = 4;
 /** Every service of the user manager outside the runs' slice, as `seams` read it now; none when the slice has no directory, or none under a user manager. */
 async function servicesOf(seams: MemorySeams): Promise<ServiceSample[]> {
   const slice = await seams.sliceDir().catch(() => null);
-  const manager = slice === null ? null : /^.*\/user@\d+\.service(?=\/)/.exec(slice)?.[0];
-  return slice === null || manager === null || manager === undefined ? [] : servicesUnder({ seams, runs: slice }, manager, SERVICE_DEPTH);
+  const manager = /^.*\/user@\d+\.service(?=\/)/.exec(slice ?? "")?.[0];
+  return slice === null || manager === undefined ? [] : servicesUnder({ seams, runs: slice }, manager, SERVICE_DEPTH);
 }
 
 /** The services in the slice at `dir` and the slices in it, down to `depth`, as `walk` reads them, leaving out its `runs` slice. */

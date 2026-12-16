@@ -36,6 +36,7 @@ import { AWAITING_PERSON_LINE, claimWarning, NOT_READ_LINE, type PullRead, pullR
 import { boardPullsOf } from "./kept-pulls.ts";
 import { pullsOf } from "./board-view/view-types-and-filters.ts";
 import { pullLabel } from "./board-view/pull-label.ts";
+import { parsePull } from "./board-view/pull-url.ts";
 import { type Wait, waitKept } from "./host-pressure/pool-fit.ts";
 import { ticketRunKeys } from "./host-pressure/run-keys.ts";
 import { runUnitName } from "./run-scope/scope.ts";
@@ -516,7 +517,7 @@ async function startWith(ctx: PoolContext, reviewer: ReviewerPort, url: string, 
 function reviewerKeys(ctx: PoolContext, url: string): string[] {
   const held = heldBy(ctx, url);
   if (held !== undefined) return ticketRunKeys("reviewer", held.ticket, Object.keys(ctx.settings.clones));
-  return [`run:reviewer:${pullLabel(url).split(" ")[0]!.split("/").at(-1)}`];
+  return [`run:reviewer:${parsePull(url)?.repo ?? "unknown"}`];
 }
 
 /** Why the reviewer of `url` at `head` on the board of `ctx` waits to fit the host, said once for a head, or null when it starts (HEY-143). */
@@ -865,8 +866,7 @@ export async function rereviewAgain(on: ReviewedHead, answered: NonNullable<Revi
 }
 
 async function startBriefedRereview({ ctx, reviewer, url, state, replaces }: ReviewedHead, brief: ReviewBrief): Promise<StartAnswer> {
-  const how = replaces === undefined ? {} : { replaces };
-  return startWith(ctx, reviewer, url, state.head, { recorded: ctx.reviewerRereviewed, droppedKey: rereviewKey, says: "to re-review", brief, adopts: false, body: bodyOf(state), counts: true, ...how });
+  return startWith(ctx, reviewer, url, state.head, { recorded: ctx.reviewerRereviewed, droppedKey: rereviewKey, says: "to re-review", brief, adopts: false, body: bodyOf(state), counts: true, replaces });
 }
 
 /**

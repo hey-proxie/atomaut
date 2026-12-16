@@ -15,7 +15,7 @@
 //
 // AN IDLE RUN IS NEVER SHOWN AS RUNNING. A running run whose agent has sat idle for {@link IDLE_RESUME_MS} with no outcome but a `working` note is resumed once, and its card says since when. Still idle as long
 // again after that, it ends `needs-human` with its pane kept, so the chairman's session can answer it there. A run on a declared wait still inside its `until`, or with background work running ({@link hasBackgroundWork}), is waiting, not idle; one the board already woke for its wait keeps A11-245's one wake and its stall.
-import { frozenTest } from "./host-pressure/relief.ts";
+import { frozenMatcher } from "./host-pressure/relief.ts";
 import { readFileSync, statSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { realExecAsync } from "../plugins/real-seams.ts";
 import { dirname, join } from "node:path";
@@ -347,16 +347,16 @@ const refusedJustNow = (resume: ResumeNote | undefined, now: number): boolean =>
 const spentResume = (resume: ResumeNote | undefined): resume is ResumeNote => resume !== undefined && resume.refused === undefined;
 
 /**
- * A run frozen for the host's memory can answer nothing, so it is not watched, and its idle clock starts again once it is thawed (HEY-143).
  * The idle watch of one running run, on the status this pass read: its idle clock starts when it is first seen idle with no outcome but a `working` note, and stops when it works. Idle for {@link IDLE_RESUME_MS}, it is
  * resumed once; idle as long again after the board's resume, with no outcome written since, its agent is replaced by a fresh one once ({@link freshAgentOnce}, A11-490), and after that it ends `needs-human`, its pane kept. A resume is spent by a newer outcome file, or by the run working on for
  * {@link IDLE_RESUME_MS} after it, so a run that went on is resumed again the next time it sits idle. A resume herdr refused is not one: it is tried again, at most once a minute. A run on a declared wait inside its
  * `until`, or one the board already woke for its wait, with background work running ({@link hasBackgroundWork}), or with a safety prompt's decline it was not yet told of, is not idle.
+ * A run frozen for the host's memory can answer nothing, so it is not watched, and its idle clock starts again once it is thawed (HEY-143).
  */
 export async function watchIdle(ctx: PoolContext, entry: Entry, seen: string): Promise<void> {
   const current = ctx.store.get().entries.find((e) => e.ticket.key === entry.ticket.key);
   if (current === undefined || !resumable(current)) return;
-  if (frozenTest(ctx.settings.stateDir)(current)) return updateEach(ctx, runMembers(ctx, current), idleCleared);
+  if (frozenMatcher(ctx.settings.stateDir)(current)) return updateEach(ctx, runMembers(ctx, current), idleCleared);
   const place = runPlace(ctx, current);
   const now = ctx.now();
   if (lostEnvironmentAtPrompt(ctx, current, place.dir, seen)) {

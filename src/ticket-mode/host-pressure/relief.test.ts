@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { loadSignals } from "../board-signals/store.ts";
-import { FROZEN_FILE, frozenTest, Relief, type ReliefSeams } from "./relief.ts";
+import { FROZEN_FILE, frozenMatcher, Relief, type ReliefSeams } from "./relief.ts";
 import type { HostSample, ScopeSample } from "./sample.ts";
 import { GB, hostSample, scopeSample, stall } from "./samples.test.support.ts";
 import { pressureState, type PressureState } from "./state.ts";
@@ -104,7 +104,7 @@ test("HEY-143: every member of a frozen batch is read as frozen, by the batch's 
   const host = reliefOver();
   host.phases.set("agent-org-run-b1_1", "running");
   await host.looks(new Relief(host.seams), 2, { ...PRESSED, scopes: [scope("agent-org-run-b1_1", 9)] });
-  const frozen = frozenTest(host.stateDir);
+  const frozen = frozenMatcher(host.stateDir);
   assert.deepEqual(["HEY-4", "HEY-5"].map((key) => frozen({ batch: "b1_1", ticket: { key } })), [true, true]);
   assert.equal(frozen({ ticket: { key: "HEY-4" } }), false);
 });

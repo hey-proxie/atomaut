@@ -10,6 +10,7 @@
  */
 import { gigabytes, BYTES_PER_GB } from "../jobserver/budget.ts";
 import { freeMemory, freeTokens, type Ledger } from "../jobserver/ledger.ts";
+import { runUnitName } from "../run-scope/scope.ts";
 import { expectedPeak, type Expected, type Peaks } from "./peaks.ts";
 import type { HostSample, Sample } from "./sample.ts";
 import { serviceMemory } from "./services.ts";
@@ -53,7 +54,7 @@ export function admit(candidate: Candidate, host: HostView, underWay: UnderWay):
 }
 
 /** What the scope of a reviewer's run starts with: a reviewer is no live run of the queue's. */
-const REVIEWER_UNIT = "agent-org-run-reviewer_";
+const REVIEWER_UNIT = runUnitName("reviewer-");
 
 /** Whether nothing under way could end and make room on the host of `sample`: no live run in `runs`, no lease in `ledger`, no claim in `claims`, and no reviewer among `scopes`. PURE. */
 const nothingUnderWay = (ledger: Ledger, { scopes }: HostSample, { runs, claims }: UnderWay): boolean => runs === 0 && ledger.length === 0 && claims.length === 0 && !scopes.some(({ unit }) => unit.startsWith(REVIEWER_UNIT));

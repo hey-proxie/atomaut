@@ -83,7 +83,7 @@ export class Relief {
     this.#calm += 1;
   }
 
-  /** Count the look at the host of `sample` at `state`, and freeze a run when pressure has lasted long enough. Pressure that is going away freezes nothing: before a first freeze its looks still count, before another they start again. */
+  /** Count the look at the host of `sample` at `state`, and freeze a run when pressure has lasted long enough and is not going away. */
   async #judge(sample: HostSample, state: PressureState): Promise<void> {
     const rising = sample.psi.memory.some.avg10 >= this.#memoryBefore;
     this.#memoryBefore = sample.psi.memory.some.avg10;
@@ -91,9 +91,14 @@ export class Relief {
     this.#calm = 0;
     this.#pressured += 1;
     const first = this.#frozen.length === 0;
-    if (!rising && !lowAvailable(sample)) return void (this.#pressured = first ? this.#pressured : 0);
+    if (!rising && !lowAvailable(sample)) return this.#holdOff();
     if (this.#pressured < (first ? FREEZE_AFTER_SAMPLES : FREEZE_AGAIN_AFTER_SAMPLES) || !memoryPressed(sample)) return;
     await this.#freezeLargest(sample);
+  }
+
+  /** Freeze nothing on a look at pressure that is going away: before a first freeze its looks still count, before another they start again. */
+  #holdOff(): void {
+    if (this.#frozen.length > 0) this.#pressured = 0;
   }
 
   /** Count a look at a host with no pressure that is not calm either: nothing is frozen, and thawing waits. */
@@ -105,7 +110,7 @@ export class Relief {
   /** Freeze the largest run of `sample` that may be frozen, or say once that none is left. */
   async #freezeLargest(sample: HostSample): Promise<void> {
     const taken = new Set([this.#seams.ownUnit, ...this.#frozen.map(({ unit }) => unit)]);
-    const target = runUsage(sample.scopes).find(({ unit }) => this.#isRun(unit) && !taken.has(unit));
+    const target = runUsage(sample.scopes).find(({ unit }) => this.#isFreezable(unit) && !taken.has(unit));
     if (target === undefined) return this.#sayExhausted();
     this.#pressured = 0;
     const scopes = scopesOf(sample, target.unit);
@@ -122,7 +127,7 @@ export class Relief {
   }
 
   /** Whether `unit` is a run that may be frozen: a ticket's, or one the queue names, as a batch is. The board's own publish, new-ticket and reviewer runs are neither. */
-  #isRun(unit: string): boolean {
+  #isFreezable(unit: string): boolean {
     return ticketKeyOf({ unit }) !== null || this.#seams.phaseOf(unit) !== null;
   }
 
@@ -229,7 +234,7 @@ function signalOf(run: FrozenRun, now: number): BoardSignal {
 }
 
 /** Whether the run of the queue's `entry` is one that `stateDir` says is frozen. A frozen run is quiet because it is frozen: it is neither stalled nor idle. */
-export function frozenTest(stateDir: string): (entry: Readonly<{ batch?: string; ticket: Readonly<{ key: string }> }>) => boolean {
+export function frozenMatcher(stateDir: string): (entry: Readonly<{ batch?: string; ticket: Readonly<{ key: string }> }>) => boolean {
   const units = new Set(loadFrozen(stateDir).map(({ unit }) => unit));
   return (entry) => units.has(runUnitName(entry.batch ?? entry.ticket.key));
 }
