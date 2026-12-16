@@ -10,7 +10,7 @@ import { JOBS_ENV, main, MEMORY_ENV } from "./budget-command.ts";
 import type { CommandDeps } from "./budget-host.ts";
 import { NOT_ANSWERING } from "./budget-share.ts";
 import { connectJobserver } from "./client.ts";
-import { closedAfter, madeUpDesk, socketPath, UNIT_A } from "./desk.test.support.ts";
+import { closedAfter, madeUpDesk, socketPath, UNIT_A, until } from "./desk.test.support.ts";
 import { serveJobserver } from "./socket.ts";
 
 const GB = 1024 ** 3;
@@ -168,9 +168,3 @@ test("HEY-143: a size is bytes, or a number of K, M, G or T", () => {
   assert.deepEqual(["512", "1K", "2m", "1.5GB", "1GiB", " 3 g ", "1T"].map(parseSize), [512, 1024, 2 * 1024 ** 2, 1.5 * GB, GB, 3 * GB, 1024 ** 4]);
   assert.deepEqual(["", "G", "-1", "1Gx"].map(parseSize), [null, null, null, null]);
 });
-
-/** Wait, by short turns, until `holds`. */
-async function until(holds: () => boolean): Promise<void> {
-  for (let turn = 0; turn < 500 && !holds(); turn++) await new Promise((done) => setTimeout(done, 2));
-  assert.ok(holds());
-}

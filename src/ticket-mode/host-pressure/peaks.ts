@@ -10,6 +10,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { attempt } from "../../lib/attempt.ts";
 import { groupBy } from "../../lib/group-by.ts";
+import { isRecord } from "../../lib/is-record.ts";
 import type { HostSample, ScopeSample } from "./sample.ts";
 
 /** One finished scope or run: the memory it took, the cores it used on average, and when it was gone. */
@@ -47,7 +48,7 @@ export function expectedPeak(peaks: Peaks, keys: readonly string[]): Expected | 
 /** The peaks on file at `stateDir`; none when there is no file or it cannot be read, since they are only learnt figures. */
 export function loadPeaks(stateDir: string): Peaks {
   const read = attempt(() => JSON.parse(readFileSync(join(stateDir, PEAKS_FILE), "utf8")) as unknown);
-  return read.ok && isRecord(read.value) ? peaksIn(read.value as Record<string, unknown>) : {};
+  return read.ok && isRecord(read.value) ? peaksIn(read.value) : {};
 }
 
 /** The keys of `file` with the peaks each holds; what is no peak, edited in by hand or half written, is left out, so it cannot break whoever reads them. PURE. */
@@ -57,10 +58,7 @@ function peaksIn(file: Record<string, unknown>): Peaks {
 }
 
 /** Whether `value` is a peak. PURE. */
-const isPeak = (value: unknown): value is Peak => isRecord(value) && ["memoryBytes", "cores", "at"].every((figure) => Number.isFinite((value as Record<string, unknown>)[figure]));
-
-/** Whether `value` is an object with keys. PURE. */
-const isRecord = (value: unknown): boolean => typeof value === "object" && value !== null && !Array.isArray(value);
+const isPeak = (value: unknown): value is Peak => isRecord(value) && ["memoryBytes", "cores", "at"].every((figure) => Number.isFinite(value[figure]));
 
 /** Write `peaks` to the file at `stateDir`, over a neighbour renamed onto it. THROWS when it cannot be written. */
 export function savePeaks(stateDir: string, peaks: Peaks): void {
@@ -98,9 +96,9 @@ export function peakLearner(keys: PeakKeys, record: PeakRecord): (sample: HostSa
 /** Bring `tracked` up to the scopes `seen` at `look`, and record each one that is gone from them. */
 function follow(tracked: Map<string, Tracked>, seen: Map<string, Seen>, look: Look): void {
   for (const [name, one] of seen) tracked.set(name, looked(tracked.get(name), one, { ...look, name }));
-  for (const [name, gone] of tracked) {
-    if (!seen.has(name)) finish(gone, look);
-    if (!seen.has(name)) tracked.delete(name);
+  for (const [name, gone] of [...tracked].filter(([each]) => !seen.has(each))) {
+    finish(gone, look);
+    tracked.delete(name);
   }
 }
 

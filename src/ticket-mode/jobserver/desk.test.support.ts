@@ -1,4 +1,5 @@
 /** A desk over a host that is made up: processes in runs the test names, and a clock and a state it moves. */
+import assert from "node:assert/strict";
 import { afterEach } from "node:test";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import type { Peaks } from "../host-pressure/peaks.ts";
@@ -56,3 +57,9 @@ export const socketStateDir = (): string => tmpDir("ao-jobs-", "/tmp");
 
 /** The socket of a fresh {@link socketStateDir}. */
 export const socketPath = (): string => jobserverSocket(socketStateDir());
+
+/** Wait, by short turns, until `holds`. */
+export async function until(holds: () => boolean): Promise<void> {
+  for (let turn = 0; turn < 500 && !holds(); turn++) await new Promise((done) => setTimeout(done, 2));
+  assert.ok(holds());
+}

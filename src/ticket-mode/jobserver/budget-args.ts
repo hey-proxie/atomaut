@@ -4,13 +4,13 @@
 const UNIT_BYTES: Readonly<Record<string, number>> = { K: 1024, M: 1024 ** 2, G: 1024 ** 3, T: 1024 ** 4 };
 
 /** What the arguments asked: the flags, the words that are none, and the command after `--`. */
-export type Request = Readonly<{ name?: string; jobs?: number; memoryBytes?: number; wait: boolean; json: boolean; words: readonly string[]; command: readonly string[] }>;
+export type BudgetRequest = Readonly<{ name?: string; jobs?: number; memoryBytes?: number; wait: boolean; json: boolean; words: readonly string[]; command: readonly string[] }>;
 
 /** The arguments before a `--`, which are `budget`'s own, of `argv`. PURE. */
 export const ownArguments = (argv: readonly string[]): readonly string[] => (argv.includes("--") ? argv.slice(0, argv.indexOf("--")) : argv);
 
 /** The arguments `argv` as a request, or why they are none. PURE. */
-export function requestOf(argv: readonly string[]): Request | string {
+export function requestOf(argv: readonly string[]): BudgetRequest | string {
   const args = ownArguments(argv);
   const amounts = amountsOf(args);
   if (typeof amounts === "string") return amounts;

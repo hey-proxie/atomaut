@@ -14,7 +14,7 @@ import { HERDR_UNIT } from "../../install/herdr-place.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
 import { RUN_UNIT_ENV } from "../run-scope/scope.ts";
-import { ownArguments, type Request, requestOf } from "./budget-args.ts";
+import { ownArguments, type BudgetRequest, requestOf } from "./budget-args.ts";
 import { type CommandDeps, liveDeps } from "./budget-host.ts";
 import { type Budget, gigabytes } from "./budget.ts";
 import { LOCAL_LEASE, NOT_ANSWERING, onConnection, type Share, shareOf } from "./budget-share.ts";
@@ -36,7 +36,7 @@ const FLAGS = ["--json", "--wait", "--name=", "--jobs=", "--memory="];
 const REFUSED_EXIT = 1;
 const USAGE_EXIT = 2;
 
-type Verb = (deps: CommandDeps, request: Request) => Promise<number>;
+type Verb = (deps: CommandDeps, request: BudgetRequest) => Promise<number>;
 
 /** `argv` as the shell gave it: a flag of `budget`'s own that it does not read is refused, and the command after `--` keeps its flags. */
 async function runFromShell(argv: readonly string[]): Promise<void> {
@@ -55,21 +55,29 @@ export async function main(argv: readonly string[], deps: CommandDeps = liveDeps
 }
 
 /** `agent-org budget`, over `deps`: the budget as the board gives it, or this machine's estimate, as `json` when that is asked. */
-async function show(deps: CommandDeps, { json }: Request): Promise<number> {
-  const asked = await attemptAsync(() => onConnection(deps, (client) => client.budget(deps.pid)));
-  const budget = asked.ok ? asked.value : await deps.local();
-  const note = asked.ok ? [] : [NOT_ANSWERING];
-  deps.out(json ? JSON.stringify({ ...budget, ...(asked.ok ? {} : { note: NOT_ANSWERING }) }) : [budgetWords(budget), ...note].join("\n"));
+async function show(deps: CommandDeps, { json }: BudgetRequest): Promise<number> {
+  const budget = await currentBudget(deps);
+  deps.out(json ? JSON.stringify(budget) : budgetWords(budget));
   return 0;
 }
 
-/** A budget's `jobs`, `memoryBytes` and `state` on one line, then its `reason`. PURE. */
-function budgetWords({ jobs, memoryBytes, state, reason }: Budget): string {
-  return `jobs=${jobs} memory=${gigabytes(memoryBytes).replace(" ", "")} state=${state ?? "unread"}\n${reason}`;
+/** A budget, with the `note` that says the board did not give it. */
+type Answered = Budget & Readonly<{ note?: string }>;
+
+/** The budget of the caller of `deps` as the board gives it, else this machine's estimate, noted as that. */
+async function currentBudget(deps: CommandDeps): Promise<Answered> {
+  const asked = await attemptAsync(() => onConnection(deps, (client) => client.budget(deps.pid)));
+  return asked.ok ? asked.value : { ...(await deps.local()), note: NOT_ANSWERING };
+}
+
+/** A budget's `jobs`, `memoryBytes` and `state` on one line, then its `reason`, then its `note` when it has one. PURE. */
+function budgetWords({ jobs, memoryBytes, state, reason, note }: Answered): string {
+  const figures = `jobs=${jobs} memory=${gigabytes(memoryBytes).replace(" ", "")} state=${state ?? "unread"}`;
+  return [figures, reason, ...(note === undefined ? [] : [note])].join("\n");
 }
 
 /** `budget acquire`, over `deps`: a lease that outlives this process, its id on stdout, for what `request` names. */
-async function acquire(deps: CommandDeps, request: Request): Promise<number> {
+async function acquire(deps: CommandDeps, request: BudgetRequest): Promise<number> {
   const { name, wait } = request;
   if (name === undefined || name === "") return usage(deps, "acquire needs --name=<what>");
   const share = await shareOf(deps, { ...askOf(deps, request, name), wait, detached: true });
@@ -81,7 +89,7 @@ async function acquire(deps: CommandDeps, request: Request): Promise<number> {
 }
 
 /** The request for `name` of the process `pid`, with the `jobs` and `memoryBytes` named. PURE. */
-function askOf({ pid }: CommandDeps, { jobs, memoryBytes }: Request, name: string): Ask {
+function askOf({ pid }: CommandDeps, { jobs, memoryBytes }: BudgetRequest, name: string): Ask {
   return { pid, name, ...(jobs === undefined ? {} : { jobs }), ...(memoryBytes === undefined ? {} : { memoryBytes }) };
 }
 
@@ -89,7 +97,7 @@ function askOf({ pid }: CommandDeps, { jobs, memoryBytes }: Request, name: strin
 const shareWords = ({ jobs, memoryBytes }: Share, name: string): string => `budget: ${jobs} jobs, ${gigabytes(memoryBytes)} for ${name}`;
 
 /** `budget release <lease>`, over `deps`, with the lease among `words`. A board that does not answer holds no lease any more. */
-async function release(deps: CommandDeps, { words }: Request): Promise<number> {
+async function release(deps: CommandDeps, { words }: BudgetRequest): Promise<number> {
   const [, lease, ...more] = words;
   if (lease === undefined || more.length > 0) return usage(deps, "release needs one lease");
   if (lease === LOCAL_LEASE) return 0;
@@ -100,7 +108,7 @@ async function release(deps: CommandDeps, { words }: Request): Promise<number> {
 }
 
 /** `budget run`, over `deps`: take a share for what `request` names, run its command with it, and give the share back when it ends. */
-async function run(deps: CommandDeps, request: Request): Promise<number> {
+async function run(deps: CommandDeps, request: BudgetRequest): Promise<number> {
   const { name, command } = request;
   if (name === undefined || name === "" || command.length === 0) return usage(deps, "run needs --name=<what> and a command after --");
   if (deps.env[JOBS_ENV] !== undefined) return deps.run(command, deps.env);

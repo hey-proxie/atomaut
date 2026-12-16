@@ -5,7 +5,7 @@
  * A BOARD THAT DOES NOT ANSWER NEVER BLOCKS A WORKER: the command then estimates from the host itself, says so, and grants itself what it estimates.
  */
 import { attemptAsync } from "../../lib/attempt.ts";
-import type { Budget } from "./budget.ts";
+import { type Budget, BYTES_PER_GB } from "./budget.ts";
 import type { JobserverClient } from "./client.ts";
 import type { Answer, Ask } from "./desk.ts";
 
@@ -13,8 +13,6 @@ export const NOT_ANSWERING = "board not answering: local estimate";
 
 /** The lease id an `acquire` the board never saw is given. */
 export const LOCAL_LEASE = "local";
-
-const BYTES_PER_GB = 1024 ** 3;
 
 /** How a share is come by: the jobserver, which rejects when it does not answer, this machine's own estimate, and where its notes go. */
 export type ShareSeams = Readonly<{ connect: () => Promise<JobserverClient>; local: () => Promise<Budget>; err: (line: string) => void }>;

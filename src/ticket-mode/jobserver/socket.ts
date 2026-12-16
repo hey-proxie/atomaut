@@ -19,7 +19,7 @@ const NAME_LIMIT = 200;
 
 const UNKNOWN_REQUEST = "a request is one JSON object a line, with an op of budget, acquire, release or heartbeat";
 
-export type JobserverSocket = Readonly<{ server: Server; close: () => Promise<void> }>;
+export type JobserverSocket = Readonly<{ listener: Server; close: () => Promise<void> }>;
 
 /**
  * Serve `desk` on the socket at `path`, over one a stopped instance left there, telling `onError` of an error of the listening socket, such as a connection it cannot accept. REJECTS when it cannot listen there, or when
@@ -33,7 +33,7 @@ export async function serveJobserver(path: string, desk: Desk, onError: (err: Er
   await listening(server, path);
   server.on("error", onError);
   chmodSync(path, 0o600);
-  return { server, close: () => closing(server, open) };
+  return { listener: server, close: () => closing(server, open) };
 }
 
 /** `socket`, kept among the `open` ones until it closes. */
@@ -77,11 +77,11 @@ function serveConnection(desk: Desk, socket: Socket): void {
   const held: Held = { leases: new Set(), pending: [] };
   socket.on("error", () => socket.destroy());
   socket.on("close", () => giveBack(desk, held));
-  readLines(socket, (message) => answer({ desk, socket, held }, message));
+  readLines(socket, (message) => answerRequest({ desk, socket, held }, message));
 }
 
 /** Answer the `message` of the connection `to`. A request that throws is refused: nothing that is sent here may end the instance. */
-function answer(to: Omit<Call, "message">, message: Message | null): void {
+function answerRequest(to: Omit<Call, "message">, message: Message | null): void {
   const op = message === null ? null : opOf(message.op);
   if (message === null || op === null) return sendLine(to.socket, { ok: false, reason: UNKNOWN_REQUEST });
   const done = attempt(() => op({ ...to, message }));

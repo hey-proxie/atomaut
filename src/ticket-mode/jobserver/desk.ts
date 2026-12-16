@@ -6,7 +6,7 @@
  * with the run's last scope; a person's shell has no run, so one of theirs ends after {@link DETACHED_IDLE_MS} with no heartbeat.
  */
 import { commandKey, expectedPeak, type Peaks } from "../host-pressure/peaks.ts";
-import { type Asker, type Budget, budgetFor, type Look, neverFits, type Wanted, waitReason } from "./budget.ts";
+import { type Asker, type Budget, budgetFor, BYTES_PER_GB, type Look, neverFits, type Wanted, waitReason } from "./budget.ts";
 import { holderBytes, type Lease, type Ledger } from "./ledger.ts";
 
 /** What is asked of the desk: by which process, for what name, and how much. What is left out is worked out as the lease is given. */
@@ -34,7 +34,7 @@ export type DeskSeams = Readonly<{
 export const DETACHED_IDLE_MS = 3_600_000;
 
 /** What a heavy command with no history is taken to need for each of its jobs. */
-const BYTES_PER_JOB = 1024 ** 3;
+const BYTES_PER_JOB = BYTES_PER_GB;
 
 type Waiter = Readonly<{ ask: Ask; asker: Asker; reply: Reply }>;
 
@@ -62,9 +62,11 @@ export class Desk {
     return { withdraw: () => { this.#waiters = this.#waiters.filter((each) => each !== waiter); } };
   }
 
-  /** Take back the lease `id`. False when there is none. */
+  /** Take back the lease `id`, and give those who wait their turn. False when there is none. */
   release(id: string): boolean {
-    return this.#takeBack((lease) => lease.id === id);
+    const taken = this.#takeBack((lease) => lease.id === id);
+    if (taken) this.#serve();
+    return taken;
   }
 
   /** Say the holder of the lease `id` is still there. False when there is no such lease. */
@@ -135,13 +137,12 @@ export class Desk {
     return ask.detached === true ? { ...scoped, detached: true } : scoped;
   }
 
-  /** Take back the leases `isGone` picks, and give those who wait their turn. Returns whether any was taken. */
+  /** Take back the leases `isGone` picks. Returns whether any was taken. */
   #takeBack(isGone: (lease: Lease) => boolean): boolean {
     const released = this.#ledger.filter(isGone);
     if (released.length === 0) return false;
     this.#ledger = this.#ledger.filter((lease) => !released.includes(lease));
     for (const { id } of released) this.#beats.delete(id);
-    this.#serve();
     return true;
   }
 

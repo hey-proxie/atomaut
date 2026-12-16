@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { refreshCopy } from "../../shadow-window.ts";
 import { connectJobserver, JobserverUnreachable } from "./client.ts";
-import { asked, closedAfter, madeUpDesk, socketPath, socketStateDir, UNIT_A } from "./desk.test.support.ts";
+import { asked, closedAfter, madeUpDesk, socketPath, socketStateDir, UNIT_A, until } from "./desk.test.support.ts";
 import type { Answer } from "./desk.ts";
 import { jobserverSocket, serveJobserver } from "./socket.ts";
 
@@ -18,12 +18,6 @@ async function served() {
   const server = await serveJobserver(path, made.desk);
   closedAfter(() => server.close());
   return { ...made, path, server };
-}
-
-/** Wait, by short turns, until `holds`. */
-async function until(holds: () => boolean): Promise<void> {
-  for (let turn = 0; turn < 500 && !holds(); turn++) await new Promise((done) => setTimeout(done, 2));
-  assert.ok(holds());
 }
 
 const leaseOf = (answer: Answer) => {
@@ -113,7 +107,7 @@ test("HEY-143: an error of the listening socket is told, not thrown", async () =
   const told: string[] = [];
   const server = await serveJobserver(socketPath(), madeUpDesk().desk, (err) => told.push(err.message));
   closedAfter(() => server.close());
-  server.server.emit("error", new Error("accept EMFILE"));
+  server.listener.emit("error", new Error("accept EMFILE"));
   assert.deepEqual(told, ["accept EMFILE"]);
 });
 

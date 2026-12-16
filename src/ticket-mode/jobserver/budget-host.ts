@@ -40,11 +40,14 @@ export function liveDeps(env: NodeJS.ProcessEnv = process.env): CommandDeps {
   };
 }
 
+/** The live runs a caller that cannot ask the board counts: itself. */
+const CALLER_ALONE = 1;
+
 /** What this machine's figures, read as `env` names them, give one caller that knows of no lease: the estimate of a board that does not answer. */
 async function localBudget(env: NodeJS.ProcessEnv): Promise<Budget> {
   const sample = await takeSample(liveSampleSeams(env));
   const state = "unavailable" in sample ? null : pressureState(sample, null);
-  return budgetFor({ unit: null, pid: process.pid }, { sample, state, ledger: [], runs: 1 });
+  return budgetFor({ unit: null, pid: process.pid }, { sample, state, ledger: [], runs: CALLER_ALONE });
 }
 
 /** Whether `systemd-run` starts a scope here. */

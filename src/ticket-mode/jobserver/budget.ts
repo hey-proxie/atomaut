@@ -21,7 +21,7 @@ export type Asker = Readonly<{ unit: string | null; pid: number }>;
 
 export const LOCAL_ESTIMATE = "no pressure figures on this host: local estimate";
 
-const BYTES_PER_GB = 1024 ** 3;
+export const BYTES_PER_GB = 1024 ** 3;
 
 /** `bytes` as `6.2 GB`. PURE. */
 export const gigabytes = (bytes: number): string => `${(bytes / BYTES_PER_GB).toFixed(1)} GB`;
