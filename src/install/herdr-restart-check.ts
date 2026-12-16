@@ -17,11 +17,11 @@
  * Exit 0 when the pass saw a herdr restart and each run was sent the prompt once, with its card line and one log line. Exit 1 otherwise, with the reason on stderr. Exit 2 for no directory, more than one,
  * one that is not empty, or one that cannot be written. The serve status is reported and does not decide the exit code.
  *
- * NOTHING OF THE HOST'S HERDR IS CHANGED: every herdr call names the scratch session and carries none of this process's `HERDR_*` variables (a socket path among them would reach the host's server), and `systemctl` and
- * `systemd-run` name the scratch unit only. The unit ends by itself after {@link UNIT_LIMIT_SECONDS} if this process is killed before it can stop it.
+ * NOTHING OF THE HOST'S HERDR IS CHANGED: `herdr-restart-scratch.ts` says how the scratch one is kept apart from it. SIGINT, SIGTERM and SIGHUP end the check, which then takes its unit and temporary directory with it.
+ * A process killed outright leaves the unit to its own time limit, and the temporary directory where it is.
  */
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
+import { accessSync, constants, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { readAgentsAsync } from "../herdr-agents.ts";
@@ -94,6 +94,7 @@ function refusalOf(dir: string): string | null {
 function madeEmpty(dir: string): string | null {
   if (existsSync(dir) && !statSync(dir).isDirectory()) return `${dir} is not a directory`;
   mkdirSync(dir, { recursive: true });
+  accessSync(dir, constants.W_OK | constants.X_OK);
   return readdirSync(dir).length === 0 ? null : `${dir} is not empty: name an absent or empty directory`;
 }
 
@@ -122,15 +123,24 @@ async function checkedIn(dir: string, herdrPath: string, seams: RestartCheckSeam
 async function startedAndChecked(dir: string, scratch: Scratch): Promise<ScratchResult> {
   prepare(scratch);
   const refused = await startUnit(scratch);
-  return refused === null ? await stoppingAfter(scratch, () => checkStarted(dir, scratch)) : notStarted(refused);
+  return refused === null ? await stoppingAfter(scratch, () => checkStarted(dir, scratch)) : await abandoned(scratch, refused);
+}
+
+/** Stops the unit of `scratch` all the same, as `systemd-run` can give up on a unit systemd has taken, and says why it was `refused`. */
+async function abandoned(scratch: Scratch, refused: string): Promise<ScratchResult> {
+  await stopUnit(scratch);
+  return notStarted(refused);
 }
 
 /** Runs `check`, then stops the unit of `scratch` however it ended. A unit that would not stop fails the check. */
 async function stoppingAfter(scratch: Scratch, check: () => Promise<ScratchResult>): Promise<ScratchResult> {
-  let stopRefusal = "";
-  const result = await check().finally(async () => { stopRefusal = await stopUnit(scratch); });
+  const result = await check().catch(brokenCheck);
+  const stopRefusal = await stopUnit(scratch);
   return stopRefusal === "" ? result : leftRunning(result, `${COMMAND}: the scratch unit ${scratch.unit} was not stopped: ${stopRefusal}`);
 }
+
+/** The result of a check that `error` broke. */
+const brokenCheck = (error: unknown): ScratchResult => ({ code: 1, out: "", err: `${COMMAND}: ${messageOf(error)}` });
 
 /** `result` as a failure that also says `left`. */
 const leftRunning = (result: ScratchResult, left: string): ScratchResult => ({ ...result, code: 1, err: result.err === undefined ? left : `${result.err}\n${left}` });
@@ -333,7 +343,7 @@ async function promptsArrived(ctx: PoolContext, scratch: Scratch): Promise<void>
   await scratch.wait(LOOK_MS);
 }
 
-/** What ended the check `error` tells of, written into `dir`. Anything else that was thrown is thrown on. */
+/** What ended the check `error` tells of, written into `dir`. Anything else that was thrown is thrown on, and said once the unit is stopped. */
 function failedCheck(dir: string, error: unknown): ScratchResult {
   if (!(error instanceof CheckFailed)) throw error;
   replaceFile(join(dir, "summary.txt"), `resume result: failed: ${error.message}\n`);
@@ -392,7 +402,14 @@ function print(result: ScratchResult): void {
   process.exitCode = result.code;
 }
 
+/** Aborted when this process is asked to end. Each signal stays listened for, since `bin.ts` passes on one the terminal has already sent. */
+function signalled(): AbortSignal {
+  const controller = new AbortController();
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, () => controller.abort());
+  return controller.signal;
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
   refuseUnknownFlags([], { entry: import.meta.url, command: `agent-org ${COMMAND}` });
-  print(await main(process.argv.slice(2)));
+  print(await main(process.argv.slice(2), { stopped: signalled() }));
 }

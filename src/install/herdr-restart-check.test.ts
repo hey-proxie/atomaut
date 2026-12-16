@@ -11,7 +11,7 @@ import { tmpDir } from "../lib/tmp-fixture.ts";
 import type { ExecOptions, ExecResult } from "../plugins/manifest.ts";
 import { RESUME_PROMPT } from "../ticket-mode/pool-resume.ts";
 import { main } from "./herdr-restart-check.ts";
-import { STAND_IN, temporaryRoot } from "./herdr-restart-scratch.ts";
+import { STAND_IN, temporaryRoot, type RestartCheckSeams } from "./herdr-restart-scratch.ts";
 
 const SERVES = "https://host.ts.net:9443 (tailnet only)\n|-- / proxy http://127.0.0.1:7777\n\nhttps://host.ts.net:9444 (tailnet only)\n|-- / proxy http://127.0.0.1:7778";
 const EVIDENCE = ["cards.txt", "log.txt", "runs.json", "serve-status.txt", "summary.txt"];
@@ -30,8 +30,10 @@ type Faults = Readonly<{
   restoresNothing?: boolean;
   /** herdr refuses every `agent prompt`. */
   refusesPrompts?: boolean;
-  /** `systemctl stop` fails. */
-  unitStaysUp?: boolean;
+  /** `systemctl stop` fails with this on stderr. */
+  stopRefused?: string;
+  /** `workspace create` answers something that is not JSON. */
+  garbled?: boolean;
   /** No tailscale on the machine. */
   noTailscale?: boolean;
 }>;
@@ -43,13 +45,13 @@ const json = (result: unknown): ExecResult => answered(JSON.stringify({ result }
 /** The `KEY=value` words of `words`, as an environment. */
 const environmentOf = (words: readonly string[]): Record<string, string> => Object.fromEntries(words.filter((word) => /^[A-Z_]+=/.test(word)).map((word) => [word.slice(0, word.indexOf("=")), word.slice(word.indexOf("=") + 1)]));
 
-/** A command run on the machine of `faults`, writing into a directory that does not exist yet, with a herdr on its PATH and the host's `HERDR_*` variables set. `left` is what its temporary directory's parent still holds. */
-async function check(faults: Faults = {}) {
+/** A command run on the machine of `faults`, writing into a directory that does not exist yet, with a herdr on its PATH and the host's `HERDR_*` variables set. `replaced` takes the place of seams. `left` is what its temporary directory's parent still holds. */
+async function check(faults: Faults = {}, replaced: RestartCheckSeams = {}) {
   const work = tmpDir("herdr-restart-check-test-");
   const bin = herdrOnPath(work);
   const made = machine(faults);
   const out = join(work, "out");
-  const seams = { exec: made.exec, readEnviron: made.readEnviron, wait: async () => {}, env: { PATH: bin, HERDR_SOCKET_PATH: "/host/herdr.sock", HERDR_SESSION: "tickets" } };
+  const seams = { exec: made.exec, readEnviron: made.readEnviron, wait: async () => {}, env: { PATH: bin, HERDR_SOCKET_PATH: "/host/herdr.sock", HERDR_SESSION: "tickets" }, ...replaced };
   const { result, left, temporary } = await inOwnTemporary(() => main([out], seams));
   const read = (file: string) => readFileSync(join(out, file), "utf8");
   return { ...made, result, out, temporary, left, read };
@@ -66,7 +68,8 @@ function herdrOnPath(work: string): string {
 
 /**
  * The machine the command runs on, in the small. herdr keeps panes as herdr 0.9.3 did when measured (2026-12-16): it takes a resume command only for a pane whose agent it has seen, which it has not at the first ask, and
- * a restart brings back only a pane that reported one, started from that command and without the `--env` of its `workspace create`. Each start runs the real stand-in script, to the end of an empty input.
+ * a restart brings back only a pane that reported one, started from that command and without the `--env` of its `workspace create`. It lists each stand-in as `unknown`, as it did live. Each start runs the real stand-in
+ * script, to the end of an empty input.
  * `faults` says what goes wrong.
  */
 function machine(faults: Faults = {}) {
@@ -102,7 +105,7 @@ function systemdRun(state: State, args: readonly string[]): ExecResult {
 function systemctl(state: State, [, verb]: readonly string[]): ExecResult {
   if (verb === "show") return answered(`${state.unitStarted}\n`);
   if (verb === "restart") bringBack(state);
-  return verb === "stop" && state.faults.unitStaysUp === true ? failed("Failed to stop: access denied") : answered();
+  return verb === "stop" && state.faults.stopRefused !== undefined ? failed(state.faults.stopRefused) : answered();
 }
 
 /** The restart of the unit on `state`: each pane comes back empty, and one that reported a resume command is started from it. */
@@ -126,9 +129,9 @@ function start(state: State, pane: Pane, environment: Record<string, string>): v
 /** One herdr call, `--session <name> <noun> <verb> …` in `args`, over the machine's `state`. */
 function herdr(state: State, args: readonly string[]): ExecResult {
   const [, , noun, verb, target] = args;
-  if (noun === "workspace" && verb === "list") return json({ workspaces: [...state.panes.values()].map((pane) => ({ label: pane.label, workspace_id: pane.workspace, agent_status: pane.agent ? "idle" : "unknown" })) });
-  if (noun === "agent" && verb === "list") return json({ agents: [...state.panes.values()].filter((pane) => pane.agent).map((pane) => ({ workspace_id: pane.workspace, pane_id: `${pane.workspace}:p1`, agent_status: "idle" })) });
-  if (noun === "workspace" && verb === "create") return createWorkspace(state, args);
+  if (noun === "workspace" && verb === "list") return json({ workspaces: [...state.panes.values()].map((pane) => ({ label: pane.label, workspace_id: pane.workspace, agent_status: "unknown" })) });
+  if (noun === "agent" && verb === "list") return json({ agents: [...state.panes.values()].filter((pane) => pane.agent).map((pane) => ({ workspace_id: pane.workspace, pane_id: `${pane.workspace}:p1`, agent_status: "unknown" })) });
+  if (noun === "workspace" && verb === "create") return state.faults.garbled === true ? answered("not a listing") : createWorkspace(state, args);
   const pane = state.panes.get(verb === "process-info" ? flagOf(args, "--pane") : target);
   return pane === undefined ? failed(`agent target ${target} not found`) : paneCalls[verb](state, pane, args);
 }
@@ -237,6 +240,7 @@ test("HEY-32: the caller is outside the scratch unit: nothing is asked of the ho
   const unit = started.args.find((arg) => arg.startsWith("--unit="))!.slice("--unit=".length);
   assert.match(unit, /^agent-org-herdr-check-\d+-[0-9a-f]{6}$/);
   assert.ok(started.args.includes("--property=KillMode=control-group"));
+  assert.match(started.args.find((arg) => arg.startsWith("--property=UnsetEnvironment="))!, /[= ]HERDR_SOCKET_PATH( |$)/, "a socket path the user manager holds does not reach the scratch server");
   assert.deepEqual(run.of("systemctl").map((call) => call.args[1]).filter((verb) => verb !== "show"), ["restart", "stop"]);
   for (const { args } of run.of("systemctl")) assert.equal(args[2], unit, args.join(" "));
   assert.ok(run.of("herdr").length > 0);
@@ -288,6 +292,7 @@ test("HEY-32: a scratch session that cannot start fails the command", async () =
   assert.equal(run.result.out, "no run was resumed");
   assert.deepEqual(readdirSync(run.out), []);
   assert.deepEqual(run.of("herdr"), []);
+  assert.deepEqual(run.of("systemctl").map((call) => call.args[1]), ["stop"], "systemd may have taken the unit before systemd-run gave up");
   assert.deepEqual(run.left, []);
 });
 
@@ -310,9 +315,39 @@ test("HEY-32: a run the pass could not prompt fails the command, with the eviden
 });
 
 test("HEY-32: a scratch unit that will not stop fails the command and is named", async () => {
-  const run = await check({ unitStaysUp: true });
+  const run = await check({ stopRefused: "Failed to stop: access denied" });
   assert.equal(run.result.code, 1);
   assert.match(run.result.err!, /^herdr:restart-check: the scratch unit agent-org-herdr-check-\S+ was not stopped: Failed to stop: access denied$/);
+});
+
+test("HEY-32: a unit that will not stop is named when the check broke as well", async () => {
+  const run = await check({ garbled: true, stopRefused: "Failed to stop: access denied" });
+  assert.equal(run.result.code, 1);
+  assert.match(run.result.err!, /^herdr:restart-check: .*not a listing.*\nherdr:restart-check: the scratch unit \S+ was not stopped: Failed to stop: access denied$/);
+  assert.deepEqual(run.left, []);
+});
+
+test("HEY-32: a unit systemd no longer holds is not reported as left running", async () => {
+  const run = await check({ stopRefused: "Failed to stop x.service: Unit x.service not loaded." });
+  assert.equal(run.result.code, 0, run.result.err);
+  assert.equal(run.result.err, undefined);
+});
+
+test("HEY-32: a command asked to end stops its unit and removes its temporary directory", async () => {
+  const run = await check({}, { stopped: AbortSignal.abort() });
+  assert.equal(run.result.code, 1);
+  assert.equal(run.result.err, "herdr:restart-check: stopped by a signal");
+  assert.equal(run.of("systemctl").at(-1)!.args[1], "stop");
+  assert.deepEqual(run.left, []);
+});
+
+test("HEY-32: an empty directory that cannot be written is refused before anything is started", async () => {
+  const readOnly = join(tmpDir("herdr-restart-check-test-"), "out");
+  mkdirSync(readOnly, { mode: 0o500 });
+  const exec = async (): Promise<ExecResult> => assert.fail("nothing is run");
+  const result = await main([readOnly], { exec });
+  assert.equal(result.code, 2);
+  assert.match(result.err!, /^herdr:restart-check: cannot write into /);
 });
 
 test("HEY-32: no directory, two, a flag, a file and a directory with something in it are refused before anything is started", async () => {

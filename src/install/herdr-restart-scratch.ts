@@ -2,8 +2,8 @@
 /**
  * The scratch herdr `herdr:restart-check` restarts (HEY-32): its transient unit, the calls made of it, and the stand-in program that runs in its panes.
  *
- * NOTHING OF THE HOST'S HERDR IS CHANGED: every herdr call names the scratch session and carries none of this process's `HERDR_*` variables (a socket path among them would reach the host's server), and `systemctl` and
- * `systemd-run` name the scratch unit only. The unit ends by itself after `UNIT_LIMIT_SECONDS` if this process is killed before it can stop it.
+ * NOTHING OF THE HOST'S HERDR IS CHANGED: every herdr call names the scratch session and carries none of this process's `HERDR_*` variables, the unit unsets them (a socket path among them would reach the host's server),
+ * and `systemctl` and `systemd-run` name the scratch unit only. The unit ends by itself after `UNIT_LIMIT_SECONDS` if this process is killed before it can stop it.
  * @module
  */
 import { randomBytes } from "node:crypto";
@@ -15,12 +15,13 @@ import type { ExecResult } from "../plugins/manifest.ts";
 import { realExecAsync } from "../plugins/real-seams.ts";
 import { HERDR_CALL_MS, type ExecAsync, type HerdrAsync } from "../ticket-mode/pool-herdr.ts";
 
-/** What a test replaces: the programs (`systemd-run`, `systemctl`, `herdr`, `tailscale`), the environment the command was run in, the waits, and the read of a process's environment in `/proc`. */
+/** What is replaced: by a test, the programs (`systemd-run`, `systemctl`, `herdr`, `tailscale`), the environment the command was run in, the waits and the read of a process's environment in `/proc`. `stopped` ends the check. */
 export type RestartCheckSeams = Readonly<{
   exec?: ExecAsync;
   env?: NodeJS.ProcessEnv;
   wait?: (ms: number) => Promise<void>;
   readEnviron?: (pid: number) => string;
+  stopped?: AbortSignal;
 }>;
 
 /** The scratch herdr of one run of the command: where it lives, what it is called, and how its programs are run. */
@@ -35,6 +36,8 @@ export type Scratch = Readonly<{
   exec: ExecAsync;
   wait: (ms: number) => Promise<void>;
   readEnviron: RestartCheckSeams["readEnviron"];
+  /** Fails the check once it was asked to end. */
+  halt: () => void;
 }>;
 
 /** What ended the check before it could observe the pass. Its message is said as it is. */
@@ -47,6 +50,10 @@ const LOOKS = 60;
 export const LOOK_MS = 1_000;
 /** After how long systemd ends the scratch unit itself, when nothing stopped it. */
 const UNIT_LIMIT_SECONDS = 600;
+/** herdr's variables. A transient unit inherits the user manager's environment, where one of the host's herdr would point the scratch server at it. */
+const HERDR_VARIABLES = ["HERDR_SOCKET_PATH", "HERDR_SESSION", "HERDR_ENV", "HERDR_BIN_PATH", "HERDR_PANE_ID", "HERDR_TAB_ID", "HERDR_WORKSPACE_ID"];
+/** What `systemctl stop` says of a unit that is not there: it had ended, and `--collect` removed it. */
+const UNIT_GONE = /Unit \S+ not loaded\.?$/;
 /** The line a stand-in prints each time it starts, before the number of that start. It tells a restored screen from one still empty. */
 export const STARTED = "stand-in start";
 
@@ -81,11 +88,17 @@ export function temporaryRoot(session: string): string {
 }
 
 /** How the scratch herdr's programs are run, waited on and read: the machine's own, or what `seams` replaces. */
-const runnersOf = (seams: RestartCheckSeams): Pick<Scratch, "exec" | "wait" | "readEnviron"> => ({
+const runnersOf = (seams: RestartCheckSeams): Pick<Scratch, "exec" | "wait" | "readEnviron" | "halt"> => ({
   exec: seams.exec ?? realExecAsync,
   wait: seams.wait ?? ((ms) => new Promise((done) => setTimeout(done, ms))),
   readEnviron: seams.readEnviron,
+  halt: () => haltWhen(seams.stopped),
 });
+
+/** Fails the check when `stopped` has been aborted. */
+function haltWhen(stopped: AbortSignal | undefined): void {
+  if (stopped?.aborted === true) throw new CheckFailed("stopped by a signal");
+}
 
 /** The environment of the scratch herdr and its panes: every folder under `tmp`, and the stand-ins first on `hostPath`. */
 function scratchEnvironment(tmp: string, hostPath: string): Record<string, string> {
@@ -110,6 +123,7 @@ export async function startUnit(scratch: Scratch): Promise<string | null> {
   const { unit, env, herdrPath, session } = scratch;
   const answer = await runProgram(scratch, "systemd-run", [
     "--user", `--unit=${unit}`, "--collect", "--property=KillMode=control-group", `--property=RuntimeMaxSec=${UNIT_LIMIT_SECONDS}`,
+    `--property=UnsetEnvironment=${[...new Set([...HERDR_VARIABLES, ...scratch.withoutEnv])].join(" ")}`,
     ...Object.entries(env).map(([name, value]) => `--setenv=${name}=${value}`),
     herdrPath, "--session", session, "server",
   ]);
@@ -128,10 +142,11 @@ export async function restartUnit(scratch: Scratch): Promise<void> {
   if (answer.status !== 0) throw new CheckFailed(`the scratch herdr was not restarted: ${reasonOf(answer)}`);
 }
 
-/** Stops the scratch unit of `scratch`. @returns why it would not stop, or nothing */
+/** Stops the scratch unit of `scratch`. @returns why it would not stop, or nothing when it stopped or is gone */
 export async function stopUnit(scratch: Scratch): Promise<string> {
   const answer = await runProgram(scratch, "systemctl", ["--user", "stop", scratch.unit]);
-  return answer.status === 0 ? "" : reasonOf(answer);
+  const refusal = answer.status === 0 ? "" : reasonOf(answer);
+  return UNIT_GONE.test(refusal) ? "" : refusal;
 }
 
 /** When the herdr of the unit of `scratch` last started, read as the board reads `agent-org-herdr.service`'s. */
@@ -142,8 +157,13 @@ export async function unitStart(scratch: Scratch): Promise<string | null> {
 }
 
 /** Runs the herdr of `scratch` with `args`, in its environment and with none of this process's `HERDR_*` variables. */
-const runHerdr = (scratch: Scratch, args: readonly string[]): Promise<ExecResult> =>
-  scratch.exec(scratch.herdrPath, ["--session", scratch.session, ...args], { timeoutMs: HERDR_CALL_MS, env: scratch.env, withoutEnv: scratch.withoutEnv });
+const runHerdr = (scratch: Scratch, args: readonly string[]): Promise<ExecResult> => herdrRun(scratch, ["--session", scratch.session, ...args], HERDR_CALL_MS);
+
+/** Runs the herdr program of `scratch` with `args`, which name the session, for at most `timeoutMs`. */
+async function herdrRun(scratch: Scratch, args: readonly string[], timeoutMs: number): Promise<ExecResult> {
+  scratch.halt();
+  return await scratch.exec(scratch.herdrPath, args, { timeoutMs, env: scratch.env, withoutEnv: scratch.withoutEnv });
+}
 
 /** What the herdr of `scratch` answers the call `args` of the check's own. A refusal ends the check. */
 export async function asked(scratch: Scratch, args: readonly string[]): Promise<string> {
@@ -166,13 +186,19 @@ export async function refusalFrom(scratch: Scratch, args: readonly string[]): Pr
 
 /** The herdr of `scratch` as the pool calls it: the arguments name the session already, and a refusal is thrown with herdr's own reason. */
 export const poolHerdr = (scratch: Scratch): HerdrAsync => async (args, timeoutMs) =>
-  herdrAnswer(args, await scratch.exec(scratch.herdrPath, args, { timeoutMs, env: scratch.env, withoutEnv: scratch.withoutEnv }));
+  herdrAnswer(args, await herdrRun(scratch, args, timeoutMs ?? HERDR_CALL_MS));
 
 /** Looks until `ready`, at most {@link LOOKS} times, waiting as `scratch` does. @returns whether it became ready */
 export async function lookFor(scratch: Scratch, ready: () => Promise<boolean> | boolean): Promise<boolean> {
   for (let look = 0; look < LOOKS; look += 1) {
-    if (await ready()) return true;
+    if (await lookOnce(scratch, ready)) return true;
     await scratch.wait(LOOK_MS);
   }
   return false;
+}
+
+/** One look for `ready`, after `scratch` was not asked to end. */
+async function lookOnce(scratch: Scratch, ready: () => Promise<boolean> | boolean): Promise<boolean> {
+  scratch.halt();
+  return await ready();
 }
