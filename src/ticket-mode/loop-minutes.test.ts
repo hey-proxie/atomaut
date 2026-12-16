@@ -123,6 +123,7 @@ async function assertRecordsItsOwnReads({ port, path, endMinute }: Awaited<Retur
   assert.equal(await statusOf(port, "/api/writer"), 200);
   assert.equal(await statusOf(port, "/api/writer?again=1"), 200);
   assert.equal(await statusOf(port, "/api/health"), 200);
+  assert.equal(await statusOf(port, "/api/tickets"), 400, "a route that throws, as the offline tracker's does");
   assert.equal(await statusOf(port, "/api/session-asks"), 200, "forwarded to the board thread");
   assert.equal(await statusOf(port, "/api/paused", { method: "POST" }), 200, "a write");
   assert.equal(await statusOf(port, "/api/queue", { key: "b".repeat(48) }), 401);
@@ -131,7 +132,7 @@ async function assertRecordsItsOwnReads({ port, path, endMinute }: Awaited<Retur
   const [minute, ...rest] = read(path);
   assert.deepEqual(rest, []);
   assert.equal(minute.live, 1, "the running run, not the queued one");
-  assert.deepEqual(Object.entries(minute.reads).map(([route, durations]) => [route, durations.length]), [["/api/config", 1], ["/api/writer", 2]]);
+  assert.deepEqual(Object.entries(minute.reads).map(([route, durations]) => [route, durations.length]), [["/api/config", 1], ["/api/writer", 2], ["/api/tickets", 1]]);
   assert.ok(minute.reads["/api/config"].every((ms) => ms >= 0 && ms < 10_000));
   assert.ok(minute.p99Ms >= 0 && minute.at >= startedAt - MINUTE);
 }

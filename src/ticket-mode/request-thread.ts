@@ -99,14 +99,18 @@ async function answerTimed(request: IncomingMessage, response: ServerResponse,
   if (pageRead !== undefined) record(pageRead, performance.now() - started);
 }
 
-/** The thread's route table over `routes`, for one request: it tells `noted` the path of a page read this thread answers itself. */
-function notingPageRead(routes: Routes, noted: (path: string) => void): Api {
+/**
+ * The thread's route table over `routes`, for one request: it tells `noted` the path of a page read this thread answers itself, and undefined when the request turns out to be the board thread's. It notes before it
+ * asks, since a route that throws is answered with a 400 and is a page read too, often a slow one.
+ */
+function notingPageRead(routes: Routes, noted: (path: string | undefined) => void): Api {
   return async (...call) => {
     const [method, path] = call;
-    const local = await routes.local(...call);
-    if (local === undefined) return routes.forward(...call);
     if (method === "GET" && path !== "/api/health") noted(path);
-    return local;
+    const local = await routes.local(...call);
+    if (local !== undefined) return local;
+    noted(undefined);
+    return routes.forward(...call);
   };
 }
 
