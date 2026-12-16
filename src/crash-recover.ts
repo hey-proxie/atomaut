@@ -87,7 +87,7 @@ const EMPTY_REPORT = (detection: Detection): Report => ({ detection, restored: [
 // --- THE REAL PORTS AND THE ENTRY POINT
 const PSTORE_DIR = "/var/lib/systemd/pstore";
 
-export type HostFile = { tool?: string; projects?: { checkout: string; settings?: string }[]; crashRecover?: boolean };
+export type HostFile = { tool?: string; stateDir?: string; projects?: { checkout: string; settings?: string }[]; crashRecover?: boolean };
 
 export async function main(): Promise<number> {
   const home = homedir();
@@ -135,7 +135,7 @@ function readJson<T>(path: string, fallback: T): T {
 }
 
 async function realPorts(host: HostFile, home: string): Promise<Ports> {
-  const stateDir = join(home, ".cache/a11ign");
+  const stateDir = await recoveryStateDir(host, home);
   const seenPath = join(stateDir, "crash-recover-seen.json");
   const primary = host.projects?.[0]?.checkout ?? "";
   const settings = host.projects?.[0]?.settings ?? primary;
@@ -174,6 +174,15 @@ async function realPorts(host: HostFile, home: string): Promise<Ports> {
     wakeCeo: (text) => { wakeCeoThrough(tool, primary, text); },
     log: (line) => process.stderr.write(`crash-recover: ${line}\n`),
   };
+}
+
+/**
+ * The org's state directory, resolved from the `host` this run already read, so the strict reader does not parse the declaration a second time.
+ * Imported when called, for the reason `main` gives. `home` is where a host with no `stateDir` keeps it.
+ */
+export async function recoveryStateDir(host: HostFile, home: string): Promise<string> {
+  const { stateEntryPath } = await import("./host-config.ts");
+  return stateEntryPath("", { host, home });
 }
 
 /** `prompt:session`'s exit code for an order it queued, as `prompt-session.ts`'s `EXIT` names it: not imported, because importing it reads the host's declaration. */

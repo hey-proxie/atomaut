@@ -7,7 +7,7 @@
 // `row-claim.ts` write no line at all. A second investigation was the price of the first having left nothing.
 //
 // TWO PARTS, both here so the three removers cannot drift apart:
-//   1. `recordRemoval` -- one JSON line per removal under `~/.cache/a11ign/worktree-removals`: the path, the
+//   1. `recordRemoval` -- one JSON line per removal in the state directory's `worktree-removals`: the path, the
 //      caller, the reason, the owner file's content, the branch and the verdict.
 //   2. `claimRefusal` -- a tree whose row still carries a `session:` claim is not removed. The row's label is
 //      the source of truth; `.a11y-owner` is the COPY that a claim's re-creation can lose (#2020 reads only
@@ -16,12 +16,10 @@
 import { appendFileSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { worktreeOwner } from "./worktree-owner.ts";
+import { stateEntryPath } from "./host-config.ts";
 import { homeProjectDeclaration, type Tracker } from "./project-config.ts";
 import { SESSION_PREFIX } from "./project-vocabulary.ts";
 import { rows } from "./plugins/rows.ts";
-
-/** The log's default home, beside the other host state (`claim-stalls.json`, `kept-claims.json`, `salvage/`). */
-const DEFAULT_LOG = `${process.env.HOME}/.cache/a11ign/worktree-removals`;
 
 /** Overrides the log's path: a test must not write the host's real record. */
 export const REMOVAL_LOG_ENV = "A11Y_WORKTREE_REMOVAL_LOG";
@@ -55,7 +53,15 @@ export function recordRemoval(record: RemovalRecord, { env = process.env, now = 
 
 /** @param {NodeJS.ProcessEnv} [env] @returns {string} */
 export function removalLogPath(env: NodeJS.ProcessEnv = process.env): string {
-  return env[REMOVAL_LOG_ENV] ?? DEFAULT_LOG;
+  return env[REMOVAL_LOG_ENV] ?? defaultRemovalLog();
+}
+
+/**
+ * The log's default home, beside the other host state (`claim-stalls.json`, `kept-claims.json`, `salvage/`). Resolved when asked, so that a
+ * declaration `stateEntryPath` refuses stops the call and not the import.
+ */
+export function defaultRemovalLog(): string {
+  return stateEntryPath("worktree-removals");
 }
 
 /**

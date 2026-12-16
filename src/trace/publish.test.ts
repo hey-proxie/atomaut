@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { CLOSED_ROWS_MAX_PAGES, conditionalReader, DEFAULT_MAX_AGE_MINUTES, indexPage, MAP_PAGE, pageStillHolds, parseArgs, parseReply, publish, readStamp, readValidators, recentClosedRows, ROW_PAGE_MAX_AGE_MS, runPublisher, saveValidators, Stamp, STAMP_FILE, VALIDATORS_FILE, WantedRow, whyRun } from "./publish.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
+import { stateEntryPath } from "../host-config.ts";
 
 const MINUTE = 60 * 1000;
 const T0 = Date.parse("2026-10-05T12:00:00Z");
@@ -382,7 +383,7 @@ test("parseArgs: defaults, repeated --row, and an unknown flag refused (#3515)",
   const given = parseArgs(["--out", "/srv/x", "--row", "3406", "--row", "3512", "--recent", "2", "--max-age-minutes", "30"]);
   assert.deepEqual({ out: given.out, rows: given.rows, recent: given.recent, maxAgeMs: given.maxAgeMs }, { out: "/srv/x", rows: [3406, 3512], recent: 2, maxAgeMs: 30 * MINUTE });
   assert.equal(parseArgs([]).maxAgeMs, HOUR);
-  assert.match(parseArgs([]).out, /\.cache\/a11ign\/trace-pages$/);
+  assert.equal(parseArgs([]).out, stateEntryPath("trace-pages"));
   assert.throws(() => parseArgs(["--recnet", "3"]), /unknown flag --recnet/);
   assert.throws(() => parseArgs(["--recent", "-1"]), /whole number/);
 });

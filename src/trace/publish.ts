@@ -28,9 +28,9 @@
 // and carries on: the one `catch` that does carry on collects a renderer's failure so the other pages still publish, and it rethrows them all at the end.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { stateEntryPath } from "../host-config.ts";
 import { rows as codeHostRows } from "../plugins/rows.ts";
 import { esc } from "./swimlane.ts";
 
@@ -58,8 +58,8 @@ export const MAP_PAGE = "map.html";
 const ROW_PAGE = /^row-(\d+)\.html$/;
 const TRACE = join(dirname(fileURLToPath(import.meta.url)), "trace.ts");
 
-/** The directory the host serves: beside the store (`~/.cache/a11ign/trace/`), under the home the unit declares. */
-export const defaultOut = () => join(homedir(), ".cache", "a11ign", "trace-pages");
+/** The directory the host serves: in the state directory, beside the store's `trace/`. */
+export const defaultOut = () => stateEntryPath("trace-pages");
 
 /** What a row's page was drawn FROM (its issue's `updated_at`) and when. */
 type DrawnRow = { input: string; at: number };

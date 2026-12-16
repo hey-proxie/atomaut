@@ -15,8 +15,9 @@
 // `$AGENT_ORG_HOST`, else the file beside the project's declaration in the checkout this tool runs from. No unit sets that
 // variable yet (rows 4 and 5 install it), and the running units are untouched.
 //
-// A LEAF, like `project-config.ts`: `node:fs`, `node:path` and that module only.
-import { existsSync, readFileSync } from "node:fs";
+// A LEAF, like `project-config.ts`: `node:fs`, `node:os`, `node:path`, that module and the small helpers imported below.
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { HOME_CHECKOUT, HOME_SETTINGS, PROJECT_DECLARATION_PATH, SUPPORTED_SCHEMA, TICKET_ONLY_CHECKOUT } from "./project-config.ts";
 import { LATEST, isToolVersion } from "./lib/release-tag.ts";
@@ -314,17 +315,24 @@ function eventReceiverValues(host: HostConfig): Record<string, string> {
  * Where one state entry lives on THIS host for a reader that ran before `stateDir` existed. A host that declares a `stateDir` gets
  * `stateFilePath`'s answer; a host that declares none gets `${HOME}/.cache/a11ign`, BYTE-IDENTICAL to the string those readers spelled,
  * so the running unit is unchanged until its `host.json` says otherwise (#2623's cut-over). `name` is `""` for the directory itself.
+ * A host with NO `host.json` declares none; one that is there and cannot be read or parsed is REFUSED. With `HOME` unset the home is the account's.
  * UNDER `$A11IGN_SHADOW_STATE_DIR` (the candidate gate, #2623 done-when 6) the answer is the runner's COPY, ahead of both, and `host.json` is not read.
  * IN A TEST RUN a host that declares none gets the run's directory in place of the machine's `${HOME}/.cache/a11ign` (`lib/test-run-state.ts`, HEY-96).
- * @param {string} name @param {{ host?: HostConfig, home?: string | undefined, env?: Record<string, string | undefined> }} [where]
+ * @param {string} name @param {{ host?: Pick<HostConfig, "stateDir">, home?: string | undefined, env?: Record<string, string | undefined> }} [where]
  */
-export function stateEntryPath(name: string, { host, home = process.env.HOME, env = process.env }: { host?: HostConfig; home?: string | undefined; env?: Record<string, string | undefined>; } = {}) {
+export function stateEntryPath(name: string, { host, home = process.env.HOME, env = process.env }: { host?: Pick<HostConfig, "stateDir">; home?: string | undefined; env?: Record<string, string | undefined>; } = {}) {
   const copy = shadowStateDir(env);
   if (copy !== undefined) return name === "" ? copy : join(copy, name);
-  const declared = host ?? (HOME_CHECKOUT === TICKET_ONLY_CHECKOUT ? undefined : homeHostConfig());
+  const declared = host ?? declaredHomeHost();
   if (declared?.stateDir !== undefined) return name === "" ? declared.stateDir : stateFilePath(declared, name);
-  const directory = testRunStateDir(home, env) ?? `${home}/${UNDECLARED_STATE_DIR}`;
+  const directory = testRunStateDir(home, env) ?? `${home ?? homedir()}/${UNDECLARED_STATE_DIR}`;
   return name === "" ? directory : `${directory}/${name}`;
+}
+
+/** This host's declaration where it has one: a ticket-only run has none to read, and neither has a project with no `host.json`. */
+function declaredHomeHost(): Readonly<HostConfig> | undefined {
+  if (HOME_CHECKOUT === TICKET_ONLY_CHECKOUT) return undefined;
+  return statSync(hostConfigPath(), { throwIfNoEntry: false }) === undefined ? undefined : homeHostConfig();
 }
 
 /** The host this tool is running on, read once. @returns {Readonly<HostConfig>} */
@@ -718,9 +726,9 @@ export function hostConfigPath({ env = process.env, root = HOME_CHECKOUT }: { en
 /**
  * Where one of the org's state entries lives on THIS host: under `host.json`'s `stateDir`. REFUSED when the host declares none, and
  * never answered with `~/.cache/a11ign` -- the directory a11ign's host uses is a value of its `host.json`, not a fact of the tool.
- * @param {HostConfig} host @param {string} name a file name in the state directory, as `wake.ts` and `work-gate.ts` spell it
+ * @param {Pick<HostConfig, "stateDir">} host @param {string} name a file name in the state directory, as `wake.ts` and `work-gate.ts` spell it
  */
-export function stateFilePath(host: HostConfig, name: string) {
+export function stateFilePath(host: Pick<HostConfig, "stateDir">, name: string) {
   if (host.stateDir === undefined) throw new HostConfigRefusal("stateDir", "it is missing; the host declares no state directory", HOST_DECLARATION_PATH);
   return join(host.stateDir, name);
 }
