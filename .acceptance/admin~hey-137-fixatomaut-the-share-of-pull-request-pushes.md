@@ -5,5 +5,5 @@ The ticket-mode hook refuses a push in a repository with a `check:changed` scrip
 Acceptance:
 
 ```bash
-pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/lib/check-stamp.test.ts src/ticket-mode/check-gate.test.ts src/packaging/lint-fallback-paths.test.ts src/ticket-mode/hook.test.ts
+npx rstest run --config scripts/rstest/rstest.config.ts src/lib/check-stamp.test.ts src/ticket-mode/check-gate.test.ts src/packaging/lint-fallback-paths.test.ts src/ticket-mode/hook.test.ts
 ```
