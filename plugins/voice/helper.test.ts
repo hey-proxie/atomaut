@@ -123,6 +123,12 @@ test("the helper's socket is the user's alone, a stale one is removed, and it qu
   assert.match(source, /setVoiceProcessingEnabled\(true\)/);
 });
 
+test("voice processing does not turn down the Mac's other audio: ducking is set to its least, right after voice processing is on", () => {
+  const source = read("VoiceHelper.swift");
+  assert.match(source, /try input\.setVoiceProcessingEnabled\(true\)\n\s*keepOtherAudioLoud\(input\)\n/);
+  assert.match(source, /voiceProcessingOtherAudioDuckingConfiguration = AVAudioVoiceProcessingOtherAudioDuckingConfiguration\(enableAdvancedDucking: false, duckingLevel: \.min\)/);
+});
+
 test("the workflow builds on macOS only for a change to the helper, and never for a draft, and is not a required check", () => {
   const text = readFileSync(workflow, "utf8");
   assert.match(text, /paths:\n\s+- "plugins\/voice\/helper\/\*\*"/);
@@ -130,4 +136,10 @@ test("the workflow builds on macOS only for a change to the helper, and never fo
   assert.match(text, /runs-on: macos-latest/);
   assert.match(text, /types: \[opened, synchronize, reopened, ready_for_review\]/);
   assert.match(text, /sh plugins\/voice\/helper\/build\.sh/);
+});
+
+test("the workflow is one GitHub accepts: it has no runner context expression, and the install folder reaches the later steps through GITHUB_ENV", () => {
+  const text = readFileSync(workflow, "utf8");
+  assert.doesNotMatch(text, /\$\{\{\s*runner\./);
+  assert.match(text, /echo "VOICE_HELPER_INSTALL_DIR=\$RUNNER_TEMP\/voice-helper" >> "\$GITHUB_ENV"/);
 });

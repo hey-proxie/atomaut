@@ -22,9 +22,10 @@ jobs:
     if: github.event.pull_request.draft == false
     runs-on: macos-latest
     timeout-minutes: 15
-    env:
-      VOICE_HELPER_INSTALL_DIR: ${{ runner.temp }}/voice-helper
     steps:
+      # The runner context does not exist in a job's `env:`, and GitHub refuses the whole file there, so no job runs. A step can read it and hand it on.
+      - name: Install the helper into the runner's temporary folder
+        run: echo "VOICE_HELPER_INSTALL_DIR=$RUNNER_TEMP/voice-helper" >> "$GITHUB_ENV"
       - uses: actions/checkout@v7
       - name: Build and sign the helper, ad hoc
         run: sh plugins/voice/helper/build.sh
