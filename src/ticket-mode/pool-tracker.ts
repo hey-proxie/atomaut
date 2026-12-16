@@ -7,7 +7,7 @@ import { headsToRead, readHeads, undoEarlyCompletion } from "./pool-start.ts";
 import { readBlockersRecorded } from "./pool-start-reads.ts";
 import { conflictRoundLeft, type ConflictAt, type ConflictOn } from "./queue/queue-conflict-rounds.ts";
 import { completableRuns, MAX_FEEDBACK_ROUNDS, recordPullStates, recordRetargets, recordStackBase, recordTrackerStates, unsettledKeys } from "./queue/queue-transitions.ts";
-import { SETTLED, type Entry } from "./queue/queue-entries-and-outcomes.ts";
+import { find, SETTLED, type Entry } from "./queue/queue-entries-and-outcomes.ts";
 import { earlyCompletions } from "./queue/queue-next-step.ts";
 import { queueSteps } from "./pool-step-stack.ts";
 import { mayMoveBase, stackBaseOf } from "./pool-stack-base.ts";
@@ -26,7 +26,7 @@ import { settledByPulls } from "./board-view/pull-settled.ts";
 import { recordClosedByBoard } from "./queue.ts";
 import type { StackMergeFacts } from "../plugins/contracts/code-host.ts";
 import { generatedOf } from "./generated-files/read.ts";
-import { afterConflictCleared, afterMerge, conflictFeedback, mergedIn, mergeBaseIn, mergeDue, protectStack, releaseStack, remoteHead, stackBaseIn, stackRef, type MergeResult } from "./stack-rebase.ts";
+import { afterConflictCleared, afterMerge, conflictFeedback, mergedIn, mergeBaseIn, mergeDue, protectStack, releaseStack, remoteHead, mergeable, mergesMovedBlocker, stackBaseIn, stackRef, type MergeResult } from "./stack-rebase.ts";
 import { worktreePath } from "./worktree.ts";
 import { followTicketTexts, learnFromBlockers } from "./pool-ticket-text.ts";
 import { readPlanSteps } from "./pool-plan-steps.ts";
@@ -188,9 +188,10 @@ async function completeMerged(ctx: PoolContext): Promise<void> {
 
 /**
  * The branch each stacked run was branched from, kept current on the server's own sweep (A11-116, A11-150). Each stacked run keeps its base commit reachable in
- * its clone, and the blocker's branch is read for a move. A finished run the board resumes on a conflict, with a pull request open in its repository, has the
- * blocker's branch merged in by agent-org when it moved, never by its worker. A merge that conflicts starts that run's conflict round, which merges the base in
- * and resolves it; a merge that cannot be made for another reason is tried again on the next sweep. A run that is not finished is only told the branch moved.
+ * its clone, and the blocker's branch is read for a move. A finished run with its workspace closed has the blocker's branch merged in by agent-org when it
+ * moved, never by its worker, unless the board leaves it alone ({@link leftAlone}). A merge that conflicts starts the conflict round of a run the board resumes
+ * on one, with a pull request open in the blocker's repository; that round merges the base in and resolves it. A merge that cannot be made for another reason is
+ * tried again on the next sweep. A run that is not finished is only told the branch moved.
  */
 export async function rebaseStacked(ctx: PoolContext): Promise<void> {
   const { store } = ctx;
@@ -226,9 +227,9 @@ async function rebaseOneStack(ctx: PoolContext, entry: Entry): Promise<void> {
   if (seen !== record.seen) update(ctx, (queue) => recordStackBase(queue, key, { ...record, seen }));
   // Read again now the awaits are over: the run may have been queued again, and a pool that starts it takes no part in this merge.
   const fresh = store.get().entries.find((e) => e.ticket.key === key);
-  // A merge is made into a finished run's branch that no worker is running in: its workspace is closed, and it is not queued again. The lock is taken in the
+  // A merge is made into a finished run's branch that no worker is running in and that the board does not leave alone (`mergesMovedBlocker`). The lock is taken in the
   // same turn as the check, so a round starting in the pool cannot begin while this merge is in progress.
-  if (fresh === undefined || !mergeable(fresh) || ctx.rebasing.has(key)) return;
+  if (fresh === undefined || !mergesMovedBlocker(fresh) || ctx.rebasing.has(key)) return;
   ctx.rebasing.add(key);
   try {
     await mergeMoved({ ctx, entry: fresh, found, record, head, worktree });
@@ -237,13 +238,11 @@ async function rebaseOneStack(ctx: PoolContext, entry: Entry): Promise<void> {
   }
 }
 
-/** Whether a run's branch may be merged into: the run is finished, and no workspace is open in it. PURE. */
-const mergeable = (entry: Entry): boolean => entry.phase === "finished" && entry.workspace === undefined;
-
 /**
  * Merge a moved blocker branch into a finished run's branch, under the sweep's lock (A11-150). A worker's round that merged the conflicting head in by hand
  * has resolved that conflict, so it clears first. A clean merge is recorded. A conflict is recorded, and starts the run's conflict round, only where a round
  * can start on it; elsewhere the merge is tried again on the next sweep, and a round that starts merges the base in first.
+ * The run is asked about again before the merge ({@link mergesMovedBlocker}): it may have changed while the sweep waited on git.
  */
 async function mergeMoved({ ctx, entry, found, record, head, worktree }: {
   ctx: PoolContext; entry: Entry; found: StackBaseRecord; record: StackBaseRecord; head: string | null; worktree: string;
@@ -253,7 +252,7 @@ async function mergeMoved({ ctx, entry, found, record, head, worktree }: {
   const cleared = record.conflict !== undefined && await mergedIn({ git, worktree, base: found, head: record.conflict.head });
   if (cleared) update(ctx, (queue) => recordStackBase(queue, key, afterConflictCleared(stackBaseIn(queue, key, record))));
   const current = cleared ? afterConflictCleared(record) : record;
-  if (!mergeDue(current, head)) return;
+  if (!mergeDue(current, head) || !mergesMovedBlocker(find(store.get(), key))) return;
   const result = await mergeBaseIn({ git, worktree, own: entry.ticket.branch, base: current });
   const latest = store.get().entries.find((e) => e.ticket.key === key) ?? entry;
   const roundable = resumesOnConflict(latest) && openPulls(latest).some((pr) => pr.repo === found.repo);

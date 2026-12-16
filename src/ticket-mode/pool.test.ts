@@ -19,7 +19,7 @@ import { declineMessage } from "./safety-prompt.ts";
 import { ADD_DIR, ADD_DIR_TRUST, ASK_USER, DANGEROUS_RM } from "./safety-prompt-fixture.ts";
 import { MAIN_RM, PARSE_COMMAND, PARSE_RM, PARSE_WARNING_TEXT, SUBAGENT_RM } from "./safety-prompt-fixture.ts";
 import { stackBaseFile, writeStackBase } from "./stack-rebase.ts";
-import { worktreePath } from "./worktree.ts";
+import { defaultGit, worktreePath } from "./worktree.ts";
 import { TICKET_ENV, main as worktreeMain } from "./worktree-command.ts";
 import { batchDir, batchFolder, createPool, feedbackSince, findFolderSession, findTranscript, herdrName, herdrServerCommand, isStartDialog, parseOutcome, publishDir, publishFolder, publishResult, ticketDir, ticketFolder, worktreesIn } from "./pool.ts";
 import { approve, completableRuns, finish, markResumed, park, queuePublish, recordPullStates, recordStackBase, recordVerdictNotPosted, respond, pauseQueue, resumeQueue } from "./queue/queue-transitions.ts";
@@ -577,12 +577,12 @@ async function agentIs(run: Pick<ReturnType<typeof setup>, "pool" | "status">, n
   await run.pool.tick();
 }
 
-/** `parents` gives a ticket its parent's key. A ticket without one is shaped as a run queued before tickets carried a parent. */
+/** `parents` gives a ticket its parent's key. A ticket without one is shaped as a run queued before tickets carried a parent. `git` stands in for the pool's git. */
 function setup(max = 2, keys = ["NBF-1", "NBF-2", "NBF-3"], tickets: Record<string, unknown> = {},
-  { source: tracker = source, parents = {}, planFirst = [], batch = false, pluginRecord, gh, codeHost, reviewerPort, preflight, now = () => 100, clones, wait, queueWritten, trustDirs }:
+  { source: tracker = source, parents = {}, planFirst = [], batch = false, pluginRecord, gh, codeHost, reviewerPort, preflight, now = () => 100, clones, wait, queueWritten, trustDirs, git }:
     { source?: TicketSource; parents?: Record<string, string>; planFirst?: string[]; batch?: boolean; pluginRecord?: string; gh?: World; codeHost?: ReturnType<typeof createFakeCodeHost>;
       reviewerPort?: ReviewerPort; preflight?: PreflightExec; now?: () => number; clones?: Record<string, string>; wait?: (ms: number) => Promise<void>; queueWritten?: PoolDeps["queueWritten"];
-      trustDirs?: PoolDeps["trustDirs"] } = {}) {
+      trustDirs?: PoolDeps["trustDirs"]; git?: PoolDeps["git"] } = {}) {
   const root = tmpDir("ticket-pool-");
   const settings = parseTicketSettings({ clones: clones ?? { "nbl-ui-netbox": "/repos/nbl-ui-netbox", "nbl-ui-platform-libs": "/repos/libs" }, stateDir: join(root, "state"), tickets });
   const queued = keys.map((key) => (key in parents ? { ...ticket(key), parent: parents[key] } : ticket(key)));
@@ -598,7 +598,7 @@ function setup(max = 2, keys = ["NBF-1", "NBF-2", "NBF-3"], tickets: Record<stri
   const deps = { trustDirs: trustDirs ?? recordTrust, settings, source: tracker, hook: { node: "/node", bin: "/tool/src/bin.ts" }, herdr: fakeHerdr.run, hostFile: "/work/.agent-org/host.json", now, load: () => ({ load: 1, cores: 14 }), transcriptsRoot: join(root, "transcripts"), wait: async () => {},
     pluginRecord: pluginRecord ?? join(root, "no-plugin-record.json"), codeHost: gh?.codeHost ?? codeHost ?? createFakeCodeHost(), ...(reviewerPort ? { reviewer: reviewerOver(reviewerPort) } : {}),
     // The publisher plugin, as the fake: what the host file names as its connectors, model and effort (A11-161).
-    ...(settings.publish === null ? {} : { publisher: createFakePublisher(settings.publish.connectors, { model: settings.publish.model, effort: settings.publish.effort }) }), ...(preflight ? { preflight } : {}), ...(wait ? { wait } : {}), ...(queueWritten ? { queueWritten } : {}) };
+    ...(settings.publish === null ? {} : { publisher: createFakePublisher(settings.publish.connectors, { model: settings.publish.model, effort: settings.publish.effort }) }), ...(preflight ? { preflight } : {}), ...(wait ? { wait } : {}), ...(queueWritten ? { queueWritten } : {}), ...(git ? { git } : {}) };
   const pool = createSettledPool(store, deps);
   const entry = (key: string) => queue.entries.find((e) => e.ticket.key === key)!;
   /** A pool started over the same queue and state directory, as the board's pool is after a restart. */
@@ -2157,18 +2157,61 @@ const PULL = { repo: "nbl-ui-netbox", url: "https://github.com/x/nbl-ui-netbox/p
 /** NBF-2 stopped with its pull request open, which the board resumes on a conflict: the state a stacked run's sweep merges in. */
 const FINISHED_WATCHED = { phase: "finished", outcome: { kind: "ready-pr", prs: [PULL] }, workspace: undefined, finishedAt: 1 };
 
+/** Nothing was merged into the branch of the `swept` run or pushed, its blocker's head is only seen, and no round or note came of it. */
+function assertLeftAlone(swept: Awaited<ReturnType<typeof sweptAfterTheBlockerMoved>>) {
+  const { entry, worktree, clone, branchedAt, own, moved } = swept;
+  assert.equal(gitIn(worktree, ["rev-parse", "HEAD"]), own, "nothing is merged into its branch");
+  assert.equal(pushedHead(clone), own, "nothing is pushed into its pull request");
+  assert.deepEqual(entry("NBF-2").stackBase, { key: "NBF-1", repo: "nbl-ui-netbox", branch: "nbf-1-fit", sha: branchedAt, seen: moved }, "no merge and no conflict is recorded");
+  assert.deepEqual([entry("NBF-2").phase, entry("NBF-2").rounds, entry("NBF-2").feedback], ["finished", undefined, undefined], "no round is queued");
+  assert.equal(rebaseNote(entry("NBF-2")), null);
+}
+
+/** NBF-2 finished with its pull request open and its workspace closed, ended as `outcome`, then its blocker's branch moved by writing `file`, and swept. */
+async function sweptAfterTheBlockerMoved(outcome: Outcome, file = "blocker.txt") {
+  const run = stackedRun("ticket-pool-stack-ended-");
+  run.setRun({ ...FINISHED_WATCHED, outcome, review: [PULL] });
+  const own = gitIn(run.worktree, ["rev-parse", "HEAD"]);
+  const moved = run.moveBlocker(file, "one\ntwo\n");
+  await run.pool.rebaseStacked();
+  return { ...run, own, moved };
+}
+
+/**
+ * NBF-2 with a conflict on its record and a newer head on its blocker's branch, swept while `change` is written to the run as the sweep asks git whether
+ * the recorded head was merged in by hand, which it does before it merges the newer one.
+ */
+async function sweptWhileChanged(change: Record<string, unknown>) {
+  let changeRun = (): void => {};
+  const git: PoolDeps["git"] = (cwd, args) => {
+    if (args[0] === "merge-base" && args.at(-1) === "HEAD") changeRun();
+    return defaultGit(cwd, args);
+  };
+  const run = stackedRun("ticket-pool-stack-meanwhile-", git);
+  const own = gitIn(run.worktree, ["rev-parse", "HEAD"]);
+  const conflict = { head: run.moveBlocker("blocker.txt", "one\ntwo\n"), files: ["blocker.txt"] };
+  run.setRun({ ...FINISHED_WATCHED, stackBase: { key: "NBF-1", repo: "nbl-ui-netbox", branch: "nbf-1-fit", sha: run.branchedAt, conflict } });
+  run.moveBlocker("blocker.txt", "one\ntwo\nthree\n");
+  changeRun = () => run.setRun(change);
+  await run.pool.rebaseStacked();
+  return { ...run, own };
+}
+
+/** The head `nbf-2` is at on the bare origin of `clone`: what the run's pull request shows, so it says whether anything was pushed. */
+const pushedHead = (clone: string): string => gitIn(clone, ["ls-remote", "origin", "refs/heads/nbf-2"]).split("\t")[0];
+
 /**
  * NBF-2 stacked on NBF-1's branch `nbf-1-fit`, in a clone of `nbl-ui-netbox` on a bare origin. Its worktree is on its own branch, with its own commit
  * to `ticket.txt`, and its `stack-base.json` names the commit it was branched at. `setRun` sets the run's fields, and `moveBlocker` commits to the
- * blocker's branch and pushes it, returning the new head.
+ * blocker's branch and pushes it, returning the new head. `git` stands in for the pool's git.
  */
-function stackedRun(prefix: string) {
+function stackedRun(prefix: string, git?: PoolDeps["git"]) {
   const { root, clone } = originAndClone(prefix);
   gitIn(clone, ["checkout", "-q", "-b", "nbf-1-fit"]);
   commitTo(clone, "blocker.txt", "one\n", "blocker: first");
   gitIn(clone, ["push", "-q", "origin", "nbf-1-fit"]);
   const branchedAt = gitIn(clone, ["rev-parse", "HEAD"]);
-  const made = setup(3, ["NBF-2"], { worktreeRoot: join(root, "tickets") }, { clones: { "nbl-ui-netbox": clone } });
+  const made = setup(3, ["NBF-2"], { worktreeRoot: join(root, "tickets") }, { clones: { "nbl-ui-netbox": clone }, git });
   const worktree = worktreePath(made.settings.worktreeRoot, "NBF-2", "nbl-ui-netbox");
   gitIn(clone, ["worktree", "add", "-q", "-b", "nbf-2", worktree, "origin/nbf-1-fit"]);
   commitTo(worktree, "ticket.txt", "ours\n", "ticket: its work");
@@ -2255,11 +2298,36 @@ test("A11-150: a conflicting merge at the board's round cap, at the head the las
 
 test("A11-150: a finished run with no pull request is merged in when its blocker moves, and a conflict there starts no round", async () => {
   const { pool, entry, worktree, branchedAt, setRun, moveBlocker } = stackedRun("ticket-pool-stack-no-pull-");
-  setRun({ phase: "finished", outcome: { kind: "checked", reason: "nothing to change" }, workspace: undefined, finishedAt: 1 });
+  setRun({ phase: "finished", outcome: { kind: "needs-human", reason: "no access to open one" }, workspace: undefined, finishedAt: 1 });
   const moved = moveBlocker("blocker.txt", "one\ntwo\n");
   await pool.rebaseStacked();
   assert.equal(gitIn(worktree, ["rev-parse", "HEAD^2"]), moved, "the blocker's new head is merged in, as for any stacked run");
   assert.deepEqual(entry("NBF-2").stackBase, { key: "NBF-1", repo: "nbl-ui-netbox", branch: "nbf-1-fit", sha: moved, merged: { from: branchedAt, to: moved, at: 100 } });
+});
+
+test("HEY-125: a moved blocker branch is not merged into the branch of a run a person stopped", async () => {
+  assertLeftAlone(await sweptAfterTheBlockerMoved({ kind: "stopped" }));
+});
+
+test("HEY-125: a moved blocker branch that conflicts records nothing for a run a person stopped, and starts no round", async () => {
+  assertLeftAlone(await sweptAfterTheBlockerMoved({ kind: "stopped" }, "ticket.txt"));
+});
+
+test("HEY-125: a moved blocker branch is not merged into the branch of a run that concluded", async () => {
+  for (const kind of ["checked", "done", "planned"] as const) assertLeftAlone(await sweptAfterTheBlockerMoved({ kind, reason: "nothing more to do" } as Outcome));
+});
+
+test("HEY-125: a finished run the board does not leave alone still has the moved blocker merged in and pushed", async () => {
+  const { worktree, clone, moved } = await sweptAfterTheBlockerMoved({ kind: "needs-human", reason: "which colour?" });
+  assert.equal(gitIn(worktree, ["rev-parse", "HEAD^2"]), moved);
+  assert.equal(pushedHead(clone), gitIn(worktree, ["rev-parse", "HEAD"]));
+});
+
+test("HEY-125: a run settled or queued again while the sweep looks for a hand-made merge is not merged into", async () => {
+  for (const change of [{ trackerState: "completed" }, { phase: "queued" }]) {
+    const { worktree, clone, own } = await sweptWhileChanged(change);
+    assert.deepEqual([gitIn(worktree, ["rev-parse", "HEAD"]), pushedHead(clone)], [own, own], `${JSON.stringify(change)}: nothing is merged or pushed`);
+  }
 });
 
 test("A11-150: a draft run whose blocker's moved branch conflicts records nothing and starts no round: its approval merges the base in", async () => {

@@ -590,12 +590,18 @@ const trackerSettled = (entry: ViewEntry): boolean => ["completed", "canceled", 
 
 /**
  * Whether the board brings a finished run's open pull requests up to date with their base (A11-293, {@link mergeBaseInto} in `pool-base-merge.ts`): every finished run with a pull request still open, whatever its status, Needs you included, since a
- * conflict rots just as well on a run waiting for a person. A run that concluded with nothing more to do, one a person stopped and one whose ticket the tracker settled are left alone, as {@link resumesOnConflict} leaves them. Whether a worker is woken
- * for the conflict is that function's.
+ * conflict rots just as well on a run waiting for a person. The runs {@link leftAlone} names are not, as {@link resumesOnConflict} leaves them. Whether a worker is woken for the conflict is that function's.
  */
 export function mergesBase(entry: ViewEntry): boolean {
+  return entry.phase === "finished" && openPulls(entry).length > 0 && !leftAlone(entry);
+}
+
+/**
+ * Whether the board writes nothing into the branch of the run `entry` any more: the run concluded with nothing more to do, a person stopped it, or the tracker settled its ticket. PURE.
+ */
+export function leftAlone(entry: ViewEntry): boolean {
   const kind = entry.outcome?.kind ?? "";
-  return entry.phase === "finished" && openPulls(entry).length > 0 && !CONCLUDED.has(kind) && kind !== "stopped" && !trackerSettled(entry);
+  return CONCLUDED.has(kind) || kind === "stopped" || trackerSettled(entry);
 }
 
 /** The fields of the board's publish run that the page reads: its workspace and pane are set once it runs, and dropped when it ends. */
