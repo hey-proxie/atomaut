@@ -15,6 +15,7 @@ const scratch = mkdtempSync(join(tmpdir(), "voice-listen-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 
 const WOKE = ["earcon wake", "intent wake"];
+const SLEPT = ["earcon sleep", "intent sleep"];
 
 test("a pause of a second in the middle of a sentence does not cut it: the sentence is forwarded once, as one message", async () => {
   const { did } = await listen(async (room) => {
@@ -104,7 +105,7 @@ test("a stop phrase over a playing reply kills it and interrupts the liaison, on
     await room.say("tell me more");
     await room.say("Stop.");
   }, { duplex: "full" });
-  assert.deepEqual(heard.did, [...WOKE, "interrupt", "intent stop"], "other speech over the reply is dropped");
+  assert.deepEqual(heard.did, [...WOKE, "interrupt", "intent stop", ...SLEPT], "other speech over the reply is dropped");
   assert.deepEqual(heard.accepted, []);
 });
 
@@ -121,7 +122,7 @@ test("a spoken stop reaches core's intent handler, which interrupts the speech a
     await room.say("claude stop");
   }, { duplex: "full", onIntent });
   assert.deepEqual(core, ["speech", "seat"]);
-  assert.deepEqual(ledger.read().map((line) => [line.direction, line.kind, line.intent]), [["in", "intent", "wake"], ["in", "intent", "stop"]]);
+  assert.deepEqual(ledger.read().map((line) => [line.direction, line.kind, line.intent]), [["in", "intent", "wake"], ["in", "intent", "stop"], ["in", "intent", "sleep"]]);
 });
 
 test("over a playing reply too, only a short utterance is transcribed: a long one cannot be a stop phrase, asleep or awake", async () => {
@@ -170,10 +171,21 @@ test("a stop does not wait for a forward still in flight", async () => {
   const heard = await listen(async (room, did) => {
     await room.say("hey claude write the report");
     await room.say("stop");
-    assert.deepEqual(did.slice(-2), ["interrupt", "intent stop"], "the first message is still being forwarded");
+    assert.deepEqual(did.slice(-4), ["interrupt", "intent stop", ...SLEPT], "the first message is still being forwarded");
     release();
   }, { forward: () => new Promise<void>((resolve) => { release = resolve; }) });
   assert.equal(heard.accepted.length, 1);
+});
+
+test("after a stop, talk in the room is not sent on: it waits for the wake phrase again", async () => {
+  const heard = await listen(async (room) => {
+    await room.say("hey claude write the report");
+    await room.say("stop");
+    await room.say("I was talking to someone else");
+    await room.say("hey claude");
+    await room.say("carry on");
+  });
+  assert.deepEqual(heard.accepted.map((event) => (event as { text?: string }).text), ["write the report", "carry on"]);
 });
 
 test("goodbye Claude puts it to sleep, and what is said afterwards is dropped", async () => {
@@ -269,7 +281,7 @@ test("HEY-72 barge-in: a stop phrase said over the reply, long enough to cut it,
     room.playing(true);
     await room.say("claude stop", { ms: 600 });
   }, OVER_THE_REPLY);
-  assert.deepEqual(awake.did, [...WOKE, "interrupt", "interrupt", "intent stop"]);
+  assert.deepEqual(awake.did, [...WOKE, "interrupt", "interrupt", "intent stop", ...SLEPT]);
   const asleep = await listen(async (room) => {
     room.playing(true);
     await room.say("stop", { ms: 600 });
