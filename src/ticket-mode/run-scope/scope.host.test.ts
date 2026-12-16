@@ -35,9 +35,12 @@ const ALLOCATOR = "const held = []; const more = setInterval(() => { held.push(B
 /** A child at once, then the allocator only on a line: a stdin that just closes, as when the test fails first, starts nothing. */
 const SCRIPT = `sleep 30 & echo $!; read go || { kill $!; exit 1; }; "$0" -e "$1"; echo "allocator $?"; read end; kill $!`;
 
+/** `systemd-run`'s arguments that start the shell in a scope that is no run's, as a new pane's shell is: run from inside a run, it would otherwise be born in that run's scope, and get none of its own. */
+const OUTSIDE_A_RUN = ["--user", "--scope", "--quiet", "--slice=app.slice", "--"];
+
 test("HEY-141: an allocator past the cap is killed alone, in a scope made around a shell that already had a child", { skip: whyNot(), timeout: 60_000 }, async (context) => {
   const before = boardState();
-  const shell = spawn("sh", ["-c", SCRIPT, process.execPath, ALLOCATOR], { stdio: ["pipe", "pipe", "ignore"] });
+  const shell = spawn("systemd-run", [...OUTSIDE_A_RUN, "sh", "-c", SCRIPT, process.execPath, ALLOCATOR], { stdio: ["pipe", "pipe", "ignore"] });
   context.after(() => { shell.stdin.end(); });
   const lines: string[] = [];
   shell.stdout.on("data", (chunk) => lines.push(...String(chunk).split("\n").filter(Boolean)));
