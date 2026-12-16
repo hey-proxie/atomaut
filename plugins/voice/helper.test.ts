@@ -123,6 +123,12 @@ test("the helper's socket is the user's alone, a stale one is removed, and it qu
   assert.match(source, /setVoiceProcessingEnabled\(true\)/);
 });
 
+test("voice processing does not turn down the Mac's other audio: ducking is set to its least, right after voice processing is on", () => {
+  const source = read("VoiceHelper.swift");
+  assert.match(source, /try input\.setVoiceProcessingEnabled\(true\)\n\s*keepOtherAudioLoud\(input\)\n/);
+  assert.match(source, /voiceProcessingOtherAudioDuckingConfiguration = AVAudioVoiceProcessingOtherAudioDuckingConfiguration\(enableAdvancedDucking: false, duckingLevel: \.min\)/);
+});
+
 test("the workflow builds on macOS only for a change to the helper, and never for a draft, and is not a required check", () => {
   const text = readFileSync(workflow, "utf8");
   assert.match(text, /paths:\n\s+- "plugins\/voice\/helper\/\*\*"/);
