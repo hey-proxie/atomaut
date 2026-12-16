@@ -167,7 +167,7 @@ test("(a) the tool installs through `pnpm add -D` as a git dependency pinned by 
 });
 
 test("(a) #4389 the pinned copy REFUSES where it is installed: Node 24 will not strip types under node_modules, and the package is raw source (the positive control for the runs below)", () => {
-  const run = pnpm(installed.project, "exec", "agent-org", "worktrees:prune");
+  const run = pnpm(installed.project, "--config.verify-deps-before-run=false", "exec", "agent-org", "worktrees:prune");
   assert.notEqual(run.status, 0, "the pinned copy ran in place, so the trap this row measured is gone and the copy below is no longer needed");
   assert.match(run.stderr, /ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING/);
 });

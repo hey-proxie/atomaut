@@ -14,6 +14,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { settleStamp, treeOfWorkingCopy } from "../src/lib/check-stamp.ts";
 import { sandboxGitEnv } from "../src/lib/git-env.ts";
 import { insideSlot, runUnderSlot, SuiteSlotRefusal } from "../src/suite-slots.ts";
 import { eslintEntryOf, isEntryScript, LINT_TARGETS, lintCacheDirectory, lintCacheKey, runKeyedEslint } from "./lint-cache.ts";
@@ -92,7 +93,8 @@ function slotRefused(cause: unknown): number {
   return 2;
 }
 
-/** The CLI: `check-changed.ts [--base <ref>] [--plan] [--fresh]`. `--plan` prints what would run and runs nothing. */
+/** The CLI: `check-changed.ts [--base <ref>] [--plan] [--fresh]`. `--plan` prints what would run and runs nothing.
+ * A run that passed stamps the tree it started on (a file edited while it ran was not checked), unless the caller named a `--base`, which may hold nothing to check; a failed one removes the stamp (`src/lib/check-stamp.ts`): the ticket-mode hook refuses a worker's push of any other tree (HEY-137). */
 export function main(argv: readonly string[], root: string): number {
   const options = parseArguments(argv);
   if (options === null) {
@@ -103,9 +105,21 @@ export function main(argv: readonly string[], root: string): number {
   const plan = planWithReuse(root, base, { fresh: options.fresh === true });
   console.log(describePlan(plan, root).join("\n"));
   if (options.plan) return 0;
+  const tree = treeToStamp(root);
   const failed = executePlan(root, plan);
+  settleStamp(root, failed, { tree, base: options.base });
   console.log(failed.length === 0 ? "\ncheck:changed: passed" : `\ncheck:changed: FAILED: ${failed.join(", ")}`);
   return failed.length === 0 ? 0 : 1;
+}
+
+/** The tree a pass in the checkout at `root` would be stamped with, or null when git cannot make one: the checks run all the same, and no stamp is left. */
+function treeToStamp(root: string): string | null {
+  try {
+    return treeOfWorkingCopy(root);
+  } catch (err) {
+    console.error(`check:changed: no stamp will be written, so a ticket worker's push will be refused: ${(err as Error).message}`);
+    return null;
+  }
 }
 
 /** Run every stage whatever the one before it did, so a single run reports every failure. Returns the failed stages. */
