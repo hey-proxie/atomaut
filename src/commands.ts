@@ -28,6 +28,7 @@ export const COMMANDS = {
   "fleet:batch-now": "fleet-gated-nightly.ts",
   "herdr-move:transcript": "install/herdr-move-transcript.ts",
   "herdr-upkeep:rows": "install/herdr-upkeep-rows.ts",
+  "herdr:restart-check": "install/herdr-restart-check.ts",
   "host:check": "host-units.ts",
   "host:install": "host-units.ts",
   "hygiene:report": "control-plane-hygiene.ts",
