@@ -2200,15 +2200,14 @@ async function sweptWhileChanged(change: Record<string, unknown>) {
   return { ...run, own };
 }
 
-/** NBF-2 with a conflict on its record, whose head was then merged into its branch by hand and pushed, swept once `fields` say how it stands. */
-async function sweptAfterAHandMerge(fields: Record<string, unknown>) {
+/** NBF-2 with a conflict on its record, whose head was then merged into its branch by hand and pushed, standing as `fields` say. */
+function handMergedRun(fields: Record<string, unknown>) {
   const run = stackedRun("ticket-pool-stack-hand-merged-");
   const conflicted = run.moveBlocker("blocker.txt", "one\ntwo\n");
   gitIn(run.worktree, [...identity, "merge", "-q", "--no-edit", conflicted]);
   gitIn(run.worktree, ["push", "-q", "origin", "HEAD:nbf-2"]);
   const merged = gitIn(run.worktree, ["rev-parse", "HEAD"]);
   run.setRun({ ...FINISHED_WATCHED, ...fields, stackBase: conflictedBase(run.branchedAt, conflicted) });
-  await run.pool.rebaseStacked();
   return { ...run, merged, conflicted };
 }
 
@@ -2336,18 +2335,17 @@ test("HEY-125: a moved blocker branch is not merged into the branch of a run tha
 });
 
 test("HEY-125: a conflict merged in by hand is still cleared for a run a person stopped", async () => {
-  const { entry, worktree, clone, merged, conflicted } = await sweptAfterAHandMerge({ outcome: { kind: "stopped" } });
+  const { pool, entry, worktree, clone, merged, conflicted } = handMergedRun({ outcome: { kind: "stopped" } });
+  await pool.rebaseStacked();
   assert.deepEqual([entry("NBF-2").stackBase?.conflict, entry("NBF-2").stackBase?.sha, rebaseNote(entry("NBF-2"))], [undefined, conflicted, null]);
   assert.deepEqual([gitIn(worktree, ["rev-parse", "HEAD"]), pushedHead(clone)], [merged, merged], "clearing writes nothing into the branch");
 });
 
 test("HEY-125: a conflict merged in by hand is still cleared for a run the tracker settled, its blocker's branch deleted", async () => {
-  const { pool, entry, clone, worktree, setRun, merged, conflicted } = await sweptAfterAHandMerge({ trackerState: "completed" });
-  assert.deepEqual([entry("NBF-2").stackBase?.conflict, entry("NBF-2").stackBase?.sha, rebaseNote(entry("NBF-2"))], [undefined, conflicted, null]);
+  const { pool, entry, worktree, clone, merged, conflicted } = handMergedRun({ trackerState: "completed" });
   gitIn(clone, ["push", "-q", "origin", "--delete", "nbf-1-fit"]);
-  setRun({ stackBase: conflictedBase(conflicted, conflicted) });
   await pool.rebaseStacked();
-  assert.equal(entry("NBF-2").stackBase?.conflict, undefined, "a merged blocker's branch is gone, and the merge by hand is still seen");
+  assert.deepEqual([entry("NBF-2").stackBase?.conflict, entry("NBF-2").stackBase?.sha, rebaseNote(entry("NBF-2"))], [undefined, conflicted, null]);
   assert.deepEqual([gitIn(worktree, ["rev-parse", "HEAD"]), pushedHead(clone)], [merged, merged], "clearing writes nothing into the branch");
 });
 
