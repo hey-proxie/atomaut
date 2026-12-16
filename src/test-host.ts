@@ -12,7 +12,7 @@
  *     the machine's `~/.cache/a11ign` (HEY-96).
  *   - THE HOME (A11-587): `HOME` is an empty directory of the run's too, and a ticket run's variables (`AGENT_ORG_TICKET`, `GH_CONFIG_DIR`) are taken out. On the
  *     agents host a test run otherwise read the machine's `~/.cache/a11ign` (its canary turns the gate's flags ON) and ran as the ticket worker; CI has neither.
- *     So are the variables the host's `gh` wrapper routes by (`GH_ROUTING_ENV`, HEY-133), so that the wrapper refuses a test's `gh` call and sends nothing.
+ *     So are the variables the host's `gh` wrapper routes by (`GH_ROUTING_ENV`, HEY-133), so that the wrapper refuses a `gh` call that inherits the run's environment, and sends nothing.
  *   - THE SENTINEL: the files of the live host are fingerprinted before and after, and a run during which one changed fails. It only reads. It is what
  *     catches a write through a path the override did not cover.
  *
