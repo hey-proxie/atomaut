@@ -251,6 +251,10 @@ export type Entry = Readonly<{
    * when the run ends without a pull request. Kept until it is put back, so it survives a restart and a retry. See {@link recordMove}.
    */
   movedFrom?: StateMove;
+  /**
+   * The ticket this queued run's was filed as on the board that owns its moved repository (HEY-138), written as soon as that board answers: a move whose later steps failed is finished from it, and files nothing a second time.
+   */
+  refiled?: Readonly<{ key: string; url: string; board: string; repo: string; movedTo: string }>;
   /** The ticket's state type in the tracker once the run has finished, as last read. */
   trackerState?: string;
   /** The state of each of the ticket's pull requests by URL once the run has finished, as last read: a run whose pull requests merged is done. */

@@ -23,8 +23,8 @@ import { readBoardKey } from "./board-key.ts";
 import { createRemotes, localTerminal, redact, Unreachable, type Link, type Remotes } from "./remote.ts";
 
 export type LocalConnection = Readonly<{ name: string; kind: "local" }>;
-export type SshConnection = Readonly<{ name: string; kind: "ssh"; ssh: string; agentOrg: string }>;
-export type HttpsConnection = Readonly<{ name: string; kind: "https"; origin: string; keyFile: string }>;
+export type SshConnection = Readonly<{ name: string; kind: "ssh"; ssh: string; agentOrg: string; repos?: readonly string[] }>;
+export type HttpsConnection = Readonly<{ name: string; kind: "https"; origin: string; keyFile: string; repos?: readonly string[] }>;
 export type Connection = LocalConnection | SshConnection | HttpsConnection;
 
 /** The connections read, why the file was refused or null, and the profiles file read in its place or null. */
@@ -41,9 +41,10 @@ export type Target = Readonly<{
 const NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/;
 const SSH_TARGET = /^[A-Za-z0-9_.@:/[\]%][A-Za-z0-9_.@:/[\]%-]*$/;
 const COMMAND = /^[A-Za-z0-9_./~][A-Za-z0-9_./~-]*$/;
+const REPOSITORY = /^[A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9._-]+$/;
 const DEFAULT_AGENT_ORG = "agent-org";
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
-const FIELDS = ["local", "ssh", "agentOrg", "https", "keyFile"];
+const FIELDS = ["local", "ssh", "agentOrg", "https", "keyFile", "repos"];
 const IMPLICIT: readonly Connection[] = [{ name: "local", kind: "local" }];
 const KEY_FILE_REMEDIES = { missing: "copy that instance's board.key there, with mode 600", remake: "copy that instance's board.key there again, with mode 600" };
 
@@ -101,16 +102,33 @@ function parseConnection(name: string, entry: unknown, home: string): Connection
     return { name, kind: "local" };
   }
   if (fields.ssh !== undefined) {
-    takesOnly(["ssh", "agentOrg"], "reached over ssh");
+    takesOnly(["ssh", "agentOrg", "repos"], "reached over ssh");
     if (typeof fields.ssh !== "string" || !SSH_TARGET.test(fields.ssh)) {
       throw new Error(`connection ${name}: ssh must be an ssh target such as "agents" or "me@host", not starting with - and with no spaces or shell characters`);
     }
     const agentOrg = fields.agentOrg ?? DEFAULT_AGENT_ORG;
     if (typeof agentOrg !== "string" || !COMMAND.test(agentOrg)) throw new Error(`connection ${name}: agentOrg must be a plain path to agent-org on that machine`);
-    return { name, kind: "ssh", ssh: fields.ssh, agentOrg };
+    return { name, kind: "ssh", ssh: fields.ssh, agentOrg, ...ownedRepos(name, fields.repos) };
   }
-  takesOnly(["https", "keyFile"], "reached over https");
-  return { name, kind: "https", origin: instanceOrigin(name, fields.https), keyFile: keyFilePath(name, fields.keyFile, home) };
+  takesOnly(["https", "keyFile", "repos"], "reached over https");
+  return { name, kind: "https", origin: instanceOrigin(name, fields.https), keyFile: keyFilePath(name, fields.keyFile, home), ...ownedRepos(name, fields.repos) };
+}
+
+/**
+ * The `repos` of connection `name` as its entry holds them, or nothing when it names none. THROWS for a value that is not a list of `owner/name`.
+ *
+ * A CONNECTION TO ANOTHER INSTANCE MAY NAME THE REPOSITORIES ITS BOARD OWNS (HEY-138): the board files there what it would otherwise file here for a repository that moved to one of them (`repo-holds/owning-board.ts`). This
+ * machine's instance takes none: it is the board that is filing, so it is never another one to file on.
+ *
+ * @param name the connection's name
+ * @param value its entry's `repos`
+ */
+function ownedRepos(name: string, value: unknown): Readonly<{ repos?: readonly string[] }> {
+  if (value === undefined) return {};
+  if (!Array.isArray(value) || !value.every((repo): repo is string => typeof repo === "string" && REPOSITORY.test(repo))) {
+    throw new Error(`connection ${name}: repos must be a list of the repositories its board owns, each as "owner/name"`);
+  }
+  return { repos: value };
 }
 
 function keyFilePath(name: string, value: unknown, home: string): string {

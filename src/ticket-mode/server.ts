@@ -30,6 +30,8 @@ import { decisionRoute } from "./decision-route.ts";
 import { type McpRouteDeps, mcpRoutes } from "./mcp-routes.ts";
 import type { QueuedWritten } from "./pool-context.ts";
 import { repoHoldRoute } from "./repo-holds/release-route.ts";
+import { moveRoute, type MoveRequest, type MoveRouteDeps } from "./repo-holds/move-route.ts";
+import { fileOnOwningBoard, movedRepoNamed, owningBoardDeps, type OwningBoardDeps } from "./repo-holds/owning-board.ts";
 import { gateReviewJudge, loadReviewerGate, reviewedRepositoriesOf, warmOrigins } from "./reviewer-port.ts";
 import { reviewingBeforeActivation } from "../plugins/reviewing-helpers.ts";
 import { defaultHerdr } from "./pool-herdr.ts";
@@ -564,7 +566,7 @@ async function routeApi(board: Board, method: string, path: string, body: Json, 
     ?? (await settingsEditRoute(board, method, path, body))
     ?? (await pluginActionRoute(board, method, path, body))
     ?? (await queueActionRoute(board, method, path, body))
-    ?? (await repoHoldRoute({ store: board.store, clones: board.settings.clones, origins: () => warmOrigins(board.settings.clones, board.now), wake: board.wake, view: () => queueView(board) }, method, path))
+    ?? (await movedRepoRoutes(board, { method, path, body }))
     ?? (await mcpRoutes(mcpDepsOf(board), method, path, body, query))
     ?? readinessAnswer(board, method, path, body)
     ?? afterMergeRoute({ stateDir: board.settings.stateDir, now: board.now }, method, path, body)
@@ -576,6 +578,17 @@ async function routeApi(board: Board, method: string, path: string, body: Json, 
 }
 
 /**
+ * The routes of a held repository: a person's release of its hold (HEY-109), and the move of a queued run to the board that owns it (HEY-138).
+ *
+ * @param board what holds the queue, the clones and the pool
+ * @param request the request's method, path and body
+ */
+async function movedRepoRoutes(board: Board, request: MoveRequest): Promise<[number, unknown] | undefined> {
+  const released = await repoHoldRoute({ store: board.store, clones: board.settings.clones, origins: () => warmOrigins(board.settings.clones, board.now), wake: board.wake, view: () => queueView(board) }, request.method, request.path);
+  return released ?? moveRoute(moveDepsOf(board), request);
+}
+
+/**
  * What the MCP routes act on (A11-476, A11-477): the tracker, the clock, the code host, and the repositories a bare `repo#n` is resolved against, the dependency sweep's when a test names them, else the reviewer gate's;
  * the pool's read of a run's terminal (A11-479) and its review by hand (HEY-5), when the pool has them; the address of the board's page (A11-480), from the exposure, as the terminal's is; and the host file a setting is read and set in (A11-504).
  */
@@ -583,7 +596,27 @@ function mcpDepsOf(board: Board): McpRouteDeps {
   const { deps } = board;
   const { readPane, review } = board.pool;
   return { source: board.source, now: board.now, codeHost: deps.codeHost, repositories: async () => deps.repositories?.() ?? gateRepositories(deps.settings.clones),
-    pageAddress: () => pageAddressOf(deps.exposure, deps.settings.uiPort), ...(readPane === undefined ? {} : { pane: readPane }), ...(review === undefined ? {} : { review }), settings: settingKeysOf(board), ...limitNotesOf(board) };
+    pageAddress: () => pageAddressOf(deps.exposure, deps.settings.uiPort), ...(readPane === undefined ? {} : { pane: readPane }), ...(review === undefined ? {} : { review }), settings: settingKeysOf(board), ...limitNotesOf(board),
+    movedRepo: (repo) => movedRepoNamed(board.store.get(), repo), fileElsewhere: (movedTo, filing) => fileOnOwningBoard(owningDepsOf(board), movedTo, filing) };
+}
+
+/**
+ * How this board finds and reaches the board that owns a moved repository (HEY-138).
+ *
+ * @param board its settings name this instance's port and key file
+ */
+function owningDepsOf(board: Pick<Board, "settings">): OwningBoardDeps {
+  return owningBoardDeps({ port: board.settings.port, keyPath: boardKeyPath(board.settings.stateDir) });
+}
+
+/**
+ * What the move of a moved repository's queued run acts on (HEY-138): the queue, the tracker, the pool's Remove and the owning board.
+ *
+ * @param board what holds them
+ */
+function moveDepsOf(board: Board): MoveRouteDeps {
+  const { store, source, now, pool, wake } = board;
+  return { store, source, now, remove: (key) => pool.remove(key), wake, owning: owningDepsOf(board) };
 }
 
 /** What the write route tells of the tracker's plan limit (A11-535), into `stateDir`'s record at `now`: a refused new ticket is reported in `needs_attention` at once, and a filed one ends the report. */

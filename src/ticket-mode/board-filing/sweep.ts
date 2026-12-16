@@ -7,14 +7,18 @@
  *    once. "No ticket" is the ledger (`ledger.ts`: not filed here in the last 7 days), then the tracker's open tickets that name the target, then its tickets closed in the last 7 days that name it. A search that fails is an
  *    unknown, not a clear: nothing is filed for it this pass, and the next pass asks again. A `stalled` item that names a ticket (a run, or a pull request a run holds) is about a ticket the tracker already has, so it is never filed (`detectors.ts`): a stalled pull request that no ticket holds is.
  * 2. THE WORKERS' FINDINGS. A worker that finds a defect outside its ticket's Region writes `found-on-path.json` in its ticket's folder (`found.ts`), and the board files it, relates it to the worker's ticket, and never lets the
- *    worker call the tracker. A finding that names an existing ticket is related to it instead, and one that names an escalation item is held.
+ *    worker call the tracker. A finding that names an existing ticket is related to it instead, and one that names an escalation item is held. A finding of a run whose repository moved (HEY-138) is never filed or related here: it is
+ *    filed on the board that owns the repository (`../repo-holds/owning-board.ts`), or held while no connection names that board.
  *
- * GUARD RAILS. At most `tickets.filing.dailyCap` tickets a UTC day, the board's and the workers' together (10 by default). A finding in the escalation list's areas, a candidate past the cap and every candidate while the tracker is
+ * GUARD RAILS, for what this board's own tracker is given. At most `tickets.filing.dailyCap` tickets a UTC day, the board's and the workers' together (10 by default). A finding in the escalation list's areas, a candidate past the cap and every candidate while the tracker is
  * near or at its issue limit (A11-535's `tracker-full` signal) are not filed: each is a `filing-held` signal, which `needs_attention` lists. NOTHING FILED IS EVER QUEUED OR MOVED: the operator run (A11-555) or a person queues it.
  */
+import { boardKeyPath } from "../board-key.ts";
 import { loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { log, messageOf } from "../pool-state.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { fileOnOwningBoard, type MovedRepo, movedRepoOf, ownerWanted, owningBoardDeps, type OwningBoardDeps, owningConnection } from "../repo-holds/owning-board.ts";
 import type { Ticket } from "../source.ts";
 import { ticketDir } from "../ticket-paths.ts";
 import { noteFiled, noteRefused } from "../tracker-upkeep/sweep.ts";
@@ -36,6 +40,9 @@ type Say = (line: string) => void;
 /** What a ticket is filed with, beyond what every filing shares: its title and description, who it is filed as and the Decisions entry's text. */
 type Filing = Readonly<{ title: string; description: string; who: string; decision: string }>;
 
+/** A finding, and the key of the run whose worker found it. */
+type RunFinding = Readonly<{ runKey: string; found: Finding }>;
+
 /** What {@link FilingPass.fileUnlessCovered} is asked: the id, the text a search looks for, the filing, and what is done with a ticket that covers it. */
 type Ask = Readonly<{ id: string; text: string; filing: Filing; onCovered: (key: string) => Promise<void> }>;
 
@@ -52,20 +59,28 @@ const said = new WeakMap<PoolContext, Set<string>>();
  * tried again at the next refresh.
  * @param ctx the board
  * @param say where a line is said, the board's log unless a test replaces it
+ * @param owning how the board that owns a moved repository is found and reached
  */
-export async function syncBoardFiling(ctx: PoolContext, say: Say = log): Promise<void> {
+export async function syncBoardFiling(ctx: PoolContext, say: Say = log, owning: OwningBoardDeps = owningBoardOf(ctx)): Promise<void> {
   if (ctx.source.createTicket === undefined || ctx.source.search === undefined || running.has(ctx)) return;
   running.add(ctx);
-  await runPass(ctx, once(ctx, say)).catch((err: unknown) => say(`board filing: the pass failed: ${messageOf(err)}`)).finally(() => running.delete(ctx));
+  await runPass(ctx, once(ctx, say), owning).catch((err: unknown) => say(`board filing: the pass failed: ${messageOf(err)}`)).finally(() => running.delete(ctx));
 }
+
+/**
+ * How `ctx`'s board finds and reaches the board that owns a moved repository.
+ * @param ctx the board
+ */
+const owningBoardOf = (ctx: PoolContext): OwningBoardDeps => owningBoardDeps({ port: ctx.settings.port, keyPath: boardKeyPath(ctx.settings.stateDir) });
 
 /**
  * One pass: the detector items, then the workers' findings, then the ledger and the held signals written, whatever failed.
  * @param ctx the board
  * @param say where a line is said
+ * @param owning how the board that owns a moved repository is reached
  */
-async function runPass(ctx: PoolContext, say: Say): Promise<void> {
-  const pass = new FilingPass(ctx, say);
+async function runPass(ctx: PoolContext, say: Say, owning: OwningBoardDeps): Promise<void> {
+  const pass = new FilingPass(ctx, say, owning);
   try {
     await pass.run();
   } finally {
@@ -132,15 +147,18 @@ class FilingPass {
   private readonly ctx: PoolContext;
   private readonly say: Say;
   private readonly at: number;
+  private readonly owning: OwningBoardDeps;
 
   /**
    * A pass of `ctx`'s board at its clock's time, from its signals and its ledger. THROWS when either cannot be read.
    * @param ctx the board
    * @param say where a line is said
+   * @param owning how the board that owns a moved repository is reached
    */
-  constructor(ctx: PoolContext, say: Say) {
+  constructor(ctx: PoolContext, say: Say, owning: OwningBoardDeps) {
     this.ctx = ctx;
     this.say = say;
+    this.owning = owning;
     this.at = ctx.now();
     this.signals = loadSignals(ctx.settings.stateDir);
     this.candidates = candidatesOf(this.signals);
@@ -169,7 +187,7 @@ class FilingPass {
 
   /** Each finding in the files of the runs on the queue, filed, related or held. */
   private async fileFindings(): Promise<void> {
-    for (const { ticket } of this.ctx.store.get().entries) await this.fileRunFindings(ticket.key);
+    for (const entry of this.ctx.store.get().entries) await this.fileRunFindings(entry);
   }
 
   /**
@@ -319,34 +337,75 @@ class FilingPass {
    * @param error the tracker's words
    */
   private refused(id: string, error: string): null {
-    this.say(`board filing: ${id} was not filed: ${error}`);
     this.full = this.full || LIMIT_REFUSAL.test(error);
-    this.hush(id);
+    this.notFiled(id, error);
     return null;
   }
 
   /**
-   * Each finding of the run `key`'s file, and a line for each thing in it that was dropped.
-   * @param key the run's ticket key
+   * Say that `id` was not filed, for `why`, and leave it alone for a while.
+   * @param id the item's or finding's id
+   * @param why the refusing board's or tracker's words
    */
-  private async fileRunFindings(key: string): Promise<void> {
-    const { findings, skipped } = readFindings(ticketDir(this.ctx.settings, key), key);
-    skipped.forEach((line) => this.say(`board filing: ${line}`));
-    for (const finding of findings) await this.fileFinding(key, finding);
+  private notFiled(id: string, why: string): void {
+    this.say(`board filing: ${id} was not filed: ${why}`);
+    this.hush(id);
   }
 
   /**
-   * The finding `found` of the run `runKey`'s worker: held when it names an escalation item; related to the ticket it names; else filed or held, and related to the run's ticket. Recorded in the ledger by (run, title), so the
-   * next pass does nothing for it.
-   * @param runKey the run's ticket key
+   * Each finding of the file of the run `entry`, and a line for each thing in it that was dropped.
+   * @param entry the run
+   */
+  private async fileRunFindings(entry: Entry): Promise<void> {
+    const { key } = entry.ticket;
+    const { findings, skipped } = readFindings(ticketDir(this.ctx.settings, key), key);
+    skipped.forEach((line) => this.say(`board filing: ${line}`));
+    for (const finding of findings) await this.fileFinding(entry, finding);
+  }
+
+  /**
+   * The finding `found` of the worker of the run `entry`: held when it names an escalation item; sent to the board that owns the run's repository when that moved; related to the ticket it names; else filed or held, and related to
+   * the run's ticket. Recorded in the ledger by (run, title), so the next pass does nothing for it.
+   * @param entry the run
    * @param found the finding
    */
-  private async fileFinding(runKey: string, found: Finding): Promise<void> {
+  private async fileFinding(entry: Entry, found: Finding): Promise<void> {
+    const runKey = entry.ticket.key;
     const id = `${FOUND_PREFIX}${runKey}:${findingHash(found.title)}`;
     if (this.isSettled(id)) return;
     if (found.escalation !== null) return this.holdEscalated(id, runKey, found);
+    const moved = movedRepoOf(entry, this.ctx.store.get());
+    if (moved !== undefined) return this.fileMoved(id, moved, { runKey, found });
     if (found.existing !== null) return this.relate(id, runKey, found.existing);
     await this.fileOrHold(id, runKey, found);
+  }
+
+  /**
+   * File the finding on the board that owns where its repository moved, or hold it while no connection names that board. Nothing is filed or related here, and neither this board's cap nor its tracker's room is spent.
+   * @param id the finding's id
+   * @param moved the run's repository and where it went
+   * @param of the run's ticket key and the finding
+   */
+  private async fileMoved(id: string, moved: MovedRepo, of: RunFinding): Promise<void> {
+    const read = this.owning.read();
+    if (owningConnection(moved.movedTo, read) !== undefined) return this.sendToOwner(id, moved, of);
+    const reason = `${of.runKey}'s worker found "${of.found.title}" in ${moved.repo}, which moved to ${moved.movedTo}: not filed on this board`;
+    this.hold(id, { key: null, since: null, reason, act: `${ownerWanted(moved.movedTo, read.refusal)} and the board files it there on its next pass` });
+  }
+
+  /**
+   * Send the finding to the owning board, and record what it filed; a refusal is said and leaves the finding alone for a while.
+   * @param id the finding's id
+   * @param moved the run's repository and where it went
+   * @param of the run's ticket key and the finding
+   */
+  private async sendToOwner(id: string, moved: MovedRepo, of: RunFinding): Promise<void> {
+    const { title, description, who } = filingOfFinding(of.runKey, of.found);
+    const answer = await fileOnOwningBoard(this.owning, moved.movedTo, { title, description, who, priority: "none" });
+    if ("refused" in answer) return this.notFiled(id, answer.refused);
+    this.ledger = withFiled(this.ledger, id, { key: answer.filed.key, now: this.at, counted: false });
+    saveLedger(this.ctx.settings.stateDir, this.ledger);
+    this.say(`board filing: filed ${answer.filed.key} on ${answer.filed.board} for ${id}: ${moved.repo} moved to ${moved.movedTo}`);
   }
 
   /**

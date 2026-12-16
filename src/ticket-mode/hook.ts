@@ -146,12 +146,12 @@ const MARK_REFUSAL: Refusal = { pattern: new RegExp(`\\b(?:${BOARD_FILES.map(esc
 
 /**
  * The board's key and its queue actions are a person's (A11-250). The server's one boundary is the key, and a run is the same Unix user as the file that holds it: a run that read the key could call the answer route
- * and write a decision into its own ticket, which only a person's answer may do. So no run names the key's file in a command or opens it with a file tool, and none names a queue action route (`/api/queue/<key>/<verb>`) or a tracker write route (`/api/tracker/...`, A11-476: a run never calls these routes, and the board files a worker's findings for it from `found-on-path.json`, A11-554; A11-507 adds `unlink`). The read of a ticket's text (`/api/tracker/<KEY>/text`, A11-507) writes nothing and is let through.
+ * and write a decision into its own ticket, which only a person's answer may do. So no run names the key's file in a command or opens it with a file tool, and none names a queue action route (`/api/queue/<key>/<verb>`) or a tracker write route (`/api/tracker/...`, A11-476: a run never calls these routes, and the board files a worker's findings for it from `found-on-path.json`, A11-554; A11-507 adds `unlink`, HEY-138 `move`). The read of a ticket's text (`/api/tracker/<KEY>/text`, A11-507) writes nothing and is let through.
  */
 const KEY_FILE = basename(boardKeyPath(""));
 const BOARD_KEY_REFUSAL: Refusal = { pattern: new RegExp(`(?<![\\w.-])${escapeRegExp(KEY_FILE)}(?![\\w.-])`),
   why: `the board's key (${KEY_FILE}) is the person's: a run may not name it, and the board's API answers only to it` };
-const BOARD_ROUTE_REFUSAL: Refusal = { pattern: /\/api\/queue\/[^\s/'"]+\/[a-z-]+|\/api\/tracker\/(?:tickets\b|[^\s/'"]+\/(?:comment|state|link|unlink)\b)/,
+const BOARD_ROUTE_REFUSAL: Refusal = { pattern: /\/api\/queue\/[^\s/'"]+\/[a-z-]+|\/api\/tracker\/(?:tickets\b|[^\s/'"]+\/(?:comment|state|link|unlink|move)\b)/,
   why: "the board's queue actions and tracker writes are the person's, and the answer and decision routes alone write a ticket's Decisions" };
 /** The board's pull request routes (A11-477, A11-506, HEY-5): a run never reads a pull request through the person's key, nor closes, arms or reviews one. Only these paths, so a repository's own `api/pulls/` files are let through. */
 const BOARD_PULL_ROUTE_REFUSAL: Refusal = { pattern: /\/api\/pulls\/(?:record|close|arm|rerun|rebase|review)(?=[?#'"\s\\]|$)/, why: "the board's pull request routes are the person's: a run never closes, arms, reruns, rebases or reviews a pull request through the board" };

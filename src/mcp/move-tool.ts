@@ -1,0 +1,64 @@
+// @ts-check
+/**
+ * `agent-org mcp`'s move_ticket (HEY-138): move a queued run of a moved repository to the board that owns it, in one call.
+ *
+ * THE BOARD'S ROUTE DOES THE MOVE (`ticket-mode/repo-holds/move-route.ts`): it files the ticket on the owning board, then comments on it here, records the move in its Decisions, cancels it and removes the run. A refusal is the
+ * board's own sentence, unchanged. It is the person's: one of the tools the ticket hook refuses to every run under any server name (`tool-names.ts`).
+ */
+import { actionTool, type ActionDeps } from "./action-tools.ts";
+import { type Args, CONFIRM_SCHEMA, confirmRefusal, KEY_SCHEMA, keyArg, objectSchema, optionalText } from "./args.ts";
+import type { Tool, ToolAnswer } from "./protocol.ts";
+
+/** A move cancels a ticket and removes a run here, and files one on another board, which is outside this one. */
+const MOVES = { readOnlyHint: false, destructiveHint: true, openWorldHint: true } as const;
+
+/** How long a move may take: the owning board files a ticket, and then this one writes its tracker. */
+const MOVE_MS = 90_000;
+
+/** What the route answers once the ticket is filed elsewhere: `failed` names the step that did not finish here. */
+type Moved = Readonly<{ key: string; filed: Readonly<{ key: string; url: string; board: string }>; state?: string; done: readonly string[]; failed?: string }>;
+
+/**
+ * The move_ticket tool.
+ *
+ * @param deps the board it moves through
+ */
+export function moveTools(deps: ActionDeps): Tool[] {
+  return [
+    actionTool({ name: "move_ticket", title: "Move a ticket to the board that owns its repository", annotations: MOVES,
+      inputSchema: objectSchema({ key: KEY_SCHEMA, state: { type: "string", description: "the state the ticket is left in here; Canceled when left out" },
+        who: { type: "string", description: "the name the Decisions entry is headed with; the tracker's name for the key's person when left out" }, confirm: CONFIRM_SCHEMA }, ["key", "confirm"]),
+      description: "Move a queued run whose repository moved to the board that owns it (the connection in connections.json that lists the repository in repos): the ticket is filed there with its text, then commented on, recorded in its "
+        + "Decisions and cancelled here, and the run is removed from the queue. Refused for a run that is not held for a moved repository. Needs confirm: true." }, (args) => moveTicket(deps, args)),
+  ];
+}
+
+/**
+ * `move_ticket(key, state?, who?, confirm)`: the board's move, answered in one line. A move that filed the ticket and did not finish is an error that names the new ticket.
+ *
+ * @param deps the board
+ * @param args the call's arguments
+ */
+async function moveTicket(deps: ActionDeps, args: Args): Promise<ToolAnswer> {
+  const key = keyArg(args);
+  const state = optionalText(args, "state");
+  const who = optionalText(args, "who");
+  const unconfirmed = confirmRefusal(args, `moving ${key} to another board`);
+  if (unconfirmed !== null) return unconfirmed;
+  const body = { ...(state === undefined ? {} : { state }), ...(who === undefined ? {} : { who }), confirm: true };
+  const moved = (await deps.board.send(`/api/tracker/${encodeURIComponent(key)}/move`, body, { timeoutMs: MOVE_MS })) as Moved;
+  return answerOf(key, moved);
+}
+
+/**
+ * The tool's line for a move the board answered: done, or filed elsewhere and not finished here, which is an error.
+ *
+ * @param key the ticket's key here
+ * @param moved what the route answered
+ */
+function answerOf(key: string, moved: Moved): ToolAnswer {
+  const { filed, failed } = moved;
+  if (failed === undefined) return { text: `moved ${key} to ${filed.key} on ${filed.board}: ${filed.url}; ${key} is ${moved.state} and off the queue` };
+  const done = moved.done.length === 0 ? "nothing else was done" : `done: ${moved.done.join(", ")}`;
+  return { text: `filed ${filed.key} on ${filed.board}: ${filed.url}, but ${key} is not fully moved (${failed}; ${done}). Call move_ticket again to finish it: it files nothing twice`, isError: true };
+}

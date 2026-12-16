@@ -13,14 +13,19 @@
 import { WHO_CHARS, withDecision } from "./answer-decision.ts";
 import { firstLine, recordDecision } from "./decision-route.ts";
 import { badName, dateOf, nameOf } from "./pool-answer.ts";
+import { type ElsewhereFiling, ownerWanted, type OwnerAnswer } from "./repo-holds/owning-board.ts";
 import { type FiledTicket, LINK_KINDS, type LinkKind, PRIORITIES, type Priority, type TicketSource } from "./source.ts";
 
 /**
  * What the routes write through, and the clock a Decisions entry is dated by. `noteRefused` is told the tracker's words when it refuses a new ticket for its plan's limit, and `noteFiled` when it files one (A11-535), so
  * the board reports a full tracker at once and stops once it takes tickets again; a board that reports none passes neither. Each answers null once recorded, else the sentence why not, which the answer carries: the
- * answer is still the tracker's.
+ * answer is still the tracker's. `movedRepo` (HEY-138) says where the repository of a clone went when the board holds it for that, and `fileElsewhere` files on the board that owns it there; a caller that names no repository passes neither.
  */
-export type TrackerWriteDeps = Readonly<{ source: TicketSource; now: () => number; noteRefused?: (message: string) => string | null; noteFiled?: () => string | null }>;
+export type TrackerWriteDeps = Readonly<{
+  source: TicketSource; now: () => number; noteRefused?: (message: string) => string | null; noteFiled?: () => string | null;
+  movedRepo?: (repo: string) => Readonly<{ movedTo: string }> | undefined;
+  fileElsewhere?: (movedTo: string, filing: ElsewhereFiling) => Promise<OwnerAnswer>;
+}>;
 
 /** The words a tracker refuses a new ticket with when its plan's limit is reached: Linear's "usage limit exceeded" (2026-12-05). */
 export const LIMIT_REFUSAL = /usage limit exceeded/i;
@@ -35,6 +40,8 @@ export const TEXT_CHARS = 50_000;
 /** The most characters of the reason a state move, a link or an unlink is recorded with: a Decisions entry's limit. */
 const REASON_CHARS = 4_000;
 const TICKET_KEY = /^[A-Za-z0-9_-]+$/;
+/** A clone key as the host file names it: a repository's name, never a path. */
+const CLONE_KEY = /^[A-Za-z0-9._-]+$/;
 
 /** How a relation reads in a Decisions entry and an answer. */
 export const LINK_WORDS: Readonly<Record<LinkKind, string>> = { blocks: "blocks", related: "is related to", duplicate: "is a duplicate of" };
@@ -48,6 +55,9 @@ export const whoOf = (body: Body): Readonly<{ who?: string }> => (typeof body.wh
 
 /** Whether `value` is a ticket's key, or not given at all. PURE. */
 const isKeyOrNone = (value: unknown): boolean => value === undefined || value === null || (typeof value === "string" && TICKET_KEY.test(value));
+
+/** Whether `value` is a clone key, or not given at all. PURE. */
+const isCloneKeyOrNone = (value: unknown): boolean => value === undefined || (typeof value === "string" && CLONE_KEY.test(value));
 
 /**
  * The tracker write routes: `POST /api/tracker/tickets` files a ticket, and `POST /api/tracker/<KEY>/comment`, `/state`, `/link` and `/unlink` comment on, move, relate and unrelate one. Undefined for any other request. A malformed
@@ -168,10 +178,33 @@ async function commentOn(deps: TrackerWriteDeps, key: string, body: Body): Promi
   return [200, { key }];
 }
 
-/** `POST /api/tracker/tickets` with `{ title, description, priority?, parent?, who?, confirm }`: the ticket filed, its Decisions entry already in its description. */
+/** `POST /api/tracker/tickets` with `{ title, description, priority?, parent?, repo?, who?, confirm }`: the ticket filed, its Decisions entry already in its description, or sent to the board that owns `repo` when it moved. */
 async function fileTicket(deps: TrackerWriteDeps, body: Body): Promise<Answer> {
   const refusal = commonRefusal(body, "filing a ticket") ?? ticketRefusal(body);
   if (refusal !== null) return refuse(400, refusal);
+  const moved = movedRepositoryOf(deps, body);
+  return moved === undefined ? fileHere(deps, body) : fileOnOwner(deps, body, moved);
+}
+
+/**
+ * The clone `body` names and where its repository went, when the board holds it because it moved.
+ *
+ * @param deps what says where a clone's repository went
+ * @param body the request's body
+ */
+function movedRepositoryOf(deps: TrackerWriteDeps, body: Body): Readonly<{ repo: string; movedTo: string }> | undefined {
+  const repo = body.repo as string | undefined;
+  const moved = repo === undefined ? undefined : deps.movedRepo?.(repo);
+  return moved === undefined ? undefined : { repo: repo as string, movedTo: moved.movedTo };
+}
+
+/**
+ * The ticket of a checked `body`, filed through this board's tracker.
+ *
+ * @param deps what the routes write through
+ * @param body the request's body
+ */
+async function fileHere(deps: TrackerWriteDeps, body: Body): Promise<Answer> {
   const { source } = deps;
   if (source.createTicket === undefined) return refuse(400, NO_FILING);
   const parent = typeof body.parent === "string" ? body.parent : null;
@@ -180,6 +213,32 @@ async function fileTicket(deps: TrackerWriteDeps, body: Body): Promise<Answer> {
   return fileWith(deps, { title: (body.title as string).trim(), description: body.description as string, priority: (body.priority as Priority | undefined) ?? "none", parent,
     who: await nameOf(source, whoOf(body).who), decision: "filed this ticket through agent-org mcp" });
 }
+
+/**
+ * The ticket of `body`, for a clone whose repository moved: filed on the board that owns it and answered `[200, { key, url, board, movedTo }]`. Nothing is filed here. A `parent`, a ticket of this board's tracker,
+ * is a 409, as is a repository no connection owns; an owning board that could not be reached or refused is a 502.
+ *
+ * @param deps what files on the owning board
+ * @param body the request's body
+ * @param moved the clone and where its repository went
+ */
+async function fileOnOwner(deps: TrackerWriteDeps, body: Body, moved: Readonly<{ repo: string; movedTo: string }>): Promise<Answer> {
+  const { repo, movedTo } = moved;
+  const notHere = `${repo} moved to ${movedTo}: this board does not file its tickets`;
+  if (typeof body.parent === "string") return refuse(409, `${notHere}, and ${body.parent} is a ticket of this board's tracker: file it without a parent`);
+  const answer = await deps.fileElsewhere?.(movedTo, { title: (body.title as string).trim(), description: body.description as string,
+    priority: (body.priority as Priority | undefined) ?? "none", who: await nameOf(deps.source, whoOf(body).who) });
+  if (isUnowned(answer)) return refuse(409, `${notHere}; ${ownerWanted(movedTo)}`);
+  const { refused, filed } = answer as Readonly<{ refused?: string; filed?: object }>;
+  return refused === undefined ? [200, { ...filed, movedTo }] : refuse(502, `${notHere}, and ${refused}`);
+}
+
+/**
+ * Whether no board owns the repository: nothing files on another one here, or no connection names it. PURE.
+ *
+ * @param answer what filing on the owning board came to, undefined for a board that files on none
+ */
+const isUnowned = (answer: OwnerAnswer | undefined): boolean => answer === undefined || ("refused" in answer && answer.unowned);
 
 /** The sentence for a tracker whose plugin cannot file. */
 const NO_FILING = "this instance's tracker cannot file tickets (its plugin does not implement createTicket, tracker contract 1.10): nothing was filed";
@@ -222,5 +281,6 @@ function ticketRefusal(body: Body): string | null {
   if (typeof body.description !== "string" || body.description.length > TEXT_CHARS) return `description must be text of at most ${TEXT_CHARS} characters`;
   if (body.priority !== undefined && !(PRIORITIES as readonly unknown[]).includes(body.priority)) return `priority must be one of ${PRIORITIES.join(", ")}`;
   if (!isKeyOrNone(body.parent)) return "parent must be a ticket's key, such as A11-475";
+  if (!isCloneKeyOrNone(body.repo)) return "repo must be a clone key, such as agent-org";
   return null;
 }

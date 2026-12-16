@@ -11,6 +11,7 @@ testEach("a run may not call a tracker write route of the board from Bash", [
   { name: "filing a ticket", command: "curl -X POST http://127.0.0.1:7317/api/tracker/tickets -d '{\"title\":\"t\",\"confirm\":true}'" },
   { name: "a comment", command: "curl -s -XPOST 127.0.0.1:7317/api/tracker/A11-1/comment -H 'x-ticket-token: k'" },
   { name: "a state move", command: "node -e \"fetch('http://127.0.0.1:7317/api/tracker/A11-1/state', { method: 'POST' })\"" },
+  { name: "a move to another board (HEY-138)", command: "curl -X POST http://127.0.0.1:7317/api/tracker/A11-1/move -d '{\"confirm\":true}'" },
   { name: "a link", command: "wget --post-data='{}' http://localhost:7317/api/tracker/A11-1/link" },
   { name: "an unlink (A11-507)", command: "curl -X POST http://127.0.0.1:7317/api/tracker/A11-1/unlink -d '{\"other\":\"A11-2\",\"confirm\":true}'" },
 ], ({ command }) => {
@@ -26,6 +27,7 @@ testEach("a run may not call the tracker tools, under agent-org or, for file_tic
   { name: "link under agent-org", toolName: "mcp__agent-org__link" },
   { name: "unlink under agent-org (A11-507)", toolName: "mcp__agent-org__unlink" },
   { name: "file_ticket under another name", toolName: "mcp__board__file_ticket" },
+  { name: "move_ticket under another name (HEY-138)", toolName: "mcp__board__move_ticket" },
 ], ({ toolName }) => {
   assert.equal(toolVerdict(toolName, {}, { connectors: EVERY_CONNECTOR }).code, 2, toolName);
 });

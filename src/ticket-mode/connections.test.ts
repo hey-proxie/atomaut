@@ -177,3 +177,20 @@ test("A11-270: restart opens only an ssh connection's tunnel again, from the one
   assert.equal(restarted.length, 1, "this machine's instance has no tunnel to open again");
   await assert.rejects(connections.restart("gone", failed), /no connection gone/);
 });
+
+test("HEY-138: a connection to another instance may name the repositories its board owns", () => {
+  assert.deepEqual(parseConnections({
+    over: { ssh: "agents", repos: ["hey-proxie/atomaut", "a11ign/.github"] },
+    tls: { https: "https://agents.example.ts.net", keyFile: "/k", repos: [] },
+  }), [
+    { name: "over", kind: "ssh", ssh: "agents", agentOrg: "agent-org", repos: ["hey-proxie/atomaut", "a11ign/.github"] },
+    { name: "tls", kind: "https", origin: "https://agents.example.ts.net", keyFile: "/k", repos: [] },
+  ]);
+});
+
+test("HEY-138: repos that is no list of owner/name, and repos on this machine's own connection, refuse the file", () => {
+  for (const repos of ["hey-proxie/atomaut", ["atomaut"], ["a/b/c"], [1]]) {
+    assert.throws(() => parseConnections({ over: { ssh: "agents", repos } }), /connection over: repos must be a list of the repositories its board owns, each as "owner\/name"/, JSON.stringify(repos));
+  }
+  assert.throws(() => parseConnections({ here: { local: true, repos: ["a/b"] } }), /connection here is local, so it takes no repos/);
+});

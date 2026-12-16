@@ -1,0 +1,69 @@
+// @ts-check
+/**
+ * The repo-moves source of the board's signals (HEY-138): one `needs-you` item for each queued run the board holds because its repository moved.
+ *
+ * A HELD RUN WAS SILENT. Its card said why it stayed queued (`queue-view.ts`), but `needs_attention` listed nothing, so four tickets of the moved agent-org sat queued until a person happened to look. Each such run is now one item
+ * that names the call that moves it. The source replaces its whole list each pass, so a run is listed once, and no more when its hold is released or it leaves the queue.
+ */
+import { loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";
+import { readConnections } from "../connections.ts";
+import type { PoolContext } from "../pool-context.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { holdWords } from "./holds.ts";
+import { type MovedRepo, movedRunOf, owningConnection } from "./owning-board.ts";
+
+/** What the act of a held run depends on: the ticket already filed elsewhere, where the repository went, and the connection that owns it. */
+type ActFacts = Readonly<{ refiled: Entry["refiled"]; movedTo: string; owner: string | undefined }>;
+
+/**
+ * Write the repo-moves signals of `ctx`'s board, when they differ from the last pass's.
+ *
+ * @param ctx the board
+ * @param read the connections file as read, the real one unless a test replaces it
+ */
+export async function syncRepoMoves(ctx: PoolContext, read: typeof readConnections = readConnections): Promise<void> {
+  const { stateDir } = ctx.settings;
+  let connections: ReturnType<typeof readConnections> | undefined;
+  const signals = movedSignals(ctx.store.get(), (movedTo) => owningConnection(movedTo, (connections ??= read()))?.name);
+  const last = loadSignals(stateDir).filter(({ kind }) => kind === "needs-you");
+  if (JSON.stringify(last) !== JSON.stringify(signals)) setSignals(stateDir, "repo-moves", signals);
+}
+
+/**
+ * The signals of the queue's held runs. PURE.
+ *
+ * @param queue the runs and the holds
+ * @param owning the name of the connection that owns a repository, or undefined when none does
+ */
+export function movedSignals(queue: Pick<Queue, "entries" | "repoHolds">, owning: (movedTo: string) => string | undefined): BoardSignal[] {
+  return queue.entries.flatMap((entry) => {
+    const moved = movedRunOf(entry, queue);
+    return moved === undefined ? [] : [signalOf(entry, moved, owning(moved.movedTo))];
+  });
+}
+
+/**
+ * The item of one held run.
+ *
+ * @param entry the queued run
+ * @param moved its repository and where it went
+ * @param owner the connection that owns that repository, if one does
+ */
+function signalOf(entry: Entry, moved: MovedRepo, owner: string | undefined): BoardSignal {
+  const { key } = entry.ticket;
+  return { kind: "needs-you", key, target: key, since: moved.hold.since, reason: holdWords(moved.repo, moved.hold), act: actOf(key, { refiled: entry.refiled, movedTo: moved.movedTo, owner }) };
+}
+
+/**
+ * What acts on a held run: the move, which finishes one already filed elsewhere, or first the connection the move needs. PURE.
+ *
+ * @param key the run's ticket key
+ * @param facts what the act depends on
+ */
+function actOf(key: string, facts: ActFacts): string {
+  const { refiled, movedTo, owner } = facts;
+  const call = `move_ticket(key: "${key}", confirm: true)`;
+  if (refiled !== undefined) return `${call} finishes the move: it is already filed as ${refiled.key} on ${refiled.board}, and is not filed again`;
+  if (owner !== undefined) return `${call} files it on ${owner}, cancels it here and removes it from the queue`;
+  return `add "${movedTo}" to the repos of the connection of the board that owns it in connections.json, then ${call}; or file it there by hand, cancel it here and remove it`;
+}
