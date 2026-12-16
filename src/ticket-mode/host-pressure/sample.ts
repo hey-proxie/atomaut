@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * One look at the host (HEY-143): its pressure stall figures, its memory and swap, its load against its cores, and what each scope of the runs' slice uses. A leaf: the jobserver and the `budget` command both read
+ * One look at the host (HEY-143): its pressure stall figures, its memory and swap, its load against its cores, and what each scope of the runs' slice and each service outside it uses. A leaf: the jobserver and the `budget` command both read
  * the host through it.
  *
  * AN UNREADABLE PRESSURE OR MEMORY FILE MAKES THE SAMPLE UNAVAILABLE, never a number standing in for one: a host without PSI (macOS) is then treated as before the jobserver. A scope that cannot be read is only
@@ -10,6 +10,7 @@ import { readFile } from "node:fs/promises";
 import { availableParallelism, freemem, loadavg } from "node:os";
 import { join } from "node:path";
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
+import { groupBy } from "../../lib/group-by.ts";
 import { type HostMemory, liveMemorySeams, type MemorySeams, parseMeminfo, RUN_SCOPE } from "../host-memory/reading.ts";
 import { parsePsi, type Psi } from "./psi.ts";
 
@@ -21,8 +22,11 @@ export type Resource = "memory" | "cpu" | "io";
 /** One scope of the runs' slice: its own name, the run's unit it counts to, what it uses now and at most, and the CPU time it has used (null when it cannot be read). */
 export type ScopeSample = Readonly<{ scope: string; unit: string; bytes: number; peakBytes: number; cpuUsec: number | null }>;
 
+/** A service outside the runs' slice: its unit's name, what it uses now, and the most it has lately used, which is what it uses now until a watch over the looks raises it (`services.ts`). */
+export type ServiceSample = Readonly<{ service: string; bytes: number; recentBytes: number }>;
+
 /** The host at `at`, when it can be read. */
-export type HostSample = HostMemory & Readonly<{ at: number; psi: Readonly<Record<Resource, Psi>>; load: number; cores: number; scopes: readonly ScopeSample[] }>;
+export type HostSample = HostMemory & Readonly<{ at: number; psi: Readonly<Record<Resource, Psi>>; load: number; cores: number; scopes: readonly ScopeSample[]; services: readonly ServiceSample[] }>;
 
 /** A host that cannot be read: why, with what a local estimate is made of. */
 export type UnreadSample = Readonly<{ at: number; unavailable: string; cores: number; freeBytes: number }>;
@@ -56,7 +60,7 @@ async function hostOf(seams: SampleSeams): Promise<HostSample> {
   const [memory, cpu, io] = await Promise.all([psiOf(seams, "memory"), psiOf(seams, "cpu"), psiOf(seams, "io")]);
   const host = parseMeminfo(await seams.meminfo());
   if (host === null) throw new Error("the memory figures lack MemTotal, MemAvailable, SwapTotal or SwapFree");
-  return { ...host, at: seams.now(), psi: { memory, cpu, io }, load: seams.load(), cores: seams.cores(), scopes: await scopesOf(seams) };
+  return { ...host, at: seams.now(), psi: { memory, cpu, io }, load: seams.load(), cores: seams.cores(), scopes: await scopesOf(seams), services: await servicesOf(seams) };
 }
 
 /** The pressure figures of `resource` as `seams` read them. THROWS when they cannot be read or parsed. */
@@ -84,6 +88,39 @@ async function scopeOf(seams: MemorySeams, dir: string, name: string): Promise<S
   const bytes = wholeNumber(current);
   if (bytes === null) return null;
   return { scope: name, unit, bytes, peakBytes: wholeNumber(peak) ?? bytes, cpuUsec: usageOf(cpu) };
+}
+
+/** How far under the user manager a service is looked for: `app.slice` and a slice or two below it. */
+const SERVICE_DEPTH = 4;
+
+/** Every service of the user manager outside the runs' slice, as `seams` read it now; none when the slice has no directory, or none under a user manager. */
+async function servicesOf(seams: MemorySeams): Promise<ServiceSample[]> {
+  const slice = await seams.sliceDir().catch(() => null);
+  const manager = /^.*\/user@\d+\.service(?=\/)/.exec(slice ?? "")?.[0];
+  return slice === null || manager === undefined ? [] : servicesUnder({ seams, runs: slice }, manager, SERVICE_DEPTH);
+}
+
+/** The services in the slice at `dir` and the slices in it, down to `depth`, as `walk` reads them, leaving out its `runs` slice. */
+async function servicesUnder(walk: Readonly<{ seams: MemorySeams; runs: string }>, dir: string, depth: number): Promise<ServiceSample[]> {
+  const names = await walk.seams.list(dir).catch(() => []);
+  const found = await Promise.all(names.map(async (name) => {
+    const path = join(dir, name);
+    if (name.endsWith(".service")) return serviceAt(walk.seams, path, name);
+    return name.endsWith(".slice") && path !== walk.runs && depth > 0 ? servicesUnder(walk, path, depth - 1) : [];
+  }));
+  return found.flat();
+}
+
+/** The service `name` whose cgroup is at `path`, read through `seams`, as a list of one, or none when it ended before it was read. */
+async function serviceAt(seams: MemorySeams, path: string, name: string): Promise<ServiceSample[]> {
+  const bytes = wholeNumber(await seams.read(join(path, "memory.current")).catch(() => ""));
+  return bytes === null ? [] : [{ service: name, bytes, recentBytes: bytes }];
+}
+
+/** What each run of `scopes` uses, over its own scope and its heavy commands', the largest first. PURE. */
+export function runUsage(scopes: readonly ScopeSample[]): Readonly<{ unit: string; bytes: number }>[] {
+  const runs = [...groupBy(scopes, (scope) => scope.unit)].map(([unit, all]) => ({ unit, bytes: all.reduce((sum, scope) => sum + scope.bytes, 0) }));
+  return runs.sort((a, b) => b.bytes - a.bytes);
 }
 
 /** `text` as a cgroup file writes one number, or null. PURE. */

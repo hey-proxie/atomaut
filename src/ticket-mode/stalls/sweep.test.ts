@@ -1,4 +1,7 @@
 import { test } from "node:test";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { FROZEN_FILE } from "../host-pressure/relief.ts";
 import assert from "node:assert/strict";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
@@ -193,4 +196,12 @@ test("HEY-140: the sweep lists a run that went quiet between passes of a repeati
   const { ctx, stateDir } = boardOf(world({ urls: [], states: {}, entries: [entry] }));
   await sync(ctx);
   assert.deepEqual(stalled(stateDir).map(({ key, target }) => [key, target]), [["A11-9", "A11-9"]]);
+});
+
+test("HEY-143: a frozen run is quiet because it is frozen, so it is not listed as stalled", async () => {
+  const entries = [run("A11-1", "queued", { queuedAt: NOW - 4 * HOUR }), run("A11-2", "queued", { queuedAt: NOW - 4 * HOUR })];
+  const { ctx, stateDir } = boardOf(world({ urls: [], entries }));
+  writeFileSync(join(stateDir, FROZEN_FILE), JSON.stringify([{ unit: "agent-org-run-A11_1", since: NOW, bytes: 1, scopes: [], phase: "queued" }]));
+  await sync(ctx);
+  assert.deepEqual(stalled(stateDir).map(({ key }) => key), ["A11-2"]);
 });

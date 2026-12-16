@@ -8,7 +8,8 @@ import { test } from "node:test";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { MEMINFO_ENV } from "../../spawn-memory-floor.ts";
 import { RUNS_CGROUP_ENV } from "../host-memory/reading.ts";
-import { liveSampleSeams, type SampleSeams, takeSample } from "./sample.ts";
+import { liveSampleSeams, runUsage, type SampleSeams, takeSample } from "./sample.ts";
+import { scopeSample } from "./samples.test.support.ts";
 
 const MEMINFO = "MemTotal: 32000000 kB\nMemAvailable: 24000000 kB\nSwapTotal: 8000000 kB\nSwapFree: 7000000 kB\n";
 const PSI = "some avg10=1.00 avg60=0.50 avg300=0.10 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=0\n";
@@ -59,4 +60,13 @@ test("HEY-143: a slice that cannot be named or listed costs only the scopes", as
   const unnamed = await takeSample({ ...host({}), sliceDir: async () => { throw new Error("no bus"); } });
   const unlisted = await takeSample({ ...host({}), sliceDir: async () => "/nowhere/agent-org-runs.slice" });
   for (const sample of [unnamed, unlisted]) assert.deepEqual("unavailable" in sample ? null : sample.scopes, []);
+});
+
+test("HEY-143: a run's use is its own scope's and its heavy commands' together, the largest run first", () => {
+  const scopes = [
+    scopeSample({ unit: "agent-org-run-HEY_1", scope: "agent-org-run-HEY_1-1.scope", bytes: 4000 }),
+    scopeSample({ unit: "agent-org-run-HEY_2", scope: "agent-org-run-HEY_2-1.scope", bytes: 1000 }),
+    scopeSample({ unit: "agent-org-run-HEY_2", scope: "agent-org-run-HEY_2-cmd-9.scope", bytes: 5000 }),
+  ];
+  assert.deepEqual(runUsage(scopes), [{ unit: "agent-org-run-HEY_2", bytes: 6000 }, { unit: "agent-org-run-HEY_1", bytes: 4000 }]);
 });

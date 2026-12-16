@@ -36,6 +36,10 @@ import { AWAITING_PERSON_LINE, claimWarning, NOT_READ_LINE, type PullRead, pullR
 import { boardPullsOf } from "./kept-pulls.ts";
 import { pullsOf } from "./board-view/view-types-and-filters.ts";
 import { pullLabel } from "./board-view/pull-label.ts";
+import { parsePull } from "./board-view/pull-url.ts";
+import { type Wait, waitKept } from "./host-pressure/pool-fit.ts";
+import { ticketRunKeys } from "./host-pressure/run-keys.ts";
+import { runUnitName } from "./run-scope/scope.ts";
 import { herdrStartRefusalReason } from "../herdr-agents.ts";
 import { redactForLog } from "./pane-redact.ts";
 import { closedWorkLines, closedWorkOf } from "./closed-work-account.ts";
@@ -108,9 +112,9 @@ type StartAnswer = Readonly<{ refusal: string | null; tookOver: string | null; u
 
 /**
  * Why a fresh reviewer was not started after all (A11-519), read again right before the start: its reviewer is `working` again, the pull request could not be read afresh (`unread`), its head `moved`, a review at the head
- * was `posted` meanwhile, or, for a caller that asks, the reviewer's verdict `file` is there now. Nothing is owed a fresh reviewer in any of them, now.
+ * was `posted` meanwhile, or, for a caller that asks, the reviewer's verdict `file` is there now. Nothing is owed a fresh reviewer in any of them, now. `fit` is the one refusal of any start, not only a fresh one: the host has no room for a reviewer now (HEY-143), and a later look asks again.
  */
-type NoRestart = "working" | "unread" | "moved" | "posted" | "file";
+type NoRestart = "working" | "unread" | "moved" | "posted" | "file" | "fit";
 
 /** A dialog a reviewer is stopped on (A11-496): its first line, and whether one fresh reviewer may be tried in its place. */
 type StuckDialog = Readonly<{ first: string; restart: boolean }>;
@@ -199,8 +203,8 @@ const answeredWords = (url: string, head: string, { what, how }: Readonly<{ what
 /** What has answered a review beside the pull request's replies: the lines of the description, of the ticket's Decisions and of the plan's that changed, and what the person's session answered. */
 type AnsweredBy = Readonly<{ changed: readonly ReviewBodyLine[]; decided: readonly ReviewBodyLine[]; amended: readonly ReviewBodyLine[]; session: readonly ReviewerReply[] }>;
 
-/** One pull request at its head, in the pool that reviews it. */
-export type ReviewedHead = Readonly<{ ctx: PoolContext; reviewer: ReviewerPort; url: string; state: ReviewState }>;
+/** One pull request at its head, in the pool that reviews it. `replaces` is set for a start that stands in for a reviewer just retired: one the host has no room for is kept as owed (HEY-143), since nothing else would ask for it again. */
+export type ReviewedHead = Readonly<{ ctx: PoolContext; reviewer: ReviewerPort; url: string; state: ReviewState; replaces?: true }>;
 
 /** What answered a review, as a re-review's brief carries it: {@link AnsweredBy}, the pull request's replies, and whether the review was a request for a decision. */
 type Answers = AnsweredBy & Readonly<{ replies: readonly ReviewerReply[]; askedDecision: boolean }>;
@@ -259,6 +263,7 @@ export async function reviewerLines(ctx: PoolContext, entry: Entry, urls: readon
  * One open pull request at its current head, as the pool looks at it (A11-119): a posted verdict is remembered, a reviewer that ended without one is looked
  * at (`unpostedVerdict`), a head whose checks have settled green gets its reviewer once (`startFor`), and a posted verdict closes its reviewer. What it
  * read is kept for the board (`pullReads`). Returns the state read and the verdict not posted, or null when GitHub did not say, which the caller says.
+ * A wait to fit the host is dropped as the look begins, and whatever still wants a reviewer asks again in it (HEY-143).
  */
 function reviewPull(ctx: PoolContext, reviewer: ReviewerPort, url: string, given: Readonly<{ state?: ReviewState; early?: boolean }> = {}): Promise<Readonly<{ state: ReviewState; unposted: string | null }> | null> {
   return oneLookAtATime(ctx, url, (waited) => lookAt(ctx, reviewer, url, waited ? { ...given, state: undefined } : given));
@@ -272,6 +277,7 @@ async function lookAt(ctx: PoolContext, reviewer: ReviewerPort, url: string, giv
   const { head } = state;
   const key = `${url}@${head}`;
   const ref = { pr: url, head };
+  ctx.fit.waits.delete(reviewLabel(url));
   // An approval that stands at an equal patch of this head (a rebase onto main after the pull request below merged) is the head's verdict (A11-482): it is posted for every rule below, so no reviewer starts and none is owed a verdict.
   const carried = await carryEqualPatchApproval(ctx, url, state, () => rememberReviewers(ctx));
   const posted = carried || reviewPostedAt(state.reviews, head);
@@ -296,7 +302,7 @@ async function lookAt(ctx: PoolContext, reviewer: ReviewerPort, url: string, giv
   // A re-review the verdict door refused leaves its result on the run and on the pull request (A11-290), before another look at the head is asked for.
   await recordRefusedRereview(ctx, reviewer, url, state, { repliesSince: (since) => repliesAfter(ctx, url, key, since), keepAsk: (text) => keepRefusedAsk(ctx, key, text) });
   // The reply to a block asks for one more look at the same head, once the first reviewer has gone.
-  const rereview = first === null ? await rereviewFor(ctx, reviewer, url, state) : null;
+  const rereview = first === null ? await owedRereview({ ctx, reviewer, url, state }) ?? await rereviewFor(ctx, reviewer, url, state) : null;
   const started = first ?? rereview;
   const tookOver = tookOverOf(started, pullReads.get(url), head);
   const reviewing = await reviewer.live(ref);
@@ -452,12 +458,15 @@ async function noRestartFor(ctx: PoolContext, port: ReviewerPort, { ref, stuck }
  * starts it again for this head; a refusal un-records it. A first review adopts one herdr already lists for this head, where a re-review has none to adopt. The port claims the head for
  * this instance first (A11-149), so a head another instance holds is refused here. A refusal is said once per `url@head`, so a sweep every few minutes does
  * not repeat it for a pull request that stays red. Each start that went ahead is counted for the restart figure, a restart when `kind` says so (A11-519), and written with the memory, so a restart of the board keeps the hour's count.
+ * A reviewer herdr already lists for the head is adopted, and takes nothing more of the host; one to be started waits until it fits it, and is then not recorded as started (HEY-143).
  */
 async function startWith(ctx: PoolContext, reviewer: ReviewerPort, url: string, head: string, kind: StartKind): Promise<StartAnswer> {
   const { refusedHeads, reviewerDropped } = ctx;
   const key = `${url}@${head}`;
   const dropped = kind.droppedKey(key);
   const { looks } = ctx.reviewerMemory;
+  const adopted = kind.adopts && await reviewer.live({ pr: url, head });
+  if (!adopted && reviewerWait(ctx, url, head) !== null) return { refusal: null, tookOver: null, skipped: "fit" };
   // A head can be started more than once (a re-review): what an earlier start recorded is put back when this one is refused, so the body it saw is still the one a later look compares with.
   const recordedBefore = kind.recorded.has(key);
   const earlierLook = looks.get(key);
@@ -469,7 +478,6 @@ async function startWith(ctx: PoolContext, reviewer: ReviewerPort, url: string, 
   looks.set(key, { at: ctx.now(), body: kind.body, ...decisions, ...(decided === "" ? {} : { decided }), ...(kind.brief.rereview === undefined ? {} : { rereview: kind.brief.rereview }) });
   reviewerDropped.delete(dropped);
   rememberReviewers(ctx);
-  const adopted = kind.adopts && await reviewer.live({ pr: url, head });
   const started = adopted ? null : await reviewer.start({ pr: url, head }, kind.brief);
   const refusal = started !== null && "refusal" in started ? started.refusal : null;
   // Counted before the memory is written, so a restart keeps the count; the card follows it at the end of the look (A11-241).
@@ -484,6 +492,7 @@ async function startWith(ctx: PoolContext, reviewer: ReviewerPort, url: string, 
     else ctx.reviewerMemory.unclaimed.set(key, started.unclaimed);
     // The port recorded the head its seat's reviewer was started for: written now, so a restart reads that reviewer as live.
     recordStart(ctx.reviewerMemory.starts, { key, at: ctx.now(), restart: kind.restarts === true });
+    ctx.fit.reviewerKeys.set(runUnitName(started.label), reviewerKeys(ctx, url));
     rememberReviewers(ctx);
     log(`${url}: started ${started.label} ${kind.says} ${head.slice(0, 8)}`);
     if (kind.recorded === ctx.reviewerStarted) sayGreenGap(ctx, url, head, key);
@@ -503,6 +512,26 @@ async function startWith(ctx: PoolContext, reviewer: ReviewerPort, url: string, 
   }
   return { refusal: started.refusal, tookOver: null, ...withUnclaimed(started.unclaimed) };
 }
+
+/** The keys the peaks of a reviewer of `url` on the board of `ctx` are kept under (HEY-143): its ticket's kind when a run holds the pull request, else its repository's. */
+function reviewerKeys(ctx: PoolContext, url: string): string[] {
+  const held = heldBy(ctx, url);
+  if (held !== undefined) return ticketRunKeys("reviewer", held.ticket, Object.keys(ctx.settings.clones));
+  return [`run:reviewer:${parsePull(url)?.repo ?? "unknown"}`];
+}
+
+/** Why the reviewer of `url` at `head` on the board of `ctx` waits to fit the host, said once for a head, or null when it starts (HEY-143). */
+function reviewerWait(ctx: PoolContext, url: string, head: string): Wait | null {
+  const wait = waitKept(ctx, reviewLabel(url), { role: "reviewer", keys: reviewerKeys(ctx, url) });
+  const said = `${url}@${head}`;
+  if (wait === null || ctx.fit.said.has(said)) return wait;
+  ctx.fit.said.add(said);
+  log(`${url}: its reviewer at ${head.slice(0, 8)} ${wait.wait}`);
+  return wait;
+}
+
+/** What the wait of a reviewer of `url` is kept under. PURE. */
+const reviewLabel = (url: string): string => `a review of ${pullLabel(url)}`;
 
 /**
  * Counts a start that came to `refusal` for `key` (`url@head`), or clears the count when it started (`refusal` null) (A11-241). Only herdr's own refusal to start an agent counts (`herdrStartRefusalReason`): any other refusal
@@ -732,7 +761,7 @@ async function rereviewFor(ctx: PoolContext, reviewer: ReviewerPort, url: string
     return null;
   }
   const started = await startRereview(on, { ...answeredBy, replies, askedDecision });
-  if (held !== undefined && started.refusal === null) {
+  if (held !== undefined && started.refusal === null && started.skipped === undefined) {
     const event = { now: ctx.now(), answered: `the ${answer.what} was answered ${answer.how}` };
     update(ctx, (queue) => allowance.record(queue, held.ticket.key, event));
   }
@@ -755,7 +784,7 @@ export async function rereviewOnAsk(on: ReviewedHead): Promise<StartAnswer> {
   const held = heldBy(ctx, url);
   const answeredBy = { ...personAnsweredSince(on, held, { answered, look, askedDecision, sessionSince: answered.at }), ...editedSince(on, held, { answered, look }) };
   const replies = await repliesToQuote(on, answered.at) ?? [];
-  return startRereview(on, { ...answeredBy, replies, askedDecision });
+  return startRereview({ ...on, replaces: true }, { ...answeredBy, replies, askedDecision });
 }
 
 /**
@@ -833,11 +862,33 @@ async function startRereview(on: ReviewedHead, answers: Answers): Promise<StartA
  */
 export async function rereviewAgain(on: ReviewedHead, answered: NonNullable<ReviewBrief["rereview"]>): Promise<StartAnswer> {
   const { ctx, url, state } = on;
-  return startBriefedRereview(on, { ...await briefOf(ctx, url, state), rereview: answered });
+  return startBriefedRereview({ ...on, replaces: true }, { ...await briefOf(ctx, url, state), rereview: answered });
 }
 
-async function startBriefedRereview({ ctx, reviewer, url, state }: ReviewedHead, brief: ReviewBrief): Promise<StartAnswer> {
-  return startWith(ctx, reviewer, url, state.head, { recorded: ctx.reviewerRereviewed, droppedKey: rereviewKey, says: "to re-review", brief, adopts: false, body: bodyOf(state), counts: true });
+/** Start a re-review of the head of `on`, its `ctx`, `reviewer`, `url` and `state`, with `brief`. */
+async function startBriefedRereview(on: ReviewedHead, brief: ReviewBrief): Promise<StartAnswer> {
+  const { ctx, reviewer, url, state } = on;
+  const started = await startWith(ctx, reviewer, url, state.head, { recorded: ctx.reviewerRereviewed, droppedKey: rereviewKey, says: "to re-review", brief, adopts: false, body: bodyOf(state), counts: true });
+  keepOwed(on, brief, started);
+  return started;
+}
+
+/** Keep in `ctx` the `brief` of a re-review that `replaces` a retired reviewer of `url` while the host has no room for it, and forget it once the start for the head of `state` is started or refused; `skipped` is why it was not tried (HEY-143). */
+function keepOwed({ ctx, url, state, replaces }: ReviewedHead, brief: ReviewBrief, { skipped }: StartAnswer): void {
+  const key = `${url}@${state.head}`;
+  if (skipped !== "fit") ctx.fit.owed.delete(key);
+  else if (replaces === true) ctx.fit.owed.set(key, brief);
+}
+
+/** The re-review owed to the head of `on`, its `ctx`, `reviewer`, `url` and `state` (HEY-143), started if it now fits the host, or null when none is owed, a reviewer is live for the head, or its review no longer asks for one. */
+async function owedRereview(on: ReviewedHead): Promise<StartAnswer | null> {
+  const { ctx, reviewer, url, state } = on;
+  const key = `${url}@${state.head}`;
+  const brief = ctx.fit.owed.get(key);
+  if (brief === undefined || await reviewer.live({ pr: url, head: state.head })) return null;
+  if (mayBeAnswered(reviewVerdict(state.reviews, state.head))) return startBriefedRereview({ ...on, replaces: true }, brief);
+  ctx.fit.owed.delete(key);
+  return null;
 }
 
 /**
@@ -1005,12 +1056,14 @@ async function stoppedDialog(ctx: PoolContext, reviewer: ReviewerPort, url: stri
  * did, so no person is asked. Only a head still `owed` its review gets one: a re-review's head has its review posted, and a carried approval needs none. A dialog the fresh reviewer may not be tried for, a head that had
  * its fresh reviewer already, and a start that was skipped keep the dialog for a person. A refused start does not: the port closes the stuck reviewer before it starts one, so the next look finds what is left. Nothing is
  * pressed in the dialog.
+ * A replacement the host has no room for is still owed (HEY-143), so the one try is not spent on it.
  */
 async function freshReviewerOnce(ctx: PoolContext, port: ReviewerPort, { url, state, stuck, owed }: Readonly<{ url: string; state: ReviewState; stuck: StuckDialog; owed: boolean }>): Promise<string | null> {
   const key = `${url}@${state.head}`;
   if (!stuck.restart || !owed || ctx.reviewerDialogRestarts.has(key)) return stuck.first;
   ctx.reviewerDialogRestarts.add(key);
   const started = await startAgain(ctx, port, url, state, { counts: false, stuck: true });
+  if (started.skipped === "fit") ctx.reviewerDialogRestarts.delete(key);
   if (started.skipped !== undefined) return stuck.first;
   const head = state.head.slice(0, 8);
   log(started.refusal === null ? `${url}: a fresh reviewer was started at ${head}, once, because its reviewer stopped on a dialog the board cannot classify`
@@ -1106,9 +1159,16 @@ export async function reviewNewHeads(ctx: PoolContext): Promise<void> {
   }
   // A pull request no longer open is no longer shown, unless a repository could not be listed: then what it showed stays until the next sweep reads it.
   if (!unlisted) for (const url of [...pullReads.keys()]) if (!listed.has(url)) pullReads.delete(url);
+  if (!unlisted) forgetReviewWaits(ctx, listed);
   if (!unlisted) forgetClosedRefusals(ctx, listed);
   if (!unlisted) for (const key of [...ctx.greenSeen.keys()]) if (!listed.has(splitHeadKey(key).url)) ctx.greenSeen.delete(key);
   forgetMendedClaimProblems(ctx);
+}
+
+/** Forgets in `fit` the waits of the reviewers of pull requests that are no longer `open` (HEY-143), which are looked at no more. */
+function forgetReviewWaits({ fit }: PoolContext, open: ReadonlySet<string>): void {
+  const wanted = new Set([...open].map(reviewLabel));
+  for (const label of [...fit.waits.keys()]) if (label.startsWith(reviewLabel("")) && !wanted.has(label)) fit.waits.delete(label);
 }
 
 /** Forgets the claim problems no pull request has any more, so one that comes back is said again (A11-172). */
@@ -1121,6 +1181,7 @@ function forgetMendedClaimProblems(ctx: PoolContext): void {
  * THE FIRST REVIEW OF A GREEN HEAD STARTS WITHIN 2 MINUTES OF ITS CHECKS GOING GREEN (A11-306). `reviewNewHeads` looks at everything about a pull request's reviewer, and its counts (the refusals that ask a person, A11-241, and the re-posts of a verdict, A11-83) are
  * counted per look, so it stays on the feedback cadence; this pass is on a minute and does one thing: it reads each open pull request's state, and looks at the ones whose head is green, has no review and has no reviewer started and no start refused, with the same
  * `reviewPull` and so the same start. A start it makes counts no refusal (`early`), and a head it left is looked at by `reviewNewHeads` as before, so the idle gap of a green head waiting for a sweep is at most this pass's cadence and nothing else changes.
+ * A head owed a re-review that found no room is looked at too (HEY-143).
  */
 export async function startGreenReviewers(ctx: PoolContext): Promise<void> {
   const { codeHost, refusedHeads, reviewer, reviewerStarted, settings } = ctx;
@@ -1132,7 +1193,7 @@ export async function startGreenReviewers(ctx: PoolContext): Promise<void> {
       if (state === null) continue;
       const key = `${url}@${state.head}`;
       const open = !reviewPostedAt(state.reviews, state.head) && !reviewerStarted.has(key) && !refusedHeads.has(key) && !ctx.reviewerMemory.carried.has(key);
-      const due = open && (state.settled || await onlyApprovalRed(ctx, state));
+      const due = ctx.fit.owed.has(key) || (open && (state.settled || await onlyApprovalRed(ctx, state)));
       if (due) await reviewPull(ctx, reviewer, url, { state, early: true });
     }
   }

@@ -1,5 +1,6 @@
 // no-token: gh -- the clock, the probe, the unit's age and the restart are injected; the record is a file in a throwaway folder; nothing is spawned or sent
 // A11-363: the watchdog restarts the instance for each of its three triggers, keeps the runs that are starting, counts and logs each restart, and leaves a stopped instance alone
+import { GB, hostSample, scopeSample, stall } from "./host-pressure/samples.test.support.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -242,26 +243,24 @@ test("the watchdog asks /api/health with the board's key, and a live instance th
   assert.match(verdict.act === "none" ? verdict.note : "", /refused the watchdog \(it answered 401\)/);
 });
 
-const GB = 1024 ** 3;
+/** A host whose memory stalls `some` percent, the run HEY-114 the largest. */
+const sampleAt = (some: number) => async () => hostSample({ totalBytes: 30 * GB, availableBytes: 3 * GB, swapTotalBytes: 8 * GB, swapFreeBytes: 7.9 * GB,
+  psi: { memory: stall(some), cpu: stall(), io: stall() }, scopes: [scopeSample({ unit: "agent-org-run-HEY_114", scope: "agent-org-run-HEY_114-1.scope", bytes: 6.2 * GB })] });
 
-/** A 30 GB host with `percent` of it used, the run HEY-114 the largest. */
-const memoryAt = (percent: number) => async () => ({ totalBytes: 30 * GB, availableBytes: (100 - percent) * 0.3 * GB, swapTotalBytes: 8 * GB, swapFreeBytes: 7.9 * GB,
-  runs: [{ unit: "agent-org-run-HEY_114", bytes: 6.2 * GB }] });
-
-test("HEY-141: at or past 85% used the watchdog logs memory and the largest run each minute, and once when it is back under 80%", async () => {
+test("HEY-143: under pressure the watchdog logs the state and the largest run each minute, and once when the host is calm again", async () => {
   const watched = watchdogOver(Array.from({ length: 6 }, () => answered(figures())));
   const record = watched.recordPath;
-  for (const percent of [84, 90, 82, 79, 79]) await runWatchdog({ ...watched.deps, memory: memoryAt(percent) });
+  for (const some of [0, 12, 4, 0, 0]) await runWatchdog({ ...watched.deps, sample: sampleAt(some) });
   assert.deepEqual(watched.log, [
-    "watchdog: memory 90% used (27.0 of 30.0 GB), swap 0.1 of 8.0 GB; largest run HEY-114 (6.2 GB)",
-    "watchdog: memory back to 79% used",
+    "watchdog: the host is under pressure (memory some 12.0%); 3.0 of 30.0 GB free, swap 0.1 of 8.0 GB; largest run HEY-114 (6.2 GB)",
+    "watchdog: the host is calm again",
   ]);
   assert.equal(readRecord(record).count, 0, "nothing is restarted or counted for memory");
 });
 
-test("HEY-141: a reading the watchdog cannot make says nothing and leaves its verdict", async () => {
+test("HEY-143: a sample the watchdog cannot take says nothing and leaves its verdict", async () => {
   const watched = watchdogOver([answered(figures()), answered(figures())]);
-  assert.equal((await runWatchdog({ ...watched.deps, memory: async () => ({ unavailable: "no meminfo" }) })).act, "none");
-  assert.equal((await runWatchdog({ ...watched.deps, memory: async () => { throw new Error("boom"); } })).act, "none");
+  assert.equal((await runWatchdog({ ...watched.deps, sample: async () => ({ at: 0, unavailable: "no meminfo", cores: 1, freeBytes: 1 }) })).act, "none");
+  assert.equal((await runWatchdog({ ...watched.deps, sample: async () => { throw new Error("boom"); } })).act, "none");
   assert.deepEqual(watched.log, []);
 });

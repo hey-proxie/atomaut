@@ -120,3 +120,18 @@ function captureInto(said: string[]): () => void {
   process.stderr.write = ((chunk: string) => { said.push(String(chunk)); return true; }) as typeof process.stderr.write;
   return () => { process.stderr.write = write; };
 }
+
+test("HEY-143: a reviewer's pane is moved into a scope of its own, so that its peaks are measured", async () => {
+  const made = capping();
+  const seat = "reviewer-nbl-ui-netbox-7";
+  const shell = 6000;
+  const host = fakeHost({ [shell]: inHerdr() }, { total: 1000 });
+  const herdr = (args: string[]): string => {
+    if (args.includes("workspace") && args.includes("list")) return JSON.stringify({ result: { workspaces: [{ label: seat, workspace_id: "r1", agent_status: "working" }] } });
+    if (args.includes("process-info")) return JSON.stringify({ result: { process_info: { shell_pid: shell } } });
+    if (args.includes("pane") && args.includes("list")) return JSON.stringify({ result: { panes: [] } });
+    return made.herdr.run(args);
+  };
+  await made.restart({ herdr, runScopes: host.seams, reviewerHeads: new Map([[seat, "h1"]]) }).keepRunsCapped();
+  assert.match(host.processes[shell]!.cgroup, /\/agent-org-run-reviewer_nbl_ui_netbox_7-\d+\.scope$/);
+});

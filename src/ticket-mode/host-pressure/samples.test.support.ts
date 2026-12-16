@@ -11,7 +11,7 @@ const MEMORY = { totalBytes: 32 * GB, availableBytes: 24 * GB, swapTotalBytes: 8
 
 /** A calm host of 16 cores with 24 of its 32 GB available, with `over` in place of what it names. */
 export function hostSample(over: Partial<HostSample> = {}): HostSample {
-  return { ...MEMORY, at: 0, psi: { memory: stall(), cpu: stall(), io: stall() }, load: 1, cores: 16, scopes: [], ...over };
+  return { ...MEMORY, at: 0, psi: { memory: stall(), cpu: stall(), io: stall() }, load: 1, cores: 16, scopes: [], services: [], ...over };
 }
 
 /** A scope by its run's `unit`, its `scope` name and the `bytes` it uses, with `over` for anything else it names. */

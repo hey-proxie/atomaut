@@ -36,6 +36,12 @@ const BUSY_MARKS: readonly Mark[] = [
   { name: "io some", of: ({ psi }) => psi.io.some.avg10, atLeast: 20 },
 ];
 
+/** Whether `sample` has less memory available than {@link LOW_AVAILABLE_SHARE} of it. PURE. */
+export const lowAvailable = (sample: HostSample): boolean => sample.availableBytes < sample.totalBytes * LOW_AVAILABLE_SHARE;
+
+/** Whether it is memory that `sample` is short of, not only disk: the one pressure that leads to the OOM killer, and so the one a run is frozen for. PURE. */
+export const memoryPressed = (sample: HostSample): boolean => lowAvailable(sample) || hit(PRESSURE_MARKS.filter(({ name }) => name.startsWith("memory")), sample).length > 0;
+
 /** The state of the host at `sample`, after `previous`, which is null for the first look. PURE. */
 export function pressureState(sample: HostSample, previous: PressureState | null): PressureState {
   const now = marksOf(sample);
@@ -55,7 +61,7 @@ function marksOf(sample: HostSample): PressureState {
 
 /** What of `sample` says pressure. PURE. */
 function pressureReasons(sample: HostSample): string[] {
-  const low = sample.availableBytes < sample.totalBytes * LOW_AVAILABLE_SHARE ? [`under ${LOW_AVAILABLE_SHARE * 100}% of memory available`] : [];
+  const low = lowAvailable(sample) ? [`under ${LOW_AVAILABLE_SHARE * 100}% of memory available`] : [];
   return [...hit(PRESSURE_MARKS, sample), ...low];
 }
 

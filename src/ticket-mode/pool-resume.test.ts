@@ -1,6 +1,8 @@
 // no-token: gh -- herdr, the tracker, the clock, the fleet job service and the restart reads are injected; the pool is driven over fakes and nothing is spawned
 // A11-279: a run's agent is reached by its pane, never its name; after a restart (a new boot, a new herdr start, the instance's own start) a run left at a prompt with no outcome is resumed in that pass;
 // a run whose workspace is gone starts again first; an idle run is resumed once, then given one fresh agent (A11-490), then handed to a person
+import { FROZEN_FILE } from "./host-pressure/relief.ts";
+import { runUnitName } from "./run-scope/scope.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
@@ -730,4 +732,17 @@ test("A11-279: a pane that holds another run's ticket is started again with its 
   const { run, opened } = await restartedHolding({ AGENT_ORG_TICKET: "NBF-9", AGENT_ORG_TICKET_BRANCH: "nbf-1", AGENT_ORG_TICKET_HOST: "/work/.agent-org/host.json" });
   assert.equal(opened, 1);
   assert.equal(run.herdr.envs.get(run.entry("NBF-1").pane ?? "")?.AGENT_ORG_TICKET, "NBF-1");
+});
+
+test("HEY-143: a run frozen for the host's memory is not idle-resumed, and its idle clock starts again once it is thawed", async () => {
+  const run = await liveRuns(["NBF-1"]);
+  const file = join(run.settings.stateDir, FROZEN_FILE);
+  writeFileSync(file, JSON.stringify([{ unit: runUnitName("NBF-1"), scopes: ["s.scope"], bytes: 1, since: T0, phase: "running" }]));
+  run.status.set(herdrName("NBF-1"), "idle");
+  for (let at = 0; at < 25; at += 1) await run.advance(MIN);
+  assert.deepEqual([run.resumes("w1:p1").length, run.entry("NBF-1").idleSince], [0, undefined]);
+  writeFileSync(file, "[]");
+  await run.advance(MIN);
+  await run.advance(IDLE_RESUME_MS);
+  assert.equal(run.resumes("w1:p1").length, 1);
 });

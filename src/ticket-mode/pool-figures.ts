@@ -63,8 +63,8 @@ export function poolFigures(ctx: Pick<PoolContext, "store" | "deps" | "fillState
   return { runs: { ...runFiguresOf(ctx.store.get(), startableNow(ctx), holding, lastStartAt, now), holdingForMs }, fill: fillFiguresOf(fill, now), ...reviewers };
 }
 
-/** The queued entries a pass would start now: the ones `nextStarts` lets start, whose blockers and plan paths are known and not too old (A11-364). */
+/** The queued entries a pass would start now: the ones `nextStarts` lets start, whose blockers and plan paths are known and not too old (A11-364), but for those the last pass found do not fit the host (HEY-143). */
 export function startableNow(ctx: Pick<PoolContext, "store" | "deps" | "now">): number {
   const { load, cores } = (ctx.deps.load ?? (() => ({ load: loadavg()[0], cores: availableParallelism() })))();
-  return nextStarts(ctx.store.get(), load, cores, ctx.now()).length;
+  return nextStarts(ctx.store.get(), load, cores, ctx.now(), (entry) => entry.fitWait === undefined).length;
 }

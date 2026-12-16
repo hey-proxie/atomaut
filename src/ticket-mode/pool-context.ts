@@ -17,8 +17,8 @@ import type { Publisher } from "../plugins/contracts/publisher.ts";
 import type { Reviewer } from "../plugins/contracts/reviewer.ts";
 import { defaultHerdr, defaultHerdrAsync, defaultHerdrCall, defaultHerdrProbe, defaultWait, type Herdr, type HerdrAsync, type HerdrService } from "./pool-herdr.ts";
 import { log } from "./pool-state.ts";
-import { type MemoryHoldState, newMemoryHoldState } from "./host-memory/hold.ts";
-import type { MemoryReading } from "./host-memory/reading.ts";
+import type { HostView } from "./host-pressure/admission.ts";
+import { type FitState, newFitState } from "./host-pressure/pool-fit.ts";
 import { newHostAlertState, type HostAlertReads, type HostAlertState } from "./host-alerts.ts";
 import { newClaudeLoginState, type ClaudeLoginState } from "./claude-login-hold.ts";
 import type { ClaudeLoginReads } from "./claude-login.ts";
@@ -158,8 +158,8 @@ export type PoolDeps = Readonly<{
   trustDirs?: (dirs: readonly string[]) => void;
   /** Caps each run's memory (HEY-141, `run-scope/`); the instance passes the machine's. Absent: no run is capped, as in every test that does not give one. */
   runScopes?: ScopeSeams;
-  /** Reads the host's memory and what each run uses of it (HEY-141), for the hold on starts. Without it, as in every test that names none, nothing is held for memory; the instance gives the machine's own. */
-  memory?: () => Promise<MemoryReading>;
+  /** The host as the jobserver last looked at it (HEY-143), which each start is admitted on. Without it, as in every test that names none, nothing waits to fit; the instance gives the jobserver's. */
+  hostView?: () => HostView;
 }>;
 
 /** A run the board will start again where it is, because its pane lacks the environment the board set at start (A11-279): by ticket key, with the resume note its card will carry. */
@@ -290,8 +290,8 @@ export type PoolContext = Readonly<{
   capSaid: Set<string>;
   /** The panes being capped now, by pane id (HEY-141): a second caller waits for the first. */
   capping: Map<string, Promise<void>>;
-  /** The hold on starts for the host's memory (HEY-141). */
-  memoryHold: MemoryHoldState;
+  /** What the pool keeps of admission by fit (HEY-143). */
+  fit: FitState;
   /** The runs whose waited-on pull requests are being read now (A11-358): a read the host has not answered is not started again. */
   waitReading: Set<string>;
   /** Whether this instance's first watch pass has read the restart record (A11-279): that first pass is itself a restart, and only it. */
@@ -404,7 +404,7 @@ export function newPoolContext(store: QueueStore, deps: PoolDeps): PoolContext {
   return {
     store, settings, source, codeHost, hook, deps, herdr, herdrAsync, herdrCall, herdrProbe, wait, now, calls: deps.calls ?? callOutcomes, gate, transcripts, codexSessions, git, feedbackIgnores, hostFile, stallMs, session, misses, answered, rebasing: new Set<string>(),
     startedHere, attaching, cloning: new Map<string, Promise<string>>(), cloneSweep: new SweepGate(), attachRetries, writeRetries, telling: new Set<string>(), answering: new Set<string>(), pendingMoves, removing, batches, reviewerOn, reviewerFile, reviewerMemory, reviewer, reviewerState, offPulls: new Set<string>(), publisher: deps.publisher, reviewerStarted, reviewerResumed,
-    reviewerReposts, reviewerRereviewed, closing, pullReads, refusedHeads, reviewerDialogRestarts: new Set<string>(), greenSeen, reviewerDropped, claudeSessions, finishing, tickState: { busy: false, again: false }, fillState: new FillLog(), ownLogin: new OwnLogin(), flakes: flakeLog(settings.stateDir, now), repliesRead: new Set<string>(), baseMerges: new Map<string, BaseMerge>(), mergeFlows: new Map(), settledPulls: new Set<string>(), listingMs: deps.listingMs ?? 60_000, readMs: deps.readMs ?? READ_TIMEOUT_MS, idleSaid: new IdleReason(), keptSweep: new SweepGate(), stackMergeAsked: new Map<string, StackMergeAsk>(), restacked: new Map<string, RestackDone>(), restackSaid: new Set<string>(), waitPolls: new Map(), pullReadAt: new Map<string, number>(), namingReads: new Map<string, number>(), recordSaid: new Set<string>(), capSaid: new Set<string>(), capping: new Map<string, Promise<void>>(), memoryHold: newMemoryHoldState(), waitReading: new Set<string>(), restart: new FirstPass(),
+    reviewerReposts, reviewerRereviewed, closing, pullReads, refusedHeads, reviewerDialogRestarts: new Set<string>(), greenSeen, reviewerDropped, claudeSessions, finishing, tickState: { busy: false, again: false }, fillState: new FillLog(), ownLogin: new OwnLogin(), flakes: flakeLog(settings.stateDir, now), repliesRead: new Set<string>(), baseMerges: new Map<string, BaseMerge>(), mergeFlows: new Map(), settledPulls: new Set<string>(), listingMs: deps.listingMs ?? 60_000, readMs: deps.readMs ?? READ_TIMEOUT_MS, idleSaid: new IdleReason(), keptSweep: new SweepGate(), stackMergeAsked: new Map<string, StackMergeAsk>(), restacked: new Map<string, RestackDone>(), restackSaid: new Set<string>(), waitPolls: new Map(), pullReadAt: new Map<string, number>(), namingReads: new Map<string, number>(), recordSaid: new Set<string>(), capSaid: new Set<string>(), capping: new Map<string, Promise<void>>(), fit: newFitState(), waitReading: new Set<string>(), restart: new FirstPass(),
     reseating: new Map<string, Reseat>(), envLost: new Map<string, readonly string[]>(), paneEnv: deps.paneEnv ?? livePaneEnv(herdrCall, settings.herdrSession),
     exposure: { at: null, checks: [], said: new Map<string, string>() }, hostAlerts: newHostAlertState(), claudeLogin: newClaudeLoginState(), runTmpBase: deps.privateTmpBase === undefined ? undefined : resolve(deps.privateTmpBase), legacySweep: newLegacySweepState(),
     startReads: { pending: new Set<Promise<void>>(), reading: new Set<string>() }, workspaceCloses: new Set<Promise<void>>(), wake: { run: () => {} },

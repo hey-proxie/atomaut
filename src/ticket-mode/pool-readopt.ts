@@ -71,7 +71,7 @@ const panesIn = (listed: ReadonlyMap<string, ListedAgent>) => (name: string): Li
 
 /**
  * The memory caps and OOM scores, checked again while the instance of `ctx` runs (HEY-141): a herdr that restarted gave its restored panes new shells outside every scope, and the panes that are no run's have
- * herdr's own score. Each run herdr lists with a pane is capped when it is not, and every pane is raised to a run's score.
+ * herdr's own score. Each run herdr lists with a pane is capped when it is not, a reviewer too, whose peaks are learnt from its scope (HEY-143), and every pane is raised to a run's score.
  */
 export async function keepRunsCapped(ctx: PoolContext): Promise<void> {
   if (ctx.deps.runScopes === undefined) return;
@@ -204,7 +204,7 @@ async function capListed(ctx: PoolContext, withPane: (name: string) => ListedAge
   }
 }
 
-/** Every run the board of `ctx` holds that may still have a pane: live and parked ticket runs, the publish run and the new-ticket runs. */
+/** Every run the board of `ctx` holds that may still have a pane: live and parked ticket runs, the publish run, the new-ticket runs, and the reviewers by their seats' labels. */
 function seatedRuns(ctx: PoolContext): Seated[] {
   const { entries, publish, writers = [] } = ctx.store.get();
   const tickets = entries.filter((entry) => isLive(entry) || isParked(entry)).map((entry) => {
@@ -212,5 +212,6 @@ function seatedRuns(ctx: PoolContext): Seated[] {
     return { name: runPlace(ctx, entry).name, runId, label: runId };
   });
   const boardRun = (name: string, label: string): Seated => ({ name, runId: name, label });
-  return [...tickets, ...(publish === undefined ? [] : [boardRun(publishPlace(ctx, publish).name, "the publish run")]), ...writers.map((run) => boardRun(writerPlace(ctx, run).name, "the new-ticket run"))];
+  const reviewers = [...ctx.deps.reviewerHeads?.keys() ?? []].map((label) => boardRun(label, "the reviewer"));
+  return [...tickets, ...(publish === undefined ? [] : [boardRun(publishPlace(ctx, publish).name, "the publish run")]), ...writers.map((run) => boardRun(writerPlace(ctx, run).name, "the new-ticket run")), ...reviewers];
 }

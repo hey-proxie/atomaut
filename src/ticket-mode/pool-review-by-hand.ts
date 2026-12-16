@@ -259,11 +259,17 @@ async function startNow(ask: Ask, state: ReviewState, asked: Asked): Promise<Han
   const started = await startKind(ask, state, asked);
   showStartRefusals(ctx, url);
   if (started.refusal !== null) throw refusedStart(named, asked, started.refusal);
-  if (started.label === undefined) return { said: alreadyOn(url, state.head) };
+  if (started.label === undefined) return { said: started.skipped === "fit" ? unfitWords(named, asked) : alreadyOn(url, state.head) };
   const restarted = asked !== "start";
   log(`operator: ${named}: ${restarted ? `restarted: retired the reviewer and started ${started.label}` : `started ${started.label}`}`);
   const words = startedWords({ ...started, label: started.label }, url, state.head);
   return { said: `${SAID_FIRST[asked]}${words}` };
+}
+
+/** What is answered for `named` when the host has no room for the review `asked` for (HEY-143): the board starts it once it fits, a re-review that replaces a retired reviewer included. PURE. */
+function unfitWords(named: string, asked: Asked): string {
+  const retired = asked === "start" ? "" : "the old reviewer was retired, and ";
+  return `${named}: ${retired}no reviewer was started, since the host cannot take one now; the board starts it once it fits (board_status says why)`;
 }
 
 /**

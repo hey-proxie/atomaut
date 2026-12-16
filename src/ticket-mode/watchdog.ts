@@ -20,8 +20,8 @@ import { realpathSync } from "node:fs";
 import { uptime } from "node:os";
 import type { HealthFigures } from "./health-figures.ts";
 import { attempt } from "../lib/attempt.ts";
-import { type MemoryReading, readLiveMemory } from "./host-memory/reading.ts";
-import { reportMemory } from "./host-memory/report.ts";
+import { reportPressure } from "./host-memory/report.ts";
+import { liveSampleSeams, type Sample, takeSample } from "./host-pressure/sample.ts";
 import { DEFECT_RESTARTS, hourOf, readRecord, restartsInHour, setUnreadableAside, watchdogPath, withRestart, writeRecord, type WatchdogReason, type WatchdogRecord, type WatchdogRestart, emptyRecord } from "./watchdog-record.ts";
 
 /** Queued runs could start and nothing has started for this long, in ms. */
@@ -67,8 +67,8 @@ export type WatchdogDeps = Readonly<{
   restart: () => void;
   recordPath: string;
   log: (line: string) => void;
-  /** The host's memory and its runs' (HEY-141); absent reads none. */
-  memory?: () => Promise<MemoryReading>;
+  /** The host's sample (HEY-143), for what it says of pressure; absent reads none. */
+  sample?: () => Promise<Sample>;
 }>;
 
 const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
@@ -91,7 +91,7 @@ export async function main(argv: string[]): Promise<number> {
   const key = keyOf(() => readBoardKey(boardKeyPath(settings.stateDir)), log);
   try {
     await runWatchdog({ now: Date.now, probe: () => probeHealth(settings.port, PROBE_MS, { key }), activeForMs: () => service.activeForMs("instance", deps, uptime() * 1000), restart: () => service.restartService("instance", deps),
-      recordPath: watchdogPath(settings.stateDir), log, memory: readLiveMemory });
+      recordPath: watchdogPath(settings.stateDir), log, sample: () => takeSample(liveSampleSeams()) });
     return 0;
   } catch {
     return 1;
@@ -141,7 +141,7 @@ export function isHealthFigures(value: unknown): value is HealthFigures {
 /** One run of the watchdog: look, decide, and restart when it should. Returns what it decided. THROWS when the restart is refused (after saying so). */
 export async function runWatchdog(deps: WatchdogDeps): Promise<Verdict> {
   const { now, recordPath, log } = deps;
-  await reportMemory(deps);
+  await reportPressure(deps);
   const record = recordOf(deps);
   const probedAt = now();
   const probe = await deps.probe();

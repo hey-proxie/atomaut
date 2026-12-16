@@ -46,3 +46,9 @@ test("HEY-143: a run with no ticket is keyed by its role alone, and a unit the q
   assert.deepEqual(keys(paneUnit("publish-p1")), ["run:publish"]);
   assert.deepEqual(keys("agent-org-run-HEY_99"), []);
 });
+
+test("HEY-143: a reviewer's unit is keyed by what the pool started it as, which the queue does not name", () => {
+  const reviewers = new Map([["agent-org-run-reviewer_atomaut_7", ["run:reviewer:atomaut/Feature"]]]);
+  assert.deepEqual(runKeysOf({ queue: QUEUE, clones: ["atomaut"], plans: true, reviewers }, "agent-org-run-reviewer_atomaut_7"), ["run:reviewer:atomaut/Feature"]);
+  assert.deepEqual(keys("agent-org-run-reviewer_atomaut_7"), []);
+});

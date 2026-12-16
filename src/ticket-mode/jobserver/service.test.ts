@@ -139,3 +139,23 @@ test("HEY-143: a process that lives is told from one that cannot be", () => {
   assert.equal(processLives(process.ppid), true);
   assert.equal(processLives(2 ** 30), false);
 });
+
+test("HEY-143: each look is handed on once judged, and the host's view has the services with the most each lately used", async () => {
+  const host = { some: 50, scopes: {}, clock: 0 };
+  const manager = "/sys/user.slice/user@1.service";
+  let bookctx = 4 * 1024 ** 3;
+  const looks: (string | undefined)[] = [];
+  const tree: SampleSeams = { ...seams(host), sliceDir: async () => `${manager}/agent-org-runs.slice`,
+    list: async (dir) => (dir === manager ? ["bookctx.service"] : []), read: async () => `${bookctx}\n` };
+  const jobserver = new Jobserver({ stateDir: socketStateDir(), keys: () => ({ queue: QUEUE, clones: [], plans: false }), log: () => {}, seams: tree,
+    onSample: async (_sample, state) => void looks.push(state?.state) });
+  closedAfter(() => jobserver.close());
+  await jobserver.tick();
+  bookctx = 1024 ** 3;
+  host.clock = 5_000;
+  await jobserver.tick();
+  assert.deepEqual(looks, ["pressure", "pressure"]);
+  const { sample } = jobserver.hostView();
+  assert.ok(!("unavailable" in sample));
+  assert.deepEqual(sample.services, [{ service: "bookctx.service", bytes: 1024 ** 3, recentBytes: 4 * 1024 ** 3 }]);
+});

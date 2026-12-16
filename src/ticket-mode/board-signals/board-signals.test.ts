@@ -1,7 +1,7 @@
 // no-token: gh -- a state file in a temporary directory; nothing is spawned
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { boardSignalsPath, loadSignals, setSignals, type BoardSignal } from "./store.ts";
@@ -96,3 +96,11 @@ test("A11-542: a kind a newer board serves that this version does not know is li
   const items = attentionItems({ asks: [], queue: { entries: [], paused: false, max: 3 }, health: null, signals: [unknown, FULL] }, 10);
   assert.deepEqual(items.map(({ kind }) => kind), ["tracker-full", "made-up-later"]);
 });
+
+test("HEY-143: the retired host-memory list is not read, and is dropped from the file at the next write", () => withDir((dir) => {
+  const held = { kind: "host-memory", key: null, reason: "the board holds new starts", since: 1, act: "wait" };
+  writeFileSync(boardSignalsPath(dir), JSON.stringify({ "host-memory": [held], "tracker-upkeep": [FULL] }));
+  assert.deepEqual(loadSignals(dir), [FULL]);
+  setSignals(dir, "run-frozen", []);
+  assert.doesNotMatch(readFileSync(boardSignalsPath(dir), "utf8"), /host-memory/);
+}));

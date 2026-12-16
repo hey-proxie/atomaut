@@ -11,6 +11,7 @@
 // is not this server's is refused, which stops a DNS-rebinding page from reaching it, and a write from another origin is refused. The Linear
 // key never leaves this process.
 import { existsSync, realpathSync, renameSync, writeFileSync, mkdirSync } from "node:fs";
+import { writeFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { availableParallelism, constants, homedir, loadavg } from "node:os";
 import { spawn } from "node:child_process";
@@ -64,9 +65,13 @@ import { liveServeCheck } from "./pool-exposure.ts";
 import { pageAddressOf } from "./page-address-route.ts";
 import { paneInputRoute } from "./pane-input-route.ts";
 import { liveHostAlertReads } from "./host-alerts.ts";
-import { readLiveMemory } from "./host-memory/reading.ts";
+import { liveMemorySeams } from "./host-memory/reading.ts";
+import type { HostView } from "./host-pressure/admission.ts";
+import { Relief } from "./host-pressure/relief.ts";
 import { budgetRoute, type BudgetView } from "./budget-route.ts";
-import { Jobserver } from "./jobserver/service.ts";
+import type { KeySource } from "./host-pressure/run-keys.ts";
+import { Jobserver, unitOfProcess } from "./jobserver/service.ts";
+import { defaultHostDeps, type PressureRead, pressureRead, readHost } from "./host-route.ts";
 import { privateBase } from "../private-tmp.ts";
 import { LEGACY_TMP_ROOT } from "./legacy-tmp.ts";
 import { liveScopeSeams } from "./run-scope/live.ts";
@@ -133,7 +138,7 @@ export type BoardDeps = Readonly<{
   hostPath?: string;
   queuePath: string;
   choicePath: string;
-  pool?: Sweeping<Pick<ReturnType<typeof createPool>, "tick" | "stop" | "close" | "dismiss" | "remove" | "respond" | "reconcile" | "ensureSession" | "refreshTracker" | "watchFeedback" | "releaseReviewers" | "retargetStacked" | "rebaseStacked" | "applyEdit" | "discardEdit" | "stopWriterRun" | "reviewNewHeads"> & Partial<Pick<ReturnType<typeof createPool>, "retry" | "cloneMissing" | "startGreenReviewers" | "keepRunsCapped" | "held" | "figures" | "endStarts" | "settleCloses" | "hostAlerts" | "pullReviews" | "claimWarning" | "holdsForMemory" | "talk" | "reviewerState" | "answer" | "readPane" | "typeIntoPane" | "review">>>;
+  pool?: Sweeping<Pick<ReturnType<typeof createPool>, "tick" | "stop" | "close" | "dismiss" | "remove" | "respond" | "reconcile" | "ensureSession" | "refreshTracker" | "watchFeedback" | "releaseReviewers" | "retargetStacked" | "rebaseStacked" | "applyEdit" | "discardEdit" | "stopWriterRun" | "reviewNewHeads"> & Partial<Pick<ReturnType<typeof createPool>, "retry" | "cloneMissing" | "startGreenReviewers" | "keepRunsCapped" | "held" | "figures" | "endStarts" | "settleCloses" | "hostAlerts" | "pullReviews" | "claimWarning" | "holdsForPressure" | "heldForFit" | "reviewerRunKeys" | "phaseOfRun" | "tellRun" | "talk" | "reviewerState" | "answer" | "readPane" | "typeIntoPane" | "review">>>;
   poolDeps?: Omit<PoolDeps, "settings" | "source" | "codeHost" | "hook">;
   now?: () => number;
   /**
@@ -157,6 +162,8 @@ export type BoardDeps = Readonly<{
   health?: () => unknown;
   /** What `/api/budget` answers (HEY-143): the jobserver's budget and leases. Absent, the route is not served. */
   budget?: () => BudgetView;
+  /** What `/api/host` says of the host's pressure (HEY-143). Absent, it says nothing of it. */
+  pressure?: () => PressureRead;
   /** Told the queue after every change to it: the board thread posts the request thread a snapshot (A11-282). */
   queueChanged?: (queue: Queue) => void;
   /** How a ticket's readiness is asked of the model (A11-443): a headless `claude` on the cheap model unless a test names its own. */
@@ -269,13 +276,15 @@ async function serve(): Promise<void> {
   // The reliability watches read the figures `/api/health` serves (A11-366), which are worked out from the board once it is made: the pool is made inside it, so it is given a reader that is pointed at them below.
   const served = servedFigures();
   const savedChoice = (): RunChoice => { const { model, effort } = readChoice(paths.choicePath); return { model, effort }; };
-  const jobserver = new Jobserver({ stateDir: settings.stateDir, log: (line) => void process.stderr.write(`ticket:serve: ${line}\n`),
-    keys: () => ({ queue: board.store.get(), clones: Object.keys(settings.clones), plans: settings.planner !== null }) });
-  const boardDeps: BoardDeps = { settings, source, codeHost, key, ...paths, exposure: active.exposure(), queueChanged: () => thread?.queueChanged(), budget: () => jobserver.view(),
-    poolDeps: { ...(publisher === undefined ? {} : { publisher }), ...(reviewer === undefined ? {} : { reviewer }), reviewerHeads, reviewerSeen, serveCheck: liveServeCheck, hostAlertReads: liveHostAlertReads(), claudeLoginReads: liveClaudeLoginReads(), privateTmpBase: privateBase(), legacyTmp: { root: LEGACY_TMP_ROOT }, runScopes: liveScopeSeams(), memory: readLiveMemory,
+  const { jobserver, relief } = pressureGuardOf(settings.stateDir, () => board, () => ({ queue: board.store.get(), clones: Object.keys(settings.clones), plans: settings.planner !== null }));
+  const hostView = (): HostView => jobserver.hostView();
+  const pressure = (): PressureRead => pressureRead({ ...hostView(), held: board.pool.heldForFit?.() ?? [], frozen: relief.frozen() });
+  const boardDeps: BoardDeps = { settings, source, codeHost, key, ...paths, exposure: active.exposure(), queueChanged: () => thread?.queueChanged(), budget: () => jobserver.view(), pressure,
+    poolDeps: { ...(publisher === undefined ? {} : { publisher }), ...(reviewer === undefined ? {} : { reviewer }), reviewerHeads, reviewerSeen, serveCheck: liveServeCheck, hostAlertReads: liveHostAlertReads(), claudeLoginReads: liveClaudeLoginReads(), privateTmpBase: privateBase(), legacyTmp: { root: LEGACY_TMP_ROOT }, runScopes: liveScopeSeams(), hostView,
       healthFigures: served.read, runChoice: savedChoice } };
   const board = createBoard(boardDeps);
   served.pointAt(board, health.view, Date.now() - process.uptime() * 1000);
+  await jobserver.start();
   // The request thread kills the checks it started before the instance ends: its own exit handlers do not run when this thread exits.
   // The runs that are still starting are waited for first (A11-363): an instance that ends while a run's agent is not open yet leaves herdr nothing to list, and the next one queues the run again. No run starts
   // meanwhile. A second signal is a person who will not wait, and stops at once.
@@ -309,7 +318,19 @@ async function serve(): Promise<void> {
   const unroutedWaits = unroutedWaitsOf(board, boardDeps);
   startFeedbackSweeps(board.pool, (run, ms) => { setInterval(run, intervalMs(process.env, ms === REVIEW_START_MS ? "REVIEW_START_MS" : "FEEDBACK_MS", ms)); }, { dependencyUpdates: dependencyUpdatesOf(board, boardDeps, unroutedWaits), unroutedWaits: unroutedWaits.sweep, idleBlockers: idleBlockersOf(board, boardDeps), idleFill: idleFillOf(board, boardDeps), retro: retroOf(board, boardDeps), operator: operatorOf(boardDeps),
     ciLedger: ciLedgerSweep({ path: ciDaysPath(settings.stateDir), queue: board.store.get, now: boardDeps.now ?? Date.now }) });
-  await jobserver.start();
+}
+
+/**
+ * The instance's jobserver and the pressure guard it hands each look to (HEY-143), for the state at `stateDir`. `board` gives the board once it is made, and `keys` what runs are named by.
+ *
+ * @param stateDir the board's state directory
+ */
+function pressureGuardOf(stateDir: string, board: () => ReturnType<typeof createBoard>, keys: () => Omit<KeySource, "reviewers">): Readonly<{ jobserver: Jobserver; relief: Relief }> {
+  const log = (line: string): void => void process.stderr.write(`ticket:serve: ${line}\n`);
+  const relief = new Relief({ stateDir, log, sliceDir: liveMemorySeams().sliceDir, write: (path, text) => writeFile(path, text), ownUnit: unitOfProcess(process.pid),
+    phaseOf: (unit) => board().pool.phaseOfRun?.(unit) ?? null, tell: (unit, text) => void board().pool.tellRun?.(unit, text) });
+  const jobserver = new Jobserver({ stateDir, log, keys: () => ({ ...keys(), reviewers: board().pool.reviewerRunKeys?.() }), onSample: (sample, state) => relief.onSample(sample, state) });
+  return { jobserver, relief };
 }
 
 /**
@@ -621,8 +642,13 @@ function mcpDepsOf(board: Board): McpRouteDeps {
   const { deps } = board;
   const { readPane, review } = board.pool;
   return { source: board.source, now: board.now, codeHost: deps.codeHost, repositories: async () => deps.repositories?.() ?? gateRepositories(deps.settings.clones),
-    pageAddress: () => pageAddressOf(deps.exposure, deps.settings.uiPort), ...(readPane === undefined ? {} : { pane: readPane }), ...(review === undefined ? {} : { review }), settings: settingKeysOf(board), ...limitNotesOf(board),
+    pageAddress: () => pageAddressOf(deps.exposure, deps.settings.uiPort), ...(readPane === undefined ? {} : { pane: readPane }), ...(review === undefined ? {} : { review }), ...hostReaderOf(deps), settings: settingKeysOf(board), ...limitNotesOf(board),
     movedRepo: (repo) => movedRepoNamed(board.store.get(), repo), fileElsewhere: (movedTo, filing) => fileOnOwningBoard(owningDepsOf(board), movedTo, filing) };
+}
+
+/** The host's health as this board reads it, with its `pressure` when the board has a jobserver (HEY-143). */
+function hostReaderOf({ pressure }: BoardDeps): Pick<McpRouteDeps, "host"> {
+  return pressure === undefined ? {} : { host: () => readHost(defaultHostDeps(pressure)) };
 }
 
 /**
@@ -1074,7 +1100,7 @@ export function idleFillOf(board: Pick<ReturnType<typeof createBoard>, "store" |
   const host = deps.poolDeps?.load ?? (() => ({ load: loadavg()[0], cores: availableParallelism() }));
   return idleFillSweep({
     source, store: board.store, queueTickets: board.queueTickets, settings: () => settings.idleFill, ticketLabel: () => trackerLabelOf(settings), clones: () => Object.keys(settings.clones),
-    takenStates: settings.takenStates, claimant: () => claimantOf(settings), host, held: () => (board.pool.held?.() ?? null) !== null || board.pool.holdsForMemory?.() === true, now: deps.now ?? Date.now, ledger: fileLedger(settings.stateDir),
+    takenStates: settings.takenStates, claimant: () => claimantOf(settings), host, held: () => (board.pool.held?.() ?? null) !== null || board.pool.holdsForPressure?.() === true, now: deps.now ?? Date.now, ledger: fileLedger(settings.stateDir),
     runChoice: () => { const { model, effort } = readChoice(deps.choicePath); return { model, effort }; },
     signals: (signals) => setSignals(settings.stateDir, "idle-fill", signals), log: (line) => process.stderr.write(`ticket:serve: ${line}\n`),
   });

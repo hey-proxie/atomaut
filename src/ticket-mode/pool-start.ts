@@ -59,7 +59,8 @@ import { checkRunBrief } from "./pool-check-runs.ts";
 import { isCheckRun, VERIFIER_EFFORT, VERIFIER_MODEL } from "./after-merge/verify.ts";
 import { settleSessions } from "./pool-sessions.ts";
 import { capPane } from "./run-scope/cap-pane.ts";
-import { type MemoryHold, memoryHold } from "./host-memory/hold.ts";
+import { fitGate, recordFitWaits, type Wait, waitKept, forgetBoardWaits, boardRunLabel } from "./host-pressure/pool-fit.ts";
+import { PUBLISH_KEYS, roleRunKeys, writerRole } from "./host-pressure/run-keys.ts";
 import { RUN_UNIT_ENV, runUnitName } from "./run-scope/scope.ts";
 import { endCrashed } from "./pool-crash-retry.ts";
 import { ATTACH_WAITS_MS, isTransient, MS_PER_SECOND } from "./attach-retry.ts";
@@ -311,7 +312,7 @@ const WHY_LISTED = 8;
  * Start what there is room for, from what the board knows now (A11-364). It awaits no read of the tracker, the code host or a remote: those are made beside the pass (`pool-start-reads.ts`), and what they last recorded
  * is what a start is decided on. A run whose blockers or plan have never been read, or whose blockers are too old to start on, is held with the reason on the board and takes no slot; every other run starts. Each start is
  * recorded before it begins, so a second tick cannot start it again. A pass that starts nothing says why, once for each reason (A11-359), and keeps the runs it held and why for `/api/health` (A11-363's fill figures).
- * The host's memory is read (HEY-141) before the queued rounds and talk sessions are settled, so nothing waits between settling one and starting it: one queued while the read is out is settled too (A11-154).
+ * A run that does not fit the host is passed over with why on its card (HEY-143, `host-pressure/pool-fit.ts`), and every pass asks again; the publish run and a new-ticket run are asked too.
  */
 export async function fill(ctx: PoolContext): Promise<void> {
   const { batches, deps, store } = ctx;
@@ -319,7 +320,6 @@ export async function fill(ctx: PoolContext): Promise<void> {
   if (ctx.fillState.isStopping()) return holdForStop(ctx);
   // One turn first: a pass asked for by code that is still running (a watch that queued a round and asked for a tick) decides after that code has finished, as it did when this awaited the reads.
   await Promise.resolve();
-  const short = deps.memory === undefined ? null : await memoryHold(ctx, deps.memory);
   // The workspaces the watch just asked herdr to close are closed first, so the listing below never reads one that is closing as a leftover or an agent that holds a name (A11-282).
   if (closesOut(ctx)) await closesSettled(ctx);
   // A round or a talk session never starts beside an agent that holds its Claude session or its name (A11-154): one that works holds it back, a leftover is closed.
@@ -342,25 +342,47 @@ export async function fill(ctx: PoolContext): Promise<void> {
     noteFillEarly(ctx, DRAINING);
     return saidWhyIdle(ctx, "an update is draining, so nothing starts until it has applied");
   }
-  if (short !== null) return holdForMemory(ctx, short);
-  const starts = await startsAfterLoginCheck(ctx, () => nextStarts(store.get(), load, cores, at));
+  let unfit: ReadonlyMap<string, Wait> = new Map();
+  const starts = await startsAfterLoginCheck(ctx, () => {
+    const gate = fitGate(ctx);
+    unfit = gate.waiting;
+    return nextStarts(store.get(), load, cores, at, gate.fits);
+  });
+  recordFitWaits(ctx, unfit);
   // A pass that starts nothing because the board holds on purpose says so in `holding` (A11-472): the figures then read nothing startable, as this pass decided, and not what a fresh load sample between passes would.
   // A pass that would start runs ends any other hold before it asks the preflight, so the figures never show an ended hold while it is asked; a failing preflight's own hold stands until the answer, so a hold that
   // lasts keeps when it began (A11-473).
-  noteFillHolding(ctx, starts.length === 0 ? deliberateHold(store.get(), load, cores, at) : ctx.fillState.holdReason() === PREFLIGHT_FAILING ? PREFLIGHT_FAILING : null);
+  noteFillHolding(ctx, starts.length === 0 ? fitHold(unfit) ?? deliberateHold(store.get(), load, cores, at) : ctx.fillState.holdReason() === PREFLIGHT_FAILING ? PREFLIGHT_FAILING : null);
   // A host's own condition for starting work (`tickets.preflight`): while one fails, no ticket run starts and every queued one stays Queued, with the reason on the board.
   // Publishing and the new-ticket writer need none of it, so they go on.
   const held = starts.length === 0 || ctx.settings.preflight.length === 0 ? null : await preflightHold(ctx);
   if (starts.length > 0) noteFillHolding(ctx, held === null ? null : PREFLIGHT_FAILING);
-  saidWhyIdle(ctx, starts.length === 0 ? whyNothingStarts(store.get(), load, cores, at) : held === null ? null : `${held}, so no ticket run starts`);
+  saidWhyIdle(ctx, starts.length === 0 ? fitHold(unfit) ?? whyNothingStarts(store.get(), load, cores, at) : held === null ? null : `${held}, so no ticket run starts`);
   // Each start below follows a wait (the preflight, the runs opening, the publish run), so each asks again whether the instance is stopping, and a stop that came during one starts nothing after it (A11-504).
   if (held === null && !ctx.fillState.isStopping()) {
     recordStacks(ctx, starts);
     await openChosen(ctx, starts);
   }
-  if (!ctx.fillState.isStopping() && publishStarts(store.get())) await startPublish(ctx);
-  if (!ctx.fillState.isStopping() && writerToStart(store.get(), at) !== undefined) await startWriter(ctx);
+  await startBoardRuns(ctx, at);
   noteFillCompleted(ctx);
+}
+
+/** Why a pass starts no run when each one it would have started is `unfit` for the host (HEY-143), or null when none is. The figures are left out, so a wait that lasts is said once. PURE. */
+function fitHold(unfit: ReadonlyMap<string, Wait>): string | null {
+  if (unfit.size === 0) return null;
+  const named = [...unfit].slice(0, WHY_LISTED).map(([key, { brief }]) => `${key} (${brief})`);
+  return `${unfit.size} queued that the host cannot take now: ${named.join("; ")}${unfit.size > WHY_LISTED ? `; and ${unfit.size - WHY_LISTED} more` : ""}`;
+}
+
+/** Start the publish run and the next new-ticket run of `ctx`, each when it is queued and fits the host (HEY-143); a new-ticket run is picked as at `at`. */
+async function startBoardRuns(ctx: PoolContext, at: number): Promise<void> {
+  const { store } = ctx;
+  forgetBoardWaits(ctx);
+  if (!ctx.fillState.isStopping() && publishStarts(store.get()) && waitKept(ctx, boardRunLabel("publish"), { role: "publish", keys: PUBLISH_KEYS }) === null) await startPublish(ctx);
+  const writer = ctx.fillState.isStopping() ? undefined : writerToStart(store.get(), at);
+  if (writer === undefined) return;
+  const role = writerRole(writer);
+  if (waitKept(ctx, boardRunLabel(role, writer.id), { role, keys: roleRunKeys(role) }) === null) await startWriter(ctx);
 }
 
 /**
@@ -420,17 +442,6 @@ async function preflightHold(ctx: PoolContext): Promise<string | null> {
   } catch (err) {
     return `the host's preflight could not be asked (${messageOf(err)})`;
   }
-}
-
-/**
- * A pass of `ctx` on a host short of memory (HEY-141): it starts nothing, and is a completed pass that ended early on purpose. `holding` carries `reason`, in the figures of now; the log says `said` once, the hold as it began.
- * `fill()` asks on every pass, not only when a start is due, since the card and the message do not wait for a queue; a pool given no reader asks nothing and takes no turn.
- */
-function holdForMemory(ctx: PoolContext, { reason, said }: MemoryHold): void {
-  noteFillHolding(ctx, reason);
-  noteFillCompleted(ctx);
-  noteFillEarly(ctx, reason);
-  saidWhyIdle(ctx, said);
 }
 
 /** A pass of a stopping instance: it starts nothing, and is a completed pass that ended early on purpose, saying why (A11-363). */

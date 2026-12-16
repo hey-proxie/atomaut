@@ -11,14 +11,14 @@ const UNIT = "agent-org-run-HEY_1";
 const lease = (over: Partial<Lease>): Lease => ({ id: "a", unit: UNIT, name: "suite", jobs: 1, memoryBytes: 4 * GB, pid: 7, at: 0, baselineBytes: 0, ...over });
 
 test("HEY-143: an empty ledger on a quiet host leaves a token for every core but the live runs', and all of MemAvailable", () => {
-  assert.equal(freeTokens([], 16, 0), 16);
-  assert.equal(freeTokens([], 16, 3), 13);
+  assert.equal(freeTokens([], hostSample(), 0), 16);
+  assert.equal(freeTokens([], hostSample(), 3), 13);
   assert.equal(freeMemory([], hostSample()), 24 * GB);
 });
 
 test("HEY-143: leased jobs take tokens, never below none", () => {
-  assert.equal(freeTokens([lease({ jobs: 5 }), lease({ id: "b", jobs: 4 })], 16, 2), 5);
-  assert.equal(freeTokens([lease({ jobs: 20 })], 16, 0), 0);
+  assert.equal(freeTokens([lease({ jobs: 5 }), lease({ id: "b", jobs: 4 })], hostSample(), 2), 5);
+  assert.equal(freeTokens([lease({ jobs: 20 })], hostSample(), 0), 0);
 });
 
 test("HEY-143: a scoped lease holds back what its own scope does not use yet", () => {

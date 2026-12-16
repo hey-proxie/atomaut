@@ -59,7 +59,7 @@ function allFree(look: ReadLook): Budget {
 }
 
 /** The tokens and memory free for the `runs` live runs and the leases of `ledger` on the host of `sample`. PURE. */
-const free = ({ ledger, sample, runs }: ReadLook): Readonly<{ tokens: number; memory: number }> => ({ tokens: freeTokens(ledger, sample.cores, runs), memory: freeMemory(ledger, sample) });
+const free = ({ ledger, sample, runs }: ReadLook): Readonly<{ tokens: number; memory: number }> => ({ tokens: freeTokens(ledger, sample, runs), memory: freeMemory(ledger, sample) });
 
 /** What is asked for. */
 export type Wanted = Readonly<{ jobs: number; memoryBytes: number }>;
