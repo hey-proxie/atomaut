@@ -1,3 +1,7 @@
+/**
+ * A PAGE REPORTS HOW LONG IT TOOK TO DRAW, IN CHROMIUM (HEY-30): the script in the page's head watches its frames from before the first paint, under the policy `ticket:ui` sends, and the hydrated page sends one
+ * `POST /api/page-draws` once nothing is loading. The board is a stand-in; the report is read from the request the page makes.
+ */
 import type { Browser, BrowserContext, Page } from "playwright-core";
 import { cacheKey } from "../../src/api/session-cache.ts";
 import { pageDrawOf, type PageDraw } from "../../../src/ticket-mode/page-draws.ts";
@@ -16,12 +20,7 @@ afterAll(async () => {
   await site?.stop();
 });
 
-/**
- * How long a page may take to draw and say so before a check gives up on it.
- *
- * A PAGE REPORTS HOW LONG IT TOOK TO DRAW, IN CHROMIUM (HEY-30): the script in the page's head watches its frames from before the first paint, under the policy `ticket:ui` sends, and the hydrated page sends one
- * `POST /api/page-draws` once nothing is loading. The board is a stand-in; the report is read from the request the page makes.
- */
+/** How long a page may take to draw and say so before a check gives up on it. */
 const DRAW_MS = 10_000;
 /** How long a check holds a first load's reads, which its draw time cannot be shorter than. */
 const HELD_MS = 600;

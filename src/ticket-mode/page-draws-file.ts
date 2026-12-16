@@ -28,14 +28,14 @@ const toStderr = (line: string): void => void process.stderr.write(`ticket:ui: $
  * The writer of the draws file at `path`. `save` adds a report with the time it arrived, by the clock `now`, and answers whether it was written: it never throws, and a write that fails is said once on `log`.
  */
 export function pageDrawsFile(path: string, { now = Date.now, log = toStderr }: Options = {}) {
-  const said = (what: string, err: unknown): void => log(`${what}: ${String((err as Error)?.message ?? err)}`);
-  const inTurn = chain(appender(path, now, (err) => said(`the draws file ${path} was not cut`, err)));
-  const failed = (err: unknown): boolean => {
-    said(`the draw report was not written to ${path}`, err);
+  const say = (what: string, err: unknown): void => log(`${what}: ${String((err as Error)?.message ?? err)}`);
+  const inTurn = chain(appender(path, now, (err) => say(`the draws file ${path} was not cut`, err)));
+  const sayUnwritten = (err: unknown): boolean => {
+    say(`the draw report was not written to ${path}`, err);
     return false;
   };
   return {
-    save: (draw: PageDraw): Promise<boolean> => inTurn(`${JSON.stringify({ ...draw, at: now() })}\n`).then(() => true, failed),
+    save: (draw: PageDraw): Promise<boolean> => inTurn(`${JSON.stringify({ ...draw, at: now() })}\n`).then(() => true, sayUnwritten),
   };
 }
 

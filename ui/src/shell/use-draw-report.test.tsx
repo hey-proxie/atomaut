@@ -1,3 +1,7 @@
+/**
+ * The page's one report of its draw (HEY-30). The watch `Shell.astro`'s script keeps is a stand-in here, so a test says when the page is loading; the script's own rule is held in Chromium
+ * (`test/draws/draw-report.page.test.ts`). The clock is the test's.
+ */
 import { act, cleanup, renderHook } from "@testing-library/react";
 import type { PageDraw } from "../../../src/ticket-mode/page-draws.ts";
 import type { Client } from "../api/client.ts";
@@ -13,10 +17,6 @@ afterEach(() => {
   rstest.useRealTimers();
 });
 
-/**
- * The page's one report of its draw (HEY-30). The watch `Shell.astro`'s script keeps is a stand-in here, so a test says when the page is loading; the script's own rule is held in Chromium
- * (`test/draws/draw-report.page.test.ts`). The clock is the test's.
- */
 const FRAME_MS = 16;
 const frames = (ms: number) => act(async () => { await rstest.advanceTimersByTimeAsync(ms); });
 
