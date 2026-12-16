@@ -8,7 +8,7 @@
  *
  * A REPORT HOLDS VIEWS, NOT DATA. `pageDrawOf` refuses any key outside the shape, so a page name, the kind of view, a time and a flag are all it can carry.
  */
-import { PAGE_NAMES, type PageName } from "./page-reports.ts";
+import { PAGE_NAMES, isPageName, isRecord, otherKeyRefusal, type PageName } from "./page-reports.ts";
 
 /** A page the tab drew with nothing kept of the board (`first-load`), or one drawn after another in the same tab (`navigation`). */
 export type DrawKind = "first-load" | "navigation";
@@ -24,8 +24,6 @@ export type StoredDraw = PageDraw & Readonly<{ at: number }>;
 
 const DRAW_KEYS: readonly string[] = ["page", "kind", "ms", "skeleton"];
 const KINDS: readonly unknown[] = ["first-load", "navigation"] satisfies readonly DrawKind[];
-
-const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> => typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** The draws `text` holds, one JSON line each, in the file's order. A line that does not parse, or is not a stored draw, is skipped. PURE. */
 export function parseDraws(text: string): StoredDraw[] {
@@ -52,15 +50,13 @@ function isStored(json: unknown): json is StoredDraw {
 /** `json` as a draw report, or why it is not one: every key of the shape, each of its type, and none besides. PURE. */
 export function pageDrawOf(json: unknown): PageDraw | string {
   if (!isRecord(json)) return "a draw report is an object";
-  const extra = Object.keys(json).filter((key) => !DRAW_KEYS.includes(key));
-  if (extra.length > 0) return `a draw report holds ${DRAW_KEYS.join(", ")} and no other key (it has ${extra.map((key) => JSON.stringify(key)).join(", ")})`;
-  return valueRefusal(json) ?? (json as unknown as PageDraw);
+  return otherKeyRefusal(json, "a draw report", DRAW_KEYS) ?? valueRefusal(json) ?? (json as unknown as PageDraw);
 }
 
 /** Why a value of `json` is not a draw report's, or null. PURE. */
 function valueRefusal(json: Readonly<Record<string, unknown>>): string | null {
   const { page, kind, ms, skeleton } = json;
-  if (!PAGE_NAMES.some((name) => name === page)) return `page is one of ${PAGE_NAMES.join(", ")}`;
+  if (!isPageName(page)) return `page is one of ${PAGE_NAMES.join(", ")}`;
   if (!KINDS.includes(kind)) return "kind is first-load or navigation";
   if (!isWholeUpTo(ms, DRAW_CAP_MS)) return `ms is a whole number from 0 to ${DRAW_CAP_MS}`;
   return typeof skeleton === "boolean" ? null : "skeleton is true or false";

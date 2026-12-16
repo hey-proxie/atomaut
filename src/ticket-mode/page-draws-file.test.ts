@@ -58,6 +58,17 @@ test("HEY-30: a cut drops reports older than two hours", async () => {
   assert.deepEqual(parseDraws(readFileSync(path, "utf8")), [{ ...draw, at: NOW }]);
 });
 
+test("HEY-30: a cut that fails keeps the report, says so, and is tried again with the next one", async () => {
+  const path = filled(TRIM_ABOVE_LINES, NOW - MINUTE);
+  mkdirSync(`${path}.${process.pid}.tmp`);
+  const said: string[] = [];
+  const file = pageDrawsFile(path, { now: () => NOW, log: (line) => said.push(line) });
+  assert.deepEqual([await file.save(draw), await file.save(draw)], [true, true]);
+  assert.equal(linesOf(path).length, TRIM_ABOVE_LINES + 2);
+  assert.equal(said.length, 2);
+  assert.match(said[0], /^the draws file .*page-draws\.jsonl was not cut: /);
+});
+
 test("HEY-30: a line a crash left unfinished does not take the next report with it", async () => {
   const path = filled(1, NOW);
   appendFileSync(path, '{"page":"Plu');

@@ -28,9 +28,10 @@ const toStderr = (line: string): void => void process.stderr.write(`ticket:ui: $
  * The writer of the draws file at `path`. `save` adds a report with the time it arrived, by the clock `now`, and answers whether it was written: it never throws, and a write that fails is said once on `log`.
  */
 export function pageDrawsFile(path: string, { now = Date.now, log = toStderr }: Options = {}) {
-  const inTurn = chain(appender(path, now));
+  const said = (what: string, err: unknown): void => log(`${what}: ${String((err as Error)?.message ?? err)}`);
+  const inTurn = chain(appender(path, now, (err) => said(`the draws file ${path} was not cut`, err)));
   const failed = (err: unknown): boolean => {
-    log(`the draw report was not written to ${path}: ${String((err as Error)?.message ?? err)}`);
+    said(`the draw report was not written to ${path}`, err);
     return false;
   };
   return {
@@ -38,14 +39,17 @@ export function pageDrawsFile(path: string, { now = Date.now, log = toStderr }: 
   };
 }
 
-/** An appender of lines to the file at `path`, which counts them and cuts the file once it is long, by the clock `now`. The function it returns THROWS when a line cannot be written. */
-function appender(path: string, now: () => number): (line: string) => Promise<void> {
+/**
+ * An appender of lines to the file at `path`, which counts them and cuts the file once it is long, by the clock `now`. The function it returns THROWS when a line cannot be written. A cut that fails is told to
+ * `uncut` and no more, since the line is in the file; the next line tries it again.
+ */
+function appender(path: string, now: () => number, uncut: (err: unknown) => void): (line: string) => Promise<void> {
   let lines: number | null = null;
   return async (line) => {
     lines ??= await openedAt(path);
     await appendFile(path, line);
     lines += 1;
-    if (lines > TRIM_ABOVE_LINES) lines = await cut(path, now());
+    if (lines > TRIM_ABOVE_LINES) lines = await cut(path, now()).catch((err: unknown) => (uncut(err), lines as number));
   };
 }
 

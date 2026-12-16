@@ -2,7 +2,7 @@
 /**
  * The routes of `ticket:ui` a page of the board reports to (`ui-server.ts`): what it showed through an update (HEY-22), and how long it took to draw (HEY-30).
  *
- * ONLY A PAIRED PAGE REPORTS. The service calls a route's `keep` for a paired browser alone; a script holding the key has no page and gets the route's `refusal`, and a request with neither never reaches a route. Each
+ * ONLY A PAIRED PAGE REPORTS. The service calls a route's `keep` for a paired browser alone; a script holding the key has no page and gets the route's `keyRefusal`, and a request with neither never reaches a route. Each
  * body is checked by its report's own rules (`page-reports.ts`, `page-draws.ts`), which refuse whatever is not a report, and no report goes to an instance.
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -15,8 +15,8 @@ import { savePageReport } from "./page-reports-file.ts";
 /** The most a page may send in one report: a few names, versions, times and a flag. */
 const REPORT_BODY_BYTES = 2048;
 
-/** One route a page reports to: the sentence a key holder is refused with, and what checks and keeps a paired page's report. */
-export type ReportRoute = Readonly<{ refusal: string; keep: (request: IncomingMessage, response: ServerResponse) => Promise<void> }>;
+/** One route a page reports to: the sentence a key holder is refused with (`keyRefusal`), and what checks and keeps a paired page's report. */
+export type ReportRoute = Readonly<{ keyRefusal: string; keep: (request: IncomingMessage, response: ServerResponse) => Promise<void> }>;
 
 /** The files the reports are kept in. A report with no file here has no route. */
 export type ReportFiles = Readonly<{ pageReports?: string; pageDraws?: string }>;
@@ -24,7 +24,7 @@ export type ReportFiles = Readonly<{ pageReports?: string; pageDraws?: string }>
 /** The routes a page reports to, by path: the update reports kept in the file `pageReports` names, and the draw times in the one `pageDraws` names. */
 export function reportRoutes({ pageReports, pageDraws }: ReportFiles): ReadonlyMap<string, ReportRoute> {
   const routes = new Map<string, ReportRoute>();
-  if (pageReports !== undefined) routes.set("/api/page-reports", { refusal: "only a paired page reports what it showed", keep: (request, response) => keepPageReport(request, response, pageReports) });
+  if (pageReports !== undefined) routes.set("/api/page-reports", { keyRefusal: "only a paired page reports what it showed", keep: (request, response) => keepPageReport(request, response, pageReports) });
   if (pageDraws !== undefined) routes.set("/api/page-draws", drawRoute(pageDraws));
   return routes;
 }
@@ -32,7 +32,7 @@ export function reportRoutes({ pageReports, pageDraws }: ReportFiles): ReadonlyM
 /** The route of the draw times kept in the file at `path`, which has one writer, so that two reports never interleave. */
 function drawRoute(path: string): ReportRoute {
   const draws = pageDrawsFile(path);
-  return { refusal: "only a paired page reports how it drew", keep: (request, response) => keepPageDraw(request, response, draws) };
+  return { keyRefusal: "only a paired page reports how it drew", keep: (request, response) => keepPageDraw(request, response, draws) };
 }
 
 /** A paired page's report of the update it showed (HEY-22), in the body of `request`, kept in the reports file at `path`. `response` says whether it was kept. */

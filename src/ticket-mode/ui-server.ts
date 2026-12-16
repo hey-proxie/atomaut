@@ -188,7 +188,7 @@ export function createUi(deps: UiDeps) {
       return sendJson(response, 200, { code: pairing.mint(), minutes: PAIR_MINUTES });
     }
     const report = request.method === "POST" ? reports.get(url.pathname) : undefined;
-    if (report !== undefined) return by === "browser" ? report.keep(request, response) : sendJson(response, 403, { error: report.refusal });
+    if (report !== undefined) return by === "browser" ? report.keep(request, response) : sendJson(response, 403, { error: report.keyRefusal });
     const worker = TERMINAL_LINK.exec(url.pathname);
     if (request.method === "GET" && worker !== null) return workerLink(response, by, worker[1], url.searchParams.get("link"));
     if (request.method === "GET" && url.pathname === "/api/connections") {

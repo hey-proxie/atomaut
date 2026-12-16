@@ -3,7 +3,6 @@
 /** HEY-30: only a paired page writes how long it took to draw, the report is checked and kept with the time it arrived, and it goes to no instance. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { boardKey, boardKeyPath } from "./board-key.ts";
@@ -12,6 +11,7 @@ import { createConnections, type ConnectionsRead } from "./connections.ts";
 import { pageDrawsPath } from "./page-draws-file.ts";
 import type { Forward } from "./remote-proxy.ts";
 import { createUi } from "./ui-server.ts";
+import { listen, verdictOf } from "./ui-server-fixture.ts";
 
 const draw = { page: "Plugins", kind: "first-load", ms: 640, skeleton: true };
 
@@ -45,21 +45,6 @@ async function serviceOf({ draws = true }: Readonly<{ draws?: boolean }>): Promi
   const post = (body: unknown, headers: Record<string, string>) => fetch(`${page.base}/api/page-draws`, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: typeof body === "string" ? body : JSON.stringify(body) });
   return { key, cookie: `ticket_session=${sessions.open()}`, file, forwarded, post, close: async () => { await page.close(); connections.close(); } };
 }
-
-/** A server for `handle` on a free port on 127.0.0.1: its base address, and what closes it. */
-async function listen(handle: (port: number) => (req: IncomingMessage, res: ServerResponse) => Promise<void>) {
-  const probe = createServer();
-  await new Promise<void>((done) => probe.listen(0, "127.0.0.1", done));
-  const port = (probe.address() as { port: number }).port;
-  await new Promise<void>((done) => probe.close(() => done()));
-  const handler = handle(port);
-  const server = createServer((req, res) => { void handler(req, res); });
-  await new Promise<void>((done) => server.listen(port, "127.0.0.1", done));
-  return { base: `http://127.0.0.1:${port}`, close: () => new Promise<void>((done) => server.close(() => done())) };
-}
-
-/** The status and the answer's JSON of `answer`. */
-const verdictOf = async (answer: Response): Promise<readonly [number, unknown]> => [answer.status, await answer.json()];
 
 /** The stored `line` is the report sent, with when it arrived: at `before` or after, and not after now. */
 function assertArrivedSince(line: Readonly<Record<string, unknown>>, before: number): void {

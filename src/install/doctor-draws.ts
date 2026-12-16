@@ -38,11 +38,11 @@ const unmeasured = (why: string): Check => ({ name: "draw-report hour", ok: true
 function pageDrawsRow(hour: readonly StoredDraw[]): Check {
   const firstLoads = hour.filter((draw) => draw.kind === "first-load");
   const pages = slowestPages(firstLoads);
-  const over = pages.filter(({ p95 }) => p95 > BUDGET_MS);
+  const overBudget = pages.filter(({ p95 }) => p95 > BUDGET_MS);
   const skeletons = hour.filter((draw) => draw.kind === "navigation" && draw.skeleton);
-  if (over.length === 0 && skeletons.length === 0) return { name: ROW, ok: true, detail: withinWords(pages, { firstLoads: firstLoads.length, navigations: hour.length - firstLoads.length }), fix: null };
-  const slowLoads = firstLoads.filter((draw) => draw.ms > BUDGET_MS && over.some(({ page }) => page === draw.page));
-  return failingRow([...over.map(overWords), ...skeletonWords(skeletons)], [...slowLoads, ...skeletons]);
+  if (overBudget.length === 0 && skeletons.length === 0) return { name: ROW, ok: true, detail: withinWords(pages, { firstLoads: firstLoads.length, navigations: hour.length - firstLoads.length }), fix: null };
+  const slowLoads = firstLoads.filter((draw) => draw.ms > BUDGET_MS && overBudget.some(({ page }) => page === draw.page));
+  return failingRow([...overBudget.map(overWords), ...skeletonWords(skeletons)], [...slowLoads, ...skeletons]);
 }
 
 /** The row that says each of the `failures`, as of the latest of the `reports` that failed it. PURE. */
