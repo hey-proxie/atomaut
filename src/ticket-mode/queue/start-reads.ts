@@ -2,7 +2,7 @@
 // module: what a queued run's start is decided on (A11-364) -- the last known state of its blockers and plan, its age, and the reason a run is held when that state is not known
 //
 // A LIVE READ NEVER GATES A START. The pool reads blockers, stacked heads and plan paths in the background, each with a timeout (`pool-start-reads.ts`), and `fill` decides from what those reads last recorded. A run
-// whose blockers or plan have never been read, or whose last read failed and whose known state is too old to start on, is held with the reason below; every other run starts. PURE: the pool's clock is given.
+// whose blockers or plan have never been read, or whose last read failed and whose known state is too old to start on, is held with the reason below; every other run starts, and so does a Decisions round with its blockers unread (HEY-135). PURE: the pool's clock is given.
 
 /** How long the pool waits for one read of the tracker, the code host or a remote before it counts as failed. */
 export const READ_TIMEOUT_MS = 20_000;
