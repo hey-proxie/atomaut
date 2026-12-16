@@ -64,6 +64,15 @@ const isReads = (reads: unknown): boolean => typeof reads === "object" && reads 
 
 const isDurations = (value: unknown): boolean => Array.isArray(value) && value.every((each) => Number.isFinite(each));
 
+/**
+ * The name a read of `path` with `query` is timed under. A forced re-check of the plugins (`?check`, A11-270) runs their programs for a person who asks once the page is open, so `loop-hour` (HEY-42) is not to
+ * judge it as the page's read. PURE.
+ */
+export const timedAs = (path: string, query: URLSearchParams): string => (query.has("check") ? `${path}?check` : path);
+
+/** The route that `name`, what a read is timed under ({@link timedAs}), is a read of: the doctor's rows count a forced re-check with its route. PURE. */
+export const routeOf = (name: string): string => name.split("?")[0];
+
 export type LoopRecorder = Readonly<{
   /** A page read of `route` that took `ms`, counted in the minute under way. */
   read: (route: string, ms: number) => void;

@@ -19,7 +19,7 @@ import { loadActive, realPluginDeps } from "../plugins/active.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
 import { reviewerStateOf } from "./concern-states.ts";
 import { startRequestHealth, type RequestHealthDeps } from "./health-route.ts";
-import { createLoopRecorder, loopMinutesPath, type LoopRecorder } from "./loop-minutes.ts";
+import { createLoopRecorder, loopMinutesPath, timedAs, type LoopRecorder } from "./loop-minutes.ts";
 import { isLive } from "./queue/queue-entries-and-outcomes.ts";
 import { cachedWatchdogView, watchdogPath } from "./watchdog-record.ts";
 import { sendJson, type Json } from "./local-http.ts";
@@ -93,7 +93,7 @@ export async function serveRequests(data: RequestThreadData, port: BoardPort, { 
 type Routes = Readonly<{ local: (...call: Parameters<Api>) => Promise<[number, unknown] | undefined>; forward: Api }>;
 
 /** A page read under way: the name it is timed under, and which of the recorder's two counts it goes in. */
-type PageRead = Readonly<{ path: string; by: "read" | "forwarded" }>;
+type PageRead = Readonly<{ name: string; by: "read" | "forwarded" }>;
 
 /**
  * Answers one `request` with `response`, letting in the callers of `port` that hold `key`, by `routes`, and hands `recorder` how long it took when it was a page read, a GET, a refusal of the route's own included:
@@ -105,11 +105,8 @@ async function answerTimed(request: IncomingMessage, response: ServerResponse,
   const started = performance.now();
   let pageRead: PageRead | undefined;
   await answerKeyed(request, response, { port, key, api: notingPageRead(routes, (read) => { pageRead = read; }) });
-  if (pageRead !== undefined) recorder[pageRead.by](pageRead.path, performance.now() - started);
+  if (pageRead !== undefined) recorder[pageRead.by](pageRead.name, performance.now() - started);
 }
-
-/** The name a read of `path` with `query` is timed under. A forced re-check of the plugins (`?check`, A11-270) runs their programs for a person who asks once the page is open, so `loop-hour` (HEY-42) is not to judge it as the page's read. PURE. */
-const timedAs = (path: string, query: URLSearchParams): string => (query.has("check") ? `${path}?check` : path);
 
 /**
  * The thread's route table over `routes`, for one request: it tells `noted` of a page read, as this thread's own and then as forwarded when the request turns out to be the board thread's. It notes before it asks,
@@ -120,10 +117,10 @@ function notingPageRead(routes: Routes, noted: (read: PageRead) => void): Api {
     const [method, path, , query] = call;
     const isPageRead = method === "GET" && path !== "/api/health";
     const name = timedAs(path, query);
-    if (isPageRead) noted({ path: name, by: "read" });
+    if (isPageRead) noted({ name, by: "read" });
     const local = await routes.local(...call);
     if (local !== undefined) return local;
-    if (isPageRead) noted({ path: name, by: "forwarded" });
+    if (isPageRead) noted({ name, by: "forwarded" });
     return routes.forward(...call);
   };
 }
