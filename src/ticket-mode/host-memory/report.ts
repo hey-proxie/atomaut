@@ -23,10 +23,9 @@ export async function reportMemory(report: MemoryReport): Promise<void> {
   const reading = await figuresOf(report);
   if (reading === null) return;
   const marker = memoryMarkerPath(report.recordPath);
-  const wasShort = existsSync(marker);
-  const stands = wasShort ? keepsHold : startsHold;
-  if (stands(usedPercent(reading))) return sayShort(report, reading, marker);
-  if (wasShort) sayBack(report, reading, marker);
+  const percent = usedPercent(reading);
+  if (startsHold(percent)) return sayShort(report, reading, marker);
+  if (!keepsHold(percent) && existsSync(marker)) sayBack(report, reading, marker);
 }
 
 /** The figures of the reading of `memory`, or null when there is none to make, or it could not be made. */

@@ -254,7 +254,6 @@ test("HEY-141: at or past 85% used the watchdog logs memory and the largest run 
   for (const percent of [84, 90, 82, 79, 79]) await runWatchdog({ ...watched.deps, memory: memoryAt(percent) });
   assert.deepEqual(watched.log, [
     "watchdog: memory 90% used (27.0 of 30.0 GB), swap 0.1 of 8.0 GB; largest run HEY-114 (6.2 GB)",
-    "watchdog: memory 82% used (24.6 of 30.0 GB), swap 0.1 of 8.0 GB; largest run HEY-114 (6.2 GB)",
     "watchdog: memory back to 79% used",
   ]);
   assert.equal(readRecord(record).count, 0, "nothing is restarted or counted for memory");
