@@ -166,6 +166,28 @@
         "explanation": "After this short pause, what you said so far is transcribed, and if it reads as a finished sentence it is sent at once instead of waiting for endSilenceMs. A sentence that trails off still waits. 0 turns it off.",
         "breaks": "Anything else is refused by name.",
         "edit": { "editable": true, "input": "number", "applies": "unit", "unit": "the messaging listener" }
+      },
+      "voiceprint": {
+        "key": "messaging.voiceprint",
+        "file": "project.json",
+        "group": "Project",
+        "type": "\"off\" or \"on\"",
+        "absent": "default",
+        "default": "off",
+        "explanation": "on: only your voice is heard. Each thing said is compared with the voiceprint you enrolled once with plugins/voice/enrol.ts, on this machine, and other voices (a video, someone else in the room) are ignored, for the wake phrase, a message and talking over a reply. Needs the optional sherpa-onnx-node dependency.",
+        "breaks": "Anything else is refused by name; on with no voiceprint enrolled is refused, naming enrol.ts.",
+        "edit": { "editable": true, "input": "text", "applies": "unit", "unit": "the messaging listener" }
+      },
+      "voiceprintThreshold": {
+        "key": "messaging.voiceprintThreshold",
+        "file": "project.json",
+        "group": "Project",
+        "type": "a number above 0 and below 1",
+        "absent": "default",
+        "default": "0.35",
+        "explanation": "How closely what was said must match your voiceprint to be heard, when voiceprint is on. Your own voice scores about 0.5 to 0.9 and other voices under about 0.25; the listener log names the score of each voice it ignored.",
+        "breaks": "Anything else is refused by name.",
+        "edit": { "editable": true, "input": "number", "applies": "unit", "unit": "the messaging listener" }
       }
     }
   }

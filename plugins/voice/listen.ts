@@ -40,6 +40,8 @@ export function isPastAsleepCap(voicedMs: number): boolean {
 }
 /** Somebody who talks over a playing sound for this long, at the raised threshold, is not an echo or a cough: the sound is cut. */
 export const BARGE_IN_MS = 300;
+/** With a voiceprint on, talking over a sound cuts it only once this much is voiced and it is the enrolled voice: under about half a second, a voice cannot be told from another. */
+export const VERIFIED_BARGE_IN_MS = 700;
 const MS_PER_SECOND = 1000;
 const MICROSECONDS_PER_MS = 1000;
 
@@ -57,6 +59,8 @@ export type ListenerPorts = Readonly<{
   matcher?: IntentMatcher;
   /** The voice front (`ack: "front"`): asked first, its sentence said at once, and the liaison given the message only when the front says it is needed. */
   front?: Readonly<{ answer: (said: string) => Promise<FrontAnswer>; say: (answer: FrontAnswer) => Promise<void> }>;
+  /** With `voiceprint` on: whether an utterance's samples are the enrolled person's voice (`voiceprint.ts`). One that is not is dropped unheard, and cannot wake, stop or cut a reply. */
+  isEnrolledVoice?: (samples: Int16Array) => boolean;
 }>;
 
 /** Runs the inbound loop of `options` over `ports` until the frames end, which they do when the signal of `options` aborts. */
@@ -89,6 +93,8 @@ class Listener {
   #checking = false;
   /** Whether the utterance being heard cut a reply that was still playing, and not one that had already ended. */
   #hasCutReply = false;
+  /** Whether the utterance being heard over a sound was checked against the voiceprint and is another voice, so it is not checked again on every frame. */
+  #isOtherVoice = false;
   #checked: object | null = null;
   /** The transcript the quick end made of the reading `#checked`, kept so the utterance is not transcribed again when its full pause ends it unchanged. */
   #checkedText: string | null = null;
@@ -124,7 +130,7 @@ class Listener {
     if (segment !== null) this.#take(segment, { hasCut: this.#hasBargedIn, cutReply: this.#hasCutReply, text: this.#transcriptOf(before) });
     else this.#endTurnIfFinished();
     this.#bargeInWhenTalkedOver();
-    if (!this.#vad.active) [this.#hasBargedIn, this.#hasCutReply] = [false, false];
+    if (!this.#vad.active) [this.#hasBargedIn, this.#hasCutReply, this.#isOtherVoice] = [false, false, false];
   }
 
   /**
@@ -182,8 +188,22 @@ class Listener {
   /** Cuts the speech once an utterance that began over a playing sound has been voiced for `BARGE_IN_MS`. A sound that already ended is not cut, but the person is still heard. */
   #bargeInWhenTalkedOver(): void {
     const heard = this.#vad.heard;
-    if (heard === null || this.#hasBargedIn || !this.#canBargeIn()) return;
-    if (heard.overPlayback && heard.voicedMs >= BARGE_IN_MS) this.#bargeIn();
+    const isDecided = this.#hasBargedIn || this.#isOtherVoice;
+    if (heard === null || isDecided || !this.#canBargeIn()) return;
+    if (!heard.overPlayback || heard.voicedMs < this.#bargeInMs()) return;
+    if (this.#isEnrolled(this.#vad.sofar?.segment ?? null)) this.#bargeIn();
+    else this.#isOtherVoice = true;
+  }
+
+  /** How long talking over a sound must be voiced to cut it: longer with a voiceprint on, which needs that much to tell the voice. */
+  #bargeInMs(): number {
+    return this.#ports.isEnrolledVoice === undefined ? BARGE_IN_MS : VERIFIED_BARGE_IN_MS;
+  }
+
+  /** Whether `segment` is the enrolled person's voice; any voice is, with no voiceprint on. */
+  #isEnrolled(segment: Segment | null): boolean {
+    const isEnrolledVoice = this.#ports.isEnrolledVoice;
+    return isEnrolledVoice === undefined || (segment !== null && isEnrolledVoice(segment.samples));
   }
 
   /** Whether the project's microphone can tell the person from the sound: the voice helper's capture, with echo cancellation, in full duplex. */
@@ -206,13 +226,19 @@ class Listener {
 
   /** Hears `segment`, which `hasCut` the speech when talked over it (`cutReply` when a reply was still playing to cut); `given` is its transcript when the quick end already made one. */
   async #handle(segment: Segment, { hasCut, cutReply = false, text: given }: Readonly<{ hasCut: boolean; cutReply?: boolean; text?: string }>): Promise<void> {
-    if (!this.#isAwake && isPastAsleepCap(segment.voicedMs)) return;
+    if (!this.#mayTranscribe(segment)) return;
     const text = given ?? await this.#ports.transcribe(segment.samples, this.#options.signal);
     if (text === null) return;
     const match = this.#matcher.match(text);
     const said = { overReply: hasCut && cutReply };
     await (this.#isAwake ? this.#heardAwake(text, match, said) : this.#heardAsleep(this.#asleepMatch(text, match), { hasCut }));
   }
+  /** Whether `segment` is one to transcribe now: asleep, not past `ASLEEP_MAX_UTTERANCE_MS`, and the enrolled voice. */
+  #mayTranscribe(segment: Segment): boolean {
+    const isTooLongAsleep = !this.#isAwake && isPastAsleepCap(segment.voicedMs);
+    return !isTooLongAsleep && this.#isEnrolled(segment);
+  }
+
 
   /** What `text` asks of a sleeping listener: `match`, or else the wake phrase found later in it, after other talk in the room. */
   #asleepMatch(text: string, match: Match): Match {
@@ -220,7 +246,7 @@ class Listener {
   }
 
   async #handleOverPlayback(segment: Segment): Promise<void> {
-    if (segment.voicedMs >= SHORT_UTTERANCE_MS) return;
+    if (segment.voicedMs >= SHORT_UTTERANCE_MS || !this.#isEnrolled(segment)) return;
     const text = await this.#ports.transcribe(segment.samples, this.#options.signal);
     if (text !== null && this.#matcher.match(text).kind === "stop") await this.#stop();
   }

@@ -25,6 +25,7 @@ import { type Server, speechServers, waitForServers } from "./servers-ready.ts";
 import { MAX_TEXT, Speaker } from "./send.ts";
 import { type VoiceSettings, voiceSettings } from "./settings.ts";
 import { createTranscriber } from "./stt.ts";
+import { modelPath, readVoiceprint, sherpaEmbed, VoiceMatch } from "./voiceprint.ts";
 
 export type VoiceOptions = Readonly<{
   settings: VoiceSettings; fetch: typeof fetch; processes: Processes; findProgram: (name: string) => string | null;
@@ -35,6 +36,8 @@ export type VoiceOptions = Readonly<{
   helper?: HelperClient;
   /** The voice front, when `settings.ack` is `"front"` (`front.ts`). */
   front?: Front;
+  /** The enrolled voice, when `settings.voiceprint` is `"on"` (`voiceprint.ts`). */
+  voiceMatch?: Pick<VoiceMatch, "matches">;
 }>;
 
 /** What the speaker and the listener of one provider share: the queue, and whether the microphone is in the middle of an utterance. */
@@ -49,7 +52,14 @@ export function create(settings: PluginSettings, deps: PluginDeps): MessagingPro
     temporaryDirectory: tmpdir(), now: Date.now, sleep: realSleep, log: deps.log, program: { binary: helper?.app ?? process.execPath, pid: process.pid },
     ...(helper === undefined ? {} : { helper }),
     ...(voice.ack === "front" ? { front: frontOf(deps) } : {}),
+    ...(voice.voiceprint === "on" ? { voiceMatch: voiceMatchOf(deps, voice.voiceprintThreshold) } : {}),
   });
+}
+
+/** The enrolled voice of the state directory of `deps`, heard at `threshold`. THROWS a refusal when no voiceprint is enrolled, or sherpa-onnx-node is not installed. */
+export function voiceMatchOf(deps: Pick<PluginDeps, "stateDir" | "log">, threshold: number): VoiceMatch {
+  const print = readVoiceprint(deps.stateDir);
+  return new VoiceMatch({ embed: sherpaEmbed(modelPath(deps.stateDir)), print: print.embedding, threshold, log: deps.log });
 }
 
 /** The voice front of the user of `deps`: `claude` on their `PATH`, in a folder of its own under the state directory. */
@@ -139,6 +149,7 @@ function portsOf(listening: ListenOptions, parts: Readonly<{ options: VoiceOptio
     transcribe: createTranscriber({ url: settings.sttUrl, fetch: options.fetch }),
     send: (message) => speaker.send(message), interrupt: () => speaker.interrupt(), earcon: (name) => speaker.earcon(name),
     onHearing: (isHearing) => { shared.isHearing = isHearing; },
+    ...(options.voiceMatch === undefined ? {} : { isEnrolledVoice: (samples: Int16Array) => options.voiceMatch?.matches(samples) ?? true }),
     ...(options.front === undefined ? {} : { front: { answer: (said: string) => options.front?.answer(said) ?? Promise.resolve({ say: "", pass: true }), say: (answer: FrontAnswer) => speaker.front(answer) } }),
   };
 }

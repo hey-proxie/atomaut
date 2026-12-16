@@ -85,6 +85,7 @@ export const COMMANDS = {
   "trace": "trace/trace.ts",
   "tracker:comment": "tracker-comment.ts",
   "update": "install/update.ts",
+  "voice:enrol": "../plugins/voice/enrol-command.ts",
   "wakes:per-row": "wakes-per-row.ts",
   "work:gate": "work-gate.ts",
   "work:profile": "worker-profile.ts",

@@ -26,6 +26,13 @@ test("ack defaults to earcon, today's Tink, and takes spoken or off", () => {
   assert.deepEqual(["spoken", "off"].map((ack) => voiceSettings({ ack }).ack), ["spoken", "off"]);
 });
 
+test("voiceprint is off unless set on, and its threshold is a similarity between 0 and 1, 0.35 unless given", () => {
+  assert.deepEqual([voiceSettings({}).voiceprint, voiceSettings({}).voiceprintThreshold], ["off", 0.35]);
+  assert.deepEqual([voiceSettings({ voiceprint: "on" }).voiceprint, voiceSettings({ voiceprintThreshold: 0.5 }).voiceprintThreshold], ["on", 0.5]);
+  assert.throws(() => voiceSettings({ voiceprint: true }), /messaging\.voiceprint must be "off" or "on"/);
+  for (const voiceprintThreshold of [0, 1, -0.2, "0.4"]) assert.throws(() => voiceSettings({ voiceprintThreshold }), /messaging\.voiceprintThreshold must be a number above 0 and below 1/);
+});
+
 test("endSilenceMs defaults to 1500 ms, and a pause in range is used as given", () => {
   assert.equal(voiceSettings({}).endSilenceMs, 1500);
   assert.equal(voiceSettings({ endSilenceMs: 2000 }).endSilenceMs, 2000);
