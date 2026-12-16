@@ -27,6 +27,15 @@ type Case = Partial<SeatDelivery> & {
   refuses?: (text: string) => string | null;
 };
 
+/** Of the delivery `held`: nothing was asked of herdr, nothing left the queue, no order was recorded, and the one line says `why`. */
+function assertHeld(held: ReturnType<typeof delivery>, why: RegExp): void {
+  assert.deepEqual(held.calls, []);
+  assert.deepEqual(held.left(), held.queued);
+  assert.deepEqual(held.recorded, []);
+  assert.match(held.report.refused[0], why);
+  assert.deepEqual([held.report.sent, held.report.ids], [[], []]);
+}
+
 /**
  * One delivery to the liaison, whose herdr status is `status` (`null`: it has no workspace), of a queue holding `orders`, queued as re-sends when `resume`.
  * herdr throws what `refuses` says of a text, and `overrides` replaces any of the delivery's own reads.
@@ -69,15 +78,6 @@ test("a seat that is working, blocked or absent is not typed into, and its order
   const cases = [["working", /"liaison" is working/], ["blocked", /"liaison" is blocked/], [null, /no session named "liaison"/]] as const;
   for (const [status, why] of cases) assertHeld(delivery({ status }), why);
 });
-
-/** Nothing was asked of herdr, nothing left the queue, no order was recorded, and the one line says `why`. */
-function assertHeld(held: ReturnType<typeof delivery>, why: RegExp): void {
-  assert.deepEqual(held.calls, []);
-  assert.deepEqual(held.left(), held.queued);
-  assert.deepEqual(held.recorded, []);
-  assert.match(held.report.refused[0], why);
-  assert.deepEqual([held.report.sent, held.report.ids], [[], []]);
-}
 
 test("a seat out of allowance is not typed into, and its order stays queued", () => {
   const held = delivery({ unavailable: (label) => `"${label}" is out of usage allowance` });
