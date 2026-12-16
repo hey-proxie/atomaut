@@ -8,6 +8,7 @@
 // as a stand-off's rounds do: it answers the planner's decision, and the planner is asked again only when the feedback comes again.
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { workStatus } from "../board-view/pull-status-and-notes.ts";
+import { awaitsNextPass } from "../board-view/plan-steps.ts";
 import { find, replace, reviewRound, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
 import { logEvent, shortReason } from "./run-log.ts";
 import type { ConflictOn } from "./queue-conflict-rounds.ts";
@@ -91,8 +92,8 @@ export function ticketWaitEnded(queue: Queue, key: string, why: string, now: num
   return logEvent(logged, key, now, { kind: "round", cause: "wait-ended", reason: shortReason(feedback) });
 }
 
-/** Whether `entry` is a finished run that reads Waiting: a run its tracker or its pull requests settled does not, whatever it was marked. PURE. */
-const isWaiting = (entry: Entry): boolean => entry.phase === "finished" && workStatus(entry) === "waiting";
+/** Whether `entry` is a finished run that reads Waiting on a ticket: a run its tracker or its pull requests settled does not, whatever it was marked, and neither does one that waits between passes of a repeating step (HEY-140). PURE. */
+const isWaiting = (entry: Entry): boolean => entry.phase === "finished" && workStatus(entry) === "waiting" && !awaitsNextPass(entry);
 
 /** The finished runs that wait on a ticket (a run the tracker or its pull requests settled waits on none), with the ticket they wait on and since when. PURE. */
 export const ticketWaits = (queue: Queue): readonly Readonly<{ key: string; on: string; since: number }>[] =>

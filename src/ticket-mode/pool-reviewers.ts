@@ -41,8 +41,8 @@ import { redactForLog } from "./pane-redact.ts";
 import { closedWorkLines, closedWorkOf } from "./closed-work-account.ts";
 import { ticketDir } from "./ticket-paths.ts";
 import { doneWhenOf } from "./done-when.ts";
-import { partialStepOf, type PlanStep } from "./board-view/plan-steps.ts";
-import { closingWordOf, type Sibling } from "./closing-word.ts";
+import { partialLineOf, partialStepOf } from "./board-view/plan-steps.ts";
+import { closingWordOf, leavesTicketOpen, type Sibling } from "./closing-word.ts";
 import { decisionsOf, hasDecisionsSection, unsupportedClaims } from "./ticket-decisions.ts";
 import { isPlanUnreadable, planDecisions, planStepSection } from "./pool-ticket-text.ts";
 import { escalationList } from "./escalation.ts";
@@ -137,7 +137,7 @@ const firstReviewKind = async (ctx: PoolContext, url: string, state: ReviewState
  * What the pool tells a reviewer of the ticket behind `url` (A11-156): the Done-when of the run that holds the pull request, since the reviewer cannot read the tracker, and the ticket's explicit decisions (A11-213), which bind the reviewer ahead of its general rules. Null when no run holds
  * it (one a person opened, or a run since removed) or its ticket has no such section: the reviewer is then told the pull request is the only copy of the contract it has.
  * A pull request whose body says `Partial: step N of M` also carries the step (A11-175), with the plan's section for it when the run that holds the pull request has a plan file with one, else null.
- * It carries the word it names its ticket with (`closing`, A11-274) when its run holds other pull requests or its body names a step.
+ * It carries the word it names its ticket with (`closing`, A11-274) when its run holds other pull requests, its body names a step, or its `Partial:` line leaves the ticket to do (HEY-140).
  */
 export async function briefOf(ctx: PoolContext, url: string, state: ReviewState): Promise<ReviewBrief> {
   const held = heldBy(ctx, url);
@@ -147,7 +147,7 @@ export async function briefOf(ctx: PoolContext, url: string, state: ReviewState)
   const planned = held === undefined ? null : planDecisions(ctx, held.ticket.key);
   // What the ticket's earlier pull requests held when they were closed unmerged: the reviewer cannot read the ticket's folder, so it is handed the list (A11-249).
   const closedWork = held === undefined ? null : closedWorkLines(closedWorkOf(ticketDir(ctx.settings, held.ticket.key)));
-  const closing = held === undefined ? null : await closingOf(ctx, url, held, step);
+  const closing = held === undefined ? null : await closingOf(ctx, url, held, bodyOf(state));
   const approvalOnlyRed = await onlyApprovalRed(ctx, state);
   return {
     doneWhen: doneWhenOf(held?.ticket.description),
@@ -161,16 +161,17 @@ export async function briefOf(ctx: PoolContext, url: string, state: ReviewState)
 }
 
 /**
- * The word the pull request at `url` names its ticket with (A11-274), from its step and the run's other pull requests: one the run last read merged (`pullStates`) is merged, since that is final, and any other is read from the host now,
- * since an open one may have merged and a closed one reopened since the run's read. Null when the run holds no other and the body names no step, so the reviewer judges the word as before, and when a sibling's state cannot be read:
+ * The word the pull request at `url` names its ticket with (A11-274), from its `body`'s `Partial:` line and step and the run's other pull requests: one the run last read merged (`pullStates`) is merged, since that is final, and any other is read from the host now,
+ * since an open one may have merged and a closed one reopened since the run's read. Null when the run holds no other and the body names no step and no `Partial:` line that leaves the ticket to do, so the reviewer judges the word as before, and when a sibling's state cannot be read:
  * a word worked out from a guess would be told to the reviewer as a fact.
  */
-async function closingOf(ctx: PoolContext, url: string, held: Entry, step: PlanStep | null): Promise<ReviewClosing | null> {
+async function closingOf(ctx: PoolContext, url: string, held: Entry, body: string): Promise<ReviewClosing | null> {
   const others = pullsOf(held).filter((pull) => pull.url !== url);
-  if (others.length === 0 && step === null) return null;
+  const [step, partial] = [partialStepOf(body), partialLineOf(body)];
+  if (others.length === 0 && step === null && !leavesTicketOpen(partial)) return null;
   const siblings = await Promise.all(others.map(async (pull) => ({ url: pull.url, state: held.pullStates?.[pull.url] === "merged" ? "merged" as const : await hostStateOf(ctx, pull.url) })));
   const known = siblings.filter((sibling): sibling is Sibling => sibling.state !== null);
-  return known.length < siblings.length ? null : closingWordOf({ key: held.ticket.key, step, siblings: known });
+  return known.length < siblings.length ? null : closingWordOf({ key: held.ticket.key, step, partial, siblings: known });
 }
 
 /** A pull request's state as the host says it now, in the run's words, or null when the host does not say. */

@@ -199,3 +199,16 @@ test("A11-552: another item explains a stall of its target: a pull request by it
   assert.equal(explainedBy("A11-1", [other({ kind: "stalled", key: "A11-1" })]), false);
   assert.equal(explainedBy(URL5, []), false);
 });
+
+const PASS_PULL = "https://github.com/a11ign/a/pull/8";
+const betweenPasses = (partial: string) => queueOf([run("A11-7", "finished", {
+  partial, outcome: { kind: "ready-pr", prs: [{ repo: "a11ign/a", url: PASS_PULL }] }, pullStates: { [PASS_PULL]: "merged" },
+})], { "A11-7": [roundEvent(4 * HOUR)] });
+
+test("HEY-140: a finished run between passes of a repeating step with no event for 4 h is listed, since no card asks for it and no pull request of it is open", () => {
+  assert.deepEqual(signalOf(betweenPasses("pass 2 of step 3 (repeats)"), "A11-7"), {
+    kind: "stalled", key: "A11-7", target: "A11-7", since: NOW - 4 * HOUR, reason: "A11-7 has had no new event for 4 h 0 min (stall timeout 3 h): last round (feedback) at 08:00Z",
+    act: "no worker is on its next pass: talk(key: \"A11-7\") opens a session on it, or dismiss it and queue the ticket again",
+  });
+  assert.equal(signalOf(betweenPasses("step 2 of 3"), "A11-7"), null, "any other finished run is left to its card");
+});

@@ -21,7 +21,7 @@ import { logEvent } from "./run-log.ts";
 export function nextStepRuns(queue: Queue): { entry: Entry; step: MergedStep }[] {
   return queue.entries.flatMap((entry) => {
     const after = isParked(entry) ? null : afterMergeOf(entry);
-    return after === null || "stalled" in after ? [] : [{ entry, step: mergedStepOf(entry, after.next) }];
+    return after === null || !("next" in after) ? [] : [{ entry, step: mergedStepOf(entry, after.next) }];
   });
 }
 

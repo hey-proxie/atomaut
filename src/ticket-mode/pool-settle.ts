@@ -50,7 +50,7 @@ import { type RoundEnd, roundEndsOf } from "./outcomes/round-end.ts";
 import type { OutcomeRun } from "./outcomes/outcome-record.ts";
 import { appendOutcomeSaying } from "./outcomes/append-record.ts";
 import { isParked } from "./board-view/pull-status-and-notes.ts";
-import { stepNamed } from "./board-view/plan-steps.ts";
+import { repeatingStepOf, stepNamed } from "./board-view/plan-steps.ts";
 import { HERDR_CALL_MS, herdrRefusal } from "./pool-herdr.ts";
 import { reroute } from "./queue/queue-reroute.ts";
 import { cloneOnDemand, cloneOrNull, movable, organisationOf, wrongRepoTarget } from "./pool-org-repos.ts";
@@ -507,10 +507,18 @@ function handBackOfEdit(outcome: Extract<Outcome, { kind: "checked" | "done" | "
 /** Why the board does not complete a ticket on its worker's `done`, or null when it may (A11-91): not a planning run, not a review round of a plan step with steps after it (A11-173), and no open sub-issues. A review round's `done` is judged by its pull requests ({@link settleReviewDone}). */
 function doneRefusal(ctx: PoolContext, entry: Entry): string | null {
   if (isPlanning(ctx, entry)) return `the worker wrote done in a planning run, which completes no ticket`;
-  const unfinished = entry.review !== undefined && entry.partial !== undefined ? stepNamed(entry.partial) : null;
-  if (unfinished !== null && unfinished.step < unfinished.of) return `the worker wrote done in a review round of step ${unfinished.step} of ${unfinished.of}, which leaves the steps after it to do`;
+  const unfinished = entry.review === undefined ? null : unfinishedStepOf(entry.partial ?? "");
+  if (unfinished !== null) return `the worker wrote done in a review round of ${unfinished}`;
   const children = entry.ticket.children ?? [];
   return children.length === 0 ? null : `${entry.ticket.key} has open sub-issues (${children.join(", ")}), which complete it, not its own done`;
+}
+
+/** The plan step the `partial` declaration leaves work after, worded for a refusal, or null when it leaves none: a numbered step before the last, or a repeating one, which no pass ends (HEY-140). PURE. */
+function unfinishedStepOf(partial: string): string | null {
+  const repeating = repeatingStepOf(partial);
+  if (repeating !== null) return `repeating step ${repeating.step}, which no pass ends`;
+  const named = stepNamed(partial);
+  return named === null || named.step >= named.of ? null : `step ${named.step} of ${named.of}, which leaves the steps after it to do`;
 }
 
 /**
