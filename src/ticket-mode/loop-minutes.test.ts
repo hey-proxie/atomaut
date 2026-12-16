@@ -135,11 +135,7 @@ test("the request thread writes each minute the reads it answered itself, by pat
 test("HEY-42: a forced re-check of the plugins is timed apart from the read a page opens with", async () => {
   const thread = await startedThread();
   try {
-    await statusOf(thread.port, "/api/plugins");
-    await statusOf(thread.port, "/api/plugins?check");
-    thread.endMinute();
-    await written(thread.path);
-    assert.deepEqual(Object.entries(read(thread.path)[0].reads).map(([name, durations]) => [name, durations.length]), [["/api/plugins", 1], ["/api/plugins?check", 1]]);
+    await assertTimesAReCheckApart(thread);
   } finally {
     thread.stop();
   }
@@ -154,6 +150,15 @@ test("HEY-42: a minute records the hour figure of the board thread's latest snap
     thread.stop();
   }
 });
+
+/** Reads the plugins on `port` as a page opens them and then with a forced re-check, ends the minute with `endMinute` and asserts the file at `path` holds each under its own name. */
+async function assertTimesAReCheckApart({ port, path, endMinute }: Awaited<ReturnType<typeof startedThread>>): Promise<void> {
+  await statusOf(port, "/api/plugins");
+  await statusOf(port, "/api/plugins?check");
+  endMinute();
+  await written(path);
+  assert.deepEqual(Object.entries(read(path)[0].reads).map(([name, durations]) => [name, durations.length]), [["/api/plugins", 1], ["/api/plugins?check", 1]]);
+}
 
 /** Makes one request of each kind of the request thread on `port`, ends its minute with `endMinute` and asserts what the file at `path` holds of them. */
 async function assertRecordsItsOwnReads({ port, path, endMinute }: Awaited<ReturnType<typeof startedThread>>): Promise<void> {

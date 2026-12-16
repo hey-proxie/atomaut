@@ -108,7 +108,7 @@ async function answerTimed(request: IncomingMessage, response: ServerResponse,
   if (pageRead !== undefined) recorder[pageRead.by](pageRead.path, performance.now() - started);
 }
 
-/** The name a read of `path` is timed under. A forced re-check of the plugins (`?check`, A11-270) runs their programs for a person who asks once the page is open, so `loop-hour` (HEY-42) is not to judge it as the page's read. PURE. */
+/** The name a read of `path` with `query` is timed under. A forced re-check of the plugins (`?check`, A11-270) runs their programs for a person who asks once the page is open, so `loop-hour` (HEY-42) is not to judge it as the page's read. PURE. */
 const timedAs = (path: string, query: URLSearchParams): string => (query.has("check") ? `${path}?check` : path);
 
 /**
