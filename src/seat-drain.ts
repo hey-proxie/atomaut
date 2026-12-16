@@ -1,8 +1,8 @@
 /**
  * HEY-69: what was queued for a working seat is delivered when the seat is free, not at the next `work:tick`. A tick is every 2 minutes and has taken
  * 6 min 44 s; a chat message that could not be typed into the live turn should not wait for one. The drain waits for the seat (`herdr agent wait`, a child
- * the listener does not block on) and then runs the tick's own delivery over that seat's entries: the same batching, keep-or-clear and drop. Nothing new
- * delivers, and the tick stays behind it.
+ * the listener does not block on) and then delivers that seat's entries by the tick's rules, through `ticket-mode/seat-prompt/seat-delivery.ts`: the same
+ * batching, keep-or-clear and drop. The tick stays behind it.
  *
  * A tick that delivers the same entry at the same moment can make the seat read it twice. That is accepted (docs/messaging.md): once the first has
  * landed, the order clock keeps the second from clearing.
@@ -12,12 +12,11 @@ import { dirname, join } from "node:path";
 import { firstLine, herdrAgentName, herdrRunAsync, readAgents } from "./herdr-agents.ts";
 import { attemptAsync } from "./lib/attempt.ts";
 import { homeSeatSession } from "./seat-session.ts";
-import { accountPauseTick, allowanceRefusal, unavailableReason } from "./wake/exit-and-limits.ts";
-import { foldFyis } from "./wake/fyi-queue.ts";
-import { orderClockIn } from "./wake/merge-queue-wait.ts";
-import { rosterFrom } from "./wake/pull-request-spawn-orders.ts";
-import { readHandoffs } from "./wake/seat-reset.ts";
-import { deliverHandoffs } from "./wake/session-endings.ts";
+import { foldFyis } from "./ticket-mode/seat-prompt/handoff-batch.ts";
+import { readHandoffs } from "./ticket-mode/seat-prompt/handoff-queue.ts";
+import { orderClockIn } from "./ticket-mode/seat-prompt/order-clock.ts";
+import { accountPauseTick, allowanceRefusal, unavailableReason } from "./ticket-mode/seat-prompt/seat-allowance.ts";
+import { deliverToSeat } from "./ticket-mode/seat-prompt/seat-delivery.ts";
 
 /** How long one wait lasts. Past it the tick, which runs anyway, is the delivery. */
 const WAIT_MS = 10 * 60 * 1000;
@@ -27,7 +26,7 @@ const WAIT_GRACE_MS = 5_000;
 export type DrainDeps = {
   herdr?: (args: string[], timeoutMs: number, until?: AbortSignal) => Promise<unknown>;
   agents?: () => { label: string; status: string; }[] | null;
-  deliver?: typeof deliverHandoffs;
+  deliver?: typeof deliverToSeat;
   /** The account's limit in force now, asked of every seat in `labels`, or `null`. */
   pause?: (labels: string[]) => ReturnType<typeof accountPauseTick>;
   /** Why one seat is out of allowance, or `null`. */
@@ -75,16 +74,16 @@ async function drainAfter(freed: (session: string) => Promise<unknown>, queued: 
 }
 
 /**
- * Runs the tick's delivery over what `queuePath` holds for `seat`, in herdr's `session`. An FYI rides only with a real order, as on a tick. `agents` is herdr's roster,
- * `deliver` the tick's delivery, `run` the herdr they ask, `log` where each of its lines goes, and the other `limits` say who is out of allowance.
+ * Delivers what `queuePath` holds for `seat`, in herdr's `session`. An FYI rides only with a real order, as on a tick. `agents` is herdr's roster,
+ * `deliver` the delivery to one seat, `run` the herdr they ask, `log` where each of its lines goes, and the other `limits` say who is out of allowance.
  */
-function deliverQueued({ seat, queuePath }: Queued, { session, run, agents = () => readAgents(run, { session }), deliver = deliverHandoffs, log, ...limits }: DrainDeps & { session: string; log: (line: string) => void; }): void {
+function deliverQueued({ seat, queuePath }: Queued, { session, run, agents = () => readAgents(run, { session }), deliver = deliverToSeat, log, ...limits }: DrainDeps & { session: string; log: (line: string) => void; }): void {
   const live = agents();
   if (live === null) throw new Error("herdr did not say which seats exist");
   const waiting = foldFyis(readHandoffs(queuePath).filter((entry) => entry.session === seat)).deliver;
   if (waiting.length === 0) return;
   const unavailable = outOfAllowance(live.map((agent) => agent.label), { session, run, ...limits });
-  const { sent, refused } = deliver(waiting, live, rosterFrom([]), { queuePath, unavailable, clock: orderClockIn(join(dirname(queuePath), "last-order")), session, run });
+  const { sent, refused } = deliver(waiting, live, { label: seat, queuePath, unavailable, clock: orderClockIn(join(dirname(queuePath), "last-order")), session, run });
   for (const line of [...sent, ...refused]) log(`messaging: ${line}`);
 }
 

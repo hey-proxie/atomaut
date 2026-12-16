@@ -12,7 +12,6 @@ import { isOneShotOrder, standInClaimer, type OrchestratorOneShot } from "../orc
 import { isCeoOneShotOrder, type CeoOneShot } from "../ceo-one-shot.ts";
 import { SPARE_FAMILIES, familyMember } from "../arm-pr.ts";
 import { CONTINUATION_CAUSES, MAX_CONTINUATIONS } from "../claim-stall/stall-causes-and-claim-readings.ts";
-import { declaresDecision, isLeadSeat } from "./seat-reset.ts";
 import { MAX_SPAWNS_PER_TICK, isPilotOrder, isPullRequestSpawnOrder, ownRowOnly, reviewerEnvironment, rowRefOfOrder, spawnWorker, startsFresh, type ClaimRefused, type ClaimedRow, type ReviewerEntry, type SpawnClaimer, type ToolchainGate } from "./pull-request-spawn-orders.ts";
 import { isReviewerOrder, repointedForReviewer, reviewerMismatch, reviewerTarget, type ReviewerDeps } from "./reviewer-tokens-and-checkouts.ts";
 import { relaneTarget, routeWithFallback, type SpareInstance, withSpareInstances } from "./exit-and-limits.ts";
@@ -21,16 +20,7 @@ export { type OrderClock, NO_CLOCK } from "../ticket-mode/seat-prompt/order-cloc
 export { COMPACT_THRESHOLD_TOKENS, CONTEXT_ACTION, KEEP_FILL_TOKENS, KEEP_WITHIN_MS, STATE_FILE_MAX_BYTES, TRANSCRIPT_READER, instanceCacheRead, isPerRowInstance, isPersistentRole, keepsContext, newestTranscriptRead, overThreshold, recentOrderAction, stateFileVerdict } from "../ticket-mode/seat-prompt/context-window.ts";
 export { CLEAR_TIMEOUT_MS, SETTLE_TEST_CLOCK_ENV, settleWaitMs, sleepSync } from "../ticket-mode/seat-prompt/context-reset.ts";
 export { type LaunchFacts } from "../ticket-mode/seat-prompt/delivered-text.ts";
-
-/**
- * IS THIS QUEUED ORDER AN FYI THAT MUST NOT WAKE ITS SEAT: `prompt:session` held it at write time (`fyi`), it still declares no decision, it is addressed to a lead
- * seat, and it is not a re-send of an order a restart killed (`resume`, #2470, which was already being delivered). An UNDECLARED order reads as FYI
- * ({@link declaresDecision}, `FYI_FLAG`), and `prompt:session` is where that default is given its consequence; THE FLAG IS READ HERE, NOT RE-DERIVED from the
- * absence of a decision, so an order the chairman's message queued as a real one (`STANCE.ORDER`) or one written before the field existed is never held.
- */
-export function holdsAsFyi(handoff: { session: string; decision?: boolean; fyi?: boolean; resume?: boolean; }, isLead: (label: string) => boolean = isLeadSeat) {
-  return handoff.fyi === true && !declaresDecision(handoff) && handoff.resume !== true && isLead(handoff.session);
-}
+export { holdsAsFyi } from "../ticket-mode/seat-prompt/handoff-batch.ts";
 
 /**
  * After this many deliveries of the same cause, stop offering it and say so.

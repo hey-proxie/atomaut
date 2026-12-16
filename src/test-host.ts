@@ -12,6 +12,7 @@
  *     the machine's `~/.cache/a11ign` (HEY-96).
  *   - THE HOME (A11-587): `HOME` is an empty directory of the run's too, and a ticket run's variables (`AGENT_ORG_TICKET`, `GH_CONFIG_DIR`) are taken out. On the
  *     agents host a test run otherwise read the machine's `~/.cache/a11ign` (its canary turns the gate's flags ON) and ran as the ticket worker; CI has neither.
+ *     So are the variables the host's `gh` wrapper routes by (`GH_ROUTING_ENV`, HEY-133), so that the wrapper refuses a `gh` call that inherits the run's environment, and sends nothing.
  *   - THE SENTINEL: the files of the live host are fingerprinted before and after, and a run during which one changed fails. It only reads. It is what
  *     catches a write through a path the override did not cover.
  *
@@ -43,6 +44,12 @@ const TICKET_HOST_ENV = "AGENT_ORG_TICKET_HOST";
  * `AGENT_ORG_TICKET` runs `project-config.ts` in ticket-only mode, and one that finds `GH_CONFIG_DIR` runs its `gh` as the workers' account.
  */
 const TICKET_RUN_ENV = [TICKET_HOST_ENV, "AGENT_ORG_TICKET", "GH_CONFIG_DIR"] as const;
+/**
+ * WHAT THE `gh` WRAPPER ROUTES BY BESIDES `GH_CONFIG_DIR` (HEY-133), taken out of the run's environment the same way. On the agents host the `gh` first on `PATH` is
+ * `plugins/github/wrapper/gh`: a call with no `GH_CONFIG_DIR` goes to the workers' App when `HERDR_WORKSPACE_ID` is set, and `AGENT_ORG_GH_ROLE` names a role's App
+ * outright. With `GH_CONFIG_DIR` and the workspace id both gone the wrapper refuses before `gh-real` and before its ledger. CI has neither variable.
+ */
+const GH_ROUTING_ENV = ["HERDR_WORKSPACE_ID", "AGENT_ORG_GH_ROLE"] as const;
 /**
  * WHAT A RUN READS FROM THE MACHINE'S HOME THAT IS NOT THE MACHINE'S STATE (A11-587): variable -> the path under the machine's home that it names when the
  * caller names none. They are caches the run reads, and a `HOME` of the run's own would hide them: `pnpm --offline` finds neither its corepack copy nor its
@@ -82,7 +89,7 @@ export default async function setup(): Promise<() => void> {
 /** The `node --import` entry: unless `env` already names the laid host, watch the live one, lay a fixture, and check and remove it when the process exits. */
 export async function preloadTestHost(env: NodeJS.ProcessEnv = process.env): Promise<void> {
   if (env[TEST_HOST_LAID_ENV] && env[TEST_HOST_LAID_ENV] === env.AGENT_ORG_HOST) {
-    dropTicketRunVariables(env);
+    dropAgentRunVariables(env);
     return;
   }
   const changed = await watchRun(env);
@@ -199,12 +206,12 @@ function layTestHostIn(scratch: string, env: NodeJS.ProcessEnv): void {
   Object.assign(env, { AGENT_ORG_HOST: hostFile, AGENT_ORG_HOME: home, [TEST_HOST_LAID_ENV]: hostFile, AGENT_ORG_UNDER_TEST: "1" });
   giveRunHome(env, join(scratch, "user-home"));
   giveRunStateDir(env, hostFile, join(scratch, "state"));
-  dropTicketRunVariables(env);
+  dropAgentRunVariables(env);
 }
 
-/** Take a ticket run's variables out of `env`. */
-function dropTicketRunVariables(env: NodeJS.ProcessEnv): void {
-  for (const name of TICKET_RUN_ENV) Reflect.deleteProperty(env, name);
+/** Take out of `env` what an agent's run carries and no test may see: a ticket run's variables, and the ones `gh` is routed by. */
+function dropAgentRunVariables(env: NodeJS.ProcessEnv): void {
+  for (const name of [...TICKET_RUN_ENV, ...GH_ROUTING_ENV]) Reflect.deleteProperty(env, name);
 }
 
 /**
