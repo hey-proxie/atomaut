@@ -1,3 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: declaredGhAccount -- the transcript records are built here and `eventsOfTranscript` only reads them; no case asks which GitHub account
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { eventsOfTranscript } from "./store.ts";
