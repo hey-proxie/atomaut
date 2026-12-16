@@ -31,7 +31,7 @@ for (const command of ["start", "stop", "status"]) {
 
 const restarted = [
   { where: "the `update` row", sentence: () => /and restarts (.+?) if they were running/.exec(row("update"))?.[1] },
-  { where: "the \"Kept up to date\" paragraph", sentence: () => /`tool\/current` is pointed at it; (.+?) restart onto it/.exec(guide.replaceAll("\n", " "))?.[1] },
+  { where: "the \"Kept up to date\" paragraph", sentence: () => /A new release is built into .+? pointed at it; (.+?) restart onto it/.exec(guide.replaceAll("\n", " "))?.[1] },
 ];
 
 for (const { where, sentence } of restarted) {
@@ -44,8 +44,8 @@ for (const { where, sentence } of restarted) {
 
 test("the `start` row says what the listener runs, where, and who starts it", () => {
   const start = row("start");
-  assert.match(start, /listener service runs `agent-org messaging:listen`.*launchd user agent `io\.github\.agent-org\.listener`/);
-  assert.match(start, /runs on macOS only: on Linux, `start listener` refuses/);
+  assert.match(start, /listener service runs `agent-org messaging:listen`, which with the `voice` messaging provider is the microphone loop, as the launchd user agent `io\.github\.agent-org\.listener`/);
+  assert.match(start, /runs on macOS only: on Linux, `start`, `stop` and `status listener` each refuse/);
   assert.match(start, /`agent-org onboard` never starts it/);
 });
 
@@ -54,6 +54,6 @@ test("the `start` row links to the voice README's section on the service", () =>
   assert.match(voiceReadme, /^## Running it on macOS as a service$/m);
 });
 
-test("the `stop` row says stopping the listener closes the microphone until it is started again", () => {
-  assert.match(row("stop"), /`agent-org stop listener` is the hard mute: the microphone closes, and the listener does not return at login until `agent-org start listener`/);
+test("the `stop` row says a stopped listener stays stopped until it is started again, and that the voice one is muted", () => {
+  assert.match(row("stop"), /`agent-org stop listener` stops the listener, which does not return at login until `agent-org start listener`; with the `voice` provider it is the hard mute, since the microphone closes/);
 });
