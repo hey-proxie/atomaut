@@ -53,15 +53,6 @@ export function recordDay(record: WaitDays, waits: readonly RecordedWait[], at: 
   return { since: record.since, days: Object.fromEntries(Object.entries(days).filter(([date]) => date >= oldest)) };
 }
 
-/** The `record` with each wait that the `queue` still holds at `at` on one of the `merged` pull requests marked so, in that day. `record` itself when none is new. PURE. */
-export function markMerged(record: WaitDays, { queue, at }: Readonly<{ queue: Queue; at: number }>, merged: ReadonlySet<string>): WaitDays {
-  const day = dayOf(at);
-  const held = record.days[day]?.waits ?? {};
-  const known = heldWaits(queue, at).filter(({ pull }) => pull !== undefined && merged.has(pull));
-  const changed = changedWaits(held, known.map((wait) => ({ ...wait, merged: true })));
-  return changed.length === 0 ? record : { ...record, days: { ...record.days, [day]: { waits: { ...held, ...Object.fromEntries(changed) } } } };
-}
-
 /** The entries of `now` that differ from what the day `held` holds, each as the day is to hold it. PURE. */
 function changedWaits(held: WaitDay["waits"], now: readonly RecordedWait[]): [string, RecordedWait][] {
   return now.flatMap((wait): [string, RecordedWait][] => {
