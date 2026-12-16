@@ -38,10 +38,16 @@ const memoryKey = (url: string): string => `unheld ${url}`;
 
 /**
  * Bring up to date each open pull request of `repositoriesOf`'s repositories that no ticket on `ctx`'s queue holds, whose author is inside the org, and that conflicts with its base or is behind it. Does nothing where the code host
- * cannot update a branch, or the repositories cannot be named.
+ * cannot update a branch, or the repositories cannot be named. A failure is said as this pass's own, not as one of the tickets' sweep it follows. Never rejects.
  */
 export async function sweepUnheldPulls(ctx: PoolContext, repositoriesOf: WatchedRepositories = reviewedRepositories): Promise<void> {
   if (ctx.codeHost.updateBranch === undefined) return;
+  const swept = await attemptAsync(() => bringEachUpToDate(ctx, repositoriesOf));
+  if (!swept.ok) log(`the pull requests no ticket holds could not all be looked at: ${messageOf(swept.error).split("\n")[0]}`);
+}
+
+/** The pass itself, over `ctx` and `repositoriesOf`'s repositories: one pull request after another. */
+async function bringEachUpToDate(ctx: PoolContext, repositoriesOf: WatchedRepositories): Promise<void> {
   const pulls = await unheldPullsOf(ctx, repositoriesOf);
   if (pulls.length === 0) return;
   const self = ctx.ownLogin.value ?? await ctx.ownLogin.readOnce(ctx.codeHost);

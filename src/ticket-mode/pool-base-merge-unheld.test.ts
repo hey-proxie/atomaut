@@ -88,6 +88,23 @@ test("HEY-31: a pull request a ticket comes to hold while it is being read is no
   assert.equal(asked(), 0);
 });
 
+test("HEY-31: a pull request of a ticket the tracker settled is left alone, and not even read", async () => {
+  const { sweep, asked, host } = await loneWorld({ queue: nextStepQueued(KEY, LONE, NOW, { trackerState: "completed" }) });
+  await sweep();
+  assert.deepEqual([asked(), host.calls.filter((call) => call.startsWith("readPullFeedback "))], [0, []]);
+});
+
+test("HEY-31: a draft no ticket holds is brought up to date as any other open pull request is", async () => {
+  const { sweep } = await loneWorld({ seed: { view: { isDraft: true } } });
+  assert.deepEqual(await sweep(), [BEHIND_LINE]);
+});
+
+test("HEY-31: a pass that fails is said as its own, not as the tickets' sweep", async () => {
+  const { host, sweep, over } = await loneWorld();
+  over({ ...host, openPullUrlsOf: async () => { throw new Error("the host fell over\n  at list"); } });
+  assert.deepEqual(await sweep(), ["the pull requests no ticket holds could not all be looked at: the host fell over"]);
+});
+
 test("HEY-31: where the repositories cannot be named, the pass says so once and does nothing", async () => {
   const ctx = { codeHost: { updateBranch: async () => ({ kind: "updated" as const }) }, refusedHeads: new Set<string>() } as unknown as PoolContext;
   const unnamed = () => Promise.reject(new Error("the host names no primary\n  at load"));
