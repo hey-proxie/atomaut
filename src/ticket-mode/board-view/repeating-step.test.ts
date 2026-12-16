@@ -1,5 +1,5 @@
+// no-token: declaredGhAccount -- pure: the queue and its runs are given here, and `needs_attention` is read with no health reading; no case asks which GitHub account the host declares
 /**
- * no-token: none -- pure: the queue and its runs are given here, and nothing is read
  * module: a plan step that repeats (HEY-140): `pass <N> of step <S> (repeats)`. A merged pass queues nothing, moves the plan nowhere and, while the run is live, asks no person
  */
 import { test } from "node:test";
