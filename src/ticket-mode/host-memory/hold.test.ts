@@ -7,6 +7,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import { explainedBy } from "../stalls/detect.ts";
+import { idleFillOf } from "../server.ts";
 import { type BoardSignal, boardSignalsPath, loadSignals, setSignals } from "../board-signals/store.ts";
 import { poolFixture } from "../pool-fixture.ts";
 import { herdrName } from "../pool.ts";
@@ -229,12 +230,24 @@ test("HEY-141: a card that cannot be written is said once, not on every pass", a
   assert.equal(said.filter((line) => line.includes("host memory: the card could not be written")).length, 1, said.join(""));
 });
 
-test("HEY-141: the pool says that it holds for memory, which is what keeps the idle fill from queueing", async () => {
-  const run = watched();
+test("HEY-141: the idle fill reads no ready ticket while the pool holds for memory, and reads them once it does not", async () => {
+  const run = watched([]);
+  let clock = 0;
+  let reads = 0;
+  const settings = { ...run.settings, idleFill: { enabled: true, perDay: 5 }, providers: { blocks: { tracker: { settings: { ticketLabel: { value: "agent" } } } } } };
+  const sweep = idleFillOf({ store: run.store, queueTickets: () => ({}) as never, pool: run.pool as never },
+    { settings, source: { labelled: async () => { reads += 1; return []; } }, now: () => clock, poolDeps: { load: () => ({ load: 0, cores: 8 }) } } as never);
+  const idleFor = async (minutes: number): Promise<void> => {
+    await sweep();
+    clock += minutes * 60_000;
+    await sweep();
+  };
   await run.pass(at(91));
-  assert.equal(run.pool.holdsForMemory(), true);
+  await idleFor(16);
+  assert.equal(reads, 0);
   await run.pass(at(50));
-  assert.equal(run.pool.holdsForMemory(), false);
+  await idleFor(16);
+  assert.equal(reads, 1);
 });
 
 test("HEY-141: the memory card explains no stall of the run it names", () => {
