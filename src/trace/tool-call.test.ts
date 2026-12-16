@@ -63,12 +63,12 @@ test("a read that ends after the result, before the reply is written, still time
   assert.deepEqual(timed(read(CHECK.slice(3), saved(first.carry)).events), [60_000, NAMED]);
 });
 
-test("a reply held back as too young is timed and named by the later run that reads it", () => {
-  const text = CHECK.slice(0, 4).join("\n");
-  const first = read(CHECK.slice(0, 4), null, Date.parse(stamp(75)));
-  assert.equal(turn(first.events, "m2"), undefined, "POSITIVE CONTROL: the reply is held");
-  const rest = text.slice(first.consumed).split("\n");
-  assert.deepEqual(timed(read(rest, saved(first.carry)).events), [60_000, NAMED]);
+test("a reply held back as too young, after a call old enough to be read, is timed and named by the later run", () => {
+  const lines = [order(0), message(5, { id: "m1", content: bash("npm test") }), result(605), message(610, { id: "m2", content: said })];
+  const first = read(lines, null, Date.parse(stamp(615)));
+  assert.deepEqual([turn(first.events, "m1")?.id, turn(first.events, "m2")], ["turn:m1", undefined], "POSITIVE CONTROL: the call is read and the reply is held");
+  const rest = lines.join("\n").slice(first.consumed).split("\n");
+  assert.deepEqual(timed(read(rest, saved(first.carry)).events), [600_000, { tools: ["Bash"], commands: ["npm test"] }]);
 });
 
 test("a read that ends between two parallel results times the call from the message that made it", () => {
