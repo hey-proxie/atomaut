@@ -137,7 +137,7 @@ test("HEY-138: a run that started while its ticket was being filed is not cancel
     board.deps.store.set({ ...queue, entries: queue.entries.map((entry) => ({ ...entry, phase: "running" })) });
     return FILED;
   } });
-  assert.deepEqual(await board.move(), [200, { key: "X-1", filed: FILED_AS, done: [], failed: "X-1 started while it was being filed: stop its run, then move it again" }]);
+  assert.deepEqual(await board.move(), [200, { key: "X-1", filed: FILED_AS, done: [], byHand: true, failed: "X-1 started while it was being filed: stop its run, cancel X-1 and remove it by hand" }]);
   assert.equal(board.untouched(), true);
 });
 

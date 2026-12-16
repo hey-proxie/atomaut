@@ -44,6 +44,11 @@ test("HEY-138: a move that filed the ticket and did not finish is an error that 
     text: "filed B-9 on atomaut: https://tracker.example.invalid/B-9, but X-1 is not fully moved (decision: the tracker is down; done: comment). Call move_ticket again to finish it: it files nothing twice" });
 });
 
+test("HEY-138: a move only a person can finish does not say to call it again", async () => {
+  const { text } = await call({ key: "X-1", confirm: true }, { "POST /api/tracker/X-1/move": { key: "X-1", filed: FILED, done: [], byHand: true, failed: "X-1 started: finish by hand" } });
+  assert.equal(text, "filed B-9 on atomaut: https://tracker.example.invalid/B-9, but X-1 is not fully moved (X-1 started: finish by hand; nothing else was done).");
+});
+
 test("HEY-138: the board's refusal is the tool's answer unchanged", async () => {
   const error = "X-1 is not a queued run of a moved repository: nothing was moved";
   const { text, isError } = await call({ key: "X-1", confirm: true }, { "POST /api/tracker/X-1/move": () => [409, { error }] });

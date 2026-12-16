@@ -15,8 +15,8 @@ const MOVES = { readOnlyHint: false, destructiveHint: true, openWorldHint: true 
 /** How long a move may take: the owning board files a ticket, and then this one writes its tracker. */
 const MOVE_MS = 90_000;
 
-/** What the route answers once the ticket is filed elsewhere: `failed` names the step that did not finish here. */
-type Moved = Readonly<{ key: string; filed: Readonly<{ key: string; url: string; board: string }>; state?: string; done: readonly string[]; failed?: string }>;
+/** What the route answers once the ticket is filed elsewhere: `failed` names the step that did not finish here, and `byHand` says another call cannot finish it. */
+type Moved = Readonly<{ key: string; filed: Readonly<{ key: string; url: string; board: string }>; state?: string; done: readonly string[]; failed?: string; byHand?: true }>;
 
 /**
  * The move_ticket tool.
@@ -60,5 +60,6 @@ function answerOf(key: string, moved: Moved): ToolAnswer {
   const { filed, failed } = moved;
   if (failed === undefined) return { text: `moved ${key} to ${filed.key} on ${filed.board}: ${filed.url}; ${key} is ${moved.state} and off the queue` };
   const done = moved.done.length === 0 ? "nothing else was done" : `done: ${moved.done.join(", ")}`;
-  return { text: `filed ${filed.key} on ${filed.board}: ${filed.url}, but ${key} is not fully moved (${failed}; ${done}). Call move_ticket again to finish it: it files nothing twice`, isError: true };
+  const again = moved.byHand === true ? "" : " Call move_ticket again to finish it: it files nothing twice";
+  return { text: `filed ${filed.key} on ${filed.board}: ${filed.url}, but ${key} is not fully moved (${failed}; ${done}).${again}`, isError: true };
 }
