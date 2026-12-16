@@ -241,7 +241,8 @@ export async function waitFor(what: string, holds: () => boolean | Promise<boole
 }
 
 export async function startThrowawayInstance(dir: string, { gated = false, holdsBoardThread = false }: Readonly<{ gated?: boolean; holdsBoardThread?: boolean }> = {}): Promise<Throwaway> {
-  const [port, uiPort] = [await freePort(), await freePort()];
+  const port = await freePort();
+  const uiPort = await portApartFrom(port);
   const gate = join(dir, "gh.gate");
   const ghDoneLog = join(dir, "gh.done.log");
   const { env, ghLog, herdrLog } = throwaway(dir, port, uiPort, gated ? { kind: "gate", gate, doneLog: ghDoneLog } : { kind: "sleep" }, holdsBoardThread ? boardHoldIn(dir) : null);
@@ -272,6 +273,12 @@ async function awaitAnswerOrExit({ port, instance, stop }: Readonly<{ port: numb
     await stop();
     throw err;
   }
+}
+
+/** A port from `pick` that is not `taken`: a port just let go may be given out again, and the instance refuses a host file whose two ports are one. */
+export async function portApartFrom(taken: number, pick: () => Promise<number> = freePort): Promise<number> {
+  const port = await pick();
+  return port === taken ? portApartFrom(taken, pick) : port;
 }
 
 /** A free port on 127.0.0.1, found by binding port 0 and letting it go. */
