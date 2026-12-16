@@ -59,6 +59,7 @@ import { checkRunBrief } from "./pool-check-runs.ts";
 import { isCheckRun, VERIFIER_EFFORT, VERIFIER_MODEL } from "./after-merge/verify.ts";
 import { settleSessions } from "./pool-sessions.ts";
 import { capPane } from "./run-scope/cap-pane.ts";
+import { type MemoryHold, memoryHold } from "./host-memory/hold.ts";
 import { RUN_UNIT_ENV, runUnitName } from "./run-scope/scope.ts";
 import { endCrashed } from "./pool-crash-retry.ts";
 import { ATTACH_WAITS_MS, isTransient, MS_PER_SECOND } from "./attach-retry.ts";
@@ -310,6 +311,7 @@ const WHY_LISTED = 8;
  * Start what there is room for, from what the board knows now (A11-364). It awaits no read of the tracker, the code host or a remote: those are made beside the pass (`pool-start-reads.ts`), and what they last recorded
  * is what a start is decided on. A run whose blockers or plan have never been read, or whose blockers are too old to start on, is held with the reason on the board and takes no slot; every other run starts. Each start is
  * recorded before it begins, so a second tick cannot start it again. A pass that starts nothing says why, once for each reason (A11-359), and keeps the runs it held and why for `/api/health` (A11-363's fill figures).
+ * The host's memory is read (HEY-141) before the queued rounds and talk sessions are settled, so nothing waits between settling one and starting it: one queued while the read is out is settled too (A11-154).
  */
 export async function fill(ctx: PoolContext): Promise<void> {
   const { batches, deps, store } = ctx;
@@ -317,6 +319,7 @@ export async function fill(ctx: PoolContext): Promise<void> {
   if (ctx.fillState.isStopping()) return holdForStop(ctx);
   // One turn first: a pass asked for by code that is still running (a watch that queued a round and asked for a tick) decides after that code has finished, as it did when this awaited the reads.
   await Promise.resolve();
+  const short = deps.memory === undefined ? null : await memoryHold(ctx, deps.memory);
   // The workspaces the watch just asked herdr to close are closed first, so the listing below never reads one that is closing as a leftover or an agent that holds a name (A11-282).
   if (closesOut(ctx)) await closesSettled(ctx);
   // A round or a talk session never starts beside an agent that holds its Claude session or its name (A11-154): one that works holds it back, a leftover is closed.
@@ -339,6 +342,7 @@ export async function fill(ctx: PoolContext): Promise<void> {
     noteFillEarly(ctx, DRAINING);
     return saidWhyIdle(ctx, "an update is draining, so nothing starts until it has applied");
   }
+  if (short !== null) return holdForMemory(ctx, short);
   const starts = await startsAfterLoginCheck(ctx, () => nextStarts(store.get(), load, cores, at));
   // A pass that starts nothing because the board holds on purpose says so in `holding` (A11-472): the figures then read nothing startable, as this pass decided, and not what a fresh load sample between passes would.
   // A pass that would start runs ends any other hold before it asks the preflight, so the figures never show an ended hold while it is asked; a failing preflight's own hold stands until the answer, so a hold that
@@ -416,6 +420,17 @@ async function preflightHold(ctx: PoolContext): Promise<string | null> {
   } catch (err) {
     return `the host's preflight could not be asked (${messageOf(err)})`;
   }
+}
+
+/**
+ * A pass of `ctx` on a host short of memory (HEY-141): it starts nothing, and is a completed pass that ended early on purpose. `holding` carries `reason`, in the figures of now; the log says `said` once, the hold as it began.
+ * `fill()` asks on every pass, not only when a start is due, since the card and the message do not wait for a queue; a pool given no reader asks nothing and takes no turn.
+ */
+function holdForMemory(ctx: PoolContext, { reason, said }: MemoryHold): void {
+  noteFillHolding(ctx, reason);
+  noteFillCompleted(ctx);
+  noteFillEarly(ctx, reason);
+  saidWhyIdle(ctx, said);
 }
 
 /** A pass of a stopping instance: it starts nothing, and is a completed pass that ended early on purpose, saying why (A11-363). */

@@ -241,3 +241,27 @@ test("the watchdog asks /api/health with the board's key, and a live instance th
   assert.equal(verdict.act, "none", "a refusal, however long, is no restart");
   assert.match(verdict.act === "none" ? verdict.note : "", /refused the watchdog \(it answered 401\)/);
 });
+
+const GB = 1024 ** 3;
+
+/** A 30 GB host with `percent` of it used, the run HEY-114 the largest. */
+const memoryAt = (percent: number) => async () => ({ totalBytes: 30 * GB, availableBytes: (100 - percent) * 0.3 * GB, swapTotalBytes: 8 * GB, swapFreeBytes: 7.9 * GB,
+  runs: [{ unit: "agent-org-run-HEY_114", bytes: 6.2 * GB }] });
+
+test("HEY-141: at or past 85% used the watchdog logs memory and the largest run each minute, and once when it is back under 80%", async () => {
+  const watched = watchdogOver(Array.from({ length: 6 }, () => answered(figures())));
+  const record = watched.recordPath;
+  for (const percent of [84, 90, 82, 79, 79]) await runWatchdog({ ...watched.deps, memory: memoryAt(percent) });
+  assert.deepEqual(watched.log, [
+    "watchdog: memory 90% used (27.0 of 30.0 GB), swap 0.1 of 8.0 GB; largest run HEY-114 (6.2 GB)",
+    "watchdog: memory back to 79% used",
+  ]);
+  assert.equal(readRecord(record).count, 0, "nothing is restarted or counted for memory");
+});
+
+test("HEY-141: a reading the watchdog cannot make says nothing and leaves its verdict", async () => {
+  const watched = watchdogOver([answered(figures()), answered(figures())]);
+  assert.equal((await runWatchdog({ ...watched.deps, memory: async () => ({ unavailable: "no meminfo" }) })).act, "none");
+  assert.equal((await runWatchdog({ ...watched.deps, memory: async () => { throw new Error("boom"); } })).act, "none");
+  assert.deepEqual(watched.log, []);
+});

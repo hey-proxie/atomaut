@@ -74,3 +74,10 @@ On Linux, one run cannot take the host's memory (HEY-141):
 Read them with `systemctl --user status agent-org-runs.slice` and `cat /proc/<pid>/oom_score_adj`. A run that could not be capped (no `busctl`, no user bus, macOS) still starts, and the instance's log says `memory scope not made` once for its pane.
 
 Installing the `earlyoom` package is an optional extra guard outside the user manager. agent-org does not install it, because that needs root.
+
+**A host short of memory starts nothing.** Used means the share of `MemTotal` that is not `MemAvailable` in `/proc/meminfo`. At or past 85% the instance holds every new start (ticket runs, rounds, talk sessions, publish and new-ticket runs) until less than 80% is used. Reviewers are not held, and no run is stopped: the caps do that. While the hold stands:
+
+- `needs_attention` lists one `host-memory` item that names the largest run;
+- the board types one line into that run's terminal, telling it to stop or shrink its heavy command. An agent reads it once its current tool call ends.
+
+`board_status` shows `Memory: 62% used (18.6 of 30.0 GB), swap 0.1 of 8.0 GB; largest run HEY-114 (6.2 GB)`, and the watchdog logs the same figures every minute at or past 85%, then `memory back to <N>% used` (`board_log(kind: "watchdog")`). A run's figure is what its scope and its heavy commands' scopes hold (`memory.current`). Where `/proc/meminfo` cannot be read, as on macOS, nothing is held and `board_status` says `Memory: unknown`.

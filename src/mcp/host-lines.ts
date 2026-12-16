@@ -6,12 +6,33 @@
 import type { ServiceRow, HostRead } from "../ticket-mode/host-route.ts";
 import type { StatusFile } from "../install/update-safety.ts";
 import { compareReleaseTags, isReleaseTag } from "../lib/release-tag.ts";
+import type { HostMemory } from "../ticket-mode/host-memory/reading.ts";
+import { amountWords, gbWords, HOLD_AT_PERCENT, LIFT_UNDER_PERCENT, MEMORY_HOLD_PREFIX, percentWords, startsHold, usedPercent } from "../ticket-mode/host-memory/words.ts";
 import { agoWords } from "./cap.ts";
 
-/** `board_status`'s host lines from `host`, or the one line that says `/api/host` could not be read and why. PURE. */
-export function hostLines(host: HostRead | null, failure: string | null, now: number): string[] {
+/** When the lines are said, and why the board holds every start, when `/api/health` says it does. */
+type Said = Readonly<{ now: number; holding?: string | null }>;
+
+/** `board_status`'s host lines from `host`, or the one line that says `/api/host` could not be read and why (`failure`), as at `now` while `holding` is why nothing starts. PURE. */
+export function hostLines(host: HostRead | null, failure: string | null, { now, holding = null }: Said): string[] {
   if (host === null) return [`Host: unknown (/api/host: ${failure ?? "not served"})`];
-  return [loadLine(host), servicesLine(host.services), versionLine(host.update), autoUpdateLine(host.update, now)];
+  return [loadLine(host), ...memoryLines(host, holding), servicesLine(host.services), versionLine(host.update), autoUpdateLine(host.update, now)];
+}
+
+/** The line of `memory`: what is used, the run of `runs` that uses most, and that the board starts nothing while `holding` says the memory hold stands. None from a board that serves no memory. PURE. */
+function memoryLines({ memory, runs }: HostRead, holding: string | null): string[] {
+  if (memory === undefined) return [];
+  if ("unavailable" in memory) return [`Memory: unknown (${memory.unavailable})`];
+  const top = runs?.[0];
+  const largest = top === undefined ? "" : `; largest run ${top.run} (${gbWords(top.bytes)})`;
+  return [`Memory: ${percentWords(memory)} used ${amountWords(memory)}${largest}${heldWords(memory, holding)}`];
+}
+
+/** How the line of `memory` ends while `holding` says the memory hold stands, else nothing. PURE. */
+function heldWords(memory: HostMemory, holding: string | null): string {
+  if (holding?.startsWith(MEMORY_HOLD_PREFIX) !== true) return "";
+  const stands = startsHold(usedPercent(memory)) ? `at or past ${HOLD_AT_PERCENT}%` : `not yet under ${LIFT_UNDER_PERCENT}%`;
+  return `, ${stands}: the board starts nothing`;
 }
 
 /** The auto-update line: when it last checked, from the status file's `checkedAt`. PURE. */

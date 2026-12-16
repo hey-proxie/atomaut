@@ -87,6 +87,17 @@ async function hostLinesOf(host: HostRead): Promise<string[]> {
   return text.split("\n").filter((line) => /^(?:Host|Services|Version|Auto-update): /.test(line));
 }
 
+test("HEY-141: board_status says the host's memory, and that the board starts nothing while its health says the memory hold stands", async () => {
+  const memory = { totalBytes: 100 * 1024 ** 3, availableBytes: 9 * 1024 ** 3, swapTotalBytes: 8 * 1024 ** 3, swapFreeBytes: 8 * 1024 ** 3 };
+  const lineWith = async (holding: string | null): Promise<string | undefined> => {
+    const health = healthOf({ startable: 0, freeSlots: 1, sinceLastStartMs: 12 * MINUTE, holding }, { held: [], restarts: 0 });
+    const { text } = await call("board_status", {}, { ...ROUTES, "GET /api/health": health, "GET /api/host": { ...HOST, memory, runs: [] } });
+    return text.split("\n").find((line) => line.startsWith("Memory:"));
+  };
+  assert.equal(await lineWith("held for memory: the host's memory is 91% used"), "Memory: 91% used (91.0 of 100.0 GB), swap 0.0 of 8.0 GB, at or past 85%: the board starts nothing");
+  assert.equal(await lineWith(null), "Memory: 91% used (91.0 of 100.0 GB), swap 0.0 of 8.0 GB");
+});
+
 test("A11-478: a host within its cores says only its load, and a service that is not running is listed first, in capitals", async () => {
   const states = { terminal: "stopped", watchdog: "not-registered", "auto-update": "unknown" } as const;
   const services = SERVICES.map((name) => ({ name, state: states[name as keyof typeof states] ?? "running", ...(name === "auto-update" ? { why: "systemctl: Failed to connect to bus" } : {}) }));
