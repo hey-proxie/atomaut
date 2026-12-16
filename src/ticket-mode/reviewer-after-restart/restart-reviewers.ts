@@ -146,7 +146,7 @@ function isJustBeforeHerdr(pass: Pass, at: number): boolean {
   return ranFor > 0 && ranFor < REVIEW_LEASE_MS;
 }
 
-/** Whether the verdict the reviewer for `ref`, lost in `pass`, had written since it started is now on the pull request: it ran to its end, so what it wrote is posted through the door and not reviewed again. */
+/** Posts through the door the verdict the reviewer for `ref`, lost in `pass`, had written since it started, and answers whether it is now on the pull request: a reviewer that wrote one ran to its end, and its head is not reviewed again. */
 async function postWrittenVerdict(pass: Pass, ref: ReviewerRef): Promise<boolean> {
   const { ctx, reviewer, restart, seams } = pass;
   const started = ctx.reviewerMemory.looks.get(`${ref.pr}@${ref.head}`)?.at;
