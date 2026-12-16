@@ -2192,8 +2192,8 @@ async function sweptWhileChanged(change: Record<string, unknown>) {
   };
   const run = stackedRun("ticket-pool-stack-meanwhile-", git);
   const own = gitIn(run.worktree, ["rev-parse", "HEAD"]);
-  const conflict = { head: run.moveBlocker("blocker.txt", "one\ntwo\n"), files: ["blocker.txt"] };
-  run.setRun({ ...FINISHED_WATCHED, stackBase: { key: "NBF-1", repo: "nbl-ui-netbox", branch: "nbf-1-fit", sha: run.branchedAt, conflict } });
+  const stackBase = conflictedBase(run.branchedAt, run.moveBlocker("blocker.txt", "one\ntwo\n"));
+  run.setRun({ ...FINISHED_WATCHED, stackBase });
   run.moveBlocker("blocker.txt", "one\ntwo\nthree\n");
   changeRun = () => run.setRun(change);
   await run.pool.rebaseStacked();
@@ -2207,10 +2207,13 @@ async function sweptAfterAHandMerge(outcome: Outcome) {
   gitIn(run.worktree, [...identity, "merge", "-q", "--no-edit", conflicted]);
   gitIn(run.worktree, ["push", "-q", "origin", "HEAD:nbf-2"]);
   const merged = gitIn(run.worktree, ["rev-parse", "HEAD"]);
-  run.setRun({ ...FINISHED_WATCHED, outcome, stackBase: { key: "NBF-1", repo: "nbl-ui-netbox", branch: "nbf-1-fit", sha: run.branchedAt, conflict: { head: conflicted, files: ["blocker.txt"] } } });
+  run.setRun({ ...FINISHED_WATCHED, outcome, stackBase: conflictedBase(run.branchedAt, conflicted) });
   await run.pool.rebaseStacked();
   return { ...run, merged, conflicted };
 }
+
+/** NBF-2's record of a stack branched at `sha` whose merge of the blocker's `head` conflicted. */
+const conflictedBase = (sha: string, head: string) => ({ key: "NBF-1", repo: "nbl-ui-netbox", branch: "nbf-1-fit", sha, conflict: { head, files: ["blocker.txt"] } });
 
 /** The head `nbf-2` is at on the bare origin of `clone`: what the run's pull request shows, so it says whether anything was pushed. */
 const pushedHead = (clone: string): string => gitIn(clone, ["ls-remote", "origin", "refs/heads/nbf-2"]).split("\t")[0];
