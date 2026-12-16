@@ -77,7 +77,8 @@ file is there. Any other node, such as one from nvm, is run by the path it has, 
   too, so "hey Claude", a pause for breath, then your question is one utterance that wakes it and sends the question.
 - **Sleep:** say "goodbye Claude" or "bye Claude", or say nothing for `sleepAfterSeconds`.
 - **Stop:** say "stop", "stop Claude" or "Claude stop", as the whole utterance. It kills the speech, drops what was queued and interrupts the liaison. A message the liaison received just before
-  the stop becomes its next turn, so it may still answer what you said before.
+  the stop becomes its next turn, so it may still answer what you said before. Then it goes back to sleep: what is said in the room after a stop is not sent on
+  until you say "hey Claude" again.
 
 A short sound says it woke, took your message, or went to sleep. It is left out while something else is playing. To hear that your message was taken in words instead of the
 `Tink` sound, set `ack` to `spoken` (`agent-org plugin config voice ack=spoken`): it says "Got it.", "On it." or "One sec.", a different one each time, through Kokoro like a reply, and a stop or

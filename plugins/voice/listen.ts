@@ -248,13 +248,13 @@ class Listener {
   async #handleOverPlayback(segment: Segment): Promise<void> {
     if (segment.voicedMs >= SHORT_UTTERANCE_MS || !this.#isEnrolled(segment)) return;
     const text = await this.#ports.transcribe(segment.samples, this.#options.signal);
-    if (text !== null && this.#matcher.match(text).kind === "stop") await this.#stop();
+    if (text !== null && this.#matcher.match(text).kind === "stop") await this.#stopAndSleep();
   }
 
   /** Acts on `text`, which `match` read, awake; `said` says whether it cut a reply that was playing (`overReply`). */
   async #heardAwake(text: string, match: Match, said: Readonly<{ overReply: boolean }> = { overReply: false }): Promise<void> {
     this.#lastActivity = this.#ports.now();
-    if (match.kind === "stop") return this.#stop();
+    if (match.kind === "stop") return this.#stopAndSleep();
     if (match.kind === "sleep") return this.#sleepOnRequest();
     if (match.kind === null) return this.#forward(said.overReply ? `${TALKED_OVER} ${text}` : text);
     if (match.rest === "") return this.#sounds.start(this.#ports.earcon("wake"));
@@ -282,6 +282,12 @@ class Listener {
   async #sleepOnRequest(): Promise<void> {
     await this.#stop();
     await this.#goToSleep("bye");
+  }
+
+  /** Stops, as a stop does, then sleeps if awake: after a stop, talk in the room is not for the listener until the wake phrase. */
+  async #stopAndSleep(): Promise<void> {
+    await this.#stop();
+    if (this.#isAwake) await this.#goToSleep();
   }
 
   /** Sleeps until the wake phrase, with the `cue` for it: `bye` when asked to, `sleep` after quiet. */
