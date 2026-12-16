@@ -34,6 +34,14 @@ test("goodbye Claude and bye Claude put the listener to sleep", () => {
   assert.equal(kindOf("goodbye everyone"), null);
 });
 
+test("stop listening, go to sleep and that's all put it to sleep, with the polite words said around them", () => {
+  const asleep = ["Stop listening.", "Claude, stop listening.", "Okay, thanks, you can stop listening now.", "Go to sleep, Claude.", "That's all for now, thanks.", "Thank you, that's all.", "Bye!"];
+  for (const heard of asleep) assert.equal(kindOf(heard), "sleep", heard);
+  const messages = ["stop listening to that podcast", "don't go to sleep", "is that all for the auth ticket?", "thanks", "okay", "thank you Claude"];
+  for (const heard of messages) assert.notEqual(kindOf(heard), "sleep", heard);
+  assert.equal(kindOf("stop"), "stop", "stop on its own still only stops the speech");
+});
+
 test("the project's own phrases replace the default ones", () => {
   const own = createIntentMatcher({ wakePhrases: ["computer"], stopPhrases: ["enough"] });
   assert.deepEqual([own.match("Computer, status").kind, own.match("Enough!").kind, own.match("hey claude").kind, own.match("stop").kind], ["wake", "stop", null, null]);

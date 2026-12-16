@@ -211,7 +211,7 @@ test("ack spoken: \"hey Claude\" on its own is answered with a short spoken phra
 test("ack front, through the provider: the front starts when listening starts, answers small talk aloud without the liaison, is told each reply, and ends when listening ends", async () => {
   const claude = fakeClaude([`${SELF} You're welcome.`, `${PASS} Let me check.`]);
   const front = new Front({ processes: claude.processes, claude: "/bin/claude", folder: join(scratch, "front-provider"), log: () => {}, wait: () => new Promise(() => {}) });
-  const servers = fakeServers({ transcript: () => "hey claude thanks that's all" });
+  const servers = fakeServers({ transcript: () => "hey claude thanks nice one" });
   const processes = new FakeProcesses();
   const provider = createVoiceProvider({
     settings: voiceSettings({ ack: "front" }), fetch: servers.fetch, processes, findProgram: (name) => (name === "ffplay" ? "/usr/bin/ffplay" : null), stateDir: freshStateDir(),
@@ -235,7 +235,7 @@ test("ack front, through the provider: the front starts when listening starts, a
   await done;
   assert.deepEqual(servers.spoken(), ["You're welcome.", "Nothing is running."]);
   assert.deepEqual(forwarded, [], "small talk the front answered is not given to the liaison");
-  assert.deepEqual(claude.written, ["They said: thanks that's all", "(After looking it up, you told them: Nothing is running.)\nThey said: anything else?"]);
+  assert.deepEqual(claude.written, ["They said: thanks nice one", "(After looking it up, you told them: Nothing is running.)\nThey said: anything else?"]);
   assert.equal(claude.killed(), 1, "ended with the listener");
 });
 

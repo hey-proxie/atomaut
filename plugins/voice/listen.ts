@@ -229,7 +229,7 @@ class Listener {
   async #heardAwake(text: string, match: Match, said: Readonly<{ overReply: boolean }> = { overReply: false }): Promise<void> {
     this.#lastActivity = this.#ports.now();
     if (match.kind === "stop") return this.#stop();
-    if (match.kind === "sleep") return this.#goToSleep();
+    if (match.kind === "sleep") return this.#sleepOnRequest();
     if (match.kind === null) return this.#forward(said.overReply ? `${TALKED_OVER} ${text}` : text);
     if (match.rest === "") return this.#sounds.start(this.#ports.earcon("wake"));
     await this.#heardAwake(match.rest, this.#matcher.match(match.rest), said);
@@ -252,9 +252,16 @@ class Listener {
     await this.#intent("wake");
   }
 
-  async #goToSleep(): Promise<void> {
+  /** Sleeps when asked to ("stop listening"), until the wake phrase. A reply being spoken is stopped, as asking asks for quiet; the liaison's work goes on. */
+  async #sleepOnRequest(): Promise<void> {
+    if (this.#ports.queue.isBusy()) await this.#ports.interrupt();
+    await this.#goToSleep("bye");
+  }
+
+  /** Sleeps until the wake phrase, with the `cue` for it: `bye` when asked to, `sleep` after quiet. */
+  async #goToSleep(cue: Earcon = "sleep"): Promise<void> {
     this.#isAwake = false;
-    this.#sounds.start(this.#ports.earcon("sleep"));
+    this.#sounds.start(this.#ports.earcon(cue));
     await this.#intent("sleep");
   }
 
