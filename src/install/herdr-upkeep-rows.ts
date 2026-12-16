@@ -59,7 +59,7 @@ const macStart = (): Start => ({
  */
 export function main(argv: string[], out: Pick<Console, "log" | "error"> = console, start: Start = {}): number {
   const dir = directoryOf(argv);
-  return dir === null ? refuse(out) : writeAndJudge(dir, readMac({ ...macStart(), ...start }), out);
+  return dir === null ? refuse(out) : writeAndJudge(dir, runStandIn({ ...macStart(), ...start }), out);
 }
 
 /** Says the usage line through `out`. @returns the exit code of a refusal */
@@ -135,7 +135,7 @@ function shortfall({ before, after, upkeep }: Reading): string | null {
 const onlyOk = (rows: readonly Check[]): Check | undefined => (rows.length === 1 && rows[0].ok ? rows[0] : undefined);
 
 /** Reads the row, runs upkeep once and reads the row again, on a stand-in herdr that starts from `start`. */
-function readMac(start: Start): Reading {
+function runStandIn(start: Start): Reading {
   const stand = world(start);
   const before = rowsOf(stand, stand.deps.lastStatus());
   const upkeep = stand.run();

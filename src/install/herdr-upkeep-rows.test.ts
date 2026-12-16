@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { tree, writeSpy } from "../lib/spy-fixture.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { toolVerdict } from "../ticket-mode/hook.ts";
-import { NEW_ID, pluginsJson } from "./herdr-upkeep-fixture.ts";
+import { NEW_ID, pluginsJson, REPO, type Start } from "./herdr-upkeep-fixture.ts";
 import { main } from "./herdr-upkeep-rows.ts";
 
 const BIN = fileURLToPath(new URL("../bin.ts", import.meta.url));
@@ -64,7 +64,7 @@ net.Socket.prototype.connect = () => refuse("connect");
 `;
 
 /** What `main` says and returns for `argv`, with `start` laid over the Mac's recorded state. */
-function mainFor(argv: string[], start?: Parameters<typeof main>[2]): { code: number; said: string[] } {
+function mainFor(argv: string[], start?: Start): { code: number; said: string[] } {
   const said: string[] = [];
   const code = main(argv, { log: (line: string) => said.push(line), error: (line: string) => said.push(line) }, start);
   return { code, said };
@@ -127,16 +127,31 @@ test("HEY-29 scenario 5: the docs name the installed tool's doctor as the one to
   assert.match(section, /exits 0 when[^.]*upkeep reports no failure/);
 });
 
+/** A recorded failed install of v0.4.19: upkeep does not run it again (HEY-78) and reports nothing, so the row after it still names the failed step. */
+const FAILED_EARLIER = {
+  repo: REPO, newest: "v0.4.18",
+  failed: { command: "herdr plugin install devswha/herdr-web-ui --ref v0.4.19 -y", tag: "v0.4.19", output: "bun install failed", at: "2026-10-24T09:00:00.000Z" },
+};
+
 test("HEY-29: a run that does not end as expected exits 1, says why, and still writes the three files", () => {
-  const starts = [{ unchanged: true }, { plugins: [] }, { lingers: true }];
-  const runs = starts.map((start) => {
-    const { out } = scratchMachine();
-    const { code, said } = mainFor([out], start);
-    return { code, why: said.at(-1), files: Object.keys(tree(out)).sort() };
-  });
-  const expected = ["upkeep reported a failure", "the row before upkeep is not a warning", "upkeep reported a failure"];
-  assert.deepEqual(runs, expected.map((why) => ({ code: 1, why: `herdr-upkeep:rows: ${why}`, files: [AFTER, BEFORE, RUN] })));
+  const heldAtANewerTag: Start = {
+    remote: `${"a".repeat(40)}\trefs/tags/v0.4.19`,
+    last: { kind: "status", status: { checkedAt: "2026-10-24T09:50:00.000Z", herdr: { newest: "0.9.5" }, plugins: [FAILED_EARLIER] } },
+  };
+  const cases: readonly (readonly [Start, string])[] = [
+    [{ unchanged: true }, "upkeep reported a failure"],
+    [{ plugins: [] }, "the row before upkeep is not a warning"],
+    [heldAtANewerTag, "the row after upkeep is not ok"],
+  ];
+  for (const [start, why] of cases) assertEndsShort(start, why);
 });
+
+/** Asserts that a run laid over with `start` exits 1, says `why`, and still writes the three files. */
+function assertEndsShort(start: Start, why: string): void {
+  const { out } = scratchMachine();
+  const { code, said } = mainFor([out], start);
+  assert.deepEqual([code, said.at(-1), Object.keys(tree(out)).sort()], [1, `herdr-upkeep:rows: ${why}`, [AFTER, BEFORE, RUN]]);
+}
 
 test("HEY-29: what upkeep failed at is written in the run file", () => {
   const { out } = scratchMachine();
