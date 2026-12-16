@@ -3,7 +3,7 @@
 import { errorLinesOfLog } from "../../ci-log-lines.ts";
 import type { DependencyPull } from "../../plugins/contracts/code-host.ts";
 import { redGroupKey } from "./classify.ts";
-import { due, sayOnce, type SweepContext } from "./context.ts";
+import { due, releaseOf, sayOnce, type SweepContext } from "./context.ts";
 import type { TicketRequest } from "./request.ts";
 import { MAX_JOBS, redGroupRequest, type FailingJob } from "./ticket-request.ts";
 
@@ -31,7 +31,7 @@ export async function watchGroup(ctx: SweepContext, ask: (request: TicketRequest
   if (pending) return;
   const head = read.head ?? pull.headSha;
   const key = redGroupKey(repository, pull.number, head);
-  if (!due(state.tickets[key], deps.now())) return;
+  if (!due(state.tickets[key], deps.now(), releaseOf(deps))) return;
   if (state.reruns[recorded] !== head) return rerunOnce(ctx, { recorded, head, url: pull.url, failures: read.failures });
   await ask({ key, repository, request: async (team, epic) => redGroupRequest({ team, epic, repository, url: pull.url, headRefName: pull.headRefName, group, head, jobs: await failingJobsOf(ctx, read.failures) }) });
 }

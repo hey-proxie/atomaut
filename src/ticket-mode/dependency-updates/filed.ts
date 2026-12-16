@@ -4,7 +4,7 @@
 // `dependency-tickets.json` in the board's tickets directory, replaced whole by rename as the queue is. `tickets` maps a key (`majorKey`, `redGroupKey`) to where its request is: `requested` (a writer run was queued and has not
 // ended), `filed` (the run made a ticket), or `failed` (it made none). A key in the file is never requested again, except a `failed` one, which is asked again after a wait and a few times only, and a `filed` one the board could
 // not queue, which is asked again once, at once, with the refusal's words (A11-498). `reruns` maps a pull request
-// to the head whose failed checks were rerun once, so a red head is rerun once and the second red files. To let a ticket be requested again, delete its entry from the file.
+// to the head whose failed checks were rerun once, so a red head is rerun once and the second red files. The sweep removes a `failed` entry whose pull request is no longer open (HEY-27), so no one edits the file by hand.
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
@@ -20,8 +20,11 @@ export const reaskOf = (entry: Refused | undefined): Refused => (entry?.refusal 
 export type Requested = Readonly<{ state: "requested"; writerRun: string; at: number; attempts: number }> & Refused;
 /** A request that made a ticket: its key, whether the board is to queue it (a run that made exactly one, ending well), and whether it has; a ticket it could not queue carries the refusal. */
 export type Filed = Readonly<{ state: "filed"; ticket: string; queue: boolean; queued: boolean }> & Refused;
-/** A request whose run ended making no ticket, why, when, and how many runs have. A re-ask that made none keeps the refusal it was asked with. */
-export type Failed = Readonly<{ state: "failed"; attempts: number; at: number; reason: string }> & Refused;
+/**
+ * A request whose run ended making no ticket, why, when, how many runs have, and the tool's release that recorded it (absent on an entry written before HEY-27, and when the release could not be read). A re-ask that made none
+ * keeps the refusal it was asked with.
+ */
+export type Failed = Readonly<{ state: "failed"; attempts: number; at: number; reason: string; release?: string }> & Refused;
 export type Entry = Requested | Filed | Failed;
 
 export type DependencyState = { tickets: Record<string, Entry>; reruns: Record<string, string> };
@@ -41,9 +44,12 @@ const STATES: readonly unknown[] = ["requested", "filed", "failed"];
 /** Whether `value` is a plain object, not a list and not null. */
 const isPlainObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** Whether `value` is an entry {@link saveState} writes: a known state, and a refusal (text) and a re-ask (true or false) only when present. */
+/** Whether `value` is absent or of the `type` named. */
+const isOptional = (value: unknown, type: "string" | "boolean"): boolean => value === undefined || typeof value === type;
+
+/** Whether `value` is an entry {@link saveState} writes: a known state, and a refusal (text), a re-ask (true or false) and a release (text) only when present. */
 const isEntry = (entry: unknown): boolean =>
-  isPlainObject(entry) && STATES.includes(entry.state) && (entry.refusal === undefined || typeof entry.refusal === "string") && (entry.reasked === undefined || typeof entry.reasked === "boolean");
+  isPlainObject(entry) && STATES.includes(entry.state) && isOptional(entry.refusal, "string") && isOptional(entry.reasked, "boolean") && isOptional(entry.release, "string");
 
 /** Whether `value` is what {@link saveState} writes: `tickets` maps keys to entries of a known state, and `reruns` maps keys to the head (text) rerun. Both maps are required: a part that is missing or malformed is not empty. */
 function isStateRecord(value: unknown): value is DependencyState {

@@ -7,8 +7,8 @@
 import { STOPPED_ON_THE_BOARD, writerOf } from "../queue.ts";
 import type { WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import type { Ticket } from "../source.ts";
-import { firstLine, sayOnce, type SweepContext } from "./context.ts";
-import { reaskOf, type Filed, type Requested } from "./filed.ts";
+import { firstLine, releaseOf, sayOnce, type SweepContext } from "./context.ts";
+import { reaskOf, type Failed, type Filed, type Requested } from "./filed.ts";
 
 /** Read the state of every request: the ones the writer has finished are filed or failed, and a filed ticket not yet queued is queued. */
 export async function settleRequests(ctx: SweepContext): Promise<void> {
@@ -24,7 +24,7 @@ async function settleRun(ctx: SweepContext, key: string, entry: Requested): Prom
   const run = writerOf(deps.store.get(), entry.writerRun);
   if (run === undefined && entry.refusal !== undefined) {
     // A re-ask whose run is gone keeps its refusal, so it is asked again with the same words and is still asked no third time (A11-498).
-    state.tickets[key] = { state: "failed", attempts: entry.attempts, at: deps.now(), reason: "the run is not on the board", ...reaskOf(entry) };
+    state.tickets[key] = failed(ctx, entry, { attempts: entry.attempts, reason: "the run is not on the board" });
     commit();
     deps.log(`dependency updates: the writer run ${entry.writerRun} for ${key} is not on the board, so it is asked again with the refusal later`);
   } else if (run === undefined) {
@@ -45,7 +45,7 @@ function recordEnd(ctx: SweepContext, key: string, entry: Requested, run: Writer
   const { deps, state } = ctx;
   if (run.tickets.length === 0) {
     const reason = run.failure ?? "the run made no ticket";
-    state.tickets[key] = { state: "failed", attempts: entry.attempts + 1, at: deps.now(), reason, ...reaskOf(entry) };
+    state.tickets[key] = failed(ctx, entry, { attempts: entry.attempts + 1, reason });
     deps.log(`dependency updates: the writer run ${entry.writerRun} for ${key} made no ticket (${reason})`);
     return;
   }
@@ -63,6 +63,12 @@ function recordEnd(ctx: SweepContext, key: string, entry: Requested, run: Writer
     ? `the writer run made ${run.tickets.length} tickets (${run.tickets.map((made) => made.key).join(", ")}) for one request; the board queues a request's ticket only when the run makes exactly one`
     : `the writer run made ${ticket} and ended with a failure: ${firstLine(run.failure)}`;
   refuse(ctx, { key, ticket, refusal, reasked: entry.reasked === true });
+}
+
+/** The entry of a request whose run made no ticket: how it `ended`, when by `deps` and in which release; it keeps the refusal `entry` was asked with. */
+function failed({ deps }: SweepContext, entry: Requested, ended: Readonly<{ attempts: number; reason: string }>): Failed {
+  const release = releaseOf(deps);
+  return { state: "failed", ...ended, at: deps.now(), ...(release === null ? {} : { release }), ...reaskOf(entry) };
 }
 
 /** Record that the board cannot queue `ticket`, and why. A first refusal is asked again at the next sweep; a refusal of a re-ask is said once and asked no third time. */
