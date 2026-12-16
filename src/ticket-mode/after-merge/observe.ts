@@ -6,15 +6,16 @@
 //
 // TWO FAMILIES OF SPEC. The first four (`sweep-ticket`, `review`, `queue-merge`, `wake`) are an event that has to happen: they only ever PASS a check, and a check whose event never came is handed to an agent when it falls
 // overdue (A11-302), since the person's session is no runner. The second family (A11-302) is a WINDOW over one source of the board's own: the run log, the merge queue, CI history, the doctor of a named host, a release's
-// assets, the stacked pull requests of a repository a bot settled (HEY-23). A spec names its source, a pass condition (`absent`: nothing of this kind happens in the window, `present`: it happens) and a window. A window of `absent` passes when it closes clean, and fails on the FIRST breach,
+// assets, the stacked pull requests of a repository a bot settled (HEY-23), the weekly totals of the CI ledger (HEY-26). A spec names its source, a pass condition (`absent`: nothing of this kind happens in the window, `present`: it happens) and a window. A window of `absent` passes when it closes clean, and fails on the FIRST breach,
 // citing the event; a window of `present` passes on the first sighting, and is handed to an agent when it closes without one. A source the board could not read is never a clean window: the check is handed to an agent.
 //
 // THE WINDOW STARTS WHEN THE CHANGE IS INSTALLED. "For a week, no X happens" is about the release that carries the change; the week before it reaches this host says nothing. So the board begins a window the first time the
 // check's change reads as installed (`ObserveFacts.installed`), and a sighting from before that is no breach.
 //
 // THE READERS USE ONLY WHAT THE BOARD HOLDS OR CAN ASK THROUGH ITS EXISTING SEAMS: the dependency sweep's `dependency-tickets.json` (A11-255, only read), the review the declared-wait reader reads on a pull request's head
-// (A11-245), the run log (A11-219), the merge queue's removals the board recorded on its runs (A11-264), the workflow runs the code host reads (`readBranchCi`, `readCiRun`), and the host's doctor. None of them adds to a plugin contract.
+// (A11-245), the run log (A11-219), the CI ledger (HEY-26, only read), the merge queue's removals the board recorded on its runs (A11-264), the workflow runs the code host reads (`readBranchCi`, `readCiRun`), and the host's doctor. None of them adds to a plugin contract.
 import { subjectOf, type Wait } from "../wait-on/wait-types.ts";
+import { dayOf, weekOf, weekStart, WEEK_MS, type CiLedger, type WeekCi } from "../ci-spend/ledger.ts";
 import type { Entry as DependencyEntry } from "../dependency-updates/filed.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { RunEvent, RunEventKind } from "../queue/run-log.ts";
@@ -29,6 +30,12 @@ const DAY_MS = 24 * HOUR_MS;
 
 /** The longest window a spec may name. */
 export const WINDOW_MAX_MS = 31 * DAY_MS;
+
+/** The shortest window of a `ci-total` spec: the two weeks it compares. */
+const CI_TOTAL_WINDOW_MIN_MS = 2 * WEEK_MS;
+
+/** How long after the second week of a `ci-total` window it is judged: its last runs have to complete, be read and reach the ledger. It is the longest a hosted job may run. */
+const CI_TOTAL_SETTLE_MS = 6 * HOUR_MS;
 
 /** What a spec of the second family adds: whether it passes on nothing happening in its window (`absent`) or on something happening (`present`), and how long the window is. */
 type Windowed = Readonly<{ pass: PassMode; windowMs: number }>;
@@ -49,7 +56,7 @@ export type ObserveSpec =
 /**
  * The specs of the second family (A11-302), each over one source: an event of the run log, optionally with a text in it; a removal of a pull request of a repository from the merge queue, optionally with a failed job named; a failed workflow
  * run of a repository's branch; a check of a host's doctor, failing (`absent`) or ok (`present`); the next `count` releases of a repository each carrying an asset (`pass` is `present`: the first release without it is the breach); a pull request
- * of a repository that is in a stack and that a bot queued or merged (HEY-23, `pass` is `present`).
+ * of a repository that is in a stack and that a bot queued or merged (HEY-23, `pass` is `present`); a fall in the weighted CI minutes from the first whole week of the window to the second (HEY-26, `pass` is `present`).
  */
 export type WindowedSpec =
   | (Windowed & Readonly<{ kind: "run-log"; event: RunEventKind; match?: string }>)
@@ -57,10 +64,11 @@ export type WindowedSpec =
   | (Windowed & Readonly<{ kind: "ci-history"; repository: string; workflow: string; branch?: string }>)
   | (Windowed & Readonly<{ kind: "doctor"; host: string; check: string }>)
   | (Windowed & Readonly<{ kind: "release-assets"; repository: string; asset: string; count: number }>)
-  | (Windowed & Readonly<{ kind: "stack-merge"; repository: string }>);
+  | (Windowed & Readonly<{ kind: "stack-merge"; repository: string }>)
+  | (Windowed & Readonly<{ kind: "ci-total" }>);
 
 /** The kinds of the second family. */
-export const WINDOWED_KINDS: readonly string[] = ["run-log", "merge-queue", "ci-history", "doctor", "release-assets", "stack-merge"] satisfies readonly WindowedSpec["kind"][];
+export const WINDOWED_KINDS: readonly string[] = ["run-log", "merge-queue", "ci-history", "doctor", "release-assets", "stack-merge", "ci-total"] satisfies readonly WindowedSpec["kind"][];
 
 /** Whether a spec is of the second family. PURE. */
 export const isWindowed = (spec: ObserveSpec): spec is WindowedSpec => WINDOWED_KINDS.includes(spec.kind);
@@ -83,13 +91,25 @@ export type Watch = Readonly<{
 /** How long the board watches for an event that has to happen (the first four specs) before it hands the check to an agent: a week from when it began to watch. */
 export const EVENT_WATCH_MS = 7 * DAY_MS;
 
-/** When a watched check's window closes: its length from when it began, or from when the board began to watch while the change is not installed yet; for an event spec, {@link EVENT_WATCH_MS} from when the board began to watch. PURE. */
-export const windowEnd = ({ spec, began, from }: Watch): number => (isWindowed(spec) ? (began ?? from) + spec.windowMs : from + EVENT_WATCH_MS);
+/**
+ * When a watched check's window closes, from its `spec`, when it `began` and when the board began to watch it (`from`): its length from when it began, or from `from` while the change is not installed yet; for an event spec,
+ * {@link EVENT_WATCH_MS} from `from`. PURE.
+ */
+export const windowEnd = ({ spec, began, from }: Watch): number => (isWindowed(spec) ? windowedEnd(spec, began ?? from) : from + EVENT_WATCH_MS);
+
+/** When the window of `spec` begun at `start` closes. A `ci-total` window stays open until the second week it compares is judged, however short it was written. PURE. */
+const windowedEnd = (spec: WindowedSpec, start: number): number => (spec.kind === "ci-total" ? Math.max(start + spec.windowMs, comparedWeeks(start).judgedAt) : start + spec.windowMs);
+
+/** The two weeks a `ci-total` window begun at `began` compares: the first whole ISO week from then on and the one after it, and when they are judged. Nothing from before `began` is in them. PURE. */
+function comparedWeeks(began: number): Readonly<{ first: number; second: number; judgedAt: number }> {
+  const first = weekStart(began) === began ? began : weekStart(began) + WEEK_MS;
+  return { first, second: first + WEEK_MS, judgedAt: first + 2 * WEEK_MS + CI_TOTAL_SETTLE_MS };
+}
 
 /** The specs, as a plan writes them: the kind, then its one argument. */
 export const OBSERVE_FORMS = [
   "sweep-ticket [<repo>:<package>]", "review <pull request URL>", "queue-merge <owner/repo>", "wake [fleetJob|ciRun|pullRequest|ticket]",
-  "run-log <event kind> [<text>]", "merge-queue <owner/repo> [<failed job>]", "ci-history <owner/repo> <workflow> [<branch>]", "doctor <host> <check>", "release-assets <owner/repo> <asset> [<count>]", "stack-merge <owner/repo>",
+  "run-log <event kind> [<text>]", "merge-queue <owner/repo> [<failed job>]", "ci-history <owner/repo> <workflow> [<branch>]", "doctor <host> <check>", "release-assets <owner/repo> <asset> [<count>]", "stack-merge <owner/repo>", "ci-total",
 ] as const;
 
 /** Every kind of event a run's log holds: a record, so a kind added to the log fails the typecheck here until `run-log` can name it. */
@@ -179,6 +199,12 @@ function windowedSpec(kind: string, args: readonly string[], fields: ObserveFiel
       const window = windowedOf(fields, kind, ["present"]);
       return typeof window === "string" ? window : { kind, repository: first, ...window };
     }
+    case "ci-total": {
+      if (args.length > 0) return unknown;
+      const window = windowedOf(fields, kind, ["present"]);
+      if (typeof window === "string") return window;
+      return window.windowMs < CI_TOTAL_WINDOW_MIN_MS ? `\`${kind}\`: the window is shorter than 14d, the two weeks it compares` : { kind, ...window };
+    }
     default: {
       if (!isRepository(first) || !hasArguments(args, 2, 3) || !isCount(third)) return unknown;
       const window = windowedOf(fields, kind, ["present"]);
@@ -226,6 +252,8 @@ export type ObserveFacts = Readonly<{
   releases?: (repository: string) => readonly Release[] | null;
   /** The stacked pull requests of a repository settled since its watches began, each with who settled it, or null when the code host could not be asked (HEY-23). Absent: the host cannot be asked. */
   stackSettles?: (repository: string) => readonly StackSettle[] | null;
+  /** The CI ledger (HEY-26): the day it began and its days, or null when it cannot be read. Absent: it cannot be. */
+  ciLedger?: () => Pick<CiLedger, "since" | "days"> | null;
   /** Whether the check's change is in a release installed on this host (A11-302): a window begins when it first is. Absent: every change reads as installed. */
   installed?: (check: CheckRecord) => boolean;
 }>;
@@ -428,16 +456,19 @@ export function watchWindows(file: ChecksFile, facts: ObserveFacts, now: number)
 /** What watching one windowed check comes to, or null while its change is not installed (the window has not begun) or the check is not a windowed one the board watches. PURE over the facts. */
 export function watchStep(check: CheckRecord, facts: ObserveFacts, now: number): Step | null {
   const watch = windowedWatchOf(check);
-  if (watch === null) return null;
-  if (watch.began === undefined && facts.installed?.(check) === false) return null;
+  if (watch === null || awaitsInstall(watch, check, facts)) return null;
   const begun: WindowedWatch = watch.began === undefined ? { ...watch, began: now } : watch;
   const { spec } = begun;
   switch (spec.kind) {
     case "release-assets": return releaseStep(spec, begun, facts, now);
     case "stack-merge": return stackStep(begun, facts, now);
+    case "ci-total": return ciTotalStep(begun, facts, now);
     default: return sightingStep(spec, begun, facts, now);
   }
 }
+
+/** Whether the window of `watch` has not begun because the change of `check` does not read as installed in `facts`. PURE over the facts. */
+const awaitsInstall = (watch: Watch, check: CheckRecord, facts: ObserveFacts): boolean => watch.began === undefined && facts.installed?.(check) === false;
 
 /**
  * A stack-merge window (HEY-23): the first stacked pull request of the repository that a BOT settled since the window began passes it, with the repository, the number and who settled it. A stacked pull request a person settled is no pass: the
@@ -457,8 +488,34 @@ function stackStep(watch: Watch, facts: ObserveFacts, now: number): Step {
   return closedOrKept({ ...watch, reads: (watch.reads ?? 0) + 1 }, spec.windowMs, now, `did not see ${describeSpec(spec)}${reading.people}`);
 }
 
-/** The windowed specs whose source is a list of sightings: every one but the two with a reader of their own. */
-type SightingSpec = Exclude<WindowedSpec, { kind: "release-assets" | "stack-merge" }>;
+/**
+ * A ci-total window (HEY-26): once the second whole week since it began has ended and settled, the CI ledger's two weeks are compared. A ledger that cannot be read is no answer: the check is kept, or handed to an agent when the window closes. PURE over the facts.
+ *
+ * @param watch the begun watch of a `ci-total` check
+ * @param facts what the board reads
+ * @param now the clock, in epoch milliseconds
+ */
+function ciTotalStep(watch: WindowedWatch, facts: ObserveFacts, now: number): Step {
+  const ledger = facts.ciLedger?.() ?? null;
+  if (ledger === null) return closedOrKept(watch, watch.spec.windowMs, now, "could not read the CI ledger");
+  const { first, second, judgedAt } = comparedWeeks(watch.began ?? now);
+  if (now < judgedAt) return { watch };
+  if (ledger.since > dayOf(first)) return { handoff: `the ledger began on ${ledger.since}, after the week of ${dayOf(first)} started` };
+  return weeksVerdict(weekOf(ledger.days, first), weekOf(ledger.days, second));
+}
+
+/**
+ * The week `after` passes against the week `before` when its weighted CI minutes are fewer, and fails otherwise, citing both. A first week with no minutes, or a second with no jobs, cannot be compared, and hands the check to an agent: a
+ * week nothing was recorded in is not a fall. A second week whose jobs weigh nothing is one. PURE.
+ */
+function weeksVerdict(before: WeekCi, after: WeekCi): Step {
+  if (before.weighted === 0 || after.jobs === 0) return { handoff: `the ledger holds no minutes for the week of ${before.weighted === 0 ? before.from : after.from}` };
+  const evidence = `week of ${before.from}: ${before.weighted} weighted min; week of ${after.from}: ${after.weighted}`;
+  return { close: { result: after.weighted < before.weighted ? "passed" : "failed", evidence } };
+}
+
+/** The windowed specs whose source is a list of sightings: every one but the three with a reader of their own. */
+type SightingSpec = Exclude<WindowedSpec, { kind: "release-assets" | "stack-merge" | "ci-total" }>;
 
 /** A release-assets window: the first `count` releases since it began each need the asset. One of them without it fails the window; all of them with it pass it; a later release is not looked at, since the contract was met or broken by then. PURE over the facts. */
 function releaseStep(spec: Extract<WindowedSpec, { kind: "release-assets" }>, watch: Watch, facts: ObserveFacts, now: number): Step {
@@ -477,7 +534,10 @@ function windowWords(ms: number): string {
   return ms % HOUR_MS === 0 ? `${ms / HOUR_MS} h` : `${Math.round(ms / MINUTE_MS)} min`;
 }
 
-/** The watch as it stands, or, once its window of `windowMs` has closed without a result, the check handed to an agent: the board cannot say what it did not see. PURE. */
+/**
+ * The watch as it stands, or, once its window has closed without a result, the check handed to an agent: the board cannot say what it did not see. The deadline is {@link windowEnd}, which for a `ci-total` watch is later than its
+ * written length; `windowMs` only words the handoff. PURE.
+ */
 function closedOrKept(watch: Watch, windowMs: number, now: number, why: string): Step {
   return now >= windowEnd(watch) ? { handoff: `the window of ${windowWords(windowMs)} closed and the board ${why}` } : { watch };
 }
@@ -491,6 +551,7 @@ export function describeSpec(spec: WindowedSpec): string {
     case "doctor": return `${spec.host}'s doctor ${spec.pass === "absent" ? "failing" : "passing"} ${spec.check}`;
     case "release-assets": return `${spec.count === 1 ? "the next release" : `the next ${spec.count} releases`} of ${spec.repository} carrying ${spec.asset}`;
     case "stack-merge": return `a stacked pull request of ${spec.repository} settled by a bot`;
+    case "ci-total": return "a fall in the weekly CI total";
   }
 }
 
@@ -530,7 +591,7 @@ function freshSightings(sightings: readonly Sighting[], watch: Watch, began: num
   return { fresh, baseline: [...baseline] };
 }
 
-/** What the source of a windowed spec showed, or null when it could not be read. A release-assets spec is judged by {@link releaseStep}, and a stack-merge spec by {@link stackStep}, not here. PURE over the facts. */
+/** What the source of a windowed spec showed, or null when it could not be read. A release-assets spec is judged by {@link releaseStep}, a stack-merge spec by {@link stackStep} and a ci-total spec by {@link ciTotalStep}, not here. PURE over the facts. */
 function sightingsOf(spec: WindowedSpec, facts: ObserveFacts, now: number): readonly Sighting[] | null {
   switch (spec.kind) {
     case "run-log": return runLogSightings(spec, facts);
@@ -538,7 +599,8 @@ function sightingsOf(spec: WindowedSpec, facts: ObserveFacts, now: number): read
     case "ci-history": return facts.ciFailures?.(spec.repository, spec.workflow, spec.branch) ?? null;
     case "doctor": return doctorSightings(spec, facts, now);
     case "release-assets":
-    case "stack-merge": return null;
+    case "stack-merge":
+    case "ci-total": return null;
   }
 }
 
@@ -587,6 +649,7 @@ export function describeObserve(spec: ObserveSpec): string {
     case "review": return `a review on ${spec.url}`;
     case "queue-merge": return `a pull request merged in ${spec.repository} with no person`;
     case "wake": return `the board waking a run on its declared wait${spec.wait === undefined ? "" : ` (${spec.wait})`}`;
+    case "ci-total": return describeSpec(spec);
     default: return `${spec.pass === "absent" ? "no " : ""}${describeSpec(spec).replace(/^an? /, "")} within ${windowWords(spec.windowMs)}`;
   }
 }

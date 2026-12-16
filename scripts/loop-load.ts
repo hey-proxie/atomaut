@@ -64,7 +64,7 @@ const REPO_FILE_READ = "/api/repo-file?repo=lab&path=README.md";
  * error, since its tracker is offline (and `/api/pulls/record`, A11-477, since its `gh` is), and are timed all the same: a refusal waits behind a held loop as long as any answer.
  */
 export const ROUTES = ["/api/config", "/api/settings", "/api/plugins", "/api/pick", "/api/people", "/api/projects", "/api/search?q=queue", "/api/tickets", "/api/tickets?assignee=me", "/api/tickets?project=web", "/api/parents", "/api/queue", "/api/writer",
-  "/api/session-asks", "/api/board-signals", "/api/unrouted-waits", "/api/health", "/api/interventions", "/api/flakes", "/api/outcomes", "/api/suggestion?keys=NBF-1",
+  "/api/session-asks", "/api/board-signals", "/api/unrouted-waits", "/api/health", "/api/interventions", "/api/flakes", "/api/ci-weeks", "/api/outcomes", "/api/suggestion?keys=NBF-1",
   PULL_RECORD_READ, BOARD_LOG_READ, HOST_READ, PANE_READ, PAGE_ADDRESS_READ, SETTINGS_KEYS_READ, DOCTOR_READ, REPO_FILE_READ];
 /**
  * The GET routes the board thread answers (A11-282): `/api/session-asks` marks each check it lists as sent, a change to the checks file, whose one writer is the board thread, and `/api/board-signals` (A11-533) is answered beside it; and

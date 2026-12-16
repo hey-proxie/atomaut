@@ -1,9 +1,10 @@
-import type { FlakesView, InterventionsView, QueueView } from "../api/types.ts";
+import type { CiWeeksView, FlakesView, InterventionsView, QueueView, WeekCi } from "../api/types.ts";
 import { settingsSectionHref } from "../shell/routes.ts";
 import type { Pool } from "../settings/use-pool.ts";
 import { PauseIcon } from "./icons.tsx";
 import { idleFillText } from "../../../src/ticket-mode/board-view/idle-fill-text.ts";
 import { poolOf, poolWords } from "./runs-model.ts";
+import { useCiWeeks } from "./use-ci-weeks.ts";
 import { useFlakes } from "./use-flakes.ts";
 import { useHealth } from "./use-health.ts";
 
@@ -16,6 +17,7 @@ export function PoolBar({ queue, pool, disabled }: Readonly<{ queue: QueueView; 
   const { slots, text } = poolOf(queue);
   const health = useHealth();
   const flakes = useFlakes();
+  const ciWeeks = useCiWeeks();
   return (
     <div className="pool-bar">
       <div className="pool-title">
@@ -33,6 +35,7 @@ export function PoolBar({ queue, pool, disabled }: Readonly<{ queue: QueueView; 
         <HealthNumber health={health} />
         <OrgChecks org={queue.afterMergeOrg} unreadable={queue.afterMergeUnreadable} />
         <FlakyTests flakes={flakes} />
+        <CiWeeksNote weeks={ciWeeks} />
       </div>
       <span className="pool-note">{words.note}</span>
       <div className="pool-spacer" />
@@ -54,6 +57,25 @@ function OrgChecks({ org, unreadable }: Readonly<{ org: QueueView["afterMergeOrg
   if (unreadable !== undefined) return <span className="pool-note pool-org-checks" title={unreadable}>Org checks: cannot be read</span>;
   if (org === undefined) return null;
   return <span className="pool-note pool-org-checks" title={`${org.open} After-merge checks the org verifies are open; this counts those older than 3 days and outside their window`}>Org checks open over 3 days: {org.stale}</span>;
+}
+
+/** The count `value` as the CI note writes it, its thousands separated. */
+const count = (value: number): string => value.toLocaleString("en-US");
+
+/** A line of the CI note's title: the week `from` its Monday, with `soFar` after the date of a week still running, and its `weighted` minutes, `pushes` and `jobs`. */
+const weekLine = ({ from, weighted, pushes, jobs }: WeekCi, soFar = ""): string => `week of ${from}${soFar}: ${count(weighted)} weighted min, pushes: ${count(pushes)}, jobs: ${count(jobs)}`;
+
+/**
+ * The weighted CI minutes of the last two complete `weeks` (HEY-26), so a fall is seen where the person looks: each week's dates, pushes and jobs, and the week so far, are in the title. A week the ledger was not kept for is left out rather
+ * than shown as 0. Nothing while the first read is under way; a read that failed, or a ledger that cannot be read, is said.
+ */
+function CiWeeksNote({ weeks }: Readonly<{ weeks: CiWeeksView | null }>) {
+  if (weeks === null) return null;
+  if ("unreadable" in weeks) return <span className="pool-note pool-ci-weeks" title={weeks.unreadable}>CI weeks: cannot be read</span>;
+  const { last, before, current } = weeks;
+  const totals = [last === null ? null : `last week ${count(last.weighted)} wm`, before === null ? null : `week before ${count(before.weighted)} wm`].filter((total) => total !== null);
+  const title = [...[last, before].filter((week) => week !== null).map((week) => weekLine(week)), weekLine(current, " so far")].join("\n");
+  return <span className="pool-note pool-ci-weeks" title={title}>CI: {totals.length === 0 ? "no full week recorded yet" : totals.join(" · ")}</span>;
 }
 
 /** The tests that need a fix (A11-300): how many flaked three times in seven days, each named with its count in the title. Nothing while the list is unread (a read that failed) and nothing while no test needs a fix; a log that is there and cannot be read is said. */

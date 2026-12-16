@@ -73,6 +73,7 @@
   gap: var(--space-8);
 }
 .pool-slots {
+  flex-wrap: wrap;
   gap: var(--space-10);
 }
 .pool-dot {
