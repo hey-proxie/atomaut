@@ -8,11 +8,12 @@ import { describeObserve, parseObserve, watchedSources, watchWindows, windowEnd,
 import { afterMergeChecksRefusal, plannedChecks } from "./plan-section.ts";
 import type { DayCi } from "../ci-spend/ledger.ts";
 
-const DAY = 86_400_000;
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
 /** Tuesday 2026-11-03, the day the release is installed. */
 const INSTALLED = Date.parse("2026-11-03T15:00:00Z");
-/** The Monday the second whole week (2026-11-16) ends. */
-const END = Date.parse("2026-11-23T00:00:00Z");
+/** Six hours after the Monday the second whole week (2026-11-16) ends: when the runs of its last hours are in the ledger. */
+const END = Date.parse("2026-11-23T06:00:00Z");
 
 const spec = (window = "14d"): ObserveSpec => {
   const parsed = parseObserve("ci-total", { pass: "present", window });
@@ -39,12 +40,12 @@ function fileWith(began: number | null = INSTALLED): ChecksFile {
   return { checks: { [check.id]: check } };
 }
 
-const day = (weighted: number) => ({ weighted, minutes: weighted, jobs: 1, heads: ["sha"], byOs: {} }) as unknown as DayCi;
+const day = (weighted: number) => ({ weighted, minutes: weighted, jobs: weighted === 0 ? 0 : 1, heads: ["sha"], byOs: {} }) as unknown as DayCi;
 
 /** The facts, with `over` in them, of a ledger whose first whole week holds `first` weighted minutes and whose second `second`; the install week holds far more, which must not count. */
 function factsOf(first: number, second: number, over: Partial<ObserveFacts> = {}): ObserveFacts {
   const days = { "2026-11-03": day(9000), "2026-11-08": day(9000), "2026-11-09": day(first), "2026-11-16": day(second), "2026-11-23": day(9000) };
-  return { dependencyTickets: {}, queue: { entries: [] }, reviewOn: () => null, ciDays: () => days, ...over };
+  return { dependencyTickets: {}, queue: { entries: [] }, reviewOn: () => null, ciLedger: () => ({ since: "2026-11-03", days }), ...over };
 }
 
 test("a falling week passes and cites both totals", () => {
@@ -79,16 +80,35 @@ test("the window starts at the install: nothing from the install week counts, an
   assert.equal(theCheck(begun).observe!.began, INSTALLED);
   assert.equal(theCheck(watchWindows(begun, factsOf(4000, 3200), END)).result, "week of 2026-11-09: 4000 weighted min; week of 2026-11-16: 3200", "the install week's 9000s are in neither total");
   const monday = Date.parse("2026-11-09T00:00:00Z");
-  assert.equal(theCheck(watchWindows(fileWith(monday), factsOf(4000, 3200), monday + 14 * DAY)).state, "passed");
+  assert.equal(theCheck(watchWindows(fileWith(monday), factsOf(4000, 3200), monday + 14 * DAY + 6 * HOUR)).state, "passed");
 });
 
 test("a ledger that cannot be read keeps the check until its window ends, then hands it to an agent", () => {
-  const unreadable = factsOf(4000, 3200, { ciDays: () => null });
+  const unreadable = factsOf(4000, 3200, { ciLedger: () => null });
   const file = fileWith();
   assert.equal(watchWindows(file, unreadable, END - 1), file);
   const check = theCheck(watchWindows(file, unreadable, END));
   assert.equal(check.runner, "agent");
   assert.match(check.handedOff ?? "", /could not read the CI ledger/);
+});
+
+test("the second week is not judged as it ends: its last runs have six hours to reach the ledger", () => {
+  const file = fileWith();
+  assert.equal(watchWindows(file, factsOf(4000, 3200), Date.parse("2026-11-23T00:00:00Z")), file);
+});
+
+test("a ledger begun after the first week started cannot say what that week cost: the check is handed to an agent, not failed", () => {
+  const late = factsOf(1000, 3200);
+  const begun = (since: string) => theCheck(watchWindows(fileWith(), { ...late, ciLedger: () => ({ ...late.ciLedger!()!, since }) }, END));
+  assert.deepEqual([begun("2026-11-11").state, begun("2026-11-11").handedOff], ["open", "the ledger began on 2026-11-11, after the week of 2026-11-09 started"]);
+  assert.equal(begun("2026-11-09").state, "failed", "begun on its Monday, the week is whole");
+});
+
+test("a second week whose jobs all ran self-hosted weighs nothing, and is a fall rather than an empty ledger", () => {
+  const facts = factsOf(4000, 0);
+  const days = { ...facts.ciLedger!()!.days, "2026-11-16": { ...day(0), jobs: 9 } };
+  const check = theCheck(watchWindows(fileWith(), { ...facts, ciLedger: () => ({ since: "2026-11-03", days }) }, END));
+  assert.deepEqual([check.state, check.result], ["passed", "week of 2026-11-09: 4000 weighted min; week of 2026-11-16: 0"]);
 });
 
 test("the sweep reads the ledger only while a ci-total check is open, and Run detail says what is watched", () => {

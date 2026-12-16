@@ -15,7 +15,7 @@
 // THE READERS USE ONLY WHAT THE BOARD HOLDS OR CAN ASK THROUGH ITS EXISTING SEAMS: the dependency sweep's `dependency-tickets.json` (A11-255, only read), the review the declared-wait reader reads on a pull request's head
 // (A11-245), the run log (A11-219), the CI ledger (HEY-26, only read), the merge queue's removals the board recorded on its runs (A11-264), the workflow runs the code host reads (`readBranchCi`, `readCiRun`), and the host's doctor. None of them adds to a plugin contract.
 import { subjectOf, type Wait } from "../wait-on/wait-types.ts";
-import { weekOf, weekStart, WEEK_MS, type CiLedger, type WeekCi } from "../ci-spend/ledger.ts";
+import { dayOf, weekOf, weekStart, WEEK_MS, type CiLedger, type WeekCi } from "../ci-spend/ledger.ts";
 import type { Entry as DependencyEntry } from "../dependency-updates/filed.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { RunEvent, RunEventKind } from "../queue/run-log.ts";
@@ -33,6 +33,9 @@ export const WINDOW_MAX_MS = 31 * DAY_MS;
 
 /** The shortest window of a `ci-total` spec: the two weeks it compares. */
 const CI_TOTAL_WINDOW_MIN_MS = 2 * WEEK_MS;
+
+/** How long after the second week of a `ci-total` window it is judged: its last runs have to complete, be read and reach the ledger. It is the longest a hosted job may run. */
+const CI_TOTAL_SETTLE_MS = 6 * HOUR_MS;
 
 /** What a spec of the second family adds: whether it passes on nothing happening in its window (`absent`) or on something happening (`present`), and how long the window is. */
 type Windowed = Readonly<{ pass: PassMode; windowMs: number }>;
@@ -94,13 +97,13 @@ export const EVENT_WATCH_MS = 7 * DAY_MS;
  */
 export const windowEnd = ({ spec, began, from }: Watch): number => (isWindowed(spec) ? windowedEnd(spec, began ?? from) : from + EVENT_WATCH_MS);
 
-/** When the window of `spec` begun at `start` closes. A `ci-total` window stays open until the second week it compares has ended, however short it was written. PURE. */
-const windowedEnd = (spec: WindowedSpec, start: number): number => (spec.kind === "ci-total" ? Math.max(start + spec.windowMs, comparedWeeks(start).end) : start + spec.windowMs);
+/** When the window of `spec` begun at `start` closes. A `ci-total` window stays open until the second week it compares is judged, however short it was written. PURE. */
+const windowedEnd = (spec: WindowedSpec, start: number): number => (spec.kind === "ci-total" ? Math.max(start + spec.windowMs, comparedWeeks(start).judgedAt) : start + spec.windowMs);
 
-/** The two weeks a `ci-total` window begun at `began` compares: the first whole ISO week from then on and the one after it, and when the second ends. Nothing from before `began` is in them. PURE. */
-function comparedWeeks(began: number): Readonly<{ first: number; second: number; end: number }> {
+/** The two weeks a `ci-total` window begun at `began` compares: the first whole ISO week from then on and the one after it, and when they are judged. Nothing from before `began` is in them. PURE. */
+function comparedWeeks(began: number): Readonly<{ first: number; second: number; judgedAt: number }> {
   const first = weekStart(began) === began ? began : weekStart(began) + WEEK_MS;
-  return { first, second: first + WEEK_MS, end: first + 2 * WEEK_MS };
+  return { first, second: first + WEEK_MS, judgedAt: first + 2 * WEEK_MS + CI_TOTAL_SETTLE_MS };
 }
 
 /** The specs, as a plan writes them: the kind, then its one argument. */
@@ -249,8 +252,8 @@ export type ObserveFacts = Readonly<{
   releases?: (repository: string) => readonly Release[] | null;
   /** The stacked pull requests of a repository settled since its watches began, each with who settled it, or null when the code host could not be asked (HEY-23). Absent: the host cannot be asked. */
   stackSettles?: (repository: string) => readonly StackSettle[] | null;
-  /** The days of the CI ledger (HEY-26), or null when it cannot be read. Absent: it cannot be. */
-  ciDays?: () => CiLedger["days"] | null;
+  /** The CI ledger (HEY-26): the day it began and its days, or null when it cannot be read. Absent: it cannot be. */
+  ciLedger?: () => Pick<CiLedger, "since" | "days"> | null;
   /** Whether the check's change is in a release installed on this host (A11-302): a window begins when it first is. Absent: every change reads as installed. */
   installed?: (check: CheckRecord) => boolean;
 }>;
@@ -486,26 +489,27 @@ function stackStep(watch: Watch, facts: ObserveFacts, now: number): Step {
 }
 
 /**
- * A ci-total window (HEY-26): once the second whole week since it began has ended, the CI ledger's two weeks are compared. A ledger that cannot be read is no answer: the check is kept, or handed to an agent when the window closes. PURE over the facts.
+ * A ci-total window (HEY-26): once the second whole week since it began has ended and settled, the CI ledger's two weeks are compared. A ledger that cannot be read is no answer: the check is kept, or handed to an agent when the window closes. PURE over the facts.
  *
  * @param watch the begun watch of a `ci-total` check
  * @param facts what the board reads
  * @param now the clock, in epoch milliseconds
  */
 function ciTotalStep(watch: WindowedWatch, facts: ObserveFacts, now: number): Step {
-  const days = facts.ciDays?.() ?? null;
-  if (days === null) return closedOrKept(watch, watch.spec.windowMs, now, "could not read the CI ledger");
-  const { first, second, end } = comparedWeeks(watch.began ?? now);
-  return now < end ? { watch } : weeksVerdict(weekOf(days, first), weekOf(days, second));
+  const ledger = facts.ciLedger?.() ?? null;
+  if (ledger === null) return closedOrKept(watch, watch.spec.windowMs, now, "could not read the CI ledger");
+  const { first, second, judgedAt } = comparedWeeks(watch.began ?? now);
+  if (now < judgedAt) return { watch };
+  if (ledger.since > dayOf(first)) return { handoff: `the ledger began on ${ledger.since}, after the week of ${dayOf(first)} started` };
+  return weeksVerdict(weekOf(ledger.days, first), weekOf(ledger.days, second));
 }
 
 /**
- * The week `after` passes against the week `before` when its weighted CI minutes are fewer, and fails otherwise, citing both. A week the ledger holds no minutes for cannot be compared, and hands the check to an agent: an empty week is a
- * ledger that was not kept, not a fall. PURE.
+ * The week `after` passes against the week `before` when its weighted CI minutes are fewer, and fails otherwise, citing both. A first week with no minutes, or a second with no jobs, cannot be compared, and hands the check to an agent: a
+ * week nothing was recorded in is not a fall. A second week whose jobs weigh nothing is one. PURE.
  */
 function weeksVerdict(before: WeekCi, after: WeekCi): Step {
-  const empty = [before, after].find((week) => week.weighted === 0);
-  if (empty !== undefined) return { handoff: `the ledger holds no minutes for the week of ${empty.from}` };
+  if (before.weighted === 0 || after.jobs === 0) return { handoff: `the ledger holds no minutes for the week of ${before.weighted === 0 ? before.from : after.from}` };
   const evidence = `week of ${before.from}: ${before.weighted} weighted min; week of ${after.from}: ${after.weighted}`;
   return { close: { result: after.weighted < before.weighted ? "passed" : "failed", evidence } };
 }

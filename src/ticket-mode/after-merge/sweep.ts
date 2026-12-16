@@ -10,7 +10,7 @@ import { fileCapabilityRequests, fileFollowUps, queueCheckRuns } from "../pool-c
 import type { BranchCiRun, StackSettle } from "../../plugins/contracts/code-host.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { planTexts } from "../pool-ticket-text.ts";
-import { ciDaysPath, loadLedger, type CiLedger } from "../ci-spend/ledger.ts";
+import { ciDaysPath, emptyLedger, loadLedger, type CiLedger } from "../ci-spend/ledger.ts";
 import { DEPENDENCY_TICKETS_FILE } from "../dependency-updates/board.ts";
 import { loadState } from "../dependency-updates/filed.ts";
 import { reviewOnHead } from "../wait-on/wait-read.ts";
@@ -135,7 +135,7 @@ async function observeFacts(ctx: PoolContext, file: ChecksFile): Promise<Observe
   const { codeHost, settings, store, now } = ctx;
   const sources = watchedSources(file);
   const doctor = sources.has("doctor") ? await hostDoctor(ctx) : null;
-  const days = sources.has("ci-total") ? ciDays(ciDaysPath(settings.stateDir)) : null;
+  const ledger = sources.has("ci-total") ? ciLedger(ciDaysPath(settings.stateDir), now()) : null;
   // The code host answers a promise (contract 2.0) and the readers of the facts are pure, so what the open checks name is read here, once, before they look.
   const reviews = new Map(await Promise.all(watchedReviewUrls(file).map(async (url) => [url, await reviewOn(codeHost, url)] as const)));
   // One watch after another: they share what was read of a run, and a run is read once.
@@ -151,7 +151,7 @@ async function observeFacts(ctx: PoolContext, file: ChecksFile): Promise<Observe
     stackSettles: (repository) => stacks.get(repository) ?? null,
     doctor: (host) => (isThisHost(host) ? doctor?.lines ?? null : null),
     doctorReadAt: doctor?.at,
-    ciDays: () => days,
+    ciLedger: () => ledger,
     installed: installedReader(ctx),
   };
 }
@@ -221,10 +221,10 @@ async function hostDoctor(ctx: PoolContext): Promise<DoctorRead> {
   return held.doctor;
 }
 
-/** The days of the CI ledger at `path`, none when it was not begun, or null when its file cannot be read, which is logged: no check is judged on a file the board could not read. */
-function ciDays(path: string): CiLedger["days"] | null {
+/** The CI ledger at `path`, one begun at `now` when there is no file, or null when its file cannot be read, which is logged: no check is judged on a file the board could not read. */
+function ciLedger(path: string, now: number): CiLedger | null {
   try {
-    return loadLedger(path)?.days ?? {};
+    return loadLedger(path) ?? emptyLedger(now);
   } catch (err) {
     log(`the CI ledger ${path} could not be read for the After-merge checks that watch it: ${messageOf(err)}`);
     return null;

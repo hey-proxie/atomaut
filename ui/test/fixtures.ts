@@ -3,7 +3,7 @@
 // ONLY THE FIELDS THE SHELL READS ARE FILLED, so the fixtures are cast to the server's types: a field the shell starts to read that is missing here fails its check. Used by the
 // component checks (as the client's `fetch`) and by the page checks (answered through Playwright's `page.route`), so both see the same instance.
 import type { Fetch } from "../src/api/request.ts";
-import type { ConfigView, ConnectionsView, PickView, ProjectView, QueueView, People, SuggestionView, Ticket, TicketCheck, TicketsPageView, TicketView, ViewConnection, WritersView } from "../src/api/types.ts";
+import type { CiWeeksView, ConfigView, ConnectionsView, PickView, ProjectView, QueueView, People, SuggestionView, Ticket, TicketCheck, TicketsPageView, TicketView, ViewConnection, WritersView } from "../src/api/types.ts";
 
 export const HERE: ViewConnection = { name: "here", kind: "local" };
 export const PERSONAL: ViewConnection = { name: "personal", kind: "ssh" };
@@ -77,6 +77,13 @@ const DETAIL_ONLY = ["plannedSteps", "currentStep", "feedback", "session"] as co
 /** What the search answers: its matches, or the tracker's refusal (A11-387). */
 const searchAnswer = (found: readonly TicketView[] | Failure): { status: number; body: string } => (isFailure(found) ? failed(found) : json(found));
 
+/** What `/api/ci-weeks` answers on every stand-in instance (HEY-26): two whole weeks, so the pool bar shows its totals as a board that has kept its ledger does. */
+const CI_WEEKS: CiWeeksView = {
+  last: { from: "2026-10-12", weighted: 3200, pushes: 41, jobs: 512 },
+  before: { from: "2026-10-05", weighted: 4000, pushes: 52, jobs: 640 },
+  current: { from: "2026-10-19", weighted: 150, pushes: 3, jobs: 24 },
+};
+
 /** What the suggestion route answers: the suggestion, or its refusal (A11-435). */
 const suggestionAnswer = (answer: SuggestionView | Failure): { status: number; body: string } => (isFailure(answer) ? failed(answer) : json(answer));
 
@@ -116,6 +123,8 @@ export function answerFor(stand: Stand, path: string, request: Readonly<{ method
       return answers.queueFails === undefined ? json(listOf(answers.queue ?? queueOf())) : failed(answers.queueFails);
     case "/api/parents":
       return json(answers.parents ?? []);
+    case "/api/ci-weeks":
+      return json(CI_WEEKS);
     case "/api/people":
       return answers.people === undefined ? null : json(answers.people);
     case "/api/projects":
