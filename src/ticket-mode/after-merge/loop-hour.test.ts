@@ -34,6 +34,13 @@ test("an hour with 12 minutes with no run live is not decided, never a pass", ()
   assert.deepEqual([verdict.result, verdict.why, verdict.loop.result, verdict.navigation.result], ["undecided", "no live run for 12 minutes", "undecided", "undecided"]);
 });
 
+test("a gap outranks a fail: a slow page and a slow loop inside an hour with one are not decided", () => {
+  const slow = (ago: number, line: LoopMinute): LoopMinute => figureAt(3, 140)(ago, readAt(5, "/api/outcomes", 900)(ago, line));
+  assert.equal(judge({ minute: slow }).result, "failed", "the same readings fail an hour without a gap");
+  const verdict = judge({ minute: (ago, line) => (ago >= 10 && ago < 22 ? { ...line, live: 0 } : slow(ago, line)) });
+  assert.deepEqual([verdict.result, verdict.why, verdict.loop.result, verdict.navigation.result], ["undecided", "no live run for 12 minutes", "undecided", "undecided"]);
+});
+
 test("a minute with no line counts as one with no run live, in the middle of the hour or at its end", () => {
   assert.equal(judge({ minute: (ago, line) => (ago >= 10 && ago < 22 ? null : line) }).why, "no live run for 12 minutes");
   assert.equal(judge({ end: NOW - 5 * MINUTE }).why, "no live run for 5 minutes", "the instance wrote nothing for five minutes");
