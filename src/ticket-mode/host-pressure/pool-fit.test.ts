@@ -184,6 +184,19 @@ test("HEY-143: a re-review that replaces a lost reviewer waits to fit, and is st
   for (const rereview of [undefined, answered]) assert.deepEqual(await reviewersOfALostRereview(rereview), [0, 1, 1]);
 });
 
+test("HEY-143: an owed re-review whose start is refused is not tried on every pass after", async () => {
+  const run = await reviewable(0.5);
+  const ctx = run.context();
+  run.codeHost.pullAt(run.url)!.reviews = [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: "h1", at: 1000 }];
+  await restartLostRereview(ctx, run.url);
+  run.reviewer.refuseWith("claimed by another instance");
+  run.host.view = hostWith(8, { at: 200 });
+  await startGreenReviewers(ctx);
+  run.reviewer.refuseWith(null);
+  await startGreenReviewers(ctx);
+  assert.deepEqual([run.reviewer.started.length, ctx.fit.owed.size], [0, 0]);
+});
+
 test("HEY-143: the wait of a replacement reviewer outlasts the look that found no room for it", async () => {
   const run = await reviewable(0.5);
   const ctx = run.context();

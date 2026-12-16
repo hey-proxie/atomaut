@@ -873,11 +873,11 @@ async function startBriefedRereview(on: ReviewedHead, brief: ReviewBrief): Promi
   return started;
 }
 
-/** Keep in `ctx` the `brief` of a re-review that `replaces` a retired reviewer of `url` while the host has no room for it, and forget it once one is started for the head of `state`; `skipped` and `label` are what the start came to (HEY-143). */
-function keepOwed({ ctx, url, state, replaces }: ReviewedHead, brief: ReviewBrief, { skipped, label }: StartAnswer): void {
+/** Keep in `ctx` the `brief` of a re-review that `replaces` a retired reviewer of `url` while the host has no room for it, and forget it once the start for the head of `state` is started or refused; `skipped` is why it was not tried (HEY-143). */
+function keepOwed({ ctx, url, state, replaces }: ReviewedHead, brief: ReviewBrief, { skipped }: StartAnswer): void {
   const key = `${url}@${state.head}`;
-  if (label !== undefined) ctx.fit.owed.delete(key);
-  else if (skipped === "fit" && replaces === true) ctx.fit.owed.set(key, brief);
+  if (skipped !== "fit") ctx.fit.owed.delete(key);
+  else if (replaces === true) ctx.fit.owed.set(key, brief);
 }
 
 /** The re-review owed to the head of `on`, its `ctx`, `reviewer`, `url` and `state` (HEY-143), started if it now fits the host, or null when none is owed, a reviewer is live for the head, or its review no longer asks for one. */
