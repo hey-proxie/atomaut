@@ -30,6 +30,8 @@ type Line = { indent: number; col: number; marker: boolean; number: number | nul
 
 const isHint = (line: string): boolean => HINTS.some((hint) => hint.test(line));
 export const isFrame = (line: string): boolean => line !== "" && FRAME.test(line);
+/** The lines of the text `pane` as this reader sees them: no ANSI, no frame side bars or trailing blanks, indentation kept. PURE. */
+export const paneLines = (pane: string): string[] => pane.replace(ANSI, "").split("\n").map(cleaned);
 const isMenuTail = (line: string): boolean => line === "" || isFrame(line) || isHint(line);
 const isUnnumberedText = (line: Line | null | undefined): boolean => line !== null && line?.number === null && !line?.marker;
 const isParagraphLine = (line: string, parsedLine: Line | null | undefined): boolean => line !== "" && !isFrame(line)
@@ -60,7 +62,7 @@ export const readDialog = (pane: string | null): Dialog | null => readDialogLine
  */
 export function readDialogLines(pane: string | null): DialogLines | null {
   if (pane === null) return null;
-  const raw = pane.replace(ANSI, "").split("\n").slice(-WINDOW).map(cleaned);
+  const raw = paneLines(pane).slice(-WINDOW);
   let end = raw.length - 1;
   let hinted = false;
   // THE TAIL IS ALL THAT MAY FOLLOW A LIVE MENU: blank lines, a frame, its key hints. Anything else (a prompt, a spinner, more output) means the menu is behind us.
