@@ -6,7 +6,8 @@
  * lines, never by how many fall inside sixty minutes of the clock, since the timer that writes them runs a little over a minute.
  *
  * TWO HALVES. The loop half is the board thread's rolling 1-hour p99 (A11-363's figure), the highest one recorded in the hour. The navigation half is each sidebar page's slowest read, by p99 over the hour. A read is
- * timed by its path, which many pages share, so a page's figure counts only once the page was opened in the hour, as its draw report says (HEY-30), and a read the shell does not make was timed for it. A half that fails fails the check; a pass needs both.
+ * timed by its path, which many pages share, so a page's figure counts only once the page was opened in the hour, as its draw report says (HEY-30), and a read the shell does not make was timed for it. A half
+ * that fails fails the check; a pass needs both.
  */
 import { clock, counted, nearestRank } from "../../lib/reading-words.ts";
 import type { LoopMinute } from "../loop-minutes.ts";
@@ -51,7 +52,7 @@ function gapVerdict(gap: number): Pick<LoopHourVerdict, "result" | "why" | "loop
   return { result: "undecided", why: undecided.words, loop: undecided, navigation: undecided };
 }
 
-/** Each sidebar page's reading over `hour`: unmeasured unless one of the hour's `draws` is of it. PURE. */
+/** Each sidebar page's reading over `hour`: unmeasured unless one of the hour's `draws` is of it, whatever reads were timed. PURE. */
 function pageReadings(hour: Hour, draws: readonly StoredDraw[]): PageReading[] {
   const opened = new Set<string>(draws.map(({ page }) => page));
   return (Object.keys(SIDEBAR_PAGE_READS) as SidebarPage[]).map((page) => (opened.has(page) ? readingOf(page, hour.minutes) : { page, slowest: null }));
@@ -96,7 +97,7 @@ function loopHalf(minutes: readonly LoopMinute[]): Half {
   return { result: worst.ms < LOOP_LIMIT_MS ? "passed" : "failed", words: `highest 1-hour event-loop p99 ${duration(worst.ms)} at ${clock(worst.at)}` };
 }
 
-/** The `page`'s slowest read over `minutes`, those the request thread answered and those it forwarded alike; null when none of its reads was timed. PURE. */
+/** The `page`'s slowest read over `minutes`, those the request thread answered and those it forwarded alike; null when none of its reads, or none of its own ({@link timedItsOwn}), was timed. PURE. */
 function readingOf(page: SidebarPage, minutes: readonly LoopMinute[]): PageReading {
   const reads = SIDEBAR_PAGE_READS[page].flatMap((path) => {
     const durations = minutes.flatMap((minute) => [...(minute.reads[path] ?? []), ...(minute.forwarded?.[path] ?? [])]);

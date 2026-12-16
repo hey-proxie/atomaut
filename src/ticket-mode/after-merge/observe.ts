@@ -207,8 +207,8 @@ function windowedSpec(kind: string, args: readonly string[], fields: ObserveFiel
       const window = windowedOf(fields, kind, ["present"]);
       return typeof window === "string" ? window : { kind, repository: first, ...window };
     }
-    case "ci-total": return args.length > 0 ? unknown : atLeast(kind, fields, { ms: CI_TOTAL_WINDOW_MIN_MS, words: "14d, the two weeks it compares" });
-    case "loop-hour": return args.length > 0 ? unknown : atLeast(kind, fields, { ms: LOOP_HOUR_WINDOW_MIN_MS, words: "1h, the hour it judges" });
+    case "ci-total": return args.length > 0 ? unknown : presentSpecWithWindow(kind, fields, { ms: CI_TOTAL_WINDOW_MIN_MS, words: "14d, the two weeks it compares" });
+    case "loop-hour": return args.length > 0 ? unknown : presentSpecWithWindow(kind, fields, { ms: LOOP_HOUR_WINDOW_MIN_MS, words: "1h, the hour it judges" });
     default: {
       if (!isRepository(first) || !hasArguments(args, 2, 3) || !isCount(third)) return unknown;
       const window = windowedOf(fields, kind, ["present"]);
@@ -218,7 +218,7 @@ function windowedSpec(kind: string, args: readonly string[], fields: ObserveFiel
 }
 
 /** The `kind` of spec that only passes on something happening and takes no argument, read from its `fields` with a window of at least `least`, its length and the words for it, or why they are not that. PURE. */
-function atLeast(kind: "ci-total" | "loop-hour", fields: ObserveFields, least: Readonly<{ ms: number; words: string }>): WindowedSpec | string {
+function presentSpecWithWindow(kind: "ci-total" | "loop-hour", fields: ObserveFields, least: Readonly<{ ms: number; words: string }>): WindowedSpec | string {
   const window = windowedOf(fields, kind, ["present"]);
   if (typeof window === "string") return window;
   return window.windowMs < least.ms ? `\`${kind}\`: the window is shorter than ${least.words}` : { kind, ...window };

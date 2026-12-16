@@ -16,8 +16,8 @@ const EMPTY_LIST_READ = "/api/pick";
 /** What the shell reads on every page. `/api/connections` is left out: `ticket:ui` answers it, so the instance cannot time it. `/api/health` is no page's read (`request-thread.ts`). */
 const SHELL_READS = ["/api/config", "/api/queue", "/api/writer", "/api/tickets", "/api/parents", "/api/projects", "/api/people"] as const;
 
-/** The shell's reads and a page's `own`. PURE. */
-const withShell = (...own: readonly string[]): readonly string[] => [...SHELL_READS, ...own];
+/** The shell's reads and `more`, those a page sends besides. PURE. */
+const withShell = (...more: readonly string[]): readonly string[] => [...SHELL_READS, ...more];
 
 /** A section of Settings reads the plugins too, for the attention badge of its sub-navigation. */
 const SETTINGS_READS = ["/api/settings", "/api/plugins"] as const;

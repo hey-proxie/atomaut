@@ -35,10 +35,10 @@ export function main(argv: readonly string[], env: NodeJS.ProcessEnv = process.e
 }
 
 /** What was asked for: the ticket, and how to print its checks. */
-type Request = Readonly<{ key: string; render: (key: string, checks: readonly CheckStanding[]) => string }>;
+type Asked = Readonly<{ key: string; render: (key: string, checks: readonly CheckStanding[]) => string }>;
 
 /** The answer for the ticket `key`, printed by `render`, at the time `now`. A host or a file of `env` that cannot be read is said to be that: it is never a ticket with no check. */
-function answer({ key, render }: Request, env: NodeJS.ProcessEnv, now: number): ChecksResult {
+function answer({ key, render }: Asked, env: NodeJS.ProcessEnv, now: number): ChecksResult {
   try {
     return { code: 0, out: render(key, standingsOf(hostSettingsOf(env).stateDir, key, now)) };
   } catch (err) {

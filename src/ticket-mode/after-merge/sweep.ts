@@ -34,7 +34,8 @@ export async function syncAfterMergeChecks(ctx: PoolContext): Promise<void> {
   const { settings, now } = ctx;
   const path = afterMergeChecksPath(settings.stateDir);
   const swept = await attemptAsync(async () => {
-    await closeWhatTheBoardSaw(ctx, path, seedListedChecks(ctx));
+    seedListedChecks(ctx);
+    await closeWhatTheBoardSaw(ctx, path);
     changeChecks(path, (before) => markOverdue(markShownToPerson(before, now()), now()));
     queueCheckRuns(ctx, installedReader(ctx));
     fileFollowUps(ctx, followUpsSaid);
@@ -74,10 +75,10 @@ function installedReader(ctx: PoolContext): (check: CheckRecord) => boolean {
  * Pass each check the board watches and saw happen, with its evidence, after recording the dependency sweep's filed tickets on each `sweep-ticket` check that began to watch in this sweep, so only a ticket filed
  * later passes it. Then each windowed check is looked at once (A11-302): failed on the first breach, passed when its window closes clean, handed to an agent when the board cannot say; and an event the board waited a week for
  * and did not see hands its check to an agent.
- * An adopted check (HEY-42) is made the board's in `seeded` before anything is read, so its source is read in this sweep.
+ * An adopted check (HEY-42) is made the board's before anything is read, so its source is read in this sweep.
  */
-async function closeWhatTheBoardSaw(ctx: PoolContext, path: string, seeded: ChecksFile): Promise<void> {
-  const file = adoptChecks(seeded, ctx.now()) === seeded ? seeded : changeChecks(path, (before) => adoptChecks(before, ctx.now()));
+async function closeWhatTheBoardSaw(ctx: PoolContext, path: string): Promise<void> {
+  const file = changeChecks(path, (before) => adoptChecks(before, ctx.now()));
   const facts = await observeFacts(ctx, file);
   const { dependencyTickets } = facts;
   const watched = dependencyTickets === null ? file : changeChecks(path, (before) => withFiledBaselines(before, filedKeys(dependencyTickets)));

@@ -19,10 +19,7 @@ beforeEach(() => {
   sessionStorage.clear();
 });
 
-/**
- * WHAT EACH SIDEBAR PAGE READS AS IT OPENS (HEY-42). The board's `loop-hour` check judges a page by the paths of `sidebar-reads.ts`, so each page is opened on an instance that can do everything, which is what makes
- * every conditional read happen, and the table is held to what the page asked for. This one writes tickets, reads scopes on demand and offers the tracker's projects, answering `more` besides.
- */
+/** An instance that writes tickets, reads scopes on demand and offers the tracker's projects, answering `more` besides. */
 const everything = (more: InstanceAnswers = {}): InstanceAnswers => ({
   config: modelsConfig({ writer: true, scopes: true, projects: true }), writer: { runs: [] }, projects: [], people: { people: [], unassigned: 0, total: 0 }, ...more,
 });
@@ -42,7 +39,10 @@ const settings = (section: "models" | "workers" | "machine"): Fetched => {
   return fetchWith;
 };
 
-/** Each page, at its address, drawn on an instance that can do everything: what it asked for. Tickets is drawn with tickets, which reads their parents, and empty, which reads `/api/pick`. */
+/**
+ * WHAT EACH SIDEBAR PAGE READS AS IT OPENS (HEY-42). The board's `loop-hour` check judges a page by the paths of `sidebar-reads.ts`, so each page is drawn, at its address, on an instance that can do everything, which is
+ * what makes every conditional read happen, and the table is held to what it asked for. Tickets is drawn with tickets, which reads their parents, and empty, which reads `/api/pick`.
+ */
 const PAGES: Readonly<Record<SidebarPage, Readonly<{ path: string; open: () => readonly Fetched[] }>>> = {
   Tickets: { path: "/tickets", open: () => [tickets(answers(BACKLOG, everything())), tickets(answers([], everything()))] },
   Runs: { path: "/runs", open: () => {

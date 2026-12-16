@@ -79,7 +79,7 @@ test("--json answers the key and each check's standing", () => {
   assert.deepEqual([unheld.checks[0].state, unheld.checks[0].verdict.why], ["no-record", "no live run for 60 minutes"]);
 });
 
-test("a ticket with no check, a missing key, and a host or file that cannot be read are each said", () => {
+test("a ticket with no check, no ticket key given, and a host or file that cannot be read are each said", () => {
   const { host, state } = instance();
   assert.deepEqual(ask(host, "HEY-404"), { code: 0, out: "HEY-404: no After-merge check on this board" });
   assert.equal(ask(host).code, 2);
