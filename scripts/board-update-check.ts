@@ -102,7 +102,7 @@ function applyUpdate(layout: Layout, downMs: number): void {
     drain: { read: () => readDrain(drainFile), write: (record) => writeDrain(drainFile, record), clear: () => clearDrain(drainFile) },
     released: () => "attached", startingRuns: () => 0, pause: sleepSync,
     maxDeferHours: 2, now: () => Date.now(), status: { write: () => undefined }, upkeep: () => [], conventions: () => ({ said: [], failed: [] }), hostInstall: () => ({ said: [], failed: [] }), herdr: () => ({ said: [], failed: [], newFailures: 0 }),
-    watchdog: () => ({ said: [], failed: [] }), repair: { diagnose: async () => [], runsLive: () => false },
+    watchdog: () => ({ said: [], failed: [] }), memory: () => ({ said: [], failed: [] }), repair: { diagnose: async () => [], runsLive: () => false },
     out: { log: (line: string) => said.push(line), error: (line: string) => said.push(`error: ${line}`) },
   };
   try {

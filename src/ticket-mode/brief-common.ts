@@ -10,8 +10,14 @@ export const MISSING_SKILL = "If a skill this brief names is not available in th
  */
 export const BOTH_SHELLS_LINE = "Claude Code checks each command as bash, and the shell that runs it may be zsh (it is on the agents host), so write plain syntax both read: no zsh-only forms such as `${(f)…}`, `${=…}`, `*(.)` or `=(…)`, and read a file list with `xargs -d '\\n' cmd < file` or `while IFS= read -r f; do …; done < file`, never `mapfile`, which zsh lacks.";
 
+/**
+ * A command that starts many processes runs in a scope of its own, under the run's cap (HEY-141): it is then killed alone when it uses too much. `$AGENT_ORG_RUN_UNIT` names the scope after the run, so the
+ * run's memory is counted whole.
+ */
+const HEAVY_COMMANDS_LINE = "**Heavy parallel commands** (readings, browser pools, test matrices, anything that starts many processes) run under a memory cap of their own, where `systemd-run` works on this machine: `systemd-run --user --scope --quiet --slice-inherit --unit=\"${AGENT_ORG_RUN_UNIT:-agent-org-run-x}-cmd-$(date +%s%N)\" -p MemoryMax=25% -p MemorySwapMax=0 -- <command>`. A worker's whole run is capped at 60% of the host's memory and every run together at 80%. A command that passes its cap is killed alone, so size its parallelism to fit, and treat a kill as that command's failure, not the host's.";
+
 /** What an unattended run does with a command Claude Code would stop to ask a person about (A11-174, A11-209): the pool answers that prompt No, whether the main agent or one of its subagents raised it, so the command is written to raise none. */
-export const STALLING_COMMANDS = "## Commands that stall an unattended run\n\nClaude Code still asks a person before some commands even with permissions bypassed, for example an `rm` on a path built from a variable that could be empty. Nobody answers on an unattended run. Always guard variable paths: `rm -rf \"${DIR:?}/x\"`, never `rm -rf $DIR/x`. The subagents you start inherit these rules, so tell them. Every delete names an explicit path guarded with `${VAR:?}`, never a bare `*` after `cd`. " + BOTH_SHELLS_LINE;
+export const STALLING_COMMANDS = "## Commands that stall an unattended run\n\nClaude Code still asks a person before some commands even with permissions bypassed, for example an `rm` on a path built from a variable that could be empty. Nobody answers on an unattended run. Always guard variable paths: `rm -rf \"${DIR:?}/x\"`, never `rm -rf $DIR/x`. The subagents you start inherit these rules, so tell them. Every delete names an explicit path guarded with `${VAR:?}`, never a bare `*` after `cd`. " + BOTH_SHELLS_LINE + "\n\n" + HEAVY_COMMANDS_LINE;
 
 /** The connectors section of the brief, or nothing when the machine allows none. */
 export function connectorsText(connectors: readonly string[]): string {

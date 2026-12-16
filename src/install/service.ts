@@ -39,6 +39,7 @@ import type { PluginDeps } from "../plugins/manifest.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
 import { toolEntryOf } from "./tool-versions.ts";
 import { HERDR_UNIT } from "./herdr-place.ts";
+import { MEMORY_PROTECTED, memoryLines, RUNS_SLICE, RUNS_SLICE_TEXT } from "./service-memory.ts";
 import type { MoveDeps } from "./herdr-move.ts";
 import { resolveProviders } from "../ticket-mode/providers.ts";
 import { uiPortOf } from "../ticket-mode/settings.ts";
@@ -494,10 +495,14 @@ ${schedule}
 export const CLAUDE_ENV_UNITS: readonly ServiceName[] = ["herdr", "instance"];
 export const CLAUDE_ENV_LINE = "EnvironmentFile=-%h/.config/agent-org/claude.env";
 
+/** Where the systemd units of the person `deps` acts for are. */
+const systemdUserDir = (deps: ServiceDeps): string => join(deps.home, ".config", "systemd", "user");
+
 /** The systemd units for `name`: a service that restarts on failure, or a oneshot service with the timer that starts it. PURE over `deps`. */
 function systemdUnit(name: ServiceName, deps: ServiceDeps, { description, argv, environment, workingDirectory, tool, everySeconds }: UnitSource): Unit {
-  const dir = join(deps.home, ".config", "systemd", "user");
+  const dir = systemdUserDir(deps);
   const service = `agent-org-${name}.service`;
+  const memory = memoryLines(name);
   const body = `WorkingDirectory=${systemdPath(workingDirectory)}
 ExecStart=${argv.map(systemdQuoted).join(" ")}
 ${Object.entries(environment).map(([key, value]) => `Environment=${systemdQuoted(`${key}=${value}`)}`).join("\n")}${CLAUDE_ENV_UNITS.includes(name) ? `\n${CLAUDE_ENV_LINE}` : ""}`;
@@ -510,7 +515,7 @@ ${herdr}After=network-online.target${herdr === "" ? "" : ` ${HERDR_UNIT.systemd}
 
 [Service]
 Type=simple
-${body}
+${body}${memory === "" ? "" : `\n${memory}`}
 ${tool ? `# Exit ${REFUSED_EXIT} is a refusal (a host file that does not parse, a port in use), which a restart does not mend.\n` : ""}Restart=on-failure
 RestartSec=10
 ${tool ? `RestartPreventExitStatus=${REFUSED_EXIT}\n` : ""}
@@ -586,11 +591,37 @@ function installUnit(name: ServiceName, unit: Unit, deps: ServiceDeps): void {
     installLaunchd({ name, unit, deps }, previous);
     return;
   }
+  if (name === "herdr") writeRunsSlice(deps);
   must(deps.run("systemctl", ["--user", "daemon-reload"]), "systemctl --user daemon-reload");
   must(deps.run("systemctl", ["--user", "enable", unit.id]), `systemctl --user enable ${unit.id}`);
   const verb = name === "herdr" ? "start" : "restart";
   must(deps.run("systemctl", ["--user", verb, unit.id]), `systemctl --user ${verb} ${unit.id}`);
 }
+
+/**
+ * Give a host whose units were written before HEY-141 the runs slice and the board's memory settings, through `deps`, as drop-ins beside the units: no unit is rewritten and nothing is restarted, so herdr's panes go on. The
+ * manager reads them at the reload, and a score reaches a service at its next start. Returns the files it wrote; a host that has them all, or runs no board service under systemd, is not touched.
+ */
+export function keepMemoryProtection(deps: ServiceDeps): readonly string[] {
+  const changed = memoryFiles(deps).filter(({ path, text }) => deps.read(path) !== text);
+  if (changed.length === 0) return [];
+  for (const { path, text } of changed) deps.write(path, text);
+  must(deps.run("systemctl", ["--user", "daemon-reload"]), "systemctl --user daemon-reload");
+  return changed.map(({ path }) => path);
+}
+
+/** The files that hold the memory settings on the host of `deps`: the slice and a drop-in for each registered board service. None on a Mac, or where no board service is registered. */
+function memoryFiles(deps: ServiceDeps): readonly Readonly<{ path: string; text: string }>[] {
+  if (deps.platform !== "linux") return [];
+  const dir = systemdUserDir(deps);
+  const registered = MEMORY_PROTECTED.filter((name) => deps.exists(join(dir, `agent-org-${name}.service`)));
+  if (registered.length === 0) return [];
+  const dropIns = registered.map((name) => ({ path: join(dir, `agent-org-${name}.service.d`, "memory.conf"), text: `[Service]\n${memoryLines(name)}\n` }));
+  return [{ path: join(dir, RUNS_SLICE), text: RUNS_SLICE_TEXT }, ...dropIns];
+}
+
+/** herdr's panes hold the runs, so the slice that caps them all together is written with its unit (HEY-141), through `deps`. */
+const writeRunsSlice = (deps: ServiceDeps): void => deps.write(join(systemdUserDir(deps), RUNS_SLICE), RUNS_SLICE_TEXT);
 
 /** Registers the `agent`'s plist, just written over the `previous` text, with launchd and loads it. */
 function installLaunchd(agent: LaunchdAgent, previous: string | null): void {

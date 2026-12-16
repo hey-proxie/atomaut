@@ -1,0 +1,94 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- busctl and /proc are injected; nothing is spawned and no process is read
+/** HEY-141: a run's pane is moved into a capped scope of its own, with what already runs under it */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { capShell, runUnitName, shellPidOf, startScopeArgs } from "./scope.ts";
+import { fakeHost, inHerdr, HERDR_CGROUP } from "./scope-fixture.ts";
+
+const RUN = { unit: "agent-org-run-HEY_141", at: 100, shellPid: 10 };
+const SCOPE = "agent-org-run-HEY_141-100.scope";
+
+test("HEY-141: a run's unit name keeps its id in one part, with every other character written `_`", () => {
+  assert.equal(runUnitName("HEY-141"), "agent-org-run-HEY_141");
+  assert.equal(runUnitName("t-nbf 1/é.2"), "agent-org-run-t_nbf_1__.2");
+});
+
+test("HEY-141: the scope is in the runs slice, capped with no swap, killing one process at a time, and ends with herdr", () => {
+  assert.deepEqual(startScopeArgs(SCOPE, 10, 60_000), [
+    "--user", "call", "org.freedesktop.systemd1", "/org/freedesktop/systemd1", "org.freedesktop.systemd1.Manager", "StartTransientUnit", "ssa(sv)a(sa(sv))", SCOPE, "fail", "8",
+    "PIDs", "au", "1", "10",
+    "Slice", "s", "agent-org-runs.slice",
+    "MemoryMax", "t", "60000",
+    "MemorySwapMax", "t", "0",
+    "OOMPolicy", "s", "continue",
+    "PartOf", "as", "1", "agent-org-herdr.service",
+    "Delegate", "b", "true",
+    "CollectMode", "s", "inactive-or-failed",
+    "0",
+  ]);
+});
+
+test("HEY-141: herdr's process-info names the pane's shell; anything else names none", () => {
+  assert.equal(shellPidOf(JSON.stringify({ result: { process_info: { shell_pid: 1155746 } } })), 1155746);
+  assert.equal(shellPidOf(JSON.stringify({ result: { process_info: {} } })), null);
+  assert.equal(shellPidOf(JSON.stringify({ result: { process_info: { shell_pid: 0 } } })), null);
+  assert.equal(shellPidOf("not json"), null);
+});
+
+test("HEY-141: a shell is moved into its scope at 60% of the host's memory, and its score raised to 500", async () => {
+  const host = fakeHost({ 10: inHerdr() }, { total: 1000 });
+  assert.equal(await capShell(host.seams, RUN), null);
+  assert.deepEqual(host.calls, [startScopeArgs(SCOPE, 10, 600)]);
+  assert.ok(host.processes[10]!.cgroup.endsWith(`/agent-org-runs.slice/${SCOPE}`));
+  assert.equal(host.processes[10]!.score, 500);
+});
+
+test("HEY-141: what already runs under the shell is moved too, at every depth, and its score raised but never lowered", async () => {
+  const host = fakeHost({ 10: inHerdr(11), 11: inHerdr(12, 13), 12: { ...inHerdr(), score: 800 }, 13: inHerdr(14), 14: inHerdr() });
+  assert.equal(await capShell(host.seams, RUN), null);
+  const moved = Object.entries(host.processes).filter(([, p]) => p.cgroup.endsWith(`/${SCOPE}`)).map(([pid]) => Number(pid));
+  assert.deepEqual(moved, [10, 11, 12, 13, 14]);
+  assert.deepEqual(Object.values(host.processes).map((p) => p.score), [500, 500, 800, 500, 500]);
+});
+
+test("HEY-141: a process already in a scope of its own keeps it, and its cap", async () => {
+  const own = "/user.slice/app.slice/run-u7.scope";
+  const host = fakeHost({ 10: inHerdr(11), 11: { cgroup: own, score: 200, children: [] } });
+  assert.equal(await capShell(host.seams, RUN), null);
+  assert.equal(host.processes[11]!.cgroup, own);
+  assert.equal(host.calls.length, 1, "no attach");
+});
+
+test("HEY-141: a shell already in a run's scope is left as it is", async () => {
+  const cgroup = "/user.slice/agent-org-runs.slice/agent-org-run-HEY_141-7.scope";
+  const host = fakeHost({ 10: { cgroup, score: 500, children: [] } });
+  assert.equal(await capShell(host.seams, RUN), null);
+  assert.deepEqual(host.calls, []);
+});
+
+test("HEY-141: a refused scope still raises the scores, and says the run is not capped", async () => {
+  const host = fakeHost({ 10: inHerdr(11), 11: inHerdr() }, { refuse: () => "Failed to connect to bus" });
+  assert.equal(await capShell(host.seams, RUN), "memory scope not made (Failed to connect to bus); the run is not capped");
+  assert.deepEqual(Object.values(host.processes).map((p) => [p.cgroup, p.score]), [[HERDR_CGROUP, 500], [HERDR_CGROUP, 500]]);
+  assert.equal(host.calls.length, 1, "nothing is attached to a scope that was not made");
+});
+
+test("HEY-141: a shell the manager never moves is not taken for capped", async () => {
+  const host = fakeHost({ 10: inHerdr() });
+  const problem = await capShell({ ...host.seams, busctl: async () => {} }, RUN);
+  assert.equal(problem, `memory scope not made (the shell did not move into ${SCOPE}); the run is not capped`);
+});
+
+test("HEY-141: a process that cannot be attached is said; one that ended meanwhile is not", async () => {
+  const stuck = fakeHost({ 10: inHerdr(11), 11: inHerdr() }, { refuse: (args) => (args.includes("AttachProcessesToUnit") ? "Permission denied" : undefined) });
+  assert.equal(await capShell(stuck.seams, RUN), "a process of the run stayed outside its memory scope (Permission denied), so it is not capped");
+  const gone = fakeHost({ 10: inHerdr(11), 11: inHerdr() }, {
+    refuse: (args) => {
+      if (!args.includes("AttachProcessesToUnit")) return undefined;
+      delete gone.processes[11];
+      return "No such process";
+    },
+  });
+  assert.equal(await capShell(gone.seams, RUN), null);
+});

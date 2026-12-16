@@ -51,6 +51,7 @@ import { callOutcomes, type CallLedger } from "./call-outcomes.ts";
 import { DEPENDENCY_TICKETS_FILE } from "./dependency-updates/board.ts";
 import { fixReadsOf, type FixReads } from "./main-red/fix-owners.ts";
 import { defaultTrustDirs, trustRoots } from "./claude-trust.ts";
+import type { ScopeSeams } from "./run-scope/scope.ts";
 
 /** What {@link PoolDeps.queueWritten} answers (A11-420): how many tickets it queued, or the sentence its refusal gave. */
 export type QueuedWritten = Readonly<{ queued: number } | { refused: string }>;
@@ -153,6 +154,8 @@ export type PoolDeps = Readonly<{
    * are not trusted, and the run is then not started. Absent: the real config Claude Code reads, with the board's two trust roots, except in a test run, where nothing is written or checked.
    */
   trustDirs?: (dirs: readonly string[]) => void;
+  /** Caps each run's memory (HEY-141, `run-scope/`); the instance passes the machine's. Absent: no run is capped, as in every test that does not give one. */
+  runScopes?: ScopeSeams;
 }>;
 
 /** A run the board will start again where it is, because its pane lacks the environment the board set at start (A11-279): by ticket key, with the resume note its card will carry. */
