@@ -8,7 +8,7 @@ import { COMMANDS } from "../commands.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { LISTENER_REFUSED_EXIT_ENV, stableNode } from "./listener-service.ts";
 import { onboardServices } from "./onboard.ts";
-import { SERVICE_NAMES, ServiceRefusal, serviceName, startService, stopService, TOOL_SERVICES, unitFor, type RunResult, type ServiceDeps } from "./service.ts";
+import { main, SERVICE_NAMES, ServiceRefusal, serviceName, startService, stopService, TOOL_SERVICES, unitFor, type RunResult, type ServiceDeps } from "./service.ts";
 
 const CELLAR_NODE = "/opt/homebrew/Cellar/node/25.1.0/bin/node";
 const STABLE_NODE = "/opt/homebrew/opt/node/bin/node";
@@ -98,6 +98,15 @@ test("it is refused on Linux, where the chairman-listen host unit is the listene
   const without = Object.fromEntries(Object.entries(COMMANDS).filter(([command]) => command !== "messaging:listen"));
   assert.throws(() => unitFor("listener", mac({ commands: without }).services), (error: Error) => error instanceof ServiceRefusal && /runs `agent-org messaging:listen`, which this version of agent-org does not have/.test(error.message));
 });
+
+for (const action of ["start", "stop", "status"]) {
+  test(`on Linux, \`agent-org ${action} listener\` refuses, as the services guide says`, async () => {
+    const errors: string[] = [];
+    const code = await main([action, "listener"], mac({ platform: "linux" }).services, { log: () => {}, error: (line: string) => { errors.push(line); } });
+    assert.equal(code, 2);
+    assert.match(errors.join("\n"), /the listener service runs on macOS/);
+  });
+}
 
 test("update restarts it with the other services that run the tool's code, and onboard does not start it", () => {
   assert.ok(TOOL_SERVICES.includes("listener"));
