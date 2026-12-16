@@ -35,11 +35,9 @@ const RESTARTED = "the pool restarted while it was running";
  * adopted as it is, its pane sent no key, no prompt and no second start (A11-78). Each run it lists with a pane is put under its memory cap ({@link capListed}).
  */
 export async function reconcile(ctx: PoolContext): Promise<void> {
-  const { herdrCall, session, store } = ctx;
-  // Listed without holding the loop (A11-282): an instance reconciles with herdr at every start, and each unknown agent it lists is a pane read besides.
-  const agents = await readAgentsAsync((args) => herdrCall(args, HERDR_CALL_MS), session);
-  if (agents === null) return;
-  const listed = new Map(agents.map((agent) => [agent.label, agent]));
+  const { store } = ctx;
+  const listed = await listedByName(ctx);
+  if (listed === null) return;
   const withPane = panesIn(listed);
   const seen = new Set<string>();
   for (const entry of store.get().entries.filter(isLive)) {
@@ -59,6 +57,12 @@ export async function reconcile(ctx: PoolContext): Promise<void> {
   await capListed(ctx, withPane);
 }
 
+/** herdr's listing of the board of `ctx` by agent name, or null when it cannot be read. Listed without holding the loop (A11-282): each unknown agent it lists is a pane read besides. */
+async function listedByName(ctx: PoolContext): Promise<ReadonlyMap<string, ListedAgent> | null> {
+  const agents = await readAgentsAsync((args) => ctx.herdrCall(args, HERDR_CALL_MS), ctx.session);
+  return agents === null ? null : new Map(agents.map((agent) => [agent.label, agent]));
+}
+
 /** What `listed` holds for a name, when herdr lists it with a pane. */
 const panesIn = (listed: ReadonlyMap<string, ListedAgent>) => (name: string): ListedAgent | undefined => {
   const agent = listed.get(name);
@@ -71,9 +75,9 @@ const panesIn = (listed: ReadonlyMap<string, ListedAgent>) => (name: string): Li
  */
 export async function keepRunsCapped(ctx: PoolContext): Promise<void> {
   if (ctx.deps.runScopes === undefined) return;
-  const agents = await readAgentsAsync((args) => ctx.herdrCall(args, HERDR_CALL_MS), ctx.session);
-  if (agents === null) return;
-  await capListed(ctx, panesIn(new Map(agents.map((agent) => [agent.label, agent]))));
+  const listed = await listedByName(ctx);
+  if (listed === null) return;
+  await capListed(ctx, panesIn(listed));
   await raisePanes(ctx);
 }
 
@@ -189,6 +193,9 @@ export function readoptCrashed(ctx: PoolContext, agents: readonly ListedAgent[])
   }
 }
 
+/** The id of the run `entry` is part of: its batch's, or its own ticket's. PURE. */
+const runIdOf = (entry: Entry): string => entry.batch ?? entry.ticket.key;
+
 /** A run that may have a pane: the name herdr lists it under, the unit its scope is named after, and what the log calls it. */
 type Seated = Readonly<{ name: string; runId: string; label: string }>;
 
@@ -205,7 +212,7 @@ async function capListed(ctx: PoolContext, withPane: (name: string) => ListedAge
 function seatedRuns(ctx: PoolContext): Seated[] {
   const { entries, publish, writers = [] } = ctx.store.get();
   const tickets = entries.filter((entry) => isLive(entry) || isParked(entry)).map((entry) => {
-    const runId = entry.batch ?? entry.ticket.key;
+    const runId = runIdOf(entry);
     return { name: runPlace(ctx, entry).name, runId, label: runId };
   });
   const boardRun = (name: string, label: string): Seated => ({ name, runId: name, label });
@@ -214,6 +221,6 @@ function seatedRuns(ctx: PoolContext): Seated[] {
 
 /** A run taken back was not listed as live when the instance started, so it may have no memory cap yet (HEY-141): cap the one of `entry` in `pane`, in the pool `ctx`. */
 function capTakenBack(ctx: PoolContext, entry: Entry, pane: string): Promise<void> {
-  const runId = entry.batch ?? entry.ticket.key;
+  const runId = runIdOf(entry);
   return capPane(ctx, { label: runId, unit: runUnitName(runId), pane });
 }

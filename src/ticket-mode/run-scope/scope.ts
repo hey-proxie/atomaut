@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * A run's pane is moved into a capped systemd scope of its own, so a run that uses too much memory is killed alone (HEY-141, ADR HEY-141-adr-0001)
+ * A run's pane is moved into a capped systemd scope of its own, so a run that uses too much memory is killed alone (HEY-141; the ticket's ADR 0001, attached to it)
  *
  * THE SHELL IS MOVED, THE AGENT COMMAND IS NOT WRAPPED, because herdr's `agent start --kind claude` runs a fixed executable. A process born after the move is born in the scope and inherits
  * its cap and its score. One born before it is moved by itself, each before its children are listed, so no child can slip past between the listing and the move.
@@ -14,8 +14,8 @@ export const RUN_UNIT_ENV = "AGENT_ORG_RUN_UNIT";
 /** The part of the host's memory one run may use. */
 const RUN_MEMORY_SHARE = 0.6;
 
-/** A run's processes are killed before the board's services (100) and before any other user process (200). */
-const RUN_OOM_SCORE = 500;
+/** A pane's processes, a run's among them, are killed before the board's services (100) and before any other user process (200). */
+const PANE_OOM_SCORE = 500;
 
 const MOVE_TRY_MS = 50;
 const MOVE_TRIES = 40;
@@ -77,7 +77,7 @@ async function takeInto(move: Move, shellPid: number): Promise<string | null> {
   return stayed === null ? null : `a process of the run stayed outside its memory scope (${stayed}), so it is not capped`;
 }
 
-/** Raise the score, through `seams`, of the shell `shellPid` and of all that runs under it to a run's. */
+/** Raise the score, through `seams`, of the shell `shellPid` and of all that runs under it to a pane's. */
 export async function raiseTree(seams: ScopeSeams, shellPid: number): Promise<void> {
   raiseScore(seams, shellPid);
   await takeDescendants(seams, shellPid, async () => null);
@@ -149,7 +149,7 @@ function childrenAfterScore(seams: ScopeSeams, pid: number): number[] {
   return childrenOf(seams, pid);
 }
 
-/** Move `pid` into `move`'s scope when it is still where the shell was: one in a scope of its own keeps that scope's cap. Returns why a process that is still there stayed outside, or null. */
+/** Move `pid` into `move`'s scope when it is still in the cgroup the move empties: one in a scope of its own keeps that scope's cap. Returns why a process that is still there stayed outside, or null. */
 async function moveOne(move: Move, pid: number): Promise<string | null> {
   const isOutside = () => move.isLeft(cgroupOf(move.seams, pid));
   return isOutside() ? attach(move, pid).then(() => null, (err: unknown) => (isOutside() ? reasonOf(err) : null)) : null;
@@ -164,11 +164,11 @@ function childrenOf(seams: ScopeSeams, pid: number): number[] {
   return threads.flatMap((thread) => orElse(() => seams.read(`/proc/${pid}/task/${thread}/children`), "").split(/\s+/).filter(Boolean).map(Number));
 }
 
-/** Raise the score of `pid` to a run's through `seams`, and never lower one: a browser's renderer may hold a higher one. */
+/** Raise the score of `pid` to a pane's through `seams`, and never lower one: a browser's renderer may hold a higher one. */
 function raiseScore(seams: ScopeSeams, pid: number): void {
   const path = `/proc/${pid}/oom_score_adj`;
   orElse(() => {
-    if (Number(seams.read(path)) < RUN_OOM_SCORE) seams.write(path, String(RUN_OOM_SCORE));
+    if (Number(seams.read(path)) < PANE_OOM_SCORE) seams.write(path, String(PANE_OOM_SCORE));
   }, undefined);
 }
 

@@ -8,7 +8,7 @@ import { tmpDir } from "../lib/tmp-fixture.ts";
 import { keepRunsSlice, startService, unitFor, type ServiceName } from "./service.ts";
 import { memoryLines, RUNS_SLICE_TEXT } from "./service-memory.ts";
 import { migrateInstall } from "./tool-migrate.ts";
-import { memoryWiring, update } from "./update.ts";
+import { runsSliceWiring, update } from "./update.ts";
 import { stubServices, updateFixture } from "./update-fixture.ts";
 
 /** The services this stub host can write a unit for: the listener is macOS only, and the terminal needs herdr web ui. */
@@ -96,11 +96,11 @@ test("HEY-141: the update writes the slice and says so, and a refused reload is 
   rig.release("0.1.0");
   const stub = stubServices(rig.home);
   stub.files.set(serviceFile(rig.home, "agent-org-herdr.service"), "[Service]\n");
-  update({ version: undefined, channel: "release" }, rig.deps({ ...memoryWiring(stub.services) }));
+  update({ version: undefined, channel: "release" }, rig.deps({ ...runsSliceWiring(stub.services) }));
   assert.ok(rig.said.some((line) => line.startsWith("agent-org update: wrote the cap on all runs' memory together: ")), rig.said.join("\n"));
   assert.ok(stub.files.has(serviceFile(rig.home, "agent-org-runs.slice")));
 
   const refused = installed(["herdr"]);
   const failing = { ...refused.services, run: () => ({ status: 1, stdout: "", stderr: "Failed to connect to bus" }) };
-  assert.deepEqual(memoryWiring(failing).memory(), { said: [], failed: ["the runs' memory cap could not be set: systemctl --user daemon-reload failed: Failed to connect to bus"] });
+  assert.deepEqual(runsSliceWiring(failing).runsSlice(), { said: [], failed: ["the runs' memory cap could not be set: systemctl --user daemon-reload failed: Failed to connect to bus"] });
 });

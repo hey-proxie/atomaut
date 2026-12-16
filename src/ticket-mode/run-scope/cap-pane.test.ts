@@ -25,7 +25,12 @@ function capping(refusal?: string) {
     if (args.includes("start") || args.includes("create")) order.push(args.includes("start") ? "agent start" : "workspace create");
     return made.herdr.run(args);
   };
-  const runScopes = { ...host.seams, busctl: async (args: readonly string[]) => { order.push("busctl"); await host.seams.busctl(args); } };
+  const busctl = async (args: readonly string[]) => {
+    order.push("busctl");
+    await new Promise((later) => setImmediate(later));
+    await host.seams.busctl(args);
+  };
+  const runScopes = { ...host.seams, busctl };
   return { ...made, host, order, capped: () => made.restart({ herdr, runScopes }) };
 }
 
@@ -79,6 +84,16 @@ test("HEY-141: on a host that refuses the scope, the sweep says once for a pane 
     await pool.keepRunsCapped();
   });
   assert.equal(said.filter((line) => line.includes("the run is not capped")).length, 1, said.join(""));
+});
+
+test("HEY-141: a pane two callers cap at once gets one scope, and neither says it is not capped", async () => {
+  const made = capping();
+  await made.pool.tick();
+  made.status.set(NAME, "working");
+  const pool = made.capped();
+  const said = await logged(async () => { await Promise.all([pool.keepRunsCapped(), pool.keepRunsCapped()]); });
+  assert.deepEqual(made.order.filter((step) => step === "busctl"), ["busctl"]);
+  assert.deepEqual(said.filter((line) => line.includes("not capped")), []);
 });
 
 test("HEY-141: the server sweeps the panes every minute", () => {

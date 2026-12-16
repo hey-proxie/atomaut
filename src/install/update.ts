@@ -115,8 +115,8 @@ export type UpdateDeps = Readonly<{
   hostInstall: () => ConventionsUpdate;
   /** The watchdog service (A11-363): registered on a machine that runs the instance and has none, so every board is watched without a person remembering to start it. Never throws. */
   watchdog: () => ConventionsUpdate;
-  /** The runs slice and the board services' memory settings (HEY-141), written on a host whose units predate them, with no restart. Run at every update. Never throws. */
-  memory: () => ConventionsUpdate;
+  /** The runs slice (HEY-141), written on a host whose herdr service was installed before it, with no restart. Run at every update. Never throws. */
+  runsSlice: () => ConventionsUpdate;
   /**
    * The doctor's rows read now, and whether a run is live (A11-500): after its keep steps the update runs the repair each failing row carries, as `doctor --fix` does, through the same runner. `diagnose` may
    * throw; the update says so and goes on.
@@ -181,7 +181,7 @@ function runUpkeep(deps: UpdateDeps): void {
   keepHost(deps);
   keepHerdr(deps);
   sayUpkeep(deps, deps.watchdog());
-  sayUpkeep(deps, deps.memory());
+  sayUpkeep(deps, deps.runsSlice());
 }
 
 /**
@@ -512,7 +512,7 @@ function defaultUpdateDeps(upkeep: UpdateDeps["upkeep"], newestHerdr: HerdrNewes
     ...conventionsWiring(settings, home),
     ...herdrWiring(newestHerdr, services),
     ...watchdogWiring(services),
-    ...memoryWiring(services),
+    ...runsSliceWiring(services),
     hostInstall: () => hostInstallUpkeep(tool),
     repair: doctorRepairWiring(),
     out: console,
@@ -616,10 +616,10 @@ function registerWatchdog(services: ServiceDeps): ConventionsUpdate {
   return { said: ["registered the watchdog service, which restarts the instance when it stalls: `agent-org stop watchdog` turns it off"], failed: [] };
 }
 
-/** The production wiring of the memory settings' upkeep (HEY-141) over `services`, so a release reaches a host that is already installed. Exported so the wiring is tested with stand-in services. */
-export function memoryWiring(services: ServiceDeps): Pick<UpdateDeps, "memory"> {
+/** The production wiring of the runs slice's upkeep (HEY-141) over `services`, so the slice reaches a host that is already installed. Exported so the wiring is tested with stand-in services. */
+export function runsSliceWiring(services: ServiceDeps): Pick<UpdateDeps, "runsSlice"> {
   return {
-    memory: () => {
+    runsSlice: () => {
       try {
         const written = keepRunsSlice(services);
         return { said: written.length === 0 ? [] : [`wrote the cap on all runs' memory together: ${written.join(", ")}`], failed: [] };

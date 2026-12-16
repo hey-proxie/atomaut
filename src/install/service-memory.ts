@@ -3,7 +3,7 @@
  * What the service manager is told so one run's memory never takes the board with it (HEY-141): the slice every run's scope is in, and the OOM settings of the board's own services
  *
  * THE SCORE IS 100 AND NOT NEGATIVE, because a user manager cannot set one below its own: `-500` was measured to read back as `100`, so writing it would only look like protection. What protects
- * the board is the order, 100 (the board) < 200 (any other user process) < 500 (a run's panes), and the caps: each run's own (`ticket-mode/run-scope/`) and this slice's on all of them together.
+ * the board is the order, 100 (the board) < 200 (any other user process) < 500 (the processes of every pane the board's herdr holds), and the caps: each run's own (`ticket-mode/run-scope/`) and this slice's on all of them together.
  */
 import type { ServiceName } from "./service.ts";
 
