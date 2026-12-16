@@ -27,11 +27,15 @@ import { Relief } from "./relief.ts";
 import { type HostSample, liveSampleSeams, takeSample } from "./sample.ts";
 import { type Pressure, pressureState } from "./state.ts";
 
+/** The slice systemd makes above the test's own, from its name. */
+const PARENT_SLICE = "agent-org-hosttest.slice";
+
 const BOARD = ["agent-org-herdr.service", "agent-org-instance.service", "agent-org-ui.service"];
 const CGROUP_ROOT = "/sys/fs/cgroup";
 
-/** The share of the host's memory the ramp leaves available, and the share under which the test ends it whatever it was doing. */
+/** The share of the host's memory the ramp leaves available, the share no allocator grows past, and the share under which the test ends the ramp whatever it was doing. */
 const LEFT_SHARE = 0.04;
+const FLOOR_SHARE = 0.03;
 const UNSAFE_SHARE = 0.02;
 
 /** How the memory to be filled is split over the three runs: the first is the largest, the last the smallest. */
@@ -39,23 +43,27 @@ const RUN_SHARES = [0.5, 0.3, 0.2] as const;
 
 const RAMP_LIMIT_MS = 5 * 60_000;
 const PRESSURE_WAIT_MS = 120_000;
-const FREEZE_WAIT_MS = 60_000;
+const FREEZE_WAIT_MS = 120_000;
 const THAW_WAIT_MS = 90_000;
 const UNIT_WAIT_MS = 10_000;
 
 /**
- * 64 MB every 250 ms (256 MB/s), each written so the kernel holds it, up to the bytes of its argument. It stops growing with 3% of memory left, ends by itself after six minutes, and asks the kernel to kill it
- * before anything else.
+ * 64 MB every 250 ms (256 MB/s), each written so the kernel holds it, up to the bytes of its first argument, while more than the share of its second is available. Once it has been frozen (a tick ten seconds late)
+ * it grows no more. It ends by itself after six minutes, and asks the kernel to kill it before anything else.
  */
 const ALLOCATOR = `
 const { readFileSync, writeFileSync } = require("node:fs");
 writeFileSync("/proc/self/oom_score_adj", "1000");
 const figure = (name) => Number(new RegExp(name + ":\\\\s+(\\\\d+)").exec(readFileSync("/proc/meminfo", "utf8"))[1]);
-const target = Number(process.argv[1]);
+const [target, floor] = process.argv.slice(1).map(Number);
 const step = 64 * 1024 * 1024;
 const held = [];
+let last = Date.now();
+let wasFrozen = false;
 setInterval(() => {
-  if (held.length * step < target && figure("MemAvailable") > figure("MemTotal") * 0.03) held.push(Buffer.alloc(step, 1));
+  wasFrozen ||= Date.now() - last > 10000;
+  last = Date.now();
+  if (!wasFrozen && held.length * step < target && figure("MemAvailable") > figure("MemTotal") * floor) held.push(Buffer.alloc(step, 1));
 }, 250);
 setTimeout(() => process.exit(0), 360000);
 `;
@@ -97,18 +105,22 @@ async function liveLook(): Promise<HostSample> {
 type Ramped = Readonly<{ unit: string; child: ChildProcess; dir: string }>;
 
 /**
- * Three runs' scopes in `slice`, named with `stamp`, filling together all of `sample`'s memory but {@link LEFT_SHARE}, with no swap of their own so what they take stays taken.
+ * Three runs' scopes in `slice`, named with `stamp`, filling together all of `sample`'s memory but {@link LEFT_SHARE}, with no swap of their own so what they take stays taken. The last two stop at their share of
+ * it; the first, the largest, grows on until only that much is left, however much the host has found meanwhile.
  */
 async function ramp(slice: string, sample: HostSample, stamp: number): Promise<Ramped[]> {
   const fill = sample.availableBytes - sample.totalBytes * LEFT_SHARE;
   const started: Ramped[] = [];
-  for (const [index, share] of RUN_SHARES.entries()) started.push(await allocating({ unit: `agent-org-run-HOSTTEST_${index + 1}`, slice, stamp }, Math.floor(fill * share)));
+  for (const [index, share] of RUN_SHARES.entries()) {
+    const upTo = index === 0 ? [Infinity, LEFT_SHARE] : [Math.floor(fill * share), FLOOR_SHARE];
+    started.push(await allocating({ unit: `agent-org-run-HOSTTEST_${index + 1}`, slice, stamp }, upTo));
+  }
   return started;
 }
 
-/** An allocator of `bytes` in a scope of the run `unit`, in `slice`, named with `stamp`. */
-async function allocating({ unit, slice, stamp }: Readonly<{ unit: string; slice: string; stamp: number }>, bytes: number): Promise<Ramped> {
-  const made = await inScope({ unit: `${unit}-${stamp}.scope`, slice, properties: ["MemorySwapMax=0"] }, [process.execPath, "-e", ALLOCATOR, String(bytes)]);
+/** An allocator told `upTo` where to stop (its bytes and the share left available) in a scope of the run `unit`, in `slice`, named with `stamp`. */
+async function allocating({ unit, slice, stamp }: Readonly<{ unit: string; slice: string; stamp: number }>, upTo: readonly number[]): Promise<Ramped> {
+  const made = await inScope({ unit: `${unit}-${stamp}.scope`, slice, properties: ["MemorySwapMax=0"] }, [process.execPath, "-e", ALLOCATOR, ...upTo.map(String)]);
   return { unit, ...made };
 }
 
@@ -182,7 +194,7 @@ async function clearAway(slice: string, runs: readonly Ramped[]): Promise<void> 
     if (existsSync(dir)) await writeFile(join(dir, "cgroup.freeze"), "0").catch(() => {});
     child.kill("SIGKILL");
   }
-  systemctl("stop", slice);
+  systemctl("stop", slice, PARENT_SLICE);
 }
 
 /** Assert that the `sample` of a quiet host gives a single run most of the machine, and tell `context` what it gives. */
@@ -208,6 +220,7 @@ test("HEY-143: a quiet host's budget covers most of it, and memory ramped across
   const stopWatching = safetyNet(context, slice, runs);
   const { stateDir, states, told, jobserver } = controller(context, join(runs[0]!.dir, ".."));
   context.after(async () => {
+    context.diagnostic(`oom_kill on the host: ${killedBefore} before the ramp, ${hostOomKills()} after it`);
     stopWatching();
     await jobserver.close();
     await clearAway(slice, runs);
@@ -234,7 +247,7 @@ test("HEY-143: a quiet host's budget covers most of it, and memory ramped across
   for (const run of runs.slice(0, 2)) assert.equal(oomKills(cgroupFile(run.dir, "memory.events")), 0, run.unit);
   assert.equal(hostOomKills(), killedBefore, "nothing on the host was OOM-killed");
   assert.deepEqual(boardState(), board, "herdr, the instance and the ui are as they were");
-  context.diagnostic(`oom_kill on the host: ${killedBefore} before, ${hostOomKills()} after; ${board.join("; ")}`);
+  context.diagnostic(board.join("; "));
 });
 
 /** The limits of the cgroup `dir`, on memory and on swap. */
