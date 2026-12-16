@@ -32,12 +32,12 @@ type Deliver = (queuePath: string, run: (args: string[]) => string) => { sent: s
 
 const agents = (status: string) => [{ label: "liaison", status }];
 const clock = { now: () => NOW, lastOrderAt: () => null, recordOrder: () => {} };
-const window = { sleep: () => {}, contextRoot: scratch, clock };
+const fakes = { sleep: () => {}, contextRoot: scratch, clock };
 
 const byTick = (status: string): Deliver => (queuePath, run) =>
-  deliverHandoffs(readHandoffs(queuePath), agents(status), [], { ...window, run, queuePath, now: NOW });
+  deliverHandoffs(readHandoffs(queuePath), agents(status), [], { ...fakes, run, queuePath, now: NOW });
 const toSeat = (status: string): Deliver => (queuePath, run) =>
-  deliverToSeat(readHandoffs(queuePath), agents(status), { ...window, label: "liaison", run, queuePath, now: NOW });
+  deliverToSeat(readHandoffs(queuePath), agents(status), { ...fakes, label: "liaison", run, queuePath, now: NOW });
 
 /** What `deliver` says to the seat from a fresh queue of `orders`, kept in the scratch directory `name`, the lines it logs as sent and the queue it leaves, as the bytes on disk. */
 function delivered(name: string, orders: Order[], deliver: Deliver) {

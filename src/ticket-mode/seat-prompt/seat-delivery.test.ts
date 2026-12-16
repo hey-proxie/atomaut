@@ -81,9 +81,7 @@ test("a seat that is working, blocked or absent is not typed into, and its order
 
 test("a seat out of allowance is not typed into, and its order stays queued", () => {
   const held = delivery({ unavailable: (label) => `"${label}" is out of usage allowance` });
-  assert.deepEqual(held.calls, []);
-  assert.deepEqual(held.left(), held.queued);
-  assert.deepEqual(held.report.refused, [`${held.queued[0]}: "liaison" is out of usage allowance`]);
+  assertHeld(held, /: "liaison" is out of usage allowance$/);
 });
 
 test("a resumed order is typed with no /clear before it, and its line says so", () => {

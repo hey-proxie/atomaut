@@ -35,7 +35,7 @@ export const wakeIdOf = (label: string, at: number) => `wake:${label}:${at}`;
 export const AGENT_ABSENT = /agent_not_found/;
 
 /** What was done to the seat's window before a prompt: a {@link CONTEXT_ACTION} value, and a note for the delivered line. */
-type Window = { context: string; note: string | null; };
+type PreparedWindow = { context: string; note: string | null; };
 
 /** The seat delivered to, and what the delivery asks and writes. Each omitted read is the production one. */
 export type SeatDelivery = {
@@ -110,15 +110,15 @@ function deliverBatch(batch: Batch, agents: { label: string; status: string; }[]
  * @param delivery as {@link deliverToSeat} takes it
  * @returns what was done to the window before the prompt landed, or why nothing landed
  */
-function typeBatch(batch: Batch, agents: { label: string; status: string; }[] | null, delivery: SeatDelivery): Window | { refusal: string; } {
+function typeBatch(batch: Batch, agents: { label: string; status: string; }[] | null, delivery: SeatDelivery): PreparedWindow | { refusal: string; } {
   const { label, run = defaultRun, session = ORG_SESSION, unavailable } = delivery;
   const blocked = promptable(label, agents) ?? unavailable?.(label) ?? null;
   if (blocked !== null) return { refusal: blocked };
   const terminal = { label, run, session };
-  const window = contextBefore(batch, terminal, delivery);
-  if ("refusal" in window) return window;
-  const failure = typePrompt(batch, terminal, window.context);
-  return failure === null ? window : { refusal: failure };
+  const prepared = contextBefore(batch, terminal, delivery);
+  if ("refusal" in prepared) return prepared;
+  const failure = typePrompt(batch, terminal, prepared.context);
+  return failure === null ? prepared : { refusal: failure };
 }
 
 /**
@@ -155,7 +155,7 @@ export function promptable(label: string, agents: { label: string; status: strin
  * @param terminal the seat and the herdr it is asked through
  * @param delivery its `clock`, `sleep` and `contextRoot` are what the decision reads
  */
-function contextBefore(batch: Batch, terminal: Terminal, delivery: SeatDelivery): Window | { refusal: string; } {
+function contextBefore(batch: Batch, terminal: Terminal, delivery: SeatDelivery): PreparedWindow | { refusal: string; } {
   if (batch.resume === true) return { context: CONTEXT_ACTION.KEPT, note: null };
   const { label, run, session } = terminal;
   const { clock, sleep, contextRoot } = delivery;
