@@ -85,6 +85,7 @@ import { corePolicy, reviewClaimIdentities } from "../plugins/policy.ts";
 import { loadedCodeHost } from "../plugins/code-host-slot.ts";
 import { readOrganisation, unclonedOf } from "../ticket-mode/org-repos.ts";
 import { claudeRows } from "./doctor-claude-login.ts";
+import { readWaitDays, waitDayRows, type WaitDaysRead } from "./doctor-wait-days.ts";
 import { cloneOfDeclared, repositoryOfClone, type DeclaredRepository } from "../declared-clone.ts";
 import { reviewerInstance, reviewerSeat } from "../review-attribution.ts";
 
@@ -165,6 +166,8 @@ export type DoctorDeps = Readonly<{
   runs: () => readonly RunVersion[] | null;
   /** The queued runs that have waited more than two hours on the same ticket, read from the queue now, or null when the queue cannot be read (A11-298). */
   longWaits: () => readonly LongWait[] | null;
+  /** The board's day record of queued waits (HEY-33), read from the state folder now. Absent: doctor says nothing of it. A test injects one, so no file is read. */
+  waitDays?: () => WaitDaysRead;
   /** The rolling health figures the instance on `port` serves at `/api/health` (A11-363), or null when it does not answer or is a version from before them. */
   boardFigures: (port: number) => Promise<HealthFigures | null>;
   /** The reliability watches in `stateDir` (A11-366): the board-reliability tickets and the figures they name, or null when the board has none on record or the record cannot be read. */
@@ -389,6 +392,7 @@ export async function diagnose(deps: DoctorDeps): Promise<Check[]> {
     updateLagCheck(settings?.updateMaxDeferHours ?? 2, deps),
     ...drainChecks(deps),
     ...longWaitChecks(deps),
+    ...(deps.waitDays === undefined ? [] : waitDayRows(deps.waitDays(), deps.now())),
     ...runVersionChecks(settings, deps),
     ...[flakyTestsCheck(settings, deps)].filter((check): check is Check => check !== null),
     ...chromiumChecks(deps),
@@ -1416,6 +1420,7 @@ export function defaultDoctorDeps(): DoctorDeps {
       const queue = readQueue();
       return queue === null ? null : longWaits(queue.entries, Date.now());
     },
+    waitDays: () => readWaitDays(),
     uiBuild: () => ({ found: findBuild(buildCandidates()), declared: declaresUiBuild(TOOL_ROOT), looked: join(TOOL_ROOT, UI_BUILD_DIR), version: versionNameOf(TOOL_ROOT) }),
     instanceVersion: () => runningToolVersion(),
     pluginCopies: (wanted) => pluginCopiesOf(wanted, homedir()),
