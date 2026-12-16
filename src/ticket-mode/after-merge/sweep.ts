@@ -10,6 +10,7 @@ import { fileCapabilityRequests, fileFollowUps, queueCheckRuns } from "../pool-c
 import type { BranchCiRun, StackSettle } from "../../plugins/contracts/code-host.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { planTexts } from "../pool-ticket-text.ts";
+import { ciDaysPath, loadLedger, type CiLedger } from "../ci-spend/ledger.ts";
 import { DEPENDENCY_TICKETS_FILE } from "../dependency-updates/board.ts";
 import { loadState } from "../dependency-updates/filed.ts";
 import { reviewOnHead } from "../wait-on/wait-read.ts";
@@ -127,13 +128,14 @@ const ciKey = (repository: string, workflow: string, branch: string | undefined)
 
 /**
  * What the board reads to pass or fail a watched check: the dependency sweep's file, read only while a check watches it (null when none does, or it cannot be read), the queue, a pull request's review through the code host, and, for the
- * windowed specs (A11-302) and only while one watches them, the code host's failed runs and the stacked pull requests it says were settled (HEY-23), this host's doctor and whether a ticket's change is installed. The releases of a repository have no reader on this host: a `release-assets` window the
+ * windowed specs (A11-302) and only while one watches them, the code host's failed runs and the stacked pull requests it says were settled (HEY-23), this host's doctor, the CI ledger (HEY-26) and whether a ticket's change is installed. The releases of a repository have no reader on this host: a `release-assets` window the
  * board cannot read is handed to an agent when it closes.
  */
 async function observeFacts(ctx: PoolContext, file: ChecksFile): Promise<ObserveFacts> {
   const { codeHost, settings, store, now } = ctx;
   const sources = watchedSources(file);
   const doctor = sources.has("doctor") ? await hostDoctor(ctx) : null;
+  const days = sources.has("ci-total") ? ciDays(ciDaysPath(settings.stateDir)) : null;
   // The code host answers a promise (contract 2.0) and the readers of the facts are pure, so what the open checks name is read here, once, before they look.
   const reviews = new Map(await Promise.all(watchedReviewUrls(file).map(async (url) => [url, await reviewOn(codeHost, url)] as const)));
   // One watch after another: they share what was read of a run, and a run is read once.
@@ -149,6 +151,7 @@ async function observeFacts(ctx: PoolContext, file: ChecksFile): Promise<Observe
     stackSettles: (repository) => stacks.get(repository) ?? null,
     doctor: (host) => (isThisHost(host) ? doctor?.lines ?? null : null),
     doctorReadAt: doctor?.at,
+    ciDays: () => days,
     installed: installedReader(ctx),
   };
 }
@@ -216,6 +219,16 @@ async function hostDoctor(ctx: PoolContext): Promise<DoctorRead> {
   if ("failure" in read) log(`the host's doctor could not be read for the After-merge checks that watch it: ${read.failure}`);
   held.doctor = { at: startedAt, lines };
   return held.doctor;
+}
+
+/** The days of the CI ledger at `path`, none when it was not begun, or null when its file cannot be read, which is logged: no check is judged on a file the board could not read. */
+function ciDays(path: string): CiLedger["days"] | null {
+  try {
+    return loadLedger(path)?.days ?? {};
+  } catch (err) {
+    log(`the CI ledger ${path} could not be read for the After-merge checks that watch it: ${messageOf(err)}`);
+    return null;
+  }
 }
 
 /** The dependency sweep's requests by key, or null when its file cannot be read, which is logged: no check is passed or begins to watch on a file the board could not read. */

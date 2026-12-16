@@ -39,10 +39,11 @@ export function osOf(labels: readonly string[]): RunnerOs {
 
 const MINUTE_MS = 60_000;
 
-const add = (a: Spend, b: Spend): Spend => ({ jobs: a.jobs + b.jobs, minutes: a.minutes + b.minutes, weighted: a.weighted + b.weighted });
+/** `a` and `b` together. PURE. */
+export const add = (a: Spend, b: Spend): Spend => ({ jobs: a.jobs + b.jobs, minutes: a.minutes + b.minutes, weighted: a.weighted + b.weighted });
 
 /** `a` and `b` together, by runner kind. */
-const addByOs = (a: Readonly<Record<RunnerOs, Spend>>, b: Readonly<Record<RunnerOs, Spend>>): Record<RunnerOs, Spend> =>
+export const addByOs = (a: Readonly<Record<RunnerOs, Spend>>, b: Readonly<Record<RunnerOs, Spend>>): Record<RunnerOs, Spend> =>
   Object.fromEntries(RUNNER_OSES.map((os) => [os, add(a[os], b[os])])) as Record<RunnerOs, Spend>;
 
 /** The totals of `runs`: a push for each distinct head, and every head's work added up. PURE. */
