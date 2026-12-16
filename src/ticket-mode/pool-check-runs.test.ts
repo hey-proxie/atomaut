@@ -142,6 +142,14 @@ test("A11-302: a verifier run that ends with no usable result is tried again, an
   assert.equal(board.writers().filter((one) => one.mode === "verify").length, MAX_RUN_TRIES, "no third run");
 });
 
+test("HEY-42: when the verifier run that held A11-282's check ends with no result, no other is started for it, and the board takes it on", async () => {
+  const board = world([check("A11-282#1", { verifier: { run: "c-before", tries: 1 } })], { merged: mergedOther("A11-282") });
+  await board.sweep();
+  assert.deepEqual([board.writers().length, board.checks()["A11-282#1"].verifier?.run], [0, null]);
+  await board.sweep();
+  assert.deepEqual([board.checks()["A11-282#1"].runner, board.writers().length], ["board", 0]);
+});
+
 test("A11-302: a verifier run over its limit is ended, and a superseded result closes the check superseded with the reason", async () => {
   const board = world([check("A11-310#1"), check("A11-312#1")], { merged: { ...mergedOther("A11-310"), ...mergedOther("A11-312") } });
   const [first, second] = await startedRuns(board);

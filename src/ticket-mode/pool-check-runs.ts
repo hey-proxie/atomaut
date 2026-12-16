@@ -6,6 +6,7 @@
 //
 // THE SWEEP QUEUES THEM, THE RUN CLOSES THE CHECK. `queueCheckRuns` runs at the end of each tracker refresh: it gives an `agent` check whose change is installed to a verifier run, settles a check whose run ended without a result, gives
 // a pass to the checks still on the retired session runner, the oldest waiting check first, and records why an `agent` check has no run. A finished run closes its check through `POST /api/after-merge/<KEY>/<n>` (`route.ts`), the route a person's close uses, so one set of rules governs every close.
+import { isToBeAdopted } from "./after-merge/adopted.ts";
 import { afterMergeRoute } from "./after-merge/route.ts";
 import { closeCheck, decideFollowUp, followUpText, isUnmigrated, type CheckRecord, type ChecksFile } from "./after-merge/checks.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
@@ -141,8 +142,8 @@ function whyNoRun(check: CheckRecord, installed: (check: CheckRecord) => boolean
   return awaitsWindow(check, now) ? undefined : "run";
 }
 
-/** Whether `check` is an open `agent` check that no run holds and that waits on no capability. */
-const wantsARun = (check: CheckRecord): boolean => check.state === "open" && check.runner === "agent" && (check.verifier?.run ?? null) === null && !waitsOnCapability(check);
+/** Whether `check` is an open `agent` check that no run holds, that waits on no capability, and that the board is not about to take on itself (HEY-42). */
+const wantsARun = (check: CheckRecord): boolean => check.state === "open" && check.runner === "agent" && (check.verifier?.run ?? null) === null && !waitsOnCapability(check) && !isToBeAdopted(check);
 
 /** A check run ready to be queued: the listing of the oldest check it carries, and what queues it. */
 type ReadyRun = Readonly<{ listedAt: number; queue: () => void }>;

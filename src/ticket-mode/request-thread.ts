@@ -59,7 +59,11 @@ export function onPathOf(path: string | undefined): (command: string) => boolean
  */
 export async function serveRequests(data: RequestThreadData, port: BoardPort, { every }: Pick<RequestHealthDeps, "every"> = {}): Promise<Server> {
   let latest = { snapshot: data.snapshot, receivedAt: Date.now() };
-  const recorder = createLoopRecorder({ path: loopMinutesPath(data.settings.stateDir), live: () => latest.snapshot.queue.entries.filter(isLive).length });
+  const recorder = createLoopRecorder({
+    path: loopMinutesPath(data.settings.stateDir),
+    live: () => latest.snapshot.queue.entries.filter(isLive).length,
+    boardHourP99Ms: () => latest.snapshot.figures?.loop.lastHour.p99Ms ?? null,
+  });
   const health = startRequestHealth({ latest: () => latest, watchdog: cachedWatchdogView(watchdogPath(data.settings.stateDir)), every, onWindow: (reading) => void recorder.minute(reading) });
   // The Plugins section's checks run here, in child processes, as they ran on the instance's one thread: the board thread starts none.
   const plugins = pluginsApi({ hostPath: data.paths.hostPath ?? hostFilePath(), settings: data.settings, seam: { version: data.toolVersion, claude: problemsOf(data) }, warm: true });
@@ -67,7 +71,7 @@ export async function serveRequests(data: RequestThreadData, port: BoardPort, { 
   const routes = routesOf(board, port, (snapshot) => { latest = { snapshot, receivedAt: Date.now() }; });
   // One request's failure ends that request, never the thread.
   const server = createServer((request, response) => {
-    answerTimed(request, response, { port: data.settings.port, key: data.key, routes, record: recorder.read }).catch((err: unknown) => {
+    answerTimed(request, response, { port: data.settings.port, key: data.key, routes, recorder }).catch((err: unknown) => {
       process.stderr.write(`ticket:serve: ${request.method} ${request.url?.split("?")[0]}: ${String((err as Error)?.message ?? err)}\n`);
       if (response.headersSent) response.destroy();
       else sendJson(response, 500, { error: "the instance failed to answer" });
@@ -88,29 +92,34 @@ export async function serveRequests(data: RequestThreadData, port: BoardPort, { 
 /** The route table of this thread in two parts: its own routes, which answer `undefined` for a request that is not theirs, and the board thread's, which every other request is forwarded to. */
 type Routes = Readonly<{ local: (...call: Parameters<Api>) => Promise<[number, unknown] | undefined>; forward: Api }>;
 
+/** A page read under way: its path, and which of the recorder's two counts it goes in. */
+type PageRead = Readonly<{ path: string; by: "read" | "forwarded" }>;
+
 /**
- * Answers one `request` with `response`, letting in the callers of `port` that hold `key`, by `routes`, and hands `record` how long it took when it was a page read: a GET this thread answered itself, a refusal of
- * the route's own included. `/api/health` is polled by the status line and the watchdog and is no page's read, and a forwarded request waits on the board thread, which the 200 ms bound does not cover.
+ * Answers one `request` with `response`, letting in the callers of `port` that hold `key`, by `routes`, and hands `recorder` how long it took when it was a page read, a GET, a refusal of the route's own included:
+ * one this thread answered itself apart from one it forwarded, which waits on the board thread and which the doctor's 200 ms bound does not cover. `/api/health` is polled by the status line and the watchdog and is
+ * no page's read.
  */
 async function answerTimed(request: IncomingMessage, response: ServerResponse,
-  { port, key, routes, record }: Readonly<{ port: number; key: string; routes: Routes; record: LoopRecorder["read"] }>): Promise<void> {
+  { port, key, routes, recorder }: Readonly<{ port: number; key: string; routes: Routes; recorder: LoopRecorder }>): Promise<void> {
   const started = performance.now();
-  let pageRead: string | undefined;
-  await answerKeyed(request, response, { port, key, api: notingPageRead(routes, (path) => { pageRead = path; }) });
-  if (pageRead !== undefined) record(pageRead, performance.now() - started);
+  let pageRead: PageRead | undefined;
+  await answerKeyed(request, response, { port, key, api: notingPageRead(routes, (read) => { pageRead = read; }) });
+  if (pageRead !== undefined) recorder[pageRead.by](pageRead.path, performance.now() - started);
 }
 
 /**
- * The thread's route table over `routes`, for one request: it tells `noted` the path of a page read this thread answers itself, and undefined when the request turns out to be the board thread's. It notes before it
- * asks, since a route that throws is answered with a 400 and is a page read too, often a slow one.
+ * The thread's route table over `routes`, for one request: it tells `noted` of a page read, as this thread's own and then as forwarded when the request turns out to be the board thread's. It notes before it asks,
+ * since a route that throws is answered with a 400 and is a page read too, often a slow one.
  */
-function notingPageRead(routes: Routes, noted: (path: string | undefined) => void): Api {
+function notingPageRead(routes: Routes, noted: (read: PageRead) => void): Api {
   return async (...call) => {
     const [method, path] = call;
-    if (method === "GET" && path !== "/api/health") noted(path);
+    const isPageRead = method === "GET" && path !== "/api/health";
+    if (isPageRead) noted({ path, by: "read" });
     const local = await routes.local(...call);
     if (local !== undefined) return local;
-    noted(undefined);
+    if (isPageRead) noted({ path, by: "forwarded" });
     return routes.forward(...call);
   };
 }

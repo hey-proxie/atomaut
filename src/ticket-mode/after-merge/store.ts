@@ -4,7 +4,11 @@
 // The board's routes and the pool's sweep both change it, in one process. Each change reads the file, changes it and writes it back with nothing awaited in between, so neither loses the other's change.
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { loopMinutesPath, parseMinutes } from "../loop-minutes.ts";
+import { pageDrawsPath } from "../page-draws-file.ts";
+import { parseDraws } from "../page-draws.ts";
 import { emptyChecks, type ChecksFile } from "./checks.ts";
+import type { LoopReadings } from "./loop-hour.ts";
 
 /** The file the checks are kept in: beside the queue, in the board's tickets directory. */
 export const AFTER_MERGE_CHECKS_FILE = "after-merge-checks.json";
@@ -13,6 +17,14 @@ export const AFTER_MERGE_CHECKS_FILE = "after-merge-checks.json";
 export const afterMergeChecksPath = (stateDir: string): string => join(stateDir, "tickets", AFTER_MERGE_CHECKS_FILE);
 
 const STATES: readonly unknown[] = ["open", "passed", "failed", "superseded"];
+
+/** What the `loop-hour` verdict of `stateDir`'s instance is worked out from (HEY-42). A file that is not there holds nothing; one that cannot be read THROWS. */
+export function loadLoopReadings(stateDir: string): LoopReadings {
+  return { minutes: parseMinutes(textOf(loopMinutesPath(stateDir))), draws: parseDraws(textOf(pageDrawsPath(stateDir))) };
+}
+
+/** What the file at `path` holds, or nothing when there is none. */
+const textOf = (path: string): string => (existsSync(path) ? readFileSync(path, "utf8") : "");
 
 /** Read the file, change it, and write it back when the change gave a new file: synchronous, so no other change can land between the read and the write. Returns the file as it now is. */
 export function changeChecks(path: string, change: (file: ChecksFile) => ChecksFile): ChecksFile {

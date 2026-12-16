@@ -69,6 +69,7 @@ export const COMMANDS = {
   "survey": "survey.ts",
   "ticket:capture": "ticket-mode/capture-command.ts",
   "ticket:card": "ticket-mode/card-command.ts",
+  "ticket:checks": "ticket-mode/checks-command.ts",
   "ticket:hook": "ticket-mode/hook.ts",
   "ticket:page-reports": "ticket-mode/page-reports-command.ts",
   "ticket:pair": "ticket-mode/pair-command.ts",
