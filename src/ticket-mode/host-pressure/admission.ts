@@ -25,8 +25,8 @@ export type Candidate = Readonly<{ role: string; keys: readonly string[] }>;
 /** What a start decided on at `at` will take and a sample read before then does not show. */
 export type Claim = Readonly<{ memoryBytes: number; tokens: number; at: number }>;
 
-/** What the board has under way beside what the host's sample shows: its live runs, and the claims of the starts since. */
-export type UnderWay = Readonly<{ runs: number; claims: readonly Claim[] }>;
+/** What the board has under way beside what the host's sample shows: its live runs, the claims of the starts since, and whether a reviewer is live, which has a scope to be seen by only some time after it starts. */
+export type UnderWay = Readonly<{ runs: number; claims: readonly Claim[]; reviewing?: boolean }>;
 
 /** A start, with what it claims; or why it waits, in full for its card and `brief` for a list. */
 export type Admission = Readonly<{ start: true; claim: Omit<Claim, "at"> }> | Readonly<{ wait: string; brief: string }>;
@@ -56,8 +56,11 @@ export function admit(candidate: Candidate, host: HostView, underWay: UnderWay):
 /** What the scope of a reviewer's run starts with: a reviewer is no live run of the queue's. */
 const REVIEWER_UNIT = runUnitName("reviewer-");
 
-/** Whether nothing under way could end and make room on the host of `sample`: no live run in `runs`, no lease in `ledger`, no claim in `claims`, and no reviewer among `scopes`. PURE. */
-const nothingUnderWay = (ledger: Ledger, { scopes }: HostSample, { runs, claims }: UnderWay): boolean => runs === 0 && ledger.length === 0 && claims.length === 0 && !scopes.some(({ unit }) => unit.startsWith(REVIEWER_UNIT));
+/** Whether nothing under way could end and make room on the host of `sample`: no live run in `runs`, no lease in `ledger`, no claim in `claims`, and no reviewer, neither one the board is `reviewing` with nor one among `scopes`. PURE. */
+function nothingUnderWay(ledger: Ledger, { scopes }: HostSample, { runs, claims, reviewing }: UnderWay): boolean {
+  if (reviewing === true || scopes.some(({ unit }) => unit.startsWith(REVIEWER_UNIT))) return false;
+  return runs === 0 && ledger.length === 0 && claims.length === 0;
+}
 
 /** The memory and CPU tokens that neither `ledger`, the live `runs` nor the `claims` under way hold on the host of `sample`. PURE. */
 function freeFor(ledger: Ledger, sample: HostSample, { runs, claims }: UnderWay): Readonly<{ memoryBytes: number; tokens: number }> {

@@ -54,7 +54,8 @@ export function waitFor(ctx: PoolContext, label: string, candidate: Candidate): 
   if (host === undefined) return null;
   const { fit } = ctx;
   fit.claims = fit.claims.filter((claim) => claim.at >= host.sample.at && claim.for !== label);
-  const admission = admit(candidate, host, { runs: liveRunCount(ctx.store.get()), claims: fit.claims });
+  const reviewing = [...ctx.pullReads.values()].some((read) => read.reviewing);
+  const admission = admit(candidate, host, { runs: liveRunCount(ctx.store.get()), claims: fit.claims, reviewing });
   if ("wait" in admission) return admission;
   fit.claims.push({ ...admission.claim, at: ctx.now(), for: label });
   return null;

@@ -16,6 +16,7 @@ import { nextStarts } from "../queue.ts";
 import { idleFillOf } from "../server.ts";
 import { runUnitName } from "../run-scope/scope.ts";
 import type { HostView } from "./admission.ts";
+import { waitFor } from "./pool-fit.ts";
 import { GB, hostSample } from "./samples.test.support.ts";
 
 /** A lease that takes nothing, so the host is not one with nothing under way, which always starts one. */
@@ -195,6 +196,16 @@ test("HEY-143: an owed re-review whose start is refused is not tried on every pa
   run.reviewer.refuseWith(null);
   await startGreenReviewers(ctx);
   assert.deepEqual([run.reviewer.started.length, ctx.fit.owed.size], [0, 0]);
+});
+
+test("HEY-143: a live reviewer whose scope no sample shows yet is something under way, so a run past what is free waits", async () => {
+  const run = await reviewable(8);
+  const ctx = run.context();
+  ctx.reviewerStarted.clear();
+  await startGreenReviewers(ctx);
+  assert.equal(run.reviewer.started.length, 1);
+  run.host.view = { ...hostWith(0.5, { at: 200_000 }), ledger: [] };
+  assert.match(waitFor(ctx, "NBF-9", { role: "worker", keys: ["run:worker:a/"] })?.wait ?? "", /^waits for memory/);
 });
 
 test("HEY-143: the wait of a replacement reviewer outlasts the look that found no room for it", async () => {
