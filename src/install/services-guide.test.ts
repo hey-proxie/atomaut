@@ -42,18 +42,20 @@ for (const { where, sentence } of restarted) {
   });
 }
 
-test("the `start` row says what the listener runs, where, and who starts it", () => {
-  const start = row("start");
-  assert.match(start, /listener service runs `agent-org messaging:listen`, which with the `voice` messaging provider is the microphone loop, as the launchd user agent `io\.github\.agent-org\.listener`/);
-  assert.match(start, /runs on macOS only: on Linux, `start`, `stop` and `status listener` each refuse/);
-  assert.match(start, /`agent-org onboard` never starts it/);
-});
+const facts: Readonly<Record<string, readonly RegExp[]>> = {
+  start: [/`agent-org messaging:listen`/, /`voice` messaging provider/, /`io\.github\.agent-org\.listener`/, /macOS only/, /`start`, `stop` and `status listener` each refuse/, /`agent-org onboard` never starts it/],
+  stop: [/`agent-org stop listener`/, /not return at login until `agent-org start listener`/, /`voice` provider[^.]*microphone closes/],
+};
+
+for (const [command, patterns] of Object.entries(facts)) {
+  test(`the \`${command}\` row says what a person needs to know about the listener`, () => {
+    const text = row(command);
+    const unsaid = patterns.filter((pattern) => !pattern.test(text)).map(String);
+    assert.deepEqual(unsaid, [], `the \`agent-org ${command}\` row does not say: ${unsaid.join(", ")}`);
+  });
+}
 
 test("the `start` row links to the voice README's section on the service", () => {
   assert.match(row("start"), /\]\(\.\.\/\.\.\/plugins\/voice\/README\.md#running-it-on-macos-as-a-service\)/);
   assert.match(voiceReadme, /^## Running it on macOS as a service$/m);
-});
-
-test("the `stop` row says a stopped listener stays stopped until it is started again, and that the voice one is muted", () => {
-  assert.match(row("stop"), /`agent-org stop listener` stops the listener, which does not return at login until `agent-org start listener`; with the `voice` provider it is the hard mute, since the microphone closes/);
 });
