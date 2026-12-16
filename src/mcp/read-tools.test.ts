@@ -89,7 +89,7 @@ async function hostLinesOf(host: HostRead): Promise<string[]> {
 
 test("HEY-143: board_status says the host's pressure, what waits to fit it and what is frozen", async () => {
   const stalled = { some: { avg10: 0, avg60: 0 }, full: { avg10: 0, avg60: 0 } };
-  const pressure = { state: "calm", psi: { memory: stalled, cpu: stalled, io: stalled }, availableBytes: 9 * 1024 ** 3, totalBytes: 100 * 1024 ** 3, swapUsedBytes: 0, swapTotalBytes: 8 * 1024 ** 3, load: 1, cores: 16,
+  const pressure = { state: "calm" as const, psi: { memory: stalled, cpu: stalled, io: stalled }, availableBytes: 9 * 1024 ** 3, totalBytes: 100 * 1024 ** 3, swapUsedBytes: 0, swapTotalBytes: 8 * 1024 ** 3, load: 1, cores: 16,
     services: [], held: [{ run: "NBF-1", reason: "waits for memory", brief: "needs 12.0 GB" }], frozen: [] };
   const lines = await hostLinesOf({ ...HOST, pressure });
   assert.ok(lines.includes("Pressure: calm (memory 0%, cpu 0%, io 0%); 9.0 of 100.0 GB free, swap 0.0 of 8.0 GB; load 1.0 of 16 cores; held: NBF-1 (needs 12.0 GB)"), lines.join("\n"));
