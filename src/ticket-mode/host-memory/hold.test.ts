@@ -118,6 +118,25 @@ test("HEY-141: the largest run's worker is told once for a hold, and again for t
   assert.equal(run.told().length, 2);
 });
 
+test("HEY-141: a message the pane refuses stays owed: it is said once, typed on a later pass, and only then kept as told", async () => {
+  const run = watched();
+  await run.pass();
+  const running = run.entry("NBF-1");
+  run.store.set({ ...run.store.get(), entries: [{ ...running, workspace: undefined }] });
+  const said = await logged(async () => {
+    await run.pass(at(91));
+    await run.pass(at(92));
+  });
+  assert.deepEqual(run.told(), []);
+  assert.equal(run.signals()[0]!.told, undefined);
+  assert.equal(said.filter((line) => line.includes("NBF-1's worker was not told, so it is tried again")).length, 1, said.join(""));
+  run.store.set({ ...run.store.get(), entries: [running] });
+  await run.pass(at(93));
+  await run.pass(at(93));
+  assert.equal(run.told().length, 1);
+  assert.equal(run.signals()[0]!.told, "NBF-1");
+});
+
 test("HEY-141: a largest run that is no ticket's is named on the card with no key, and no worker is told", async () => {
   const run = watched();
   await run.pass();

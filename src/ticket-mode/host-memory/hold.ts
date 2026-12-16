@@ -24,15 +24,16 @@ type Figures = Exclude<MemoryReading, Readonly<{ unavailable: string }>>;
 
 /**
  * What the pool keeps of the hold between passes. `since` is when the hold that stands began, `said` the sentence it began with, `told` the key of the run whose worker was typed to, `passedOver` the largest run last said to be
- * one that cannot be told, `signalled` the signal list last written and `telling` the message under way.
+ * one that cannot be told, `refusedSaid` the run whose typing was last said to be refused, `signalled` the signal list last written, and `telling` the message, under way while `sending`.
  */
 export type MemoryHoldState = {
-  restored: boolean; since: number | null; said: string | null; told: string | null; passedOver: string | null; unreadableSaid: boolean; unwrittenSaid: boolean; signalled: string | null; telling: Promise<void>;
+  restored: boolean; since: number | null; said: string | null; told: string | null; passedOver: string | null; refusedSaid: string | null; unreadableSaid: boolean; unwrittenSaid: boolean; signalled: string | null;
+  sending: boolean; telling: Promise<void>;
 };
 
 /** A pool's hold state before anything has been read. */
 export const newMemoryHoldState = (): MemoryHoldState =>
-  ({ restored: false, since: null, said: null, told: null, passedOver: null, unreadableSaid: false, unwrittenSaid: false, signalled: null, telling: Promise.resolve() });
+  ({ restored: false, since: null, said: null, told: null, passedOver: null, refusedSaid: null, unreadableSaid: false, unwrittenSaid: false, signalled: null, sending: false, telling: Promise.resolve() });
 
 /** A hold that stands: `reason` as the figures are now, and `said` as it was when the hold began, which the log says once. */
 export type MemoryHold = Readonly<{ reason: string; said: string }>;
@@ -107,7 +108,7 @@ function unreadable(ctx: PoolContext, why: string): null {
 /** Forget the hold of `ctx`, and clear its signal if one was written. */
 function release(ctx: PoolContext): void {
   const state = ctx.memoryHold;
-  Object.assign(state, { since: null, said: null, told: null, passedOver: null });
+  Object.assign(state, { since: null, said: null, told: null, passedOver: null, refusedSaid: null });
   if (state.signalled !== null) writeSignal(ctx, []);
 }
 
@@ -153,18 +154,38 @@ function sayUnwritten(ctx: PoolContext, why: string): void {
   state.unwrittenSaid = true;
 }
 
-/** Tell the `largest` run of the hold of `ctx`, on the figures `reading`, once: the message stays owed while the largest is a run that cannot be told. A refused typing is said, and the card still names the run. */
+/** Tell the `largest` run of the hold of `ctx`, on the figures `reading`, until its worker has been typed to: the message stays owed while the largest is a run that cannot be told, and a refused typing is tried again. */
 function tell(ctx: PoolContext, reading: Figures, largest: Largest | null): void {
   const state = ctx.memoryHold;
-  if (state.told !== null || largest === null) return;
+  if (state.told !== null || state.sending || largest === null) return;
   const { entry, name } = largest;
   if (entry?.phase !== "running") return passOver(ctx, name);
-  const { key } = entry.ticket;
+  send(ctx, entry.ticket.key, workerWords(reading, largest.bytes));
+}
+
+/** Type `text` into the run of `key` for the hold that stands in `ctx`, one typing at a time. */
+function send(ctx: PoolContext, key: string, text: string): void {
+  const state = ctx.memoryHold;
+  const { since } = state;
+  state.sending = true;
+  state.telling = tellFromBoard(ctx, key, text)
+    .then(() => delivered(ctx, key, since), (err: unknown) => refused(ctx, key, err))
+    .finally(() => { state.sending = false; });
+}
+
+/** The worker of the run of `key` has the message: kept with the card of `ctx` for a restart, unless the hold that stood `since` is over. */
+function delivered(ctx: PoolContext, key: string, since: number | null): void {
+  const state = ctx.memoryHold;
+  if (state.since !== since) return;
   state.told = key;
-  state.telling = tellFromBoard(ctx, key, workerWords(reading, largest.bytes)).then(
-    () => {},
-    (err: unknown) => log(`host memory: ${key}'s worker was not told (${messageOf(err).split("\n")[0]})`),
-  );
+  if (state.signalled !== null) writeSignal(ctx, (JSON.parse(state.signalled) as BoardSignal[]).map((signal) => ({ ...signal, told: key })));
+}
+
+/** Say once that the run of `key` could not be typed into, for what `err` says: a later pass of `ctx` tries again. */
+function refused(ctx: PoolContext, key: string, err: unknown): void {
+  const state = ctx.memoryHold;
+  if (state.refusedSaid !== key) log(`host memory: ${key}'s worker was not told, so it is tried again while the hold stands (${messageOf(err).split("\n")[0]})`);
+  state.refusedSaid = key;
 }
 
 /** What the worker of the largest run is told: the figures of `reading`, and the `bytes` its run uses. PURE. */
