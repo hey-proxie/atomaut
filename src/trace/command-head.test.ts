@@ -15,7 +15,7 @@ test("setup before the command is skipped, on its own line, in a subshell or as 
 
 test("the wrappers and their flags are dropped, and the program is named by its file", () => {
   assert.deepEqual(heads(["time nice -n 15 env -u CI A=1 npx tsc --noEmit", "timeout -k 5 600 npm test", "./node_modules/.bin/eslint src"]),
-    ["npx tsc --noEmit", "npm test", "eslint src"]);
+    ["npx tsc", "npm test", "eslint"]);
 });
 
 test("an argument that may be a body or a login ends the head: quoted text, a `=` value, a redirection, a URL with a login", () => {
@@ -40,9 +40,8 @@ test("a line with no command to read has an empty head", () => {
 });
 
 test("each word is capped", () => {
-  const long = "a".repeat(200);
-  assert.equal(commandHead(`node ${long}`), `node ${"a".repeat(MAX_WORD_LENGTH)}`);
-  assert.equal(commandHead(`${long} ${long}`), "a".repeat(MAX_WORD_LENGTH));
+  const script = "ab:".repeat(60);
+  assert.equal(commandHead(`npm run ${script}`), `npm run ${script.slice(0, MAX_WORD_LENGTH)}`);
 });
 
 test("a check behind another command is the head, the first check of several", () => {
@@ -73,4 +72,15 @@ test("a runner's flags, the shell's keywords and an attached redirection do not 
     ["npm run typecheck", "pnpm run check:changed", "pnpm run lint", "pnpm test", "npx tsc", "pnpm run check:changed"]);
   assert.deepEqual(heads(["if true; then pnpm test; fi", "{ pnpm test; }", "if ! npm run lint; then echo no; fi", "nohup ionice -c 3 pnpm test"]),
     ["pnpm test", "pnpm test", "npm run lint", "pnpm test"]);
+});
+
+/** A made-up token in GitHub's shape, built so no file holds one. */
+const TOKEN = `ghp_${"a1B2".repeat(9)}`;
+
+test("no head holds the token a command carries, wherever it stands", () => {
+  const commands = [
+    `node deploy.mjs ${TOKEN}`, `npx some-cli ${TOKEN}`, `pnpm some-bin ${TOKEN}`, `pnpm test ${TOKEN}`, `npm run deploy ${TOKEN}`, `eslint ${TOKEN}`, `git push ${TOKEN}`, `gh auth ${TOKEN}`,
+    `GH_TOKEN=${TOKEN} gh api user`, `export GH_TOKEN=${TOKEN} && gh pr list`, `curl -H "Authorization: Bearer ${TOKEN}" https://x.test`, `echo ${TOKEN} | gh auth login --with-token`, TOKEN,
+  ];
+  assert.deepEqual(heads(commands), ["node", "npx some-cli", "pnpm some-bin", "pnpm test", "npm run deploy", "eslint", "git push", "gh auth", "gh api user", "gh pr list", "curl", "echo", ""]);
 });

@@ -1,3 +1,4 @@
+import { redact } from "../messaging/ledger.ts";
 import { checkKindOf } from "./check-kind.ts";
 import { codeOf } from "./shell-code.ts";
 import { ENV_ASSIGNMENT, SETUP_COMMANDS, baseName, segmentsOf, unquote } from "./shell-segments.ts";
@@ -5,10 +6,11 @@ import { ENV_ASSIGNMENT, SETUP_COMMANDS, baseName, segmentsOf, unquote } from ".
 const HEAD_WORDS = 3;
 export const MAX_WORD_LENGTH = 40;
 
-/** The programs whose next words say what they run. Of any other only the name is kept: its arguments are where a token or a password goes. */
-const NAMED_BY_SUBCOMMAND = new Set(["pnpm", "npm", "npx", "yarn", "git", "gh", "node", "agent-org", "rstest", "vitest", "eslint", "tsc"]);
-
-const PACKAGE_RUNNERS = new Set(["pnpm", "npm", "npx", "yarn"]);
+/** The programs whose subcommand says what they run. */
+const NAMED_BY_SUBCOMMAND = new Set(["git", "gh", "agent-org"]);
+const PACKAGE_MANAGERS = new Set(["pnpm", "npm", "yarn"]);
+/** The package manager's verbs whose next word is what they run. */
+const RUNS_THE_NEXT_WORD = new Set(["run", "exec", "dlx"]);
 const RUNNER_VALUE_FLAGS = new Set(["--dir", "-C", "--filter", "-F", "--prefix", "--workspace", "-p", "--package"]);
 
 /** The commands that only run the one after them, each with its flags that take a value. */
@@ -35,8 +37,8 @@ const BEFORE_REDIRECTION = /(?<=[^0-9<>])(?=[0-9]*[<>])/;
 
 /**
  * What a trace turn stores of a Bash command (`toolCall.commands`, HEY-134): the head of its first command that runs a check, else of its first command that is not setup; `""` when none
- * can be read. A head is the program by its file name and, for the programs their subcommand names, up to 2 words more. Never the arguments past those: a command line holds paths,
- * comment bodies and tokens, and the store is kept for months. A check is looked for past the first command because half the check time measured on the host ran behind another one
+ * can be read. A head is at most 3 words: the program by its file name, and only the words that name what it runs (`namingWords`). Never an argument of a program no subcommand names, and
+ * never a word shaped like a token: a command line holds paths, comment bodies and tokens, and the store is kept for months. A check is looked for past the first command because half the check time measured on the host ran behind another one
  * (`git add -A && pnpm run check:changed`).
  * @param command a `Bash` call's `command` input
  */
@@ -111,21 +113,33 @@ const isUnclosed = (word: string) => occurrences(word, "(") > occurrences(word, 
 function headOf(words: string[]): string {
   const [program, ...args] = words.flatMap(atRedirections).map((word) => unquote(word).replace(/\)+$/, ""));
   const name = baseName(program);
-  const kept = NAMED_BY_SUBCOMMAND.has(name) ? namesOf(PACKAGE_RUNNERS.has(name) ? runnerWords(args) : args) : [];
-  return [name, ...kept].slice(0, HEAD_WORDS).map((word) => word.slice(0, MAX_WORD_LENGTH)).join(" ");
+  return namesOf([name, ...namingWords(name, args)]).slice(0, HEAD_WORDS).map((word) => word.slice(0, MAX_WORD_LENGTH)).join(" ");
 }
 
 const atRedirections = (word: string): string[] => (/^["']/.test(word) ? [word] : word.split(BEFORE_REDIRECTION));
 
-/** A package runner's `args` without the flags before what it runs, so `pnpm -s run --dir ui test` reads as `pnpm run test`. */
-function runnerWords(args: string[]): string[] {
-  const [verb, ...rest] = pastFlags(args, RUNNER_VALUE_FLAGS);
-  if (verb === undefined) return [];
-  return verb === "run" || verb === "exec" ? [verb, ...pastFlags(rest, RUNNER_VALUE_FLAGS)] : [verb, ...rest];
+/** The words of `args` that name what `program` runs: none for a program no subcommand names, whose arguments are where a token or a password goes. */
+function namingWords(program: string, args: string[]): string[] {
+  if (PACKAGE_MANAGERS.has(program)) return managerWords(args);
+  if (program === "npx") return npxWords(args);
+  return NAMED_BY_SUBCOMMAND.has(program) ? args : [];
 }
 
-/** `args` up to the first that is not a name. */
-function namesOf(args: string[]): string[] {
-  const stop = args.findIndex((word) => NOT_A_NAME.test(word));
-  return args.slice(0, stop === -1 ? args.length : stop);
+/** The verb in a package manager's `args` and, when the verb runs it, the word after: `pnpm -s run --dir ui test x` names `run test`. */
+function managerWords(args: string[]): string[] {
+  const [verb, ...rest] = pastFlags(args, RUNNER_VALUE_FLAGS);
+  if (verb === undefined) return [];
+  return RUNS_THE_NEXT_WORD.has(verb) ? [verb, ...pastFlags(rest, RUNNER_VALUE_FLAGS).slice(0, 1)] : [verb];
+}
+
+/** The program that `npx`, given `args`, runs, then the words that name what that one runs. */
+function npxWords(args: string[]): string[] {
+  const [target, ...rest] = pastFlags(args, RUNNER_VALUE_FLAGS);
+  return target === undefined ? [] : [target, ...namingWords(target, rest)];
+}
+
+/** `words` up to the first that is not a name: a body, a value, a redirection, a login, or what the tool's redactor takes for a secret. */
+function namesOf(words: string[]): string[] {
+  const stop = words.findIndex((word) => NOT_A_NAME.test(word) || redact(word) !== word);
+  return words.slice(0, stop === -1 ? words.length : stop);
 }

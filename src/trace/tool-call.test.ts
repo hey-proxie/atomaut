@@ -80,3 +80,10 @@ test("a prompt read before its reply still means no tool ran before the reply", 
   const first = read([...CHECK.slice(0, 3), order(68)]);
   assert.deepEqual(timed(read([message(70, { id: "m2", content: said })], saved(first.carry)).events), [null, null]);
 });
+
+test("neither the events nor the carry hold the token a command carried", () => {
+  const token = `ghp_${"a1B2".repeat(9)}`;
+  const { events, carry } = read([order(0), message(5, { id: "m1", content: bash(`node deploy.mjs ${token} && npm test ${token}`) }), result(65), message(70, { id: "m2", content: said })]);
+  assert.deepEqual(turn(events, "m2")?.toolCall?.commands, ["npm test"], "POSITIVE CONTROL: the call was read");
+  assert.equal(JSON.stringify({ events, carry }).includes(token), false);
+});
