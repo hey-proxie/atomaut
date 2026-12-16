@@ -37,3 +37,13 @@ test("each word is capped, and so is the whole head", () => {
   assert.equal(commandHead(`node ${long}`), `node ${"a".repeat(MAX_WORD_LENGTH)}`);
   assert.equal(commandHead(`${long} ${long} ${long}`).length, MAX_HEAD_LENGTH);
 });
+
+test("a check behind another command is the head, the first check of several", () => {
+  assert.deepEqual(heads(["git add -A && pnpm run check:changed", "sed -i s/a/b/ x.ts; npm test 2>&1 | head", "git status && pnpm run lint && pnpm test", "git status && ls"]),
+    ["pnpm run check:changed", "npm test", "pnpm run lint", "git status"]);
+});
+
+test("a heredoc's lines and a quoted body are text, not a check", () => {
+  assert.deepEqual(heads(["cat > notes.md <<'EOF'\npnpm test\nEOF", 'git commit -m "x\npnpm test\n"', "grep -c a <<< x && pnpm test"]),
+    ["cat", "git commit -m", "pnpm test"]);
+});
