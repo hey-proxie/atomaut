@@ -534,7 +534,10 @@ function windowWords(ms: number): string {
   return ms % HOUR_MS === 0 ? `${ms / HOUR_MS} h` : `${Math.round(ms / MINUTE_MS)} min`;
 }
 
-/** The watch as it stands, or, once its window of `windowMs` has closed without a result, the check handed to an agent: the board cannot say what it did not see. PURE. */
+/**
+ * The watch as it stands, or, once its window has closed without a result, the check handed to an agent: the board cannot say what it did not see. The deadline is {@link windowEnd}, which for a `ci-total` watch is later than its
+ * written length; `windowMs` only words the handoff. PURE.
+ */
 function closedOrKept(watch: Watch, windowMs: number, now: number, why: string): Step {
   return now >= windowEnd(watch) ? { handoff: `the window of ${windowWords(windowMs)} closed and the board ${why}` } : { watch };
 }

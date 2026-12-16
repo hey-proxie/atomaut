@@ -92,6 +92,14 @@ test("a ledger that cannot be read keeps the check until its window ends, then h
   assert.match(check.handedOff ?? "", /could not read the CI ledger/);
 });
 
+test("an unreadable ledger is not handed off when the written 14d have run out and the six hours have not: an install on a Monday at 00:00, the tightest case", () => {
+  const monday = Date.parse("2026-11-09T00:00:00Z");
+  const file = fileWith(monday);
+  const unreadable = factsOf(4000, 3200, { ciLedger: () => null });
+  assert.equal(watchWindows(file, unreadable, monday + 14 * DAY + HOUR), file);
+  assert.equal(theCheck(watchWindows(file, unreadable, monday + 14 * DAY + 6 * HOUR)).runner, "agent");
+});
+
 test("the second week is not judged as it ends: its last runs have six hours to reach the ledger", () => {
   const file = fileWith();
   assert.equal(watchWindows(file, factsOf(4000, 3200), Date.parse("2026-11-23T00:00:00Z")), file);
