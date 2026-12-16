@@ -168,8 +168,7 @@ export async function briefOf(ctx: PoolContext, url: string, state: ReviewState)
 async function closingOf(ctx: PoolContext, url: string, held: Entry, body: string): Promise<ReviewClosing | null> {
   const others = pullsOf(held).filter((pull) => pull.url !== url);
   const [step, partial] = [partialStepOf(body), partialLineOf(body)];
-  const saysOpen = partial !== null && leavesTicketOpen(partial);
-  if (others.length === 0 && step === null && !saysOpen) return null;
+  if (others.length === 0 && step === null && !leavesTicketOpen(partial)) return null;
   const siblings = await Promise.all(others.map(async (pull) => ({ url: pull.url, state: held.pullStates?.[pull.url] === "merged" ? "merged" as const : await hostStateOf(ctx, pull.url) })));
   const known = siblings.filter((sibling): sibling is Sibling => sibling.state !== null);
   return known.length < siblings.length ? null : closingWordOf({ key: held.ticket.key, step, partial, siblings: known });

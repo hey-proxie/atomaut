@@ -25,13 +25,13 @@ export function closingWordOf({ key, step, partial, siblings }: Readonly<{ key: 
   const finished = step ?? ONE_STEP;
   const open = siblings.filter(({ state }) => state === "open").map(({ url }) => url);
   const merged = siblings.filter(({ state }) => state === "merged").map(({ url }) => url);
-  const isUnfinished = finished.step < finished.of || (partial !== null && leavesTicketOpen(partial));
+  const isUnfinished = finished.step < finished.of || leavesTicketOpen(partial);
   return { key, word: isUnfinished || open.length > 0 ? "refs" : "closes", open, merged };
 }
 
 /**
- * Whether `words`, a `Partial:` line's, leave the ticket to do, so its pull request says Refs whatever the step count (HEY-140): an open-ended loop's passes name no `step N of M`, and were each reviewed as the closing one.
+ * Whether `words`, a `Partial:` line's (null for a body with no such line), leave the ticket to do, so its pull request says Refs whatever the step count (HEY-140): an open-ended loop's passes name no `step N of M`, and were each reviewed as the closing one.
  * Three lines do not say that, and are read as the board reads them after the merge: a template's placeholder, which declares nothing, one that says the ticket completes once pull requests have merged (A11-394), and one that
  * says nothing remains (A11-239). PURE.
  */
-export const leavesTicketOpen = (words: string): boolean => declaredRemains(words) !== null && !saysCompletesOnMerge(words) && !saysNothingRemains(words);
+export const leavesTicketOpen = (words: string | null): boolean => words !== null && declaredRemains(words) !== null && !saysCompletesOnMerge(words) && !saysNothingRemains(words);

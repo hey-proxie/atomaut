@@ -66,8 +66,8 @@ export function declare(read: readonly ReadDeclaration[], pullCount: number, mer
   const remains = declarations.map((declaration) => remainsOf(declaration, pullCount)).find((words) => words !== null);
   if (remains !== undefined && remains !== null) return { kind: "partial", remains, urls };
   if (declarations.some((declaration) => declaration?.kind === "closes")) return { kind: "closes", urls };
-  const pass = declarations.map(passOf).findLast((words) => words !== null);
-  return pass === undefined || pass === null ? { kind: "none", urls } : { kind: "partial", remains: pass, urls };
+  const pass = declarations.map(passOf).filter((words) => words !== null).at(-1);
+  return pass === undefined ? { kind: "none", urls } : { kind: "partial", remains: pass, urls };
 }
 
 /**

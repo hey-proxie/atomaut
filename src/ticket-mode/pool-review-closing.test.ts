@@ -30,6 +30,10 @@ function holdingThree(states: Partial<Record<string, "open" | "merged" | "closed
   return { ctx, host };
 }
 
+/** `ctx` with its one run, of ticket `key`, holding the first pull request only. */
+const holdingOnlyFirst = (ctx: PoolContext, key: string): PoolContext =>
+  ({ ...ctx, store: { get: () => ({ entries: [{ ticket: { key, description: "" }, review: [{ repo: "a11ign/one", url: FIRST }] }] }) } }) as unknown as PoolContext;
+
 const bodied = (body: string) => ({ view: { body } }) as unknown as ReviewState;
 
 test("A11-274: a run holding three pull requests, two of them open, briefs the third's reviewer Refs, naming the two still open", async () => {
@@ -62,7 +66,7 @@ test("A11-274: a sibling whose state cannot be read leaves the word out, and the
 test("A11-274: a pull request no run holds has no word, and neither has a run's only pull request whose body has no Partial: line", async () => {
   const { ctx } = holdingThree();
   assert.equal("closing" in await briefOf(ctx, "https://github.com/a11ign/four/pull/1", bodied(LAST_STEP)), false, "one a person opened");
-  const alone = { ...ctx, store: { get: () => ({ entries: [{ ticket: { key: "A11-1", description: "" }, review: [{ repo: "a11ign/one", url: FIRST }] }] }) } } as unknown as PoolContext;
+  const alone = holdingOnlyFirst(ctx, "A11-1");
   assert.equal("closing" in await briefOf(alone, FIRST, bodied("Closes A11-1\n")), false);
   assert.equal((await briefOf(alone, FIRST, bodied("Refs A11-1\n\nPartial: step 1 of 3\n"))).closing?.word, "refs", "a step that is not the last says Refs, with no sibling");
 });
@@ -71,13 +75,13 @@ test("HEY-140: a pass of an open-ended loop, with no step and no sibling, is bri
   const pass = bodied("Refs A11-253\n\nPartial: pass 2 of the development loop (open-ended)\n");
   const { ctx } = holdingThree({ [FIRST]: "merged", [SECOND]: "merged" });
   assert.equal((await briefOf(ctx, THIRD, pass)).closing?.word, "refs");
-  const alone = { ...ctx, store: { get: () => ({ entries: [{ ticket: { key: "A11-253", description: "" }, review: [{ repo: "a11ign/one", url: FIRST }] }] }) } } as unknown as PoolContext;
+  const alone = holdingOnlyFirst(ctx, "A11-253");
   assert.deepEqual((await briefOf(alone, FIRST, pass)).closing, { key: "A11-253", word: "refs", open: [], merged: [] });
 });
 
 test("HEY-140: a run's only recorded pull request whose Partial: line does not leave the ticket to do has no word, so the reviewer judges it as before", async () => {
   const { ctx } = holdingThree();
-  const alone = { ...ctx, store: { get: () => ({ entries: [{ ticket: { key: "A11-1", description: "" }, review: [{ repo: "a11ign/one", url: FIRST }] }] }) } } as unknown as PoolContext;
+  const alone = holdingOnlyFirst(ctx, "A11-1");
   for (const line of ["The ticket completes when both have merged.", "none; this is the last step", "<what remains>"]) {
     assert.equal("closing" in await briefOf(alone, FIRST, bodied(`Refs A11-1\n\nPartial: ${line}\n`)), false, line);
   }

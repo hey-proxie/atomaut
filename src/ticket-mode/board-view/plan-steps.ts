@@ -153,8 +153,7 @@ export function repeatedAfterMerge(entry: ViewEntry): string | null {
 export function awaitsNextPass(entry: ViewEntry): boolean {
   const { partial, outcome, handedBack } = entry;
   if (partial === undefined || repeatingStepOf(partial) === null) return false;
-  const isMerged = entry.phase === "finished" && settledByPulls(entry) === "completed" && !isTrackerDone(entry);
-  return isMerged && handedBack === undefined && !isParked(entry) && RESULT_KINDS.has(outcome?.kind ?? "");
+  return isMergedBeforeDone(entry) && handedBack === undefined && !isParked(entry) && RESULT_KINDS.has(outcome?.kind ?? "");
 }
 
 /**
@@ -167,8 +166,11 @@ export function afterMergeOf(entry: ViewEntry): AfterMerge | null {
   return afterPartialMerge(partial, recordedBefore(partial, steps, mergedUrlsOf(entry)), steps.at(-1)?.of ?? entry.planSteps);
 }
 
-/** Whether `entry` is a finished run whose pull requests all merged or closed with one merged, whose merged bodies were read (`declared`, A11-181) and whose ticket the tracker is not done with. PURE. */
-const hasMergedPartial = (entry: ViewEntry): boolean => entry.phase === "finished" && entry.declared !== undefined && !isTrackerDone(entry) && settledByPulls(entry) === "completed";
+/** Whether `entry` is a finished run whose pull requests all merged or closed with one merged, and whose ticket the tracker is not done with. PURE. */
+const isMergedBeforeDone = (entry: ViewEntry): boolean => entry.phase === "finished" && !isTrackerDone(entry) && settledByPulls(entry) === "completed";
+
+/** Whether `entry` is such a run ({@link isMergedBeforeDone}) whose merged bodies were read (`declared`, A11-181). PURE. */
+const hasMergedPartial = (entry: ViewEntry): boolean => entry.declared !== undefined && isMergedBeforeDone(entry);
 
 /** Whether the tracker is done with the ticket of `entry`: completed, canceled or a duplicate. */
 const isTrackerDone = (entry: ViewEntry): boolean => entry.trackerState === "completed" || entry.trackerState === "canceled" || entry.trackerState === "duplicate";
