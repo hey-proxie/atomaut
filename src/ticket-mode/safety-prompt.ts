@@ -1,9 +1,9 @@
 // a11ign/agent-org A11-174, A11-209: READING A RUNNING AGENT'S PANE FOR A CLAUDE CODE PERMISSION OR CONFIRMATION PROMPT, so the pool can answer it No on an unattended run and say so.
 //
 // Claude Code asks a person before some commands even with permissions bypassed (an `rm` on a path built from a variable that could be empty, A11-160), and nobody answers on an unattended
-// run. Two results, and a pane that shows no dialog gives neither:
+// run. Two results for a dialog; a pane that shows none gives neither, unless it ends as a dangerous `rm`'s prompt does:
 //   - a SAFETY PROMPT: a dialog whose question starts `Do you want to` and that offers a `No` choice, with the command it asks about and its warning line, and, for a subagent's,
-//     the subagent's name. Older Claude Code drew `No ... (esc)`; 2.1.310 draws a bare `No`, which counts only in a tool's ruled box (A11-209);
+//     the subagent's name. Older Claude Code drew `No ... (esc)`; 2.1.310 draws a bare `No`, which counts only in a tool's ruled box (A11-209), or at the foot of a dangerous `rm`'s prompt read by its text (HEY-139);
 //   - a TRUST PROMPT: Claude Code asking whether a directory is trusted ("Is this a directory you created or one you trust?", A11-468), with the directory when the pane shows it. Its first
 //     line is the sentence the card shows, "Claude Code is asking to trust <dir>: answer it in the terminal". It is never answered here: trusting a directory is a person's call;
 //   - an UNRECOGNISED PROMPT: any other dialog, with its first line and its text. Nothing is pressed in it: the pool restarts the agent once (`pool-dialog-restart.ts`, A11-496), then leaves it for a person.
@@ -43,9 +43,9 @@ const PARSE_WARNING = /can't be sure it read this command the way the shell will
 /** The first words of the warnings Claude Code gives an `rm` it calls dangerous, which are what a prompt read by its text starts from (HEY-139). */
 const DANGEROUS_RM_WARNING = /^Dangerous rm operation on (?:possibly-empty variable|statically-unresolvable target)/i;
 /** The lines a dangerous `rm`'s prompt ends with, when it is read by its text: its question, its two choices, and a key hint that may be wrapped. */
-const PROCEED_QUESTION = /^Do you want to proceed\?$/;
-const YES_CHOICE_LINE = /^(?:[›❯▶➤]\s*)?(?:1[.)]\s+)?Yes$/;
-const NO_CHOICE_LINE = /^(?:[›❯▶➤]\s*)?(?:2[.)]\s+)?No(?:\s+\(esc\))?$/;
+const FOOT_QUESTION = /^Do you want to proceed\?$/;
+const FOOT_YES = /^(?:[›❯▶➤]\s*)?(?:1[.)]\s+)?Yes$/;
+const FOOT_NO = /^(?:[›❯▶➤]\s*)?(?:2[.)]\s+)?No(?:\s+\(esc\))?$/;
 const KEY_HINT_START = /^(?:tab to amend|esc to cancel)\b/i;
 const CANCEL_HINT = /\besc to cancel\b/i;
 /** A mark that starts a line of output or an input box, which no key hint holds. */
@@ -84,7 +84,7 @@ const BOX_LINES = 12;
 export const trustSentence = (dir: string | null): string => `Claude Code is asking to trust ${dir ?? "a directory"}: answer it in the terminal`;
 
 /**
- * What a running agent's pane shows, or null when it shows no dialog (or could not be read). PURE. @param {string | null} pane
+ * What a running agent's pane shows, or null when it shows no prompt (or could not be read): the dialog on it, and for a dangerous `rm` also the prompt its fixed text shows. PURE. @param {string | null} pane
  */
 export function readSafetyPrompt(pane: string | null): PanePrompt | null {
   if (pane === null) return null;
@@ -115,7 +115,7 @@ function dialogPrompt(pane: string): PanePrompt | null {
  */
 function promptByText(pane: string): PanePrompt | null {
   const lines = paneLines(pane).map((line) => line.trim());
-  const asked = lines.findLastIndex((line) => PROCEED_QUESTION.test(line));
+  const asked = lines.findLastIndex((line) => FOOT_QUESTION.test(line));
   if (asked < 0 || !isMenuAtFoot(lines.slice(asked + 1))) return null;
   const above = lines.slice(0, asked);
   const warning = rmWarning(above);
@@ -127,7 +127,7 @@ function promptByText(pane: string): PanePrompt | null {
 /** Whether `under`, the lines below a question, are its `Yes` and `No` choices and the key hint, and nothing else. PURE. */
 function isMenuAtFoot(under: readonly string[]): boolean {
   const [yes = "", no = "", ...hint] = under.filter((line) => line !== "" && !isFrame(line) && !RULE.test(line));
-  return YES_CHOICE_LINE.test(yes) && NO_CHOICE_LINE.test(no) && isKeyHint(hint);
+  return FOOT_YES.test(yes) && FOOT_NO.test(no) && isKeyHint(hint);
 }
 
 /** Whether `lines` are one key hint that offers Esc, as a narrow pane may wrap it. PURE. */
