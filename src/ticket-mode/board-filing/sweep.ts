@@ -377,7 +377,7 @@ class FilingPass {
     if (sent !== undefined) return holdUnconfirmed(this.movedPass(), run, sent);
     const moved = movedRepoOf(entry, this.ctx.store.get());
     if (moved !== undefined) return fileMovedFinding(this.movedPass(), moved, run);
-    await this.fileInThisBoard(id, runKey, found);
+    await this.fileOnThisBoard(id, runKey, found);
   }
 
   /**
@@ -386,7 +386,7 @@ class FilingPass {
    * @param runKey the run's ticket key
    * @param found the finding
    */
-  private async fileInThisBoard(id: string, runKey: string, found: Finding): Promise<void> {
+  private async fileOnThisBoard(id: string, runKey: string, found: Finding): Promise<void> {
     if (found.existing !== null) return this.relate(id, runKey, found.existing);
     await this.fileOrHold(id, runKey, found);
   }

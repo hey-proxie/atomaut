@@ -131,6 +131,16 @@ test("HEY-138: a step that fails after the filing is answered with the new key, 
   assert.deepEqual(board.entries(), []);
 });
 
+test("HEY-138: a run that started while its ticket was being filed is not cancelled under its worker", async () => {
+  const board: ReturnType<typeof boardOf> = boardOf({ answer: async () => {
+    const queue = board.deps.store.get();
+    board.deps.store.set({ ...queue, entries: queue.entries.map((entry) => ({ ...entry, phase: "running" })) });
+    return FILED;
+  } });
+  assert.deepEqual(await board.move(), [200, { key: "X-1", filed: FILED_AS, done: [], failed: "X-1 started while it was being filed: stop its run, then move it again" }]);
+  assert.equal(board.untouched(), true);
+});
+
 test("HEY-138: a state the team does not have stops at that step, and a second call with one it has finishes the move", async () => {
   const board = boardOf();
   const [status, answer] = await board.move({ confirm: true, state: "Moved away" });

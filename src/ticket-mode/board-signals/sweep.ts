@@ -1,7 +1,7 @@
 // @ts-check
 /**
  * The board-signals sweep (A11-533): each tracker refresh asks every source of the board's signals to write its list. Each source is its own file and fills its own stub: the tracker's issue limit (A11-535) workflows
- * that never start (A11-534), open pull requests no ticket holds that a review or a red check has blocked (A11-542), any run or pull request with no new event for longer than its stall timeout (A11-552), a target a project's reading misses two periods running (A11-548), and a queued run held because its repository moved (HEY-138).The sources run one after the other, so no two write `board-signals.json` at once. A source that fails is logged, and never stops the next.
+ * that never start (A11-534), open pull requests no ticket holds that a review or a red check has blocked (A11-542), any run or pull request with no new event for longer than its stall timeout (A11-552), a target a project's reading misses two periods running (A11-548), and a queued run held because its repository moved (HEY-138). The sources run one after the other, so no two write `board-signals.json` at once. A source that fails is logged, and never stops the next.
  */
 import type { PoolContext } from "../pool-context.ts";
 import { log, messageOf } from "../pool-state.ts";

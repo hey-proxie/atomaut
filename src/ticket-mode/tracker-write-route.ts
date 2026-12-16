@@ -228,17 +228,21 @@ async function fileOnOwner(deps: TrackerWriteDeps, body: Body, moved: Readonly<{
   if (typeof body.parent === "string") return refuse(409, `${notHere}, and ${body.parent} is a ticket of this board's tracker: file it without a parent`);
   const answer = await deps.fileElsewhere?.(movedTo, { title: (body.title as string).trim(), description: body.description as string,
     priority: (body.priority as Priority | undefined) ?? "none", who: await nameOf(deps.source, whoOf(body).who) });
-  if (isUnowned(answer)) return refuse(409, `${notHere}; ${ownerWanted(movedTo)}`);
-  const { refused, filed } = answer as Readonly<{ refused?: string; filed?: object }>;
-  return refused === undefined ? [200, { ...filed, movedTo }] : refuse(502, `${notHere}, and ${refused}`);
+  return elsewhereAnswer(answer, movedTo, notHere);
 }
 
 /**
- * Whether no board owns the repository: nothing files on another one here, or no connection names it. PURE.
+ * The route's answer for what filing on the owning board came to. PURE.
  *
- * @param answer what filing on the owning board came to, undefined for a board that files on none
+ * @param answer what it came to, undefined for a board that files on no other
+ * @param movedTo where the repository went
+ * @param notHere the start of a refusal: why this board does not file it
  */
-const isUnowned = (answer: OwnerAnswer | undefined): boolean => answer === undefined || ("refused" in answer && answer.unowned);
+function elsewhereAnswer(answer: OwnerAnswer | undefined, movedTo: string, notHere: string): Answer {
+  if (answer !== undefined && "filed" in answer) return [200, { ...answer.filed, movedTo }];
+  const unowned = answer === undefined || answer.unowned;
+  return unowned ? refuse(409, `${notHere}; ${ownerWanted(movedTo)}`) : refuse(502, `${notHere}, and ${answer.refused}`);
+}
 
 /** The sentence for a tracker whose plugin cannot file. */
 const NO_FILING = "this instance's tracker cannot file tickets (its plugin does not implement createTicket, tracker contract 1.10): nothing was filed";

@@ -566,7 +566,7 @@ async function routeApi(board: Board, method: string, path: string, body: Json, 
     ?? (await settingsEditRoute(board, method, path, body))
     ?? (await pluginActionRoute(board, method, path, body))
     ?? (await queueActionRoute(board, method, path, body))
-    ?? (await movedRepoRoutes(board, { method, path, body }))
+    ?? (await heldRepoRoutes(board, { method, path, body }))
     ?? (await mcpRoutes(mcpDepsOf(board), method, path, body, query))
     ?? readinessAnswer(board, method, path, body)
     ?? afterMergeRoute({ stateDir: board.settings.stateDir, now: board.now }, method, path, body)
@@ -583,7 +583,7 @@ async function routeApi(board: Board, method: string, path: string, body: Json, 
  * @param board what holds the queue, the clones and the pool
  * @param request the request's method, path and body
  */
-async function movedRepoRoutes(board: Board, request: MoveRequest): Promise<[number, unknown] | undefined> {
+async function heldRepoRoutes(board: Board, request: MoveRequest): Promise<[number, unknown] | undefined> {
   const released = await repoHoldRoute({ store: board.store, clones: board.settings.clones, origins: () => warmOrigins(board.settings.clones, board.now), wake: board.wake, view: () => queueView(board) }, request.method, request.path);
   return released ?? moveRoute(moveDepsOf(board), request);
 }

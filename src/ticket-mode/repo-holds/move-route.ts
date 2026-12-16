@@ -3,7 +3,7 @@
  * `POST /api/tracker/<KEY>/move` with `{ state?, who?, confirm }` (HEY-138): a queued run of a moved repository is moved to the board that owns it, in one call.
  *
  * THE ROUTE `move_ticket` (`mcp/move-tool.ts`) POSTS. A person did this by hand for each ticket: filed it again on the other board, cancelled it here and removed it. It runs those steps in that order, and FILES BEFORE IT ACTS HERE: acting
- * here first could leave a cancelled ticket with no new one. What the owning board answered is written on the run at once (`Entry.refiled`), so a step that fails after it is finished by the same call again, which files nothing.
+ * here first could leave a cancelled ticket with no new one. A run that started while its ticket was being filed is left alone: cancelling would close the ticket under its worker. What the owning board answered is written on the run at once (`Entry.refiled`), so a step that fails after it is finished by the same call again, which files nothing.
  *
  * ONLY A RUN WITH NOTHING TO LOSE IS MOVED. A queued run can be a later round of work: with an open pull request or merged plan steps (`startedWorkOf`), cancelling its ticket would drop what answers them, as `remove` refuses to. A ticket
  * already closed is not filed again, and a tracker that cannot close it here is refused before anything is filed.
@@ -207,12 +207,21 @@ const priorityOf = (priority: number): Priority => PRIORITIES[priority - 1] ?? "
  */
 async function finish(move: Move): Promise<Answer> {
   const { deps, key, body, filed } = move;
+  if (hasStarted(deps.store.get(), key)) return [200, { key, filed, done: [], failed: `${key} started while it was being filed: stop its run, then move it again` }];
   const state = typeof body.state === "string" ? body.state.trim() : MOVED_STATE;
   const { done, failed } = await runSteps(stepsOf(move, state));
   if (failed !== undefined) return [200, { key, filed, done, failed }];
   deps.wake();
   return [200, { key, filed, state, done }];
 }
+
+/**
+ * Whether the run of `key` is on the queue and no longer queued, as its hold's release can make it while its ticket is being filed elsewhere. PURE.
+ *
+ * @param queue the queue as it is now
+ * @param key the ticket's key
+ */
+const hasStarted = (queue: Queue, key: string): boolean => queue.entries.some((entry) => entry.ticket.key === key && entry.phase !== "queued");
 
 /**
  * The steps that close the ticket here, in order: comment on it, record the move in its Decisions, move it to `state`, and take the run off the queue.

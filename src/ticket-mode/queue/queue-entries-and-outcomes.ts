@@ -252,7 +252,7 @@ export type Entry = Readonly<{
    */
   movedFrom?: StateMove;
   /**
-   * The ticket this queued run's was filed as on the board that owns its moved repository (HEY-138), written as soon as that board answers: a move whose later steps failed is finished from it, and files nothing a second time.
+   * The ticket that this queued run's ticket was filed as on the board that owns its moved repository (HEY-138), written as soon as that board answers: a move whose later steps failed is finished from it, and files nothing a second time.
    */
   refiled?: Readonly<{ key: string; url: string; board: string; repo: string; movedTo: string }>;
   /** The ticket's state type in the tracker once the run has finished, as last read. */
