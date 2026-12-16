@@ -1,17 +1,16 @@
-// no-token: declaredGhAccount -- pure: the queue and its runs are given here, and `needs_attention` is read with no health reading; no case asks which GitHub account the host declares
 /**
+ * no-token: none -- pure: the queue and its runs are given here, and nothing is read
  * module: a plan step that repeats (HEY-140): `pass <N> of step <S> (repeats)`. A merged pass queues nothing, moves the plan nowhere and, while the run is live, asks no person
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { attentionItems } from "../../mcp/needs-attention.ts";
 import { ticketWaits } from "../queue/queue-cap.ts";
 import { declare, declaredByBlockerPull } from "../queue/queue-declarations.ts";
 import { nextStepRuns, remainingStepRun } from "../queue/queue-next-step.ts";
 import { stackedStepRuns } from "../queue/queue-stacked-step.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { afterPartialMerge, currentStepOf, repeatingStepOf } from "./plan-steps.ts";
-import { workStatus } from "./pull-status-and-notes.ts";
+import { runStatus, workStatus } from "./pull-status-and-notes.ts";
 import { reasonOf } from "./run-reason.ts";
 
 const URL = "https://github.com/a11ign/a/pull/8";
@@ -43,14 +42,14 @@ test("HEY-140: a run on a repeating step is on that step, with a record of the s
   assert.equal(currentStepOf({ partial: passWords(4), stepPaths: { "1": ["a:src/"] } }), 3);
 });
 
-/** Asserts that the merged pass `pass` of step 3 queues nothing, reads Waiting with its line, and is in no item of `needs_attention`. */
+/** Asserts that the merged pass `pass` of step 3 queues nothing, reads Waiting with its line, and as its card shows it too. */
 function assertPassAsksNobody(pass: number): void {
   const entry = mergedRun(passWords(pass));
   const queue = queueOf(entry);
   assert.deepEqual(nextStepRuns(queue), [], `pass ${pass}`);
   assert.equal(remainingStepRun(entry), null, "the repeating step is not skipped over to the one after it");
   assert.equal(workStatus(entry), "waiting");
-  assert.deepEqual(attentionItems({ asks: [], queue, health: null }, 0), []);
+  assert.equal(runStatus(entry, [entry]), "waiting", "the status a `needs-you` card is made from");
   assert.equal(reasonOf(entry).line, `step 3 repeats: pass ${pass} merged; nothing queued, and the plan stays on step 3`);
 }
 

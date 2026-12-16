@@ -311,3 +311,16 @@ test("HEY-136: a run at a dialog is off the list in needs_attention as on its ca
   assert.match(dialogReason(), /^Off the escalation list: Which database\?/);
   assert.match(dialogReason({ reason: "step 2", at: NOW - HOUR }), /^Off the escalation list: step 2/);
 });
+
+/** The finished run of HEY-1 whose one pull request merged, declaring `partial`, after steps 1 and 2 of its plan. */
+const mergedPartialRun = (partial: string): ViewEntry => ({
+  ticket: { key: "HEY-1" }, phase: "finished", finishedAt: NOW - HOUR, trackerState: "started", partial, declared: { kind: "partial", remains: partial, urls: [PASS_PULL] },
+  outcome: { kind: "ready-pr", prs: [{ repo: "a", url: PASS_PULL }] }, pullStates: { [PASS_PULL]: "merged" }, steps: [{ step: 1, of: 3, prs: [] }, { step: 2, of: 3, prs: [] }],
+}) as unknown as ViewEntry;
+const PASS_PULL = "https://github.com/a11ign/a/pull/8";
+const itemsFor = (partial: string) => attentionItems({ asks: [], queue: queueOf([mergedPartialRun(partial)]), health: quiet }, NOW).map(({ kind }) => kind);
+
+test("HEY-140: a merged pass of a repeating step raises no card, where a merged step that moves the plan nowhere raises one", () => {
+  for (const pass of [1, 2]) assert.deepEqual(itemsFor(`pass ${pass} of step 3 (repeats)`), [], `pass ${pass}`);
+  assert.deepEqual(itemsFor("step 2 of 3"), ["needs-you"], "the control");
+});
