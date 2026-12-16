@@ -1,79 +1,23 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, git, the tracker, the code host and the clock are injected; nothing is spawned
-// A11-261: the sweep reads what a ticket's pushes cost in CI from the code host, keeps it on the queue, warns the worker once past the budget, and holds the run at twice it: a live run is stopped and queued again, its next round starts
-// on the board's next pass with the reason in its brief. The ticket is NBF-1 in the clone `nbl-ui-netbox`, whose `origin` names a11ign/nbl-ui-netbox; its branch is `nbf-1`.
+/**
+ * A11-261: the sweep reads what a ticket's pushes cost in CI from the code host, keeps it on the queue, warns the worker once past the budget, and holds the run at twice it: a live run is stopped and queued again, its next round starts on the
+ * board's next pass with the reason in its brief. The board is `watch.test.support.ts`'s.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { branchCiKey } from "../../plugins/fakes/code-host-ci.ts";
-import type { BranchCiRun, CodeHost } from "../../plugins/contracts/code-host.ts";
-import type { PoolDeps } from "../pool-context.ts";
-import { poolFixture } from "../pool-fixture.ts";
 import { herdrName } from "../pool.ts";
-import { ticketDir } from "../ticket-paths.ts";
-import { BRIEF_FILE } from "../worker-files.ts";
 import { logOf } from "../queue/run-log.ts";
 import { waitNote } from "../board-view/pull-status-and-notes.ts";
 import { FINISHED_READ_MS } from "./watch.ts";
 import { ciViewOf } from "./view.ts";
-import { holdReason, warnPrompt } from "./budget.ts";
+import { HOLD_GAP_MS, holdReason, warnPrompt } from "./budget.ts";
 import { PUSH_ONCE_RULE } from "./rules.ts";
 import { runsOf } from "./store.ts";
-import { withoutKeys } from "../../lib/without-keys.ts";
-
-const KEY = "NBF-1";
-const REPOSITORY = "a11ign/nbl-ui-netbox";
-const BRANCH = "nbf-1";
-const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
-const MINUTE = 60_000;
-const T0 = Date.UTC(2026, 9, 25, 10, 0, 0);
-
-/** A job on `labels` that ran for `minutes` whole minutes, started at 10:00:05. */
-const job = (labels: string[], minutes: number) => ({ labels, startedAt: "2026-10-25T10:00:05Z", completedAt: new Date(Date.parse("2026-10-25T10:00:05Z") + minutes * MINUTE).toISOString() });
-const run = (id: number, jobs: BranchCiRun["jobs"], over: Partial<BranchCiRun> = {}): BranchCiRun => ({ id, headSha: `head-${id}`, createdAt: new Date(T0 + 2 * MINUTE).toISOString(), status: "completed", jobs, ...over });
-
-/**
- * NBF-1 started and running in `w1` over a fake code host that holds `runs` for its branch, with `budget` weighted minutes. `sweep` is one `watchFeedback` and what it started; `tick` is one pass of the board.
- * The code host may be given without `readBranchCi` (`readsBranches: false`), as a plugin of contract 1.21 is.
- */
-async function board({ budget = 10, runs = [] as BranchCiRun[], readsBranches = true, finished = false, others = 0, promptAsync = undefined as ((args: string[]) => Promise<string>) | undefined } = {}) {
-  let clock = T0 + MINUTE;
-  const made = poolFixture({ keys: [KEY, ...Array.from({ length: others }, (_, n) => `NBF-${n + 2}`)], now: () => clock, tickets: { ciBudgetMinutes: budget }, max: 10 });
-  const fake = createFakeCodeHost();
-  fake.branchCi.runs.set(branchCiKey(REPOSITORY, BRANCH), runs);
-  const older = withoutKeys(fake, "readBranchCi");
-  const codeHost: CodeHost = readsBranches ? fake : older;
-  /** Set to herdr's message to have it refuse every prompt to a pane with it. */
-  const prompting: { refusal: string | null } = { refusal: null };
-  const herdr = (args: string[]): string => {
-    if (prompting.refusal !== null && args.includes("agent") && args.includes("prompt")) throw Object.assign(new Error("herdr exited 1"), { stdout: JSON.stringify({ error: { message: prompting.refusal } }) });
-    return made.herdr.run(args);
-  };
-  /** With `promptAsync`, a prompt goes to it through the async seam; everything else herdr is asked is the fixture's. */
-  const herdrAsync: PoolDeps["herdrAsync"] = async (args) => (promptAsync !== undefined && args.includes("prompt") ? promptAsync(args) : made.herdr.run(args));
-  const pool = made.restart({ codeHost, herdr, ...(promptAsync === undefined ? {} : { herdrAsync }), git: async () => `https://github.com/${REPOSITORY}.git\n` });
-  await pool.tick();
-  made.status.set(herdrName(KEY), "working");
-  await pool.tick();
-  /** The worker makes its worktree, as a started or resumed worker does, which records the repository it works in. */
-  const worktreesMade = () => made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((entry) => ({ ...entry, repos: ["nbl-ui-netbox"] })) });
-  worktreesMade();
-  if (finished) {
-    const url = `https://github.com/${REPOSITORY}/pull/1`;
-    fake.seedPull(REPOSITORY, 1);
-    made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((entry) => ({ ...entry, phase: "finished" as const, finishedAt: clock, workspace: undefined, pane: undefined, outcome: { kind: "ready-pr" as const, prs: [{ repo: "nbl-ui-netbox", url }] } })) });
-  }
-  const sweep = async () => { await pool.watchFeedback(); await flush(); await flush(); };
-  const tick = async () => { clock += MINUTE; await pool.tick(); await flush(); };
-  const prompts = () => made.herdr.calls.filter((args) => args.includes("agent") && args.includes("prompt"));
-  const closes = () => made.herdr.calls.filter((args) => args.includes("workspace") && args.includes("close"));
-  const starts = () => made.herdr.calls.filter((args) => args.includes("agent") && args.includes("start"));
-  const record = () => made.store.get().ciSpend?.[KEY];
-  const brief = () => readFileSync(join(ticketDir(made.settings, KEY), BRIEF_FILE), "utf8");
-  const advance = (ms: number) => { clock += ms; };
-  return { ...made, fake, pool, prompting, advance, sweep, tick, worktreesMade, prompts, closes, starts, record, brief, clock: () => clock };
-}
+import { board, BRANCH, job, KEY, MINUTE, REPOSITORY, run, T0 } from "./watch.test.support.ts";
 
 test("A11-261: the sweep reads the workflow runs of the ticket's branch in the clone's repository, even before a pull request exists, and keeps them on the queue", async () => {
   const rig = await board({ runs: [run(2, [job(["ubuntu-latest"], 3)], { status: "in_progress" }), run(1, [job(["macos-14"], 1), job(["ubuntu-latest"], 2)])] });
@@ -186,7 +130,8 @@ test("A11-261: a run that goes on pushing is held again at each further whole bu
   rig.worktreesMade();
   await rig.sweep();
   assert.equal(rig.closes().length, 1, "no new hold at the same multiple");
-  rig.fake.branchCi.runs.set(branchCiKey(REPOSITORY, BRANCH), [run(2, [job(["macos-14"], 1)]), run(1, [job(["macos-14"], 2)])]);
+  rig.advance(HOLD_GAP_MS);
+  rig.push(2, [job(["macos-14"], 1)]);
   await rig.sweep();
   assert.equal(rig.closes().length, 2, "held again at three times the budget");
   assert.equal(rig.record()?.held, 3);
@@ -297,7 +242,8 @@ test("A11-261: a finished run whose branch ran nothing is asked about once, not 
   await rig.sweep();
   await rig.sweep();
   assert.equal(rig.fake.branchCi.asked.length, 1);
-  assert.equal(rig.store.get().ciSpend, undefined, "and nothing is recorded for it");
+  assert.deepEqual([rig.record()?.runs, rig.record()?.historyReadAt], [{}, rig.clock()], "only that its history, which holds no run, was read");
+  assert.equal(ciViewOf(rig.store.get(), rig.entry(KEY), 10), undefined, "and the card has no CI line");
 });
 
 test("A11-261: a finished run whose branch could not be read is asked again by the next sweep, not left for the quiet time, and is counted once it can be", async () => {

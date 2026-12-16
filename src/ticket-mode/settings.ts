@@ -197,6 +197,10 @@ export type TicketSettings = Readonly<{
    */
   ciBudgetMinutes: number;
   /**
+   * Whether a ticket whose run works only in public repositories is held for its CI spend too (`tickets.ciHoldPublic`, HEY-122). False by default: their minutes are not billed, so it is warned only. Optional, so a settings object made by hand (a test's) leaves it off.
+   */
+  ciHoldPublic?: boolean;
+  /**
    * How many whole hours a BREAKING release (a changeset whose first line starts `Breaking:`) drains for: no new run starts, the live runs finish, and those still live
    * once it has passed are stopped and queued again, and the update applies (A11-90, A11-169). A release that is not breaking waits for nothing. 2 by default.
    */
@@ -836,7 +840,7 @@ export const DEFAULT_FILING_AFTER_HOURS = 6;
 export const DEFAULT_FILING_DAILY_CAP = 10;
 
 /** The whole-number limits on a worker's run, in the order they are checked: its idle time, the runs a suggestion needs (A11-435), an eval run's tokens (A11-431), its CI budget and how long an update may wait for it. */
-function workerLimitsOf(tickets: Readonly<Record<string, unknown>>): Pick<TicketSettings, "stallMinutes" | "overlapReserveMinutes" | "stallTimeoutHours" | "filing" | "idleFill" | "operator" | "suggestMinSample" | "evalTokenCap" | "ciBudgetMinutes" | "updateMaxDeferHours"> {
+function workerLimitsOf(tickets: Readonly<Record<string, unknown>>): Pick<TicketSettings, "stallMinutes" | "overlapReserveMinutes" | "stallTimeoutHours" | "filing" | "idleFill" | "operator" | "suggestMinSample" | "evalTokenCap" | "ciBudgetMinutes" | "ciHoldPublic" | "updateMaxDeferHours"> {
   return {
     stallMinutes: positiveInteger(tickets.stallMinutes, "tickets.stallMinutes", 30),
     overlapReserveMinutes: positiveInteger(tickets.overlapReserveMinutes, "tickets.overlapReserveMinutes", DEFAULT_OVERLAP_RESERVE_MINUTES),
@@ -844,7 +848,7 @@ function workerLimitsOf(tickets: Readonly<Record<string, unknown>>): Pick<Ticket
     filing: filingOf(tickets.filing), idleFill: idleFillOf(tickets.idleFill), operator: operatorSettingsOf(tickets.operator),
     suggestMinSample: positiveInteger(tickets.suggestMinSample, "tickets.suggestMinSample", 20),
     evalTokenCap: positiveInteger(tickets.evalTokenCap, "tickets.evalTokenCap", DEFAULT_EVAL_TOKEN_CAP),
-    ciBudgetMinutes: nonNegativeInteger(tickets.ciBudgetMinutes, "tickets.ciBudgetMinutes", DEFAULT_CI_BUDGET_MINUTES),
+    ...ciLimitsOf(tickets),
     updateMaxDeferHours: positiveInteger(tickets.updateMaxDeferHours, "tickets.updateMaxDeferHours", 2),
   };
 }
@@ -949,6 +953,13 @@ function operatorBudget(value: unknown): number {
   if (value === undefined) return DEFAULT_OPERATOR.maxBudgetUsd;
   if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) throw new TicketSettingsRefusal("tickets.operator.maxBudgetUsd", `must be a number of dollars above 0, not ${JSON.stringify(value)}`);
   return value;
+}
+
+/** The two CI keys of the `tickets` block: `ciBudgetMinutes` and `ciHoldPublic`, refused by name. The board's start reads them with this, and so does each CI sweep (`ci-spend/live-settings.ts`). */
+export function ciLimitsOf(tickets: Readonly<Record<string, unknown>>): Readonly<{ ciBudgetMinutes: number; ciHoldPublic: boolean }> {
+  const ciHoldPublic = tickets.ciHoldPublic === undefined ? false : tickets.ciHoldPublic;
+  if (typeof ciHoldPublic !== "boolean") throw new TicketSettingsRefusal("tickets.ciHoldPublic", `must be true or false, not ${JSON.stringify(ciHoldPublic)}`);
+  return { ciBudgetMinutes: nonNegativeInteger(tickets.ciBudgetMinutes, "tickets.ciBudgetMinutes", DEFAULT_CI_BUDGET_MINUTES), ciHoldPublic };
 }
 
 /** A whole number of 0 or more read from the host file as `value`, named `field` when refused, or `fallback` when the key is absent: for a setting where 0 is "off". */

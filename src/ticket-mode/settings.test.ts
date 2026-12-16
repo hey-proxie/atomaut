@@ -76,6 +76,7 @@ test("the `tickets` block and `stateDir` override the defaults", () => {
     suggestMinSample: 20,
     evalTokenCap: 300_000_000,
     ciBudgetMinutes: 300,
+    ciHoldPublic: false,
     updateMaxDeferHours: 2,
     reviewComments: [],
   });
@@ -668,6 +669,12 @@ test("A11-435: a machine names how many past runs of a kind the queue footer nee
   for (const suggestMinSample of [0, 2.5, "20"]) {
     assert.throws(() => parseTicketSettings({ clones, tickets: { suggestMinSample } }), /`tickets\.suggestMinSample` in the host file must be a whole number of 1 or more/);
   }
+});
+
+test("HEY-122: tickets.ciHoldPublic is true or false, off by default", () => {
+  assert.equal(parseTicketSettings({ clones }).ciHoldPublic, false);
+  assert.equal(parseTicketSettings({ clones, tickets: { ciHoldPublic: true } }).ciHoldPublic, true);
+  for (const refused of [1, "true", null]) assert.throws(() => parseTicketSettings({ clones, tickets: { ciHoldPublic: refused } }), /tickets\.ciHoldPublic.*must be true or false/, String(refused));
 });
 
 test("HEY-123: a port past 65535, which `listen` would throw on at every start, is refused by its field, so the start is not restarted", () => {

@@ -1,18 +1,20 @@
 // module: what the board keeps of each ticket's CI (A11-261, `Queue.ciSpend`) -- the workflow runs read from its branch, whether it was warned, and how far it has been held -- PURE
 //
 // KEPT ON THE QUEUE BY TICKET, beside the run log (ADR 0013), because a ticket's pushes outlive any one run of it: a run that is dropped or retried keeps its ticket's total. A COMPLETED RUN IS SETTLED: its jobs are kept, and it is never
-// asked about again. The tickets that left the queue keep their record up to {@link GONE_TICKETS_MAX}, as the run log keeps its.
+// asked about again. The tickets that left the queue keep their record up to {@link GONE_TICKETS_MAX}, as the run log keeps its. When the history was first read and the ticket last held are kept too (HEY-122), so a restart forgets neither.
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { withoutKeys } from "../../lib/without-keys.ts";
 
 /** The most tickets kept that are no longer on the queue (dismissed or removed): the ones read most recently. */
 export const GONE_TICKETS_MAX = 50;
 
 /**
  * What the board holds of one ticket's CI: the workflow runs of its branch by run id (every repository the ticket is worked in; a run id is unique across them), when it was last read, the total weighted minutes it was warned at (`warned`), and the
- * multiple of its budget it was last held at (`held`, 2 for the first hold at twice the budget).
+ * multiple of its budget it was last held at (`held`, 2 for the first hold at twice the budget) with the budget it was a multiple of (`heldBudget`). `heldAt` is when the board last held the run, and is unset for a multiple recorded without a
+ * hold. `historyReadAt` is when the first read every repository answered began. `advisory` is set while the run works only in public repositories, whose ticket is warned and never held.
  */
-export type TicketCi = Readonly<{ runs: Readonly<Record<string, BranchCiRun>>; readAt: number; warned?: number; held?: number }>;
+export type TicketCi = Readonly<{ runs: Readonly<Record<string, BranchCiRun>>; readAt: number; warned?: number; held?: number; heldBudget?: number; heldAt?: number; historyReadAt?: number; advisory?: true }>;
 
 /**
  * Why a queued run is held back, and for how long: the reason the card and the next round's brief give (`reason`), when it was held (`at`), and how many passes of the board have gone by (`passes`). Once {@link HOLD_PASSES} have, the hold
@@ -30,10 +32,14 @@ export const runsOf = (queue: Queue, key: string): readonly BranchCiRun[] => Obj
 export const settledIds = (queue: Queue, key: string): ReadonlySet<number> =>
   new Set(runsOf(queue, key).filter((run) => run.status === "completed").map((run) => run.id));
 
-/** Record `read` as the ticket's runs, merged with what is held, at `now`. Written even when nothing changed but the time: callers compare before they update. PURE. */
-export function recordRuns(queue: Queue, key: string, read: readonly BranchCiRun[], now: number): Queue {
+/**
+ * Record `read` in `queue` as the runs of ticket `key`, merged with what is held, at `now`. `fullSince` is when the read began, given for a read every repository answered: the first of them is kept as `historyReadAt`. Written even when nothing
+ * changed but the time: callers compare before they update. PURE.
+ */
+export function recordRuns(queue: Queue, key: string, read: readonly BranchCiRun[], now: number, fullSince?: number): Queue {
   const held = queue.ciSpend?.[key];
-  const next: TicketCi = { ...held, runs: mergedRuns(held?.runs ?? {}, read), readAt: now };
+  const historyReadAt = held?.historyReadAt ?? fullSince;
+  const next: TicketCi = { ...held, runs: mergedRuns(held?.runs ?? {}, read), readAt: now, ...(historyReadAt === undefined ? {} : { historyReadAt }) };
   return { ...queue, ciSpend: withoutOldGone(queue, { ...queue.ciSpend, [key]: next }) };
 }
 
@@ -51,18 +57,35 @@ export function mergedRuns(held: Readonly<Record<string, BranchCiRun>>, read: re
   return merged;
 }
 
-/** Record that the ticket was warned at `weighted` minutes, or held at `multiple` times its budget (with the warning, if it had none). PURE. */
-export function recordBudgetStep(queue: Queue, key: string, step: Readonly<{ warned: number; held?: number }>): Queue {
+/** What a step of the budget records: the total the worker was warned at, the multiple the ticket is held for and the budget it is of, and when the run was held. */
+export type BudgetStepRecord = Pick<TicketCi, "warned" | "held" | "heldBudget" | "heldAt">;
+
+/** Record in `queue`, on ticket `key`, the `step` taken: a warning, a hold (with the warning, if the ticket had none) or a multiple taken as held without one. The first warning stays. PURE. */
+export function recordBudgetStep(queue: Queue, key: string, step: BudgetStepRecord): Queue {
   const held = queue.ciSpend?.[key];
   if (held === undefined) return queue;
-  return { ...queue, ciSpend: { ...queue.ciSpend, [key]: { ...held, warned: held.warned ?? step.warned, ...(step.held === undefined ? {} : { held: step.held }) } } };
+  const warned = held.warned ?? step.warned;
+  return { ...queue, ciSpend: { ...queue.ciSpend, [key]: { ...held, ...step, ...(warned === undefined ? {} : { warned }) } } };
 }
 
-/** The records with those of tickets no longer on the queue cut to the {@link GONE_TICKETS_MAX} read most recently. PURE. */
+/** Record in `queue` whether ticket `key` is `advisory`, leaving it as it was when it already says so. PURE. */
+export function recordAdvisory(queue: Queue, key: string, { advisory }: Readonly<{ advisory: boolean }>): Queue {
+  const held = queue.ciSpend?.[key];
+  if (held === undefined || (held.advisory === true) === advisory) return queue;
+  return { ...queue, ciSpend: { ...queue.ciSpend, [key]: advisory ? { ...held, advisory } : withoutKeys(held, "advisory") } };
+}
+
+/** The `records` with those of tickets no longer on `queue` cut to {@link GONE_TICKETS_MAX}: the ones that hold runs first, so that a ticket which ran nothing takes no total's place, and then the ones read most recently. PURE. */
 function withoutOldGone(queue: Queue, records: Readonly<Record<string, TicketCi>>): Readonly<Record<string, TicketCi>> {
   const onQueue = new Set(queue.entries.map((entry) => entry.ticket.key));
   const gone = Object.keys(records).filter((key) => !onQueue.has(key));
   if (gone.length <= GONE_TICKETS_MAX) return records;
-  const dropped = new Set(gone.map((key, order) => ({ key, order })).sort((a, b) => records[b.key]!.readAt - records[a.key]!.readAt || b.order - a.order).slice(GONE_TICKETS_MAX).map(({ key }) => key));
+  const dropped = new Set(gone.map((key, order) => ({ key, order })).sort((a, b) => worthKeeping(records[a.key]!, records[b.key]!) || b.order - a.order).slice(GONE_TICKETS_MAX).map(({ key }) => key));
   return Object.fromEntries(Object.entries(records).filter(([key]) => !dropped.has(key)));
 }
+
+/** Order `a` and `b` with the record to keep first: one that holds a run before one that holds none, then the one read last. */
+const worthKeeping = (a: TicketCi, b: TicketCi): number => ranOf(b) - ranOf(a) || b.readAt - a.readAt;
+
+/** 1 for a `record` that holds a run, 0 for one that holds none. */
+const ranOf = (record: TicketCi): number => (Object.keys(record.runs).length > 0 ? 1 : 0);
