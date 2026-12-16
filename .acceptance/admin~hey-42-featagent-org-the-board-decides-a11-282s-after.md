@@ -3,6 +3,7 @@ The board decides A11-282's After-merge check from its own readings: a new windo
 Acceptance:
 ```bash
 npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/after-merge/loop-hour.test.ts src/ticket-mode/after-merge/adopted.test.ts src/ticket-mode/after-merge/observe-loop-hour.test.ts src/ticket-mode/checks-command.test.ts src/ticket-mode/loop-minutes.test.ts src/ticket-mode/after-merge/plan-section.test.ts
+pnpm --dir ui install --frozen-lockfile --ignore-scripts >/dev/null
 pnpm --dir ui exec rstest run --config rstest.config.ts src/shell/sidebar-reads.test.tsx
 ```
 
