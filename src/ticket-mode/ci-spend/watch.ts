@@ -212,35 +212,34 @@ function sayOnce(ctx: PoolContext, topic: string, line: string): void {
 
 /**
  * Read the workflow runs of the branch of `entry`'s ticket in each repository its run works in, with `readBranchCi`, and record on `ctx`'s queue what changed, or that the history was read in full for the first time (of a branch that has run nothing
- * too: the runs it gains later are new). A repository the code host cannot be asked about is said once, leaves what is held as it is, and leaves the history unread. A repository that names none on the code host has no CI there, and does not.
+ * too: the runs it gains later are new). A repository that cannot be named, or that the code host cannot be asked about, is said once, leaves what is held as it is, and leaves the history unread.
  */
 async function readTicket(ctx: PoolContext, entry: Entry, readBranchCi: NonNullable<PoolContext["codeHost"]["readBranchCi"]>): Promise<void> {
   const { store, now } = ctx;
   const key = entry.ticket.key;
   const read: BranchCiRun[] = [];
-  let everyRepoNamed = true;
-  let everyReadAnswered = true;
+  let readInFull = true;
   const began = now();
   noteTime(lastTried, ctx, key, began);
   for (const repo of entry.repos ?? []) {
     const repository = await fullNameOf(ctx, repo);
     if (repository === null) {
       sayOnce(ctx, `${key} ${repo} clone`, `${key}: ${repo} names no repository on the code host, so its CI was not read`);
-      everyRepoNamed = false;
+      readInFull = false;
       continue;
     }
     const runs = await readBranchCi(repository, entry.ticket.branch, settledIds(store.get(), key));
     if (runs === null) {
       sayOnce(ctx, `${key} ${repository} read`, `${key}: the workflow runs on ${entry.ticket.branch} in ${repository} could not be read, so its CI was not counted; the next sweep asks again`);
-      everyReadAnswered = false;
+      readInFull = false;
     } else read.push(...runs);
   }
   // Only a read that every repository answered keeps a finished run's CI from being asked again for a while: a failed one is tried by the next sweep, as the log says.
-  if (everyRepoNamed && everyReadAnswered) noteTime(lastRead, ctx, key, now());
+  if (readInFull) noteTime(lastRead, ctx, key, now());
   const record = store.get().ciSpend?.[key];
   const held = record?.runs ?? {};
-  const firstFull = everyReadAnswered && record?.historyReadAt === undefined;
-  if (firstFull || JSON.stringify(mergedRuns(held, read)) !== JSON.stringify(held)) update(ctx, (queue) => recordRuns(queue, key, read, now(), everyReadAnswered ? began : undefined));
+  const firstFull = readInFull && record?.historyReadAt === undefined;
+  if (firstFull || JSON.stringify(mergedRuns(held, read)) !== JSON.stringify(held)) update(ctx, (queue) => recordRuns(queue, key, read, now(), readInFull ? began : undefined));
 }
 
 /** Record `key` at `now` in the pool's `times`. */

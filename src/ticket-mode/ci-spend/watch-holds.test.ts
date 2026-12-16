@@ -285,3 +285,13 @@ test("HEY-122: a re-run's jobs are new CI and hold the ticket, though its run ke
   assert.equal(rig.closes().length, 1);
   assert.equal(rig.entry(KEY).ciHold?.reason, holdReason(80, 10, 8));
 });
+
+test("HEY-122: a repository that cannot be named leaves the history unread, so new CI in the others warns and holds nothing", async () => {
+  const rig = await board({ budget: 10 });
+  rig.store.set({ ...rig.store.get(), entries: rig.store.get().entries.map((entry) => ({ ...entry, repos: ["nbl-ui-netbox", "a-clone-the-board-has-none-of"] })) });
+  await rig.sweep();
+  rig.push(1, [job(["macos-14"], 3)]);
+  await rig.sweep();
+  neverHeld(rig);
+  assert.deepEqual([rig.record()?.warned, rig.record()?.historyReadAt, rig.prompts().length], [30, undefined, 1]);
+});
