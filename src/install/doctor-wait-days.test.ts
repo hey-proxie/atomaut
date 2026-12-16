@@ -51,6 +51,7 @@ test("HEY-33: a short history states no pass or fail for the week, though a day 
   const week = named(rows, "queued waits week");
   assert.deepEqual([week.detail, week.warning], ["3 of 7 days recorded; no pass or fail until 7", undefined]);
   assert.equal(rows.length, 4);
+  assert.equal(named(rows, "queued waits 2026-12-15").warning, true);
 });
 
 test("HEY-33: a day before the last seven is not counted, and a missed day is not covered", () => {
