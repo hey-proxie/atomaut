@@ -30,8 +30,17 @@ export function confirmedMerges(ctx: PoolContext): ReadonlySet<string> {
 export function askAboutLongWaits(ctx: PoolContext, held: readonly RecordedWait[], at: number): void {
   const pulls = ASKED.get(ctx) ?? new Map<string, Asked>();
   ASKED.set(ctx, pulls);
+  forgetUnwaited(pulls, held);
   for (const wait of held) {
     if (wait.pull !== undefined && isWorthAsking(wait, pulls.get(wait.pull), at)) void ask(ctx, wait.pull, at);
+  }
+}
+
+/** Drop from `pulls` those no `held` wait names any more and not yet confirmed: two reads count only while a run waits, so one taken during an earlier wait is not the first of a later one. */
+function forgetUnwaited(pulls: Map<string, Asked>, held: readonly RecordedWait[]): void {
+  const waitedOn = new Set(held.map(({ pull }) => pull));
+  for (const [url, asked] of pulls) {
+    if (!asked.confirmed && !waitedOn.has(url)) pulls.delete(url);
   }
 }
 
@@ -49,7 +58,7 @@ async function ask(ctx: PoolContext, url: string, at: number): Promise<void> {
     log(`a run has waited long on the files of ${url}, and its state could not be read${read.ok ? "" : ` (${messageOf(read.error).split("\n")[0]})`}, so the wait is not recorded as on merged files`);
     return;
   }
-  pulls?.set(url, answered(before, read.value, at));
+  if (pulls?.has(url)) pulls.set(url, answered(before, read.value, at));
 }
 
 /** What is noted of a pull request the host said is in `state` at `at`, after what was noted `before`. PURE. */

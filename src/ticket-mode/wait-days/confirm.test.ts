@@ -52,3 +52,9 @@ test("HEY-33: a holder's merged pull request that lost its recorded files is sti
   assert.equal(asked.length, 2);
   assert.deepEqual([wait.pull, wait.merged], [MERGED_PULL, true]);
 });
+
+test("HEY-33: a read that said merged during a wait that ended is not the first of the two for a later wait", async () => {
+  const gone = replace(held(), "A11-229", ({ waitSince: _since, ...entry }) => entry);
+  const { asked, wait } = await passes(["15:15", "15:20", "15:30", "15:35"], ["MERGED", "MERGED"], (clock) => (clock === "15:20" ? gone : held()));
+  assert.deepEqual([asked.length, wait.merged], [2, false]);
+});
