@@ -53,8 +53,8 @@ export const DEFINITIONS = [
   "WAKE: a delivery that started a model turn (wakes-per-row's definition). `deliveryLagMs` is delivery minus the time `wake` typed the order, when the ledger line pairs (not the gate's deferral, which no record keeps).",
   "WAKE OUTCOME (`outcome`, `runId` of a wake, agent-org#487, INFERRED from what the session issued between the order and its last turn, `wakeOutcomes`): `wrote` when the session issued a write verb (`gh issue|pr edit|comment|close|reopen|create|ready|merge|review`, from the ledger, or read off a turn's command text), or edited a file or ran `git commit|push` (a turn's `repoWrite`); else `escalated` when it ran `prompt:session` to another session (the two send logs name the sender); else `no-op`. A wake that did both is `wrote`. `null` when it cannot be told, never `no-op`: the ledger's hour is short in the store or uncounted (`countedHours`), the turns issued `gh` commands (`ghCommands`) and the ledger holds none of the session's calls in the window, the window holds a call whose verb the ledger does not keep (`gh api ...`), a turn was stored before `repoWrite` and `ghCommands` or names no transcript, or a send of an unnamed sender falls in it. ABSENT: not yet derived (a window still open). `runId` is the session id that ran the wake (the transcript's file name, the key `plugins/github/wrapper/gh` writes on each ledger line); `null` when the first turn names none.",
   "WALL-CLOCK OF A TURN (inferred): from the record before its first block to its last block. That record is stamped after a tool call ends, so the call is NOT in it: it is the model's own time.",
-  "TOOL TIME OF A TURN (`toolMs`, measured): when the message follows a tool call, from the last block of the message before it to the tool's result record; `null` when it follows no tool call, never 0. A turn that follows an order or a prompt has none, and so does the first turn of a read when nothing was carried to say when the call began.",
-  "TOOL CALL OF A TURN (`toolCall`, measured, HEY-134): what `toolMs` timed: the calls of the previous message of the same thread. `tools` is each call's tool name; `commands` is the head of each `Bash` call among them, in order: up to 3 words of its first command that runs a check (`check-kind.ts`), else of its first that is not `cd`, `pushd`, `export` or `set`, past `VAR=value`, `timeout`, `time`, `env` and `nice`, stopped before a quoted body, a `=` value, a redirection or a URL with a login (`\"\"` when no command can be read). It is never the whole command. `null` when `toolMs` is `null`; an ABSENT field is a turn stored before the reader, which is UNKNOWN and never zero time.",
+  "TOOL TIME OF A TURN (`toolMs`, measured): when the message follows a tool call, from the last block of the message before it to the tool's result record; `null` when it follows no tool call, never 0. A turn that follows an order or a prompt has none, and so does the first turn of a read when nothing was carried to say when the call began. A read carries the call and the results it has seen (HEY-134), so a reply read in a later run than its result is timed too.",
+  "TOOL CALL OF A TURN (`toolCall`, measured, HEY-134): what `toolMs` timed: the calls of the previous message of the same thread. `tools` is each call's tool name; `commands` is the head of each `Bash` call among them, in order: the head of its first command that runs a check (`check-kind.ts`), else of its first that is not `cd`, `pushd`, `export` or `set`: the program past `VAR=value`, the shell's keywords and the wrappers `timeout`, `time`, `env`, `nice`, `ionice` and `nohup`, and, only for package runners, `git`, `gh`, `node`, `agent-org` and the check programs, up to 2 words more, stopped before a quoted body, a `=` value, a redirection or a URL with a login; comments and heredoc bodies are not commands (`\"\"` when no command can be read). It is never the whole command. `null` when `toolMs` is `null`; an ABSENT field is a turn stored before the reader, which is UNKNOWN and never zero time.",
   "TOOL READ (`toolRead`, measured): on the turn that CARRIES a result, the growth of the window the result caused: this turn's `input + cacheRead + cacheWrite5m + cacheWrite1h`, less the previous message's, less the previous message's own `output` (which re-enters the window the same way). Present only when the previous message called `Read`, `Grep` or `Glob`; `tool` is that tool, or `mixed` when the message called more than one tool (any mix with a tool that is not one of the three is in it too), and `tokens` is `null` (never 0) when the window cannot be read that way: a prompt, an order or a compaction came between, the window shrank, or the previous message is not in the store. `null` on a turn stored by this reader means no such call preceded it; an ABSENT field is a turn stored before the reader, which says nothing.",
   "COST: tokens x the rate in PRICES, cache writes at the 1-hour rate when the split is absent (every transcript seen writes 1-hour). `null` for a model with no price. A STORED `costUsd` IS A FIRST READING, priced at the rates of the day it was ingested (the stored value switched cache-read pricing from $0.20 to $0.10 on 2026-10-08), so a sum of stored `costUsd` over the raw file is wrong for that reason as well as for the duplicate ids under SUPERSEDED: `repriceEvents` reprices every turn at read and `trace cost` is the command that sums.",
   "GITHUB EVENT: what GitHub's REST API holds of a row or pull request (`source: github`, session `github`): filed/opened, claimed/released (the claim-record comments), labeled/unlabeled for an order to a session or a hold, ready_for_review, reviewed (state, and the head it was posted on), head_moved, ci_run, added_to_merge_queue, removed_from_merge_queue, merged, closed.",
@@ -209,14 +209,28 @@ export function eventsOfTranscript({ text, file, ledger, rowRepo, carry = null, 
   const owner = (at: number) => placed.findLast((wake) => wake.at <= at) ?? carry?.owner
     ?? { id: null, ...subjectOfSession(session, rowRepo), cause: null, causeKey: null };
   const priorAt = carry?.lastAt ?? null;
+  const lead = carry?.sinceCall ?? [];
   const calls = callsBeforeOf({ records, groups: groups.filter((group) => !held.includes(group)), end: settled.length, carried: carry?.previous ?? null });
-  events.push(...turnsOf({ records, groups: groups.filter((group) => !held.includes(group)), session, transcript: transcriptId(file), owner, priorAt, rowRepo, before: calls.byMessage }), ...compactionsOf(settled, session, owner, transcriptId(file)));
+  events.push(...turnsOf({ records, groups: groups.filter((group) => !held.includes(group)), session, transcript: transcriptId(file), owner, priorAt, lead, rowRepo, before: calls.byMessage }), ...compactionsOf(settled, session, owner, transcriptId(file)));
   const lastAt = settled.findLast((candidate) => !Number.isNaN(candidate.at))?.at ?? priorAt;
   const remembered = [...used, ...spent].filter((entry) => latest === null || entry.at >= latest.at - LEDGER_MEMORY_MS);
   return {
     session, events, unreadable: unreadable.filter((start) => start < boundary || start === tail).length, consumed: boundary, held: held.length, settleAt,
-    carry: { session: carry?.session ?? named, owner: latest, lastAt, used: remembered, previous: calls.previous }, namedLate: carry !== null && carry.session === null && named !== null,
+    carry: { session: carry?.session ?? named, owner: latest, lastAt, used: remembered, previous: calls.previous, sinceCall: sinceLastAssistant([...lead, ...settled]) }, namedLate: carry !== null && carry.session === null && named !== null,
   };
+}
+
+/** What of `records` a later read needs to time the call its first message follows: the last assistant record and the user records after it, bare of what they said. */
+function sinceLastAssistant(records: Rec[]): Rec[] {
+  const from = Math.max(0, records.findLastIndex(({ record }) => record?.type === "assistant"));
+  return records.slice(from).filter(({ at, record }) => !Number.isNaN(at) && (record?.type === "assistant" || record?.type === "user")).map(bareRecord);
+}
+
+/** `whole` with only what timing reads of it: its time, its type, and whether it answers a tool call. */
+function bareRecord(whole: Rec): Rec {
+  const { record } = whole;
+  const answers = record.type === "user" && holdsToolResult(record) ? [{ type: "tool_result" }] : [];
+  return { ...whole, record: { type: record.type, message: { content: answers } } };
 }
 
 function placedWake(wake: ReturnType<typeof matchLedger>["wakes"][number], { ledger, session, rowRepo }: { ledger: LedgerEntry[]; session: string; rowRepo: string; }) {
@@ -295,18 +309,20 @@ type Owner = (at: number) => { id: string | null; row: number | null; pr: number
 const listedBy = ({ rows, prs }: { rows?: number[]; prs?: number[]; }) => ({ ...(rows ? { rows } : {}), ...(prs ? { prs } : {}) });
 
 /**
- * One turn per `message.id`, from its last record. `priorAt` is the time of the record before this read began, for the wall-clock of a turn that is the first thing in it.
+ * One turn per `message.id`, from its last record. `priorAt` is the time of the record before this read began, for the wall-clock of a turn that is the first thing in it, and `lead`
+ * what that read left of the call this one's first message may follow (`sinceLastAssistant`).
  */
-function turnsOf({ records, groups, session, transcript, owner, priorAt, rowRepo, before: callsBefore }: { records: Rec[]; groups: MessageGroup[]; session: string; transcript: string; owner: Owner; priorAt: number | null; rowRepo: string; before: Map<string, CallBefore>; }): TraceEvent[] {
+function turnsOf({ records, groups, session, transcript, owner, priorAt, lead, rowRepo, before: callsBefore }: { records: Rec[]; groups: MessageGroup[]; session: string; transcript: string; owner: Owner; priorAt: number | null; lead: Rec[]; rowRepo: string; before: Map<string, CallBefore>; }): TraceEvent[] {
   const timeBefore = recordBefore(records, priorAt);
-  const assistantAt = assistantBefore(records, priorAt);
+  const timeline = [...lead, ...records];
+  const assistantAt = assistantBefore(timeline, priorAt);
   return groups.map(({ id: messageId, first, last, record }) => {
     const endedAt = records[last].at;
     const previous = timeBefore[first];
     const tokens = tokensOf(record.message.usage);
     const own = owner(endedAt);
     const blocks = blocksOf(records, { id: messageId, first, last });
-    const toolMs = toolMsBefore(records, first, assistantAt[first]);
+    const toolMs = toolMsBefore(timeline, lead.length + first, assistantAt[lead.length + first]);
     const { toolRead = null, toolCall = null } = callsBefore.get(messageId) ?? {};
     return {
       id: `turn:${messageId}`, kind: "turn", source: "transcript", at: endedAt, session, transcript, row: own.row, pr: own.pr, repo: own.repo, ...listedBy(own), cause: own.cause,

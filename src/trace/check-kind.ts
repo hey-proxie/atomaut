@@ -16,8 +16,7 @@ const PROGRAM_KINDS = new Map<string, CheckKind>([["rstest", "test"], ["vitest",
 export function checkKindOf(head: string): CheckKind | null {
   const [first, ...rest] = head.split(" ");
   if (first === "pnpm" || first === "npm") return packageKindOf(first, rest);
-  const program = first === "npx" ? rest.find((word) => !word.startsWith("-")) : first;
-  return PROGRAM_KINDS.get(program ?? "") ?? null;
+  return PROGRAM_KINDS.get(first === "npx" ? rest[0] : first) ?? null;
 }
 
 /** What `manager` runs, given its `verb` and `operand`: `pnpm` runs a program by its bare name as well as a script, `npm` does not. */

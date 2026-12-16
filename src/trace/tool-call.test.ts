@@ -16,7 +16,9 @@ type Block = { id: string; content: object; side?: boolean };
 const message = (second: number, { id, content, side = false }: Block) => JSON.stringify({ type: "assistant", timestamp: stamp(second), isSidechain: side, message: { id, model: "claude-sonnet-5-5", role: "assistant", content: [content], usage } });
 const result = (second: number, thread: "main" | "side" = "main") => JSON.stringify({ type: "user", timestamp: stamp(second), isSidechain: thread === "side", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "t", content: "ok" }] } });
 
-const read = (lines: string[], carry: Carry | null = null) => eventsOfTranscript({ text: lines.join("\n"), file: "t.jsonl", ledger: [], rowRepo: "a11ign/a11ign", carry });
+const read = (lines: string[], carry: Carry | null = null, now?: number) => eventsOfTranscript({ text: lines.join("\n"), file: "t.jsonl", ledger: [], rowRepo: "a11ign/a11ign", carry, now });
+/** What the next run is handed: `carry` as the state file holds it. */
+const saved = (carry: Carry): Carry => JSON.parse(JSON.stringify(carry));
 const turn = (events: TraceEvent[], id: string) => events.find((event) => event.id === `turn:${id}`);
 
 const CHECK = [order(0), message(5, { id: "m1", content: bash("cd x && pnpm run check:changed 2>&1 | tail") }), result(65), message(70, { id: "m2", content: said }), result(71)];
@@ -44,8 +46,7 @@ test("parallel calls are all named, and only the Bash ones have a command", () =
 
 test("a read resumed between the call and its result still names the call", () => {
   const first = read(CHECK.slice(0, 2));
-  const carried: Carry = JSON.parse(JSON.stringify(first.carry));
-  assert.deepEqual(turn(read(CHECK.slice(2), carried).events, "m2")?.toolCall, NAMED);
+  assert.deepEqual(turn(read(CHECK.slice(2), saved(first.carry)).events, "m2")?.toolCall, NAMED);
 });
 
 test("a sidechain call is named on the next sidechain turn, not on the main thread's", () => {
@@ -53,4 +54,29 @@ test("a sidechain call is named on the next sidechain turn, not on the main thre
   const { events } = read(lines);
   assert.deepEqual(turn(events, "s2")?.toolCall?.commands, ["npm run lint"]);
   assert.deepEqual(turn(events, "m2")?.toolCall?.commands, ["npm test"]);
+});
+
+const timed = (events: TraceEvent[]) => [turn(events, "m2")?.toolMs, turn(events, "m2")?.toolCall];
+
+test("a read that ends after the result, before the reply is written, still times and names the call", () => {
+  const first = read(CHECK.slice(0, 3));
+  assert.deepEqual(timed(read(CHECK.slice(3), saved(first.carry)).events), [60_000, NAMED]);
+});
+
+test("a reply held back as too young is timed and named by the later run that reads it", () => {
+  const head = CHECK.slice(0, 4).join("\n");
+  const first = read(CHECK.slice(0, 4), null, Date.parse(stamp(75)));
+  assert.equal(turn(first.events, "m2"), undefined, "POSITIVE CONTROL: the reply is held");
+  const rest = head.slice(first.consumed).split("\n");
+  assert.deepEqual(timed(read(rest, saved(first.carry)).events), [60_000, NAMED]);
+});
+
+test("a read that ends between two parallel results times the call from the message that made it", () => {
+  const lines = [order(0), message(5, { id: "m1", content: bash("npm test") }), result(20), result(65), message(70, { id: "m2", content: said })];
+  assert.equal(turn(read(lines.slice(3), saved(read(lines.slice(0, 3)).carry)).events, "m2")?.toolMs, 60_000);
+});
+
+test("a prompt read before its reply still means no tool ran before the reply", () => {
+  const first = read([...CHECK.slice(0, 3), order(68)]);
+  assert.deepEqual(timed(read([message(70, { id: "m2", content: said })], saved(first.carry)).events), [null, null]);
 });

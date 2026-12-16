@@ -20,15 +20,15 @@ export const DEFINITIONS = [
   "RUN: one session (`event.session`). Its turns are those in the window; a subagent's (sidechain) turns are left out.",
   "CHECK TIME: the `toolMs` of a turn whose `toolCall.commands` holds a check. A turn counts once, toward the kind of its first such command, so the kinds add up to `all`.",
   "KINDS, read off the command head, for scripts run by pnpm or npm: `check-changed` (`[run] check:changed`), `test` (`[run] test` or `ui:test`, `rstest`, `vitest`), `lint` (`[run] lint`, `eslint`), `typecheck` (`[run] typecheck` or `ui:typecheck`, `tsc`); a program also behind a runner (`pnpm`, `exec` and their like).",
-  "A FLOOR: one command of a line is read, its first check, so a line's whole time counts toward that check (`pnpm test && pnpm run lint` is `test`); a command run another way (`node --test`, `pnpm --dir ui test`) is none, and a call run in the background is timed to its launch, not its end.",
-  "MEASURED RUN: every turn of it in the window that has a tool time names its tool call. A run with a turn that does not (stored before `toolCall`, or a Codex session) is UNMEASURED, listed apart and in no figure: never zero.",
+  "A FLOOR: one command of a line is read, its first check, so a line's whole time counts toward that check (`pnpm test && pnpm run lint` is `test`); a command run another way (`node --test`, `bash -c`, a script that runs checks) is none, and a call run in the background is timed to its launch, not its end.",
+  "MEASURED RUN: every turn of it in the window that has a tool time names its tool call. A run with a turn that does not, or with no turn stored with `toolCall` (stored before the field, or a Codex session), is UNMEASURED, listed apart and in no figure: never zero.",
 ];
 
 const MEDIAN = 50;
 const P90 = 90;
 const MS_PER_SECOND = 1000;
 
-export type Figures = { runsWithTime: number; medianMs: number | null; p90Ms: number | null; totalMs: number };
+export type Figures = { runsWithTime: number; medianMs: number | null; p90Ms: number | null; totalMs: number | null };
 export type CheckTime = { measuredRuns: number; unmeasuredRuns: string[]; kinds: Record<CheckKind | "all", Figures> };
 export type Window = { since?: number; until?: number };
 
@@ -55,8 +55,8 @@ function timeFlag(name: string, value: string | undefined): number | undefined {
  */
 export function checkTime(events: TraceEvent[], window: Window = {}): CheckTime {
   const runs = [...turnsByRun(events, window)];
-  const unmeasured = runs.filter(([, turns]) => turns.some(isUnnamed));
-  const measured = runs.filter(([, turns]) => !turns.some(isUnnamed)).map(([, turns]) => turns);
+  const unmeasured = runs.filter(([, turns]) => !isMeasured(turns));
+  const measured = runs.filter(([, turns]) => isMeasured(turns)).map(([, turns]) => turns);
   return { measuredRuns: measured.length, unmeasuredRuns: unmeasured.map(([session]) => session).sort(), kinds: kindFigures(measured) };
 }
 
@@ -68,6 +68,9 @@ function turnsByRun(events: TraceEvent[], { since = -Infinity, until = Infinity 
   }
   return runs;
 }
+
+/** Whether every tool time of the run's `turns` names its call, and at least one turn was stored with the field: a run wholly from before it says nothing. */
+const isMeasured = (turns: TraceEvent[]) => turns.some((turn) => turn.toolCall !== undefined) && !turns.some(isUnnamed);
 
 /** Whether `turn` has a tool time, or no record of whether it had one, and names no call. */
 const isUnnamed = (turn: TraceEvent) => turn.toolCall === undefined && turn.toolMs !== null;
@@ -83,7 +86,7 @@ function kindFigures(runs: TraceEvent[][]): CheckTime["kinds"] {
 function figuresOf(perRun: number[]): Figures {
   return {
     runsWithTime: perRun.filter((ms) => ms > 0).length, medianMs: nearestRank(perRun, MEDIAN), p90Ms: nearestRank(perRun, P90),
-    totalMs: perRun.reduce((sum, ms) => sum + ms, 0),
+    totalMs: perRun.length === 0 ? null : perRun.reduce((sum, ms) => sum + ms, 0),
   };
 }
 

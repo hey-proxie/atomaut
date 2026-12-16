@@ -46,15 +46,19 @@ test("a turn stored before tool time was measured leaves its run unmeasured, not
   assert.deepEqual(checkTime([turn("reviewer-7", {})]).unmeasuredRuns, ["reviewer-7"]);
 });
 
+test("a run none of whose turns was stored with the field is unmeasured, though no turn has a tool time", () => {
+  assert.deepEqual(checkTime([turn("worker-9", { toolMs: null })]).unmeasuredRuns, ["worker-9"]);
+});
+
 test("a window keeps only its own turns", () => {
   const later = { ...ran("worker-4", 1_000, "npm test"), at: AT + 1000 };
   assert.equal(checkTime([...STORE, later], { since: AT + 1 }).kinds.all.totalMs, 1_000);
   assert.equal(checkTime([...STORE, later], { until: AT + 1 }).kinds.all.totalMs, 125_000);
 });
 
-test("with no run measured, no median is given", () => {
-  assert.equal(checkTime([]).kinds.all.medianMs, null);
-  assert.match(renderCheckTime(checkTime([])), /\| all \| 0 \| not derivable \| not derivable \| 0\.0 s \|/);
+test("with no run measured, no median and no total is given", () => {
+  assert.deepEqual(checkTime([]).kinds.all, { runsWithTime: 0, medianMs: null, p90Ms: null, totalMs: null });
+  assert.match(renderCheckTime(checkTime([])), /\| all \| 0 \| not derivable \| not derivable \| not derivable \|/);
 });
 
 const command = (...flags: string[]) => spawnSync(process.execPath, [new URL("./check-time.ts", import.meta.url).pathname, ...flags], { encoding: "utf8" });

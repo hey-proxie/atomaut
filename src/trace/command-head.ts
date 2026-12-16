@@ -1,9 +1,15 @@
 import { checkKindOf } from "./check-kind.ts";
+import { codeOf } from "./shell-code.ts";
 import { ENV_ASSIGNMENT, SETUP_COMMANDS, baseName, segmentsOf, unquote } from "./shell-segments.ts";
 
 const HEAD_WORDS = 3;
 export const MAX_WORD_LENGTH = 40;
-export const MAX_HEAD_LENGTH = 100;
+
+/** The programs whose next words say what they run. Of any other only the name is kept: its arguments are where a token or a password goes. */
+const NAMED_BY_SUBCOMMAND = new Set(["pnpm", "npm", "npx", "yarn", "git", "gh", "node", "agent-org", "rstest", "vitest", "eslint", "tsc"]);
+
+const PACKAGE_RUNNERS = new Set(["pnpm", "npm", "npx", "yarn"]);
+const RUNNER_VALUE_FLAGS = new Set(["--dir", "-C", "--filter", "-F", "--prefix", "--workspace", "-p", "--package"]);
 
 /** The commands that only run the one after them, each with its flags that take a value. */
 const WRAPPERS = new Map([
@@ -11,22 +17,27 @@ const WRAPPERS = new Map([
   ["time", new Set<string>()],
   ["env", new Set(["-u", "--unset", "-C", "--chdir"])],
   ["nice", new Set(["-n", "--adjustment"])],
+  ["ionice", new Set(["-c", "-n"])],
+  ["nohup", new Set<string>()],
 ]);
 
-/** A whole line that is a shell comment, which would otherwise read as the first command. */
-const COMMENT_LINE = /^[ \t]*#.*$/gm;
+/** The shell's own words that stand before a command. */
+const KEYWORDS = new Set(["if", "then", "else", "elif", "while", "until", "do", "!", "{"]);
+
+/** An assignment whose value is the output of the command that follows its `$(` or backtick. */
+const ASSIGNS_OUTPUT = /^[A-Za-z_][A-Za-z0-9_]*=(?:\$\(|`)/;
 
 /** A word the head stops before: a quoted body (it holds a space), a `=` value, a redirection, or a URL with a login in it. */
 const NOT_A_NAME = /\s|=|^[0-9]*[<>]|:\/\/[^/]*@/;
 
-/** A word that opens a heredoc (`<<EOF`, not `<<<`): the lines after its command are text, not commands. */
-const OPENS_HEREDOC = /^[0-9]*<<(?!<)/;
+/** Where a redirection is written against the word before it (`lint>out`). */
+const BEFORE_REDIRECTION = /(?<=[^0-9<>])(?=[0-9]*[<>])/;
 
 /**
- * What a trace turn stores of a Bash command (`toolCall.commands`, HEY-134): the first words of its first command that runs a check, else of its first command that is not setup, the
- * program by its file name; `""` when none can be read. A check is looked for past the first command because half the check time measured on the host ran behind another one
- * (`git add -A && pnpm run check:changed`). Enough words to tell one check from another and never the arguments past them: a command line holds paths, comment bodies and tokens,
- * and the store is kept for months.
+ * What a trace turn stores of a Bash command (`toolCall.commands`, HEY-134): the head of its first command that runs a check, else of its first command that is not setup; `""` when none
+ * can be read. A head is the program by its file name and, for the programs their subcommand names, up to 2 words more. Never the arguments past those: a command line holds paths,
+ * comment bodies and tokens, and the store is kept for months. A check is looked for past the first command because half the check time measured on the host ran behind another one
+ * (`git add -A && pnpm run check:changed`).
  * @param command a `Bash` call's `command` input
  */
 export function commandHead(command: string): string {
@@ -38,56 +49,78 @@ export function commandHead(command: string): string {
   return first;
 }
 
-/** The head of each command of the line `command` that is not setup, up to the first it cannot read or the first that opens a heredoc. */
+/** The head of each command of the line `command` that is not setup, up to the first that cannot be read. */
 function* headsOf(command: string): Generator<string> {
-  for (const segment of segmentsBeforeText(command)) {
-    const words = programWords(segment);
-    if (isCommand(words)) yield headOf(words);
+  for (const segment of segmentsOf(codeOf(command))) {
+    if (segment === null) return;
+    yield* headOfSegment(segment);
   }
 }
 
-/** The segments of `command` that are commands: up to the first it cannot read, and no further than the one that opens a heredoc. */
-function* segmentsBeforeText(command: string): Generator<string[]> {
-  for (const segment of segmentsOf(command.replace(COMMENT_LINE, ""))) {
-    if (segment !== null) yield segment;
-    if (segment === null || opensHeredoc(segment)) return;
-  }
+/** The head of the command of `segment`, none when it is setup or runs nothing. */
+function headOfSegment(segment: string[]): string[] {
+  const words = programWords(segment);
+  return isCommand(words) ? [headOf(words)] : [];
 }
-
-const opensHeredoc = (segment: string[]) => segment.some((word) => OPENS_HEREDOC.test(word));
 
 const isCommand = (words: string[]) => words.length > 0 && !SETUP_COMMANDS.has(words[0]);
 
 /** The words of `segment` from the program it runs: none when it runs none. */
 function programWords(segment: string[]): string[] {
-  let words = withoutAssignments(segment.map((word, at) => (at === 0 ? word.replace(/^\(+/, "") : word)).filter((word) => word !== ""));
-  while (words.length > 0 && WRAPPERS.has(baseName(words[0]))) words = withoutAssignments(wrappedWords(words));
+  let words = assignedCommand(segment.map((word, at) => (at === 0 ? word.replace(/^\(+/, "") : word)).filter((word) => word !== ""));
+  while (words.length > 0 && standsBefore(words[0])) words = assignedCommand(behind(words));
   return words;
 }
 
+const standsBefore = (word: string) => KEYWORDS.has(word) || WRAPPERS.has(baseName(word));
+
+/** The words that `before`, a keyword or a wrapper, runs: those of `rest`, past the flags of a wrapper and, for `timeout`, the duration. */
+function behind([before, ...rest]: string[]): string[] {
+  if (KEYWORDS.has(before)) return rest;
+  const wrapped = pastFlags(rest, WRAPPERS.get(baseName(before)) as Set<string>);
+  return baseName(before) === "timeout" ? wrapped.slice(1) : wrapped;
+}
+
+/** `words` past their leading flags; a flag in `valued` takes the word after it. */
+function pastFlags(words: string[], valued: Set<string>): string[] {
+  let at = 0;
+  while (at < words.length && words[at].startsWith("-")) at += valued.has(words[at]) ? 2 : 1;
+  return words.slice(at);
+}
+
 /**
- * `words` past their leading `VAR=value` assignments; none when a value opens a `$(` or backtick it does not close, because the words after it are the inside of that value.
+ * `words` past their leading `VAR=value` assignments. A value that opens a `$(` or backtick it does not close is a command when the value starts with it (`out=$(pnpm test`), and else
+ * gives no words, because the words after it are the inside of that value.
  */
-function withoutAssignments(words: string[]): string[] {
-  const at = words.findIndex((word) => !ENV_ASSIGNMENT.test(word));
-  const assignments = at === -1 ? words : words.slice(0, at);
-  return assignments.some(isUnclosed) ? [] : words.slice(assignments.length);
+function assignedCommand(words: string[]): string[] {
+  const at = words.findIndex((word) => !ENV_ASSIGNMENT.test(word) || isUnclosed(word));
+  const [word = "", ...rest] = at === -1 ? [] : words.slice(at);
+  if (!ENV_ASSIGNMENT.test(word)) return word === "" ? [] : [word, ...rest];
+  return ASSIGNS_OUTPUT.test(word) ? [word.replace(ASSIGNS_OUTPUT, ""), ...rest].filter((part) => part !== "") : [];
 }
 
 const occurrences = (word: string, character: string) => word.split(character).length - 1;
 
 const isUnclosed = (word: string) => occurrences(word, "(") > occurrences(word, ")") || occurrences(word, "`") % 2 === 1;
 
-/** The words that `wrapper` runs: those of `rest` past the wrapper's flags and, for `timeout`, the duration. */
-function wrappedWords([wrapper, ...rest]: string[]): string[] {
-  const valued = WRAPPERS.get(baseName(wrapper)) as Set<string>;
-  let at = 0;
-  while (at < rest.length && rest[at].startsWith("-")) at += valued.has(rest[at]) ? 2 : 1;
-  return rest.slice(baseName(wrapper) === "timeout" ? at + 1 : at);
+function headOf(words: string[]): string {
+  const [program, ...args] = words.flatMap(atRedirections).map((word) => unquote(word).replace(/\)+$/, ""));
+  const name = baseName(program);
+  const kept = NAMED_BY_SUBCOMMAND.has(name) ? namesOf(PACKAGE_RUNNERS.has(name) ? runnerWords(args) : args) : [];
+  return [name, ...kept].slice(0, HEAD_WORDS).map((word) => word.slice(0, MAX_WORD_LENGTH)).join(" ");
 }
 
-function headOf(words: string[]): string {
-  const [program, ...args] = words.slice(0, HEAD_WORDS).map((word) => unquote(word).replace(/\)+$/, ""));
+const atRedirections = (word: string): string[] => (/^["']/.test(word) ? [word] : word.split(BEFORE_REDIRECTION));
+
+/** A package runner's `args` without the flags before what it runs, so `pnpm -s run --dir ui test` reads as `pnpm run test`. */
+function runnerWords(args: string[]): string[] {
+  const [verb, ...rest] = pastFlags(args, RUNNER_VALUE_FLAGS);
+  if (verb === undefined) return [];
+  return verb === "run" || verb === "exec" ? [verb, ...pastFlags(rest, RUNNER_VALUE_FLAGS)] : [verb, ...rest];
+}
+
+/** `args` up to the first that is not a name. */
+function namesOf(args: string[]): string[] {
   const stop = args.findIndex((word) => NOT_A_NAME.test(word));
-  return [baseName(program), ...args.slice(0, stop === -1 ? args.length : stop)].map((word) => word.slice(0, MAX_WORD_LENGTH)).join(" ").slice(0, MAX_HEAD_LENGTH);
+  return args.slice(0, stop === -1 ? args.length : stop);
 }

@@ -1,7 +1,7 @@
 // a11ign/a11ign#4073 (#4055 move 7, measurement first): how much each REQUEST of a worker grew the window, attributed to the tool before it.
 //
-// WHY THIS IS A READER OF TRANSCRIPTS AND NOT OF THE STORE: a stored turn names no tool (only `toolRead`, for Read, Grep and Glob), so "which tool grew the window" is not
-// a number the store holds. The transcript is the source the store itself is built from, read here with the store's own `readRecords` and `tokensOf`.
+// WHY THIS IS A READER OF TRANSCRIPTS AND NOT OF THE STORE: a turn stored before `toolCall` names no tool (only `toolRead`, for Read, Grep and Glob), so "which tool grew the window" is not
+// a number the store holds for it. The transcript is the source the store itself is built from, read here with the store's own `readRecords` and `tokensOf`.
 //
 // WHAT IS MEASURED (`growth`): the change in `cacheRead` from the previous request of the same thread. MEASURED, not inferred: both are the API's own `usage`.
 //

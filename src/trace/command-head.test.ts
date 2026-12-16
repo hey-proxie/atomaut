@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { commandHead, MAX_HEAD_LENGTH, MAX_WORD_LENGTH } from "./command-head.ts";
+import { commandHead, MAX_WORD_LENGTH } from "./command-head.ts";
 
 const heads = (commands: string[]) => commands.map(commandHead);
 
@@ -18,24 +18,31 @@ test("the wrappers and their flags are dropped, and the program is named by its 
     ["npx tsc --noEmit", "npm test", "eslint src"]);
 });
 
-test("an argument that may be a secret or a body ends the head: quoted text, a `=` value, a redirection, a URL with a login", () => {
-  assert.deepEqual(heads(['curl -H "Authorization: Bearer abc123" https://x.test', "gh api --field=token=abc123", "npm test 2>&1", "git clone https://me:ghp_abc123@github.com/o/r"]),
-    ["curl -H", "gh api", "npm test", "git clone"]);
+test("an argument that may be a body or a login ends the head: quoted text, a `=` value, a redirection, a URL with a login", () => {
+  assert.deepEqual(heads(['gh issue "a long body" 1', "gh api --field=token=abc123", "npm test 2>&1", "git clone https://me:ghp_abc123@github.com/o/r"]),
+    ["gh issue", "gh api", "npm test", "git clone"]);
 });
 
-test("a command substitution in an assignment leaks none of its words", () => {
-  assert.equal(commandHead("TOKEN=$(printf %s abc123) gh pr list"), "");
+test("of a program its subcommand does not name, only the name is kept: no token or password given to it is stored", () => {
+  assert.deepEqual(heads(["echo ghp_abc123 > f", "curl -u admin:hunter2 https://x.test", "mysql -pS3cretPw db", "sshpass -p hunter2 ssh host", "mycli --password hunter2", "echo sk-ant-api03-AAAA"]),
+    ["echo", "curl", "mysql", "sshpass", "mycli", "echo"]);
+});
+
+test("a command substitution in an assignment leaks none of its words, and is read when the value starts with it", () => {
+  assert.equal(commandHead("TOKEN=$(printf %s abc123) gh pr list"), "printf");
+  assert.equal(commandHead("LIST=(abc 123) && npm test"), "npm test");
   assert.equal(commandHead("S=$(date +%s); npm test"), "npm test");
+  assert.equal(commandHead("out=$(pnpm run lint 2>&1); echo $out"), "pnpm run lint");
 });
 
 test("a line with no command to read has an empty head", () => {
   assert.deepEqual(heads(["", "cd /x", "echo 'left open"]), ["", "", ""]);
 });
 
-test("each word is capped, and so is the whole head", () => {
+test("each word is capped", () => {
   const long = "a".repeat(200);
   assert.equal(commandHead(`node ${long}`), `node ${"a".repeat(MAX_WORD_LENGTH)}`);
-  assert.equal(commandHead(`${long} ${long} ${long}`).length, MAX_HEAD_LENGTH);
+  assert.equal(commandHead(`${long} ${long}`), "a".repeat(MAX_WORD_LENGTH));
 });
 
 test("a check behind another command is the head, the first check of several", () => {
@@ -46,4 +53,24 @@ test("a check behind another command is the head, the first check of several", (
 test("a heredoc's lines and a quoted body are text, not a check", () => {
   assert.deepEqual(heads(["cat > notes.md <<'EOF'\npnpm test\nEOF", 'git commit -m "x\npnpm test\n"', "grep -c a <<< x && pnpm test"]),
     ["cat", "git commit -m", "pnpm test"]);
+});
+
+test("a check after a heredoc is read, and no line inside one is", () => {
+  assert.deepEqual(heads(["python3 - <<'EOF'\nx = 1\nEOF\npnpm run typecheck && pnpm test", "cat<<EOF > notes\npnpm run lint\nEOF", "cat <<-END\n\tpnpm test\n\tEND\nnpm run lint"]),
+    ["pnpm run typecheck", "cat", "npm run lint"]);
+  assert.equal(commandHead('git commit -m "$(cat <<\'EOF\'\nfix: the 5" bar\npnpm test\nEOF\n)"'), "git commit -m");
+  assert.equal(commandHead('git commit -m "$(cat <<\'EOF\'\nfix: the 5" bar\nEOF\n)" && pnpm test'), "pnpm test");
+});
+
+test("a trailing comment is no command, and its apostrophe hides none", () => {
+  assert.deepEqual(heads(["pnpm run check:changed 2>&1 # it's slow", "git add -A && pnpm run check:changed # don't skip", "ls # x; pnpm test", "git status # then && pnpm run lint"]),
+    ["pnpm run check:changed", "pnpm run check:changed", "ls", "git status"]);
+  assert.equal(commandHead('echo "# not a comment" && pnpm test'), "pnpm test");
+});
+
+test("a runner's flags, the shell's keywords and an attached redirection do not hide a check", () => {
+  assert.deepEqual(heads(["npm run -s typecheck", "pnpm -s run check:changed", "pnpm -w run lint", "pnpm --dir ui test", "npx --no-install tsc", "pnpm run check:changed>/tmp/o"]),
+    ["npm run typecheck", "pnpm run check:changed", "pnpm run lint", "pnpm test", "npx tsc", "pnpm run check:changed"]);
+  assert.deepEqual(heads(["if true; then pnpm test; fi", "{ pnpm test; }", "if ! npm run lint; then echo no; fi", "nohup ionice -c 3 pnpm test"]),
+    ["pnpm test", "pnpm test", "npm run lint", "pnpm test"]);
 });
