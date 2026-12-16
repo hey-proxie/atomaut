@@ -3,6 +3,7 @@
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import type { Queue, RunChoice } from "../queue/queue-entries-and-outcomes.ts";
 import type { Ticket, TicketSource } from "../source.ts";
+import { runningToolVersion } from "../../install/tool-versions.ts";
 import type { TicketRequest } from "./request.ts";
 import type { DependencyState, Entry } from "./filed.ts";
 
@@ -35,6 +36,8 @@ export type DependencySweepDeps = Readonly<{
   queueTickets: (tickets: readonly Ticket[], choice: RunChoice, options: { plan: boolean }) => void;
   wake: () => void;
   now: () => number;
+  /** The tool's release the sweep runs on, or null when it cannot be read. Absent: the running tool's version (`runningToolVersion`). */
+  release?: () => string | null;
   log: (line: string) => void;
   /**
    * Requests that are not a dependency pull request's: the watchdog's defects (A11-363) and the fixes of checks red on main (A11-428), given what the sweep has recorded, by key. Each is asked for once by its key, as a pull
@@ -68,15 +71,19 @@ export function sayOnce({ deps, memory }: Pick<SweepContext, "deps" | "memory">,
   deps.log(line);
 }
 
+/** The release a sweep runs on: what `release` answers, else the running tool's version. Null when it cannot be read. */
+export const releaseOf = ({ release = runningToolVersion }: Pick<DependencySweepDeps, "release">): string | null => release();
+
 /**
  * Whether a key is to be asked for now: it has no entry; or the board could not queue the ticket its run made and has not yet asked again with the refusal, at once (A11-498); or its last run made no ticket, an hour ago while it has
- * runs left at that pace, and a day ago after that.
+ * runs left at that pace, and after that a day ago, or at once when `release` is not the one that recorded the failure, so each release gets one more run (HEY-27).
  */
-export function due(entry: Entry | undefined, now: number): boolean {
+export function due(entry: Entry | undefined, now: number, release: string | null): boolean {
   if (entry === undefined) return true;
   if (entry.state === "filed") return !entry.queue && entry.refusal !== undefined && entry.reasked !== true;
   if (entry.state !== "failed") return false;
-  return now - entry.at >= (entry.attempts < MAX_ATTEMPTS ? RETRY_MS : SLOW_RETRY_MS);
+  if (entry.attempts < MAX_ATTEMPTS) return now - entry.at >= RETRY_MS;
+  return (release !== null && release !== entry.release) || now - entry.at >= SLOW_RETRY_MS;
 }
 
 /** The first line of an error's message, for a log line. */
