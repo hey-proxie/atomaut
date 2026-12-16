@@ -1,7 +1,7 @@
 // a11ign/a11ign#4073 (#4055 move 7, measurement first): how much each REQUEST of a worker grew the window, attributed to the tool before it.
 //
-// WHY THIS IS A READER OF TRANSCRIPTS AND NOT OF THE STORE: a stored turn names no tool (only `toolRead`, for Read, Grep and Glob), so "which tool grew the window" is not
-// a number the store holds. The transcript is the source the store itself is built from, read here with the store's own `readRecords` and `tokensOf`.
+// WHY THIS IS A READER OF TRANSCRIPTS AND NOT OF THE STORE: a turn stored before `toolCall` names no tool (only `toolRead`, for Read, Grep and Glob), so "which tool grew the window" is not
+// a number the store holds for it. The transcript is the source the store itself is built from, read here with the store's own `readRecords` and `tokensOf`.
 //
 // WHAT IS MEASURED (`growth`): the change in `cacheRead` from the previous request of the same thread. MEASURED, not inferred: both are the API's own `usage`.
 //
@@ -25,6 +25,7 @@ import { pathToFileURL } from "node:url";
 import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { sessionOf, transcriptFiles } from "../token-audit.ts";
 import { isWake } from "../wakes-per-row.ts";
+import { ENV_ASSIGNMENT, SETUP_COMMANDS, baseName, segmentsOf, unquote } from "./shell-segments.ts";
 import { readRecords, tokensOf } from "./store.ts";
 import type { Rec } from "./store.ts";
 
@@ -76,21 +77,10 @@ const requestOf = (session: string, message: Message, fields: Partial<Request>):
 // and `git log` are not one thing to cap. A piped or chained line (`a | b`, `a && b`, `a; b`) is its first command: the rest is not read, so a request is never split across two names.
 // SETUP IS NOT THE COMMAND: a bare assignment (`S=/tmp/x; …`), `export`, `set` and a `cd <dir> &&` before the real command are skipped. Measured on the week of #4073, read literally they were 61% of the Bash growth
 // (`cd` 48.3%, `(unparsed)` 12.8%) and named nothing to cap. A command the splitter cannot read (an unbalanced quote, `$(…)`, an empty call) is `(unparsed)` and keeps its tokens there, never under another's name.
-const WORD = /(?:[0-9]*[<>]+&[0-9-]*|\\[\s\S]|"(?:[^"\\]|\\[\s\S])*"|'[^']*'|[^\s"'\\|;&])+/y;
-const OPERATOR = /\|\||&&|[|;&\n]/y;
-const SPACE = /[ \t]*/y;
-const ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
 const COMMAND_NAME = /^[\w./~@[-]/;
-const SETUP_COMMANDS = new Set(["cd", "pushd", "export", "set"]);
 const SUBCOMMAND_TOOLS = new Set(["gh", "git", "pnpm"]);
 /** Flags of those tools that take a value, which the first subcommand lies past (`git -C <dir> status`, `gh -R <repo> pr list`, `pnpm --filter <pkg> test`). */
 const VALUE_FLAGS = new Set(["-C", "-c", "-R", "--repo", "--git-dir", "--work-tree", "--filter", "-F", "--dir"]);
-
-/** The word without its quotes and escapes (enough for a command's name, not a shell's reading of it). */
-const unquote = (word: string): string => word.replace(/\\([\s\S])/g, "$1").replace(/["']/g, "");
-
-/** The file's own name, so `/usr/bin/git` and `git` are one command. */
-const baseName = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
 
 const PERCENT = 100;
 const pct = (fraction: number) => `${(fraction * PERCENT).toFixed(1)}%`;
@@ -315,39 +305,6 @@ function subcommandOf(args: string[]): string | null {
     else if (!args[at].startsWith("-")) return args[at];
   }
   return null;
-}
-
-/**
- * The simple commands of a shell line in order, each as its words, split at `|`, `||`, `&`, `&&`, `;` and newline outside quotes. Lazy, so a later segment is read only if the earlier ones were setup.
- * Yields null, once, when a quote is left open or a character is neither a word nor an operator.
- */
-export function* segmentsOf(line: string): Generator<string[] | null> {
-  const words: string[] = [];
-  for (const token of shellTokens(line.replace(/\\\n/g, " ").trim())) {
-    if (token === null) return void (yield null);
-    if (token === END_OF_COMMAND) yield words.splice(0);
-    else words.push(token);
-  }
-  yield words;
-}
-
-const END_OF_COMMAND = Symbol("an operator between two commands");
-type ShellToken = string | typeof END_OF_COMMAND | null;
-
-function* shellTokens(text: string): Generator<ShellToken> {
-  for (let read = tokenAt(text, 0); read !== null; read = tokenAt(text, read.end)) yield read.token;
-}
-
-/** The token of `text` past the space at `at`, and where it ends: a word, an operator, or `null` for what is neither, which ends the text. `null` altogether past the end. */
-function tokenAt(text: string, at: number): { token: ShellToken; end: number; } | null {
-  if (at >= text.length) return null;
-  SPACE.lastIndex = at;
-  SPACE.exec(text);
-  WORD.lastIndex = SPACE.lastIndex;
-  const word = WORD.exec(text)?.[0];
-  if (word !== undefined) return { token: word, end: WORD.lastIndex };
-  OPERATOR.lastIndex = SPACE.lastIndex;
-  return OPERATOR.test(text) ? { token: END_OF_COMMAND, end: OPERATOR.lastIndex } : { token: null, end: text.length };
 }
 
 /** `reading` is the command's own inputs, printed so the table can be re-asked; `byCommand` adds the Bash split. */

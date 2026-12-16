@@ -268,6 +268,18 @@ test("(6b) a state written at the PREVIOUS version is a cold start naming the ve
   assert.equal(transcripts.run().coldStart, null, "and the next run trusts the state again: a version moves ONCE");
 });
 
+test("(6c) a version-6 state starts cold, and the turn stored without `toolCall` is superseded by the re-read copy that names its call (HEY-134)", () => {
+  assert.equal(STATE_VERSION, 7);
+  const transcripts = world();
+  transcripts.write("worker", AFTER_TOOL);
+  transcripts.run();
+  const state = JSON.parse(readFileSync(transcripts.statePath, "utf8"));
+  writeFileSync(transcripts.storePath, readFileSync(transcripts.storePath, "utf8").split("\n").filter(Boolean).map((line) => JSON.stringify(withoutKeys(JSON.parse(line), "toolCall"))).join("\n") + "\n");
+  writeFileSync(transcripts.statePath, JSON.stringify({ ...state, version: 6, storeBytes: statSync(transcripts.storePath).size }));
+  assert.match(transcripts.run().coldStart ?? "", /not version 7/);
+  assert.deepEqual(afterTool(transcripts.stored())?.toolCall, { tools: ["Bash"], commands: ["pnpm test"] });
+});
+
 test("(7) the store is read ONCE per run, not once per file", () => {
   const transcripts = world();
   for (const name of ["a", "b", "c", "d", "e"]) transcripts.write(name, [wake("2026-10-04T10:00:00.000Z", `worker-900${name.charCodeAt(0) - 96}`), block("2026-10-04T10:00:04.000Z", `msg_${name}`)]);
