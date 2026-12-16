@@ -311,6 +311,7 @@ const WHY_LISTED = 8;
  * Start what there is room for, from what the board knows now (A11-364). It awaits no read of the tracker, the code host or a remote: those are made beside the pass (`pool-start-reads.ts`), and what they last recorded
  * is what a start is decided on. A run whose blockers or plan have never been read, or whose blockers are too old to start on, is held with the reason on the board and takes no slot; every other run starts. Each start is
  * recorded before it begins, so a second tick cannot start it again. A pass that starts nothing says why, once for each reason (A11-359), and keeps the runs it held and why for `/api/health` (A11-363's fill figures).
+ * The host's memory is read (HEY-141) before the queued rounds and talk sessions are settled, so nothing waits between settling one and starting it: one queued while the read is out is settled too (A11-154).
  */
 export async function fill(ctx: PoolContext): Promise<void> {
   const { batches, deps, store } = ctx;
@@ -423,8 +424,7 @@ async function preflightHold(ctx: PoolContext): Promise<string | null> {
 
 /**
  * A pass of `ctx` on a host short of memory (HEY-141): it starts nothing, and is a completed pass that ended early on purpose. `holding` carries `reason`, in the figures of now; the log says `said` once, the hold as it began.
- * `fill()` asks on every pass, not only when a start is due, since the card and the message do not wait for a queue; a pool given no reader asks nothing and takes no turn. It asks before the queued rounds and talk
- * sessions are settled, so nothing waits between settling one and starting it: one queued while the read is out is settled too (A11-154).
+ * `fill()` asks on every pass, not only when a start is due, since the card and the message do not wait for a queue; a pool given no reader asks nothing and takes no turn.
  */
 function holdForMemory(ctx: PoolContext, { reason, said }: MemoryHold): void {
   noteFillHolding(ctx, reason);

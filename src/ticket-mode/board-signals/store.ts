@@ -17,9 +17,10 @@ export type BoardSignalSource = (typeof BOARD_SIGNAL_SOURCES)[number];
 
 /**
  * One signal: its kind, the ticket it is about (null for the board itself), why in the board's words, since when (ms, or null), and what acts on it. `target` (A11-552, shared with A11-554) is what the signal is about, for a source to
- * dedupe on: a pull request's address, or a run's ticket key. A source that sets none is matched on its key and its words; a file written before the field existed reads as one that sets none.
+ * dedupe on: a pull request's address, or a run's ticket key. A source that sets none is matched on its key and its words; a file written before the field existed reads as one that sets none. `told` (HEY-141) is what the
+ * `host-memory` source keeps of its own across a restart: the key of the run whose worker it typed to. It is no part of the item.
  */
-export type BoardSignal = Readonly<{ kind: BoardSignalKind; key: string | null; reason: string; since: number | null; act: string; target?: string }>;
+export type BoardSignal = Readonly<{ kind: BoardSignalKind; key: string | null; reason: string; since: number | null; act: string; target?: string; told?: string }>;
 
 /** The file: each source's signals. */
 export type BoardSignalsFile = Readonly<Partial<Record<BoardSignalSource, readonly BoardSignal[]>>>;
@@ -30,7 +31,8 @@ export const boardSignalsPath = (stateDir: string): string => join(stateDir, "bo
 const isPlainObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
 const isSignal = (value: unknown): value is BoardSignal => isPlainObject(value) && BOARD_SIGNAL_KINDS.includes(value.kind as BoardSignalKind) && (value.key === null || typeof value.key === "string")
-  && typeof value.reason === "string" && (value.since === null || typeof value.since === "number") && typeof value.act === "string" && (value.target === undefined || typeof value.target === "string");
+  && typeof value.reason === "string" && (value.since === null || typeof value.since === "number") && typeof value.act === "string" && (value.target === undefined || typeof value.target === "string")
+  && (value.told === undefined || typeof value.told === "string");
 
 /**
  * Whether `value` is what {@link setSignals} writes: each known source a list of signals. A source this version does not know (one a newer release wrote, before a roll back) is left unread rather than refused: refused,

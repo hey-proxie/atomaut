@@ -79,9 +79,20 @@ test("HEY-141: one card names the largest run while the hold stands, and it is c
   await run.pass(at(91));
   assert.deepEqual(run.signals(), [{ kind: "host-memory", key: "NBF-1", since: 100,
     reason: "held for memory: the host's memory is 91% used (91.0 of 100.0 GB), swap 1.0 of 8.0 GB, at or past 85%; nothing starts until it is under 80%; the largest run is NBF-1 at 62.0 GB",
-    act: "`stop` that run if its memory does not fall; the hold lifts by itself under 80%", target: "NBF-1" }]);
+    act: "`stop` that run if its memory does not fall; the hold lifts by itself under 80%", told: "NBF-1" }]);
   await run.pass(at(70));
   assert.deepEqual(run.signals(), []);
+});
+
+test("HEY-141: who was told is kept apart from what the card is about, and is no part of its item", async () => {
+  const run = watched();
+  await run.pass();
+  await run.pass(at(91));
+  await run.pass(at(91, { "agent-org-run-publish": 70, "agent-org-run-NBF_1": 2 }));
+  const [signal] = run.signals();
+  assert.deepEqual([signal!.key, signal!.told, signal!.target], [null, "NBF-1", undefined]);
+  const [item] = attentionItems({ asks: [], queue: { entries: [], max: 5 }, health: null, signals: run.signals() } as never, 100);
+  assert.equal(Object.hasOwn(item!, "told"), false);
 });
 
 test("HEY-141: the largest run's worker is told once for a hold, and again for the next hold", async () => {

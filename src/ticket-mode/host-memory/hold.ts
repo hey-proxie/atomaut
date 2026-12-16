@@ -5,7 +5,7 @@
  *
  * ONLY A RUNNING RUN IS TYPED INTO. A parked run waits on a person, and typing into it would set its agent working: the board would then drop the question it parked on.
  *
- * THE HOLD OUTLIVES A RESTART OF THE INSTANCE THROUGH ITS OWN SIGNAL, whose `target` is the run whose worker was told. An instance that starts while the signal is on file takes the hold as standing, so a restart
+ * THE HOLD OUTLIVES A RESTART OF THE INSTANCE THROUGH ITS OWN SIGNAL, whose `told` is the run whose worker was typed to. An instance that starts while the signal is on file takes the hold as standing, so a restart
  * at 82% neither starts runs into the shortage nor tells a worker again.
  */
 import { withinTime } from "../../install/time-limit.ts";
@@ -23,7 +23,7 @@ import { gbWords, holdSentence, keepsHold, LIFT_UNDER_PERCENT, percentWords, sta
 type Figures = Exclude<MemoryReading, Readonly<{ unavailable: string }>>;
 
 /**
- * What the pool keeps of the hold between passes. `since` is when the hold that stands began, `said` the sentence it began with, `told` the key of the run whose worker was told, `passedOver` the largest run last said to be
+ * What the pool keeps of the hold between passes. `since` is when the hold that stands began, `said` the sentence it began with, `told` the key of the run whose worker was typed to, `passedOver` the largest run last said to be
  * one that cannot be told, `signalled` the signal list last written and `telling` the message under way.
  */
 export type MemoryHoldState = {
@@ -67,7 +67,7 @@ function restore(ctx: PoolContext): void {
   state.restored = true;
   const signal = filedSignal(ctx);
   if (signal === undefined) return;
-  Object.assign(state, { since: signal.since ?? ctx.now(), said: signal.reason, told: signal.target ?? null, signalled: JSON.stringify([signal]) });
+  Object.assign(state, { since: signal.since ?? ctx.now(), said: signal.reason, told: signal.told ?? null, signalled: JSON.stringify([signal]) });
 }
 
 /** The `host-memory` signal on the board's file of `ctx`, if there is one and the file can be read. */
@@ -124,14 +124,14 @@ function largestRun(ctx: PoolContext, runs: readonly RunMemory[]): Largest | nul
 /** The unit the run of `entry` is capped under. PURE. */
 const runOf = (entry: Entry): string => runUnitName(entry.batch ?? entry.ticket.key);
 
-/** The one signal of a hold, which `reason` says, standing `since`, over the `largest` run, with the run whose worker was `told`. Its `act` names `stop` only for a live run, the only kind it ends. PURE. */
+/** The one signal of a hold, which `reason` says, standing `since`, over the `largest` run, with the run whose worker was `told`, which is kept for a restart. Its `act` names `stop` only for a live run, the only kind it ends. PURE. */
 function signalOf({ reason, since, largest, told }: Readonly<{ reason: string; since: number; largest: Largest | null; told: string | null }>): BoardSignal {
   const lifts = `the hold lifts by itself under ${LIFT_UNDER_PERCENT}%`;
   return {
     kind: "host-memory", key: largest?.key ?? null, since,
     reason: largest === null ? reason : `${reason}; the largest run is ${largest.name} at ${gbWords(largest.bytes)}`,
     act: largest?.entry !== undefined && isLive(largest.entry) ? `\`stop\` that run if its memory does not fall; ${lifts}` : `no board action: ${lifts}`,
-    ...(told === null ? {} : { target: told }),
+    ...(told === null ? {} : { told }),
   };
 }
 
