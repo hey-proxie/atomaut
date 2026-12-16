@@ -129,7 +129,7 @@ function unknownReading(sweep: Sweep, url: string): "unknown" {
  * The address of the pull request at `url` under the name the board reads `repository` by (its clone's origin), which a run recorded the pull request under before the repository was transferred (HEY-108). `url` itself when it
  * is no pull request address. PURE.
  */
-function configuredUrl(repository: string, url: string): string {
+export function configuredUrl(repository: string, url: string): string {
   const number = parsePull(url)?.number;
   return number === undefined ? url : `https://github.com/${repository}/pull/${number}`;
 }

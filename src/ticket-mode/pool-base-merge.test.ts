@@ -16,11 +16,10 @@ import { finish, markRunning, markStarting, respond } from "./queue/queue-transi
 import { conflictNote } from "./board-view/pull-conflict.ts";
 import { runStatus } from "./board-view/pull-status-and-notes.ts";
 import { logOf } from "./queue/run-log.ts";
+import { BEHIND_LINE, CONFLICT_LINE, KEY, LONE, loneWorld, NOW, queuedWithNoPull } from "./pool-base-merge-unheld-fixture.ts";
 
-const NOW = 1_000_000;
 const REPOSITORY = "a11ign/agent-org";
 const URL = fakePullUrl(REPOSITORY, 7);
-const KEY = "A11-1";
 const CONFLICT_1 = "Conflict 1 on #7:";
 const MERGE_WITH = "Merge it with: git fetch origin main && git merge origin/main, resolve the files above, run the tests and push.";
 
@@ -451,4 +450,43 @@ test("A11-293: a pull request closed unmerged that the host still reads conflict
   host.pullAt(URL)!.state = "closed";
   await pool.watchFeedback();
   assert.equal(entry().pullHeads?.[URL]?.conflict, undefined);
+});
+
+test("HEY-31: a behind pull request no ticket holds is brought up to date", async () => {
+  const { sweep, host } = await loneWorld();
+  assert.deepEqual(await sweep(), [BEHIND_LINE], "one line, and nothing for the repositories the host cannot list");
+  assert.deepEqual(host.branchUpdates.asked, [{ url: LONE, expectedHead: "head-1" }]);
+});
+
+test("HEY-31: a real conflict on a pull request no ticket holds is said, not answered with a round", async () => {
+  const { sweep, host, fixture } = await loneWorld({ pull: { conflicting: true }, queue: queuedWithNoPull() });
+  host.branchUpdates.answers.set(LONE, { kind: "conflict" });
+  const before = queuedWithNoPull().entries;
+  assert.deepEqual(await sweep(), [CONFLICT_LINE]);
+  assert.deepEqual(fixture.store.get().entries, before, "no review round is queued and no ticket's entry changes");
+});
+
+test("HEY-31: a head is told once", async () => {
+  const { sweep, host, asked } = await loneWorld({ pull: { conflicting: true } });
+  host.branchUpdates.answers.set(LONE, { kind: "conflict" });
+  await sweep();
+  assert.deepEqual([await sweep(), asked()], [[], 1]);
+});
+
+test("HEY-31: a new head is told again", async () => {
+  const { sweep, host, asked } = await loneWorld({ pull: { conflicting: true } });
+  host.branchUpdates.answers.set(LONE, { kind: "conflict" });
+  await sweep();
+  host.pullAt(LONE)!.head = "another-commit";
+  assert.deepEqual([await sweep(), asked()], [[CONFLICT_LINE], 2]);
+});
+
+test("HEY-31: a pull request of an author outside the org is left alone", async () => {
+  const { sweep, asked } = await loneWorld({ pull: { conflicting: true }, seed: { trust: "outside" } });
+  assert.deepEqual([await sweep(), asked()], [[], 0]);
+});
+
+test("HEY-31: a pull request a ticket holds is not handled twice", async () => {
+  const { sweep, asked } = await loneWorld({ pull: { conflicting: true }, queue: nextStepQueued(KEY, LONE, NOW) });
+  assert.deepEqual([await sweep(), asked()], [[`${KEY}: a11ign/auth-capture-check #1 conflicts with main: merging main in`], 1]);
 });

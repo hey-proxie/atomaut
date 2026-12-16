@@ -12,6 +12,7 @@
 // ({@link keptPullRound}, {@link restoreAfterRound}). A finished run that holds a pull request its outcome does not name is handed the round as it is.
 import { readEach } from "./pool-reads.ts";
 import { askUpdate } from "./pool-checks.ts";
+import { sweepUnheldPulls } from "./pool-base-merge-unheld.ts";
 import { baseMergeLines, type BaseMerge } from "./pool-outcome.ts";
 import { baseMergeWords } from "./board-view/base-merge-words.ts";
 import { isRestackProblemNote } from "./stack-restack.ts";
@@ -40,7 +41,7 @@ type HeadedPull = Readonly<{ url: string; read: PullFeedback & { head: string } 
 const LOGGED: ReadonlySet<BaseMerge["step"]> = new Set<BaseMerge["step"]>(["merging", "behind", "round", "waiting", "capped", "held"]);
 
 /** How long the host's merge of a base may leave a pull request at the head it was read at, before the board takes the conflict as real: GitHub answers 202 when it starts the merge, and a merge it then fails leaves the head where it was. */
-const MERGE_GRACE_MS = 10 * 60_000;
+export const MERGE_GRACE_MS = 10 * 60_000;
 
 /** The outcomes of a finished run that are a pull request the round pushed to: the next step is queued again after them. */
 const PUSHED: ReadonlySet<string> = new Set(["ready-pr", "reviewed"]);
@@ -56,7 +57,7 @@ type Listing = Readonly<{ files: readonly string[] | null; baseSha: string | nul
 export type ConflictListing = Readonly<{ settled: Promise<void> }>;
 
 /** Whether a worker holds a workspace in the run, or is starting one. PURE. */
-const holdsWorkspace = (entry: Entry): boolean => entry.workspace !== undefined || entry.phase === "starting" || entry.phase === "running";
+export const holdsWorkspace = (entry: Entry): boolean => entry.workspace !== undefined || entry.phase === "starting" || entry.phase === "running";
 
 /** Whether the pull request is one of the run's own, the ones its outcome or round names. PURE. */
 const ownsPull = (entry: Entry, url: string): boolean => entry.phase === "finished" && openPulls(entry).some((pull) => pull.url === url);
@@ -82,13 +83,14 @@ function takesRound(entry: Entry): boolean {
 
 /**
  * Sweep the open pull requests of every ticket on the queue that the finished runs' watch (`watchFeedback`) does not read (A11-286): the next step's earlier pull requests while it is queued, running or planned, the ones kept across a re-queue,
- * and the ones of a run that ended asking a person. Sweeps never overlap. Resolves to whether a conflict round was queued, which the caller answers by letting the pool start it. Never rejects.
+ * and the ones of a run that ended asking a person. Then the open pull requests no ticket holds ({@link sweepUnheldPulls}). Sweeps never overlap. Resolves to whether a conflict round was queued, which the caller answers by letting the pool start it. Never rejects.
  */
 export async function watchKeptPulls(ctx: PoolContext): Promise<boolean> {
   return ctx.keptSweep.runAlone(false, async () => {
     let queued = false;
     const swept = await attemptAsync(async () => {
       for (const { ticket } of [...ctx.store.get().entries]) queued = (await sweepTicket(ctx, ticket.key)) || queued;
+      await sweepUnheldPulls(ctx);
     });
     if (!swept.ok) log(`the pull requests kept for the queue's tickets could not all be looked at: ${messageOf(swept.error).split("\n")[0]}`);
     return queued;
@@ -209,7 +211,7 @@ export async function mergeBaseInto(ctx: PoolContext, entry: Entry, pull: OpenPu
 }
 
 /** What an open pull request needs of its base, as the step the board records for it: `merging` for a conflict, `behind` for a branch that only lags. Null for one that needs neither, one that is not open, one the host does not say the head of, and one in the merge queue. PURE. */
-function needOf(read: PullFeedback): "merging" | "behind" | null {
+export function needOf(read: PullFeedback): "merging" | "behind" | null {
   if (read.state !== "open" || read.head === null || read.queue?.queued === true) return null;
   if (read.conflicting) return "merging";
   return read.behind === true ? "behind" : null;
