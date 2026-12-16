@@ -298,6 +298,7 @@ const PICK_SHAPE = "must be \"assigned\", { \"team\": \"<team key, such as A11>\
 /** A team's key as Linear spells one: a letter, then letters and digits. */
 const TEAM_KEY = /^[A-Za-z][A-Za-z0-9]*$/;
 
+const HIGHEST_PORT = 65_535;
 const SERVE_PORTS_SHAPE = "must be { \"ui\": <port>, \"terminal\": <port> }, each optional, each a port from 1 to 65535";
 
 /** `tickets.uiPort`, read from a `tickets` block as the settings read it: the loopback port the page listens on, 4748 by default. */
@@ -786,7 +787,7 @@ function refuseUnservablePorts({ value, at }: Setting): Record<string, never> {
 /** A tailnet HTTPS port: a whole number from 1 to 65535. */
 function servePort(value: unknown, field: string, fallback: number): number {
   if (value === undefined) return fallback;
-  if (!Number.isInteger(value) || (value as number) < 1 || (value as number) > 65535) throw new TicketSettingsRefusal(field, `must be a port from 1 to 65535, not ${JSON.stringify(value)}`);
+  if (!Number.isInteger(value) || (value as number) < 1 || (value as number) > HIGHEST_PORT) throw new TicketSettingsRefusal(field, `must be a port from 1 to ${HIGHEST_PORT}, not ${JSON.stringify(value)}`);
   return value as number;
 }
 
@@ -966,8 +967,15 @@ function nonNegativeInteger(value: unknown, field: string, fallback: number): nu
 function portsOf(exposure: BlockReport): Readonly<{ port: number; uiPort: number }> {
   const port = settingOf(exposure, "port");
   const uiPort = settingOf(exposure, "uiPort");
-  const portNumber = positiveInteger(port.value, port.at, 4747);
-  const uiPortNumber = positiveInteger(uiPort.value, uiPort.at, 4748);
+  const portNumber = listenPortOf(port.value, port.at, 4747);
+  const uiPortNumber = listenPortOf(uiPort.value, uiPort.at, 4748);
   if (uiPortNumber === portNumber) throw new TicketSettingsRefusal(uiPort.at, `must differ from ${port.at}, which is ${portNumber} too`);
   return { port: portNumber, uiPort: uiPortNumber };
+}
+
+/** The port a daemon listens on, `value` or `fallback`. REFUSES, naming `field`, one past the last port there is: `listen` would throw on it at every start. */
+function listenPortOf(value: unknown, field: string, fallback: number): number {
+  const port = positiveInteger(value, field, fallback);
+  if (port > HIGHEST_PORT) throw new TicketSettingsRefusal(field, `must be a port from 1 to ${HIGHEST_PORT}, not ${port}`);
+  return port;
 }

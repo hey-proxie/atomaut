@@ -27,6 +27,7 @@ import { type Api, answerKeyed, plansOf, type ReadBoard, readinessAnswer, readRo
 import { instanceReadiness } from "./readiness.ts";
 import { hostFilePath, type TicketSettings } from "./settings.ts";
 import type { TicketSource } from "./source.ts";
+import { onListenFailure } from "./start-exit.ts";
 import { applyCopies, type BoardSnapshot, copiesOf, LISTEN_FAILED, namedKeys, REQUEST_THREAD, type RequestThreadData, type ToBoard, type ToRequests } from "./thread-messages.ts";
 
 /** The board thread as this thread reaches it: `parentPort`, or a test's stand-in. */
@@ -67,7 +68,7 @@ export async function serveRequests(data: RequestThreadData, port: BoardPort): P
     });
   });
   // A port another process holds ends the instance, as its own listen did: two instances must never both run a pool.
-  server.once("error", (err: Error) => {
+  onListenFailure(server, (err) => {
     process.stderr.write(`ticket:serve: the request thread cannot listen on 127.0.0.1:${data.settings.port}: ${err.message}\n`);
     process.exit(LISTEN_FAILED);
   });

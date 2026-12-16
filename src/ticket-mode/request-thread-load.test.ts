@@ -57,18 +57,24 @@ test("while a synchronous call holds the board thread, every read the request th
     const queue = JSON.parse((await timedRead(instance.port, "/api/queue")).body) as { paused?: boolean };
     assert.equal(queue.paused, true, "the next read shows the write: the board thread posts its snapshot before it answers");
 
-    // A second instance on the same host file finds the port taken: it stops with 1 and says why, as an instance that listened itself did, and runs no second pool.
-    const second = spawn(process.execPath, [BIN, "ticket:serve"], { env: instance.env, stdio: ["ignore", "ignore", "pipe"] });
-    let stderr = "";
-    second.stderr?.on("data", (chunk: Buffer) => { stderr += chunk.toString(); });
-    const code = await new Promise<number | null>((done) => { second.on("exit", done); });
-    assert.equal(code, 1, stderr);
-    assert.match(stderr, /the request thread cannot listen on 127\.0\.0\.1:\d+: listen EADDRINUSE/);
-    assert.doesNotMatch(stderr, /started again/, "it is not started again");
+    // A second instance on the same host file finds the port taken: it refuses with 2 and says why, and runs no second pool. Under launchd it exits 0, so neither service manager restarts it (HEY-123).
+    await assertSecondInstanceRefused(instance.env, 2);
+    await assertSecondInstanceRefused({ ...instance.env, AGENT_ORG_REFUSED_EXIT: "0" }, 0);
   } finally {
     await instance.stop();
   }
 });
+
+/** A second `agent-org ticket:serve` in `env`, whose port the first one holds: it exits `expected`, says why, and does not start its request thread again. */
+async function assertSecondInstanceRefused(env: NodeJS.ProcessEnv, expected: number): Promise<void> {
+  const second = spawn(process.execPath, [BIN, "ticket:serve"], { env, stdio: ["ignore", "ignore", "pipe"] });
+  let stderr = "";
+  second.stderr?.on("data", (chunk: Buffer) => { stderr += chunk.toString(); });
+  const code = await new Promise<number | null>((done) => { second.on("exit", done); });
+  assert.equal(code, expected, stderr);
+  assert.match(stderr, /the request thread cannot listen on 127\.0\.0\.1:\d+: listen EADDRINUSE/);
+  assert.doesNotMatch(stderr, /started again/, "it is not started again");
+}
 
 test("A11-282: while the tick's herdr listing is held, the board thread goes on: a synchronous listing would have held it, and its snapshot would not move", { timeout: 240_000 }, async () => {
   const instance = await startThrowawayInstance(tmpDir("request-thread-listing-"), { gated: true });

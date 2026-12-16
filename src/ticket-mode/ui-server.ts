@@ -43,6 +43,7 @@ import { createPairing, PAIR_MINUTES, type Pairing } from "./pairing.ts";
 import { createLastKnown, lastKnownDir, type LastKnown } from "./last-known.ts";
 import { proxy, type Forward } from "./remote-proxy.ts";
 import { readTicketSettings } from "./settings.ts";
+import { refuseOnListenFailure, startExitCode } from "./start-exit.ts";
 import type { TerminalRun } from "./terminal-pair.ts";
 import { fileHeaders, findBuild, isAssetPath, isPage, isReleaseFolder, locate, movedFromNext, servedCandidates } from "./ui-build.ts";
 import { TOOL_ROOT } from "../install/paths.ts";
@@ -152,6 +153,7 @@ async function serve(): Promise<void> {
       else sendJson(response, 500, { error: "the board failed to answer" });
     });
   });
+  refuseOnListenFailure(server, settings.uiPort, log);
   server.listen(settings.uiPort, "127.0.0.1", () => {
     const url = `http://127.0.0.1:${settings.uiPort}/`;
     // A code is printed only to a person's terminal. Run detached, the output goes to a log, which a code has no reason to sit in.
@@ -493,6 +495,6 @@ function connectionsView(read: Pick<ConnectionsRead, "connections" | "refusal">)
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
   serve().catch((err) => {
     process.stderr.write(`ticket:ui: ${String((err as Error)?.message ?? err)}\n`);
-    process.exit(1);
+    process.exit(startExitCode(err));
   });
 }

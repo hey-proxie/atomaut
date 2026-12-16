@@ -130,8 +130,7 @@ test("HEY-102 acceptance 2: a ticket-only host with no tickets.messaging makes m
   assert.match(refused.err, /A ticket-only host sets messaging in its host file's tickets\.messaging; `agent-org plugin install voice` writes it/);
   assert.doesNotMatch(refused.out, /OFF/, "it is a refusal, not a silent OFF");
   const underLaunchd = await listenOn(hostPath, { AGENT_ORG_REFUSED_EXIT: "0" });
-  assert.equal(underLaunchd.status, 0, "the refusal goes through exitRefusing, so launchd does not restart the listener every ten seconds");
-  assert.match(underLaunchd.err, /tickets\.messaging: not set/);
+  assert.equal(underLaunchd.status, 2, "the listener itself exits 2 whatever the variable says: the launchd rule is bin.ts's (HEY-123)");
 });
 
 test("HEY-102: tickets.messaging with enabled false is OFF for messaging:listen, and the line names tickets.messaging", async () => {
