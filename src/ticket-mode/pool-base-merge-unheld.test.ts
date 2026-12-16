@@ -105,6 +105,18 @@ test("HEY-31: a pass that fails is said as its own, not as the tickets' sweep", 
   assert.deepEqual(await sweep(), ["the pull requests no ticket holds could not all be looked at: the host fell over"]);
 });
 
+/** What two sweeps log of the lone pull request, its author as `trust` says, when its feedback cannot be read. */
+async function sweptUnread(trust: "inside" | "outside"): Promise<string[][]> {
+  const { host, sweep, over } = await loneWorld({ seed: { trust } });
+  over({ ...host, readPullFeedback: async () => null });
+  return [await sweep(), await sweep()];
+}
+
+test("HEY-31: an org pull request that cannot be read is said once, and an outside author's not at all", async () => {
+  const said = "a11ign/auth-capture-check #1 could not be read, so whether it needs its base was not checked; the next watch asks again";
+  assert.deepEqual([await sweptUnread("inside"), await sweptUnread("outside")], [[[said], []], [[], []]]);
+});
+
 test("HEY-31: where the repositories cannot be named, the pass says so once and does nothing", async () => {
   const ctx = { codeHost: { updateBranch: async () => ({ kind: "updated" as const }) }, refusedHeads: new Set<string>() } as unknown as PoolContext;
   const unnamed = () => Promise.reject(new Error("the host names no primary\n  at load"));

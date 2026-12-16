@@ -27,8 +27,8 @@ type Listed = Readonly<{ repository: string; url: string }>;
 /** What an open pull request needs of its base: the head it was read at, the branch it merges into, and whether it conflicts or only lags. */
 type Need = Readonly<{ head: string; base: string | null; kind: "merging" | "behind" }>;
 
-/** What came of an update the host was asked for: the record to keep of it, and the line that says it. */
-type Outcome = Readonly<{ next: BaseMerge; line: string }>;
+/** What there is to report of an update the host was asked for: the record to keep of it, and the line that says it. */
+type Report = Readonly<{ next: BaseMerge; line: string }>;
 
 /** The key under which the pool remembers, among the lines it says once, that it said it cannot list. */
 const UNLISTABLE = "unheld-unlistable";
@@ -64,7 +64,8 @@ async function unheldPullsOf(ctx: PoolContext, repositoriesOf: WatchedRepositori
   }
   const listed: Listed[] = [];
   for (const repository of named.value) listed.push(...await openPullsIn(ctx, repository));
-  return listed.filter((pull) => !isHeld(ctx, pull));
+  const held = heldNow(ctx);
+  return listed.filter((pull) => !isAmong(held, pull));
 }
 
 /** The open pull requests of `repository` as the code host of `ctx` lists them: none when it cannot. */
@@ -75,14 +76,16 @@ async function openPullsIn(ctx: PoolContext, repository: string): Promise<readon
 
 /** Say once for the process of `ctx` that the repositories cannot be named, with `error`, what naming them threw: the reviewer's gate, which names them, does not load the next time either. */
 function sayUnlistable(ctx: PoolContext, error: unknown): void {
-  if (!ctx.refusedHeads.has(UNLISTABLE)) log(`the open pull requests no ticket holds could not be listed: ${messageOf(error).split("\n")[0]}`);
-  ctx.refusedHeads.add(UNLISTABLE);
+  sayOnce(ctx, UNLISTABLE, `the open pull requests no ticket holds could not be listed: ${messageOf(error).split("\n")[0]}`);
 }
 
-/** Whether a ticket on the queue of `ctx` holds the pull request at `url`, at that address or at the one its `repository` gives it: a run recorded it under that name before the repository was transferred (HEY-108). */
-function isHeld(ctx: PoolContext, { repository, url }: Listed): boolean {
+/** The address of every pull request a ticket on the queue of `ctx` holds now, the ones its live runs have just opened included. */
+const heldNow = (ctx: PoolContext): readonly string[] => [...heldPullUrlsOf(ctx.store.get(), ctx.settledPulls), ...openedByLiveRuns(ctx)];
+
+/** Whether `held` names the pull request at `url`, at that address or at the one its `repository` gives it: a run recorded it under that name before the repository was transferred (HEY-108). PURE. */
+function isAmong(held: readonly string[], { repository, url }: Listed): boolean {
   const renamed = configuredUrl(repository, url);
-  return [...heldPullUrlsOf(ctx.store.get(), ctx.settledPulls), ...openedByLiveRuns(ctx)].some((held) => samePull(held, url) || samePull(held, renamed));
+  return held.some((each) => samePull(each, url) || samePull(each, renamed));
 }
 
 /** The pull requests the hook recorded for the runs of `ctx` that hold a workspace, which the watch may not have put on the run yet (A11-358): the worker still pushes to those branches, so the board does not (A11-215). */
@@ -95,7 +98,7 @@ const openedByLiveRuns = (ctx: PoolContext): readonly string[] =>
  */
 async function bringUpToDate(ctx: PoolContext, pull: Listed, self: string): Promise<void> {
   const need = await readNeed(ctx, pull.url, self);
-  if (need === null || isHeld(ctx, pull) || isHandled(ctx, pull.url, need.head)) return;
+  if (need === null || isAmong(heldNow(ctx), pull) || isHandled(ctx, pull.url, need.head)) return;
   await mergeBase(ctx, pull.url, need);
 }
 
@@ -105,11 +108,28 @@ async function bringUpToDate(ctx: PoolContext, pull: Listed, self: string): Prom
  */
 async function readNeed(ctx: PoolContext, url: string, self: string): Promise<Need | null> {
   const read = await readFeedbackOf(ctx, url, self).catch(() => null);
-  if (read === null || read.head === null) return null;
+  if (read === null) return sayUnread(ctx, url);
   const kind = needOf(read);
-  if (kind === null) return null;
+  if (kind === null || read.head === null) return null;
+  return await isOrgOwn(ctx, url) ? { head: read.head, base: read.base, kind } : null;
+}
+
+/** Whether the code host of `ctx` says the author of the pull request at `url` is inside the org. No when it cannot say. */
+async function isOrgOwn(ctx: PoolContext, url: string): Promise<boolean> {
   const state = await ctx.codeHost.readReviewState(url).catch(() => null);
-  return state?.trust === "inside" ? { head: read.head, base: read.base, kind } : null;
+  return state?.trust === "inside";
+}
+
+/** Say once for the process of `ctx` that the feedback on the org's own pull request at `url` could not be read, so it was not checked: one that conflicts must not stay without a line. Nothing is said of an outside author's. */
+async function sayUnread(ctx: PoolContext, url: string): Promise<null> {
+  if (await isOrgOwn(ctx, url)) sayOnce(ctx, `unheld-unread ${url}`, `${pullLabel(url)} could not be read, so whether it needs its base was not checked; the next watch asks again`);
+  return null;
+}
+
+/** Log `line` once for the process of `ctx` under `key`: the sweep looks at the same pull request every time. */
+function sayOnce(ctx: PoolContext, key: string, line: string): void {
+  if (!ctx.refusedHeads.has(key)) log(line);
+  ctx.refusedHeads.add(key);
 }
 
 /** Whether this pass of `ctx` has done its part for the pull request at `url` at `head`: it said a real conflict, or asked for an update the host has had less than the grace to make. A refusal is asked again. */
@@ -122,12 +142,12 @@ function isHandled(ctx: PoolContext, url: string, head: string): boolean {
 
 /** Ask the code host of `ctx` to merge the base into the pull request at `url`, which is in `need` of it, and say what came of it. */
 async function mergeBase(ctx: PoolContext, url: string, need: Need): Promise<void> {
-  const outcome = outcomeOf(await askUpdate(ctx, url, need.head), url, need);
-  if (outcome !== null) remember(ctx, url, outcome);
+  const report = reportOf(await askUpdate(ctx, url, need.head), url, need);
+  if (report !== null) remember(ctx, url, report);
 }
 
 /** What `result`, the host's answer to the update of the pull request at `url`, read at `head`, of the branch `base` in the way `kind` says, comes to. Null for `up-to-date`: the read was stale, so nothing is recorded. PURE. */
-function outcomeOf(result: UpdateBranchResult, url: string, { head, base, kind }: Need): Outcome | null {
+function reportOf(result: UpdateBranchResult, url: string, { head, base, kind }: Need): Report | null {
   switch (result.kind) {
     case "updated": return { next: { head, step: kind }, line: baseMergeWords(url, base, kind) };
     case "conflict": return { next: { head, step: "held" }, line: unheldConflictWords(url, base) };
@@ -137,7 +157,7 @@ function outcomeOf(result: UpdateBranchResult, url: string, { head, base, kind }
 }
 
 /** Remember `next` for the pull request at `url` on `ctx`, and log `line` when what it says is new: another head, another step, or another reason for a refusal. */
-function remember(ctx: PoolContext, url: string, { next, line }: Outcome): void {
+function remember(ctx: PoolContext, url: string, { next, line }: Report): void {
   const before = ctx.baseMerges.get(memoryKey(url));
   ctx.baseMerges.set(memoryKey(url), { ...next, at: ctx.now() });
   if (before?.head !== next.head || before.step !== next.step || before.reason !== next.reason) log(line);

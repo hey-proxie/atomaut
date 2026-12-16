@@ -16,12 +16,10 @@ import { finish, markRunning, markStarting, respond } from "./queue/queue-transi
 import { conflictNote } from "./board-view/pull-conflict.ts";
 import { runStatus } from "./board-view/pull-status-and-notes.ts";
 import { logOf } from "./queue/run-log.ts";
-import { BEHIND_LINE, CONFLICT_LINE, LONE, loneWorld, queuedWithNoPull } from "./pool-base-merge-unheld-fixture.ts";
+import { BEHIND_LINE, CONFLICT_LINE, KEY, LONE, loneWorld, NOW, queuedWithNoPull } from "./pool-base-merge-unheld-fixture.ts";
 
-const NOW = 1_000_000;
 const REPOSITORY = "a11ign/agent-org";
 const URL = fakePullUrl(REPOSITORY, 7);
-const KEY = "A11-1";
 const CONFLICT_1 = "Conflict 1 on #7:";
 const MERGE_WITH = "Merge it with: git fetch origin main && git merge origin/main, resolve the files above, run the tests and push.";
 
@@ -489,6 +487,6 @@ test("HEY-31: a pull request of an author outside the org is left alone", async 
 });
 
 test("HEY-31: a pull request a ticket holds is not handled twice", async () => {
-  const { sweep, asked } = await loneWorld({ pull: { conflicting: true }, queue: nextStepQueued("A11-1", LONE, NOW) });
-  assert.deepEqual([await sweep(), asked()], [["A11-1: a11ign/auth-capture-check #1 conflicts with main: merging main in"], 1]);
+  const { sweep, asked } = await loneWorld({ pull: { conflicting: true }, queue: nextStepQueued(KEY, LONE, NOW) });
+  assert.deepEqual([await sweep(), asked()], [[`${KEY}: a11ign/auth-capture-check #1 conflicts with main: merging main in`], 1]);
 });
