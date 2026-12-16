@@ -3,7 +3,7 @@
  * module: the reads each page of the board's sidebar sends from opening to its first interaction (HEY-42). PURE, with types only for imports, so the UI's check imports it.
  *
  * THE `loop-hour` CHECK JUDGES A PAGE BY THESE PATHS, since the instance times a read by its path and is told nothing of the page that sent it. `ui/src/shell/sidebar-reads.test.tsx` opens each page and holds the
- * table to what it sends, so a read added to a page fails there until it is named here. A path stands for every read of it, whatever its query.
+ * table to what it sends, so a read added to a page fails there until it is named here. A path stands for every read of it, whatever its query, except the plugins' forced re-check (`?check`), which is timed apart.
  */
 import type { PageName } from "../page-reports.ts";
 

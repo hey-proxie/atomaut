@@ -59,6 +59,12 @@ test("the page reads row names the slowest route and the three after it, however
   assert.equal(row("page reads", minute(1, { reads }))?.detail, "slowest /api/queue/NBF-6 p99 6 ms (/api/queue/NBF-5 5 ms, /api/queue/NBF-4 4 ms, /api/queue/NBF-3 3 ms), 6 reads in the last hour");
 });
 
+test("HEY-42: a forced re-check, timed apart, is still counted with the route it reads, and fails the row from its minute", () => {
+  const found = row("page reads", minute(30, { reads: { "/api/plugins?check": [300] } }), minute(1, { reads: { "/api/plugins": [10] } }));
+  assert.equal(found?.detail, "slowest /api/plugins p99 300 ms, 2 reads in the last hour");
+  assert.equal(found?.at, NOW - 30 * MINUTE);
+});
+
 test("only the last hour counts", () => {
   const found = rowsOf(minute(60, { p99Ms: 500, reads: { "/api/config": [900] } }), minute(59, { p99Ms: 8, reads: { "/api/config": [3] } }));
   assert.deepEqual(found.map(({ name, ok }) => [name, ok]), [["event loop", true], ["page reads", true]]);

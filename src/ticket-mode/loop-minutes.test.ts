@@ -132,6 +132,19 @@ test("the request thread writes each minute the reads it answered itself, by pat
   }
 });
 
+test("HEY-42: a forced re-check of the plugins is timed apart from the read a page opens with", async () => {
+  const thread = await startedThread();
+  try {
+    await statusOf(thread.port, "/api/plugins");
+    await statusOf(thread.port, "/api/plugins?check");
+    thread.endMinute();
+    await written(thread.path);
+    assert.deepEqual(Object.entries(read(thread.path)[0].reads).map(([name, durations]) => [name, durations.length]), [["/api/plugins", 1], ["/api/plugins?check", 1]]);
+  } finally {
+    thread.stop();
+  }
+});
+
 test("HEY-42: a minute records the hour figure of the board thread's latest snapshot", async () => {
   const thread = await startedThread({ loop: { lastHour: { p99Ms: 62 } } });
   try {

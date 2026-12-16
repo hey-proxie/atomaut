@@ -65,6 +65,10 @@ test("a slow page fails the navigation half and is named with its read and figur
   assert.match(verdictEvidence(verdict), /navigation failed: .*Plugins \/api\/plugins p99 1\.8 s; loop passed/);
 });
 
+test("a forced re-check of the plugins, timed apart, is no page's read", () => {
+  assert.equal(judge({ minute: readAt(5, "/api/plugins?check", 1800) }).navigation.result, "passed");
+});
+
 test("200 ms is not under 200 ms", () => {
   assert.equal(judge({ minute: readAt(5, "/api/outcomes", 200) }).navigation.result, "failed");
   assert.equal(judge({ minute: readAt(5, "/api/outcomes", 199.9) }).navigation.result, "passed");

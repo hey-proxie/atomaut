@@ -62,8 +62,12 @@ function pageReadsRow(minutes: readonly LoopMinute[]): Check {
   });
 }
 
+/** The route that `name`, what a read is timed under, is a read of: a forced re-check is timed apart for the `loop-hour` check (HEY-42), and these rows count it with its route. PURE. */
+const routeOf = (name: string): string => name.split("?")[0];
+
 /** Whether `minute` holds a read of one of `routes` that took the limit or more. PURE. */
-const hadSlowRead = (minute: LoopMinute, routes: readonly Route[]): boolean => routes.some(({ route }) => minute.reads[route]?.some((ms) => ms >= READ_LIMIT_MS));
+const hadSlowRead = (minute: LoopMinute, routes: readonly Route[]): boolean =>
+  Object.entries(minute.reads).some(([name, durations]) => routes.some(({ route }) => route === routeOf(name)) && durations.some((ms) => ms >= READ_LIMIT_MS));
 
 /** The routes read in `minutes`, the slowest p99 first. PURE. */
 function routesOf(minutes: readonly LoopMinute[]): Route[] {
@@ -73,7 +77,7 @@ function routesOf(minutes: readonly LoopMinute[]): Route[] {
 /** Every duration of `minutes`, by route. PURE. */
 function durationsByRoute(minutes: readonly LoopMinute[]): Map<string, number[]> {
   const routes = new Map<string, number[]>();
-  for (const [route, durations] of minutes.flatMap((minute) => Object.entries(minute.reads))) routes.set(route, [...(routes.get(route) ?? []), ...durations]);
+  for (const [name, durations] of minutes.flatMap((minute) => Object.entries(minute.reads))) routes.set(routeOf(name), [...(routes.get(routeOf(name)) ?? []), ...durations]);
   return routes;
 }
 

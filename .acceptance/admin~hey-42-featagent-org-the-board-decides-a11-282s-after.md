@@ -4,7 +4,7 @@ The table of each sidebar page's reads is held to what the pages send by `ui/src
 
 Acceptance:
 ```bash
-npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/after-merge/loop-hour.test.ts src/ticket-mode/after-merge/adopted.test.ts src/ticket-mode/after-merge/observe-loop-hour.test.ts src/ticket-mode/checks-command.test.ts src/ticket-mode/loop-minutes.test.ts src/ticket-mode/after-merge/plan-section.test.ts
+npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/after-merge/loop-hour.test.ts src/ticket-mode/after-merge/adopted.test.ts src/ticket-mode/after-merge/observe-loop-hour.test.ts src/ticket-mode/checks-command.test.ts src/ticket-mode/loop-minutes.test.ts src/install/doctor-loop.test.ts src/ticket-mode/after-merge/plan-section.test.ts
 ```
 
 Consumer-declaration: none -- nothing a consumer sets changes.

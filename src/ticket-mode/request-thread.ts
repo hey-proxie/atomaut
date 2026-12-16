@@ -92,7 +92,7 @@ export async function serveRequests(data: RequestThreadData, port: BoardPort, { 
 /** The route table of this thread in two parts: its own routes, which answer `undefined` for a request that is not theirs, and the board thread's, which every other request is forwarded to. */
 type Routes = Readonly<{ local: (...call: Parameters<Api>) => Promise<[number, unknown] | undefined>; forward: Api }>;
 
-/** A page read under way: its path, and which of the recorder's two counts it goes in. */
+/** A page read under way: the name it is timed under, and which of the recorder's two counts it goes in. */
 type PageRead = Readonly<{ path: string; by: "read" | "forwarded" }>;
 
 /**
@@ -108,18 +108,22 @@ async function answerTimed(request: IncomingMessage, response: ServerResponse,
   if (pageRead !== undefined) recorder[pageRead.by](pageRead.path, performance.now() - started);
 }
 
+/** The name a read of `path` is timed under. A forced re-check of the plugins (`?check`, A11-270) runs their programs for a person who asks once the page is open, so `loop-hour` (HEY-42) is not to judge it as the page's read. PURE. */
+const timedAs = (path: string, query: URLSearchParams): string => (query.has("check") ? `${path}?check` : path);
+
 /**
  * The thread's route table over `routes`, for one request: it tells `noted` of a page read, as this thread's own and then as forwarded when the request turns out to be the board thread's. It notes before it asks,
  * since a route that throws is answered with a 400 and is a page read too, often a slow one.
  */
 function notingPageRead(routes: Routes, noted: (read: PageRead) => void): Api {
   return async (...call) => {
-    const [method, path] = call;
+    const [method, path, , query] = call;
     const isPageRead = method === "GET" && path !== "/api/health";
-    if (isPageRead) noted({ path, by: "read" });
+    const name = timedAs(path, query);
+    if (isPageRead) noted({ path: name, by: "read" });
     const local = await routes.local(...call);
     if (local !== undefined) return local;
-    if (isPageRead) noted({ path, by: "forwarded" });
+    if (isPageRead) noted({ path: name, by: "forwarded" });
     return routes.forward(...call);
   };
 }
