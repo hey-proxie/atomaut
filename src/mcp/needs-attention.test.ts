@@ -115,7 +115,7 @@ const STALLED_589: ViewEntry = { ticket: { key: "A11-589", url: "u", branch: "b"
 
 test("HEY-106: a finished run stalled with a plan step left names that step and the one action that starts it: queue, not retry", () => {
   const item = needsYouItemOf(STALLED_589);
-  assert.equal(item.reason, `Partial merged: ${PARTIAL}. Step 1 is not after step 1: nothing was queued. What remains is step 2 of 2: queue(keys: ["A11-589"]) starts it`);
+  assert.equal(item.reason, `Off the escalation list: Partial merged: ${PARTIAL}. Step 1 is not after step 1: nothing was queued. What remains is step 2 of 2: queue(keys: ["A11-589"]) starts it`);
   assert.equal(item.act, "queue(keys: [\"A11-589\"])");
 });
 

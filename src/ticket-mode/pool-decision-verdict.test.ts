@@ -33,7 +33,7 @@ const NEEDS_DECISION = { state: "COMMENTED", body: `**Review of #1 at \`${HEAD}\
 const assertAsksPerson = (entry: Parameters<typeof runStatus>[0], url: string) => {
   assert.equal(runStatus(entry), "needs-you");
   const card = reasonOf(entry).line ?? "";
-  assert.ok(card.startsWith(`The reviewer asks for a decision on ${url} at \`${HEAD}\`: `), card);
+  assert.ok(card.startsWith(`contradicts a recorded decision — The reviewer asks for a decision on ${url} at \`${HEAD}\`: `), card);
   assert.ok(card.includes("Reading 1 (hold the plan)"), card);
   assert.ok(card.includes("Reading 2 (accept the departure)"), card);
   assert.ok(card.includes("no new fleet capture is needed"), card);

@@ -706,10 +706,10 @@ test("A11-174: an unrecognised dialog is not answered: no key and no message are
   await pool.tick();
   assert.deepEqual([keysSent(fakeHerdr.calls), promptsSent(fakeHerdr.calls)], [[], []]);
   assert.deepEqual([entry("NBF-1").waiting, entry("NBF-1").prompt, entry("NBF-1").declined], [true, "Which database should the migration use?", undefined]);
-  assert.equal(promptNote(entry("NBF-1")), "Waiting on a person: Which database should the migration use?");
+  assert.equal(promptNote(entry("NBF-1")), "Off the escalation list: Waiting on a person: Which database should the migration use?");
   screen.text = "";
   await pool.tick();
-  assert.equal(promptNote(entry("NBF-1")), "Waiting on a person", "a pane with no readable dialog is waiting with no first line");
+  assert.equal(promptNote(entry("NBF-1")), "Off the escalation list: Waiting on a person", "a pane with no readable dialog is waiting with no first line");
   status.set(herdrName("NBF-1"), "working");
   await pool.tick();
   assert.deepEqual([entry("NBF-1").waiting, entry("NBF-1").prompt], [false, undefined], "the first line clears when the run stops waiting");
@@ -750,7 +750,7 @@ test("A11-174: the fourth safety prompt on a run is left waiting for a person, w
   for (let i = 0; i < 4; i += 1) await pool.tick();
   assert.equal(keysSent(fakeHerdr.calls).length, 3, "three declines, then the bound");
   assert.deepEqual([entry("NBF-1").declined?.count, entry("NBF-1").waiting, entry("NBF-1").prompt], [3, true, "Do you want to proceed?"]);
-  assert.equal(promptNote(entry("NBF-1")), "Waiting on a person: Do you want to proceed?");
+  assert.equal(promptNote(entry("NBF-1")), "Off the escalation list: Waiting on a person: Do you want to proceed?");
 });
 
 test("A11-174: a talk session is never declined: a person is at its terminal, so the prompt is theirs", async () => {
@@ -6704,7 +6704,7 @@ test("A11-168: a partial pull request that merges naming no step, the last step,
     await pool.refreshTracker();
     await pool.refreshTracker();
     const left = entry("NBF-1");
-    assert.deepEqual([left.phase, runStatus(left), reasonOf(left).line], ["finished", "needs-you", reason], partial);
+    assert.deepEqual([left.phase, runStatus(left), reasonOf(left).line], ["finished", "needs-you", `Off the escalation list: ${reason}`], partial);
     assert.equal(tracker.ticketOf("NBF-1")?.status, "Backlog", "a partial run's ticket is left open");
   }
 });
@@ -6715,7 +6715,7 @@ test("A11-168: a step that moves nowhere forward is not queued twice: the next s
   await throughStepTwo(made, tracker, { partial: "step 1 of 3 again" });
   const left = made.entry("NBF-1");
   assert.deepEqual([left.phase, runStatus(left)], ["finished", "needs-you"]);
-  assert.equal(reasonOf(left).line, "Partial merged: step 1 of 3 again. Step 1 is not after step 1: nothing was queued");
+  assert.equal(reasonOf(left).line, "Off the escalation list: Partial merged: step 1 of 3 again. Step 1 is not after step 1: nothing was queued");
 });
 
 test("A11-168: a partial run whose ticket the tracker finished queues no next step, even when the tracker finished it after the board last read it open", async () => {
@@ -7917,11 +7917,11 @@ test("A11-173: an unnumbered Partial on a plan with no numbered steps, or on its
   const none = await stepTwoMerged("the docs", "# Plan\n\nJust do it.\n");
   await none.pool.refreshTracker();
   assert.deepEqual([none.entry("NBF-1").phase, none.entry("NBF-1").planSteps, runStatus(none.entry("NBF-1"))], ["finished", 0, "needs-you"], "0 is recorded, so the plan is not read again");
-  assert.equal(reasonOf(none.entry("NBF-1")).line, "Partial merged: the docs. It names no step, and the plan has no numbered steps, so nothing was queued: close the ticket, and file what remains as its own ticket, starting from: \"the docs\"");
+  assert.equal(reasonOf(none.entry("NBF-1")).line, "Off the escalation list: Partial merged: the docs. It names no step, and the plan has no numbered steps, so nothing was queued: close the ticket, and file what remains as its own ticket, starting from: \"the docs\"");
   const last = await stepTwoMerged("step 9 of the plan");
   await last.pool.refreshTracker();
   assert.deepEqual([last.entry("NBF-1").phase, runStatus(last.entry("NBF-1"))], ["finished", "needs-you"]);
-  assert.equal(reasonOf(last.entry("NBF-1")).line, "Partial merged: step 9 of the plan. The board counted it as step 9 of 9, the last, with Partial: the last step closes the ticket");
+  assert.equal(reasonOf(last.entry("NBF-1")).line, "Off the escalation list: Partial merged: step 9 of the plan. The board counted it as step 9 of 9, the last, with Partial: the last step closes the ticket");
 });
 
 test("A11-173: the next step after an unnumbered Partial starts with no dismissal and no state move in the tracker", async () => {
@@ -8144,7 +8144,7 @@ test("A11-468: a run whose pane shows the add-dir trust dialog is sent no key an
   assert.deepEqual([keysSent(fakeHerdr.calls), promptsSent(fakeHerdr.calls)], [[], []], "trusting a directory is a person's call");
   const sentence = `Claude Code is asking to trust ${ADD_DIR}: answer it in the terminal`;
   assert.deepEqual([entry("NBF-1").waiting, entry("NBF-1").prompt], [true, sentence]);
-  assert.equal(promptNote(entry("NBF-1")), `Waiting on a person: ${sentence}`);
+  assert.equal(promptNote(entry("NBF-1")), `Off the escalation list: Waiting on a person: ${sentence}`);
 });
 
 test("A11-511: a run whose pane shows the add-dir trust dialog for its own directory is named a pretrust defect, sent no key, and logged once over two passes", async () => {

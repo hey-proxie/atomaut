@@ -141,7 +141,7 @@ test("A11-181: a merged Partial the outcome did not declare, naming no step, sta
   await made.pool.refreshTracker();
   const left = run(made);
   assert.deepEqual([left.phase, runStatus(left), left.partial, left.partialOverruled], ["finished", "needs-you", "the docs", { outcome: null, pull: "Partial: the docs", urls: [PR] }]);
-  assert.equal(reasonOf(left).line, "Partial merged: the docs. It names no step, so nothing was queued: Dismiss it and queue the ticket. "
+  assert.equal(reasonOf(left).line, "Off the escalation list: Partial merged: the docs. It names no step, so nothing was queued: Dismiss it and queue the ticket. "
     + "its outcome said nothing remains, but a11ign/announcement-emulator #2 said Partial: the docs, so the board followed the pull request");
 });
 

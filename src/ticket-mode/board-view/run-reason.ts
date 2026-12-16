@@ -12,6 +12,7 @@ import { pullLabel } from "./pull-label.ts";
 import { clockOf, shortVersion, versionLine, type UpdateView } from "./update-banner.ts";
 import { ticketChangeLine } from "./ticket-change.ts";
 import { blockerClearedLine, liftedBlockLine } from "./blocker-cleared.ts";
+import { boardStopReason } from "../escalation.ts";
 
 /** The words a card's reason line says for an answered run, in place of its question. */
 const ANSWER_LINE: Readonly<Record<Exclude<PullAnswer, "cleared">, string>> = { approved: "Approved", answered: "Answered: awaiting review" };
@@ -21,11 +22,14 @@ const answerLine = (entry: ViewEntry, answer: PullAnswer): string | null => (ans
 
 /** What a card says of a run's agent sitting on a dialog (A11-174): the safety prompt the board declined for it (naming the subagent that raised it, A11-209), or the dialog a person must answer, with its first line when one could be read. PURE. */
 export function promptNote(entry: ViewEntry): string | null {
-  if (entry.waiting === true) return entry.prompt === undefined ? "Waiting on a person" : `Waiting on a person: ${entry.prompt}`;
+  if (entry.waiting === true) return namingItsStop(entry, entry.prompt === undefined ? "Waiting on a person" : `Waiting on a person: ${entry.prompt}`);
   if (entry.phase !== "running" || entry.declined === undefined) return null;
   const { agent, command } = entry.declined;
   return `A safety prompt${agent === undefined ? "" : ` from the ${agent} subagent`} was declined automatically: ${command}`;
 }
+
+/** `line`, a stop the board raised on the run `entry`, saying which item of the escalation list it is, or that it is on none (HEY-136). A talk session's stays as written: it only says a person is waited for in its terminal. PURE. */
+const namingItsStop = (entry: ViewEntry, line: string): string => (entry.talk === true ? line : boardStopReason(line));
 
 /** The day of a reset that is not today, as the card names it, `15 Oct `, or nothing for one later today: the viewer's clock, as {@link clockOf} is. PURE. */
 export const dayOf = (ms: number, now: number): string =>
@@ -57,23 +61,36 @@ export function reasonOf(entry: ViewEntry, now?: number): Readonly<{ line: strin
   // A run the planner marked as waiting on another ticket says on what, and why, ahead of every other note: nothing is asked of a person (A11-343).
   const waiting = waitingLine(entry);
   if (waiting !== null) return { line: waiting, question: null };
-  const asked = once(askedReason(entry, now));
+  const asked = namedWhenStop(entry, once(askedReason(entry, now)));
   // A reviewer herdr would not start twice is what the card says first, and the worker's question, if it asked one, stays one click away (A11-241).
-  if (entry.reviewerRefused !== undefined && runStatus(entry) === "needs-you") return { line: entry.reviewerRefused, question: asked };
+  if (entry.reviewerRefused !== undefined && runStatus(entry) === "needs-you") return { line: namingItsStop(entry, entry.reviewerRefused), question: asked };
   // A pull request approved and green that nothing merges, for an hour, or that installs a merge flow, is what the card says first (A11-291).
   if (entry.mergeNote !== undefined && runStatus(entry) === "needs-you") return { line: entry.mergeNote, question: asked };
   const answer = pullAnswer(entry);
   if (answer !== null) return { line: answerLine(entry, answer), question: asked };
   // A run the board handed back keeps the question it asked one click away: the hand-back is the line, but the worker's question is still to be answered (A11-154).
-  const asking = entry.handedBack !== undefined && entry.outcome?.kind === "needs-human" ? once(entry.outcome.reason ?? null) : null;
+  const asking = entry.handedBack !== undefined && entry.outcome?.kind === "needs-human" ? namedWhenStop(entry, once(entry.outcome.reason ?? null)) : null;
   // A Completed run says what completed it; what its worker said of it (a `done`'s reason, posted on the ticket) is kept one click away (A11-173).
   const completed = completedLine(entry);
   if (completed !== null) return { line: ticketChangeLine(entry) ?? completed, question: asking ?? asked };
   // A `needs-human` run whose pull requests merged and whose next step is not simply queued says the blocker is gone and what happens next, in place of the question it asked, which stays one click away (A11-258).
   const cleared = blockerClearedLine(entry);
-  if (cleared !== null) return { line: ticketChangeLine(entry) ?? [cleared, stepNote(entry)].filter((part) => part !== null).join("; "), question: asking ?? asked };
+  if (cleared !== null) return { line: ticketChangeLine(entry) ?? namedWhenStuckOnItsPlan(entry, [cleared, stepNote(entry)].filter((part) => part !== null).join("; ")), question: asking ?? asked };
   // That a ticket's text changed under the run comes first: it is what the run is doing about it (A11-167). A pull request approved and green that nothing merges says so, with the reason (A11-291). A reviewed run that is not ready says what it waits on (A11-179).
-  return { line: ticketChangeLine(entry) ?? asked ?? cancelledStopNote(entry) ?? notMergingLine(entry) ?? stepNote(entry) ?? mergeWait(entry), question: asking };
+  return { line: ticketChangeLine(entry) ?? asked ?? cancelledStopNote(entry) ?? notMergingLine(entry) ?? namedWhenStuckOnItsPlan(entry, stepNote(entry)) ?? mergeWait(entry), question: asking };
+}
+
+/** `text` named as {@link namingItsStop} names a stop when the Needs-you card of the run `entry` says it: the run's hand-back, or what it asked as `needs-human`. What else a card says, and what an answered run once asked, is left as it is. PURE. */
+function namedWhenStop(entry: ViewEntry, text: string | null): string | null {
+  if (text === null || runStatus(entry) !== "needs-you") return text;
+  const stop = text === entry.handedBack || (entry.outcome?.kind === "needs-human" && text === entry.outcome.reason);
+  return stop ? namingItsStop(entry, text) : text;
+}
+
+/** `line` named as {@link namingItsStop} names a stop when the run `entry` is a Needs-you card because of its plan: the tracker completed it early (A11-178), or a merged step left no next one to queue (A11-168). PURE. */
+function namedWhenStuckOnItsPlan(entry: ViewEntry, line: string | null): string | null {
+  const stuck = runStatus(entry) === "needs-you" && (completedEarly(entry) || stalledAfterMerge(entry) !== null);
+  return line !== null && stuck ? namingItsStop(entry, line) : line;
 }
 
 /** What a finished run the planner marked as waiting on another ticket reads (A11-343): `Waiting on A11-341: <why>`, and that a round starts when that ticket's pull request merges. Null for any other run. PURE. */

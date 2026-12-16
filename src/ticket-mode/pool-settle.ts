@@ -344,7 +344,7 @@ async function completeInTracker(ctx: PoolContext, entry: Entry, outcome: Extrac
   // Stopped, or stopped and started again, while the tracker was asked: the person's last word stands, and a newer run is not touched.
   if (!sameRun(ctx, entry)) return false;
   if (note !== null) {
-    end(ctx, entry, handedBackForWrite(`${key} was not completed (${note.trim()}): ${outcome.reason}`));
+    end(ctx, entry, handedBackForWrite(`${key} was not completed (${note.trim()}): ${outcome.reason}`, "access"));
     return false;
   }
   update(ctx, (queue) => clearMove(queue, key));
@@ -404,19 +404,23 @@ async function completeOrComment(ctx: PoolContext, entry: Entry, outcome: Extrac
 /** Whether the result write of the run `name` is waiting out the backoff after a failure worth trying again (A11-304): no call to the tracker is made before the time it names. */
 const waitingToRetryWrite = (ctx: PoolContext, name: string): boolean => (ctx.writeRetries.get(name)?.nextAt ?? 0) > ctx.now();
 
-/** The outcome that hands a run to a person because the tracker cannot take its result: under the escalation list's access item, with the tracker's own words in `reason`. PURE. */
-const handedBackForWrite = (reason: string): Outcome => ({ kind: "needs-human", reason: escalationReason("access", reason), escalation: "access" });
+/**
+ * The outcome that hands a run to a person because the tracker cannot take its result, with the tracker's own words in `reason`: under the escalation list's `item` when the tracker refused the write (a permission, a secret),
+ * and off the list when `item` is undefined, a write that only kept failing on the network (HEY-136). PURE.
+ */
+const handedBackForWrite = (reason: string, item: "access" | undefined): Outcome => ({ kind: "needs-human", reason: escalationReason(item, reason), ...(item === undefined ? {} : { escalation: item }) });
 
 /**
  * A write of a run's result to the tracker that failed: the error it threw, how the run's end words it (`reasonFor` puts the error's message in the sentence a person reads), and the outcome that hands the run to a person
- * when the write cannot succeed (`handBack` takes that sentence).
+ * when the write cannot succeed (`handBack` takes that sentence, and the list's item the failure is of).
  */
-type ResultWriteFailure = Readonly<{ err: unknown; reasonFor: (error: string) => string; handBack: (reason: string) => Outcome }>;
+type ResultWriteFailure = Readonly<{ err: unknown; reasonFor: (error: string) => string; handBack: typeof handedBackForWrite }>;
 
 /**
  * A write of the result of the run `entry` (the completion of its ticket, the recording of its proposed edit) threw `err`. The run's outcome is the worker's and is not rewritten for a tracker that is down: a failure on the network, a 5xx or a 429
  * ({@link isRetryableWrite}) is logged as an event of its own, the card says {@link WRITE_RETRY_NOTE}, the run stays running, and the board tries again on later ticks, after a wait that grows ({@link writeWait}). Only a request the tracker refuses
- * (anything else it answers or throws), or a write that kept failing for {@link WRITE_GIVE_UP_MS}, ends the run for a person, under the access item, with the tracker's words. A run stopped meanwhile is left as it is.
+ * (anything else it answers or throws), or a write that kept failing for {@link WRITE_GIVE_UP_MS}, ends the run for a person, with the tracker's words: a refusal under the access item, and the give-up off the list, since a
+ * network that stays down is no question of access. A run stopped meanwhile is left as it is.
  */
 function resultWriteFailed(ctx: PoolContext, entry: Entry, { err, reasonFor, handBack }: ResultWriteFailure): void {
   if (!sameRun(ctx, entry)) return;
@@ -428,11 +432,11 @@ function resultWriteFailed(ctx: PoolContext, entry: Entry, { err, reasonFor, han
   const logged = (step: TrackerWriteStep) => update(ctx, (queue) => logEvent(queue, entry.ticket.key, at, { kind: "tracker-write", step, failures, error: shortReason(messageOf(err)) ?? "no message" }));
   if (!isRetryableWrite(err)) {
     logged("refused");
-    return end(ctx, entry, handBack(reasonFor(messageOf(err))));
+    return end(ctx, entry, handBack(reasonFor(messageOf(err)), "access"));
   }
   if (at - firstAt >= WRITE_GIVE_UP_MS) {
     logged("gave-up");
-    return end(ctx, entry, handBack(reasonFor(`${messageOf(err)}; it has failed since ${new Date(firstAt).toISOString()}, more than an hour`)));
+    return end(ctx, entry, handBack(reasonFor(`${messageOf(err)}; it has failed since ${new Date(firstAt).toISOString()}, more than an hour`), undefined));
   }
   logged("retrying");
   writeRetries.set(name, { failures, firstAt, nextAt: at + writeWait(failures) });
@@ -493,9 +497,9 @@ async function proposeEdit(ctx: PoolContext, entry: Entry, outcome: Extract<Outc
 }
 
 /**
- * The outcome that hands a run whose proposed edit could not be recorded to a person: a worker's own stop keeps the item it named (its reason already starts with that item's label), and any other outcome is the tracker's, under the access item. PURE.
+ * The outcome that hands a run whose proposed edit could not be recorded to a person: a worker's own stop keeps the item it named (its reason already starts with that item's label), and any other outcome is the tracker's, as {@link handedBackForWrite} words it. PURE.
  */
-function handBackOfEdit(outcome: Extract<Outcome, { kind: "checked" | "done" | "needs-human" }>): (reason: string) => Outcome {
+function handBackOfEdit(outcome: Extract<Outcome, { kind: "checked" | "done" | "needs-human" }>): typeof handedBackForWrite {
   if (outcome.kind !== "needs-human") return handedBackForWrite;
   return (reason) => ({ kind: "needs-human", reason, ...(outcome.escalation === undefined ? {} : { escalation: outcome.escalation }) });
 }

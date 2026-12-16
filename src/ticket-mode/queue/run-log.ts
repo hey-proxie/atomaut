@@ -7,6 +7,7 @@
 // EACH TRANSITION THAT RECORDS ONE LOGS IT ON A CHANGE IT ALREADY DETECTS, through {@link logEvent}, and a transition that is not given a time logs nothing, so the pure transitions the board and the tests share keep their
 // old signatures. Every call the pool and the server make gives it.
 import { countAutoAnswer, countNeedsYou, countPersonAnswer } from "./interventions.ts";
+import { boardStopReason } from "../escalation.ts";
 import type { Verdict } from "../../review-verdict.ts";
 import type { Queue } from "./queue-entries-and-outcomes.ts";
 
@@ -110,13 +111,6 @@ export type RunEvent = EventBody & Readonly<{ at: number }>;
 /** The kinds of event a log holds. */
 export type RunEventKind = RunEvent["kind"];
 
-/** The first line of `text`, trimmed and cut to a short line; null when it has no words. PURE. */
-export function shortReason(text: string): string | null {
-  const line = text.split("\n").map((each) => each.trim()).find((each) => each !== "");
-  if (line === undefined) return null;
-  return line.length > REASON_MAX ? `${line.slice(0, REASON_MAX - 1)}…` : line;
-}
-
 /** The log of ticket `key`, oldest event first; empty when it has none. */
 export const logOf = (queue: Queue, key: string): readonly RunEvent[] => queue.runLog?.[key] ?? [];
 
@@ -144,10 +138,28 @@ export const logHas = (queue: Queue, key: string, matches: (event: RunEvent) => 
  */
 export function logEvent(queue: Queue, key: string, at: number | undefined, body: EventBody): Queue {
   if (at === undefined) return queue;
-  const kept = [...logOf(queue, key), { ...body, at }].slice(-RUN_LOG_MAX);
+  const event: RunEvent = { ...namingItsStop(queue, key, body), at };
+  const kept = [...logOf(queue, key), event].slice(-RUN_LOG_MAX);
   const logged = { ...queue, runLog: withoutOldGone(queue, { ...queue.runLog, [key]: kept }) };
-  if (repeats(queue, key, { ...body, at })) return logged;
+  if (repeats(queue, key, event)) return logged;
   return countedOf(body)?.(logged, at) ?? logged;
+}
+
+/**
+ * `body`, an event of ticket `key` on `queue`, with a Needs-you reason that says which item of the escalation list it is, or that it is on none (HEY-136): every writer's event passes here, so the board's own stops are named as a run's are. A talk session's stop
+ * only says it waits for the person in its terminal, and stays as written. PURE.
+ */
+function namingItsStop(queue: Queue, key: string, body: EventBody): EventBody {
+  if (body.kind !== "needs-you" || queue.entries.some((entry) => entry.ticket.key === key && entry.talk === true)) return body;
+  const reason = boardStopReason(body.reason);
+  return { ...body, reason: shortReason(reason) ?? reason };
+}
+
+/** The first line of `text`, trimmed and cut to a short line; null when it has no words. PURE. */
+export function shortReason(text: string): string | null {
+  const line = text.split("\n").map((each) => each.trim()).find((each) => each !== "");
+  if (line === undefined) return null;
+  return line.length > REASON_MAX ? `${line.slice(0, REASON_MAX - 1)}…` : line;
 }
 
 /**
