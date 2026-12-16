@@ -2,7 +2,8 @@
 // no-token: declaredGhAccount -- every herdr call here is a recording fake; no case asks which GitHub account the host declares
 /**
  * HEY-129: THE EARLY DELIVERY TYPES WHAT THE TICK WOULD. `ticket-mode/seat-prompt/seat-delivery.ts` delivers to one standing seat without the tick's
- * `deliver`, so both are driven here over identical queues and must say the same words to the seat and leave the same queue behind.
+ * `deliver`, so both are driven here over identical queues and must say the same words to the seat, log the same delivered lines and leave the same queue
+ * behind. A refused line's words differ (the delivery says why as `prompt:session` does), so those are not compared.
  *
  * On the row-mode side, so that a change to `wake/` runs it and the ticket side imports no `wake/` module. ADR 0019 step 6 deletes it with `src/wake/`.
  */
@@ -27,26 +28,24 @@ after(() => {
 });
 
 type Order = { prompt: string; resume?: boolean; };
-type Deliver = (queuePath: string, run: (args: string[]) => string) => void;
+type Deliver = (queuePath: string, run: (args: string[]) => string) => { sent: string[]; };
 
 const agents = (status: string) => [{ label: "liaison", status }];
 const clock = { now: () => NOW, lastOrderAt: () => null, recordOrder: () => {} };
 const window = { sleep: () => {}, contextRoot: scratch, clock };
 
-const byTick = (status: string): Deliver => (queuePath, run) => {
+const byTick = (status: string): Deliver => (queuePath, run) =>
   deliverHandoffs(readHandoffs(queuePath), agents(status), [], { ...window, run, queuePath, now: NOW });
-};
-const toSeat = (status: string): Deliver => (queuePath, run) => {
+const toSeat = (status: string): Deliver => (queuePath, run) =>
   deliverToSeat(readHandoffs(queuePath), agents(status), { ...window, label: "liaison", run, queuePath, now: NOW });
-};
 
-/** What `deliver` says to the seat from a fresh queue of `orders`, kept in the scratch directory `name`, and the queue it leaves, as the bytes on disk. */
+/** What `deliver` says to the seat from a fresh queue of `orders`, kept in the scratch directory `name`, the lines it logs as sent and the queue it leaves, as the bytes on disk. */
 function delivered(name: string, orders: Order[], deliver: Deliver) {
   const queuePath = join(scratch, name, "queue");
   for (const order of orders) queueHandoff(queuePath, { session: "liaison", decision: true, now: NOW - 600_000, ...order });
   const calls: string[][] = [];
-  deliver(queuePath, (args) => { calls.push(args); return ""; });
-  return { calls: calls.filter((args) => args.includes(herdrAgentName("liaison"))), queue: readFileSync(queuePath, "utf8") };
+  const { sent } = deliver(queuePath, (args) => { calls.push(args); return ""; });
+  return { calls: calls.filter((args) => args.includes(herdrAgentName("liaison"))), sent, queue: readFileSync(queuePath, "utf8") };
 }
 
 const CASES: [string, string, Order[]][] = [
@@ -62,6 +61,7 @@ for (const [name, status, orders] of CASES) {
     const seat = delivered(`${name} seat`, orders, toSeat(status));
     assert.equal(tick.calls.length > 0, status !== "working", "the control: the tick does type into a free seat");
     assert.deepEqual(seat.calls, tick.calls);
+    assert.deepEqual(seat.sent, tick.sent);
     assert.equal(seat.queue, tick.queue);
   });
 }

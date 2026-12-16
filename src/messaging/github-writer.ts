@@ -12,9 +12,12 @@
 //
 // **`removeLabel` RESOLVES WHEN THE LABEL IS ALREADY ABSENT** (a resumed answer repeats it): GitHub says `Label does not exist` with a 404, and
 // ONLY that message is taken as done. Any other failure, a 404 for a missing ROW included, is thrown for `answers.ts` to record and tell the chairman.
+//
+// **`rows` COMES FROM `row-mode.ts`** (HEY-129), which also registers how the code host is found in the checkout's host file when `$AGENT_ORG_HOST` names
+// none. The listener and the watch load this module, so their code host is the checkout's whichever way they were started.
 
 import type { AsyncRowsRun } from "../plugins/contracts/code-host-rows-facts.ts";
-import { rows } from "../plugins/rows.ts";
+import { rows } from "../plugins/row-mode.ts";
 
 const GH_TIMEOUT_MS = 60_000;
 const GH_MAX_BUFFER = 64_000_000;

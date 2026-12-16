@@ -71,7 +71,8 @@ type Terminal = { label: string; run: (args: string[]) => string; session: strin
  * @param handoffs the seat's own queued orders, and no other seat's
  * @param agents herdr's roster, or `null` when it could not be asked
  * @param delivery the seat, its queue and the reads and writes of one delivery
- * @returns `sent` and `refused` are one log line a batch, in the tick's shapes, and `ids` is every order a delivery carried
+ * @returns `sent` and `refused` are one log line a batch: a `sent` line is the tick's, a `refused` one says why in {@link promptable}'s words. `ids` is every order
+ *   a delivery carried
  */
 export function deliverToSeat(handoffs: ReturnType<typeof readHandoffs>, agents: { label: string; status: string; }[] | null,
   delivery: SeatDelivery): { sent: string[]; refused: string[]; ids: string[]; } {
