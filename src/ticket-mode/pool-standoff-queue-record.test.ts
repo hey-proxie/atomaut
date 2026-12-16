@@ -9,6 +9,7 @@ import type { Outcome } from "./queue/queue-entries-and-outcomes.ts";
 import { clock, MINUTE, REPO, settled, standoffRun } from "./pool-standoff-fixture.ts";
 
 const HEAD_2 = "h2";
+const PAST_ARM_WAIT_MINUTES = 16;
 const ARMED = { repo: REPO, number: 2 };
 const FLOW: MergeFlow = { autoMerge: true, armWorkflow: true, defaultBranch: "main", private: false, mergeBot: false };
 const APPROVED: Partial<FakePull> = { feedback: { reviewDecision: "approved", verdictAtHead: "approved", armed: false }, queue: { queued: false, removals: [] } };
@@ -38,17 +39,19 @@ async function runWithSecondPull(second: Partial<FakePull>) {
 
 test("HEY-132: an arm bot ask made in the pass that starts a stand-off round is kept, and is not made again at the same head", async () => {
   const run = await runWithSecondPull(APPROVED);
-  await openStandoffAfter(run, 16);
+  await openStandoffAfter(run, PAST_ARM_WAIT_MINUTES);
   await run.watch();
+  const askedAt = clock.ms;
   assert.equal(run.entry().phase, "queued");
   assert.equal(run.entry().standoff?.stage, "worker");
   assert.deepEqual(run.host.stackMerges.requests, [ARMED]);
-  assert.deepEqual(run.entry().queueHeads?.[run.second], { head: HEAD_2, step: "asked", removals: 0, armAskedAt: clock.ms });
+  assert.deepEqual(run.entry().queueHeads?.[run.second], { head: HEAD_2, step: "asked", removals: 0, armAskedAt: askedAt });
   run.endRound();
   await run.watch();
-  clock.ms += 16 * MINUTE;
+  clock.ms += PAST_ARM_WAIT_MINUTES * MINUTE;
   await run.watch();
   assert.deepEqual(run.host.stackMerges.requests, [ARMED]);
+  assert.equal(run.entry().queueHeads?.[run.second]?.armAskedAt, askedAt);
 });
 
 test("HEY-132: a rerun of a red check made in the pass that starts a stand-off round is kept, and is not made again at the same head", async () => {
