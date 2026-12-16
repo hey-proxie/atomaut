@@ -197,6 +197,16 @@ test("a machine that signs every commit, with a signer that fails, still lays th
   });
 });
 
+test("the fixture's commit starts no detached `git maintenance`, which would write into a project its caller is removing", () => {
+  const home = tmpDir("test-host-maintenance-");
+  const trace = join(home, "trace.jsonl");
+  write(join(home, ".gitconfig"), `[trace2]\n\teventTarget = ${trace}\n`);
+  withEnv({ HOME: home, XDG_CONFIG_HOME: join(home, "none") }, () => layFixtureProject(TOOL_ROOT, join(home, "project")));
+  const started = readFileSync(trace, "utf8");
+  assert.match(started, /"commit"/, "the control: the trace saw the fixture's commit");
+  assert.doesNotMatch(started, /"maintenance"/);
+});
+
 test("a preload that finds the laid host named lays nothing, and still drops the ticket run's host", async () => {
   const env: NodeJS.ProcessEnv = { AGENT_ORG_HOST: "/laid/host.json", [TEST_HOST_LAID_ENV]: "/laid/host.json", AGENT_ORG_TICKET_HOST: "/live/host.json" };
   await preloadTestHost(env);
