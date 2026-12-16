@@ -23,8 +23,7 @@ import { loadAnswers, sessionAnswersPath } from "../session-answers.ts";
 import { waitingRunAsks } from "../session-asks.ts";
 import { reviewedRepositories, type WatchedRepositories } from "../ticketless-pulls/sweep.ts";
 import { explainedBy, pullLastEvent, pullStall, runStall, type PullEvents } from "./detect.ts";
-import { loadFrozen } from "../host-pressure/relief.ts";
-import { ticketKeyOf } from "../host-memory/words.ts";
+import { frozenTest } from "../host-pressure/relief.ts";
 
 /** The pull requests of a sweep as read: each address to its state, null where it could not be read. */
 type Reads = ReadonlyMap<string, ReviewState | null>;
@@ -62,12 +61,9 @@ async function stallSignals(ctx: PoolContext, last: readonly BoardSignal[], repo
   const asked = waitingRunAsks(queue, loadAnswers(sessionAnswersPath(ctx.settings.stateDir))).map(({ key }) => key);
   const watched = ctx.reviewer === undefined ? [] : await watchedPulls(ctx, repositoriesOf);
   const reads = await readPulls(ctx, queue.entries, (watched ?? []).flatMap(({ urls }) => urls ?? []));
-  const sweep: Sweep = { ctx, queue, last, reads, explained: new Set([...explainedKeys(queue.entries, new Set(asked)), ...frozenKeys(ctx.settings.stateDir)]) };
+  const sweep: Sweep = { ctx, queue, last, reads, explained: new Set([...explainedKeys(queue.entries, new Set(asked)), ...queue.entries.filter(frozenTest(ctx.settings.stateDir)).map(({ ticket }) => ticket.key)]) };
   return [...runSignals(sweep), ...(watched === null ? keepPulls(last, () => true) : watched.flatMap((watch) => watchSignals(sweep, watch)))];
 }
-
-/** The keys of the runs that `stateDir` says are frozen for the host's memory (HEY-143): a frozen run is quiet because it is frozen, which is no stall. */
-const frozenKeys = (stateDir: string): string[] => loadFrozen(stateDir).flatMap((run) => ticketKeyOf(run) ?? []);
 
 /**
  * The keys of the runs the queue already explains with an item of its own, which `needs_attention` lists: a card that reads Needs you, a crashed run, a run that waits on a person, and a run with a session ask. PURE.

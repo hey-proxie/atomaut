@@ -31,7 +31,7 @@ function host(scopes: Readonly<Record<string, Readonly<Record<string, string>>>>
 test("HEY-143: the sample has the pressure, memory, load and cores, and each run scope's use", async () => {
   const sample = await takeSample(host({
     "agent-org-run-HEY_114-1797.scope": { "memory.current": "1000\n", "memory.peak": "3000\n", "cpu.stat": "usage_usec 500\nuser_usec 400\n" },
-    "agent-org-run-HEY_114-cmd-123.scope": { "memory.current": "5000\n", "memory.swap.current": "70\n" },
+    "agent-org-run-HEY_114-cmd-123.scope": { "memory.current": "5000\n" },
     "agent-org-run-HEY_9-1.scope": {},
     "session-3.scope": { "memory.current": "9000\n" },
   }));
@@ -39,8 +39,8 @@ test("HEY-143: the sample has the pressure, memory, load and cores, and each run
   assert.deepEqual([sample.at, sample.load, sample.cores, sample.availableBytes], [1000, 2.5, 16, 24000000 * 1024]);
   assert.deepEqual(sample.psi.memory.some, { avg10: 1, avg60: 0.5 });
   assert.deepEqual([...sample.scopes].sort((a, b) => a.scope.localeCompare(b.scope)), [
-    { scope: "agent-org-run-HEY_114-1797.scope", unit: "agent-org-run-HEY_114", bytes: 1000, peakBytes: 3000, swapBytes: 0, cpuUsec: 500 },
-    { scope: "agent-org-run-HEY_114-cmd-123.scope", unit: "agent-org-run-HEY_114", bytes: 5000, peakBytes: 5000, swapBytes: 70, cpuUsec: null },
+    { scope: "agent-org-run-HEY_114-1797.scope", unit: "agent-org-run-HEY_114", bytes: 1000, peakBytes: 3000, cpuUsec: 500 },
+    { scope: "agent-org-run-HEY_114-cmd-123.scope", unit: "agent-org-run-HEY_114", bytes: 5000, peakBytes: 5000, cpuUsec: null },
   ]);
 });
 

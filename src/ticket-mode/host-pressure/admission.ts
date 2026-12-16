@@ -5,7 +5,8 @@
  * A START WAITS ON A HOST UNDER PRESSURE, OR ONE WITH LESS FREE THAN ITS KIND HAS TAKEN. What is free is the jobserver's: the live `MemAvailable` less what the leases and heavy services hold back, and a CPU token a
  * core less one for each live run, leased job and heavy service. Starts already decided on that the sample does not show yet (`claims`) are counted too. A host that cannot be read holds nothing back.
  *
- * AN IDLE BOARD ALWAYS STARTS ONE, as a caller that holds nothing may always take one job: with no live run, lease or claim there is nothing to wait for, so an expected peak past what is free would wait for ever.
+ * AN IDLE BOARD ALWAYS STARTS ONE, as a caller that holds nothing may always take one job: with no live run, lease, claim or reviewer there is nothing to wait for, so an expected peak past what is free would wait for
+ * ever. A reviewer is never the one: it waits until it fits.
  */
 import { gigabytes, BYTES_PER_GB } from "../jobserver/budget.ts";
 import { freeMemory, freeTokens, type Ledger } from "../jobserver/ledger.ts";
@@ -44,12 +45,18 @@ export function admit(candidate: Candidate, host: HostView, underWay: UnderWay):
   if (state?.state === "pressure") return { wait: `waits while the host is under pressure (${state.why})`, brief: "host under pressure" };
   const free = freeFor(host.ledger, sample, underWay);
   const need = needOf(candidate, host.peaks);
-  const idle = underWay.runs === 0 && host.ledger.length === 0 && underWay.claims.length === 0;
+  const idle = candidate.role !== "reviewer" && nothingUnderWay(host.ledger, sample, underWay);
   const claim = idle ? { memoryBytes: Math.min(need.memoryBytes, free.memoryBytes), tokens: Math.min(need.tokens, Math.max(1, free.tokens)) } : need;
   if (claim.memoryBytes > free.memoryBytes) return shortOfMemory(need, free.memoryBytes, serviceMemory(sample.services));
   if (claim.tokens > free.tokens && !idle) return shortOfCpu(need, free.tokens);
   return { start: true, claim: { memoryBytes: claim.memoryBytes, tokens: claim.tokens } };
 }
+
+/** What the scope of a reviewer's run starts with: a reviewer is no live run of the queue's. */
+const REVIEWER_UNIT = "agent-org-run-reviewer_";
+
+/** Whether nothing under way could end and make room on the host of `sample`: no live run in `runs`, no lease in `ledger`, no claim in `claims`, and no reviewer among `scopes`. PURE. */
+const nothingUnderWay = (ledger: Ledger, { scopes }: HostSample, { runs, claims }: UnderWay): boolean => runs === 0 && ledger.length === 0 && claims.length === 0 && !scopes.some(({ unit }) => unit.startsWith(REVIEWER_UNIT));
 
 /** The memory and CPU tokens that neither `ledger`, the live `runs` nor the `claims` under way hold on the host of `sample`. PURE. */
 function freeFor(ledger: Ledger, sample: HostSample, { runs, claims }: UnderWay): Readonly<{ memoryBytes: number; tokens: number }> {

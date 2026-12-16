@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { admit, type Candidate, type HostView, type UnderWay } from "./admission.ts";
 import type { Peaks } from "./peaks.ts";
-import { GB, hostSample } from "./samples.test.support.ts";
+import { GB, hostSample, scopeSample } from "./samples.test.support.ts";
 import type { Sample } from "./sample.ts";
 
 const WORKER: Candidate = { role: "worker", keys: ["run:worker:a/"] };
@@ -55,4 +55,11 @@ test("HEY-143: a board with nothing under way starts one, whatever its kind has 
   const small = view({ peaks: HEAVY, sample: hostSample({ availableBytes: 2 * GB, cores: 1 }) });
   assert.deepEqual(admit(WORKER, small, { runs: 0, claims: [] }), { start: true, claim: { memoryBytes: 2 * GB, tokens: 1 } });
   assert.match(waitOf(admit(WORKER, small, { runs: 0, claims: [{ memoryBytes: GB, tokens: 0, at: 0 }] })), /^waits for memory/);
+});
+
+test("HEY-143: a reviewer is never started past what is free, and a running one is something under way", () => {
+  const small = view({ peaks: HEAVY, sample: hostSample({ availableBytes: 0.5 * GB }) });
+  assert.match(waitOf(admit({ role: "reviewer", keys: ["run:reviewer:a/"] }, small, { runs: 0, claims: [] })), /^waits for memory/);
+  const reviewing = view({ peaks: HEAVY, sample: hostSample({ availableBytes: 2 * GB, scopes: [scopeSample({ unit: "agent-org-run-reviewer_a_1", scope: "r.scope", bytes: GB })] }) });
+  assert.match(waitOf(admit(WORKER, reviewing, { runs: 0, claims: [] })), /^waits for memory/);
 });

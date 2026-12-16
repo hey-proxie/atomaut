@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { loadSignals } from "../board-signals/store.ts";
-import { FROZEN_FILE, Relief, type ReliefSeams } from "./relief.ts";
+import { FROZEN_FILE, frozenTest, Relief, type ReliefSeams } from "./relief.ts";
 import type { HostSample, ScopeSample } from "./sample.ts";
 import { GB, hostSample, scopeSample, stall } from "./samples.test.support.ts";
 import { pressureState, type PressureState } from "./state.ts";
@@ -100,12 +100,13 @@ test("HEY-143: a frozen run is thawed after 30 seconds of calm, last first, and 
   assert.equal(host.told[1], `${BIG}: Your run was frozen for 2 min while the host's memory was under pressure (it used 9.0 GB). Before your next batch, run agent-org budget and size it from the answer.`);
 });
 
-test("HEY-143: the swap a frozen run holds does not keep it frozen", async () => {
+test("HEY-143: every member of a frozen batch is read as frozen, by the batch's unit", async () => {
   const host = reliefOver();
-  const relief = new Relief(host.seams);
-  await host.looks(relief, 2, PRESSED);
-  await host.looks(relief, 6, { swapFreeBytes: 2 * GB, scopes: [scope(BIG, 3, { swapBytes: 6 * GB })] });
-  assert.deepEqual(units(relief), []);
+  host.phases.set("agent-org-run-b1_1", "running");
+  await host.looks(new Relief(host.seams), 2, { ...PRESSED, scopes: [scope("agent-org-run-b1_1", 9)] });
+  const frozen = frozenTest(host.stateDir);
+  assert.deepEqual(["HEY-4", "HEY-5"].map((key) => frozen({ batch: "b1_1", ticket: { key } })), [true, true]);
+  assert.equal(frozen({ ticket: { key: "HEY-4" } }), false);
 });
 
 test("HEY-143: a restarted instance thaws what the one before it froze", async () => {
@@ -126,10 +127,56 @@ test("HEY-143: a run the board moves on is thawed at once, and one whose scopes 
   await host.look(relief, PRESSED);
   assert.deepEqual([units(relief), host.writes.at(-1)], [[], `${BIG}-1.scope=0`]);
   const other = reliefOver();
-  const gone = new Relief(other.seams);
+  const ended = { now: false };
+  const gone = new Relief({ ...other.seams, write: async (path, text) => {
+    if (ended.now) throw Object.assign(new Error("ENOENT: gone"), { code: "ENOENT" });
+    await other.seams.write(path, text);
+  } });
   await other.looks(gone, 2, PRESSED);
+  ended.now = true;
   await other.look(gone, { scopes: [scope(SMALL, 2)] });
   assert.deepEqual([units(gone), other.told], [[], []]);
+});
+
+test("HEY-143: a frozen run whose scopes a look did not see is kept while they are still there", async () => {
+  const host = reliefOver();
+  const relief = new Relief(host.seams);
+  await host.looks(relief, 2, PRESSED);
+  await host.look(relief, { ...PRESSED, scopes: [] });
+  assert.deepEqual(units(relief), [BIG]);
+  await host.looks(relief, 6, { scopes: [] });
+  assert.deepEqual([units(relief), host.writes.at(-1)], [[], `${BIG}-1.scope=0`], "and it is thawed once calm, by the scopes it was frozen with");
+});
+
+test("HEY-143: a run frozen in part is put back, and one that cannot be put back is kept for a later thaw", async () => {
+  const two = { ...PRESSED, scopes: [scope(BIG, 9), scope(BIG, 1, { scope: `${BIG}-cmd-9.scope` })] };
+  const denied = (path: string, text: string, values: readonly string[]): boolean => {
+    if (values.includes(text)) return true;
+    return path.includes("-cmd-") && text === "1";
+  };
+  const refusing = (values: readonly string[]) => {
+    const host = reliefOver();
+    const relief = new Relief({ ...host.seams, write: async (path, text) => {
+      if (denied(path, text, values)) throw new Error("EACCES: denied");
+      await host.seams.write(path, text);
+    } });
+    return { host, relief };
+  };
+  const put = refusing([]);
+  await put.host.looks(put.relief, 2, two);
+  assert.deepEqual([units(put.relief), put.host.writes], [[], [`${BIG}-1.scope=1`, `${BIG}-1.scope=0`]]);
+  const stuck = refusing(["0"]);
+  await stuck.host.looks(stuck.relief, 2, two);
+  assert.deepEqual(units(stuck.relief), [BIG]);
+});
+
+test("HEY-143: a batch's run is frozen like any other, since the queue names it", async () => {
+  const host = reliefOver();
+  const relief = new Relief(host.seams);
+  const batch = "agent-org-run-b1766000000000_1";
+  host.phases.set(batch, "running");
+  await host.looks(relief, 2, { ...PRESSED, scopes: [scope("agent-org-run-publish", 11), scope(batch, 9), scope(SMALL, 2)] });
+  assert.deepEqual(units(relief), [batch]);
 });
 
 test("HEY-143: a heavy command's scope a frozen run gains is frozen too", async () => {

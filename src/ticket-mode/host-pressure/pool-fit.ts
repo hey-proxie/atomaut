@@ -33,6 +33,14 @@ export function waitKept(ctx: PoolContext, label: string, candidate: Candidate):
   return wait;
 }
 
+/** What the waits of the publish and new-ticket runs are called. */
+const BOARD_RUN = /^the (publish|writer|verifier) run/;
+
+/** Forget on `ctx` why the publish and new-ticket runs waited: each one still queued is asked again, and one removed waits for nothing. */
+export function forgetBoardWaits(ctx: PoolContext): void {
+  for (const label of [...ctx.fit.waits.keys()]) if (BOARD_RUN.test(label)) ctx.fit.waits.delete(label);
+}
+
 /**
  * Why `candidate`, the start called `label`, waits on the host of `ctx` now, or null when it may start, which claims what it needs. A start asked about again gives up what it claimed before: a pass asks twice when the
  * login is checked between.

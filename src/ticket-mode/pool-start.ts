@@ -59,7 +59,7 @@ import { checkRunBrief } from "./pool-check-runs.ts";
 import { isCheckRun, VERIFIER_EFFORT, VERIFIER_MODEL } from "./after-merge/verify.ts";
 import { settleSessions } from "./pool-sessions.ts";
 import { capPane } from "./run-scope/cap-pane.ts";
-import { fitGate, recordFitWaits, type Wait, waitKept } from "./host-pressure/pool-fit.ts";
+import { fitGate, recordFitWaits, type Wait, waitKept, forgetBoardWaits } from "./host-pressure/pool-fit.ts";
 import { RUN_UNIT_ENV, runUnitName } from "./run-scope/scope.ts";
 import { endCrashed } from "./pool-crash-retry.ts";
 import { ATTACH_WAITS_MS, isTransient, MS_PER_SECOND } from "./attach-retry.ts";
@@ -376,6 +376,7 @@ function fitHold(unfit: ReadonlyMap<string, Wait>): string | null {
 /** Start the publish run and the next new-ticket run of `ctx`, each when it is queued and fits the host (HEY-143); a new-ticket run is picked as at `at`. */
 async function startBoardRuns(ctx: PoolContext, at: number): Promise<void> {
   const { store } = ctx;
+  forgetBoardWaits(ctx);
   if (!ctx.fillState.isStopping() && publishStarts(store.get()) && waitKept(ctx, "the publish run", { role: "publish", keys: ["run:publish"] }) === null) await startPublish(ctx);
   const writer = ctx.fillState.isStopping() ? undefined : writerToStart(store.get(), at);
   if (writer === undefined) return;

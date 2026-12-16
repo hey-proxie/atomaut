@@ -266,11 +266,10 @@ async function startNow(ask: Ask, state: ReviewState, asked: Asked): Promise<Han
   return { said: `${SAID_FIRST[asked]}${words}` };
 }
 
-/** What is answered for `named` when the host has no room for the start `asked` for (HEY-143): a first review is started by the board once it fits, a re-review is asked for again. PURE. */
+/** What is answered for `named` when the host has no room for the first review `asked` for (HEY-143): the board starts it once it fits. A re-review that replaces a retired reviewer is not asked to fit. PURE. */
 function unfitWords(named: string, asked: Asked): string {
   const retired = asked === "start" ? "" : "the old reviewer was retired, and ";
-  const next = asked === "restart-decision" || asked === "restart-block" ? "ask again when the host has room" : "the board starts it once it fits";
-  return `${named}: ${retired}no reviewer was started, since the host cannot take one now; ${next} (board_status says why)`;
+  return `${named}: ${retired}no reviewer was started, since the host cannot take one now; the board starts it once it fits (board_status says why)`;
 }
 
 /**

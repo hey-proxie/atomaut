@@ -6,9 +6,13 @@ import { test } from "node:test";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import { waitNote } from "../board-view/pull-status-and-notes.ts";
+import { newPoolContext, type PoolContext } from "../pool-context.ts";
 import { poolFixture } from "../pool-fixture.ts";
+import { restartLostRereview } from "../pool-review-by-hand.ts";
+import { reviewerLines } from "../pool-reviewers.ts";
 import type { Entry, Outcome } from "../queue/queue-entries-and-outcomes.ts";
-import { loadReviewerGate, readReviewerMemory, reviewerMemoryPath } from "../reviewer-port.ts";
+import { loadReviewerGate, type Look, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath } from "../reviewer-port.ts";
+import { nextStarts } from "../queue.ts";
 import { idleFillOf } from "../server.ts";
 import { runUnitName } from "../run-scope/scope.ts";
 import type { HostView } from "./admission.ts";
@@ -95,6 +99,16 @@ test("HEY-143: what the guard says to a run is typed into it only while it runs"
 
 const REPO = "a11ign/nbl-ui-netbox";
 
+/** How many reviewers a restart starts for a lost re-review on a host with no room, its look keeping `rereview` or nothing. */
+async function rereviewRestartsWith(rereview: NonNullable<Look["rereview"]> | undefined): Promise<number> {
+  const run = await reviewable(0.5);
+  const ctx = run.context();
+  run.codeHost.pullAt(run.url)!.reviews = [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: "h1", at: 1000 }];
+  if (rereview !== undefined) ctx.reviewerMemory.looks.set(`${run.url}@h1`, { at: 2000, body: "", rereview });
+  await restartLostRereview(ctx, run.url);
+  return run.reviewer.started.length;
+}
+
 /** A finished run holding a green pull request with no review, on a host with `free` GB, the reviewer on. */
 async function reviewable(free: number) {
   await loadReviewerGate();
@@ -109,7 +123,13 @@ async function reviewable(free: number) {
   const host = { view: hostWith(free) };
   const pool = made.restart({ codeHost, reviewer, hostView: () => host.view });
   const memory = () => readReviewerMemory(reviewerMemoryPath(made.settings.stateDir)).memory;
-  return { ...made, pool, reviewer, url, host, memory };
+  const context = (): PoolContext => {
+    const ctx = newPoolContext(made.store, { settings: made.settings, source: { assigned: async () => [], read: async () => { throw new Error("unused"); }, download: async () => [] }, codeHost,
+      hook: { node: "n", bin: "b" }, reviewer, herdr: made.herdr.run, now: () => 100_000, hostView: () => host.view });
+    ctx.reviewerStarted.add(`${url}@h1`);
+    return ctx;
+  };
+  return { ...made, pool, codeHost, reviewer, url, host, memory, context };
 }
 
 test("HEY-143: a reviewer that does not fit is not recorded as started, and is started by a later look once it fits", async () => {
@@ -124,4 +144,45 @@ test("HEY-143: a reviewer that does not fit is not recorded as started, and is s
   assert.equal(run.memory().started.has(`${run.url}@h1`), true);
   assert.deepEqual(run.pool.heldForFit(), []);
   assert.equal(run.pool.reviewerRunKeys().size, 1, "and its peaks are learnt under a reviewer's key");
+});
+
+test("HEY-143: a run that does not fit takes no slot, so one behind it that fits starts in its place", () => {
+  const made = poolFixture({ keys: ["NBF-1", "NBF-2", "NBF-3"], max: 1 });
+  const asked: string[] = [];
+  const starts = nextStarts(made.store.get(), 1, 14, undefined, (entry) => asked.push(entry.ticket.key) > 1);
+  assert.deepEqual(starts.map(({ ticket }) => ticket.key), ["NBF-2"]);
+  assert.deepEqual(asked, ["NBF-1", "NBF-2"], "and a run with no slot left is not asked about");
+});
+
+test("HEY-143: a batch whose first member does not fit starts no member of it", () => {
+  const made = poolFixture({ keys: ["NBF-1", "NBF-2", "NBF-3"], max: 3 });
+  const queue = made.store.get();
+  const entries = queue.entries.map((entry) => (entry.ticket.key === "NBF-3" ? entry : { ...entry, batch: "b1_1" }));
+  const starts = nextStarts({ ...queue, entries }, 1, 14, undefined, (entry) => entry.ticket.key !== "NBF-1");
+  assert.deepEqual(starts.map(({ ticket }) => ticket.key), ["NBF-3"]);
+});
+
+test("HEY-143: the wait of a publish or new-ticket run that was removed goes with it", async () => {
+  const run = watched([], 24);
+  run.host.view = hostWith(24, { state: "pressure" });
+  run.store.set({ ...run.store.get(), writers: [{ id: "w1", phase: "queued", queuedAt: 0 } as never] });
+  await run.pool.tick();
+  assert.equal(run.pool.heldForFit().length, 1);
+  run.store.set({ ...run.store.get(), writers: [] });
+  await run.pool.tick();
+  assert.deepEqual(run.pool.heldForFit(), []);
+});
+
+test("HEY-143: a restart of a re-review is started even on a host with no room, since nothing would ask for it again", async () => {
+  const answered = { replies: [], body: [{ kind: "added" as const, text: "now said" }] };
+  for (const rereview of [undefined, answered]) assert.equal(await rereviewRestartsWith(rereview), 1);
+});
+
+test("HEY-143: the wait of a replacement reviewer outlasts the look that found no room for it", async () => {
+  const run = await reviewable(0.5);
+  const ctx = run.context();
+  ctx.reviewerReposts.set(`${run.url}@h1`, { attempts: 3, retryAt: 0, reason: "no verdict file" });
+  await reviewerLines(ctx, run.entry("NBF-1"), [run.url]);
+  assert.deepEqual(run.reviewer.started, []);
+  assert.deepEqual([...ctx.fit.waits.keys()], ["a review of a11ign/nbl-ui-netbox #1"]);
 });

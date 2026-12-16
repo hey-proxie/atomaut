@@ -125,7 +125,7 @@ const bodyOf = (state: ReviewState): string => String(state.view.body ?? "");
 const REFUSED_TWICE = 2;
 
 /** How a start is recorded: the set that holds its `url@head` before the start, the key `reviewerDropped` keeps it under when it is un-recorded, what it is called in a log line, the pull request body it starts with (its look, A11-235), and whether a refusal of herdr's is counted toward asking a person: the sweep that only starts first reviews early (A11-306) does not count, so the count stays the one per full sweep it was (A11-241). */
-type StartKind = Readonly<{ recorded: Set<string>; droppedKey: (key: string) => string; says: string; brief: ReviewBrief; adopts: boolean; body: string; counts: boolean; restarts?: true }>;
+type StartKind = Readonly<{ recorded: Set<string>; droppedKey: (key: string) => string; says: string; brief: ReviewBrief; adopts: boolean; body: string; counts: boolean; restarts?: true; replaces?: true }>;
 
 const withUnclaimed = (reason: string | undefined): { unclaimed?: string } => (reason === undefined ? {} : { unclaimed: reason });
 
@@ -202,8 +202,8 @@ const answeredWords = (url: string, head: string, { what, how }: Readonly<{ what
 /** What has answered a review beside the pull request's replies: the lines of the description, of the ticket's Decisions and of the plan's that changed, and what the person's session answered. */
 type AnsweredBy = Readonly<{ changed: readonly ReviewBodyLine[]; decided: readonly ReviewBodyLine[]; amended: readonly ReviewBodyLine[]; session: readonly ReviewerReply[] }>;
 
-/** One pull request at its head, in the pool that reviews it. */
-export type ReviewedHead = Readonly<{ ctx: PoolContext; reviewer: ReviewerPort; url: string; state: ReviewState }>;
+/** One pull request at its head, in the pool that reviews it. `replaces` is set for a start that stands in for a reviewer just retired: it is not asked to fit the host (HEY-143), since nothing would ask for it again. */
+export type ReviewedHead = Readonly<{ ctx: PoolContext; reviewer: ReviewerPort; url: string; state: ReviewState; replaces?: true }>;
 
 /** What answered a review, as a re-review's brief carries it: {@link AnsweredBy}, the pull request's replies, and whether the review was a request for a decision. */
 type Answers = AnsweredBy & Readonly<{ replies: readonly ReviewerReply[]; askedDecision: boolean }>;
@@ -262,6 +262,7 @@ export async function reviewerLines(ctx: PoolContext, entry: Entry, urls: readon
  * One open pull request at its current head, as the pool looks at it (A11-119): a posted verdict is remembered, a reviewer that ended without one is looked
  * at (`unpostedVerdict`), a head whose checks have settled green gets its reviewer once (`startFor`), and a posted verdict closes its reviewer. What it
  * read is kept for the board (`pullReads`). Returns the state read and the verdict not posted, or null when GitHub did not say, which the caller says.
+ * A wait to fit the host is dropped as the look begins, and whatever still wants a reviewer asks again in it (HEY-143).
  */
 function reviewPull(ctx: PoolContext, reviewer: ReviewerPort, url: string, given: Readonly<{ state?: ReviewState; early?: boolean }> = {}): Promise<Readonly<{ state: ReviewState; unposted: string | null }> | null> {
   return oneLookAtATime(ctx, url, (waited) => lookAt(ctx, reviewer, url, waited ? { ...given, state: undefined } : given));
@@ -275,6 +276,7 @@ async function lookAt(ctx: PoolContext, reviewer: ReviewerPort, url: string, giv
   const { head } = state;
   const key = `${url}@${head}`;
   const ref = { pr: url, head };
+  ctx.fit.waits.delete(reviewLabel(url));
   // An approval that stands at an equal patch of this head (a rebase onto main after the pull request below merged) is the head's verdict (A11-482): it is posted for every rule below, so no reviewer starts and none is owed a verdict.
   const carried = await carryEqualPatchApproval(ctx, url, state, () => rememberReviewers(ctx));
   const posted = carried || reviewPostedAt(state.reviews, head);
@@ -291,7 +293,6 @@ async function lookAt(ctx: PoolContext, reviewer: ReviewerPort, url: string, giv
   // does not show open: a merged one's memory is forgotten once it is retired (`releaseReviewers`), and a tracker that still reads it open must not start a
   // reviewer for it again. A new head after requested changes has no posted review, so it is started here.
   const startable = !posted && !reviewerStarted.has(key) && (state.settled || await onlyApprovalRed(ctx, state));
-  if (!startable) ctx.fit.waits.delete(reviewLabel(url));
   if (startable && state.settled) noteGreen(ctx, key);
   else forgetGreen(ctx, url, posted || !state.settled ? null : key);
   const first = startable && (await codeHost.readPullState(url)) === "OPEN" ? await (given.early === true ? startEarlyFor : startFor)(ctx, reviewer, url, state) : null;
@@ -464,7 +465,7 @@ async function startWith(ctx: PoolContext, reviewer: ReviewerPort, url: string, 
   const dropped = kind.droppedKey(key);
   const { looks } = ctx.reviewerMemory;
   const adopted = kind.adopts && await reviewer.live({ pr: url, head });
-  if (!adopted && reviewerWait(ctx, url, head) !== null) return { refusal: null, tookOver: null, skipped: "fit" };
+  if (!adopted && kind.replaces !== true && reviewerWait(ctx, url, head) !== null) return { refusal: null, tookOver: null, skipped: "fit" };
   // A head can be started more than once (a re-review): what an earlier start recorded is put back when this one is refused, so the body it saw is still the one a later look compares with.
   const recordedBefore = kind.recorded.has(key);
   const earlierLook = looks.get(key);
@@ -782,7 +783,7 @@ export async function rereviewOnAsk(on: ReviewedHead): Promise<StartAnswer> {
   const held = heldBy(ctx, url);
   const answeredBy = { ...personAnsweredSince(on, held, { answered, look, askedDecision, sessionSince: answered.at }), ...editedSince(on, held, { answered, look }) };
   const replies = await repliesToQuote(on, answered.at) ?? [];
-  return startRereview(on, { ...answeredBy, replies, askedDecision });
+  return startRereview({ ...on, replaces: true }, { ...answeredBy, replies, askedDecision });
 }
 
 /**
@@ -860,11 +861,12 @@ async function startRereview(on: ReviewedHead, answers: Answers): Promise<StartA
  */
 export async function rereviewAgain(on: ReviewedHead, answered: NonNullable<ReviewBrief["rereview"]>): Promise<StartAnswer> {
   const { ctx, url, state } = on;
-  return startBriefedRereview(on, { ...await briefOf(ctx, url, state), rereview: answered });
+  return startBriefedRereview({ ...on, replaces: true }, { ...await briefOf(ctx, url, state), rereview: answered });
 }
 
-async function startBriefedRereview({ ctx, reviewer, url, state }: ReviewedHead, brief: ReviewBrief): Promise<StartAnswer> {
-  return startWith(ctx, reviewer, url, state.head, { recorded: ctx.reviewerRereviewed, droppedKey: rereviewKey, says: "to re-review", brief, adopts: false, body: bodyOf(state), counts: true });
+async function startBriefedRereview({ ctx, reviewer, url, state, replaces }: ReviewedHead, brief: ReviewBrief): Promise<StartAnswer> {
+  const how = replaces === undefined ? {} : { replaces };
+  return startWith(ctx, reviewer, url, state.head, { recorded: ctx.reviewerRereviewed, droppedKey: rereviewKey, says: "to re-review", brief, adopts: false, body: bodyOf(state), counts: true, ...how });
 }
 
 /**
@@ -1141,7 +1143,7 @@ export async function reviewNewHeads(ctx: PoolContext): Promise<void> {
   forgetMendedClaimProblems(ctx);
 }
 
-/** Forgets in `fit` the waits of the reviewers of pull requests that are no longer `open` (HEY-143). A head that owes no first review is forgotten where it is looked at. */
+/** Forgets in `fit` the waits of the reviewers of pull requests that are no longer `open` (HEY-143), which are looked at no more. */
 function forgetReviewWaits({ fit }: PoolContext, open: ReadonlySet<string>): void {
   const wanted = new Set([...open].map(reviewLabel));
   for (const label of [...fit.waits.keys()]) if (label.startsWith(reviewLabel("")) && !wanted.has(label)) fit.waits.delete(label);

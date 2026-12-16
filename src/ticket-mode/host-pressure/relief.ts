@@ -15,8 +15,9 @@ import { isRecord } from "../../lib/is-record.ts";
 import { type BoardSignal, setSignals } from "../board-signals/store.ts";
 import { ticketKeyOf } from "../host-memory/words.ts";
 import { gigabytes } from "../jobserver/budget.ts";
+import { runUnitName } from "../run-scope/scope.ts";
 import { type HostSample, runUsage, type Sample } from "./sample.ts";
-import { lowAvailable, memoryPressed, type PressureState, pressureState } from "./state.ts";
+import { lowAvailable, memoryPressed, type PressureState } from "./state.ts";
 
 export const FROZEN_FILE = "frozen-runs.json";
 
@@ -86,7 +87,7 @@ export class Relief {
   async #judge(sample: HostSample, state: PressureState): Promise<void> {
     const rising = sample.psi.memory.some.avg10 >= this.#memoryBefore;
     this.#memoryBefore = sample.psi.memory.some.avg10;
-    if (state.state !== "pressure") return isCalmWithout(sample, this.#frozen) ? this.#countCalm() : this.#countBusy();
+    if (state.state !== "pressure") return state.state === "calm" ? this.#countCalm() : this.#countBusy();
     this.#calm = 0;
     this.#pressured += 1;
     const first = this.#frozen.length === 0;
@@ -104,14 +105,25 @@ export class Relief {
   /** Freeze the largest run of `sample` that may be frozen, or say once that none is left. */
   async #freezeLargest(sample: HostSample): Promise<void> {
     const taken = new Set([this.#seams.ownUnit, ...this.#frozen.map(({ unit }) => unit)]);
-    const target = runUsage(sample.scopes).find(({ unit }) => ticketKeyOf({ unit }) !== null && !taken.has(unit));
+    const target = runUsage(sample.scopes).find(({ unit }) => this.#isRun(unit) && !taken.has(unit));
     if (target === undefined) return this.#sayExhausted();
     this.#pressured = 0;
     const scopes = scopesOf(sample, target.unit);
     const run = { ...target, scopes, since: sample.at, phase: this.#seams.phaseOf(target.unit) };
     this.#keep([...this.#frozen, run]);
-    if (await this.#write(scopes, "1")) this.#seams.log(`host pressure: froze ${nameOf(run)} (${gigabytes(run.bytes)}) while memory is under pressure`);
-    else this.#keep(this.#frozen.filter((each) => each !== run));
+    const froze = await this.#write(scopes, "1");
+    if (!froze.refused) return this.#seams.log(`host pressure: froze ${nameOf(run)} (${gigabytes(run.bytes)}) while memory is under pressure`);
+    await this.#putBack(run, froze.written);
+  }
+
+  /** Thaw the scopes `written` of a `run` that froze only in part. It is kept as frozen while that too is refused, so a later calm look tries again. */
+  async #putBack(run: FrozenRun, written: readonly string[]): Promise<void> {
+    if (!(await this.#write(written, "0")).refused) this.#keep(this.#frozen.filter((each) => each !== run));
+  }
+
+  /** Whether `unit` is a run that may be frozen: a ticket's, or one the queue names, as a batch is. The board's own publish, new-ticket and reviewer runs are neither. */
+  #isRun(unit: string): boolean {
+    return ticketKeyOf({ unit }) !== null || this.#seams.phaseOf(unit) !== null;
   }
 
   /** Say once, while a run is frozen, that freezing could not relieve the host. */
@@ -136,19 +148,25 @@ export class Relief {
 
   /** Bring the frozen `run` up to `sample`. */
   async #keepUpOne(run: FrozenRun, sample: HostSample): Promise<void> {
-    const scopes = scopesOf(sample, run.unit);
-    if (scopes.length === 0) return this.#keep(this.#frozen.filter((each) => each !== run));
     if (this.#seams.phaseOf(run.unit) !== run.phase) return this.#thaw(run, sample);
+    const scopes = scopesOf(sample, run.unit);
+    if (scopes.length === 0) return this.#forgetIfGone(run);
     const gained = scopes.filter((scope) => !run.scopes.includes(scope));
     if (gained.length === 0) return;
     this.#keep(this.#frozen.map((each) => (each === run ? { ...run, scopes: [...run.scopes, ...gained] } : each)));
     await this.#write(gained, "1");
   }
 
+  /** Forget the frozen `run`, of which a look saw no scope, only once a write says each of them is gone: a listing that failed shows none either. */
+  async #forgetIfGone(run: FrozenRun): Promise<void> {
+    const again = await this.#write(run.scopes, "1");
+    if (!again.refused && again.written.length === 0) this.#keep(this.#frozen.filter((each) => each !== run));
+  }
+
   /** Thaw `run`, with the scopes `sample` shows of it, and tell its worker. It stays on the list, to be tried again, while a write is refused. */
   async #thaw(run: FrozenRun, sample: Sample): Promise<void> {
     const present = "unavailable" in sample ? [] : scopesOf(sample, run.unit);
-    if (!await this.#write([...new Set([...run.scopes, ...present])], "0")) return;
+    if ((await this.#write([...new Set([...run.scopes, ...present])], "0")).refused) return;
     this.#keep(this.#frozen.filter((each) => each !== run));
     if (this.#frozen.length === 0) this.#exhaustedSaid = false;
     const minutes = Math.max(1, Math.round((sample.at - run.since) / MINUTE_MS));
@@ -156,14 +174,14 @@ export class Relief {
     this.#seams.tell(run.unit, `Your run was frozen for ${minutes} min while the host's memory was under pressure (it used ${gigabytes(run.bytes)}). Before your next batch, run agent-org budget and size it from the answer.`);
   }
 
-  /** Write `value` to the `cgroup.freeze` of each of `scopes`. A scope that is gone is passed over. False when none of the others could be written, or the slice has no directory. */
-  async #write(scopes: readonly string[], value: "0" | "1"): Promise<boolean> {
+  /** Write `value` to the `cgroup.freeze` of each of `scopes`: those written, and whether any was refused. A scope that is gone is neither. A slice with no directory refuses all. */
+  async #write(scopes: readonly string[], value: "0" | "1"): Promise<Readonly<{ written: readonly string[]; refused: boolean }>> {
     const dir = await this.#seams.sliceDir().catch(() => null);
-    if (dir === null) return false;
-    const written = await Promise.all(scopes.map((scope) => attemptAsync(() => this.#seams.write(join(dir, scope, "cgroup.freeze"), value))));
-    const refused = written.flatMap((result) => (result.ok || isGone(result.error) ? [] : [messageOf(result.error).split("\n")[0]!]));
+    if (dir === null) return { written: [], refused: scopes.length > 0 };
+    const results = await Promise.all(scopes.map(async (scope) => ({ scope, result: await attemptAsync(() => this.#seams.write(join(dir, scope, "cgroup.freeze"), value)) })));
+    const refused = results.flatMap(({ result }) => (result.ok || isGone(result.error) ? [] : [messageOf(result.error).split("\n")[0]!]));
     if (refused.length > 0) this.#sayOnce(`a scope could not be ${value === "1" ? "frozen" : "thawed"}: ${refused[0]}`);
-    return refused.length === 0;
+    return { written: results.filter(({ result }) => result.ok).map(({ scope }) => scope), refused: refused.length > 0 };
   }
 
   /** Take `frozen` as what is frozen, and write it down. */
@@ -197,16 +215,6 @@ const nameOf = ({ unit }: Pick<FrozenRun, "unit">): string => ticketKeyOf({ unit
 /** The names of the scopes of the run `unit` in `sample`. PURE. */
 const scopesOf = (sample: HostSample, unit: string): string[] => sample.scopes.filter((scope) => scope.unit === unit).map(({ scope }) => scope);
 
-/**
- * Whether the host of `sample` is calm, leaving out the swap that the `frozen` runs hold: the kernel swaps a frozen run out, which would read as busy for as long as it stays frozen, and so keep it frozen for ever. PURE.
- */
-function isCalmWithout(sample: HostSample, frozen: readonly FrozenRun[]): boolean {
-  const units = new Set(frozen.map(({ unit }) => unit));
-  const held = sample.scopes.filter(({ unit }) => units.has(unit)).reduce((sum, scope) => sum + scope.swapBytes, 0);
-  const swapFreeBytes = Math.min(sample.swapTotalBytes, sample.swapFreeBytes + held);
-  return pressureState({ ...sample, swapFreeBytes }, null).state === "calm";
-}
-
 /** Whether `error` says the file is not there: a scope that ended. PURE. */
 const isGone = (error: unknown): boolean => ["ENOENT", "ENODEV"].includes((error as NodeJS.ErrnoException).code ?? "");
 
@@ -218,6 +226,12 @@ function signalOf(run: FrozenRun, now: number): BoardSignal {
     reason: `${nameOf(run)}'s run has been frozen for ${minutes} min while the host's memory was short (it uses ${gigabytes(run.bytes)})`,
     act: "stop that run if the host does not recover; it thaws by itself when the host is calm",
   };
+}
+
+/** Whether the run of the queue's `entry` is one that `stateDir` says is frozen. A frozen run is quiet because it is frozen: it is neither stalled nor idle. */
+export function frozenTest(stateDir: string): (entry: Readonly<{ batch?: string; ticket: Readonly<{ key: string }> }>) => boolean {
+  const units = new Set(loadFrozen(stateDir).map(({ unit }) => unit));
+  return (entry) => units.has(runUnitName(entry.batch ?? entry.ticket.key));
 }
 
 /** The runs the file at `stateDir` says are frozen; none when there is no file or it cannot be read. */

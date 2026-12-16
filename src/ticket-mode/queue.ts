@@ -48,6 +48,7 @@ export function nextStarts(queue: Queue, load: number, cores: number, now?: numb
   if (queue.paused || load > cores) return [];
   const free = queue.max - slotsHeld(queue);
   const runs = new Set<string>();
+  const unfit = new Set<string>();
   const started: Entry[] = [];
   const stacks = new Map<string, Entry["overlapStack"]>();
   for (const entry of stackedFirst(queue.entries)) {
@@ -56,13 +57,20 @@ export function nextStarts(queue: Queue, load: number, cores: number, now?: numb
     const holders = [...queue.entries, ...started.map(asStarting)];
     if (overlapWait(entry, holders) !== null || reservedBy(entry, holders) !== null) continue;
     const stack = overlapStackOf(entry, holders);
-    if (!runs.has(runOf(entry)) && !fits(entry)) continue;
+    if (!runs.has(runOf(entry)) && heldAsUnfit(entry, unfit, fits)) continue;
     if (stack !== null) stacks.set(entry.ticket.key, overlapRecordOf(stack));
     runs.add(runOf(entry));
     started.push(entry);
   }
   // Chosen in the stack's order, returned in queue order: the caller starts a batch under its first member, and that is the queue's, not the stack's.
   return queue.entries.filter((entry) => started.includes(entry)).map((entry) => (stacks.has(entry.ticket.key) ? { ...entry, overlapStack: stacks.get(entry.ticket.key) } : entry));
+}
+
+/** Whether the run of `entry` does not fit the host. A batch is one run: once `fits` refuses a member, the run is kept in `unfit` and none of it starts. */
+function heldAsUnfit(entry: Entry, unfit: Set<string>, fits: (entry: Entry) => boolean): boolean {
+  if (!unfit.has(runOf(entry)) && fits(entry)) return false;
+  unfit.add(runOf(entry));
+  return true;
 }
 
 /**

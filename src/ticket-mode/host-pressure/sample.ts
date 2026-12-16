@@ -19,8 +19,8 @@ export const SAMPLE_MS = 5_000;
 
 export type Resource = "memory" | "cpu" | "io";
 
-/** One scope of the runs' slice: its own name, the run's unit it counts to, what it uses now and at most, what of it is swapped out, and the CPU time it has used (null when it cannot be read). */
-export type ScopeSample = Readonly<{ scope: string; unit: string; bytes: number; peakBytes: number; swapBytes: number; cpuUsec: number | null }>;
+/** One scope of the runs' slice: its own name, the run's unit it counts to, what it uses now and at most, and the CPU time it has used (null when it cannot be read). */
+export type ScopeSample = Readonly<{ scope: string; unit: string; bytes: number; peakBytes: number; cpuUsec: number | null }>;
 
 /** A service outside the runs' slice: its unit's name, what it uses now, and the most it has lately used, which is what it uses now until a watch over the looks raises it (`services.ts`). */
 export type ServiceSample = Readonly<{ service: string; bytes: number; recentBytes: number }>;
@@ -84,10 +84,10 @@ async function scopeOf(seams: MemorySeams, dir: string, name: string): Promise<S
   const unit = RUN_SCOPE.exec(name)?.[1];
   if (unit === undefined) return null;
   const read = (file: string): Promise<string> => seams.read(join(dir, name, file)).catch(() => "");
-  const [current, peak, swap, cpu] = await Promise.all([read("memory.current"), read("memory.peak"), read("memory.swap.current"), read("cpu.stat")]);
+  const [current, peak, cpu] = await Promise.all([read("memory.current"), read("memory.peak"), read("cpu.stat")]);
   const bytes = wholeNumber(current);
   if (bytes === null) return null;
-  return { scope: name, unit, bytes, peakBytes: wholeNumber(peak) ?? bytes, swapBytes: wholeNumber(swap) ?? 0, cpuUsec: usageOf(cpu) };
+  return { scope: name, unit, bytes, peakBytes: wholeNumber(peak) ?? bytes, cpuUsec: usageOf(cpu) };
 }
 
 /** How far under the user manager a service is looked for: `app.slice` and a slice or two below it. */
