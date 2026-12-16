@@ -275,6 +275,7 @@ final class Audio {
         engine.stop()
         let input = engine.inputNode
         try input.setVoiceProcessingEnabled(true)
+        keepOtherAudioLoud(input)
         inputName = defaultInputDevice().flatMap(deviceName)
         let format = input.outputFormat(forBus: 0)
         converter = AVAudioConverter(from: format, to: captureFormat)
@@ -284,6 +285,14 @@ final class Audio {
         engine.prepare()
         try engine.start()
         isCapturing = true
+    }
+
+    /// Voice processing lowers every other sound on the Mac while it runs ("ducking"), so music, videos and calls go quiet as long as the helper listens. This turns that down to the
+    /// least macOS allows. Before macOS 14 there is no setting, and other audio stays ducked.
+    private func keepOtherAudioLoud(_ input: AVAudioInputNode) {
+        if #available(macOS 14.0, *) {
+            input.voiceProcessingOtherAudioDuckingConfiguration = AVAudioVoiceProcessingOtherAudioDuckingConfiguration(enableAdvancedDucking: false, duckingLevel: .min)
+        }
     }
 
     private func stopCapture() {
