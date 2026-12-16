@@ -194,10 +194,18 @@ const HERE = "const HERE = dirname(fileURLToPath(import.meta.url));\n";
 const TEMPORARY = 'import { tmpDir } from "../lib/tmp-fixture.ts";\n';
 
 /** Does a test file with this `body` count as one that reads the repository's tree? */
-const reads = (body: string): boolean => {
+const reads = (body: string, path = "src/x.test.ts"): boolean => {
   const raw = `${IMPORTS}${body}`;
-  return readsRepositoryTree(loadSources(writeTree({ "src/x.test.ts": raw }), ["src/x.test.ts"])[0]);
+  return readsRepositoryTree(loadSources(writeTree({ [path]: raw }), [path])[0]);
 };
+
+test("a listing below JSX text that holds a backtick is read in a .tsx file (HEY-128)", () => {
+  assert.equal(reads('const p = <p>press ` to open</p>;\nreaddirSync("src");\n', "src/x.test.tsx"), true);
+});
+
+test("a listing below a .ts file's type assertion is read, because the assertion opens no element (HEY-128)", () => {
+  assert.equal(reads('const a = <any>x;\nreaddirSync("src");\n'), true);
+});
 
 testEach("a test that lists the repository, or may, is a tree reader (HEY-54)", [
   { name: "a directory two bindings away from import.meta.url", body: `${HERE}const SRC = join(HERE, "..");\nreaddirSync(join(SRC, "work-gate"));\n` },
