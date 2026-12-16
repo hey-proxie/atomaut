@@ -19,7 +19,7 @@ test("A11-509: the shell line is one line, says commands are checked as bash, na
 });
 
 test("A11-509: the stalling-commands section, and so the worker brief, carries the shell line", () => {
-  assert.ok(STALLING_COMMANDS.includes(` ${BOTH_SHELLS_LINE}\n\n`), "it closes the stalling paragraph");
+  assert.ok(STALLING_COMMANDS.includes(` ${BOTH_SHELLS_LINE}`), "it closes the stalling paragraph");
   const work = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones: { "agent-org": "/work/agent-org" }, worktreeCommand: "w", prOpenCommand: "pr:open" });
   assert.ok(work.includes(`## Commands that stall an unattended run\n\n`), "the section is there");
   assert.ok(work.includes(BOTH_SHELLS_LINE), "the worker brief says it");

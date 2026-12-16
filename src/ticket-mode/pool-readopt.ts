@@ -188,13 +188,9 @@ export function readoptCrashed(ctx: PoolContext, agents: readonly ListedAgent[])
     const members = store.get().entries.filter((e) => crashedWithoutPane(e) && runPlace(ctx, e).name === name);
     updateEach(ctx, members, (queue, key) => adoptCrashed(queue, key, seat.workspace, seat.pane, now()));
     log(`${members.map(({ ticket }) => ticket.key).join(", ")}: marked crashed, but its worker is working in ${name}, so the run is running again`);
-    void capTakenBack(ctx, entry, seat.pane);
     for (const member of members.filter(({ movedFrom }) => movedFrom === undefined)) takeBack(ctx, store.get().entries.find((e) => e.ticket.key === member.ticket.key) ?? member);
   }
 }
-
-/** The id of the run `entry` is part of: its batch's, or its own ticket's. PURE. */
-const runIdOf = (entry: Entry): string => entry.batch ?? entry.ticket.key;
 
 /** A run that may have a pane: the name herdr lists it under, the unit its scope is named after, and what the log calls it. */
 type Seated = Readonly<{ name: string; runId: string; label: string }>;
@@ -212,15 +208,9 @@ async function capListed(ctx: PoolContext, withPane: (name: string) => ListedAge
 function seatedRuns(ctx: PoolContext): Seated[] {
   const { entries, publish, writers = [] } = ctx.store.get();
   const tickets = entries.filter((entry) => isLive(entry) || isParked(entry)).map((entry) => {
-    const runId = runIdOf(entry);
+    const runId = entry.batch ?? entry.ticket.key;
     return { name: runPlace(ctx, entry).name, runId, label: runId };
   });
   const boardRun = (name: string, label: string): Seated => ({ name, runId: name, label });
   return [...tickets, ...(publish === undefined ? [] : [boardRun(publishPlace(ctx, publish).name, "the publish run")]), ...writers.map((run) => boardRun(writerPlace(ctx, run).name, "the new-ticket run"))];
-}
-
-/** A run taken back was not listed as live when the instance started, so it may have no memory cap yet (HEY-141): cap the one of `entry` in `pane`, in the pool `ctx`. */
-function capTakenBack(ctx: PoolContext, entry: Entry, pane: string): Promise<void> {
-  const runId = runIdOf(entry);
-  return capPane(ctx, { label: runId, unit: runUnitName(runId), pane });
 }
