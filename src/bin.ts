@@ -26,22 +26,32 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { COMMANDS, FIXED_ARGS } from "./commands.ts";
 import { guardCopy, isGuarded, type Guarded } from "./install/command-guard.ts";
 import { hostFilePath, hostGhConfigDir, readOrNull } from "./install/paths.ts";
+import { launchdExit, REFUSED_EXIT, withoutRefusedExit } from "./install/refused-exit.ts";
 import { shellContext } from "./install/shell-command.ts";
 import { compareWithInstalled } from "./install/tool-copy.ts";
 
-const REFUSED = 2;
 const SIGNAL_EXIT_BASE = 128;
 const SRC = dirname(fileURLToPath(import.meta.url));
 const FORWARDED_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 
+/**
+ * Runs `agent-org` with `argv`. UNDER LAUNCHD A REFUSAL EXITS 0 (HEY-71, HEY-123): this is the process a tool daemon's plist runs, so the rule of `install/refused-exit.ts` is applied here, once, for every
+ * daemon, and {@link programEnv} keeps the variable that asks for it from the program.
+ */
 async function main(argv: readonly string[]) {
+  const { code, line } = launchdExit(argv[0] ?? "", await exitOf(argv), process.env);
+  if (line !== null) console.error(line);
+  process.exitCode = code;
+}
+
+/** Runs what `argv` names, or says why not. @returns the exit code before launchd's rule */
+async function exitOf(argv: readonly string[]): Promise<number> {
   const plan = isGuarded(argv[0] ?? "") ? planGuardedInvocation(argv, realGuard()) : planInvocation(argv);
   if ("refusal" in plan) {
     console.error(plan.refusal);
-    process.exitCode = REFUSED;
-    return;
+    return REFUSED_EXIT;
   }
-  process.exitCode = await runProgram(plan.run.program, plan.run.args, programEnv(argv[0] ?? "", process.env, () => hostFilePath(process.env, homedir()), (host) => hostGhConfigDir(readOrNull(host))));
+  return runProgram(plan.run.program, plan.run.args, programEnv(argv[0] ?? "", process.env, () => hostFilePath(process.env, homedir()), (host) => hostGhConfigDir(readOrNull(host))));
 }
 
 /** @returns the program's exit code, 128 + n for a signal n */
@@ -55,14 +65,15 @@ function runProgram(program: string, args: string[], env: NodeJS.ProcessEnv): Pr
 }
 
 /**
- * The environment `name`'s program runs with: the caller's, and for a `ticket:*` command with no `AGENT_ORG_HOST`, that variable set to the host
+ * The environment `name`'s program runs with: the caller's without the variable `bin.ts` acts on, and for a `ticket:*` command with no `AGENT_ORG_HOST`, that variable set to the host
  * file `hostFile` resolves, and with no `GH_CONFIG_DIR`, the `gh` account `ghConfigDir` reads from that host file. PURE over its arguments.
  */
 export function programEnv(name: string, env: NodeJS.ProcessEnv, hostFile: () => string, ghConfigDir: (hostFile: string) => string | null = () => null): NodeJS.ProcessEnv {
-  if (!name.startsWith("ticket:")) return env;
+  const inherited = withoutRefusedExit(env);
+  if (!name.startsWith("ticket:")) return inherited;
   const host = (env.AGENT_ORG_HOST ?? "") !== "" ? env.AGENT_ORG_HOST as string : hostFile();
   const gh = (env.GH_CONFIG_DIR ?? "") !== "" ? null : ghConfigDir(host);
-  return { ...env, AGENT_ORG_HOST: host, ...(gh === null ? {} : { GH_CONFIG_DIR: gh }) };
+  return { ...inherited, AGENT_ORG_HOST: host, ...(gh === null ? {} : { GH_CONFIG_DIR: gh }) };
 }
 
 /** This copy, the installed tool's folder and the `agent-org` shim's folder, as the guard compares them; read only for a command the guard covers. */

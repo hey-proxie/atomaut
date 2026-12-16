@@ -10,7 +10,8 @@
 // exposure was asked on every page read before (its name is kept once it has one).
 //
 // A REQUEST THREAD THAT DIES IS STARTED AGAIN, at most RESTARTS times in RESTART_WINDOW_MS. One more death ends the instance with 1, and its service starts it again, as a failed
-// start always has. One that cannot listen (LISTEN_FAILED: the port is taken) ends it at once, as the instance's own listen did.
+// start always has. One that cannot listen (LISTEN_FAILED: the port is taken) ends it at once with the refusal's status, which its service does not restart (HEY-123).
+import { REFUSED_EXIT } from "../install/refused-exit.ts";
 import type { createBoard } from "./server.ts";
 import type { HealthView } from "./health-route.ts";
 import { healthFigures, type HealthFigures } from "./health-figures.ts";
@@ -100,7 +101,7 @@ export function startBoardThread(deps: BoardThreadDeps): Readonly<{ queueChanged
     thread.on("exit", (code) => {
       if (stopping) return;
       if (code === LISTEN_FAILED) {
-        exit(1);
+        exit(REFUSED_EXIT);
         return;
       }
       if (!mayRestart()) {

@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { COMMANDS } from "../commands.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { LISTENER_REFUSED_EXIT_ENV, stableNode } from "./listener-service.ts";
+import { stableNode } from "./listener-service.ts";
 import { onboardServices } from "./onboard.ts";
 import { SERVICE_NAMES, ServiceRefusal, serviceName, startService, stopService, TOOL_SERVICES, unitFor, type RunResult, type ServiceDeps } from "./service.ts";
 
@@ -79,9 +79,8 @@ test("a crash is restarted after ten seconds, and a clean exit is not: KeepAlive
 });
 
 test("a refusal exits 0 under the plist's variable, which is how launchd is told not to restart it", () => {
-  assert.equal(LISTENER_REFUSED_EXIT_ENV, "AGENT_ORG_REFUSED_EXIT");
-  assert.equal(environmentOf(unitFor("listener", mac().services).text)[LISTENER_REFUSED_EXIT_ENV], "0");
-  assert.equal(LISTENER_REFUSED_EXIT_ENV in environmentOf(unitFor("instance", mac().services).text), false, "the board's own services keep exit 2");
+  assert.equal(environmentOf(unitFor("listener", mac().services).text).AGENT_ORG_REFUSED_EXIT, "0");
+  assert.equal(environmentOf(unitFor("instance", mac().services).text).AGENT_ORG_REFUSED_EXIT, "0", "the board's own daemons carry it too (HEY-123)");
 });
 
 test("the environment is the host file, the home, the gh account and PATH, and the refusal variable: no secret", () => {
