@@ -1,0 +1,67 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: declaredGhAccount -- every herdr call here is a recording fake; no case asks which GitHub account the host declares
+/**
+ * HEY-129: THE EARLY DELIVERY TYPES WHAT THE TICK WOULD. `ticket-mode/seat-prompt/seat-delivery.ts` delivers to one standing seat without the tick's
+ * `deliver`, so both are driven here over identical queues and must say the same words to the seat and leave the same queue behind.
+ *
+ * On the row-mode side, so that a change to `wake/` runs it and the ticket side imports no `wake/` module. ADR 0019 step 6 deletes it with `src/wake/`.
+ */
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, test } from "node:test";
+import { herdrAgentName } from "../herdr-agents.ts";
+import { queueHandoff, readHandoffs } from "../ticket-mode/seat-prompt/handoff-queue.ts";
+import { deliverToSeat } from "../ticket-mode/seat-prompt/seat-delivery.ts";
+import { deliverHandoffs } from "./session-endings.ts";
+
+const scratch = mkdtempSync(join(tmpdir(), "seat-delivery-parity-"));
+const NOW = 1_800_000_000_000;
+/** Both deliveries stamp the order id and the drop with `Date.now`, so the clock is held still for the two to be compared byte for byte. */
+const realNow = Date.now;
+Date.now = () => NOW;
+after(() => {
+  Date.now = realNow;
+  rmSync(scratch, { recursive: true, force: true });
+});
+
+type Order = { prompt: string; resume?: boolean; };
+type Deliver = (queuePath: string, run: (args: string[]) => string) => void;
+
+const agents = (status: string) => [{ label: "liaison", status }];
+const clock = { now: () => NOW, lastOrderAt: () => null, recordOrder: () => {} };
+const window = { sleep: () => {}, contextRoot: scratch, clock };
+
+const byTick = (status: string): Deliver => (queuePath, run) => {
+  deliverHandoffs(readHandoffs(queuePath), agents(status), [], { ...window, run, queuePath, now: NOW });
+};
+const toSeat = (status: string): Deliver => (queuePath, run) => {
+  deliverToSeat(readHandoffs(queuePath), agents(status), { ...window, label: "liaison", run, queuePath, now: NOW });
+};
+
+/** What `deliver` says to the seat from a fresh queue of `orders`, kept in the scratch directory `name`, and the queue it leaves, as the bytes on disk. */
+function delivered(name: string, orders: Order[], deliver: Deliver) {
+  const queuePath = join(scratch, name, "queue");
+  for (const order of orders) queueHandoff(queuePath, { session: "liaison", decision: true, now: NOW - 600_000, ...order });
+  const calls: string[][] = [];
+  deliver(queuePath, (args) => { calls.push(args); return ""; });
+  return { calls: calls.filter((args) => args.includes(herdrAgentName("liaison"))), queue: readFileSync(queuePath, "utf8") };
+}
+
+const CASES: [string, string, Order[]][] = [
+  ["one order", "idle", [{ prompt: "tell <you> this" }]],
+  ["two orders", "idle", [{ prompt: "the first" }, { prompt: "the second" }]],
+  ["a resumed order", "done", [{ prompt: "carry on", resume: true }]],
+  ["a working seat", "working", [{ prompt: "not yet" }]],
+];
+
+for (const [name, status, orders] of CASES) {
+  test(`the delivery to one seat says what the tick says and leaves the same queue: ${name}`, () => {
+    const tick = delivered(`${name} tick`, orders, byTick(status));
+    const seat = delivered(`${name} seat`, orders, toSeat(status));
+    assert.equal(tick.calls.length > 0, status !== "working", "the control: the tick does type into a free seat");
+    assert.deepEqual(seat.calls, tick.calls);
+    assert.equal(seat.queue, tick.queue);
+  });
+}
