@@ -64,13 +64,13 @@ unit: `agent-org doctor` fails `herdr scope` for it, and `agent-org start herdr 
 
 On Linux, one run cannot take the host's memory (HEY-141):
 
-- **Each run has a scope of its own.** As a run's pane opens, and for the runs herdr lists when the instance starts, the board moves the pane's shell into `agent-org-run-<run>-<time>.scope`, capped at 60% of the host's memory with no swap. A run that passes its cap loses its largest process. Its agent, herdr and the other runs go on. Stopping herdr still ends every pane's processes.
+- **Each run has a scope of its own.** As a run's pane opens, when the instance starts, and every minute after for a pane herdr restored, the board moves the pane's shell into `agent-org-run-<run>-<time>.scope`, capped at 60% of the host's memory with no swap. A run that passes its cap loses its largest process. Its agent, herdr and the other runs go on. Stopping herdr with systemd still ends every pane's processes.
 - **All runs together are capped at 80%**, by `agent-org-runs.slice`. The rest is for herdr, the reviewers, the instance, the ui and ssh.
-- **The kernel kills a run before the board.** The herdr, instance and ui services run at `OOMScoreAdjust=100` and a run's processes at 500. 100 is the lowest a user's systemd manager can set. herdr also has `OOMPolicy=continue`, so one killed process in its own cgroup does not stop it.
-- **A heavy command has a cap of its own.** Every run's brief says to start readings, browser pools and test matrices under `systemd-run --user --scope --slice-inherit -p MemoryMax=25% -p MemorySwapMax=0`.
+- **The kernel kills a run before the board.** The herdr, instance and ui services run at `OOMScoreAdjust=100`, and the board raises every pane's processes to 500, reviewers' and your own included. 100 is the lowest a user's systemd manager can set. herdr also has `OOMPolicy=continue`, so one killed process in its own cgroup does not stop it.
+- **A heavy command has a cap of its own.** Every run's brief says to start readings, browser pools and test matrices under `systemd-run --user --scope --slice-inherit -p MemoryMax=25% -p MemorySwapMax=0`. That scope is beside the run's, not inside it: the command counts toward the 80% of all runs and not toward its run's 60%.
 
-`agent-org start herdr` writes the slice, and `start herdr`, `start instance` and `start ui` write the settings into their units. On a host installed earlier, `agent-org update` writes the same as drop-ins (`agent-org-<service>.service.d/memory.conf`) and restarts nothing, so a score reaches a running service at its next start.
+`agent-org start herdr` writes the slice, and `start herdr`, `start instance` and `start ui` write the settings into their units. On a host installed earlier they arrive with the update **after** the one that installs this release, because an update runs the version it moves from: it rewrites the three units, restarts the instance and the ui, and writes the slice. herdr is not restarted, so its new score starts at its next start.
 
-Read them with `systemctl --user status agent-org-runs.slice` and `cat /proc/<pid>/oom_score_adj`. A run that could not be capped (no `busctl`, no user bus, macOS) still starts, and the instance's log says `memory scope not made`.
+Read them with `systemctl --user status agent-org-runs.slice` and `cat /proc/<pid>/oom_score_adj`. A run that could not be capped (no `busctl`, no user bus, macOS) still starts, and the instance's log says `memory scope not made` once for its pane.
 
 Installing the `earlyoom` package is an optional extra guard outside the user manager. agent-org does not install it, because that needs root.

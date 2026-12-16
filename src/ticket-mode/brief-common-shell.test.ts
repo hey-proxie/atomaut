@@ -26,7 +26,7 @@ test("A11-509: the stalling-commands section, and so the worker brief, carries t
 });
 
 test("HEY-141: every brief's section says heavy parallel commands run in a memory-capped scope of the run's own", () => {
-  const command = "`systemd-run --user --scope --quiet --slice-inherit --unit=\"${AGENT_ORG_RUN_UNIT:-agent-org-run-x}-cmd-$(date +%s%N)\" -p MemoryMax=25% -p MemorySwapMax=0 -- <command>`";
+  const command = "`systemd-run --user --scope --quiet --slice-inherit --unit=\"${AGENT_ORG_RUN_UNIT:-agent-org-run-x}-cmd-$(date +%s%N)\" -p PartOf=agent-org-herdr.service -p MemoryMax=25% -p MemorySwapMax=0 -- <command>`";
   assert.ok(STALLING_COMMANDS.includes("**Heavy parallel commands** (readings, browser pools, test matrices"));
   assert.ok(STALLING_COMMANDS.includes(command), command);
   const work = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones: { "agent-org": "/work/agent-org" }, worktreeCommand: "w", prOpenCommand: "pr:open" });

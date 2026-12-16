@@ -1,4 +1,4 @@
-The board caps each ticket run's memory (HEY-141, step 1 of 3). `startAgent` and the instance's readopt move the pane's shell, and what already runs under it, into `agent-org-run-<run>-<ms>.scope` in `agent-org-runs.slice`: 60% of RAM per run, 80% for all runs, no swap. The board's services run at `OOMScoreAdjust=100`, herdr with `OOMPolicy=continue`, and `agent-org update` writes both on a host installed earlier.
+The board caps each ticket run's memory (HEY-141, step 1 of 3). `startAgent` and the instance's readopt move the pane's shell, and what already runs under it, into `agent-org-run-<run>-<ms>.scope` in `agent-org-runs.slice`: 60% of RAM per run, 80% for all runs, no swap. The board's services run at `OOMScoreAdjust=100`, herdr with `OOMPolicy=continue`, and `agent-org update` writes the slice on a host installed earlier, whose units its migration rewrites. Every minute the board caps a run pane that lost its scope and raises every other pane to 500.
 
 Acceptance:
 ```bash

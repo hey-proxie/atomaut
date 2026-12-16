@@ -1,12 +1,13 @@
 // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `launchctl` and `systemctl` are a recording stand-in, and every unit is written into a temporary HOME
-/** HEY-141: the slice every run is capped in, the OOM settings of the board's services, and how a host installed before them gets both */
+/** HEY-141: the slice every run is capped in, the OOM settings of the board's services, and how a host installed before them gets them */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { keepMemoryProtection, startService, unitFor, type ServiceName } from "./service.ts";
+import { keepRunsSlice, startService, unitFor, type ServiceName } from "./service.ts";
 import { memoryLines, RUNS_SLICE_TEXT } from "./service-memory.ts";
+import { migrateInstall } from "./tool-migrate.ts";
 import { memoryWiring, update } from "./update.ts";
 import { stubServices, updateFixture } from "./update-fixture.ts";
 
@@ -62,38 +63,41 @@ test("HEY-141: starting herdr writes the runs slice before the reload, and start
   assert.equal(atReload, RUNS_SLICE_TEXT);
 });
 
-test("HEY-141: a host installed earlier gets the slice and each registered service's settings, and a reload, but no start or restart", () => {
+test("HEY-141: a host installed earlier gets the slice and a reload, its units left to the migration, and no start or restart", () => {
   const made = installed(["herdr", "instance"]);
-  const written = keepMemoryProtection(made.services);
-  assert.deepEqual(written, [
-    serviceFile(made.home, "agent-org-runs.slice"),
-    serviceFile(made.home, "agent-org-herdr.service.d", "memory.conf"),
-    serviceFile(made.home, "agent-org-instance.service.d", "memory.conf"),
-  ]);
-  assert.equal(made.files.get(written[0]!), RUNS_SLICE_TEXT);
-  assert.equal(made.files.get(written[1]!), "[Service]\nOOMScoreAdjust=100\nOOMPolicy=continue\n");
-  assert.equal(made.files.get(written[2]!), "[Service]\nOOMScoreAdjust=100\n");
+  const slice = serviceFile(made.home, "agent-org-runs.slice");
+  assert.deepEqual(keepRunsSlice(made.services), [slice]);
+  assert.equal(made.files.get(slice), RUNS_SLICE_TEXT);
   assert.equal(made.files.get(serviceFile(made.home, "agent-org-herdr.service")), "[Service]\n", "the unit itself is not rewritten");
   assert.deepEqual(made.calls, ["systemctl --user daemon-reload"]);
   made.calls.length = 0;
-  assert.deepEqual(keepMemoryProtection(made.services), [], "the next update writes nothing");
-  assert.deepEqual(made.calls, []);
+  assert.deepEqual(keepRunsSlice(made.services), [], "the next update writes nothing");
+  assert.deepEqual(made.calls, ["systemctl --user daemon-reload"], "and reloads again, so a refused reload is retried");
 });
 
-test("HEY-141: a host with no board service, and a Mac, are left alone", () => {
-  for (const made of [installed([]), installed(["herdr"], "darwin")]) {
-    assert.deepEqual(keepMemoryProtection(made.services), []);
+test("HEY-141: the update's migration rewrites an installed host's board units with their settings, and restarts no herdr", () => {
+  const made = installed(["herdr", "instance", "ui"]);
+  const services = { ...made.services, toolRoot: join(made.home, "tool", "current") };
+  migrateInstall({ oldRoot: join(made.home, "tool", "versions", "v0.1.0"), tool: join(made.home, "tool"), home: made.home, env: services.env, services, hostPath: join(made.home, ".agent-org", "host.json"), binDir: made.home });
+  for (const name of ["herdr", "instance", "ui"]) assert.match(made.files.get(serviceFile(made.home, `agent-org-${name}.service`))!, /^OOMScoreAdjust=100$/m, name);
+  assert.match(made.files.get(serviceFile(made.home, "agent-org-herdr.service"))!, /^OOMPolicy=continue$/m);
+  assert.deepEqual(made.calls.filter((call) => /restart|start|stop/.test(call) && call.includes("herdr")), []);
+});
+
+test("HEY-141: a host with no herdr service, and a Mac, are left alone", () => {
+  for (const made of [installed([]), installed(["instance"]), installed(["herdr"], "darwin")]) {
+    assert.deepEqual(keepRunsSlice(made.services), []);
     assert.deepEqual(made.calls, []);
   }
 });
 
-test("HEY-141: the update writes the protection and says so, and a refused reload is said as an error", () => {
+test("HEY-141: the update writes the slice and says so, and a refused reload is said as an error", () => {
   const rig = updateFixture();
   rig.release("0.1.0");
   const stub = stubServices(rig.home);
   stub.files.set(serviceFile(rig.home, "agent-org-herdr.service"), "[Service]\n");
   update({ version: undefined, channel: "release" }, rig.deps({ ...memoryWiring(stub.services) }));
-  assert.ok(rig.said.some((line) => line.startsWith("agent-org update: wrote the runs' memory cap and the board services' OOM settings: ")), rig.said.join("\n"));
+  assert.ok(rig.said.some((line) => line.startsWith("agent-org update: wrote the cap on all runs' memory together: ")), rig.said.join("\n"));
   assert.ok(stub.files.has(serviceFile(rig.home, "agent-org-runs.slice")));
 
   const refused = installed(["herdr"]);

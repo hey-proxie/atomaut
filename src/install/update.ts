@@ -35,7 +35,7 @@ import { pathToFileURL } from "node:url";
 import { runCommand } from "./command-exit.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { chooseReleaseTag, compareReleaseTags, isReleaseTag, isToolVersion, LATEST } from "../lib/release-tag.ts";
-import { defaultServiceDeps, keepMemoryProtection, registerService, reloadService, restartService, serviceState, TOOL_SERVICES, type ServiceDeps, type ServiceName, type ServiceState } from "./service.ts";
+import { defaultServiceDeps, keepRunsSlice, registerService, reloadService, restartService, serviceState, TOOL_SERVICES, type ServiceDeps, type ServiceName, type ServiceState } from "./service.ts";
 import { hostFilePath, readOrNull, TOOL_ROOT } from "./paths.ts";
 import { hostSettings, readLiveRuns, readQueue, readStartingRuns } from "./instance-queue.ts";
 import { toolRootsInUse } from "../ticket-mode/queue/queue-pins.ts";
@@ -621,8 +621,8 @@ export function memoryWiring(services: ServiceDeps): Pick<UpdateDeps, "memory"> 
   return {
     memory: () => {
       try {
-        const written = keepMemoryProtection(services);
-        return { said: written.length === 0 ? [] : [`wrote the runs' memory cap and the board services' OOM settings: ${written.join(", ")}`], failed: [] };
+        const written = keepRunsSlice(services);
+        return { said: written.length === 0 ? [] : [`wrote the cap on all runs' memory together: ${written.join(", ")}`], failed: [] };
       } catch (err) {
         return { said: [], failed: [`the runs' memory cap could not be set: ${String((err as Error)?.message ?? err).split("\n")[0]}`] };
       }

@@ -3,7 +3,7 @@
 /** HEY-141: a run's pane is moved into a capped scope of its own, with what already runs under it */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { capShell, runUnitName, shellPidOf, startScopeArgs } from "./scope.ts";
+import { capShell, paneIdsOf, raiseTree, runUnitName, shellPidOf, startScopeArgs } from "./scope.ts";
 import { fakeHost, inHerdr, HERDR_CGROUP } from "./scope-fixture.ts";
 
 const RUN = { unit: "agent-org-run-HEY_141", at: 100, shellPid: 10 };
@@ -60,11 +60,32 @@ test("HEY-141: a process already in a scope of its own keeps it, and its cap", a
   assert.equal(host.calls.length, 1, "no attach");
 });
 
-test("HEY-141: a shell already in a run's scope is left as it is", async () => {
+test("HEY-141: a shell already in a run's scope gets no second one, and nothing is moved when all under it moved", async () => {
   const cgroup = "/user.slice/agent-org-runs.slice/agent-org-run-HEY_141-7.scope";
-  const host = fakeHost({ 10: { cgroup, score: 500, children: [] } });
+  const host = fakeHost({ 10: { cgroup, score: 500, children: [11] }, 11: { cgroup, score: 500, children: [] } });
   assert.equal(await capShell(host.seams, RUN), null);
   assert.deepEqual(host.calls, []);
+});
+
+test("HEY-141: a capping cut short is finished: what still runs in herdr's cgroup joins the shell's scope", async () => {
+  const cgroup = "/user.slice/agent-org-runs.slice/agent-org-run-HEY_141-7.scope";
+  const host = fakeHost({ 10: { cgroup, score: 500, children: [11] }, 11: inHerdr(12), 12: inHerdr() });
+  assert.equal(await capShell(host.seams, RUN), null);
+  assert.deepEqual(host.calls.map((args) => [args[5], args[7], args.at(-1)]), [["AttachProcessesToUnit", "agent-org-run-HEY_141-7.scope", "11"], ["AttachProcessesToUnit", "agent-org-run-HEY_141-7.scope", "12"]]);
+  assert.deepEqual([host.processes[11]!.score, host.processes[12]!.score], [500, 500]);
+});
+
+test("HEY-141: raising a pane raises its shell and all under it, and moves nothing", async () => {
+  const host = fakeHost({ 10: inHerdr(11), 11: inHerdr() });
+  await raiseTree(host.seams, 10);
+  assert.deepEqual(Object.values(host.processes).map((p) => [p.cgroup, p.score]), [[HERDR_CGROUP, 500], [HERDR_CGROUP, 500]]);
+  assert.deepEqual(host.calls, []);
+});
+
+test("HEY-141: herdr's pane list names the panes; anything else names none", () => {
+  assert.deepEqual(paneIdsOf(JSON.stringify({ result: { panes: [{ pane_id: "w1:p1" }, {}, { pane_id: "w2:p1" }] } })), ["w1:p1", "w2:p1"]);
+  assert.deepEqual(paneIdsOf(JSON.stringify({ result: {} })), []);
+  assert.deepEqual(paneIdsOf("not json"), []);
 });
 
 test("HEY-141: a refused scope still raises the scores, and says the run is not capped", async () => {

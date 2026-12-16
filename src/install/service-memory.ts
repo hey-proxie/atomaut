@@ -20,7 +20,7 @@ MemorySwapMax=0
 `;
 
 /** The services whose own processes the kernel is to kill after any run's. */
-export const MEMORY_PROTECTED: readonly ServiceName[] = Object.freeze(["herdr", "instance", "ui"]);
+const MEMORY_PROTECTED: readonly ServiceName[] = Object.freeze(["herdr", "instance", "ui"]);
 
 /**
  * The `[Service]` lines of `name`'s memory settings, or "" for a service that has none. herdr also keeps running when the kernel kills one process in its cgroup: systemd's default stops the whole unit, and every

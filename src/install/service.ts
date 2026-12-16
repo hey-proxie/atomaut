@@ -39,7 +39,7 @@ import type { PluginDeps } from "../plugins/manifest.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
 import { toolEntryOf } from "./tool-versions.ts";
 import { HERDR_UNIT } from "./herdr-place.ts";
-import { MEMORY_PROTECTED, memoryLines, RUNS_SLICE, RUNS_SLICE_TEXT } from "./service-memory.ts";
+import { memoryLines, RUNS_SLICE, RUNS_SLICE_TEXT } from "./service-memory.ts";
 import type { MoveDeps } from "./herdr-move.ts";
 import { resolveProviders } from "../ticket-mode/providers.ts";
 import { uiPortOf } from "../ticket-mode/settings.ts";
@@ -599,29 +599,23 @@ function installUnit(name: ServiceName, unit: Unit, deps: ServiceDeps): void {
 }
 
 /**
- * Give a host whose units were written before HEY-141 the runs slice and the board's memory settings, through `deps`, as drop-ins beside the units: no unit is rewritten and nothing is restarted, so herdr's panes go on. The
- * manager reads them at the reload, and a score reaches a service at its next start. Returns the files it wrote; a host that has them all, or runs no board service under systemd, is not touched.
+ * Write the runs slice on a host whose herdr service was installed before it (HEY-141), and reload systemd. A unit's own settings reach such a host as any change to a unit does, through `update`'s migration;
+ * the slice is no service's unit, so nothing else writes it. It reads and writes through `deps`, and reloads even when nothing was written, so a reload that was refused is tried again. Returns the files written.
  */
-export function keepMemoryProtection(deps: ServiceDeps): readonly string[] {
-  const changed = memoryFiles(deps).filter(({ path, text }) => deps.read(path) !== text);
-  if (changed.length === 0) return [];
-  for (const { path, text } of changed) deps.write(path, text);
+export function keepRunsSlice(deps: ServiceDeps): readonly string[] {
+  if (deps.platform !== "linux" || !deps.exists(join(systemdUserDir(deps), HERDR_UNIT.systemd))) return [];
+  const written = writeRunsSlice(deps);
   must(deps.run("systemctl", ["--user", "daemon-reload"]), "systemctl --user daemon-reload");
-  return changed.map(({ path }) => path);
+  return written;
 }
 
-/** The files that hold the memory settings on the host of `deps`: the slice and a drop-in for each registered board service. None on a Mac, or where no board service is registered. */
-function memoryFiles(deps: ServiceDeps): readonly Readonly<{ path: string; text: string }>[] {
-  if (deps.platform !== "linux") return [];
-  const dir = systemdUserDir(deps);
-  const registered = MEMORY_PROTECTED.filter((name) => deps.exists(join(dir, `agent-org-${name}.service`)));
-  if (registered.length === 0) return [];
-  const dropIns = registered.map((name) => ({ path: join(dir, `agent-org-${name}.service.d`, "memory.conf"), text: `[Service]\n${memoryLines(name)}\n` }));
-  return [{ path: join(dir, RUNS_SLICE), text: RUNS_SLICE_TEXT }, ...dropIns];
+/** herdr's panes hold the runs, so the slice every run is capped in is written beside its unit, through `deps` (HEY-141). Returns the files written. */
+function writeRunsSlice(deps: ServiceDeps): readonly string[] {
+  const path = join(systemdUserDir(deps), RUNS_SLICE);
+  if (deps.read(path) === RUNS_SLICE_TEXT) return [];
+  deps.write(path, RUNS_SLICE_TEXT);
+  return [path];
 }
-
-/** herdr's panes hold the runs, so the slice that caps them all together is written with its unit (HEY-141), through `deps`. */
-const writeRunsSlice = (deps: ServiceDeps): void => deps.write(join(systemdUserDir(deps), RUNS_SLICE), RUNS_SLICE_TEXT);
 
 /** Registers the `agent`'s plist, just written over the `previous` text, with launchd and loads it. */
 function installLaunchd(agent: LaunchdAgent, previous: string | null): void {

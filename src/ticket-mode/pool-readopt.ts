@@ -22,7 +22,7 @@ import { markPublishRunning, publishFailed, unpark } from "./queue/queue-transit
 import { adoptCrashed, adoptStarting, loseInRestart, requeueStarting, agentNotOpened } from "./queue/queue-readopt.ts";
 import { joined, markWriterRunning, writerEnded } from "./queue.ts";
 import { HERDR_CALL_MS } from "./pool-herdr.ts";
-import { capPane } from "./run-scope/cap-pane.ts";
+import { capPane, raisePanes } from "./run-scope/cap-pane.ts";
 import { runUnitName } from "./run-scope/scope.ts";
 
 /** Why a publish run or a new-ticket run herdr no longer has is failed. */
@@ -40,10 +40,7 @@ export async function reconcile(ctx: PoolContext): Promise<void> {
   const agents = await readAgentsAsync((args) => herdrCall(args, HERDR_CALL_MS), session);
   if (agents === null) return;
   const listed = new Map(agents.map((agent) => [agent.label, agent]));
-  const withPane = (name: string): ListedAgent | undefined => {
-    const agent = listed.get(name);
-    return agent === undefined || agent.paneless === true ? undefined : agent;
-  };
+  const withPane = panesIn(listed);
   const seen = new Set<string>();
   for (const entry of store.get().entries.filter(isLive)) {
     const { name } = runPlace(ctx, entry);
@@ -60,6 +57,24 @@ export async function reconcile(ctx: PoolContext): Promise<void> {
   reconcilePublish(ctx, withPane, listed);
   reconcileWriters(ctx, withPane, listed);
   await capListed(ctx, withPane);
+}
+
+/** What `listed` holds for a name, when herdr lists it with a pane. */
+const panesIn = (listed: ReadonlyMap<string, ListedAgent>) => (name: string): ListedAgent | undefined => {
+  const agent = listed.get(name);
+  return agent === undefined || agent.paneless === true ? undefined : agent;
+};
+
+/**
+ * The memory caps and OOM scores, checked again while the instance of `ctx` runs (HEY-141): a herdr that restarted gave its restored panes new shells outside every scope, and the panes that are no run's have
+ * herdr's own score. Each run herdr lists with a pane is capped when it is not, and every pane is raised to a run's score.
+ */
+export async function keepRunsCapped(ctx: PoolContext): Promise<void> {
+  if (ctx.deps.runScopes === undefined) return;
+  const agents = await readAgentsAsync((args) => ctx.herdrCall(args, HERDR_CALL_MS), ctx.session);
+  if (agents === null) return;
+  await capListed(ctx, panesIn(new Map(agents.map((agent) => [agent.label, agent]))));
+  await raisePanes(ctx);
 }
 
 /** A run herdr lists with a pane, caught `starting`: running in the workspace herdr lists, and then what its start was cut short of is done (the tracker move and claim). */

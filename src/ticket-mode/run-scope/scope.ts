@@ -41,29 +41,46 @@ export type ScopeSeams = Readonly<{
 /** The run to cap: its unit, when it is capped (which makes the scope's name its own) and its pane's shell. */
 export type RunShell = Readonly<{ unit: string; at: number; shellPid: number }>;
 
-/** A scope being filled: its name, and the cgroup its processes are moved out of. */
-type Move = Readonly<{ seams: ScopeSeams; scope: string; from: string | null }>;
+/** A scope being filled: its name, and whether a cgroup is one its processes are moved out of. */
+type Move = Readonly<{ seams: ScopeSeams; scope: string; isLeft: (cgroup: string | null) => boolean }>;
 
 /**
- * Put the shell `run` names, and what already runs under it, into a capped scope, and raise their OOM score, over `seams`. A shell that is in a run's scope is left as it is. A scope that cannot be made
+ * Put the shell `run` names, and what already runs under it, into a capped scope, and raise their OOM score, over `seams`. A shell that is in a run's scope gets no second one. A scope that cannot be made
  * never stops the run: the score is still raised. Returns the sentence that says what is not capped, or null.
  */
 export async function capShell(seams: ScopeSeams, run: RunShell): Promise<string | null> {
   const from = cgroupOf(seams, run.shellPid);
-  if (from !== null && isRunScope(from)) return null;
-  return fillScope({ seams, scope: `${run.unit}-${run.at}.scope`, from }, run.shellPid);
+  if (from !== null && isRunScope(from)) return finishScope(seams, from, run.shellPid);
+  return fillScope({ seams, scope: `${run.unit}-${run.at}.scope`, isLeft: (cgroup) => cgroup === from }, run.shellPid);
+}
+
+/** A capping that was cut short (the instance stopped, or the shell moved late) left processes in herdr's cgroup: move them, over `seams`, into the scope of `cgroup`, which the shell `shellPid` is in. */
+async function finishScope(seams: ScopeSeams, cgroup: string, shellPid: number): Promise<string | null> {
+  const move = { seams, scope: cgroup.slice(cgroup.lastIndexOf("/") + 1), isLeft: (at: string | null) => at?.endsWith(`/${HERDR_UNIT.systemd}`) === true };
+  return takeInto(move, shellPid);
 }
 
 /** Make `move`'s scope around `shellPid` and take what runs under the shell with it. Returns what is not capped, or null. */
 async function fillScope(move: Move, shellPid: number): Promise<string | null> {
   const refused = await makeScope(move, shellPid);
-  raiseScore(move.seams, shellPid);
   if (refused !== null) {
-    await takeDescendants(move.seams, shellPid, async () => null);
+    await raiseTree(move.seams, shellPid);
     return `memory scope not made (${refused}); the run is not capped`;
   }
+  raiseScore(move.seams, shellPid);
+  return takeInto(move, shellPid);
+}
+
+/** Move what runs under `shellPid` into the scope of `move`. Returns what is not capped, or null. */
+async function takeInto(move: Move, shellPid: number): Promise<string | null> {
   const stayed = await takeDescendants(move.seams, shellPid, (pid) => moveOne(move, pid));
   return stayed === null ? null : `a process of the run stayed outside its memory scope (${stayed}), so it is not capped`;
+}
+
+/** Raise the score, through `seams`, of the shell `shellPid` and of all that runs under it to a run's. */
+export async function raiseTree(seams: ScopeSeams, shellPid: number): Promise<void> {
+  raiseScore(seams, shellPid);
+  await takeDescendants(seams, shellPid, async () => null);
 }
 
 /** Make the scope of `move` around the shell `pid`. Returns why it could not, or null. */
@@ -134,7 +151,7 @@ function childrenAfterScore(seams: ScopeSeams, pid: number): number[] {
 
 /** Move `pid` into `move`'s scope when it is still where the shell was: one in a scope of its own keeps that scope's cap. Returns why a process that is still there stayed outside, or null. */
 async function moveOne(move: Move, pid: number): Promise<string | null> {
-  const isOutside = () => cgroupOf(move.seams, pid) === move.from;
+  const isOutside = () => move.isLeft(cgroupOf(move.seams, pid));
   return isOutside() ? attach(move, pid).then(() => null, (err: unknown) => (isOutside() ? reasonOf(err) : null)) : null;
 }
 
@@ -168,6 +185,12 @@ const reasonOf = (err: unknown): string => (err instanceof Error ? err.message :
 export function shellPidOf(processInfo: string): number | null {
   const pid = orElse(() => JSON.parse(processInfo)?.result?.process_info?.shell_pid as unknown, null);
   return Number.isInteger(pid) && Number(pid) > 0 ? Number(pid) : null;
+}
+
+/** The ids of the panes herdr's `pane list` answer, `paneList`, names. PURE. */
+export function paneIdsOf(paneList: string): string[] {
+  const panes = orElse(() => JSON.parse(paneList)?.result?.panes as unknown, null);
+  return Array.isArray(panes) ? panes.flatMap((pane) => (typeof pane?.pane_id === "string" ? [pane.pane_id] : [])) : [];
 }
 
 /** The answer of `read`, or `otherwise` for a process that has ended, a `/proc` that is not there or an answer that does not parse. */

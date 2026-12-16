@@ -5,9 +5,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { poolFixture } from "../pool-fixture.ts";
 import { herdrName } from "../pool.ts";
-import { fakeHost, inHerdr } from "./scope-fixture.ts";
+import { REVIEW_START_MS, startFeedbackSweeps } from "../server.ts";
+import { fakeHost, inHerdr, HERDR_CGROUP } from "./scope-fixture.ts";
 
 const SHELL = 4000;
+const REVIEWER_SHELL = 5000;
 const NAME = herdrName("NBF-1");
 
 const created = (made: ReturnType<typeof capping>) => made.herdr.calls.find((args) => args.includes("create"))!;
@@ -16,9 +18,10 @@ const created = (made: ReturnType<typeof capping>) => made.herdr.calls.find((arg
 function capping(refusal?: string) {
   const made = poolFixture();
   const order: string[] = [];
-  const host = fakeHost({ [SHELL]: inHerdr() }, { total: 1000, refuse: () => refusal });
+  const host = fakeHost({ [SHELL]: inHerdr(), [REVIEWER_SHELL]: inHerdr() }, { total: 1000, refuse: () => refusal });
   const herdr = (args: string[]): string => {
-    if (args.includes("process-info")) return JSON.stringify({ result: { process_info: { shell_pid: SHELL } } });
+    if (args.includes("process-info")) return JSON.stringify({ result: { process_info: { shell_pid: args.includes("reviewer:p1") ? REVIEWER_SHELL : SHELL } } });
+    if (args.includes("pane") && args.includes("list")) return JSON.stringify({ result: { panes: [{ pane_id: "reviewer:p1" }] } });
     if (args.includes("start") || args.includes("create")) order.push(args.includes("start") ? "agent start" : "workspace create");
     return made.herdr.run(args);
   };
@@ -55,6 +58,37 @@ test("HEY-141: a run already open when the instance starts is moved under its ca
   assert.deepEqual(made.host.calls, []);
   await made.capped().reconcile();
   assert.ok(made.host.processes[SHELL]!.cgroup.endsWith("/agent-org-run-NBF_1-100.scope"));
+});
+
+test("HEY-141: the sweep caps a run whose pane herdr restored, and raises a pane that is no run's without capping it", async () => {
+  const made = capping();
+  await made.pool.tick();
+  made.status.set(NAME, "working");
+  await made.capped().keepRunsCapped();
+  assert.ok(made.host.processes[SHELL]!.cgroup.endsWith("/agent-org-run-NBF_1-100.scope"));
+  assert.deepEqual([made.host.processes[REVIEWER_SHELL]!.cgroup, made.host.processes[REVIEWER_SHELL]!.score], [HERDR_CGROUP, 500]);
+});
+
+test("HEY-141: on a host that refuses the scope, the sweep says once for a pane that its run is not capped", async () => {
+  const made = capping("Failed to connect to bus");
+  const pool = made.capped();
+  const said = await logged(async () => {
+    await pool.tick();
+    made.status.set(NAME, "working");
+    await pool.keepRunsCapped();
+    await pool.keepRunsCapped();
+  });
+  assert.equal(said.filter((line) => line.includes("the run is not capped")).length, 1, said.join(""));
+});
+
+test("HEY-141: the server sweeps the panes every minute", () => {
+  const swept: number[] = [];
+  const scheduled: { run: () => void; ms: number }[] = [];
+  const idle = { watchFeedback: async () => {}, releaseReviewers: async () => {}, retargetStacked: async () => {}, rebaseStacked: async () => {}, reviewNewHeads: async () => {} };
+  startFeedbackSweeps({ ...idle, keepRunsCapped: async () => { swept.push(scheduled.length); } }, (run, ms) => { scheduled.push({ run, ms }); });
+  const everyMinute = scheduled.filter(({ ms }) => ms === REVIEW_START_MS);
+  everyMinute.forEach(({ run }) => run());
+  assert.equal(swept.length, 1);
 });
 
 /** The board's log lines while `work` runs. */
