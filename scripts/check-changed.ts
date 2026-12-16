@@ -94,7 +94,10 @@ function slotRefused(cause: unknown): number {
 }
 
 /** The CLI: `check-changed.ts [--base <ref>] [--plan] [--fresh]`. `--plan` prints what would run and runs nothing.
- * A run that passed stamps the tree it started on (a file edited while it ran was not checked), unless the caller named a `--base`, which may hold nothing to check; a failed one removes the stamp (`src/lib/check-stamp.ts`): the ticket-mode hook refuses a worker's push of any other tree (HEY-137). */
+ *
+ * A run that passed stamps the tree it started on (a file edited while it ran was not checked), unless the caller named a `--base`, which may hold nothing to check. A failed one removes the stamp
+ * (`src/lib/check-stamp.ts`): the ticket-mode hook refuses a worker's push of any other tree (HEY-137).
+ */
 export function main(argv: readonly string[], root: string): number {
   const options = parseArguments(argv);
   if (options === null) {

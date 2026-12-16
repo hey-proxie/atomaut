@@ -1,8 +1,8 @@
 /**
  * What the `git` calls in a Bash command do and where they run, as the ticket-mode hook's push gates read them (A11-86, HEY-137).
  *
- * The two gates read a command differently. {@link gitSubcommands} finds every `git` in the text, quoted or not, so the pre-PR review gate misses nothing. {@link pushesOf} reads what the shell would run, so the
- * `check:changed` gate does not hold a command that only mentions a push, such as a search for one or a message about one.
+ * The two gates read a command differently. {@link gitSubcommands} reads every `git` in the text, quoted or not, so the pre-PR review gate does not miss one that a quote hides. {@link pushesOf} reads what the shell
+ * would run, so the `check:changed` gate does not hold a command that only mentions a push, such as a search for one or a message about one.
  *
  * @module
  */
@@ -46,8 +46,8 @@ export function gitSubcommands(command: string): string[] {
 }
 
 /**
- * The pushes `command`, run in `cwd`, makes: each `git push` the shell would run, a `$(...)` in double quotes and a script handed to `bash -c` or `eval` included, but not one that only deletes or rehearses. A push's directory is undefined
- * when there is no `cwd` and the command names no absolute path, and one a variable names is a directory that is not there. PURE.
+ * The pushes `command`, run in `cwd`, makes, as far as its text shows them: each `git push` the shell would run, a `$(...)` in double quotes and a script handed to `bash -c` or `eval` included, but not one that
+ * only deletes or rehearses. A push's directory is undefined when there is no `cwd` and the command names no absolute path, and one a variable names is a directory that is not there. PURE.
  */
 export function pushesOf(command: string, cwd: string | undefined): Push[] {
   const calls = shellCalls(withoutHeredocText(command), []);
