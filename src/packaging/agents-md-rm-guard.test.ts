@@ -6,10 +6,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { STALLING_COMMANDS } from "../ticket-mode/brief-common.ts";
 
-test("HEY-139: AGENTS.md says to guard a variable rm target, and names the prompt the guard prevents", () => {
+test("HEY-139: AGENTS.md says to guard a variable rm target, and names the warnings the rule prevents", () => {
   const guidance = readFileSync(new URL("../../AGENTS.md", import.meta.url), "utf8");
   assert.ok(guidance.includes('`"${VAR:?}/…"`'), "the guarded form");
-  assert.ok(guidance.includes("possibly-empty variable"), "the prompt it prevents");
+  assert.ok(guidance.includes("possibly-empty variable"), "the warning for a variable path");
+  assert.ok(guidance.includes("statically-unresolvable target"), "the warning for a `*` after `cd`");
 });
 
 test("HEY-139: the brief's stalling-commands section says to guard a variable rm target", () => {
