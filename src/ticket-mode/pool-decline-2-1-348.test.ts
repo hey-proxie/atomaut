@@ -1,3 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: none -- herdr, git, the tracker and the clock are injected fakes; nothing is spawned
 /** HEY-139: a run blocked on the dangerous-rm prompt Claude Code 2.1.348 draws is declined and told to rewrite the command, and no card is raised until the board's declines are used up. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
