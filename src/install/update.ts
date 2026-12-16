@@ -20,6 +20,9 @@
 // never from a checkout. A person's `host:install` is refused inside a ticket run, and nothing else ran it, so a unit a release shipped sat uninstalled. The run that finds nothing newer does it too:
 // a file that was edited on the host, or a unit a failed run left, is put right within one ten-minute cycle.
 //
+// A RUN THAT MOVED `current` ENDS BY KEEPING WHAT THE NEW RELEASE'S `host:check` SAYS (HEY-37, `host-check-history.ts`), after the host install, so a finding that outlasts an update can be seen over a week. A run that moved
+// nothing keeps nothing.
+//
 // A RELEASE COUNTS AS RELEASED ONLY ONCE ITS UI BUILD IS ATTACHED (A11-284). The tag exists minutes before CI attaches `agent-org-ui-<tag>.tar.gz`, so following the newest release walks the tags newest first and skips
 // one that declares a UI build and answers 404 for its checksum: it is said in a line, `current` stays, nothing restarts, and the update exits 0. The walk stops at the installed version. A named version is not walked.
 //
@@ -57,6 +60,7 @@ import { gitRemoteTags, fetchHerdrNewest, herdrStatusPath, herdrUpkeep, readHerd
 import { runPluginAction, type PluginActionRun } from "./herdr-program.ts";
 import { herdrConfigDir } from "./terminal.ts";
 import { hostInstallUpkeep } from "./host-install.ts";
+import { hostCheckHistoryPath, recordHostCheck, type Move } from "./host-check-history.ts";
 import { messageOf, repairAll, type RepairableRow } from "./doctor-repair.ts";
 import { attempt, attemptAsync } from "../lib/attempt.ts";
 
@@ -113,6 +117,8 @@ export type UpdateDeps = Readonly<{
   herdr: () => HerdrUpkeep;
   /** What the release `current` names ships to the agents host, installed from that release (A11-354): the units, the launcher, the workers README, the reviewers' door. Run at every update, the one that finds nothing newer included. Never throws. */
   hostInstall: () => ConventionsUpdate;
+  /** What `host:check` of the release `current` names says, kept after a move of `current` (HEY-37), which the doctor reads over 7 days. Run once everything else the update keeps is kept, so after `hostInstall`. Never throws. */
+  hostCheckHistory: (move: Move) => ConventionsUpdate;
   /** The watchdog service (A11-363): registered on a machine that runs the instance and has none, so every board is watched without a person remembering to start it. Never throws. */
   watchdog: () => ConventionsUpdate;
   /**
@@ -166,10 +172,12 @@ async function moveThenRepair(deps: UpdateDeps, lock: UpdateLock, move: () => vo
  * @returns whether `current` moved
  */
 export function update(options: { version: string | undefined; channel: Channel; force?: boolean }, deps: UpdateDeps): boolean {
+  const from = deps.current();
   try {
     return moveTool(options, deps);
   } finally {
     runUpkeep(deps);
+    keepHostCheck(deps, from);
   }
 }
 
@@ -227,6 +235,15 @@ function sayUpkeep(deps: UpdateDeps, { said, failed }: ConventionsUpdate): void 
  */
 function keepHost(deps: UpdateDeps): void {
   sayUpkeep(deps, deps.hostInstall());
+}
+
+/**
+ * The reading of the host after a move of `current` (HEY-37). Asked of `current` and not of what `moveTool` returned, since a move whose restart or status write then threw moved the release all the same. A run that
+ * moved nothing keeps none.
+ */
+function keepHostCheck(deps: UpdateDeps, from: string | null): void {
+  const to = deps.current();
+  if (to !== null && to !== from) sayUpkeep(deps, deps.hostCheckHistory({ from, to }));
 }
 
 /**
@@ -510,6 +527,7 @@ function defaultUpdateDeps(upkeep: UpdateDeps["upkeep"], newestHerdr: HerdrNewes
     ...herdrWiring(newestHerdr, services),
     ...watchdogWiring(services),
     hostInstall: () => hostInstallUpkeep(tool),
+    hostCheckHistory: (move) => recordHostCheck({ tool, path: hostCheckHistoryPath(process.env, home), move }),
     repair: doctorRepairWiring(),
     out: console,
   };

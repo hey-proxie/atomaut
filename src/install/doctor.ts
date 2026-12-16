@@ -46,6 +46,8 @@ import type { Watch } from "../ticket-mode/reliability/watch.ts";
 import { viewOfFile, watchdogPath, type WatchdogView } from "../ticket-mode/watchdog-record.ts";
 import { loopMinutesPath } from "../ticket-mode/loop-minutes.ts";
 import { loopRows } from "./doctor-loop.ts";
+import { hostCheckHistoryPath } from "./host-check-history.ts";
+import { hostHistoryRows } from "./doctor-host-history.ts";
 import { type MessagingState, messagingPlaceWords, PROJECT_MESSAGING, sourceWords } from "../plugins/view.ts";
 import { describeMoves, planHostFix, writeHostFix, type HostFix } from "./migrate-host.ts";
 import { runPreflights, shellPreflight, type PreflightExec } from "../ticket-mode/preflight.ts";
@@ -379,6 +381,7 @@ export async function diagnose(deps: DoctorDeps): Promise<Check[]> {
     ...instance,
     ...boardHealthChecks(settings, boardFigures, deps),
     ...loopChecks(settings, deps),
+    ...hostHistoryChecks(deps),
     ...reliabilityChecks(settings, boardFigures, deps),
     ...herdrScopeChecks(settings, herdrPlace, deps),
     ...ui,
@@ -1024,6 +1027,12 @@ function loopChecks(settings: TicketSettings | null, deps: DoctorDeps): Check[] 
   if (settings === null) return [];
   const path = loopMinutesPath(settings.stateDir);
   return loopRows(textOrNull(deps, path), deps.now(), path);
+}
+
+/** What `host:check` said after each update of the last 7 days (HEY-37), from the history the update keeps, read through `deps`. */
+function hostHistoryChecks(deps: DoctorDeps): Check[] {
+  const path = hostCheckHistoryPath(deps.env, deps.home);
+  return hostHistoryRows(textOrNull(deps, path), deps.now(), path);
 }
 
 /** What a person does about each figure `healthFlags` flags, said on its WARN row. */
