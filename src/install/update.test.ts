@@ -24,6 +24,7 @@ import { migrateInstall } from "./tool-migrate.ts";
 import { bsdtarLikeExec, publishUiAsset, startReleaseServer } from "./fixtures/release-server.ts";
 import { swapCurrent, uiBuildReleased } from "./tool-install.ts";
 import { parseHistory, recordHostCheck } from "./host-check-history.ts";
+import { hostHistoryRows } from "./doctor-host-history.ts";
 
 test("update moves to the newest release by numeric order, and restarts only the service that was running", () => {
   const rig = installed({ states: { instance: "running", ui: "stopped" } });
@@ -907,10 +908,18 @@ test("HEY-37: a host:check that gives no reading after a move is an entry that s
   assert.deepEqual(history().map(({ to, reading }) => [to, reading]), [["v0.327.3", { ok: false, why: "host:check exited 1 without a report" }]]);
 });
 
-test("HEY-37: a move whose status write then fails still keeps its reading, since the release did move", () => {
-  const { deps, history } = keepingHistory();
+test("HEY-37: a move whose status write then throws keeps no reading, since moveTool answered nothing, and the next move's entry shows the gap", () => {
+  const { rig, deps, history, path } = keepingHistory();
+  update({ version: undefined, channel: "release" }, deps());
+  rig.release("0.327.4");
   assert.throws(() => update({ version: undefined, channel: "release" }, deps({ status: { write: () => { throw new Error("EACCES: status"); } } })), /EACCES: status/);
-  assert.deepEqual(history().map(({ from, to }) => [from, to]), [["v0.327.2", "v0.327.3"]]);
+  assert.equal(currentVersionName(rig.tool), "v0.327.4");
+  assert.deepEqual(history().map(({ to }) => to), ["v0.327.3"]);
+  rig.release("0.327.5");
+  update({ version: undefined, channel: "release" }, deps());
+  const [row] = hostHistoryRows(readFileSync(path, "utf8"), rig.state.now, path);
+  assert.deepEqual([row?.name, row?.ok], ["host-check history", false]);
+  assert.match(row?.detail ?? "", /a move from v0\.327\.3 to v0\.327\.4 left no entry/);
 });
 
 test("HEY-37: a history that cannot be written is one error line in the update's log, and fails nothing", () => {

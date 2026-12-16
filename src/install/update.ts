@@ -170,11 +170,13 @@ async function moveThenRepair(deps: UpdateDeps, lock: UpdateLock, move: () => vo
  */
 export function update(options: { version: string | undefined; channel: Channel; force?: boolean }, deps: UpdateDeps): boolean {
   const from = deps.current();
+  let moved = false;
   try {
-    return moveTool(options, deps);
+    moved = moveTool(options, deps);
+    return moved;
   } finally {
     runUpkeep(deps);
-    keepHostCheck(deps, from);
+    if (moved) keepHostCheck(deps, from);
   }
 }
 
@@ -235,12 +237,12 @@ function keepHost(deps: UpdateDeps): void {
 }
 
 /**
- * The reading of the host after a move of `current`, kept through `deps` (HEY-37). `from` is what `current` named before the move. Asked of `current` and not of what `moveTool` returned, since a move whose restart or status write
- * then threw moved the release all the same. A run that moved nothing keeps none.
+ * The reading of the host after a move of `current`, kept through `deps` (HEY-37). `from` is what `current` named before the move. Asked for only when `moveTool` answered that it moved: a move whose restart or status write then
+ * threw answers nothing, so it keeps no reading, and the next move's entry shows the gap.
  */
 function keepHostCheck(deps: UpdateDeps, from: string | null): void {
   const to = deps.current();
-  if (to !== null && to !== from) sayUpkeep(deps, deps.hostCheckHistory({ from, to }));
+  if (to !== null) sayUpkeep(deps, deps.hostCheckHistory({ from, to }));
 }
 
 /**
