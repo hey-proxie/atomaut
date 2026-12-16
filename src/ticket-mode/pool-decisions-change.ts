@@ -20,7 +20,7 @@ export const followsDecisions = (entry: Entry): boolean =>
   (entry.phase === "finished" || awaitsDecisionsPlace(entry)) && entry.talk !== true && entry.briefedAgainst !== undefined && openPulls(entry).length > 0 && !SETTLED.has(entry.trackerState ?? "");
 
 /**
- * Start the round a change of the Decisions asks for (A11-305). The run was briefed with a text of its ticket (`briefedAgainst`); when the ticket's Decisions now hold lines that text did not, the board queues a review round that answers them, with no one pressing
+ * Start the round a change of the Decisions asks for (A11-305). The run was briefed with a text of its ticket (`briefedAgainst`); when the ticket's Decisions now hold lines that text did not, the board queues a review round that answers them, or moves up the one already waiting, with no one pressing
  * Respond. A run with no record of what it was briefed with has nothing to compare, and is left alone, and its rounds' briefs name no change either. A ticket whose Decisions read as the run was briefed with again loses the
  * mark of an unanswered change.
  */

@@ -437,7 +437,7 @@ export type Entry = Readonly<{
   feedback?: string;
   /** Set on a review round a person asked for with Respond to review: it answers the pull requests' current feedback. See {@link respond}. */
   asked?: boolean;
-  /** Set on a review round the board started because the ticket's Decisions changed (A11-305): it makes the pull requests meet the new lines, or replies quoting why they already do. See {@link decisionsRound}. */
+  /** Set on a review round that answers a change of the ticket's Decisions, one the board started for it (A11-305) or one already waiting when they changed (HEY-135): it makes the pull requests meet the new lines, or replies quoting why they already do, and it waits ahead of the queued runs. See {@link decisionsRound}. */
   decisions?: boolean;
   /**
    * Set on a finished run whose ticket's Decisions gained lines that no round has answered yet (A11-305): when the board noticed, and the lines. The first-merge-flow card waits while it is set, since the pull request is about to change. A round

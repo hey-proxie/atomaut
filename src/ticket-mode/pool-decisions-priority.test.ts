@@ -22,7 +22,7 @@ type Key = (typeof KEYS)[number];
 const BEFORE = "Rework the merge flow.\n\n## Decisions (the chairman, 2026-10-24)\n\n- Keep the ruleset.\n";
 const AFTER = `${BEFORE}\n## Decisions (the chairman, 2026-10-26)\n\n- Private repositories get a merge bot, not a ruleset.\n`;
 
-/** Four runs queued on one slot, over a tracker whose ticket texts a test changes with `decide`. */
+/** Four runs queued on one slot, over a tracker whose ticket texts a test changes with `addDecisions`. */
 function board() {
   const clock = { ms: 30 * MINUTE };
   const texts = new Map<string, string>(KEYS.map((key) => [key, BEFORE]));
@@ -105,7 +105,7 @@ test("HEY-135: two Decisions rounds start in the order their changes came, both 
 test("HEY-135: a queued run with a pull request stacked on it still starts before a Decisions round of its model (A11-370)", async () => {
   const { finishHoldingPull, addDecisions, tick, started } = board();
   finishHoldingPull("NBF-1");
-  finishHoldingPull("NBF-2", { stackBase: { key: "NBF-3", repo: REPO, branch: "nbf-3" } as Entry["stackBase"] });
+  finishHoldingPull("NBF-2", { stackBase: { key: "NBF-3", repo: "nbl-ui-netbox", branch: "nbf-3" } as Entry["stackBase"] });
   await addDecisions("NBF-1");
   await tick();
   assert.deepEqual(started(), ["NBF-3"]);
