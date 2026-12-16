@@ -120,6 +120,19 @@ test("HEY-138: a run whose repository has not moved has its finding filed here, 
   assert.deepEqual(board.sent, []);
 });
 
+test("HEY-138: a send that got no answer may have filed it, so it is never sent again, and is held for a person even once the hold is gone", async () => {
+  const holds: Record<string, RepoHold> = { "agent-org": TRANSFER };
+  const board = boardOf([FINDING], { connections: [OWNER], holds, answer: async () => { throw new Error("no answer within 30 seconds"); } });
+  await board.pass();
+  board.advance(QUIET_MS + 1);
+  delete holds["agent-org"];
+  await board.pass();
+  assert.equal(board.sent.length, 1);
+  assert.deepEqual(board.filedHere(), []);
+  assert.deepEqual(board.held().map(({ target, reason }) => [target, reason]), [[ID,
+    `X-1's worker found "${FINDING.title}": no answer from atomaut at https://atomaut.example (no answer within 30 seconds): check that board before filing it again`]]);
+});
+
 test("HEY-138: a filing the owning board refuses is said with its words, left alone for a while, then tried again", async () => {
   const board = boardOf([FINDING], { connections: [OWNER], answer: async () => ({ status: 502, body: JSON.stringify({ error: "the tracker did not file the ticket: no" }) }) });
   await board.pass();

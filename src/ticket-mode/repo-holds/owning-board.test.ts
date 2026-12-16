@@ -60,7 +60,8 @@ testEach("a filing that does not come back as a ticket is refused with why", [
   { name: "the answer is not JSON", reach: async () => {}, forward: async () => ({ status: 502, body: "<html>" }), said: "atomaut did not file it: it answered 502 with no ticket" },
 ], async ({ reach, forward, said }) => {
   const { deps, closed } = depsOf({ reach, forward: forward as Forward });
-  assert.deepEqual(await fileOnOwningBoard(deps, MOVED_TO, FILING), { refused: said, unowned: false });
+  const sent = said.startsWith("no answer") ? { unanswered: true } : {};
+  assert.deepEqual(await fileOnOwningBoard(deps, MOVED_TO, FILING), { refused: said, unowned: false, ...sent });
   assert.deepEqual(closed, [true]);
 });
 

@@ -72,6 +72,16 @@ test("HEY-138: with no connection that owns the repository the item says what to
   ]);
 });
 
+test("HEY-138: a run the move would refuse is told to be moved by hand, and one filed elsewhere stays listed once its hold is gone", () => {
+  const review = [{ repo: "a11ign/agent-org", url: "https://code.example.invalid/pull/7" }];
+  const [act] = movedSignals({ entries: [runOf("X-1", { review })], repoHolds: { "agent-org": TRANSFER } }, () => "atomaut").map((signal) => signal.act);
+  assert.equal(act, "move_ticket refuses this run, which has an open pull request (https://code.example.invalid/pull/7): finish or close that by hand, then file the ticket on the board that owns hey-proxie/atomaut, cancel it here and remove it");
+  const refiled = { key: "B-9", url: "u", board: "atomaut", repo: "agent-org", movedTo: "hey-proxie/atomaut" };
+  const [left] = movedSignals({ entries: [runOf("X-2", { refiled })], repoHolds: undefined }, () => undefined);
+  assert.deepEqual([left.key, left.reason, left.act], ["X-2", "X-2 is filed as B-9 on atomaut and is still queued here",
+    'move_ticket(key: "X-2", confirm: true) finishes the move: it is already filed as B-9 on atomaut, and is not filed again']);
+});
+
 test("HEY-138: the board's signals sweep asks the repo-moves source", async () => {
   const board = boardOf();
   await syncBoardSignals(board.ctx);

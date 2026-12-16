@@ -5,6 +5,9 @@
  * THE ROUTE `move_ticket` (`mcp/move-tool.ts`) POSTS. A person did this by hand for each ticket: filed it again on the other board, cancelled it here and removed it. It runs those steps in that order, and FILES BEFORE IT ACTS HERE: acting
  * here first could leave a cancelled ticket with no new one. What the owning board answered is written on the run at once (`Entry.refiled`), so a step that fails after it is finished by the same call again, which files nothing.
  *
+ * ONLY A RUN WITH NOTHING TO LOSE IS MOVED. A queued run can be a later round of work: with an open pull request or merged plan steps (`startedWorkOf`), cancelling its ticket would drop what answers them, as `remove` refuses to. A ticket
+ * already closed is not filed again, and a tracker that cannot close it here is refused before anything is filed.
+ *
  * IT LIVES UNDER `/api/tracker/`, WHICH THE TICKET HOOK REFUSES TO EVERY RUN (`BOARD_ROUTE_REFUSAL`): no run moves a ticket.
  */
 import { firstLine, recordDecision } from "../decision-route.ts";
@@ -12,7 +15,7 @@ import { nameOf } from "../pool-answer.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { PRIORITIES, type Priority, type Ticket, type TicketSource } from "../source.ts";
 import { type Answer, commonRefusal, TITLE_CHARS, whoOf } from "../tracker-write-route.ts";
-import { fileOnOwningBoard, type MovedRepo, movedRunOf, ownerWanted, type OwningBoardDeps, owningConnection } from "./owning-board.ts";
+import { fileOnOwningBoard, type MovedRepo, movedRunOf, ownerWanted, type OwningBoardDeps, owningConnection, startedWorkOf } from "./owning-board.ts";
 
 /** What the route acts on: the queue, the tracker, the clock, the pool's Remove, the pool's wake, and the owning board. */
 export type MoveRouteDeps = Readonly<{
@@ -29,6 +32,9 @@ export type MoveRequest = Readonly<{ method: string; path: string; body: Readonl
 
 /** The state a moved ticket is left in unless the call names another: Linear's name for it. */
 export const MOVED_STATE = "Canceled";
+
+/** The state types of a ticket that is closed already, as the tracker names them. */
+const CLOSED_TYPES: ReadonlySet<string> = new Set(["completed", "canceled", "duplicate"]);
 
 const MOVE = /^\/api\/tracker\/([A-Za-z0-9_-]+)\/move$/;
 
@@ -108,9 +114,24 @@ async function move(asked: Asked): Promise<Answer> {
   const entry = queue.entries.find((each) => each.ticket.key === key && each.phase === "queued");
   if (entry?.refiled !== undefined) return finish({ ...asked, filed: entry.refiled });
   const moved = entry === undefined ? undefined : movedRunOf(entry, queue);
-  if (moved === undefined) return [409, { error: `${key} is not a queued run of a moved repository: nothing was moved` }];
+  if (entry === undefined || moved === undefined) return [409, { error: `${key} is not a queued run of a moved repository: nothing was moved` }];
+  const kept = keptHereRefusal(deps.source, entry);
+  if (kept !== undefined) return [409, { error: `${kept}: nothing was moved` }];
   const filed = await fileCopy(asked, moved);
   return "error" in filed ? [filed.status, { error: filed.error }] : finish({ ...asked, filed });
+}
+
+/**
+ * Why the run stays here, or undefined when it can be moved: work it has done that the move would lose, or a tracker that could not then close its ticket. PURE.
+ *
+ * @param source the tracker
+ * @param entry the queued run
+ */
+function keptHereRefusal(source: TicketSource, entry: Entry): string | undefined {
+  const work = startedWorkOf(entry);
+  if (work !== undefined) return `${entry.ticket.key} has ${work}, and cancelling its ticket would drop the run that answers for that work`;
+  const closes = source.comment !== undefined && source.setState !== undefined;
+  return closes ? undefined : `this instance's tracker cannot comment on ${entry.ticket.key} and move its state`;
 }
 
 /**
@@ -123,12 +144,24 @@ async function fileCopy(asked: Asked, moved: MovedRepo): Promise<Refiled | Refus
   const { repo, movedTo } = moved;
   const read = asked.deps.owning.read();
   if (owningConnection(movedTo, read) === undefined) return { status: 409, error: `${repo} moved to ${movedTo}: nothing was moved; ${ownerWanted(movedTo, read.refusal)}` };
-  const ticket = await ticketOf(asked.deps.source, asked.key);
+  const ticket = await movableTicketOf(asked.deps.source, asked.key);
   return "error" in ticket ? ticket : sendCopy(asked, moved, ticket);
 }
 
 /**
- * The ticket `key` as the tracker holds it now, or why it cannot be moved.
+ * The ticket `key` when it is read and still open, or why it cannot be moved. A closed one may have been moved by hand already, and would be filed twice.
+ *
+ * @param source the tracker
+ * @param key the ticket's key
+ */
+async function movableTicketOf(source: TicketSource, key: string): Promise<Ticket | Refused> {
+  const ticket = await ticketOf(source, key);
+  if ("error" in ticket || !CLOSED_TYPES.has(ticket.statusType ?? "")) return ticket;
+  return { status: 409, error: `${key} is closed already (${ticket.status}): nothing was moved; remove it from the queue` };
+}
+
+/**
+ * The ticket `key` as the tracker holds it now, or why it cannot be read.
  *
  * @param source the tracker
  * @param key the ticket's key

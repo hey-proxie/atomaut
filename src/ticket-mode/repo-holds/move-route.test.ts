@@ -14,6 +14,7 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import type { Connection } from "../connections.ts";
 import type { Entry, Queue, RepoHold } from "../queue/queue-entries-and-outcomes.ts";
+import { planDone } from "../queue/queue-transitions.ts";
 import type { ForwardAnswer, ForwardRequest } from "../remote-proxy.ts";
 import { createBoard } from "../server.ts";
 import { parseTicketSettings } from "../settings.ts";
@@ -93,6 +94,12 @@ testEach("a move that cannot start sends nothing and changes nothing here", [
   { name: "with no connection that owns the repository", options: { connections: [] }, body: { confirm: true }, key: "X-1", status: 409, said: /^agent-org moved to hey-proxie\/atomaut: nothing was moved; file it on the board that owns hey-proxie\/atomaut, or add "hey-proxie\/atomaut" to the repos/ },
   { name: "of a ticket the tracker lacks", options: { over: { read: async () => null } }, body: { confirm: true }, key: "X-1", status: 404, said: /^the tracker has no ticket X-1: nothing was moved$/ },
   { name: "of a ticket that cannot be read", options: { over: { read: async () => { throw new Error("tracker down"); } } }, body: { confirm: true }, key: "X-1", status: 503, said: /^could not read X-1 from the tracker \(tracker down\): nothing was moved$/ },
+  { name: "of a run with a pull request open", options: { entry: { ...HELD, review: [{ repo: "a11ign/agent-org", url: "https://code.example.invalid/pull/7" }] } as Entry }, body: { confirm: true }, key: "X-1", status: 409,
+    said: /^X-1 has an open pull request \(https:\/\/code\.example\.invalid\/pull\/7\), and cancelling its ticket would drop the run that answers for that work: nothing was moved$/ },
+  { name: "of a run stacked on a step's open pull request", options: { entry: { ...HELD, stepBase: { step: 1, repo: "r", url: "https://code.example.invalid/pull/8", branch: "b", head: null } } as Entry }, body: { confirm: true }, key: "X-1", status: 409, said: /open pull request \(https:\/\/code\.example\.invalid\/pull\/8\)/ },
+  { name: "of a run with plan steps merged", options: { entry: { ...HELD, steps: [{ prs: [] }] } as unknown as Entry }, body: { confirm: true }, key: "X-1", status: 409, said: /^X-1 has plan steps already merged/ },
+  { name: "on a tracker that cannot move a ticket", options: { over: { setState: undefined } }, body: { confirm: true }, key: "X-1", status: 409, said: /^this instance's tracker cannot comment on X-1 and move its state: nothing was moved$/ },
+  { name: "of a ticket closed already", options: { over: { read: async () => ({ ...fakeTicket("X-1"), status: "Canceled", statusType: "canceled" }) } }, body: { confirm: true }, key: "X-1", status: 409, said: /^X-1 is closed already \(Canceled\): nothing was moved; remove it from the queue$/ },
 ], async ({ options, body, key, status, said }) => {
   const board = boardOf(options as Options);
   const [answered, answer] = await board.move(body, key);
@@ -200,4 +207,9 @@ test("HEY-138: the board's server sends file_ticket's repo and the move to the b
   assert.deepEqual(owner.calls.map(({ path, body }) => `${path} ${String(body?.title)}`), ["/api/tracker/tickets t", "/api/tracker/tickets Fix the red test"]);
   assert.deepEqual(removed, ["X-1"]);
   assert.equal(tracker.ticketOf("FAKE-1"), undefined);
+});
+
+test("HEY-138: a plan written for a run already filed elsewhere keeps the ticket it was filed as, so a move never files it again", () => {
+  const queue = { entries: [{ ...HELD, refiled: FILED_AS }] } as unknown as Queue;
+  assert.deepEqual(planDone(queue, "X-1", { now: NOW }).entries[0].refiled, FILED_AS);
 });

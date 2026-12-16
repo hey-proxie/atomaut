@@ -18,13 +18,14 @@ import { loadSignals, setSignals, type BoardSignal } from "../board-signals/stor
 import type { PoolContext } from "../pool-context.ts";
 import { log, messageOf } from "../pool-state.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { fileOnOwningBoard, type MovedRepo, movedRepoOf, ownerWanted, owningBoardDeps, type OwningBoardDeps, owningConnection } from "../repo-holds/owning-board.ts";
+import { movedRepoOf, owningBoardDeps, type OwningBoardDeps } from "../repo-holds/owning-board.ts";
 import type { Ticket } from "../source.ts";
 import { ticketDir } from "../ticket-paths.ts";
 import { noteFiled, noteRefused } from "../tracker-upkeep/sweep.ts";
 import { fileWith, LIMIT_REFUSAL, type TrackerWriteDeps } from "../tracker-write-route.ts";
 import { type Candidate, candidatesOf, decisionOf, descriptionOf, namesTarget, titleOf } from "./detectors.ts";
 import { type Finding, findingHash, readFindings } from "./found.ts";
+import { fileMovedFinding, holdUnconfirmed, type MovedPass } from "./moved.ts";
 import { FOUND_PREFIX, type FilingLedger, filedToday, firstSeen, isFiled, isQuiet, loadLedger, observed, quietedUntil, saveLedger, WINDOW_MS, withFiled } from "./ledger.ts";
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -39,9 +40,6 @@ type Say = (line: string) => void;
 
 /** What a ticket is filed with, beyond what every filing shares: its title and description, who it is filed as and the Decisions entry's text. */
 type Filing = Readonly<{ title: string; description: string; who: string; decision: string }>;
-
-/** A finding, and the key of the run whose worker found it. */
-type RunFinding = Readonly<{ runKey: string; found: Finding }>;
 
 /** What {@link FilingPass.fileUnlessCovered} is asked: the id, the text a search looks for, the filing, and what is done with a ticket that covers it. */
 type Ask = Readonly<{ id: string; text: string; filing: Filing; onCovered: (key: string) => Promise<void> }>;
@@ -374,38 +372,38 @@ class FilingPass {
     const id = `${FOUND_PREFIX}${runKey}:${findingHash(found.title)}`;
     if (this.isSettled(id)) return;
     if (found.escalation !== null) return this.holdEscalated(id, runKey, found);
+    const run = { id, runKey, found, filing: filingOfFinding(runKey, found) };
+    const sent = this.ledger.unconfirmed?.[id];
+    if (sent !== undefined) return holdUnconfirmed(this.movedPass(), run, sent);
     const moved = movedRepoOf(entry, this.ctx.store.get());
-    if (moved !== undefined) return this.fileMoved(id, moved, { runKey, found });
+    if (moved !== undefined) return fileMovedFinding(this.movedPass(), moved, run);
+    await this.fileInThisBoard(id, runKey, found);
+  }
+
+  /**
+   * File the finding unless a ticket already answers it here: it names one, or a search finds one.
+   * @param id the finding's id
+   * @param runKey the run's ticket key
+   * @param found the finding
+   */
+  private async fileInThisBoard(id: string, runKey: string, found: Finding): Promise<void> {
     if (found.existing !== null) return this.relate(id, runKey, found.existing);
     await this.fileOrHold(id, runKey, found);
   }
 
-  /**
-   * File the finding on the board that owns where its repository moved, or hold it while no connection names that board. Nothing is filed or related here, and neither this board's cap nor its tracker's room is spent.
-   * @param id the finding's id
-   * @param moved the run's repository and where it went
-   * @param of the run's ticket key and the finding
-   */
-  private async fileMoved(id: string, moved: MovedRepo, of: RunFinding): Promise<void> {
-    const read = this.owning.read();
-    if (owningConnection(moved.movedTo, read) !== undefined) return this.sendToOwner(id, moved, of);
-    const reason = `${of.runKey}'s worker found "${of.found.title}" in ${moved.repo}, which moved to ${moved.movedTo}: not filed on this board`;
-    this.hold(id, { key: null, since: null, reason, act: `${ownerWanted(moved.movedTo, read.refusal)} and the board files it there on its next pass` });
+  /** What the filing of a moved repository's findings acts on: this pass. */
+  private movedPass(): MovedPass {
+    return { owning: this.owning, say: this.say, hold: (id, held) => this.hold(id, held), notFiled: (id, why) => this.notFiled(id, why),
+      record: (change) => this.record(change), at: this.at };
   }
 
   /**
-   * Send the finding to the owning board, and record what it filed; a refusal is said and leaves the finding alone for a while.
-   * @param id the finding's id
-   * @param moved the run's repository and where it went
-   * @param of the run's ticket key and the finding
+   * Change the ledger and write it at once, so what was sent elsewhere is not forgotten by a pass that fails later.
+   * @param change the new ledger from the pass's
    */
-  private async sendToOwner(id: string, moved: MovedRepo, of: RunFinding): Promise<void> {
-    const { title, description, who } = filingOfFinding(of.runKey, of.found);
-    const answer = await fileOnOwningBoard(this.owning, moved.movedTo, { title, description, who, priority: "none" });
-    if ("refused" in answer) return this.notFiled(id, answer.refused);
-    this.ledger = withFiled(this.ledger, id, { key: answer.filed.key, now: this.at, counted: false });
+  private record(change: (ledger: FilingLedger) => FilingLedger): void {
+    this.ledger = change(this.ledger);
     saveLedger(this.ctx.settings.stateDir, this.ledger);
-    this.say(`board filing: filed ${answer.filed.key} on ${answer.filed.board} for ${id}: ${moved.repo} moved to ${moved.movedTo}`);
   }
 
   /**

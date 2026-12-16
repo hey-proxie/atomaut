@@ -29,7 +29,7 @@ export function moveTools(deps: ActionDeps): Tool[] {
       inputSchema: objectSchema({ key: KEY_SCHEMA, state: { type: "string", description: "the state the ticket is left in here; Canceled when left out" },
         who: { type: "string", description: "the name the Decisions entry is headed with; the tracker's name for the key's person when left out" }, confirm: CONFIRM_SCHEMA }, ["key", "confirm"]),
       description: "Move a queued run whose repository moved to the board that owns it (the connection in connections.json that lists the repository in repos): the ticket is filed there with its text, then commented on, recorded in its "
-        + "Decisions and cancelled here, and the run is removed from the queue. Refused for a run that is not held for a moved repository. Needs confirm: true." }, (args) => moveTicket(deps, args)),
+        + "Decisions and cancelled here, and the run is removed from the queue. Refused for a run that is not held for a moved repository, one with an open pull request or merged plan steps, and a closed ticket. A ticket it blocked here is no longer blocked once cancelled. Needs confirm: true." }, (args) => moveTicket(deps, args)),
   ];
 }
 

@@ -2,6 +2,8 @@
 /**
  * The repo-moves source of the board's signals (HEY-138): one `needs-you` item for each queued run the board holds because its repository moved.
  *
+ * A run whose ticket is already filed elsewhere and not closed here stays listed even once its hold is released: it would otherwise start, on work that has a ticket on the other board.
+ *
  * A HELD RUN WAS SILENT. Its card said why it stayed queued (`queue-view.ts`), but `needs_attention` listed nothing, so four tickets of the moved agent-org sat queued until a person happened to look. Each such run is now one item
  * that names the call that moves it. The source replaces its whole list each pass, so a run is listed once, and no more when its hold is released or it leaves the queue.
  */
@@ -10,10 +12,10 @@ import { readConnections } from "../connections.ts";
 import type { PoolContext } from "../pool-context.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { holdWords } from "./holds.ts";
-import { type MovedRepo, movedRunOf, owningConnection } from "./owning-board.ts";
+import { type MovedRepo, movedRunOf, owningConnection, startedWorkOf } from "./owning-board.ts";
 
-/** What the act of a held run depends on: the ticket already filed elsewhere, where the repository went, and the connection that owns it. */
-type ActFacts = Readonly<{ refiled: Entry["refiled"]; movedTo: string; owner: string | undefined }>;
+/** What the act of a held run depends on: the ticket already filed elsewhere, the work a move would lose, where the repository went, and the connection that owns it. */
+type ActFacts = Readonly<{ refiled: Entry["refiled"]; work: string | undefined; movedTo: string; owner: string | undefined }>;
 
 /**
  * Write the repo-moves signals of `ctx`'s board, when they differ from the last pass's.
@@ -38,8 +40,22 @@ export async function syncRepoMoves(ctx: PoolContext, read: typeof readConnectio
 export function movedSignals(queue: Pick<Queue, "entries" | "repoHolds">, owning: (movedTo: string) => string | undefined): BoardSignal[] {
   return queue.entries.flatMap((entry) => {
     const moved = movedRunOf(entry, queue);
-    return moved === undefined ? [] : [signalOf(entry, moved, owning(moved.movedTo))];
+    if (moved !== undefined) return [signalOf(entry, moved, owning(moved.movedTo))];
+    return entry.phase === "queued" && entry.refiled !== undefined ? [unfinishedSignal(entry, entry.refiled)] : [];
   });
+}
+
+/**
+ * The item of a run filed elsewhere and not closed here, whose hold is gone.
+ *
+ * @param entry the queued run
+ * @param refiled the ticket it was filed as
+ */
+function unfinishedSignal(entry: Entry, refiled: NonNullable<Entry["refiled"]>): BoardSignal {
+  const { key } = entry.ticket;
+  const { movedTo } = refiled;
+  return { kind: "needs-you", key, target: key, since: entry.queuedAt, reason: `${key} is filed as ${refiled.key} on ${refiled.board} and is still queued here`,
+    act: actOf(key, { refiled, work: undefined, movedTo, owner: undefined }) };
 }
 
 /**
@@ -51,19 +67,21 @@ export function movedSignals(queue: Pick<Queue, "entries" | "repoHolds">, owning
  */
 function signalOf(entry: Entry, moved: MovedRepo, owner: string | undefined): BoardSignal {
   const { key } = entry.ticket;
-  return { kind: "needs-you", key, target: key, since: moved.hold.since, reason: holdWords(moved.repo, moved.hold), act: actOf(key, { refiled: entry.refiled, movedTo: moved.movedTo, owner }) };
+  const facts = { refiled: entry.refiled, work: startedWorkOf(entry), movedTo: moved.movedTo, owner };
+  return { kind: "needs-you", key, target: key, since: moved.hold.since, reason: holdWords(moved.repo, moved.hold), act: actOf(key, facts) };
 }
 
 /**
- * What acts on a held run: the move, which finishes one already filed elsewhere, or first the connection the move needs. PURE.
+ * What acts on a held run: the move, which finishes one already filed elsewhere, or first the connection the move needs; by hand for a run whose work a move would lose. PURE.
  *
  * @param key the run's ticket key
  * @param facts what the act depends on
  */
 function actOf(key: string, facts: ActFacts): string {
-  const { refiled, movedTo, owner } = facts;
+  const { refiled, work, movedTo, owner } = facts;
   const call = `move_ticket(key: "${key}", confirm: true)`;
   if (refiled !== undefined) return `${call} finishes the move: it is already filed as ${refiled.key} on ${refiled.board}, and is not filed again`;
+  if (work !== undefined) return `move_ticket refuses this run, which has ${work}: finish or close that by hand, then file the ticket on the board that owns ${movedTo}, cancel it here and remove it`;
   if (owner !== undefined) return `${call} files it on ${owner}, cancels it here and removes it from the queue`;
   return `add "${movedTo}" to the repos of the connection of the board that owns it in connections.json, then ${call}; or file it there by hand, cancel it here and remove it`;
 }

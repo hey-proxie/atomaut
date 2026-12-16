@@ -9,6 +9,7 @@
  * board holds no second tracker key and never writes another workspace's tracker: it posts the other board's own `POST /api/tracker/tickets`, the write its `file_ticket` makes, with its own label and Decisions entry.
  * `remote-proxy.ts`'s list of what a browser may have passed on stays closed to `/api/tracker/`: this sends with its `httpForward` alone.
  */
+import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { type Connection, type Connections, type ConnectionsRead, createConnections, readConnections, type Target, via } from "../connections.ts";
 import type { Entry, Queue, RepoHold } from "../queue/queue-entries-and-outcomes.ts";
 import { redact } from "../remote.ts";
@@ -25,8 +26,8 @@ export type ElsewhereFiling = Readonly<{ title: string; description: string; pri
 /** A ticket filed on another board: its key and address there, and the connection that names that board. */
 export type FiledElsewhere = Readonly<{ key: string; url: string; board: string }>;
 
-/** What a filing on the owning board came to: the ticket, or why there is none. `unowned` says no connection names the repository, so nothing was sent. */
-export type OwnerAnswer = Readonly<{ filed: FiledElsewhere }> | Readonly<{ refused: string; unowned: boolean }>;
+/** What a filing on the owning board came to: the ticket, or why there is none. `unowned` says no connection names the repository, so nothing was sent; `unanswered` that it was sent and no answer came, so it may have been filed. */
+export type OwnerAnswer = Readonly<{ filed: FiledElsewhere }> | Readonly<{ refused: string; unowned: boolean; unanswered?: true }>;
 
 /** A filing that came to no ticket. */
 type NotFiled = Extract<OwnerAnswer, { refused: string }>;
@@ -63,6 +64,18 @@ export const movedRunOf = (entry: Entry, queue: Pick<Queue, "repoHolds">): Moved
  */
 export const movedRepoOf = (entry: Entry, queue: Pick<Queue, "repoHolds">): MovedRepo | undefined =>
   queue.repoHolds === undefined ? undefined : reposOfEntry(entry).map((repo) => movedRepoNamed(queue, repo)).find((moved) => moved !== undefined);
+
+/**
+ * What a run has already done that cancelling its ticket would lose, or undefined when it has done nothing: an open pull request the run is the board's way to answer, the one it is stacked on included, or plan steps that merged. PURE.
+ *
+ * @param entry the run
+ */
+export function startedWorkOf(entry: Entry): string | undefined {
+  const base = entry.stepBase !== undefined && entry.stepBase.ended === undefined ? [entry.stepBase] : [];
+  const open = [...openPulls(entry), ...base].map(({ url }) => url);
+  if (open.length > 0) return `an open pull request (${open.join(", ")})`;
+  return (entry.steps?.length ?? 0) > 0 ? "plan steps already merged" : undefined;
+}
 
 /**
  * The hold's repository and target when the board holds `repo` because it moved, else undefined. PURE.
@@ -152,7 +165,7 @@ async function sendFiling(to: Owner, target: Target, filing: ElsewhereFiling): P
     const answer = await forward(target, { method: "POST", path: "/api/tracker/tickets", body: JSON.stringify({ ...filing, confirm: true }) });
     return answerOf(owner.name, answer.status, answer.body);
   } catch (err) {
-    return notFiled(`no answer from ${owner.name} ${via(owner)} (${whyOf(err)}): check that board before filing it again`);
+    return { ...notFiled(`no answer from ${owner.name} ${via(owner)} (${whyOf(err)}): check that board before filing it again`), unanswered: true };
   }
 }
 
