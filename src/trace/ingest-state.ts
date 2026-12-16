@@ -16,14 +16,14 @@ import { dirname } from "node:path";
 import { attempt } from "../lib/attempt.ts";
 
 // A version moves when a fix to what a turn CARRIES must reach turns already stored: the state of another version is a cold start, every transcript is read from byte 0, and
-// `appendToStore` supersedes each stored turn with the differing copy. 3: `toolMs` (a11ign/a11ign#3669), absent from every turn stored before it, so its tool time printed as `unexplained` (#3680). 4: `toolRead` (a11ign/a11ign#3967), the tokens a `Read`, `Grep` or `Glob` result added to the window, absent from every turn stored before it. 5: `effort` (agent-org#469), the effort Claude Code wrote on the transcript record, absent from every turn stored before it, so every row of the Haiku trial would read `unknown`. 6: `repoWrite` and `ghCommands` (agent-org#487), whether a turn wrote to the repository and how many `gh` commands its text named, absent from every turn stored before them, so a wake's outcome could not be `no-op` or `escalated` and read `null`.
-export const STATE_VERSION = 6;
+// `appendToStore` supersedes each stored turn with the differing copy. 3: `toolMs` (a11ign/a11ign#3669), absent from every turn stored before it, so its tool time printed as `unexplained` (#3680). 4: `toolRead` (a11ign/a11ign#3967), the tokens a `Read`, `Grep` or `Glob` result added to the window, absent from every turn stored before it. 5: `effort` (agent-org#469), the effort Claude Code wrote on the transcript record, absent from every turn stored before it, so every row of the Haiku trial would read `unknown`. 6: `repoWrite` and `ghCommands` (agent-org#487), whether a turn wrote to the repository and how many `gh` commands its text named, absent from every turn stored before them, so a wake's outcome could not be `no-op` or `escalated` and read `null`. 7: `toolCall` (HEY-134), the tool and command head of the call `toolMs` timed, absent from every turn stored before it, so no report could say how long a run spent in lint, typecheck and tests.
+export const STATE_VERSION = 7;
 
 /** The first bytes hashed to tell a rewritten file from a grown one. Small, so that checking a grown file costs next to nothing. */
 export const HEAD_BYTES = 256;
 
-/** The last message of a thread: its window, its output, the tools it called, and whether only tool results followed it in the read */
-export type Previous = { window: number; output: number; tools: string[]; clean: boolean };
+/** The last message of a thread: its window, its output, the tools it called and the command head of each `Bash` call, and whether only tool results followed it in the read */
+export type Previous = { window: number; output: number; tools: string[]; commands: string[]; clean: boolean };
 export type Carry = {
   session: string | null; owner: { at: number; id: string; row: number | null; pr: number | null; repo: string | null; rows?: number[]; prs?: number[]; cause: string | null; causeKey: string | null } | null;
   lastAt: number | null; used: { at: number; key: string }[]; previous?: { main: Previous | null; side: Previous | null };
