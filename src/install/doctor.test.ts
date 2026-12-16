@@ -210,7 +210,7 @@ test("doctor passes every check on a working install, and never prints the key",
   const checks = await diagnose(deps());
   assert.deepEqual(checks.map(({ name, ok }) => [name, ok]), [
     ["node", true], ["pnpm", true], ["launcher", true], ["agent-org command", true], ["host file", true], ["herdr", true], ["herdr claude integration", true], ["herdr codex integration", true], ["herdr opencode integration", true], ["herdr version", true], ["claude login", true], ["claude token", true], ["ticket writer", true], ["instance service", true],
-    ["instance answering", true], ["herdr service", true], ["herdr scope", true], ["ui service", true], ["ui answering", true], ["ui build", true], ["terminal address", true], ["terminal service", true],
+    ["instance answering", true], ["live-run hour", true], ["herdr service", true], ["herdr scope", true], ["ui service", true], ["ui answering", true], ["ui build", true], ["terminal address", true], ["terminal service", true],
     ["terminal answering", true], ["tracker key", true], ["linear mcp", true], ["linear calls", true], ["tracker states", true], ["ticket label", true], ["dependency epic", true], ["tracker (linear)", true], ["gh wrapper", true], ["gh stack", true], ["code host (github)", true],
     ["publisher (none)", true], ["reviewer (none)", true], ["local ports", true], ["local terminal", true], ["exposure (local)", true], ["messaging (none)", true], ["pairing", true],
     ["auto-update service", true], ["watchdog service", true], ["update lag", true], ["flaky tests", true], ["chromium", true], ["chromium headless shell", true],
@@ -1669,6 +1669,15 @@ const FIGURES: HealthFigures = {
   runs: { sinceLastStartMs: 60_000, startable: 0, freeSlots: 1, starting: 0, oldestStartingMs: null, holding: null }, fill: { sinceLastCompletedMs: 3_000, lastEarlyReturn: null, held: [] },
 };
 const boardRows = async (over: Partial<DoctorDeps>) => Object.entries(byName(await diagnose(deps(over)))).filter(([name]) => name.startsWith("board "));
+
+test("HEY-28: doctor reads its event loop and page reads rows from the minutes in the state directory, of a slow minute too", async () => {
+  const minute = `${JSON.stringify({ at: NOW, p99Ms: 130, live: 1, reads: { "/api/config": [3] } })}\n`;
+  const host = JSON.stringify({ ...JSON.parse(HOST), stateDir: "/state" });
+  const readFile = (path: string) => (path === "/state/loop-minutes.jsonl" ? minute : host);
+  const rows = byName(await diagnose(deps({ readFile })));
+  assert.deepEqual([rows["event loop"]?.ok, rows["page reads"]?.ok, rows["live-run hour"]], [false, true, undefined]);
+  assert.match(rows["event loop"].detail, /p99 130 ms/);
+});
 
 test("A11-363: doctor says one ok row when the board's figures are under their limits and the watchdog has restarted nothing", async () => {
   const rows = await boardRows({ boardFigures: async () => FIGURES });

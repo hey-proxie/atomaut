@@ -10,9 +10,9 @@ import type { DoctorLine } from "./observe.ts";
 
 /**
  * A check as the child prints it: its name, whether it is ok and what it says, with whether it is only a warning and the command that fixes it (A11-504: `agent-org mcp`'s `doctor` answers
- * each FAIL and WARN row with its fix). PURE.
+ * each FAIL and WARN row with its fix): `name`, `ok`, `detail`, `warning`, `fix` and, of a row that looks back over time, `at` (HEY-28). PURE.
  */
-export const doctorLineOf = ({ name, ok, detail, warning, fix }: Check): DoctorLine => ({ name, ok, detail, ...(warning === true ? { warning } : {}), fix });
+export const doctorLineOf = ({ name, ok, detail, warning, fix, at }: Check): DoctorLine => ({ name, ok, detail, ...(warning === true ? { warning } : {}), fix, ...(at === undefined ? {} : { at }) });
 
 /** The program the child runs: `diagnose` with its real deps, as `agent-org doctor` runs it, each check made a line by {@link doctorLineOf}, printed as one line of JSON. */
 export const DOCTOR_PROGRAM = `Promise.all([import(${JSON.stringify(new URL("../../install/doctor.ts", import.meta.url).href)}), import(${JSON.stringify(import.meta.url)})])`
@@ -26,7 +26,7 @@ export const DOCTOR_MS = 5 * 60_000;
 const isLine = (value: unknown): value is DoctorLine => {
   const line = value as Partial<DoctorLine> | null;
   return typeof line === "object" && line !== null && typeof line.name === "string" && typeof line.ok === "boolean" && typeof line.detail === "string"
-    && (line.warning === undefined || line.warning === true) && (line.fix === undefined || line.fix === null || typeof line.fix === "string");
+    && (line.warning === undefined || line.warning === true) && (line.fix === undefined || line.fix === null || typeof line.fix === "string") && (line.at === undefined || typeof line.at === "number");
 };
 
 /** The lines of this host's doctor, from a child run with `execAsync`. Never throws: a child that fails answers its reason. */

@@ -8,7 +8,7 @@
 // the last one came, rises while the board thread is held. `requestThreadSyncCalls` counts the synchronous spawns on the request thread since it listened, which should be none.
 // `githubCalls` is how many calls the code host has made to GitHub (A11-365): in total, in the last minute, by kind, and how many a conditional read had answered as unchanged. It is the code host's own count (the board thread
 // holds the code host), and null for a host that counts none.
-import { startLoopMonitor, type LoopMonitor, type LoopReading } from "./loop-delay.ts";
+import { startLoopMonitor, type LoopMonitor, type LoopMonitorDeps, type LoopReading } from "./loop-delay.ts";
 import { createBlockingLedger, type BlockingLedger, type BlockingSite } from "./blocking-ledger.ts";
 import { addCallFigures, callOutcomes, totalOf, type CallFigures, type CallLedger } from "./call-outcomes.ts";
 import { HOLD_MS, HOLD_WINDOW_MS, type HealthFigures, type MeasuredFigures } from "./health-figures.ts";
@@ -84,14 +84,16 @@ export type RequestHealthView = Readonly<{
 /** The latest snapshot as the request thread holds it, and when it came, in ms since the epoch. */
 export type LatestSnapshot = Readonly<{ snapshot: Pick<BoardSnapshot, "loop" | "blocking"> & Partial<Pick<BoardSnapshot, "figures" | "githubCalls">>; receivedAt: number }>;
 
-export type RequestHealthDeps = Readonly<{ latest: () => LatestSnapshot; now?: () => number; err?: (line: string) => void; watchdog?: () => WatchdogView | null }>;
+export type RequestHealthDeps = Readonly<{ latest: () => LatestSnapshot; now?: () => number; err?: (line: string) => void; watchdog?: () => WatchdogView | null }>
+  & Pick<LoopMonitorDeps, "every" | "onWindow">;
 
 /**
  * Starts measuring the request thread: its own loop monitor, and a ledger on its own `node:child_process` (each thread has its own) that counts every synchronous spawn after
  * `listening` and says each as an ERROR. Answers the health view's reader. Made once, at the start of the request thread.
+ * `every` and `onWindow` are the loop monitor's: what drives its windows, and who is told each window's reading.
  */
-export function startRequestHealth({ latest, now = Date.now, err = (line) => process.stderr.write(line), watchdog = () => null }: RequestHealthDeps): Readonly<{ listening: () => void; view: () => RequestHealthView }> {
-  const monitor = startLoopMonitor();
+export function startRequestHealth({ latest, now = Date.now, err = (line) => process.stderr.write(line), watchdog = () => null, every, onWindow }: RequestHealthDeps): Readonly<{ listening: () => void; view: () => RequestHealthView }> {
+  const monitor = startLoopMonitor({ every, onWindow });
   let answering = false;
   let syncCalls = 0;
   const ledger = createBlockingLedger({
