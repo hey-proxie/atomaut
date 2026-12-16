@@ -2,7 +2,7 @@ The idle watch, and the instance-only restart pass, read an idle run's backgroun
 
 Acceptance:
 ```bash
-pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/pool-idle-transcript.test.ts src/ticket-mode/pool-resume.test.ts
+node --import ./src/test-host-setup.ts --test src/ticket-mode/pool-idle-transcript.test.ts src/ticket-mode/pool-resume.test.ts
 ```
 
 Mutation: read only the pane in `hasBackgroundWork` (`pool-resume.ts`) and "a run waiting on a lone background agent is not idle" fails; return `Number.POSITIVE_INFINITY` from `transcriptLiveUntil` and "a run with no outcome file holds on a live transcript for BACKGROUND_WAIT_MS" and "past its note's `until` a run lacking its environment is started again" fail; drop the `over` return and "a transcript that shows every start ended outranks a pane that counts a shell" fails.
