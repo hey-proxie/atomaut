@@ -22,23 +22,12 @@ import type { PoolDeps } from "./pool-context.ts";
 import { herdrThroughClient, type ExecAsync } from "./pool-herdr.ts";
 import { createOutsideClient } from "./outside-client.ts";
 import { createCallLedger } from "./call-outcomes.ts";
+import { agentEnded, agentStarted, LONE_AGENT_PANE, ONE_SHELL_PANE } from "./background-transcript-fixture.ts";
 
 const MIN = 60_000;
 const T0 = Date.UTC(2026, 9, 25, 15, 0, 0);
 const INTERRUPTED = "⎿  Interrupted · What should Claude do instead?\n\n> ";
 const PANES = { "NBF-1": "w1:p1", "NBF-2": "w2:p1" } as const;
-/** The status line of a lone background agent (Claude Code 2.1.347): no count at all. */
-const LONE_AGENT_PANE = "> \n  ⏵⏵ bypass permissions on · ↓ to manage";
-const AGENT = "a73566d90b192c058";
-
-/** The transcript lines of a background agent the worker started, as Claude Code writes them. */
-const agentStarted = [
-  JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id: "a1", name: "Agent", input: { description: "Review the diff", prompt: "Find every behaviour the diff changes." } }] } }),
-  JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "a1", content: `Async agent launched successfully.\nagentId: ${AGENT} (internal ID)` }] } }),
-];
-/** The same agent, with the notification that it completed. */
-const agentEnded = [...agentStarted, JSON.stringify({ type: "user", message: { role: "user", content: `<task-notification>\n<task-id>${AGENT}</task-id>\n<status>completed</status>\n</task-notification>` } })];
-
 test("A11-279: herdr restarts under two live runs: both are resumed at their panes in the next pass, carry on, and end on their own outcomes, with no person", async () => {
   const run = await liveRuns();
   // herdr's service starts again: it brings each session back interrupted, and Claude waits at its prompt.
@@ -195,17 +184,23 @@ test("A11-279: a run whose pane shows background work running is not idle, howev
   assert.deepEqual([run.entry("NBF-1").idleSince, run.entry("NBF-1").idleBackground], [undefined, undefined], "both go when it works again");
 });
 
+/** Have `run` stop NBF-1 while the idle watch reads its pane. */
+function stopOnIdleWatchRead(run: Awaited<ReturnType<typeof liveRuns>>): void {
+  const { herdr, pool } = run;
+  const answer = herdr.run;
+  herdr.run = (args: string[]) => {
+    const isIdleWatchRead = args[3] === "read" && !args.includes("--lines");
+    if (isIdleWatchRead) void pool.stop("NBF-1");
+    return answer(args);
+  };
+}
+
 test("HEY-5: a run that ends while its pane is read for background work is not marked as waiting on any", async () => {
   const run = await liveRuns(["NBF-1"]);
   run.herdr.screens.set("w1:p1", "> \n  ⏵⏵ bypass permissions on · 1 shell");
   run.status.set(herdrName("NBF-1"), "idle");
   await run.advance(MIN);
-  const herdr = run.herdr.run;
-  run.herdr.run = (args: string[]) => {
-    const isIdleWatchRead = args[3] === "read" && !args.includes("--lines");
-    if (isIdleWatchRead) void run.pool.stop("NBF-1");
-    return herdr(args);
-  };
+  stopOnIdleWatchRead(run);
   await run.advance(IDLE_RESUME_MS);
   assert.deepEqual([run.entry("NBF-1").phase, run.entry("NBF-1").idleBackground], ["finished", undefined]);
 });
@@ -354,19 +349,20 @@ test("HEY-126: an instance-only restart leaves alone an idle run waiting on a lo
   assert.deepEqual([run.resumes("w1:p1").length, run.resumes("w2:p1").length], [0, 1]);
 });
 
-test("HEY-126: a restart's resume prompt herdr refused is tried again, once the next pass has started the idle clock, though the transcript still shows the agent the restart killed, and a pane that counts a shell still holds it", async () => {
+test("HEY-126: a restart's resume prompt herdr refused is tried again though the transcript still shows the agent the restart killed, and a pane that counts a shell still holds it", async () => {
   const run = await liveRuns(["NBF-1", "NBF-2"]);
   writeTranscript(run.root, "NBF-1", agentStarted);
   writeTranscript(run.root, "NBF-2", agentStarted);
   run.herdr.screens.set("w1:p1", LONE_AGENT_PANE);
-  run.herdr.screens.set("w2:p1", "> \n  ⏵⏵ bypass permissions on · 1 shell");
+  run.herdr.screens.set("w2:p1", ONE_SHELL_PANE);
   for (const key of ["NBF-1", "NBF-2"]) run.status.set(herdrName(key), "idle");
   run.held.herdr = "2";
   run.refusing.reason = "agent target is busy";
   await run.advance(30_000);
   assert.deepEqual([run.resumes("w1:p1").length, run.entry("NBF-1").resume?.refused], [0, "agent target is busy"]);
   run.refusing.reason = null;
-  await run.advance(MIN);
+  const startIdleClockPastTheRestartPass = () => run.advance(MIN);
+  await startIdleClockPastTheRestartPass();
   await run.advance(IDLE_RESUME_MS);
   assert.deepEqual([run.resumes("w1:p1").length, run.resumes("w2:p1").length], [1, 0]);
 });
@@ -704,12 +700,7 @@ test("HEY-126: a run lacking its environment that is stopped while its backgroun
   await run.advance(30_000);
   run.herdr.screens.set("w1:p1", "> \n  ⏵⏵ bypass permissions on · 1 shell");
   run.status.set(herdrName("NBF-1"), "idle");
-  const herdr = run.herdr.run;
-  run.herdr.run = (args: string[]) => {
-    const isIdleWatchRead = args[3] === "read" && !args.includes("--lines");
-    if (isIdleWatchRead) void run.pool.stop("NBF-1");
-    return herdr(args);
-  };
+  stopOnIdleWatchRead(run);
   await run.advance(30_000);
   assert.deepEqual([run.entry("NBF-1").phase, run.entry("NBF-1").idleSince], ["finished", undefined]);
 });

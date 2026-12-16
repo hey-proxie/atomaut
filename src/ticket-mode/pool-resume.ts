@@ -14,7 +14,7 @@
 // in the same folder with `--resume` and the resume prompt. A run that is working is only noted, and started again when its agent first sits at a prompt. A read that fails leaves the run alone.
 //
 // AN IDLE RUN IS NEVER SHOWN AS RUNNING. A running run whose agent has sat idle for {@link IDLE_RESUME_MS} with no outcome but a `working` note is resumed once, and its card says since when. Still idle as long
-// again after that, it ends `needs-human` with its pane kept, so the chairman's session can answer it there. A run on a declared wait still inside its `until`, or with background work running (its transcript read first and its pane second, {@link hasBackgroundWork}, the transcript's `live` only until {@link transcriptLiveUntil}), is waiting, not idle; one the board already woke for its wait keeps A11-245's one wake and its stall.
+// again after that, it ends `needs-human` with its pane kept, so the chairman's session can answer it there. A run on a declared wait still inside its `until`, or with background work running ({@link hasBackgroundWork}), is waiting, not idle; one the board already woke for its wait keeps A11-245's one wake and its stall.
 import { readFileSync, statSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { realExecAsync } from "../plugins/real-seams.ts";
 import { dirname, join } from "node:path";
@@ -361,7 +361,7 @@ export async function watchIdle(ctx: PoolContext, entry: Entry, seen: string): P
   const spent = spentResume(resume);
   const from = Math.max(since, spent ? resume.at : 0);
   if (now - from < IDLE_RESUME_MS || refusedJustNow(resume, now)) return;
-  const background = await holdsBackResume(ctx, current, resume);
+  const background = await hasIdleBackgroundWork(ctx, current, resume);
   // The transcript and the pane were read without holding the loop (A11-282): the run may have ended or been stopped meanwhile.
   if (!stillResumable(ctx, current) || !stillIdleSince(ctx, current, since)) return;
   updateEach(ctx, runMembers(ctx, current), background ? markBackground : unmarkBackground);
@@ -408,12 +408,12 @@ export function transcriptLiveUntil({ working, idleSince }: Pick<Entry, "working
 const screenShowsBackground = (screen: string | null): boolean => screen !== null && paneShowsBackground(screen);
 
 /**
- * Whether background work holds back the idle watch's prompt to the run of `entry`, read through `ctx`. A restart's prompt that herdr refused (`resume`) is still owed, and the restart may have
- * killed work the transcript goes on showing as `live`, so the pane alone answers for it.
+ * Whether the idle watch finds background work for the run of `entry`, read through `ctx`. A restart's prompt that herdr refused (`resume`) is still owed, and the restart may have killed work the
+ * transcript goes on showing as `live`, so the pane alone answers then.
  */
-async function holdsBackResume(ctx: PoolContext, entry: Entry, resume: ResumeNote | undefined): Promise<boolean> {
+async function hasIdleBackgroundWork(ctx: PoolContext, entry: Entry, resume: ResumeNote | undefined): Promise<boolean> {
   const screen = () => readScreen(ctx, runPlace(ctx, entry));
-  const owed = resume?.after === "restart" && !spentResume(resume);
+  const owed = resume?.after === "restart" && resume.refused !== undefined;
   return owed ? screenShowsBackground(await screen()) : hasBackgroundWork(ctx, entry, screen);
 }
 

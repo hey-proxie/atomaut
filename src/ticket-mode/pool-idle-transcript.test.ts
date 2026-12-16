@@ -13,35 +13,10 @@ import { BACKGROUND_WAIT_MS } from "./board-view/wait-deadline.ts";
 import { logOf } from "./queue/run-log.ts";
 import { replace } from "./queue/queue-entries-and-outcomes.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
+import { agentEnded, agentStarted, LONE_AGENT_PANE, ONE_SHELL_PANE, shellEnded, shellStarted } from "./background-transcript-fixture.ts";
 
 const KEY = "NBF-1";
 const PANE_ID = "w1:p1";
-const SHELL = "b5005kl0z";
-const AGENT = "a73566d90b192c058";
-
-/** The status line of a lone background agent, read on Claude Code 2.1.347 on 2026-12-15: no count at all. */
-const LONE_AGENT_PANE = "❯\n────\n  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt · ↓ to manage";
-const ONE_SHELL_PANE = "❯\n────\n  ⏵⏵ bypass permissions on · 1 shell";
-
-/** A transcript line for an assistant's call `id` of the tool `name` with `input`, as Claude Code writes it. */
-const call = (id: string, name: string, input: Record<string, unknown>) => JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id, name, input }] } });
-/** A transcript line for the tool result of call `id`, whose text is `text`. */
-const result = (id: string, text: string) => JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, content: text }] } });
-/** The notification that background task `id` completed, as a user message carries it. */
-const completed = (id: string) => JSON.stringify({ type: "user", message: { role: "user", content: `<task-notification>\n<task-id>${id}</task-id>\n<status>completed</status>\n</task-notification>` } });
-
-/** A background shell the worker started. */
-const shellStarted = [
-  call("t1", "Bash", { command: "npm run check:changed", run_in_background: true }),
-  result("t1", `Command running in background with ID: ${SHELL}. Output is being written to: /tmp/tasks/${SHELL}.output. You will be notified when it completes.`),
-];
-/** A background agent the worker started. */
-const agentStarted = [
-  call("a1", "Agent", { description: "Review the diff", subagent_type: "general-purpose", prompt: "Find every behaviour the diff changes." }),
-  result("a1", `Async agent launched successfully. (This tool result is internal metadata.)\nagentId: ${AGENT} (internal ID - do not mention to user.)\nThe agent is working in the background.`),
-];
-const agentEnded = [...agentStarted, completed(AGENT)];
-
 type Run = Awaited<ReturnType<typeof liveRuns>>;
 
 const writeTranscript = (run: Run, lines: readonly string[]) => run.write(KEY, `${lines.join("\n")}\n`);
@@ -67,7 +42,7 @@ async function resumedOnce() {
 
 /** NBF-1 wrote `working` with no declared wait, ending at `untilIn` from now when given, and went idle with `transcript` and `screen`; the board made its first pass. */
 async function idleOnNote(transcript: readonly string[], { screen = LONE_AGENT_PANE, untilIn }: Readonly<{ screen?: string; untilIn?: number }> = {}) {
-  const run = await unwritten(transcript, screen);
+  const run = await idleRunBeforeFirstPass(transcript, screen);
   const outcome = join(ticketDir(run.settings, KEY), "outcome.json");
   const until = untilIn === undefined ? {} : { until: new Date(run.now() + untilIn).toISOString() };
   writeFileSync(outcome, JSON.stringify({ kind: "working", reason: "the review runs", ...until }));
@@ -78,14 +53,14 @@ async function idleOnNote(transcript: readonly string[], { screen = LONE_AGENT_P
 
 /** NBF-1 idle with `transcript`, `screen` and no outcome file, never seen working by the board, which made its first pass. A run SEEN working is ended by the no-outcome rule before the idle watch. */
 async function idleWithNoOutcome(transcript: readonly string[], screen = LONE_AGENT_PANE) {
-  const run = await unwritten(transcript, screen);
+  const run = await idleRunBeforeFirstPass(transcript, screen);
   run.store.set(replace(run.store.get(), KEY, (entry) => withoutKeys(entry, "seenWorking")));
   await run.advance(0);
   return run;
 }
 
 /** NBF-1 with `transcript` on disk and `screen` on its pane, its agent idle and no outcome file yet; no pass made. */
-async function unwritten(transcript: readonly string[], screen: string) {
+async function idleRunBeforeFirstPass(transcript: readonly string[], screen: string) {
   const run = await liveRuns([KEY], 1);
   writeTranscript(run, transcript);
   run.herdr.screens.set(PANE_ID, screen);
@@ -152,7 +127,7 @@ test("HEY-126: CONTROL: past the bound the pane decides, so a shell it still cou
 });
 
 test("HEY-126: a transcript that shows every start ended outranks a pane that counts a shell, as it does for the card", async () => {
-  const run = await idleOnNote([...shellStarted, completed(SHELL)], { screen: ONE_SHELL_PANE });
+  const run = await idleOnNote(shellEnded, { screen: ONE_SHELL_PANE });
   await run.advance(IDLE_RESUME_MS);
   assert.equal(resumes(run).length, 1);
 });
