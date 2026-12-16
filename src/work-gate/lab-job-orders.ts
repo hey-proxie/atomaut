@@ -5,7 +5,7 @@
 // question `.claude/rules/agent-practices.md` says belongs in the gate, where it costs a disk read and not a turn.
 //
 // PUSH, NOT POLL. `packages/control/ansible/tasks/run-job.yml` is the one process that knows a job's outcome exactly, and
-// when it was dispatched with `-e row=<n>` it writes one record per InvocationID into `RECORD_DIR` on the control host.
+// when it was dispatched with `-e row=<n>` it writes one record per InvocationID into `labJobRecordDir()` on the control host.
 // This file reads them and turns each into an order for the row's holder, carrying the result in the prompt. The holder is
 // woken WITH the answer, not told to go and look (#2005/#2027's standard).
 //
@@ -17,11 +17,10 @@
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { CLAIM_LABEL } from "../claim-labels.ts";
+import { stateEntryPath } from "../host-config.ts";
 import { subjectMention, subjectRef } from "../review-attribution.ts";
 import { labelsOf, sessionOf } from "./vocabulary.ts";
 
-/** Where `run-job.yml` writes, beside the gate's other host state (`REVIEWER_STATE_DIR`). */
-export const RECORD_DIR = `${process.env.HOME}/.cache/a11ign/lab-jobs`;
 
 const MINUTE_MS = 60_000;
 
@@ -42,7 +41,7 @@ export type LabJobRecord = { schema: number, job: string, row: number, invocatio
  * a fact); a directory that exists and cannot be read THROWS, so a caller never reads "could not look" as "nothing ended". A
  * single unreadable or malformed file is skipped and NAMED through `skipped`, since one bad record must not hide the others.
  */
-export function readLabJobRecords({ dir = RECORD_DIR, list = readdirSync, read = readFileSync, skipped = () => {} }: { dir?: string; list?: typeof readdirSync; read?: typeof readFileSync; skipped?: (file: string) => void; } = {}): LabJobRecord[] {
+export function readLabJobRecords({ dir = labJobRecordDir(), list = readdirSync, read = readFileSync, skipped = () => {} }: { dir?: string; list?: typeof readdirSync; read?: typeof readFileSync; skipped?: (file: string) => void; } = {}): LabJobRecord[] {
   let files: string[];
   try {
     files = list(dir) as string[];
@@ -57,6 +56,14 @@ export function readLabJobRecords({ dir = RECORD_DIR, list = readdirSync, read =
     else skipped(file);
   }
   return records;
+}
+
+/**
+ * Where the records are, beside the gate's other host state (`REVIEWER_STATE_DIR`), and resolved when asked so that importing this reads no
+ * `host.json`. `run-job.yml` writes `~/.cache/a11ign/lab-jobs` itself: a host that declares a `stateDir` moves the playbook's path with it.
+ */
+export function labJobRecordDir(): string {
+  return stateEntryPath("lab-jobs");
 }
 
 /** @returns a torn or unreadable file is `null`: it cannot establish an ending */

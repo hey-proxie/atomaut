@@ -14,9 +14,8 @@
 // printed sheet does not show it.
 import { createHash } from "node:crypto";
 import { readFileSync, realpathSync } from "node:fs";
-import { homedir } from "node:os";
-import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { defaultStore } from "./otel-receiver.ts";
 import { readStore } from "./store.ts";
 import type { TraceEvent } from "./store.ts";
 
@@ -398,7 +397,7 @@ export function parseArgs(argv: string[]): Args {
   if (causes.length > 0 && flags.has("score")) throw new Error("--cause restricts the draw: it has no meaning with --score");
   return {
     seed: flags.get("seed") ?? "", size: flags.has("size") ? Number(flags.get("size")) : DEFAULT_SIZE, from, to,
-    store: flags.get("store") ?? join(homedir(), ".cache", "a11ign", "trace", "events.ndjson"), json: flags.has("json"),
+    store: flags.get("store") ?? defaultStore(), json: flags.has("json"),
     score: flags.get("score") ?? null, labels: flags.get("labels") ?? null, causes, prompt: flags.has("prompt"),
   };
 }

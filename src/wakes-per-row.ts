@@ -206,15 +206,19 @@ const fixed = (value: number | null) => (value === null ? "n/a" : value.toFixed(
 
 // The host: where the sources are
 
-/** The repositories to read and the trackers rows live in come from the project's declaration: this tool names no project. */
+/**
+ * The repositories to read and the trackers rows live in come from the project's declaration: this tool names no project. What reads the host's
+ * declarations is imported here, so that importing this file for its parsers reads none.
+ */
 async function main() {
   const { window, repos: flagged, json } = parseArgs(process.argv.slice(2));
   const { homeProjectDeclaration } = await import("./project-config.ts");
+  const { stateEntryPath } = await import("./host-config.ts");
   const declaration = homeProjectDeclaration();
   const trackers = declaration.tracker.map(({ key, repo }) => ({ key, repo }));
   const rowRepo = (trackers.find((tracker) => tracker.key === "") as TrackerRef).repo;
   const repos = flagged ?? declaration.code.map((code) => code.repo);
-  const cache = join(homedir(), ".cache", "a11ign");
+  const cache = stateEntryPath("");
   const pulls = (await Promise.all(repos.map((repo) => readMergedPulls(repo, window)))).flat();
   const { claimedAt, unreadClaims } = readClaims(mergedTrackerRows(pulls, window, trackers), trackers);
   const { instances, skipped } = readInstances(cache);

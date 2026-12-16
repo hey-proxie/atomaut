@@ -28,11 +28,19 @@ fail() { echo "manager-spend-post: $*" >&2; exit 1; }
 # THE DAY IS YESTERDAY IN UTC, the day `trace manager-spend --day` reads as [00:00, 24:00) UTC. A run at 07:45 London has a whole day behind it.
 DAY="$(date -u -d yesterday +%F)"
 DAY_END_MS="$(( $(date -u -d "${DAY} +1 day" +%s) * 1000 ))"
+# THE STATE DIRECTORY IS ASKED OF THE TOOL, never spelled here: a host that declares a `stateDir` has its store and this script's marker there.
+TOOL_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+STATE_DIR="$(node --input-type=module -e '
+  const { pathToFileURL } = await import("node:url");
+  const { stateEntryPath } = await import(pathToFileURL(process.argv[1]).href);
+  console.log(stateEntryPath(""));
+' "${TOOL_ROOT}/src/host-config.ts")" || fail "the state directory cannot be resolved"
+
 # THE STORE is the trace's own, at the path `defaultStore()` names. It is passed to `trace` explicitly, so this script and the reading read one file.
-STORE="${HOME}/.cache/a11ign/trace/events.ndjson"
+STORE="${STATE_DIR}/trace/events.ndjson"
 
 # ONCE A DAY. A marker per reported day is written only AFTER the post succeeds: a run that failed is retried, and a second run posts nothing.
-POSTED_DIR="${HOME}/.cache/a11ign/manager-spend-post"
+POSTED_DIR="${STATE_DIR}/manager-spend-post"
 MARK="${POSTED_DIR}/${DAY}"
 if [ -e "${MARK}" ]; then
   echo "manager-spend-post: the reading of ${DAY} is already posted on ${REPO}#${ISSUE}: posting nothing"

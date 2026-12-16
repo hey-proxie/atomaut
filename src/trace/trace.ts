@@ -21,6 +21,8 @@ import { pathToFileURL } from "node:url";
 import { DEFERRAL_LOG_FILE, parseDeferralLog } from "../deferral-log.ts";
 import { parseLedger as parseGhLedger, parseRollup, rollupPathOf } from "../gh-ledger.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
+import { stateEntryPath } from "../host-config.ts";
+import { defaultStore } from "./otel-receiver.ts";
 import { rows } from "../plugins/rows.ts";
 import { measure, mergedRows, parseLedger, readInstances, readTranscripts, rowsClosedBy } from "../wakes-per-row.ts";
 import { aggregate, claimsOf, MOVES, renderAggregate, weekStart, type TrackerClass } from "./aggregate.ts";
@@ -122,7 +124,6 @@ const percent = (part: number, whole: number) => (whole === 0 ? "-" : `${((100 *
 /** The `gh` call ledgers `plugins/github/wrapper/gh` writes (#3466): one per account, in the config directory the wrapper routes that account to. An account that never called has none, and the ingest says so. */
 const ghLedgerFiles = (home: string = homedir()) => [join(home, "workers", "gh"), join(home, "leads", "gh"), join(home, ".config", "gh")].map((dir) => join(dir, "gh-calls.tsv"));
 
-const defaultStore = () => join(homedir(), ".cache", "a11ign", "trace", "events.ndjson");
 
 /**
  * The two logs of `prompt:session` sends, beside the wake ledger: a delivery to an idle seat (`prompt-session.ts`, `DIRECT_RECORD_FILE`) and one queued for a busy seat (`wake.ts`,
@@ -245,7 +246,7 @@ async function main() {
   const { number, since, store: storePath, json, html, out } = parseArgs(process.argv.slice(2));
   const { homeProjectDeclaration } = await import("../project-config.ts");
   const rowRepo = homeProjectDeclaration().tracker[0].repo;
-  const cache = join(homedir(), ".cache", "a11ign");
+  const cache = stateEntryPath("");
   const { store, report: ingested } = ingestTranscripts({ root: join(homedir(), ".claude", "projects"), codexRoot: join(homedir(), ".codex", "sessions"), since, ledger: parseLedger(readFileSync(join(cache, "wake-ledger"), "utf8")), rowRepo, storePath, ghLedgers: ghLedgerFiles(), deferralLogs: [join(cache, DEFERRAL_LOG_FILE)], promptLogs: promptLogFiles(cache) });
   const gh = countingGh(ghApi);
   const { rows, prs } = resolveSubject(number, rowRepo, gh);
@@ -974,7 +975,7 @@ async function readSources({ since, storePath, budget, log }: { since: number; s
   const { homeProjectDeclaration } = await import("../project-config.ts");
   const declaration = homeProjectDeclaration();
   const rowRepo = declaration.tracker[0].repo;
-  const cache = join(homedir(), ".cache", "a11ign");
+  const cache = stateEntryPath("");
   const now = Date.now();
   const ledger = parseLedger(readFileSync(join(cache, "wake-ledger"), "utf8"));
   const { store, report: ingested } = ingestTranscripts({ root: join(homedir(), ".claude", "projects"), codexRoot: join(homedir(), ".codex", "sessions"), since, ledger, rowRepo, storePath, ghLedgers: ghLedgerFiles(), deferralLogs: [join(cache, DEFERRAL_LOG_FILE)], promptLogs: promptLogFiles(cache), now });
@@ -1459,7 +1460,7 @@ function ingestSummary(ingested: IngestReport): string[] {
  * `trace -- <row>` and `--aggregate` name, so the store a clock-driven `--ingest` fills is the store a reading command would have filled. It reaches no GitHub.
  */
 function ingestHome({ home = homedir(), since, storePath, rowRepo, ledger, now = Date.now(), light = false }: { home?: string; since: number; storePath: string; rowRepo: string; ledger?: LedgerEntry[]; now?: number; light?: boolean; }) {
-  const cache = join(home, ".cache", "a11ign");
+  const cache = stateEntryPath("", { home });
   return ingestTranscripts({
     root: join(home, ".claude", "projects"), codexRoot: join(home, ".codex", "sessions"), since, ledger: ledger ?? parseLedger(readFileSync(join(cache, "wake-ledger"), "utf8")), rowRepo, storePath,
     ghLedgers: ghLedgerFiles(home), deferralLogs: [join(cache, DEFERRAL_LOG_FILE)], promptLogs: promptLogFiles(cache), servedLogs: [join(cache, "served-by-run")], now, light,
@@ -1492,7 +1493,7 @@ async function mainWakeCache() {
   const { homeProjectDeclaration } = await import("../project-config.ts");
   const rowRepo = homeProjectDeclaration().tracker[0].repo;
   const now = Date.now();
-  const ledger = parseLedger(readFileSync(join(homedir(), ".cache", "a11ign", "wake-ledger"), "utf8"));
+  const ledger = parseLedger(readFileSync(stateEntryPath("wake-ledger"), "utf8"));
   const { store, report: ingested } = ingestTranscripts({ root: join(homedir(), ".claude", "projects"), codexRoot: join(homedir(), ".codex", "sessions"), since, ledger, rowRepo, storePath, now });
   const report = wakeCache({ events: repriceEvents(store.events), window: { from: since, to: until } });
   console.log(json ? JSON.stringify(report, null, 2) : renderWakeCache(report, { footer: ["", ...ingestLines(ingested)] }));

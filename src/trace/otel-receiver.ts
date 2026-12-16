@@ -33,10 +33,10 @@
 import { appendFileSync, createReadStream, existsSync, mkdirSync, realpathSync } from "node:fs";
 import { createServer } from "node:http";
 import type { IncomingMessage, Server } from "node:http";
-import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname } from "node:path";
 import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
+import { stateEntryPath } from "../host-config.ts";
 import { messageOf } from "../lib/attempt.ts";
 
 export const UNATTRIBUTED = "unattributed";
@@ -48,7 +48,7 @@ const API_REQUEST = "claude_code.api_request";
 const HTTP = { ok: 200, badRequest: 400, notFound: 404, methodNotAllowed: 405, tooLarge: 413, unsupported: 415, failed: 500 };
 
 /** `trace.ts`'s own default, restated because importing that file would run the whole ingest's imports in a long-running service. */
-export const defaultStore = () => join(homedir(), ".cache", "a11ign", "trace", "events.ndjson");
+export const defaultStore = () => stateEntryPath("trace/events.ndjson");
 
 export type OtelEvent = {
   id: string; kind: "api_request"; source: "otel"; at: number; session: string; role: string; pane: string | null; row: null; pr: null; repo: null; cause: null; causeKey: null;

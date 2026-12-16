@@ -3,7 +3,8 @@
  * agent-org#912: the daily manager-spend reading (`plugins/github/host/manager-spend-post.sh`, `host/manager-spend-post.{service,timer}.in`).
  *
  * The script is run for real, under bash, with a fake `gh` that records every comment it is asked to post and a fake `agent-org` that prints a
- * fixture reading and records the arguments it was given. The store is a fixture file under the fake HOME, one JSON event per line with `at` in
+ * fixture reading and records the arguments it was given. The store is a fixture file in the state directory (under the fake HOME for a host that
+ * declares no `stateDir`), one JSON event per line with `at` in
  * milliseconds, which is the shape the trace store keeps. The day is yesterday in UTC, as the script computes it (TZ is pinned to UTC for both).
  */
 import { test } from "node:test";
@@ -13,6 +14,7 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, sy
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpDir } from "./lib/tmp-fixture.ts";
+import { hostFileWithoutStateDir } from "./lib/undeclared-host-fixture.ts";
 
 const SHIPPED_DIR = fileURLToPath(new URL("../host/", import.meta.url));
 // The script runs `gh`, so it is the GitHub plugin's (A11-160, step 9); the clock and the service stay in `host/`.
@@ -40,6 +42,8 @@ type Setup = {
   reading?: string;
   ghFails?: boolean;
   traceFails?: boolean;
+  /** The host declares a `stateDir`, and the store is in it. */
+  stateDir?: boolean;
 };
 type Run = {
   dir: string; status: number | null; stderr: string; stdout: string;
@@ -48,20 +52,31 @@ type Run = {
 
 const run = (setup: Setup): Run => execute(fixture(setup));
 
-/** Runs the real script in `dir`, as the timer would. Comments and trace calls accumulate across runs in one `dir`, as they do on a host. */
-function execute(dir: string): Run {
+/** Where the state of the case in `dir` is: the declared `stateDir` when its host has one, else the default under its HOME. */
+const stateDirOf = (dir: string) => (existsSync(join(dir, "declared-state")) ? join(dir, "declared-state") : join(dir, ".cache", "a11ign"));
+
+/** Runs the real script in `dir` against the host file `host`, as the timer would. Comments and trace calls accumulate across runs in one `dir`, as they do on a host. */
+function execute(dir: string, host: string = hostFileOf(dir)): Run {
   const result = spawnSync("bash", [SCRIPT], {
     encoding: "utf8", cwd: dir,
-    env: { PATH: `${join(dir, "bin")}:/usr/bin:/bin`, HOME: dir, TZ: "UTC", AGENT_ORG_PROJECT: join(dir, "project.json") },
+    env: { PATH: `${join(dir, "bin")}:/usr/bin:/bin`, HOME: dir, TZ: "UTC", AGENT_ORG_PROJECT: join(dir, "project.json"), AGENT_ORG_HOST: host },
   });
   const lines = (name: string) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), "utf8").split("\n").filter(Boolean) : []);
   const comments = readdirSync(join(dir, "comments")).sort().map((name) => readFileSync(join(dir, "comments", name), "utf8"));
-  const marker = existsSync(join(dir, ".cache", "a11ign", "manager-spend-post", YESTERDAY));
+  const marker = existsSync(join(stateDirOf(dir), "manager-spend-post", YESTERDAY));
   return { dir, status: result.status, stderr: result.stderr, stdout: result.stdout, comments, trace: lines("trace.log"), gh: lines("gh.log"), marker };
 }
 
-/** Builds the fake world for one case: the declaration, the store, the reading, and the two fake executables. */
-function fixture({ declaration = DECLARED, store = FED, reading = READING, ghFails = false, traceFails = false }: Setup): string {
+/** The host file the unit's `AGENT_ORG_HOST` names for the case in `dir`: the run's laid one, with no `stateDir` or with the case's own. */
+function hostFileOf(dir: string): string {
+  const path = hostFileWithoutStateDir();
+  if (!existsSync(join(dir, "declared-state"))) return path;
+  writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, "utf8")), stateDir: join(dir, "declared-state") }));
+  return path;
+}
+
+/** Builds the fake world for one case: the `declaration`, the `store` (in the `stateDir` or not), the `reading`, and the two fake executables (`ghFails`, `traceFails`). */
+function fixture({ declaration = DECLARED, store = FED, reading = READING, ghFails = false, traceFails = false, stateDir = false }: Setup): string {
   const dir = tmpDir("manager-spend-post-");
   const bin = join(dir, "bin");
   mkdirSync(bin);
@@ -71,9 +86,10 @@ function fixture({ declaration = DECLARED, store = FED, reading = READING, ghFai
   writeFileSync(join(dir, "reading"), reading);
   if (ghFails) writeFileSync(join(dir, "gh-fails"), "");
   if (traceFails) writeFileSync(join(dir, "trace-fails"), "");
+  if (stateDir) mkdirSync(join(dir, "declared-state"));
   if (store !== null) {
-    mkdirSync(join(dir, ".cache", "a11ign", "trace"), { recursive: true });
-    writeFileSync(join(dir, ".cache", "a11ign", "trace", "events.ndjson"), store);
+    mkdirSync(join(stateDirOf(dir), "trace"), { recursive: true });
+    writeFileSync(join(stateDirOf(dir), "trace", "events.ndjson"), store);
   }
   if (declaration !== null) writeFileSync(join(dir, "project.json"), JSON.stringify(declaration));
   writeFileSync(join(bin, "gh"), `#!/bin/sh
@@ -104,6 +120,24 @@ test("agent-org#912: POSITIVE CONTROL -- yesterday's reading is posted once, on 
   assert.ok(result.gh.some((line) => /^issue comment 4242 --repo acme\/widgets --body-file \S+$/.test(line)), `the comment goes to acme/widgets#4242: ${JSON.stringify(result.gh)}`);
   assert.deepEqual(result.trace, [`trace -- manager-spend --day ${YESTERDAY} --store ${join(result.dir, ".cache", "a11ign", "trace", "events.ndjson")}`], "the reading is of the day named, from the store the script checked");
   assert.ok(result.marker, "the marker is written only after the post succeeds");
+});
+
+test("HEY-127: a host that declares a `stateDir` has the store read from it and the marker written in it, not under HOME", () => {
+  const result = run({ stateDir: true });
+  const declared = join(result.dir, "declared-state");
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(result.trace, [`trace -- manager-spend --day ${YESTERDAY} --store ${join(declared, "trace", "events.ndjson")}`]);
+  assert.ok(existsSync(join(declared, "manager-spend-post", YESTERDAY)), "the marker is in the declared state directory");
+  assert.ok(!existsSync(join(result.dir, ".cache", "a11ign")), "nothing was read or written under HOME's default");
+});
+
+test("HEY-127: a host declaration that cannot be read posts nothing and says the state directory cannot be resolved", () => {
+  const dir = fixture({});
+  writeFileSync(join(dir, "host.json"), "{ not json");
+  const result = execute(dir, join(dir, "host.json"));
+  assert.notEqual(result.status, 0, "the unit must FAIL");
+  assert.match(result.stderr, /manager-spend-post: the state directory cannot be resolved/);
+  assert.deepEqual([result.comments.length, result.trace.length], [0, 0], "nothing read or posted from a guessed directory");
 });
 
 // --- once a day

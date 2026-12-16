@@ -32,6 +32,7 @@ import { pathToFileURL } from "node:url";
 import { realpathSync } from "node:fs";
 import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
+import { stateEntryPath } from "../host-config.ts";
 import { agentArgs, profileFor } from "../worker-profile.ts";
 import { addressed, PRIMARY_CHECKOUT } from "../wake/fyi-queue.ts";
 import { extractAcceptanceSection } from "../acceptance-commands/suite-and-checkout-commands.ts";
@@ -219,7 +220,7 @@ function resolved(deps: Deps) {
     claudeBin: deps.claudeBin ?? "claude",
     scratch: deps.scratch ?? join(tmpdir(), "headless-pilot"),
     checkout,
-    recordDir: deps.recordDir ?? join(homedir(), ".cache", "a11ign", "headless-pilot"),
+    recordDir: deps.recordDir ?? stateEntryPath("headless-pilot"),
     configDir: deps.configDir ?? process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude"),
     out: deps.out ?? ((line) => process.stdout.write(`${line}\n`)),
   };
