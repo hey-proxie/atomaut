@@ -21,7 +21,6 @@ import { stateEntryPath } from "../host-config.ts";
 import { subjectMention, subjectRef } from "../review-attribution.ts";
 import { labelsOf, sessionOf } from "./vocabulary.ts";
 
-
 const MINUTE_MS = 60_000;
 
 /**
@@ -59,8 +58,8 @@ export function readLabJobRecords({ dir = labJobRecordDir(), list = readdirSync,
 }
 
 /**
- * Where the records are, beside the gate's other host state (`REVIEWER_STATE_DIR`), and resolved when asked so that importing this reads no
- * `host.json`. `run-job.yml` writes `~/.cache/a11ign/lab-jobs` itself: a host that declares a `stateDir` moves the playbook's path with it.
+ * Where the records are, beside the gate's other host state (`REVIEWER_STATE_DIR`). `run-job.yml` writes `~/.cache/a11ign/lab-jobs` itself:
+ * a host that declares a `stateDir` moves the playbook's path with it.
  */
 export function labJobRecordDir(): string {
   return stateEntryPath("lab-jobs");

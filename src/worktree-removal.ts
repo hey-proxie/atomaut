@@ -57,8 +57,8 @@ export function removalLogPath(env: NodeJS.ProcessEnv = process.env): string {
 }
 
 /**
- * The log's default home, beside the other host state (`claim-stalls.json`, `kept-claims.json`, `salvage/`). Resolved when asked, so that
- * importing this reads no `host.json`.
+ * The log's default home, beside the other host state (`claim-stalls.json`, `kept-claims.json`, `salvage/`). Resolved when asked, so that a
+ * declaration `stateEntryPath` refuses stops the call and not the import.
  */
 export function defaultRemovalLog(): string {
   return stateEntryPath("worktree-removals");

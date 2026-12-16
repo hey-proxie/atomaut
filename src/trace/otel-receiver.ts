@@ -47,7 +47,7 @@ const NANOS_PER_MS = 1_000_000n;
 const API_REQUEST = "claude_code.api_request";
 const HTTP = { ok: 200, badRequest: 400, notFound: 404, methodNotAllowed: 405, tooLarge: 413, unsupported: 415, failed: 500 };
 
-/** `trace.ts`'s own default, restated because importing that file would run the whole ingest's imports in a long-running service. */
+/** The store's one default. It lives here, not in `trace.ts`, because importing that file would run the whole ingest's imports in a long-running service. */
 export const defaultStore = () => stateEntryPath("trace/events.ndjson");
 
 export type OtelEvent = {

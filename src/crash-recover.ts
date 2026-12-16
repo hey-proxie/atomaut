@@ -21,7 +21,6 @@ import { recordFailures } from "./failure-ledger.ts";
 import { herdrRun } from "./herdr-agents.ts";
 import { sandboxGitEnv } from "./lib/git-env.ts";
 import { attempt, attemptAsync } from "./lib/attempt.ts";
-import type { HostConfig } from "./host-config.ts";
 
 export const HARD_CRASH_CLASS = "host-hard-crash";
 const WEEK_MS = 7 * 24 * 3_600_000;
@@ -178,12 +177,12 @@ async function realPorts(host: HostFile, home: string): Promise<Ports> {
 }
 
 /**
- * The org's state directory, resolved from the `host` this run already read, so a declaration the crash cut short cannot stop the recovery here.
+ * The org's state directory, resolved from the `host` this run already read, so the declaration is not parsed again, by the strict reader.
  * Imported when called, for the reason `main` gives. `home` is where a host with no `stateDir` keeps it.
  */
 export async function recoveryStateDir(host: HostFile, home: string): Promise<string> {
   const { stateEntryPath } = await import("./host-config.ts");
-  return stateEntryPath("", { host: host as HostConfig, home });
+  return stateEntryPath("", { host, home });
 }
 
 /** `prompt:session`'s exit code for an order it queued, as `prompt-session.ts`'s `EXIT` names it: not imported, because importing it reads the host's declaration. */
