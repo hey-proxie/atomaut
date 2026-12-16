@@ -427,7 +427,7 @@ is not a draft, `gh pr ready`, `merge` and `review`, requesting a reviewer, `gh 
 `gh stack link`, the `post-pr-to-slack` skill, and every MCP connector the
 machine does not name in `tickets.connectors`. Only a publish run may run that skill and call the connectors `tickets.publish.connectors`
 names: the board leaves a `publish-run` mark in its folder, which no worker may write, as it leaves `review-run` for a review run. A worker runs with the person's connectors, Slack and mail among them, so a machine names
-only the tools its workers need, such as its tracker's reads. A machine adds its own refusals with `tickets.deny`. With `tickets.prReview` named, a push or a pull request is refused until that skill has run since the worker's last commit: the hook logs each review and each commit in `pr-review-log` beside the outcome file, which no worker may write.
+only the tools its workers need, such as its tracker's reads. A machine adds its own refusals with `tickets.deny`. With `tickets.prReview` named, a push or a pull request is refused until that skill has run since the worker's last commit: the hook logs each review and each commit in `pr-review-log` beside the outcome file, which no worker may write. In a repository whose `package.json` has a `check:changed` script, a push is also refused until that command has passed on the tree of `HEAD`: a passing run records the tree in `node_modules/.cache/check-changed/passed.json`, and the hook reads it.
 
 ## Stacking, and the repository a ticket's work lands in
 
