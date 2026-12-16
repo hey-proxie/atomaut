@@ -333,8 +333,11 @@ test("HEY-32: a unit systemd no longer holds is not reported as left running", a
   assert.equal(run.result.err, undefined);
 });
 
-test("HEY-32: a command asked to end stops its unit and removes its temporary directory", async () => {
-  const run = await check({}, { stopped: AbortSignal.abort() });
+test("HEY-32: a command asked to end while it works stops its unit and removes its temporary directory", async () => {
+  const asked = new AbortController();
+  const run = await check({}, { stopped: asked.signal, wait: async () => asked.abort() });
+  assert.ok(run.of("herdr").length > 0, "it was at work when it was asked");
+  assert.ok(!run.of("herdr").some((call) => call.args.includes("prompt")), "nothing is prompted afterwards");
   assert.equal(run.result.code, 1);
   assert.equal(run.result.err, "herdr:restart-check: stopped by a signal");
   assert.equal(run.of("systemctl").at(-1)!.args[1], "stop");

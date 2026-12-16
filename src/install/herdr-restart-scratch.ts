@@ -15,7 +15,7 @@ import type { ExecResult } from "../plugins/manifest.ts";
 import { realExecAsync } from "../plugins/real-seams.ts";
 import { HERDR_CALL_MS, type ExecAsync, type HerdrAsync } from "../ticket-mode/pool-herdr.ts";
 
-/** What is replaced: by a test, the programs (`systemd-run`, `systemctl`, `herdr`, `tailscale`), the environment the command was run in, the waits and the read of a process's environment in `/proc`. `stopped` ends the check. */
+/** What a caller hands the check. A test replaces the programs (`systemd-run`, `systemctl`, `herdr`, `tailscale`), the environment, the waits and the read of `/proc`; aborting `stopped` ends the check. */
 export type RestartCheckSeams = Readonly<{
   exec?: ExecAsync;
   env?: NodeJS.ProcessEnv;
@@ -197,7 +197,7 @@ export async function lookFor(scratch: Scratch, ready: () => Promise<boolean> | 
   return false;
 }
 
-/** One look for `ready`, after `scratch` was not asked to end. */
+/** One look for `ready`. A check of `scratch` that was asked to end fails here instead. */
 async function lookOnce(scratch: Scratch, ready: () => Promise<boolean> | boolean): Promise<boolean> {
   scratch.halt();
   return await ready();

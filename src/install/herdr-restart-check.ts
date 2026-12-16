@@ -90,7 +90,7 @@ function refusalOf(dir: string): string | null {
   }
 }
 
-/** Makes `dir`. @returns why it is not an empty directory, or null */
+/** Makes `dir`, and throws when it cannot be made or written into. @returns why it is not an empty directory, or null */
 function madeEmpty(dir: string): string | null {
   if (existsSync(dir) && !statSync(dir).isDirectory()) return `${dir} is not a directory`;
   mkdirSync(dir, { recursive: true });
