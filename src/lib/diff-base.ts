@@ -9,7 +9,7 @@
 export const ORIGIN_HEAD_ARGS: string[] = ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"];
 
 /**
- * THE RULE, PURE, shared with `ticket:review-local`, which must review the diff `pr:open` will check (A11-440): `named`, the branch `--base` names, else what `origin/HEAD` reads (`originHead`, null when it
+ * THE RULE, PURE: `named`, the branch `--base` names, else what `origin/HEAD` reads (`originHead`, null when it
  * could not be read), else `origin/main`.
  */
 export function baseFrom(named: string | null, originHead: string | null): string {
