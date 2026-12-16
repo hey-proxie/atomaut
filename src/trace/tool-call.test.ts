@@ -64,10 +64,10 @@ test("a read that ends after the result, before the reply is written, still time
 });
 
 test("a reply held back as too young is timed and named by the later run that reads it", () => {
-  const head = CHECK.slice(0, 4).join("\n");
+  const text = CHECK.slice(0, 4).join("\n");
   const first = read(CHECK.slice(0, 4), null, Date.parse(stamp(75)));
   assert.equal(turn(first.events, "m2"), undefined, "POSITIVE CONTROL: the reply is held");
-  const rest = head.slice(first.consumed).split("\n");
+  const rest = text.slice(first.consumed).split("\n");
   assert.deepEqual(timed(read(rest, saved(first.carry)).events), [60_000, NAMED]);
 });
 

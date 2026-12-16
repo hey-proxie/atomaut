@@ -209,14 +209,14 @@ export function eventsOfTranscript({ text, file, ledger, rowRepo, carry = null, 
   const owner = (at: number) => placed.findLast((wake) => wake.at <= at) ?? carry?.owner
     ?? { id: null, ...subjectOfSession(session, rowRepo), cause: null, causeKey: null };
   const priorAt = carry?.lastAt ?? null;
-  const lead = carry?.sinceCall ?? [];
+  const sinceCall = carry?.sinceCall ?? [];
   const calls = callsBeforeOf({ records, groups: groups.filter((group) => !held.includes(group)), end: settled.length, carried: carry?.previous ?? null });
-  events.push(...turnsOf({ records, groups: groups.filter((group) => !held.includes(group)), session, transcript: transcriptId(file), owner, priorAt, lead, rowRepo, before: calls.byMessage }), ...compactionsOf(settled, session, owner, transcriptId(file)));
+  events.push(...turnsOf({ records, groups: groups.filter((group) => !held.includes(group)), session, transcript: transcriptId(file), owner, priorAt, sinceCall, rowRepo, before: calls.byMessage }), ...compactionsOf(settled, session, owner, transcriptId(file)));
   const lastAt = settled.findLast((candidate) => !Number.isNaN(candidate.at))?.at ?? priorAt;
   const remembered = [...used, ...spent].filter((entry) => latest === null || entry.at >= latest.at - LEDGER_MEMORY_MS);
   return {
     session, events, unreadable: unreadable.filter((start) => start < boundary || start === tail).length, consumed: boundary, held: held.length, settleAt,
-    carry: { session: carry?.session ?? named, owner: latest, lastAt, used: remembered, previous: calls.previous, sinceCall: sinceLastAssistant([...lead, ...settled]) }, namedLate: carry !== null && carry.session === null && named !== null,
+    carry: { session: carry?.session ?? named, owner: latest, lastAt, used: remembered, previous: calls.previous, sinceCall: sinceLastAssistant([...sinceCall, ...settled]) }, namedLate: carry !== null && carry.session === null && named !== null,
   };
 }
 
@@ -309,12 +309,12 @@ type Owner = (at: number) => { id: string | null; row: number | null; pr: number
 const listedBy = ({ rows, prs }: { rows?: number[]; prs?: number[]; }) => ({ ...(rows ? { rows } : {}), ...(prs ? { prs } : {}) });
 
 /**
- * One turn per `message.id`, from its last record. `priorAt` is the time of the record before this read began, for the wall-clock of a turn that is the first thing in it, and `lead`
+ * One turn per `message.id`, from its last record. `priorAt` is the time of the record before this read began, for the wall-clock of a turn that is the first thing in it, and `sinceCall`
  * what that read left of the call this one's first message may follow (`sinceLastAssistant`).
  */
-function turnsOf({ records, groups, session, transcript, owner, priorAt, lead, rowRepo, before: callsBefore }: { records: Rec[]; groups: MessageGroup[]; session: string; transcript: string; owner: Owner; priorAt: number | null; lead: Rec[]; rowRepo: string; before: Map<string, CallBefore>; }): TraceEvent[] {
+function turnsOf({ records, groups, session, transcript, owner, priorAt, sinceCall, rowRepo, before: callsBefore }: { records: Rec[]; groups: MessageGroup[]; session: string; transcript: string; owner: Owner; priorAt: number | null; sinceCall: Rec[]; rowRepo: string; before: Map<string, CallBefore>; }): TraceEvent[] {
   const timeBefore = recordBefore(records, priorAt);
-  const timeline = [...lead, ...records];
+  const timeline = [...sinceCall, ...records];
   const assistantAt = assistantBefore(timeline, priorAt);
   return groups.map(({ id: messageId, first, last, record }) => {
     const endedAt = records[last].at;
@@ -322,7 +322,8 @@ function turnsOf({ records, groups, session, transcript, owner, priorAt, lead, r
     const tokens = tokensOf(record.message.usage);
     const own = owner(endedAt);
     const blocks = blocksOf(records, { id: messageId, first, last });
-    const toolMs = toolMsBefore(timeline, lead.length + first, assistantAt[lead.length + first]);
+    const inTimeline = sinceCall.length + first;
+    const toolMs = toolMsBefore(timeline, inTimeline, assistantAt[inTimeline]);
     const { toolRead = null, toolCall = null } = callsBefore.get(messageId) ?? {};
     return {
       id: `turn:${messageId}`, kind: "turn", source: "transcript", at: endedAt, session, transcript, row: own.row, pr: own.pr, repo: own.repo, ...listedBy(own), cause: own.cause,

@@ -4,7 +4,8 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { checkKindOf, checkTime, renderCheckTime } from "./check-time.ts";
+import { checkKindOf } from "./check-kind.ts";
+import { checkTime, renderCheckTime } from "./check-time.ts";
 import type { TraceEvent } from "./store.ts";
 
 const AT = Date.parse("2026-10-04T10:00:00Z");

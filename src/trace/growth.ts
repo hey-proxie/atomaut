@@ -29,8 +29,6 @@ import { ENV_ASSIGNMENT, SETUP_COMMANDS, baseName, segmentsOf, unquote } from ".
 import { readRecords, tokensOf } from "./store.ts";
 import type { Rec } from "./store.ts";
 
-export { segmentsOf };
-
 export const DEFINITIONS = [
   "GROWTH (measured): a request's `cacheRead` less the previous request's, in the same thread. It is the tokens the previous request wrote to the cache, which a later request then pays to read.",
   "ATTRIBUTION: the tool called by the request BEFORE the one that wrote the tokens (two requests before the one measured), because a write is read one request late. `mixed` when that request called more than one distinct tool, `(prompt)` when an order or prompt came between, `(start of window)` when the writer was the first request of its window (the system prompt and, after a compaction, the summary).",

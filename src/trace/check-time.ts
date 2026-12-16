@@ -8,14 +8,6 @@ import type { TraceEvent } from "./store.ts";
 import { CHECK_KINDS, checkKindOf } from "./check-kind.ts";
 import type { CheckKind } from "./check-kind.ts";
 
-export { CHECK_KINDS, checkKindOf };
-export type { CheckKind };
-
-/**
- * HEY-134: how long a run spent in local checks. A turn's `toolMs` says how long its tool call took and `toolCall.commands` says what ran, and this sums the one by the other.
- * `node src/trace/check-time.ts [--store <events.ndjson>] [--since <ISO>] [--until <ISO>] [--json]` reads the store as it stands (it ingests nothing) and prints, for each kind of
- * check and for all four together, the runs that spent any time in it and the median, p90 and total time per measured run.
- */
 export const DEFINITIONS = [
   "RUN: one session (`event.session`). Its turns are those in the window; a subagent's (sidechain) turns are left out.",
   "CHECK TIME: the `toolMs` of a turn whose `toolCall.commands` holds a check. A turn counts once, toward the kind of its first such command, so the kinds add up to `all`.",
@@ -32,6 +24,11 @@ export type Figures = { runsWithTime: number; medianMs: number | null; p90Ms: nu
 export type CheckTime = { measuredRuns: number; unmeasuredRuns: string[]; kinds: Record<CheckKind | "all", Figures> };
 export type Window = { since?: number; until?: number };
 
+/**
+ * HEY-134: how long a run spent in local checks. A turn's `toolMs` says how long its tool call took and `toolCall.commands` says what ran, and this sums the one by the other.
+ * `node src/trace/check-time.ts [--store <events.ndjson>] [--since <ISO>] [--until <ISO>] [--json]` reads the store as it stands (it ingests nothing) and prints, for each kind of
+ * check and for all four together, the runs that spent any time in it and the median, p90 and total time per measured run.
+ */
 function main() {
   const { values } = parseArgs({ options: { store: { type: "string" }, since: { type: "string" }, until: { type: "string" }, json: { type: "boolean" } } });
   const storePath = values.store ?? defaultStore();
@@ -64,7 +61,9 @@ export function checkTime(events: TraceEvent[], window: Window = {}): CheckTime 
 function turnsByRun(events: TraceEvent[], { since = -Infinity, until = Infinity }: Window): Map<string, TraceEvent[]> {
   const runs = new Map<string, TraceEvent[]>();
   for (const turn of events.filter((event) => event.kind === "turn" && event.sidechain !== true && event.at >= since && event.at < until)) {
-    runs.set(turn.session, [...(runs.get(turn.session) ?? []), turn]);
+    const run = runs.get(turn.session);
+    if (run) run.push(turn);
+    else runs.set(turn.session, [turn]);
   }
   return runs;
 }
@@ -92,7 +91,8 @@ function figuresOf(perRun: number[]): Figures {
 
 /** The tool time of the `turns` whose check is of a `wanted` kind. */
 function timeIn(turns: TraceEvent[], wanted: readonly CheckKind[]): number {
-  const ofKind = turns.filter((turn) => wanted.some((kind) => kind === kindOfTurn(turn)));
+  const kinds: readonly (CheckKind | null)[] = wanted;
+  const ofKind = turns.filter((turn) => kinds.includes(kindOfTurn(turn)));
   return ofKind.reduce((sum, turn) => sum + (turn.toolMs ?? 0), 0);
 }
 

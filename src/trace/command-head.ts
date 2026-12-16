@@ -67,15 +67,15 @@ const isCommand = (words: string[]) => words.length > 0 && !SETUP_COMMANDS.has(w
 
 /** The words of `segment` from the program it runs: none when it runs none. */
 function programWords(segment: string[]): string[] {
-  let words = assignedCommand(segment.map((word, at) => (at === 0 ? word.replace(/^\(+/, "") : word)).filter((word) => word !== ""));
-  while (words.length > 0 && standsBefore(words[0])) words = assignedCommand(behind(words));
+  let words = pastAssignments(segment.map((word, at) => (at === 0 ? word.replace(/^\(+/, "") : word)).filter((word) => word !== ""));
+  while (words.length > 0 && standsBefore(words[0])) words = pastAssignments(commandBehind(words));
   return words;
 }
 
 const standsBefore = (word: string) => KEYWORDS.has(word) || WRAPPERS.has(baseName(word));
 
 /** The words that `before`, a keyword or a wrapper, runs: those of `rest`, past the flags of a wrapper and, for `timeout`, the duration. */
-function behind([before, ...rest]: string[]): string[] {
+function commandBehind([before, ...rest]: string[]): string[] {
   if (KEYWORDS.has(before)) return rest;
   const wrapped = pastFlags(rest, WRAPPERS.get(baseName(before)) as Set<string>);
   return baseName(before) === "timeout" ? wrapped.slice(1) : wrapped;
@@ -88,14 +88,18 @@ function pastFlags(words: string[], valued: Set<string>): string[] {
   return words.slice(at);
 }
 
-/**
- * `words` past their leading `VAR=value` assignments. A value that opens a `$(` or backtick it does not close is a command when the value starts with it (`out=$(pnpm test`), and else
- * gives no words, because the words after it are the inside of that value.
- */
-function assignedCommand(words: string[]): string[] {
+/** `words` past their leading `VAR=value` assignments. */
+function pastAssignments(words: string[]): string[] {
   const at = words.findIndex((word) => !ENV_ASSIGNMENT.test(word) || isUnclosed(word));
-  const [word = "", ...rest] = at === -1 ? [] : words.slice(at);
-  if (!ENV_ASSIGNMENT.test(word)) return word === "" ? [] : [word, ...rest];
+  return at === -1 ? [] : commandFrom(words.slice(at));
+}
+
+/**
+ * The command that starts at `word`, with the `rest` of its words: `word` itself, or the one whose output it assigns (`out=$(pnpm test`). None when `word` opens any other value it does not
+ * close, because the words after it are the inside of that value.
+ */
+function commandFrom([word, ...rest]: string[]): string[] {
+  if (!ENV_ASSIGNMENT.test(word)) return [word, ...rest];
   return ASSIGNS_OUTPUT.test(word) ? [word.replace(ASSIGNS_OUTPUT, ""), ...rest].filter((part) => part !== "") : [];
 }
 
@@ -103,6 +107,7 @@ const occurrences = (word: string, character: string) => word.split(character).l
 
 const isUnclosed = (word: string) => occurrences(word, "(") > occurrences(word, ")") || occurrences(word, "`") % 2 === 1;
 
+/** The head of a command from its `words`, the program first. */
 function headOf(words: string[]): string {
   const [program, ...args] = words.flatMap(atRedirections).map((word) => unquote(word).replace(/\)+$/, ""));
   const name = baseName(program);

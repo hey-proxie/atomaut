@@ -20,11 +20,11 @@ function* tokensOfCode(command: string, reading: Reading): Generator<string> {
 
 /** Yields what of the token of `command` at `at` is code, moves `reading` past it, and returns where the next one starts. */
 function* tokenAt(command: string, at: number, reading: Reading): Generator<string, number> {
-  const pattern = reading.quoted.at(-1) ? QUOTED : CODE;
+  const inString = reading.quoted.at(-1) === true;
+  const pattern = inString ? QUOTED : CODE;
   pattern.lastIndex = at;
   const match = pattern.exec(command) as RegExpExecArray;
   const [token] = match;
-  const inString = reading.quoted.at(-1) === true;
   follow(reading, match);
   if (inString || !token.startsWith("#")) yield token;
   return !inString && token === "\n" ? pastBodies(command, pattern.lastIndex, reading.heredocs) : pattern.lastIndex;
