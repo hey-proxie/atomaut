@@ -1,10 +1,10 @@
-A run stopped on Claude Code 2.1.348's dangerous-`rm` prompt, the main agent's or a background subagent's, is answered Esc and told to rewrite the command with `${VAR:?}`, and no card is raised until the board's three declines are used up.
+`AGENTS.md` now says how to write an `rm` target built from a variable, so a session that did not come from the board sees the rule the worker brief already carries.
 
 Acceptance:
 ```bash
-pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/safety-prompt-2-1-348.test.ts src/ticket-mode/pool-decline-2-1-348.test.ts
+pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/packaging/agents-md-rm-guard.test.ts src/ticket-mode/worker-files.test.ts
 ```
 
-Mutation: take the key hint out of `TOOL_HEADING` and the subagent's cases fail; drop `promptByText` and the unparsed and scrolled-off cases fail; drop `isMenuAtFoot` and the question-menu and quoted-prompt cases fail; let `closingRule` reach past one block for an edit and the edit case fails.
+Mutation: drop the "Shell deletes" bullet from `AGENTS.md` and the first test of `agents-md-rm-guard.test.ts` fails; take the guard sentence out of `STALLING_COMMANDS` and its second test fails.
 
-Consumer-declaration: none -- no host-file key, command or contract changes; only which panes the board reads as a safety prompt.
+Consumer-declaration: none -- guidance and a test only; no host-file key, command or contract changes.
