@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { replace } from "../queue/queue-entries-and-outcomes.ts";
 import { dayOf, DAYS_KEPT, emptyWaitDays, heldWaits, isBreach, recordDay, waitLength, type WaitDays } from "./record.ts";
-import { at, holderAndWaiter, MERGED_PULL, OPEN_PULL } from "./wait-days-fixture.ts";
+import { at, holderAndWaiter, MERGED_PULL, OPEN_PULL, REPO } from "./wait-days-fixture.ts";
 
 const TWO_HOURS_FIVE = 125 * 60_000;
 const ID = "A11-229>A11-232";
@@ -72,4 +72,12 @@ test("HEY-33: a closed pull request holds nothing, so the wait names the open on
     ...entry, pullStates: { [MERGED_PULL]: "closed" as const }, pullFiles: { [MERGED_PULL]: ["package.json"], [OPEN_PULL]: ["package.json"] },
   }));
   assert.equal(waitOf(fold(queue, at("15:30")))!.pull, OPEN_PULL);
+});
+
+test("HEY-33: a merged pull request is not what holds the run while the holder is at work, or another open one changes the file", () => {
+  const merged = holderAndWaiter({ merged: true, since: at("13:25") });
+  const atWork = replace(merged, "A11-232", (entry) => ({ ...entry, phase: "running" as const, paths: [`${REPO}:package.json`] }));
+  assert.equal(waitOf(fold(atWork, at("15:30")))!.merged, false);
+  const alsoOpen = replace(merged, "A11-232", (entry) => ({ ...entry, pullFiles: { [MERGED_PULL]: ["package.json"], [OPEN_PULL]: ["package.json"] } }));
+  assert.deepEqual([waitOf(fold(alsoOpen, at("15:30")))!.pull, waitOf(fold(alsoOpen, at("15:30")))!.merged], [OPEN_PULL, false]);
 });

@@ -4,7 +4,7 @@
  * `Entry.waitSince` holds only the wait a queued run is in now, so once a wait ends nothing else says it happened. `file.ts` keeps this record in `wait-days.json`, and `agent-org doctor` reads the week from it.
  */
 import { LONG_WAIT_MS, waitTarget, type WaitTarget } from "../board-view/long-waits.ts";
-import { claimOf, pathsOverlap, type Claim } from "../board-view/overlap-hold.ts";
+import { claimOf, isLive, pathsOverlap, type Claim } from "../board-view/overlap-hold.ts";
 import { parsePull } from "../board-view/pull-url.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
@@ -53,6 +53,15 @@ export function recordDay(record: WaitDays, waits: readonly RecordedWait[], at: 
   return { since: record.since, days: Object.fromEntries(Object.entries(days).filter(([date]) => date >= oldest)) };
 }
 
+/** The `record` with each wait that the `queue` still holds at `at` on one of the `merged` pull requests marked so, in that day. `record` itself when none is new. PURE. */
+export function markMerged(record: WaitDays, { queue, at }: Readonly<{ queue: Queue; at: number }>, merged: ReadonlySet<string>): WaitDays {
+  const day = dayOf(at);
+  const held = record.days[day]?.waits ?? {};
+  const known = heldWaits(queue, at).filter(({ pull }) => pull !== undefined && merged.has(pull));
+  const changed = changedWaits(held, known.map((wait) => ({ ...wait, merged: true })));
+  return changed.length === 0 ? record : { ...record, days: { ...record.days, [day]: { waits: { ...held, ...Object.fromEntries(changed) } } } };
+}
+
 /** The entries of `now` that differ from what the day `held` holds, each as the day is to hold it. PURE. */
 function changedWaits(held: WaitDay["waits"], now: readonly RecordedWait[]): [string, RecordedWait][] {
   return now.flatMap((wait): [string, RecordedWait][] => {
@@ -79,27 +88,44 @@ function dayEntry(before: RecordedWait | undefined, wait: RecordedWait): Recorde
 const isWorse = (wait: RecordedWait, other: RecordedWait): boolean =>
   (isBreach(wait) === isBreach(other) ? waitLength(wait) > waitLength(other) : isBreach(wait));
 
-/** Each queued run's wait as the `queue` holds it at `at`, seen then, to the minute. A wait whose start the board has not recorded is left out, as `longWaits` leaves it. PURE. */
-export function heldWaits(queue: Queue, at: number): RecordedWait[] {
+/** What is known besides the queue: the `record` as kept so far, and the pull requests the code host has `confirmed` merged. */
+export type Known = Readonly<{ record?: WaitDays | null; confirmed?: ReadonlySet<string> }>;
+
+/**
+ * Each queued run's wait as the `queue` holds it at `at`, seen then, to the minute, with what else is `known`. A wait whose start the board has not recorded is left out, as `longWaits` leaves it. PURE.
+ */
+export function heldWaits(queue: Queue, at: number, known: Known = {}): RecordedWait[] {
   const seen = Math.floor(at / MINUTE_MS) * MINUTE_MS;
   return queue.entries.flatMap((entry): RecordedWait[] => {
     const since = entry.waitSince;
     const target = since === undefined ? null : waitTarget(entry, queue.entries);
     if (target === null || since?.on !== target.key) return [];
     const wait = { key: entry.ticket.key, on: target.key, kind: target.kind, since: since.since, seen };
-    const held = target.kind === "files" ? holdingPull(entry, queue.entries.find(({ ticket }) => ticket.key === target.key)) : null;
+    const filesHolder = target.kind === "files" ? queue.entries.find(({ ticket }) => ticket.key === target.key) : undefined;
+    const held = filesHolder === undefined ? null : holdingPull(entry, filesHolder, { confirmed: known.confirmed, before: namedBefore(known.record, wait) });
     return [{ ...wait, ...(held === null ? {} : { pull: held.url }), merged: held?.merged ?? false }];
   });
 }
 
-/** The pull request of `holder` that changes a file the `waiting` run claims: a merged one before an open one. Null when `holder` has none whose recorded files are known to. PURE. */
-function holdingPull(waiting: Entry, holder: Entry | undefined): Readonly<{ url: string; merged: boolean }> | null {
-  if (holder === undefined) return null;
+/** The pull request the `record` named for the same wait (of `key` on `on`, begun `since`), on the latest day that did. A finished run's merged pull request loses its recorded files, so it can be named only from before. PURE. */
+function namedBefore(record: WaitDays | null | undefined, { key, on, since }: Readonly<{ key: string; on: string; since: number }>): string | undefined {
+  const latestFirst = Object.keys(record?.days ?? {}).sort().reverse();
+  const same = latestFirst.map((day) => record?.days[day].waits[`${key}>${on}`]).find((wait) => wait?.since === since && wait.pull !== undefined);
+  return same?.pull;
+}
+
+/**
+ * The pull request of `holder` whose files hold the `waiting` run: one not merged before a merged one. It is read as merged only when none that changes a claimed file is left unmerged and the holder is not at work, since a run
+ * at work holds the files it is changing whatever has merged. `confirmed` are those the host has said merged, and `before` the one this wait was named with when no recorded files name one now. PURE.
+ */
+function holdingPull(waiting: Entry, holder: Entry, { confirmed, before }: Readonly<{ confirmed?: ReadonlySet<string>; before?: string }>): Readonly<{ url: string; merged: boolean }> | null {
   const claim = claimOf(waiting);
-  const notClosed = pullsOf(holder).filter(({ url }) => holder.pullStates?.[url] !== "closed");
-  const sharing = notClosed.filter(({ url, repo }) => changesClaimed(claim, repo ?? parsePull(url)?.repo ?? "", holder.pullFiles?.[url] ?? []));
-  const held = sharing.map(({ url }) => ({ url, merged: holder.pullStates?.[url] === "merged" }));
-  return held.find(({ merged }) => merged) ?? held[0] ?? null;
+  const isNotClosed = (url: string): boolean => holder.pullStates?.[url] !== "closed";
+  const sharing = pullsOf(holder).filter(({ url, repo }) => changesClaimed(claim, repo ?? parsePull(url)?.repo ?? "", holder.pullFiles?.[url] ?? [])).map(({ url }) => url);
+  const named = (sharing.length > 0 || before === undefined ? sharing : [before]).filter(isNotClosed);
+  const unmerged = named.find((url) => holder.pullStates?.[url] !== "merged" && !confirmed?.has(url));
+  const url = unmerged ?? named[0];
+  return url === undefined ? null : { url, merged: unmerged === undefined && !isLive(holder) };
 }
 
 /** Whether one of `files`, of a pull request in the repository `repo`, is one the `claim` names, or any is in a repository it claims whole. PURE. */

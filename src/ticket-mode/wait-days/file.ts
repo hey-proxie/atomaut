@@ -9,6 +9,7 @@ import { attempt, messageOf } from "../../lib/attempt.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { log } from "../pool-state.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { askAboutLongWaits, confirmedMerges } from "./confirm.ts";
 import { emptyWaitDays, heldWaits, recordDay, type RecordedWait, type WaitDays } from "./record.ts";
 
 /** Where the board of `stateDir` keeps the record: beside the queue, in its tickets directory. */
@@ -19,8 +20,8 @@ type Held = Readonly<{ record: WaitDays | null; said: string | null }>;
 
 const HELD = new WeakMap<PoolContext, Held>();
 
-/** What one pass saw: the queue as it left it, and when. */
-type Pass = Readonly<{ queue: Queue; at: number }>;
+/** What one pass saw: its pool, the queue as it left it, and when. */
+type Pass = Readonly<{ ctx: PoolContext; queue: Queue; at: number }>;
 
 /**
  * Fold the waits of the `queue` at `at` into the record in `ctx`'s state directory, and write it when that changed it. The file is read once for a pool, which is its one writer. A file that cannot be read or written is left
@@ -30,15 +31,17 @@ export function noteWaitDay(ctx: PoolContext, queue: Queue, at: number): void {
   if (!existsSync(ctx.settings.stateDir)) return;
   const held = HELD.get(ctx) ?? { record: null, said: null };
   const path = waitDaysPath(ctx.settings.stateDir);
-  const kept = attempt(() => keep(held.record ?? loadWaitDays(path), path, { queue, at }));
+  const kept = attempt(() => keep(held.record ?? loadWaitDays(path), path, { ctx, queue, at }));
   const why = kept.ok ? null : messageOf(kept.error).split("\n")[0];
   if (why !== null && why !== held.said) log(`the record of queued waits cannot be kept, so this pass is not in it: ${why}`);
   HELD.set(ctx, { record: kept.ok ? kept.value : held.record, said: why });
 }
 
-/** The record `before`, null for none yet, with the waits the `queue` held at `at` folded in, saved to `path` when that changed it. */
-function keep(before: WaitDays | null, path: string, { queue, at }: Pass): WaitDays {
-  const next = recordDay(before ?? emptyWaitDays(at), heldWaits(queue, at), at);
+/** The record `before`, null for none yet, with the waits the `queue` holds at `at` folded in, saved to `path` when that changed it. The code host of `ctx` is asked about the long ones: see `confirm.ts`. */
+function keep(before: WaitDays | null, path: string, { ctx, queue, at }: Pass): WaitDays {
+  const waits = heldWaits(queue, at, { record: before, confirmed: confirmedMerges(ctx) });
+  askAboutLongWaits(ctx, waits, at);
+  const next = recordDay(before ?? emptyWaitDays(at), waits, at);
   if (next !== before) saveWaitDays(path, next);
   return next;
 }
