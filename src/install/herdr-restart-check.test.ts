@@ -34,6 +34,8 @@ type Faults = Readonly<{
   stopRefused?: string;
   /** `workspace create` answers something that is not JSON. */
   garbled?: boolean;
+  /** herdr refuses every read of a screen. */
+  unreadable?: boolean;
   /** No tailscale on the machine. */
   noTailscale?: boolean;
 }>;
@@ -154,7 +156,7 @@ const paneCalls: Record<string, (state: State, pane: Pane, args: readonly string
     return answered();
   },
   "report-agent-session": (state, pane, args) => reportSession(state, pane, args),
-  read: (_state, pane) => answered(pane.screen),
+  read: (state, pane) => (state.faults.unreadable === true ? failed("server_not_running") : answered(pane.screen)),
   "process-info": (_state, pane) => json({ process_info: { foreground_processes: pane.agent ? [{ name: "claude", pid: Number(pane.workspace.slice(1)) }] : [] } }),
   prompt: (state, pane, args) => prompt(state, pane, args[5]),
 };
@@ -204,6 +206,18 @@ function restoreTmpdir(before: string | undefined): void {
 }
 
 const lines = (text: string) => text.split("\n").filter((line) => line !== "");
+
+/** Runs `work` with what it writes to standard error collected. */
+async function withStderrCollected<T>(work: () => Promise<T>): Promise<{ result: T; written: string[] }> {
+  const written: string[] = [];
+  const write = process.stderr.write;
+  try {
+    process.stderr.write = ((chunk: string | Uint8Array) => { written.push(String(chunk)); return true; }) as typeof process.stderr.write;
+    return { result: await work(), written };
+  } finally {
+    process.stderr.write = write;
+  }
+}
 
 test("HEY-32: the command restarts a scratch herdr under two stand-in runs and they are resumed", async () => {
   const run = await check();
@@ -294,6 +308,12 @@ test("HEY-32: a scratch session that cannot start fails the command", async () =
   assert.deepEqual(run.of("herdr"), []);
   assert.deepEqual(run.of("systemctl").map((call) => call.args[1]), ["stop"], "systemd may have taken the unit before systemd-run gave up");
   assert.deepEqual(run.left, []);
+});
+
+test("HEY-32: herdr's refusals while the check waits are not printed, one each look", async () => {
+  const { result: run, written } = await withStderrCollected(() => check({ unreadable: true }));
+  assert.equal(run.result.err, "herdr:restart-check: the stand-in for HRC-1 did not start");
+  assert.deepEqual(written, []);
 });
 
 test("HEY-32: a pane herdr does not restore fails the command and is not made again", async () => {

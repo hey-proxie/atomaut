@@ -184,9 +184,9 @@ export async function refusalFrom(scratch: Scratch, args: readonly string[]): Pr
   return answer.status === 0 ? "" : reasonOf(answer);
 }
 
-/** The herdr of `scratch` as the pool calls it: the arguments name the session already, and a refusal is thrown with herdr's own reason. */
+/** The herdr of `scratch` as the pool calls it: the arguments name the session already, and a refusal is thrown with herdr's own reason and printed nowhere, as the check asks again until it gives up. */
 export const poolHerdr = (scratch: Scratch): HerdrAsync => async (args, timeoutMs) =>
-  herdrAnswer(args, await herdrRun(scratch, args, timeoutMs ?? HERDR_CALL_MS));
+  herdrAnswer(args, await herdrRun(scratch, args, timeoutMs ?? HERDR_CALL_MS), { echo: false });
 
 /** Looks until `ready`, at most {@link LOOKS} times, waiting as `scratch` does. @returns whether it became ready */
 export async function lookFor(scratch: Scratch, ready: () => Promise<boolean> | boolean): Promise<boolean> {
