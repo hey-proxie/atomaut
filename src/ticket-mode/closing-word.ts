@@ -7,6 +7,7 @@
 
 import type { PlanStep } from "./board-view/plan-steps.ts";
 import type { PullState } from "./source.ts";
+import { declaredRemains } from "./queue/queue-entries-and-outcomes.ts";
 import { saysCompletesOnMerge, saysNothingRemains } from "./ticket-references.ts";
 import type { ReviewClosing } from "../plugins/contracts/reviewer.ts";
 
@@ -30,6 +31,7 @@ export function closingWordOf({ key, step, partial, siblings }: Readonly<{ key: 
 
 /**
  * Whether `words`, a `Partial:` line's, leave the ticket to do, so its pull request says Refs whatever the step count (HEY-140): an open-ended loop's passes name no `step N of M`, and were each reviewed as the closing one.
- * Two lines do not say that, and are read as the board reads them after the merge: one that says the ticket completes once pull requests have merged (A11-394), and one that says nothing remains (A11-239). PURE.
+ * Three lines do not say that, and are read as the board reads them after the merge: a template's placeholder, which declares nothing, one that says the ticket completes once pull requests have merged (A11-394), and one that
+ * says nothing remains (A11-239). PURE.
  */
-const leavesTicketOpen = (words: string): boolean => !saysCompletesOnMerge(words) && !saysNothingRemains(words);
+export const leavesTicketOpen = (words: string): boolean => declaredRemains(words) !== null && !saysCompletesOnMerge(words) && !saysNothingRemains(words);

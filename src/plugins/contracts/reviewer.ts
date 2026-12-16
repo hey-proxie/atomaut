@@ -66,7 +66,7 @@ export type ReviewBodyLine = Readonly<{ kind: "removed" | "added"; text: string 
  * `planDecisions` (contract 1.8, A11-257) is the decisions the ticket's plan records, as the plan words them, absent when it records none: they bind the reviewer like `decisions`, which win where they differ. `escalation` (contract 1.8) is the escalation
  * list, present whenever `planDecisions` is: a decision that falls on one of its items does not bind.
  * `closedWork` (contract 1.9, A11-249) is the work the ticket's earlier pull requests held when they were closed without merging, one line per commit and file, absent when there is none.
- * `closing` (contract 1.11, A11-274) is the word the pull request names its ticket with, and the run's other pull requests that decide it; absent when no run holds the pull request, the run holds no other and the body has no `Partial:` line, or a sibling's state could not be read.
+ * `closing` (contract 1.11, A11-274) is the word the pull request names its ticket with, and the run's other pull requests that decide it; absent when no run holds the pull request, the run holds no other and the body names no step and no `Partial:` line that leaves the ticket to do, or a sibling's state could not be read.
  * `rereview.planDecisions` (contract 1.10, A11-290) is the lines of the plan's decisions that changed since the reviewer's last look at the head, absent when they did not change.
  * `rereview.decisions` (contract 1.7, A11-250) is the lines of those decisions that changed since the reviewer's last look at the head, absent when they did not change; `rereview.unsupported` (contract 1.7) is each reply or new
  * description line that claims a person decided something and does not link the ticket's decisions, absent when none does.

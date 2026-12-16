@@ -5,6 +5,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { attentionItems } from "../../mcp/needs-attention.ts";
+import { ticketWaits } from "../queue/queue-cap.ts";
+import { declare, declaredByBlockerPull } from "../queue/queue-declarations.ts";
 import { nextStepRuns, remainingStepRun } from "../queue/queue-next-step.ts";
 import { stackedStepRuns } from "../queue/queue-stacked-step.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
@@ -82,4 +84,26 @@ test("HEY-140: an open green pass stacks no step above it, as a numbered step's 
   const open = { pullStates: { [URL]: "open" }, pullHeads: { [URL]: { head: "abc1234", red: [], pending: [] } } };
   assert.deepEqual(stackedStepRuns(queueOf(mergedRun("step 3 of 4", open))).map(({ step }) => step.step), [3], "the control: a numbered step is stacked on");
   assert.deepEqual(stackedStepRuns(queueOf(mergedRun(passWords(1), open))), []);
+});
+
+test("HEY-140: a run between passes that was once marked as waiting on a ticket waits for no ticket: its pull requests merged, so no round is owed", () => {
+  const waitingOnTicket = { key: "HEY-2", reason: "its check is red", since: 0 };
+  const entry = mergedRun(passWords(2), { waitingOnTicket });
+  assert.deepEqual(ticketWaits(queueOf(entry)), []);
+  assert.equal(reasonOf(entry).line, "step 3 repeats: pass 2 merged; nothing queued, and the plan stays on step 3");
+  assert.deepEqual(ticketWaits(queueOf(mergedRun(passWords(2), { waitingOnTicket, pullStates: { [URL]: "open" } }))).map(({ on }) => on), ["HEY-2"], "the control: with its pull request open, it waits");
+});
+
+const passBody = (pass: number) => ({ kind: "partial", remains: passWords(pass) }) as const;
+const SECOND_URL = "https://github.com/a11ign/a/pull/9";
+
+test("HEY-140: several merged pull requests of a repeating step leave the ticket open, though its outcome said nothing of it, and one that closes it wins", () => {
+  const read = [{ url: URL, declaration: passBody(1) }, { url: SECOND_URL, declaration: passBody(2) }];
+  assert.deepEqual(declare(read, 2), { kind: "partial", remains: passWords(2), urls: [URL, SECOND_URL] });
+  assert.equal(declare([read[0], { url: SECOND_URL, declaration: { kind: "closes" } }], 2).kind, "closes", "the loop's last pull request says Closes");
+});
+
+test("HEY-140: a blocker's pass among several pull requests holds as partial", () => {
+  const body = `Refs HEY-1\n\nPartial: ${passWords(1)}\n`;
+  assert.deepEqual(declaredByBlockerPull(body, "HEY-1", 2, { closing: "Closes", nonClosing: "Refs" }), { kind: "partial", remains: passWords(1) });
 });

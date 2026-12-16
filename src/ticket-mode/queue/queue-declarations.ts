@@ -5,7 +5,7 @@
 // pull requests merged, the board reads their bodies (`pool-pull-declarations.ts`), and the merged pull request's declaration decides: `Closes <KEY>` drops the outcome's `partial`, a `Partial:` line replaces it, and a
 // body that declares nothing leaves the outcome as it is. Every reader of `partial` then follows the pull request. Where the declaration overruled the outcome, the run records both, and the card names them.
 import { settledByPulls } from "../board-view/pull-settled.ts";
-import { mergedUrlsOf, stepNamed } from "../board-view/plan-steps.ts";
+import { mergedUrlsOf, repeatingStepOf, stepNamed } from "../board-view/plan-steps.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import type { BlockerPullDeclared, PartialOverruled, PullDeclared } from "../board-view/pull-declared.ts";
 import { replace, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
@@ -45,6 +45,9 @@ export function runPullUrls(entry: Entry): string[] {
 const remainsOf = (declaration: Declaration | null, pullCount: number): string | null =>
   declaration?.kind === "partial" && (pullCount === 1 || stepNamed(declaration.remains) !== null) ? declaration.remains : null;
 
+/** The `Partial:` words of `declaration` when it is a pass of a repeating step, or null. PURE. */
+const passOf = (declaration: Declaration | null): string | null => (declaration?.kind === "partial" && repeatingStepOf(declaration.remains) !== null ? declaration.remains : null);
+
 /** Whether the words name a plan step that is not the last: `step 1 of 3`. The last step (`step 2 of 2`) is the run's own. */
 const namesLaterStep = (words: string): boolean => {
   const step = stepNamed(words);
@@ -53,7 +56,7 @@ const namesLaterStep = (words: string): boolean => {
 
 /**
  * What a run's merged pull requests declare, from the bodies read. `partial`, with the first such body's words, when a body's `Partial:` line names a plan step, or when the run has exactly one pull request
- * and its body has a `Partial:` line; else `closes` when any body closes the ticket; else `none`. A run of several pull requests whose bodies say `Refs` with a `Partial:` line in free words is the brief's own
+ * and its body has a `Partial:` line; else `closes` when any body closes the ticket; else `partial` when a body is a pass of a repeating step (HEY-140), with the last such body's words; else `none`. A run of several pull requests whose bodies say `Refs` with a `Partial:` line in free words is the brief's own
  * convention for pull requests that finish the ticket together (`worker-files.ts`: each `Partial:` names the run's other pull requests), so that is `none`, not a remainder. `merged` is what the tracker records merged;
  * a `Partial:` line that only describes the run's own pull requests, all of which are in it ({@link finishesRun}), is read as `Closes` (A11-394). PURE.
  */
@@ -62,7 +65,9 @@ export function declare(read: readonly ReadDeclaration[], pullCount: number, mer
   const declarations = read.map(({ declaration }): Declaration | null => declaration?.kind === "partial" && finishesRun(declaration.remains, merged) ? { kind: "closes" } : declaration);
   const remains = declarations.map((declaration) => remainsOf(declaration, pullCount)).find((words) => words !== null);
   if (remains !== undefined && remains !== null) return { kind: "partial", remains, urls };
-  return { kind: declarations.some((declaration) => declaration?.kind === "closes") ? "closes" : "none", urls };
+  if (declarations.some((declaration) => declaration?.kind === "closes")) return { kind: "closes", urls };
+  const pass = declarations.map(passOf).findLast((words) => words !== null);
+  return pass === undefined || pass === null ? { kind: "none", urls } : { kind: "partial", remains: pass, urls };
 }
 
 /**
@@ -77,11 +82,11 @@ function finishesRun(words: string, merged: ReadonlySet<string>): boolean {
 
 /**
  * What one merged pull request of a BLOCKER declares of the blocker's ticket `key` (A11-206), by the grammar and the rule ({@link remainsOf}) {@link declare} reads a run's with: a `Partial:` line leaves the ticket open when it names a plan
- * step or the blocker has exactly one pull request (`pullCount`); sibling pull requests that finish the ticket together, each with free words, declare `none`. PURE.
+ * step, a pass of a repeating one included, or the blocker has exactly one pull request (`pullCount`); sibling pull requests that finish the ticket together, each with free words, declare `none`. PURE.
  */
 export function declaredByBlockerPull(body: string, key: string, pullCount: number, keywords: Keywords): BlockerPullDeclared {
   const declaration = declarationOf(body, key, keywords);
-  const remains = remainsOf(declaration, pullCount);
+  const remains = remainsOf(declaration, pullCount) ?? passOf(declaration);
   if (remains !== null) return { kind: "partial", remains };
   return { kind: declaration?.kind === "closes" ? "closes" : "none" };
 }

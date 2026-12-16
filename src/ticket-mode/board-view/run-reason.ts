@@ -1,7 +1,7 @@
 // @ts-check
 // module: the reason line a run's card shows, and the question it keeps one click away (PURE)
 import { pullAnswer, type PullAnswer } from "./pull-answer.ts";
-import { repeatedAfterMerge, stalledAfterMerge, stepQueuedLine, stepRunningLine } from "./plan-steps.ts";
+import { awaitsNextPass, repeatedAfterMerge, stalledAfterMerge, stepQueuedLine, stepRunningLine } from "./plan-steps.ts";
 import { stackDepthLine, stepPausedLine } from "./step-stack.ts";
 import { completedEarly, settledByPulls } from "./pull-settled.ts";
 import { mergeWaitLine } from "./pull-readiness.ts";
@@ -102,7 +102,7 @@ function namedWhenStuckOnItsPlan(entry: ViewEntry, line: string | null): string 
 /** What a finished run the planner marked as waiting on another ticket reads (A11-343): `Waiting on A11-341: <why>`, and that a round starts when that ticket's pull request merges. Null for any other run. PURE. */
 export function waitingLine(entry: ViewEntry): string | null {
   const wait = entry.waitingOnTicket;
-  return entry.phase !== "finished" || wait === undefined ? null : `Waiting on ${wait.key}: ${wait.reason.trim()}; the board starts a round when its pull request merges`;
+  return entry.phase !== "finished" || wait === undefined || awaitsNextPass(entry) ? null : `Waiting on ${wait.key}: ${wait.reason.trim()}; the board starts a round when its pull request merges`;
 }
 
 /** What a reviewed run that is Awaiting review waits on (A11-179): its review, its red checks, its running checks, from the heads the watch read. Null for any other run, and for one that waits on nothing. PURE. */

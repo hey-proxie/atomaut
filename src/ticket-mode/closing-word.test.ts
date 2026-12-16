@@ -45,3 +45,7 @@ test("HEY-140: a Partial: line that says the ticket completes on the merges, or 
   assert.equal(wordOf("none; this is the last step"), "closes");
   assert.equal(wordOf("step 1 of 2. The ticket completes when both have merged."), "refs", "a step is left, whatever the line says of the merges");
 });
+
+test("HEY-140: a template's placeholder left on the Partial: line declares nothing, so the last to merge says Closes", () => {
+  assert.equal(wordOf("<what remains>"), "closes");
+});

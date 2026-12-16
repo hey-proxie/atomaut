@@ -75,6 +75,14 @@ test("HEY-140: a pass of an open-ended loop, with no step and no sibling, is bri
   assert.deepEqual((await briefOf(alone, FIRST, pass)).closing, { key: "A11-253", word: "refs", open: [], merged: [] });
 });
 
+test("HEY-140: a run's only recorded pull request whose Partial: line does not leave the ticket to do has no word, so the reviewer judges it as before", async () => {
+  const { ctx } = holdingThree();
+  const alone = { ...ctx, store: { get: () => ({ entries: [{ ticket: { key: "A11-1", description: "" }, review: [{ repo: "a11ign/one", url: FIRST }] }] }) } } as unknown as PoolContext;
+  for (const line of ["The ticket completes when both have merged.", "none; this is the last step", "<what remains>"]) {
+    assert.equal("closing" in await briefOf(alone, FIRST, bodied(`Refs A11-1\n\nPartial: ${line}\n`)), false, line);
+  }
+});
+
 test("A11-274: the word reaches the reviewer the pool starts on a sweep", async () => {
   await loadReviewerGate();
   const fixture = poolFixture({ keys: ["NBF-1"], tickets: { reviewer: "atomic", drafts: false }, now: () => 0 });
