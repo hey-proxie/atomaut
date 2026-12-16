@@ -227,9 +227,9 @@ async function rebaseOneStack(ctx: PoolContext, entry: Entry): Promise<void> {
   if (seen !== record.seen) update(ctx, (queue) => recordStackBase(queue, key, { ...record, seen }));
   // Read again now the awaits are over: the run may have been queued again, and a pool that starts it takes no part in this merge.
   const fresh = store.get().entries.find((e) => e.ticket.key === key);
-  // A merge is made into a finished run's branch that no worker is running in and that the board does not leave alone (`mergesMovedBlocker`). The lock is taken in the
+  // A merge is made into a finished run's branch that no worker is running in: its workspace is closed, and it is not queued again. The lock is taken in the
   // same turn as the check, so a round starting in the pool cannot begin while this merge is in progress.
-  if (fresh === undefined || !mergesMovedBlocker(fresh) || ctx.rebasing.has(key)) return;
+  if (fresh === undefined || !mergeable(fresh) || ctx.rebasing.has(key)) return;
   ctx.rebasing.add(key);
   try {
     await mergeMoved({ ctx, entry: fresh, found, record, head, worktree });
@@ -242,7 +242,7 @@ async function rebaseOneStack(ctx: PoolContext, entry: Entry): Promise<void> {
  * Merge a moved blocker branch into a finished run's branch, under the sweep's lock (A11-150). A worker's round that merged the conflicting head in by hand
  * has resolved that conflict, so it clears first. A clean merge is recorded. A conflict is recorded, and starts the run's conflict round, only where a round
  * can start on it; elsewhere the merge is tried again on the next sweep, and a round that starts merges the base in first.
- * The run is asked about again before the merge ({@link mergesMovedBlocker}): it may have changed while the sweep waited on git.
+ * That clearing is done for any run. The merge is made only into one {@link mergesMovedBlocker} passes as it is now: it may have changed while git was waited on.
  */
 async function mergeMoved({ ctx, entry, found, record, head, worktree }: {
   ctx: PoolContext; entry: Entry; found: StackBaseRecord; record: StackBaseRecord; head: string | null; worktree: string;

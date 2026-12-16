@@ -2154,7 +2154,7 @@ const commitTo = (cwd: string, file: string, text: string, message: string) => {
 
 const BLOCKER = { key: "NBF-1", state: "started", status: "In Progress", branch: "nbf-1-fit", pulls: {} };
 const PULL = { repo: "nbl-ui-netbox", url: "https://github.com/x/nbl-ui-netbox/pull/2" };
-/** NBF-2 stopped with its pull request open, which the board resumes on a conflict: the state a stacked run's sweep merges in. */
+/** NBF-2 ended ready for review with its pull request open, which the board resumes on a conflict: a state a stacked run's sweep merges in. */
 const FINISHED_WATCHED = { phase: "finished", outcome: { kind: "ready-pr", prs: [PULL] }, workspace: undefined, finishedAt: 1 };
 
 /** Nothing was merged into the branch of the `swept` run or pushed, its blocker's head is only seen, and no round or note came of it. */
@@ -2166,6 +2166,9 @@ function assertLeftAlone(swept: Awaited<ReturnType<typeof sweptAfterTheBlockerMo
   assert.deepEqual([entry("NBF-2").phase, entry("NBF-2").rounds, entry("NBF-2").feedback], ["finished", undefined, undefined], "no round is queued");
   assert.equal(rebaseNote(entry("NBF-2")), null);
 }
+
+/** One ending of each kind that concludes a run with nothing more to do. */
+const CONCLUDED_OUTCOMES: readonly Outcome[] = [{ kind: "checked", reason: "nothing to change" }, { kind: "done", reason: "it holds", evidence: [] }, { kind: "planned" }];
 
 /** NBF-2 finished with its pull request open and its workspace closed, ended as `outcome`, then its blocker's branch moved by writing `file`, and swept. */
 async function sweptAfterTheBlockerMoved(outcome: Outcome, file = "blocker.txt") {
@@ -2195,6 +2198,18 @@ async function sweptWhileChanged(change: Record<string, unknown>) {
   changeRun = () => run.setRun(change);
   await run.pool.rebaseStacked();
   return { ...run, own };
+}
+
+/** NBF-2 with a conflict on its record, whose head was then merged into its branch by hand and pushed, ended as `outcome` and swept. */
+async function sweptAfterAHandMerge(outcome: Outcome) {
+  const run = stackedRun("ticket-pool-stack-hand-merged-");
+  const conflicted = run.moveBlocker("blocker.txt", "one\ntwo\n");
+  gitIn(run.worktree, [...identity, "merge", "-q", "--no-edit", conflicted]);
+  gitIn(run.worktree, ["push", "-q", "origin", "HEAD:nbf-2"]);
+  const merged = gitIn(run.worktree, ["rev-parse", "HEAD"]);
+  run.setRun({ ...FINISHED_WATCHED, outcome, stackBase: { key: "NBF-1", repo: "nbl-ui-netbox", branch: "nbf-1-fit", sha: run.branchedAt, conflict: { head: conflicted, files: ["blocker.txt"] } } });
+  await run.pool.rebaseStacked();
+  return { ...run, merged, conflicted };
 }
 
 /** The head `nbf-2` is at on the bare origin of `clone`: what the run's pull request shows, so it says whether anything was pushed. */
@@ -2309,12 +2324,18 @@ test("HEY-125: a moved blocker branch is not merged into the branch of a run a p
   assertLeftAlone(await sweptAfterTheBlockerMoved({ kind: "stopped" }));
 });
 
-test("HEY-125: a moved blocker branch that conflicts records nothing for a run a person stopped, and starts no round", async () => {
+test("HEY-125: a moved blocker branch that conflicts records no conflict for a run a person stopped, and starts no round", async () => {
   assertLeftAlone(await sweptAfterTheBlockerMoved({ kind: "stopped" }, "ticket.txt"));
 });
 
 test("HEY-125: a moved blocker branch is not merged into the branch of a run that concluded", async () => {
-  for (const kind of ["checked", "done", "planned"] as const) assertLeftAlone(await sweptAfterTheBlockerMoved({ kind, reason: "nothing more to do" } as Outcome));
+  for (const outcome of CONCLUDED_OUTCOMES) assertLeftAlone(await sweptAfterTheBlockerMoved(outcome));
+});
+
+test("HEY-125: a conflict merged in by hand is still cleared for a run a person stopped", async () => {
+  const { entry, worktree, clone, merged, conflicted } = await sweptAfterAHandMerge({ kind: "stopped" });
+  assert.deepEqual([entry("NBF-2").stackBase?.conflict, entry("NBF-2").stackBase?.sha, rebaseNote(entry("NBF-2"))], [undefined, conflicted, null]);
+  assert.deepEqual([gitIn(worktree, ["rev-parse", "HEAD"]), pushedHead(clone)], [merged, merged], "clearing writes nothing into the branch");
 });
 
 test("HEY-125: a finished run the board does not leave alone still has the moved blocker merged in and pushed", async () => {
