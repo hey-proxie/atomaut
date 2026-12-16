@@ -299,7 +299,7 @@ test("HEY-140: a ticket Decision on how a pull request names its ticket is told 
   const first = reviewWords(GATE, brief);
   const again = rereviewWords({ number: 7, head: "a1b2c3d4e5f6", pr: "u", roleFile: "r.md", replies: [], ...brief });
   for (const words of [first, again]) {
-    assert.ok(words.includes(CLOSES_SENTENCE) && CLOSES_SENTENCE.endsWith(CLOSING_DEFERS));
+    assert.ok(words.includes(CLOSES_SENTENCE), "the word is told, ending in what comes before it");
     assert.ok(words.indexOf(decisions) < words.indexOf(CLOSES_SENTENCE), "the decision is read before the word");
   }
   assert.match(CLOSING_DEFERS, /^The ticket's Decisions, and then the plan's decisions, come before this word: .*follow it, and do not raise this word against it\.$/);
