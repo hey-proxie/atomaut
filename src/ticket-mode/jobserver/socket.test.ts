@@ -1,0 +1,144 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: none -- a socket in a throwaway folder over a desk in memory
+/** HEY-143: the jobserver's socket serves budget, acquire, release and heartbeat, and a lease ends when its holder's connection closes */
+import assert from "node:assert/strict";
+import { existsSync, statSync, writeFileSync } from "node:fs";
+import { createConnection } from "node:net";
+import { join } from "node:path";
+import { test } from "node:test";
+import { refreshCopy } from "../../shadow-window.ts";
+import { connectJobserver, JobserverUnreachable } from "./client.ts";
+import { asked, closedAfter, madeUpDesk, socketPath, socketStateDir, UNIT_A } from "./desk.test.support.ts";
+import type { Answer } from "./desk.ts";
+import { jobserverSocket, serveJobserver } from "./socket.ts";
+
+async function served() {
+  const path = socketPath();
+  const made = madeUpDesk();
+  const server = await serveJobserver(path, made.desk);
+  closedAfter(() => server.close());
+  return { ...made, path, server };
+}
+
+/** Wait, by short turns, until `holds`. */
+async function until(holds: () => boolean): Promise<void> {
+  for (let turn = 0; turn < 500 && !holds(); turn++) await new Promise((done) => setTimeout(done, 2));
+  assert.ok(holds());
+}
+
+const leaseOf = (answer: Answer) => {
+  assert.ok(answer.ok, JSON.stringify(answer));
+  return answer.lease;
+};
+
+/** Send `text` on a raw connection to `path` and give the first line it answers. */
+const raw = (path: string, text: string): Promise<string> => new Promise((done, failed) => {
+  const socket = createConnection(path, () => socket.write(text));
+  socket.once("data", (chunk) => {
+    socket.destroy();
+    done(String(chunk).trim());
+  });
+  socket.once("error", failed);
+});
+
+test("HEY-143: the socket is the owner's alone, and answers the four ops", async () => {
+  const { path } = await served();
+  assert.equal(statSync(path).mode & 0o777, 0o600);
+  const client = await connectJobserver(path);
+  closedAfter(() => client.close());
+  assert.equal((await client.budget(1)).jobs, 14);
+  const lease = leaseOf(await client.acquire({ pid: 1, name: "suite", jobs: 2 }, () => assert.fail("it fits")));
+  assert.equal(lease.unit, UNIT_A);
+  assert.deepEqual(await client.release(lease.id), { ok: true });
+  assert.deepEqual(await client.release(lease.id), { ok: false, reason: `no lease ${lease.id}` });
+  assert.equal(await raw(path, `${JSON.stringify({ op: "heartbeat", lease: "none" })}\n`), JSON.stringify({ ok: false }));
+});
+
+test("HEY-143: closing a connection gives back its leases, but not a detached one", async () => {
+  const { desk, path } = await served();
+  const client = await connectJobserver(path);
+  leaseOf(await client.acquire({ pid: 1, name: "held", jobs: 1 }, () => {}));
+  const detached = leaseOf(await client.acquire({ pid: 1, name: "kept", jobs: 1, detached: true }, () => {}));
+  client.close();
+  await until(() => desk.leases().length === 1);
+  assert.deepEqual(desk.leases().map(({ id }) => id), [detached.id]);
+});
+
+test("HEY-143: an acquire that waits says why, and is answered when it fits", async () => {
+  const { desk, path } = await served();
+  const first = asked(desk, { pid: 2, jobs: 14, memoryBytes: 1 });
+  const client = await connectJobserver(path, 200);
+  closedAfter(() => client.close());
+  const said: string[] = [];
+  const pending = client.acquire({ pid: 1, name: "suite", jobs: 4, wait: true }, (reason) => said.push(reason));
+  await until(() => said.length === 1);
+  await new Promise((done) => setTimeout(done, 250));
+  assert.ok(first.answers[0]!.ok);
+  desk.release(first.answers[0]!.lease.id);
+  assert.equal(leaseOf(await pending).jobs, 4);
+  assert.deepEqual(said, ["waits for CPU: asks for 4 jobs, 1 free"]);
+});
+
+test("HEY-143: a connection that closes while it waits is given nothing", async () => {
+  const { desk, path } = await served();
+  const first = asked(desk, { pid: 2, jobs: 14, memoryBytes: 1 });
+  const client = await connectJobserver(path);
+  let waiting = false;
+  const pending = client.acquire({ pid: 1, name: "suite", jobs: 4, wait: true }, () => { waiting = true; });
+  await until(() => waiting);
+  client.close();
+  await assert.rejects(pending, JobserverUnreachable);
+  assert.ok(first.answers[0]!.ok);
+  desk.release(first.answers[0]!.lease.id);
+  assert.equal(desk.leases().length, 0);
+});
+
+test("HEY-143: a request that is none is refused, saying why", async () => {
+  const { path } = await served();
+  for (const line of ["not json", "[1]", "{\"op\":\"stop\"}"]) assert.match(await raw(path, `${line}\n`), /a request is one JSON object a line/);
+  const acquire = (over: Record<string, unknown>) => raw(path, `${JSON.stringify({ op: "acquire", pid: 1, name: "n", ...over })}\n`);
+  assert.match(await acquire({ pid: -1 }), /pid must be a process id/);
+  assert.match(await acquire({ name: "" }), /name must be a short non-empty text/);
+  for (const wrong of [{ jobs: 0 }, { memoryBytes: "1" }, { scope: 3 }, { wait: "yes" }, { detached: 1 }]) assert.match(await acquire(wrong), new RegExp(`${Object.keys(wrong)[0]} is not of its kind`));
+});
+
+test("HEY-143: an op or a lease that is no text is refused, and the jobserver goes on answering", async () => {
+  const { path } = await served();
+  for (const op of ["__proto__", "valueOf", "hasOwnProperty", "constructor", { toString: 1, valueOf: 1 }]) assert.match(await raw(path, `${JSON.stringify({ op })}\n`), /a request is one JSON object a line/);
+  for (const op of ["release", "heartbeat"]) assert.equal(JSON.parse(await raw(path, `${JSON.stringify({ op, lease: { toString: 1, valueOf: 1 } })}\n`)).ok, false);
+  assert.match(await raw(path, `${JSON.stringify({ op: "budget", pid: 1 })}\n`), /"ok":true/);
+});
+
+test("HEY-143: an error of the listening socket is told, not thrown", async () => {
+  const told: string[] = [];
+  const server = await serveJobserver(socketPath(), madeUpDesk().desk, (err) => told.push(err.message));
+  closedAfter(() => server.close());
+  server.server.emit("error", new Error("accept EMFILE"));
+  assert.deepEqual(told, ["accept EMFILE"]);
+});
+
+test("HEY-143: the socket in the state directory does not stop shadow-window copying it", async () => {
+  const live = socketStateDir();
+  writeFileSync(join(live, "queue.json"), "{}");
+  const server = await serveJobserver(jobserverSocket(live), madeUpDesk().desk);
+  closedAfter(() => server.close());
+  const copy = join(socketStateDir(), "copy");
+  refreshCopy({ liveDir: live, copyDir: copy });
+  assert.deepEqual([existsSync(join(copy, "queue.json")), existsSync(jobserverSocket(copy))], [true, false]);
+});
+
+test("HEY-143: a file a stopped instance left is replaced, and a socket that answers is not", async () => {
+  const path = socketPath();
+  writeFileSync(path, "");
+  const server = await serveJobserver(path, madeUpDesk().desk);
+  closedAfter(() => server.close());
+  await assert.rejects(serveJobserver(path, madeUpDesk().desk), /a jobserver already answers/);
+});
+
+test("HEY-143: a client of no jobserver, or of one that stopped, is told it cannot be reached", async () => {
+  const { path, server } = await served();
+  const client = await connectJobserver(path);
+  await server.close();
+  await assert.rejects(client.budget(1), JobserverUnreachable);
+  await assert.rejects(connectJobserver(path), JobserverUnreachable);
+});

@@ -36,7 +36,7 @@ export type MemorySeams = Readonly<{
 }>;
 
 /** A run's scope, or a heavy command's: the unit is what comes before the first `-` after `agent-org-run-`, which a run's id cannot hold. */
-const RUN_SCOPE = /^(agent-org-run-[^-]+)-.*\.scope$/;
+export const RUN_SCOPE = /^(agent-org-run-[^-]+)-.*\.scope$/;
 
 /** The machine's memory and its runs' as they are now. */
 export const readLiveMemory = (): Promise<MemoryReading> => readMemory(liveMemorySeams());

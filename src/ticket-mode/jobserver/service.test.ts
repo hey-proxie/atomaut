@@ -1,0 +1,141 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: none -- the host is made up, the state directory and socket are throwaway; nothing is spawned
+/** HEY-143: the instance's jobserver looks at the host, serves its socket, learns peaks, and never stops the instance */
+import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
+import { test } from "node:test";
+import { loadPeaks } from "../host-pressure/peaks.ts";
+import type { SampleSeams } from "../host-pressure/sample.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { connectJobserver, JobserverUnreachable } from "./client.ts";
+import { closedAfter, socketStateDir, UNIT_A } from "./desk.test.support.ts";
+import { Jobserver, processLives, unitOfProcess } from "./service.ts";
+import { jobserverSocket } from "./socket.ts";
+
+const ENTRY = { phase: "running", ticket: { key: "HEY-1", description: "", projectSummary: "github.com/me/atomaut", labels: [{ name: "Feature" }] } } as unknown as Entry;
+const QUEUE = { entries: [ENTRY] } as unknown as Queue;
+
+/** The host a test moves: its memory pressure, its scopes' memory, whether it can be read, and the clock. */
+type Host = { some: number; scopes: Record<string, number>; broken?: boolean; clock: number };
+
+/** A jobserver over `host` that keeps its socket and peaks in `stateDir`, and what it logs. */
+function made(host: Host, stateDir: string = socketStateDir()) {
+  const logged: string[] = [];
+  const keys = () => ({ queue: QUEUE, clones: ["atomaut"], plans: false });
+  const jobserver = new Jobserver({ stateDir, keys, log: (line) => logged.push(line), seams: seams(host), unitOf: () => UNIT_A, isAlive: () => true });
+  return { jobserver, logged, stateDir };
+}
+
+/** The reads of the machine `host`. */
+function seams(host: Host): SampleSeams {
+  return { ...cgroups(host), ...figures(host), pressure: async () => psiOf(host) };
+}
+
+/** The slice and its scopes, as `host` has them. */
+const cgroups = (host: Host): Pick<SampleSeams, "sliceDir" | "list" | "read"> => ({
+  sliceDir: async () => "/slice",
+  list: async () => Object.keys(host.scopes),
+  read: async (path) => (path.endsWith("memory.current") ? `${host.scopes[path.split("/")[2]!]}\n` : ""),
+});
+
+/** The rest of what a sample reads of `host`. */
+const figures = (host: Host): Pick<SampleSeams, "meminfo" | "load" | "cores" | "freeBytes" | "now"> => ({
+  meminfo: async () => "MemTotal: 32000000 kB\nMemAvailable: 24000000 kB\nSwapTotal: 0 kB\nSwapFree: 0 kB\n",
+  load: () => 1,
+  cores: () => 8,
+  freeBytes: () => 1000,
+  now: () => host.clock,
+});
+
+/** The pressure file of a host that stalls `some` percent. Throws when it is `broken`. */
+function psiOf({ broken, some }: Host): string {
+  if (broken) throw new Error("ENOENT: no /proc/pressure");
+  return `some avg10=${some} avg60=0.00 avg300=0.00 total=0\n`;
+}
+
+test("HEY-143: the started jobserver serves its socket with the host as it was last looked at, and stops", async () => {
+  const host = { some: 0, scopes: {}, clock: 0 };
+  const { jobserver, stateDir } = made(host);
+  await jobserver.start();
+  closedAfter(() => jobserver.close());
+  const client = await connectJobserver(jobserverSocket(stateDir));
+  assert.deepEqual([(await client.budget(1)).state, (await client.budget(1)).jobs], ["calm", 7]);
+  host.some = 50;
+  await jobserver.tick();
+  assert.equal((await client.budget(1)).state, "pressure");
+  assert.deepEqual([jobserver.view().budget.state, jobserver.view().runs], ["pressure", 1]);
+  await jobserver.close();
+  await assert.rejects(connectJobserver(jobserverSocket(stateDir)), JobserverUnreachable);
+});
+
+test("HEY-143: the view names the leases without their process or scope", async () => {
+  const { jobserver, stateDir } = made({ some: 0, scopes: {}, clock: 5 });
+  await jobserver.start();
+  closedAfter(() => jobserver.close());
+  const client = await connectJobserver(jobserverSocket(stateDir));
+  closedAfter(() => client.close());
+  const answer = await client.acquire({ pid: 1, name: "suite", jobs: 2, memoryBytes: 10 }, () => {});
+  assert.ok(answer.ok);
+  assert.deepEqual(jobserver.view().leases, [{ id: answer.lease.id, unit: UNIT_A, name: "suite", jobs: 2, memoryBytes: 10, at: 5 }]);
+});
+
+test("HEY-143: when a run's scopes are gone its peak is written under its kind, and a command's under its name", async () => {
+  const run = `${UNIT_A}-1.scope`;
+  const command = `${UNIT_A}-cmd-2.scope`;
+  const host = { some: 0, scopes: { [run]: 1000 } as Record<string, number>, clock: 0 };
+  const { jobserver, stateDir } = made(host);
+  await jobserver.start();
+  closedAfter(() => jobserver.close());
+  const client = await connectJobserver(jobserverSocket(stateDir));
+  closedAfter(() => client.close());
+  await client.acquire({ pid: 1, name: "suite", jobs: 1, memoryBytes: 10, scope: command }, () => {});
+  host.scopes = { [run]: 1000, [command]: 5000 };
+  await jobserver.tick();
+  host.scopes = {};
+  await jobserver.tick();
+  const peaks = loadPeaks(stateDir);
+  assert.deepEqual(Object.keys(peaks).sort(), ["cmd:suite", "run:worker:atomaut/Feature"]);
+  assert.deepEqual([peaks["cmd:suite"]![0]!.memoryBytes, peaks["run:worker:atomaut/Feature"]![0]!.memoryBytes], [5000, 6000]);
+});
+
+test("HEY-143: a host that cannot be read is said once, and everything is then granted on a local estimate", async () => {
+  const host = { some: 0, scopes: {}, clock: 0, broken: true };
+  const { jobserver, logged, stateDir } = made(host);
+  await jobserver.start();
+  closedAfter(() => jobserver.close());
+  await jobserver.tick();
+  assert.deepEqual(logged, ["jobserver: the host's pressure cannot be read, so nothing is held back and each budget is a local estimate: ENOENT: no /proc/pressure"]);
+  const client = await connectJobserver(jobserverSocket(stateDir));
+  closedAfter(() => client.close());
+  assert.deepEqual(await client.budget(1), { jobs: 8, memoryBytes: 1000, state: null, reason: "no pressure figures on this host: local estimate" });
+  assert.ok((await client.acquire({ pid: 1, name: "n", jobs: 64 }, () => {})).ok);
+  host.broken = false;
+  await jobserver.tick();
+  host.broken = true;
+  await jobserver.tick();
+  assert.equal(logged.length, 2);
+});
+
+test("HEY-143: a socket that cannot be served is logged, and the jobserver starts all the same", async () => {
+  const stateDir = socketStateDir();
+  mkdirSync(jobserverSocket(stateDir));
+  const { jobserver, logged } = made({ some: 0, scopes: {}, clock: 0 }, stateDir);
+  await jobserver.start();
+  closedAfter(() => jobserver.close());
+  assert.match(logged[0]!, /^jobserver: its socket cannot be served, so each worker estimates its own budget: /);
+  assert.equal(jobserver.view().budget.state, "calm");
+});
+
+test("HEY-143: a process is in the run its cgroup's scope is named after", () => {
+  const cgroup = (path: string) => () => `0::${path}\n`;
+  const slice = "/user.slice/user-1000.slice/user@1000.service/agent.slice/agent-org-runs.slice";
+  assert.equal(unitOfProcess(5, cgroup(`${slice}/agent-org-run-HEY_1-123.scope`)), "agent-org-run-HEY_1");
+  assert.equal(unitOfProcess(5, cgroup(`${slice}/agent-org-run-HEY_1-cmd-9.scope`)), "agent-org-run-HEY_1");
+  assert.equal(unitOfProcess(5, cgroup("/user.slice/session-3.scope")), null);
+  assert.equal(unitOfProcess(5, () => { throw new Error("gone"); }), null);
+});
+
+test("HEY-143: a process that lives is told from one that cannot be", () => {
+  assert.equal(processLives(process.ppid), true);
+  assert.equal(processLives(2 ** 30), false);
+});

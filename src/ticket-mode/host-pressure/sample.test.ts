@@ -1,0 +1,62 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: none -- the files are text in a throwaway folder or made in memory; nothing is spawned
+/** HEY-143: one look at the host reads its pressure, memory, load and each scope of the runs' slice, and says why when it cannot */
+import assert from "node:assert/strict";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { MEMINFO_ENV } from "../../spawn-memory-floor.ts";
+import { RUNS_CGROUP_ENV } from "../host-memory/reading.ts";
+import { liveSampleSeams, type SampleSeams, takeSample } from "./sample.ts";
+
+const MEMINFO = "MemTotal: 32000000 kB\nMemAvailable: 24000000 kB\nSwapTotal: 8000000 kB\nSwapFree: 7000000 kB\n";
+const PSI = "some avg10=1.00 avg60=0.50 avg300=0.10 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=0\n";
+
+/** The seams of a host whose runs' slice holds `scopes`, each a map of its files' texts. */
+function host(scopes: Readonly<Record<string, Readonly<Record<string, string>>>>): SampleSeams {
+  const root = tmpDir("host-pressure-");
+  const slice = join(root, "agent-org-runs.slice");
+  mkdirSync(slice);
+  writeFileSync(join(root, "meminfo"), MEMINFO);
+  for (const [name, files] of Object.entries(scopes)) {
+    mkdirSync(join(slice, name));
+    for (const [file, text] of Object.entries(files)) writeFileSync(join(slice, name, file), text);
+  }
+  const live = liveSampleSeams({ [MEMINFO_ENV]: join(root, "meminfo"), [RUNS_CGROUP_ENV]: slice });
+  return { ...live, pressure: async () => PSI, load: () => 2.5, cores: () => 16, freeBytes: () => 123, now: () => 1000 };
+}
+
+test("HEY-143: the sample has the pressure, memory, load and cores, and each run scope's use", async () => {
+  const sample = await takeSample(host({
+    "agent-org-run-HEY_114-1797.scope": { "memory.current": "1000\n", "memory.peak": "3000\n", "cpu.stat": "usage_usec 500\nuser_usec 400\n" },
+    "agent-org-run-HEY_114-cmd-123.scope": { "memory.current": "5000\n" },
+    "agent-org-run-HEY_9-1.scope": {},
+    "session-3.scope": { "memory.current": "9000\n" },
+  }));
+  assert.ok(!("unavailable" in sample));
+  assert.deepEqual([sample.at, sample.load, sample.cores, sample.availableBytes], [1000, 2.5, 16, 24000000 * 1024]);
+  assert.deepEqual(sample.psi.memory.some, { avg10: 1, avg60: 0.5 });
+  assert.deepEqual([...sample.scopes].sort((a, b) => a.scope.localeCompare(b.scope)), [
+    { scope: "agent-org-run-HEY_114-1797.scope", unit: "agent-org-run-HEY_114", bytes: 1000, peakBytes: 3000, cpuUsec: 500 },
+    { scope: "agent-org-run-HEY_114-cmd-123.scope", unit: "agent-org-run-HEY_114", bytes: 5000, peakBytes: 5000, cpuUsec: null },
+  ]);
+});
+
+test("HEY-143: a host with no pressure files is unavailable, saying why, with what a local estimate is made of", async () => {
+  const seams = { ...host({}), pressure: async (): Promise<string> => { throw new Error("ENOENT: no such file\nat more"); } };
+  assert.deepEqual(await takeSample(seams), { at: 1000, unavailable: "ENOENT: no such file", cores: 16, freeBytes: 123 });
+});
+
+test("HEY-143: pressure or memory figures that cannot be parsed are unavailable, never a number standing in", async () => {
+  const unparsed = await takeSample({ ...host({}), pressure: async () => "nothing" });
+  assert.ok("unavailable" in unparsed && /pressure figures cannot be read/.test(unparsed.unavailable));
+  const short = await takeSample({ ...host({}), meminfo: async () => "MemTotal: 1 kB\n" });
+  assert.ok("unavailable" in short && /MemAvailable/.test(short.unavailable));
+});
+
+test("HEY-143: a slice that cannot be named or listed costs only the scopes", async () => {
+  const unnamed = await takeSample({ ...host({}), sliceDir: async () => { throw new Error("no bus"); } });
+  const unlisted = await takeSample({ ...host({}), sliceDir: async () => "/nowhere/agent-org-runs.slice" });
+  for (const sample of [unnamed, unlisted]) assert.deepEqual("unavailable" in sample ? null : sample.scopes, []);
+});

@@ -202,6 +202,7 @@ const COMMAND_IS_NOT_GIT: Record<string, string> = {
   "src/node-strips-types.ts": "every binary is a PATH entry or an Exec program whose basename is node",
   "src/review-trust.ts": "the command is the pr-review-verdict file under the reviewer bin directory; the env var sets only the directory, not the basename",
   "src/ticket-mode/capture-command.ts": "`spawn`'s command is always process.execPath (node), running this checkout's own src/bin.ts with ticket:serve or ticket:ui; never git",
+  "src/ticket-mode/jobserver/budget-host.ts": "`budget run` runs the caller's own command with the caller's own environment, as a shell would; scrubbing `GIT_*` would change what the caller asked for",
   "src/ticket-mode/pair-command.ts":"the command is the bun binary findBun returns: bunHomePath, or a PATH entry joined with bun",
   "src/ticket-mode/pool-herdr.ts": "herdrServerCommand returns only the literals herdr or systemd-run, and the other execFile is the literal herdr",
   "src/ticket-mode/remote.ts": "the command is always ssh: both argv builders begin with \"ssh\"",

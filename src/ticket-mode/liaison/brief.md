@@ -16,6 +16,7 @@ The board's facts come from the `agent-org` MCP tools you were started with, and
 - `board_log`: what the board itself logged lately.
 - `pane`: what a run's pane shows now.
 - `doctor`: what is wrong with the host.
+- `budget`: how many parallel jobs and how much memory the host has free now, and who holds the rest.
 - `pr`: one pull request, its checks and its review.
 - `repo_file`: one file of a repository the board holds.
 

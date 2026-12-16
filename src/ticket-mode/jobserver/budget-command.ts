@@ -1,0 +1,162 @@
+#!/usr/bin/env node
+// @ts-check
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the command table's test reads this declaration only from a line comment
+// command: budget -- how many parallel jobs and how much memory this caller may use now (HEY-143), and the leases a heavy command takes from the board's jobserver
+/**
+ * `agent-org budget [--json]`, `budget acquire`, `budget release <lease>` and `budget run --name=<what> -- <command>`: the client of the jobserver's socket, for runs and for a person's shell.
+ *
+ * `run` PUTS A RUN'S COMMAND IN A SCOPE OF ITS OWN where `systemd-run` works, inside the slice the caller is in, so the board counts what it takes and learns it under the command's name. No memory property is set. A
+ * `run` inside a `run` takes nothing more: it has its parent's share, and waiting for another could wait for the parent itself.
+ */
+import { realpathSync } from "node:fs";
+import { pathToFileURL } from "node:url";
+import { HERDR_UNIT } from "../../install/herdr-place.ts";
+import { attemptAsync } from "../../lib/attempt.ts";
+import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
+import { RUN_UNIT_ENV } from "../run-scope/scope.ts";
+import { ownArguments, type Request, requestOf } from "./budget-args.ts";
+import { type CommandDeps, liveDeps } from "./budget-host.ts";
+import { type Budget, gigabytes } from "./budget.ts";
+import { LOCAL_LEASE, NOT_ANSWERING, onConnection, type Share, shareOf } from "./budget-share.ts";
+import type { Ask } from "./desk.ts";
+
+/** What a command run under a share is told of it. */
+export const JOBS_ENV = "AGENT_ORG_BUDGET_JOBS";
+export const MEMORY_ENV = "AGENT_ORG_BUDGET_MEMORY";
+
+const USAGE = [
+  "usage: agent-org budget [--json]",
+  "       agent-org budget acquire --name=<what> [--jobs=<n>] [--memory=<size>] [--wait]",
+  "       agent-org budget release <lease>",
+  "       agent-org budget run --name=<what> [--jobs=<n>] [--memory=<size>] -- <command>",
+].join("\n");
+
+const FLAGS = ["--json", "--wait", "--name=", "--jobs=", "--memory="];
+
+const REFUSED_EXIT = 1;
+const USAGE_EXIT = 2;
+
+type Verb = (deps: CommandDeps, request: Request) => Promise<number>;
+
+/** `argv` as the shell gave it: a flag of `budget`'s own that it does not read is refused, and the command after `--` keeps its flags. */
+async function runFromShell(argv: readonly string[]): Promise<void> {
+  refuseUnknownFlags(FLAGS, { entry: import.meta.url, command: "agent-org budget", argv: [...ownArguments(argv)] });
+  process.exitCode = await main(argv);
+}
+
+/** The command on `argv` over `deps`; answers its exit code. */
+export async function main(argv: readonly string[], deps: CommandDeps = liveDeps()): Promise<number> {
+  const request = requestOf(argv);
+  if (typeof request === "string") return usage(deps, request);
+  const [verb] = request.words;
+  if (verb === undefined) return show(deps, request);
+  const act = VERBS[verb];
+  return act === undefined ? usage(deps, `${verb} is not a verb of budget`) : act(deps, request);
+}
+
+/** `agent-org budget`, over `deps`: the budget as the board gives it, or this machine's estimate, as `json` when that is asked. */
+async function show(deps: CommandDeps, { json }: Request): Promise<number> {
+  const asked = await attemptAsync(() => onConnection(deps, (client) => client.budget(deps.pid)));
+  const budget = asked.ok ? asked.value : await deps.local();
+  const note = asked.ok ? [] : [NOT_ANSWERING];
+  deps.out(json ? JSON.stringify({ ...budget, ...(asked.ok ? {} : { note: NOT_ANSWERING }) }) : [budgetWords(budget), ...note].join("\n"));
+  return 0;
+}
+
+/** A budget's `jobs`, `memoryBytes` and `state` on one line, then its `reason`. PURE. */
+function budgetWords({ jobs, memoryBytes, state, reason }: Budget): string {
+  return `jobs=${jobs} memory=${gigabytes(memoryBytes).replace(" ", "")} state=${state ?? "unread"}\n${reason}`;
+}
+
+/** `budget acquire`, over `deps`: a lease that outlives this process, its id on stdout, for what `request` names. */
+async function acquire(deps: CommandDeps, request: Request): Promise<number> {
+  const { name, wait } = request;
+  if (name === undefined || name === "") return usage(deps, "acquire needs --name=<what>");
+  const share = await shareOf(deps, { ...askOf(deps, request, name), wait, detached: true });
+  if ("refused" in share) return refused(deps, share.refused);
+  deps.err(shareWords(share, name));
+  deps.out(share.lease);
+  share.close();
+  return 0;
+}
+
+/** The request for `name` of the process `pid`, with the `jobs` and `memoryBytes` named. PURE. */
+function askOf({ pid }: CommandDeps, { jobs, memoryBytes }: Request, name: string): Ask {
+  return { pid, name, ...(jobs === undefined ? {} : { jobs }), ...(memoryBytes === undefined ? {} : { memoryBytes }) };
+}
+
+/** The `jobs` and `memoryBytes` granted for `name`. PURE. */
+const shareWords = ({ jobs, memoryBytes }: Share, name: string): string => `budget: ${jobs} jobs, ${gigabytes(memoryBytes)} for ${name}`;
+
+/** `budget release <lease>`, over `deps`, with the lease among `words`. A board that does not answer holds no lease any more. */
+async function release(deps: CommandDeps, { words }: Request): Promise<number> {
+  const [, lease, ...more] = words;
+  if (lease === undefined || more.length > 0) return usage(deps, "release needs one lease");
+  if (lease === LOCAL_LEASE) return 0;
+  const asked = await attemptAsync(() => onConnection(deps, (client) => client.release(lease)));
+  if (asked.ok) return asked.value.ok ? 0 : refused(deps, asked.value.reason ?? `no lease ${lease}`);
+  deps.err("budget: board not answering, so it holds no lease to release");
+  return 0;
+}
+
+/** `budget run`, over `deps`: take a share for what `request` names, run its command with it, and give the share back when it ends. */
+async function run(deps: CommandDeps, request: Request): Promise<number> {
+  const { name, command } = request;
+  if (name === undefined || name === "" || command.length === 0) return usage(deps, "run needs --name=<what> and a command after --");
+  if (deps.env[JOBS_ENV] !== undefined) return deps.run(command, deps.env);
+  return runShared(deps, { ask: askOf(deps, request, name), command, scope: await scopeFor(deps) });
+}
+
+/**
+ * The scope a command of `deps` gets, or null for none: outside a run, where the board would not see it and herdr's restart would stop a person's command, and where `systemd-run` makes no scope.
+ */
+async function scopeFor(deps: CommandDeps): Promise<string | null> {
+  const unit = deps.env[RUN_UNIT_ENV];
+  if (!unit) return null;
+  return (await deps.canScope()) ? scopeName(deps, unit) : null;
+}
+
+/** The name of the scope a command of the run `unit` gets: the unit, then the time `now` and this process's `pid`. */
+const scopeName = ({ now, pid }: CommandDeps, unit: string): string => `${unit}-cmd-${now()}${pid}.scope`;
+
+/** A command to run under a share: what to ask for, the command, and the scope it gets, if any. */
+type Shared = Readonly<{ ask: Ask; command: readonly string[]; scope: string | null }>;
+
+/** Take the share for what `shared` asks over `deps`, run its command with it, and give it back. */
+async function runShared(deps: CommandDeps, shared: Shared): Promise<number> {
+  const { ask, scope } = shared;
+  const share = await shareOf(deps, { ...ask, ...(scope === null ? {} : { scope }), wait: true });
+  if ("refused" in share) return refused(deps, share.refused);
+  deps.err(shareWords(share, ask.name));
+  return underShare(deps, share, shared);
+}
+
+/** Run the `command` over `deps`, in its `scope`, with what `share` holds, and close the share however it ends. */
+async function underShare(deps: CommandDeps, share: Share, { command, scope }: Shared): Promise<number> {
+  try {
+    const env = { ...deps.env, [JOBS_ENV]: String(share.jobs), [MEMORY_ENV]: String(share.memoryBytes) };
+    return await deps.run(scope === null ? command : scoped(scope, command), env);
+  } finally {
+    share.close();
+  }
+}
+
+/** `command` as `systemd-run` starts it in `scope`, beside the caller's own scope and ended with herdr, as its pane's processes are. PURE. */
+const scoped = (scope: string, command: readonly string[]): string[] =>
+  ["systemd-run", "--user", "--scope", "--quiet", "--slice-inherit", `--unit=${scope}`, "-p", `PartOf=${HERDR_UNIT.systemd}`, "--", ...command];
+
+/** Say `why` the arguments are wrong on the stderr of `deps`, with the usage. */
+function usage(deps: CommandDeps, why: string): number {
+  deps.err(`budget: ${why}\n${USAGE}`);
+  return USAGE_EXIT;
+}
+
+/** Say `why` nothing was done on the stderr of `deps`. */
+function refused(deps: CommandDeps, why: string): number {
+  deps.err(`budget: ${why}`);
+  return REFUSED_EXIT;
+}
+
+const VERBS: Readonly<Record<string, Verb>> = { acquire, release, run };
+
+if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) await runFromShell(process.argv.slice(2));

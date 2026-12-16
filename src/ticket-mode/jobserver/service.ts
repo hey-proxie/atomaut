@@ -1,0 +1,149 @@
+// @ts-check
+/**
+ * The instance's jobserver (HEY-143): it looks at the host every few seconds, says whether it is calm, busy or under pressure, learns what each run and command took, and serves leases on the socket. It changes
+ * nothing about what the board starts.
+ *
+ * IT NEVER STOPS THE INSTANCE: a socket that cannot be served is logged, and the workers then estimate for themselves. A host that cannot be read is said once, and every request is then granted as before.
+ */
+import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { attempt, attemptAsync, messageOf } from "../../lib/attempt.ts";
+import type { BudgetView } from "../budget-route.ts";
+import { RUN_SCOPE } from "../host-memory/reading.ts";
+import { commandKey, loadPeaks, type Peak, peakLearner, type Peaks, savePeaks, withPeak } from "../host-pressure/peaks.ts";
+import { type KeySource, runKeysOf } from "../host-pressure/run-keys.ts";
+import { type HostSample, liveSampleSeams, type Sample, SAMPLE_MS, type SampleSeams, takeSample } from "../host-pressure/sample.ts";
+import { type PressureState, pressureState } from "../host-pressure/state.ts";
+import { liveRunCount } from "../queue/live-runs.ts";
+import { Desk } from "./desk.ts";
+import { type JobserverSocket, jobserverSocket, serveJobserver } from "./socket.ts";
+
+/** What the jobserver is made of: where its socket and peaks live, the board's queue and repositories, where it logs, and its reads of the machine (the real ones when absent). */
+export type JobserverOptions = Readonly<{
+  stateDir: string;
+  keys: () => KeySource;
+  log: (line: string) => void;
+  seams?: SampleSeams;
+  unitOf?: (pid: number) => string | null;
+  isAlive?: (pid: number) => boolean;
+}>;
+
+export class Jobserver {
+  readonly #options: JobserverOptions;
+  readonly #seams: SampleSeams;
+  readonly #desk: Desk;
+  readonly #learn: (sample: HostSample) => void;
+  #sample: Sample;
+  #pressure: PressureState | null = null;
+  #peaks: Peaks;
+  #socket: JobserverSocket | null = null;
+  #timer: NodeJS.Timeout | null = null;
+  #unreadSaid = false;
+  #unsavedSaid = false;
+  #looking = false;
+
+  /** A jobserver of `options`, not yet started. */
+  constructor(options: JobserverOptions) {
+    this.#options = options;
+    this.#seams = options.seams ?? liveSampleSeams();
+    this.#sample = { at: this.#seams.now(), unavailable: "the host has not been looked at yet", cores: this.#seams.cores(), freeBytes: this.#seams.freeBytes() };
+    this.#peaks = loadPeaks(options.stateDir);
+    this.#desk = this.#newDesk();
+    this.#learn = this.#newLearner();
+  }
+
+  /** Look at the host, serve the socket, and go on looking every {@link SAMPLE_MS}. */
+  async start(): Promise<void> {
+    await this.tick();
+    const served = await attemptAsync(() => serveJobserver(jobserverSocket(this.#options.stateDir), this.#desk, (err) => this.#options.log(`jobserver: its socket failed: ${firstLine(err)}`)));
+    if (served.ok) this.#socket = served.value;
+    else this.#options.log(`jobserver: its socket cannot be served, so each worker estimates its own budget: ${firstLine(served.error)}`);
+    this.#timer = setInterval(() => void this.tick(), SAMPLE_MS);
+    this.#timer.unref();
+  }
+
+  /** One look, never two at once: the state, the learning and the leases brought up to date. Never rejects, so the timer that runs it cannot end the instance. */
+  async tick(): Promise<void> {
+    if (this.#looking) return;
+    this.#looking = true;
+    const looked = await attemptAsync(() => this.#look());
+    if (!looked.ok) this.#options.log(`jobserver: a look at the host failed: ${firstLine(looked.error)}`);
+    this.#looking = false;
+  }
+
+  /** What `GET /api/budget` answers. */
+  view(): BudgetView {
+    const leases = this.#desk.leases().map(({ id, unit, name, jobs, memoryBytes, at }) => ({ id, unit, name, jobs, memoryBytes, at }));
+    return { budget: this.#desk.budget(null), runs: this.#runs(), leases };
+  }
+
+  async close(): Promise<void> {
+    if (this.#timer !== null) clearInterval(this.#timer);
+    await this.#socket?.close();
+  }
+
+  async #look(): Promise<void> {
+    this.#judge(await takeSample(this.#seams));
+    if (!("unavailable" in this.#sample)) this.#learn(this.#sample);
+    this.#desk.sweep();
+  }
+
+  /** Take `sample` as how the host is now. */
+  #judge(sample: Sample): void {
+    this.#sample = sample;
+    if ("unavailable" in sample) return this.#unread(sample.unavailable);
+    this.#unreadSaid = false;
+    this.#pressure = pressureState(sample, this.#pressure);
+  }
+
+  /** The host cannot be read, for `why`: that is said once while it lasts. */
+  #unread(why: string): void {
+    if (!this.#unreadSaid) this.#options.log(`jobserver: the host's pressure cannot be read, so nothing is held back and each budget is a local estimate: ${why}`);
+    this.#unreadSaid = true;
+    this.#pressure = null;
+  }
+
+  #runs(): number {
+    return liveRunCount(this.#options.keys().queue);
+  }
+
+  #newDesk(): Desk {
+    return new Desk({
+      look: () => ({ sample: this.#sample, state: this.#pressure, runs: this.#runs() }),
+      peaks: () => this.#peaks,
+      unitOf: this.#options.unitOf ?? ((pid) => unitOfProcess(pid)),
+      isAlive: this.#options.isAlive ?? processLives,
+      now: this.#seams.now,
+      newId: () => randomBytes(4).toString("hex"),
+    });
+  }
+
+  #newLearner(): (sample: HostSample) => void {
+    const command = (scope: string): string[] => this.#desk.leases().filter((lease) => lease.scope === scope).map((lease) => commandKey(lease.name));
+    return peakLearner({ run: (unit) => runKeysOf(this.#options.keys(), unit), command }, (keys, peak) => this.#keep(keys, peak));
+  }
+
+  /** Add `peak` under each of `keys`, and write the file. A refused write is said once while it lasts. */
+  #keep(keys: readonly string[], peak: Peak): void {
+    this.#peaks = keys.reduce((peaks, key) => withPeak(peaks, key, peak), this.#peaks);
+    const saved = attempt(() => savePeaks(this.#options.stateDir, this.#peaks));
+    if (!saved.ok && !this.#unsavedSaid) this.#options.log(`jobserver: the learnt peaks cannot be written: ${firstLine(saved.error)}`);
+    this.#unsavedSaid = !saved.ok;
+  }
+}
+
+/** The first line of what `err` says. PURE. */
+const firstLine = (err: unknown): string => messageOf(err).split("\n")[0]!;
+
+/** The run's unit of the scope the process `pid` is in, as `read` reads `/proc`, or null for a process in no run's scope. */
+export function unitOfProcess(pid: number, read: (path: string) => string = (path) => readFileSync(path, "utf8")): string | null {
+  const cgroup = attempt(() => /^0::(.*)$/m.exec(read(`/proc/${pid}/cgroup`))?.[1] ?? "");
+  if (!cgroup.ok) return null;
+  return RUN_SCOPE.exec(cgroup.value.slice(cgroup.value.lastIndexOf("/") + 1))?.[1] ?? null;
+}
+
+/** Whether the process `pid` lives. */
+export function processLives(pid: number): boolean {
+  const signalled = attempt(() => process.kill(pid, 0));
+  return signalled.ok || (signalled.error as NodeJS.ErrnoException).code === "EPERM";
+}

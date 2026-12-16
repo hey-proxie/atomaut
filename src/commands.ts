@@ -20,6 +20,7 @@ export const COMMANDS = {
   "board:settle": "settle-closed-rows.ts",
   "board:summary-check": "board-summary-check.ts",
   "branches:inventory": "branch-inventory-report.ts",
+  "budget": "ticket-mode/jobserver/budget-command.ts",
   "branches:stranded": "stranded-branches.ts",
   "chairman:reply": "messaging/reply-cli.ts",
   "command:check": "install/shell-command-cli.ts",

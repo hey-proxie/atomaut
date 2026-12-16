@@ -182,6 +182,13 @@ test("A11-555: rerun_checks and ask_rebase are offered, are listed, and, generic
   assert.ok(!OWN_TOOL_NAMES.includes("rerun_checks" as never) && !OWN_TOOL_NAMES.includes("ask_rebase" as never));
 });
 
+test("HEY-143: budget is offered before the pane tools, is listed, and, a generic name, is refused to a run only under agent-org", () => {
+  const names = boardTools(fakeBoard({})).map(({ name }) => name);
+  assert.equal(names[names.indexOf("pane") - 1], "budget");
+  assert.ok(MCP_TOOL_NAMES.includes("budget"));
+  assert.ok(!OWN_TOOL_NAMES.includes("budget"));
+});
+
 test("HEY-109: release_repo is offered last, is listed, needs confirm, and, a name no other server is likely to use, is refused to a run under any server name", () => {
   const tools = boardTools(fakeBoard({}));
   assert.equal(tools.at(-1)?.name, "release_repo");

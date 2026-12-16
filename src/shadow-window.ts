@@ -25,7 +25,7 @@
 // or refusal row first). Never a state file or the handoff queue; the live directory is read and never written -- EXCEPT the window's
 // marker, which `--arm` creates and the window's own end removes, and which nothing else here touches. The record path and the
 // copy path are both refused when they resolve inside the live directory, because either would be a write there.
-import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync }
+import { appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync }
   from "node:fs";
 import { execFileSync, spawnSync } from "node:child_process";
 import { dirname, join, relative, resolve, isAbsolute, sep } from "node:path";
@@ -302,6 +302,9 @@ export function gapRow({ gap, tickMs, last, rows, now, bootId }: {
     lastMissingUtc: new Date(tickMs - TICK_INTERVAL_MS).toISOString(), causes };
 }
 
+/** Whether `source` is copied: all but a socket, such as the jobserver's (HEY-143), which `cpSync` cannot copy and a gate does not read. */
+const isCopied = (source: string): boolean => !lstatSync(source).isSocket();
+
 /**
  * Empty `copyDir` and refill it from `liveDir`, so the candidate reads what the live gate read. Refuses a non-empty
  * directory this runner did not make: emptying one it did not make is how a mistyped path deletes somebody's files.
@@ -316,7 +319,7 @@ export function refreshCopy({ liveDir, copyDir }: { liveDir: string; copyDir: st
   }
   for (const name of held) rmSync(join(copyDir, name), { recursive: true, force: true });
   for (const name of readdirSync(liveDir)) {
-    if (name !== READS_DIR) cpSync(join(liveDir, name), join(copyDir, name), { recursive: true, dereference: true });
+    if (name !== READS_DIR) cpSync(join(liveDir, name), join(copyDir, name), { recursive: true, dereference: true, filter: isCopied });
   }
   writeFileSync(join(copyDir, COPY_MARKER), "made by shadow-window.ts; emptied and refilled from the live directory every tick\n");
 }
