@@ -38,12 +38,12 @@ export const DECISION_ASK_OPENING = "The reviewer asks for a decision on ";
 
 /**
  * The words `reason` of a stop the BOARD raised, as a card and the run log say them (HEY-136): unchanged when they already start with an item's label or "Off the escalation list:", under `contradicts` for a reviewer's ask for a decision,
- * and else off the list. A board stop that is a failure and no question reads so, so that its cause is fixed. Words a run itself wrote pass the `asked` item it named ({@link itemAsked}). Applying it twice is applying it
+ * and else off the list. A board stop that is a failure and no question reads so, so that its cause is fixed. Words a run itself wrote pass the `item` it named ({@link itemAsked}). Applying it twice is applying it
  * once. PURE.
  */
-export function boardStopReason(reason: string, asked?: string): string {
+export function boardStopReason(reason: string, item?: string): string {
   if (reason.startsWith(OFF_LIST_PREFIX) || ESCALATION_ITEMS.some(({ label }) => reason.startsWith(`${label} —`))) return reason;
-  return escalationReason(asked ?? (reason.startsWith(DECISION_ASK_OPENING) ? "contradicts" : undefined), reason);
+  return escalationReason(item ?? (reason.startsWith(DECISION_ASK_OPENING) ? "contradicts" : undefined), reason);
 }
 
 /**
