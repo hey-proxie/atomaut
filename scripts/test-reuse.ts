@@ -15,6 +15,7 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { checkCacheDirectory } from "../src/lib/check-stamp.ts";
 import type { ImporterMap, SourceText } from "./rstest/import-graph.ts";
 import { selectTests, type TestSelection } from "./rstest/select-tests.ts";
 
@@ -105,7 +106,7 @@ function reserveSummaryPath(root: string): string {
 }
 
 /** The directory beside the ESLint and tsc caches that holds the record, in the checkout at `root`. */
-export const reuseDirectory = (root: string): string => join(root, "node_modules", ".cache", "check-changed");
+export const reuseDirectory = checkCacheDirectory;
 
 /** Where the record of the checkout at `root` is. */
 export const recordPathOf = (root: string): string => join(reuseDirectory(root), "last-run.json");

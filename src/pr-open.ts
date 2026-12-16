@@ -63,6 +63,7 @@ import { outsideRegionDeclarations, regionPassLine, regionRefusalText, standingA
 import { HOME_CHECKOUT, TICKET_ONLY_CHECKOUT, homeProjectDeclaration } from "./project-config.ts";
 import { statedRepository } from "./row-file/issue-body-and-region-checks.ts";
 import { leakRefusalReason } from "./lib/leak-patterns.ts";
+import { baseFrom, ORIGIN_HEAD_ARGS } from "./lib/diff-base.ts";
 import { sandboxGitEnv } from "./lib/git-env.ts";
 import { REPO } from "./project-identity.ts";
 import { SESSION_PREFIX } from "./project-vocabulary.ts";
@@ -106,9 +107,6 @@ export type OpenPull = { number: number; body: string; };
 
 /** agent-org#923: a `Refs` line of a pull request body, which names a row without closing it. */
 const REFS_LINE = /^\s*Refs\b.*$/gm;
-
-/** The `git` arguments that read the branch `origin/HEAD` names. */
-export const ORIGIN_HEAD_ARGS: string[] = ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"];
 
 const MUTATE_COMMAND = /^p?npm run mutate(?:\s|$)/;
 
@@ -224,7 +222,7 @@ export const MACHINERY_PATHS: readonly RegExp[] = Object.freeze([
   /^src\/(arm-pr|auto-arm-sweep|pr-armed-state|pr-hold|pr-hold-state|merge-queue|merge-guard)\.ts$/, /^src\/merge-guard\//, /^\.github\/workflows\/auto-arm\.yml$/,
   /^src\/release-[^/]+\.ts$/, /^src\/update-tool\.ts$/, /^\.github\/workflows\/release\.yml$/,
   /^src\/host-config\.ts$/, /^host\/gh$/,
-  /^src\/(org-health|pr-open)\.ts$/, // the canary and its own enforcement: a change to either is the one most worth a flag (review of #1014)
+  /^src\/(org-health|pr-open|lib\/diff-base)\.ts$/, // the canary and its own enforcement, with the base rule it reads its diff against: a change to any is the one most worth a flag (review of #1014)
 ]);
 
 const MACHINERY_EXEMPT = /\.test\.[cm]?[jt]sx?$|\.md$|^docs\/|^\.acceptance\/|^\.changeset\//;
@@ -407,17 +405,6 @@ export function diffBaseOf(rest: string[], git: (args: string[]) => string): str
     void error; // no `origin/HEAD` to read is a clone that never set one: `main`, as before
     return baseFrom(null, null);
   }
-}
-
-/**
- * THE RULE, PURE, shared with `ticket:review-local`, which must review the diff `pr:open` will check (A11-440): the branch `--base` names, else what `origin/HEAD` reads (`originHead`, null when it
- * could not be read), else `origin/main`.
- * @param {string | null} named @param {string | null} originHead @returns {string}
- */
-export function baseFrom(named: string | null, originHead: string | null): string {
-  if (named !== null) return `origin/${named}`;
-  const head = originHead?.trim() ?? "";
-  return /^origin\/[^\s]+$/.test(head) ? head : "origin/main";
 }
 
 /**

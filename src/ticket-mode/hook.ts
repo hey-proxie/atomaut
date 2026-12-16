@@ -87,7 +87,9 @@ import type { Wait } from "./wait-on/wait-types.ts";
 import { checkOutcome, isStale } from "./outcome.ts";
 import { CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE, claimsRetryAsk, folderClaimMisses, parseClaimsGiven, planClaimPaths, siblingClaims } from "./path-claims.ts";
 import { PLAN_FILE_BYTES } from "./pool-outcome.ts";
+import { checkGate } from "./check-gate.ts";
 import { ciWaitRefusal } from "./ci-wait.ts";
+import { COMMIT_SUBCOMMANDS, gitSubcommands } from "./git-commands.ts";
 import { zshSyntaxRefusal } from "./zsh-syntax.ts";
 import type { DenyRule } from "./settings.ts";
 import { ASKED_FILE, CONNECTORS_FILE, DENY_FILE, FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, OUTCOME_FILE, PROTECTED_FILE, PR_REVIEW_FILE, PR_REVIEW_LOG_FILE, OPENED_FILE, PUBLISH_FILE, READY_FILE, REVIEW_FILE,
@@ -231,11 +233,6 @@ const HOST_INSTALL_REFUSAL: Refusal = { pattern: /(?:\b(?:pnpm|agent-org)\s+(?:r
  */
 export const publisherSkills = (catalog = defaultCatalog()): readonly string[] => catalog.plugins.flatMap(({ concern, tooling }) => (concern === "publisher" ? tooling.skills : []));
 
-/** git's options that take their value as the next word, such as `git -C <dir>` and `git --work-tree <dir>`. */
-const GIT_VALUE_OPTIONS: ReadonlySet<string> = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env"]);
-/** The git subcommands that make a commit, or bring one in: a push after one of them would send what no review has seen. */
-const COMMIT_SUBCOMMANDS: ReadonlySet<string> = new Set(["commit", "merge", "rebase", "cherry-pick", "am", "revert", "pull"]);
-
 const PULL_REQUEST = /\bgh\s+pr\s+create\b|\bpr:open\s+create\b/;
 
 const firstLine = (err: unknown): string => String((err as Error)?.message ?? err).split("\n")[0];
@@ -277,7 +274,7 @@ export function main(stdin: string, argv: string[]): HookResult {
   }
   try {
     if (event === "stop") return stopVerdict(ticketDir, stopPayload(stdin));
-    const payload = JSON.parse(stdin) as { tool_name?: string; tool_input?: Record<string, unknown>; tool_response?: unknown };
+    const payload = JSON.parse(stdin) as { tool_name?: string; tool_input?: Record<string, unknown>; tool_response?: unknown; cwd?: unknown };
     const tool = String(payload.tool_name ?? "");
     if (event === "post-tool-use") {
       const created = recordCreated(ticketDir, tool, payload.tool_response);
@@ -296,7 +293,8 @@ export function main(stdin: string, argv: string[]): HookResult {
     });
     const review = prReviewSetting(ticketDir);
     // A call the other refusals stopped is neither logged nor gated: it did not run.
-    const gated = verdict.code === 0 ? prReviewVerdict(tool, resolved, ticketDir, review) : verdict;
+    const reviewed = verdict.code === 0 ? prReviewVerdict(tool, resolved, ticketDir, review) : verdict;
+    const gated = reviewed.code === 0 && tool === "Bash" ? checkVerdict(input, payload.cwd) : reviewed;
     const unreadable = record.problem === null ? undefined : `ticket:hook: ${record.problem}, so only the pull requests it did read may be marked ready by URL.`;
     const notes = [note, allowed.note, guarded.note, unreadable].filter((n): n is string => n !== undefined);
     return notes.length === 0 ? gated : { ...gated, say: [...notes, ...gated.say] };
@@ -803,30 +801,15 @@ function prReviewVerdict(toolName: string, input: Record<string, unknown>, ticke
   return ALLOW;
 }
 
+/** The `check:changed` gate's verdict for a Bash call the others allowed (`check-gate.ts`) on the command in `input`, run in `cwd`: refused with its reason, or allowed, saying which pushes it could not check. */
+function checkVerdict(input: Record<string, unknown>, cwd: unknown): HookResult {
+  const { refusal, notes } = checkGate(String(input.command ?? ""), typeof cwd === "string" && cwd !== "" ? cwd : undefined);
+  return refusal === null ? { code: 0, say: notes } : refuse(refusal);
+}
+
 /** Whether a Bash command opens a pull request or pushes: the commands the gate holds until the review has run. PURE. */
 export function heldCommand(command: string): boolean {
   return PULL_REQUEST.test(command) || gitSubcommands(command).includes("push");
-}
-
-/**
- * The git subcommand each `git` in a command runs, after git's own options. A command is read twice, once as written and once with its quotes taken
- * off, so `bash -c 'git push'` is found as well. A word only searched for, as in `git grep commit`, is not one. PURE.
- */
-export function gitSubcommands(command: string): string[] {
-  return [...subcommandsIn(command), ...subcommandsIn(command.replace(/["']/g, ""))];
-}
-function subcommandsIn(text: string): string[] {
-  const found: string[] = [];
-  for (const segment of text.split(/&&|\|\||[;|&\n()`]/)) {
-    const words = segment.match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g) ?? [];
-    words.forEach((word, position) => {
-      if (!/^(?:\S*\/)?git$/.test(word)) return;
-      let next = position + 1;
-      while (next < words.length && words[next].startsWith("-")) next += GIT_VALUE_OPTIONS.has(words[next]) ? 2 : 1;
-      found.push(words[next] ?? "");
-    });
-  }
-  return found;
 }
 
 /**
