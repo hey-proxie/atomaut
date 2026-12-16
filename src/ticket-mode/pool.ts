@@ -112,7 +112,7 @@ import { close } from "./pool-settle.ts";
 import { reviewByHand } from "./pool-review-by-hand.ts";
 import { tick, watchFeedback } from "./pool-watch.ts";
 import { watchKeptPulls } from "./pool-base-merge.ts";
-import { keepRunsScoped, reconcile } from "./pool-readopt.ts";
+import { keepRunsCapped, reconcile } from "./pool-readopt.ts";
 import { rebaseStacked, refreshTracker, retargetStacked } from "./pool-tracker.ts";
 import { hostAlertsSettled } from "./host-alerts.ts";
 import { claudeLoginSettled } from "./claude-login-hold.ts";
@@ -158,7 +158,7 @@ export function createPool(store: QueueStore, deps: PoolDeps) {
     review: (url: string, how: Readonly<{ restart: boolean }>) => reviewByHand(ctx, url, how),
     remove: (key: string) => remove(ctx, key),
     reconcile: () => reconcile(ctx),
-    keepRunsScoped: () => keepRunsScoped(ctx),
+    keepRunsCapped: () => keepRunsCapped(ctx),
     ensureSession: () => ensureSession(ctx),
     refreshTracker: () => refreshTracker(ctx),
     watchFeedback: () => restackThenWatch(ctx),

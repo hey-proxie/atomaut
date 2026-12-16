@@ -76,7 +76,7 @@ test("HEY-143: a cap that cannot be lifted is said, and what was left outside st
   assert.equal(host.processes[11]!.cgroup.endsWith("/agent-org-run-HEY_141-7.scope"), true);
 });
 
-test("HEY-141: a scoping cut short is finished: what still runs in herdr's cgroup joins the shell's scope", async () => {
+test("HEY-141: a capping cut short is finished: what still runs in herdr's cgroup joins the shell's scope", async () => {
   const cgroup = "/user.slice/agent-org-runs.slice/agent-org-run-HEY_141-7.scope";
   const host = fakeHost({ 10: { cgroup, score: 500, children: [11] }, 11: inHerdr(12), 12: inHerdr() });
   assert.equal(await scopeShell(host.seams, RUN), null);
