@@ -229,10 +229,10 @@ const failed = (name: string, detail: string, fix: string): Check => ({ name, ok
 const withRepair = (check: Check, repair: Repair | undefined): Check => (repair === undefined || !needsFix(check) ? check : { ...check, repair });
 
 /** The repair that runs `agent-org <args>`, or undefined on a machine whose deps give no repairs. */
-const toolRepair = (deps: DoctorDeps, args: readonly string[], runs?: RepairRuns): Repair | undefined => (deps.repairs === undefined ? undefined : agentOrgRepair(deps.repairs, args, runs));
+const toolRepair = (deps: Pick<DoctorDeps, "repairs">, args: readonly string[], runs?: RepairRuns): Repair | undefined => (deps.repairs === undefined ? undefined : agentOrgRepair(deps.repairs, args, runs));
 
 /** The repair that runs `agent-org update`, which the update itself never runs (A11-500). */
-const updateRepair = (deps: DoctorDeps): Repair | undefined => toolRepair(deps, ["update"], "update");
+const updateRepair = (deps: Pick<DoctorDeps, "repairs">): Repair | undefined => toolRepair(deps, ["update"], "update");
 
 /**
  * The repair of a service row: `agent-org start <name>`, which writes the unit again and starts it. Starting a RUNNING instance restarts it, and a herdr server in its cgroup ends with it, so that start waits for no
@@ -1101,7 +1101,7 @@ const pinnedHerdrStep = (deps: Pick<DoctorDeps, "platform" | "arch" | "env">): s
  */
 function herdrUpkeepChecks(deps: DoctorDeps): Check[] {
   const status = deps.herdrStatus();
-  const rows = [...herdrIntegrationChecks(deps), ...herdrVersionCheck(deps, status), ...herdrPluginChecks(deps, status), ...herdrCopiesChecks(deps.herdrPluginCopies?.() ?? null)];
+  const rows = [...herdrIntegrationChecks(deps), ...herdrVersionCheck(deps, status), ...herdrPluginRows(deps, status), ...herdrCopiesChecks(deps.herdrPluginCopies?.() ?? null)];
   return status.kind === "unreadable"
     ? [...rows, withRepair(failed("herdr status", `the herdr status file cannot be read: ${status.why}`, "run `agent-org update`, which writes the file again, or check its permissions"), updateRepair(deps))]
     : rows;
@@ -1153,12 +1153,18 @@ function herdrVersionCheck(deps: Pick<DoctorDeps, "herdrVersion" | "platform" | 
   return [ok(name, `herdr ${installed}, the version this release pins${out}`)];
 }
 
+/** What a herdr plugin row reads, and what its repair runs on. */
+type PluginRowDeps = Pick<DoctorDeps, "herdrPlugins" | "exists" | "realpath" | "repairs">;
+
 /**
  * One row for each plugin of `HERDR_PLUGINS` that herdr lists (A11-287). It FAILS when the plugin's build is gone from its folder (A11-469: herdr lists it, and it cannot run), and while the last `agent-org update`
  * recorded a step that did not take for the newest release (the update said so once); it WARNS when the plugin is behind that release or an older copy of it is still listed, and is ok
  * at the newest release with one copy. A plugin that is not installed has no row.
+ * Exported so a command can read these rows from a stand-in (HEY-29).
+ * @param deps herdr's `plugins.json`, the look into a plugin's folder, and the repairs a row may carry
+ * @param status what the last `agent-org update` recorded of the newest releases
  */
-function herdrPluginChecks(deps: DoctorDeps, status: HerdrStatusFile): Check[] {
+export function herdrPluginRows(deps: PluginRowDeps, status: HerdrStatusFile): Check[] {
   return HERDR_PLUGINS.flatMap((repo) => {
     const found = pluginEntries(deps.herdrPlugins(), repo);
     if (found === null) return [];
@@ -1185,7 +1191,7 @@ const stillOwed = (step: Readonly<{ command: string; tag: string }>, newest: str
  * @param step the recorded step: its `command`, the release `tag` it was for, and herdr's `output`
  * @param deps what the repair runs on
  */
-function failedStepCheck(plugin: Readonly<{ repo: string; name: string; where: string }>, step: Readonly<{ command: string; tag: string; output: string }>, deps: DoctorDeps): Check {
+function failedStepCheck(plugin: Readonly<{ repo: string; name: string; where: string }>, step: Readonly<{ command: string; tag: string; output: string }>, deps: Pick<DoctorDeps, "repairs">): Check {
   const [{ repo, name, where }, { command, tag, output }] = [plugin, step];
   const installs = isInstallCommand(command);
   const next = installs ? "`agent-org update` does not run it again for this release" : "`agent-org update` tries it again each run";
@@ -1194,7 +1200,7 @@ function failedStepCheck(plugin: Readonly<{ repo: string; name: string; where: s
 }
 
 /** The repair, run with `deps`, that installs the plugin `repo` at `tag`, or repairs the release it is on. It is held inside the update, which has its own rule for when it installs. */
-function installRepair(deps: DoctorDeps, repo: string, tag?: string): Repair | undefined {
+function installRepair(deps: Pick<DoctorDeps, "repairs">, repo: string, tag?: string): Repair | undefined {
   const { repairs } = deps;
   if (repairs === undefined) return undefined;
   const install = guardedRepair(`reinstall the herdr plugin ${repo}, installing bun first when this machine has none`, () => repairs.reinstallHerdrPlugin(repo, tag));
@@ -1207,7 +1213,7 @@ function installRepair(deps: DoctorDeps, repo: string, tag?: string): Repair | u
  * @param plugin the plugin as `repo` (`owner/repo`), its copy in plugins.json (`copy`), and the build folders its root lacks (`missing`)
  * @param deps what the repair runs on
  */
-function unbuiltCheck(plugin: Readonly<{ repo: string; copy: InstalledPlugin; missing: readonly string[] }>, deps: DoctorDeps): Check {
+function unbuiltCheck(plugin: Readonly<{ repo: string; copy: InstalledPlugin; missing: readonly string[] }>, deps: Pick<DoctorDeps, "repairs">): Check {
   const { repo, copy, missing } = plugin;
   const row = failed(`herdr plugin ${repo}`, `at ${describeInstalled(copy)}, and its folder ${copy.root} has ${describeMissing(missing)}, so it cannot run`, "run `agent-org doctor --fix`, which installs bun when this machine has none and reinstalls it; `agent-org update` tries that once per release where bun is installed");
   return withRepair(row, installRepair(deps, repo));

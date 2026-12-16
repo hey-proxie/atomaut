@@ -15,11 +15,11 @@
  * NOTHING ON THE HOST CHANGES: no program is run (the stand-in's `run` records and answers), every write but one goes into the stand-in's file map, and the one real write is the unit's log folder, made
  * under a scratch HOME in the temp directory and removed when the move ends. A transcript of a stubbed move shows wording, order and ending only: not launchd, and not a real unsettled wait.
  */
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
+import { directoryOf, replaceFile, sayCannotWrite } from "./dir-command.ts";
 import { macStandIn, type MacStandIn } from "./herdr-move-mac.ts";
 import { main as serviceMain } from "./service.ts";
 import { MS_PER_SECOND, TimeLimitError, withinTime } from "./time-limit.ts";
@@ -63,16 +63,6 @@ export async function main(argv: string[], out: Pick<Console, "log" | "error"> =
   return NOT_ENDED;
 }
 
-/** The one directory `argv` names, or null for no argument, a second one or a flag. */
-function directoryOf(argv: string[]): string | null {
-  try {
-    const { positionals } = parseArgs({ args: argv, allowPositionals: true, strict: true, options: {} });
-    return positionals.length === 1 ? positionals[0] : null;
-  } catch {
-    return null;
-  }
-}
-
 /**
  * What `writeHerdrMoveTranscripts` wrote into `dir`, or null after saying through `out` why a file system error (a file where the directory should be, no permission) stopped it.
  * @param dir where the transcripts go
@@ -82,15 +72,8 @@ async function writtenOrRefused(dir: string, out: Pick<Console, "error">): Promi
   try {
     return await writeHerdrMoveTranscripts(dir);
   } catch (err) {
-    return sayCannotWrite(err, dir, out);
+    return sayCannotWrite(err, { command: "herdr-move:transcript", dir }, out);
   }
-}
-
-/** Says through `out` why `dir` cannot be written and returns null, when `err` is a file system error; throws any other. */
-function sayCannotWrite(err: unknown, dir: string, out: Pick<Console, "error">): null {
-  if (typeof (err as NodeJS.ErrnoException).code !== "string") throw err;
-  out.error(`herdr-move:transcript: cannot write into ${dir}: ${(err as Error).message}`);
-  return null;
 }
 
 function refuse(out: Pick<Console, "error">): number {
@@ -115,8 +98,7 @@ export async function writeHerdrMoveTranscripts(dir: string, boundMs: number = M
 async function writeTranscript(target: string, one: Case, boundMs: number): Promise<Written> {
   const { lines, ended } = await moveOnScratchHome(one, boundMs);
   const path = join(target, one.file);
-  rmSync(path, { force: true });
-  writeFileSync(path, `${lines.join("\n")}\n`, { flag: "wx" });
+  replaceFile(path, `${lines.join("\n")}\n`);
   return { path, file: one.file, ended };
 }
 
