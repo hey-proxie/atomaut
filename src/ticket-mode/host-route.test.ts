@@ -51,8 +51,14 @@ test("HEY-141: a memory reading that cannot be made is served with why, and no r
 });
 
 test("HEY-141: the memory is read beside the services' states, not after them", async () => {
-  let asked = () => {};
-  const memoryAsked = new Promise<void>((done) => { asked = done; });
-  const host = await readHost({ ...DEPS, state: async () => { await memoryAsked; return "running"; }, memory: async () => { asked(); return { unavailable: "none" }; } });
-  assert.equal(host.services.length, SERVICE_NAMES.length);
+  let pending = 0;
+  let beside = false;
+  const state: HostDeps["state"] = async () => {
+    pending += 1;
+    await new Promise((done) => setImmediate(done));
+    pending -= 1;
+    return "running";
+  };
+  await readHost({ ...DEPS, state, memory: async () => { beside = pending > 0; return { unavailable: "none" }; } });
+  assert.equal(beside, true);
 });
