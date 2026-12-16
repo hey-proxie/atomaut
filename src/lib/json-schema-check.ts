@@ -7,8 +7,6 @@
 /** A JSON schema as far as {@link checkAgainstSchema} reads one: type, enum, const, required, properties, items, additionalProperties. */
 export type JsonSchema = Readonly<Record<string, unknown>>;
 
-type SchemaObject = Record<string, unknown>;
-
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 /**
@@ -30,7 +28,7 @@ export function checkAgainstSchema(schema: unknown, value: unknown, path = "$"):
  * @param value what is checked
  * @param path where `value` sits
  */
-function valueMismatch(schema: SchemaObject, value: unknown, path: string): string | null {
+function valueMismatch(schema: JsonSchema, value: unknown, path: string): string | null {
   return typeMismatch(schema.type, value, path) ?? allowedMismatch(schema, value, path);
 }
 
@@ -48,67 +46,7 @@ function typeMismatch(type: unknown, value: unknown, path: string): string | nul
 }
 
 /**
- * What `enum`, then `const`, find wrong with `value`, both compared as JSON text.
- *
- * @param schema the schema object
- * @param value what is checked
- * @param path where `value` sits
- */
-function allowedMismatch(schema: SchemaObject, value: unknown, path: string): string | null {
-  const { enum: allowed, const: constant } = schema;
-  if (Array.isArray(allowed) && !allowed.some((a) => JSON.stringify(a) === JSON.stringify(value))) return `${path}: not one of the allowed values`;
-  return "const" in schema && JSON.stringify(constant) !== JSON.stringify(value) ? `${path}: not the const value` : null;
-}
-
-/**
- * The first problem inside `value`: an object's keys, or an array's elements against `items`.
- *
- * @param schema the schema object
- * @param value what is checked
- * @param path where `value` sits
- */
-function childMismatch(schema: SchemaObject, value: unknown, path: string): string | null {
-  if (isRecord(value)) return objectMismatch(schema, value, path);
-  return Array.isArray(value) && isRecord(schema.items) ? itemsMismatch(schema.items, value, path) : null;
-}
-
-/**
- * The first element of `values` that breaks `items`.
- *
- * @param items the schema every element is held to
- * @param values the array
- * @param path where the array sits
- */
-function itemsMismatch(items: SchemaObject, values: readonly unknown[], path: string): string | null {
-  for (const [index, element] of values.entries()) {
-    const bad = checkAgainstSchema(items, element, `${path}[${index}]`);
-    if (bad !== null) return bad;
-  }
-  return null;
-}
-
-/**
- * What `required`, then `properties`, then `additionalProperties: false` find wrong with `value`.
- *
- * @param schema the schema object
- * @param value the object checked
- * @param path where `value` sits
- */
-function objectMismatch(schema: SchemaObject, value: Record<string, unknown>, path: string): string | null {
-  const { required, properties, additionalProperties } = schema;
-  const missing = Array.isArray(required) ? required.find((key) => typeof key === "string" && !(key in value)) : undefined;
-  if (missing !== undefined) return `${path}.${missing}: required and missing`;
-  const props = isRecord(properties) ? properties : {};
-  for (const [key, sub] of Object.entries(props)) {
-    const bad = key in value ? checkAgainstSchema(sub, value[key], `${path}.${key}`) : null;
-    if (bad !== null) return bad;
-  }
-  const extra = additionalProperties === false ? Object.keys(value).find((key) => !(key in props)) : undefined;
-  return extra === undefined ? null : `${path}.${extra}: not an allowed property`;
-}
-
-/**
- * Whether `value` is of the JSON type `type`. An unknown type name is not satisfied: a schema this check cannot read must not pass a decision.
+ * Whether `value` is of the JSON type `type`. An unknown type name is not satisfied: a schema this check cannot read must not pass a value.
  *
  * @param type the type's name
  * @param value what is checked
@@ -124,4 +62,64 @@ function typeMatches(type: string, value: unknown): boolean {
     case "object": return isRecord(value);
     default: return false;
   }
+}
+
+/**
+ * What `enum`, then `const`, find wrong with `value`, both compared as JSON text.
+ *
+ * @param schema the schema object
+ * @param value what is checked
+ * @param path where `value` sits
+ */
+function allowedMismatch(schema: JsonSchema, value: unknown, path: string): string | null {
+  const { enum: allowed, const: constant } = schema;
+  if (Array.isArray(allowed) && !allowed.some((a) => JSON.stringify(a) === JSON.stringify(value))) return `${path}: not one of the allowed values`;
+  return "const" in schema && JSON.stringify(constant) !== JSON.stringify(value) ? `${path}: not the const value` : null;
+}
+
+/**
+ * The first problem inside `value`: an object's keys, or an array's elements against `items`.
+ *
+ * @param schema the schema object
+ * @param value what is checked
+ * @param path where `value` sits
+ */
+function childMismatch(schema: JsonSchema, value: unknown, path: string): string | null {
+  if (isRecord(value)) return objectMismatch(schema, value, path);
+  return Array.isArray(value) && isRecord(schema.items) ? itemsMismatch(schema.items, value, path) : null;
+}
+
+/**
+ * The first element of `values` that breaks `items`.
+ *
+ * @param items the schema every element is held to
+ * @param values the array
+ * @param path where the array sits
+ */
+function itemsMismatch(items: JsonSchema, values: readonly unknown[], path: string): string | null {
+  for (const [index, element] of values.entries()) {
+    const bad = checkAgainstSchema(items, element, `${path}[${index}]`);
+    if (bad !== null) return bad;
+  }
+  return null;
+}
+
+/**
+ * What `required`, then `properties`, then `additionalProperties: false` find wrong with `value`.
+ *
+ * @param schema the schema object
+ * @param value the object checked
+ * @param path where `value` sits
+ */
+function objectMismatch(schema: JsonSchema, value: Record<string, unknown>, path: string): string | null {
+  const { required, properties, additionalProperties } = schema;
+  const missing = Array.isArray(required) ? required.find((key) => typeof key === "string" && !(key in value)) : undefined;
+  if (missing !== undefined) return `${path}.${missing}: required and missing`;
+  const props = isRecord(properties) ? properties : {};
+  for (const [key, sub] of Object.entries(props)) {
+    const bad = key in value ? checkAgainstSchema(sub, value[key], `${path}.${key}`) : null;
+    if (bad !== null) return bad;
+  }
+  const extra = additionalProperties === false ? Object.keys(value).find((key) => !(key in props)) : undefined;
+  return extra === undefined ? null : `${path}.${extra}: not an allowed property`;
 }
