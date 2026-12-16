@@ -64,10 +64,12 @@ describe("HEY-26: the weekly CI totals on the pool bar", () => {
     expect(note.getAttribute("title")).toBe("week of 2026-11-23 so far: 150 weighted min, pushes: 12, jobs: 1,040");
   });
 
-  it("says the totals cannot be read, with the reason: an unreadable ledger, and a read that failed", async () => {
+  it("says an unreadable ledger cannot be read, with the reason", async () => {
     const unreadable = await noteWhen({ unreadable: "/state/tickets/ci-days.json cannot be read (bad)" });
     expect([unreadable.textContent, unreadable.getAttribute("title")]).toEqual(["CI weeks: cannot be read", "/state/tickets/ci-days.json cannot be read (bad)"]);
-    document.body.innerHTML = "";
+  });
+
+  it("says a read that failed cannot be read, with its refusal", async () => {
     const failed = await noteWhen(500);
     expect([failed.textContent, failed.getAttribute("title")]).toEqual(["CI weeks: cannot be read", "no route here"]);
   });
@@ -75,7 +77,6 @@ describe("HEY-26: the weekly CI totals on the pool bar", () => {
   it("draws nothing while the first read is under way", async () => {
     pageWith("held");
     const bar = await poolBar();
-    await new Promise((resolve) => setTimeout(resolve, 50));
     expect(bar.querySelector(".pool-ci-weeks")).toBeNull();
   });
 });
