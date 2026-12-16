@@ -53,7 +53,7 @@ test("HEY-122: a backfill crossing several multiples holds nothing: old runs rea
 
 test("HEY-122: a ticket that crosses multiples before its first full read is warned only, and is baselined when the read completes", async () => {
   const rig = await board({ budget: 10, runs: [run(1, [job(["macos-14"], 3)])] });
-  worksInTwo(rig);
+  worksAlsoIn(rig, OTHER);
   await rig.sweep();
   neverHeld(rig);
   assert.deepEqual([rig.record()?.warned, rig.record()?.held, rig.record()?.historyReadAt], [30, undefined, undefined], "one repository did not answer");
@@ -85,8 +85,8 @@ test("HEY-122: one ticket is held at most once in half an hour, whatever multipl
 /** Put or take away, as `talk` says, the person talking to every run of `rig`. */
 const talking = (rig: Rig, { talk }: Readonly<{ talk: boolean }>) => rig.store.set({ ...rig.store.get(), entries: rig.store.get().entries.map((entry) => ({ ...entry, talk })) });
 
-/** Have the run of `rig` work in a second repository beside its own. */
-const worksInTwo = (rig: Rig) => rig.store.set({ ...rig.store.get(), entries: rig.store.get().entries.map((entry) => ({ ...entry, repos: ["nbl-ui-netbox", OTHER] })) });
+/** Have the run of `rig` work in the repository `second` beside its own. */
+const worksAlsoIn = (rig: Rig, second: string) => rig.store.set({ ...rig.store.get(), entries: rig.store.get().entries.map((entry) => ({ ...entry, repos: ["nbl-ui-netbox", second] })) });
 
 const PUBLIC = { autoMerge: true, armWorkflow: true, defaultBranch: "main", private: false, mergeBot: false };
 const PRIVATE = { ...PUBLIC, private: true };
@@ -133,7 +133,7 @@ test("HEY-122: a private repository, and one the code host cannot say of, hold t
 
 test("HEY-122: a run working in a public and a private repository is held", async () => {
   const rig = await pushedPastTwice({ [REPOSITORY]: PUBLIC, [OTHER]: PRIVATE });
-  worksInTwo(rig);
+  worksAlsoIn(rig, OTHER);
   rig.fake.branchCi.runs.set(branchCiKey(OTHER, BRANCH), []);
   await rig.sweep();
   assert.equal(rig.closes().length, 1);
@@ -288,7 +288,7 @@ test("HEY-122: a re-run's jobs are new CI and hold the ticket, though its run ke
 
 test("HEY-122: a repository that cannot be named leaves the history unread, so new CI in the others warns and holds nothing", async () => {
   const rig = await board({ budget: 10 });
-  rig.store.set({ ...rig.store.get(), entries: rig.store.get().entries.map((entry) => ({ ...entry, repos: ["nbl-ui-netbox", "a-clone-the-board-has-none-of"] })) });
+  worksAlsoIn(rig, "a-clone-the-board-has-none-of");
   await rig.sweep();
   rig.push(1, [job(["macos-14"], 3)]);
   await rig.sweep();
