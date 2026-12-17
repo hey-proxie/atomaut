@@ -123,7 +123,7 @@ export const OBSERVE_FORMS = [
 /** Every kind of event a run's log holds: a record, so a kind added to the log fails the typecheck here until `run-log` can name it. */
 const RUN_EVENT_KIND_SET: Readonly<Record<RunEventKind, true>> = {
   queued: true, planned: true, started: true, round: true, "pr-opened": true, verdict: true, rereview: true, standoff: true, cap: true, "needs-you": true, "push-check": true, answered: true, "pane-input": true, "auto-answered": true, published: true, merged: true,
-  "base-merge": true, "cancelled-rerun": true, "tracker-write": true, "outcome-unread": true, finished: true, dismissed: true, removed: true, requeued: true,
+  "base-merge": true, "cancelled-rerun": true, "tracker-write": true, "outcome-unread": true, wake: true, finished: true, dismissed: true, removed: true, requeued: true,
 };
 
 /** The kinds of event a run's log holds, which `run-log` names. */
@@ -372,7 +372,7 @@ function seen(watch: Watch, facts: ObserveFacts): string | null {
     case "sweep-ticket": return sweepTicket(spec, watch, facts);
     case "review": return review(spec, facts);
     case "queue-merge": return queueMerge(spec, watch, facts);
-    case "wake": return wake(spec, watch, facts);
+    case "wake": return wakeNoted(spec, watch, facts) ?? wakeLogged(spec, watch, facts);
     default: return null;
   }
 }
@@ -403,8 +403,8 @@ function queueMerge({ repository }: Extract<ObserveSpec, { kind: "queue-merge" }
   return null;
 }
 
-/** A run whose worker the board woke, after it began to watch, because what the run declared it waits on finished or failed. */
-function wake({ wait }: Extract<ObserveSpec, { kind: "wake" }>, { from }: Watch, facts: ObserveFacts): string | null {
+/** A run whose worker the board woke, after the watch's `from`, because what the run declared it waits on (of the spec's `wait` kind, when it names one) finished or failed: read from the `working` note of each run in `facts`. */
+function wakeNoted({ wait }: Extract<ObserveSpec, { kind: "wake" }>, { from }: Watch, facts: ObserveFacts): string | null {
   for (const entry of facts.queue.entries) {
     const note = entry.working;
     if (note?.woke === undefined || note.woke.why === "late" || note.woke.at < from) continue;
@@ -413,6 +413,26 @@ function wake({ wait }: Extract<ObserveSpec, { kind: "wake" }>, { from }: Watch,
     return `${entry.ticket.key} woken by the board on ${items.map(subjectOf).join("; ") || "its declared wait"}`;
   }
   return null;
+}
+
+/** The same, of the spec's `wait` kind and after the watch's `from`, read from the `wake` events of the run log in `facts` (HEY-43), which outlast the note: a run whose card was dismissed still counts. A prompt herdr refused woke nobody. */
+function wakeLogged({ wait }: Extract<ObserveSpec, { kind: "wake" }>, { from }: Watch, facts: ObserveFacts): string | null {
+  const counts = (event: RunEvent): event is WakeLogged => event.kind === "wake" && event.accepted && event.why !== "late" && event.at >= from && (wait === undefined || endedOn(event, wait));
+  for (const [key, events] of Object.entries(facts.queue.runLog ?? {})) {
+    const woken = events.find(counts);
+    if (woken !== undefined) return `${key} woken by the board on ${woken.wait} (${woken.why})`;
+  }
+  return null;
+}
+
+/** A `wake` event of a run's log. */
+type WakeLogged = Extract<RunEvent, { kind: "wake" }>;
+
+/** Whether the wake `event` is known to have ended on an item of kind `wait`. A finished wait ended every item it declared; a failed one ended some, which the event does not name, so then every item must be of the kind. PURE. */
+function endedOn({ why, wait: declared }: WakeLogged, wait: Wait["kind"]): boolean {
+  const ofKind = (item: string): boolean => item.startsWith(`${wait} `);
+  const items = declared.split("; ");
+  return why === "finished" ? items.some(ofKind) : items.every(ofKind);
 }
 
 /** The file with each of `passes` closed passed by the board, with its evidence. A check closed meanwhile stays as it was. PURE. */

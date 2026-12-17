@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import type { Entry as DependencyEntry } from "../dependency-updates/filed.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { RunEvent } from "../queue/run-log.ts";
-import { closeObserved, filedKeys, observed, observedChecks, watchesSweep, withFiledBaselines, type ObserveFacts, type ObserveSpec } from "./observe.ts";
+import { closeObserved, filedKeys, observed, observedChecks, parseObserve, watchesSweep, withFiledBaselines, type ObserveFacts, type ObserveSpec } from "./observe.ts";
 import { emptyChecks, EVIDENCE_CHARS, type CheckRecord, type ChecksFile } from "./checks.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 
@@ -21,6 +21,8 @@ const watching = (spec: ObserveSpec, filed?: readonly string[]): CheckRecord => 
 const facts = (over: Partial<ObserveFacts> = {}): ObserveFacts => ({ dependencyTickets: {}, queue: { entries: [] }, reviewOn: () => null, ...over });
 const filedTicket = (ticket: string): DependencyEntry => ({ state: "filed", ticket, queue: true, queued: true });
 const runLog = (logs: Record<string, readonly RunEvent[]>): Pick<Queue, "entries" | "runLog"> => ({ entries: [], runLog: logs });
+/** A `wake` event of a run's log: a finished fleet job's prompt, taken by herdr after the board began to watch, unless `over` says otherwise. */
+const wakeEvent = (over: Partial<Extract<RunEvent, { kind: "wake" }>> = {}): RunEvent => ({ kind: "wake", at: LISTED + 5, why: "finished", wait: "fleetJob fj-1", accepted: true, ...over });
 const merged = (url: string, at: number): RunEvent => ({ kind: "merged", url, at });
 /** A queue whose one run is ticket `key`, its worker woken at `at` for `why` on a fleet job wait. */
 const woken = (key: string, at: number, why: "finished" | "failed" | "late" = "finished") => ({
@@ -101,4 +103,30 @@ test("A11-277: the dependency sweep's filed keys are recorded once on each open 
   assert.deepEqual(recorded.checks[sweep.id].observe?.filed, ["a:b@1"]);
   assert.equal(recorded.checks["A11-261#1"], file.checks["A11-261#1"], "a check that watches something else is untouched");
   assert.equal(withFiledBaselines(recorded, ["a:b@1", "a:b@2"]), recorded, "a recorded baseline is never moved on");
+});
+
+test("HEY-43: an accepted `wake` event in the log passes the check of a run whose card is gone; a refused one, a late one and one from before the board watched do not", () => {
+  const logged = (...events: RunEvent[]) => facts({ queue: runLog({ "A11-275": events }) });
+  assert.equal(observed(watching({ kind: "wake" }), logged(wakeEvent())), "A11-275 woken by the board on fleetJob fj-1 (finished)");
+  assert.equal(observed(watching({ kind: "wake" }), logged(wakeEvent({ accepted: false, refusal: "busy" }))), null, "a prompt herdr refused woke nobody");
+  assert.equal(observed(watching({ kind: "wake" }), logged(wakeEvent({ why: "late" }))), null, "a wait that passed its deadline is no wake on an event");
+  assert.equal(observed(watching({ kind: "wake" }), logged(wakeEvent({ at: LISTED - 5 }))), null, "a wake from before the board watched");
+});
+
+test("HEY-43: a `wake` check of one kind of wait reads each item of a logged wake, by its first word", () => {
+  const logged = facts({ queue: runLog({ "A11-275": [wakeEvent({ wait: "fleetJob fj-1; ciRun a11ign/lab#9" })] }) });
+  for (const wait of ["fleetJob", "ciRun"] as const) assert.match(observed(watching({ kind: "wake", wait }), logged) ?? "", /^A11-275 woken/);
+  assert.equal(observed(watching({ kind: "wake", wait: "ticket" }), logged), null, "a wake on another kind of wait");
+});
+
+test("HEY-43: a failed wake on items of two kinds does not say which failed, so it passes a check of any wait and of neither kind", () => {
+  const mixed = facts({ queue: runLog({ "A11-275": [wakeEvent({ why: "failed", wait: "fleetJob fj-1; ciRun a11ign/lab#9" })] }) });
+  assert.match(observed(watching({ kind: "wake" }), mixed) ?? "", /^A11-275 woken .*\(failed\)$/);
+  for (const wait of ["fleetJob", "ciRun"] as const) assert.equal(observed(watching({ kind: "wake", wait }), mixed), null, wait);
+  const alike = facts({ queue: runLog({ "A11-275": [wakeEvent({ why: "failed", wait: "ciRun a11ign/lab#8; ciRun a11ign/lab#9" })] }) });
+  assert.match(observed(watching({ kind: "wake", wait: "ciRun" }), alike) ?? "", /^A11-275 woken/);
+});
+
+test("HEY-43: a check may watch the run log for `wake` events", () => {
+  assert.deepEqual(parseObserve("run-log wake", { pass: "present", window: "7d" }), { kind: "run-log", event: "wake", pass: "present", windowMs: 7 * 24 * 60 * 60_000 });
 });

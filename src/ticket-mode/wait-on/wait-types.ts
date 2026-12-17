@@ -81,6 +81,17 @@ export function subjectOf(wait: Wait): string {
   }
 }
 
+/** The item `wait` as the run's log names it (HEY-43), which a reader of the log matches on: `fleetJob fj-1`, `ciRun owner/repo#9`, `pullRequest <address>`, `ticket A11-1`, `session <ask>`. PURE. */
+export function waitLabel(wait: Wait): string {
+  switch (wait.kind) {
+    case "fleetJob": return `${wait.kind} ${wait.id}`;
+    case "ciRun": return `${wait.kind} ${wait.repository}#${wait.runId}`;
+    case "pullRequest": return `${wait.kind} ${wait.url}`;
+    case "ticket": return `${wait.kind} ${wait.key}`;
+    case "session": return `${wait.kind} ${askCut(wait.ask)}`;
+  }
+}
+
 /**
  * What the board told an idle worker of one pull request it waits on or opened (A11-358), by URL: `sig` is the head and the kinds of trouble it was told of (a changes-requested review, red required checks, a conflict), `since` when the board first
  * saw that trouble at that head, and `told` when it delivered the prompt (absent while herdr refuses it). Kept through the worker's newer `working` notes, so a worker that declares its wait again is not told of the same trouble again, and cleared

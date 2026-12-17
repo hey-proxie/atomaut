@@ -30,7 +30,7 @@ import { sessionResultsFrom } from "./session-answers.ts";
 import { fleetJobStatusVia, type WaitSeams } from "./wait-on/wait-read.ts";
 import { judgedWait, pollWhenDue } from "./wait-on/wait-watch.ts";
 import type { Judged } from "./wait-on/wait-verdict.ts";
-import type { Woke } from "./wait-on/wait-types.ts";
+import { askCut, waitLabel, type Woke } from "./wait-on/wait-types.ts";
 import { paneShowsBackground } from "./background-work.ts";
 import { transcriptBackground } from "./transcript-background.ts";
 import { holdAllowance, holdChanges, readAllowance, releaseAllowance, resumeAfterReset } from "./allowance.ts";
@@ -57,6 +57,7 @@ import { releaseTicketWaits } from "./pool-ticket-wait.ts";
 import { settleQueuedRounds } from "./pool-round-pulls.ts";
 import { recordWaits } from "./queue/queue-long-waits.ts";
 import { recordReservations } from "./queue/queue-reserve.ts";
+import { logEvent, shortReason } from "./queue/run-log.ts";
 import { noteWaitDay } from "./wait-days/file.ts";
 import { ageHolds } from "./ci-spend/hold.ts";
 import { watchCiSpend } from "./ci-spend/watch.ts";
@@ -534,16 +535,38 @@ function waitSeamsOf(ctx: PoolContext, entry: Entry, note: WorkingNote): WaitSea
 
 /**
  * Prompt a run's worker, once, for the wait the note's `woke` says ended or passed its deadline (A11-245). `woke` was written to the note before this is called, so a restart or a repeated tick never sends it twice. A prompt herdr
- * refuses is counted and the wake is offered again on the next pass, up to {@link MAX_WAKE_TRIES}, after which the run is marked stalled with the refusal.
+ * refuses is counted and the wake is offered again on the next pass, up to {@link MAX_WAKE_TRIES}, after which the run is marked stalled with the refusal. Each prompt, taken or refused, is a `wake` event in the log of every ticket of the run (HEY-43):
+ * the note that says `woke` goes with the run, and the log is kept when its card is dismissed. A run a person stopped while herdr answered has ended, and logs none: its end stays the newest event, which its Timeline words.
  */
 async function wakeWorker(ctx: PoolContext, entry: Entry, note: WorkingNote, woke: Woke, judged: Judged | null): Promise<void> {
   const who = entry.batch ?? entry.ticket.key;
   const text = wakePrompt(woke, note.waits === undefined ? null : judged?.verdict ?? null, deadlineOf(note));
   const refusal = await sendToAgentAsync(ctx, runPlace(ctx, entry), text);
-  if (refusal === null) return log(wakeLine(who, woke));
-  updateEach(ctx, runMembers(ctx, entry), (queue, member) => replace(queue, member, (held) => (held.working === undefined ? held : { ...held, working: wakeRefused(held.working, refusal, woke) })));
-  log(`${who} could not be prompted for its wait: ${refusal}`);
+  const members = runMembers(ctx, entry).filter((member) => sameRun(ctx, member));
+  const at = ctx.now();
+  const event = wakeEvent(note, woke, refusal);
+  const marked = (queue: Queue, member: string): Queue =>
+    (refusal === null ? queue : replace(queue, member, (held) => (held.working === undefined ? held : { ...held, working: wakeRefused(held.working, refusal, woke) })));
+  updateEach(ctx, members, (queue, member) => logEvent(marked(queue, member), member, at, event));
+  log(refusal === null ? wakeLine(who, woke) : `${who} could not be prompted for its wait: ${refusal}`);
 }
+
+/** The `wake` event of the prompt for `woke`, the wait of `note`, which herdr took when `refusal` is null. PURE. */
+function wakeEvent(note: WorkingNote, woke: Woke, refusal: string | null) {
+  return {
+    kind: "wake" as const, why: woke.why, wait: wakeWaitOf(note), ...(woke.on === undefined ? {} : { pending: woke.on }),
+    ...(refusal === null ? { accepted: true } : { accepted: false, refusal: shortReason(refusal) ?? refusal }),
+  };
+}
+
+/** What a run waited on, as the `wake` event of `note` names it (HEY-43): each item of its `waits`, or the background work its own shell holds, by the name it gave in `waitingOn` when it gave one. PURE. */
+function wakeWaitOf({ waits, waitingOn }: WorkingNote): string {
+  if (waits !== undefined) return waits.map((wait) => oneItem(waitLabel(wait))).join("; ");
+  return waitingOn === undefined ? "background" : `background ${oneItem(askCut(waitingOn))}`;
+}
+
+/** The item `label` of a `wake` event's `wait`, free of the `;` that separates the items: an ask or a job's name is a person's text. PURE. */
+const oneItem = (label: string): string => label.replaceAll(";", ",");
 
 /**
  * The background work the run `entry` has, as the board's {@link Background}: what its transcript shows when it has one (`live`, or `over`), else what its pane shows,

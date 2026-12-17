@@ -9,6 +9,7 @@
 import { countAutoAnswer, countNeedsYou, countPersonAnswer } from "./interventions.ts";
 import { boardStopReason, itemAsked } from "../escalation.ts";
 import type { Verdict } from "../../review-verdict.ts";
+import type { Woke } from "../wait-on/wait-types.ts";
 import type { Queue } from "./queue-entries-and-outcomes.ts";
 
 /** The most events kept for one ticket: its last ones. */
@@ -60,6 +61,12 @@ export type TrackerWriteStep = "retrying" | "refused" | "gave-up";
  */
 export type QueuedOrigin = Readonly<{ by: "board"; reason: "idle-fill" }>;
 
+/**
+ * The board sent a waiting worker the prompt for its wait (HEY-43). `why` is {@link Woke}'s own word. `wait` names what the run declared, each item as `<kind> <id>` (`fleetJob fj-1`, `ciRun owner/repo#9`), joined by `; `, or
+ * `background <what it named>` for a wait its own shell holds. `pending` is what was still pending when a `late` prompt was sent, where the wait was declared. `accepted` says whether herdr took the prompt; when it did not, `refusal` is the first line of why.
+ */
+type WakeBody = Readonly<{ kind: "wake"; why: Woke["why"]; wait: string; pending?: string; accepted: boolean; refusal?: string }>;
+
 /** What happened, without its time. */
 type EventBody =
   | Readonly<{ kind: "queued"; model: string; effort: string; planFirst: boolean; by?: QueuedOrigin["by"]; reason?: QueuedOrigin["reason"] }>
@@ -80,6 +87,7 @@ type EventBody =
   /** What the board did at the round cap (A11-343): routed the run to the `planner`, the planner `decided` to start one more round (`detail` is its Decision), marked the run `waiting` on a ticket, or the wait `resumed` as that ticket's pull request merged. */
   | Readonly<{ kind: "cap"; step: "planner" | "decided" | "waiting" | "resumed"; detail: string | null }>
   | Readonly<{ kind: "needs-you"; reason: string }>
+  | WakeBody
   /** What the board's own push found when a worker handed back on a lost push access (A11-346): it `passed` (`detail` names the repositories, and the worker was told access is fine) or `failed` twice (`detail` is git's error, the `remote:` lines among it). */
   | Readonly<{ kind: "push-check"; step: "passed" | "failed"; detail: string }>
   | Readonly<{ kind: "answered"; by: AnsweredBy }>
