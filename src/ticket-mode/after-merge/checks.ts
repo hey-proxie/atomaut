@@ -25,7 +25,7 @@ const RUNNER_PHRASE: Readonly<Record<RecordedRunner, string>> = { board: "run by
 /** The words a row says for a check whose line names no one: who its `runner` is (HEY-25). PURE. */
 export const runnerPhrase = (runner: RecordedRunner): string => RUNNER_PHRASE[runner];
 
-/** The owner a row may print: `owner` unless it is empty or the word "Runner", which records written before HEY-121 hold for a `Runner: agent.` line and which names nobody. Null when it names no one. PURE. */
+/** The owner a row may print: `owner` unless it is absent or the word "Runner", which records written before HEY-121 hold for a `Runner: agent.` line and which names nobody. Null when it names no one. PURE. */
 export const namedOwner = (owner: string | null | undefined): string | null => (owner === null || owner === undefined || owner === RUNNER_PREFIX ? null : owner);
 
 export type CheckState = "open" | CheckResult;
