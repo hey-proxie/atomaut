@@ -42,7 +42,7 @@ import { readAgents } from "../herdr-agents.ts";
 import { homeSeatSession, liaisonTranscripts, SeatSessionRefusal } from "../seat-session.ts";
 import { isAccepted } from "./inbound.ts";
 import { describeError } from "./ledger.ts";
-import { SPOKEN_PERSONA } from "./spoken.ts";
+import { spokenPersona } from "./spoken.ts";
 
 /** The session a chat message is queued for. Changing it is changing decision 2(b). */
 export const RECIPIENT = "liaison";
@@ -85,48 +85,59 @@ export const PASSED_SEAT_ABSENT = `The ${RECIPIENT} isn't running; I've passed t
 /** The same, for every other refusal (a full inbox, a queue file that would not take it). */
 export const PASSED_REFUSED = `The ${RECIPIENT} couldn't take this just now; I've passed it to ${FALLBACK_RECIPIENT}.`;
 
-/** The line the fallback's reader gets saying why this came to them and not to the liaison */
+/** The line the fallback's reader gets saying why this came to them and not to the liaison: the liaison's queue refused it, for `reason`. */
 const reroutedNote = (reason: string): string => `It came to you, ${FALLBACK_RECIPIENT}, and not to the ${RECIPIENT}, because the ${RECIPIENT}'s queue refused it: ${reason}`;
 
-/** The first line of the queue's refusal, cut short: the rest of it can repeat the message, which the ledger never holds */
+/** The first line of `reason`, the queue's refusal, cut short: the rest of it can repeat the message, which the ledger never holds */
 const firstLine = (reason: string): string => reason.split("\n")[0].slice(0, REFUSAL_LINE_LIMIT);
 
 /** Where the queue file is, herdr's roster, and the recipients typed into while working: what every attempt at a recipient reads. */
 type Route = { queuePath: string | undefined; agents: () => { label: string; status: string; }[] | null; live: readonly string[]; until?: AbortSignal; };
 /** One order's route: `Route`, and the sender line it goes under. */
 type SentRoute = Route & { sender: string; };
+/** Who an order is for, and its text. */
+type Delivery = { recipient: string; text: string; };
 
 /**
+ * `createConverse` for a provider with these `capabilities`, and the rest of its `options`: `spoken` and `acknowledges` come from the provider's own declaration, so the listener cannot
+ * hand one on and drop the other.
+ */
+export function converseFor(capabilities: { spoken?: boolean; acknowledges?: boolean }, options: Omit<Parameters<typeof createConverse>[0], "spoken" | "acknowledges">): ReturnType<typeof createConverse> {
+  return createConverse({ ...options, spoken: capabilities.spoken === true, acknowledges: capabilities.acknowledges === true });
+}
+
+/**
+ * `chairman` is the ids the messages must come from, `ledger` where each outcome is written, `maxText` the longest text the provider carries, and `now` the clock.
  * `queuePath` is left out by the listener, so the port names it (the real queue's own file); a test gives one. `send` is the provider's; `agents` is herdr's roster, by default of the session this host's seats live in (HEY-103; the queue refuses a session herdr does not know); `queue` is the port, real by default.
  * `live` is the project's `messaging.liveDelivery` (HEY-69): the recipients typed into while working. A message still queued for the liaison is handed
- * to the port's `drainWhenFree`, with `until`, which ends its wait; `ceo` gets neither. `spoken` is the provider's `spoken` capability: a message it forwards reaches the recipient with `SPOKEN_PERSONA`, so the reply is made for the ear.
+ * to the port's `drainWhenFree`, with `until`, which ends its wait; `ceo` gets neither. `spoken` is the provider's `spoken` capability, and `acknowledges` whether it acknowledges each message aloud itself: a message it forwards reaches the recipient with `SPOKEN_PERSONA`, so the reply is made for the ear.
  */
-export function createConverse({ chairman, queuePath, ledger, send, maxText = 4096, agents = homeRoster, now = Date.now, queue, live = [], until, spoken = false }: {
+export function createConverse({ chairman, queuePath, ledger, send, maxText = 4096, agents = homeRoster, now = Date.now, queue, live = [], until, spoken = false, acknowledges = false }: {
         chairman: { userId: number; chatId: number; }; queuePath?: string;
         ledger: { append: (entry: Record<string, unknown>) => Record<string, any>; };
         send: (message: { text: string; replyTo?: string; }) => Promise<{ messageRef: string; }>; maxText?: number;
-        agents?: () => { label: string; status: string; }[] | null; now?: () => number; queue?: QueuePort; live?: readonly string[]; until?: AbortSignal; spoken?: boolean;
+        agents?: () => { label: string; status: string; }[] | null; now?: () => number; queue?: QueuePort; live?: readonly string[]; until?: AbortSignal; spoken?: boolean; acknowledges?: boolean;
     }) {
   let loaded: Promise<QueuePort> | undefined;
   const port = () => (queue ? Promise.resolve(queue) : (loaded ??= realQueue()));
   const route: Route = { queuePath, agents, live, until };
 
   /**
-   * The liaison first; `ceo` only when the liaison's seat did not take it, for any reason, and told why. A message is lost only when both refuse.
+   * The liaison first, through `queuePort`; `ceo` only when the liaison's seat did not take it, for any reason, and told why. A message is lost only when both refuse.
    * `refusals` is the first line of each queue's refusal, in the order asked: the ledger's, and never the chat's. `delivery` is how the taker got it.
    * `words` is the order's text, with the note saying why it came to the fallback when it did, and `sender` the line it goes under.
    */
   function submit(queuePort: QueuePort, words: (note: string | null) => string, sender: string = CHAIRMAN_SENDER): { verdict: "delivered" | "queued" | typeof REROUTED | "refused" | "unverified"; delivery: "delivered" | "queued" | null; taker: string | null; handoff: string | null; refusals: string[]; } {
     const sent = { ...route, sender };
-    const first = attempt(queuePort, RECIPIENT, words(null), sent);
+    const first = attempt(queuePort, { recipient: RECIPIENT, text: words(null) }, sent);
     if (first.reason === null) return { verdict: first.verdict as "delivered" | "queued", delivery: first.verdict as "delivered" | "queued", taker: RECIPIENT, handoff: first.handoff, refusals: [] };
     const refusal = firstLine(first.reason);
-    const second = attempt(queuePort, FALLBACK_RECIPIENT, words(reroutedNote(refusal)), sent);
+    const second = attempt(queuePort, { recipient: FALLBACK_RECIPIENT, text: words(reroutedNote(refusal)) }, sent);
     if (second.reason === null) return { verdict: REROUTED, delivery: second.verdict as "delivered" | "queued", taker: FALLBACK_RECIPIENT, handoff: second.handoff, refusals: [refusal] };
     return { verdict: second.verdict, delivery: null, taker: null, handoff: null, refusals: [refusal, firstLine(second.reason)] };
   }
 
-  /** What the chairman is told about where his message went: nothing when the liaison took it */
+  /** What the chairman is told about where his message went, by its `taker`: nothing when the liaison took it */
   function toldOf({ taker }: { taker: string | null; }): string | null {
     if (taker === RECIPIENT) return null;
     if (taker === null) return notReached();
@@ -144,7 +155,7 @@ export function createConverse({ chairman, queuePath, ledger, send, maxText = 40
 
   return {
     /**
-     * An order for the liaison, from a button the answers path vetted; if the liaison's seat refuses it, it goes to `ceo` the same way a message does. `queued` is "somebody took it" (typed into an idle seat, or queued for a busy one), the answers path's own word for it. Nothing is sent to the chairman and
+     * The `order` for the liaison, from a button the answers path vetted; if the liaison's seat refuses it, it goes to `ceo` the same way a message does. `queued` is "somebody took it" (typed into an idle seat, or queued for a busy one), the answers path's own word for it. Nothing is sent to the chairman and
      * nothing is written to the ledger here: the caller (`answers.ts`) records the outcome and tells the chairman. `say` is for the ledger (the queue's words, never the chairman's); `told`
      * is what the chairman may be told when the order went to `ceo`, and null otherwise.
      */
@@ -163,7 +174,7 @@ export function createConverse({ chairman, queuePath, ledger, send, maxText = 40
       // The acknowledgement goes first, before the queue is even loaded, so a slow or absent liaison cannot delay it and a queue that throws still leaves the chairman told.
       const ack = await tell(ACKNOWLEDGEMENT, inboundRef(accepted));
       const ackAt = new Date(now()).toISOString();
-      const verdict = submit(await port(), (note) => (spoken ? spokenProvenanceText : provenanceText)(accepted, now(), note), senderOf(accepted.from));
+      const verdict = submit(await port(), (note) => (spoken ? spokenProvenanceText(accepted, now(), { note, acknowledges }) : provenanceText(accepted, now(), note)), senderOf(accepted.from));
       const told = toldOf(verdict);
       const failure = told === null ? { ref: null, error: null } : await tell(told, inboundRef(accepted));
       const error = ack.error ?? failure.error;
@@ -181,25 +192,26 @@ export function createConverse({ chairman, queuePath, ledger, send, maxText = 40
 }
 
 /**
- * One recipient, asked once. `reason` is null when the message was taken, and otherwise the queue's own words for why it was not: they go to the ledger and to the
+ * One recipient, asked once through `queuePort`, for the `delivery` of its `recipient` and `text` on `route`. `reason` is null when the message was taken, and otherwise the queue's own words for why it was not: they go to the ledger and to the
  * fallback's reader, and never to the chairman. `delivered` is an order typed into an idle seat (nothing to read back: `promptOrQueue` returned having sent it, and a second send
  * to `ceo` on a doubt would be the duplicate its own rule forbids), `queued` is an entry read back from the queue file.
  *
  * A REFUSED code with no queue prefix on its words is the order that WENT and came back with a caution (`prompt:session`: the text landed, a `/clear` was refused), so it is delivered.
  */
-function attempt(queuePort: QueuePort, recipient: string, text: string, route: SentRoute): { verdict: "delivered" | "queued" | "refused" | "unverified"; reason: string | null; handoff: string | null; } {
-  const { code, stderr } = dispatch(queuePort, recipient, text, route);
+function attempt(queuePort: QueuePort, delivery: Delivery, route: SentRoute): { verdict: "delivered" | "queued" | "refused" | "unverified"; reason: string | null; handoff: string | null; } {
+  const { recipient } = delivery;
+  const { code, stderr } = dispatch(queuePort, delivery, route);
   const wentAnyway = code === queuePort.EXIT.REFUSED && !stderr.includes(queuePort.NOT_QUEUED_PREFIX);
   if (code === queuePort.EXIT.OK || wentAnyway) return { verdict: "delivered", reason: null, handoff: null };
   if (code !== queuePort.EXIT.QUEUED) return { verdict: "refused", reason: stderr.trim() || "the queue refused the message and said nothing", handoff: null };
-  const handoff = verifiedEntry(queuePort, recipient, text, route);
+  const handoff = verifiedEntry(queuePort, delivery, route);
   if (handoff === null) return { verdict: "unverified", reason: "the queue said it held the message, but its entry is not in the queue file", handoff };
   if (recipient === RECIPIENT) queuePort.drainWhenFree?.(recipient, pathOf(queuePort, route), route.until);
   return { verdict: "queued", reason: null, handoff };
 }
 
-/** What `promptOrQueue` decided, and what it said: it delivers to an idle seat and queues for a busy one */
-function dispatch(queuePort: QueuePort, recipient: string, text: string, route: SentRoute): { code: number; stderr: string; } {
+/** What `promptOrQueue` of `queuePort` decided for the `delivery` of `recipient` and `text` on `route`, and what it said: it delivers to an idle seat and queues for a busy one */
+function dispatch(queuePort: QueuePort, { recipient, text }: Delivery, route: SentRoute): { code: number; stderr: string; } {
   // The path and the roster are read OUTSIDE the try, as they always were: a queue path that cannot be had and a roster that cannot be read are the listener's to report, and only the call that touches herdr is a refusal.
   const path = pathOf(queuePort, route);
   const roster = route.agents();
@@ -241,13 +253,13 @@ function pathOf(queuePort: QueuePort, { queuePath }: Route): string {
   return path;
 }
 
-/** The id of the entry, read back from the queue file; null when it is not there */
-function verifiedEntry(queuePort: QueuePort, recipient: string, text: string, route: SentRoute): string | null {
+/** The id of the entry for the `delivery` of `recipient` and `text`, read back from `queuePort`'s queue file on `route`; null when it is not there */
+function verifiedEntry(queuePort: QueuePort, { recipient, text }: Delivery, route: SentRoute): string | null {
   const id = queuePort.handoffId(recipient, queuePort.attributed(text, route.sender));
   return queuePort.readHandoffs(pathOf(queuePort, route)).some((entry) => entry.id === id && entry.session === recipient) ? id : null;
 }
 
-/** `text`, cut to what the provider will carry and SAYING so when it had to be */
+/** `text`, cut to `limit`, what the provider will carry, and SAYING so when it had to be */
 function withinLimit(text: string, limit: number): string {
   if (text.length <= limit) return text;
   const note = " [cut to fit]";
@@ -263,6 +275,7 @@ export function notReached(): string {
 type Timing = { receivedAt: number; note: string | null; };
 
 /**
+ * The order the liaison reads for `accepted`, received at `receivedAt`.
  * The order the liaison reads: who it is from, how it is known to be, which message, when, and then the chairman's words. The message ref and
  * the time are what make two identical messages two orders (the queue's id is a hash of the text, and one hash is one order).
  *
@@ -272,9 +285,12 @@ export function provenanceText(accepted: Readonly<Record<string, any>>, received
   return orderText(accepted, [], { receivedAt, note });
 }
 
-/** `provenanceText` of `accepted` (received at `receivedAt`, with `note`) for a message that was spoken (HEY-73): `SPOKEN_PERSONA` follows the origin lines and comes before `Received:`, so the chairman's words stay last. */
-export function spokenProvenanceText(accepted: Readonly<Record<string, any>>, receivedAt: number, note: string | null = null): string {
-  return orderText(accepted, SPOKEN_PERSONA, { receivedAt, note });
+/**
+ * `provenanceText` of `accepted` (received at `receivedAt`, with `note`) for a message that was spoken (HEY-73): the spoken addendum follows the origin lines and comes before `Received:`, so the
+ * chairman's words stay last. With `acknowledges`, the provider already acknowledged it aloud, and the addendum says so instead of asking for a holding line.
+ */
+export function spokenProvenanceText(accepted: Readonly<Record<string, any>>, receivedAt: number, { note = null, acknowledges = false }: { note?: string | null; acknowledges?: boolean } = {}): string {
+  return orderText(accepted, spokenPersona({ acknowledges }), { receivedAt, note });
 }
 
 function orderText(accepted: Readonly<Record<string, any>>, persona: readonly string[], { receivedAt, note }: Timing): string {
@@ -303,7 +319,7 @@ function originLines(accepted: Readonly<Record<string, any>>): string[] {
 }
 
 /**
- * The order the liaison reads for a button: the same provenance as a message, but the words are the organisation's own (what the press asked for).
+ * The order the liaison reads for a button, its `text` and `messageRef`, received at `receivedAt`: the same provenance as a message, but the words are the organisation's own (what the press asked for).
  *
  * `note` is why it came to the fallback and not to the liaison, when it did.
  */

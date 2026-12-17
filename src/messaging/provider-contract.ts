@@ -47,7 +47,7 @@ import { spokenForm } from "./spoken.ts";
  * absent `edit` or `pin` is false. `maxText` is the longest text `send` takes whole. `spoken` (1.2) is a provider that says its text aloud, and `duplex`
  * (1.2) whether it listens while it speaks (`full`) or not (`half`): core only reads the first.
  */
-export type MessagingCapabilities = { silent?: boolean; buttons?: boolean; replies?: boolean; conversation?: boolean; maxText?: number; ratePerSecond?: number; destinations?: number; edit?: boolean; pin?: boolean; spoken?: boolean; duplex?: "half" | "full" };
+export type MessagingCapabilities = { silent?: boolean; buttons?: boolean; replies?: boolean; conversation?: boolean; maxText?: number; ratePerSecond?: number; destinations?: number; edit?: boolean; pin?: boolean; spoken?: boolean; duplex?: "half" | "full"; acknowledges?: boolean };
 
 /** The intents a provider can tell core (1.2): stop the output now, wake, and go to sleep. */
 export const INTENT_KINDS = Object.freeze(["stop", "wake", "sleep"] as const);
