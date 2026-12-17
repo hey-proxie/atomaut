@@ -60,6 +60,7 @@ import type { Reply, Review } from "../plugins/contracts/code-host.ts";
 import type { ReviewBodyLine, ReviewBrief, ReviewClosing, ReviewerDialog, ReviewerRef, ReviewerReply } from "../plugins/contracts/reviewer.ts";
 import type { PullState } from "./source.ts";
 import { attempt } from "../lib/attempt.ts";
+import { withoutKeys } from "../lib/without-keys.ts";
 
 /**
  * The attempts the pool makes to post a reviewer's verdict that is not on its pull request, per head (A11-83): a re-post of the verdict file, or the
@@ -128,7 +129,7 @@ const bodyOf = (state: ReviewState): string => String(state.view.body ?? "");
 const REFUSED_TWICE = 2;
 
 /** How a start is recorded: the set that holds its `url@head` before the start, the key `reviewerDropped` keeps it under when it is un-recorded, what it is called in a log line, the pull request body it starts with (its look, A11-235), and whether a refusal of herdr's is counted toward asking a person: the sweep that only starts first reviews early (A11-306) does not count, so the count stays the one per full sweep it was (A11-241). */
-type StartKind = Readonly<{ recorded: Set<string>; droppedKey: (key: string) => string; says: string; brief: ReviewBrief; adopts: boolean; body: string; counts: boolean; restarts?: true; takesOverRepost?: true }>;
+type StartKind = Readonly<{ recorded: Set<string>; droppedKey: (key: string) => string; says: string; brief: ReviewBrief; adopts: boolean; body: string; counts: boolean; restarts?: true; standsIn?: true }>;
 
 /**
  * What a cycle of attempts at a head's verdict is after: a first review's, or a re-review's, whose head already carries the review it answers (HEY-145). `posted` says whether that verdict is among the reviews, `fileOf` is the verdict file
@@ -217,9 +218,10 @@ type AnsweredBy = Readonly<{ changed: readonly ReviewBodyLine[]; decided: readon
 
 /**
  * One pull request at its head, in the pool that reviews it. `replaces` is set for a start that stands in for a reviewer just retired: one the host has no room for is kept as owed (HEY-143), since nothing else would ask for it again. `fresh` is set
- * for the re-review that stands in for one whose verdict is not posted (HEY-145): it takes over that one's repost record, its cycle asks again for one the host has no room for, and `counts` says whether herdr's refusal of it counts.
+ * for the fresh re-review of a verdict's cycle (HEY-145): the cycle asks again for one the host has no room for, and `counts` says whether herdr's refusal of it counts. `standsIn` is set for a re-review briefed as the one before it was,
+ * which keeps that one's look.
  */
-export type ReviewedHead = Readonly<{ ctx: PoolContext; reviewer: ReviewerPort; url: string; state: ReviewState; replaces?: true; fresh?: Readonly<{ counts: boolean }> }>;
+export type ReviewedHead = Readonly<{ ctx: PoolContext; reviewer: ReviewerPort; url: string; state: ReviewState; replaces?: true; fresh?: Readonly<{ counts: boolean }>; standsIn?: true }>;
 
 /** What answered a review, as a re-review's brief carries it: {@link AnsweredBy}, the pull request's replies, and whether the review was a request for a decision. */
 type Answers = AnsweredBy & Readonly<{ replies: readonly ReviewerReply[]; askedDecision: boolean }>;
@@ -408,13 +410,22 @@ function rereviewCycle(ctx: PoolContext, port: ReviewerPort, url: string, state:
     brief: async () => ({ ...await briefOf(ctx, url, state), ...(answered === undefined ? {} : { rereview: answered }) }),
     startFresh: async ({ counts, stillOwed }) => {
       const held = heldBy(ctx, url);
-      if (held !== undefined && !mayRereviewDecision(held)) return { refusal: null, tookOver: null, skipped: "working" };
-      return startOnLookingAgain(ctx, port, { url, state, posted, stillOwed }, () => {
-        const on = { ctx, reviewer: port, url, state, fresh: { counts } };
-        return answered === undefined ? rereviewOnAsk(on) : rereviewAgain(on, answered);
-      });
+      const started: StartAnswer = held !== undefined && !mayRereviewDecision(held) ? { refusal: null, tookOver: null, skipped: "working" }
+        : await startOnLookingAgain(ctx, port, { url, state, posted, stillOwed }, () => {
+          const on = { ctx, reviewer: port, url, state, fresh: { counts } };
+          return answered === undefined ? rereviewOnAsk(on) : rereviewAgain(on, answered);
+        });
+      // Nothing more is asked of the ended reviewer, and its pane would hold the host's room and keep a re-review of a new answer from starting.
+      if (started.refusal !== null || started.skipped === "working" || started.skipped === "fit") await closeEndedReviewer(port, { pr: url, head: state.head });
+      return started;
     },
   };
+}
+
+/** Closes through `port` the reviewer for `ref` that has ended; one still working is left as it is, and a refusal is said. */
+async function closeEndedReviewer(port: ReviewerPort, ref: ReviewerRef): Promise<void> {
+  const answer = await port.close(ref);
+  if ("refusal" in answer) log(answer.refusal);
 }
 
 /**
@@ -551,11 +562,8 @@ async function startWith(ctx: PoolContext, reviewer: ReviewerPort, url: string, 
   const decisions = heldBy(ctx, url) === undefined ? {} : { decisions: kind.brief.decisions ?? "", plan: kind.brief.planDecisions ?? "" };
   // The lines of the ticket's Decisions that summoned this re-review, kept so that a re-review that stays not convinced after them can be shown to the planner (A11-290).
   const decided = (kind.brief.rereview?.decisions ?? []).filter(({ kind: change }) => change === "added").map(({ text }) => text).join("\n");
-  const at = ctx.now();
-  // A fresh re-review in place of one whose verdict is not posted takes over its repost record (HEY-145), in the same write as the look the record belongs to.
-  const repostBefore = ctx.reviewerReposts.get(key);
-  if (kind.takesOverRepost === true && repostBefore !== undefined) ctx.reviewerReposts.set(key, { ...repostBefore, since: at });
-  looks.set(key, { at, body: kind.body, ...decisions, ...(decided === "" ? {} : { decided }), ...(kind.brief.rereview === undefined ? {} : { rereview: kind.brief.rereview }) });
+  const stoodIn = kind.standsIn === true ? earlierLook : undefined;
+  looks.set(key, stoodIn === undefined ? { at: ctx.now(), body: kind.body, ...decisions, ...(decided === "" ? {} : { decided }), ...(kind.brief.rereview === undefined ? {} : { rereview: kind.brief.rereview }) } : standInLook(stoodIn, ctx.now()));
   reviewerDropped.delete(dropped);
   rememberReviewers(ctx);
   const started = adopted ? null : await reviewer.start({ pr: url, head }, kind.brief);
@@ -585,7 +593,6 @@ async function startWith(ctx: PoolContext, reviewer: ReviewerPort, url: string, 
   }
   if (earlierLook === undefined) looks.delete(key);
   else looks.set(key, earlierLook);
-  if (repostBefore !== undefined) ctx.reviewerReposts.set(key, repostBefore);
   rememberReviewers(ctx);
   if (!refusedHeads.has(dropped)) {
     refusedHeads.add(dropped);
@@ -593,6 +600,9 @@ async function startWith(ctx: PoolContext, reviewer: ReviewerPort, url: string, 
   }
   return { refusal: started.refusal, tookOver: null, ...withUnclaimed(started.unclaimed) };
 }
+
+/** The look of a re-review started at `startedAt` that stands in for the one `look` is of: that one's, so what its brief did not tell is still new (HEY-145), less the question the door would not post. PURE. */
+const standInLook = (look: Look, startedAt: number): Look => ({ ...withoutKeys(look, "asked"), startedAt });
 
 /** The keys the peaks of a reviewer of `url` on the board of `ctx` are kept under (HEY-143): its ticket's kind when a run holds the pull request, else its repository's. */
 function reviewerKeys(ctx: PoolContext, url: string): string[] {
@@ -946,14 +956,14 @@ async function startRereview(on: ReviewedHead, answers: Answers): Promise<StartA
  */
 export async function rereviewAgain(on: ReviewedHead, answered: NonNullable<ReviewBrief["rereview"]>): Promise<StartAnswer> {
   const { ctx, url, state } = on;
-  return startBriefedRereview({ ...on, replaces: true }, { ...await briefOf(ctx, url, state), rereview: answered });
+  return startBriefedRereview({ ...on, replaces: true, standsIn: true }, { ...await briefOf(ctx, url, state), rereview: answered });
 }
 
 /** Start a re-review of the head of `on`, its `ctx`, `reviewer`, `url` and `state`, with `brief`. */
 async function startBriefedRereview(on: ReviewedHead, brief: ReviewBrief): Promise<StartAnswer> {
-  const { ctx, reviewer, url, state, fresh } = on;
-  const standsIn = fresh === undefined ? {} : { restarts: true as const, takesOverRepost: true as const };
-  const started = await startWith(ctx, reviewer, url, state.head, { recorded: ctx.reviewerRereviewed, droppedKey: rereviewKey, says: "to re-review", brief, adopts: false, body: bodyOf(state), counts: fresh?.counts ?? true, ...standsIn });
+  const { ctx, reviewer, url, state, fresh, standsIn } = on;
+  const marks = { ...(fresh === undefined ? {} : { restarts: true as const }), ...(standsIn === undefined ? {} : { standsIn }) };
+  const started = await startWith(ctx, reviewer, url, state.head, { recorded: ctx.reviewerRereviewed, droppedKey: rereviewKey, says: "to re-review", brief, adopts: false, body: bodyOf(state), counts: fresh?.counts ?? true, ...marks });
   keepOwed(on, brief, started);
   return started;
 }
@@ -971,7 +981,9 @@ async function owedRereview(on: ReviewedHead): Promise<StartAnswer | null> {
   const key = `${url}@${state.head}`;
   const brief = ctx.fit.owed.get(key);
   if (brief === undefined || await reviewer.live({ pr: url, head: state.head })) return null;
-  if (mayBeAnswered(reviewVerdict(state.reviews, state.head))) return startBriefedRereview({ ...on, replaces: true }, brief);
+  // One briefed as the head's last start was is that re-review again (HEY-145), and keeps its look.
+  const again = JSON.stringify(brief.rereview) === JSON.stringify(ctx.reviewerMemory.looks.get(key)?.rereview) ? { standsIn: true as const } : {};
+  if (mayBeAnswered(reviewVerdict(state.reviews, state.head))) return startBriefedRereview({ ...on, replaces: true, ...again }, brief);
   ctx.fit.owed.delete(key);
   return null;
 }

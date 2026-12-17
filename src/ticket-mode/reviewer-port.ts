@@ -316,8 +316,9 @@ export type Repost = { attempts: number; reason?: string; fresh?: true; retryAt?
  * with (A11-290), kept the same way: a planner's amendment of a decision is a new decision too, and a look without it is never re-reviewed for the plan. `decided` is the lines of the ticket's Decisions that changed and so summoned this re-review (A11-290),
  * absent for a start no Decisions change summoned: a re-review that stays not convinced after them is a stand-off the planner is shown at once. `rereview` is what a re-review's brief was told had
  * answered the review (HEY-141), so a re-review a restart took is briefed with it again: the look then holds the description and the Decisions as that start saw them, and no later comparison finds the change.
+ * A re-review started again with that same brief keeps the look it stands in for (HEY-145), so what arrived since is still new to a later comparison, and `startedAt` then says when the reviewer that runs now was started.
  */
-export type Look = { at: number; body: string; decisions?: string; plan?: string; decided?: string; asked?: string; rereview?: ReviewBrief["rereview"] };
+export type Look = { at: number; startedAt?: number; body: string; decisions?: string; plan?: string; decided?: string; asked?: string; rereview?: ReviewBrief["rereview"] };
 
 /**
  * What herdr's refusals to start the reviewer for one `url@head` have come to (A11-241): herdr's reason for the last one, and how many in a row gave that same reason. A different reason starts the count again at 1.
@@ -375,7 +376,7 @@ export function readReviewerMemory(path: string): { memory: ReviewerMemory; unre
     const lookOf = (value: unknown): value is Look => value !== null && typeof value === "object" && Number.isFinite((value as Look).at) && typeof (value as Look).body === "string"
       && ((value as Look).decisions === undefined || typeof (value as Look).decisions === "string") && ((value as Look).plan === undefined || typeof (value as Look).plan === "string")
       && ((value as Look).decided === undefined || typeof (value as Look).decided === "string") && ((value as Look).asked === undefined || typeof (value as Look).asked === "string")
-      && ((value as Look).rereview === undefined || Array.isArray((value as Look).rereview?.replies));
+      && ((value as Look).rereview === undefined || Array.isArray((value as Look).rereview?.replies)) && ((value as Look).startedAt === undefined || Number.isFinite((value as Look).startedAt));
     // `refusals` is absent in a file written before A11-241, and in one for a pool whose starts herdr never refused. One that is not the right shape is left out like a `look`: its head is then refused again from a count of 1.
     const refusalOf = (value: unknown): value is StartRefusal => value !== null && typeof value === "object" && typeof (value as StartRefusal).reason === "string"
       && Number.isInteger((value as StartRefusal).count) && (value as StartRefusal).count >= 1;

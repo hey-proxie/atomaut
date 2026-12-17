@@ -135,7 +135,7 @@ function rereviewStartedAt(pass: Pass, key: string, state: ReviewState): number 
   const answered = answerableReview(state.reviews, state.head);
   const look = ctx.reviewerMemory.looks.get(key);
   if (!ctx.reviewerRereviewed.has(key) || answered === null || look === undefined) return null;
-  return look.at > answered.at ? look.at : null;
+  return look.at > answered.at ? look.startedAt ?? look.at : null;
 }
 
 /** Whether a start at `at` was less than a review's claim lease before the herdr restart of `pass`. An instance's restart takes no pane, so no start is. */
@@ -177,7 +177,8 @@ async function isPaneGone(pass: Pass, ref: ReviewerRef): Promise<boolean> {
 
 /** Whether the reviewer for the head of `ref` in `ctx` was started before herdr, which started at `herdrStartedMs`. */
 function startedBeforeHerdr({ ctx, herdrStartedMs }: Pass, ref: ReviewerRef): boolean {
-  const started = ctx.reviewerMemory.looks.get(`${ref.pr}@${ref.head}`)?.at;
+  const look = ctx.reviewerMemory.looks.get(`${ref.pr}@${ref.head}`);
+  const started = look?.startedAt ?? look?.at;
   return started !== undefined && herdrStartedMs !== null && started < herdrStartedMs;
 }
 

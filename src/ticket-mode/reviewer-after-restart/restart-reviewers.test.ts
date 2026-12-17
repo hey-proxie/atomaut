@@ -184,6 +184,17 @@ test("HEY-141: a re-review of a block that herdr's restart cut short is started 
   assert.deepEqual(run.said, [lostLine({ url, head }, "herdr", "re-reviewer")]);
 });
 
+test("HEY-145: a re-review that stands in for an older one is judged by when it was started, so one herdr's restart cut short is started again", async () => {
+  const run = await world();
+  const { url, key } = await startedPull(run, { turn: "gone", reviews: [{ ...BLOCK, at: 0 }] });
+  const look = run.memory.looks.get(key)!;
+  // The look keeps the time of the first re-review, long before herdr; the reviewer that runs now was started just before it.
+  run.memory.looks.set(key, { ...look, at: 1, startedAt: look.at });
+  run.memory.rereviewed.add(key);
+  await run.pass(HERDR);
+  assert.deepEqual(run.rereviewed, [url]);
+});
+
 test("HEY-141: a re-review started a review's lease or more before herdr is taken to have ended, and so is one with herdr's start unread", async () => {
   const old = await world();
   const lost = await startedPull(old, { turn: "gone", at: HERDR_STARTED_MS - REVIEW_LEASE_MS, reviews: [{ ...BLOCK, at: 0 }] });

@@ -46,10 +46,17 @@ export function unpostedRereviewOf({ ctx, reviewer, url, state }: Head): Unposte
   const since = look.at;
   const posted = (reviews: readonly Review[]): boolean => reviewPostedSince(reviews, state.head, since);
   const began = { url, head: state.head, since };
-  if (posted(state.reviews) || rereviewRecorded(ctx, began) || isStandingOff(ctx, began)) return null;
+  // A verdict found to be another's to post stays so: it is remembered, so the checkout is read for it once.
+  const handed = `${key}#handed-over@${since}`;
+  if (posted(state.reviews) || ctx.refusedHeads.has(handed) || rereviewRecorded(ctx, began) || isStandingOff(ctx, began)) return null;
   const ref = { pr: url, head: state.head };
   const fileOf = () => fileWrittenSince(reviewer, ref, since);
-  return { since, answered: look.rereview, posted, fileOf, handedOver: () => refusedSince(reviewer, ref, since) || repeatsStandingQuestion(fileOf(), state) };
+  const handedOver = (): boolean => {
+    const over = refusedSince(reviewer, ref, since) || repeatsStandingQuestion(fileOf(), state);
+    if (over) ctx.refusedHeads.add(handed);
+    return over;
+  };
+  return { since, answered: look.rereview, posted, fileOf, handedOver };
 }
 
 /** Whether the run's stand-off has the head: the deciding agent is to decide it, or has decided since the re-review started, so that re-review's verdict is no longer the one owed. */

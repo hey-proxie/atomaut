@@ -8,6 +8,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tmpDir } from "../lib/tmp-fixture.ts";
+import type { HostView } from "./host-pressure/admission.ts";
+import { GB, hostSample } from "./host-pressure/samples.test.support.ts";
 import { VERDICT_RETRY_MS } from "./pool-reviewers.ts";
 import { BODY, clock, HEAD, MINUTE, refusedFile, settled, standoffRun } from "./pool-standoff-fixture.ts";
 import { readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath } from "./reviewer-port.ts";
@@ -211,6 +213,12 @@ test("HEY-145: a needs-a-decision verdict that repeats the standing question is 
   assert.deepEqual([run.reviewer.reposted, run.reviewer.reprompted, run.reviewer.started.length], [[], [], 2]);
   assert.equal(memory().reposts.has(key), false);
   assert.equal(run.reviewer.closed.length, 2);
+  let scans = 0;
+  const scan = run.reviewer.verdictFileOf;
+  Object.assign(run.reviewer, { verdictFileOf: (of: Parameters<typeof scan>[0]) => { scans += 1; return scan(of); } });
+  await sweep();
+  await sweep();
+  assert.equal(scans, 0, "the checkout is not read again for it on every sweep");
   await settled();
 });
 
@@ -249,6 +257,7 @@ test("HEY-145: a fresh re-review waits while the run's worker is working", async
   set({ phase: "running" });
   await sweep();
   assert.equal(reviewer.started.length, 2, "the worker may still be editing the description");
+  assert.equal(reviewer.closed.length, 2, "and the prompted reviewer, of which nothing more is asked, is closed");
   set({ phase: "finished" });
   await sweep();
   assert.equal(reviewer.started.length, 3);
@@ -275,5 +284,47 @@ test("HEY-145: a re-review started after the deciding agent's decision is retrie
   ended();
   await sweep();
   assert.equal(reviewer.reprompted.length, 1);
+  await settled();
+});
+
+/** A host with `free` GB available, one lease held, so it is not a host with nothing under way, which always starts one. */
+const hostWith = (free: number): HostView => ({
+  sample: hostSample({ at: clock.ms, availableBytes: free * GB }),
+  state: { state: "calm", why: "nothing stalls", quiet: 0 },
+  ledger: [{ id: "l", unit: null, name: "shell", jobs: 0, memoryBytes: 0, pid: 1, at: 0, baselineBytes: 0 }],
+  peaks: {},
+});
+
+test("HEY-145: a fresh re-review the host has no room for closes the ended reviewer, and is started once it fits", async () => {
+  const run = await rereviewing();
+  const { reviewer, fixture, host, ended } = run;
+  let view = hostWith(8);
+  const pool = fixture.restart({ codeHost: host, reviewer, hostView: () => view });
+  const sweep = async () => { clock.ms += MINUTE; await pool.reviewNewHeads(); };
+  ended();
+  await sweep();
+  view = hostWith(0.5);
+  await sweep();
+  assert.deepEqual([reviewer.started.length, reviewer.closed.length], [2, 2]);
+  view = hostWith(8);
+  await sweep();
+  assert.equal(reviewer.started.length, 3);
+  await settled();
+});
+
+test("HEY-145: a reply posted while the unposted verdict is retried is still new to the re-review after it", async () => {
+  const { reviewer, sweep, ended, reply, refuseRereview, entry, memory, key } = await rereviewing();
+  const first = memory().looks.get(key)!;
+  ended();
+  await sweep();
+  reply("Measured again: the limit was broken before this diff.", clock.ms / MINUTE);
+  await sweep();
+  assert.equal(reviewer.started.length, 3, "the fresh re-review, told what summoned the first");
+  assert.equal(memory().looks.get(key)?.at, first.at, "it stands in for the first, so it keeps its look");
+  assert.equal(memory().looks.get(key)?.startedAt, clock.ms);
+  await refuseRereview();
+  assert.equal(reviewer.started.length, 4, "the new reply has the head re-reviewed once more");
+  assert.deepEqual(reviewer.briefs.at(-1)?.rereview?.replies.map(({ text }) => text), ["Measured again: the limit was broken before this diff."]);
+  assert.equal(entry().rounds, 2, "as one of the run's rounds");
   await settled();
 });
