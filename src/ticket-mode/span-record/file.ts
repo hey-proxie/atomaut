@@ -1,0 +1,61 @@
+/**
+ * The file of one check's span record (HEY-48), `<stateDir>/tickets/<file>` beside `wait-days.json`, and the pass's write of it. As `wait-days/file.ts` does, it reads and writes with the synchronous calls: the file is a few
+ * kilobytes, and a pass writes it at most once a minute, so a late write cannot land in a folder a test or a restart has already removed. A file that cannot be read is never written over: it is moved aside.
+ */
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { attempt } from "../../lib/attempt.ts";
+import type { SpanRecord } from "./record.ts";
+
+/** Where the board of `stateDir` keeps the record in `file`: beside the queue, in its tickets directory. */
+export const spanRecordPath = (stateDir: string, file: string): string => join(stateDir, "tickets", file);
+
+/** Whether `value` is an object that is no list and not null. PURE. */
+const isPlainObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** The record in the file at `path`, read with `readText`, or null when there is no file yet. THROWS when it cannot be read or is no record: read as empty, the spans already kept would be written over. */
+export function loadSpanRecord(path: string, readText: (file: string) => string = (file) => readFileSync(file, "utf8")): SpanRecord | null {
+  const read = attempt(() => readText(path));
+  if (!read.ok) {
+    if ((read.error as NodeJS.ErrnoException)?.code === "ENOENT") return null;
+    throw read.error;
+  }
+  return parseSpanRecord(read.value, path);
+}
+
+/** The record in `text`, read from the file at `path`. THROWS when it is no record. PURE. */
+export function parseSpanRecord(text: string, path: string): SpanRecord {
+  const parsed: unknown = JSON.parse(text);
+  if (!isSpanRecord(parsed)) throw new Error(`${path} is not a span record`);
+  return parsed;
+}
+
+/** Whether `value` is a list whose every member satisfies `is`. PURE. */
+const everyOf = (value: unknown, is: (each: unknown) => boolean): boolean => Array.isArray(value) && value.every(is);
+
+/** Whether every one of `keys` of `value` is a finite number. PURE. */
+const numbers = (value: unknown, keys: readonly string[]): boolean => isPlainObject(value) && keys.every((key) => Number.isFinite(value[key]));
+
+/** Whether `value` is a span or an open span: an id, a label, its `since` and the time it ends at, named `end` (`until` or `seen`). PURE. */
+const isSpan = (value: unknown, end: string): boolean => numbers(value, ["since", end]) && isPlainObject(value) && typeof value.id === "string" && typeof value.label === "string";
+
+/** Whether `value` is what {@link saveSpanRecord} writes: a part that is missing or malformed is not an empty one. PURE. */
+export function isSpanRecord(value: unknown): value is SpanRecord {
+  if (!isPlainObject(value) || !Number.isFinite(value.since) || !isPlainObject(value.open)) return false;
+  return everyOf(value.covered, (each) => numbers(each, ["from", "to"])) && everyOf(value.spans, (each) => isSpan(each, "until")) && Object.values(value.open).every((each) => isSpan(each, "seen"));
+}
+
+/** Replace the file at `path` with `record`, whole: write beside it, then rename over it. */
+export function saveSpanRecord(path: string, record: SpanRecord): void {
+  mkdirSync(dirname(path), { recursive: true });
+  const next = `${path}.next`;
+  writeFileSync(next, `${JSON.stringify(record)}\n`);
+  renameSync(next, path);
+}
+
+/** Move the file at `path`, which cannot be read, to `<path>.unreadable-<time>`, the time being `at`, and return where it went. The record that began in it is not written over. */
+export function moveAside(path: string, at: number): string {
+  const aside = `${path}.unreadable-${new Date(at).toISOString().replace(/[:.]/g, "-")}`;
+  renameSync(path, aside);
+  return aside;
+}

@@ -59,6 +59,7 @@ import { recordWaits } from "./queue/queue-long-waits.ts";
 import { recordReservations } from "./queue/queue-reserve.ts";
 import { logEvent, shortReason } from "./queue/run-log.ts";
 import { noteWaitDay } from "./wait-days/file.ts";
+import { noteSpans } from "./span-record/note.ts";
 import { ageHolds } from "./ci-spend/hold.ts";
 import { watchCiSpend } from "./ci-spend/watch.ts";
 import { joinRunning, readEach } from "./pool-reads.ts";
@@ -310,7 +311,7 @@ export async function tick(ctx: PoolContext): Promise<void> {
 
 /**
  * Record on each queued run which ticket it waits on and since when (`recordWaits`), and which has waited on files long enough to hold a reservation (`recordReservations`, A11-556, after `tickets.overlapReserveMinutes` of `ctx.settings`).
- * The queue of `ctx.store` is written only when a wait began, changed or ended. The waits are then folded into the day record (`noteWaitDay`, HEY-33), which outlasts them.
+ * The queue of `ctx.store` is written only when a wait began, changed or ended. The waits are then folded into the day record (`noteWaitDay`, HEY-33), which outlasts them, and the tickets with no run that hold runs back into the span records (`noteSpans`, HEY-48), which `doctor` decides A11-347's check from.
  */
 function noteWaits(ctx: PoolContext): void {
   const queue = ctx.store.get();
@@ -318,6 +319,7 @@ function noteWaits(ctx: PoolContext): void {
   const next = recordReservations(recordWaits(queue, at), at, ctx.settings.overlapReserveMinutes * 60_000);
   if (next !== queue) ctx.store.set(next);
   noteWaitDay(ctx, next, at);
+  noteSpans(ctx, { queue: next, at });
 }
 
 /** Read each live and parked run's status once: record any live run that has ended, and resume any parked one a person has answered. */
