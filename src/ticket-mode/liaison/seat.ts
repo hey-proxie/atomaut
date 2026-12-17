@@ -33,6 +33,7 @@ import { compactThresholdFor } from "../seat-prompt/compact-threshold.ts";
 import { LIAISON_CONTEXT, LIAISON_IDLE_BEFORE_COMPACT_MS } from "./seat-transcript.ts";
 export { LIAISON_CONTEXT, LIAISON_IDLE_BEFORE_COMPACT_MS } from "./seat-transcript.ts";
 import { seatFirstPrompt, seatStartFlags } from "./seat-launch.ts";
+import { continueFlags, keepStyleNote } from "./seat-memory.ts";
 
 /** The seat's name: its workspace's label and its agent's name, and the recipient `messaging/converse.ts` addresses (`RECIPIENT`; a test pins the two together). */
 export const LIAISON_SEAT = "liaison";
@@ -256,7 +257,8 @@ class SeatKeeper {
     this.#ctx.trustDirs([this.#folder]);
     const mcp = join(this.#folder, "mcp.json");
     writeFileSync(mcp, `${JSON.stringify(liaisonMcpConfig(this.#hostFile), null, 2)}\n`);
-    return [liaisonFirstPrompt(brief, host), "--mcp-config", mcp, ...liaisonAssistantFlags(host), ...seatStartFlags(seat)];
+    keepStyleNote(this.#folder, host);
+    return [liaisonFirstPrompt(brief, host), "--mcp-config", mcp, ...continueFlags(this.#folder), ...liaisonAssistantFlags(host), ...seatStartFlags(seat)];
   }
 
   /**
