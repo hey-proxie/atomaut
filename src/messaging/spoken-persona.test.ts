@@ -70,6 +70,7 @@ describe("HEY-73: a spoken message's order tells the liaison to answer for the e
     const order = await orderFor({ spoken: true });
     assert.match(order, /Before you read or check anything, send a one-line reply saying what you are about to check/);
     assert.match(order, /then the answer as a second reply/);
+    assert.match(order, /Send that first line in the background \(run_in_background\) and start the work at once/);
   });
 
   test("without `spoken`, the order holds none of the lines and is what `provenanceText` wrote before", async () => {
@@ -120,6 +121,8 @@ describe("a provider that acknowledges each spoken message aloud", () => {
     const acknowledged = spokenProvenanceText({ kind: "message", updateId: 1, userId: 1, chatId: 1, from: null, text: WORDS }, 0, { acknowledges: true });
     assert.match(acknowledged, /do not acknowledge it again/);
     assert.match(acknowledged, /more than one quick lookup, first send a one-line reply naming what you are doing/);
+    assert.match(acknowledged, /Send that first line in the background \(run_in_background\) and start the work at once: in the foreground it holds you up/);
+    assert.match(acknowledged, /Send the answer in the foreground, on its own, after the work\./);
   });
 
   test("createConverse with `acknowledges` sends the liaison that order", async () => {
