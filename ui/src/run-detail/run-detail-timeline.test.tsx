@@ -212,6 +212,31 @@ describe("the Timeline's push-check rows", () => {
   });
 });
 
+describe("the Timeline's wake rows", () => {
+  const wake = (more: Partial<Extract<RunEvent, { kind: "wake" }>>): RunEvent => ({ at: NOW - MINUTE, kind: "wake", why: "finished", wait: "fleetJob job-4471", accepted: true, ...more });
+  const rowOfWake = (more: Partial<Extract<RunEvent, { kind: "wake" }>>) => {
+    const [row] = rowsOf([wake(more)]);
+    return [row?.text, row?.when, row?.tone];
+  };
+
+  it("say the board woke the worker and why: what it waited on finished or failed, or its wait passed its deadline (HEY-43)", () => {
+    expect(rowOfWake({})).toEqual(["The board woke the worker because fleet job job-4471 finished", "1 min ago", "grey"]);
+    expect(rowOfWake({ why: "failed", wait: "ciRun a11ign/agent-org#8812" })).toEqual(["The board woke the worker because CI run a11ign/agent-org#8812 failed", "1 min ago", "red"]);
+    expect(rowOfWake({ why: "late", pending: "fleet job job-4471" })).toEqual(["The board woke the worker because its wait passed its deadline", "1 min ago · still pending: fleet job job-4471", "amber"]);
+    expect(rowOfWake({ why: "late", wait: "background the capture shells" })).toEqual(["The board woke the worker because its wait passed its deadline", "1 min ago", "amber"]);
+  });
+
+  it("say a refused prompt woke nobody, with herdr's refusal (HEY-43)", () => {
+    expect(rowOfWake({ accepted: false, refusal: "the pane is busy" })).toEqual(["The board's wake prompt was refused", "1 min ago · the pane is busy", "amber"]);
+  });
+
+  it("word each item of a wait, and show the wait as written when it holds a kind the page does not know (HEY-43)", () => {
+    expect(rowOfWake({ wait: "pullRequest https://github.com/o/r/pull/7; ticket A11-9; session Run doctor" })[0]).toBe("The board woke the worker because pull request https://github.com/o/r/pull/7; ticket A11-9; the person's session: Run doctor finished");
+    expect(rowOfWake({ wait: "background" })[0]).toBe("The board woke the worker because background work finished");
+    expect(rowOfWake({ wait: "fleetJob fj-1; rocket r-1" })[0]).toBe("The board woke the worker because fleetJob fj-1; rocket r-1 finished");
+  });
+});
+
 describe("the Timeline on Run detail", () => {
   it.each(STATES.filter((state): state is Exclude<State, "loading" | "missing"> => state !== "loading" && state !== "missing"))("%s draws a Timeline of what the board recorded, after the pull requests", async (state) => {
     await pageFor(state);
