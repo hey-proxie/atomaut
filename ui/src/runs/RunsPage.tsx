@@ -9,6 +9,7 @@ import { ticketsHref } from "../shell/routes.ts";
 import { runningCount } from "../shell/shell-model.ts";
 import { useShell } from "../shell/ShellProvider.tsx";
 import { AfterMergeList } from "./AfterMergeList.tsx";
+import { FindingsWaitingList } from "./FindingsWaitingList.tsx";
 import { FailureBanner } from "./FailureBanner.tsx";
 import { HostAlerts } from "./HostAlerts.tsx";
 import { PoolBar } from "./PoolBar.tsx";
@@ -106,8 +107,8 @@ function useLimit(filter: RunStatus | null): Readonly<{ limit: number; more: () 
 }
 
 /**
- * The lists below the runs: the open pull requests no run lists, and the open After-merge checks. A pull request can be a person's while no run exists, and a check outlives its run, so they are drawn under the
- * empty panel too. An instance older than A11-277 lists no checks.
+ * The lists below the runs: the open pull requests no run lists, the open After-merge checks and the filings the board holds back (HEY-160). A pull request can be a person's while no run exists, and a check outlives its run, so they are drawn under the
+ * empty panel too. An instance older than A11-277 lists no checks, and one older than the held filings lists none.
  */
 function Lists({ queue, disabled }: Readonly<{ queue: QueueView; disabled: boolean }>) {
   return (
@@ -115,6 +116,7 @@ function Lists({ queue, disabled }: Readonly<{ queue: QueueView; disabled: boole
       <PullRequestsList entries={queue.entries} reviews={queue.pulls ?? {}} runLog={queue.openedPullLog} />
       {queue.afterMergeUnreadable === undefined ? null : <div role="alert" className="run-meta after-merge-refused">{queue.afterMergeUnreadable}</div>}
       <AfterMergeList checks={queue.afterMergeChecks ?? []} disabled={disabled} />
+      <FindingsWaitingList />
     </>
   );
 }

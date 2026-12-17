@@ -28,6 +28,7 @@ const ROUTES: Routes = {
   "GET /api/health": healthOf({ startable: 0, freeSlots: 1, sinceLastStartMs: 12 * MINUTE }, { held: [{ key: "A11-232", reason: "blockers unread: timeout, retrying at 18:05Z" }], restarts: 1 }),
   "GET /api/session-asks": { at: NOW, asks: [A11_256_ASK] },
   "GET /api/board-signals": { at: NOW, signals: [] },
+  "GET /api/filings?state=held": { at: NOW, state: "held", groups: [] },
   "GET /api/host": HOST,
   "GET /api/queue/A11-390": { entry: { ...PR_2017_RUN, ticket: { ...PR_2017_RUN.ticket, title: "Merge the gate fix" }, planSteps: 2, partial: "step 1 of 2: the route", blockers: [{ key: "A11-389", state: "completed", status: "Done" }] }, runLog: LOG },
   "GET /api/search?q=board": [
@@ -151,24 +152,28 @@ test("board_status words a queued run with no held reason by the card's wait not
 test("needs_attention lists the real cases with the tool that acts on each", async () => {
   const { text } = await call("needs_attention");
   const lines = text.split("\n");
-  assert.equal(lines[0], "3 items need attention, most urgent first:");
-  assert.match(lines[1], /^- \[session-ask\] A11-256: waits on your session: Run `agent-org doctor`.* \(14 h 0 min\) -> answer_session_ask\(key: "A11-256"/);
-  assert.match(lines[2], /^- \[crashed\] A11-231: A11-232 waits on A11-231, which crashed; a person retries it \(2 d 0 h\) -> retry\(key: "A11-231"\)$/);
-  assert.match(lines[3], /^- \[not-merging\] A11-390: a11ign\/agent-org #2017 is blocked behind a cancelled run of gate/);
+  assert.equal(lines[0], "needs you: 1 · findings waiting: 0 · watching: 2 · health: 0");
+  assert.equal(lines[1], "Needs you (1):");
+  assert.match(lines[2], /^- \[session-ask\] A11-256: waits on your session: Run `agent-org doctor`.* \(14 h 0 min\) -> answer_session_ask\(key: "A11-256"/);
+  assert.equal(lines[3], "Watching (2):");
+  assert.match(lines[4], /^- \[crashed\] A11-231: A11-232 waits on A11-231, which crashed; a person retries it \(2 d 0 h\) -> retry\(key: "A11-231"\)$/);
+  assert.match(lines[5], /^- \[not-merging\] A11-390: a11ign\/agent-org #2017 is blocked behind a cancelled run of gate/);
 });
 
 test("needs_attention says so when nothing needs attention, and when the health route could not be read", async () => {
   const { text } = await call("needs_attention", {}, { ...ROUTES, "GET /api/queue": queueOf([]), "GET /api/session-asks": { at: NOW, asks: [] }, "GET /api/health": undefined });
-  assert.equal(text, "Nothing needs attention (board health unread, so a board that starts nothing is not checked: no route GET /api/health).");
+  assert.equal(text, "needs you: 0 · findings waiting: 0 · watching: 0 · health: 0 (board health unread, so a board that starts nothing is not checked: no route GET /api/health)\nNothing needs attention.");
 });
 
 test("A11-533: needs_attention lists the board's signals, and says so when they could not be read", async () => {
   const signal = { kind: "tracker-full", key: null, reason: "the tracker holds 248 of its 250 issues", since: NOW - HOUR, act: "archive closed issues" };
   const quiet = { ...ROUTES, "GET /api/queue": queueOf([]), "GET /api/session-asks": { at: NOW, asks: [] } };
   const { text } = await call("needs_attention", {}, { ...quiet, "GET /api/board-signals": { at: NOW, signals: [signal] } });
-  assert.match(text.split("\n")[1], /^- \[tracker-full\] board: the tracker holds 248 of its 250 issues .*-> archive closed issues$/);
+  assert.equal(text.split("\n")[0], "needs you: 0 · findings waiting: 0 · watching: 0 · health: 1");
+  assert.equal(text.split("\n")[1], "Health (1):");
+  assert.match(text.split("\n")[2], /^- \[tracker-full\] board: the tracker holds 248 of its 250 issues .*-> archive closed issues$/);
   const unread = await call("needs_attention", {}, { ...quiet, "GET /api/board-signals": undefined });
-  assert.equal(unread.text, "Nothing needs attention (board signals unread: no route GET /api/board-signals).");
+  assert.equal(unread.text, "needs you: 0 · findings waiting: 0 · watching: 0 · health: 0 (board signals unread: no route GET /api/board-signals)\nNothing needs attention.");
 });
 
 test("ticket answers the phase, outcome, plan step, pull requests with review and checks, blockers and the last 10 log events", async () => {
@@ -261,7 +266,7 @@ testEach("no read tool's default answer is over 2 KB, against a host-sized board
 test("a list cut to fit says how many it left out and how to read them all", async () => {
   const { text } = await call("needs_attention", {}, BIG);
   assert.match(text, /\nand \d+ more: call again with detail: true for all of them$/);
-  assert.match(text, /^\d+ items need attention/);
+  assert.match(text, /^needs you: \d+ · findings waiting: \d+ · watching: \d+ · health: \d+\nNeeds you \(\d+\):\n- /);
 });
 
 test("the pull request line says a conflict, red checks and running checks", async () => {
@@ -399,4 +404,44 @@ test("HEY-159: board_status says the run that causes a hold in one Pressure caus
   const failed = await lineOf({ ...ROUTES, "GET /api/board-signals": () => [500, { error: "the signals file is unreadable" }] });
   assert.deepEqual(failed.filter((line) => line.startsWith("Pressure cause")), []);
   assert.deepEqual(failed.filter((line) => line.startsWith("Board: ") || line.startsWith("Slots: ") || line.startsWith("Runs: ")).length, 3, "the rest of the status stands");
+});
+
+/** HEY-160: the held filings, as `needs_attention` reads them. */
+const HELD_SIGNAL = { kind: "filing-held", key: null, target: "found:HEY-28:aa", reason: "held by the daily cap of 10 agent-filed tickets: would file pnpm 12 breaks install (found by HEY-28's worker)", since: NOW - 2 * HOUR, act: "no board action" };
+const ESCALATED_SIGNAL = { kind: "filing-held", key: null, target: "found:HEY-77:bb", reason: "HEY-77's worker found \"no jq\" in the escalation list's frozen area: a person decides", since: null, act: "no board action" };
+const QUIET_BOARD = { ...ROUTES, "GET /api/queue": queueOf([]), "GET /api/session-asks": { at: NOW, asks: [] } };
+const group = (id: string, title: string, held: Readonly<{ why: string; runs: readonly string[] }>) => ({ id, title, why: held.why, escalation: held.why === "escalation" ? "frozen" : null, since: null, state: "held", members: held.runs.map((runKey, index) => ({ id: index === 0 ? id : `${id}-${index}`, runKey, title })) });
+
+test("HEY-160: needs_attention starts with the four counts, and lists one item for a group of held filings under the lane it is in", async () => {
+  const filings = { at: NOW, state: "held", groups: [group("found:HEY-28:aa", "pnpm 12 breaks install", { why: "cap", runs: ["HEY-28", "HEY-110", "HEY-128"] }), group("found:HEY-77:bb", "no jq", { why: "escalation", runs: ["HEY-77"] })] };
+  const signals = { at: NOW, signals: [HELD_SIGNAL, { ...HELD_SIGNAL, target: "found:HEY-110:cc" }, { ...HELD_SIGNAL, target: "found:HEY-128:dd" }, ESCALATED_SIGNAL] };
+  const { text } = await call("needs_attention", {}, { ...QUIET_BOARD, "GET /api/board-signals": signals, "GET /api/filings?state=held": filings });
+  assert.deepEqual(text.split("\n"), [
+    "needs you: 1 · findings waiting: 1 · watching: 0 · health: 0",
+    "Needs you (1):",
+    "- [filing-held] board: a person decides: frozen area: would file \"no jq\" -> filing_release(id: \"found:HEY-77:bb\", confirm: true) files it now; filing_dismiss(id: \"found:HEY-77:bb\", reason: \"…\", confirm: true) drops it",
+    "Findings waiting (1):",
+    "- [filing-held] board: held by the daily cap: would file \"pnpm 12 breaks install\"; 2 more like it from HEY-110, HEY-128 -> filing_release(id: \"found:HEY-28:aa\", confirm: true) files it now; filing_dismiss(id: \"found:HEY-28:aa\", reason: \"…\", confirm: true) drops it",
+  ]);
+});
+
+test("HEY-160: a board without the held filings route (a 404) keeps the raw signals, places an escalation hold by its words, and names the failed read", async () => {
+  const signals = { at: NOW, signals: [HELD_SIGNAL, ESCALATED_SIGNAL] };
+  const { text } = await call("needs_attention", {}, { ...QUIET_BOARD, "GET /api/board-signals": signals, "GET /api/filings?state=held": undefined });
+  const lines = text.split("\n");
+  assert.equal(lines[0], "needs you: 1 · findings waiting: 1 · watching: 0 · health: 0 (held filings unread, so each is listed as the board's signal says it: no route GET /api/filings?state=held)");
+  const items = lines.filter((line) => line.startsWith("- "));
+  assert.equal(items.length, 2);
+  assert.match(items[0], /^- \[filing-held\] board: HEY-77's worker found "no jq" in the escalation list's frozen area/);
+  assert.match(items[1], /^- \[filing-held\] board: held by the daily cap of 10 agent-filed tickets/);
+  assert.equal(lines.indexOf("Needs you (1):") < lines.indexOf("Findings waiting (1):"), true);
+});
+
+test("HEY-160: needs_attention with detail: true carries each item's lane and the counts", async () => {
+  const { text } = await call("needs_attention", { detail: true }, QUIET_BOARD);
+  const { counts, items } = JSON.parse(text) as { counts: Record<string, number>; items: { lane: string }[] };
+  assert.deepEqual(counts, { "needs-you": 0, "findings-waiting": 0, watching: 0, health: 0 });
+  assert.deepEqual(items, []);
+  const withAsk = JSON.parse((await call("needs_attention", { detail: true }, { ...ROUTES })).text) as { items: { lane: string; kind: string }[] };
+  assert.deepEqual(withAsk.items.map(({ kind, lane }) => `${lane}:${kind}`), ["needs-you:session-ask", "watching:crashed", "watching:not-merging"]);
 });

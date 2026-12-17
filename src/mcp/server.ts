@@ -18,6 +18,7 @@ import { budgetTools } from "./budget-tool.ts";
 import { type BoardClient, type BoardClients, readBoardClients } from "./board-client.ts";
 import { configTools } from "./config-tools.ts";
 import { doctorTools } from "./doctor-tool.ts";
+import { filingTools } from "./filing-tools.ts";
 import { serveStdio, type Tool } from "./protocol.ts";
 import { logTools } from "./log-tools.ts";
 import { pairTools } from "./pair-tool.ts";
@@ -46,7 +47,7 @@ const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(do
  */
 export const boardTools = (board: BoardClient, now: () => number = Date.now, page: BoardClient = NO_PAGE, services: ServiceControl = hostServices()): Tool[] =>
   [...readTools({ board, now }), ...logTools({ board, now }), ...budgetTools({ board }), ...paneTools({ board, now }), ...configTools({ board }), ...doctorTools({ board }), ...actionTools({ board }),
-    ...restartTools({ board, services, sleep, now }), ...trackerTools({ board }), ...pullTools({ board }), ...armTools({ board, sleep }), ...repoFileTools({ board }), ...pairTools({ board, page, now }), ...paneInputTools({ board }), ...moveTools({ board }), ...pullRerunTools({ board }), ...repoHoldTools({ board })];
+    ...restartTools({ board, services, sleep, now }), ...trackerTools({ board }), ...pullTools({ board }), ...armTools({ board, sleep }), ...repoFileTools({ board }), ...pairTools({ board, page, now }), ...paneInputTools({ board }), ...moveTools({ board }), ...pullRerunTools({ board }), ...repoHoldTools({ board }), ...filingTools({ board, now })];
 
 /** `agent-org mcp` itself: the board's tools served on stdin and stdout, unless the arguments, the environment or the board's key refuse the start. */
 async function serveFromCommandLine(): Promise<void> {

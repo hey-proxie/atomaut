@@ -544,3 +544,10 @@ test("A11-270: a local or https connection whose request hangs up is not restart
     assert.equal(here.counts.restarted, 0, connection.kind);
   }
 });
+
+test("HEY-160: the held filings are a read the page makes through the proxy, and the actions on them are not the page's", () => {
+  assert.equal(passedOn("GET", "/api/filings"), true);
+  assert.equal(passedOn("POST", "/api/filings/release"), false);
+  assert.equal(passedOn("POST", "/api/filings/dismiss"), false);
+  assert.equal(passedOn("POST", "/api/filings/merge"), false);
+});

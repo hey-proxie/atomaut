@@ -15,11 +15,12 @@ import type { RunEvent } from "../ticket-mode/queue/run-log.ts";
 import { type Args, DETAIL_SCHEMA, KEY_SCHEMA, keyArg, objectSchema, optionalFlag, optionalPositive, optionalText, textArg, timeArg, timeSchema, wantsDetail } from "./args.ts";
 import { type BoardClient, BoardRefusal, failureText } from "./board-client.ts";
 import type { HostRead } from "../ticket-mode/host-route.ts";
-import { type ConfigRead, entryOf, type EntryRead, type FoundTicket, type HealthRead, liveRuns, type QueueRead, readAsks, readBoardSignals, readConfig, readEntry, readHealth, readHost, readQueue, readSearch } from "./board-reads.ts";
+import { type ConfigRead, entryOf, type EntryRead, type FoundTicket, type HealthRead, liveRuns, type QueueRead, readAsks, readBoardSignals, readConfig, readEntry, readFilings, readHealth, readHost, readQueue, readSearch } from "./board-reads.ts";
 import type { BoardSignal } from "../ticket-mode/board-signals/store.ts";
 import { agoWords, CONCISE_BYTES, detailText, FINISHED_PAGE, fitLines, oneLine, type TrimmableList } from "./cap.ts";
 import { hostLines } from "./host-lines.ts";
-import { attentionItems, type AttentionItem } from "./needs-attention.ts";
+import { attentionItems, type LanedItem } from "./needs-attention.ts";
+import { ATTENTION_LANES, type AttentionLane, countsOf } from "./attention/lanes.ts";
 import { answerOrRefusal, type Tool, type ToolAnswer } from "./protocol.ts";
 import { conciseTicketText, detailTicketText, noRunLines, readTicketText } from "./ticket-text.ts";
 
@@ -67,11 +68,11 @@ const BOARD_RUNS: TrimmableList = {
 };
 
 /** One item as a line: kind, ticket, reason, how long, and what acts on it. PURE. */
-const itemLine = (item: AttentionItem, now: number): string =>
+const itemLine = (item: LanedItem, now: number): string =>
   `- [${item.kind}] ${item.key ?? "board"}: ${oneLine(item.reason, 220)}${item.since === null ? "" : ` (${agoWords(item.since, now)})`} -> ${item.act}`;
 
 const ATTENTION_ITEMS: TrimmableList = {
-  path: ["items"], drop: "back", keyOf: (item) => (item as AttentionItem).key ?? undefined, get: () => "ticket with each key under keys; an item with no key is about the board itself, which board_status reads",
+  path: ["items"], drop: "back", keyOf: (item) => (item as LanedItem).key ?? undefined, get: () => "ticket with each key under keys; an item with no key is about the board itself, which board_status reads",
 };
 
 const FOUND_TICKETS: TrimmableList = { path: [], drop: "back", get: () => "search_tickets with a narrower query, or with the state, project or assignee filters" };
@@ -261,20 +262,39 @@ function checksWords(head: PullHead | undefined): string {
 
 /** `needs_attention`: the list of what to act on, most urgent first. */
 async function needsAttention(deps: ReadDeps, args: Args): Promise<ToolAnswer> {
-  const [asks, queue, health, signals] = await Promise.all([readAsks(deps.board), readQueue(deps.board), settled(readHealth(deps.board)), settled(readBoardSignals(deps.board))]);
+  const [asks, queue, health, signals, filings] = await Promise.all([readAsks(deps.board), readQueue(deps.board), settled(readHealth(deps.board)), settled(readBoardSignals(deps.board)), settled(readFilings(deps.board))]);
   const now = deps.now();
-  const items = attentionItems({ asks: asks.asks, queue, health: health.value, signals: signals.value?.signals ?? null }, now);
-  if (wantsDetail(args)) return { text: detailText({ items, healthFailure: health.failure, signalsFailure: signals.failure }, [ATTENTION_ITEMS], "needs_attention without detail") };
-  const unread = unreadWords(health.failure, signals.failure);
-  const head = items.length === 0 ? `Nothing needs attention${unread}.` : `${items.length} item${items.length === 1 ? "" : "s"} need${items.length === 1 ? "s" : ""} attention, most urgent first${unread}:`;
-  return { text: fitLines(head, items.map((item) => itemLine(item, now))) };
+  const items = attentionItems({ asks: asks.asks, queue, health: health.value, signals: signals.value?.signals ?? null, filings: filings.value }, now);
+  const counts = countsOf(items);
+  if (wantsDetail(args)) return { text: detailText({ counts, items, healthFailure: health.failure, signalsFailure: signals.failure, filingsFailure: filings.failure }, [ATTENTION_ITEMS], "needs_attention without detail") };
+  const countsLine = `needs you: ${counts["needs-you"]} · findings waiting: ${counts["findings-waiting"]} · watching: ${counts.watching} · health: ${counts.health}${unreadWords(health.failure, signals.failure, filings.failure)}`;
+  return { text: fitLines(countsLine, [...(items.length === 0 ? ["Nothing needs attention."] : []), ...laneLines(items, now)]) };
 }
 
-/** What `needs_attention` could not check, given why the health read (`healthFailure`) and the signals read (`signalsFailure`) failed, each null when it did not: a clause per failed read, or nothing. PURE. */
-function unreadWords(healthFailure: string | null, signalsFailure: string | null): string {
+/** The title of each lane's heading. */
+const LANE_HEADINGS: Readonly<Record<AttentionLane, string>> = { "needs-you": "Needs you", "findings-waiting": "Findings waiting", watching: "Watching", health: "Health" };
+
+/**
+ * The lines of `items`, in lane order, a heading before each lane that has items and its items after it, most urgent first. PURE.
+ * @param items the items, each in its lane
+ * @param now the time (ms) the ages are told from
+ */
+const laneLines = (items: readonly LanedItem[], now: number): string[] => ATTENTION_LANES.flatMap((lane) => {
+  const inLane = items.filter((item) => item.lane === lane);
+  return inLane.length === 0 ? [] : [`${LANE_HEADINGS[lane]} (${inLane.length}):`, ...inLane.map((item) => itemLine(item, now))];
+});
+
+/**
+ * What `needs_attention` could not check: a clause per failed read, or nothing. PURE.
+ * @param healthFailure why the health read failed, or null
+ * @param signalsFailure why the signals read failed, or null
+ * @param filingsFailure why the held filings read failed, or null
+ */
+function unreadWords(healthFailure: string | null, signalsFailure: string | null, filingsFailure: string | null): string {
   const health = healthFailure === null ? "" : ` (board health unread, so a board that starts nothing is not checked: ${oneLine(healthFailure, 100)})`;
   const signals = signalsFailure === null ? "" : ` (board signals unread: ${oneLine(signalsFailure, 100)})`;
-  return `${health}${signals}`;
+  const filings = filingsFailure === null ? "" : ` (held filings unread, so each is listed as the board's signal says it: ${oneLine(filingsFailure, 100)})`;
+  return `${health}${signals}${filings}`;
 }
 
 /** `board_status`: whether the board is up, its version, slots, pause, runs and why each queued one waits, the last hour's failures, the last start, and the host's health (A11-478). */

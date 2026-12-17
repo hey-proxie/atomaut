@@ -296,7 +296,7 @@ test("A11-554: a finding in an escalation item's area is held and listed, never 
   const items = attentionItems({ asks: [], queue: { entries: [], paused: false, max: 3 }, health: null, signals: loadSignals(board.stateDir) }, board.now());
   assert.deepEqual(items.map(({ kind }) => kind), ["filing-held"]);
   const stalled = attentionItems({ asks: [], queue: { entries: [], paused: false, max: 3 }, health: null, signals: [...loadSignals(board.stateDir), { ...stalledSignal("A11-9"), key: "A11-9" }] }, board.now());
-  assert.deepEqual(stalled.map(({ kind }) => kind), ["stalled", "filing-held"], "the held finding does not hide the run's stall");
+  assert.deepEqual(stalled.map(({ kind, lane }) => `${lane}:${kind}`), ["needs-you:filing-held", "watching:stalled"], "the held finding does not hide the run's stall, and waits on a person");
 });
 
 test("A11-554: a worker's file is read strictly: a file that is no array, an entry over the limits and the fourth finding are dropped and said", async () => {

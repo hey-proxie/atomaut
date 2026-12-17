@@ -9,6 +9,7 @@
 import type { BoardSignal } from "../board-signals/store.ts";
 import { fileOnOwningBoard, type MovedRepo, ownerWanted, type OwningBoardDeps, owningConnection } from "../repo-holds/owning-board.ts";
 import type { Finding } from "./found.ts";
+import type { HeldMeta } from "./held.ts";
 import { type FilingLedger, unconfirmedAs, withFiled } from "./ledger.ts";
 
 /** A finding of a moved repository: its id in the ledger, the run that found it, and the text it is filed with. */
@@ -18,7 +19,7 @@ export type MovedFinding = Readonly<{ id: string; runKey: string; found: Finding
 export type MovedPass = Readonly<{
   owning: OwningBoardDeps;
   say: (line: string) => void;
-  hold: (id: string, held: Pick<BoardSignal, "key" | "since" | "reason" | "act">) => void;
+  hold: (id: string, held: Pick<BoardSignal, "key" | "since" | "reason" | "act">, meta: HeldMeta) => void;
   notFiled: (id: string, why: string) => void;
   record: (change: (ledger: FilingLedger) => FilingLedger) => void;
   at: number;
@@ -35,7 +36,7 @@ export async function fileMovedFinding(pass: MovedPass, moved: MovedRepo, findin
   const read = pass.owning.read();
   if (owningConnection(moved.movedTo, read) !== undefined) return sendToOwner(pass, moved, finding);
   const reason = `${finding.runKey}'s worker found "${finding.found.title}" in ${moved.repo}, which moved to ${moved.movedTo}: not filed on this board`;
-  pass.hold(finding.id, { key: null, since: null, reason, act: `${ownerWanted(moved.movedTo, read.refusal)} and the board files it there on its next pass` });
+  pass.hold(finding.id, { key: null, since: null, reason, act: `${ownerWanted(moved.movedTo, read.refusal)} and the board files it there on its next pass` }, movedMeta(finding));
 }
 
 /**
@@ -76,5 +77,12 @@ function leaveUnconfirmed(pass: MovedPass, finding: MovedFinding, words: string)
 export function holdUnconfirmed(pass: MovedPass, finding: MovedFinding, words: string): void {
   const reason = `${finding.runKey}'s worker found "${finding.found.title}": ${words}`;
   pass.hold(finding.id, { key: null, since: null, reason,
-    act: "the board does not send it again, since the first send may have filed it: look on that board, file it there by hand if it is not, and remove the finding from found-on-path.json in the run's folder" });
+    act: "the board does not send it again, since the first send may have filed it: look on that board, file it there by hand if it is not, and remove the finding from found-on-path.json in the run's folder" }, movedMeta(finding));
 }
+
+/**
+ * What the held filing of a finding of a moved repository is.
+ *
+ * @param finding what the worker found, and its run
+ */
+const movedMeta = (finding: MovedFinding): HeldMeta => ({ title: finding.found.title, runKey: finding.runKey, why: "moved", escalation: null });

@@ -2,7 +2,7 @@ import type { Answer } from "./answer.ts";
 import { mutate } from "./mutate.ts";
 import { send, type Fetch, type Target } from "./request.ts";
 import type {
-  Change, CheckAnswer, ChoiceView, CiWeeksView, CloseRequest, ConfigView, OutcomesView, ConnectionsView, EditFile, FlakesView, InterventionsView, People, PickView, ProjectView, PluginActionDone, PluginActionRequest, PluginsAnswer, SecretDone, QueueChildrenView, QueueEntryView, QueueView, RunAction, RunChoice,
+  Change, CheckAnswer, ChoiceView, CiWeeksView, CloseRequest, ConfigView, OutcomesView, ConnectionsView, EditFile, FilingsView, FlakesView, InterventionsView, People, PickView, ProjectView, PluginActionDone, PluginActionRequest, PluginsAnswer, SecretDone, QueueChildrenView, QueueEntryView, QueueView, RunAction, RunChoice,
   SavedChoice, SettingsPreview, SettingsRestored, SettingsSaved, SettingsView, SuggestionView, Ticket, TicketsPageView, TicketView, ViewConnection, WritersView,
 } from "./types.ts";
 import type { PageDraw } from "../../../src/ticket-mode/page-draws.ts";
@@ -70,6 +70,7 @@ export function createClient(connection: ViewConnection | null, { fetch: fetchWi
     interventions: read<InterventionsView>("/api/interventions"),
     /** The tests that flaked three times in seven days (A11-300): the board lists them as needing a fix. */
     flakes: read<FlakesView>("/api/flakes"),
+    filings: read<FilingsView>("/api/filings"),
     ciWeeks: read<CiWeeksView>("/api/ci-weeks"),
     /** The outcome rollups of a time window (A11-430): `query` is the page's own `?from=&to=`, passed on as it is, or empty for the last seven days. */
     outcomes: (query: string) => read<OutcomesView>(`/api/outcomes${query}`),

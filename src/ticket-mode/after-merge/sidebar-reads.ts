@@ -25,7 +25,7 @@ const SETTINGS_READS = ["/api/settings", "/api/plugins"] as const;
 /** The reads a page sends whenever it opens and the shell does not: what tells a visit to it from the reads every page makes. Tickets has none, since what it reads on each visit is the shell's. */
 export const PAGE_OWN_READS: Readonly<Record<SidebarPage, readonly string[]>> = {
   Tickets: [],
-  Runs: ["/api/interventions", "/api/flakes", "/api/ci-weeks"],
+  Runs: ["/api/interventions", "/api/flakes", "/api/ci-weeks", "/api/filings"],
   Outcomes: ["/api/outcomes"],
   Lessons: ["/api/lessons"],
   "Settings, Models": SETTINGS_READS,

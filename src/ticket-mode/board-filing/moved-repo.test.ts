@@ -17,6 +17,7 @@ import type { OwningBoardDeps } from "../repo-holds/owning-board.ts";
 import type { ForwardAnswer, ForwardRequest } from "../remote-proxy.ts";
 import { ticketDir } from "../ticket-paths.ts";
 import { FOUND_FILE, findingHash } from "./found.ts";
+import { loadHeld } from "./held.ts";
 import { loadLedger } from "./ledger.ts";
 import { QUIET_MS, syncBoardFiling } from "./sweep.ts";
 
@@ -65,6 +66,7 @@ function boardOf(findings: unknown, options: Options = {}) {
     advance: (ms: number) => { clock.ms += ms; },
     ledger: () => loadLedger(stateDir),
     held: () => loadSignals(stateDir).filter(({ kind }) => kind === "filing-held"),
+    heldFilings: () => loadHeld(stateDir),
     filedHere: () => [tracker.ticketOf("FAKE-1"), ...tracker.relations].filter(Boolean),
   };
 }
@@ -78,6 +80,12 @@ test("HEY-138: with no connection naming where the repository went, nothing is f
   assert.deepEqual(board.held(), [{ kind: "filing-held", key: null, since: null, target: ID,
     reason: `X-1's worker found "the board drops a note" in agent-org, which moved to ${MOVED_TO}: not filed on this board`,
     act: `file it on the board that owns ${MOVED_TO}, or add "${MOVED_TO}" to the repos of that board's connection in connections.json and the board files it there on its next pass` }]);
+});
+
+test("HEY-160: a finding held while no board owns its repository is a held filing that says it was sent to another board", async () => {
+  const board = boardOf([FINDING]);
+  await board.pass();
+  assert.deepEqual(board.heldFilings(), [{ id: ID, title: FINDING.title, runKey: "X-1", why: "moved", escalation: null, since: null }]);
 });
 
 test("HEY-138: with a connection that owns it, the finding is filed there once, counted against no cap here, and a second pass sends nothing", async () => {
