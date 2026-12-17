@@ -129,11 +129,26 @@ test("voice processing does not turn down the Mac's other audio: ducking is set 
   assert.match(source, /voiceProcessingOtherAudioDuckingConfiguration = AVAudioVoiceProcessingOtherAudioDuckingConfiguration\(enableAdvancedDucking: false, duckingLevel: \.min\)/);
 });
 
-test("a capture that finds the engine stopped under it opens the microphone again, and so does an audio hardware change while anybody records", () => {
+const swiftc = spawnSync("sh", ["-c", "command -v swiftc"], { encoding: "utf8" }).stdout.trim();
+
+test("the capture lifecycle, run by the helper's own --self-test against a stand-in engine: a client or an audio change that finds the engine stopped under the capture opens it again", { skip: process.platform !== "darwin" || swiftc === "" ? "needs macOS and swiftc; the voice-helper workflow runs it on macOS" : false }, () => {
+  const binary = join(scratch, "VoiceHelper-self-test");
+  const build = spawnSync(swiftc, ["-swift-version", "5", "-o", binary, join(helper, "VoiceHelper.swift")], { encoding: "utf8" });
+  assert.equal(build.status, 0, build.stderr);
+  const run = spawnSync(binary, ["--self-test"], { encoding: "utf8", timeout: 30_000 });
+  assert.deepEqual([run.status, run.stdout.trim()], [0, "self-test: the capture lifecycle holds"]);
+});
+
+test("the helper's capture goes through the lifecycle the self-test runs, and an audio hardware change reaches it off the posting thread", () => {
   const source = read("VoiceHelper.swift");
-  assert.match(source, /setSink\(sink, present: true\)\n\s*if isCapturing && !engine\.isRunning \{ stopCapture\(\) \}\n\s*if !isCapturing \{/);
+  assert.match(source, /setSink\(sink, present: true\)\n\s*do \{ try lifecycle\.clientArrived\(\) \}/);
+  assert.match(source, /if !hasSinks \{ lifecycle\.lastClientLeft\(\) \}/);
   assert.match(source, /addObserver\(forName: \.AVAudioEngineConfigurationChange, object: engine, queue: nil\) \{ \[weak self\] _ in\n\s*DispatchQueue\.global\(\)\.async \{ self\?\.reopenAfterChange\(\) \}/);
-  assert.match(source, /guard isCapturing, hasSinks, !engine\.isRunning else \{ return \}\n\s*stopCapture\(\)\n\s*do \{ try startCapture\(\) \}/);
+  assert.match(source, /do \{ try lifecycle\.hardwareChanged\(hasClients: hasSinks\) \}/);
+});
+
+test("the workflow runs the helper's self-test on the app it built", () => {
+  assert.match(readFileSync(workflow, "utf8"), /run: "\$VOICE_HELPER_INSTALL_DIR\/VoiceHelper\.app\/Contents\/MacOS\/VoiceHelper" --self-test/);
 });
 
 test("the workflow builds on macOS only for a change to the helper, and never for a draft, and is not a required check", () => {

@@ -1,19 +1,22 @@
 The voice helper reopens its audio engine when macOS stopped it, instead of keeping its streams open with no audio.
 
-What happened (2026-12-16 and 2026-12-17, the owner's MacBook, `capture: "helper"`): twice the helper stayed connected at 0% CPU, sending no frames, until it was killed by hand. AVAudioEngine stops when the audio hardware changes. The helper's `isCapturing` then stays set over a stopped engine: `add` sees it set and never starts the engine for a new client, and nothing restarts it for the clients it has. The listener's own half (asking again after 3 s with no frames) is its own pull request, `fix/voice-helper-stall`.
+What happened (2026-12-16 and 2026-12-17, the owner's MacBook, `capture: "helper"`): twice the helper stayed connected at 0% CPU, sending no frames, until it was killed by hand. AVAudioEngine stops when the audio hardware changes. The helper's capture flag then stayed set over a stopped engine: a new client saw it set and never started the engine, and nothing restarted it for the clients already there. The listener's own half (asking again after 3 s with no frames) is #2419, merged.
+
+The decisions of opening and closing the capture now live in `CaptureLifecycle`, apart from the engine they act on. The helper's `--self-test` runs them against a stand-in engine, with no microphone, so they are tested at runtime.
 
 The acceptance criteria, and the test that proves each:
 
-- `add` stops and reopens the capture when `isCapturing` is set but the engine is not running. An `AVAudioEngineConfigurationChange` observer reopens it, off the posting thread, while anybody records: `a capture that finds the engine stopped under it opens the microphone again ...` (`plugins/voice/helper.test.ts`). This reads the Swift source, as the helper's other checks do.
-- The Swift compiles: the `voice-helper` workflow builds it on macOS for this pull request, and `swiftc -parse` runs below where `swiftc` exists.
+- A client that finds the engine stopped under the capture closes it and opens it again. A second client with the engine running opens nothing more. An audio change that stopped the engine under clients opens it again, but not with the engine running, with no clients left, or with nothing capturing. The last client leaving closes the capture, and a capture that cannot open throws and is not taken as capturing. All of these are checked by `VoiceHelper --self-test`, which runs:
+  - in the `voice-helper` workflow, on the app it built on macOS (`The capture lifecycle holds ...` step), and
+  - in `the capture lifecycle, run by the helper's own --self-test ...` (`plugins/voice/helper.test.ts`), which compiles the helper and runs it wherever macOS and `swiftc` are. It ran and passed on the owner's MacBook Pro (macOS 27.2).
+- The helper's capture goes through that lifecycle (`clientArrived` in `add`, `lastClientLeft` in `remove`, `hardwareChanged` from the `AVAudioEngineConfigurationChange` observer, off the posting thread): `the helper's capture goes through the lifecycle the self-test runs ...` (`plugins/voice/helper.test.ts`).
+- The workflow runs the self-test: `the workflow runs the helper's self-test on the app it built` (`plugins/voice/helper.test.ts`).
 
-No runtime test of the engine exists, for the reason already decided on [HEY-144](https://linear.app/heyproxie/issue/HEY-144/fixvoice-the-helper-no-longer-ducks-other-audio-on-the-mac-holds-2398) for this helper. Running the engine needs a live macOS audio session with the microphone grant, which CI cannot give. A process without the grant is killed (exit 139). The merge evidence is the source test, `swiftc -parse` and the macOS build. Runtime evidence is the owner's Mac: built and installed from this source on a MacBook Pro (macOS 27.2), the helper came up at ~16% CPU, the listener reported `hearing`, and the microphone grant carried over.
+Mutation, run against the compiled helper: removing `if isCapturing && !isRunning() { shut() }` from `clientArrived` makes `--self-test` exit 5, failing the reopen-on-arrival case among others. Dropping `!isRunning()` from the `hardwareChanged` guard makes it exit 3 (the running-engine, no-clients and nothing-capturing cases). Removing the observer or a lifecycle call from `Audio` turns the wiring test red.
 
-After-merge check, by the repo owner on their MacBook with `capture: "helper"`: with the listener hearing, plug in or unplug headphones (an audio hardware change). The helper keeps sending audio: `ps -o %cpu -p $(pgrep -f VoiceHelper.app/Contents/MacOS/VoiceHelper)` stays above zero, and "hey Claude" is still heard.
+After-merge check, by the repo owner on their MacBook with `capture: "helper"`: with the listener hearing, plug in or unplug headphones (an audio hardware change). The helper keeps sending audio, and "hey Claude" is still heard.
 
-Mutation: removing the `if isCapturing && !engine.isRunning { stopCapture() }` line, the observer, or the `guard` in `reopenAfterChange` turns the source test red.
-
-Consumer declaration: none; the helper's protocol is unchanged.
+Consumer declaration: none; the helper's socket protocol is unchanged, and `--self-test` is a new flag that exits before the socket opens.
 
 Acceptance:
 ```bash
