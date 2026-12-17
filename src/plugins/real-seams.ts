@@ -45,7 +45,7 @@ export function realExec(file: string, args: readonly string[], options: ExecOpt
 /** Throws, before anything is started, for a `gh` aimed at a blank repository (HEY-149): it would run against the repository of the working directory. */
 function refuseBlankRepository(file: string, args: readonly string[], options: ExecOptions): void {
   if (basename(file) !== "gh") return;
-  const reason = blankRepositoryIn(args, envOf(options));
+  const reason = blankRepositoryIn(args, options.env); // only a blank GH_REPO this call sets: an ambient one is `gh`'s "unset", and an explicit `--repo` overrides it
   if (reason !== null) throw blankRepositoryRefusal(args, reason);
 }
 
@@ -79,7 +79,7 @@ export function refuseUnderTests(file: string, env: Readonly<Record<string, stri
 }
 
 /**
- * {@link realExec} without holding this process still: the program runs under `execFile`, so the event loop goes on while it does. It answers as `realExec` does and never rejects: a program that cannot start answers no status and
+ * {@link realExec} without holding this process still: the program runs under `execFile`, so the event loop goes on while it does. It answers as `realExec` does and never rejects, except for a `gh` aimed at a blank repository, which rejects with the refusal before anything starts (HEY-149): a program that cannot start answers no status and
  * the reason in `stderr` and `spawnError`; one cut at its bound answers `spawnError` naming `ETIMEDOUT`, and one that printed more than `maxBuffer` names `ENOBUFS`.
  */
 export async function realExecAsync(file: string, args: readonly string[], options: ExecOptions = {}): Promise<ExecResult> {

@@ -22,6 +22,8 @@ import { projectRepositoryOrRefuse, projectRootOrRefuse, settingsRootOf, TicketO
 import { decisionSwitchesPath } from "../decision-provider.ts";
 import { readProjectDeclaration } from "../project-config.ts";
 import { homeRolesDir } from "../project-roles.ts";
+import { readTestsFirstFlag } from "../merge-guard/safety-verdict.ts";
+import { readSpecLintFlag } from "../row-file/roadmap-and-milestone-checks.ts";
 import { readMessagingConfig } from "../messaging/config.ts";
 import { trackerRepo } from "../messaging/state.ts";
 import { readPrimaryDrift, updatePrimary } from "../update-primary.ts";
@@ -135,8 +137,12 @@ test("HEY-149: settingsRootOf, decisionSwitchesPath, readProjectDeclaration and 
   assertRefused(() => decisionSwitchesPath(""), "decision switches");
   assertRefused(() => readProjectDeclaration(""), "project declaration");
   assertRefused(() => homeRolesDir(""), "role briefs");
+  assertRefused(() => readTestsFirstFlag(""), "tests-first flag");
+  assertRefused(() => readSpecLintFlag(""), "spec-lint flag");
   assert.equal(settingsRootOf("/srv/p", { env: {} }), "/srv/p");
   assert.equal(decisionSwitchesPath("/srv/p"), "/srv/p/.agent-org/decisions.json");
+  assert.equal(readTestsFirstFlag("/srv/none"), false);
+  assert.equal(readSpecLintFlag("/srv/none"), false);
   assert.throws(() => readProjectDeclaration("/srv/none"), /the declaration cannot be read/);
   assert.throws(() => homeRolesDir("/srv/none"), /the declaration cannot be read/);
 });
@@ -182,6 +188,9 @@ test("HEY-149: realExec and realExecAsync throw the refusal for a blank reposito
     process.env.PATH = noGh;
     assert.throws(() => realExec("gh", ["issue", "list", "--repo", ""]), (error: unknown) => error instanceof Error && /REFUSED: .*names an empty repository/.test(error.message) && !/ENOENT/.test(error.message));
     assert.throws(() => realExec("gh", ["issue", "list"], { env: { GH_REPO: "" } }), /GH_REPO is set to an empty repository/);
+    process.env.GH_REPO = "";
+    assert.equal(realExec("gh", ["auth", "status"], { env: {} }).spawnError !== undefined, true, "an ambient blank GH_REPO is gh's unset: the call starts (and here, with no gh on PATH, fails to spawn)");
+    delete process.env.GH_REPO;
     await assert.rejects(realExecAsync("gh", ["api", "repos//pulls"]), /REFUSED: .*empty repository/);
     process.env.PATH = bin;
     const named: ExecResult = realExec("gh", ["issue", "list", "--repo", "o/r"]);
