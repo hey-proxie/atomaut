@@ -187,9 +187,9 @@ async function assertRecordsItsOwnReads({ port, path, endMinute }: Awaited<Retur
 const statusOf = async (port: number, path: string, { method = "GET", key = KEY } = {}): Promise<number> =>
   (await fetch(`http://127.0.0.1:${port}${path}`, { method, headers: { "x-ticket-token": key } })).status;
 
-/** Waits, for two seconds at most, for the file at `path`. */
+/** Waits, for two seconds at most, for the file at `path` to hold a minute: the file exists as soon as its append opens it, a moment before the line is in it. */
 async function written(path: string): Promise<void> {
-  for (let poll = 0; poll < 200 && !existsSync(path); poll += 1) await sleep(10);
+  for (let poll = 0; poll < 200 && !(existsSync(path) && read(path).length > 0); poll += 1) await sleep(10);
 }
 
 /**
