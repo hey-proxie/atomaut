@@ -42,7 +42,7 @@ function heavyServiceWords({ services }: Extract<PressureRead, Readonly<{ state:
   return words.length === 0 ? [] : [`services: ${words.join(", ")}`];
 }
 
-/** What holds the CPU tokens of a host's `pressure`, and what is kept for short work (HEY-156), when its board says. Leases are listed largest first, runs and services only when any holds a token. PURE. */
+/** What holds the CPU tokens of a host's `pressure`, as its `tokens` say, and what is kept for short work (HEY-156), when its board says. Leases are listed largest first, runs and services only when any holds a token. PURE. */
 function tokenWords({ tokens }: Extract<PressureRead, Readonly<{ state: string }>>): string[] {
   if (tokens === undefined) return [];
   const { cores, free, reserve, runs, services, leases } = tokens;

@@ -71,8 +71,8 @@ test("HEY-143: a board with no jobserver serves no pressure", async () => {
 
 test("HEY-156: the pressure read names what holds the tokens: each lease and its holder, the runs, the services and the reserve", () => {
   const heavy = { service: "bookctx-mcp.service", bytes: GB, recentBytes: 10 * GB };
-  const lease = (id: string, unit: string | null, name: string, jobs: number, memoryBytes: number) => ({ id, unit, name, jobs, memoryBytes, pid: 2, at: 0, baselineBytes: 0 });
-  const ledger = [lease("a", null, "build", 2, GB), lease("b", "agent-org-run-HEY_140", "dev-loop", 11, 6 * GB)];
+  const lease = (id: string, unit: string | null, over: Readonly<{ name: string; jobs: number; memoryBytes: number }>) => ({ id, unit, ...over, pid: 2, at: 0, baselineBytes: 0 });
+  const ledger = [lease("a", null, { name: "build", jobs: 2, memoryBytes: GB }), lease("b", "agent-org-run-HEY_140", { name: "dev-loop", jobs: 11, memoryBytes: 6 * GB })];
   const read = pressureRead({ sample: hostSample({ services: [heavy] }), state: { state: "calm", why: "nothing stalls", quiet: 0 }, ledger, runs: 2, held: [], frozen: [] });
   assert.deepEqual("tokens" in read ? read.tokens : null, {
     cores: 16, free: 0, reserve: { tokens: 2, memoryBytes: 2 * GB }, runs: 2, services: 1,

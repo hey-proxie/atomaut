@@ -135,9 +135,9 @@ test("HEY-143: the budget of a process is its run's, and a session that names no
   const { desk, world } = madeUpDesk();
   world.state = { state: "busy", why: "load", quiet: 0 };
   granted(asked(desk, { pid: 1, jobs: 2, memoryBytes: GB }));
-  assert.equal(desk.budget(1).jobs, 12);
-  assert.equal(desk.budget(2).jobs, 6);
-  assert.equal(desk.budget(null).jobs, 6);
+  assert.equal(desk.budget(1).jobs, 10);
+  assert.equal(desk.budget(2).jobs, 5);
+  assert.equal(desk.budget(null).jobs, 5);
 });
 
 test("HEY-156: a greedy budget run on a calm host leaves 2 cores and 2 GB, and a second asker of one job is granted", () => {

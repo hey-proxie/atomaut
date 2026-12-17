@@ -52,7 +52,7 @@ test("HEY-156: a lease cannot take the reserve, and a caller that holds nothing 
 test("HEY-143: a busy host gives a fair share among the holders", () => {
   const ledger = [lease("agent-org-run-HEY_2", 3, 2 * GB), lease("agent-org-run-HEY_3", 1, 2 * GB)];
   const budget = budgetFor(ME, look({ state: BUSY, ledger, runs: 3 }));
-  assert.deepEqual([budget.jobs, budget.memoryBytes, budget.state], [3, Math.floor((20 * GB) / 3), "busy"]);
+  assert.deepEqual([budget.jobs, budget.memoryBytes, budget.state], [2, Math.floor((18 * GB) / 3), "busy"]);
   assert.match(budget.reason, /busy \(load 20\.0 past 16 cores\): a fair share of what is free, among 3/);
 });
 
@@ -103,4 +103,18 @@ test("HEY-156: what could never be given beside the reserve is refused outright,
   assert.equal(neverFits(shell, { jobs: 15, memoryBytes: 0 }, hostSample()), "asks for 15 jobs, and a shell can be given at most 14: the host has 16 cores and 2 are kept for short work");
   assert.equal(neverFits(shell, { jobs: 14, memoryBytes: 30 * GB }, hostSample()), null);
   assert.equal(neverFits(shell, { jobs: 1, memoryBytes: 31 * GB }, hostSample()), "asks for 31.0 GB, and at most 30.0 GB can be given: the host has 32.0 GB and 2.0 GB are kept for short work");
+});
+
+test("HEY-156: a busy host's sole sharer is left the reserve too, so what its budget names is what a lease may take", () => {
+  const sole = look({ state: BUSY, runs: 1 });
+  const budget = budgetFor(ME, sole);
+  assert.deepEqual([budget.jobs, budget.memoryBytes], [13, 22 * GB]);
+  assert.equal(waitReason(ME, { jobs: budget.jobs, memoryBytes: budget.memoryBytes }, sole), null);
+});
+
+test("HEY-156: a calm host with little memory left is still given some, never a lease of nothing", () => {
+  const scarce = look({ sample: hostSample({ availableBytes: 1.5 * GB }) });
+  const budget = budgetFor(ME, scarce);
+  assert.equal(budget.memoryBytes, 0.75 * GB);
+  assert.equal(waitReason(ME, { jobs: 1, memoryBytes: budget.memoryBytes }, scarce), null);
 });

@@ -12,7 +12,7 @@
  * AN IDLE BOARD ALWAYS STARTS ONE, as a caller that holds nothing may always take one job: with no live run, lease, claim or reviewer there is nothing to wait for, so an expected peak past what is free would wait for
  * ever. A reviewer is never the one: it waits until it fits.
  */
-import { gigabytes, BYTES_PER_GB, reserveOf } from "../jobserver/budget.ts";
+import { gigabytes, BYTES_PER_GB, reserveOf, reserveWords } from "../jobserver/budget.ts";
 import { freeMemory, freeTokens, type Ledger } from "../jobserver/ledger.ts";
 import { runUnitName } from "../run-scope/scope.ts";
 import { expectedPeak, type Expected, type Peaks } from "./peaks.ts";
@@ -54,16 +54,34 @@ export function admit(candidate: Candidate, host: HostView, underWay: UnderWay):
   const { sample, state } = host;
   if ("unavailable" in sample) return { start: true, claim: { memoryBytes: 0, tokens: 0 } };
   if (state?.state === "pressure") return { wait: `waits while the host is under pressure (${state.why})`, brief: "host under pressure" };
+  const standing = standingOf(candidate, { ...host, sample }, underWay);
+  return shortfall(standing, sample, state) ?? { start: true, claim: { memoryBytes: standing.claim.memoryBytes, tokens: standing.claim.tokens } };
+}
+
+/** A host that can be read. */
+type ReadHost = HostView & Readonly<{ sample: HostSample }>;
+
+/** Where a start stands on the host: what it needs and claims, what is free to it, what a short one may borrow (null when none may), and whether it is short work or the idle board's one. */
+type Standing = Readonly<{ need: Need; claim: Free; free: Free; room: Free | null; short: boolean; idle: boolean }>;
+
+/** Where `candidate` stands on `host`, beside what is `underWay`. A long start sees what is free less the reserve, unless it is the idle board's one; short work sees all of it. PURE. */
+function standingOf(candidate: Candidate, host: ReadHost, underWay: UnderWay): Standing {
+  const { sample, state } = host;
   const all = freeFor(host.ledger, sample, underWay);
   const need = needOf(candidate, host.peaks);
   const idle = candidate.role !== "reviewer" && nothingUnderWay(host.ledger, sample, underWay);
   const short = SHORT_ROLES.includes(candidate.role);
   const free = short || idle ? all : lessReserve(all, sample);
   const claim = idle ? { memoryBytes: Math.min(need.memoryBytes, free.memoryBytes), tokens: Math.min(need.tokens, Math.max(1, free.tokens)) } : need;
-  const room = short && state?.state === "calm" ? idleRoom(sample, underWay) : null;
-  if (!fits(claim.memoryBytes, free.memoryBytes, room?.memoryBytes)) return shortOfMemory(need, free.memoryBytes, serviceMemory(sample.services), short ? noRoom(room, `${gigabytes(room?.memoryBytes ?? 0)} unused`, state) : "");
-  if (!idle && !fits(claim.tokens, free.tokens, room?.tokens)) return shortOfCpu(need, free.tokens, short ? noRoom(room, `load ${sample.load.toFixed(1)} of ${sample.cores} cores`, state) : "");
-  return { start: true, claim: { memoryBytes: claim.memoryBytes, tokens: claim.tokens } };
+  return { need, claim, free, short, idle, room: short && state?.state === "calm" ? idleRoom(sample, underWay) : null };
+}
+
+/** Why a start waits on the host of `sample`, judged `state`, or null when its `claim` fits what is `free` or, for `short` work, the `room` it may borrow; `need` is what it asks and `idle` says it is the idle board's one, which asks no CPU. PURE. */
+function shortfall({ need, claim, free, room, short, idle }: Standing, sample: HostSample, state: PressureState | null): Admission | null {
+  const notes = (figure: string): string => (short ? noRoom(room, figure, state) : keptNote(sample));
+  if (!fits(claim.memoryBytes, free.memoryBytes, room?.memoryBytes)) return shortOfMemory(need, free.memoryBytes, servicesNote(serviceMemory(sample.services)) + notes(`${gigabytes(room?.memoryBytes ?? 0)} unused`));
+  if (!idle && !fits(claim.tokens, free.tokens, room?.tokens)) return shortOfCpu(need, free.tokens, notes(`load ${sample.load.toFixed(1)} of ${sample.cores} cores`));
+  return null;
 }
 
 /** Whether a start that claims `own` fits what is `free`, or, when the host lends any, the `idle` room measured use leaves. PURE. */
@@ -79,7 +97,7 @@ function lessReserve(free: Free, sample: HostSample): Free {
 const BORROW_LEAVES_SHARE = 0.05;
 
 /**
- * What measured use of the host of `sample` leaves idle, whatever its leases hold: the cores its 1-minute load does not use, and the memory still available beyond the heavy services, the claims of the starts under way and
+ * What measured use of the host of `sample` leaves idle, whatever its leases hold: the cores its 1-minute load does not use, and the memory still available beyond the heavy services, the `claims` of the starts under way and
  * {@link BORROW_LEAVES_SHARE} of the host. PURE.
  */
 function idleRoom(sample: HostSample, { claims }: UnderWay): Free {
@@ -87,7 +105,7 @@ function idleRoom(sample: HostSample, { claims }: UnderWay): Free {
   return { memoryBytes: Math.max(0, memoryBytes), tokens: Math.max(0, sample.cores - Math.ceil(sample.load) - claimedOf(claims, (claim) => claim.tokens)) };
 }
 
-/** Why a short start could borrow nothing: `figure` is what measured use shows, and a busy host lends nothing. `room` is null when the host is not calm. PURE. */
+/** Why a short start could borrow nothing: `figure` is what measured use shows, and a host not calm, as its `state` says, lends nothing, so its `room` is null. PURE. */
 const noRoom = (room: Free | null, figure: string, state: PressureState | null): string =>
   `; none idle to borrow (${room === null ? `the host is ${state?.state ?? "not judged yet"}` : figure})`;
 
@@ -121,14 +139,22 @@ function needOf({ role, keys }: Candidate, peaks: Peaks): Need {
 /** Where the figure of a `role` run learnt from `samples` earlier ones comes from. PURE. */
 const learntWords = (role: string, { samples }: Expected): string => `learnt from the last ${samples} ${role} run${samples === 1 ? "" : "s"}`;
 
-/** The wait of a start that needs `memoryBytes`, a figure from `source`, with `free` bytes left and `kept` back for services outside runs, and `borrowed` saying why a short start borrowed none. PURE. */
-function shortOfMemory({ memoryBytes, source }: Need, free: number, kept: number, borrowed: string): Admission {
-  const services = kept > 0 ? ` (${gigabytes(kept)} kept for services outside runs)` : "";
-  return { wait: `waits for memory: needs about ${gigabytes(memoryBytes)} (${source}), ${gigabytes(free)} free${services}${borrowed}`, brief: `needs ${gigabytes(memoryBytes)}` };
+/** What a long start is told is kept from it on the host of `sample`, in words for its wait; nothing when no reserve is kept. PURE. */
+const keptNote = (sample: HostSample): string => {
+  const kept = reserveWords(reserveOf(sample));
+  return kept === "" ? "" : `; ${kept}`;
+};
+
+/** What is `kept` back from a start for the services outside runs, in words for its wait; nothing when none is. PURE. */
+const servicesNote = (kept: number): string => (kept > 0 ? ` (${gigabytes(kept)} kept for services outside runs)` : "");
+
+/** The wait of a start that needs `memoryBytes`, a figure from `source`, with `free` bytes left, and `notes` on what is kept back or could not be borrowed. PURE. */
+function shortOfMemory({ memoryBytes, source }: Need, free: number, notes: string): Admission {
+  return { wait: `waits for memory: needs about ${gigabytes(memoryBytes)} (${source}), ${gigabytes(free)} free${notes}`, brief: `needs ${gigabytes(memoryBytes)}` };
 }
 
-/** The wait of a start that needs `tokens`, a figure from `source`, with `free` CPU tokens left, and `borrowed` saying why a short start borrowed none. PURE. */
-function shortOfCpu({ tokens, source }: Need, free: number, borrowed: string): Admission {
+/** The wait of a start that needs `tokens`, a figure from `source`, with `free` CPU tokens left, and `notes` on what could not be borrowed. PURE. */
+function shortOfCpu({ tokens, source }: Need, free: number, notes: string): Admission {
   const cores = `${tokens} core${tokens === 1 ? "" : "s"}`;
-  return { wait: `waits for CPU: needs ${cores} (${source}), ${free} free${borrowed}`, brief: `needs ${cores}` };
+  return { wait: `waits for CPU: needs ${cores} (${source}), ${free} free${notes}`, brief: `needs ${cores}` };
 }

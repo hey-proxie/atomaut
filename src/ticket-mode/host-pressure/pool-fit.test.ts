@@ -41,7 +41,7 @@ test("HEY-143: a run that does not fit waits with its reason, and the pool says 
   await run.pool.tick();
   assert.equal(run.opened(), 0);
   assert.equal(run.entry("NBF-1").phase, "queued");
-  const reason = "waits for memory: needs about 1.5 GB (assumed: no worker run of its kind has been measured), 0.0 GB free";
+  const reason = "waits for memory: needs about 1.5 GB (assumed: no worker run of its kind has been measured), 0.0 GB free; 2 cores and 2.0 GB kept for short work";
   assert.deepEqual(run.entry("NBF-1").fitWait, { wait: reason, brief: "needs 1.5 GB" });
   assert.match(waitNote(run.entry("NBF-1"), run.store.get().entries) ?? "", new RegExp(reason.replace(/[()]/g, "\\$&")));
   assert.equal(run.pool.figures().runs.holding, "1 queued that the host cannot take now: NBF-1 (needs 1.5 GB)");
