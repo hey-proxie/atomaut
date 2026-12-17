@@ -326,3 +326,13 @@ test("HEY-49: runWatchdog logs why it left a board with a waiting queue alone, a
   assert.equal(lines.length, 1);
   assert.match(lines[0], /^watchdog: no restart: would not restart \(no-start\): 1 queued run waits and none could start/);
 });
+
+test("HEY-49: figures whose startableForMs or queued is not a number are not an answer, so they cannot hold back a restart", async () => {
+  const figs = figures({ startable: 1, freeSlots: 1 });
+  for (const runs of [{ ...figs.runs, startableForMs: "10" }, { ...figs.runs, queued: "1" }]) {
+    const probe = await probeHealth(1, 1_000, { fetchImpl: (async () => Response.json({ boardSnapshotAgeMs: 0, figures: { ...figs, runs } })) as typeof fetch });
+    assert.equal(probe.kind, "unanswered", JSON.stringify(runs));
+  }
+  const probe = await probeHealth(1, 1_000, { fetchImpl: (async () => Response.json({ boardSnapshotAgeMs: 0, figures: { ...figs, runs: { ...figs.runs, startableForMs: null, queued: 1 } } })) as typeof fetch });
+  assert.equal(probe.kind, "answered");
+});

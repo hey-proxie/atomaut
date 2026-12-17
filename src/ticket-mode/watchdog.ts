@@ -4,7 +4,7 @@
 //
 // ON 2026-10-27 THE BOARD WAS RESTARTED BY HAND THREE TIMES. Each time its queued runs had stopped starting while slots were free, and its API took minutes to answer. This is the detector that was a person: a systemd timer (a
 // launchd interval job on macOS) runs it every minute as a process of its own, so a board whose loop is held cannot hold it. It asks the instance's `GET /api/health` and restarts the instance when
-//   - queued runs could start (startable entries, free slots) and nothing has started for 10 minutes (`NO_START_MS`), unless the board says it starts nothing on purpose (`runs.holding`: an update draining, the
+//   - queued runs could start (startable entries, free slots), and for 10 minutes (`NO_START_MS`) none has been startable and unstarted (`noStartForMs`), unless the board says it starts nothing on purpose (`runs.holding`: an update draining, the
 //     instance stopping, a preflight failing, the queue paused, the host's load past its cores, the Claude allowance spent, A11-472), which a restart does not mend: it only drops the hold;
 //   - no `fill()` pass has completed for 5 minutes (`NO_FILL_MS`);
 //   - `/api/health` has not answered for 30 s (`NO_ANSWER_MS`).
@@ -136,7 +136,12 @@ export function isHealthFigures(value: unknown): value is HealthFigures {
   const { fill, runs } = figures;
   if (!isObject(fill) || !isObject(runs)) return false;
   if (!isNumberOrNull(fill.sinceLastCompletedMs) || fill.lastEarlyReturn === undefined) return false;
-  return isNumberOrNull(runs.sinceLastStartMs) && isNumber(runs.startable) && isNumber(runs.freeSlots) && isNumber(runs.starting) && isNumberOrNull(runs.oldestStartingMs);
+  return hasReadableOptionalRuns(runs) && isNumberOrNull(runs.sinceLastStartMs) && isNumber(runs.startable) && isNumber(runs.freeSlots) && isNumber(runs.starting) && isNumberOrNull(runs.oldestStartingMs);
+}
+
+/** Whether the figures of `runs` that an older instance leaves out (`startableForMs`, `queued`) are numbers when they are there (HEY-49). PURE. */
+function hasReadableOptionalRuns(runs: Record<string, unknown>): boolean {
+  return (runs.startableForMs === undefined || isNumberOrNull(runs.startableForMs)) && (runs.queued === undefined || isNumber(runs.queued));
 }
 
 /** One run of the watchdog: look, decide, and restart when it should. Returns what it decided. THROWS when the restart is refused (after saying so). */
@@ -215,7 +220,7 @@ function waitingNote(figures: HealthFigures, age: number): string | null {
   const sinceStart = Math.min(runs.sinceLastStartMs ?? Infinity, uptimeMs) + age;
   if (!onlyWaitingRuns(figures) || sinceStart <= NO_START_MS) return null;
   const { queued = 0, freeSlots } = runs;
-  return `would not restart (no-start): ${queued} queued run${queued === 1 ? " waits" : "s wait"} and none could start (each is held on a blocker, files or a hold), ${freeSlots} slot${freeSlots === 1 ? " is" : "s are"} free, and nothing has started for ${minutes(sinceStart)}`;
+  return `would not restart (no-start): ${queued} queued run${queued === 1 ? " waits" : "s wait"} and none could start (each waits on a blocker, its files, a read or a hold), ${freeSlots} slot${freeSlots === 1 ? " is" : "s are"} free, and nothing has started for ${minutes(sinceStart)}`;
 }
 
 /** Whether the `figures` say queued runs wait while slots are free and none could start, and the board holds nothing on purpose (HEY-49). PURE. */
