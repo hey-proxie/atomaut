@@ -45,6 +45,37 @@ export function isSettingsPath(relative: string): boolean {
 }
 
 /**
+ * What a reader that needs a project is refused with on a ticket-only host (HEY-149): a host file with a `tickets` block, no `primary` and no projects resolves the project root to `""`, and a path joined
+ * onto `""` is relative to the working directory, so a reader would take the cwd's `.agent-org/` for the project's. `what` names what was asked for.
+ */
+export class TicketOnlyHostRefusal extends Error {
+  override name = "TicketOnlyHostRefusal";
+  readonly what: string;
+  constructor(what: string, hostFile: string) {
+    super(`${hostFile}: REFUSED: ${what} needs a project, and this is a ticket-only host: its host file has a \`tickets\` block and names no \`primary\` and no projects. `
+      + "Run this command on a host whose host file names a `primary` project.");
+    this.what = what;
+  }
+}
+
+/**
+ * `root` unchanged when it names a project, and a {@link TicketOnlyHostRefusal} when it is blank (a ticket-only host resolves its project root to `""`). The one refusal every reader that turns a root into a path or a
+ * process shares, so a blank root is never read as "the directory I am in". `env` names the host file the refusal cites.
+ */
+export function projectRootOrRefuse(root: string, what: string, env: Readonly<Record<string, string | undefined>> = process.env): string {
+  if (root !== "") return root;
+  throw new TicketOnlyHostRefusal(what, env.AGENT_ORG_HOST || "$AGENT_ORG_HOST");
+}
+
+/**
+ * Throws a {@link TicketOnlyHostRefusal} for a `gh` call that is aimed at no repository (`aimedAt` is `undefined`: it runs in the working directory, which is the project's own checkout) when the project's repository
+ * `projectRepo` is blank, as a ticket-only host's is: the call would read the repository of whatever directory the command was started in.
+ */
+export function projectRepositoryOrRefuse(aimedAt: string | undefined, projectRepo: string, env: Readonly<Record<string, string | undefined>> = process.env): void {
+  if (aimedAt === undefined) projectRootOrRefuse(projectRepo, "a `gh` call about the project's own repository", env);
+}
+
+/**
  * The settings root of the project checked out at `root`, for a reader that is handed a directory (a `--root=` flag, the working directory, the
  * checkout a caller holds) and must not import `project-config.ts`, which resolves the project when it loads: the messaging readers are leaves, so a
  * command that imports them loads outside a configured host. It is the `settings` of the project in the host file `AGENT_ORG_HOST` of `env` names whose
@@ -53,6 +84,7 @@ export function isSettingsPath(relative: string): boolean {
  * declares this checkout's settings moves the answer. This module imports `node:fs` and `node:path` only.
  */
 export function settingsRootOf(root: string, { env = process.env, read = (path) => readFileSync(path, "utf8") }: HostRead = {}): string {
+  projectRootOrRefuse(root, "the project's settings (.agent-org/project.json)", env);
   const hostPath = env.AGENT_ORG_HOST;
   const declared = hostPath === undefined || hostPath === "" ? [] : declaredFolders(hostPath, read);
   return declared.find((project) => resolve(project.checkout) === resolve(root))?.settings ?? root;

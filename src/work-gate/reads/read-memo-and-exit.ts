@@ -12,6 +12,7 @@ import { readTickScopes } from "../../tick-scopes.ts";
 import { cachedReleaseBehind, readReleaseBehind, npmRegistryRead } from "../../release-behind-main.ts";
 import { REPO } from "../../project-identity.ts";
 import { homeProjectDeclaration } from "../../project-config.ts";
+import { projectRepositoryOrRefuse } from "../../lib/settings-root.ts";
 import { conditionalGetArgs, pullViewArgs } from "../../ticket-port/conditional-reads.ts";
 import { rows } from "../../plugins/rows.ts";
 import { isRowsByLabelRead } from "../../ticket-port/rows-by-label.ts";
@@ -109,6 +110,8 @@ export const ghWithin = (timeoutMs: number, { stdio, log = (line) => process.std
   // The code host is asked when the first call is MADE, not when the runner is: `defaultRun` is built as this file loads, and a program that imports it asks no code host until it reads.
   let started: { host: ReturnType<typeof rows>; run: (args: string[], repo?: string) => string } | undefined;
   const launch = (args: string[], repo: string | undefined) => {
+    // A ticket-only host declares no repository (`REPO` is blank): a call aimed at none is `gh` in the working directory, so it is the repository of whatever directory the gate was started in (HEY-149).
+    projectRepositoryOrRefuse(repo, REPO);
     const host = rows();
     // Made again when the code host is another one (a test that substitutes the host, an activation that came after the first read).
     if (started?.host !== host) started = { host, run: rows().gateRun({ timeoutMs, capture: stdio === "pipe" }) };
