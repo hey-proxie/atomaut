@@ -599,13 +599,13 @@ test("A11-89: every review round tells the worker, when no check has started, to
 });
 
 // A11-306: a worker ends its round at the push; the board wakes the run on a red required check and on review feedback.
-const WAITS_ON_CI = [/Wait at most/, /--interval/, /gh pr checks <url> --watch/, /If one fails, fix it, push, and wait again/, /Wait for each one's checks/];
+const WAITS_ON_CI = [/Wait at most/, /--interval/, /gh pr checks <url> --watch/, /If one fails, fix it, push, and wait again/, /Wait for each one's checks/, /sleep \d+; gh (run|pr)/];
 
 test("A11-306: the first-run brief says: push, write the outcome, end, and do not wait on CI", () => {
   for (const [why, brief] of [["ready", briefWith({ drafts: false })], ["draft", briefWith()]] as const) {
     assert.ok(brief.includes(END_AT_PUSH), `${why}: the brief carries the rule word for word`);
     assert.match(brief, /\*\*End the round at the push\.\*\* Push, write the outcome file, and end your turn\. Do not wait on CI and do not wait for the review: the board watches both, and wakes this run with a new round on a red required check .* and on review feedback\./, why);
-    assert.match(brief, /The hook refuses `gh pr checks … --watch`, `gh run watch` and a `sleep` over 60 seconds, and says so\./, why);
+    assert.match(brief, /The hook refuses `gh pr checks … --watch`, `gh run watch`, a `sleep` over 60 seconds, and a pause of 10 seconds or more before a read of CI or of the pull request's state, and says so\./, why);
     for (const waits of WAITS_ON_CI) assert.equal(waits.test(brief), false, `${why}: ${waits} is no instruction of the brief`);
   }
 });
