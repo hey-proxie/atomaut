@@ -35,7 +35,7 @@
 // `protected-paths.json` beside the outcome file, and may not run `host:install` or any other command that installs them. The hook cannot see a TEST that writes
 // the file, so this is defence in depth: the guarded writer (`writeGhWrapper`) is what keeps a test from writing it.
 //
-// A WORKER DOES NOT WAIT ON CI (A11-306). `gh pr checks ... --watch`, `gh run watch` and a `sleep` over a minute (`ci-wait.ts`) are refused on any run, with the reason that the board watches the
+// A WORKER DOES NOT WAIT ON CI (A11-306). `gh pr checks ... --watch`, `gh run watch`, a `sleep` over a minute and a `sleep` of ten seconds or more in one command with a read of CI (`ci-wait.ts`) are refused on any run, with the reason that the board watches the
 // checks and the review and wakes the run on a red required check and on review feedback: the run ends at its push. The Stop hook is as it was.
 //
 // On a machine with `tickets.drafts: false` the pool leaves `ready-run` beside the outcome file, and a worker may open its pull request ready

@@ -458,6 +458,7 @@ const SELF = "red-pr.ts";
  */
 const EXEMPT: Record<string, string> = {
   "merge-queue.ts": "decides whether ONE queued PR may merge from its required checks; counts and ages nothing",
+  "ticket-mode/ci-wait.ts": "names `statusCheckRollup` among the `gh pr view --json` fields that make a command a read of CI, so the Bash hook can refuse a pause before it (HEY-46); it judges a command's text, reads no rollup and counts no red PR",
   "queue-stalled.ts": "reads the gate verdict of an ARMED PR to tell a stalled queue from a slow one",
   "work-gate/pr-state.ts": "the gate's own settled-green / still-running reading of a rollup (`checksSettledGreen`, `blockingChecks`): it asks whether checks have SETTLED, and counts and ages no red PR (a11ign#5152: it was one file with `redPrFacts`, which imports the decider)",
   "work-gate/reads/read-memo-and-exit.ts": "names `statusCheckRollup` in the `gh pr list --json` field list and marks `checksPending` from it; reads no verdict (a11ign#5152)",
@@ -476,8 +477,8 @@ const EXEMPT: Record<string, string> = {
 };
 // 3 before a11ign#5152 split `work-gate.ts`: its readers of the rollup were ONE file, which imported the decider for `redPrFacts`; they are four modules now.
 // Fourteen (A11-160 step 5 adds the contract's `QueuePull` type and the fake that serves it, in two files): the readers of the rollup now sit in `work-gate/`, `org-health/` and `org-retro/` files, and four of them read pending or shadow state, not red.
-// Fifteen (A11-160 step 8: the fake code host's messaging reads carry the seeded rollup of an open pull request, a second fake file beside the merge queue's). Sixteen (HEY-91: the reviewer gate's readings moved out of row mode into a file of their own; the same readings, in one more file, and the two they left still read the rollup).
-const EXEMPT_CEILING = 16;
+// Fifteen (A11-160 step 8: the fake code host's messaging reads carry the seeded rollup of an open pull request, a second fake file beside the merge queue's). Sixteen (HEY-91: the reviewer gate's readings moved out of row mode into a file of their own; the same readings, in one more file, and the two they left still read the rollup). Seventeen (HEY-46: the workers' Bash hook names the rollup's field in the commands it refuses; it reads no rollup).
+const EXEMPT_CEILING = 17;
 
 /** What makes a module a reader of red: the rollup itself, a red conclusion spelt out, or the decider's own vocabulary. */
 const READS_RED = /\bstatusCheckRollup\b|["'](?:FAILURE|TIMED_OUT|STARTUP_FAILURE)["']|\b(?:redChecks|brokenChecks|isBrokenRed)\b/;
