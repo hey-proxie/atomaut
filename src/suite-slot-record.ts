@@ -14,6 +14,8 @@ export const SLOT_ENV = "AGENT_ORG_SUITE_SLOT";
 export const WAITS_LOG = "waits.log";
 /** The record of every run that took a slot: ISO time, slot, pid, slots held then, suites running outside a slot then, label. */
 export const RUNS_LOG = "runs.log";
+/** The record of runs ended for holding a slot too long (HEY-147): ISO time, pid, milliseconds held, slot, label. The holder of `suite-slot-hold.ts` writes the same line from `sh`. */
+export const OVERRUNS_LOG = "overruns.log";
 /** The `$0` of the shell that holds a slot for the process that started it: how that process is told apart from one that holds none. */
 export const HOLDER_NAME = "suite-slot-hold";
 
@@ -52,6 +54,26 @@ export function recordRun(run: AcquiredRun): void {
   } catch (cause) {
     run.write(`suite-slots: could not record this run in ${join(run.slotDir, RUNS_LOG)}: ${(cause as Error).message}\n`);
   }
+}
+
+/** A run that has held slot `slot` in `slotDir` for `heldMs`, which is too long. */
+export interface Overrun { slotDir: string; slot: number; pid: number; label: string; heldMs: number; at: number; write: (text: string) => void }
+
+/** Append the line that says `run` is being ended. A record that cannot be written is said on the run's `write`, and the run is still ended. */
+export function recordOverrun(run: Overrun): void {
+  const fields = [new Date(run.at).toISOString(), run.pid, run.heldMs, run.slot, run.label];
+  try {
+    appendFileSync(join(run.slotDir, OVERRUNS_LOG), `${fields.join("\t")}\n`);
+  } catch (cause) {
+    run.write(`suite-slots: could not record this run in ${join(run.slotDir, OVERRUNS_LOG)}: ${(cause as Error).message}\n`);
+  }
+}
+
+/** The pid of every process `pid` has started, and theirs, as `procDir` shows them now. */
+export function descendantsOf(pid: number, procDir = "/proc"): number[] {
+  const tasks = join(procDir, String(pid), "task");
+  const children = entriesOf(tasks).flatMap((task) => textOf(join(tasks, task, "children")).split(" ").filter(Boolean).map(Number));
+  return children.flatMap((child) => [child, ...descendantsOf(child, procDir)]);
 }
 
 /**
@@ -144,10 +166,14 @@ function liveProcesses(procDir: string): Map<number, LiveProcess> {
   return new Map(processIds(procDir).map((pid) => [pid, readProcess(pid, join(procDir, String(pid)))]));
 }
 
-/** Empty where there is no `procDir`. */
 function processIds(procDir: string): number[] {
+  return entriesOf(procDir).filter((name) => /^\d+$/.test(name)).map(Number);
+}
+
+/** The names in the directory at `path` under `/proc`: empty for a process that has ended, or where there is no `/proc`. */
+function entriesOf(path: string): string[] {
   try {
-    return readdirSync(procDir).filter((name) => /^\d+$/.test(name)).map(Number);
+    return readdirSync(path);
   } catch {
     return [];
   }

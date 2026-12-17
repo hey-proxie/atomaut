@@ -39,7 +39,7 @@ import { accessSync, appendFileSync, constants, mkdirSync, readFileSync } from "
 import { constants as osConstants } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { labelWithTicket, lockFileOf, recordRun, SLOT_ENV, WAITS_LOG } from "./suite-slot-record.ts";
+import { descendantsOf, labelWithTicket, lockFileOf, OVERRUNS_LOG, recordOverrun, recordRun, SLOT_ENV, WAITS_LOG } from "./suite-slot-record.ts";
 
 /** How many full suites may run at once on this host. DERIVED, and changed only by a reading: 16 cores, load over 16 in 26 of 36 `sar` samples with 4 to 14 test processes alive, and one full suite measured at 5 children at one moment. */
 export const SLOT_COUNT = 2;
@@ -51,6 +51,13 @@ export const IONICE_CLASS = 3;
 export const WAIT_POLL_MS = 1000;
 /** How often a waiting suite says it is still waiting. */
 export const WAIT_REPORT_MS = 60_000;
+/**
+ * The most a run may hold a slot (HEY-147: two hung runs outlived three days, and two holding slots would have stopped every test run on the host). A run still going then is ended,
+ * with everything it started, and `overruns.log` says so. About 15 times the longest wait `waits.log` had recorded, 248 s. There is no environment override, which a hung run could inherit.
+ */
+export const MAX_HOLD_MS = 3_600_000;
+/** How long a run that is being ended has after `SIGTERM` before it is sent `SIGKILL`. */
+export const END_GRACE_MS = 30_000;
 export { SLOT_ENV, WAITS_LOG };
 /** Names the directory holding the slots, for a test or an operator; by default a directory under `/tmp` (see {@link slotDirectory}). */
 export const SLOT_DIR_ENV = "AGENT_ORG_SUITE_SLOT_DIR";
@@ -87,6 +94,54 @@ echo held >&3
 exec 3>&-
 exec "$nice" -n "$level" "$ionice" -c "$class" "$@"`;
 
+/**
+ * As `sh`, until the process `caller` is gone: and when it has held its slot for `ceiling` seconds, record it, say `message`, send it `SIGTERM`, and after `grace` seconds, or as
+ * soon as it is gone, `SIGKILL` it and everything it started. A caller that has died and has not been reaped (state `Z`) is gone too, though `kill -0` still finds it.
+ *
+ * The ending runs in a subshell, which keeps fd 9 (the lock of `HOLD_SCRIPT`): a caller that exits on `SIGTERM` kills its holder from its exit handler, and the subshell still
+ * ends what the caller started before the slot is free. The message is printed from a subshell of its own, without fd 9, so that a reader who is gone (`SIGPIPE`) or who has
+ * stopped reading neither stops the ending nor keeps the slot. The clock is `/proc/uptime`, which no change to the wall clock moves. `sleep` is started without fd 9, or it would keep the lock after this shell is killed, and without
+ * stderr, or a reader of the caller's would wait for it.
+ *
+ * Positional, as {@link watchArguments} gives them.
+ */
+export const WATCH_SCRIPT = `caller="$1"; since="$2"; label="$3"; ceiling="$4"; grace="$5"; log="$6"; slot="$7"; message="$8"
+now() { read -r up _ < /proc/uptime; up=\${up%.*}; }
+alive() { read -r stat 2>/dev/null < "/proc/$1/stat" || return 1; case "\${stat##*) }" in Z*|X*) return 1 ;; esac; }
+pause() { sleep 1 9>&- 2>/dev/null; }
+descendants() {
+  for file in /proc/"$1"/task/*/children; do
+    kids=; read -r kids 2>/dev/null < "$file"
+    for kid in $kids; do
+      if [ "$kid" != "$$" ]; then echo "$kid"; descendants "$kid"; fi
+    done
+  done
+}
+end_caller() {
+  held=$(( $(date +%s%3N) - since ))
+  printf '%s\\t%s\\t%s\\t%s\\t%s\\n' "$(date -u +%Y-%m-%dT%H:%M:%S.%3NZ)" "$caller" "$held" "$slot" "$label" >> "$log"
+  (printf '%s\\n' "$message" >&2) 9>&- &
+  tree=$(descendants "$caller")
+  kill -TERM "$caller" 2>/dev/null
+  now; stop=$((up + grace))
+  while alive "$caller"; do
+    now; [ "$up" -gt "$stop" ] && break
+    pause
+  done
+  for pid in $tree; do tree="$tree $(descendants "$pid")"; done
+  if alive "$caller"; then tree="$caller $(descendants "$caller") $tree"; fi
+  kill -KILL $tree 2>/dev/null
+}
+now; stop_at=$((up + ceiling))
+while alive "$caller"; do
+  now
+  if [ "$up" -gt "$stop_at" ]; then end_caller & wait $!; break; fi
+  pause
+done`;
+
+/** A run that holds slot `slot` in `slotDir` and is to be ended at `maxHoldMs`, with `graceMs` between `SIGTERM` and `SIGKILL`. */
+export interface Watched { pid: number; slot: number; slotDir: string; label: string; since: number; maxHoldMs: number; graceMs: number }
+
 /** Refused before anything runs, and the message names what is missing: this is the error a caller prints and exits on. */
 export class SuiteSlotRefusal extends Error {}
 
@@ -95,6 +150,9 @@ const onRunner = (env: Record<string, string | undefined>): boolean => Boolean(e
 
 /** @param {number | null} code @param {NodeJS.Signals | null} signal @returns {number} the shell's convention: the exit code, or 128 + the signal's number for a command a signal ended */
 const exitStatus = (code: number | null, signal: NodeJS.Signals | null): number => (signal ? SIGNAL_EXIT_BASE + (osConstants.signals[signal] ?? 0) : (code ?? 1));
+
+/** The status of a command that was ended at the ceiling: its own `status`, but never 0, since one that exits 0 on the `SIGTERM` did not pass. */
+const endedStatus = (status: number): number => status || SIGNAL_EXIT_BASE + osConstants.signals.SIGTERM;
 
 /** @param {string} text @returns {string} one line, cut short: what a slot's record and a waiter's message say a command is */
 export const oneLine = (text: string): string => text.replace(/\s+/g, " ").trim().slice(0, LABEL_LIMIT);
@@ -132,21 +190,23 @@ export async function main(argv: string[]): Promise<number> {
 
 /**
  * Run `command` in one of the host's slots, at `nice -n 15 ionice -c 3`, and resolve with its exit status (128 + n for a signal). The caller's environment reaches the command with
- * `SLOT_ENV` added. On a runner (`CI` set) it just runs the command. When every slot is held it WAITS, and says so at the start and then every `reportMs`.
+ * `SLOT_ENV` added. On a runner (`CI` set) it just runs the command. When every slot is held it WAITS, and says so at the start and then every `reportMs`. A command still running
+ * at `maxHoldMs` is ended with everything it started (HEY-147), and its status is never 0.
  *
- * `now` and `sleep` are for a test, which must not wait a minute to see the minute's message.
+ * `now` and `sleep` are for a test, which must not wait a minute to see the minute's message, and so are `maxHoldMs` and `graceMs`.
  *
  * @param {{ command: string, args?: string[], env?: Record<string, string | undefined>, cwd?: string, label?: string, slots?: number, dir?: string,
  *   write?: (text: string) => void, output?: "inherit" | "ignore", now?: () => number, sleep?: (ms: number) => Promise<void>,
- *   pollMs?: number, reportMs?: number }} run
+ *   pollMs?: number, reportMs?: number, maxHoldMs?: number, graceMs?: number }} run
  * @returns {Promise<number>}
  * @throws {SuiteSlotRefusal} when `flock`, `nice` or `ionice` is missing, before anything runs
  */
 export async function runUnderSlot({ command, args = [], env = process.env, cwd, label, slots = SLOT_COUNT, dir, write = (text) => process.stderr.write(text),
-  output = "inherit", now = Date.now, sleep = (ms) => new Promise((done) => setTimeout(done, ms)), pollMs = WAIT_POLL_MS, reportMs = WAIT_REPORT_MS }: {
+  output = "inherit", now = Date.now, sleep = (ms) => new Promise((done) => setTimeout(done, ms)), pollMs = WAIT_POLL_MS, reportMs = WAIT_REPORT_MS,
+  maxHoldMs = MAX_HOLD_MS, graceMs = END_GRACE_MS }: {
         command: string; args?: string[]; env?: Record<string, string | undefined>; cwd?: string; label?: string; slots?: number; dir?: string;
         write?: (text: string) => void; output?: "inherit" | "ignore"; now?: () => number; sleep?: (ms: number) => Promise<void>;
-        pollMs?: number; reportMs?: number;
+        pollMs?: number; reportMs?: number; maxHoldMs?: number; graceMs?: number;
     }): Promise<number> {
   if (onRunner(env)) return await runAsIs({ command, args, env, cwd, output });
   const tools = requiredTools(env);
@@ -160,6 +220,7 @@ export async function runUnderSlot({ command, args = [], env = process.env, cwd,
         const waited = wait.waited();
         if (waited !== null) recordWait({ slotDir, index, waited, label: named, cwd, at: now(), write });
         recordRun({ slotDir, slot: index, slots, pid, label: named, at: now(), write });
+        return endAtCeiling({ pid, slot: index, slotDir, label: named, since: Date.now(), maxHoldMs, graceMs }, { output, write });
       };
       const outcome = await tryOnce({ index, tools, dir: slotDir, command, args, label: named, since: now(), env, cwd, output, onStart });
       if (outcome.held) return outcome.status;
@@ -300,32 +361,99 @@ export function findOnPath(name: string, pathVar: string | undefined): string | 
 /**
  * One try at slot `index`: start the command under `flock` and, if the slot was free, run it to its end.
  * @param {{ index: number, tools: { flock: string, nice: string, ionice: string }, dir: string, command: string, args: string[], label: string, since: number,
- *   env: Record<string, string | undefined>, cwd?: string, output: "inherit" | "ignore", onStart: (pid: number) => void }} attempt `onStart` is called once, when the command has started in the slot
+ *   env: Record<string, string | undefined>, cwd?: string, output: "inherit" | "ignore", onStart: (pid: number) => () => boolean }} attempt `onStart` is called once, when the command has started in the slot,
+ * and answers what is called when it has closed, which says whether the run was ended at the ceiling
  * @returns {Promise<{ held: false } | { held: true, status: number }>}
  */
 function tryOnce({ index, tools, dir, command, args, label, since, env, cwd, output, onStart }: {
         index: number; tools: { flock: string; nice: string; ionice: string; }; dir: string; command: string; args: string[]; label: string; since: number;
-        env: Record<string, string | undefined>; cwd?: string; output: "inherit" | "ignore"; onStart: (pid: number) => void;
+        env: Record<string, string | undefined>; cwd?: string; output: "inherit" | "ignore"; onStart: (pid: number) => () => boolean;
     }): Promise<{ held: false; } | { held: true; status: number; }> {
   const lockFile = lockFileOf(dir, index);
   return new Promise((settle, fail) => {
-    let started = false;
+    let close: (() => boolean) | undefined;
     const child = spawn("/bin/sh", ["-c", HOLDER_SCRIPT, "suite-slot",
       lockFile, String(since), label, tools.flock, tools.nice, String(NICE_LEVEL), tools.ionice, String(IONICE_CLASS), command, ...args],
     { cwd, env: { ...env, [SLOT_ENV]: String(index) }, stdio: [output, output, output, "pipe"] });
     child.stdio[3]?.on("data", () => {
-      if (!started) onStart(child.pid as number);
-      started = true;
+      close ??= onStart(child.pid as number);
     });
     const stopForwarding = forwardSignals(child);
     child.on("error", (cause) => { stopForwarding(); fail(new SuiteSlotRefusal(`suite-slots: could not start /bin/sh: ${cause.message}`)); });
     child.on("close", (code, signal) => {
       stopForwarding();
-      if (started) return settle({ held: true, status: exitStatus(code, signal) });
+      const status = exitStatus(code, signal);
+      if (close !== undefined) return settle({ held: true, status: close() ? endedStatus(status) : status });
       if (code === CONFLICT_EXIT) return settle({ held: false });
       return fail(new SuiteSlotRefusal(`suite-slots: taking the slot ended with ${signal ?? code} before the command started (lock ${lockFile}), so nothing ran and no slot was taken`));
     });
   });
+}
+
+/**
+ * End the command of `run`, and everything it started, when it has held its slot too long, saying so with `write`. The answer is called once the command has closed: it ends what is
+ * left of the tree, and says whether the run was ended.
+ *
+ * A {@link WATCH_SCRIPT} of its own stands behind this timer, writing to `output`, because the command keeps the lock when this process is killed, and the timer goes with this process.
+ * It is ended with the command: it holds this process's stderr, so a reader of that would otherwise wait for its next look.
+ */
+function endAtCeiling(run: Watched, { output, write }: { output: "inherit" | "ignore"; write: (text: string) => void }): () => boolean {
+  const backstop = startBackstop(run, output);
+  let killRest: (() => void) | null = null;
+  const ceiling = setTimeout(() => { killRest = endTree(run, write); }, run.maxHoldMs);
+  return () => {
+    clearTimeout(ceiling);
+    backstop.kill("SIGKILL");
+    killRest?.();
+    return killRest !== null;
+  };
+}
+
+/** Watch the command of `run` from a process that outlives this one, writing to `output`. It acts a grace period after this process's own timer would have been done. */
+function startBackstop(run: Watched, output: "inherit" | "ignore"): ChildProcess {
+  const positional = watchArguments({ ...run, maxHoldMs: run.maxHoldMs + 2 * run.graceMs });
+  const watcher = spawn("/bin/sh", ["-c", WATCH_SCRIPT, "suite-slot-watch", ...positional], { detached: true, stdio: ["ignore", "ignore", output] });
+  watcher.unref();
+  return watcher;
+}
+
+/** Record that `run` is being ended, say so on `write`, and send its tree `SIGTERM`, then `SIGKILL` after the grace period. The answer sends that `SIGKILL` now. */
+function endTree(run: Watched, write: (text: string) => void): () => void {
+  const tree = [run.pid, ...descendantsOf(run.pid)];
+  recordOverrun({ ...run, heldMs: Date.now() - run.since, at: Date.now(), write });
+  write(`${overrunMessage(run)}\n`);
+  signalEach(tree, "SIGTERM", write);
+  const killNow = () => signalEach([...tree, ...tree.flatMap((pid) => descendantsOf(pid))], "SIGKILL", write);
+  const grace = setTimeout(killNow, run.graceMs);
+  return () => {
+    clearTimeout(grace);
+    killNow();
+  };
+}
+
+/** Send `signal` to each of `pids` that is still there; one that cannot be signalled is said on `write`, and the rest are still sent it. */
+function signalEach(pids: number[], signal: NodeJS.Signals, write: (text: string) => void): void {
+  for (const pid of new Set(pids)) signalOne(pid, signal, write);
+}
+
+function signalOne(pid: number, signal: NodeJS.Signals, write: (text: string) => void): void {
+  try {
+    process.kill(pid, signal);
+  } catch (cause) {
+    if ((cause as NodeJS.ErrnoException).code !== "ESRCH") write(`suite-slots: could not send ${signal} to pid ${pid}: ${(cause as Error).message}\n`);
+  }
+}
+
+/** What `run` is told when it is ended. */
+export function overrunMessage(run: Pick<Watched, "slot" | "maxHoldMs" | "label">): string {
+  return `suite-slots: this run has held slot ${run.slot} for ${span(run.maxHoldMs)}, the most a run may (HEY-147), and is being ended: ${run.label}`;
+}
+
+/** The positional arguments of {@link WATCH_SCRIPT} for `run`. */
+export function watchArguments(run: Watched): string[] {
+  const seconds = (ms: number): string => String(Math.ceil(ms / MS_PER_SECOND));
+  const log = join(run.slotDir, OVERRUNS_LOG);
+  return [String(run.pid), String(run.since), run.label, seconds(run.maxHoldMs), seconds(run.graceMs), log, String(run.slot), overrunMessage(run)];
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) process.exit(await main(process.argv.slice(2)));

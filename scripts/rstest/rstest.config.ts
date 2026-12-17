@@ -15,6 +15,9 @@
  * THE WORKER CAP IS THE PACKAGE'S: half the cores per run, and rstest's default in CI. #3536 holds the host to two suites, so two runs
  * of eight workers are the 16 cores. The slot is taken HERE, before a worker is started (HEY-55), because every run of this suite loads this file,
  * however it was started: `pnpm test`, a bare `rstest run`, or `check:changed`, which is already in one.
+ *
+ * A TEST HAS 5 MINUTES (HEY-147). The package sets no limit, so a test that awaits what nothing settles held its run, and its slot, until somebody killed it: two did for three days. With a
+ * limit the run ends red and names the test.
  */
 import { fileURLToPath } from "node:url";
 import { defineToolchainConfig } from "@a11ign/toolchain/rstest-config";
@@ -29,11 +32,16 @@ const root = fileURLToPath(new URL("../../", import.meta.url));
 
 await holdSuiteSlot({ label: `rstest (${root})` });
 
+/** The most one test or hook may take, far above what any healthy one does. */
+const TEST_LIMIT_MS = 300_000;
+
 export default {
   ...defineToolchainConfig({
     root,
     include: ["src/**/*.test.ts", "src/**/*.test.mjs", "plugins/**/*.test.ts"],
   }),
+  testTimeout: TEST_LIMIT_MS,
+  hookTimeout: TEST_LIMIT_MS,
   // EVERY RUN HAS A PRIVATE `TMPDIR` (a11ign/a11ign#3854, from the #3846 incident): the globalSetup makes `~/.cache/a11ign/tmp/run-*`, each test file's worker
   // points `TMPDIR` at its own directory inside it, and the teardown names the files that left something and removes the run. Both paths are relative to `root`.
   /** NO RUN SEES THE MACHINE'S LIVE HOST (HEY-74, `src/test-host.ts`): the second globalSetup lays a fixture host and names it in `AGENT_ORG_HOST`, whatever the caller had. */
