@@ -11,6 +11,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { SAMPLE_RATE } from "./levels.ts";
+import type { CaptureSource } from "./settings.ts";
 
 /** The embedding model, pinned by its digest: k2-fsa's release of WeSpeaker's VoxCeleb ResNet34. */
 export const VOICEPRINT_MODEL = Object.freeze({
@@ -22,7 +23,11 @@ const FULL_SCALE = 32_768;
 
 /** What turns 16 kHz speech into a speaker embedding. */
 export type Embed = (samples: Float32Array) => ArrayLike<number>;
-export type Voiceprint = Readonly<{ model: string; embedding: readonly number[] }>;
+/** A voiceprint, with the `capture` it was recorded through. One kept before `capture` was recorded was recorded through ffmpeg: no other enrolment existed then. */
+export type Voiceprint = Readonly<{ model: string; embedding: readonly number[]; capture?: CaptureSource }>;
+
+/** What the voiceprint `print` was recorded through: ffmpeg when it does not say. */
+export const captureOfPrint = (print: Voiceprint): CaptureSource => print.capture ?? "ffmpeg";
 
 /** Where the voiceprint of the state directory `stateDir` is kept. */
 export const voiceprintPath = (stateDir: string): string => join(stateDir, "voice", "voiceprint.json");
@@ -117,11 +122,11 @@ function parsedPrint(stateDir: string): Voiceprint {
 
 const refusal = (text: string): Error => Object.assign(new Error(`voice: ${text}`), { refusal: true });
 
-/** Keeps `embedding` as the voiceprint of the state directory `stateDir`, written whole or not at all. */
-export function writeVoiceprint(stateDir: string, embedding: readonly number[]): void {
+/** Keeps `embedding`, recorded through `capture`, as the voiceprint of the state directory `stateDir`, written whole or not at all. */
+export function writeVoiceprint(stateDir: string, embedding: readonly number[], capture: CaptureSource): void {
   const path = voiceprintPath(stateDir);
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(`${path}.partial`, `${JSON.stringify({ model: VOICEPRINT_MODEL.file, embedding })}\n`, { mode: 0o600 });
+  writeFileSync(`${path}.partial`, `${JSON.stringify({ model: VOICEPRINT_MODEL.file, capture, embedding })}\n`, { mode: 0o600 });
   renameSync(`${path}.partial`, path);
 }
 
