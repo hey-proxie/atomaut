@@ -49,6 +49,9 @@ type ReReview = Readonly<{ url: string; head: string; since: number }>;
 const wasRecorded = (ctx: PoolContext, held: Entry | undefined, re: ReReview): boolean =>
   (held === undefined ? ctx.refusedHeads.has(memoOf(re)) : logHas(ctx.store.get(), held.ticket.key, (event) => event.kind === "rereview" && event.url === re.url && event.head === re.head && event.at >= re.since));
 
+/** Whether the refused verdict of the re-review is recorded already, by the pool `ctx`. It looks at no checkout, so it costs a sweep nothing. */
+export const rereviewRecorded = (ctx: PoolContext, re: ReReview): boolean => wasRecorded(ctx, heldBy(ctx, re.url), re);
+
 /**
  * A RE-REVIEW THE VERDICT DOOR REFUSED IS RECORDED (A11-290): the head was re-reviewed (`reviewerRereviewed`), its reviewer has ended or is gone, the block still stands (no second review was posted), and the reviewer left a verdict file written
  * since the re-review began. Its verdict and reasons are logged on the run that holds the pull request, as a `rereview` event ("rereview: still not convinced"), the stand-off is opened for a `not convinced` one (a `needs a decision` one opens none, and is put before a person by {@link decisionAskedOf}), and the result is commented on
@@ -95,6 +98,9 @@ async function commentRefused(ctx: PoolContext, url: string, comment: string): P
   const commented = await attemptAsync(() => codeHost.commentOnPull?.(url, comment));
   if (!commented.ok) log(`${url}: the result of the refused re-review could not be commented on the pull request (${messageOf(commented.error).split("\n")[0]}); it is in the run's log`);
 }
+
+/** Whether the door refused a verdict of the reviewer for `ref` that was written since `since`: the head is then the stand-off's, and no unposted verdict of it (HEY-145). */
+export const refusedSince = (reviewer: ReviewerPort, ref: { pr: string; head: string }, since: number): boolean => refusedVerdictOf(reviewer, ref, since) !== null;
 
 /**
  * The verdict file the door refused, when it was written since the re-review began (`since`) and carries a verdict: its text and its word. Null otherwise. A reviewer's own file that the door never saw (it ended without calling it) is no refusal,

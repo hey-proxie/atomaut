@@ -31,6 +31,13 @@ export const clock = { ms: 0 };
 export const refusedFile = (word: "not convinced" | "convinced" | "needs a decision", reasons = "The 200 KB limit is still exceeded: `dist/app.js` is 340 KB."): string =>
   `**Review of #1 at \`${HEAD}\`, by reviewer-1: ${word} (CI run 41)**\n\n${reasons}\n`;
 
+/** The copy the door keeps of a verdict it refuses, as a re-reviewer that was refused leaves it in its checkout: a re-review that ends with none has posted no verdict at all, and is retried (HEY-145). */
+export function doorRefusedCopy(): string {
+  const file = join(tmpDir("standoff-refused-"), "refused-verdict.md");
+  writeFileSync(file, refusedFile("not convinced"));
+  return file;
+}
+
 /** The login of the reviewer App a host declares, where it is not the default account (HEY-100). */
 export const APP_LOGIN = "atomaut-reviewer";
 

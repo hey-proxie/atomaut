@@ -10,6 +10,7 @@ import { createFakeReviewer } from "../plugins/fakes/reviewer.ts";
 import { createFakeTracker } from "../plugins/fakes/tracker.ts";
 import { withAnswer } from "./answer-decision.ts";
 import { poolFixture } from "./pool-fixture.ts";
+import { doorRefusedCopy } from "./pool-standoff-fixture.ts";
 import type { Outcome } from "./queue/queue-entries-and-outcomes.ts";
 import { recordAnswer } from "./queue/queue-answer.ts";
 import { MAX_FEEDBACK_ROUNDS } from "./queue/queue-transitions.ts";
@@ -62,7 +63,7 @@ async function blockedRun({ described = PLAIN, rounds = 0, tracker, held = true 
   /** The board writes a person's answer into the ticket and the run's copy of it moves on, as `answer` does. */
   const answered = (description = ANSWERED) => fixture.store.set(recordAnswer(fixture.store.get(), "NBF-1", ticketReadOf({ description }, clock.ms)));
   const reply = (text: string, minute: number) => { pull.replies = [...pull.replies, { author: "worker-bot", at: minute * MINUTE, url: `${url}#c${minute}`, text }]; };
-  const settleRereview = async () => { reviewer.wrote(ref, null); await pool.reviewNewHeads(); };
+  const settleRereview = async () => { reviewer.wrote(ref, doorRefusedCopy()); await pool.reviewNewHeads(); };
   return { fixture, host, reviewer, pool, pull, url, ref, entry, answered, reply, settleRereview };
 }
 
