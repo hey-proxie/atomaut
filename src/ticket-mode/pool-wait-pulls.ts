@@ -22,6 +22,7 @@ import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
 import type { PullFeedback } from "../plugins/contracts/code-host.ts";
 import { type PullTrouble, troubleOf, troublePrompt, WAITED_BLOCK_MINUTES } from "./wait-on/wait-pulls.ts";
 import type { FedTrouble } from "./wait-on/wait-types.ts";
+import { startOwedReviews } from "./pool-wait-own-review.ts";
 
 /** The least time between two reads of the pull requests of one run: one minute, as the wait's own reads are. */
 const MINUTE_MS = 60_000;
@@ -51,7 +52,7 @@ function sayOnce({ recordSaid }: PoolContext, entry: Entry, problem: string | nu
 }
 
 /** What a read of a run's pull requests found: the ones that need its worker now, with what is wrong with each, and the ones the host could not be asked about, whose record is left as it is. */
-type Troubles = Readonly<{ found: ReadonlyMap<string, PullTrouble>; unread: ReadonlySet<string> }>;
+type Troubles = Readonly<{ found: ReadonlyMap<string, PullTrouble>; unread: ReadonlySet<string>; reads: ReadonlyMap<string, PullFeedback> }>;
 
 /** Whether `fed` already says the worker was told of `trouble`: the same head and the same kinds, and the prompt was delivered. */
 const wasTold = (fed: FedTrouble | undefined, trouble: PullTrouble): boolean => fed?.sig === trouble.sig && fed.told !== undefined;
@@ -91,7 +92,11 @@ function watchedPulls(entry: Entry): ReadonlyMap<string, { reviewIsTheWait: bool
   return new Map([...opened.map(({ url }) => [url, { reviewIsTheWait: asked }] as const), ...waited]);
 }
 
-/** One read of the pull requests an idle run waits on, and what follows from it: the prompt, the record, and the hour's end. The run is read again from the store after the reads, since it may have moved on while the host answered. */
+/**
+ * One read of the pull requests an idle run waits on, and what follows from it: the review its own pull request is owed, the prompt, the record, and the hour's end. The run is read again from the store after the reads, since it may have moved on while the host answered.
+ * A pull request the run opened and waits on to merge is asked a reviewer once it is open, green and unreviewed (HEY-155, `pool-wait-own-review.ts`): a `working` note is no result outcome, so the board's lists give it none. A block then reaches the worker as
+ * the trouble below, and an approval arms the merge that ends the wait.
+ */
 async function readAndTell(ctx: PoolContext, started: Entry): Promise<void> {
   const { codeHost, now } = ctx;
   const self = ctx.ownLogin.value ?? await ctx.ownLogin.readOnce(codeHost);
@@ -99,6 +104,7 @@ async function readAndTell(ctx: PoolContext, started: Entry): Promise<void> {
   const troubles = await troublesOf(ctx, started, self);
   const entry = ctx.store.get().entries.find((each) => each.ticket.key === started.ticket.key);
   if (entry === undefined || !isStillWaiting(ctx, entry)) return;
+  await startOwedReviews(ctx, entry, troubles.reads);
   const before = entry.working?.fed ?? {};
   const fresh = [...troubles.found].filter(([url, trouble]) => !wasTold(before[url], trouble));
   const refusal = await tellWorker(ctx, entry, fresh);
@@ -125,7 +131,7 @@ async function tellWorker(ctx: PoolContext, entry: Entry, fresh: readonly (reado
 }
 
 /** Why a standing review is a person's: the first pull request whose changes-requested review has stood for {@link WAITED_BLOCK_MINUTES} minutes with the worker idle, with what was done about it. Null while none has. */
-function standingBlock({ found }: Troubles, fed: Readonly<Record<string, FedTrouble>>, now: number): string | null {
+function standingBlock({ found }: Pick<Troubles, "found">, fed: Readonly<Record<string, FedTrouble>>, now: number): string | null {
   for (const [url, trouble] of found) {
     const record = fed[url];
     if (!trouble.changes || record === undefined || now - record.since < WAITED_BLOCK_MINUTES * MINUTE_MS) continue;
@@ -139,7 +145,7 @@ function standingBlock({ found }: Troubles, fed: Readonly<Record<string, FedTrou
  * What the board recorded for each trouble after this pass: the time it first saw the same trouble kept, the delivery of its prompt kept or made now, and a refusal said. A pull request that could not be read keeps the record it had, so a
  * read that failed neither tells the worker again nor starts the hour over.
  */
-function fedAfter({ found, unread }: Troubles, before: Readonly<Record<string, FedTrouble>>, now: number, delivery: Readonly<{ told: boolean; refusal: string | null }>): Record<string, FedTrouble> {
+function fedAfter({ found, unread }: Pick<Troubles, "found" | "unread">, before: Readonly<Record<string, FedTrouble>>, now: number, delivery: Readonly<{ told: boolean; refusal: string | null }>): Record<string, FedTrouble> {
   const kept = Object.entries(before).filter(([url]) => unread.has(url));
   return Object.fromEntries([...kept, ...[...found].map(([url, trouble]) => {
     const earlier = before[url]?.sig === trouble.sig ? before[url] : undefined;
@@ -153,6 +159,7 @@ function fedAfter({ found, unread }: Troubles, before: Readonly<Record<string, F
 async function troublesOf(ctx: PoolContext, entry: Entry, self: string): Promise<Troubles> {
   const found = new Map<string, PullTrouble>();
   const unread = new Set<string>();
+  const reads = new Map<string, PullFeedback>();
   for (const [url, wait] of watchedPulls(entry)) {
     let read: PullFeedback | null;
     try {
@@ -163,7 +170,8 @@ async function troublesOf(ctx: PoolContext, entry: Entry, self: string): Promise
     }
     const trouble = read === null ? null : troubleOf(url, read, wait);
     if (read === null) unread.add(url);
+    else reads.set(url, read);
     if (trouble !== null) found.set(url, trouble);
   }
-  return { found, unread };
+  return { found, unread, reads };
 }
