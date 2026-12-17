@@ -187,9 +187,9 @@ function refuseUnattendedWithoutInstall(): void {
   if (args.includes("--unattended") && !args.includes("--install")) throw new Error("--unattended is a mode of the install: use `agent-org host:install --unattended`");
 }
 
-/** A ticket-only host's whole run: say `why` in the form of the mode, and touch nothing. */
+/** A ticket-only host's whole run: say `why` in the form of the mode, and touch nothing. `--json` wins over the other modes, as it does on any host. */
 function sayTicketOnlyHost(why: string): void {
-  refuseUnattendedWithoutInstall();
+  if (!process.argv.slice(2).includes("--json")) refuseUnattendedWithoutInstall();
   process.stdout.write(ticketOnlyHostLine(process.argv.slice(2), why));
 }
 
@@ -203,11 +203,11 @@ function ticketOnlyHostWhy(): string | null {
 
 /**
  * What a ticket-only host's run with `args` says, in the form of its mode: the install's `host install: nothing installed`, `--json`'s report with `asked: false` and the `why` (the update's history reads it),
- * and the check's `host check: nothing checked`. Each ends in a newline. PURE.
+ * and the check's `host check: nothing checked`. `--json` is read first, as on any host. Each ends in a newline. PURE.
  */
 export function ticketOnlyHostLine(args: readonly string[], why: string): string {
-  if (args.includes("--install")) return `host install: nothing installed, ${why}\n`;
   if (args.includes("--json")) return `${JSON.stringify({ asked: false, why, findings: [], notes: [] })}\n`;
+  if (args.includes("--install")) return `host install: nothing installed, ${why}\n`;
   return `host check: nothing checked, ${why}\n`;
 }
 

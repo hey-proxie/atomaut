@@ -76,6 +76,17 @@ test("HEY-150: --json on a ticket-only host is a report that was not asked, with
   assert.ok(isEmpty(run.home));
 });
 
+test("HEY-150: --json wins over --install and --unattended on a ticket-only host, as on any host: a report, exit 0", () => {
+  for (const args of [["--json", "--install"], ["--json", "--unattended"]]) assertJsonReportNotAsked(args);
+});
+
+/** A run of `args` on a ticket-only host exits 0 and prints a report whose `asked` is false. */
+function assertJsonReportNotAsked(args: string[]): void {
+  const run = hostCheck(TICKET_ONLY, args);
+  assert.equal(run.status, 0, `${args.join(" ")}: ${run.stderr}`);
+  assert.equal((JSON.parse(run.stdout) as { asked: boolean }).asked, false);
+}
+
 test("HEY-150: --unattended without --install is refused on a ticket-only host too", () => {
   const run = hostCheck(TICKET_ONLY, ["--unattended"]);
   assert.notEqual(run.status, 0);
@@ -93,5 +104,6 @@ test("HEY-150: ticketOnlyHostLine picks the line of the mode: the install's, --j
   assert.equal(ticketOnlyHostLine(["--install"], WHY), `host install: nothing installed, ${WHY}\n`);
   assert.equal(ticketOnlyHostLine(["--install", "--unattended"], WHY), `host install: nothing installed, ${WHY}\n`);
   assert.deepEqual(JSON.parse(ticketOnlyHostLine(["--json"], WHY)), { asked: false, why: WHY, findings: [], notes: [] });
+  assert.deepEqual(JSON.parse(ticketOnlyHostLine(["--json", "--install"], WHY)), { asked: false, why: WHY, findings: [], notes: [] });
   for (const args of [[], ["--fix"], ["--fix", "--dry-run"]]) assert.equal(ticketOnlyHostLine(args, WHY), `host check: nothing checked, ${WHY}\n`);
 });
