@@ -11,6 +11,7 @@ import { declaredRegionFiles, declaresNoCommit, directoryReservations, extractLa
 import { HOME_CHECKOUT, HOME_SETTINGS, homeProjectDeclaration } from "../project-config.ts";
 import { cloneOfKey } from "../claim-stall/stall-causes-and-claim-readings.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
+import { projectRootOrRefuse } from "../lib/settings-root.ts";
 import { builtInCheckoutOf } from "../built-in-checkout.ts";
 import { readUnlessRefused } from "../ticket-port/rows-by-label.ts";
 import { rows } from "../plugins/rows.ts";
@@ -816,8 +817,9 @@ function specFieldProblems(spec: SpecValue): string[] {
 }
 
 function readSpecBlockFlag(): boolean {
+  const declarationPath = `${projectRootOrRefuse(HOME_SETTINGS, "the spec-block flag (rows.specBlock in .agent-org/project.json)")}/.agent-org/project.json`;
   try {
-    return specBlockFlagOf(readFileSync(`${HOME_SETTINGS}/.agent-org/project.json`, "utf8"));
+    return specBlockFlagOf(readFileSync(declarationPath, "utf8"));
   } catch (cause) {
     void cause; // no declaration at this checkout is a project that never declared the flag: OFF
     return false;

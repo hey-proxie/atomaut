@@ -29,6 +29,7 @@
 // would then leave nothing. {@link decisionsIn} is the one reading that counts a routing once, over the old shape (a request with no `outcome`) and the new alike.
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { projectRootOrRefuse } from "./lib/settings-root.ts";
 import { DEFAULT_TRIAGE_MIN_CONFIDENCE } from "./host-config.ts";
 // (`triage-provider.ts` imports `decide` back for `triageOrder`: a cycle, and safe because neither module uses the other at load, only inside a call.)
 import { askProvider, printDiagnostic, processState, TRIAGE_UNAVAILABLE, type Described, type ProviderQuestion, type TriageDeps } from "./triage-provider.ts";
@@ -74,7 +75,7 @@ export type DecisionDeps = TriageDeps & {
 };
 
 /** The project's switch file, relative to the project root. */
-export const decisionSwitchesPath = (projectDir: string): string => join(projectDir, SWITCHES_FILE);
+export const decisionSwitchesPath = (projectDir: string): string => join(projectRootOrRefuse(projectDir, "the decision switches (.agent-org/decisions.json)"), SWITCHES_FILE);
 /** The decision log sits beside the wake ledger, the way the digest does. */
 export const decisionLogPathFrom = (ledgerPath: string): string => join(dirname(ledgerPath), "decisions");
 

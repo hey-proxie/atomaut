@@ -4,7 +4,7 @@
 // The product keeps its original and the two can drift, with no cross-repository pin: `agent-org-outward-edges.test.ts` compares them.
 // CHANGED FROM THE ORIGINAL, 118 NAMED LINES:
 // - its dynamic import of ci-changed, which was `../../../scripts/ci-changed.ts` and is now `@a11ign/toolchain/lib/ci-changed`, the tool's declared dependency
-// - its REPO_ROOT computation, now the project's checkout (`HOME_CHECKOUT`) and not a count of directories up from `src` (#3074)
+// - its REPO_ROOT computation, now the project's checkout (`HOME_CHECKOUT`, refused by name when blank: a ticket-only host has no project tree, HEY-149) and not a count of directories up from `src` (#3074)
 // - the original's JSDoc type annotations (`@param`, `@returns`, `@type`, `@typedef`), which this copy writes as TypeScript syntax or drops (the `js-to-ts` sweep, agent-org#431), the renamed locals (A11-528) and the bodies moved into functions of their own (A11-524). The count is the reader's own, 118 lines of the original with no counterpart here, and a ceiling.
 // ==== end of copy header ====
 // A TREE-WALKING GUARD DECLARES THE SUBTREE IT WALKS, AND ITS OWN RUN PROVES IT -- #929.
@@ -44,6 +44,7 @@ import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep 
 // The declaration's parser lives apart, so the selector can read declarations without installing this.
 import { inScope, parseWalkScope } from "@a11ign/toolchain/lib/walk-scope-declaration";
 import { HOME_CHECKOUT } from "../project-config.ts";
+import { projectRootOrRefuse } from "./settings-root.ts";
 
 export { inScope, parseWalkScope };
 
@@ -57,7 +58,7 @@ const moduleApi: Record<string, any> = require("node:module");
 
 // REAL, because every comparison below is against a real path: on macOS `/tmp` is a link to `/private/tmp`.
 // The tree a declared scope is relative to is the PROJECT's (`HOME_CHECKOUT`), not `src/lib` up four, which is the HOME directory in this repository (#3074).
-export const REPO_ROOT = fs.realpathSync.native(HOME_CHECKOUT);
+export const REPO_ROOT = fs.realpathSync.native(projectRootOrRefuse(HOME_CHECKOUT, "walk-scope's REPO_ROOT (the project tree a declared scope is relative to)"));
 
 /** A read that cannot be bounded to a subtree -- a whole-repository walk. Never inside any declared scope. */
 export const WHOLE_REPOSITORY = "(the whole repository)";

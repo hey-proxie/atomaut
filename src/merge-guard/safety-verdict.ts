@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { REPO } from "../project-identity.ts";
 import { HOME_SETTINGS, PROJECT_DECLARATION_PATH } from "../project-config.ts";
+import { projectRootOrRefuse } from "../lib/settings-root.ts";
 import { SESSION_PREFIX } from "../project-vocabulary.ts";
 import { testsFirstReadsOf, type TestsFirstFacts } from "../ticket-port/tests-first-reads.ts";
 import { lookup } from "./lookups.ts";
@@ -68,8 +69,9 @@ export function closedRowsOf(prBody: string, repo: string = REPO): { number: num
 
 /** The flag as the declaration under `settings` (the project's settings root) says it. A root with no declaration is a project that never declared it: OFF. */
 export function readTestsFirstFlag(settings: string = HOME_SETTINGS): boolean {
+  const declarationPath = join(projectRootOrRefuse(settings, "the tests-first flag (rows.testsFirst in .agent-org/project.json)"), PROJECT_DECLARATION_PATH);
   try {
-    return testsFirstFlagOf(readFileSync(join(settings, PROJECT_DECLARATION_PATH), "utf8"));
+    return testsFirstFlagOf(readFileSync(declarationPath, "utf8"));
   } catch (cause) {
     if ((cause as NodeJS.ErrnoException).code === "ENOENT") return false;
     throw cause;

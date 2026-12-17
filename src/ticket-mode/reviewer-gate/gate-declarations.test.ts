@@ -76,6 +76,6 @@ describe("the reviewer gate's refusal", () => {
   });
 
   test("a ticket worker's run on a host with no `primary`, which has no project to read, is refused", () => {
-    assert.match(refusalOf(() => {}, { host: ticketOnlyHost, ticket: "HEY-1" }), /the declaration cannot be read/);
+    assert.match(refusalOf(() => {}, { host: ticketOnlyHost, ticket: "HEY-1" }), /this is a ticket-only host: its host file has a `tickets` block and names no `primary`/);
   });
 });
