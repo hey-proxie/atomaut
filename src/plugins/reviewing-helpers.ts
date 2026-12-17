@@ -9,6 +9,7 @@ import { readDialogLines } from "../pane-dialog-read.ts";
 import { cloneKeys } from "../derived-name.ts";
 import { reviewerInstance, reviewerSeat } from "../review-attribution.ts";
 import { headMatches, reviewVerdict } from "../review-verdict.ts";
+import { isReviewerAuthor } from "../ticket-mode/reviewer-port.ts";
 import { REVIEW_LEASE_MS, claimHead, othersSeenIn, releasedDescriptionOf } from "../ticket-port/review-claim.ts";
 import type { Active } from "./active.ts";
 import type { ReviewerBoard, ReviewerHelpers } from "./manifest.ts";
@@ -31,7 +32,7 @@ export const reviewingHelpers = (collaborators: BoardCollaborators): ReviewerHel
       attribution: { reviewerInstance, reviewerSeat, cloneKeys },
       herdr: { ORG_SESSION, firstLine, agentName: herdrAgentName, readAgents, readAgentsAsync, readDialogLines },
       claims: { REVIEW_LEASE_MS, claimHead, othersSeenIn, releasedDescriptionOf },
-      verdict: { headMatches, reviewVerdict },
+      verdict: { headMatches, reviewVerdict, isReviewerAuthor },
     }),
   };
 };

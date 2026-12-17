@@ -9,6 +9,7 @@ import { REPO } from "../project-identity.ts";
 import { DEFECT_LABEL } from "../defect-class-line.ts";
 import { declaredRegionFiles, regionPathTokens, splitRegionEntry } from "../region-paths.ts";
 import { HOME_SETTINGS, homeProjectDeclaration } from "../project-config.ts";
+import { projectRootOrRefuse } from "../lib/settings-root.ts";
 import { rowTracker, trackerNamed } from "../row-tracker.ts";
 import { adopterFacingDeclared, adopterRowKind } from "../work-gate/org-health.ts";
 import { PRIMARY_MILESTONE_LINE } from "../org-health/thresholds.ts";
@@ -901,8 +902,9 @@ async function reviewAndRaise(issueNumber: number, writes: SpecReviewWrites, { a
 
 /** `rows.specLint` as the declaration under `settings` (the project's settings root) says it. A root with no declaration is a project that never declared it: OFF. */
 export function readSpecLintFlag(settings: string = HOME_SETTINGS): boolean {
+  const declarationPath = `${projectRootOrRefuse(settings, "the spec-lint flag (rows.specLint in .agent-org/project.json)")}/.agent-org/project.json`;
   try {
-    return specLintFlagOf(readFileSync(`${settings}/.agent-org/project.json`, "utf8"));
+    return specLintFlagOf(readFileSync(declarationPath, "utf8"));
   } catch (cause) {
     void cause; // no declaration at this checkout is a project that never declared the flag: OFF
     return false;

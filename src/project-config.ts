@@ -22,7 +22,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sandboxGitEnv } from "./lib/git-env.ts";
-import { folderOf } from "./lib/settings-root.ts";
+import { folderOf, projectRootOrRefuse } from "./lib/settings-root.ts";
 import { hasTicketOnlyShape, TICKET_ONLY_CHECKOUT } from "./ticket-mode/ticket-only-shape.ts";
 
 export { SETTINGS_FOLDER } from "./lib/settings-root.ts";
@@ -377,7 +377,7 @@ export function homeProjectDeclaration(): Readonly<ProjectDeclaration> {
  * @param {string} root @returns {Readonly<ProjectDeclaration>}
  */
 export function readProjectDeclaration(root: string): Readonly<ProjectDeclaration> {
-  const path = join(root, PROJECT_DECLARATION_PATH);
+  const path = join(projectRootOrRefuse(root, "the project declaration (.agent-org/project.json)"), PROJECT_DECLARATION_PATH);
   let text: string;
   try {
     text = readFileSync(path, "utf8");

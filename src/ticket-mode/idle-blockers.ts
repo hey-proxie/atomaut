@@ -11,6 +11,7 @@ import { pullLabel } from "./board-view/pull-label.ts";
 import { firstLine } from "./dependency-updates/context.ts";
 import { takenState } from "./pick-taken.ts";
 import type { Queue, RunChoice } from "./queue/queue-entries-and-outcomes.ts";
+import { logOf } from "./queue/run-log.ts";
 import type { Ticket, TicketSource } from "./source.ts";
 
 /** What the sweep needs of the board: the tracker's reads and its completion, the queue and its one add, the saved choice, and who this instance is. */
@@ -67,7 +68,10 @@ async function completeIdle(deps: IdleBlockerDeps, idle: IdleBlocker): Promise<v
   deps.log(`${idle.key}: all ${idle.pulls} of its pull requests merged and it had no run, so the board completed it; it was holding back ${idle.blocks.join(", ")}${note === null ? "" : ` (${note})`}`);
 }
 
-/** Queue the ticket on the saved choice, unless the tracker has moved it on, or its latest claim is not this instance's. */
+/** Whether the newest event of `key`'s run log in `queue` is a person's Dismiss: a person queuing it again writes a newer `queued` event, so a ticket queued after a dismissal reads false (HEY-158). PURE. */
+export const dismissedLast = (queue: Queue, key: string): boolean => logOf(queue, key).at(-1)?.kind === "dismissed";
+
+/** Queue the ticket on the saved choice, unless the tracker has moved it on, its latest claim is not this instance's, or a person dismissed its run. */
 async function queueIdle(deps: IdleBlockerDeps, idle: IdleBlocker, sayOnce: (line: string) => void): Promise<void> {
   const ticket = await deps.source.read(idle.key);
   if (ticket === null) throw new Error("the tracker has no such ticket");
@@ -80,6 +84,10 @@ async function queueIdle(deps: IdleBlockerDeps, idle: IdleBlocker, sayOnce: (lin
   }
   if (claimant === undefined) {
     sayOnce(`${idle.key}: it has no run here and blocks ${idle.blocks.join(", ")}, but no instance claimed it (it was moved to ${ticket.status} by hand, or its run was dismissed), so the board leaves it to a person`);
+    return;
+  }
+  if (dismissedLast(deps.store.get(), idle.key)) {
+    sayOnce(`${idle.key}: it has no run here and blocks ${idle.blocks.join(", ")}, but a person dismissed its run, so the board leaves it to a person`);
     return;
   }
   if (idleBlockerOf(idle.key, deps.store.get().entries)?.action !== "queue") return;

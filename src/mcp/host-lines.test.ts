@@ -39,3 +39,17 @@ test("HEY-143: the line names each service that holds a token, and what it latel
   const services = [{ service: "agent-org-herdr.service", bytes: 8 * GB, recentBytes: 8 * GB }, { service: "bookctx-mcp.service", bytes: GB, recentBytes: 10.7 * GB }];
   assert.match(lineOf(host({ pressure: pressure({ services }) })) ?? "", /; services: agent-org-herdr 8\.0 GB, bookctx-mcp 1\.0 GB \(lately 10\.7 GB\)$/);
 });
+
+test("HEY-156: board_status names what holds the tokens, who holds each lease, and what is kept for short work", () => {
+  const tokens = {
+    cores: 16, free: 0, reserve: { tokens: 2, memoryBytes: 2 * GB }, runs: 2, services: 1,
+    leases: [{ name: "dev-loop", holder: "HEY-140", jobs: 13, memoryBytes: 6 * GB }],
+  };
+  assert.match(lineOf(host({ pressure: pressure({ tokens }) })) ?? "", /; tokens: 0 of 16 free, held by dev-loop of HEY-140 \(13 jobs, 6\.0 GB\), 2 runs, 1 service; 2 cores and 2\.0 GB kept for short work$/);
+});
+
+test("HEY-156: the token part says only what is so: a shell's lease, no runs or services, no reserve, and nothing from an older board", () => {
+  const alone = { cores: 2, free: 1, reserve: { tokens: 0, memoryBytes: 0 }, runs: 0, services: 0, leases: [{ name: "build", holder: "a shell", jobs: 1, memoryBytes: GB }] };
+  assert.match(lineOf(host({ pressure: pressure({ tokens: alone }) })) ?? "", /; tokens: 1 of 2 free, held by build from a shell \(1 job, 1\.0 GB\)$/);
+  assert.equal(lineOf(host({ pressure: pressure() })), "Pressure: busy (memory 3.1%, cpu 22%, io 0.4%); 18.2 of 30.0 GB free, swap 2.9 of 8.0 GB; load 9.1 of 16 cores");
+});

@@ -14,6 +14,7 @@ import { readTicketSettings, type TicketSettings } from "../ticket-mode/settings
 import { activatePlugins, realPluginDeps } from "./active.ts";
 import type { Exposure } from "./contracts/exposure.ts";
 import { defaultCatalog } from "./registry.ts";
+import { gateHelpers } from "./reviewing-gate.ts";
 
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -27,7 +28,7 @@ const namesExposure = (settings: TicketSettings): boolean => settings.providers.
 export async function hostExposure(env: Env = process.env, home: string = homedir()): Promise<Exposure> {
   const project = readTicketSettings(env);
   const settings = namesExposure(project) ? project : instanceSettings(env, home, hostFilePath(env, home)) ?? project;
-  const active = await activatePlugins(settings.providers, defaultCatalog(), realPluginDeps({ env, stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones }), undefined, ["exposure"]);
+  const active = await activatePlugins(settings.providers, defaultCatalog(), realPluginDeps({ reviewing: gateHelpers(), env, stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones }), undefined, ["exposure"]);
   return active.exposure();
 }
 

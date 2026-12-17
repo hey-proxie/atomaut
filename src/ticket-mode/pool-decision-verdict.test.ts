@@ -3,8 +3,8 @@
 /** module: HEY-82 -- a pull request that departs from a plan decision whose premise it shows is false gets `needs a decision`, and the board asks a person with both readings instead of looping on a block (A11-583, three rounds) */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { decisionRoute } from "./decision-route.ts";
 import { ticketReadOf } from "./ticket-read.ts";
@@ -15,6 +15,7 @@ import { reasonOf } from "./board-view/run-reason.ts";
 import { logOf } from "./queue/run-log.ts";
 import { clock, HEAD, MINUTE, PLANNER, refusedFile, settled, standoffRun, trackerWith } from "./pool-standoff-fixture.ts";
 import { readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath, reviewVerdict, writeReviewerMemory } from "./reviewer-port.ts";
+import { sessionAnswersPath } from "./session-answers.ts";
 
 const PLAN = "# Plan\n\n## Decisions made without a person\n\n- Technical: no new fleet capture is needed; the round-1 fleet records already hold the speech.\n";
 
@@ -148,15 +149,16 @@ test("HEY-82: a question first asked of a look that knew no Decisions is still a
   assert.equal(isDecisionVerdictNote(entry().handedBack), false, entry().handedBack);
 });
 
-/** A block at `h1`, then a rebase that keeps the patch, where the re-reader's `needs a decision` at `h2` is refused by the door for good: the card is up and the person has not answered. */
-async function refusedAfterRebase() {
+/** A block at `h1`, then a rebase that keeps the patch, where the re-reader's `needs a decision` at `h2` is refused by the door for good, `minutes` after its reviewer started: the card is up and the person has not answered. */
+async function refusedAfterRebase(minutes = 0) {
   const tracker = trackerWith(DESCRIPTION);
-  const { fixture, pool, pull, url, entry, reviewer } = await standoffRun({ plan: PLAN, descriptions: { "NBF-1": DESCRIPTION }, tracker });
+  const { fixture, host, pool, pull, url, entry, reviewer } = await standoffRun({ plan: PLAN, descriptions: { "NBF-1": DESCRIPTION }, tracker });
   pull.head = "h2";
   await pool.reviewNewHeads();
   assert.equal(reviewer.started.length, 2, "the new head gets a reviewer");
   const file = join(tmpDir("asks-verdict-"), "refused-verdict.md");
   writeFileSync(file, NEEDS_DECISION.body.replace(`\`${HEAD}\``, "`h2`"));
+  clock.ms += minutes * MINUTE;
   Object.assign(reviewer, { repostVerdict: async () => ({ refusal: "a second review at an equal patch", final: true }) });
   reviewer.wrote({ pr: url, head: "h2" }, file);
 
@@ -165,7 +167,7 @@ async function refusedAfterRebase() {
   await settled();
   assert.ok(entry().handedBack?.startsWith(`The reviewer asks for a decision on ${url} at \`h2\`: `), entry().handedBack);
   const reposts = () => readReviewerMemory(reviewerMemoryPath(fixture.settings.stateDir)).memory.reposts.get(`${url}@h2`);
-  return { fixture, pool, url, entry, reviewer, tracker, reposts };
+  return { fixture, host, pool, url, entry, reviewer, tracker, reposts };
 }
 
 test("HEY-82: after a rebase that keeps the patch, a `needs a decision` the door refuses still reaches the person, and nothing is retried until they answer", async () => {
@@ -352,4 +354,133 @@ test("HEY-118: A11-623's order, a question, then an approval at the same head, t
   await settled();
   assert.equal(isDecisionVerdictNote(entry().handedBack), false, entry().handedBack);
   assert.notEqual(runStatus(entry()), "needs-you", "and the merge leaves it cleared");
+});
+
+const ASK = "Decide on NBF-1's plan decision: may the speech be scored from a fresh capture?";
+const RESULT = "The owner decided: take the fresh capture.";
+
+/** The answers file of `fixture`'s board as its answer route writes it: one answer for each of `answers`, given `minute` minutes on the test's clock. */
+function answerSession(fixture: { settings: { stateDir: string } }, ...answers: readonly Readonly<{ minute: number; key?: string }>[]): void {
+  const file = sessionAnswersPath(fixture.settings.stateDir);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, JSON.stringify({ answers: answers.map(({ minute, key = "NBF-1" }) => ({ key, ask: ASK, at: 0, result: RESULT, answeredAt: minute * MINUTE })) }));
+}
+
+const SESSION_REPLY = { author: "the person's session", url: "", text: `Asked: ${ASK}\nAnswered: ${RESULT}` };
+
+/** A sweep of the board `pool`, ten minutes later. */
+async function sweepLater(pool: { reviewNewHeads: () => Promise<unknown>; watchFeedback: () => Promise<unknown> }): Promise<void> {
+  clock.ms += 10 * MINUTE;
+  await pool.reviewNewHeads();
+  await pool.watchFeedback();
+  await settled();
+}
+
+/** A block at `HEAD` that the worker answered, whose re-review is refused by the door as `needs a decision` `minutes` after it started, with the card up. */
+async function refusedOverBlock(minutes = 5) {
+  const run = await standoffRun({ plan: PLAN, tickets: PLANNER, descriptions: { "NBF-1": DESCRIPTION }, tracker: trackerWith(DESCRIPTION) });
+  await run.startRereview("The records were lost, so I took a fresh capture; the README documents it.");
+  clock.ms += minutes * MINUTE;
+  await run.refuseRereview(refusedFile("needs a decision", READINGS));
+  await run.pool.watchFeedback();
+  await settled();
+  assertAsksPerson(run.entry(), run.url);
+  return { ...run, rounds: run.entry().rounds };
+}
+
+test("HEY-146: a re-review the door refuses as needs-a-decision over a block is re-reviewed once a session ask is answered, with the answer quoted, no round counted, and the brief still a block's", async () => {
+  const { fixture, pool, entry, reviewer, rounds } = await refusedOverBlock();
+  assert.equal(reviewer.started.length, 2);
+  answerSession(fixture, { minute: 40 });
+  await sweepLater(pool);
+
+  assert.equal(reviewer.started.length, 3);
+  const { rereview } = reviewer.briefs.at(-1) ?? {};
+  assert.deepEqual(rereview?.replies, [SESSION_REPLY]);
+  assert.equal(rereview?.askedDecision, undefined, "the standing review is a block, so the door refuses a second verdict");
+  assert.equal(rereview?.unsupported, undefined);
+  assert.equal(entry().rounds, rounds, "a person's answer is none of the run's rounds");
+  assert.equal(isDecisionVerdictNote(entry().handedBack), false, entry().handedBack);
+  assert.ok(JSON.stringify(fixture.store.get()).includes("the request for a decision was answered by the session's answer to an ask"));
+
+  await sweepLater(pool);
+  assert.equal(reviewer.started.length, 3, "the same answer starts nothing more");
+});
+
+test("HEY-146: a Decisions change over a refused ask is no round either", async () => {
+  const { pool, entry, reviewer, rounds, decide } = await refusedOverBlock();
+  await decide(`${DESCRIPTION}\n\n## Decisions\n\n- ${ANSWER}`);
+  await pool.watchFeedback();
+  await settled();
+  assert.equal(reviewer.started.length, 3);
+  assert.equal(entry().rounds, rounds);
+  assert.equal(isDecisionVerdictNote(entry().handedBack), false, entry().handedBack);
+});
+
+test("HEY-146: after a rebase that keeps the patch, a session answer to the refused needs-a-decision starts a fresh reviewer whose brief carries the answer", async () => {
+  const { fixture, pool, entry, reviewer } = await refusedAfterRebase(5);
+  answerSession(fixture, { minute: 40 });
+  await sweepLater(pool);
+  await sweepLater(pool);
+
+  assert.equal(reviewer.started.length, 3);
+  const brief = reviewer.briefs.at(-1);
+  assert.deepEqual(brief?.rereview?.replies, [SESSION_REPLY]);
+  assert.equal(brief?.rereview?.askedDecision, undefined, "the earlier commit's block stands at an equal patch");
+  assert.equal(isDecisionVerdictNote(entry().handedBack), false, entry().handedBack);
+
+  await sweepLater(pool);
+  assert.equal(reviewer.started.length, 3, "the same answer starts nothing more");
+});
+
+test("HEY-146: after a rebase, a Decisions change reaches the fresh reviewer as a re-review's answer too", async () => {
+  const { pool, reviewer, tracker } = await refusedAfterRebase();
+  await addDecision(tracker);
+  await pool.refreshTracker();
+  await pool.reviewNewHeads();
+  await pool.watchFeedback();
+  await settled();
+  await pool.reviewNewHeads();
+  assert.equal(reviewer.started.length, 3);
+  const brief = reviewer.briefs.at(-1);
+  assert.ok(decidedLines(brief).includes(ANSWER), "the re-review is told the Decision");
+  assert.ok(brief?.decisions?.includes(ANSWER), "and the ticket's Decisions still carry it");
+});
+
+for (const [which, answers] of [["given before the ask was refused", [{ minute: 33 }]], ["to another ticket's ask", [{ minute: 40, key: "NBF-2" }]]] as const) {
+  test(`HEY-146: a session answer ${which} answers nothing, over a block`, async () => {
+    const { fixture, pool, entry, reviewer, url } = await refusedOverBlock();
+    answerSession(fixture, ...answers);
+    await sweepLater(pool);
+    assert.equal(reviewer.started.length, 2);
+    assertAsksPerson(entry(), url);
+  });
+
+  test(`HEY-146: a session answer ${which} answers nothing, after a rebase`, async () => {
+    const { fixture, pool, entry, reviewer } = await refusedAfterRebase(10);
+    answerSession(fixture, ...answers.map(({ minute, ...rest }) => ({ ...rest, minute: minute === 33 ? 35 : minute })));
+    await sweepLater(pool);
+    await sweepLater(pool);
+    assert.equal(reviewer.started.length, 2);
+    assert.equal(isDecisionVerdictNote(entry().handedBack), true, "the person is still asked");
+  });
+}
+
+test("HEY-146: a look kept before the ask was timed still reads, and counts the answers given since the look began", async () => {
+  const { fixture, host, reviewer, tracker, url } = await refusedAfterRebase(10);
+  const path = reviewerMemoryPath(fixture.settings.stateDir);
+  const { memory } = readReviewerMemory(path);
+  const look = memory.looks.get(`${url}@h2`)!;
+  assert.ok((look.askedAt ?? 0) > look.at, "the ask is kept after the look began");
+  delete look.askedAt;
+  writeReviewerMemory(path, memory);
+  assert.equal(readReviewerMemory(path).memory.looks.get(`${url}@h2`)?.asked !== undefined, true);
+  const pool = fixture.restart({ codeHost: host, reviewer, source: tracker });
+  await pool.reviewNewHeads();
+  assert.equal(reviewer.started.length, 2);
+
+  answerSession(fixture, { minute: 35 });
+  await sweepLater(pool);
+  await sweepLater(pool);
+  assert.equal(reviewer.started.length, 3, "an answer given after the look began, and before the ask was kept, answers a look that has no time for its ask");
 });

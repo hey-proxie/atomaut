@@ -18,7 +18,7 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { RUNS_CGROUP_ENV } from "../host-memory/reading.ts";
-import { budgetFor, gigabytes } from "../jobserver/budget.ts";
+import { budgetFor, gigabytes, reserveOf } from "../jobserver/budget.ts";
 import { connectJobserver } from "../jobserver/client.ts";
 import { Jobserver, unitOfProcess } from "../jobserver/service.ts";
 import { jobserverSocket } from "../jobserver/socket.ts";
@@ -206,8 +206,9 @@ function assertQuietHostGivesMost(context: TestContext, sample: HostSample): voi
   assert.ok(sample.availableBytes >= sample.totalBytes / 2, `the host is not quiet: ${gigabytes(sample.availableBytes)} of ${gigabytes(sample.totalBytes)} available`);
   const budget = budgetFor({ unit: null, pid: process.pid }, { sample, state, ledger: [], runs: 1 });
   context.diagnostic(`quiet host: ${budget.jobs} of ${sample.cores} cores, ${gigabytes(budget.memoryBytes)} of ${gigabytes(sample.availableBytes)} available`);
-  assert.ok(budget.jobs >= sample.cores - 1, `jobs ${budget.jobs} of ${sample.cores} cores`);
-  assert.ok(budget.memoryBytes >= sample.availableBytes * 0.9, `${gigabytes(budget.memoryBytes)} of ${gigabytes(sample.availableBytes)}`);
+  const reserve = reserveOf(sample);
+  assert.ok(budget.jobs >= sample.cores - 1 - reserve.tokens, `jobs ${budget.jobs} of ${sample.cores} cores`);
+  assert.ok(budget.memoryBytes >= sample.availableBytes * 0.9 - reserve.memoryBytes, `${gigabytes(budget.memoryBytes)} of ${gigabytes(sample.availableBytes)}`);
 }
 
 test("HEY-143: a quiet host's budget covers most of it, and memory ramped across three runs is held, frozen and thawed with nothing OOM-killed", { skip: whyNot(), timeout: RAMP_LIMIT_MS + 60_000 }, async (context) => {

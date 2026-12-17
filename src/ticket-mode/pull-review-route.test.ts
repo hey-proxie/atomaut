@@ -17,10 +17,9 @@ import { APP_LOGIN, reviewerPostsAs } from "./pool-standoff-fixture.ts";
 import type { PoolDeps } from "./pool.ts";
 import { pullRoute } from "./pull-route.ts";
 import type { Outcome } from "./queue/queue-entries-and-outcomes.ts";
-import { readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath, writeReviewerMemory } from "./reviewer-port.ts";
+import { readReviewerMemory, REVIEWER_LOGIN, reviewedRepositoriesOf, reviewerMemoryPath, warmOrigins, writeReviewerMemory } from "./reviewer-port.ts";
 import { sessionAnswersPath } from "./session-answers.ts";
 
-const REPO = "a11ign/nbl-ui-netbox";
 const HEAD = "h1";
 
 type Said = Readonly<{ said?: string; error?: string }>;
@@ -46,7 +45,8 @@ async function board(deps: Partial<PoolDeps> = {}, login: string = REVIEWER_LOGI
   await reviewerPostsAs(login);
   const fixture = poolFixture({ keys: ["NBF-1"], tickets: { reviewer: "atomic", drafts: false }, descriptions: { "NBF-1": "## Done-when\n\nThe list sorts by name.\n" } });
   const host = createFakeCodeHost("worker-bot");
-  const { url } = host.seedPull(REPO, 11, { head: HEAD, body: "Closes NBF-1\n", settled: true, trust: "inside" });
+  const { listed, repo } = await sweptBy(fixture.settings.clones);
+  const { url } = host.seedPull(repo, 11, { head: HEAD, body: "Closes NBF-1\n", settled: true, trust: "inside" });
   const reviewer = createFakeReviewer();
   await reviewer.load();
   const queue = fixture.store.get();
@@ -56,11 +56,22 @@ async function board(deps: Partial<PoolDeps> = {}, login: string = REVIEWER_LOGI
   const pool = restart();
   const file = reviewerMemoryPath(fixture.settings.stateDir);
   const memory = () => readReviewerMemory(file).memory;
-  const routes = { source: {} as never, now: () => 100, codeHost: host, repositories: async () => [REPO] };
+  const routes = { source: {} as never, now: () => 100, codeHost: host, repositories: async () => [repo] };
   const postTo = async (over: Parameters<typeof pullRoute>[0], body: Record<string, unknown>) => (await pullRoute(over, "POST", "/api/pulls/review", body, new URLSearchParams())) as [number, Said];
   const post = (body: Record<string, unknown>) => postTo({ ...routes, review: pool.review }, body);
   const ask = (more: Record<string, unknown> = {}) => post({ pull: url, confirm: true, ...more });
-  return { fixture, host, reviewer, pool, url, pull: host.pullAt(url)!, memory, file, post, postWithoutReview: (body: Record<string, unknown>) => postTo(routes, body), ask, restartBoard: restart, ref: { pr: url, head: HEAD } };
+  return { fixture, host, reviewer, pool, url, repo, listed, pull: host.pullAt(url)!, memory, file, post, postWithoutReview: (body: Record<string, unknown>) => postTo(routes, body), ask, restartBoard: restart, ref: { pr: url, head: HEAD } };
+}
+
+/**
+ * The repositories a sweep of a pool with `clones` lists, and the one among them that is the clone `nbl-ui-netbox`. Its owner is the declared project's, which differs by the run (HEY-147: a reviewer's run declared another, the sweep
+ * never listed the hardcoded one, and a test waited three days for its read). Asked of the gate, so after {@link reviewerPostsAs} has loaded it.
+ */
+async function sweptBy(clones: Readonly<Record<string, string>>) {
+  const listed = reviewedRepositoriesOf(clones, await warmOrigins(clones));
+  const repo = listed.find((repository) => repository.endsWith("/nbl-ui-netbox"));
+  assert.ok(repo, `the sweep lists no nbl-ui-netbox: ${listed.join(", ")}`);
+  return { listed, repo };
 }
 
 test("HEY-5: a review starts the reviewer at the pull request's head, told what a sweep tells it, and records url@head", async () => {
@@ -163,6 +174,18 @@ function holdFirstStateRead(host: ReturnType<typeof createFakeCodeHost>) {
   return { reached: reached.fired, release: held.fire };
 }
 
+/**
+ * Waits for the `sweep` to reach the read held for it, and fails when the sweep ends without asking: nothing else would ever end that wait.
+ *
+ * @param reached settles when the read is asked for
+ * @param sweep the sweep that should ask for it
+ * @param listed the repositories the sweep lists, for the failure to name
+ */
+function reachedDuring(reached: Promise<void>, sweep: Promise<void>, listed: readonly string[]): Promise<void> {
+  const missed = sweep.then(() => assert.fail(`the sweep ended without reading the pull request's state; it listed ${listed.join(", ")}`));
+  return Promise.race([reached, missed]);
+}
+
 /** A promise, and what settles it. */
 function signal() {
   let fire = () => {};
@@ -174,7 +197,7 @@ test("HEY-5: a review asked while a sweep is about to start the head waits for i
   const run = await board();
   const read = holdFirstStateRead(run.host);
   const sweep = run.pool.reviewNewHeads();
-  await read.reached;
+  await reachedDuring(read.reached, sweep, run.listed);
   const asked = run.ask();
   await new Promise((done) => setTimeout(done, 50));
   read.release();
@@ -198,7 +221,7 @@ test("HEY-5: a pull request that is not open, or cannot be read, has nothing sta
   const run = await board();
   run.pull.state = "merged";
   assert.deepEqual(await run.ask({ restart: true }), [409, { error: `${run.url} is merged, so nothing reviews it` }]);
-  const [status, { error }] = await run.ask({ pull: `https://github.com/${REPO}/pull/99`, restart: true });
+  const [status, { error }] = await run.ask({ pull: `https://github.com/${run.repo}/pull/99`, restart: true });
   assert.equal(status, 503);
   assert.match(error ?? "", /pull\/99 could not be read from the code host/);
   assert.deepEqual([run.reviewer.started, run.reviewer.retired], [[], []]);

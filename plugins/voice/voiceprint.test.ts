@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { averaged, isPinnedModel, readVoiceprint, similarity, VoiceMatch, voiceprintOf, voiceprintPath, writeVoiceprint } from "./voiceprint.ts";
+import { averaged, captureOfPrint, isPinnedModel, readVoiceprint, similarity, VoiceMatch, voiceprintOf, voiceprintPath, writeVoiceprint } from "./voiceprint.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "voice-print-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
@@ -32,11 +32,19 @@ test("the match hears the enrolled voice, and logs another voice's score and not
 test("a voiceprint is written and read back, and none enrolled, or one for another model, is refused naming what to do", () => {
   const stateDir = join(scratch, "state");
   assert.throws(() => readVoiceprint(stateDir), (error: Error & { refusal?: boolean }) => error.refusal === true && /no voiceprint is enrolled .* run plugins\/voice\/enrol\.ts/.test(error.message));
-  writeVoiceprint(stateDir, [0.5, 0.25]);
+  writeVoiceprint(stateDir, [0.5, 0.25], "helper");
   assert.deepEqual(readVoiceprint(stateDir).embedding, [0.5, 0.25]);
+  assert.equal(captureOfPrint(readVoiceprint(stateDir)), "helper");
   mkdirSync(join(stateDir, "voice"), { recursive: true });
   writeFileSync(voiceprintPath(stateDir), JSON.stringify({ model: "another.onnx", embedding: [1] }));
   assert.throws(() => readVoiceprint(stateDir), /is for another\.onnx, not wespeaker_en_voxceleb_resnet34\.onnx: enrol again/);
+});
+
+test("a voiceprint kept before the capture was recorded counts as recorded through ffmpeg, the only enrolment there was then", () => {
+  const stateDir = join(scratch, "old-print");
+  mkdirSync(join(stateDir, "voice"), { recursive: true });
+  writeFileSync(voiceprintPath(stateDir), JSON.stringify({ model: "wespeaker_en_voxceleb_resnet34.onnx", embedding: [1] }));
+  assert.equal(captureOfPrint(readVoiceprint(stateDir)), "ffmpeg");
 });
 
 test("only the pinned model's bytes are taken as the model", () => {

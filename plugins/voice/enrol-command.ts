@@ -48,7 +48,7 @@ async function enrol({ source, stateDir }: Readonly<{ source: EnrolSource; state
   await ensureModel(modelPath(stateDir));
   console.log(`Recording for ${ENROL_SECONDS} seconds now. Read each line, pausing a second between them:\n\n${ENROL_LINES.join("\n")}\n`);
   const enrolment = enrolmentOf(segmentsOf(await recordingOf(source, RECORDERS)), sherpaEmbed(modelPath(stateDir)));
-  writeVoiceprint(stateDir, enrolment.embedding);
+  writeVoiceprint(stateDir, enrolment.embedding, "helper" in source ? "helper" : "ffmpeg");
   console.log(`Kept your voiceprint in ${voiceprintPath(stateDir)}, from ${enrolment.used} of ${enrolment.sentences} sentences.`);
   console.log(`Each thing you said scored: ${enrolment.scores.map((score) => score.toFixed(2)).join(" ")} (0.35 or more is heard).`);
 }

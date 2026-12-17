@@ -22,6 +22,7 @@ export const printedByGh = (result: ExecResult): boolean => result.spawnError ==
  */
 export function gateRunner(deps: Pick<PluginDeps, "exec" | "log">, { timeoutMs, capture }: GateRunOptions): (args: string[], repo?: string) => string {
   return (args, repo) => {
+    if (repo === "") throw blankRepoInGate(args);
     const result = deps.exec("gh", args, { timeoutMs, killSignal: "SIGKILL", maxBuffer: GATE_MAX_BUFFER, ...(repo === undefined ? {} : { env: { GH_REPO: repo } }) });
     if (!capture && printedByGh(result)) deps.log(result.stderr.replace(/\n$/, ""));
     if (result.status === 0) return result.stdout;
@@ -65,11 +66,20 @@ Promise.all(JSON.parse(process.argv[1]).map(one)).then((answers) => process.stdo
  * reports the call it cut before it is killed; if it is killed anyway, this THROWS and the caller runs its calls one by one.
  */
 export function runGhTogether(deps: Pick<PluginDeps, "exec" | "log">, { calls, env, callMs, graceMs, maxBuffer }: { calls: BatchCall[]; env: NodeJS.ProcessEnv; callMs: number; graceMs: number; maxBuffer: number }): BatchAnswer[] {
+  const blank = calls.find((call) => call.repo === "");
+  if (blank !== undefined) throw blankRepoInGate(blank.args);
   const result = deps.exec(process.execPath, ["-e", batchWorker(maxBuffer), JSON.stringify(calls), String(callMs)], { timeoutMs: callMs + graceMs, killSignal: "SIGKILL", maxBuffer, env: definedOnly(env) });
   if (result.stderr !== "" && result.spawnError === undefined) deps.log(result.stderr.replace(/\n$/, ""));
   if (result.status !== 0) throw batchFailure(calls.length, result);
   return JSON.parse(result.stdout);
 }
+
+/**
+ * The refusal for a call aimed at `GH_REPO=""` (HEY-149): `gh` reads it as no repository and uses the working directory's. It is written here, with no import, because the plugin imports core's types only; core's `realExec`
+ * refuses the same for `--repo ""` (`src/plugins/blank-repository.ts`), and the gate aims with `GH_REPO`, which `realExec` would see only through `options.env`.
+ * @param args the refused call's arguments
+ */
+const blankRepoInGate = (args: readonly string[]): Error => new Error(`gh ${args.join(" ")}: REFUSED: GH_REPO is set to an empty repository: a blank repository would aim gh at the repository of the working directory (a ticket-only host declares no tracker or code repository)`);
 
 /** The error for a batch of `count` calls whose worker ended with a status other than 0, as its `result` says: why it did not finish, and its spawn `code` when it had one. */
 function batchFailure(count: number, result: { status: number | null; stderr: string; spawnError?: string }): Error {

@@ -6,17 +6,17 @@
  * that is already running.
  *
  * THE LOCK IS HELD BY A SHELL THAT WATCHES ITS CALLER, because Node has no `flock`. The kernel releases it when the shell exits, and the shell exits when the caller does, whatever
- * ends the caller.
+ * ends the caller. A caller still running at `MAX_HOLD_MS` is ended by that shell (HEY-147).
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { getPriority, setPriority } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { HOLDER_NAME, labelWithTicket, lockedSlots, lockFileOf, recordRun, RUNS_LOG, runsOutsideSlot, SLOT_ENV, WAITS_LOG } from "./suite-slot-record.ts";
+import { HOLDER_NAME, labelWithTicket, lockedSlots, lockFileOf, OVERRUNS_LOG, recordRun, RUNS_LOG, runsOutsideSlot, SLOT_ENV, WAITS_LOG } from "./suite-slot-record.ts";
 import {
-  CONFLICT_EXIT, insideSlot, IONICE_CLASS, NICE_LEVEL, oneLine, recordWait, REFUSED_EXIT, requiredTools, runAsIs, SLOT_COUNT, SLOT_DIR_MODE, slotDirectory, span, SuiteSlotRefusal,
-  WAIT_POLL_MS, WAIT_REPORT_MS, waitReport,
+  CONFLICT_EXIT, END_GRACE_MS, insideSlot, IONICE_CLASS, MAX_HOLD_MS, NICE_LEVEL, oneLine, recordWait, REFUSED_EXIT, requiredTools, runAsIs, SLOT_COUNT, SLOT_DIR_MODE, slotDirectory, span,
+  SuiteSlotRefusal, WAIT_POLL_MS, WAIT_REPORT_MS, waitReport, WATCH_SCRIPT, watchArguments,
 } from "./suite-slots.ts";
 
 const MAX_NICE = 19;
@@ -27,26 +27,24 @@ const USAGE = "usage: node src/suite-slot-hold.ts low -- <command> [args...]   (
   + "       node src/suite-slot-hold.ts report [--hours <n>]         (who held the slots)\n";
 
 /**
- * As `sh`: take `flock` on fd 9, record the CALLER as the holder, say "held" on fd 3, then stay until the caller is gone. A caller that has died and has not been reaped (state
- * `Z`) is gone too, though `kill -0` still finds it. `sleep` is started without fd 9, or it would keep the lock after this shell is killed. Positional: lock file, since, label,
- * flock, caller's pid.
+ * As `sh`: take `flock` on fd 9, record the CALLER as the holder, say "held" on fd 3, then stay until the caller is gone ({@link WATCH_SCRIPT}). Positional: lock file, flock, then
+ * what that script takes.
  */
-const HOLD_SCRIPT = `lock="$1"; since="$2"; label="$3"; flock="$4"; caller="$5"
+const HOLD_SCRIPT = `lock="$1"; flock="$2"; shift 2
 exec 9>>"$lock" || exit ${REFUSED_EXIT}
 "$flock" --nonblock --conflict-exit-code ${CONFLICT_EXIT} 9 || exit $?
-printf '%s\\t%s\\t%s\\n' "$caller" "$since" "$label" > "$lock"
+printf '%s\\t%s\\t%s\\n' "$1" "$2" "$3" > "$lock"
 echo held >&3
 exec 3>&-
-while read -r stat 2>/dev/null < "/proc/$caller/stat"; do
-  case "\${stat##*) }" in Z*|X*) break ;; esac
-  sleep 1 9>&-
-done`;
+${WATCH_SCRIPT}`;
 
 /** What a config passes; everything but `label` is for a test. */
-export interface HoldRequest { label: string; env?: Record<string, string | undefined>; dir?: string; platform?: NodeJS.Platform; write?: (text: string) => void; pollMs?: number }
+export interface HoldRequest {
+  label: string; env?: Record<string, string | undefined>; dir?: string; platform?: NodeJS.Platform; write?: (text: string) => void; pollMs?: number; maxHoldMs?: number; graceMs?: number;
+}
 
 /** A {@link HoldRequest} with its defaults filled in, for a run that does take a slot. */
-type Hold = Required<Pick<HoldRequest, "label" | "env" | "write" | "pollMs">> & { slotDir: string; tools: ReturnType<typeof requiredTools> };
+type Hold = Required<Pick<HoldRequest, "label" | "env" | "write" | "pollMs" | "maxHoldMs" | "graceMs">> & { slotDir: string; tools: ReturnType<typeof requiredTools> };
 
 /**
  * Hold one of the host's suite slots for THIS process until it ends, waiting for one if all are held, and lower its priority. The processes it starts afterwards inherit both.
@@ -63,11 +61,11 @@ export async function holdSuiteSlot(request: HoldRequest): Promise<void> {
 
 /** `request` with its defaults, the caller's `env` and `write`, the tools found and the slot directory made. */
 function holdOf(request: HoldRequest, env: Hold["env"], write: Hold["write"]): Hold {
-  const { pollMs = WAIT_POLL_MS } = request;
+  const { pollMs = WAIT_POLL_MS, maxHoldMs = MAX_HOLD_MS, graceMs = END_GRACE_MS } = request;
   const tools = requiredTools(env);
   const slotDir = request.dir ?? slotDirectory(env);
   makeSlotDirectory(slotDir);
-  return { label: oneLine(labelWithTicket(request.label, env)), env, write, pollMs, tools, slotDir };
+  return { label: oneLine(labelWithTicket(request.label, env)), env, write, pollMs, maxHoldMs, graceMs, tools, slotDir };
 }
 
 function makeSlotDirectory(dir: string): void {
@@ -107,14 +105,15 @@ async function takeFreeSlotAfter(say: () => void, hold: Hold): Promise<number | 
 /** Try each slot of `hold` once: the number of the one taken, or null when all are held. */
 async function takeFreeSlot(hold: Hold): Promise<number | null> {
   for (let index = 0; index < SLOT_COUNT; index += 1) {
-    if (await startHolder(hold, lockFileOf(hold.slotDir, index))) return index;
+    if (await startHolder(hold, index)) return index;
   }
   return null;
 }
 
-/** Start a holder of `hold` on `lockFile`: true when it holds the slot, false when another process does. */
-function startHolder(hold: Hold, lockFile: string): Promise<boolean> {
-  const holder = spawnHolder(hold, lockFile);
+/** Start a holder of `hold` on slot `index`: true when it holds the slot, false when another process does. */
+function startHolder(hold: Hold, index: number): Promise<boolean> {
+  const lockFile = lockFileOf(hold.slotDir, index);
+  const holder = spawnHolder(hold, index);
   return new Promise((settle, fail) => {
     holder.stdio[3]?.once("data", () => {
       keepUntilExit(holder);
@@ -131,12 +130,14 @@ function notTaken(ending: NodeJS.Signals | number | null, lockFile: string): Sui
 }
 
 /**
- * Spawn the holder, with the `label`, `tools` and `env` of the hold, on `lockFile`. It has a process group of its own: a Ctrl-C to the caller's group must not free the slot before
- * the caller has ended.
+ * Spawn the holder of slot `index`, with what `hold` says of the run. It has a process group of its own: a Ctrl-C to the caller's group must not free the slot before the caller has
+ * ended. It writes to the caller's stderr, so that whoever reads the run reads why it was ended.
  */
-function spawnHolder({ label, tools, env }: Hold, lockFile: string): ChildProcess {
-  const positional = [lockFile, String(Date.now()), label, tools.flock, String(process.pid)];
-  return spawn("/bin/sh", ["-c", HOLD_SCRIPT, HOLDER_NAME, ...positional], { env, detached: true, stdio: ["ignore", "ignore", "ignore", "pipe"] });
+function spawnHolder(hold: Hold, index: number): ChildProcess {
+  const { label, tools, env, slotDir, maxHoldMs, graceMs } = hold;
+  const watched = watchArguments({ pid: process.pid, slot: index, slotDir, label, since: Date.now(), maxHoldMs, graceMs });
+  const positional = [lockFileOf(slotDir, index), tools.flock, ...watched];
+  return spawn("/bin/sh", ["-c", HOLD_SCRIPT, HOLDER_NAME, ...positional], { env, detached: true, stdio: ["ignore", "ignore", "inherit", "pipe"] });
 }
 
 /** Let this process end while `holder` runs, and end `holder` with it, so that a normal exit frees the slot at once. */
@@ -217,7 +218,8 @@ function reportHours(args: string[]): number | null {
 export function slotReport({ dir, hours }: { dir: string; hours: number }): string {
   const since = Date.now() - hours * MS_PER_HOUR;
   const outsideNow = runsOutsideSlot().map((run) => `outside a slot: pid ${run.pid}, nice ${run.nice}, \`${oneLine(run.command)}\``);
-  return [`suite slots in ${dir}, the last ${hours} h`, ...runLines(recordsSince(dir, RUNS_LOG, since)), waitLine(recordsSince(dir, WAITS_LOG, since)), ...outsideNow, ""].join("\n");
+  const recorded = [...runLines(recordsSince(dir, RUNS_LOG, since)), waitLine(recordsSince(dir, WAITS_LOG, since)), ...overrunLines(recordsSince(dir, OVERRUNS_LOG, since))];
+  return [`suite slots in ${dir}, the last ${hours} h`, ...recorded, ...outsideNow, ""].join("\n");
 }
 
 /** The lines about the `records` of `runs.log`. */
@@ -235,6 +237,12 @@ function waitLine(records: string[][]): string {
   const waits = records.map(([, , , waited]) => Number(waited));
   const longest = waits.length === 0 ? "" : `, the longest ${span(Math.max(...waits))}`;
   return `runs that waited: ${waits.length}${longest}`;
+}
+
+/** The lines about the `records` of `overruns.log`: how many runs were ended, and each. */
+function overrunLines(records: string[][]): string[] {
+  const each = records.map(([at, pid, , slot, label]) => `ended at the ceiling: ${at}, pid ${pid}, slot ${slot}, \`${label}\``);
+  return [`runs ended at the ceiling: ${records.length}`, ...each];
 }
 
 /** The tab-separated lines of the log `name` in `dir` whose time, the first field, is at or after `since`. */

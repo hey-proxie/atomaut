@@ -26,6 +26,7 @@ import { activatePlugins, realPluginDeps } from "../plugins/active.ts";
 import type { Exposure, ServedPorts } from "../plugins/contracts/exposure.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
 import { readTicketSettings, type TicketSettings } from "./settings.ts";
+import { gateHelpers } from "../plugins/reviewing-gate.ts";
 
 /** How long a terminal pairing code lasts, as herdr web ui's `pair` says: ten minutes, for one device. */
 const TERMINAL_MINUTES = 10;
@@ -202,7 +203,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.arg
   // The exposure alone: pairing reads no tracker key.
   (async () => {
     const settings = readTicketSettings();
-    const active = await activatePlugins(settings.providers, defaultCatalog(), realPluginDeps({ env: process.env, stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones }), undefined, ["exposure"]);
+    const active = await activatePlugins(settings.providers, defaultCatalog(), realPluginDeps({ reviewing: gateHelpers(), env: process.env, stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones }), undefined, ["exposure"]);
     return runPair(mode, settings, defaultPairDeps(settings, active.exposure()));
   })().then((status) => process.exit(status), (err) => {
     process.stderr.write(`ticket:pair: ${String((err as Error)?.message ?? err)}\n`);

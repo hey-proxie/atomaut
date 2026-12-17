@@ -19,6 +19,7 @@ import { join } from "node:path";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { pnpmCliInvocation } from "./lib/npm-cli-executable.ts";
 import { changedFiles } from "./lib/changed-files.ts";
+import { projectRootOrRefuse } from "./lib/settings-root.ts";
 import { HOME_CHECKOUT } from "./project-config.ts";
 
 /** The checkout `primary:update` moves: the PROJECT's (`HOME_CHECKOUT`), which is the tool's own `src` up three only when `$AGENT_ORG_HOST` is unset (#2879). */
@@ -40,6 +41,7 @@ export const LOCKFILE = "pnpm-lock.yaml";
 export function updatePrimary(root: string = PRIMARY_CHECKOUT, run: (args: string[]) => string = (args) =>
   execFileSync("git", args, { cwd: root, env: sandboxGitEnv(), encoding: "utf8" }), runAt: (root: string, argv: string[]) => void = runTool,
 changed: (range: string[], pathspec: string[]) => string[] = (range, pathspec) => changedFiles(range, { repoRoot: root, pathspec })) {
+  projectRootOrRefuse(root, "`primary:update` (the primary checkout)");
   if (!isPrimaryWorktree(root)) {
     throw new Error(`${root} is not the primary checkout (its .git is a linked worktree's, not a real `
       + "directory) — this script only ever updates the primary. Use plain `git pull`/`git fetch` here.");
@@ -142,7 +144,7 @@ export type PrimaryDrift = {sha: string, originSha: string, behind: number, ahea
  * failed, HEAD equals the old `origin/main` and this says "current", which is a network blip and not a dirty primary.
  *
  * `null` FOR EVERY UNASKABLE CASE, NEVER A CLEAN READING -- a linked worktree (CI, a reviewer's clone), a repository with no
- * `origin/main`, a git that failed. "Could not look" and "looked and it is current" must not share a value.
+ * `origin/main`, a git that failed, a blank `root` (a ticket-only host has no primary checkout: git would run with `cwd: ""`, HEY-149). "Could not look" and "looked and it is current" must not share a value.
  *
  * @param {string} [root]
  * @param {(args: string[]) => string} [run]
@@ -150,7 +152,7 @@ export type PrimaryDrift = {sha: string, originSha: string, behind: number, ahea
  */
 export function readPrimaryDrift(root: string = PRIMARY_CHECKOUT, run: (args: string[]) => string = (args) =>
   execFileSync("git", args, { cwd: root, env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] })): PrimaryDrift | null {
-  if (!isPrimaryWorktree(root)) return null;
+  if (root === "" || !isPrimaryWorktree(root)) return null;
   try {
     const sha = run(["rev-parse", "HEAD"]).trim();
     const originSha = run(["rev-parse", "refs/remotes/origin/main"]).trim();

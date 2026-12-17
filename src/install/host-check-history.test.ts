@@ -95,3 +95,9 @@ test("a history that cannot be written is one failed line, and nothing is thrown
   assert.equal(said.failed.length, 1);
   assert.match(said.failed[0] ?? "", /the reading for v0\.2\.0 was not kept at .*EISDIR/);
 });
+
+test("HEY-150: a report that says why it was not asked keeps that reason, and one that does not keeps the systemd one", () => {
+  const why = "this is a ticket-only host: x";
+  assert.deepEqual(readingOf(report({ asked: false, why, findings: [], notes: [] })), { ok: false, why: `not asked: ${why}` });
+  assert.deepEqual(readingOf(report({ asked: false, why: 7, findings: [], notes: [] })), { ok: false, why: "not asked: no systemd user manager" });
+});

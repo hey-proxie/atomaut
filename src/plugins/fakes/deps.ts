@@ -3,15 +3,27 @@
 //
 // `fetch` refuses, `exec` is a program that cannot start, `probe` finds nothing answering, and every file is unreadable, so a plugin that reaches past what its test injected fails loudly instead of touching the
 // network, a program or the disk.
-import type { ExecResult, PluginDeps } from "../manifest.ts";
+import type { ExecResult, PluginDeps, ReviewerHelpers } from "../manifest.ts";
 import { messagingHelpers } from "../../messaging/plugin-helpers.ts";
 import { corePolicy } from "../policy.ts";
 import { publishingHelpers } from "../publishing-helpers.ts";
-import { gateHelpers } from "../reviewing-gate.ts";
 import { coreRowsHelpers } from "../code-host-slot.ts";
 import "../rows.ts"; // registers the part of row mode that reads nothing of the project, so a test needs no project to build a code host; the part that reads it is `row-mode.ts`'s
 
 const NO_PROGRAM: ExecResult = { status: null, stdout: "", stderr: "no program is injected" };
+
+const GATE_NOT_INJECTED = "the reviewer gate is not injected: a test that needs it gives `reviewing: gateHelpers()` (src/plugins/reviewing-gate.ts)";
+
+/**
+ * The reviewer's helpers a test is given: none of the gate. The gate's modules are most of the core, so a fake that handed them would put every plugin's test in the closure of
+ * all of it (HEY-154). `loadGate` resolves and `gateRefusal` says why there is no gate; `gate` and `board` refuse by name, as every other seam here does.
+ */
+const noGate = (): ReviewerHelpers => ({
+  loadGate: () => Promise.resolve(),
+  gateRefusal: () => GATE_NOT_INJECTED,
+  gate: () => { throw new Error(GATE_NOT_INJECTED); },
+  board: () => { throw new Error("the reviewer's board collaborators are not injected: a test that needs them gives `reviewing` itself"); },
+});
 
 /** Plugin deps for a test: `over` replaces any seam. */
 export function fakePluginDeps(over: Partial<PluginDeps> = {}): PluginDeps {
@@ -23,7 +35,7 @@ export function fakePluginDeps(over: Partial<PluginDeps> = {}): PluginDeps {
     readFile: (path) => { throw new Error(`ENOENT: ${path}`); },
     mode: () => null,
     probe: () => Promise.resolve(null),
-    messaging: messagingHelpers(), publishing: publishingHelpers(), reviewing: gateHelpers(), rows: coreRowsHelpers,
+    messaging: messagingHelpers(), publishing: publishingHelpers(), reviewing: noGate(), rows: coreRowsHelpers,
     place: () => Promise.resolve({ kind: "no-project" }),
     ...over,
   };

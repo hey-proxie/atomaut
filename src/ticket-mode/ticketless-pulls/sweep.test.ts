@@ -54,7 +54,7 @@ function boardOf(world: World): { ctx: PoolContext; stateDir: string } {
       runsInProgress: async () => world.busy,
     } : {}),
   };
-  const ctx = { settings: { stateDir }, get reviewer() { return world.reviewerOn ? {} : undefined; }, codeHost, store: { get: () => ({ entries: world.entries }) }, now: () => world.now } as unknown as PoolContext;
+  const ctx = { settings: { stateDir, filing: { dailyCap: 10 } }, source: {}, deps: {}, get reviewer() { return world.reviewerOn ? {} : undefined; }, codeHost, store: { get: () => ({ entries: world.entries }) }, now: () => world.now } as unknown as PoolContext;
   return { ctx, stateDir };
 }
 

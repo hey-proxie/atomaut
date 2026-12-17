@@ -13,7 +13,7 @@ import { after, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { allSlotsHeld, holdSuiteSlot, runLow, slotReport } from "../suite-slot-hold.ts";
-import { HOLDER_NAME, labelWithTicket, RUNS_LOG, runsOutsideSlot, WAITS_LOG } from "../suite-slot-record.ts";
+import { HOLDER_NAME, labelWithTicket, OVERRUNS_LOG, RUNS_LOG, runsOutsideSlot, WAITS_LOG } from "../suite-slot-record.ts";
 import { describeSlot, NICE_LEVEL, runUnderSlot, SLOT_DIR_ENV, SLOT_ENV, SuiteSlotRefusal } from "../suite-slots.ts";
 
 const REPO = fileURLToPath(new URL("../../", import.meta.url));
@@ -357,6 +357,15 @@ describe("every acquire is recorded, and `report` reads it", () => {
     const report = slotReport({ dir, hours: 24 });
     assert.match(report, /slotted runs: 2\nmost slots held at one moment: 2\nmost suites at one moment, with those outside a slot: 3 /);
     assert.match(report, /runs that waited: 1, the longest 1m05s\n/);
+  });
+
+  test("the report counts and lists the runs ended at the ceiling in its window", () => {
+    const dir = fresh("ended-report");
+    const at = (hoursAgo: number): string => new Date(Date.now() - hoursAgo * 3_600_000).toISOString();
+    const recent = at(1);
+    writeFileSync(join(dir, OVERRUNS_LOG), `${at(30)}\t1\t3600000\t0\told\n${recent}\t42\t3600000\t1\tticket HEY-1 · rstest\n`);
+    const report = slotReport({ dir, hours: 24 });
+    assert.ok(report.includes(`runs ended at the ceiling: 1\nended at the ceiling: ${recent}, pid 42, slot 1, \`ticket HEY-1 · rstest\`\n`), report);
   });
 
   test("a directory nothing was recorded in reports no runs, and the CLI refuses what it does not know", () => {

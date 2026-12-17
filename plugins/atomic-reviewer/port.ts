@@ -16,7 +16,7 @@ import type { CodeHost, ReviewState } from "../../src/plugins/contracts/code-hos
 import type { CloseAnswer, PromptAnswer, RepostAnswer, RetireAnswer, ReviewBrief, ReviewerDialog, ReviewerPort, ReviewerRef, ReviewerSettled } from "../../src/plugins/contracts/reviewer.ts";
 import type { DoorRunAsync, ReviewDiff, ReviewerBoard, ReviewerGate, ReviewerHelpers } from "../../src/plugins/manifest.ts";
 import type { Ensured } from "./codex-trust.ts";
-import { approvalOnlyRedWords, reviewDiffWords, reviewWords, rereviewWords } from "./prompt.ts";
+import { approvalOnlyRedWords, reviewDiffWords, reviewWords, rereviewWords, standingBlockCommit } from "./prompt.ts";
 import { answerDialog, readPaneDialog, type PaneDialog } from "./reviewer-dialog.ts";
 
 /** The cause the reviewer is started for: the gate's `draft-awaiting-verdict`, the one a ready pull request is reviewed under. */
@@ -488,6 +488,9 @@ async function sendPrompt(context: Context, seat: { label: string; key: string }
   }
 }
 
+/** The `standingAt` of a re-review prompt: the `commit` the block it answers is at, when that is known. PURE. */
+const withStanding = (commit: string | undefined): { standingAt?: string } => (commit === undefined ? {} : { standingAt: commit });
+
 /**
  * What a seat's reviewer is sent (A11-156): the gate's own verdict prompt for the seat's repository, with the ticket's Done-when and the post-merge rule after it, or, for a re-review of a head that
  * already has this reviewer's block, the re-review brief in its place (the gate's prompt says the head has no verdict, which is no longer true of it). Both carry `diff`, the pull request's own diff (A11-375), after the gate's words.
@@ -496,7 +499,7 @@ function promptWords(context: Context, seat: { label: string; key: string }, { s
   const { orders } = gateOf(context);
   const pr = { ...state.view, repoKey: seat.key };
   if (brief?.rereview !== undefined) {
-    return rereviewWords({ number: Number(state.view.number), head, pr: url, roleFile: orders.reviewerRoleFile(pr), replies: brief.rereview.replies, ...(brief.rereview.body === undefined ? {} : { body: brief.rereview.body }), ...(brief.rereview.decisions === undefined ? {} : { decided: brief.rereview.decisions }), ...(brief.rereview.planDecisions === undefined ? {} : { planChanged: brief.rereview.planDecisions }), ...(brief.rereview.unsupported === undefined ? {} : { unsupported: brief.rereview.unsupported }), ...(brief.rereview.askedDecision === undefined ? {} : { askedDecision: brief.rereview.askedDecision }), doneWhen: brief.doneWhen, ...(brief.decisions === undefined ? {} : { decisions: brief.decisions }), ...(brief.planDecisions === undefined ? {} : { planDecisions: brief.planDecisions }), ...(brief.escalation === undefined ? {} : { escalation: brief.escalation }), ...(brief.step === undefined ? {} : { step: brief.step }), ...(brief.closing === undefined ? {} : { closing: brief.closing }), ...(state.unrequiredRed === undefined ? {} : { unrequiredRed: state.unrequiredRed }), diff });
+    return rereviewWords({ number: Number(state.view.number), head, ...withStanding(standingBlockCommit(state.reviews, boardOf(context).verdict.isReviewerAuthor)), pr: url, roleFile: orders.reviewerRoleFile(pr), replies: brief.rereview.replies, ...(brief.rereview.body === undefined ? {} : { body: brief.rereview.body }), ...(brief.rereview.decisions === undefined ? {} : { decided: brief.rereview.decisions }), ...(brief.rereview.planDecisions === undefined ? {} : { planChanged: brief.rereview.planDecisions }), ...(brief.rereview.unsupported === undefined ? {} : { unsupported: brief.rereview.unsupported }), ...(brief.rereview.askedDecision === undefined ? {} : { askedDecision: brief.rereview.askedDecision }), doneWhen: brief.doneWhen, ...(brief.decisions === undefined ? {} : { decisions: brief.decisions }), ...(brief.planDecisions === undefined ? {} : { planDecisions: brief.planDecisions }), ...(brief.escalation === undefined ? {} : { escalation: brief.escalation }), ...(brief.step === undefined ? {} : { step: brief.step }), ...(brief.closing === undefined ? {} : { closing: brief.closing }), ...(state.unrequiredRed === undefined ? {} : { unrequiredRed: state.unrequiredRed }), diff });
   }
   const gateWords = `${orders.awaitingVerdictPrompt(pr, orders.reviewHeadsOf(state.view, head, "settled"))}${approvalOnlyRedWords(brief)}`;
   return reviewWords(`${gateWords}\n\n${reviewDiffWords(diff)}`, brief, state.unrequiredRed);

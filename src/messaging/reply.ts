@@ -89,6 +89,13 @@ const FREE_TEXT_RULES: { pattern: RegExp; reason: (match: string, rows: Map<stri
   { pattern: STATE_WORDS, reason: (match, rows) => `"${match}" is a state word outside a placeholder (${stateFix(match, rows)})` },
 ];
 
+/**
+ * The rules a SPOKEN reply is held to: a row or pull request number still comes from a placeholder, and the spoken brief says not to read one out at all. Counts, numbers in words
+ * and state words are not refused: what the liaison speaks of is mostly outside the board (a Linear ticket, a log, a web page), where no placeholder can carry the figure, and each
+ * refusal cost the person a silent rewrite (seen 2026-12-17: five in eight minutes, one of them 40 s).
+ */
+const SPOKEN_FREE_TEXT_RULES = FREE_TEXT_RULES.slice(0, 1);
+
 /** `placeholder` is the one as written; null for a problem in the free text. */
 type Problem = { placeholder: string | null; reason: string };
 
@@ -148,8 +155,9 @@ export async function prepareReply(text: string, { readers, now, maxText = DEFAU
   const { facts, opinion } = splitOpinion(text);
   const [stated, opined] = [parsePlaceholders(facts), parsePlaceholders(opinion)];
   const rows = await readReferencedRows(stated.masked, readers);
-  const problems = [...stated.problems, ...opined.problems, ...freeTextProblems(stated.masked, rows)];
-  if (problems.length > 0) return { outcome: "refused", problems, ...withCorrection(correctionOf({ facts, opinion }, stated, rows)) };
+  const rules = spoken ? SPOKEN_FREE_TEXT_RULES : FREE_TEXT_RULES;
+  const problems = [...stated.problems, ...opined.problems, ...freeTextProblems(stated.masked, { rows, rules })];
+  if (problems.length > 0) return { outcome: "refused", problems, ...withCorrection(correctionOf({ facts, opinion }, stated, { rows, rules })) };
 
   const { values, failures, at } = await readPlaceholders([...stated.placeholders, ...opined.placeholders], { readers, now });
   if (failures.length > 0) return { outcome: "refused", problems: failures, sendable: couldNotCheck(failures.map((failure) => failure.placeholder)) };
@@ -185,11 +193,11 @@ async function readRow(number: string, readers: Readers): Promise<RowReading> {
   return { error: `neither a row nor a pull request #${number} could be read (${why})` };
 }
 
-/** Each claim-shaped word, once; `masked` is the free text, each placeholder already replaced by `MASK`. */
-function freeTextProblems(masked: string, rows: Map<string, RowReading>): Problem[] {
+/** Each claim-shaped word that `rules` refuse, once; `masked` is the free text, each placeholder already replaced by `MASK`, and `rows` what was read for each `#N`. */
+function freeTextProblems(masked: string, { rows, rules }: { rows: Map<string, RowReading>; rules: typeof FREE_TEXT_RULES; }): Problem[] {
   const problems: Problem[] = [];
   let rest = masked;
-  for (const { pattern, reason } of FREE_TEXT_RULES) {
+  for (const { pattern, reason } of rules) {
     rest = rest.replace(pattern, (match) => {
       const problem = { placeholder: null, reason: reason(match, rows) };
       if (!problems.some((seen) => seen.reason === problem.reason)) problems.push(problem);
@@ -200,11 +208,11 @@ function freeTextProblems(masked: string, rows: Map<string, RowReading>): Proble
 }
 
 /** The text with the readers' values in, only when THAT text passes the same check; undefined when the writer has more to mend than this. */
-function correctionOf({ facts, opinion }: { facts: string; opinion: string; }, stated: ReturnType<typeof parsePlaceholders>, rows: Map<string, RowReading>): string | undefined {
+function correctionOf({ facts, opinion }: { facts: string; opinion: string; }, stated: ReturnType<typeof parsePlaceholders>, { rows, rules }: { rows: Map<string, RowReading>; rules: typeof FREE_TEXT_RULES; }): string | undefined {
   const corrected = correctedFacts(stated.segments, rows);
   if (rows.size === 0 || corrected === facts) return undefined;
   const again = parsePlaceholders(corrected);
-  const stands = again.problems.length === 0 && freeTextProblems(again.masked, rows).length === 0;
+  const stands = again.problems.length === 0 && freeTextProblems(again.masked, { rows, rules }).length === 0;
   return stands ? `${corrected}${opinion}` : undefined;
 }
 

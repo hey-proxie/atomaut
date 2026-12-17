@@ -14,7 +14,7 @@
 // A FINDING ANSWERED WITHOUT A COMMIT IS RE-REVIEWED WHEN SOMETHING NEW ANSWERS IT (A11-235). A description edit is not a new head, and a worker that fixes a finding by editing the description (and replies, or not) left the head blocked. Each start of the
 // reviewer for a head records a LOOK (`reviewerMemory.looks`): the time and the pull request body it started with. A blocked head is re-reviewed when its body now differs from the last look's, or a trusted reply came after both the block and the last
 // look, and the brief carries the changed lines and the replies. That takes something new each time, and for a pull request a run holds, each re-review is one of the run's rounds (`countRereview`), started only once its worker has
-// stopped working, in whatever state the run is (`mayRereview`, A11-274), and while a round is left: a dispute ends at the cap, with the cap round's deciding agent (A11-495), or handed to a person when the board does not watch the run. A `needs a decision` a person has answered is held to no round (HEY-100, `rereviewFor`).
+// stopped working, in whatever state the run is (`mayRereview`, A11-274), and while a round is left: a dispute ends at the cap, with the cap round's deciding agent (A11-495), or handed to a person when the board does not watch the run. A `needs a decision` a person has answered, posted or refused by the door at an equal patch (HEY-146), is held to no round (HEY-100, `rereviewFor`).
 
 import { readFileSync } from "node:fs";
 import { answerableReview, earlierReviewWord, type Look, readReviewerMemory, replyAuthorsOf, type Repost, reviewerLogin, reviewedRepositoriesOf, type ReviewerPort, type ReviewState, newestReviewOn, mayBeAnswered, reviewPostedAt, reviewVerdict, splitHeadKey, reviewWordAt, standingBlock, warmOrigins, writeReviewerMemory } from "./reviewer-port.ts";
@@ -349,14 +349,16 @@ async function lookAt(ctx: PoolContext, reviewer: ReviewerPort, url: string, giv
 
 /**
  * The decision a person owes on the head of `state`, as a part of the pool's read (HEY-82): the reviewer's `needs a decision` verdict ({@link decisionAskedOf}), until the ticket's Decisions have changed since the reviewer's last look, which is the
- * person's answer, or a re-review has the question open. Nothing for a head with no such verdict. `ctx` is the pool, `url` the pull request, and `reviewing` whether a reviewer is live for the head of `state`.
+ * person's answer (for a verdict the door refused, a session's answer to the ask is one too, HEY-146), or a re-review has the question open. Nothing for a head with no such verdict. `ctx` is the pool, `url` the pull request, and `reviewing` whether a reviewer is live for the head of `state`.
  */
 function decisionOwed(ctx: PoolContext, { url, state, reviewing }: Readonly<{ url: string; state: ReviewState; reviewing: boolean }>): Readonly<{ decision?: string }> {
   const key = `${url}@${state.head}`;
   const asked = decisionAskedOf(ctx, url, state);
   const askedAgain = reviewing && ctx.reviewerRereviewed.has(key);
   if (asked === null || askedAgain) return {};
-  return decisionsChangeSince(ctx.reviewerMemory.looks.get(key), heldBy(ctx, url)).length > 0 ? {} : { decision: asked };
+  const look = ctx.reviewerMemory.looks.get(key);
+  const answer = look?.asked === asked ? keptAskAnswer(ctx, url, look) : { decided: decisionsChangeSince(look, heldBy(ctx, url)), session: [] };
+  return isAnswered(answer) ? {} : { decision: asked };
 }
 
 /**
@@ -373,18 +375,35 @@ function keepFirstDecisions(ctx: PoolContext, url: string, state: ReviewState): 
   rememberReviewers(ctx);
 }
 
-/** Keeps on the look of the head `key`, in the pool `ctx`, the verdict `text` the door would not post, when it is a `needs a decision` (HEY-82): the card reads it from there, and the next start's look drops it. */
+/** Keeps on the look of the head `key`, in the pool `ctx`, the verdict `text` the door would not post, when it is a `needs a decision` (HEY-82), and when it was kept (HEY-146): the card reads it from there, and the next start's look drops both. */
 function keepRefusedAsk(ctx: PoolContext, key: string, text: string): void {
   const look = ctx.reviewerMemory.looks.get(key);
   if (look === undefined || look.asked === text || verdictOfText(text).verdict !== "needs-decision") return;
-  ctx.reviewerMemory.looks.set(key, { ...look, asked: text });
+  ctx.reviewerMemory.looks.set(key, { ...look, asked: text, askedAt: ctx.now() });
   rememberReviewers(ctx);
 }
 
-/** Whether the head `key` of `url`, in the pool `ctx`, waits on a person's answer to a verdict the door would not post (HEY-82): posting it again, or starting another reviewer, would only ask the same until the ticket's Decisions change. */
+/** Whether the head `key` of `url`, in the pool `ctx`, waits on a person's answer to a verdict the door would not post (HEY-82): posting it again, or starting another reviewer, would only ask the same until the ticket's Decisions change or the session answers the ask (HEY-146). */
 function awaitsAnswer(ctx: PoolContext, url: string, key: string): boolean {
   const look = ctx.reviewerMemory.looks.get(key);
-  return look?.asked !== undefined && decisionsChangeSince(look, heldBy(ctx, url)).length === 0;
+  return look?.asked !== undefined && !isAnswered(keptAskAnswer(ctx, url, look));
+}
+
+/** Whether `answer` holds anything a person answered. PURE. */
+const isAnswered = (answer: Pick<AnsweredBy, "decided" | "session">): boolean => answer.decided.length > 0 || answer.session.length > 0;
+
+/** The time a session's answer must follow to answer the ask kept on `look`: when it was kept, or, for a look kept before that was recorded, when the look began; undefined for a look with no kept ask. PURE. */
+const keptAskSince = (look: Look | undefined): number | undefined => (look?.asked === undefined ? undefined : look.askedAt ?? look.at);
+
+/**
+ * What a person has answered the verdict the door would not post, kept on `look` (HEY-146), the same two ways as a posted one: a change to the ticket's Decisions since the look, and an answer of the run's batch from its session, newer than the ask (`keptAskSince`).
+ * Nothing for a look with no kept ask, and the answers file is not read for one. `url` is the pull request, in the pool `ctx`.
+ */
+function keptAskAnswer(ctx: PoolContext, url: string, look: Look | undefined): Pick<AnsweredBy, "decided" | "session"> {
+  const since = keptAskSince(look);
+  if (since === undefined) return { decided: [], session: [] };
+  const held = heldBy(ctx, url);
+  return { decided: decisionsChangeSince(look, held), session: held === undefined ? [] : sessionAnswersSince(ctx, held, since) };
 }
 
 /** The cycle of the first review of the head of `on`: any review posted at the head is its verdict. */
@@ -395,8 +414,14 @@ function firstReviewCycle(on: ReviewedHead): VerdictCycle {
     posted: (reviews) => reviewPostedAt(reviews, state.head),
     fileOf: () => port.verdictFileOf({ pr: url, head: state.head }),
     brief: () => briefOf(ctx, url, state),
-    startFresh: (how) => startAgain(ctx, port, url, state, how),
+    startFresh: (how) => startAgain(ctx, port, url, state, { ...how, answers: answersToKeptAsk(ctx, url, `${url}@${state.head}`) }),
   };
+}
+
+/** What a retry of the first review of the head `key` of `url`, in the pool `ctx`, tells its fresh reviewer: what answered the ask the door refused for that head, as an answer to a block, or undefined when nothing has (HEY-146). */
+function answersToKeptAsk(ctx: PoolContext, url: string, key: string): Answers | undefined {
+  const answer = keptAskAnswer(ctx, url, ctx.reviewerMemory.looks.get(key));
+  return isAnswered(answer) ? { ...answer, changed: [], amended: [], replies: [], askedDecision: false } : undefined;
 }
 
 /**
@@ -518,10 +543,14 @@ async function retryVerdict(ctx: PoolContext, cycle: VerdictCycle, { reason, ret
  * It is the one path of every fresh start (A11-459, A11-485 and A11-496), and it LOOKS AGAIN FIRST (A11-519): a start closes the reviewer before it, so one that was still working, or whose review landed after the sweep read the pull request, would be cut
  * off and paid for twice. It answers `skipped` with the reason, and starts nothing, when {@link noRestartFor} finds one, or when `stillOwed`, a caller's own last look, says the head is owed none (`file`).
  * `ctx` is the pool, `port` the reviewer, and `url` and `state` the pull request at the head. `stuck` replaces a reviewer stopped on a dialog it cannot answer (A11-496), which the port reads as working, since it has not exited.
+ * `answers` is what a person answered to the ask the door refused for this head (HEY-146): the fresh reviewer is then briefed as a block's re-review, with it, though its start stays a first review's. They are read before the start, which records a look that drops the ask.
  */
-async function startAgain(ctx: PoolContext, port: ReviewerPort, url: string, state: ReviewState, { counts, stillOwed, stuck }: Readonly<{ counts: boolean; stillOwed?: () => boolean; stuck?: true }>): Promise<StartAnswer> {
+async function startAgain(ctx: PoolContext, port: ReviewerPort, url: string, state: ReviewState, { counts, stillOwed, stuck, answers }: Readonly<{ counts: boolean; stillOwed?: () => boolean; stuck?: true; answers?: Answers }>): Promise<StartAnswer> {
   const posted = (reviews: ReviewState["reviews"]): boolean => reviewPostedAt(reviews, state.head);
-  return startOnLookingAgain({ ctx, reviewer: port, url, state }, { posted, stillOwed, stuck }, async () => startWith(ctx, port, url, state.head, { ...await firstReviewKind(ctx, url, state), adopts: false, counts, restarts: true }));
+  return startOnLookingAgain({ ctx, reviewer: port, url, state }, { posted, stillOwed, stuck }, async () => {
+    const first = await firstReviewKind(ctx, url, state);
+    return startWith(ctx, port, url, state.head, { ...first, ...(answers === undefined ? {} : { brief: rereviewBrief(first.brief, heldBy(ctx, url), answers) }), adopts: false, counts, restarts: true });
+  });
 }
 
 /** What a fresh start looks again at: whether the verdict it is for is `posted` among the reviews there, the caller's own last look (`stillOwed`), and whether the reviewer it replaces is `stuck` on a dialog. */
@@ -615,7 +644,7 @@ async function startWith(ctx: PoolContext, reviewer: ReviewerPort, url: string, 
 }
 
 /** The look of a re-review started at `startedAt` that stands in for the one `look` is of: that one's, so what its brief did not tell is still new (HEY-145), less the question the door would not post. PURE. */
-const standInLook = (look: Look, startedAt: number): Look => ({ ...withoutKeys(look, "asked"), startedAt });
+const standInLook = (look: Look, startedAt: number): Look => ({ ...withoutKeys(look, "asked", "askedAt"), startedAt });
 
 /** The keys the peaks of a reviewer of `url` on the board of `ctx` are kept under (HEY-143): its ticket's kind when a run holds the pull request, else its repository's. */
 function reviewerKeys(ctx: PoolContext, url: string): string[] {
@@ -839,7 +868,8 @@ const NO_ROUND: Allowance = { admits: (entry) => mayRereviewDecision(entry), sto
  * (`countRereview`): with none left the run goes to the cap round's deciding agent, or to a person when the board does not watch it (A11-495), and no reviewer starts. A pull request no run holds has no rounds and no cap.
  *
  * A `needs a decision` A PERSON HAS ANSWERED (HEY-100), by a change to the ticket's Decisions or an ask of the run their session answered after the reviewer asked, is reviewed again whatever rounds are left, and counts none
- * ({@link mayRereviewDecision}): the cap ends a dispute between worker and reviewer, and a person's answer is no part of one. Anything else that answers it, a worker's reply say, is held to the rules above, so the board cannot loop on it.
+ * ({@link mayRereviewDecision}): the cap ends a dispute between worker and reviewer, and a person's answer is no part of one. So is one the door refused at an equal patch over a standing block (HEY-146): the ask is kept on the head's look, and the answer
+ * counts from the time it was kept. The brief of that re-review stays a block's (`askedDecision` absent), since the door refuses a second verdict over a block. Anything else that answers it, a worker's reply say, is held to the rules above, so the board cannot loop on it.
  *
  * Whether the run may be re-reviewed is asked before the description and the plan are compared: a plan that cannot be read is logged, and must not be on every sweep of a run at work.
  *
@@ -852,22 +882,22 @@ async function rereviewFor(ctx: PoolContext, reviewer: ReviewerPort, url: string
   if (answered === null || !await rereviewable(ctx, reviewer, url, state, look)) return null;
   const on = { ctx, reviewer, url, state };
   const held = heldBy(ctx, url);
-  const askedDecision = standingBlock(state.reviews, head) === null;
-  const fromPerson = personAnsweredSince(on, held, { answered, look, askedDecision });
-  const personAnswered = fromPerson.decided.length > 0 || fromPerson.session.length > 0;
-  const allowance = askedDecision && personAnswered ? NO_ROUND : ONE_ROUND;
+  const block = standingBlock(state.reviews, head);
+  const owed = owesAnswer(look, block);
+  const fromPerson = personAnsweredSince(on, held, { answered, look, block });
+  const allowance = owed && isAnswered(fromPerson) ? NO_ROUND : ONE_ROUND;
   if (held !== undefined && !allowance.admits(held)) return null;
   const answeredBy = { ...fromPerson, ...editedSince(on, held, { answered, look }) };
   const replies = await repliesToQuote(on, Math.max(answered.at, look?.at ?? 0));
   if (replies === null) return null;
   const unanswered = [replies, answeredBy.changed, answeredBy.decided, answeredBy.amended, answeredBy.session].every((answer) => answer.length === 0);
   if (unanswered || (await ctx.codeHost.readPullState(url)) !== "OPEN") return null;
-  const answer = { how: answeredHow(answeredBy), what: askedDecision ? "request for a decision" : "block" };
+  const answer = { how: answeredHow(answeredBy), what: owed ? "request for a decision" : "block" };
   if (held !== undefined && allowance.stopsAt(held)) {
     unreviewedAtCap(ctx, held, answeredWords(url, head, answer));
     return null;
   }
-  const started = await startRereview(on, { ...answeredBy, replies, askedDecision });
+  const started = await startRereview(on, { ...answeredBy, replies, askedDecision: block === null });
   if (held !== undefined && started.refusal === null && started.skipped === undefined) {
     const event = { now: ctx.now(), answered: `the ${answer.what} was answered ${answer.how}` };
     update(ctx, (queue) => allowance.record(queue, held.ticket.key, event));
@@ -886,28 +916,32 @@ export async function rereviewOnAsk(on: ReviewedHead): Promise<StartAnswer> {
   const { head } = state;
   const answered = answerableReview(state.reviews, head);
   if (answered === null) throw new Error(`${url} at ${head.slice(0, 8)} has no review to answer, so there is nothing to re-review`);
-  const askedDecision = standingBlock(state.reviews, head) === null;
+  const block = standingBlock(state.reviews, head);
   const look = ctx.reviewerMemory.looks.get(`${url}@${head}`);
   const held = heldBy(ctx, url);
-  const answeredBy = { ...personAnsweredSince(on, held, { answered, look, askedDecision, sessionSince: answered.at }), ...editedSince(on, held, { answered, look }) };
+  const answeredBy = { ...personAnsweredSince(on, held, { answered, look, block, sessionSince: answered.at }), ...editedSince(on, held, { answered, look }) };
   const replies = await repliesToQuote(on, answered.at) ?? [];
-  return startRereview({ ...on, replaces: true }, { ...answeredBy, replies, askedDecision });
+  return startRereview({ ...on, replaces: true }, { ...answeredBy, replies, askedDecision: block === null });
 }
 
 /**
- * What a person has answered a review with since the head's last look: the ticket's Decisions, and, for a request for a decision only, what their session answered, which must be newer than `sessionSince` (by default the review and the look both).
+ * What a person has answered a review with since the head's last look: the ticket's Decisions, and, for a request for a decision only (posted, or refused by the door and kept, HEY-146), what their session answered, which must be newer than `sessionSince` (by default the review and the look both).
  *
  * @param on the pull request at the head, in the pool `ctx`
  * @param held the run that holds the pull request, if one does
- * @param against the review `answered`, the head's `look`, and whether the review asks a decision (`askedDecision`)
+ * @param against the review `answered`, the head's `look`, the `block` that stands at the head (null when none does, and the review is then a request for a decision), and `sessionSince`, the time of a posted request's answer
  */
-function personAnsweredSince(on: ReviewedHead, held: Entry | undefined, against: Readonly<{ answered: Review; look: Look | undefined; askedDecision: boolean; sessionSince?: number }>): Pick<AnsweredBy, "decided" | "session"> {
-  const { answered, look, askedDecision, sessionSince = Math.max(answered.at, look?.at ?? 0) } = against;
+function personAnsweredSince(on: ReviewedHead, held: Entry | undefined, against: Readonly<{ answered: Review; look: Look | undefined; block: Review | null; sessionSince?: number }>): Pick<AnsweredBy, "decided" | "session"> {
+  const { answered, look, block, sessionSince = Math.max(answered.at, look?.at ?? 0) } = against;
+  const sessionFrom = block === null ? sessionSince : keptAskSince(look) ?? sessionSince;
   return {
     decided: decisionsChangeSince(look, held),
-    session: askedDecision && held !== undefined ? sessionAnswersSince(on.ctx, held, sessionSince) : [],
+    session: owesAnswer(look, block) && held !== undefined ? sessionAnswersSince(on.ctx, held, sessionFrom) : [],
   };
 }
+
+/** Whether a person owes an answer over the head whose last look is `look`, and at which the `block` stands, or none does (HEY-146): its `needs a decision` is posted, or the door refused one over the block and the look kept it. PURE. */
+const owesAnswer = (look: Look | undefined, block: Review | null): boolean => block === null || look?.asked !== undefined;
 
 /**
  * The lines of the description and of the plan's decisions that changed since the head's last look, as an answer to a review.

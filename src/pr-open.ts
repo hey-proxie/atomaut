@@ -38,7 +38,7 @@
 // (`ticket-mode/pr-open-ticket.ts`), and the checks it makes are that module's: the Region from the ticket's description and plan files, `Refs <KEY>`
 // or `Closes <KEY>` in place of `Closes #N`, the owner the run itself, the machine's drafts setting from its ready mark, and a changeset. Nothing is
 // armed or labelled, because a ticket worker never merges. A ticket that cannot be read refuses the create. With `AGENT_ORG_TICKET` unset, none of
-// this runs, and the row's checks are the ones above.
+// this runs, and the row's checks are the ones above; on a ticket-only host (no project, so no row) the command refuses by name instead (HEY-150).
 //
 // EXIT CODES (#1479). A caller must be able to tell a refusal from a partial success, because they need
 // opposite next steps: retry the command, or never retry it.
@@ -245,6 +245,11 @@ const NONE_WITH_REASON = /^none[ \t]*(?:—|--)[ \t]*\S.*$/;
  */
 export async function runFromCli(env: NodeJS.ProcessEnv): Promise<number> {
   if (!env[TICKET_ENV.key]) {
+    if (HOME_CHECKOUT === TICKET_ONLY_CHECKOUT) {
+      process.stderr.write("pr-open: REFUSED -- this is a ticket-only host: it has no project, so there is no row, tracker or code repository for a pull request opened outside a ticket run. "
+        + "Open it from the ticket's run, where the board sets AGENT_ORG_TICKET. Nothing was sent to GitHub.\n");
+      return EXIT_USAGE;
+    }
     return main(undefined, { rowBody: defaultRowBody, verifyStamp: defaultVerifyStamp,
       claimedRows: (prRepo) => lookupClaimedRowsOfTrackers(trackerReposFor(prRepo)), branchHead: defaultBranchHead,
       rowLabels: defaultRowLabels, openPulls: (repo) => openPullsOf(repo, ghRead), labelExists: defaultLabelExists, write: writeAcceptanceFile });

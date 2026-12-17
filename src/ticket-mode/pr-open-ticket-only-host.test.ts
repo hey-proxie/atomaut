@@ -67,9 +67,12 @@ test("pr:open in a ticket run on a ticket-only host loads, and reaches the ticke
   assert.doesNotMatch(stderr, /primary/);
 });
 
-test("pr:open outside a ticket run on the same host loads too: a ticket-only host is one in every run, so the missing `primary` is no refusal", () => {
-  const { stderr } = prOpen({ AGENT_ORG_HOST: TICKET_ONLY });
+test("pr:open outside a ticket run on the same host refuses by name with exit 2, and writes no acceptance file: a ticket-only host has no row, tracker or project CI", () => {
+  const { status, stderr } = prOpen({ AGENT_ORG_HOST: TICKET_ONLY });
+  assert.equal(status, 2, stderr);
+  assert.match(stderr, /pr-open: REFUSED -- this is a ticket-only host/);
   assert.doesNotMatch(stderr, /field `primary` REFUSED/);
+  assert.equal(git(worktree, "status", "--porcelain").toString(), "");
 });
 
 test("diffBaseOf: `--base` wins, then the branch origin/HEAD names, then main", () => {

@@ -14,6 +14,7 @@
 // read, not where it is eventually used" the rest of `.agent-org/project.json`'s readers hold to.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { projectRootOrRefuse } from "./lib/settings-root.ts";
 import { HOME_SETTINGS, ProjectDeclarationRefusal } from "./project-config.ts";
 import { CLAUDE_EFFORTS } from "./worker-profile.ts";
 
@@ -57,7 +58,7 @@ export function roleBriefPath(name: string, root: string = HOME_SETTINGS): { rel
  * @param {string} root @returns {string}
  */
 export function homeRolesDir(root: string = HOME_SETTINGS): string {
-  const path = `${root}/${SOURCE}`;
+  const path = `${projectRootOrRefuse(root, "the project's role briefs (roles in .agent-org/project.json)")}/${SOURCE}`;
   let text: string;
   try {
     text = readFileSync(path, "utf8");

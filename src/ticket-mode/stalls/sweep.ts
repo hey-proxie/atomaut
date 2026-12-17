@@ -22,6 +22,7 @@ import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { loadAnswers, sessionAnswersPath } from "../session-answers.ts";
 import { waitingRunAsks } from "../session-asks.ts";
 import { reviewedRepositories, type WatchedRepositories } from "../ticketless-pulls/sweep.ts";
+import { handedOffTo } from "../ticketless-pulls/hand-off-ledger.ts";
 import { explainedBy, pullLastEvent, pullStall, runStall, type PullEvents } from "./detect.ts";
 import { frozenMatcher } from "../host-pressure/relief.ts";
 
@@ -145,7 +146,7 @@ const keepPulls = (last: readonly BoardSignal[], belongs: (url: string) => boole
   last.filter(({ target }) => target !== undefined && target.startsWith("https://") && belongs(target));
 
 /**
- * The `stalled` signals of one watched repository's open pull requests: none for a draft, an outside author's, or one whose run is itself a target; the last ones written where its list could not be read.
+ * The `stalled` signals of one watched repository's open pull requests: none for a draft, an outside author's, one the board handed off to a ticket still on the queue (HEY-157), or one whose run is itself a target; the last ones written where its list could not be read.
  * @param sweep what the sweep reads
  * @param watch the repository and its open pull requests
  */
@@ -166,10 +167,19 @@ function pullSignalOf(sweep: Sweep, url: string): BoardSignal[] {
   const event = state === null ? null : pullLastEvent(state.view);
   if (state === null || event === null) return last.filter(({ target }) => target === url);
   const holder = heldBy(ctx, url);
-  if (state.trust !== "inside" || state.view.isDraft === true || isCovered(sweep, holder)) return [];
+  if (state.trust !== "inside" || state.view.isDraft === true || isLeftToOthers(sweep, url, holder)) return [];
   const signal = pullStall({ url, key: holder?.ticket.key ?? null, last: event }, { now: ctx.now(), hours: ctx.settings.stallTimeoutHours.pull });
   return signal === null ? [] : [signal];
 }
+
+/**
+ * Whether another item already stands for the pull request at `url`: the run that holds it (`holder`), or the ticket the board handed it off to (HEY-157), which is still on the queue.
+ * @param sweep what the sweep reads
+ * @param url the pull request's address
+ * @param holder the run that holds the pull request, if one does
+ */
+const isLeftToOthers = (sweep: Sweep, url: string, holder: Entry | undefined): boolean =>
+  holder === undefined ? handedOffTo(sweep.ctx, url) : isCovered(sweep, holder);
 
 /**
  * Whether the run that holds a pull request already stands for it: a run not finished is the target of the stall, its pull requests being part of it, and a run the queue explains is that item's.

@@ -59,7 +59,7 @@ test("HEY-143: the started jobserver serves its socket with the host as it was l
   await jobserver.start();
   closedAfter(() => jobserver.close());
   const client = await connectJobserver(jobserverSocket(stateDir));
-  assert.deepEqual([(await client.budget(1)).state, (await client.budget(1)).jobs], ["calm", 7]);
+  assert.deepEqual([(await client.budget(1)).state, (await client.budget(1)).jobs], ["calm", 5]);
   host.some = 50;
   await jobserver.tick();
   assert.equal((await client.budget(1)).state, "pressure");

@@ -13,7 +13,7 @@
 //
 // A `working` OUTCOME LETS ONE STOP THROUGH, AND ONLY WHILE SOMETHING WILL WAKE THE WORKER (A11-80, A11-85). A worker whose own background work runs on
 // writes `{ "kind": "working", ... }` and ends its turn; the pool keeps the run running. The stop is let through only if the session's transcript
-// (`transcript_path`, in the Stop payload) shows a background shell, Monitor or agent still live (`background-work.ts`). With none, it is refused, so a
+// (`transcript_path`, in the Stop payload) shows a background shell, Monitor, agent or Workflow run still live (`background-work.ts`). With none, it is refused, so a
 // worker that detached a process and waited on nothing is told to wait in the foreground or arm a Monitor on it. A transcript it cannot read is
 // let through OUT LOUD, and the board's stall check is the backstop. When that work wakes it, the file still says `working`, so a stop on the SAME
 // file (the time recorded in `working-stop` when it was let through) is refused like a missing outcome, with the same count: the worker says how the
@@ -78,7 +78,7 @@ import { parseCycleDecision, parseCycleMark, relationsWords } from "./cycle-deci
 import { parseCapDecision } from "./cap-decision.ts";
 import type { TrackerWriting } from "../plugins/contracts/tracker.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
-import { lastAssistantText, liveBackgroundWork } from "./background-work.ts";
+import { lastAssistantText, liveBackgroundWork, liveCount } from "./background-work.ts";
 import { findingsMiss, parseFindingsGiven, retryAsk } from "./blocker-findings-check.ts";
 import { type Order, parseOrder } from "./batch-order.ts";
 import { boardKeyPath } from "./board-key.ts";
@@ -448,8 +448,7 @@ function judgeWorking({ outcome, stamp, transcriptPath }: StopSubject, mtime: nu
 function liveWork(transcriptPath: string | undefined, read: (path: string) => string): { live: number; unreadable?: string } {
   if (transcriptPath === undefined) return { live: 0, unreadable: "the Stop payload names no transcript_path" };
   try {
-    const work = liveBackgroundWork(read(transcriptPath));
-    return { live: work.shells.length + work.monitors.length + work.agents.length };
+    return { live: liveCount(liveBackgroundWork(read(transcriptPath))) };
   } catch (err) {
     return { live: 0, unreadable: `${transcriptPath}: ${String((err as Error)?.message ?? err).split("\n")[0]}` };
   }

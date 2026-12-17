@@ -25,7 +25,7 @@ import { type Server, speechServers, waitForServers } from "./servers-ready.ts";
 import { MAX_TEXT, Speaker } from "./send.ts";
 import { type VoiceSettings, voiceSettings } from "./settings.ts";
 import { createTranscriber } from "./stt.ts";
-import { modelPath, readVoiceprint, sherpaEmbed, VoiceMatch } from "./voiceprint.ts";
+import { captureOfPrint, modelPath, readVoiceprint, sherpaEmbed, VoiceMatch } from "./voiceprint.ts";
 
 export type VoiceOptions = Readonly<{
   settings: VoiceSettings; fetch: typeof fetch; processes: Processes; findProgram: (name: string) => string | null;
@@ -52,14 +52,23 @@ export function create(settings: PluginSettings, deps: PluginDeps): MessagingPro
     temporaryDirectory: tmpdir(), now: Date.now, sleep: realSleep, log: deps.log, program: { binary: helper?.app ?? process.execPath, pid: process.pid },
     ...(helper === undefined ? {} : { helper }),
     ...(voice.ack === "front" ? { front: frontOf(deps) } : {}),
-    ...(voice.voiceprint === "on" ? { voiceMatch: voiceMatchOf(deps, voice.voiceprintThreshold) } : {}),
+    ...voiceMatchFor(deps, voice),
   });
 }
 
-/** The enrolled voice of the state directory of `deps`, heard at `threshold`. THROWS a refusal when no voiceprint is enrolled, or sherpa-onnx-node is not installed. */
-export function voiceMatchOf(deps: Pick<PluginDeps, "stateDir" | "log">, threshold: number): VoiceMatch {
+/**
+ * The voice match of `voice`, read from the state directory of `deps` and logged to its log, for the listener's options: none with the voiceprint off, or enrolled through another capture than the listener's. Echo cancelling changes how a voice
+ * scores (measured 2026-12-17: the owner scored 0.11 on average through the helper against a print recorded through ffmpeg, under the 0.35 threshold), so such a print would drop the
+ * enrolled person too, wake phrase and all. It is set aside, said once in the log, until the person enrols again through the listener's capture.
+ */
+export function voiceMatchFor(deps: Pick<PluginDeps, "stateDir" | "log">, voice: Pick<VoiceSettings, "voiceprint" | "voiceprintThreshold" | "capture">): { voiceMatch?: VoiceMatch } {
+  if (voice.voiceprint !== "on") return {};
   const print = readVoiceprint(deps.stateDir);
-  return new VoiceMatch({ embed: sherpaEmbed(modelPath(deps.stateDir)), print: print.embedding, threshold, log: deps.log });
+  if (captureOfPrint(print) !== voice.capture) {
+    deps.log(`voice: the voiceprint was recorded through ${captureOfPrint(print)}, and the listener hears through ${voice.capture}, so it is not used: enrol again with agent-org voice:enrol${voice.capture === "helper" ? " --helper" : ""}`);
+    return {};
+  }
+  return { voiceMatch: new VoiceMatch({ embed: sherpaEmbed(modelPath(deps.stateDir)), print: print.embedding, threshold: voice.voiceprintThreshold, log: deps.log }) };
 }
 
 /** The voice front of the user of `deps`: `claude` on their `PATH`, in a folder of its own under the state directory. */

@@ -13,6 +13,7 @@ import { request as httpsRequest } from "node:https";
 import { basename } from "node:path";
 import { RUN_ROOT_ENV } from "../private-tmp.ts";
 import { countProgram } from "../ticket-mode/outside-client.ts";
+import { blankRepositoryIn, blankRepositoryRefusal } from "./blank-repository.ts";
 import type { ExecOptions, ExecResult, HostPlaceReading, ProbeRequest } from "./manifest.ts";
 
 /** How long a program may run when its caller names no limit: a Keychain prompt a person is reading, or a marketplace add, takes minutes. */
@@ -35,9 +36,23 @@ const notStarted = (why: string): ExecResult => ({ status: null, stdout: "", std
  * laid over this process's environment for the run.
  */
 export function realExec(file: string, args: readonly string[], options: ExecOptions = {}): ExecResult {
+  refuseBlankRepository(file, args, options);
   const answer = execOnce(file, args, options);
   if (options.countedByCaller !== true) countProgram(file, answer);
   return answer;
+}
+
+/**
+ * Throws, before anything is started, for a `gh` aimed at a blank repository (HEY-149): it would run against the repository of the working directory. Only a blank `GH_REPO` that this call sets in its own `env` counts:
+ * an ambient one is `gh`'s "unset", and an explicit `--repo` overrides it.
+ * @param file the program
+ * @param args its arguments
+ * @param options the call's options
+ */
+function refuseBlankRepository(file: string, args: readonly string[], options: ExecOptions): void {
+  if (basename(file) !== "gh") return;
+  const reason = blankRepositoryIn(args, options.env);
+  if (reason !== null) throw blankRepositoryRefusal(args, reason);
 }
 
 function execOnce(file: string, args: readonly string[], options: ExecOptions): ExecResult {
@@ -70,10 +85,11 @@ export function refuseUnderTests(file: string, env: Readonly<Record<string, stri
 }
 
 /**
- * {@link realExec} without holding this process still: the program runs under `execFile`, so the event loop goes on while it does. It answers as `realExec` does and never rejects: a program that cannot start answers no status and
+ * {@link realExec} without holding this process still: the program runs under `execFile`, so the event loop goes on while it does. It answers as `realExec` does and never rejects, except for a `gh` aimed at a blank repository, which rejects with the refusal before anything starts (HEY-149): a program that cannot start answers no status and
  * the reason in `stderr` and `spawnError`; one cut at its bound answers `spawnError` naming `ETIMEDOUT`, and one that printed more than `maxBuffer` names `ENOBUFS`.
  */
 export async function realExecAsync(file: string, args: readonly string[], options: ExecOptions = {}): Promise<ExecResult> {
+  refuseBlankRepository(file, args, options);
   const answer = await execAsyncOnce(file, args, options);
   if (options.countedByCaller !== true) countProgram(file, answer);
   return answer;
