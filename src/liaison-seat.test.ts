@@ -16,6 +16,7 @@ import { join } from "node:path";
 import { after, describe, test } from "node:test";
 
 import { COMPACT_THRESHOLD_TOKENS, isPersistentRole, keepsContext } from "./wake/fyi-delivery-and-limits.ts";
+import { CONTEXT_ACTION, overThreshold } from "./ticket-mode/seat-prompt/context-window.ts";
 import { DRAINED_SEEN, PERSISTENT_SEEN, engineerEligibility, route } from "./wake/exit-and-limits.ts";
 import { clearBeforeOrder } from "./wake/merge-queue-wait.ts";
 import { persistentRoles } from "./project-roles.ts";
@@ -41,12 +42,12 @@ writeFileSync(SESSIONS, JSON.stringify({ live: [
 /** A transcript root holding no transcript at all: "cannot tell". */
 const NO_TRANSCRIPTS = join(scratch, "no-transcripts");
 
-/** A transcript root whose newest turn for `label` read `cacheRead` tokens (`instanceCacheRead`'s own reader). @param {string} label @param {number} cacheRead */
-function transcriptRootFor(label: string, cacheRead: number) {
+/** A transcript root whose newest turn for `label`, on `model`, read `cacheRead` tokens (`instanceCacheRead`'s own reader). @param {string} label @param {number} cacheRead @param {string} model */
+function transcriptRootFor(label: string, cacheRead: number, model = "claude-opus-5") {
   const dir = mkdtempSync(join(scratch, "t-"));
   writeFileSync(join(dir, "t.jsonl"), `${[
     JSON.stringify({ type: "user", message: { role: "user", content: `You are \`${label}\`, an org session in this repository.` } }),
-    JSON.stringify({ type: "assistant", message: { id: "m1", model: "claude-sonnet-5",
+    JSON.stringify({ type: "assistant", message: { id: "m1", model,
       usage: { input_tokens: 5, cache_read_input_tokens: cacheRead, cache_creation_input_tokens: 0, output_tokens: 12 } } }),
   ].join("\n")}\n`);
   return dir;
@@ -186,5 +187,14 @@ describe("the seat is never offered a row, and cannot claim one", () => {
   test("(4) CONTROL: the refusal is the fact's, not every session's", () => {
     assert.equal(persistentReason("worker-4", { persistent: false }), null);
     assert.match(String(persistentReason(SEAT, { persistent: true })), /persistent/);
+  });
+});
+
+describe("the threshold follows the seat's model", () => {
+  test("a Sonnet seat is kept at 130k and compacted past half its 1M window; another model is compacted past 120k", () => {
+    assert.equal(overThreshold(SEAT, transcriptRootFor(SEAT, 130_000, "claude-sonnet-5-5")), CONTEXT_ACTION.KEPT);
+    assert.equal(overThreshold(SEAT, transcriptRootFor(SEAT, 600_000, "claude-sonnet-5-5")), CONTEXT_ACTION.COMPACTED);
+    assert.equal(overThreshold(SEAT, transcriptRootFor(SEAT, 130_000, "claude-opus-5")), CONTEXT_ACTION.COMPACTED);
+    assert.equal(overThreshold(SEAT, transcriptRootFor(SEAT, 110_000, "claude-haiku-5")), CONTEXT_ACTION.KEPT);
   });
 });

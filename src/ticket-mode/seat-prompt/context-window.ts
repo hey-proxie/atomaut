@@ -29,6 +29,14 @@ import type { OrderClock } from "./order-clock.ts";
  */
 export const COMPACT_THRESHOLD_TOKENS = 120_000;
 
+/**
+ * THE WINDOW OF A SONNET SEAT: 1,000,000 tokens. Read from Claude Code's own status line on 2026-12-17 (`context_window_size` 1000k for Sonnet 5.5 on the liaison), where
+ * {@link COMPACT_THRESHOLD_TOKENS} was set for a 200k window and compacted a Sonnet seat at 12% full, in front of the next spoken message. WOULD CHANGE ON: a Sonnet window
+ * Claude Code reports as another size.
+ */
+export const SONNET_WINDOW_TOKENS = 1_000_000;
+
+
 /** What was done to a seat's window before an order -- the one word every caller's wording is read from (#3440). */
 export const CONTEXT_ACTION = Object.freeze({ KEPT: "kept", COMPACTED: "compacted", CLEARED: "cleared" });
 
@@ -81,11 +89,16 @@ export const TRANSCRIPT_READER: { readText: (file: string) => string; readHead: 
 export const UNATTRIBUTED = "unattributed";
 
 /**
- * An instance's or a persistent seat's action: compacted over {@link COMPACT_THRESHOLD_TOKENS}, otherwise kept -- never cleared.
+ * An instance's or a persistent seat's action, by its `label` and the transcripts under `contextRoot`: compacted over {@link compactThresholdFor} its model, otherwise kept -- never cleared.
  */
 export function overThreshold(label: string, contextRoot?: string) {
-  const tokens = instanceCacheRead(label, contextRoot);
-  return tokens !== null && tokens > COMPACT_THRESHOLD_TOKENS ? CONTEXT_ACTION.COMPACTED : CONTEXT_ACTION.KEPT;
+  const turn = instanceLastTurn(label, contextRoot);
+  return turn !== null && turn.cacheRead > compactThresholdFor(turn.model) ? CONTEXT_ACTION.COMPACTED : CONTEXT_ACTION.KEPT;
+}
+
+/** The cache read over which a seat on `model` is compacted: half a Sonnet window, and {@link COMPACT_THRESHOLD_TOKENS} for every other model, whose window is not known here. */
+export function compactThresholdFor(model: string): number {
+  return /sonnet/i.test(model) ? SONNET_WINDOW_TOKENS / 2 : COMPACT_THRESHOLD_TOKENS;
 }
 
 /**
@@ -125,6 +138,14 @@ export function recentOrderAction(label: string, clock: OrderClock, contextRoot?
  */
 export function instanceCacheRead(label: string, root: string = join(process.env.HOME ?? "", ".claude", "projects"), reader: { readText: (file: string) => string; readHead: (file: string) => string; } = TRANSCRIPT_READER): number | null {
   return newestTranscriptRead(label, root, reader, (text) => claudeTurns(text, UNATTRIBUTED).filter((t) => t.session === label).at(-1)?.cacheRead ?? null);
+}
+
+/** The last turn of the session `label` in the newest transcript under `root` that is its own, read by `reader`: its cache read and its model; null when there is none. */
+export function instanceLastTurn(label: string, root: string = join(process.env.HOME ?? "", ".claude", "projects"), reader: { readText: (file: string) => string; readHead: (file: string) => string; } = TRANSCRIPT_READER): { cacheRead: number; model: string } | null {
+  return newestTranscriptRead(label, root, reader, (text) => {
+    const turn = claudeTurns(text, UNATTRIBUTED).filter((t) => t.session === label).at(-1);
+    return turn === undefined ? null : { cacheRead: turn.cacheRead, model: turn.model };
+  });
 }
 
 /**

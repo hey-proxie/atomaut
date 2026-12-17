@@ -22,13 +22,14 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { agentStartArgs, closedNoteAsync, herdrRefusal, openPaneAsync, readAgentsAsync, type ListedAgent } from "../../herdr-agents.ts";
+import { agentStartArgs, closedNoteAsync, herdrRefusal, openPaneAsync, readAgentsAsync, rootPaneOf, type ListedAgent } from "../../herdr-agents.ts";
 import { MCP_SERVER_NAME } from "../../mcp/tool-names.ts";
 import { parseTicketHostMessaging } from "../../messaging/config.ts";
 import { type PoolContext } from "../pool-context.ts";
 import { paneShellNotReady } from "../pool-start.ts";
 import { log, messageOf } from "../pool-state.ts";
 import { hasTicketOnlyShape } from "../ticket-only-shape.ts";
+import { compactThresholdFor, instanceLastTurn } from "../seat-prompt/context-window.ts";
 import { seatFirstPrompt, seatStartFlags } from "./seat-launch.ts";
 
 /** The seat's name: its workspace's label and its agent's name, and the recipient `messaging/converse.ts` addresses (`RECIPIENT`; a test pins the two together). */
@@ -36,6 +37,15 @@ export const LIAISON_SEAT = "liaison";
 
 /** The least time between two sweeps: the pool's pass runs every 30 s, and a seat that keeps dying is started again at most once a minute, each time said in the log. */
 export const LIAISON_EVERY_MS = 60_000;
+
+/**
+ * How long the seat is seen idle before the board compacts it: two sweeps, so a seat between the replies of one conversation is not compacted under the
+ * person, and a compaction lands while nobody is waiting rather than in front of their next message (2026-12-17: the board compacted it before a spoken order, and the person heard nothing for most of a minute).
+ */
+export const LIAISON_IDLE_BEFORE_COMPACT_MS = 2 * LIAISON_EVERY_MS;
+
+/** Where the board reads the seat's last turn (its cache read and model) to decide a compaction: the seat's newest transcript. A test replaces `lastTurn`. */
+export const LIAISON_CONTEXT: { lastTurn: () => { cacheRead: number; model: string } | null } = { lastTurn: () => instanceLastTurn(LIAISON_SEAT) };
 
 /** The roster the tool ships for a ticket-only host, and the brief it names, beside this file. */
 export const LIAISON_ROSTER = fileURLToPath(new URL("./sessions.json", import.meta.url));
@@ -87,6 +97,7 @@ class SeatKeeper {
   #sweptAt: number | null = null;
   #last: string | null = null;
   #running: Promise<void> | null = null;
+  #idleSince: number | null = null;
   readonly #call: (args: string[]) => Promise<string>;
   readonly #ctx: PoolContext;
   readonly #hostFile: string;
@@ -152,8 +163,41 @@ class SeatKeeper {
   async #keepRunning(seat: readonly ListedAgent[]): Promise<void> {
     const alive = await this.#alive(seat);
     if (alive === null) this.#say("liaison: not checked: herdr's agent list could not be read, so a seat that may be running was left alone");
-    else if (alive) this.#last = null;
+    else if (alive) await this.#compactWhenIdle(seat);
     else await this.#start(seat);
+  }
+
+  /**
+   * Compact a running seat that has sat idle for {@link LIAISON_IDLE_BEFORE_COMPACT_MS} and whose last turn is over {@link compactThresholdFor} its model, so the compaction is not left for the
+   * next order to wait behind. Said once, and a refusal said too.
+   * @param seat the workspaces herdr lists with the seat's label
+   */
+  async #compactWhenIdle(seat: readonly ListedAgent[]): Promise<void> {
+    this.#last = null;
+    if (!this.#idleLongEnough(seat)) return;
+    const turn = LIAISON_CONTEXT.lastTurn();
+    if (turn === null || turn.cacheRead <= compactThresholdFor(turn.model)) return;
+    this.#idleSince = null;
+    const workspace = seat.find((agent) => agent.paneless !== true && agent.workspace !== undefined)?.workspace;
+    if (workspace !== undefined) await this.#compact(rootPaneOf(workspace), turn.cacheRead);
+  }
+
+  /** Whether the `seat` (the workspaces herdr lists with its label) has been idle, at every sweep, for {@link LIAISON_IDLE_BEFORE_COMPACT_MS}. */
+  #idleLongEnough(seat: readonly ListedAgent[]): boolean {
+    const idle = seat.some((agent) => agent.paneless !== true && (agent.status === "idle" || agent.status === "done"));
+    if (!idle) this.#idleSince = null;
+    else this.#idleSince ??= this.#ctx.now();
+    return this.#idleSince !== null && this.#ctx.now() - this.#idleSince >= LIAISON_IDLE_BEFORE_COMPACT_MS;
+  }
+
+  /** Send the seat in `pane` `/compact`, saying so with `tokens`, its last cache read; a refusal is said and left for the next sweep. Herdr is asked by pane: it answers `agent_not_found` to a name. */
+  async #compact(pane: string, tokens: number): Promise<void> {
+    try {
+      await this.#call(["--session", this.#session, "agent", "prompt", pane, "/compact"]);
+      log(`liaison: compacted while idle, at ${tokens} tokens (session ${this.#session})`);
+    } catch (err) {
+      this.#say(`liaison: not compacted: ${herdrRefusal(err)}`);
+    }
   }
 
   /**

@@ -59,7 +59,7 @@ function transcriptRootFor(label: string, cacheRead: number): string {
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "t.jsonl"), `${[
     JSON.stringify({ type: "user", message: { role: "user", content: `You are \`${label}\`, an org session in this repository.` } }),
-    JSON.stringify({ type: "assistant", message: { id: "m1", model: "claude-sonnet-5",
+    JSON.stringify({ type: "assistant", message: { id: "m1", model: "claude-opus-5",
       usage: { input_tokens: 5, cache_read_input_tokens: cacheRead, cache_creation_input_tokens: 0, output_tokens: 12 } } }),
   ].join("\n")}\n`);
   return dir;
