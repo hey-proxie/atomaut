@@ -62,7 +62,7 @@ export function parseBenchArguments(argv: readonly string[]): BenchOptions | nul
   if (values === null) return null;
   const { merges, ...rest } = values;
   const count = merges === undefined ? undefined : Number(merges);
-  const countFits = count === undefined || (Number.isInteger(count) && count >= 1);
+  const countFits = merges === undefined || (/^[1-9]\d{0,5}$/.test(merges));
   const modeFits = (rest.refs === undefined || merges === undefined) && (rest.base === undefined || rest.refs !== undefined || merges !== undefined);
   return countFits && modeFits ? { ...rest, ...(count === undefined ? {} : { merges: count }) } : null;
 }

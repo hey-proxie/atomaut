@@ -152,6 +152,7 @@ testEach("the arguments are --refs <file> or --merges <n>, with --base <ref> onl
   { name: "a merges count of zero", argv: ["--merges", "0"], expected: null },
   { name: "a merges count that is not a whole number", argv: ["--merges", "2.5"], expected: null },
   { name: "a merges count that is not a number", argv: ["--merges", "many"], expected: null },
+  { name: "a merges count in exponent form", argv: ["--merges", "1e1"], expected: null },
   { name: "a base alone", argv: ["--base", "dev"], expected: null },
   { name: "no value", argv: ["--refs"], expected: null },
   { name: "an unknown argument", argv: ["--bogus", "x"], expected: null },
