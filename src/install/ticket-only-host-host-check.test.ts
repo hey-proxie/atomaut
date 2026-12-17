@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { withoutKeys } from "../lib/without-keys.ts";
-import { ticketOnlyHostLine } from "../host-units.ts";
+import { ticketOnlyHostLine } from "../host-units/ticket-only-host-line.ts";
 
 const HOST_UNITS = fileURLToPath(new URL("../host-units.ts", import.meta.url));
 const WHY = "this is a ticket-only host";

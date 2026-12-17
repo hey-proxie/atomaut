@@ -51,6 +51,7 @@ import { absentSeats } from "./herdr-agents.ts";
 import { persistentEntries } from "./project-roles.ts";
 import { kernelFindings } from "./host-kernel.ts";
 import { TEMPLATE_SUFFIX, homeHostConfig, readUnitsDeclaration } from "./host-config.ts";
+import { ticketOnlyHostLine } from "./host-units/ticket-only-host-line.ts";
 import { activateCodeHost } from "./plugins/activate-host.ts";
 import { rows } from "./plugins/rows.ts";
 import { HOST_DATA_ENTRIES, HOST_ENV, INSTALLED_DIR, PROJECT_UNITS_DIR, REPO_ROOT, SHIPPED_DIR, TOOL_ENTRIES, execCommands, isUnit, namesIn, packageScripts, programCandidates, shippedContext, runningToolOf, shippedUnitNames, shippedUnitText, startedByEnable, textOf, type ShippedDeps, type UnitsDeclaration, unitPrefix } from "./host-units/shipped-unit-texts-and-declarations.ts";
@@ -199,16 +200,6 @@ const TICKET_ONLY_HOST_WHY = "this is a ticket-only host: its services are `agen
 /** {@link TICKET_ONLY_HOST_WHY} when this host is a ticket-only one, or `null`. */
 function ticketOnlyHostWhy(): string | null {
   return HOME_CHECKOUT === TICKET_ONLY_CHECKOUT ? TICKET_ONLY_HOST_WHY : null;
-}
-
-/**
- * What a ticket-only host's run with `args` says, in the form of its mode: the install's `host install: nothing installed`, `--json`'s report with `asked: false` and the `why` (the update's history reads it),
- * and the check's `host check: nothing checked`. `--json` is read first, as on any host. Each ends in a newline. PURE.
- */
-export function ticketOnlyHostLine(args: readonly string[], why: string): string {
-  if (args.includes("--json")) return `${JSON.stringify({ asked: false, why, findings: [], notes: [] })}\n`;
-  if (args.includes("--install")) return `host install: nothing installed, ${why}\n`;
-  return `host check: nothing checked, ${why}\n`;
 }
 
 /** Whether this machine is an agents host the install is for: a systemd user manager, and a host declaration the tool can read. Said, on each run, when it is not: an update on any other machine installs nothing. */
