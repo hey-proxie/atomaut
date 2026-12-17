@@ -266,11 +266,11 @@ function versionsOf(comparison: CopyComparison | null): string {
 export function shellContext(env: Env, home: string, hostText: string | null): ShellContext {
   const host = hostRecordIn(hostText);
   const absolute = (value: unknown): string | null => (typeof value === "string" && isAbsolute(value) ? value : null);
-  return { tool: toolDir(env, home), binDir: absolute(env.AGENT_ORG_BIN_DIR) ?? absolute(host.binDir) ?? join(home, ".local", "bin"), devTool: absolute(host.devTool), home, orgHost: isOrgHost(host) };
+  return { tool: toolDir(env, home), binDir: absolute(env.AGENT_ORG_BIN_DIR) ?? absolute(host.binDir) ?? join(home, ".local", "bin"), devTool: absolute(host.devTool), home, orgHost: hostInstallOwnsLauncher(host) };
 }
 
-/** Whether the host file `host` is an org host's, whose launcher `host:install` owns: it has a `primary`, or a `tickets` block and is not ticket-only (it declares projects). A file with neither, such as none yet, is not. */
-const isOrgHost = (host: Readonly<Record<string, unknown>>): boolean => Object.hasOwn(host, "primary") || (Object.hasOwn(host, "tickets") && !hasTicketOnlyShape(host));
+/** Whether `host:install` owns the launcher of the host file `host`: it has a `primary`, or a `tickets` block and is not ticket-only (it declares projects). A file with neither, such as none yet, is not. */
+const hostInstallOwnsLauncher = (host: Readonly<Record<string, unknown>>): boolean => Object.hasOwn(host, "primary") || (Object.hasOwn(host, "tickets") && !hasTicketOnlyShape(host));
 
 function hostRecordIn(hostText: string | null): Record<string, unknown> {
   try {
