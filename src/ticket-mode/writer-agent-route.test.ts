@@ -5,6 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { appendFileSync } from "node:fs";
 import { join } from "node:path";
 import { testEach } from "../lib/test-each.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
@@ -78,6 +79,13 @@ test("HEY-161: a request dismissed before the filing pass runs still counts agai
   await post(served, { request: "two", agent: "mcp" });
   served.store.set({ ...served.store.get(), writers: [] });
   assert.deepEqual(await post(served, { request: "three", agent: "mcp" }), [429, { error: "held by the daily cap of 2 agent-filed tickets" }]);
+  assert.deepEqual(served.writers(), []);
+});
+
+test("HEY-161: a damaged log of agent requests does not let the cap fail open", async () => {
+  const served = writerBoard(2);
+  appendFileSync(join(served.dir, "agent-requests.jsonl"), "{ \"id\": \"w1\", \"at\": 17\n{ not json\n");
+  assert.deepEqual(await post(served, { request: "a", agent: "mcp" }), [429, { error: "held by the daily cap of 2 agent-filed tickets" }]);
   assert.deepEqual(served.writers(), []);
 });
 

@@ -22,10 +22,10 @@ test("HEY-161: no log counts none, and each logged request counts once on its ow
   assert.equal(agentRequestsToday(dir, MIDNIGHT - 1), 1);
 });
 
-test("HEY-161: a line that cannot be read is not counted, and does not hide the lines after it", () => {
+test("HEY-161: a line that cannot be read counts as today's, so a damaged log never lets the cap fail open", () => {
   const dir = tmpDir("agent-requests-");
   logAgentRequest(dir, "w1", NOON);
-  appendFileSync(agentRequestsPath(dir), "{ not json\n{\"id\":\"w9\"}\n");
+  appendFileSync(agentRequestsPath(dir), "{ not json\n{\"id\":\"w9\"}\n\n");
   logAgentRequest(dir, "w2", NOON);
-  assert.equal(agentRequestsToday(dir, NOON), 2);
+  assert.equal(agentRequestsToday(dir, NOON), 4, "two lines of the log, two that cannot be read, and the blank line is no request");
 });

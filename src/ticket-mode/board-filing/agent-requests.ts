@@ -29,7 +29,7 @@ export function logAgentRequest(stateDir: string, id: string, at: number): void 
 }
 
 /**
- * How many requests the log in `stateDir` holds for the UTC day of `now`; none when there is no log. A line that cannot be read is not counted.
+ * How many requests the log in `stateDir` holds for the UTC day of `now`; none when there is no log. A line that cannot be read (a partial write, corruption) is counted as today's, so the cap never fails open on a damaged log. A log that cannot be opened THROWS, and the request is refused.
  * @param stateDir the board's state directory
  * @param now the time (ms)
  */
@@ -37,7 +37,7 @@ export function agentRequestsToday(stateDir: string, now: number): number {
   const path = agentRequestsPath(stateDir);
   if (!existsSync(path)) return 0;
   const today = utcDay(now);
-  return readFileSync(path, "utf8").split("\n").map(atOf).filter((at) => at !== null && utcDay(at) === today).length;
+  return readFileSync(path, "utf8").split("\n").filter((line) => line.trim() !== "").map(atOf).filter((at) => at === null || utcDay(at) === today).length;
 }
 
 /**
