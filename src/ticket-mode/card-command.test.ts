@@ -41,11 +41,21 @@ const NOT_MERGING = { ...reviewed("HEY-6", { review: "approved" }), mergeNote: "
 const REMOVED = { ...reviewed("HEY-7", { review: "approved" }), queueHeads: { [urlOf("HEY-7")]: { note: "removed from the merge queue: merge_conflict" } } } as unknown as Entry;
 /** A running run whose agent waits on a person at a dialog (A11-174). */
 const ASKING = { ticket: ticketOf("HEY-8"), phase: "running", queuedAt: 1, startedAt: 2, repos: [], waiting: true, prompt: "Allow this command?" } as unknown as Entry;
-/** A finished run whose worker opened a pull request and whose review round has not ended: its card names no wait. */
-const READY_PR = { ...reviewed("HEY-9", { review: "none" }), outcome: { kind: "ready-pr", prs: [{ repo: "hey-proxie/atomaut", url: urlOf("HEY-9") }], reason: "opened" } } as unknown as Entry;
+/** `entry` as a run that ended `ready-pr`: its worker opened the pull request and its review round has not ended (HEY-105). */
+const readyPr = (entry: Entry): Entry => ({ ...entry, outcome: { kind: "ready-pr", prs: [{ repo: "hey-proxie/atomaut", url: urlOf(entry.ticket.key) }], reason: "opened" } }) as unknown as Entry;
+const READY_PR = readyPr(reviewed("HEY-9", { review: "none" }));
+const READY_PR_CHANGES = readyPr(reviewed("HEY-10", { review: "changes-requested" }));
+const READY_PR_RED = readyPr(reviewed("HEY-11", { review: "approved", red: ["gate"] }));
+/** A `ready-pr` run the watch has not read: no head was recorded for its pull request. */
+const READY_PR_UNREAD = { ...readyPr(reviewed("HEY-12", { review: "none" })), pullHeads: undefined } as unknown as Entry;
+/** A draft the worker opened, which waits for its Approve and not for a review. */
+const DRAFT = { ...readyPr(reviewed("HEY-13", { review: "none" })), outcome: { kind: "draft-pr", prs: [{ repo: "hey-proxie/atomaut", url: urlOf("HEY-13") }], reason: "opened" } } as unknown as Entry;
+/** A `ready-pr` run on the critical path HEY-14 -> HEY-15, which a queued run waits on. */
+const ON_PATH = readyPr(reviewed("HEY-14", { review: "none" }));
+const AFTER_PATH = { ticket: ticketOf("HEY-15"), phase: "queued", queuedAt: 1, repos: [], blockers: [{ key: "HEY-14", status: "In Progress", state: "started" }] } as unknown as Entry;
 
 const queueOf = (entries: Entry[], publish?: PublishRun): Queue => ({ entries, max: 3, paused: false, ...(publish === undefined ? {} : { publish }) });
-const QUEUE = queueOf([UNREVIEWED, CHANGES_REQUESTED, APPROVED, RED, BLOCKED, NOT_MERGING, REMOVED, ASKING, READY_PR]);
+const QUEUE = queueOf([UNREVIEWED, CHANGES_REQUESTED, APPROVED, RED, BLOCKED, NOT_MERGING, REMOVED, ASKING, READY_PR, READY_PR_CHANGES, READY_PR_RED, READY_PR_UNREAD, DRAFT, ON_PATH, AFTER_PATH]);
 const PUBLISHING = queueOf([APPROVED], { phase: "running", keys: ["HEY-3"], prs: [], queuedAt: 1 } as unknown as PublishRun);
 
 test("HEY-15: an unreviewed pull request reads Awaiting review, with the wait line naming the head it has no review at", () => {
@@ -77,8 +87,22 @@ test("HEY-15: the line holds what else the card says a run waits on: a removal f
   assert.equal(cardOf(QUEUE, "HEY-8", NOW)?.line, "Off the escalation list: Waiting on a person: Allow this command?");
 });
 
-test("HEY-15: a `ready-pr` run awaiting its first review reads Awaiting review, and names no wait, as its card does", () => {
-  assert.deepEqual(cardOf(QUEUE, "HEY-9", NOW), { key: "HEY-9", status: "awaiting-review", label: "Awaiting review", line: null });
+test("HEY-105: a `ready-pr` run with no review at its head reads Awaiting review, and names the review it waits on", () => {
+  assert.deepEqual(cardOf(QUEUE, "HEY-9", NOW), { key: "HEY-9", status: "awaiting-review", label: "Awaiting review", line: `review: none yet at ${AT}` });
+});
+
+test("HEY-105: a `ready-pr` run with changes requested, a red required check, or a pull request not read yet says which", () => {
+  assert.equal(cardOf(QUEUE, "HEY-10", NOW)?.line, `changes requested at ${AT}`);
+  assert.deepEqual(cardOf(QUEUE, "HEY-11", NOW), { key: "HEY-11", status: "awaiting-review", label: "Awaiting review", line: "checks red: gate" });
+  assert.deepEqual(cardOf(QUEUE, "HEY-12", NOW), { key: "HEY-12", status: "awaiting-review", label: "Awaiting review", line: "not read yet" });
+});
+
+test("HEY-105: a draft waiting for its Approve is not told it has no review", () => {
+  assert.deepEqual(cardOf(QUEUE, "HEY-13", NOW), { key: "HEY-13", status: "awaiting-review", label: "Awaiting review", line: null });
+});
+
+test("HEY-105: the wait comes before the critical path, and both are said", () => {
+  assert.equal(cardOf(QUEUE, "HEY-14", NOW)?.line, `review: none yet at ${AT} · On the critical path: HEY-14 → HEY-15`);
 });
 
 test("HEY-15: a run a publish run is posting reads Publishing, as the page shows it, and not Ready to merge", () => {

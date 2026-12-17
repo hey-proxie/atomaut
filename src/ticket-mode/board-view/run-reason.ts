@@ -105,9 +105,13 @@ export function waitingLine(entry: ViewEntry): string | null {
   return entry.phase !== "finished" || wait === undefined || awaitsNextPass(entry) ? null : `Waiting on ${wait.key}: ${wait.reason.trim()}; the board starts a round when its pull request merges`;
 }
 
-/** What a reviewed run that is Awaiting review waits on (A11-179): its review, its red checks, its running checks, from the heads the watch read. Null for any other run, and for one that waits on nothing. PURE. */
+/**
+ * What a run that is Awaiting review waits on (A11-179, HEY-105): its review, its red checks, its running checks, from the heads the watch read, and `not read yet` for a pull request it has not read. Said whatever kind the outcome is
+ * (`reviewed` or `ready-pr`), since the status means the same for both. A draft is left out: its Approve, not a review, is what it waits for. Null for any other run, and for one that waits on nothing. PURE.
+ */
 function mergeWait(entry: ViewEntry): string | null {
-  return entry.phase === "finished" && entry.outcome?.kind === "reviewed" && runStatus(entry) === "awaiting-review" ? mergeWaitLine(entry) : null;
+  const waitsOnReview = entry.phase === "finished" && entry.outcome?.kind !== "draft-pr" && runStatus(entry) === "awaiting-review";
+  return waitsOnReview ? mergeWaitLine(entry) : null;
 }
 
 /**

@@ -498,10 +498,10 @@ test("A11-179: a check red that the board named not this run's is marked so in t
   assert.equal(reasonOf(stale).line, "review: none yet at 58848c34; checks red: gate, refusalOwners", "a record made at another head marks nothing");
 });
 
-test("A11-179: only a reviewed run that is Awaiting review gets the clause line: a ready-pr run, a handed-back run and a Published one keep their own", () => {
+test("A11-179, HEY-105: a reviewed or ready-pr run that is Awaiting review gets the clause line; a handed-back run and a Published one keep their own", () => {
   const url = "https://github.com/a11ign/a11ign/pull/5717";
   const unready = { approved: false, review: "none" as const };
-  assert.equal(reasonOf(run({ outcome: { kind: "ready-pr", prs: [{ url }] }, pullStates: { [url]: "open" }, pullHeads: { [url]: { ...GREEN_HEAD, ...unready } } })).line, null);
+  assert.equal(reasonOf(run({ outcome: { kind: "ready-pr", prs: [{ url }] }, pullStates: { [url]: "open" }, pullHeads: { [url]: { ...GREEN_HEAD, ...unready, head: "58848c34a1b2" } } })).line, "review: none yet at 58848c34");
   assert.equal(reasonOf(reviewedRun(unready, { handedBack: "keeps getting feedback" }).entry).line, "Off the escalation list: keeps getting feedback");
   const published = reviewedRun(unready, { published: { link: null } });
   assert.deepEqual([published.status, published.line], ["published", null], "a published run is as it was");

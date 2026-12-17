@@ -52,9 +52,9 @@ test("Awaiting review says where a run is only while a review is owed: once its 
   const url = "https://github.com/fixture/app/pull/1";
   const awaiting = { phase: "finished", finishedAt: NOW, outcome: { kind: "ready-pr", prs: [{ repo: "fixture/app", url }] } } as Partial<Entry>;
   let queue = changed(queued("FIX-1", "FIX-2"), "FIX-1", awaiting);
-  queue = changed(queue, "FIX-2", { ...awaiting, pullHeads: { [url]: { head: "f".repeat(40), approved: true, review: "approved" } } } as Partial<Entry>);
-  assert.deepEqual(verdicts(queue, NOW).map(({ status, reason }) => [status, reason]), [["awaiting-review", null], ["awaiting-review", null]]);
-  assert.deepEqual(verdicts(queue, NOW).map(isStuck), [false, true], "a review owed explains the wait; an approval with nothing said does not");
+  queue = changed(queue, "FIX-2", { ...awaiting, pullHeads: { [url]: { head: "f".repeat(40), approved: true, review: "approved", red: [], pending: [] } } } as Partial<Entry>);
+  assert.deepEqual(verdicts(queue, NOW).map(({ status, reason }) => [status, reason]), [["awaiting-review", "not read yet"], ["awaiting-review", null]], "a pull request not read yet says so (HEY-105)");
+  assert.deepEqual(verdicts(queue, NOW).map(isStuck), [false, true], "a wait that is named explains it; an approval, read and green, with nothing said does not");
 });
 
 test("a failed run with no reason is stuck: Failed says that it ended, not why", () => {
