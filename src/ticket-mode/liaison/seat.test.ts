@@ -21,7 +21,7 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { type PoolContext, newPoolContext } from "../pool-context.ts";
 import { poolFixture } from "../pool-fixture.ts";
-import { ASSISTANT_TOOLS_FIRST, isLiaisonAssistant, keepLiaisonSeat, LIAISON_ASSISTANT_BRIEF, liaisonMcpConfig, liaisonTierOf, liaisonPaneEnv, liaisonSeatSettled, LIAISON_EVERY_MS, LIAISON_FOLDER, LIAISON_ROSTER, LIAISON_SEAT } from "./seat.ts";
+import { ASSISTANT_TOOLS_FIRST, ASSISTANT_WRITES_ASK_FIRST, isLiaisonAssistant, keepLiaisonSeat, LIAISON_ASSISTANT_BRIEF, liaisonMcpConfig, liaisonTierOf, liaisonPaneEnv, liaisonSeatSettled, LIAISON_EVERY_MS, LIAISON_FOLDER, LIAISON_ROSTER, LIAISON_SEAT } from "./seat.ts";
 
 const SESSION = "board-x";
 const VOICE = { provider: "voice", liveDelivery: ["liaison"] };
@@ -461,4 +461,18 @@ test("without tickets.liaison.assistant, or with it anything but true, the seat 
   assert.doesNotMatch(tail.join(" "), /ToolSearch/, "a board-only seat is not told to load the assistant's tools");
   assert.equal(isLiaisonAssistant({ tickets: { liaison: { assistant: "yes" } } }), false);
   assert.equal(isLiaisonAssistant(null), false);
+});
+
+test("an assistant seat is started told to read back every write and wait for a yes, and that push, merge and secrets stay barred; a board-only seat is not", async () => {
+  const assistant = boardSeat();
+  const host = JSON.parse(readFileSync(assistant.hostFile, "utf8"));
+  writeFileSync(assistant.hostFile, JSON.stringify({ ...host, tickets: { ...host.tickets, liaison: { assistant: true } } }));
+  await assistant.sweep();
+  const prompt = startOf(assistant.calls()).slice(startOf(assistant.calls()).indexOf("--") + 1)[0];
+  assert.ok(prompt.includes(` ${ASSISTANT_WRITES_ASK_FIRST} `), prompt);
+  assert.match(ASSISTANT_WRITES_ASK_FIRST, /^You may make any write, including changing a ticket and messaging someone else, but before each one say back exactly what you will do and where, and do it only when the person's next message says yes to it; anything else, or silence, means no\. Never push, merge or reveal a secret\.$/);
+  const boardOnly = boardSeat();
+  await boardOnly.sweep();
+  assert.equal(startOf(boardOnly.calls()).join(" ").includes(ASSISTANT_WRITES_ASK_FIRST), false);
+  assert.doesNotMatch(readFileSync(LIAISON_ASSISTANT_BRIEF, "utf8"), /outside your own folder|never speak or write to anyone but the person/, "the brief does not narrow the rule, nor bar writing to others");
 });
