@@ -85,3 +85,13 @@ test("A11-618: a stop beside changes requested is one signal with both reasons, 
   assert.equal(signal?.reason, `a11ign/a11ign #5755 (no ticket holds it): changes requested by ${REVIEWER} at abcdef1; ${stop.words}`);
   assert.match(signal?.act ?? "", /^no board action: a person answers the review.*; and the board stopped rerunning a cancelled run, which a person reruns by hand$/);
 });
+
+test("HEY-157: a pull request the board could not hand off is listed with the reason as the act, and an approved conflict is listed as its case once the hand-off failed", () => {
+  const approved = stateOf([review("APPROVED", 40 * MIN, { author: "dana" })]);
+  const conflicting = { ...feedbackOf([], 0), conflicting: true, approvedAtHead: true, base: "main" } as PullFeedback;
+  assert.equal(ticketlessSignal({ url: URL, state: approved, feedback: conflicting }, NOW), null, "no signal for a conflict that the board did not fail to hand off");
+  const signal = ticketlessSignal({ url: URL, state: approved, feedback: conflicting, failedHandOff: { words: "the board could not file a ticket for it: the tracker is full", conflictSince: NOW - 25 * MIN } }, NOW);
+  assert.equal(signal?.reason, `a11ign/a11ign #5755 (no ticket holds it): conflicts with main at abcdef1, approved`);
+  assert.equal(signal?.since, NOW - 25 * MIN);
+  assert.match(signal?.act ?? "", /^the board could not file a ticket for it: the tracker is full: a person answers the review on /);
+});
