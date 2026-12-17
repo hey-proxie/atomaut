@@ -139,6 +139,8 @@ async function main() {
   refuseUnknownFlags(["--install", "--json", "--allow-no-apps", "--unattended", "--fix", "--dry-run"], { entry: import.meta.url, command: "pnpm run host:check" });
   const refusal = repairFlagsRefusal(process.argv.slice(2));
   if (refusal !== null) throw new Error(refusal);
+  const ticketOnly = ticketOnlyHostWhy();
+  if (ticketOnly !== null) return sayTicketOnlyHost(ticketOnly);
   // The routing wrapper is the code host plugin's (A11-160): the plugin the host file names is activated once, and the checks below ask it for the wrapper's text and rules.
   await activateCodeHost();
   if (process.argv.slice(2).includes("--json")) {
@@ -147,7 +149,7 @@ async function main() {
   }
   const asked = systemdUserAvailable();
   if (process.argv.slice(2).includes("--unattended")) {
-    if (!process.argv.slice(2).includes("--install")) throw new Error("--unattended is a mode of the install: use `agent-org host:install --unattended`");
+    refuseUnattendedWithoutInstall();
     const why = agentsHostOrWhy();
     if (why !== null) process.stdout.write(`host install: nothing installed, ${why}\n`);
     else if (hostInstallUnattended().length > 0) process.exitCode = 1;
@@ -179,9 +181,40 @@ async function fixHostFindings({ dryRun, asked }: Readonly<{ dryRun: boolean; as
   process.stdout.write(lines.length === 0 ? "host repairs: no finding carries a repair.\n" : lines.map((line) => `host repairs: ${line}\n`).join(""));
 }
 
+/** `--unattended` is a mode of the install: a run with it and without `--install` is refused. */
+function refuseUnattendedWithoutInstall(): void {
+  const args = process.argv.slice(2);
+  if (args.includes("--unattended") && !args.includes("--install")) throw new Error("--unattended is a mode of the install: use `agent-org host:install --unattended`");
+}
+
+/** A ticket-only host's whole run: say `why` in the form of the mode, and touch nothing. */
+function sayTicketOnlyHost(why: string): void {
+  refuseUnattendedWithoutInstall();
+  process.stdout.write(ticketOnlyHostLine(process.argv.slice(2), why));
+}
+
+/** Why a ticket-only host (HEY-101, HEY-150) runs none of the host check and the install: it has no units, host declaration or project for them to read. */
+const TICKET_ONLY_HOST_WHY = "this is a ticket-only host: its services are `agent-org start`'s, and it runs none of the units host:install ships";
+
+/** {@link TICKET_ONLY_HOST_WHY} when this host is a ticket-only one, or `null`. */
+function ticketOnlyHostWhy(): string | null {
+  return HOME_CHECKOUT === TICKET_ONLY_CHECKOUT ? TICKET_ONLY_HOST_WHY : null;
+}
+
+/**
+ * What a ticket-only host's run with `args` says, in the form of its mode: the install's `host install: nothing installed`, `--json`'s report with `asked: false` and the `why` (the update's history reads it),
+ * and the check's `host check: nothing checked`. Each ends in a newline. PURE.
+ */
+export function ticketOnlyHostLine(args: readonly string[], why: string): string {
+  if (args.includes("--install")) return `host install: nothing installed, ${why}\n`;
+  if (args.includes("--json")) return `${JSON.stringify({ asked: false, why, findings: [], notes: [] })}\n`;
+  return `host check: nothing checked, ${why}\n`;
+}
+
 /** Whether this machine is an agents host the install is for: a systemd user manager, and a host declaration the tool can read. Said, on each run, when it is not: an update on any other machine installs nothing. */
 function agentsHostOrWhy(): string | null {
-  if (HOME_CHECKOUT === TICKET_ONLY_CHECKOUT) return "this is a ticket-only host: its services are `agent-org start`'s, and it runs none of the units host:install ships";
+  const ticketOnly = ticketOnlyHostWhy();
+  if (ticketOnly !== null) return ticketOnly;
   return systemdUserAvailable() ? hostConfigRefusal() : "this machine runs no systemd user manager";
 }
 
