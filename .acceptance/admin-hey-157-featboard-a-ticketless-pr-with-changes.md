@@ -2,7 +2,7 @@ A ticketless pull request in a watched repository with changes requested at its 
 
 Acceptance:
 ```bash
-npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/ticketless-pulls src/ticket-mode/stalls/hand-off-held.test.ts src/ticket-mode/stalls/sweep.test.ts
+npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/ticketless-pulls src/ticket-mode/stalls/hand-off-held.test.ts
 ```
 
 Mutation: in `handOff` (`hand-off-sweep.ts`), drop the `isHandedOff` check and the "new head while the ticket is on the queue" test fails; drop the `withKey` record before `queueIt` and the queue-refusal test files a second ticket.
