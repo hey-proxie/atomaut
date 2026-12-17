@@ -51,6 +51,7 @@ test("HEY-152: applyMoves rewrites the queue, the memory file and the pool's own
   ctx.refusedHeads.add("no-commentOnPull");
   ctx.settledPulls.add(OLD);
   ctx.greenSeen.set(`${OLD}@${HEAD}`, 9);
+  ctx.closing.set(`${OLD}@${HEAD}`, { pr: OLD, head: HEAD });
   applyMoves(ctx);
   const [held] = run.store.get().entries;
   assert.deepEqual(held.outcome && "prs" in held.outcome ? held.outcome.prs : [], [{ repo: "a11ign/agent-org", url: NEW }]);
@@ -59,6 +60,7 @@ test("HEY-152: applyMoves rewrites the queue, the memory file and the pool's own
   assert.deepEqual([...ctx.refusedHeads].sort(), [`${NEW}@${HEAD}`, "no-commentOnPull"], "a key that is no address stays");
   assert.deepEqual([...ctx.settledPulls], [NEW]);
   assert.deepEqual([...ctx.greenSeen], [[`${NEW}@${HEAD}`, 9]]);
+  assert.deepEqual([...ctx.closing], [[`${NEW}@${HEAD}`, { pr: NEW, head: HEAD }]], "a reviewer being closed, under its new key and for the new address");
   const { memory } = readReviewerMemory(run.memoryFile);
   assert.deepEqual([...memory.started], [`${NEW}@${HEAD}`], "the file on disk");
   assert.deepEqual([...memory.looks], [[`${NEW}@${HEAD}`, LOOK]]);
