@@ -23,7 +23,7 @@ const ELSEWHERE = "https://github.com/a11ign/control/pull/9";
 type World = {
   urls: string[] | null; states: Record<string, ReviewState | null>; entries: Entry[]; reviewerOn: boolean; feedback?: Record<string, PullFeedback | null>;
   timeouts?: { run: number; pull: number }; repositories?: () => Promise<readonly string[]>;
-  control?: string[]; rejects?: string;
+  control?: string[]; rejects?: string; moves?: Readonly<Record<string, string>>;
 };
 
 /** A board over `world`, with a state directory of its own: the queue is `world.entries`, each with its `queued` event in the log. */
@@ -38,7 +38,7 @@ function boardOf(world: World): { ctx: PoolContext; stateDir: string } {
     readReviewState: async (url: string) => world.states[url] ?? null,
     readPullFeedback: async (url: string) => world.feedback?.[url] ?? null,
   };
-  const queue = queueOf(world.entries);
+  const queue = { ...queueOf(world.entries), ...(world.moves === undefined ? {} : { repoMoves: world.moves }) };
   const ctx = { settings: { stateDir, filing: { dailyCap: 10 }, stallTimeoutHours: world.timeouts ?? { run: 3, pull: 3 } }, source: {}, deps: {}, get reviewer() { return world.reviewerOn ? {} : undefined; }, codeHost, store: { get: () => queue }, now: () => NOW } as unknown as PoolContext;
   return { ctx, stateDir };
 }
@@ -204,4 +204,21 @@ test("HEY-143: a frozen run is quiet because it is frozen, so it is not listed a
   writeFileSync(join(stateDir, FROZEN_FILE), JSON.stringify([{ unit: "agent-org-run-A11_1", since: NOW, bytes: 1, scopes: [], phase: "queued" }]));
   await sync(ctx);
   assert.deepEqual(stalled(stateDir).map(({ key }) => key), ["A11-2"]);
+});
+
+/** A repository that moved: a finished run recorded its pull request under the old name, and the code host lists it under the new one. */
+const OLD_NAME = "https://github.com/a11ign/agent-org/pull/7";
+const NEW_NAME = "https://github.com/hey-proxie/atomaut/pull/7";
+const MOVED = { "a11ign/agent-org": "hey-proxie/atomaut" };
+/** A finished run whose card already explains it (it ended `needs-human`), with its pull request recorded as opened under the old name. */
+const explainedUnderOldName = (): Entry => run("HEY-152", "finished", { outcome: { kind: "needs-human", reason: "q" }, opened: [{ repo: "a11ign/agent-org", url: OLD_NAME }] });
+
+test("HEY-152: a finished run's pull request recorded under the repository's old name is that run's, so the code host's new address raises no stall; without the move it raises one with no ticket", async () => {
+  const states = { [NEW_NAME]: pullState(5 * HOUR) };
+  const moved = boardOf(world({ urls: [NEW_NAME], states, entries: [explainedUnderOldName()], moves: MOVED }));
+  await sync(moved.ctx);
+  assert.deepEqual(stalled(moved.stateDir), [], "the run's card explains it, and the move says the run holds this pull request");
+  const unmoved = boardOf(world({ urls: [NEW_NAME], states, entries: [explainedUnderOldName()] }));
+  await sync(unmoved.ctx);
+  assert.deepEqual(stalled(unmoved.stateDir).map(({ key, target }) => [key, target]), [[null, NEW_NAME]], "the cause: with no move the same pull request reads as no run's");
 });

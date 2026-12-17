@@ -15,10 +15,11 @@ import { poolFixture } from "../pool-fixture.ts";
 import { newPoolContext, type PoolContext } from "../pool-context.ts";
 import { heldRuns } from "../pool-figures.ts";
 import { releaseRepo } from "./holds.ts";
-import { checkTransfers, clonesDueForTransferCheck, TRANSFER_CHECK_EVERY_MS } from "./transfer-check.ts";
+import { checkTransfers, clonesDueForTransferCheck, repositoriesDueForMoveCheck, TRANSFER_CHECK_EVERY_MS } from "./transfer-check.ts";
 import type { OriginReader } from "../reviewer-port.ts";
 import { repoHoldRoute, stillMovedWords } from "./release-route.ts";
 import type { PoolDeps } from "../pool-context.ts";
+import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 
 const CLONE = "agent-org";
 const OLD = "a11ign/agent-org";
@@ -151,4 +152,107 @@ test("HEY-109: a transfer hold whose clone's origin cannot be read may be releas
   const hold = { kind: "transfer" as const, reason: "moved", since: 1, configured: OLD, movedTo: NEW };
   assert.equal(stillMovedWords(CLONE, hold, undefined), null);
   assert.equal(stillMovedWords(CLONE, { ...hold, kind: "push" }, `https://github.com/${OLD}`), null, "a push hold is released as asked");
+});
+
+/** The pull request a run recorded under the old name, before the transfer. */
+const OLD_PULL = `https://github.com/${OLD}/pull/7`;
+const NEW_PULL = `https://github.com/${NEW}/pull/7`;
+
+/** `run`'s only queued run, as one that finished and recorded {@link OLD_PULL} as its pull request. */
+function recordedUnderOldName(run: Readonly<{ store: Readonly<{ get: () => Queue; set: (queue: Queue) => void }> }>): void {
+  const queue = run.store.get();
+  run.store.set({ ...queue, entries: queue.entries.map((entry) => ({ ...entry, phase: "finished", outcome: { kind: "ready-pr", prs: [{ repo: OLD, url: OLD_PULL }] } })) as typeof queue.entries });
+}
+
+test("HEY-152: a clone whose origin names a moved repository records the move as well as the hold, and the move stays once the origin is repointed and the hold released", async () => {
+  const host = createFakeCodeHost();
+  host.seedRepositoryName(OLD, NEW);
+  host.seedRepositoryName(NEW, NEW);
+  const run = context(host);
+  await checkTransfers(run.ctx, originOf(`https://github.com/${OLD}.git`));
+  assert.deepEqual(run.store.get().repoMoves, { [OLD]: NEW });
+  assert.equal(run.store.get().repoHolds?.[CLONE]?.kind, "transfer", "the hold is recorded as before");
+  run.at.now += TRANSFER_CHECK_EVERY_MS;
+  await checkTransfers(run.ctx, originOf(`https://github.com/${NEW}.git`));
+  assert.equal(run.store.get().repoHolds, undefined, "the origin names the new repository, so the hold is released");
+  assert.deepEqual(run.store.get().repoMoves, { [OLD]: NEW }, "and the move, which is about identity and not about starting runs, is kept");
+});
+
+test("HEY-152: an origin already at the new name still learns the move from a pull request the queue holds under the old one, and holds nothing", async () => {
+  const host = createFakeCodeHost();
+  host.seedRepositoryName(OLD, NEW);
+  host.seedRepositoryName(NEW, NEW);
+  const run = context(host);
+  recordedUnderOldName(run);
+  await checkTransfers(run.ctx, originOf(`https://github.com/${NEW}.git`));
+  assert.deepEqual(host.calls.filter((call) => call.startsWith("currentRepositoryName")), [`currentRepositoryName ${NEW}`, `currentRepositoryName ${OLD}`], "the clone's repository, then the one the pull request names");
+  assert.deepEqual(run.store.get().repoMoves, { [OLD]: NEW });
+  assert.equal(run.store.get().repoHolds, undefined, "no clone stands behind the old name, so nothing is held");
+});
+
+test("HEY-152: each repository a held pull request names is asked about at most once an hour, and one a clone's origin names is asked with the clone and not again", async () => {
+  const host = createFakeCodeHost();
+  host.seedRepositoryName(OLD, OLD);
+  const run = context(host);
+  recordedUnderOldName(run);
+  const asked = () => host.calls.filter((call) => call === `currentRepositoryName ${OLD}`).length;
+  await checkTransfers(run.ctx, originOf(`https://github.com/${NEW}.git`));
+  assert.equal(asked(), 1);
+  assert.deepEqual(repositoriesDueForMoveCheck(run.ctx), []);
+  run.at.now += TRANSFER_CHECK_EVERY_MS - 1;
+  assert.deepEqual(repositoriesDueForMoveCheck(run.ctx), [], "one millisecond short of the hour");
+  run.at.now += 1;
+  assert.deepEqual(repositoriesDueForMoveCheck(run.ctx), [OLD]);
+  await checkTransfers(run.ctx, originOf(`https://github.com/${OLD}.git`));
+  assert.equal(asked(), 2, "a clone whose origin names the repository asks about it once: the clone's own question");
+  assert.deepEqual(run.store.get().repoMoves, undefined, "a repository that kept its name records no move");
+});
+
+test("HEY-152: a host that cannot be asked, or does not answer, records no move", async () => {
+  const silent = context(createFakeCodeHost());
+  recordedUnderOldName(silent);
+  await checkTransfers(silent.ctx, originOf(`https://github.com/${OLD}`));
+  assert.equal(silent.store.get().repoMoves, undefined, "null is 'could not ask', never 'it has moved'");
+  const old = context(withoutKeys(createFakeCodeHost(), "currentRepositoryName") as unknown as ReturnType<typeof createFakeCodeHost>);
+  recordedUnderOldName(old);
+  assert.deepEqual(repositoriesDueForMoveCheck(old.ctx), []);
+});
+
+test("HEY-152: a check that learns a move rewrites the old address the queue holds, and says so", async () => {
+  const host = createFakeCodeHost();
+  host.seedRepositoryName(OLD, NEW);
+  const run = context(host);
+  recordedUnderOldName(run);
+  const lines = await loggedBy(() => checkTransfers(run.ctx, originOf(`https://github.com/${NEW}.git`)));
+  const [held] = run.store.get().entries;
+  assert.deepEqual(held.outcome && "prs" in held.outcome ? held.outcome.prs : [], [{ repo: OLD, url: NEW_PULL }]);
+  assert.ok(lines.some((line) => line.includes(`${OLD} is called ${NEW} now`)), lines.join(""));
+});
+
+test("HEY-152: a clone whose origin names a repository that exists again under the old name forgets the move for it", async () => {
+  const host = createFakeCodeHost();
+  host.seedRepositoryName(OLD, NEW);
+  const run = context(host);
+  recordedUnderOldName(run);
+  await checkTransfers(run.ctx, originOf(`https://github.com/${OLD}.git`));
+  assert.deepEqual(run.store.get().repoMoves, { [OLD]: NEW });
+  host.seedRepositoryName(OLD, OLD);
+  run.at.now += TRANSFER_CHECK_EVERY_MS;
+  await checkTransfers(run.ctx, originOf(`https://github.com/${OLD}.git`));
+  assert.equal(run.store.get().repoMoves, undefined, "a redirect would have answered the new name; the same name is a repository of its own");
+});
+
+test("HEY-152: a question about a repository a pull request names that the host rejects does not stop the pass from applying the moves it knows", async () => {
+  const host = createFakeCodeHost();
+  host.seedRepositoryName(NEW, NEW);
+  const run = context(host);
+  const other = "other-org/other";
+  const queue = run.store.get();
+  run.store.set({ ...queue, repoMoves: { [OLD]: NEW }, entries: queue.entries.map((entry) => ({ ...entry, phase: "finished", outcome: { kind: "ready-pr", prs: [{ repo: OLD, url: OLD_PULL }, { repo: other, url: `https://github.com/${other}/pull/1` }] } })) as typeof queue.entries });
+  const asking = host as unknown as { currentRepositoryName: (name: string) => Promise<string | null> };
+  const answer = asking.currentRepositoryName.bind(host);
+  asking.currentRepositoryName = async (name) => { if (name === other) throw new Error("HTTP 502"); return answer(name); };
+  await checkTransfers(run.ctx, originOf(`https://github.com/${NEW}.git`));
+  const [held] = run.store.get().entries;
+  assert.deepEqual(held.outcome && "prs" in held.outcome ? held.outcome.prs.map(({ url }) => url) : [], [NEW_PULL, `https://github.com/${other}/pull/1`]);
 });
