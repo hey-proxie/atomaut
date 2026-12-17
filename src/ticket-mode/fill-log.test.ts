@@ -58,3 +58,16 @@ test("what read gives is a copy: a later report does not change it", () => {
   log.started(700);
   assert.equal(before.lastStartAt, null);
 });
+
+test("HEY-49: a startable stretch begins when the count goes from none to some, keeps while some stay, and ends when none is", () => {
+  const log = new FillLog();
+  log.startable(0, 100);
+  assert.equal(log.read().startableSince, null);
+  log.startable(2, 200);
+  log.startable(1, 300);
+  assert.equal(log.read().startableSince, 200);
+  log.startable(0, 400);
+  assert.equal(log.read().startableSince, null);
+  log.startable(1, 500);
+  assert.equal(log.read().startableSince, 500);
+});

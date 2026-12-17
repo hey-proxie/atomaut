@@ -19,13 +19,14 @@ import { pathToFileURL } from "node:url";
 import { realpathSync } from "node:fs";
 import { uptime } from "node:os";
 import type { HealthFigures } from "./health-figures.ts";
+import { NO_START_MS, noStartForMs } from "./no-start.ts";
 import { attempt } from "../lib/attempt.ts";
 import { reportPressure } from "./host-memory/report.ts";
 import { liveSampleSeams, type Sample, takeSample } from "./host-pressure/sample.ts";
 import { DEFECT_RESTARTS, hourOf, readRecord, restartsInHour, setUnreadableAside, watchdogPath, withRestart, writeRecord, type WatchdogReason, type WatchdogRecord, type WatchdogRestart, emptyRecord } from "./watchdog-record.ts";
 
-/** Queued runs could start and nothing has started for this long, in ms. */
-export const NO_START_MS = 10 * 60_000;
+/** Queued runs could start and nothing has started for this long, in ms. Defined with the stall (`no-start.ts`), and still exported from here. */
+export { NO_START_MS };
 /** No `fill()` pass has completed for this long, in ms. */
 export const NO_FILL_MS = 5 * 60_000;
 /** `/api/health` has not answered for this long, in ms. */
@@ -185,9 +186,10 @@ export function decide({ probe, probedAt, now, unansweredSince, activeForMs }: O
 function judgeFigures(health: HealthAnswer & { figures: HealthFigures }): Verdict {
   const { figures, boardSnapshotAgeMs: age } = health;
   const fillAge = (figures.fill.sinceLastCompletedMs ?? figures.uptimeMs) + age;
-  const startAge = Math.min(figures.runs.sinceLastStartMs ?? Infinity, figures.uptimeMs) + age;
-  const reason = fillAge > NO_FILL_MS ? "no-fill" as const : figures.runs.startable > 0 && figures.runs.freeSlots > 0 && startAge > NO_START_MS ? "no-start" as const : null;
-  if (reason === null) return leave("healthy");
+  const stalled = noStartForMs(figures.runs, figures.uptimeMs);
+  const startAge = stalled === null ? null : stalled + age;
+  const reason = fillAge > NO_FILL_MS ? "no-fill" as const : startAge !== null && startAge > NO_START_MS ? "no-start" as const : null;
+  if (reason === null) return leave(waitingNote(figures, age) ?? "healthy");
   const holding = startingHold(figures, age);
   if (holding !== null) return leave(`would restart (${reason}), but ${holding}`);
   const onPurpose = boardHold(figures);
@@ -196,7 +198,30 @@ function judgeFigures(health: HealthAnswer & { figures: HealthFigures }): Verdic
     const early = figures.fill.lastEarlyReturn;
     return { act: "restart", reason, detail: `no fill() pass has completed for ${minutes(fillAge)}${early === null ? "" : `; the last returned early: ${early.reason}`}` };
   }
-  return { act: "restart", reason, detail: `${figures.runs.startable} queued run${figures.runs.startable === 1 ? "" : "s"} could start, ${figures.runs.freeSlots} slot${figures.runs.freeSlots === 1 ? " is" : "s are"} free, and nothing has started for ${minutes(startAge)}` };
+  return { act: "restart", reason, detail: stallDetail(figures.runs, Math.min(figures.runs.sinceLastStartMs ?? Infinity, figures.uptimeMs) + age, age) };
+}
+
+/** The `no-start` restart's detail of `runs`: the queued runs, how long they have been startable (`startableForMs`, plus the snapshot's `age`; an instance from before HEY-49 does not say), the free slots and `sinceStartMs`. PURE. */
+function stallDetail(runs: HealthFigures["runs"], sinceStartMs: number, age: number): string {
+  const { startable, freeSlots, startableForMs } = runs;
+  const queued = `${startable} queued run${startable === 1 ? "" : "s"}`;
+  const could = startableForMs === undefined || startableForMs === null ? "could start" : `${startable === 1 ? "has" : "have"} been startable for ${minutes(startableForMs + age)}`;
+  return `${queued} ${could}, ${freeSlots} slot${freeSlots === 1 ? " is" : "s are"} free, and nothing has started for ${minutes(sinceStartMs)}`;
+}
+
+/** Why the watchdog leaves alone a board whose queued runs all wait and nothing has started for over `NO_START_MS` (`figures`, aged by the snapshot's `age`), or null (HEY-49). PURE. */
+function waitingNote(figures: HealthFigures, age: number): string | null {
+  const { runs, uptimeMs } = figures;
+  const sinceStart = Math.min(runs.sinceLastStartMs ?? Infinity, uptimeMs) + age;
+  if (!onlyWaitingRuns(figures) || sinceStart <= NO_START_MS) return null;
+  const { queued = 0, freeSlots } = runs;
+  return `would not restart (no-start): ${queued} queued run${queued === 1 ? " waits" : "s wait"} and none could start (each is held on a blocker, files or a hold), ${freeSlots} slot${freeSlots === 1 ? " is" : "s are"} free, and nothing has started for ${minutes(sinceStart)}`;
+}
+
+/** Whether the `figures` say queued runs wait while slots are free and none could start, and the board holds nothing on purpose (HEY-49). PURE. */
+function onlyWaitingRuns(figures: HealthFigures): boolean {
+  const { queued, startable, freeSlots } = figures.runs;
+  return (queued ?? 0) > 0 && startable === 0 && freeSlots > 0 && boardHold(figures) === null;
 }
 
 /** What a stall of the figures costs the restart: the runs still starting, which it waits for. PURE. */
