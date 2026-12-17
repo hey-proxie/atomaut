@@ -58,7 +58,7 @@ export async function syncUnblocked(ctx: PoolContext): Promise<void> {
  */
 function readDue(ctx: PoolContext, memory: Memory): boolean {
   const merges = Object.values(ctx.store.get().runLog ?? {}).flatMap((events) => events.flatMap((event) => (event.kind === "merged" ? [event.at] : [])));
-  return memory.readAt === null || ctx.now() - memory.readAt >= READ_EVERY_MS || Math.max(0, ...merges) > memory.readAt;
+  return memory.readAt === null || ctx.now() - memory.readAt >= READ_EVERY_MS || merges.some((at) => at > (memory.readAt ?? 0));
 }
 
 /**

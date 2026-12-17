@@ -5,10 +5,10 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { readFileSync, readdirSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { checkOutcome } from "../outcome.ts";
-import { board, COMMIT, pullUrl, REPOSITORY } from "./fixture.ts";
+import { board, COMMIT, pullUrl, REPOSITORY, T0 } from "./fixture.ts";
 import { settledPulls } from "./outcome-file.ts";
 import { syncPullMerges } from "./sweep.ts";
 import type { RunEvent } from "../queue/run-log.ts";
@@ -38,6 +38,16 @@ test("HEY-171: the file is written once: a second pass does not write it again, 
   await syncPullMerges(made.ctx);
   assert.equal(statSync(made.outcomePath("A-1")).mtimeMs, first);
   assert.deepEqual(readdirSync(dirname(made.outcomePath("A-1"))), ["outcome.json"], "no temporary file is left beside it");
+});
+
+test("HEY-171: the rewritten file keeps the time it had, so the pool never reads the board's write as the worker's new outcome", async () => {
+  const made = board([{ key: "A-1", pulls: [121] }]);
+  made.codeHost.seedPull(REPOSITORY, 121, { state: "merged", ended: { mergedAt: MERGED_AT, mergeCommit: COMMIT } });
+  const old = new Date(T0 - 60 * 60_000);
+  utimesSync(made.outcomePath("A-1"), old, old);
+  await syncPullMerges(made.ctx);
+  assert.equal(JSON.parse(readFileSync(made.outcomePath("A-1"), "utf8")).merged.length, 1, "it was written");
+  assert.equal(statSync(made.outcomePath("A-1")).mtimeMs, old.getTime());
 });
 
 test("HEY-171: a file that already carries the same lists is not written again, even by a board that never wrote it", async () => {

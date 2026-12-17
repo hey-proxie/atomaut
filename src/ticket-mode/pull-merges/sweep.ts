@@ -83,13 +83,23 @@ async function adoptOpenReads(pass: Pass, entry: Entry): Promise<void> {
  * @param pull the pull request
  */
 async function adoptOne(pass: Pass, pull: Pull): Promise<void> {
-  const { ctx, memory } = pass;
-  const last = memory.askedAt.get(pull.url);
-  const askedRecently = last !== undefined && ctx.now() - last < OPEN_READ_MS;
-  if (askedRecently || !pass.budget.take()) return;
-  memory.askedAt.set(pull.url, ctx.now());
-  const read = await readEnded(ctx, pull.url);
-  if (read !== null && read.state !== "open") recordEnded(pass, { pull, read, at: ctx.now() });
+  if (!askDue(pass, pull.url)) return;
+  const read = await readEnded(pass.ctx, pull.url);
+  if (read !== null && read.state !== "open") recordEnded(pass, { pull, read, at: pass.ctx.now() });
+}
+
+/**
+ * Whether the host may be asked about the pull request at `url` now: it was not asked in the last {@link OPEN_READ_MS}, and the pass has a read left. When it may, the time is kept, so a pull request the host keeps failing to read cannot take the budget
+ * of every pass from the ones behind it.
+ * @param pass what the pass works on
+ * @param url the pull request's address
+ */
+function askDue(pass: Pass, url: string): boolean {
+  const last = pass.memory.askedAt.get(url);
+  const askedRecently = last !== undefined && pass.ctx.now() - last < OPEN_READ_MS;
+  if (askedRecently || !pass.budget.take()) return false;
+  pass.memory.askedAt.set(url, pass.ctx.now());
+  return true;
 }
 
 /**
@@ -161,7 +171,7 @@ async function addMergeFacts(pass: Pass, entry: Entry): Promise<void> {
 async function amendMerge(pass: Pass, pull: Pull): Promise<void> {
   const { ctx } = pass;
   if (ctx.codeHost.readPullMerge === undefined) update(ctx, (queue) => markMergedWith(queue, pull, NOT_SAID));
-  else if (pass.budget.take()) await amendFromHost(pass, pull);
+  else if (askDue(pass, pull.url)) await amendFromHost(pass, pull);
 }
 
 /**
@@ -181,7 +191,7 @@ async function amendFromHost(pass: Pass, pull: Pull): Promise<void> {
  */
 async function readClosedTime(pass: Pass, url: string): Promise<void> {
   if (pass.ctx.codeHost.readPullMerge === undefined) pass.memory.closedTimes.set(url, null);
-  else if (pass.budget.take()) await keepClosedTime(pass, url);
+  else if (askDue(pass, url)) await keepClosedTime(pass, url);
 }
 
 /**

@@ -6,7 +6,7 @@
  * board never changes what the worker wrote: it adds `merged` and `closed` beside it (`BOARD_KEYS`), once every pull request of the run has ended, with the commit that merged each and when. The kind is never touched, so the pool and the Stop
  * hook read the rewritten file as they read the first.
  */
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { attempt } from "../../lib/attempt.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import type { ClosedPull, MergedPull } from "../outcome.ts";
@@ -79,12 +79,14 @@ function objectIn(text: string): Record<string, unknown> | null {
 }
 
 /**
- * Write `content` as the JSON of the file at `path`: beside it first, then renamed over it.
+ * Write `content` as the JSON of the file at `path`: beside it first, then renamed over it, with the time the file had. THE FILE KEEPS ITS TIME because the pool reads a time past the run end as the worker's new outcome (`watchParked`), and this is the board's write.
  * @param path the file's path
  * @param content the object to write
  */
 function replaceFile(path: string, content: Readonly<Record<string, unknown>>): void {
   const next = `${path}.board.next`;
+  const { atime, mtime } = statSync(path);
   writeFileSync(next, `${JSON.stringify(content, null, 2)}\n`);
+  utimesSync(next, atime, mtime);
   renameSync(next, path);
 }

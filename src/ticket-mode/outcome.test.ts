@@ -210,3 +210,7 @@ test("HEY-171: the fields the board writes into a finished run's file are the co
     assert.deepEqual([checked.ok && checked.exact, checked.ok && checked.outcome.kind], [true, written.kind], written.kind);
   }
 });
+
+test("HEY-171: an invalid done the board rewrote names only what is wrong, not the fields the board wrote", () => {
+  assert.equal(refusal(JSON.stringify({ kind: "done", reason: "r", merged: [], closed: [] })), "done needs evidence: a list of lines, one per Done-when item, you wrote no evidence");
+});

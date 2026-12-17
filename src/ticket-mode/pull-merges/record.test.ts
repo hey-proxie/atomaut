@@ -75,7 +75,7 @@ test("HEY-171: a merged event with no commit is amended once from one read of th
   assert.equal(asked(made).length, 1, "asked once");
 });
 
-test("HEY-171: a read that fails is tried again at the next pass, and one that answers no commit records null and is not asked again", async () => {
+test("HEY-171: a read that fails is tried again after ten minutes, and one that answers no commit records null and is not asked again", async () => {
   const made = board([{ key: "A-1", pulls: [121], states: { 121: "merged" } }]);
   made.codeHost.seedPull(REPOSITORY, 121, { state: "merged", ended: { mergedAt: MERGED_AT } });
   made.store.set(logEvent(made.store.get(), "A-1", T0 - 20 * MINUTE, { kind: "merged", url: pullUrl(121) }));
@@ -84,7 +84,10 @@ test("HEY-171: a read that fails is tried again at the next pass, and one that a
   made.codeHost.readPullMerge = async (url) => (failing ? null : real(url));
   await syncPullMerges(made.ctx);
   assert.equal(mergedEvents(made.store, "A-1")[0].commit, undefined, "a failed read leaves the event as it was");
+  await syncPullMerges(made.ctx);
+  assert.equal(made.codeHost.calls.length, 0, "a read that failed is not asked again within ten minutes, so it cannot take the budget of the pass from the pull requests behind it");
   failing = false;
+  made.clock.now += OPEN_READ_MS;
   await syncPullMerges(made.ctx);
   assert.deepEqual([mergedEvents(made.store, "A-1")[0].commit, mergedEvents(made.store, "A-1")[0].mergedAt], [null, MERGED_AT]);
   const before = made.codeHost.calls.length;

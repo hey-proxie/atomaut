@@ -218,7 +218,7 @@ function wrote(value: unknown): string {
  * A `done`: a reason, and evidence with one non-empty line per Done-when item (ADR 0021/0047: a prediction never fills an evidence field). PURE.
  */
 function doneOutcome(object: Record<string, unknown>, edit: ProposedEdit | undefined): Checked {
-  const known = ["reason", "evidence", "edit", STEP_KEY];
+  const known = ["reason", "evidence", "edit", STEP_KEY, ...BOARD_KEYS];
   const { reason, evidence } = object;
   if (!nonEmpty(reason)) return refuse(`done needs reason: a string, ${wroteInstead(object, "reason", known)}`);
   if (!Array.isArray(evidence)) return refuse(`done needs evidence: a list of lines, one per Done-when item, ${wroteInstead(object, "evidence", known)}`);

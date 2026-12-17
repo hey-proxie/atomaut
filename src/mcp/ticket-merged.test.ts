@@ -19,8 +19,9 @@ const SHA = "abc1234def5678901234567890123456789abcde";
 const entryOf = (states: Record<string, string>) => ({ ticket: { key: "A11-666", title: "A change", status: "In Progress" }, phase: "finished", model: "sonnet", effort: "high", repos: [], outcome: { kind: "ready-pr", reason: "Opened PR 121", prs: [{ repo: "screenreader-worker", url: FIRST_PULL }, { repo: "screenreader-worker", url: SECOND_PULL }].slice(0, Object.keys(states).length) }, pullStates: states });
 const merged = (url: string, over: Partial<Extract<RunEvent, { kind: "merged" }>> = {}): RunEvent => ({ kind: "merged", url, at: NOW - 1000, ...over });
 
-async function ticketOf(states: Record<string, string>, runLog: RunEvent[]): Promise<string> {
-  const board = fakeBoard({ "GET /api/queue/A11-666": { entry: entryOf(states), runLog } });
+async function ticketOf(states: Record<string, string>, runLog: RunEvent[], stopped?: { outcome: Record<string, unknown>; review: Record<string, string>[] }): Promise<string> {
+  const entry = { ...entryOf(states), ...stopped };
+  const board = fakeBoard({ "GET /api/queue/A11-666": { entry, runLog } });
   const tool = readTools({ board, now: () => NOW }).find((each) => each.name === "ticket")!;
   return (await tool.call({ key: "A11-666" })).text;
 }
@@ -38,6 +39,11 @@ test("HEY-171: a merge the log holds no commit or time for reads merged #121, an
   assert.match(text, /#121: merged, review /);
   const old = await ticketOf({ [FIRST_PULL]: "merged" }, [merged(FIRST_PULL)]);
   assert.match(old, /outcome: ready-pr, then merged #121$/m, "an event written before the commit was kept");
+});
+
+test("HEY-171: a run that stopped for a person keeps its reason on the outcome line when its pull request merged", async () => {
+  const text = await ticketOf({ [FIRST_PULL]: "merged" }, [merged(FIRST_PULL, { commit: SHA, mergedAt: "2026-12-17T11:42:10Z" })], { outcome: { kind: "needs-human", reason: "asks about the plan" }, review: [{ repo: "screenreader-worker", url: FIRST_PULL }] });
+  assert.match(text, /outcome: needs-human: asks about the plan, then merged #121 at 11:42Z \(abc1234\)$/m);
 });
 
 test("HEY-171: a run with a pull request still open keeps the outcome the worker wrote, and a closed one is named closed", async () => {

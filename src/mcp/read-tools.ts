@@ -255,8 +255,15 @@ function endedOutcome(entry: ViewEntry, runLog: readonly RunEvent[]): string | n
   const urls = pullsOf(entry).map(({ url }) => url);
   if (entry.outcome === undefined || urls.length === 0 || !urls.every((url) => entry.pullStates?.[url] === "merged" || entry.pullStates?.[url] === "closed")) return null;
   const words = urls.map((url) => (entry.pullStates?.[url] === "closed" ? `closed ${numberOf(url)}` : mergedWords(url, runLog)));
-  return `${entry.outcome.kind}, then ${words.join("; ")}`;
+  return `${wroteOf(entry.outcome)}, then ${words.join("; ")}`;
 }
+
+/**
+ * What the worker wrote, as the outcome line says it: the kind alone for a pull request outcome, whose reason says only that it opened one, and the kind with its reason for any other, which says why the run stopped. PURE.
+ * @param outcome the run's outcome
+ */
+const wroteOf = (outcome: NonNullable<ViewEntry["outcome"]>): string =>
+  outcome.kind === "ready-pr" || outcome.kind === "draft-pr" || !outcome.reason ? outcome.kind : `${outcome.kind}: ${oneLine(outcome.reason, 200)}`;
 
 /**
  * A merged pull request as the outcome says it: `merged #121 at 11:42Z (abc1234)`, with the time and the commit the run log's `merged` event holds, and without what the host did not say. PURE.
