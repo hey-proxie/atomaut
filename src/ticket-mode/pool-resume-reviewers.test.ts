@@ -91,3 +91,18 @@ test("HEY-141: a reviewer only the memory file knows of, one `ticket:review` sta
   await run.pass();
   assert.equal(run.reviewer.briefs.length, 1);
 });
+
+test("HEY-145: a re-review the board starts again after a restart counts its own attempts, not those of the reviewer the restart took", async () => {
+  const run = await board();
+  const key = `${run.url}@${HEAD}`;
+  run.host.pullAt(run.url)!.reviews = [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: HEAD, at: 1000 }];
+  run.ctx.reviewerRereviewed.add(key);
+  run.ctx.reviewerMemory.looks.set(key, { at: 2000, body: "", rereview: { replies: [{ author: "worker-bot", url: `${run.url}#c1`, text: "answered" }] } });
+  run.ctx.reviewerReposts.set(key, { attempts: 2, reason: "no verdict", since: 2000 });
+  await run.pass();
+  run.held.herdr = String(Number(process.hrtime.bigint() / 1000n) - 50_000_000);
+  await run.pass();
+  assert.deepEqual(run.reviewer.started, [{ pr: run.url, head: HEAD }]);
+  assert.equal(run.ctx.reviewerReposts.has(key), false);
+  assert.equal(run.ctx.reviewerMemory.looks.get(key)?.at, 2000, "the re-review it stands in for keeps its look");
+});

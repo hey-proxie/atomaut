@@ -49,7 +49,7 @@ type ReReview = Readonly<{ url: string; head: string; since: number }>;
 const wasRecorded = (ctx: PoolContext, held: Entry | undefined, re: ReReview): boolean =>
   (held === undefined ? ctx.refusedHeads.has(memoOf(re)) : logHas(ctx.store.get(), held.ticket.key, (event) => event.kind === "rereview" && event.url === re.url && event.head === re.head && event.at >= re.since));
 
-/** Whether the refused verdict of the re-review is recorded already, by the pool `ctx`. It looks at no checkout, so it costs a sweep nothing. */
+/** Whether the refused verdict of the re-review `re` is recorded already, by the pool `ctx`. It looks at no checkout, so it costs a sweep nothing. */
 export const rereviewRecorded = (ctx: PoolContext, re: ReReview): boolean => wasRecorded(ctx, heldBy(ctx, re.url), re);
 
 /**
@@ -99,7 +99,7 @@ async function commentRefused(ctx: PoolContext, url: string, comment: string): P
   if (!commented.ok) log(`${url}: the result of the refused re-review could not be commented on the pull request (${messageOf(commented.error).split("\n")[0]}); it is in the run's log`);
 }
 
-/** Whether the door refused a verdict of the reviewer for `ref` that was written since `since`: the head is then the stand-off's, and no unposted verdict of it (HEY-145). */
+/** Whether the door refused a verdict of the `reviewer` for `ref` that was written since `since`: the head is then the stand-off's, and no unposted verdict of it (HEY-145). */
 export const refusedSince = (reviewer: ReviewerPort, ref: { pr: string; head: string }, since: number): boolean => refusedVerdictOf(reviewer, ref, since) !== null;
 
 /**

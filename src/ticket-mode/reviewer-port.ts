@@ -180,6 +180,9 @@ export function standingBlock(reviews: readonly Review[], head: string): Review 
   return newest?.state === "CHANGES_REQUESTED" ? newest : null;
 }
 
+/** Whether the reviewer has posted, among `reviews`, one on `head` at `since` (epoch ms) or after, in any state {@link reviewPostedAt} counts: what a re-review, whose head carries the review it answers, is judged by (HEY-145). PURE. */
+export const reviewPostedSince = (reviews: readonly Review[], head: string, since: number): boolean => reviewPostedAt(reviews.filter((review) => review.at >= since), head);
+
 /**
  * Whether the reviewer has a review on `head` that was posted, in any state the door posts, including one a person dismissed (A11-83). A dismissed
  * review is one the reviewer posted: re-posting its verdict would undo the dismissal, so the verdict is not unposted. A review on an earlier head says
@@ -191,9 +194,6 @@ export function reviewPostedAt(reviews: readonly Review[], head: string): boolea
 
 /** Whether a re-review of the head may yet answer `verdict`: a block, or a `needs a decision` (HEY-82). An approval ends it. PURE. */
 export const mayBeAnswered = (verdict: Verdict | null): boolean => verdict === "not-convinced" || verdict === "needs-decision";
-
-/** Whether the reviewer has posted a review on `head` at `since` (epoch ms) or after, in any state {@link reviewPostedAt} counts: what a re-review, whose head carries the review it answers, is judged by (HEY-145). PURE. */
-export const reviewPostedSince = (reviews: readonly Review[], head: string, since: number): boolean => reviewPostedAt(reviews.filter((review) => review.at >= since), head);
 
 /** The words a reviewer's review states read as on the board (A11-119). A review in any other state is no verdict. */
 const REVIEW_WORDS: Readonly<Record<string, ReviewWord>> = { APPROVED: "approved", CHANGES_REQUESTED: "changes requested", DISMISSED: "dismissed" };
@@ -376,7 +376,7 @@ export function readReviewerMemory(path: string): { memory: ReviewerMemory; unre
     const lookOf = (value: unknown): value is Look => value !== null && typeof value === "object" && Number.isFinite((value as Look).at) && typeof (value as Look).body === "string"
       && ((value as Look).decisions === undefined || typeof (value as Look).decisions === "string") && ((value as Look).plan === undefined || typeof (value as Look).plan === "string")
       && ((value as Look).decided === undefined || typeof (value as Look).decided === "string") && ((value as Look).asked === undefined || typeof (value as Look).asked === "string")
-      && ((value as Look).rereview === undefined || Array.isArray((value as Look).rereview?.replies)) && ((value as Look).startedAt === undefined || Number.isFinite((value as Look).startedAt));
+      && isReadableRereview(value as Look);
     // `refusals` is absent in a file written before A11-241, and in one for a pool whose starts herdr never refused. One that is not the right shape is left out like a `look`: its head is then refused again from a count of 1.
     const refusalOf = (value: unknown): value is StartRefusal => value !== null && typeof value === "object" && typeof (value as StartRefusal).reason === "string"
       && Number.isInteger((value as StartRefusal).count) && (value as StartRefusal).count >= 1;
@@ -408,6 +408,13 @@ export function readReviewerMemory(path: string): { memory: ReviewerMemory; unre
 function startsOf(value: unknown): ReviewerStart[] {
   return Array.isArray(value) ? value.filter(isReviewerStart) : [];
 }
+
+/** Whether what a look keeps of a re-review reads as one: `rereview`, what had answered the review, and `startedAt`, when the reviewer that runs now was started. PURE. */
+const isReadableRereview = ({ rereview, startedAt }: Look): boolean =>
+  (rereview === undefined || Array.isArray(rereview?.replies)) && (startedAt === undefined || Number.isFinite(startedAt));
+
+/** When the reviewer a look is of was started: later than the look's own time, `at`, for a re-review that stands in for an earlier one and keeps its look, which `startedAt` says (HEY-145). PURE. */
+export const startOfLook = ({ at, startedAt }: Look): number => startedAt ?? at;
 
 /** Writes the memory whole, through a temporary file renamed over the last one, so a write that stops midway leaves that last one. */
 export function writeReviewerMemory(path: string, memory: ReviewerMemory): void {

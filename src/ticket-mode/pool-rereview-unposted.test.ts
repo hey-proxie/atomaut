@@ -1,8 +1,11 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the code host, the reviewer, herdr and the clock are all injected fakes; nothing is spawned
-// module: a re-review that ended without posting its verdict is retried (HEY-145) -- its verdict file posted again, its reviewer prompted, a fresh re-review started, and a retry scheduled
-//
-// Built on `pool-standoff-fixture.ts`, a pool over `pool-fixture.ts` and the in-memory code host and reviewer: the run NBF-1 holds a pull request the reviewer blocked, and the worker's reply has had the head re-reviewed. A verdict
-// file is a real file whose time of writing is set against the fixture's clock, since that time is what tells the re-review's file from the first review's.
+/**
+ * A re-review that ended without posting its verdict is retried (HEY-145): its verdict file posted again, its reviewer prompted, a fresh re-review started, and a retry scheduled
+ *
+ * Built on `pool-standoff-fixture.ts`, a pool over `pool-fixture.ts` and the in-memory code host and reviewer: the run NBF-1 holds a pull request the reviewer blocked, and the worker's reply has had the head re-reviewed. A verdict
+ * file is a real file whose time of writing is set against the fixture's clock, since that time is what tells the re-review's file from the first review's.
+ */
 import { utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -30,28 +33,6 @@ function verdictFile(text: string, at: number = clock.ms): string {
 
 type Run = Awaited<ReturnType<typeof standoffRun>>;
 
-/** A run whose blocked head is being re-reviewed for the worker's reply, with what the tests read of it. */
-async function rereviewing(options: Parameters<typeof standoffRun>[0] = {}) {
-  const run = await standoffRun(options);
-  await run.startRereview(REPLY);
-  assert.equal(run.reviewer.started.length, 2, "the first review, and the re-review of the same head");
-  return { ...run, ...readers(run) };
-}
-
-/** What a test reads of a `run`: the sweep a minute on, the re-reviewer's end, and what the pool keeps on disk. */
-function readers(run: Run) {
-  const key = `${run.url}@${HEAD}`;
-  const sweep = async () => { clock.ms += MINUTE; await run.pool.reviewNewHeads(); };
-  return {
-    key,
-    sweep,
-    /** The re-reviewer ended, having written `file`, or none. */
-    ended: (file: string | null = null) => run.reviewer.wrote(run.ref, file),
-    memory: () => readReviewerMemory(reviewerMemoryPath(run.fixture.settings.stateDir)).memory,
-    post: (state: string, body = "") => { run.pull.reviews = [...run.pull.reviews, { author: REVIEWER_LOGIN, state, commit: HEAD, at: clock.ms, body }]; },
-  };
-}
-
 /** A re-review that ended with no file, was prompted, and whose fresh re-review also ended with none: the pool has given up on it. */
 async function givenUp() {
   const run = await rereviewing();
@@ -62,6 +43,28 @@ async function givenUp() {
   await run.sweep();
   assert.equal(run.reviewer.started.length, 3, "the one fresh re-review");
   return run;
+}
+
+/** A run whose blocked head, set up as `options` say, is being re-reviewed for the worker's reply, with what the tests read of it. */
+async function rereviewing(options: Parameters<typeof standoffRun>[0] = {}) {
+  const run = await standoffRun(options);
+  await run.startRereview(REPLY);
+  assert.equal(run.reviewer.started.length, 2, "the first review, and the re-review of the same head");
+  return { ...run, ...readers(run) };
+}
+
+/** What a test reads of a `run`: the sweep a minute on, the re-reviewer's end, and what the pool keeps on disk. */
+function readers(run: Run) {
+  const { pull } = run;
+  const key = `${run.url}@${HEAD}`;
+  const sweep = async () => { clock.ms += MINUTE; await run.pool.reviewNewHeads(); };
+  return {
+    key,
+    sweep,
+    ended: (file: string | null = null) => run.reviewer.wrote(run.ref, file),
+    memory: () => readReviewerMemory(reviewerMemoryPath(run.fixture.settings.stateDir)).memory,
+    post: (state: string, body = "") => { pull.reviews = [...pull.reviews, { author: REVIEWER_LOGIN, state, commit: HEAD, at: clock.ms, body }]; },
+  };
 }
 
 test("HEY-145: a re-review's unposted verdict file is reposted", async () => {
@@ -265,17 +268,21 @@ test("HEY-145: a fresh re-review waits while the run's worker is working", async
 });
 
 test("HEY-145: a head the deciding agent has, or has decided since the re-review started, gets no retry of that re-review", async () => {
-  for (const [why, standoff] of [["with the deciding agent", { stage: "planner" }], ["decided", { stage: "worker", decidedAt: 32 * MINUTE }]] as const) {
-    const { reviewer, fixture, url, entry, sweep, ended, memory, key } = await rereviewing();
-    ended();
-    const held = { url, head: HEAD, review: null, reasons: "over the limit", reply: REPLY, decisions: null, ...standoff };
-    fixture.store.set({ ...fixture.store.get(), entries: [{ ...entry(), standoff: held }] });
-    await sweep();
-    await sweep();
-    assert.deepEqual([reviewer.reprompted.length, reviewer.started.length, reviewer.closed.length, memory().reposts.has(key)], [0, 2, 2, false], why);
-    await settled();
-  }
+  await assertNotRetried("with the deciding agent", { stage: "planner" });
+  await assertNotRetried("decided", { stage: "worker", decidedAt: 32 * MINUTE });
 });
+
+/** Asserts, saying `why`, that a re-review whose head has the stand-off `standoff` is neither prompted nor started again. */
+async function assertNotRetried(why: string, standoff: Readonly<{ stage: "planner" | "worker"; decidedAt?: number }>): Promise<void> {
+  const { reviewer, fixture, url, entry, sweep, ended, memory, key } = await rereviewing();
+  ended();
+  const held = { url, head: HEAD, review: null, reasons: "over the limit", reply: REPLY, decisions: null, ...standoff };
+  fixture.store.set({ ...fixture.store.get(), entries: [{ ...entry(), standoff: held }] });
+  await sweep();
+  await sweep();
+  assert.deepEqual([reviewer.reprompted.length, reviewer.started.length, reviewer.closed.length, memory().reposts.has(key)], [0, 2, 2, false], why);
+  await settled();
+}
 
 test("HEY-145: a re-review started after the deciding agent's decision is retried", async () => {
   const { reviewer, fixture, url, entry, sweep, ended } = await rereviewing();
