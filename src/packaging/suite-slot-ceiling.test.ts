@@ -13,7 +13,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { tmpDirForFile } from "../lib/tmp-fixture.ts";
 import { OVERRUNS_LOG } from "../suite-slot-record.ts";
-import { END_GRACE_MS, MAX_HOLD_MS, runUnderSlot, SLOT_DIR_ENV, SLOT_ENV } from "../suite-slots.ts";
+import { END_GRACE_MS, MAX_HOLD_MS, runUnderSlot, SLOT_DIR_ENV, SLOT_ENV, WATCH_SCRIPT, watchArguments } from "../suite-slots.ts";
 
 const HOLD = fileURLToPath(new URL("../suite-slot-hold.ts", import.meta.url));
 const SLOTS = fileURLToPath(new URL("../suite-slots.ts", import.meta.url));
@@ -100,16 +100,19 @@ async function hungRun(dir: string, onTerm: string) {
   return { run, ended, said: () => said, child: pidIn(childFile) };
 }
 
-/** A {@link HUNG} run on `dir` whose stderr is a full pipe that it can write to and that nobody reads. */
-async function unreadRun(dir: string) {
-  const own = fresh("unread");
-  const [fifo, childFile] = [join(own, "stderr"), join(own, "child")];
-  const script = 'mkfifo "$0" && exec 9<>"$0" && { dd if=/dev/zero of="$0" bs=4096 count=1000 oflag=nonblock 2>/dev/null; exec "$1" "$2" "$3" dies 2>&9 9>&-; }';
-  const run = spawn("sh", ["-c", script, fifo, process.execPath, HUNG, childFile], { env: env(dir), stdio: "ignore" });
-  started.push(run);
-  await until("the unread run's child to start", () => existsSync(childFile));
-  const drain = () => spawnSync("dd", [`if=${fifo}`, "of=/dev/null", "iflag=nonblock"]);
-  return { pid: run.pid as number, child: pidIn(childFile), drain };
+/**
+ * `WATCH_SCRIPT` as the holder runs it, but on a stderr that BLOCKS: a pipe that is full and that nobody reads, as the shell was given it. (A Node caller's stderr is in non-blocking mode once it has
+ * started a holder, so a write to it fails at once, and a run through one cannot tell a message that keeps the lock from one that does not.) `watched` is the command to end, and the
+ * answer drains the pipe. `dir` is the slot directory, and the lock is its slot 0.
+ */
+function onFullBlockingPipe(dir: string, watched: number) {
+  const fifo = join(dir, "stderr");
+  const own = ["mkfifo \"$FIFO\"", "exec 8<>\"$FIFO\"", "dd if=/dev/zero of=\"$FIFO\" bs=4096 count=1000 oflag=nonblock 2>/dev/null", "exec 2>&8 8>&-",
+    "exec 9>>\"$LOCK\"", "flock --nonblock 9", WATCH_SCRIPT];
+  const run = { pid: watched, slot: 0, slotDir: dir, label: "stopped reader", since: Date.now(), maxHoldMs: 1000, graceMs: 1000 };
+  const watcher = spawn("/bin/sh", ["-c", own.join("\n"), "suite-slot-watch", ...watchArguments(run)], { env: { ...env(dir), FIFO: fifo, LOCK: join(dir, "slot-0.lock") }, stdio: "ignore" });
+  started.push(watcher);
+  return () => spawnSync("dd", [`if=${fifo}`, "of=/dev/null", "iflag=nonblock"]);
 }
 
 describe("a run that holds a slot past its ceiling is ended, with what it started", () => {
@@ -144,11 +147,12 @@ describe("a run that holds a slot past its ceiling is ended, with what it starte
 
   test("a reader of the run that has stopped reading does not keep the slot", async () => {
     const dir = fresh("full-reader");
-    const unread = await unreadRun(dir);
-    await until("the run to be gone", () => gone(unread.pid));
-    await until("the child to be gone", () => gone(unread.child));
+    const caller = spawn("sleep", ["60"], { stdio: "ignore" });
+    started.push(caller);
+    const drain = onFullBlockingPipe(dir, caller.pid as number);
+    await until("the caller to be ended", () => gone(caller.pid as number));
     await until("the slot to be free", () => isFree(dir));
-    unread.drain();
+    drain();
     assert.equal(overruns(dir).length, 1);
   });
 
