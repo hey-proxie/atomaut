@@ -66,8 +66,11 @@ function openAfter(before: SpanRecord["open"], now: ReadonlyMap<string, Holding>
 
 /** The spans of `before` that the reading of `now` no longer holds, closed at the time `at` of the reading, and the ones that lasted `keepFromMs` or more. PURE. */
 function closedBy(before: SpanRecord["open"], now: ReadonlyMap<string, Holding>, { at, keepFromMs }: Reading): Span[] {
-  return Object.values(before).filter(({ id }) => !now.has(id)).map((each): Span => ({ id: each.id, label: each.label, since: each.since, until: at })).filter((span) => span.until - span.since >= keepFromMs);
+  return Object.values(before).filter(({ id }) => !now.has(id)).map((each): Span => ({ id: each.id, label: each.label, since: each.since, until: lastWatched(each, at) })).filter((span) => span.until - span.since >= keepFromMs);
 }
+
+/** When the open `span` is last known to have held at the reading at `at`: `at` itself, or, when the board was not watching for longer than {@link GAP_MS} before it, the reading it last saw the span at. PURE. */
+const lastWatched = (span: OpenSpan, at: number): number => (at - span.seen > GAP_MS ? span.seen : at);
 
 /** The coverage once a reading at `at` is added to `covered`: the last interval is extended when the gap is at most {@link GAP_MS}, and a new one begins otherwise. PURE. */
 function coveredAfter(covered: readonly Interval[], at: number): Interval[] {
@@ -120,10 +123,10 @@ function undecided(record: SpanRecord, found: Readonly<{ now: number; gaps: read
   return { kind: "undecided", began: record.since, coveredDays, downMs: found.gaps.reduce((sum, gap) => sum + gap.ms, 0), longestGap: found.longestGap, count: found.count };
 }
 
-/** Each span of `record` that intersects the window that begins at `from` and ends at `now`, open ones counted to `now`. PURE. */
+/** Each span of `record` that intersects the window that begins at `from` and ends at `now`, open ones counted to `now` while the board is watching, and to their last reading when it is not. PURE. */
 function inWindow(record: SpanRecord, from: number, now: number): Breach[] {
   const ended = record.spans.filter(({ until }) => until > from).map((span) => ({ ...span, open: false }));
-  const open = Object.values(record.open).map((span) => ({ ...span, until: now, open: true }));
+  const open = Object.values(record.open).map((span) => ({ ...span, until: lastWatched(span, now), open: true }));
   return [...ended, ...open].map((span) => ({ id: span.id, label: span.label, since: span.since, length: spanLength(span, now), open: span.open }));
 }
 

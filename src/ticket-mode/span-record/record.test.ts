@@ -109,6 +109,19 @@ test("HEY-48: a gap of 4 minutes with the span open on both sides is one span wi
   assert.deepEqual(record.spans.map(({ since, until }) => [since, until]), [[at("09:00"), at("09:08")]]);
 });
 
+test("HEY-48: a span open when the board stopped ends at its last reading, not at the restart", () => {
+  let record = see(emptySpanRecord(at("09:00")), at("10:00"), [A253]);
+  record = see(record, at("12:10"));
+  assert.deepEqual(record.spans.map(({ since, until }) => [since, until]), [[at("10:00"), at("10:00")]]);
+});
+
+test("HEY-48: an open span of a board that has stopped is counted to its last reading, so the window is not decided on it", () => {
+  const now = at("12:00");
+  const record = watched(now - 8 * DAY, now - 120 * MIN, (time) => (time >= now - 125 * MIN ? [A262] : []));
+  const result = verdict(record, now, 30 * MIN);
+  assert.equal(result.kind, "undecided");
+});
+
 test("HEY-48: a span stays open and keeps its start across a restart's gap", () => {
   let record = see(emptySpanRecord(at("09:00")), at("09:00"), [A253]);
   record = see(record, at("09:20"), [A253]);

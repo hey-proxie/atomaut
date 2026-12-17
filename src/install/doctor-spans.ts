@@ -16,7 +16,7 @@ import type { Check } from "./doctor.ts";
 import { hostSettings } from "./instance-queue.ts";
 
 const FIX_FAIL = "file a ticket naming the ticket, the day and what held it";
-const FIX_UNREADABLE = "move the file aside; the board begins a new record on its next pass";
+const FIX_UNREADABLE = "move the file aside and restart the board: it begins a new record";
 
 /** What the doctor found of one check's record: none yet (or no host file), the record, or why the file cannot be read. */
 export type SpanFileRead = Readonly<{ kind: "none" } | { kind: "read"; record: SpanRecord } | { kind: "unreadable"; path: string; why: string }>;
