@@ -319,7 +319,7 @@ function overThresholdHome(): string {
   mkdirSync(join(home, ".claude", "projects", "p"), { recursive: true });
   writeFileSync(join(home, ".claude", "projects", "p", "t.jsonl"), `${[
     JSON.stringify({ type: "user", message: { role: "user", content: "You are `worker-11`, an org session in this repository." } }),
-    JSON.stringify({ type: "assistant", message: { id: "m1", model: "claude-sonnet-5",
+    JSON.stringify({ type: "assistant", message: { id: "m1", model: "claude-opus-5",
       usage: { input_tokens: 5, cache_read_input_tokens: COMPACT_THRESHOLD_TOKENS + 1, cache_creation_input_tokens: 0, output_tokens: 12 } } }),
   ].join("\n")}\n`);
   return home;
