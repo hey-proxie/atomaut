@@ -116,6 +116,12 @@ describe("a provider that acknowledges each spoken message aloud", () => {
     assert.equal(plain.includes(ACKNOWLEDGED_LINE), false);
   });
 
+  test("the acknowledged addendum still asks for a line naming the work before a longer piece of it, so the person is not left in silence, and not for a second acknowledgement", () => {
+    const acknowledged = spokenProvenanceText({ kind: "message", updateId: 1, userId: 1, chatId: 1, from: null, text: WORDS }, 0, { acknowledges: true });
+    assert.match(acknowledged, /do not acknowledge it again/);
+    assert.match(acknowledged, /more than one quick lookup, first send a one-line reply naming what you are doing/);
+  });
+
   test("createConverse with `acknowledges` sends the liaison that order", async () => {
     assert.ok((await orderFor({ spoken: true, acknowledges: true })).includes(ACKNOWLEDGED_LINE));
     assert.equal((await orderFor({ spoken: true })).includes(ACKNOWLEDGED_LINE), false);
