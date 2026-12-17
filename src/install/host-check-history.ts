@@ -91,8 +91,8 @@ export function readingOf({ status, stdout, stderr }: RunResult): Reading {
   const why = (said: string): Reading => ({ ok: false, why: [said, ...tellingLines(stderr)].join(": ") });
   if (status === null) return why("host:check did not run to an end");
   const parsed = attempt((): unknown => JSON.parse(stdout));
-  const report = parsed.ok ? (parsed.value as Readonly<{ asked?: unknown; findings?: unknown }> | null) : null;
-  if (report?.asked === false) return { ok: false, why: "not asked: no systemd user manager" };
+  const report = parsed.ok ? (parsed.value as Readonly<{ asked?: unknown; why?: unknown; findings?: unknown }> | null) : null;
+  if (report?.asked === false) return { ok: false, why: `not asked: ${typeof report.why === "string" ? report.why : "no systemd user manager"}` };
   if (report?.asked !== true || !Array.isArray(report.findings) || !report.findings.every(isFinding)) return why(`host:check exited ${status} without a report`);
   return { ok: true, findings: report.findings.map(({ unit, problem }) => ({ unit, problem })) };
 }
