@@ -12,6 +12,7 @@ import { agentOrgHome } from "./paths.ts";
 import { currentLink, versionNameOf } from "./tool-versions.ts";
 import { writeAtomic } from "./write-atomic.ts";
 import { attempt } from "../lib/attempt.ts";
+import { hasTicketOnlyShape } from "../ticket-mode/ticket-only-shape.ts";
 
 /** A unit that was rewritten, with the name of the service it runs. */
 type Rewritten = Readonly<{ name: ServiceName; unit: Unit }>;
@@ -28,8 +29,8 @@ export function migrateInstall({ oldRoot, tool, home, env, services, hostPath, b
   const changed = rewriteUnits({ ...services, toolRoot: entry }, warn);
   if (changed.length > 0) lines.push(...reloadRewrittenUnits(changed, { entry, env, services, warn }));
   // The launcher and the host file name the checkout this process runs from, so they are rewritten only when it is one; from a version folder, install.sh wrote the launcher already. A host that declares
-  // a project (`primary`) is an org host: its `tool` is the git checkout `update-tool` moves, and stays one.
-  if (versionNameOf(oldRoot) !== null || declaresProject(hostPath)) return lines;
+  // a project is an org host (any host file that is not ticket-only): its `tool` is the git checkout `update-tool` moves, and stays one.
+  if (versionNameOf(oldRoot) !== null || isOrgHost(hostPath)) return lines;
   const launcher = join(binDir, "agent-org");
   if (rewriteFile(launcher, oldRoot, entry, (path) => (existsSync(path) ? statSync(path).mode & 0o777 : 0o755))) lines.push(`pointed ${launcher} at ${entry}`);
   if (rewriteHostTool(hostPath, oldRoot, entry)) lines.push(`set the host file's tool to ${entry} (${hostPath})`);
@@ -83,10 +84,10 @@ function reloadJob({ name, unit }: Rewritten, services: ServiceDeps, warn: (line
   return reloaded.ok && reloaded.value;
 }
 
-/** Whether the host file declares a `primary` project: an org host, whose tool is a checkout that `update-tool` moves. */
-function declaresProject(hostPath: string): boolean {
+/** Whether the host file is an org host's: one that reads and is not ticket-only (`hasTicketOnlyShape`), whose tool is a checkout that `update-tool` moves. A file that cannot be read or parsed is not. */
+function isOrgHost(hostPath: string): boolean {
   try {
-    return Object.hasOwn(JSON.parse(readFileSync(hostPath, "utf8")) as object, "primary");
+    return !hasTicketOnlyShape(JSON.parse(readFileSync(hostPath, "utf8")));
   } catch {
     return false;
   }

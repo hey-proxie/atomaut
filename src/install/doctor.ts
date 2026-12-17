@@ -51,6 +51,7 @@ import { hostHistoryRows } from "./doctor-host-history.ts";
 import { drawRows } from "./doctor-draws.ts";
 import { pageDrawsPath } from "../ticket-mode/page-draws-file.ts";
 import { type MessagingState, messagingPlaceWords, PROJECT_MESSAGING, sourceWords } from "../plugins/view.ts";
+import { hasTicketOnlyShape } from "../ticket-mode/ticket-only-shape.ts";
 import { describeMoves, planHostFix, writeHostFix, type HostFix } from "./migrate-host.ts";
 import { runPreflights, shellPreflight, type PreflightExec } from "../ticket-mode/preflight.ts";
 import { hostFactsOf, type HostFacts, notProvidedWhy, providesSkill, type SkillRef, skillRefs } from "../ticket-mode/plugin-contract.ts";
@@ -812,9 +813,10 @@ function writingOf(settings: TicketSettings): ReturnType<typeof trackerWritingOf
 }
 
 /**
- * `noProject` is true only for a host file that read, parsed and was accepted, and that declares no `primary` project: a machine that runs only the ticket
- * board keeps `clones` and `tickets` and installs no `gh` wrapper, which is rendered from the project's `host.json`. A file that failed any step is not that:
- * the check says why.
+ * `noProject` is true only for a host file that read, parsed and was accepted, and that has the ticket-only shape (`hasTicketOnlyShape`: `tickets`, no
+ * `primary`, no projects): a machine that runs only the ticket board keeps `clones` and `tickets` and installs no `gh` wrapper, which is rendered from the
+ * project's `host.json`. A file that failed any step is not that: the check says why. A host with projects and no `primary` is not that either: its place row
+ * shows the refusal the project readers give it.
  */
 function hostCheck(deps: DoctorDeps): HostReading {
   const path = hostPathOf(deps);
@@ -838,7 +840,7 @@ function parsedHostCheck(deps: DoctorDeps, path: string, text: string): HostRead
 
 function acceptedHost(deps: DoctorDeps, path: string, parsed: unknown): HostReading {
   const settings = parseTicketSettings(parsed, deps.home, undefined, deps.agentOrgPlugins.catalog());
-  return { check: ok("host file", `${path}: ${Object.keys(settings.clones).length} repositories`), settings, noProject: !Object.hasOwn(parsed as object, "primary") };
+  return { check: ok("host file", `${path}: ${Object.keys(settings.clones).length} repositories`), settings, noProject: hasTicketOnlyShape(parsed) };
 }
 
 /** Install and update run one pinned pnpm through corepack beside node, a corepack on PATH, or `npm exec`; a machine where none can start it can install nothing. */
