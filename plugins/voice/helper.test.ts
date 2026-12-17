@@ -129,6 +129,13 @@ test("voice processing does not turn down the Mac's other audio: ducking is set 
   assert.match(source, /voiceProcessingOtherAudioDuckingConfiguration = AVAudioVoiceProcessingOtherAudioDuckingConfiguration\(enableAdvancedDucking: false, duckingLevel: \.min\)/);
 });
 
+test("a capture that finds the engine stopped under it opens the microphone again, and so does an audio hardware change while anybody records", () => {
+  const source = read("VoiceHelper.swift");
+  assert.match(source, /setSink\(sink, present: true\)\n\s*if isCapturing && !engine\.isRunning \{ stopCapture\(\) \}\n\s*if !isCapturing \{/);
+  assert.match(source, /addObserver\(forName: \.AVAudioEngineConfigurationChange, object: engine, queue: nil\) \{ \[weak self\] _ in\n\s*DispatchQueue\.global\(\)\.async \{ self\?\.reopenAfterChange\(\) \}/);
+  assert.match(source, /guard isCapturing, hasSinks, !engine\.isRunning else \{ return \}\n\s*stopCapture\(\)\n\s*do \{ try startCapture\(\) \}/);
+});
+
 test("the workflow builds on macOS only for a change to the helper, and never for a draft, and is not a required check", () => {
   const text = readFileSync(workflow, "utf8");
   assert.match(text, /paths:\n\s+- "plugins\/voice\/helper\/\*\*"/);

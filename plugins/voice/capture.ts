@@ -21,6 +21,11 @@ import { type Child, exitOf, killOnAbort, type Processes, type Sleep } from "./s
 const BYTES_PER_SAMPLE = 2;
 const FRAME_BYTES = FRAME_SAMPLES * BYTES_PER_SAMPLE;
 export const RESTART_AFTER_MS = 1000;
+/**
+ * How long the voice helper may send nothing at all before the run is ended and its stream asked for again. Silence from the microphone still arrives as frames; none at all means the helper's
+ * engine stopped under an open stream (seen 2026-12-17: connected, 0% CPU, and the listener deaf until the helper was killed).
+ */
+export const HELPER_STALL_MS = 3000;
 /** Frames of 30 ms that must all be exact zeros to be digital silence: 3 s. */
 export const SILENT_FRAMES = 100;
 /** How long after digital silence the microphone is opened again. */
@@ -50,6 +55,8 @@ export type Capture = Readonly<{
   /** Told when the microphone turns to digital silence, and when it hears again after that or for the first time. */
   onSilence?: () => void;
   onHearing?: () => void;
+  /** How long the helper may send nothing before its stream is asked for again: {@link HELPER_STALL_MS} unless a test says otherwise. */
+  stallMs?: number;
 }>;
 
 /** How a run of ffmpeg ended: in words, and whether it was ended for digital silence. */
@@ -143,7 +150,7 @@ async function restFor(ms: number, capture: Capture): Promise<void> {
 
 /** The frames of one run of the recorder for `capture`, which `microphone` ends for digital silence; returns how it ended. */
 async function* oneRun(capture: Capture, microphone: Microphone): AsyncGenerator<Int16Array, Ended> {
-  const recorder = capture.helper === undefined ? ffmpegRecorder(capture) : helperRecorder(capture.helper, capture.signal);
+  const recorder = capture.helper === undefined ? ffmpegRecorder(capture) : helperRecorder(capture.helper, { signal: capture.signal, stallMs: capture.stallMs ?? HELPER_STALL_MS });
   try {
     const isSilent = yield* framesUntilSilent(recorder.chunks, microphone);
     return isSilent ? { text: "the microphone gives digital silence", silent: true } : { text: await recorder.ending(), silent: false };
@@ -171,12 +178,35 @@ function ffmpegRecorder(capture: Capture): Recorder {
   return { chunks: child.stdout ?? Readable.from([]), ending, release: killOnAbort(child, capture.signal) };
 }
 
-/** Records from the voice `helper`, until `signal` aborts or the run is released. */
-function helperRecorder(helper: CaptureHelper, signal: AbortSignal | undefined): Recorder {
+/** Records from the voice `helper`, until `signal` aborts, the run is released, or the helper sends nothing for `stallMs`. */
+function helperRecorder(helper: CaptureHelper, { signal, stallMs }: Readonly<{ signal: AbortSignal | undefined; stallMs: number }>): Recorder {
   const released = new AbortController();
   let ended = "the voice helper stopped sending audio";
   const cut = signal === undefined ? released.signal : AbortSignal.any([signal, released.signal]);
-  return { chunks: recordedBy(helper, cut, (why) => { ended = why; }), ending: () => Promise.resolve(ended), release: () => { released.abort(); } };
+  const stalled = () => { ended = `the voice helper sent no audio for ${stallMs / 1000} s`; released.abort(); };
+  return { chunks: untilStalled(recordedBy(helper, cut, (why) => { ended = why; }), stallMs, stalled), ending: () => Promise.resolve(ended), release: () => { released.abort(); } };
+}
+
+/** The chunks of `chunks` until one takes longer than `stallMs` to come: then `stalled` is told, which ends the stream under them, and nothing more is read. */
+async function* untilStalled(chunks: AsyncIterable<Buffer>, stallMs: number, stalled: () => void): AsyncGenerator<Buffer> {
+  const iterator = chunks[Symbol.asyncIterator]();
+  let next = await nextWithin(iterator, stallMs);
+  while (next !== null && next.done !== true) {
+    yield next.value;
+    next = await nextWithin(iterator, stallMs);
+  }
+  if (next === null) stalled();
+}
+
+/** The next result of `iterator`, or null when it has not come within `ms`. */
+async function nextWithin(iterator: AsyncIterator<Buffer>, ms: number): Promise<IteratorResult<Buffer> | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), ms); });
+  try {
+    return await Promise.race([iterator.next(), late]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** The chunks of the voice `helper` until `cut` aborts. A helper that cannot be reached ends them, and `ended` is told why; one that refuses (`refusal: true`: not built, another protocol) is thrown. */

@@ -238,6 +238,17 @@ test("HEY-72: a helper that closes its stream is asked again after a second, wit
   assert.deepEqual([slept, logged], [[RESTART_AFTER_MS], ["voice: the voice helper stopped sending audio; starting it again in 1 s"]]);
 });
 
+test("a helper that sends nothing at all for the stall time is asked again after a second, with why, though its stream is still open", async () => {
+  const { runs, controller, logged, slept, done } = helperCapture({ stallMs: 20 });
+  await runAt(runs, 1);
+  runs[0].write(Buffer.alloc(FRAME_BYTES));
+  await runAt(runs, 2);
+  controller.abort();
+  await done;
+  assert.equal(runs[0].signal.aborted, true, "the stalled stream is closed, so the helper sees its client go");
+  assert.deepEqual([slept, logged], [[RESTART_AFTER_MS], ["voice: the voice helper sent no audio for 0.02 s; starting it again in 1 s"]]);
+});
+
 test("HEY-72: a helper that cannot be reached is said and tried again, but one that refuses (not built, another protocol) is thrown, as a missing ffmpeg is", async () => {
   const { runs, controller, logged, done } = helperCapture();
   await runAt(runs, 1);
