@@ -106,6 +106,51 @@ test("scenario 1: a seat that died is closed and started again at the next sweep
   assert.deepEqual(said, ["liaison: closed workspace w1 (session board-x, it was unknown): it has no agent", `liaison: started again in workspace w2 (session ${SESSION})`]);
 });
 
+test("a seat started again after its first conversation continues that conversation, and one with a style skill has the style note in its folder", async () => {
+  const config = tmpDir("seat-config-");
+  await withConfigDir(config, async () => {
+    const board = boardSeat();
+    const host = JSON.parse(readFileSync(board.hostFile, "utf8"));
+    writeFileSync(board.hostFile, JSON.stringify({ ...host, tickets: { ...host.tickets, liaison: { styleSkill: "human-writing" } } }));
+    await logged(board.sweep);
+    assert.equal(startOf(board.calls()).includes("--continue"), false, "a first start has nothing to continue");
+    assert.match(readFileSync(join(board.folder, "CLAUDE.md"), "utf8"), /`human-writing` skill/);
+    const conversations = join(config, "projects", board.folder.replace(/[^a-zA-Z0-9]/g, "-"));
+    mkdirSync(conversations, { recursive: true });
+    writeFileSync(join(conversations, "first.jsonl"), "{}\n");
+    board.status.set(LIAISON_SEAT, "unknown");
+    board.agentless.add(LIAISON_SEAT);
+    const before = board.calls().length;
+    board.advance(LIAISON_EVERY_MS);
+    await logged(board.sweep);
+    assert.equal(startOf(board.calls().slice(before)).includes("--continue"), true, "the restart continues the last conversation");
+  });
+});
+
+/**
+ * Run `body` with `CLAUDE_CONFIG_DIR` set to `dir`, and put it back after.
+ * @param dir the config folder Claude Code is to use
+ * @param body what runs with it
+ */
+async function withConfigDir(dir: string, body: () => Promise<void>): Promise<void> {
+  const saved = process.env.CLAUDE_CONFIG_DIR;
+  try {
+    process.env.CLAUDE_CONFIG_DIR = dir;
+    await body();
+  } finally {
+    restoreConfigDir(saved);
+  }
+}
+
+/**
+ * Put `CLAUDE_CONFIG_DIR` back as it was.
+ * @param saved its value before, or undefined when it was not set
+ */
+function restoreConfigDir(saved: string | undefined): void {
+  if (saved === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+  else process.env.CLAUDE_CONFIG_DIR = saved;
+}
+
 test("scenario 1: a sweep that finds the liaison listed makes no write, whatever its status", async () => {
   for (const status of ["idle", "working", "blocked", "done"]) assert.deepEqual(await writesWhenListed(status), [], status);
 });
