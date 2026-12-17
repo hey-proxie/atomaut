@@ -21,8 +21,8 @@ export const SPOKEN_PERSONA: readonly string[] = [
 
 /** The line of {@link SPOKEN_PERSONA} that asks for a holding line, which a provider that `acknowledges` each message aloud replaces with {@link ACKNOWLEDGED_LINE}. */
 const HOLDING_LINE = SPOKEN_PERSONA.length - 1;
-/** What the liaison is told instead of sending a holding line, when the provider has already acknowledged the message aloud: a second one would say it again. */
-export const ACKNOWLEDGED_LINE = "- The person has already heard this message acknowledged aloud, so they know you have it. Send no holding line: reply once, with the answer.";
+/** What the liaison is told in place of the holding-line rule, when the provider has already acknowledged the message aloud: not to acknowledge it again, and still to say what it is doing before a longer piece of work, which the acknowledgement does not. */
+export const ACKNOWLEDGED_LINE = "- The person has already heard this message acknowledged aloud, so do not acknowledge it again. When the answer needs more than one quick lookup, first send a one-line reply naming what you are doing (\"Checking Slack and Linear now.\"), then the answer as a second reply: until you reply, they hear silence and cannot tell you are working.";
 
 /** The addendum for a spoken message: {@link SPOKEN_PERSONA}, with its holding-line rule replaced by {@link ACKNOWLEDGED_LINE} when the provider `acknowledges` each message itself. */
 export function spokenPersona({ acknowledges }: { acknowledges: boolean }): readonly string[] {
