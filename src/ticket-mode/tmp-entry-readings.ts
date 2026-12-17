@@ -50,8 +50,8 @@ export class TmpHistory {
   }
 
   /**
+   * Append `line` to the history in `stateDir`, then drop the lines older than `cutoff` when one may have aged out.
    * A write cut short by a crash leaves no newline, so the first line after a start begins its own; the trim drops the empty line that leaves when there was none.
-   * `line` is the read's, for the history in `stateDir`; lines older than `cutoff` go.
    */
   #appendAndTrim(stateDir: string, line: string, cutoff: number): void {
     const path = join(stateDir, TMP_READINGS_FILE);
@@ -120,11 +120,11 @@ function readingOf(entry: unknown): Reading | null {
  * THE HISTORY, READ BY UTC DAY: this is how a check over several days is answered from the file. PURE.
  * @param lines the file's lines; one that is not a reading is ignored
  * @param from a time on the first day, in ms since the epoch
- * @param days how many days, from that one
+ * @param dayCount how many days, from that one
  */
-export function tmpHistoryByDay(lines: readonly string[], from: number, days: number): readonly TmpDay[] {
+export function tmpHistoryByDay(lines: readonly string[], from: number, dayCount: number): readonly TmpDay[] {
   const readings = lines.flatMap((line) => parseReading(line) ?? []);
-  return Array.from({ length: days }, (_, offset) => {
+  return Array.from({ length: dayCount }, (_, offset) => {
     const day = utcDay(from + offset * DAY_MS);
     return dayOf(day, readings.filter(({ at }) => utcDay(at) === day));
   });

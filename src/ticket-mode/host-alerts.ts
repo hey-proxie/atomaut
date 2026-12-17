@@ -233,18 +233,23 @@ async function readHost(ctx: PoolContext, reads: HostAlertReads): Promise<void> 
   const startedAt = ctx.now();
   state.at = startedAt;
   const { reading } = state;
-  const ms = ctx.deps.hostReadMs ?? HOST_READ_MS;
+  const ms = readLimit(ctx);
   await readTmp(ctx, reads, startedAt);
   reading.softLockupAt = await attempt(state, "the host's kernel log", async () => (await reads.softLockupAt()) ?? null, reading.softLockupAt, ms);
   reading.hangSettings = await attempt(state, "the host's hang settings", () => reads.hangSettings() ?? null, reading.hangSettings, ms);
   settle(ctx);
 }
 
+/** How long each read of the host is waited for in the pool `ctx`. */
+function readLimit(ctx: PoolContext): number {
+  return ctx.deps.hostReadMs ?? HOST_READ_MS;
+}
+
 /** `/tmp`'s count and, while it is over its limit, who is writing there, into `ctx`'s reading by `reads`. The count's read, `startedAt` then, also goes into the history, a failure as a failure. */
 async function readTmp(ctx: PoolContext, reads: HostAlertReads, startedAt: number): Promise<void> {
   const { hostAlerts: state } = ctx;
   const { reading } = state;
-  const ms = ctx.deps.hostReadMs ?? HOST_READ_MS;
+  const ms = readLimit(ctx);
   const listing = await ask(reads.tmpEntries, ms, "the host's /tmp listing");
   state.tmpHistory.keep(ctx.settings.stateDir, startedAt, "value" in listing ? { count: listing.value } : listing);
   reading.tmpEntries = heldOr(state, listing, reading.tmpEntries);
