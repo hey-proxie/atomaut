@@ -64,7 +64,7 @@ test("A11-249: a pull request closed without merging, with two commits not on it
   assert.ok(text.startsWith("Closed pull request #14: work not on main\n"), text);
   for (const named of [PULL, BRANCH, SECOND, FIRST, "refuse unknown options", "git fetch origin pull/14/head", ...FILES]) assert.ok(text.includes(named), `the comment names ${named}: ${text}`);
   // The branch is kept: the sweep asks the code host to read, and never to delete anything, and the code host holds no deleted branch.
-  assert.deepEqual(made.codeHost.calls.filter((call) => !call.startsWith("readClosedWork")), []);
+  assert.deepEqual(made.codeHost.calls.filter((call) => !call.startsWith("readClosedWork") && !call.startsWith("readPullMerge")), []);
   assert.deepEqual(made.codeHost.rowsWorld.deletedBranches, []);
 });
 

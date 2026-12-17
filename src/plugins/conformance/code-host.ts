@@ -500,6 +500,18 @@ const CONDITIONAL: Readonly<Record<string, Conditional<Subject>>> = {
       expect(found.sections.every((section) => isString(section.file) && isString(section.heading) && isString(section.text)), "each section must be { file, heading, text }");
     },
   },
+  "readPullMerge answers null for a pull request it cannot read, and how a pull request ended otherwise": {
+    applies: ({ host }) => typeof host.readPullMerge === "function",
+    reason: "the code host has no readPullMerge, which is optional (contract 4.12)",
+    run: async ({ host, probe }) => {
+      expect(await host.readPullMerge!(probe.missing) === null, "readPullMerge must answer null for what it cannot read: null is never 'it is open'");
+      const open = await host.readPullMerge!(probe.pull);
+      expect(isObject(open) && open.state === "open" && open.mergedAt === null && open.mergeCommit === null && open.closedAt === null, `readPullMerge(${probe.pull}) must read an open pull request as { state: "open", mergedAt: null, mergeCommit: null, closedAt: null }`);
+      if (probe.merged === undefined) return;
+      const merged = await host.readPullMerge!(probe.merged);
+      expect(isObject(merged) && merged.state === "merged" && (merged.mergedAt === null || isString(merged.mergedAt)) && (merged.mergeCommit === null || isString(merged.mergeCommit)), `readPullMerge(${probe.merged}) must read a merged pull request as { state: "merged", mergedAt, mergeCommit }, each text or null`);
+    },
+  },
   "readClosedWork answers null for a pull request it cannot read or that is open, and reads what a closed one still held": {
     applies: ({ host }) => typeof host.readClosedWork === "function",
     reason: "the code host has no readClosedWork, which is optional (contract 1.20)",
