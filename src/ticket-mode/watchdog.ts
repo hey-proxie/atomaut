@@ -207,8 +207,8 @@ function judgeFigures(health: HealthAnswer & { figures: HealthFigures }): Verdic
 }
 
 /** Ms since a run last started, as old as the instance when none has, and as old as the snapshot's `age` on top: what `figures` say of the time nothing has started. PURE. */
-function sinceStartMs({ runs, uptimeMs }: HealthFigures, age: number): number {
-  return Math.min(runs.sinceLastStartMs ?? Infinity, uptimeMs) + age;
+function sinceStartMs(figures: HealthFigures, age: number): number {
+  return Math.min(figures.runs.sinceLastStartMs ?? Infinity, figures.uptimeMs) + age;
 }
 
 /** The `no-start` restart's detail of `runs`: the queued runs, how long they have been startable (`startableForMs`, plus the snapshot's `age`; an instance from before HEY-49 does not say), the free slots and `sinceStartMs`. PURE. */
