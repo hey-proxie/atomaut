@@ -6,7 +6,8 @@ The acceptance criteria, and the test that proves each:
 
 - A provider may declare `capabilities.acknowledges` (`provider-contract.ts`). The voice provider declares it when `ack` is `"front"`, and not otherwise: `ack front: the message the front passes on reaches the liaison as the very value the inbound minted ...` and `what it declares: spoken, 600 characters ...` (`plugins/voice/index.test.ts`).
 - `spokenProvenanceText` with `acknowledges` swaps the holding-line rule for `ACKNOWLEDGED_LINE`; without it the rule stays: `its orders swap the holding-line rule ...` (`src/messaging/spoken-persona.test.ts`).
-- `createConverse` with `acknowledges` sends the liaison that order, and `messaging:listen` passes the provider's capability: `createConverse with acknowledges sends the liaison that order` (same file).
+- `createConverse` with `acknowledges` sends the liaison that order: `createConverse with acknowledges sends the liaison that order` (same file).
+- The listener builds its converse with `converseFor(provider.capabilities, ...)`, which takes `spoken` and `acknowledges` from the provider's declaration. `converseFor: the listener's converse, from the provider's capabilities` (same file) runs it for an acknowledging, a plain spoken and a written provider and reads each order. Mutations: `converseFor` passing `acknowledges: false` fails it, and so does `spoken: false`. `it builds converse from the provider's own capabilities, through converseFor` pins the listener's call.
 
 Lint: touching `converse.ts` brought its file under lint, so its doc comments now name every parameter, and `attempt`, `dispatch` and `verifiedEntry` take one `Delivery` (recipient and text) in place of two arguments. The source check in `converse.test.ts` follows the new call shape, and still finds the two calls, the liaison first and the fallback second. The suppressions no longer used are pruned.
 

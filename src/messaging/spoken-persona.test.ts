@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { buttonOrderText, createConverse, provenanceText, spokenProvenanceText } from "./converse.ts";
+import { buttonOrderText, converseFor, createConverse, provenanceText, spokenProvenanceText } from "./converse.ts";
 import { createFakeProvider } from "./fake-provider.ts";
 import { createInbound } from "./inbound.ts";
 import { createLedger } from "./ledger.ts";
@@ -93,8 +93,8 @@ describe("HEY-73: a spoken message's order tells the liaison to answer for the e
 });
 
 describe("HEY-73: the listener says which messages are spoken", () => {
-  test("it hands converse the provider's `spoken` capability, the one that gives it the spoken form", () => {
-    assert.match(LISTENER_SOURCE, /createConverse\(\{[^}]*spoken: provider\.capabilities\.spoken === true[^}]*\}\)/);
+  test("it builds converse from the provider's own capabilities, through `converseFor`, and sends in the spoken form", () => {
+    assert.match(LISTENER_SOURCE, /converseFor\(provider\.capabilities, \{/);
     assert.match(LISTENER_SOURCE, /const send = speaking\(provider\.capabilities, /);
   });
 
@@ -118,5 +118,30 @@ describe("a provider that acknowledges each spoken message aloud", () => {
   test("createConverse with `acknowledges` sends the liaison that order", async () => {
     assert.ok((await orderFor({ spoken: true, acknowledges: true })).includes(ACKNOWLEDGED_LINE));
     assert.equal((await orderFor({ spoken: true })).includes(ACKNOWLEDGED_LINE), false);
+  });
+});
+
+describe("converseFor: the listener's converse, from the provider's capabilities", () => {
+  /** The order `converseFor` hands the queue for one message, for a provider with these `capabilities`. */
+  async function orderThrough(capabilities: { spoken?: boolean; acknowledges?: boolean }): Promise<string> {
+    const ledger = ledgerOf();
+    const inbound = createInbound({ ledger, chairman: CHAIRMAN, identity: { from: "room" } });
+    const queue = recordingQueue();
+    const converse = converseFor(capabilities, { chairman: CHAIRMAN, ledger, send: async () => ({ messageRef: "n-1" }), queue: queue.port, queuePath: "/nowhere/queue.jsonl", agents: () => [{ label: "liaison", status: "idle" }], now: () => 0 });
+    const action = inbound.accept({ id: 1, from: "room", kind: "message", text: WORDS });
+    assert.ok(action.action === "forward");
+    await converse.forward(action.accepted);
+    return queue.orders[0];
+  }
+
+  test("a spoken provider that acknowledges aloud gets the acknowledged addendum; one that does not keeps the holding-line rule; a written one gets neither", async () => {
+    const acknowledged = await orderThrough({ spoken: true, acknowledges: true });
+    const spoken = await orderThrough({ spoken: true });
+    const written = await orderThrough({});
+    assert.ok(acknowledged.includes(ACKNOWLEDGED_LINE));
+    assert.equal(acknowledged.includes(SPOKEN_PERSONA.at(-1) as string), false);
+    assert.ok(spoken.includes(SPOKEN_PERSONA.at(-1) as string));
+    assert.equal(spoken.includes(ACKNOWLEDGED_LINE), false);
+    assert.equal(written.includes(SPOKEN_PERSONA[0]), false);
   });
 });

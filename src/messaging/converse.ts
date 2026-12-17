@@ -184,6 +184,14 @@ export function createConverse({ chairman, queuePath, ledger, send, maxText = 40
 }
 
 /**
+ * `createConverse` for a provider with these `capabilities`, and the rest of its `options`: `spoken` and `acknowledges` come from the provider's own declaration, so the listener cannot
+ * hand one on and drop the other.
+ */
+export function converseFor(capabilities: { spoken?: boolean; acknowledges?: boolean }, options: Omit<Parameters<typeof createConverse>[0], "spoken" | "acknowledges">): ReturnType<typeof createConverse> {
+  return createConverse({ ...options, spoken: capabilities.spoken === true, acknowledges: capabilities.acknowledges === true });
+}
+
+/**
  * One recipient, asked once through `queuePort`, for the `delivery` of its `recipient` and `text` on `route`. `reason` is null when the message was taken, and otherwise the queue's own words for why it was not: they go to the ledger and to the
  * fallback's reader, and never to the chairman. `delivered` is an order typed into an idle seat (nothing to read back: `promptOrQueue` returned having sent it, and a second send
  * to `ceo` on a doubt would be the duplicate its own rule forbids), `queued` is an entry read back from the queue file.

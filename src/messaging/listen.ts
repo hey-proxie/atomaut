@@ -36,7 +36,7 @@ import { createAnswers } from "./answers.ts";
 import type { Answered, GithubWriter } from "./answers.ts";
 import { interruptSession } from "../interrupt-session.ts";
 import { hostMessagingConfig, MessagingConfigRefusal, type MessagingOn, TICKET_HOST_SETS_MESSAGING, ticketHostSetsMessaging } from "./config.ts";
-import { createConverse, heardFrom, inboundRef, notReached, RECIPIENT } from "./converse.ts";
+import { converseFor, createConverse, heardFrom, inboundRef, notReached, RECIPIENT } from "./converse.ts";
 import { createGithubWriter } from "./github-writer.ts";
 import { createInbound } from "./inbound.ts";
 import { createIntentHandler } from "./intent.ts";
@@ -163,7 +163,7 @@ async function wireListener({ config, paired }: { config: MessagingOn; paired: C
   const chairman = paired ?? roomChairman(config, provider);
   const inbound = createInbound({ ledger, chairman, identity: provider.identity });
   const send = speaking(provider.capabilities, (message: { text: string; replyTo?: string; actions?: { label: string; data: string; }[]; }) => provider.send(message));
-  const conversation = createConverse({ chairman, ledger, send, now: deps.now, spoken: provider.capabilities.spoken === true, acknowledges: provider.capabilities.acknowledges === true, live: config.liveDelivery, until: ending.signal });
+  const conversation = converseFor(provider.capabilities, { chairman, ledger, send, now: deps.now, live: config.liveDelivery, until: ending.signal });
   const answers = await listenerAnswers({ ledger, chairman, conversation }, deps);
   return { ledger, chairman, inbound, provider, send, conversation, answers, ending };
 }
