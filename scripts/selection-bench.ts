@@ -142,6 +142,11 @@ function measureRef({ root, clone, base }: { root: string; clone: string; base?:
   const from = mergeBaseOf(root, base, head);
   git(clone, ["checkout", "--quiet", "--force", "--detach", head]);
   const { tests, suite } = planChecks(clone, from, changedSince(clone, from));
+  return refSelection(ref, tests, suite);
+}
+
+/** What `tests` selects of the `suite`, named `ref`. */
+function refSelection(ref: string, tests: TestSelection, suite: number): RefSelection {
   return { ref, suite, selected: selectedCount(tests, suite), line: describeSelection(tests, suite), fellBack: tests.kind === "fallback" };
 }
 
@@ -151,7 +156,7 @@ export function measureMerges(root: string, count: number, base?: string): RefSe
   return mergesOf(root, count, base).map((merge) => {
     const changed = git(root, ["diff", "--name-only", "--no-renames", `${merge}^1`, merge]).split("\n").filter(Boolean);
     const { tests, suite } = planChecksIn(tree, `${merge}^1`, changed);
-    return { ref: merge.slice(0, SHORT_SHA), suite, selected: selectedCount(tests, suite), line: describeSelection(tests, suite), fellBack: tests.kind === "fallback" };
+    return refSelection(merge.slice(0, SHORT_SHA), tests, suite);
   });
 }
 
