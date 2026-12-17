@@ -81,6 +81,7 @@ export class PressureWatch {
    * @param sample the look at the host
    */
   async onSample(sample: Sample): Promise<void> {
+    if (this.#signalled === null) this.#writeSignals([]);
     const done = await attemptAsync(() => this.#look(sample));
     if (!done.ok) this.#sayOnce(`the pressure watch could not read the runs' processes: ${messageOf(done.error).split("\n")[0]}`);
   }
@@ -164,16 +165,15 @@ export class PressureWatch {
   /** Write `signals`, when they are not what was last written. */
   #writeSignals(signals: readonly BoardSignal[]): void {
     const text = JSON.stringify(signals);
-    if (this.#unchanged(text, signals)) return;
+    if (this.#unchanged(text)) return;
     const written = attempt(() => setSignals(this.#seams.stateDir, "pressure-watch", signals));
     if (written.ok) this.#signalled = text;
     else this.#sayOnce(`the pressure cause cannot be written: ${messageOf(written.error).split("\n")[0]}`);
   }
 
-  /** Whether writing `signals`, which are `text`, would change nothing: they are what was last written, or they are none and none was written. */
-  #unchanged(text: string, signals: readonly BoardSignal[]): boolean {
-    if (text === this.#signalled) return true;
-    return this.#signalled === null && signals.length === 0;
+  /** Whether writing the signals that are `text` would change nothing: they are what was last written. The first look writes none, so a list an instance that died left is emptied. */
+  #unchanged(text: string): boolean {
+    return text === this.#signalled;
   }
 
   #sayOnce(line: string): void {

@@ -18,6 +18,7 @@ import { spawn } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
+import { attempt } from "../lib/attempt.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { boardKey, boardKeyPath } from "./board-key.ts";
 import { hasPlan } from "./board-view/view-types-and-filters.ts";
@@ -351,11 +352,21 @@ function pressureGuardOf(stateDir: string, board: () => ReturnType<typeof create
 function pressureWatchOf({ stateDir, log, relief, board }: Readonly<{ stateDir: string; log: (line: string) => void; relief: Relief; board: () => ReturnType<typeof createBoard> }>): PressureWatch {
   return new PressureWatch({
     stateDir, log, ...liveProcessReads(liveMemorySeams().sliceDir), signal: signalProcess,
-    held: () => board().pool.heldForFit?.().length ?? 0,
+    held: () => heldStarts(board),
     frozen: () => relief.frozen().map(({ unit }) => unit),
     stopped: (unit, body) => board().pool.noteCommandStopped?.(unit, body),
     tell: (unit, text) => void board().pool.tellRun?.(unit, text),
   });
+}
+
+/**
+ * How many starts wait on the host, or none before the board is made.
+ *
+ * @param board the board, once it is made
+ */
+function heldStarts(board: () => ReturnType<typeof createBoard>): number {
+  const read = attempt(() => board().pool.heldForFit?.().length ?? 0);
+  return read.ok ? read.value : 0;
 }
 
 /**

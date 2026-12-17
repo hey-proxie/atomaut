@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { loadSignals } from "../board-signals/store.ts";
+import { loadSignals, setSignals } from "../board-signals/store.ts";
 import type { RunProcess } from "./run-processes.ts";
 import type { HostSample } from "./sample.ts";
 import { GB, hostSample, scopeSample, stall } from "./samples.test.support.ts";
@@ -253,4 +253,12 @@ test("HEY-159: a process table that cannot be read is said once and stops nothin
   for (let at = 5000; at < 60_000; at += 5000) await watch.onSample(hostSample({ at, ...IO_FULL, scopes: [scopeSample({ unit: FIRST, scope: `${FIRST}-1.scope`, bytes: GB })] }));
   assert.equal(logged.length, 1);
   assert.match(logged[0]!, /^host pressure: the pressure watch could not read the runs' processes: EACCES: no$/);
+});
+
+test("HEY-159: the first look empties a pressure-cause list that an instance which died left behind", async () => {
+  const host = rig();
+  setSignals(host.stateDir, "pressure-watch", [{ kind: "pressure-cause", key: "HEY-1", reason: "stale", since: 1, act: "none" }]);
+  assert.equal(host.signals().length, 1);
+  await host.look();
+  assert.deepEqual(host.signals(), []);
 });
