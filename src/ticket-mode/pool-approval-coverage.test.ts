@@ -266,7 +266,7 @@ const stale = (minutes: number, over: Partial<ReviewState> = {}): ReviewState =>
   view: { statusCheckRollup: [{ name: "ts", startedAt: new Date(NOW - minutes * MIN).toISOString() }, { name: "gate", startedAt: new Date(NOW - (minutes - 3) * MIN).toISOString() }] }, ...over,
 });
 
-type Board = { urls: string[] | null; states: Record<string, ReviewState | null>; started: string[]; carried: string[]; entries: Entry[]; reviewerOn: boolean };
+type Board = { urls: string[] | null; states: Record<string, ReviewState | null>; started: string[]; carried: string[]; entries: Entry[]; reviewerOn: boolean; moves?: Readonly<Record<string, string>> };
 const board = (over: Partial<Board> = {}): Board => ({ urls: [STUCK], states: { [STUCK]: stale(21) }, started: [], carried: [], entries: [], reviewerOn: true, ...over });
 
 const sync = (ctx: PoolContext): Promise<void> => syncApprovalCoverage(ctx, async () => [REPOSITORY]);
@@ -283,7 +283,7 @@ function boardOf(data: Board): { ctx: PoolContext; stateDir: string } {
   const stateDir = tmpDir("approval-coverage-");
   const codeHost = { openPullUrlsOf: async (repository: string) => (repository === REPOSITORY ? data.urls : []), readReviewState: async (url: string) => data.states[url] ?? null };
   const ctx = {
-    settings: { stateDir }, get reviewer() { return data.reviewerOn ? {} : undefined; }, codeHost, store: { get: () => ({ entries: data.entries }) }, now: () => NOW,
+    settings: { stateDir }, get reviewer() { return data.reviewerOn ? {} : undefined; }, codeHost, store: { get: () => ({ entries: data.entries, ...(data.moves === undefined ? {} : { repoMoves: data.moves }) }) }, now: () => NOW,
     reviewerStarted: new Set(data.started), reviewerMemory: { carried: new Set(data.carried) },
   } as unknown as PoolContext;
   return { ctx, stateDir };
@@ -325,6 +325,17 @@ test("A11-549: a pull request a ticket's run holds is listed under the ticket's 
   const states = { [HELD]: stale(600), [OUTSIDER]: stale(600, { trust: "outside" }), [DRAFT]: stale(600, { view: { isDraft: true } }) };
   const signals = await signalsOver(board({ urls: [HELD, OUTSIDER, DRAFT], states, entries: [holding] }));
   assert.deepEqual(signals.map(({ key, reason }) => [key, reason.split(" was")[0]]), [["A11-537", "a11ign/a11ign #5760"]]);
+});
+
+test("HEY-152: a pull request a run recorded under the repository's old name keeps the run's ticket key when the code host lists it under the new one; without the move it loses it", async () => {
+  const recorded = "https://github.com/a11ign/agent-org/pull/7";
+  const listed = "https://github.com/hey-proxie/atomaut/pull/7";
+  const holding = { ticket: { key: "HEY-152" }, phase: "finished", outcome: { kind: "ready-pr", prs: [{ repo: "a11ign/agent-org", url: recorded }] } } as unknown as Entry;
+  const over = { urls: [listed], states: { [listed]: stale(600) }, entries: [holding] };
+  const moved = await signalsOver(board({ ...over, moves: { "a11ign/agent-org": "hey-proxie/atomaut" } }));
+  assert.deepEqual(moved.map(({ kind, key }) => [kind, key]), [["approval-not-covering-head", "HEY-152"]]);
+  const unmoved = await signalsOver(board(over));
+  assert.deepEqual(unmoved.map(({ kind, key }) => [kind, key]), [["approval-not-covering-head", null]], "the cause: with no move the signal loses its ticket");
 });
 
 test("A11-549: a head with no check run that has started is counted from the newest approval, and a started reviewer clears the item", () => {

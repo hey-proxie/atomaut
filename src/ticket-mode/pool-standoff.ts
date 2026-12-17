@@ -9,7 +9,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import { reviewVerdict as readVerdict, type Verdict } from "../review-verdict.ts";
 import type { Reply } from "../plugins/contracts/code-host.ts";
-import { samePull } from "./board-view/pull-url.ts";
+import { samePullMoved } from "./repo-moves/moves.ts";
 import { pullsOf } from "./board-view/view-types-and-filters.ts";
 import { blockTextOf, REPLIES_KEPT, settleDecision } from "./pool-deciding.ts";
 import { type PoolContext } from "./pool-context.ts";
@@ -27,8 +27,11 @@ import { disputedDecision } from "./standoff-dispute.ts";
 import { isRereviewComment, rereviewComment, standoffPlannerFeedback, standoffWorkerFeedback } from "./standoff-words.ts";
 import { attemptAsync } from "../lib/attempt.ts";
 
-/** The run of the queue that holds the pull request at `url`, or undefined when none does (one a person opened, or a run since removed). */
-export const heldBy = (ctx: PoolContext, url: string): Entry | undefined => ctx.store.get().entries.find((entry) => pullsOf(entry).some((pull) => samePull(pull.url, url)));
+/** The run of the queue that holds the pull request at `url`, under the name it was recorded with or the one its repository has since moved to (HEY-152), or undefined when none does (one a person opened, or a run since removed). */
+export const heldBy = (ctx: PoolContext, url: string): Entry | undefined => {
+  const queue = ctx.store.get();
+  return queue.entries.find((entry) => pullsOf(entry).some((pull) => samePullMoved(queue.repoMoves, pull.url, url)));
+};
 
 /** How the verdict door names the copy it keeps of a verdict it refuses (`keep_refused_verdict` in `pr-review-verdict.sh`): a verdict file with this name was refused by the door, and the reviewer's own was not. */
 const REFUSED_PREFIX = "refused-";
@@ -47,7 +50,7 @@ type ReReview = Readonly<{ url: string; head: string; since: number }>;
 
 /** Whether the re-review was recorded already: the run's log says so when a run holds the pull request, and the pool's memory of the sweep does when none does. */
 const wasRecorded = (ctx: PoolContext, held: Entry | undefined, re: ReReview): boolean =>
-  (held === undefined ? ctx.refusedHeads.has(memoOf(re)) : logHas(ctx.store.get(), held.ticket.key, (event) => event.kind === "rereview" && event.url === re.url && event.head === re.head && event.at >= re.since));
+  (held === undefined ? ctx.refusedHeads.has(memoOf(re)) : logHas(ctx.store.get(), held.ticket.key, (event) => event.kind === "rereview" && samePullMoved(ctx.store.get().repoMoves, event.url, re.url) && event.head === re.head && event.at >= re.since));
 
 /** Whether the refused verdict of the re-review `re` is recorded already, by the pool `ctx`. It looks at no checkout, so it costs a sweep nothing. */
 export const rereviewRecorded = (ctx: PoolContext, re: ReReview): boolean => wasRecorded(ctx, heldBy(ctx, re.url), re);

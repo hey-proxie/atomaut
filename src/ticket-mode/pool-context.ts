@@ -26,6 +26,7 @@ import { newLegacySweepState, type LegacySweepState, type LegacyTmp } from "./le
 import { defaultGit, type Git } from "./worktree.ts";
 import { codexSessionsDir } from "./outcomes/reviewer-tokens.ts";
 import { noReviewerMemory, reviewerMemoryPath, readReviewerMemory, type ReviewerMemory, type ReviewerPort, type ReviewerRef, reviewerLogin } from "./reviewer-port.ts";
+import { moveReviewerMemory } from "./repo-moves/rewrite.ts";
 import { type DrainStore } from "./pool-drain.ts";
 import { type PullRead } from "./board-view/pull-review-state.ts";
 import { type StackMergeAsk } from "./stack-merge.ts";
@@ -364,11 +365,11 @@ export function newPoolContext(store: QueueStore, deps: PoolDeps): PoolContext {
   const batches = plansInBatches(settings.planner);
   /** Drafts are worked on before anyone reviews them, so a machine with `drafts` on starts no reviewer. */
   const reviewerOn = startsReviewers(settings);
-  /** What the reviewers remember across a restart, read once here: nothing when the file is missing, and said once when it cannot be read. */
+  /** What the reviewers remember across a restart, read once here: nothing when the file is missing, and said once when it cannot be read. The queue's moves are applied to it (HEY-152), so a head reviewed under a repository's old name is known under the new one before any sweep can start a reviewer. */
   const reviewerFile = reviewerMemoryPath(settings.stateDir);
   const remembered = reviewerOn ? readReviewerMemory(reviewerFile) : undefined;
   if (remembered?.unreadable) log(`${reviewerFile} cannot be read, so the reviewers started before this restart are not remembered`);
-  const reviewerMemory: ReviewerMemory = remembered?.memory ?? noReviewerMemory();
+  const reviewerMemory: ReviewerMemory = moveReviewerMemory(remembered?.memory ?? noReviewerMemory(), store.get().repoMoves);
   // The heads the reviewer plugin keeps are the ones it was given at activation: the pool fills them from its memory file, so a restart reads a reviewer as live.
   if (deps.reviewerHeads !== undefined) {
     for (const [label, head] of reviewerMemory.heads) deps.reviewerHeads.set(label, head);

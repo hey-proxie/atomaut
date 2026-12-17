@@ -1142,6 +1142,15 @@ test("a writer run round-trips through the queue file with the tickets it filed"
   assert.equal(loadQueue(join(tmpDir("ticket-queue-old-"), "queue.json"), 2).writers, undefined, "a file from before writer runs loads with none");
 });
 
+test("HEY-152: the queue file round-trips the record of repository moves, and a file from before it loads with none", () => {
+  const path = join(tmpDir("ticket-queue-moves-"), "queue.json");
+  const moves = { "a11ign/agent-org": "hey-proxie/atomaut" };
+  saveQueue(path, { ...emptyQueue(2), repoMoves: moves });
+  assert.deepEqual(loadQueue(path, 2).repoMoves, moves);
+  saveQueue(path, emptyQueue(2));
+  assert.equal(loadQueue(path, 2).repoMoves, undefined, "a queue that learned none writes none");
+});
+
 test("a run an older board left for review is failed, and an older grill run waiting is running again; a run an older board was filing is failed to check the tracker", () => {
   const path = join(tmpDir("ticket-queue-legacy-"), "queue.json");
   const draft = (file: string, status: string, created?: { key: string; url: string; inPick?: boolean }) => ({ id: `d-${file}`, file, status, created,
