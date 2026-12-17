@@ -218,6 +218,22 @@ final class Audio {
 
     init() {
         engine.attach(player)
+        NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { [weak self] _ in
+            DispatchQueue.global().async { self?.reopenAfterChange() }
+        }
+    }
+
+    /// macOS stops the engine when the audio hardware changes (a device comes or goes, the default input or output moves), and says so with AVAudioEngineConfigurationChange. The capture flag
+    /// would stay set over a stopped engine, the open streams would get no frames, and no new client would start it again. So the microphone is opened again here while anybody records.
+    /// Run off the posting thread: the notification can come from inside an engine call made under `engineLock`.
+    private func reopenAfterChange() {
+        engineLock.lock()
+        defer { engineLock.unlock() }
+        guard isCapturing, hasSinks, !engine.isRunning else { return }
+        stopCapture()
+        do { try startCapture() } catch {
+            FileHandle.standardError.write(Data("VoiceHelper: the microphone could not start again after an audio change: \(error)\n".utf8))
+        }
     }
 
     var isPlaying: Bool {
@@ -228,11 +244,12 @@ final class Audio {
 
     // MARK: capture
 
-    /// Adds `sink`, opening the microphone for the first one. Throws when the engine cannot start.
+    /// Adds `sink`, opening the microphone for the first one, or again when the engine stopped under the ones before. Throws when the engine cannot start.
     func add(_ sink: Sink) throws {
         engineLock.lock()
         defer { engineLock.unlock() }
         setSink(sink, present: true)
+        if isCapturing && !engine.isRunning { stopCapture() }
         if !isCapturing {
             do { try startCapture() } catch {
                 setSink(sink, present: false)
