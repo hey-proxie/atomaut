@@ -10,14 +10,13 @@ import type { Holding, Span } from "./record.ts";
 /** What a pass offers a detector: the queue as it left the pass, the time, and the run figures, read only when asked since they cost a walk of the queue. */
 export type SpanInput = Readonly<{ queue: Queue; at: number; runs: () => RunFigures }>;
 
-/** One check decided from spans. `row` names its doctor row, and `what` says what a span is, for the record row. */
+/** One check decided from spans. `row` names its doctor row. */
 export type SpanCheck = Readonly<{
   check: string;
   row: string;
   file: string;
   limitMs: number;
   keepFromMs: number;
-  what: string;
   openNow: (input: SpanInput) => Holding[];
   /** How a doctor row says what held, before when and for how long: `A11-262 had no run on the board (A11-262 (a person decides), holding back A11-263)`. */
   spanWords: (span: Pick<Span, "id" | "label">) => string;
@@ -30,7 +29,6 @@ const NO_RUN_NOTE: SpanCheck = {
   file: "no-run-spans.json",
   limitMs: 30 * 60_000,
   keepFromMs: 0,
-  what: 'a ticket the board says "has no run on the board" of',
   openNow: noRunHolders,
   spanWords: ({ id, label }) => `${id} had no run on the board (${label})`,
 };

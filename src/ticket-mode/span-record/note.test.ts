@@ -16,7 +16,7 @@ import { noteSpans } from "./note.ts";
 
 const MIN = 60_000;
 const AT = Date.parse("2026-12-17T09:00:00Z");
-const check = (file: string, openNow: SpanCheck["openNow"]): SpanCheck => ({ check: `T#${file}`, row: "T check", file, limitMs: 30 * MIN, keepFromMs: 0, what: "a test", openNow, spanWords: ({ id }) => id });
+const check = (file: string, openNow: SpanCheck["openNow"]): SpanCheck => ({ check: `T#${file}`, row: "T check", file, limitMs: 30 * MIN, keepFromMs: 0, openNow, spanWords: ({ id }) => id });
 const HELD = { id: "A11-253", label: "A11-253 (queuing it), holding back A11-254" };
 
 /** A pool context whose state folder holds its tickets directory. */
