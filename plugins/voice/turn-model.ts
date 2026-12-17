@@ -35,13 +35,13 @@ const MEL_FLOOR = 1e-10;
 export const turnModelPath = (stateDir: string): string => join(stateDir, "voice", "models", TURN_MODEL.file);
 
 /** Whether `bytes` are the model `pin` names, by its SHA-256: the shipped model unless a test names another. */
-export const isPinnedTurnModel = (bytes: Uint8Array, pin: Pick<typeof TURN_MODEL, "sha256"> = TURN_MODEL): boolean => createHash("sha256").update(bytes).digest("hex") === pin.sha256;
+export const isPinnedTurnModel = (bytes: Uint8Array, pin: Readonly<{ sha256: string }> = TURN_MODEL): boolean => createHash("sha256").update(bytes).digest("hex") === pin.sha256;
 
 /** The model's reading of `samples` (16 kHz mono, -1 to 1): the probability that the person has finished their turn. */
 export type TurnModel = (samples: Float32Array) => Promise<number>;
 
 /** What {@link lazyFinishedTurn} needs: where the model is kept, how to download it, and where to say why it is not used. */
-export type TurnModelDeps = Readonly<{ path: string; fetch: typeof fetch; log: (line: string) => void; load?: (path: string) => Promise<TurnModel>; pin?: Pick<typeof TURN_MODEL, "url" | "sha256"> }>;
+export type TurnModelDeps = Readonly<{ path: string; fetch: typeof fetch; log: (line: string) => void; load?: (path: string) => Promise<TurnModel>; pin?: Readonly<{ url: string; sha256: string }> }>;
 
 /**
  * The listener's question "is this a finished turn?", answered by the model at the `path` of `deps`, downloaded there once and checked against its pin if it is
