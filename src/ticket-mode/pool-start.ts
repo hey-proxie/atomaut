@@ -749,7 +749,7 @@ export function talkTo(ctx: PoolContext, key: string): void {
 async function startOne(ctx: PoolContext, queued: Entry): Promise<void> {
   const { now } = ctx;
   // The sweep is merging this run's branch in its worktree: the run waits, still queued, for a later tick (A11-150).
-  if (ctx.rebasing.has(queued.ticket.key) || (await withoutSettled(ctx, [queued])).length === 0) return;
+  if (ctx.rebasing.has(queued.ticket.key) || (await withoutSettled(ctx, [queued])).length === 0 || ctx.fillState.isStopping()) return;
   if (queued.batch !== undefined) update(ctx, (queue) => leaveBatch(queue, queued.ticket.key));
   const entry = withoutKeys(queued, "batch");
   // The copy of agent-org this start writes its hooks and commands for is recorded as the start is, before any file names it (A11-169).

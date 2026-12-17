@@ -7,7 +7,7 @@ type StateTypes = ReadonlyMap<string, string | undefined>;
 
 /**
  * The entries whose ticket is not Done, Canceled or a duplicate (HEY-158). Each other entry is taken off the queue, with the run log's `removed` event and a line in the board's log: starting it would hold a slot and the
- * host's budget for work nobody wants. Talk sessions are not checked, as they resume a finished run at a person's request and start no work. Nor is a later step of a partial run: the tracker's integration completes a ticket when a step's pull request merges, and the start puts such a ticket back (A11-178, `undoEarlyCompletion`), so its Done is no sign that nobody wants the step. Never throws: a state that cannot be read within `ctx.readMs` says so and
+ * host's budget for work nobody wants. Talk sessions are not checked, as they resume a finished run at a person's request and start no work. Nor is a later step of a partial run, nor a round on one that holds its next step: the tracker's integration completes a ticket when a step's pull request merges, and the start puts such a ticket back (A11-178, `undoEarlyCompletion`), so its Done is no sign that nobody wants the step. Never throws: a state that cannot be read within `ctx.readMs` says so and
  * keeps every entry, so a tracker outage never holds the board (A11-364). `ctx` is the pool's context and `entries` the queued runs about to start.
  */
 export async function withoutSettled(ctx: PoolContext, entries: readonly Entry[]): Promise<Entry[]> {
@@ -20,8 +20,8 @@ export async function withoutSettled(ctx: PoolContext, entries: readonly Entry[]
   return entries.filter(({ ticket }) => !settled.has(ticket.key));
 }
 
-/** Whether `entry` is a run whose ticket's state decides whether it starts: not a talk session, not a later step. */
-const isChecked = (entry: Entry): boolean => entry.talk !== true && (entry.review !== undefined || (entry.steps ?? []).length === 0);
+/** Whether `entry` is a run whose ticket's state decides whether it starts: not a talk session, and not a step of a partial run or a round that holds its next step. */
+const isChecked = (entry: Entry): boolean => entry.talk !== true && (entry.steps ?? []).length === 0 && entry.afterRound === undefined;
 
 /** The state type of each of `keys`, or undefined, after saying why, when the tracker could not tell within `ctx.readMs`; `ctx` is the pool's context. */
 async function readTypes(ctx: PoolContext, keys: readonly string[]): Promise<StateTypes | undefined> {

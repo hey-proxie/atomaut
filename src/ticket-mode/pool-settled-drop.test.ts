@@ -85,3 +85,13 @@ test("HEY-158: a later step of a partial run on a ticket the integration complet
   await made.pool.tick();
   assert.equal(made.entry("NBF-1").phase, "running");
 });
+
+test("HEY-158: a review round on a partial run, holding the steps that remain, is not dropped when its ticket reads Done", async () => {
+  const fake = tracker("NBF-1");
+  const made = poolFixture({ keys: ["NBF-1"], source: fake });
+  const [entry] = made.store.get().entries;
+  made.store.set({ ...made.store.get(), entries: [{ ...entry, review: [], steps: [{ step: 1, of: 3, prs: ["https://github.com/a11ign/agent-org/pull/1"] }] }] });
+  await fake.setState?.("NBF-1", "Done");
+  await made.pool.tick();
+  assert.equal(onQueue(made, "NBF-1"), true);
+});
