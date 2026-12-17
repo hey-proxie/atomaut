@@ -45,6 +45,13 @@ const day = (at: number): string => new Date(at).toISOString().slice(0, 10);
 /** The length `ms` as a row says it: whole hours as `3 h`, else as the board says a wait (`45 min`, `3 h 20 min`). PURE. */
 const lengthWords = (ms: number): string => (ms >= 3_600_000 && ms % 3_600_000 === 0 ? `${ms / 3_600_000} h` : waitedWords(ms));
 
+/** The length `ms` of a span as a row says it: under an hour to the second (`10 min 30 s`, as a 10 minute limit is breached by seconds), else as {@link lengthWords}. PURE. */
+function spanLengthWords(ms: number): string {
+  const seconds = Math.round(ms / 1_000);
+  if (seconds >= 3_600 || seconds % 60 === 0) return lengthWords(ms);
+  return seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
+}
+
 /** The rows of every registered check in `reads`, read at `now`. PURE. */
 export const spanRows = (reads: SpansRead, now: number): Check[] => reads.flatMap(({ check, read }) => rowsOf(check, read, now));
 
@@ -71,7 +78,7 @@ function undecidedWords(began: string, result: Extract<Verdict, { kind: "undecid
 /** The row of `check`, which passed with `result`: how many spans were read, and the longest. PURE. */
 function passRow(check: SpanCheck, result: Extract<Verdict, { kind: "pass" }>): Check {
   const count = `${result.count} spans read over ${WINDOW_DAYS} days`;
-  const longest = result.longest === null ? "" : `; longest ${waitedWords(result.longest.length)} (${result.longest.label})`;
+  const longest = result.longest === null ? "" : `; longest ${spanLengthWords(result.longest.length)} (${result.longest.label})`;
   return { name: check.row, ok: true, detail: `pass: ${count}${longest}`, fix: null };
 }
 
@@ -79,6 +86,6 @@ function passRow(check: SpanCheck, result: Extract<Verdict, { kind: "pass" }>): 
 function failRow(check: SpanCheck, result: Extract<Verdict, { kind: "fail" }>): Check {
   const { breach } = result;
   const still = breach.open ? ", still open" : "";
-  const detail = `fail: ${check.spanWords(breach)} from ${clock(breach.since)} on ${day(breach.since)} for ${waitedWords(breach.length)}${still}, over the ${waitedWords(check.limitMs)} limit; ${result.count} spans read`;
+  const detail = `fail: ${check.spanWords(breach)} from ${clock(breach.since)} on ${day(breach.since)} for ${spanLengthWords(breach.length)}${still}, over the ${spanLengthWords(check.limitMs)} limit; ${result.count} spans read`;
   return { name: check.row, ok: false, detail, fix: FIX_FAIL, at: breach.since };
 }

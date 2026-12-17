@@ -29,7 +29,8 @@ const ACTIVE = new Set<PoolContext>();
  * each reason and stops neither the others nor the pass, and the next pass tries again. A state directory that is not there is the board's to make, not a pass's: a read finds no file and a write is skipped, so the record stays in memory.
  */
 export function noteSpans(ctx: PoolContext, seen: Pick<SpanInput, "queue" | "at">, checks: readonly SpanCheck[] = SPAN_CHECKS): void {
-  const pass = { ctx, input: { ...seen, runs: () => poolFigures(ctx).runs } };
+  // The figures are read at the pass's own time, not at the later `ctx.now()` this runs at, so that a stall's start (and its id) is the same at every pass of it.
+  const pass = { ctx, input: { ...seen, runs: () => poolFigures({ ...ctx, now: () => seen.at }).runs } };
   KEEPING.set(ctx, (KEEPING.get(ctx) ?? Promise.resolve()).then(() => keepAll(pass, checks)));
   ACTIVE.add(ctx);
   if (!TIMERS.has(ctx)) TIMERS.set(ctx, setTimeout(() => { TIMERS.delete(ctx); void flushSpans(ctx); }, FLUSH_MS).unref());
