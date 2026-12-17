@@ -8,7 +8,7 @@
  * "OPEN" IS THE TRACKER'S SEARCH, WHICH READS OPEN TICKETS ONLY (`GET /api/search`), by the ticket's key. A key the search does not find, or finds held by another instance, is not offered, and is not searched for again for {@link RECHECK_MS}, so
  * the 70 or so tickets a week the filer may file are not searched for at every sweep turn.
  */
-import { loadLedger, WINDOW_MS, WRITER_REQUEST_PREFIX, WRITER_RUN_PREFIX } from "../board-filing/ledger.ts";
+import { loadLedger, WINDOW_MS, WRITER_REQUEST_PREFIX } from "../board-filing/ledger.ts";
 import { readSearch } from "../../mcp/board-reads.ts";
 import type { BoardClient } from "../../mcp/board-client.ts";
 import { firstLine } from "../decision-route.ts";
@@ -55,7 +55,7 @@ async function itemOf(reads: FiledReads, filing: Filing): Promise<Checked> {
 }
 
 /** Whether the ledger's entry `id` records a ticket: a request handed to the ticket writer records the id of its writer run (HEY-161), which no tracker search finds. */
-const isTicketFiling = (id: string): boolean => !id.startsWith(WRITER_REQUEST_PREFIX) && !id.startsWith(WRITER_RUN_PREFIX);
+const isTicketFiling = (id: string): boolean => !id.startsWith(WRITER_REQUEST_PREFIX);
 
 /** The tickets the filing ledger in `stateDir` records within 7 days of `now` that are not in `onBoard`, oldest first, each once; or why the ledger could not be read. */
 function recentFilings({ stateDir, now, onBoard }: FiledReads): Readonly<{ filings: Filing[] }> | Readonly<{ failure: string }> {

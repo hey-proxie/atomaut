@@ -14,6 +14,7 @@ import type { PoolContext } from "../pool-context.ts";
 import { type Entry, type Queue, type WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { ticketDir } from "../ticket-paths.ts";
 import { agentFilingHold } from "./agent-hold.ts";
+import { agentRequestsToday } from "./agent-requests.ts";
 import { loadHeld } from "./held.ts";
 import { loadLedger, utcDay } from "./ledger.ts";
 import { syncBoardFiling } from "./sweep.ts";
@@ -41,7 +42,7 @@ function boardOf(options: Readonly<{ dailyCap?: number; writer?: typeof WRITER |
     writeFileSync(join(ticketDir(settings as never, "HEY-9"), WRITER_REQUEST_FILE), text);
   };
   return { stateDir, said, wakes, write, pass: (): Promise<void> => syncBoardFiling(ctx, (line) => { said.push(line); }), advance: (ms: number): void => { clock.ms += ms; },
-    writers: (): readonly WriterRun[] => queue.value.writers ?? [], finish: (): void => { queue.value = { ...queue.value, writers: (queue.value.writers ?? []).map((run) => ({ ...run, phase: "finished" as const })) }; },
+    writers: (): readonly WriterRun[] => queue.value.writers ?? [], dismissAll: (): void => { queue.value = { ...queue.value, writers: [] }; }, finish: (): void => { queue.value = { ...queue.value, writers: (queue.value.writers ?? []).map((run) => ({ ...run, phase: "finished" as const })) }; },
     held: () => loadSignals(stateDir).filter(({ kind }) => kind === "filing-held") };
 }
 
@@ -68,7 +69,7 @@ test("HEY-161: a second pass, and one a day later, queue nothing more for the sa
   assert.equal(board.writers().length, 1);
 });
 
-test("HEY-161: a queued request is recorded in the ledger as filed with counted false, and its run as counted against the day", async () => {
+test("HEY-161: a queued request is recorded in the ledger as filed with counted false, and in the log of agent requests, which the cap counts", async () => {
   const board = boardOf();
   board.write(JSON.stringify([{ request: "One" }, { request: "Two" }]));
   await board.pass();
@@ -77,8 +78,8 @@ test("HEY-161: a queued request is recorded in the ledger as filed with counted 
   assert.equal(ledger.filed[writerRequestId("HEY-9", "One")].key, one.id);
   assert.equal(ledger.filed[writerRequestId("HEY-9", "Two")].key, two.id);
   assert.notEqual(one.id, two.id, "two requests in one millisecond have ids of their own");
-  assert.equal(ledger.perDay[utcDay(T0)], 2, "each counts once, through its run, and not again through the file's id");
-  assert.ok(`writer:${one.id}` in ledger.filed && `writer:${two.id}` in ledger.filed);
+  assert.equal(ledger.perDay[utcDay(T0)] ?? 0, 0, "the ledger counts tickets; the requests are counted by their log");
+  assert.equal(agentRequestsToday(board.stateDir, T0), 2);
 });
 
 test("HEY-161: at the daily cap an entry is held as a filing-held signal, queued nowhere, and queued on a later day", async () => {
@@ -149,12 +150,13 @@ test("HEY-161: while three requests are unfinished the entry is not queued, nor 
   assert.equal(board.writers().length, 4);
 });
 
-test("HEY-161: the entries count against the same cap the hold reads", async () => {
+test("HEY-161: the entries count against the same cap the hold reads, and still do once the person dismisses the requests", async () => {
   const board = boardOf({ dailyCap: 2 });
   board.write(JSON.stringify([{ request: "One" }, { request: "Two" }]));
   await board.pass();
-  const ledger = loadLedger(board.stateDir);
-  assert.equal(agentFilingHold({ ledger, writers: board.writers(), trackerFull: false, dailyCap: 2, now: T0 })?.why, "cap");
+  board.dismissAll();
+  const requestedToday = agentRequestsToday(board.stateDir, T0);
+  assert.equal(agentFilingHold({ ledger: loadLedger(board.stateDir), requestedToday, trackerFull: false, dailyCap: 2, now: T0 })?.why, "cap");
 });
 
 test("HEY-161: parseWriterRequests reads at most 3, trims, and names the entry it drops", () => {

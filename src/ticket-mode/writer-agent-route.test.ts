@@ -72,6 +72,15 @@ test("HEY-161: agent requests queued today count with the tickets filed, before 
   assert.equal(served.writers().length, 2);
 });
 
+test("HEY-161: a request dismissed before the filing pass runs still counts against the day", async () => {
+  const served = writerBoard(2);
+  await post(served, { request: "one", agent: "mcp" });
+  await post(served, { request: "two", agent: "mcp" });
+  served.store.set({ ...served.store.get(), writers: [] });
+  assert.deepEqual(await post(served, { request: "three", agent: "mcp" }), [429, { error: "held by the daily cap of 2 agent-filed tickets" }]);
+  assert.deepEqual(served.writers(), []);
+});
+
 test("HEY-161: with a tracker-full signal a request with agent is answered 429, and nothing is queued", async () => {
   const served = writerBoard();
   served.trackerFull();

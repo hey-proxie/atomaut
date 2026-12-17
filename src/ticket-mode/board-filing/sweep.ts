@@ -29,7 +29,8 @@ import { movedRepoOf, owningBoardDeps, type OwningBoardDeps } from "../repo-hold
 import { ticketDir } from "../ticket-paths.ts";
 import { noteFiled, noteRefused } from "../tracker-upkeep/sweep.ts";
 import { fileWith, LIMIT_REFUSAL, type TrackerWriteDeps } from "../tracker-write-route.ts";
-import { agentFilingHold, type HoldReason, isTrackerFull, withAgentRuns } from "./agent-hold.ts";
+import { agentFilingHold, type HoldReason, isTrackerFull } from "./agent-hold.ts";
+import { agentRequestsToday } from "./agent-requests.ts";
 import { coveredBy } from "./covering.ts";
 import { type Candidate, candidatesOf, decisionOf, descriptionOf, titleOf } from "./detectors.ts";
 import { type Finding, findingHash, readFindings } from "./found.ts";
@@ -161,7 +162,6 @@ class FilingPass {
 
   /** The detector items, then the findings, then the held signals written: a pass that fails part way leaves the last pass's held signals as they were. */
   async run(): Promise<void> {
-    this.recordAgentRuns();
     await this.fileCandidates();
     await this.fileFindings();
     await this.settleMerged();
@@ -171,12 +171,6 @@ class FilingPass {
   /** The ledger written, when it changed. */
   saveLedger(): void {
     if (JSON.stringify(this.loaded) !== JSON.stringify(this.ledger)) saveLedger(this.ctx.settings.stateDir, this.ledger);
-  }
-
-  /** The agent writer runs the ledger does not hold yet, recorded as counted against the day they were queued on (`agent-hold.ts`). */
-  private recordAgentRuns(): void {
-    const next = withAgentRuns(this.ledger, this.ctx.store.get().writers ?? [], this.at);
-    if (next !== this.ledger) this.record(() => next);
   }
 
   /** Each detector item, the oldest first, filed or held when it is due. */
@@ -232,7 +226,7 @@ class FilingPass {
    */
   private holdReason(id: string): HoldReason | null {
     const { dailyCap } = this.ctx.settings.filing;
-    return agentFilingHold({ ledger: this.ledger, writers: this.ctx.store.get().writers ?? [], trackerFull: this.full, dailyCap: this.marked.released.has(id) ? Infinity : dailyCap, now: this.at });
+    return agentFilingHold({ ledger: this.ledger, requestedToday: agentRequestsToday(this.ctx.settings.stateDir, this.at), trackerFull: this.full, dailyCap: this.marked.released.has(id) ? Infinity : dailyCap, now: this.at });
   }
 
   /**

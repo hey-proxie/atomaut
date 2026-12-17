@@ -19,7 +19,8 @@ import { WRITER_REQUEST_CHARS } from "../writer-limits.ts";
 import { agentFilingHold, type HoldReason } from "./agent-hold.ts";
 import { parsedArray, readRunFile } from "./found.ts";
 import type { HeldMeta } from "./held.ts";
-import { type FilingLedger, withFiled, WRITER_RUN_PREFIX } from "./ledger.ts";
+import { logAgentRequest, agentRequestsToday } from "./agent-requests.ts";
+import { type FilingLedger, withFiled } from "./ledger.ts";
 
 /** The file's name in a ticket's folder. */
 export const WRITER_REQUEST_FILE = "writer-request.json";
@@ -95,13 +96,13 @@ function settle(pass: RequestsPass, asked: Asked, queued: AgentQueued): void {
 }
 
 /**
- * `ledger` with the request `id` recorded as filed under the run `runId`, which counts against the day, not the request.
+ * `ledger` with the request `ids.id` recorded as filed under the writer run `ids.runId`, not counted: the day's cap counts the request through the log of agent requests.
  * @param ledger the filing ledger
  * @param ids the request's id, and the id of the writer run it was queued as
  * @param now the time (ms)
  */
 const recordedAs = (ledger: FilingLedger, ids: Readonly<{ id: string; runId: string }>, now: number): FilingLedger =>
-  withFiled(withFiled(ledger, ids.id, { key: ids.runId, now, counted: false }), `${WRITER_RUN_PREFIX}${ids.runId}`, { key: ids.runId, now, counted: true });
+  withFiled(ledger, ids.id, { key: ids.runId, now, counted: false });
 
 /**
  * Hold the request of the run `asked.key`, which `why` holds: a `filing-held` signal and an entry of the held filings.
@@ -176,7 +177,7 @@ const isNameOfOneLine = (value: unknown): value is string => typeof value === "s
 
 /** What queueing an agent's request needs of a board: the settings it reads, the queue's store, the saved writer choice, the clock and the wake. */
 export type AgentQueue = Readonly<{
-  settings: Pick<TicketSettings, "writer" | "filing">;
+  settings: Pick<TicketSettings, "writer" | "filing" | "stateDir">;
   store: Readonly<{ get: () => Queue; set: (next: Queue) => void }>;
   choice: () => Readonly<{ writerModel?: string; writerEffort?: string }>;
   now: () => number;
@@ -200,7 +201,7 @@ export function queueAgentWriterRequest(board: AgentQueue, ask: AgentAsk): Agent
   if (settings.writer === null) throw new Error("this machine names no tickets.writer, so it writes no tickets: name one in the host file");
   const queue = store.get();
   const dailyCap = ask.released === true ? Infinity : settings.filing.dailyCap;
-  const held = agentFilingHold({ ledger: ask.ledger, writers: queue.writers ?? [], trackerFull: ask.trackerFull, dailyCap, now: board.now() });
+  const held = agentFilingHold({ ledger: ask.ledger, requestedToday: agentRequestsToday(settings.stateDir, board.now()), trackerFull: ask.trackerFull, dailyCap, now: board.now() });
   const saved = board.choice();
   const run = { request: ask.request, mode: "quick", placement: "auto", form: {}, model: saved.writerModel ?? settings.writer.model, effort: saved.writerEffort ?? settings.writer.effort, agent: ask.agent } as const;
   return held === null ? { id: queued(board, queue, run) } : { held };
@@ -216,6 +217,7 @@ function queued(board: AgentQueue, queue: Queue, run: Omit<Parameters<typeof que
   const at = board.now();
   const id = freshId(queue, at);
   board.store.set(queueWriter(queue, { ...run, id }, at));
+  logAgentRequest(board.settings.stateDir, id, at);
   board.wake();
   return id;
 }
