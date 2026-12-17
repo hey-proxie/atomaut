@@ -1,5 +1,5 @@
 // @ts-check
-// module: the code host contract, version 4.11 -- what ticket mode asks of the place pull requests live (A11-158)
+// module: the code host contract, version 4.12 -- what ticket mode asks of the place pull requests live (A11-158)
 //
 // A TYPE FILE: it imports nothing at run time. It is SYNCHRONOUS, because the readers of it are, EXCEPT THE READS THE INSTANCE'S LOOP MAKES ON A SWEEP (contract 2.0), THE REVIEW CLAIM'S TWO CALLS (3.0) AND THE OPERATIONS IT MAKES ON AN EVENT (4.0), which answer a promise: the ticket port's gate (`ticket-port/port.ts`) and ticket
 // mode's injected `gh: (args) => string` (`pool-context.ts`). It is written from the GitHub operations ticket mode makes today, and carries `CodeHostPort`'s four
@@ -74,8 +74,8 @@ import type { RepoPathRead } from "./code-host-repo-path.ts";
 
 export type { ChangeFacts, ChangeRef, CodeHostEvent, CodeHostEventKind, CodeHostPort, CodeHostRows };
 
-/** The code host contract's version, `<major>.<minor>`: a minor only adds, and a major breaks (`src/plugins/version.ts`). 4.9 (HEY-82) adds the optional `Review.body`; 4.10 (HEY-109) adds the optional `currentRepositoryName`; 4.11 (HEY-23) adds the optional `readStackSettles`. */
-export const CODE_HOST_CONTRACT_VERSION = "4.11";
+/** The code host contract's version, `<major>.<minor>`: a minor only adds, and a major breaks (`src/plugins/version.ts`). 4.9 (HEY-82) adds the optional `Review.body`; 4.10 (HEY-109) adds the optional `currentRepositoryName`; 4.11 (HEY-23) adds the optional `readStackSettles`; 4.12 (HEY-171) adds the optional `readPullMerge`. */
+export const CODE_HOST_CONTRACT_VERSION = "4.12";
 
 /** The account the host's dependency bot opens its pull requests as (contract 1.19): the only author {@link CodeHost.openDependencyPulls} returns. */
 export const DEPENDENCY_PULL_AUTHOR = "dependabot[bot]";
@@ -297,6 +297,12 @@ export type WorkflowRunBrief = Readonly<{ workflow: string; name: string; runId:
 /** A pull request that names a ticket's key (contract 1.18): where it is, its repository (`owner/name`), its state as the host says it, and its body, which is where a `Closes`, `Refs` or `Partial:` line says what it does for the ticket. */
 export type NamingPull = Readonly<{ url: string; repo: string; state: "open" | "merged" | "closed"; body: string }>;
 
+/**
+ * When and how a pull request ended, as the host reads it (contract 4.12, HEY-171): `state` as the host says it, `mergedAt` and `closedAt` as ISO times (null while it has not merged, or closed), and `mergeCommit` the full SHA of the commit that
+ * merged it (null when the host does not say).
+ */
+export type PullMerge = Readonly<{ state: "open" | "merged" | "closed"; mergedAt: string | null; mergeCommit: string | null; closedAt: string | null }>;
+
 /** The pull request to hand to the arm bot (contract 1.16): its repository, `owner/name`, and its number. */
 export type StackMergeRequest = Readonly<{ repo: string; number: number }>;
 
@@ -502,6 +508,11 @@ export interface CodeHost extends CodeHostPort {
   peekReviewState?(url: string): ReviewState | null;
   /** The pull request's state, `OPEN`, `MERGED` or `CLOSED`, or null when the host does not say. */
   readPullState(url: string): Promise<string | null>;
+  /**
+   * OPTIONAL (contract 4.12, HEY-171). How the pull request at `url` ended: its state, the time it merged or closed and the commit that merged it, as a {@link PullMerge}, or null for "could not ask": an address that is no pull request of the host, a refused read and an
+   * answer it cannot read are all null, never "it is open". It is a light read of the one pull request, not the full record. A host without it is read as one that can say only `readPullState`, and the board then records a merge with no commit and no time.
+   */
+  readPullMerge?(url: string): Promise<PullMerge | null>;
   /** The URLs of a repository's open pull requests, or null for "could not ask" (a list at its limit is also null). */
   openPullUrlsOf(repository: string): Promise<string[] | null>;
   /**

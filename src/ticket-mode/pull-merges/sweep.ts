@@ -1,0 +1,242 @@
+// @ts-check
+/**
+ * A merged pull request is recorded wherever its run is read (HEY-171).
+ *
+ * On 2026-12-17 two pull requests merged, and an hour later their runs still read `ready-pr`: the tracker did not link the pull requests, no run log line named the commit, and `outcome.json` said "Opened PR 121". One pass per tracker refresh,
+ * run among the board's signals (`board-signals/sweep.ts`), does three things for each FINISHED run, in order:
+ *   1. asks the code host about a pull request the tracker still reads as open, and records a merge or a close it finds, for every kind of outcome (`adoptNamingPulls` asks only for a `needs-human` run);
+ *   2. adds the commit and the time to each `merged` event of the run's log, once;
+ *   3. writes the pull requests that ended into the run's `outcome.json` (`outcome-file.ts`), once every one of them has.
+ * THE FIRST TWO ASK THE CODE HOST, SO EACH IS BOUNDED: a pull request is asked at most every ten minutes and only once its run has been finished for ten, and one pass makes at most {@link MAX_READS} reads, so the first refresh after an upgrade,
+ * which finds every old `merged` event without a commit, reads them over a few refreshes and never in one burst.
+ */
+import { join } from "node:path";
+import { attempt, attemptAsync, messageOf } from "../../lib/attempt.ts";
+import type { CodeHost, PullMerge } from "../../plugins/contracts/code-host.ts";
+import { pullLabel } from "../board-view/pull-label.ts";
+import { pullsOf } from "../board-view/view-types-and-filters.ts";
+import { OUTCOME_FILE } from "../outcome.ts";
+import type { PoolContext } from "../pool-context.ts";
+import { log, runPlace, update } from "../pool-state.ts";
+import { replace, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { logEvent, logHas, logOf, markMergedWith } from "../queue/run-log.ts";
+import { settledPulls, writeSettled } from "./outcome-file.ts";
+
+/** How long a pull request the tracker reads open is left unasked after the code host was asked about it, and how long its run must have been finished before the host is asked at all, in ms. */
+export const OPEN_READ_MS = 10 * 60_000;
+
+/** The most pull requests the code host is asked about in one pass. */
+export const MAX_READS = 10;
+
+/** What the pass remembers between refreshes, in memory: when each open pull request was last asked about, when each closed pull request closed, and the lists last written or found in each run's file. A restart asks again, and nothing is written twice. */
+type Memory = Readonly<{ askedAt: Map<string, number>; closedTimes: Map<string, string | null>; written: Map<string, string> }>;
+
+/** The reads one pass may still make. */
+class Budget {
+  private left = MAX_READS;
+
+  /** Whether one more read may be made, which it counts. */
+  take(): boolean {
+    if (this.left <= 0) return false;
+    this.left -= 1;
+    return true;
+  }
+}
+
+/** What a pass works on: the pool, what it remembers, and its budget. */
+type Pass = Readonly<{ ctx: PoolContext; memory: Memory; budget: Budget }>;
+
+/** A pull request of a run: the ticket's key and the pull request's address. */
+type Pull = Readonly<{ key: string; url: string }>;
+
+/** A pull request the host read as ended, to record: where, what it read, and the time of the record. */
+type Ended = Readonly<{ pull: Pull; read: PullMerge; at: number }>;
+
+/** What the host said of a merge it was not asked about: nothing. */
+const NOT_SAID = { commit: null, mergedAt: null };
+
+/**
+ * The source of the board's signals that records a merge: see the header. It writes no signal. A failure of one read is logged and the next is made.
+ * @param ctx the pool
+ */
+export async function syncPullMerges(ctx: PoolContext): Promise<void> {
+  const pass: Pass = { ctx, memory: memoryOf(ctx), budget: new Budget() };
+  for (const entry of finishedRuns(ctx)) await adoptOpenReads(pass, entry);
+  for (const entry of finishedRuns(ctx)) await addMergeFacts(pass, entry);
+  for (const entry of finishedRuns(ctx)) writeOutcomeFile(pass, entry);
+}
+
+/**
+ * Ask the code host about each pull request of `entry` the tracker still reads as open, when its run has been finished for {@link OPEN_READ_MS}, and record the merge or the close it reads. A state the tracker already reads as ended stands.
+ * @param pass what the pass works on
+ * @param entry the finished run
+ */
+async function adoptOpenReads(pass: Pass, entry: Entry): Promise<void> {
+  if (pass.ctx.now() - (entry.finishedAt ?? pass.ctx.now()) < OPEN_READ_MS) return;
+  const open = pullsOf(entry).filter(({ url }) => entry.pullStates?.[url] !== "merged" && entry.pullStates?.[url] !== "closed");
+  for (const { url } of open) await adoptOne(pass, { key: entry.ticket.key, url });
+}
+
+/**
+ * Ask the code host about one open pull request, if it is due and the pass has a read left, and record what it reads.
+ * @param pass what the pass works on
+ * @param pull the pull request
+ */
+async function adoptOne(pass: Pass, pull: Pull): Promise<void> {
+  if (!askDue(pass, pull.url)) return;
+  const read = await readEnded(pass.ctx, pull.url);
+  if (read !== null && read.state !== "open") recordEnded(pass, { pull, read, at: pass.ctx.now() });
+}
+
+/**
+ * Whether the host may be asked about the pull request at `url` now: it was not asked in the last {@link OPEN_READ_MS}, and the pass has a read left. When it may, the time is kept, so a pull request the host keeps failing to read cannot take the budget
+ * of every pass from the ones behind it.
+ * @param pass what the pass works on
+ * @param url the pull request's address
+ */
+function askDue(pass: Pass, url: string): boolean {
+  const last = pass.memory.askedAt.get(url);
+  const askedRecently = last !== undefined && pass.ctx.now() - last < OPEN_READ_MS;
+  if (askedRecently || !pass.budget.take()) return false;
+  pass.memory.askedAt.set(url, pass.ctx.now());
+  return true;
+}
+
+/**
+ * How the pull request at `url` ended, as the code host says it, or null when it cannot be asked. A host without `readPullMerge` is asked `readPullState`, which names the state alone.
+ * @param ctx the pool
+ * @param url the pull request's address
+ */
+async function readEnded(ctx: PoolContext, url: string): Promise<PullMerge | null> {
+  const asked = await attemptAsync(() => askHost(ctx.codeHost, url));
+  if (!asked.ok) log(`pull merges: ${pullLabel(url)} could not be read from the code host: ${messageOf(asked.error)}`);
+  return asked.ok ? asked.value : null;
+}
+
+/**
+ * The code host's answer for the pull request at `url`, from `readPullMerge` or, for a host without it, from `readPullState`.
+ * @param codeHost the board's code host plugin
+ * @param url the pull request's address
+ */
+async function askHost(codeHost: CodeHost, url: string): Promise<PullMerge | null> {
+  if (codeHost.readPullMerge !== undefined) return codeHost.readPullMerge(url);
+  const state = (await codeHost.readPullState(url))?.toLowerCase();
+  return state === "open" || state === "merged" || state === "closed" ? { state, mergedAt: null, mergeCommit: null, closedAt: null } : null;
+}
+
+/**
+ * Record that a pull request ended as the host reads it: its state in the run's `pullStates` and, for a merge, one `merged` event with its commit and time. The queue is read again, since the host was asked in between. A close's time is kept for
+ * the run's outcome file.
+ * @param pass what the pass works on
+ * @param ended the pull request, what the host read of it, and the time
+ */
+function recordEnded(pass: Pass, ended: Ended): void {
+  if (ended.read.state === "closed") pass.memory.closedTimes.set(ended.pull.url, ended.read.closedAt);
+  update(pass.ctx, (queue) => withEnded(queue, ended));
+  log(`${ended.pull.key}: ${pullLabel(ended.pull.url)} ${ended.read.state} (read from the code host, the tracker still read it open)`);
+}
+
+/**
+ * `queue` with the pull request's state recorded in its run, and, for a merge the log has not seen, a `merged` event. PURE.
+ * @param queue the queue of runs
+ * @param ended the pull request, what the host read of it, and the time
+ */
+function withEnded(queue: Queue, ended: Ended): Queue {
+  const { pull, read } = ended;
+  const state = read.state === "merged" ? "merged" : "closed";
+  const recorded = replace(queue, pull.key, (entry) => ({ ...entry, pullStates: { ...entry.pullStates, [pull.url]: state } }));
+  if (state === "closed" || logHas(recorded, pull.key, (event) => event.kind === "merged" && event.url === pull.url)) return recorded;
+  return logEvent(recorded, pull.key, ended.at, { kind: "merged", url: pull.url, commit: read.mergeCommit, mergedAt: read.mergedAt });
+}
+
+/**
+ * Add the commit and the time to each `merged` event of `entry`'s log that has none, and read when each closed pull request of the run closed.
+ * @param pass what the pass works on
+ * @param entry the finished run
+ */
+async function addMergeFacts(pass: Pass, entry: Entry): Promise<void> {
+  const { key } = entry.ticket;
+  const unread = logOf(pass.ctx.store.get(), key).flatMap((event) => (event.kind === "merged" && event.commit === undefined ? [event.url] : []));
+  for (const url of unread) await amendMerge(pass, { key, url });
+  const closed = pullsOf(entry).map(({ url }) => url).filter((url) => entry.pullStates?.[url] === "closed" && !pass.memory.closedTimes.has(url));
+  for (const url of closed) await readClosedTime(pass, url);
+}
+
+/**
+ * Amend the `merged` event of one pull request with one read of the host. A read that fails, or says the pull request has not merged, leaves the event for the next refresh; one that answers no commit records null, so it is not asked again. A host
+ * without `readPullMerge` is asked nothing: it records null for both.
+ * @param pass what the pass works on
+ * @param pull the pull request
+ */
+async function amendMerge(pass: Pass, pull: Pull): Promise<void> {
+  const { ctx } = pass;
+  if (ctx.codeHost.readPullMerge === undefined) update(ctx, (queue) => markMergedWith(queue, pull, NOT_SAID));
+  else if (askDue(pass, pull.url)) await amendFromHost(pass, pull);
+}
+
+/**
+ * Read the host for the merge of `pull` and amend its `merged` event with what it says.
+ * @param pass what the pass works on
+ * @param pull the pull request
+ */
+async function amendFromHost(pass: Pass, pull: Pull): Promise<void> {
+  const read = await readEnded(pass.ctx, pull.url);
+  if (read?.state === "merged") update(pass.ctx, (queue) => markMergedWith(queue, pull, { commit: read.mergeCommit, mergedAt: read.mergedAt }));
+}
+
+/**
+ * Keep when the closed pull request at `url` closed, from one read of the host: null for a host that cannot say. A read that fails is tried again at the next refresh.
+ * @param pass what the pass works on
+ * @param url the pull request's address
+ */
+async function readClosedTime(pass: Pass, url: string): Promise<void> {
+  if (pass.ctx.codeHost.readPullMerge === undefined) pass.memory.closedTimes.set(url, null);
+  else if (askDue(pass, url)) await keepClosedTime(pass, url);
+}
+
+/**
+ * Read the host for when the pull request at `url` closed, and keep it.
+ * @param pass what the pass works on
+ * @param url the pull request's address
+ */
+async function keepClosedTime(pass: Pass, url: string): Promise<void> {
+  const read = await readEnded(pass.ctx, url);
+  if (read !== null) pass.memory.closedTimes.set(url, read.closedAt);
+}
+
+/**
+ * Write the pull requests of `entry` that ended into its run's `outcome.json`, once every one of them has and what the file records of each is known. Only a finished run's file is written, and never a batch's, which several tickets share. A
+ * write that fails is logged and tried again at the next refresh.
+ * @param pass what the pass works on
+ * @param entry the finished run
+ */
+function writeOutcomeFile(pass: Pass, entry: Entry): void {
+  const { ctx, memory } = pass;
+  const key = entry.ticket.key;
+  const settled = entry.batch === undefined ? settledPulls(entry, logOf(ctx.store.get(), key), memory.closedTimes) : null;
+  if (settled === null || memory.written.get(key) === JSON.stringify(settled)) return;
+  const written = attempt(() => writeSettled(join(runPlace(ctx, entry).dir, OUTCOME_FILE), settled));
+  if (!written.ok) log(`pull merges: ${key}'s ${OUTCOME_FILE} could not be written: ${messageOf(written.error)}; it is tried again at the next refresh`);
+  else memory.written.set(key, JSON.stringify(settled));
+  if (written.ok && written.value) log(`${key}: ${OUTCOME_FILE} records ${settled.merged.length} merged and ${settled.closed.length} closed pull requests`);
+}
+
+/**
+ * The finished runs of `ctx`'s queue now.
+ * @param ctx the pool
+ */
+const finishedRuns = (ctx: PoolContext): Entry[] => ctx.store.get().entries.filter((entry) => entry.phase === "finished");
+
+const memories = new WeakMap<PoolContext, Memory>();
+
+/**
+ * What the pass of `ctx` remembers: made when it is first asked for.
+ * @param ctx the pool
+ */
+function memoryOf(ctx: PoolContext): Memory {
+  const kept = memories.get(ctx);
+  if (kept !== undefined) return kept;
+  const made: Memory = { askedAt: new Map(), closedTimes: new Map(), written: new Map() };
+  memories.set(ctx, made);
+  return made;
+}

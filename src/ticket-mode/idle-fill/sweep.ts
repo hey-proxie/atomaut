@@ -9,7 +9,7 @@ import { firstLine } from "../dependency-updates/context.ts";
 import { inWork, takenState } from "../pick-taken.ts";
 import { find, type Queue, type RunChoice } from "../queue/queue-entries-and-outcomes.ts";
 import type { QueuedOrigin } from "../queue/run-log.ts";
-import { logOf } from "../queue/run-log.ts";
+import { leftToAPerson } from "../queue/run-log.ts";
 import type { Blocker, Ticket, TicketSource } from "../source.ts";
 import { chooseFill, IDLE_AFTER_MS, idleSlots, inFillOrder, isOpenBlocker, notReadyReason } from "./detect.ts";
 import { queuedToday, withQueued, type LedgerStore } from "./ledger.ts";
@@ -159,17 +159,6 @@ async function readyTickets(deps: IdleFillDeps, read: ReadyRead): Promise<Ticket
   const blockers: ReadonlyMap<string, readonly Blocker[]> = deps.source.blockers === undefined || keys.length === 0 ? new Map() : await deps.source.blockers(keys);
   const unblocked = own.filter((ticket) => !(blockers.get(ticket.key) ?? []).some(isOpenBlocker));
   return inFillOrder(await notTaken(deps, unblocked));
-}
-
-/**
- * Whether the last thing that happened to the ticket's run on this board left the ticket to a person: the run ended with a `needs-human` outcome (the run log does not keep which item of the escalation list it named, so every such end counts),
- * or a person took the queued run off the board. PURE.
- * @param queue the queue, whose run log is read
- * @param key the ticket's key
- */
-function leftToAPerson(queue: Queue, key: string): boolean {
-  const last = logOf(queue, key).findLast(({ kind }) => kind === "finished" || kind === "queued" || kind === "started" || kind === "removed");
-  return last?.kind === "removed" || (last?.kind === "finished" && last.outcome === "needs-human");
 }
 
 /**

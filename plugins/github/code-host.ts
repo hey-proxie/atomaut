@@ -22,6 +22,7 @@ import { openPullUrlsOf } from "./open-pulls.ts";
 import { createRepositories } from "./repositories.ts";
 import { pullOf as pullAt, readOwnLoginAsync, readPullFeedback } from "./pull-feedback.ts";
 import { readClosedWorkAsync, readOpenWorkAsync } from "./closed-work.ts";
+import { readPullMerge } from "./pull-merge.ts";
 import { readPullRecord } from "./pull-record.ts";
 import { readRepoPathAsync } from "./repo-file.ts";
 import { readMergeFlowAsync } from "./merge-flow.ts";
@@ -92,6 +93,7 @@ export function createCodeHost(rawDeps: PluginDeps, settle: ArmMergeSeams = {}, 
     readReviewState: (url, options) => reviews.state(url, deps.policy, options),
     peekReviewState: (url) => reviews.peek(url),
     readPullState: (url) => reviews.pullState(url),
+    readPullMerge: (url) => readPullMerge(url, ghAsync),
     readMergedFindings: (url) => readMergedFindings(url, snapshots, restAsync),
     readClosedWork: (url) => readClosedWorkAsync(url, ghAsync),
     readOpenWork: (url) => readOpenWorkAsync(url, ghAsync),

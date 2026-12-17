@@ -1,7 +1,7 @@
 // @ts-check
 /**
  * The board-signals sweep (A11-533): each tracker refresh asks every source of the board's signals to write its list. Each source is its own file and fills its own stub: the tracker's issue limit (A11-535) workflows
- * that never start (A11-534), open pull requests no ticket holds that a review or a red check has blocked (A11-542), any run or pull request with no new event for longer than its stall timeout (A11-552), a target a project's reading misses two periods running (A11-548), and a queued run held because its repository moved (HEY-138). The sources run one after the other, so no two write `board-signals.json` at once. A source that fails is logged, and never stops the next.
+ * that never start (A11-534), open pull requests no ticket holds that a review or a red check has blocked (A11-542), any run or pull request with no new event for longer than its stall timeout (A11-552), a target a project's reading misses two periods running (A11-548), and a queued run held because its repository moved (HEY-138). Two passes that write no signal of their own kind run here too, since this runs once for each tracker refresh, after its reads: a merged pull request recorded in its run's log and `outcome.json` (`pull-merges`, HEY-171), and a ticket queued by itself once its last blocker is done, with `unblocked-idle` for one that is not (`unblocked`, HEY-171). The sources run one after the other, so no two write `board-signals.json` at once. A source that fails is logged, and never stops the next.
  */
 import type { PoolContext } from "../pool-context.ts";
 import { log, messageOf } from "../pool-state.ts";
@@ -12,6 +12,8 @@ import { syncRepoMoves } from "../repo-holds/moved-signals.ts";
 import { syncStalls } from "../stalls/sweep.ts";
 import { syncTicketlessPulls } from "../ticketless-pulls/sweep.ts";
 import { syncWorkflowStartups } from "../workflow-startups/sweep.ts";
+import { syncPullMerges } from "../pull-merges/sweep.ts";
+import { syncUnblocked } from "../unblocked/sweep.ts";
 
 /** A source of the board's signals: the name a failure is logged under, and what writes its list. */
 export type BoardSignalSourceRun = Readonly<{ name: string; sync: (ctx: PoolContext) => Promise<void> }>;
@@ -24,6 +26,8 @@ const SOURCES: readonly BoardSignalSourceRun[] = [
   { name: "approval coverage", sync: syncApprovalCoverage },
   { name: "readings", sync: syncReadings },
   { name: "repo moves", sync: (ctx) => syncRepoMoves(ctx) },
+  { name: "pull merges", sync: syncPullMerges },
+  { name: "unblocked", sync: syncUnblocked },
   { name: "stalls", sync: syncStalls },
 ];
 

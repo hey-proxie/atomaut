@@ -19,6 +19,8 @@ import { DEPENDENCY_PULL_AUTHOR, type ChangeRef, type CiRun, type ClosedCommit, 
 /** A pull request as the fake holds it. */
 export type FakePull = {
   repository: string; number: number; state: "open" | "merged" | "closed"; base: string; head: string; files: string[];
+  /** When and how the pull request ended (contract 4.12): what `readPullMerge` answers beside its state. A pull request given none merged or closed at no time the fake knows, and has no merge commit. */
+  ended?: { mergedAt?: string; mergeCommit?: string; closedAt?: string };
   /** What the pull request found, once it has merged (A11-167). */
   findings?: MergedFindings;
   /** What the pull request still holds that is not on its base (contract 1.20): its branch's name, its commits and the files they change. One that is given none holds nothing: everything it held is on its base. */
@@ -562,7 +564,7 @@ function repositoryNamesOf(names: ReadonlyMap<string, string | null>, calls: str
 
 /** The reads of pull requests: `null` for one the fake was never given, as a host does that cannot read it. */
 function readsOf(pulls: Pulls, repositories: Set<string>, defaultBranches: Map<string, DefaultBranchRed>, login: string | null, calls: string[]):
-  Pick<CodeHost, "readOwnLogin" | "readPullFeedback" | "readDefaultBranchRed" | "readReplies" | "readReviewState" | "peekReviewState" | "readPullState" | "readMergedFindings" | "openPullUrlsOf" | "pullsNaming" | "openDependencyPulls" | "readChange" | "refreshPull"> {
+  Pick<CodeHost, "readOwnLogin" | "readPullFeedback" | "readDefaultBranchRed" | "readReplies" | "readReviewState" | "peekReviewState" | "readPullState" | "readPullMerge" | "readMergedFindings" | "openPullUrlsOf" | "pullsNaming" | "openDependencyPulls" | "readChange" | "refreshPull"> {
   return {
     refreshPull(url) {
       calls.push(`refreshPull ${url}`);
@@ -601,6 +603,13 @@ function readsOf(pulls: Pulls, repositories: Set<string>, defaultBranches: Map<s
     async readPullState(url) {
       calls.push(`readPullState ${url}`);
       return pulls.get(url)?.state.toUpperCase() ?? null;
+    },
+    async readPullMerge(url) {
+      calls.push(`readPullMerge ${url}`);
+      const pull = pulls.get(url);
+      if (pull === undefined) return null;
+      const { mergedAt = null, mergeCommit = null, closedAt = null } = pull.ended ?? {};
+      return { state: pull.state, mergedAt: pull.state === "merged" ? mergedAt : null, mergeCommit: pull.state === "merged" ? mergeCommit : null, closedAt: pull.state === "open" ? null : closedAt };
     },
     async readMergedFindings(url) {
       calls.push(`readMergedFindings ${url}`);

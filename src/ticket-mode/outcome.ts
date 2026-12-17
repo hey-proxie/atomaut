@@ -30,14 +30,26 @@ export type Checked =
 /** The field every kind may carry beside its own: the plan step the worker is on (A11-219). */
 const STEP_KEY = "currentStep";
 
+/**
+ * The fields the BOARD writes into a finished run's file beside what the worker wrote (HEY-171): the pull requests that merged, each with its address, the commit that merged it and when (ISO), and the pull requests closed unmerged, each with its address and when.
+ * The worker never writes them, the kind is never changed by them, and every kind may carry them, so a file the board rewrote reads as exact.
+ */
+export const BOARD_KEYS = ["merged", "closed"] as const;
+
+/** A pull request of a run that merged, as the board records it in the run's outcome file: where, the full SHA of the commit that merged it, and when (ISO), each null when the code host did not say. */
+export type MergedPull = Readonly<{ url: string; commit: string | null; at: string | null }>;
+
+/** A pull request of a run that closed unmerged, as the board records it in the run's outcome file: where, and when (ISO) when the code host said. */
+export type ClosedPull = Readonly<{ url: string; at: string | null }>;
+
 /** The fields a pull request outcome's contract names, and the one a near miss may carry instead of `prs`. */
-const PULL_KEYS = ["prs", "reason", "partial", STEP_KEY];
+const PULL_KEYS = ["prs", "reason", "partial", STEP_KEY, ...BOARD_KEYS];
 
 /** The fields a reason-bearing outcome's contract names: its reason, and the edit a kind may carry. */
-const REASON_KEYS = ["reason", "edit", "escalation", STEP_KEY];
+const REASON_KEYS = ["reason", "edit", "escalation", STEP_KEY, ...BOARD_KEYS];
 
 /** The fields a `working` outcome's contract names beside its reason: what it waits on (a job, or the events the board reads) and the time it expects to be woken by (A11-236, A11-245). */
-const WORKING_KEYS = ["reason", "waitingOn", "until", STEP_KEY];
+const WORKING_KEYS = ["reason", "waitingOn", "until", STEP_KEY, ...BOARD_KEYS];
 
 /** The kinds that may carry a proposed edit (A11-91): the three in which the worker has read its ticket closely. */
 const EDIT_KINDS: ReadonlySet<string> = new Set(["done", "checked", "needs-human"]);
@@ -171,7 +183,7 @@ export function rereadOutcome(text: string): Checked {
     case "working":
       return workingOutcome(value);
     case "wrong-repo":
-      return nonEmpty(value.where) ? accept({ kind, where: value.where }) : refuse(`wrong-repo needs where: a string, ${wroteInstead(value, "where", ["where", STEP_KEY])}`);
+      return nonEmpty(value.where) ? accept({ kind, where: value.where }) : refuse(`wrong-repo needs where: a string, ${wroteInstead(value, "where", ["where", STEP_KEY, ...BOARD_KEYS])}`);
     case "reviewed":
       // A review run's pull requests are the ones the person approved, which the pool holds: `settle` puts them in.
       return accept({ kind, prs: [] });
@@ -206,7 +218,7 @@ function wrote(value: unknown): string {
  * A `done`: a reason, and evidence with one non-empty line per Done-when item (ADR 0021/0047: a prediction never fills an evidence field). PURE.
  */
 function doneOutcome(object: Record<string, unknown>, edit: ProposedEdit | undefined): Checked {
-  const known = ["reason", "evidence", "edit", STEP_KEY];
+  const known = ["reason", "evidence", "edit", STEP_KEY, ...BOARD_KEYS];
   const { reason, evidence } = object;
   if (!nonEmpty(reason)) return refuse(`done needs reason: a string, ${wroteInstead(object, "reason", known)}`);
   if (!Array.isArray(evidence)) return refuse(`done needs evidence: a list of lines, one per Done-when item, ${wroteInstead(object, "evidence", known)}`);

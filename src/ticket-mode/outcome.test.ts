@@ -200,3 +200,17 @@ test("A11-219: a refusal of the contract's own field does not name currentStep a
   assert.equal(refusal(JSON.stringify({ kind: "checked", currentStep: 2 })), "checked needs reason: a string, you wrote no reason");
   assert.equal(refusal(JSON.stringify({ kind: "ready-pr", currentStep: 2 })), "ready-pr needs prs: [{repo, url}], you wrote no prs");
 });
+
+test("HEY-171: the fields the board writes into a finished run's file are the contract's own: a refusal never names them as extra, and every kind reads exact with them", () => {
+  assert.equal(refusal(JSON.stringify({ kind: "checked", merged: [], closed: [] })), "checked needs reason: a string, you wrote no reason");
+  assert.equal(refusal(JSON.stringify({ kind: "wrong-repo", merged: [{ url: "u", commit: null, at: null }] })), "wrong-repo needs where: a string, you wrote no where");
+  const lists = { merged: [{ url: "https://github.com/o/r/pull/1", commit: "a".repeat(40), at: "2026-12-17T11:42:10Z" }], closed: [{ url: "https://github.com/o/r/pull/2", at: null }] };
+  for (const written of [{ kind: "ready-pr", prs: [{ repo: "r", url: "https://github.com/o/r/pull/1" }], reason: "r" }, { kind: "checked", reason: "r" }, { kind: "needs-human", reason: "r", escalation: "access" }, { kind: "working", reason: "r" }, { kind: "wrong-repo", where: "o/r" }]) {
+    const checked = checkOutcome(JSON.stringify({ ...written, ...lists }));
+    assert.deepEqual([checked.ok && checked.exact, checked.ok && checked.outcome.kind], [true, written.kind], written.kind);
+  }
+});
+
+test("HEY-171: an invalid done the board rewrote names only what is wrong, not the fields the board wrote", () => {
+  assert.equal(refusal(JSON.stringify({ kind: "done", reason: "r", merged: [], closed: [] })), "done needs evidence: a list of lines, one per Done-when item, you wrote no evidence");
+});

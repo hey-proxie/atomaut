@@ -57,9 +57,9 @@ export type AnsweredBy = "respond" | "approve" | "talk" | "answer" | "terminal";
 export type TrackerWriteStep = "retrying" | "refused" | "gave-up";
 
 /**
- * Who queued a run when it was not a person (A11-559): the board, to fill an idle slot from the ready backlog. A `queued` event written before this has neither field, and reads as a person's queue.
+ * Who queued a run when it was not a person: the board, to fill an idle slot from the ready backlog (`idle-fill`, A11-559), or because the last ticket that blocked it was done (`unblocked`, HEY-171). A `queued` event written before this has neither field, and reads as a person's queue.
  */
-export type QueuedOrigin = Readonly<{ by: "board"; reason: "idle-fill" }>;
+export type QueuedOrigin = Readonly<{ by: "board"; reason: "idle-fill" | "unblocked" }>;
 
 /**
  * The board sent a waiting worker the prompt for its wait (HEY-43). `why` is {@link Woke}'s own word. `wait` names what the run declared, each item as `<kind> <id>` (`fleetJob fj-1`, `ciRun owner/repo#9`), joined by `; `, or
@@ -96,7 +96,7 @@ type EventBody =
   /** The answerer answered the run's question from what is written down, instead of parking it for a person (A11-438): the answer's first line, its confidence (0 to 1) and the sources it cited, by label. */
   | Readonly<{ kind: "auto-answered"; answer: string; confidence: number; sources: readonly string[] }>
   | Readonly<{ kind: "published"; link: string | null }>
-  | Readonly<{ kind: "merged"; url: string }>
+  | Readonly<{ kind: "merged"; url: string; commit?: string | null; mergedAt?: string | null }>
   /** `base` is the branch the pull request merges into, or null when the host did not say. */
   | Readonly<{ kind: "base-merge"; url: string; base: string | null; step: BaseMergeStep }>
   /**
@@ -136,6 +136,45 @@ export function markQueuedBy(queue: Queue, keys: readonly string[], origin: Queu
   };
   const logs = Object.fromEntries(Object.entries(queue.runLog ?? {}).map(([key, events]) => [key, keys.includes(key) ? marked(events) : events]));
   return { ...queue, runLog: logs };
+}
+
+/**
+ * What the code host said of how a pull request merged (HEY-171), as a `merged` event carries it: `commit` is the full SHA of the commit that merged it, and `mergedAt` when it merged (ISO), each null when the host did not say. Both are absent from
+ * an event no read has reached yet, and from one logged before they were kept.
+ */
+export type MergedWith = Readonly<{ commit: string | null; mergedAt: string | null }>;
+
+/**
+ * `queue` with the `merged` event of the pull request `pull` names amended in place with `merged`'s commit and time (HEY-171), the way {@link markQueuedBy} amends a `queued` event. An event that already holds a commit (null counts: the host was
+ * asked and did not say) is left as it is, and so is a log with no such event. PURE.
+ * @param queue the queue whose log is amended
+ * @param pull the ticket's key and the pull request's address
+ * @param merged the commit and time the host read
+ */
+export function markMergedWith(queue: Queue, pull: Readonly<{ key: string; url: string }>, merged: MergedWith): Queue {
+  const events = queue.runLog?.[pull.key];
+  if (events === undefined) return queue;
+  const amended = events.map((event) => (event.kind === "merged" && event.url === pull.url && event.commit === undefined ? { ...event, ...merged } : event));
+  return { ...queue, runLog: { ...queue.runLog, [pull.key]: amended } };
+}
+
+/**
+ * Whether the last thing that happened to ticket `key`'s run on this board left the ticket to a person ({@link leftToAPersonBy}). PURE.
+ * @param queue the queue, whose run log is read
+ * @param key the ticket's key
+ */
+export const leftToAPerson = (queue: Queue, key: string): boolean => leftToAPersonBy(queue, key) !== null;
+
+/**
+ * How the last thing that happened to ticket `key`'s run on this board left the ticket to a person: `removed` when a person took the queued run off the board, `needs-human` when the run ended with that outcome (the run log does not keep which
+ * item of the escalation list it named, so every such end counts), or null when it did not. PURE.
+ * @param queue the queue, whose run log is read
+ * @param key the ticket's key
+ */
+export function leftToAPersonBy(queue: Queue, key: string): "removed" | "needs-human" | null {
+  const last = logOf(queue, key).findLast(({ kind }) => kind === "finished" || kind === "queued" || kind === "started" || kind === "removed");
+  if (last?.kind === "removed") return "removed";
+  return last?.kind === "finished" && last.outcome === "needs-human" ? "needs-human" : null;
 }
 
 /** Whether ticket `key`'s log holds an event that `matches`. */
