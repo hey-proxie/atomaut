@@ -21,12 +21,6 @@ const REPO = "a11ign/agent-org";
 const REFUSAL = '{"error":{"code":"agent_busy","message":"the pane is busy"}}';
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 
-/** One pass of `pool`, and the reading of a wait it started taken in. */
-async function tickAndRead(pool: Readonly<{ tick: () => Promise<void> }>): Promise<void> {
-  await pool.tick();
-  await flush();
-}
-
 type Wake = Extract<RunEvent, { kind: "wake" }>;
 type Options = Readonly<{ fleet?: string; codeHost?: ReturnType<typeof createFakeCodeHost>; until?: number; refusals?: number; onPrompt?: () => void }>;
 
@@ -47,15 +41,16 @@ async function waitingRun(key: string, waitingOn: unknown, { fleet = job("runnin
   const made = poolFixture({ keys: [key], now: () => clock });
   const taken: string[] = [];
   let left = refusals;
-  const herdr = (args: string[]): string => {
-    if (args.includes("prompt")) {
-      if (left > 0) {
-        left -= 1;
-        throw Object.assign(new Error("herdr exited 1"), { stderr: `${REFUSAL}\n` });
-      }
-      taken.push(String(args.at(-1)));
-      onPrompt?.();
+  const prompted = (text: string): void => {
+    if (left > 0) {
+      left -= 1;
+      throw Object.assign(new Error("herdr exited 1"), { stderr: `${REFUSAL}\n` });
     }
+    taken.push(text);
+    onPrompt?.();
+  };
+  const herdr = (args: string[]): string => {
+    if (args.includes("prompt")) prompted(String(args.at(-1)));
     return made.herdr.run(args);
   };
   const seams = { codeHost, herdr, waitSeams: { fleetJobStatus: async () => fleet } };
@@ -68,19 +63,22 @@ async function waitingRun(key: string, waitingOn: unknown, { fleet = job("runnin
   writeFileSync(file, JSON.stringify({ kind: "working", reason: "waiting for the capture", waitingOn, ...(until === undefined ? {} : { until: new Date(until).toISOString() }) }));
   utimesSync(file, new Date(clock), new Date(clock));
   made.status.set(name, "idle");
-  await pool.tick();
-  await flush();
-  const passOnce = async () => {
-    clock += MIN;
-    await pool.tick();
-    await flush();
-  };
+  await tickAndRead(pool);
   const passes = async (count: number) => {
-    for (let pass = 0; pass < count; pass += 1) await passOnce();
+    for (let pass = 0; pass < count; pass += 1) {
+      clock += MIN;
+      await tickAndRead(pool);
+    }
   };
   const log = () => logOf(made.store.get(), key);
   const wakes = () => log().filter((event): event is Wake => event.kind === "wake");
   return { ...made, pool, seams, name, file, taken, passes, log, wakes, now: () => clock };
+}
+
+/** One pass of `pool`, and the reading of a wait it started taken in. */
+async function tickAndRead(pool: Readonly<{ tick: () => Promise<void> }>): Promise<void> {
+  await pool.tick();
+  await flush();
 }
 
 test("HEY-43: a finished fleet job's wake is one accepted `wake` event, at the time the prompt was taken, naming why and what was waited on", async () => {

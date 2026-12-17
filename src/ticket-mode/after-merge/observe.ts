@@ -14,7 +14,7 @@
 //
 // THE READERS USE ONLY WHAT THE BOARD HOLDS OR CAN ASK THROUGH ITS EXISTING SEAMS: the dependency sweep's `dependency-tickets.json` (A11-255, only read), the review the declared-wait reader reads on a pull request's head
 // (A11-245), the run log (A11-219), the CI ledger (HEY-26, only read), the instance's minute record and the pages' draw reports (HEY-42, only read), the merge queue's removals the board recorded on its runs (A11-264), the workflow runs the code host reads (`readBranchCi`, `readCiRun`), and the host's doctor. None of them adds to a plugin contract.
-import { subjectOf, type Wait } from "../wait-on/wait-types.ts";
+import { subjectOf, WAIT_ITEM_SEPARATOR, type Wait } from "../wait-on/wait-types.ts";
 import { dayOf, weekOf, weekStart, WEEK_MS, type CiLedger, type WeekCi } from "../ci-spend/ledger.ts";
 import type { Entry as DependencyEntry } from "../dependency-updates/filed.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
@@ -415,7 +415,7 @@ function wakeNoted({ wait }: Extract<ObserveSpec, { kind: "wake" }>, { from }: W
   return null;
 }
 
-/** The same, of the spec's `wait` kind and after the watch's `from`, read from the `wake` events of the run log in `facts` (HEY-43), which outlast the note: a run whose card was dismissed still counts. A prompt herdr refused woke nobody. */
+/** A run whose log in `facts` has a `wake` event after the watch's `from` for a finished or failed wait (of the spec's `wait` kind, when it names one). The log outlasts the `working` note, so a run whose card was dismissed still counts (HEY-43). A prompt herdr refused woke nobody. */
 function wakeLogged({ wait }: Extract<ObserveSpec, { kind: "wake" }>, { from }: Watch, facts: ObserveFacts): string | null {
   const counts = (event: RunEvent): event is WakeLogged => event.kind === "wake" && event.accepted && event.why !== "late" && event.at >= from && (wait === undefined || endedOn(event, wait));
   for (const [key, events] of Object.entries(facts.queue.runLog ?? {})) {
@@ -428,10 +428,10 @@ function wakeLogged({ wait }: Extract<ObserveSpec, { kind: "wake" }>, { from }: 
 /** A `wake` event of a run's log. */
 type WakeLogged = Extract<RunEvent, { kind: "wake" }>;
 
-/** Whether the wake `event` is known to have ended on an item of kind `wait`. A finished wait ended every item it declared; a failed one ended some, which the event does not name, so then every item must be of the kind. PURE. */
+/** Whether a wake is known to have ended on an item of kind `wait`, from its `why` and the items its `wait` field `declared`: a finished wait ended every one, and a failed one ended some, which the event does not name, so then every item must be of the kind. PURE. */
 function endedOn({ why, wait: declared }: WakeLogged, wait: Wait["kind"]): boolean {
   const ofKind = (item: string): boolean => item.startsWith(`${wait} `);
-  const items = declared.split("; ");
+  const items = declared.split(WAIT_ITEM_SEPARATOR);
   return why === "finished" ? items.some(ofKind) : items.every(ofKind);
 }
 

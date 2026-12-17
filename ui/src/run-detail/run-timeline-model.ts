@@ -6,6 +6,7 @@ import { baseMergeWords } from "../../../src/ticket-mode/board-view/base-merge-w
 import { cancelledRerunWords } from "../../../src/ticket-mode/board-view/cancelled-rerun-words.ts";
 import { pullLabel } from "../../../src/ticket-mode/board-view/pull-label.ts";
 import { runTimeline, type TimelineEvent } from "../../../src/ticket-mode/board-view/run-timeline.ts";
+import { WAIT_ITEM_SEPARATOR, type Wait } from "../../../src/ticket-mode/wait-on/wait-types.ts";
 import type { AnsweredBy, BaseMergeStep, RequeueWhy, RoundCause, RunEvent, TrackerWriteStep } from "../../../src/ticket-mode/queue/run-log.ts";
 import { length, NOTE_JOIN, since, type RunEntry } from "../runs/runs-model.ts";
 
@@ -53,7 +54,7 @@ const TRACKER_WRITE_WORDS: Readonly<Record<TrackerWriteStep, string>> = { retryi
 const TRACKER_WRITE_TONES: Readonly<Record<TrackerWriteStep, DotTone>> = { retrying: "amber", refused: "red", "gave-up": "red" };
 
 /** The words for the kind an item of a `wake` event's `wait` begins with, as the board's card says them (HEY-43). */
-const WAIT_WORDS: Readonly<Record<string, string>> = { fleetJob: "fleet job", ciRun: "CI run", pullRequest: "pull request", ticket: "ticket", session: "the person's session:", background: "background work" };
+const WAIT_WORDS: Readonly<Record<string, string | undefined>> = { fleetJob: "fleet job", ciRun: "CI run", pullRequest: "pull request", ticket: "ticket", session: "the person's session:", background: "background work" } satisfies Record<Wait["kind"] | "background", string>;
 
 /** How long ago an event was: "just now" inside the first minute, then "5 min ago". */
 const agoOf = (at: number, now: number): string => (now - at < 60_000 ? "just now" : `${since(at, now)} ago`);
@@ -127,11 +128,11 @@ function wakeRow(event: Extract<TimelineEvent, { kind: "wake" }>, ago: string): 
 
 /** A `wake` event's `wait` in words, item by item; as it is written when an item of `wait` begins with a kind this page does not know, so nothing is hidden. PURE. */
 function waitWords(wait: string): string {
-  const items = wait.split("; ").map((item) => {
+  const items = wait.split(WAIT_ITEM_SEPARATOR).map((item) => {
     const [kind, ...id] = item.split(" ");
     return WAIT_WORDS[kind] === undefined ? null : [WAIT_WORDS[kind], ...id].join(" ");
   });
-  return items.includes(null) ? wait : items.join("; ");
+  return items.includes(null) ? wait : items.join(WAIT_ITEM_SEPARATOR);
 }
 
 /** The model and effort a run was given, "sonnet/high", and after a comma how its plan was made ("plan first", "unattended plan"), as the boards' Queued and Started rows say it. */

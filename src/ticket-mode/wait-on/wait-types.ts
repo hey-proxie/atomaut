@@ -81,6 +81,9 @@ export function subjectOf(wait: Wait): string {
   }
 }
 
+/** What separates the items of a `wake` event's `wait`: its writer joins on it, and its readers split on it. */
+export const WAIT_ITEM_SEPARATOR = "; ";
+
 /** The item `wait` as the run's log names it (HEY-43), which a reader of the log matches on: `fleetJob fj-1`, `ciRun owner/repo#9`, `pullRequest <address>`, `ticket A11-1`, `session <ask>`. PURE. */
 export function waitLabel(wait: Wait): string {
   switch (wait.kind) {

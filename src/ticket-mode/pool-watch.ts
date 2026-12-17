@@ -30,7 +30,7 @@ import { sessionResultsFrom } from "./session-answers.ts";
 import { fleetJobStatusVia, type WaitSeams } from "./wait-on/wait-read.ts";
 import { judgedWait, pollWhenDue } from "./wait-on/wait-watch.ts";
 import type { Judged } from "./wait-on/wait-verdict.ts";
-import { askCut, waitLabel, type Woke } from "./wait-on/wait-types.ts";
+import { askCut, WAIT_ITEM_SEPARATOR, waitLabel, type Woke } from "./wait-on/wait-types.ts";
 import { paneShowsBackground } from "./background-work.ts";
 import { transcriptBackground } from "./transcript-background.ts";
 import { holdAllowance, holdChanges, readAllowance, releaseAllowance, resumeAfterReset } from "./allowance.ts";
@@ -542,17 +542,26 @@ async function wakeWorker(ctx: PoolContext, entry: Entry, note: WorkingNote, wok
   const who = entry.batch ?? entry.ticket.key;
   const text = wakePrompt(woke, note.waits === undefined ? null : judged?.verdict ?? null, deadlineOf(note));
   const refusal = await sendToAgentAsync(ctx, runPlace(ctx, entry), text);
-  const members = runMembers(ctx, entry).filter((member) => sameRun(ctx, member));
-  const at = ctx.now();
-  const event = wakeEvent(note, woke, refusal);
-  const marked = (queue: Queue, member: string): Queue =>
-    (refusal === null ? queue : replace(queue, member, (held) => (held.working === undefined ? held : { ...held, working: wakeRefused(held.working, refusal, woke) })));
-  updateEach(ctx, members, (queue, member) => logEvent(marked(queue, member), member, at, event));
+  recordWake(ctx, entry, { note, woke, refusal });
   log(refusal === null ? wakeLine(who, woke) : `${who} could not be prompted for its wait: ${refusal}`);
 }
 
-/** The `wake` event of the prompt for `woke`, the wait of `note`, which herdr took when `refusal` is null. PURE. */
-function wakeEvent(note: WorkingNote, woke: Woke, refusal: string | null) {
+/** One wake prompt as sent: the note it was sent for, why, and herdr's refusal of it, or null when herdr took it. */
+type SentWake = Readonly<{ note: WorkingNote; woke: Woke; refusal: string | null }>;
+
+/** Records the prompt `sent` on each ticket of the run of `entry` that `ctx` still holds as that run: its `wake` event, and, for a refusal, the try counted on the ticket's note. */
+function recordWake(ctx: PoolContext, entry: Entry, sent: SentWake): void {
+  const { woke, refusal } = sent;
+  const members = runMembers(ctx, entry).filter((member) => sameRun(ctx, member));
+  const at = ctx.now();
+  const event = wakeEvent(sent);
+  const marked = (queue: Queue, member: string): Queue =>
+    (refusal === null ? queue : replace(queue, member, (held) => (held.working === undefined ? held : { ...held, working: wakeRefused(held.working, refusal, woke) })));
+  updateEach(ctx, members, (queue, member) => logEvent(marked(queue, member), member, at, event));
+}
+
+/** The `wake` event of a sent prompt: its `woke`, what its `note` waited on, and herdr's `refusal` of it. PURE. */
+function wakeEvent({ note, woke, refusal }: SentWake) {
   return {
     kind: "wake" as const, why: woke.why, wait: wakeWaitOf(note), ...(woke.on === undefined ? {} : { pending: woke.on }),
     ...(refusal === null ? { accepted: true } : { accepted: false, refusal: shortReason(refusal) ?? refusal }),
@@ -561,7 +570,7 @@ function wakeEvent(note: WorkingNote, woke: Woke, refusal: string | null) {
 
 /** What a run waited on, as the `wake` event of `note` names it (HEY-43): each item of its `waits`, or the background work its own shell holds, by the name it gave in `waitingOn` when it gave one. PURE. */
 function wakeWaitOf({ waits, waitingOn }: WorkingNote): string {
-  if (waits !== undefined) return waits.map((wait) => oneItem(waitLabel(wait))).join("; ");
+  if (waits !== undefined) return waits.map((wait) => oneItem(waitLabel(wait))).join(WAIT_ITEM_SEPARATOR);
   return waitingOn === undefined ? "background" : `background ${oneItem(askCut(waitingOn))}`;
 }
 
