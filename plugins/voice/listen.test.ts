@@ -378,12 +378,12 @@ test("quick end: quickEndMs 0 waits for the full pause", async () => {
   assert.deepEqual(did.filter((line) => line.startsWith("forward")), ["forward what is ready?"]);
 });
 
-test("with a voice front, its sentence is said first, and the liaison is given what the front passes on, told what the person already heard: a question, not small talk, and anything the front gave nothing for, as said", async () => {
+test("with a voice front, its sentence is said first, and the liaison is given what the front passes on, unchanged: a question, not small talk, and anything the front gave nothing for, as said", async () => {
   const cases = [["what is the board doing", { say: "Let me check.", pass: true }], ["thanks, nice one", { say: "You're welcome.", pass: false }], ["what is the board doing", { say: "", pass: true }]] as const;
   const seen: unknown[] = [];
   for (const [said, answer] of cases) seen.push(await withFront(said, answer));
   assert.deepEqual(seen, [
-    { front: ["asked what is the board doing", "says Let me check."], forwarded: ['forward (They have already heard you say "Let me check." Do not send a holding line or say that again: reply once, with the answer.) what is the board doing'] },
+    { front: ["asked what is the board doing", "says Let me check."], forwarded: ["forward what is the board doing"] },
     { front: ["asked thanks, nice one", "says You're welcome. alone"], forwarded: [] },
     { front: ["asked what is the board doing"], forwarded: ["forward what is the board doing"] },
   ]);
