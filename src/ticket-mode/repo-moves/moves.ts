@@ -8,6 +8,7 @@
  */
 import { canonicalPull, samePull } from "../board-view/pull-url.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { withoutKeys } from "../../lib/without-keys.ts";
 
 /** The moves of a queue: an old `owner/name`, lower-cased, to the `owner/name` GitHub gives it now. */
 export type RepoMoves = NonNullable<Queue["repoMoves"]>;
@@ -80,6 +81,19 @@ export function recordMove(queue: Queue, from: string, to: string): Queue {
   const closing = linksFrom(queue.repoMoves, to.toLowerCase()).find(([, target]) => target === old)?.[0];
   const kept = Object.entries(queue.repoMoves ?? {}).filter(([source]) => source !== closing);
   return { ...queue, repoMoves: { ...Object.fromEntries(kept), [old]: to } };
+}
+
+/**
+ * The queue without the move recorded for `from`: a repository exists at that name again (a new one made after the transfer), so the old name no longer stands for the moved one. The last move forgotten leaves no `repoMoves`. The same queue when none was recorded. PURE.
+ *
+ * @param queue the queue holding the record
+ * @param from the `owner/name`, in any case
+ */
+export function forgetMove(queue: Queue, from: string): Queue {
+  const old = from.toLowerCase();
+  if (queue.repoMoves === undefined || !Object.hasOwn(queue.repoMoves, old)) return queue;
+  const rest = withoutKeys(queue.repoMoves, old);
+  return Object.keys(rest).length === 0 ? withoutKeys(queue, "repoMoves") : { ...queue, repoMoves: rest };
 }
 
 /**

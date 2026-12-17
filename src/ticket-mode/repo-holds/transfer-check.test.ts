@@ -228,3 +228,31 @@ test("HEY-152: a check that learns a move rewrites the old address the queue hol
   assert.deepEqual(held.outcome && "prs" in held.outcome ? held.outcome.prs : [], [{ repo: OLD, url: NEW_PULL }]);
   assert.ok(lines.some((line) => line.includes(`${OLD} is called ${NEW} now`)), lines.join(""));
 });
+
+test("HEY-152: a clone whose origin names a repository that exists again under the old name forgets the move for it", async () => {
+  const host = createFakeCodeHost();
+  host.seedRepositoryName(OLD, NEW);
+  const run = context(host);
+  recordedUnderOldName(run);
+  await checkTransfers(run.ctx, originOf(`https://github.com/${OLD}.git`));
+  assert.deepEqual(run.store.get().repoMoves, { [OLD]: NEW });
+  host.seedRepositoryName(OLD, OLD);
+  run.at.now += TRANSFER_CHECK_EVERY_MS;
+  await checkTransfers(run.ctx, originOf(`https://github.com/${OLD}.git`));
+  assert.equal(run.store.get().repoMoves, undefined, "a redirect would have answered the new name; the same name is a repository of its own");
+});
+
+test("HEY-152: a question about a repository a pull request names that the host rejects does not stop the pass from applying the moves it knows", async () => {
+  const host = createFakeCodeHost();
+  host.seedRepositoryName(NEW, NEW);
+  const run = context(host);
+  const other = "other-org/other";
+  const queue = run.store.get();
+  run.store.set({ ...queue, repoMoves: { [OLD]: NEW }, entries: queue.entries.map((entry) => ({ ...entry, phase: "finished", outcome: { kind: "ready-pr", prs: [{ repo: OLD, url: OLD_PULL }, { repo: other, url: `https://github.com/${other}/pull/1` }] } })) as typeof queue.entries });
+  const asking = host as unknown as { currentRepositoryName: (name: string) => Promise<string | null> };
+  const answer = asking.currentRepositoryName.bind(host);
+  asking.currentRepositoryName = async (name) => { if (name === other) throw new Error("HTTP 502"); return answer(name); };
+  await checkTransfers(run.ctx, originOf(`https://github.com/${NEW}.git`));
+  const [held] = run.store.get().entries;
+  assert.deepEqual(held.outcome && "prs" in held.outcome ? held.outcome.prs.map(({ url }) => url) : [], [NEW_PULL, `https://github.com/${other}/pull/1`]);
+});

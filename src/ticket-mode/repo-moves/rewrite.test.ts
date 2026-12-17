@@ -59,6 +59,18 @@ test("HEY-152: a rewrite spells the address as GitHub spells the repository now,
   assert.equal(moveQueuePulls(once, cased), once, "and a second pass finds it moved already, whatever the case");
 });
 
+test("HEY-152: an object that holds a pull request under both names keeps the value written under the current name, wherever the old key stands", () => {
+  const holds = (states: Record<string, string>): Queue => ({ entries: [{ ticket: { key: "HEY-152" }, pullStates: states }], max: 1, paused: false } as unknown as Queue);
+  for (const states of [{ [OLD]: "stale", [NEW]: "fresh" }, { [NEW]: "fresh", [OLD]: "stale" }]) {
+    const moved = moveQueuePulls(holds(states), MOVES).entries[0] as unknown as { pullStates: Record<string, string> };
+    assert.deepEqual(moved.pullStates, { [NEW]: "fresh" });
+  }
+});
+
+test("HEY-152: movedKey moves the base-merge memory's key for a pull request no run holds", () => {
+  assert.equal(movedKey(MOVES, `unheld ${OLD}`), `unheld ${NEW}`);
+});
+
 test("HEY-152: movedKey moves a bare address and a url@head key, and leaves a key that only has an address inside it", () => {
   assert.equal(movedKey(MOVES, OLD), NEW);
   assert.equal(movedKey(MOVES, `${OLD}@abc123`), `${NEW}@abc123`);

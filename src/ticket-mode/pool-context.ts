@@ -26,7 +26,8 @@ import { newLegacySweepState, type LegacySweepState, type LegacyTmp } from "./le
 import { defaultGit, type Git } from "./worktree.ts";
 import { codexSessionsDir } from "./outcomes/reviewer-tokens.ts";
 import { noReviewerMemory, reviewerMemoryPath, readReviewerMemory, type ReviewerMemory, type ReviewerPort, type ReviewerRef, reviewerLogin } from "./reviewer-port.ts";
-import { moveReviewerMemory } from "./repo-moves/rewrite.ts";
+import { moveReviewerFile, moveReviewerMemory } from "./repo-moves/rewrite.ts";
+import { attempt } from "../lib/attempt.ts";
 import { type DrainStore } from "./pool-drain.ts";
 import { type PullRead } from "./board-view/pull-review-state.ts";
 import { type StackMergeAsk } from "./stack-merge.ts";
@@ -370,6 +371,7 @@ export function newPoolContext(store: QueueStore, deps: PoolDeps): PoolContext {
   const remembered = reviewerOn ? readReviewerMemory(reviewerFile) : undefined;
   if (remembered?.unreadable) log(`${reviewerFile} cannot be read, so the reviewers started before this restart are not remembered`);
   const reviewerMemory: ReviewerMemory = moveReviewerMemory(remembered?.memory ?? noReviewerMemory(), store.get().repoMoves);
+  if (remembered !== undefined && !remembered.unreadable && reviewerMemory !== remembered.memory) moveFileAtStart(reviewerFile, store.get().repoMoves);
   // The heads the reviewer plugin keeps are the ones it was given at activation: the pool fills them from its memory file, so a restart reads a reviewer as live.
   if (deps.reviewerHeads !== undefined) {
     for (const [label, head] of reviewerMemory.heads) deps.reviewerHeads.set(label, head);
@@ -412,6 +414,12 @@ export function newPoolContext(store: QueueStore, deps: PoolDeps): PoolContext {
     trustDirs: deps.trustDirs ?? defaultTrustDirs(process.env, trustRoots(settings)),
     fixes: settings.fixRedMain === true ? fixReadsOf(join(settings.stateDir, "tickets", DEPENDENCY_TICKETS_FILE), store.get, log) : undefined,
   };
+}
+
+/** Rewrites the reviewer memory file at `file` under the repository names `moves` records (HEY-152), so `adoptRememberedReviewers` does not read the old spelling back before the first transfer check. A file that cannot be written is said, and the check says it again. */
+function moveFileAtStart(file: string, moves: Queue["repoMoves"]): void {
+  const written = attempt(() => moveReviewerFile(file, moves ?? {}));
+  if (!written.ok) log(`${file} cannot be written, so it keeps the old name of a moved repository until the next transfer check`);
 }
 
 /** The flake log in `stateDir` (A11-300), read and written as the clock `now` says. */

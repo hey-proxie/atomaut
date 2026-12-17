@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { currentSlug, isMoved, movedPull, recordMove, samePullMoved } from "./moves.ts";
+import { currentSlug, forgetMove, isMoved, movedPull, recordMove, samePullMoved } from "./moves.ts";
 
 const OLD = "https://github.com/a11ign/agent-org/pull/7";
 const NEW = "https://github.com/hey-proxie/atomaut/pull/7";
@@ -49,4 +49,11 @@ test("HEY-152: recording x → y drops a standing y → x, and a longer way back
   const back = recordMove(chain, "o/c", "o/a").repoMoves;
   assert.deepEqual(back, { "o/a": "o/b", "o/c": "o/a" }, "the link that would close the cycle (b → c) goes");
   assert.equal(currentSlug(back, "o/c"), "o/b", "and every name still has an end to follow to");
+});
+
+test("HEY-152: forgetMove drops the move of a name that is a repository of its own again, leaves no empty record, and is the same queue when none was recorded", () => {
+  const two = recordMove(recordMove(EMPTY, "o/a", "o/b"), "o/c", "o/d");
+  assert.deepEqual(forgetMove(two, "O/A").repoMoves, { "o/c": "o/d" });
+  assert.equal(forgetMove(forgetMove(recordMove(EMPTY, "o/a", "o/b"), "o/a"), "o/a").repoMoves, undefined);
+  assert.equal(forgetMove(two, "o/z"), two);
 });

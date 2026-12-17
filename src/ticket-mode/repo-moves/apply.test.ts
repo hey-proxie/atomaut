@@ -7,6 +7,7 @@ import { newPoolContext, type PoolContext, type PoolDeps } from "../pool-context
 import { poolFixture } from "../pool-fixture.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { readReviewerMemory, noReviewerMemory, reviewerMemoryPath, writeReviewerMemory, type Look } from "../reviewer-port.ts";
+import { adoptRememberedReviewers } from "../pool-reviewers.ts";
 import { applyMoves } from "./apply.ts";
 
 const OLD = "https://github.com/a11ign/agent-org/pull/7";
@@ -52,6 +53,9 @@ test("HEY-152: applyMoves rewrites the queue, the memory file and the pool's own
   ctx.settledPulls.add(OLD);
   ctx.greenSeen.set(`${OLD}@${HEAD}`, 9);
   ctx.closing.set(`${OLD}@${HEAD}`, { pr: OLD, head: HEAD });
+  ctx.stackMergeAsked.set(OLD, { head: HEAD, at: 3 });
+  ctx.baseMerges.set(OLD, { head: HEAD, step: "listing" });
+  ctx.baseMerges.set(`unheld ${OLD}`, { head: HEAD, step: "behind", at: 4 });
   applyMoves(ctx);
   const [held] = run.store.get().entries;
   assert.deepEqual(held.outcome && "prs" in held.outcome ? held.outcome.prs : [], [{ repo: "a11ign/agent-org", url: NEW }]);
@@ -60,6 +64,8 @@ test("HEY-152: applyMoves rewrites the queue, the memory file and the pool's own
   assert.deepEqual([...ctx.refusedHeads].sort(), [`${NEW}@${HEAD}`, "no-commentOnPull"], "a key that is no address stays");
   assert.deepEqual([...ctx.settledPulls], [NEW]);
   assert.deepEqual([...ctx.greenSeen], [[`${NEW}@${HEAD}`, 9]]);
+  assert.deepEqual([...ctx.stackMergeAsked.keys()], [NEW], "what the board did about a pull request's stack merge");
+  assert.deepEqual([...ctx.baseMerges.keys()].sort(), [NEW, `unheld ${NEW}`], "and about its base");
   assert.deepEqual([...ctx.closing], [[`${NEW}@${HEAD}`, { pr: NEW, head: HEAD }]], "a reviewer being closed, under its new key and for the new address");
   const { memory } = readReviewerMemory(run.memoryFile);
   assert.deepEqual([...memory.started], [`${NEW}@${HEAD}`], "the file on disk");
@@ -77,6 +83,15 @@ test("HEY-152: a start the file holds under the old name and the pool does not (
   applyMoves(ctx);
   assert.deepEqual([...ctx.reviewerStarted].sort(), [`${NEW}@abc`, `${NEW}@def`, `${NEW}@ghi`], "the file's start is taken in under the new name, and no old key comes back");
   assert.deepEqual([...readReviewerMemory(run.memoryFile).memory.started].sort(), [`${NEW}@abc`, `${NEW}@def`, `${NEW}@ghi`]);
+});
+
+test("HEY-152: a restart rewrites the memory file too, so the old keys are not read back into the pool before the first transfer check", () => {
+  const run = transferred(MOVES);
+  const ctx = run.start();
+  assert.deepEqual([...readReviewerMemory(run.memoryFile).memory.started], [`${NEW}@${HEAD}`], "the file on disk");
+  ctx.reviewerDropped.add(`${NEW}@${HEAD}`);
+  adoptRememberedReviewers(ctx);
+  assert.deepEqual([...ctx.reviewerStarted], [`${NEW}@${HEAD}`], "a head dropped under the new key is not brought back under the old one");
 });
 
 test("HEY-152: applyMoves with nothing to move writes neither the queue nor the memory file", () => {

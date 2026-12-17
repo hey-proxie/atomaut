@@ -160,3 +160,13 @@ test("HEY-152: a re-review recorded in the run's log under the old name is recor
   assert.equal(rereviewRecorded(transferredPool({ "a11ign/agent-org": "hey-proxie/atomaut" }), re), true);
   assert.equal(rereviewRecorded(transferredPool(), re), false);
 });
+
+test("HEY-152: when two runs hold one pull request under both names, heldBy answers the one that holds it under the address asked for, as it did before the move", () => {
+  const ctx = transferredPool({ "a11ign/agent-org": "hey-proxie/atomaut" });
+  const queue = ctx.store.get();
+  const newer = { ticket: { key: "HEY-200" }, phase: "finished", outcome: { kind: "ready-pr", prs: [{ repo: "hey-proxie/atomaut", url: NEW_NAME }] } } as unknown as Entry;
+  const both = { get: () => ({ ...queue, entries: [...queue.entries, newer] }) } as unknown as PoolContext["store"];
+  const pool = { ...ctx, store: both } as PoolContext;
+  assert.equal(heldBy(pool, NEW_NAME)?.ticket.key, "HEY-200");
+  assert.equal(heldBy(pool, OLD_NAME)?.ticket.key, "HEY-152");
+});

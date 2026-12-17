@@ -7,11 +7,11 @@
  */
 import { parsePull } from "../board-view/pull-url.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { ReviewerMemory } from "../reviewer-port.ts";
+import { readReviewerMemory, type ReviewerMemory, writeReviewerMemory } from "../reviewer-port.ts";
 import { isMoved, movedAddress, type RepoMoves } from "./moves.ts";
 
-/** A pull request's address, followed by nothing or by `@` and the rest of a `url@head` key. */
-const KEYED_BY_PULL = /^(https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+)(@[\s\S]*)?$/;
+/** A pull request's address, led by nothing or by `unheld ` (the base-merge memory's key for a pull request no run holds) and followed by nothing or by `@` and the rest of a `url@head` key. */
+const KEYED_BY_PULL = /^(unheld )?(https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+)(@[\s\S]*)?$/;
 
 /**
  * The queue with each pull request address of a moved repository, in its entries, its run log and its publish run, rewritten to the repository's current name. Reasons, bodies and any other text that quotes an address stay as written.
@@ -27,7 +27,8 @@ export function moveQueuePulls(queue: Queue, moves: RepoMoves | undefined): Queu
 }
 
 /**
- * `value` with every string that is a whole address of a moved repository, and every key that is one or starts a `url@head`, rewritten, at any depth. The same object when none is: a branch that did not change is kept as it was. PURE.
+ * `value` with every string that is a whole address of a moved repository, and every key that is one or starts a `url@head`, rewritten, at any depth. The same object when none is: a branch that did not change is kept as it was. An object that holds
+ * a pull request under both names keeps the value of the one under the current name: it was written after the move. PURE.
  *
  * @param moves the record of moves
  * @param value any JSON value
@@ -36,9 +37,9 @@ function movedDeep(moves: RepoMoves, value: unknown): unknown {
   if (typeof value === "string") return movedValue(moves, value);
   if (Array.isArray(value)) return keptIfSame(value, value.map((item) => movedDeep(moves, item)));
   if (value === null || typeof value !== "object") return value;
-  const entries = Object.entries(value);
-  const moved = entries.map(([key, item]) => [movedKey(moves, key), movedDeep(moves, item)] as const);
-  return moved.every(([key, item], at) => key === entries[at][0] && item === entries[at][1]) ? value : Object.fromEntries(moved);
+  const moved = Object.entries(value).map(([was, item]) => ({ was, key: movedKey(moves, was), item: movedDeep(moves, item) }));
+  if (moved.every(({ was, key, item }) => key === was && item === (value as Record<string, unknown>)[was])) return value;
+  return Object.fromEntries([...moved.filter(({ was, key }) => key !== was), ...moved.filter(({ was, key }) => key === was)].map(({ key, item }) => [key, item]));
 }
 
 /** `rewritten` unless every item of it is the item of `list` at its place, in which case `list` itself. PURE. */
@@ -53,14 +54,27 @@ const keptIfSame = (list: readonly unknown[], rewritten: readonly unknown[]): re
 export const movedValue = (moves: RepoMoves, text: string): string => (parsePull(text) !== null && isMoved(moves, text) ? movedAddress(moves, text) : text);
 
 /**
- * `key` with the address it starts with moved to the repository's current name, when the address is followed by nothing or by `@` and the head (a `url@head` key), and `key` itself otherwise. PURE.
+ * `key` with the address it holds moved to the repository's current name, when the address is followed by nothing or by `@` and the head (a `url@head` key), and `key` itself otherwise. PURE.
  *
  * @param moves the record of moves
  * @param key the key of a map or of an object
  */
 export function movedKey(moves: RepoMoves, key: string): string {
   const match = KEYED_BY_PULL.exec(key);
-  return match !== null && isMoved(moves, match[1]) ? `${movedAddress(moves, match[1])}${match[2] ?? ""}` : key;
+  return match !== null && isMoved(moves, match[2]) ? `${match[1] ?? ""}${movedAddress(moves, match[2])}${match[3] ?? ""}` : key;
+}
+
+/**
+ * Rewrites the reviewer memory file `file` as {@link moveReviewerMemory} does, and writes it only when something moved. A file that is missing or cannot be read is left alone. Throws when the write fails. Needed beside the pool's own copies: `rememberReviewers`
+ * takes the file in before it writes, and a file left with the old spelling would put the old keys back into the pool's sets. `moves` is the record of moves.
+ *
+ * @param file the memory file's path
+ * @param moves the record of moves
+ */
+export function moveReviewerFile(file: string, moves: RepoMoves): void {
+  const read = readReviewerMemory(file);
+  const moved = moveReviewerMemory(read.memory, moves);
+  if (!read.unreadable && moved !== read.memory) writeReviewerMemory(file, moved);
 }
 
 /**

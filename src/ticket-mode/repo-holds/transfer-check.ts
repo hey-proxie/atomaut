@@ -20,7 +20,7 @@ import type { OriginReader } from "../reviewer-port.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import { repositorySlugOf } from "../board-view/pull-url.ts";
 import { applyMoves } from "../repo-moves/apply.ts";
-import { recordMove } from "../repo-moves/moves.ts";
+import { forgetMove, recordMove } from "../repo-moves/moves.ts";
 import { holdRepo, holdWords, releaseRepo } from "./holds.ts";
 
 /** How long an answer for a clone is kept before the code host is asked again. */
@@ -61,7 +61,7 @@ export async function checkTransfers(ctx: PoolContext, remote: OriginReader): Pr
 async function checkRepositories(ctx: PoolContext): Promise<void> {
   const named = repositoriesDueForMoveCheck(ctx);
   for (const slug of named) lastAsked(ctx).set(askedKey(slug), ctx.now());
-  await Promise.all(named.map((slug) => checkRepository(ctx, slug)));
+  await Promise.allSettled(named.map((slug) => checkRepository(ctx, slug)));
 }
 
 /**
@@ -146,9 +146,24 @@ async function checkRepository(ctx: PoolContext, slug: string): Promise<void> {
  */
 function recordAnswer(ctx: PoolContext, answer: Answer): void {
   if (answer.current === null) return;
-  if (answer.current.toLowerCase() === answer.configured.toLowerCase()) return releaseTransfer(ctx, answer);
+  if (answer.current.toLowerCase() === answer.configured.toLowerCase()) return releaseTransfer(forgetStaleMove(ctx, answer), answer);
   learnMove(ctx, answer.configured, answer.current);
   holdTransfer(ctx, answer);
+}
+
+/**
+ * Forget the move recorded for the name the clone's origin carries, when the code host says that name is a repository of its own again: a redirect would have answered the name it moved to. Returns the pool for the release that follows.
+ *
+ * @param ctx the pool
+ * @param answer what the host answered
+ */
+function forgetStaleMove(ctx: PoolContext, answer: Answer): PoolContext {
+  const before = ctx.store.get();
+  const after = forgetMove(before, answer.configured);
+  if (after === before) return ctx;
+  update(ctx, () => after);
+  log(`${answer.configured} is a repository of its own again, so it no longer stands for ${before.repoMoves?.[answer.configured.toLowerCase()]}`);
+  return ctx;
 }
 
 /**
