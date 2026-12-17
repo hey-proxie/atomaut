@@ -240,19 +240,93 @@ final class CaptureLifecycle {
     }
 }
 
+// MARK: - The capture's clients
+
+/// The capture's clients, and the lifecycle they and the audio hardware drive, apart from AVAudioEngine, so `--self-test` runs this very code with a stand-in engine and real notifications.
+/// `lock` is the one that serialises every change to the engine; the clients have a lock of their own, since the audio thread reads them for every frame.
+final class CaptureHub<Client: AnyObject> {
+    let lifecycle: CaptureLifecycle
+    private let lock: NSLock
+    private let clientLock = NSLock()
+    private var clients: [ObjectIdentifier: Client] = [:]
+    private let onReopenFailure: (Error) -> Void
+    private let afterChange: () -> Void
+    private var observer: NSObjectProtocol?
+
+    /// Watches AVAudioEngineConfigurationChange from `source` (the engine): macOS posts it when the audio hardware changes, having stopped the engine. It is handled off the posting thread, since it
+    /// can come from inside an engine call made under `lock`. `afterChange` is told when one has been handled, for the self-test.
+    init(lock: NSLock, lifecycle: CaptureLifecycle, changesOf source: AnyObject, onReopenFailure: @escaping (Error) -> Void, afterChange: @escaping () -> Void = {}) {
+        (self.lock, self.lifecycle, self.onReopenFailure, self.afterChange) = (lock, lifecycle, onReopenFailure, afterChange)
+        observer = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: source, queue: nil) { [weak self] _ in
+            DispatchQueue.global().async { self?.hardwareChanged() }
+        }
+    }
+
+    deinit {
+        if let observer = observer { NotificationCenter.default.removeObserver(observer) }
+    }
+
+    /// Adds `client`, opening the capture for the first one, or again when the engine stopped under the ones before. Throws, keeping nothing, when it cannot open.
+    func add(_ client: Client) throws {
+        lock.lock()
+        defer { lock.unlock() }
+        setClient(client, present: true)
+        do { try lifecycle.clientArrived() } catch {
+            setClient(client, present: false)
+            throw error
+        }
+    }
+
+    /// Removes `client`, closing the capture with the last one.
+    func remove(_ client: Client) {
+        lock.lock()
+        defer { lock.unlock() }
+        setClient(client, present: false)
+        if !hasClients { lifecycle.lastClientLeft() }
+    }
+
+    /// The clients now, for the audio thread.
+    var current: [Client] {
+        clientLock.lock()
+        defer { clientLock.unlock() }
+        return Array(clients.values)
+    }
+
+    var hasClients: Bool {
+        clientLock.lock()
+        defer { clientLock.unlock() }
+        return !clients.isEmpty
+    }
+
+    /// The audio hardware changed: the capture is opened again while anybody records (`CaptureLifecycle.hardwareChanged`).
+    private func hardwareChanged() {
+        lock.lock()
+        do { try lifecycle.hardwareChanged(hasClients: hasClients) } catch { onReopenFailure(error) }
+        lock.unlock()
+        afterChange()
+    }
+
+    private func setClient(_ client: Client, present: Bool) {
+        clientLock.lock()
+        clients[ObjectIdentifier(client)] = present ? client : nil
+        clientLock.unlock()
+    }
+}
+
 final class Audio {
     private let engine = AVAudioEngine()
     private let player = AVAudioPlayerNode()
     /// Serialises every change to the engine, and guards `generation`, `isCapturing` and `activeSounds`. The audio thread never takes it: stopping the engine waits for the audio thread.
     private let engineLock = NSLock()
-    /// Guards `sinks`, which the audio thread reads for every frame.
-    private let sinkLock = NSLock()
     /// One sound at a time on the speaker: the plugin's own queue orders its sends, and this keeps a second process from overlapping.
     private let speaker = DispatchSemaphore(value: 1)
     private var generation = 0
-    private var sinks: [ObjectIdentifier: Sink] = [:]
-    private lazy var lifecycle = CaptureLifecycle(isRunning: { [unowned self] in engine.isRunning }, open: { [unowned self] in try startCapture() }, close: { [unowned self] in stopCapture() })
-    private var isCapturing: Bool { lifecycle.isCapturing }
+    private lazy var capture = CaptureHub<Sink>(
+        lock: engineLock,
+        lifecycle: CaptureLifecycle(isRunning: { [unowned self] in engine.isRunning }, open: { [unowned self] in try startCapture() }, close: { [unowned self] in stopCapture() }),
+        changesOf: engine,
+        onReopenFailure: { error in FileHandle.standardError.write(Data("VoiceHelper: the microphone could not start again after an audio change: \(error)\n".utf8)) })
+    private var isCapturing: Bool { capture.lifecycle.isCapturing }
     /// The name of the device it last recorded from, for `status`: kept after the capture ends, since the plugin asks once it has closed a run of zeros. Nil before the first capture.
     private(set) var inputName: String?
     private var activeSounds = 0
@@ -260,22 +334,10 @@ final class Audio {
     private var pending = Data()
     private let captureFormat = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: captureRate, channels: 1, interleaved: true)!
 
+    /// Starts watching the audio hardware at once (`CaptureHub`): macOS stops the engine when it changes, and the capture is opened again while anybody records.
     init() {
         engine.attach(player)
-        NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { [weak self] _ in
-            DispatchQueue.global().async { self?.reopenAfterChange() }
-        }
-    }
-
-    /// macOS stops the engine when the audio hardware changes (a device comes or goes, the default input or output moves), and says so with AVAudioEngineConfigurationChange. The capture flag
-    /// would stay set over a stopped engine, the open streams would get no frames, and no new client would start it again. So the microphone is opened again here while anybody records.
-    /// Run off the posting thread: the notification can come from inside an engine call made under `engineLock`.
-    private func reopenAfterChange() {
-        engineLock.lock()
-        defer { engineLock.unlock() }
-        do { try lifecycle.hardwareChanged(hasClients: hasSinks) } catch {
-            FileHandle.standardError.write(Data("VoiceHelper: the microphone could not start again after an audio change: \(error)\n".utf8))
-        }
+        _ = capture
     }
 
     var isPlaying: Bool {
@@ -288,33 +350,12 @@ final class Audio {
 
     /// Adds `sink`, opening the microphone for the first one, or again when the engine stopped under the ones before. Throws when the engine cannot start.
     func add(_ sink: Sink) throws {
-        engineLock.lock()
-        defer { engineLock.unlock() }
-        setSink(sink, present: true)
-        do { try lifecycle.clientArrived() } catch {
-            setSink(sink, present: false)
-            throw error
-        }
+        try capture.add(sink)
     }
 
     /// Removes `sink`, closing the microphone with the last one.
     func remove(_ sink: Sink) {
-        engineLock.lock()
-        defer { engineLock.unlock() }
-        setSink(sink, present: false)
-        if !hasSinks { lifecycle.lastClientLeft() }
-    }
-
-    private func setSink(_ sink: Sink, present: Bool) {
-        sinkLock.lock()
-        sinks[ObjectIdentifier(sink)] = present ? sink : nil
-        sinkLock.unlock()
-    }
-
-    private var hasSinks: Bool {
-        sinkLock.lock()
-        defer { sinkLock.unlock() }
-        return !sinks.isEmpty
+        capture.remove(sink)
     }
 
     /// Voice processing is switched on only for as long as somebody records, and the engine is stopped while it is changed: what plays then is cut.
@@ -386,10 +427,7 @@ final class Audio {
     }
 
     private func broadcast(_ frame: Data) {
-        sinkLock.lock()
-        let current = Array(sinks.values)
-        sinkLock.unlock()
-        for sink in current { sink.deliver(frame) }
+        for sink in capture.current { sink.deliver(frame) }
     }
 
     // MARK: playback
@@ -659,6 +697,36 @@ final class StandInEngine {
     }
 }
 
+/// A client of the stand-in capture.
+final class StandInClient {}
+
+/// Runs `CaptureHub` as the helper runs it, with a stand-in engine and the real NotificationCenter: clients open and close the capture, and an AVAudioEngineConfigurationChange from the
+/// engine, and from nothing else, opens a stopped capture again, off the posting thread.
+func hubSelfTest(_ expect: (Bool, String) -> Void) {
+    let engine = StandInEngine(), source = NSObject(), handled = DispatchSemaphore(value: 0)
+    let hub = CaptureHub<StandInClient>(lock: NSLock(), lifecycle: engine.lifecycle(), changesOf: source, onReopenFailure: { _ in }, afterChange: { handled.signal() })
+    let first = StandInClient(), second = StandInClient()
+    try? hub.add(first)
+    try? hub.add(second)
+    hub.remove(first)
+    expect(engine.log == ["open"] && hub.hasClients, "two clients open the capture once, and one leaving keeps it open")
+    engine.running = false
+    try? hub.add(first)
+    expect(engine.log == ["open", "close", "open"] && engine.running, "a client that finds the engine stopped under the capture opens it again")
+    hub.remove(first)
+    engine.running = false
+    NotificationCenter.default.post(name: .AVAudioEngineConfigurationChange, object: NSObject())
+    expect(handled.wait(timeout: .now() + 0.5) == .timedOut && engine.log.count == 3 && !engine.running, "a configuration change from another engine is not taken")
+    NotificationCenter.default.post(name: .AVAudioEngineConfigurationChange, object: source)
+    expect(handled.wait(timeout: .now() + 5) == .success, "a configuration change from the engine is handled")
+    expect(engine.log == ["open", "close", "open", "close", "open"] && engine.running, "a configuration change that stopped the engine under a client opens the capture again")
+    hub.remove(second)
+    expect(engine.log.last == "close" && !hub.hasClients, "the last client leaving closes the capture")
+    engine.failsToOpen = true
+    let third = StandInClient()
+    expect((try? hub.add(third)) == nil && !hub.hasClients, "a client whose capture cannot open is not kept")
+}
+
 /// Runs `CaptureLifecycle` through each case against a stand-in engine, with no microphone, and prints each failure. The number of failures, 0 when all hold.
 func lifecycleSelfTest() -> Int32 {
     var failures: Int32 = 0
@@ -695,6 +763,7 @@ func lifecycleSelfTest() -> Int32 {
     } catch {
         expect(false, "no step but the failing open throws: \(error)")
     }
+    hubSelfTest(expect)
     if failures == 0 { print("self-test: the capture lifecycle holds") }
     return failures
 }
