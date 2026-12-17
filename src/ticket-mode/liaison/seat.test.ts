@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { RECIPIENT } from "../../messaging/converse.ts";
@@ -417,7 +417,8 @@ test("an assistant seat is started told that a write the person asked for is the
   assert.match(ASSISTANT_WRITES_ASK_FIRST, /Ask first, saying exactly what you will do and where, only for a write they did not ask for/);
   assert.match(ASSISTANT_WRITES_ASK_FIRST, /your written answer after the spoken reply is one short line/);
   assert.match(rule, /read out a message to someone else before sending it, unless they gave you its words/);
-  assert.match(rule, /working through a list with the person, once one item is done, open the next, start on it and tell them, without asking whether to/);
+  assert.match(rule, /once they have said what to do with one item and you have done it, open the next and tell them about it, without asking whether to/);
+  assert.match(ASSISTANT_WRITES_ASK_FIRST, /Telling them about an item is not doing it: then wait for their call, however long they take, and never move on by yourself\./, "an item read out is not done (2026-12-17: it moved on in silence after reading one out)");
   assert.match(ASSISTANT_WRITES_ASK_FIRST, /Never push, merge or reveal a secret\.$/);
   assert.doesNotMatch(ASSISTANT_WRITES_ASK_FIRST, /next message says yes to it; anything else, or silence, means no/, "the request is not read back for a second yes");
   const boardOnly = boardSeat();
@@ -433,6 +434,19 @@ test("an assistant seat's whole start command fits on one terminal line, so herd
   const start = startOf(assistant.calls());
   const line = ["claude", ...start.slice(start.indexOf("--") + 1)].map((arg) => `'${arg.replaceAll("'", "'\\''")}'`).join(" ");
   assert.ok(Buffer.byteLength(line) < TERMINAL_LINE_BYTES, `${Buffer.byteLength(line)} bytes`);
+});
+
+test("an assistant seat that is started is pointed at a brief beside its own that says to wait for the person's call before the next item", async () => {
+  const assistant = boardSeat();
+  const host = JSON.parse(readFileSync(assistant.hostFile, "utf8"));
+  writeFileSync(assistant.hostFile, JSON.stringify({ ...host, tickets: { ...host.tickets, liaison: { assistant: true } } }));
+  await assistant.sweep();
+  const prompt = startOf(assistant.calls()).slice(startOf(assistant.calls()).indexOf("--") + 1)[0];
+  const ownBrief = /read your brief, `([^`]+)`/.exec(prompt)?.[1] ?? "";
+  const named = /Then read `([^`]+)` beside it/.exec(prompt)?.[1] ?? "";
+  const read = readFileSync(join(dirname(ownBrief), named), "utf8");
+  assert.match(read, /Telling them about an item is not doing it: then wait for their call, however long they take, and never move on by yourself\./);
+  assert.doesNotMatch(read, /once one item is done, open the next, start on it/, "the rule that let it move on after reading an item out is gone");
 });
 
 test("the assistant brief quotes the start prompt's write rule word for word, so the two cannot drift apart: a requested write is the yes, the list is kept going, and a spoken message gets one written line", () => {
