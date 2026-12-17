@@ -256,6 +256,32 @@ test("ack front, through the provider: the front starts when listening starts, a
   assert.equal(claude.killed(), 1, "ended with the listener");
 });
 
+test("ack front: a message the front passes on reaches the liaison told what the person already heard, so it does not say a holding line of its own", async () => {
+  const claude = fakeClaude([`${PASS} Let me check the board.`]);
+  const front = new Front({ processes: claude.processes, claude: "/bin/claude", folder: join(scratch, "front-pass"), log: () => {}, wait: () => new Promise(() => {}) });
+  const servers = fakeServers({ transcript: () => "hey claude what is ready" });
+  const processes = new FakeProcesses();
+  const provider = createVoiceProvider({
+    settings: voiceSettings({ ack: "front" }), fetch: servers.fetch, processes, findProgram: (name) => (name === "ffplay" ? "/usr/bin/ffplay" : null), stateDir: freshStateDir(),
+    temporaryDirectory: scratch, now: Date.now, sleep: realSleep, log: () => {}, program: { binary: "/opt/node", pid: process.pid }, front,
+  });
+  const controller = new AbortController();
+  const forwarded: unknown[] = [];
+  const done = provider.listen?.({
+    inbound: { handle: () => ({ action: "drop", reason: "" }), accept: (event) => ({ action: "forward", accepted: event as never }) },
+    offsets: { read: () => undefined, write: () => {} }, chairman: { userId: 1, chatId: 1 }, sleep: realSleep, signal: controller.signal, onForward: (accepted) => { forwarded.push((accepted as { text?: string }).text); },
+  });
+  while (!processes.started.some(({ program }) => program === "ffmpeg")) await realSleep(1);
+  const tone = Buffer.alloc(32_000);
+  for (let at = 0; at < 16_000; at += 1) tone.writeInt16LE(at % 2 === 0 ? 8000 : -8000, at * 2);
+  processes.started.find(({ program }) => program === "ffmpeg")?.stdout.write(Buffer.concat([tone, Buffer.alloc(64_000)]));
+  while (forwarded.length === 0) await realSleep(5);
+  controller.abort();
+  await done;
+  assert.deepEqual(servers.spoken(), ["Let me check the board."]);
+  assert.deepEqual(forwarded, ['(They have already heard you say "Let me check the board." Do not send a holding line or say that again: reply once, with the answer.) what is ready']);
+});
+
 test("ack front: the front is the claude on the PATH, run in a folder of its own under the state directory; with none on the PATH there is no front", async () => {
   const bin = join(scratch, "front-bin");
   mkdirSync(bin, { recursive: true });
