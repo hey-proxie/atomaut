@@ -359,17 +359,28 @@ test("without tickets.liaison.assistant, or with it anything but true, the seat 
   assert.equal(isLiaisonAssistant(null), false);
 });
 
-test("an assistant seat is started told to read back every write and wait for a yes, and that push, merge and secrets stay barred; a board-only seat is not", async () => {
+test("an assistant seat is started told that a write the person asked for is their yes, to ask only for writes it proposes, to answer a spoken message in one written line, and that push, merge and secrets stay barred; a board-only seat is not", async () => {
   const assistant = boardSeat();
   const host = JSON.parse(readFileSync(assistant.hostFile, "utf8"));
   writeFileSync(assistant.hostFile, JSON.stringify({ ...host, tickets: { ...host.tickets, liaison: { assistant: true } } }));
   await assistant.sweep();
   const prompt = startOf(assistant.calls()).slice(startOf(assistant.calls()).indexOf("--") + 1)[0];
   assert.ok(prompt.includes(` ${ASSISTANT_WRITES_ASK_FIRST} `), prompt);
-  assert.match(ASSISTANT_WRITES_ASK_FIRST, /^You may make any write, including changing a ticket and messaging someone else, but before each one say back exactly what you will do and where, and do it only when the person's next message says yes to it; anything else, or silence, means no\. Never push, merge or reveal a secret\.$/);
+  assert.match(ASSISTANT_WRITES_ASK_FIRST, /A write the person asked for .* is already their yes: do it, then say in one line what you did\./);
+  assert.match(ASSISTANT_WRITES_ASK_FIRST, /Ask first, saying exactly what you will do and where, only for a write they did not ask for/);
+  assert.match(ASSISTANT_WRITES_ASK_FIRST, /your written answer after the spoken reply is one short line/);
+  assert.match(prompt, /read out a message to someone else before sending it, unless they gave you its words/);
+  assert.match(prompt, /working through a list with the person, once one item is done, open the next, start on it and tell them, without asking whether to/);
+  assert.match(ASSISTANT_WRITES_ASK_FIRST, /Never push, merge or reveal a secret\.$/);
+  assert.doesNotMatch(ASSISTANT_WRITES_ASK_FIRST, /next message says yes to it; anything else, or silence, means no/, "the request is not read back for a second yes");
   const boardOnly = boardSeat();
   await boardOnly.sweep();
   assert.equal(startOf(boardOnly.calls()).join(" ").includes(ASSISTANT_WRITES_ASK_FIRST), false);
-  assert.doesNotMatch(readFileSync(LIAISON_ASSISTANT_BRIEF, "utf8"), /outside your own folder|never speak or write to anyone but the person/, "the brief does not narrow the rule, nor bar writing to others");
+});
+
+test("the assistant brief quotes the start prompt's write rule word for word, so the two cannot drift apart: a requested write is the yes, the list is kept going, and a spoken message gets one written line", () => {
+  const brief = readFileSync(LIAISON_ASSISTANT_BRIEF, "utf8");
+  assert.ok(brief.includes(`\n${ASSISTANT_WRITES_ASK_FIRST}\n`), "the rule is the constant's, on a line of its own, not a copy that drifts");
+  assert.doesNotMatch(brief, /next message says yes to it|Do not read it back and wait/, "no second rule beside it asks for a yes the request already gave");
 });
 
