@@ -29,7 +29,8 @@ import { type PoolContext } from "../pool-context.ts";
 import { paneShellNotReady } from "../pool-start.ts";
 import { log, messageOf } from "../pool-state.ts";
 import { hasTicketOnlyShape } from "../ticket-only-shape.ts";
-import { compactThresholdFor, instanceLastTurn } from "../seat-prompt/context-window.ts";
+import { compactThresholdFor } from "../seat-prompt/compact-threshold.ts";
+import { lastTurnIn, transcriptsOf } from "./seat-transcript.ts";
 import { seatFirstPrompt, seatStartFlags } from "./seat-launch.ts";
 
 /** The seat's name: its workspace's label and its agent's name, and the recipient `messaging/converse.ts` addresses (`RECIPIENT`; a test pins the two together). */
@@ -44,8 +45,8 @@ export const LIAISON_EVERY_MS = 60_000;
  */
 export const LIAISON_IDLE_BEFORE_COMPACT_MS = 2 * LIAISON_EVERY_MS;
 
-/** Where the board reads the seat's last turn (its cache read and model) to decide a compaction: the seat's newest transcript. A test replaces `lastTurn`. */
-export const LIAISON_CONTEXT: { lastTurn: () => { cacheRead: number; model: string } | null } = { lastTurn: () => instanceLastTurn(LIAISON_SEAT) };
+/** The seat's last turn (cache read, model) from the newest transcript for its `folder`; not the order path's reader, which loads the reviewer gate. A test replaces it. */
+export const LIAISON_CONTEXT: { lastTurn: (folder: string) => { cacheRead: number; model: string } | null } = { lastTurn: (folder) => lastTurnIn(transcriptsOf(folder)) };
 
 /** The roster the tool ships for a ticket-only host, and the brief it names, beside this file. */
 export const LIAISON_ROSTER = fileURLToPath(new URL("./sessions.json", import.meta.url));
@@ -175,7 +176,7 @@ class SeatKeeper {
   async #compactWhenIdle(seat: readonly ListedAgent[]): Promise<void> {
     this.#last = null;
     if (!this.#idleLongEnough(seat)) return;
-    const turn = LIAISON_CONTEXT.lastTurn();
+    const turn = LIAISON_CONTEXT.lastTurn(this.#folder);
     if (turn === null || turn.cacheRead <= compactThresholdFor(turn.model)) return;
     this.#idleSince = null;
     const workspace = seat.find((agent) => agent.paneless !== true && agent.workspace !== undefined)?.workspace;
