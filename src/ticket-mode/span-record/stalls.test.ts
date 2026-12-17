@@ -102,10 +102,10 @@ test("HEY-50: the board and the watchdog agree: 1 startable run, 9 free slots an
   const verdict = decide(watched);
   assert.equal(verdict.act === "restart" ? verdict.reason : null, "no-start");
   const [span] = stallNow({ at: NINE, runs: () => runsOf });
-  assert.equal(NINE - span!.since, stall);
+  assert.equal(NINE - span!.since!, stall);
   const quiet = decide({ ...watched, probe: { kind: "answered", health: { boardSnapshotAgeMs: 0, figures: { ...health, runs: { ...runsOf, startableForMs: 30_000 } } } } });
   assert.equal(quiet.act, "none");
-  assert.equal(NINE - stallNow({ at: NINE, runs: () => ({ ...runsOf, startableForMs: 30_000 }) })[0]!.since, 30_000, "a run startable for 30 s is a stall of 30 s on both sides: the watchdog leaves it, and the record does not keep it");
+  assert.equal(NINE - stallNow({ at: NINE, runs: () => ({ ...runsOf, startableForMs: 30_000 }) })[0]!.since!, 30_000, "a run startable for 30 s is a stall of 30 s on both sides: the watchdog leaves it, and the record does not keep it");
 });
 
 test("HEY-50: the pass reads the figures at its own time: a pool whose clock is ahead of the pass opens the span at the stall's own start", async () => {
