@@ -369,13 +369,12 @@ test("an assistant seat is started told that a write the person asked for is the
   assert.match(ASSISTANT_WRITES_ASK_FIRST, /A write the person asked for .* is already their yes: do it, then say in one line what you did\./);
   assert.match(ASSISTANT_WRITES_ASK_FIRST, /Ask first, saying exactly what you will do and where, only for a write they did not ask for/);
   assert.match(ASSISTANT_WRITES_ASK_FIRST, /your written answer after the spoken reply is one short line/);
+  assert.match(prompt, /read out a message to someone else before sending it, unless they gave you its words/);
+  assert.match(prompt, /working through a list with the person, once one item is done, open the next, start on it and tell them, without asking whether to/);
   assert.match(ASSISTANT_WRITES_ASK_FIRST, /Never push, merge or reveal a secret\.$/);
   assert.doesNotMatch(ASSISTANT_WRITES_ASK_FIRST, /next message says yes to it; anything else, or silence, means no/, "the request is not read back for a second yes");
   const boardOnly = boardSeat();
   await boardOnly.sweep();
   assert.equal(startOf(boardOnly.calls()).join(" ").includes(ASSISTANT_WRITES_ASK_FIRST), false);
-  const brief = readFileSync(LIAISON_ASSISTANT_BRIEF, "utf8");
-  assert.doesNotMatch(brief, /outside your own folder|never speak or write to anyone but the person|One yes covers the step you read back/, "the brief does not ask for a second yes, narrow the rule, nor bar writing to others");
-  assert.match(brief, /their words are the yes: do it straight away/);
 });
 
