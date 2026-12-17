@@ -45,6 +45,9 @@ export const VERIFIED_BARGE_IN_MS = 700;
 const MS_PER_SECOND = 1000;
 const MICROSECONDS_PER_MS = 1000;
 
+/** What a frame answers when the listener ends at a quiet moment. */
+const ENDING = "ending";
+
 export type ListenerPorts = Readonly<{
   settings: Pick<VoiceSettings, "capture" | "duplex" | "sleepAfterSeconds" | "wakePhrases" | "stopPhrases" | "endSilenceMs"> & Partial<Pick<VoiceSettings, "quickEndMs">>;
   frames: AsyncIterable<Int16Array>;
@@ -63,14 +66,22 @@ export type ListenerPorts = Readonly<{
   isEnrolledVoice?: (samples: Int16Array) => boolean;
 }>;
 
-/** Runs the inbound loop of `options` over `ports` until the frames end, which they do when the signal of `options` aborts. */
+/**
+ * Runs the inbound loop of `options` over `ports` until the frames end, which they do when the signal of `options` aborts, or until `options.endWhenQuiet` says so
+ * at a quiet moment: asleep, nothing heard, in hand or playing. An update then restarts the listener between conversations, never in one.
+ */
 export async function runListener(options: ListenOptions, ports: ListenerPorts): Promise<void> {
   const listener = new Listener(options, ports);
   try {
-    for await (const frame of ports.frames) await listener.frame(frame);
+    await hearUntilEnding(listener, ports.frames);
   } finally {
     await listener.drain();
   }
+}
+
+/** Gives `listener` each of `frames` until they end or it answers {@link ENDING}. */
+async function hearUntilEnding(listener: Listener, frames: AsyncIterable<Int16Array>): Promise<void> {
+  for await (const frame of frames) if (await listener.frame(frame) === ENDING) return;
 }
 
 /** The listener's state: awake or asleep, and what it has in hand. */
@@ -108,10 +119,17 @@ class Listener {
     ports.onHearing(() => this.#vad.active);
   }
 
-  async frame(frame: Int16Array): Promise<void> {
+  async frame(frame: Int16Array): Promise<typeof ENDING | undefined> {
     const at = this.#ports.now();
     this.#hear(frame, at);
     await this.#sleepWhenQuiet(at);
+    return this.#isQuiet(at) && this.#options.endWhenQuiet?.() === true ? ENDING : undefined;
+  }
+
+  /** Whether nothing is going on at `at`: asleep, nothing being heard or in hand, and no sound playing or just played. */
+  #isQuiet(at: number): boolean {
+    const isInHand = this.#vad.active || this.#hearing.pending > 0 || this.#forwarding.pending > 0 || this.#stops.pending > 0;
+    return !this.#isAwake && !isInHand && !this.#ports.queue.isBusy() && at - this.#lastPlayed >= ECHO_TAIL_MS;
   }
 
   /** Waits for what is in hand: a message already accepted is forwarded before the listener ends. */

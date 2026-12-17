@@ -13,7 +13,7 @@
 // consumer was called with the very value minted.
 
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
@@ -24,6 +24,7 @@ const HOST_FILE = join(homedir(), "repos", "a11y-witness", ".agent-org", "host.j
 if (!process.env.AGENT_ORG_HOST && existsSync(HOST_FILE)) process.env.AGENT_ORG_HOST = HOST_FILE;
 
 const { clearKeyboardOf, createForwarder, tellingWhenUndelivered, retryUndeliveredNotices, startNoticeRetries, NOTICE_MAX_TRIES, main, verifyingReaders, EXIT, USAGE, ROOM_CHAIRMAN, roomChairman } = await import("./listen.ts");
+const { RESTART_NOTE_FILE, RESTARTING_FOR_RELEASE } = await import("./release-watch.ts");
 const { createConverse, notReached } = await import("./converse.ts");
 const { createInbound } = await import("./inbound.ts");
 const { createLedger, readLedgerLines } = await import("./ledger.ts");
@@ -720,6 +721,22 @@ describe("HEY-70: a provider with an identity and no chairman file", () => {
     assert.deepEqual(forwarded.map(({ text, from, chatId }) => [text, from, chatId]), [["what is ready?", "voice:room", ROOM_CHAIRMAN.chatId]]);
     assert.equal(readFileSync(join(state, "offset.json"), "utf8"), telegramOffset, "Telegram asked for updates from a voice event id would never be given one again");
     assert.equal(existsSync(join(state, "offset-voice.json")), true);
+  });
+
+  test("a voice listener whose release `current` no longer names ends at its first quiet moment with a failure, so launchd starts it on the new one, and clears its note", { timeout: 20_000 }, async () => {
+    const { home, root, state, restorePath } = voiceInstallation();
+    const tool = join(scratch, `tool-${nextDir}`);
+    for (const name of ["v1", "v2"]) mkdirSync(join(tool, "versions", name, "src"), { recursive: true });
+    symlinkSync(join(tool, "versions", "v2"), join(tool, "current"));
+    const fetch = async () => new Response(JSON.stringify({ text: "" }));
+    const lines: string[] = [];
+    const code = await main({
+      root, home, env, github, fetch: fetch as typeof globalThis.fetch, err: (line) => lines.push(line),
+      entry: join(tool, "current", "src", "bin.ts"), loaded: join(tool, "versions", "v1"),
+    }).finally(restorePath);
+    assert.equal(code, EXIT.failed, lines.join("\n"));
+    assert.ok(lines.some((line) => line.endsWith(RESTARTING_FOR_RELEASE)), lines.join("\n"));
+    assert.equal(existsSync(join(state, RESTART_NOTE_FILE)), false, "the note goes with the listener, so the updater restarts a listener that has not written its own");
   });
 
   test("a provider with neither a chairman file nor an identity is refused, naming it", () => {

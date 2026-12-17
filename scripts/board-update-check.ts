@@ -87,6 +87,7 @@ function applyUpdate(layout: Layout, downMs: number): void {
     current: () => { try { return readlinkName(join(layout.tool, "current")); } catch { return null; } },
     pinned: () => undefined,
     state: () => "running",
+    restartsItself: () => false,
     restart: (name) => {
       said.push(`restart ${name}`);
       if (restarted) return;

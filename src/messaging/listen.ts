@@ -43,6 +43,7 @@ import { createIntentHandler } from "./intent.ts";
 import { createLedger, describeError } from "./ledger.ts";
 import { acquireLock, ListenerLockHeld } from "./listener-lock.ts";
 import { createOffsetStore } from "./offsets.ts";
+import { listenUntilReplaced, loadedRoot } from "./release-watch.ts";
 import { messagingListener } from "./plugin.ts";
 import type { MessagingProvider } from "./provider-contract.ts";
 import { SecretFileRefusal } from "./secret.ts";
@@ -90,7 +91,7 @@ const DEFAULT_DEPS = () => ({
   readers: undefined as Readers | undefined,
   env: process.env as Record<string, string | undefined>,
   interruptSeat: () => interruptSession({ label: RECIPIENT }),
-  provider: undefined as MessagingProvider | undefined, conversePorts: undefined as ConversePorts | undefined,
+  provider: undefined as MessagingProvider | undefined, conversePorts: undefined as ConversePorts | undefined, entry: process.argv[1] as string | undefined, loaded: loadedRoot(import.meta.url),
 });
 
 /** A test's own queue for converse: the port, its file, and the roster that says who is idle. The listener leaves it out, and converse uses `prompt:session`'s queue and herdr. */
@@ -137,11 +138,11 @@ async function pollForMessages({ config, paired, state, keepStop }: { config: Me
   if (provider.listen === undefined) throw new Error(`messaging.provider ${config.provider} cannot listen: its plugin offers no inbound loop`);
   const stopping = stoppableBy(signal);
   keepStop(endingWaits(ending, startNoticeRetries({ ledger, send, now, log: err, signal: stopping })));
-  await provider.listen({
+  await listenUntilReplaced(provider, {
     inbound, offsets: createOffsetStore(join(state, offsetFileOf(config, provider)), { log: err }), chairman, sleep, log: err, signal: stopping,
     onIntent: createIntentHandler({ provider, ledger, log: err, interruptSeat: deps.interruptSeat }),
     onForward: onForward ?? createForwarder({ answers, send, converse: tellingWhenUndelivered({ ledger, send, converse: converse ?? conversation.forward }), log: err, clearKeyboard: clearKeyboardOf(provider) }),
-  });
+  }, { state, now, started: { entry: deps.entry, loaded: deps.loaded } });
 }
 
 /** A `provider` with an `identity` numbers its own events, far above Telegram's update ids, so the one `config` names keeps its offset apart: Telegram asked from it would forget every update. */
@@ -393,7 +394,7 @@ export async function main(deps: {
     root?: string; home?: string; now?: () => number; fetch?: typeof fetch; signal?: AbortSignal; sleep?: (ms: number) => Promise<void>;
     out?: (line: string) => void; err?: (line: string) => void; onForward?: (accepted: Readonly<Record<string, any>>) => Promise<void> | void;
     converse?: (accepted: Readonly<Record<string, any>>) => Promise<void> | void; github?: GithubWriter; readers?: Readers;
-    env?: Record<string, string | undefined>; argv?: string[];
+    env?: Record<string, string | undefined>; argv?: string[]; entry?: string; loaded?: string;
 } = {}): Promise<number> {
   const resolved = { ...DEFAULT_DEPS(), ...deps };
   // THE FLAGS ARE READ BEFORE ANYTHING ELSE (a11ign/agent-org#513): `--help` once ran the poller, which Telegram answers with a 409 to the listener that is already running.
