@@ -37,9 +37,11 @@ testEach("a repository's own api/filings file, and a command that only names the
   assert.deepEqual(toolVerdict("Bash", { command }), { code: 0, say: [] });
 });
 
-test("HEY-160: a run may not call filings, filing_release, filing_dismiss or filing_merge, under the agent-org server or under another server's name", () => {
-  for (const tool of ["filings", "filing_release", "filing_dismiss", "filing_merge"]) {
-    assert.equal(toolVerdict(`mcp__agent-org__${tool}`, {}, { connectors: [/^mcp__.*/] }).code, 2, tool);
-    assert.equal(toolVerdict(`mcp__board__${tool}`, {}, { connectors: [/^mcp__.*/] }).code, 2, tool);
-  }
+test("HEY-160: a run may not call filing_release, filing_dismiss or filing_merge, under the agent-org server or under another server's name, nor filings under the agent-org server", () => {
+  for (const tool of ["filings", "filing_release", "filing_dismiss", "filing_merge"]) assert.equal(toolVerdict(`mcp__agent-org__${tool}`, {}, { connectors: [/^mcp__.*/] }).code, 2, tool);
+  for (const tool of ["filing_release", "filing_dismiss", "filing_merge"]) assert.equal(toolVerdict(`mcp__board__${tool}`, {}, { connectors: [/^mcp__.*/] }).code, 2, tool);
+});
+
+test("HEY-160: filings is a generic name, so another server's tool of that name is let through, as another server's close is", () => {
+  assert.equal(toolVerdict("mcp__repo-docs__filings", {}, { connectors: [/^mcp__.*/] }).code, 0);
 });

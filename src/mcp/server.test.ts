@@ -199,11 +199,12 @@ test("HEY-109: release_repo is offered, is listed, needs confirm, and, a name no
   assert.ok((release?.inputSchema as { required: string[] }).required.includes("confirm"));
 });
 
-test("HEY-160: the four held-filing tools are offered last, are listed, and are refused to a run under any server name", () => {
+test("HEY-160: the four held-filing tools are offered last, are listed, and all but the generic `filings` are refused to a run under any server name", () => {
   const names = ["filings", "filing_release", "filing_dismiss", "filing_merge"] as const;
   assert.deepEqual(boardTools(fakeBoard({})).slice(-4).map(({ name }) => name), names);
   assert.deepEqual(MCP_TOOL_NAMES.slice(-4), names);
-  for (const name of names) assert.ok(OWN_TOOL_NAMES.includes(name), name);
+  for (const name of names.slice(1)) assert.ok(OWN_TOOL_NAMES.includes(name), name);
+  assert.ok(!OWN_TOOL_NAMES.includes("filings"), "filings is a generic name, refused under agent-org only");
 });
 
 test("A11-505: the Done-when's call, repo_file {repo: \"agent-org\", path: \"docs/human-waits.md\"}, through agent-org mcp returns the file from the board's route over the code host", async () => {
