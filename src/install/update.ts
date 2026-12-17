@@ -39,6 +39,7 @@ import { defaultServiceDeps, ioWeightWarning, keepRunsSlice, registerService, re
 import { hostFilePath, readOrNull, TOOL_ROOT } from "./paths.ts";
 import { hostSettings, readLiveRuns, readQueue, readStartingRuns } from "./instance-queue.ts";
 import { toolRootsInUse } from "../ticket-mode/queue/queue-pins.ts";
+import type { Queue } from "../ticket-mode/queue/queue-entries-and-outcomes.ts";
 import type { TicketSettings } from "../ticket-mode/settings.ts";
 import { pinnedPnpm } from "./pnpm.ts";
 import { declaresUiBuildIn, type UiAttached } from "./ui-asset.ts";
@@ -49,7 +50,7 @@ import { breakingLines } from "./breaking-release.ts";
 import { toolDir, toolVersionAt } from "./tool-versions.ts";
 import { buildVersion, completeUiBuild, withUpdateLock, currentVersionName, fetchMirror, mainVersionName, mirrorGit, mirrorTags, pruneVersions, seedMirror, swapCurrent, uiBuildReleased, type Build, type Exec, type Git } from "./tool-install.ts";
 import { migrateInstall } from "./tool-migrate.ts";
-import { isAlive, restartsItself } from "../messaging/release-watch.ts";
+import { isAlive, listenerRelease, restartsItself } from "../messaging/release-watch.ts";
 import { defaultLedgerPath } from "../messaging/state.ts";
 import { pluginUpkeep } from "./plugin-upkeep.ts";
 import { HOUR_MS } from "./update-safety.ts";
@@ -523,10 +524,7 @@ function defaultUpdateDeps(upkeep: UpdateDeps["upkeep"], newestHerdr: HerdrNewes
     liveRuns: () => readLiveRuns(),
     startingRuns: () => readStartingRuns(),
     pause: (ms) => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); },
-    inUse: () => {
-      const queue = readQueue();
-      return queue === null ? null : toolRootsInUse(queue);
-    },
+    inUse: () => versionsInUse(readQueue(), { state: dirname(defaultLedgerPath(home)), now: Date.now(), alive: isAlive }),
     prune: (inUse) => pruneVersions({ tool, inUse, self: root }),
     migrate: () => migrateInstall({ oldRoot: root, tool, home, env: process.env, services, hostPath: hostFilePath(process.env), binDir: settings?.binDir ?? join(home, ".local", "bin") }),
     drain: { read: () => readDrain(drainFile), write: (record) => writeDrain(drainFile, record), clear: () => clearDrain(drainFile) },
@@ -543,6 +541,16 @@ function defaultUpdateDeps(upkeep: UpdateDeps["upkeep"], newestHerdr: HerdrNewes
     repair: doctorRepairWiring(),
     out: console,
   };
+}
+
+/**
+ * The releases that must stay: those the runs on `queue` use, and the one a listener that restarts itself still runs, from its note in `state` (fresh at `now`,
+ * its process `alive`). Null when the queue cannot be read, so nothing is pruned.
+ */
+export function versionsInUse(queue: Queue | null, { state, now, alive }: Readonly<{ state: string; now: number; alive: (pid: number) => boolean }>): string[] | null {
+  if (queue === null) return null;
+  const listener = listenerRelease(state, { now, alive });
+  return [...toolRootsInUse(queue), ...(listener === null ? [] : [listener])];
 }
 
 /**
