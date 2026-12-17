@@ -446,19 +446,19 @@ export function liaisonAssistantFlags(host: ParsedHost | null): string[] {
  */
 export function liaisonFirstPrompt(brief: string, host: ParsedHost | null): string {
   const first = seatFirstPrompt(LIAISON_SEAT, brief);
-  return isLiaisonAssistant(host) ? `${first} Then read \`${LIAISON_ASSISTANT_BRIEF}\`: on this host you are also the person's assistant on their Mac. ${ASSISTANT_WRITES_ASK_FIRST} ${ASSISTANT_TOOLS_FIRST}` : first;
+  return isLiaisonAssistant(host) ? `${first} ${ASSISTANT_START_LINE}` : first;
 }
 
-/**
- * What an assistant seat does before its first reply: loads the tools a spoken request most often needs, so the person does not wait for them in silence (seen 2026-12-17: 5 to 9 s,
- * twice, mid-request). In the start prompt, not the brief, so the seat is told it whenever it starts.
- */
-/**
- * The one rule an assistant seat is given for every write, in its start prompt so it holds from the first message whatever the brief says (2026-12-17: the owner wants it
- * able to do anything, Linear and messages to others included, but never without a yes).
- */
+/** What an assistant seat's start prompt adds, and only that: herdr types the start command as ONE shell line, which a terminal caps at {@link TERMINAL_LINE_BYTES} (2026-12-17: 1689 bytes, no start). */
+export const ASSISTANT_START_LINE = "Then read `assistant.md` beside it: on this host you are also the person's assistant on their Mac. Its write rule, and its step before your first reply, hold from your first message.";
+
+/** The longest line a macOS terminal takes in canonical mode (`MAX_CANON`). */
+export const TERMINAL_LINE_BYTES = 1024;
+
+/** An assistant seat's rule for every write, quoted word for word in its brief (2026-12-17: it may do anything, never without a yes). */
 export const ASSISTANT_WRITES_ASK_FIRST = "You may make any write, including changing a ticket and messaging someone else. A write the person asked for (\"comment and cancel it\", \"assign it back to Anita\") is already their yes: do it, then say in one line what you did. Ask first, saying exactly what you will do and where, only for a write they did not ask for, and read out a message to someone else before sending it, unless they gave you its words; then act only on their yes. Reading, opening and looking need no yes: when you are working through a list with the person, once one item is done, open the next, start on it and tell them, without asking whether to. When they spoke to you, your written answer after the spoken reply is one short line: they are listening, not reading. Never push, merge or reveal a secret.";
 
+/** What an assistant seat does before its first reply, quoted word for word in its brief, so the person does not wait in silence for tools (2026-12-17: 5 to 9 s). */
 export const ASSISTANT_TOOLS_FIRST = "Before your first reply, load in one ToolSearch call the tools you have for Linear issues and their comments, for Slack channels, threads and search, and the Claude in Chrome tools for a tab.";
 
 /**

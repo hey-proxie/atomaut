@@ -18,7 +18,7 @@ import { startRefusal } from "../../mcp/server.ts";
 import { MCP_SERVER_NAME, MCP_TOOL_NAMES } from "../../mcp/tool-names.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { boardSeat, createOf, logged, SESSION, startOf, VOICE, writesOf, type HostShape } from "./seat.test.support.ts";
-import { ASSISTANT_TOOLS_FIRST, ASSISTANT_WRITES_ASK_FIRST, isLiaisonAssistant, keepLiaisonSeat, LIAISON_ASSISTANT_BRIEF, liaisonMcpConfig, liaisonTierOf, liaisonPaneEnv, liaisonSeatSettled, LIAISON_EVERY_MS, LIAISON_ROSTER, LIAISON_SEAT } from "./seat.ts";
+import { ASSISTANT_TOOLS_FIRST, ASSISTANT_WRITES_ASK_FIRST, TERMINAL_LINE_BYTES, isLiaisonAssistant, keepLiaisonSeat, LIAISON_ASSISTANT_BRIEF, liaisonMcpConfig, liaisonTierOf, liaisonPaneEnv, liaisonSeatSettled, LIAISON_EVERY_MS, LIAISON_ROSTER, LIAISON_SEAT } from "./seat.ts";
 
 const BRIEF = fileURLToPath(new URL("./brief.md", import.meta.url));
 const INTERRUPT = fileURLToPath(new URL("../../interrupt-session.ts", import.meta.url));
@@ -343,7 +343,8 @@ test("tickets.liaison.assistant starts the seat with --chrome before its own fla
   assert.equal(tail.indexOf("--chrome") > tail.indexOf("--mcp-config"), true);
   assert.equal(tail.indexOf("--chrome") < tail.indexOf("--model"), true);
   assert.match(tail[0], /Then read `[^`]*assistant\.md`/);
-  assert.ok(tail[0].endsWith(` ${ASSISTANT_TOOLS_FIRST}`), "the seat is started told to load its common tools before its first reply");
+  assert.match(tail[0], /its step before your first reply, hold from your first message\.$/, "the seat is started told its brief's first step holds from the start");
+  assert.ok(readFileSync(LIAISON_ASSISTANT_BRIEF, "utf8").includes(`\n${ASSISTANT_TOOLS_FIRST}\n`), "the brief says to load its common tools before its first reply, word for word");
   assert.match(ASSISTANT_TOOLS_FIRST, /^Before your first reply, load in one ToolSearch call .*Linear issues .*Slack channels, threads and search, and the Claude in Chrome tools/);
   assert.equal(existsSync(LIAISON_ASSISTANT_BRIEF), true);
 });
@@ -365,17 +366,28 @@ test("an assistant seat is started told that a write the person asked for is the
   writeFileSync(assistant.hostFile, JSON.stringify({ ...host, tickets: { ...host.tickets, liaison: { assistant: true } } }));
   await assistant.sweep();
   const prompt = startOf(assistant.calls()).slice(startOf(assistant.calls()).indexOf("--") + 1)[0];
-  assert.ok(prompt.includes(` ${ASSISTANT_WRITES_ASK_FIRST} `), prompt);
+  assert.match(prompt, /Its write rule, and its step before your first reply, hold from your first message\./, prompt);
+  const rule = readFileSync(LIAISON_ASSISTANT_BRIEF, "utf8");
   assert.match(ASSISTANT_WRITES_ASK_FIRST, /A write the person asked for .* is already their yes: do it, then say in one line what you did\./);
   assert.match(ASSISTANT_WRITES_ASK_FIRST, /Ask first, saying exactly what you will do and where, only for a write they did not ask for/);
   assert.match(ASSISTANT_WRITES_ASK_FIRST, /your written answer after the spoken reply is one short line/);
-  assert.match(prompt, /read out a message to someone else before sending it, unless they gave you its words/);
-  assert.match(prompt, /working through a list with the person, once one item is done, open the next, start on it and tell them, without asking whether to/);
+  assert.match(rule, /read out a message to someone else before sending it, unless they gave you its words/);
+  assert.match(rule, /working through a list with the person, once one item is done, open the next, start on it and tell them, without asking whether to/);
   assert.match(ASSISTANT_WRITES_ASK_FIRST, /Never push, merge or reveal a secret\.$/);
   assert.doesNotMatch(ASSISTANT_WRITES_ASK_FIRST, /next message says yes to it; anything else, or silence, means no/, "the request is not read back for a second yes");
   const boardOnly = boardSeat();
   await boardOnly.sweep();
   assert.equal(startOf(boardOnly.calls()).join(" ").includes(ASSISTANT_WRITES_ASK_FIRST), false);
+});
+
+test("an assistant seat's whole start command fits on one terminal line, so herdr can type it into the pane's shell", async () => {
+  const assistant = boardSeat();
+  const host = JSON.parse(readFileSync(assistant.hostFile, "utf8"));
+  writeFileSync(assistant.hostFile, JSON.stringify({ ...host, tickets: { ...host.tickets, liaison: { assistant: true } } }));
+  await assistant.sweep();
+  const start = startOf(assistant.calls());
+  const line = ["claude", ...start.slice(start.indexOf("--") + 1)].map((arg) => `'${arg.replaceAll("'", "'\\''")}'`).join(" ");
+  assert.ok(Buffer.byteLength(line) < TERMINAL_LINE_BYTES, `${Buffer.byteLength(line)} bytes`);
 });
 
 test("the assistant brief quotes the start prompt's write rule word for word, so the two cannot drift apart: a requested write is the yes, the list is kept going, and a spoken message gets one written line", () => {
