@@ -1,5 +1,0 @@
----
-"agent-org": patch
----
-
-One run's whole-host search can no longer hold every other start (HEY-159). The runs' slice's parent, `agent.slice`, now weighs 25 against the board's 100 for the CPU and the disk (a drop-in written by `start` and `update`; on a host whose user manager is not delegated the io controller, `start` and `update` say that the disk weight has no effect there). The board writes a block of ignore patterns for `results/`, `captures/` and `*.har` into `.ignore` and `.rgignore` of the worktree root and of each clones' folder, and the worker brief tells a worker to search inside its own worktree. When the disk or the CPU holds starts for 5 minutes, the board names the run that causes it in a `pressure-cause` signal (`board_status` prints a `Pressure cause:` line, and `needs_attention` lists it), and after 10 minutes it stops that run's one heaviest command, not the run: the run's log gets a `command-stopped` event, which the run's timeline shows, and its worker is told.
