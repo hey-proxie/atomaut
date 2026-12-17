@@ -19,6 +19,7 @@ test("HEY-114: a working outcome that declared until = now + 6 h is one long-wai
     kind: "long-wait", key: KEY, since: NOW,
     reason: `declared a wait until ${new Date(until).toISOString()}, 360 min from now: the 20-run matrix runs one at a time`,
     act: `pane(key: "${KEY}") shows the run; if the result is already clear or the wait can run in parallel or in CI, record that with add_decision(key: "${KEY}", …) and stop(key: "${KEY}"), else leave it to run`,
+    lane: "watching",
   }]);
 });
 

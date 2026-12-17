@@ -1,0 +1,42 @@
+// @ts-check
+/**
+ * `needs_attention`'s four lanes (HEY-160). "Needs you" had grown to about 90 items, and most were not a person's decision: a finding held by the daily cap is filed on a later day by itself, and a long wait is the managing agent's to watch.
+ * Only the first lane counts as needs you.
+ *
+ * - `needs-you`: a person must decide or act: a session ask, a trust defect, a Needs-you card, the host's Claude login, and a finding held for an escalation item.
+ * - `findings-waiting`: every other held filing, which the board files itself or a person releases.
+ * - `health`: the board or its tracker is not working as it should.
+ * - `watching`: every other kind, which the managing agent acts on with the tool the item names, and a kind a newer board serves that this version does not know.
+ */
+import type { AttentionItem } from "../needs-attention.ts";
+
+/** The lanes, in the order an answer lists them. */
+export const ATTENTION_LANES = ["needs-you", "findings-waiting", "watching", "health"] as const;
+export type AttentionLane = (typeof ATTENTION_LANES)[number];
+
+/** The kinds of item that wait on a person. */
+const NEEDS_YOU: ReadonlySet<string> = new Set(["session-ask", "trust-defect", "needs-you", "claude-login"]);
+
+/** The kinds of item that say the board or its tracker is not working as it should. */
+const HEALTH: ReadonlySet<string> = new Set(["tracker-full", "workflow-not-starting", "not-starting", "run-frozen"]);
+
+/** The words a held finding's reason holds when it is held for an escalation item, as the filing pass words it: the lane of an item read from a board that does not serve the held filings (`/api/filings`). */
+const ESCALATION_HOLD = "in the escalation list's";
+
+/**
+ * The lane `item` is in: the lane it carries when the item was placed already (a held filing the board's groups placed), else by its kind. PURE.
+ * @param item the item
+ */
+export function laneOf(item: Pick<AttentionItem, "kind" | "reason" | "lane">): AttentionLane {
+  if (item.lane !== undefined) return item.lane;
+  if (NEEDS_YOU.has(item.kind)) return "needs-you";
+  if (item.kind === "filing-held") return item.reason.includes(ESCALATION_HOLD) ? "needs-you" : "findings-waiting";
+  return HEALTH.has(item.kind) ? "health" : "watching";
+}
+
+/**
+ * How many of `items` are in each lane. PURE.
+ * @param items the items, each with its lane
+ */
+export const countsOf = (items: readonly Pick<AttentionItem, "lane">[]): Readonly<Record<AttentionLane, number>> =>
+  Object.fromEntries(ATTENTION_LANES.map((lane) => [lane, items.filter((item) => item.lane === lane).length])) as Record<AttentionLane, number>;

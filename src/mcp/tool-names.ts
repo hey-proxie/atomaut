@@ -17,12 +17,13 @@ export const MCP_TOOL_NAMES = [
   "file_ticket", "comment", "set_state", "link", "unlink",
   "pr", "review", "close_pr", "arm", "repo_file", "pair_code",
   "pane_input", "move_ticket", "rerun_checks", "ask_rebase", "release_repo",
+  "filings", "filing_release", "filing_dismiss", "filing_merge",
 ] as const;
 
 export type McpToolName = (typeof MCP_TOOL_NAMES)[number];
 
 /** The tools refused under any server name: those no other server is likely to offer under these names. `close` and `review` (HEY-5) are generic names, so they are refused under `agent-org` only, as `stop` and `remove` are. */
-export const OWN_TOOL_NAMES: readonly McpToolName[] = ["board_status", "needs_attention", "answer_session_ask", "file_ticket", "close_pr", "pair_code", "board_log", "restart_board", "repo_file", "pane_input", "move_ticket", "release_repo"];
+export const OWN_TOOL_NAMES: readonly McpToolName[] = ["board_status", "needs_attention", "answer_session_ask", "file_ticket", "close_pr", "pair_code", "board_log", "restart_board", "repo_file", "pane_input", "move_ticket", "release_repo", "filings", "filing_release", "filing_dismiss", "filing_merge"];
 
 /** Whether `toolName`, as Claude Code names a connector's tool (`mcp__<server>__<tool>`), is this server's: any tool of a server named `agent-org`, or one of {@link OWN_TOOL_NAMES} under any server. PURE. */
 export function isBoardMcpTool(toolName: string): boolean {

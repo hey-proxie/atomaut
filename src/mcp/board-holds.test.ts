@@ -29,7 +29,7 @@ const toolOf = (name: string, board: BoardClient) => {
 
 /** The routes of a board with `entries` on ten slots, answering `health`. */
 const routesOf = (entries: readonly ViewEntry[], health: ReturnType<typeof healthOf>): Routes => ({
-  "GET /api/queue": queueOf(entries, { max: 10 }), "GET /api/config": { version: "v0.364.2", max: 10 }, "GET /api/health": health, "GET /api/session-asks": { at: NOW, asks: [] }, "GET /api/board-signals": { at: NOW, signals: [] },
+  "GET /api/queue": queueOf(entries, { max: 10 }), "GET /api/config": { version: "v0.364.2", max: 10 }, "GET /api/health": health, "GET /api/session-asks": { at: NOW, asks: [] }, "GET /api/board-signals": { at: NOW, signals: [] }, "GET /api/filings?state=held": { at: NOW, state: "held", groups: [] },
 });
 
 const statusOf = async (entries: readonly ViewEntry[], health: ReturnType<typeof healthOf>): Promise<string> => (await toolOf("board_status", fakeBoard(routesOf(entries, health))).call({})).text;
@@ -79,13 +79,13 @@ test("a queued run with a blocker still open keeps its wait note under a hold: t
 test("needs_attention lists a board-wide hold that has stood past the watchdog's no-start window, with its reason and since when", async () => {
   const health = healthOf({ freeSlots: 5, startable: 0, holding: LOAD_HOLD, holdingForMs: NO_START_MS + MINUTE, sinceLastStartMs: 40 * MINUTE });
   const lines = (await attentionOf(BOARD, health)).split("\n");
-  assert.deepEqual(lines, ["1 item needs attention, most urgent first:",
+  assert.deepEqual(lines, ["needs you: 0 · findings waiting: 0 · watching: 0 · health: 1", "Health (1):",
     `- [not-starting] board: the board holds every queued run on purpose: ${LOAD_HOLD}, for 11 min (11 min) -> no board action: the board starts them once this hold ends`]);
 });
 
 test("needs_attention does not list a hold shorter than the watchdog's no-start window: that is the board working as meant", async () => {
   const health = healthOf({ freeSlots: 5, startable: 0, holding: LOAD_HOLD, holdingForMs: NO_START_MS - MINUTE, sinceLastStartMs: 40 * MINUTE });
-  assert.equal(await attentionOf(BOARD, health), "Nothing needs attention.");
+  assert.equal(await attentionOf(BOARD, health), "needs you: 0 · findings waiting: 0 · watching: 0 · health: 0\nNothing needs attention.");
 });
 
 testEach("against a board older than A11-473, with no hold duration, the time since the last start stands in for it", [
@@ -94,8 +94,8 @@ testEach("against a board older than A11-473, with no hold duration, the time si
   { name: "5 minutes since the last start: the hold cannot be older, so not listed", sinceLastStartMs: 5 * MINUTE, listed: null },
 ], async ({ sinceLastStartMs, listed }) => {
   const text = await attentionOf(BOARD, healthOf({ freeSlots: 5, startable: 0, holding: LOAD_HOLD, sinceLastStartMs }));
-  if (listed === null) return assert.equal(text, "Nothing needs attention.");
-  assert.match(text, /^1 item needs attention/);
+  if (listed === null) return assert.equal(text, "needs you: 0 · findings waiting: 0 · watching: 0 · health: 0\nNothing needs attention.");
+  assert.match(text, /^needs you: 0 · findings waiting: 0 · watching: 0 · health: 1\nHealth \(1\):/);
   assert.match(text, listed);
 });
 
@@ -103,12 +103,12 @@ test("a paused queue that also holds is listed once, by the paused item, since w
   const health = healthOf({ freeSlots: 5, startable: 0, holding: "4 queued, and the queue is paused", holdingForMs: 30 * MINUTE, sinceLastStartMs: 45 * MINUTE });
   const answer = await toolOf("needs_attention", fakeBoard({ ...routesOf(BOARD, health), "GET /api/queue": queueOf(BOARD, { max: 10, paused: true }) })).call({ detail: true });
   const { items } = JSON.parse(answer.text) as { items: { kind: string; reason: string; since: number | null; act: string }[] };
-  assert.deepEqual(items, [{ kind: "not-starting", key: null, reason: "the board is paused with 4 queued runs", since: NOW - 30 * MINUTE, act: "unpause()" }]);
+  assert.deepEqual(items, [{ kind: "not-starting", key: null, reason: "the board is paused with 4 queued runs", since: NOW - 30 * MINUTE, act: "unpause()", lane: "health" }]);
 });
 
 test("needs_attention lists no hold when nothing is queued: an update draining an idle board holds back no run", async () => {
   const health = healthOf({ freeSlots: 5, startable: 0, holding: "an update is draining, so no run starts until it has applied", holdingForMs: 25 * MINUTE, sinceLastStartMs: 40 * MINUTE });
-  assert.equal(await attentionOf(BOARD.filter(({ phase }) => phase !== "queued"), health), "Nothing needs attention.");
+  assert.equal(await attentionOf(BOARD.filter(({ phase }) => phase !== "queued"), health), "needs you: 0 · findings waiting: 0 · watching: 0 · health: 0\nNothing needs attention.");
 });
 
 const CAUSE: BoardSignal = { kind: "pressure-cause", key: "A11-501", since: NOW - 6 * MINUTE, act: "the board stops the command at 10 min; to end it now, stop the run's command in its pane",
@@ -118,7 +118,7 @@ test("HEY-159: a pressure-cause signal is one item with the ticket, the reason a
   const health = healthOf({ freeSlots: 5, startable: 0, holding: "4 queued, and the host is under pressure", holdingForMs: NO_START_MS + MINUTE, sinceLastStartMs: 40 * MINUTE });
   const routes = { ...routesOf(BOARD, health), "GET /api/board-signals": { at: NOW, signals: [CAUSE] } };
   const text = (await toolOf("needs_attention", fakeBoard(routes)).call({})).text;
-  assert.deepEqual(text.split("\n"), ["1 item needs attention, most urgent first:", `- [pressure-cause] A11-501: ${CAUSE.reason} (6 min) -> ${CAUSE.act}`]);
+  assert.deepEqual(text.split("\n"), ["needs you: 0 · findings waiting: 0 · watching: 1 · health: 0", "Watching (1):", `- [pressure-cause] A11-501: ${CAUSE.reason} (6 min) -> ${CAUSE.act}`]);
   const without = (await toolOf("needs_attention", fakeBoard(routesOf(BOARD, health))).call({})).text;
   assert.match(without, /\[not-starting\] board: the board holds every queued run on purpose/, "with no signal the generic item stands");
 });

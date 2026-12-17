@@ -97,6 +97,7 @@ import { afterMergeRoute } from "./after-merge/route.ts";
 import { sessionAnswerRoute } from "./session-answers.ts";
 import { sessionAsksRoute } from "./session-asks.ts";
 import { boardSignalsRoute } from "./board-signals/route.ts";
+import { filingsRoute } from "./board-filing/route.ts";
 import { noteFiled, noteRefused } from "./tracker-upkeep/sweep.ts";
 import { boardUnroutedWaits, type WaitSweep } from "./unrouted-waits/board.ts";
 import { startHealth } from "./health-route.ts";
@@ -656,7 +657,8 @@ function storeRoute(board: Board, request: Readonly<{ method: string; path: stri
     ?? lessonsRoute({ stateDir, on: settings.lessons === true }, method, path, body)
     ?? sessionAsksRoute(asks, method, path, query)
     ?? sessionAnswerRoute(asks, method, path, body)
-    ?? boardSignalsRoute({ stateDir, now }, method, path);
+    ?? boardSignalsRoute({ stateDir, now }, method, path)
+    ?? filingsRoute({ stateDir, now }, method, path, body, query);
 }
 
 /**

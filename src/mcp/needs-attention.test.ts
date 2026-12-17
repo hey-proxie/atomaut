@@ -8,13 +8,17 @@ import { attentionItems, STUCK_MINUTES } from "./needs-attention.ts";
 import type { BoardSignal } from "../ticket-mode/board-signals/store.ts";
 import { defectSentence } from "../ticket-mode/trust-defect.ts";
 import { trustSentence } from "../ticket-mode/safety-prompt.ts";
+import { groupHeld, type HeldEntry } from "../ticket-mode/board-filing/held.ts";
+import { REAL_HELD } from "../ticket-mode/board-filing/held-titles.test.support.ts";
+import type { FilingGroupView, FilingsView } from "../ticket-mode/board-filing/route.ts";
+import { ATTENTION_LANES } from "./attention/lanes.ts";
 
 const quiet = healthOf();
 
 test("A11-256: a session ask the run has waited 14 hours on is listed first, with the tool that answers it", () => {
   const items = attentionItems({ asks: [A11_256_ASK], queue: queueOf([A11_256]), health: quiet }, NOW);
   assert.deepEqual(items, [{ kind: "session-ask", key: "A11-256", reason: `waits on your session: ${A11_256_ASK.ask}`, since: NOW - 14 * HOUR,
-    act: "answer_session_ask(key: \"A11-256\", result: \"<what you saw>\") once you have run it" }]);
+    act: "answer_session_ask(key: \"A11-256\", result: \"<what you saw>\") once you have run it", lane: "needs-you" }]);
 });
 
 test("A11-231: a crashed run whose ticket is not done is listed with the ticket it holds, A11-232, and retry names it", () => {
@@ -163,7 +167,7 @@ test("A11-481: an approved pull request armed and BLOCKED on a check that has no
   const [item, ...rest] = notMergingOf(outOfQueueRun({ pending: ["gate"], armedBlockedSince: NOW - (STUCK_MINUTES + 1) * MINUTE }));
   assert.deepEqual(rest, []);
   assert.deepEqual(item, { kind: "not-merging", key: "A11-510", reason: "a11ign/agent-org #2140 at c0ffee12 is approved and armed, and GitHub reads it BLOCKED: checks not passed: gate",
-    since: NOW - (STUCK_MINUTES + 1) * MINUTE, act: "respond(key: \"A11-510\") to start a round on it" });
+    since: NOW - (STUCK_MINUTES + 1) * MINUTE, act: "respond(key: \"A11-510\") to start a round on it", lane: "watching" });
   assert.deepEqual(notMergingOf(outOfQueueRun({ pending: ["gate"], armedBlockedSince: NOW - STUCK_MINUTES * MINUTE })), [], "exactly 20 minutes is not more");
 });
 
@@ -179,7 +183,7 @@ testEach("A11-481: an approved pull request auto-merge is not on for is listed p
 
 test("A11-481: a crashed run that holds no queued ticket is listed in its own words, and retry names it", () => {
   const [item] = attentionItems({ asks: [], queue: queueOf([A11_231]), health: quiet }, NOW);
-  assert.deepEqual(item, { kind: "crashed", key: "A11-231", reason: "A11-231 crashed: fetch failed: ECONNRESET", since: NOW - 48 * HOUR, act: "retry(key: \"A11-231\")" });
+  assert.deepEqual(item, { kind: "crashed", key: "A11-231", reason: "A11-231 crashed: fetch failed: ECONNRESET", since: NOW - 48 * HOUR, act: "retry(key: \"A11-231\")", lane: "watching" });
 });
 
 test("A11-481: #2017, also stamped armed and BLOCKED, is listed once, in the cancelled gate's words", () => {
@@ -257,18 +261,18 @@ test("A11-552: a stall ranks below every specific detector of the same weight: a
   assert.deepEqual(kinds.filter((kind) => kind === "ticketless-pull" || kind === "stalled" || kind === "pull-red"), ["ticketless-pull", "stalled", "pull-red"]);
 });
 
-test("A11-554: a filing-held item is listed after a stalled one and before a conflict, with its target", () => {
+test("A11-554: a filing-held item is listed, with its target, in findings waiting: before a stalled one, which is watching (HEY-160)", () => {
   const held: BoardSignal = { kind: "filing-held", key: null, target: "stalled:A11-77", reason: "held by the daily cap of 10 agent-filed tickets: would file stalled: A11-77", since: NOW - HOUR, act: "no board action" };
   const items = attentionItems({ asks: [], queue: queueOf([]), health: quiet, signals: [held, stalledSignal(FREE_PULL)] }, NOW);
-  assert.deepEqual(items.map(({ kind }) => kind), ["stalled", "filing-held"]);
-  assert.equal(items[1].target, "stalled:A11-77");
+  assert.deepEqual(items.map(({ kind }) => kind), ["filing-held", "stalled"]);
+  assert.equal(items[0].target, "stalled:A11-77");
 });
 
-test("A11-559: an idle-fill-cap item is listed after a stalled one and before a filing-held one, and says what to do", () => {
+test("A11-559: an idle-fill-cap item is listed after a stalled one, in watching, and a filing-held one is in the lane before them (HEY-160)", () => {
   const cap: BoardSignal = { kind: "idle-fill-cap", key: null, reason: "Idle fill reached its cap of 10 runs today (UTC); 1 ready ticket waits: A11-11", since: NOW - HOUR, act: "queue(keys: [A11-11]) to queue them yourself, or raise tickets.idleFill.perDay" };
   const held: BoardSignal = { kind: "filing-held", key: null, target: "stalled:A11-77", reason: "held by the daily cap", since: NOW - HOUR, act: "no board action" };
   const items = attentionItems({ asks: [], queue: queueOf([]), health: quiet, signals: [held, cap, stalledSignal(FREE_PULL)] }, NOW);
-  assert.deepEqual(items.map(({ kind }) => kind), ["stalled", "idle-fill-cap", "filing-held"]);
+  assert.deepEqual(items.map(({ kind }) => kind), ["filing-held", "stalled", "idle-fill-cap"]);
 });
 
 /** HEY-2 as it sat on 2026-12-13: running, its agent idle at an empty prompt since `minutes` ago, with `over` it. */
@@ -279,7 +283,7 @@ const idleOf = (entry: ViewEntry) => attentionItems({ asks: [], queue: queueOf([
 test("HEY-5: a running run idle at its prompt for 11 minutes is listed, with how to read its pane and type into it", () => {
   const since = NOW - 11 * MINUTE;
   assert.deepEqual(idleOf(idleRun(11)), [{ kind: "idle-at-prompt", key: "HEY-2", since, reason: "HEY-2 has sat idle at its prompt since 17:49Z; pane w1:p1 in workspace w1",
-    act: "pane(key: \"HEY-2\") shows it; pane_input(key: \"HEY-2\", text: \"continue\", confirm: true) sends it on" }]);
+    act: "pane(key: \"HEY-2\") shows it; pane_input(key: \"HEY-2\", text: \"continue\", confirm: true) sends it on", lane: "watching" }]);
 });
 
 testEach("HEY-5: an idle clock is not listed when the run is not idle for a person to act on", [
@@ -323,4 +327,42 @@ const itemsFor = (partial: string) => attentionItems({ asks: [], queue: queueOf(
 test("HEY-140: a merged pass of a repeating step raises no card, where a merged step that moves the plan nowhere raises one", () => {
   for (const pass of [1, 2]) assert.deepEqual(itemsFor(`pass ${pass} of step 3 (repeats)`), [], `pass ${pass}`);
   assert.deepEqual(itemsFor("step 2 of 3"), ["needs-you"], "the control");
+});
+
+/** The host of 2026-12-17: 51 filings held, 44 by the daily cap and 7 for an escalation item's area, two long waits and a workflow that does not start. */
+function heldHost() {
+  const signal = (entry: HeldEntry): BoardSignal => ({ kind: "filing-held", key: null, target: entry.id, since: null, act: "no board action",
+    reason: entry.why === "escalation" ? `${entry.runKey}'s worker found "${entry.title}" in the escalation list's ${entry.escalation} area: a person decides`
+      : `held by the daily cap of 10 agent-filed tickets: would file ${entry.title} (found by ${entry.runKey}'s worker)` });
+  const workflow: BoardSignal = { kind: "workflow-not-starting", key: null, reason: "a11ign/lab dependabot-auto: the last 3 runs ended startup_failure", since: NOW - 5 * HOUR, act: "fix the workflow" };
+  const wait = (key: string): ViewEntry => ({ ticket: { key }, phase: "running", working: { reason: "a matrix", at: NOW, waiting: true, until: NOW + 6 * HOUR } }) as unknown as ViewEntry;
+  const reads = { asks: [], queue: queueOf([wait("A11-613"), wait("A11-614")]), health: quiet, signals: [workflow, ...REAL_HELD.map(signal)] };
+  const filings: FilingsView = { at: NOW, state: "held", groups: groupHeld(REAL_HELD).map((group): FilingGroupView => ({ ...group, state: "held" })) };
+  return { reads, filings };
+}
+const laneCounts = (items: readonly { lane: string }[]) => Object.fromEntries(ATTENTION_LANES.map((lane) => [lane, items.filter((item) => item.lane === lane).length]));
+
+test("HEY-160: of 51 held filings, 2 long waits and 1 workflow that does not start, only the 7 held for an escalation item are needs you", () => {
+  const { reads } = heldHost();
+  assert.deepEqual(laneCounts(attentionItems(reads, NOW)), { "needs-you": 7, "findings-waiting": 44, watching: 2, health: 1 });
+});
+
+test("HEY-160: with the held filings read, the same defect found by four workers is one item, so 48 are listed, and the 7 stay needs you", () => {
+  const { reads, filings } = heldHost();
+  const items = attentionItems({ ...reads, filings }, NOW);
+  assert.deepEqual(laneCounts(items), { "needs-you": 7, "findings-waiting": 41, watching: 2, health: 1 });
+  assert.equal(items.filter(({ kind }) => kind === "filing-held").length, 48);
+});
+
+test("HEY-160: the items come in lane order, needs you, findings waiting, watching, health, and by kind and age within a lane", () => {
+  const { reads, filings } = heldHost();
+  const lanes = attentionItems({ ...reads, filings }, NOW).map(({ lane }) => lane);
+  assert.deepEqual([...new Set(lanes)], ["needs-you", "findings-waiting", "watching", "health"]);
+  assert.deepEqual(lanes, [...lanes].sort((a, b) => ATTENTION_LANES.indexOf(a) - ATTENTION_LANES.indexOf(b)));
+});
+
+test("HEY-160: a person's item beats a held filing that is older: the claude-login item is needs you, and listed before findings waiting", () => {
+  const login: BoardSignal = { kind: "claude-login", key: null, reason: "the host's Claude login expired", since: NOW - 1, act: "log in again" };
+  const held: BoardSignal = { kind: "filing-held", key: null, target: "stalled:A11-77", reason: "held by the daily cap", since: NOW - 9 * HOUR, act: "no board action" };
+  assert.deepEqual(attentionItems({ asks: [], queue: queueOf([]), health: quiet, signals: [held, login] }, NOW).map(({ kind }) => kind), ["claude-login", "filing-held"]);
 });

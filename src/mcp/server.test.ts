@@ -57,7 +57,8 @@ function childEnv(host: string, ticket?: string): NodeJS.ProcessEnv {
 
 test("agent-org mcp starts, lists its tools, and answers board_status and needs_attention from the board, sending the key", async () => {
   const routes = { "GET /api/queue": queueOf(REAL_CASES), "GET /api/config": { choice: { model: "sonnet", effort: "high" }, version: "v0.360.0" },
-    "GET /api/health": healthOf(), "GET /api/session-asks": { at: NOW, asks: [A11_256_ASK] }, "GET /api/board-signals": { at: NOW, signals: [] } };
+    "GET /api/health": healthOf(), "GET /api/session-asks": { at: NOW, asks: [A11_256_ASK] }, "GET /api/board-signals": { at: NOW, signals: [] },
+    "GET /api/filings?state=held": { at: NOW, state: "held", groups: [] } };
   const stateDir = tmpDir("mcp-key-");
   const key = boardKey(boardKeyPath(stateDir));
   const board = await serveFakeBoard(routes, key);
@@ -76,7 +77,7 @@ test("agent-org mcp starts, lists its tools, and answers board_status and needs_
   assert.deepEqual((replies.get(2)?.tools as { name: string }[]).map(({ name }) => name), [...MCP_TOOL_NAMES]);
   const textOf = (id: number) => ((replies.get(id)?.content as { text: string }[])[0]).text;
   assert.match(textOf(3), /^Board: active, version v0.360.0, not paused\n/);
-  assert.match(textOf(4), /^3 items need attention, most urgent first:\n- \[session-ask\] A11-256/);
+  assert.match(textOf(4), /^needs you: 1 · findings waiting: 0 · watching: 2 · health: 0\nNeeds you \(1\):\n- \[session-ask\] A11-256/);
   assert.ok(board.calls.length > 0 && board.calls.every(({ path }) => path.startsWith("/api/")), "every answer came from the board's API");
 });
 
@@ -177,8 +178,8 @@ test("A11-506: arm is offered and listed, and, a generic name, is refused to a r
 
 test("A11-555: rerun_checks and ask_rebase are offered, are listed, and, generic names, are refused to a run only under agent-org", () => {
   const names = boardTools(fakeBoard({})).map(({ name }) => name);
-  assert.deepEqual(names.slice(-3, -1), ["rerun_checks", "ask_rebase"]);
-  assert.deepEqual(MCP_TOOL_NAMES.slice(-3, -1), ["rerun_checks", "ask_rebase"]);
+  assert.deepEqual(names.slice(-7, -5), ["rerun_checks", "ask_rebase"]);
+  assert.deepEqual(MCP_TOOL_NAMES.slice(-7, -5), ["rerun_checks", "ask_rebase"]);
   assert.ok(!OWN_TOOL_NAMES.includes("rerun_checks" as never) && !OWN_TOOL_NAMES.includes("ask_rebase" as never));
 });
 
@@ -189,12 +190,20 @@ test("HEY-143: budget is offered before the pane tools, is listed, and, a generi
   assert.ok(!OWN_TOOL_NAMES.includes("budget"));
 });
 
-test("HEY-109: release_repo is offered last, is listed, needs confirm, and, a name no other server is likely to use, is refused to a run under any server name", () => {
+test("HEY-109: release_repo is offered, is listed, needs confirm, and, a name no other server is likely to use, is refused to a run under any server name", () => {
   const tools = boardTools(fakeBoard({}));
-  assert.equal(tools.at(-1)?.name, "release_repo");
-  assert.equal(MCP_TOOL_NAMES.at(-1), "release_repo");
+  const release = tools.find(({ name }) => name === "release_repo");
+  assert.equal(tools.at(-5), release);
+  assert.equal(MCP_TOOL_NAMES.at(-5), "release_repo");
   assert.ok(OWN_TOOL_NAMES.includes("release_repo"));
-  assert.ok((tools.at(-1)?.inputSchema as { required: string[] }).required.includes("confirm"));
+  assert.ok((release?.inputSchema as { required: string[] }).required.includes("confirm"));
+});
+
+test("HEY-160: the four held-filing tools are offered last, are listed, and are refused to a run under any server name", () => {
+  const names = ["filings", "filing_release", "filing_dismiss", "filing_merge"] as const;
+  assert.deepEqual(boardTools(fakeBoard({})).slice(-4).map(({ name }) => name), names);
+  assert.deepEqual(MCP_TOOL_NAMES.slice(-4), names);
+  for (const name of names) assert.ok(OWN_TOOL_NAMES.includes(name), name);
 });
 
 test("A11-505: the Done-when's call, repo_file {repo: \"agent-org\", path: \"docs/human-waits.md\"}, through agent-org mcp returns the file from the board's route over the code host", async () => {

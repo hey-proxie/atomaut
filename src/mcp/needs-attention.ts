@@ -26,6 +26,9 @@ import { boardSignalItems, withoutSignalledHold } from "./attention/board-signal
 import { IDLE_RESUME_MS } from "../ticket-mode/idle-limit.ts";
 import { explainedBy } from "../ticket-mode/stalls/detect.ts";
 import type { BoardSignal } from "../ticket-mode/board-signals/store.ts";
+import type { FilingsView } from "../ticket-mode/board-filing/route.ts";
+import { withGroupedFilings } from "./attention/filing-items.ts";
+import { ATTENTION_LANES, type AttentionLane, laneOf } from "./attention/lanes.ts";
 
 /** How long a pull request may be approved and out of the merge queue, or the board may start nothing it could, before it is listed: the ticket's 20 minutes (A11-467, and `stuck.sh`'s, A11-481). */
 export const STUCK_MINUTES = 20;
@@ -39,15 +42,20 @@ export type AttentionKind = (typeof ATTENTION_KINDS)[number];
 
 /**
  * One thing to act on: what kind, which ticket (null for the board itself), why in the board's words, since when (ms, or null when the board does not say), and the tool that acts on it or who does. `target` (A11-552) is what a board signal says
- * it is about, a pull request's address or a run's ticket key, which a stall is deduped against and which A11-554 files on.
+ * it is about, a pull request's address or a run's ticket key, which a stall is deduped against and which A11-554 files on. `lane` (HEY-160) is where it is listed: set when a source places an item itself (a group of held filings),
+ * and by {@link attentionItems} for every item it answers.
  */
-export type AttentionItem = Readonly<{ kind: AttentionKind; key: string | null; reason: string; since: number | null; act: string; target?: string }>;
+export type AttentionItem = Readonly<{ kind: AttentionKind; key: string | null; reason: string; since: number | null; act: string; target?: string; lane?: AttentionLane }>;
+
+/** An item as {@link attentionItems} answers it: in a lane. */
+export type LanedItem = AttentionItem & Readonly<{ lane: AttentionLane }>;
 
 /**
  * What the list is worked out from: the board's reads. `health` is null when `/api/health` could not be read: the not-starting check is then skipped, and the list says so. `signals` are the board's own (`/api/board-signals`,
- * A11-533), null when they could not be read, or left out by a caller that does not read them.
+ * A11-533), null when they could not be read, or left out by a caller that does not read them. `filings` are the held filings in groups (HEY-160), which take the place of the signals' held filings; null when they could not be read, or
+ * left out by a caller that does not read them, which then lists each as the signal says it.
  */
-export type AttentionReads = Readonly<{ asks: readonly SessionAsk[]; queue: QueueRead; health: HealthRead | null; signals?: readonly BoardSignal[] | null }>;
+export type AttentionReads = Readonly<{ asks: readonly SessionAsk[]; queue: QueueRead; health: HealthRead | null; signals?: readonly BoardSignal[] | null; filings?: FilingsView | null }>;
 
 const ENDED_TICKET: ReadonlySet<string> = new Set(["completed", "canceled", "duplicate"]);
 
@@ -89,13 +97,14 @@ const conflictItems = (entries: readonly ViewEntry[]): AttentionItem[] =>
   entries.filter((entry) => conflictingPulls(entry).length > 0).map((entry) => ({ kind: "pull-conflict", key: entry.ticket.key,
     reason: conflictNote(entry) ?? conflictingPulls(entry).map(({ url }) => `${pullLabel(url)} conflicts`).join("; "), since: entry.finishedAt ?? null, act: `respond(key: "${entry.ticket.key}")` }));
 
-/** Everything to act on in the board's reads (`asks`, `queue`, `health`, `signals`) at `now`, most urgent kind first, and within a kind the oldest first. PURE. */
-export function attentionItems({ asks, queue, health, signals = null }: AttentionReads, now: number): AttentionItem[] {
+/** Everything to act on in the board's reads (`asks`, `queue`, `health`, `signals`, `filings`) at `now`, in lane order (needs you first), within a lane the most urgent kind first, and within a kind the oldest first. PURE. */
+export function attentionItems({ asks, queue, health, signals = null, filings = null }: AttentionReads, now: number): LanedItem[] {
   const { entries } = queue;
   const items = [...askItems(asks), ...trustDefectItems(entries, now), ...needsYouItems(entries, now), ...idleItems(entries, now), ...boardSignalItems(signals), ...crashedItems(entries, now), ...notMergingItems(entries, now), ...notStartingItems(queue, health),
     ...(queue.paused === true ? [] : queueStalledItems(entries, now, STUCK_MINUTES * MINUTE_MS)), ...longWaitItems(entries, now), ...conflictItems(entries), ...redItems(entries)];
   const rank = (item: AttentionItem): number => rankOf(item.kind);
-  return withoutSignalledHold(withoutExplainedStalls(items), signals).sort((a, b) => rank(a) - rank(b) || (a.since ?? now) - (b.since ?? now));
+  const laned = withGroupedFilings(withoutSignalledHold(withoutExplainedStalls(items), signals), filings).map((item): LanedItem => ({ ...item, lane: laneOf(item) }));
+  return laned.sort((a, b) => ATTENTION_LANES.indexOf(a.lane) - ATTENTION_LANES.indexOf(b.lane) || rank(a) - rank(b) || (a.since ?? now) - (b.since ?? now));
 }
 
 /**
