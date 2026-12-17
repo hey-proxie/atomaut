@@ -7,8 +7,8 @@ import type { AttentionItem } from "../needs-attention.ts";
 export const boardSignalItems = (signals: readonly BoardSignal[] | null): AttentionItem[] =>
   (signals ?? []).map(({ kind, key, reason, since, act, target }) => ({ kind, key, reason, since, act, ...(target === undefined ? {} : { target }) }));
 
-/** The signals that are the cause of a hold on every queued run: the host's expired Claude login (HEY-120), and the memory pressure a run is frozen for (HEY-143). */
-const HOLD_SIGNALS: ReadonlySet<string> = new Set(["claude-login", "run-frozen"]);
+/** The signals that are the cause of a hold on every queued run: the host's expired Claude login (HEY-120), the memory pressure a run is frozen for (HEY-143), and the run whose command holds the disk or CPU while starts wait (HEY-159). */
+const HOLD_SIGNALS: ReadonlySet<string> = new Set(["claude-login", "run-frozen", "pressure-cause"]);
 
 /**
  * The `items` without the board's own "holds every queued run on purpose" item while the `signals` carry the cause of that hold ({@link HOLD_SIGNALS}): it is one item, the one that says what to do about the cause.

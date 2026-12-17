@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { testEach } from "../lib/test-each.ts";
 import type { ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
+import type { BoardSignal } from "../ticket-mode/board-signals/store.ts";
 import { NO_START_MS } from "../ticket-mode/watchdog.ts";
 import type { BoardClient } from "./board-client.ts";
 import { A11_231, A11_232, healthOf, MINUTE, NOW, queueOf } from "./board-cases.test.support.ts";
@@ -108,4 +109,16 @@ test("a paused queue that also holds is listed once, by the paused item, since w
 test("needs_attention lists no hold when nothing is queued: an update draining an idle board holds back no run", async () => {
   const health = healthOf({ freeSlots: 5, startable: 0, holding: "an update is draining, so no run starts until it has applied", holdingForMs: 25 * MINUTE, sinceLastStartMs: 40 * MINUTE });
   assert.equal(await attentionOf(BOARD.filter(({ phase }) => phase !== "queued"), health), "Nothing needs attention.");
+});
+
+const CAUSE: BoardSignal = { kind: "pressure-cause", key: "A11-501", since: NOW - 6 * MINUTE, act: "the board stops the command at 10 min; to end it now, stop the run's command in its pane",
+  reason: "A11-501's command `ugrep -rli foresay .` (pid 4242) moved 41.0 GB in 6 min while io full held 3 starts; the board stops it at 10 min" };
+
+test("HEY-159: a pressure-cause signal is one item with the ticket, the reason and what acts, and gives way to the generic hold item", async () => {
+  const health = healthOf({ freeSlots: 5, startable: 0, holding: "4 queued, and the host is under pressure", holdingForMs: NO_START_MS + MINUTE, sinceLastStartMs: 40 * MINUTE });
+  const routes = { ...routesOf(BOARD, health), "GET /api/board-signals": { at: NOW, signals: [CAUSE] } };
+  const text = (await toolOf("needs_attention", fakeBoard(routes)).call({})).text;
+  assert.deepEqual(text.split("\n"), ["1 item needs attention, most urgent first:", `- [pressure-cause] A11-501: ${CAUSE.reason} (6 min) -> ${CAUSE.act}`]);
+  const without = (await toolOf("needs_attention", fakeBoard(routesOf(BOARD, health))).call({})).text;
+  assert.match(without, /\[not-starting\] board: the board holds every queued run on purpose/, "with no signal the generic item stands");
 });

@@ -1,0 +1,158 @@
+// @ts-check
+/**
+ * A hold of the pressure watch (HEY-159): a stretch of looks at a host that is pressed on the disk or the CPU while a start waits. It keeps the looks' count of quiet ones, what each process of each run moved or used since the
+ * hold began, and the cause named from that.
+ *
+ * THE FIRST LOOK TAKES THE BASELINE and adds nothing: what a process had read before the hold is not the hold's. A process born later counts all it has done.
+ */
+import type { RunProcess } from "./run-processes.ts";
+
+export type HoldResource = "io" | "cpu";
+
+/** The share of all runs' total that a run needs to be named the cause. */
+export const CAUSE_SHARE = 0.5;
+
+/** What one process has added up to in a hold: the process, the total, the reading at the previous look (so a look adds only what is new), and whether it is the pane's shell or the agent, which are never stopped. */
+export type Tally = { readonly process: RunProcess; total: number; last: number; guarded: boolean };
+
+/** The run named for a hold: its unit, what its processes added up to, its share of all runs', and its heaviest command (null when the share is under half, or none runs that may be stopped). */
+export type Cause = Readonly<{ unit: string; figure: number; share: number; command: Tally | null }>;
+
+export class Hold {
+  readonly #resource: HoldResource;
+  readonly #tallies = new Map<string, Tally>();
+  #since: number;
+  #starts = 0;
+  #cause: Cause | null = null;
+  #quiet = 0;
+  #baselined = false;
+
+  /**
+   * A hold begun at `since` on `resource`.
+   *
+   * @param since when the hold began
+   * @param resource what holds starts
+   */
+  constructor(since: number, resource: HoldResource) {
+    this.#since = since;
+    this.#resource = resource;
+  }
+
+  get since(): number {
+    return this.#since;
+  }
+
+  get resource(): HoldResource {
+    return this.#resource;
+  }
+
+  get starts(): number {
+    return this.#starts;
+  }
+
+  get cause(): Cause | null {
+    return this.#cause;
+  }
+
+  /** Count a look with no hold, and answer how many in a row there have been. */
+  countQuiet(): number {
+    this.#quiet += 1;
+    return this.#quiet;
+  }
+
+  /**
+   * Take a look at a held host: `starts` wait, and what `processes` have moved or used since the last look is added up.
+   *
+   * @param processes the processes of the runs that are not frozen
+   * @param starts how many starts wait on the host
+   */
+  record(processes: readonly RunProcess[], starts: number): void {
+    this.#quiet = 0;
+    this.#starts = starts;
+    const guarded = guardedOf(processes);
+    for (const process of processes) this.#take(process, guarded);
+    this.#baselined = true;
+  }
+
+  #take(process: RunProcess, guarded: ReadonlySet<string>): void {
+    const key = keyOf(process);
+    const reading = this.#resource === "io" ? process.diskBytes : process.cpuTicks;
+    const tally = this.#tallies.get(key) ?? this.#open(key, process, reading);
+    tally.total += Math.max(0, reading - tally.last);
+    tally.last = reading;
+    tally.guarded = guarded.has(key);
+  }
+
+  #open(key: string, process: RunProcess, reading: number): Tally {
+    const tally = { process, total: 0, last: this.#baselined ? 0 : reading, guarded: false };
+    this.#tallies.set(key, tally);
+    return tally;
+  }
+
+  /**
+   * Name the cause at this look: the run that added up to at least {@link CAUSE_SHARE} of all runs' total (the largest, when none did), with its heaviest running command that may be stopped.
+   *
+   * @param processes the processes that run now, of which a command may be stopped
+   */
+  nameCause(processes: readonly RunProcess[]): void {
+    const totals = new Map<string, number>();
+    for (const { process, total } of this.#tallies.values()) totals.set(process.unit, (totals.get(process.unit) ?? 0) + total);
+    this.#cause = causeOf(totals, this.#commandsOf(processes));
+  }
+
+  /** The tallies of those of `processes` that may be stopped, heaviest first. */
+  #commandsOf(processes: readonly RunProcess[]): Tally[] {
+    const alive = new Set(processes.map(keyOf));
+    return [...this.#tallies.values()].filter((tally) => !tally.guarded && tally.total > 0 && alive.has(keyOf(tally.process))).sort((a, b) => b.total - a.total);
+  }
+
+  /**
+   * Start the clocks again at `now`: what the processes added up to is forgotten, and each reading stays the baseline of the next look.
+   *
+   * @param now when the clocks start again
+   */
+  restartClocks(now: number): void {
+    this.#since = now;
+    this.#cause = null;
+    for (const tally of this.#tallies.values()) tally.total = 0;
+  }
+}
+
+/**
+ * A process by its pid and start time, so a pid another process reused is another key. PURE.
+ *
+ * @param process the process, by `pid` and `started`
+ * @param process.pid its pid
+ * @param process.started its start time
+ */
+const keyOf = ({ pid, started }: Readonly<{ pid: number; started: number }>): string => `${pid}:${started}`;
+
+/**
+ * The processes of each run that are never stopped: its pane's shell (a process of its own scopes, not a heavy command's, whose parent is outside them) and the agent (the shell's direct child). PURE.
+ *
+ * @param processes the processes of all runs
+ */
+function guardedOf(processes: readonly RunProcess[]): Set<string> {
+  const own = processes.filter(({ budget }) => !budget);
+  const pids = new Set(own.map(({ unit, pid }) => `${unit}:${pid}`));
+  const shells = own.filter(({ unit, ppid }) => !pids.has(`${unit}:${ppid}`));
+  const shellPids = new Set(shells.map(({ unit, pid }) => `${unit}:${pid}`));
+  const agents = own.filter(({ unit, ppid }) => shellPids.has(`${unit}:${ppid}`));
+  return new Set([...shells, ...agents].map(keyOf));
+}
+
+/**
+ * The cause of a hold, from what each run added up to (`totals`, by unit) and the `commands` that may be stopped, heaviest first. PURE.
+ *
+ * @param totals what each run's processes added up to, by its unit
+ * @param commands the processes that may be stopped
+ */
+function causeOf(totals: ReadonlyMap<string, number>, commands: readonly Tally[]): Cause | null {
+  const all = [...totals.values()].reduce((sum, each) => sum + each, 0);
+  const [largest] = [...totals].sort((a, b) => b[1] - a[1]);
+  if (largest === undefined || all === 0) return null;
+  const [unit, figure] = largest;
+  const share = figure / all;
+  const command = share < CAUSE_SHARE ? null : (commands.find((tally) => tally.process.unit === unit) ?? null);
+  return { unit, figure, share, command };
+}

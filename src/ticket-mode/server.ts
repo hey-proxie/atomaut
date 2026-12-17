@@ -18,6 +18,7 @@ import { spawn } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
+import { attempt } from "../lib/attempt.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { boardKey, boardKeyPath } from "./board-key.ts";
 import { hasPlan } from "./board-view/view-types-and-filters.ts";
@@ -68,6 +69,9 @@ import { liveHostAlertReads } from "./host-alerts.ts";
 import { liveMemorySeams } from "./host-memory/reading.ts";
 import type { HostView } from "./host-pressure/admission.ts";
 import { Relief } from "./host-pressure/relief.ts";
+import { liveProcessReads, signalProcess } from "./host-pressure/run-processes.ts";
+import { PressureWatch } from "./host-pressure/watch.ts";
+import { liveIgnoreSeams, writeSearchIgnores } from "./search-ignore.ts";
 import { budgetRoute, type BudgetView } from "./budget-route.ts";
 import type { KeySource } from "./host-pressure/run-keys.ts";
 import { Jobserver, unitOfProcess } from "./jobserver/service.ts";
@@ -138,7 +142,7 @@ export type BoardDeps = Readonly<{
   hostPath?: string;
   queuePath: string;
   choicePath: string;
-  pool?: Sweeping<Pick<ReturnType<typeof createPool>, "tick" | "stop" | "close" | "dismiss" | "remove" | "respond" | "reconcile" | "ensureSession" | "refreshTracker" | "watchFeedback" | "releaseReviewers" | "retargetStacked" | "rebaseStacked" | "applyEdit" | "discardEdit" | "stopWriterRun" | "reviewNewHeads"> & Partial<Pick<ReturnType<typeof createPool>, "retry" | "cloneMissing" | "startGreenReviewers" | "keepRunsCapped" | "held" | "figures" | "endStarts" | "settleCloses" | "hostAlerts" | "pullReviews" | "claimWarning" | "holdsForPressure" | "heldForFit" | "reviewerRunKeys" | "phaseOfRun" | "tellRun" | "talk" | "reviewerState" | "answer" | "readPane" | "typeIntoPane" | "review">>>;
+  pool?: Sweeping<Pick<ReturnType<typeof createPool>, "tick" | "stop" | "close" | "dismiss" | "remove" | "respond" | "reconcile" | "ensureSession" | "refreshTracker" | "watchFeedback" | "releaseReviewers" | "retargetStacked" | "rebaseStacked" | "applyEdit" | "discardEdit" | "stopWriterRun" | "reviewNewHeads"> & Partial<Pick<ReturnType<typeof createPool>, "retry" | "cloneMissing" | "startGreenReviewers" | "keepRunsCapped" | "held" | "figures" | "endStarts" | "settleCloses" | "hostAlerts" | "pullReviews" | "claimWarning" | "holdsForPressure" | "heldForFit" | "reviewerRunKeys" | "phaseOfRun" | "tellRun" | "noteCommandStopped" | "talk" | "reviewerState" | "answer" | "readPane" | "typeIntoPane" | "review">>>;
   poolDeps?: Omit<PoolDeps, "settings" | "source" | "codeHost" | "hook">;
   now?: () => number;
   /**
@@ -249,6 +253,7 @@ async function serve(): Promise<void> {
   // First, so every synchronous spawn from start-up on is in `/api/health`'s ledger (A11-282).
   const health = startHealth("ticket:serve");
   const settings = readTicketSettings();
+  writeSearchIgnores(settings, liveIgnoreSeams((line) => void process.stderr.write(`ticket:serve: ${line}\n`)));
   // The gate's modules load only for an instance that starts reviewers or must say its open pull requests wait on one (reviews required), and before its pool is made, which reads them
   // (`reviewer-port.ts`). A reviewer plugin's own `load()` is asked below, which reads the same gate.
   if (startsReviewers(settings) || settings.reviewerRequired) await loadReviewerGate();
@@ -329,8 +334,39 @@ function pressureGuardOf(stateDir: string, board: () => ReturnType<typeof create
   const log = (line: string): void => void process.stderr.write(`ticket:serve: ${line}\n`);
   const relief = new Relief({ stateDir, log, sliceDir: liveMemorySeams().sliceDir, write: (path, text) => writeFile(path, text), ownUnit: unitOfProcess(process.pid),
     phaseOf: (unit) => board().pool.phaseOfRun?.(unit) ?? null, tell: (unit, text) => void board().pool.tellRun?.(unit, text) });
-  const jobserver = new Jobserver({ stateDir, log, keys: () => ({ ...keys(), reviewers: board().pool.reviewerRunKeys?.() }), onSample: (sample, state) => relief.onSample(sample, state) });
+  const watch = pressureWatchOf({ stateDir, log, relief, board });
+  const jobserver = new Jobserver({ stateDir, log, keys: () => ({ ...keys(), reviewers: board().pool.reviewerRunKeys?.() }),
+    onSample: async (sample, state) => { await relief.onSample(sample, state); await watch.onSample(sample); } });
   return { jobserver, relief };
+}
+
+/**
+ * The pressure watch (HEY-159) over the instance's seams: the board's held starts, the runs' processes as `/proc` shows them, and the signals to send to one.
+ *
+ * @param parts what the watch is made from
+ * @param parts.stateDir the board's state directory, where its signals are written
+ * @param parts.log where the watch says what it did
+ * @param parts.relief the relief, which says which runs are frozen
+ * @param parts.board the board, once it is made
+ */
+function pressureWatchOf({ stateDir, log, relief, board }: Readonly<{ stateDir: string; log: (line: string) => void; relief: Relief; board: () => ReturnType<typeof createBoard> }>): PressureWatch {
+  return new PressureWatch({
+    stateDir, log, ...liveProcessReads(liveMemorySeams().sliceDir), signal: signalProcess,
+    held: () => heldStarts(board),
+    frozen: () => relief.frozen().map(({ unit }) => unit),
+    stopped: (unit, body) => board().pool.noteCommandStopped?.(unit, body),
+    tell: (unit, text) => void board().pool.tellRun?.(unit, text),
+  });
+}
+
+/**
+ * How many starts wait on the host, or none before the board is made.
+ *
+ * @param board the board, once it is made
+ */
+function heldStarts(board: () => ReturnType<typeof createBoard>): number {
+  const read = attempt(() => board().pool.heldForFit?.().length ?? 0);
+  return read.ok ? read.value : 0;
 }
 
 /**

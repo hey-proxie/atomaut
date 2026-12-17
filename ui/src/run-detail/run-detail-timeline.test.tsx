@@ -256,3 +256,17 @@ describe("the Timeline on Run detail", () => {
     expect(within(section).getAllByRole("listitem").length).toBeGreaterThan(1);
   });
 });
+
+describe("the Timeline's command-stopped rows", () => {
+  it("say the board stopped a run's command, which it held, and for how long, in amber (HEY-159)", () => {
+    const rows = rowsOf([{ at: NOW - 3 * MINUTE, kind: "command-stopped", command: "ugrep -rli foresay .", pid: 4242, resource: "io", heldMs: 10 * MINUTE, figure: "41.0 GB" }], { phase: "running" });
+    expect(rows.map(({ text, when, tone }) => [text, when, tone])).toEqual([
+      ["Command stopped by the board: ugrep -rli foresay .", "held the host's disk for 10 min while others waited · 3 min ago", "amber"],
+    ]);
+  });
+
+  it("say CPU for a cpu hold", () => {
+    const rows = rowsOf([{ at: NOW - MINUTE, kind: "command-stopped", command: "node burn.js", pid: 7, resource: "cpu", heldMs: 10 * MINUTE, figure: "12.0 CPU min" }], { phase: "running" });
+    expect(rows[0]?.when).toBe("held the host's CPU for 10 min while others waited · 1 min ago");
+  });
+});

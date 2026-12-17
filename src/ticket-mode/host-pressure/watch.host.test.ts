@@ -1,0 +1,186 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- this machine's systemd and /proc, over processes this test starts and ends itself, in a slice of its own
+/**
+ * HEY-159, ON THE HOST: a run doing heavy reads while another starts. The first run's scope holds a stand-in tree (a shell, an agent, a tool's shell and a reader that reads a 1 GiB file again and again, dropping it from
+ * the page cache before each pass so that every byte comes from the disk); the second run's scope starts while it reads. The pressure watch, with 3 s and 6 s windows, names the first run and its reader, stops that reader
+ * alone, and leaves both runs' shells alive. (The reader is a `python3` script and not `dd iflag=direct`, which this host's `dd`, uutils', refuses with "Invalid input".) Run with
+ * AGENT_ORG_HOST_TESTS=1 on a Linux host with a user systemd bus, as `agent-org budget run --name=hey-159-host-test -- <command>`: it is a heavy read.
+ *
+ * THE WATCH UNDER TEST TOUCHES NO REAL RUN: the scopes are in a slice of the test's own, outside the runs' slice, and the watch reads that slice alone. THE PRESSURE FIGURES ARE MADE UP from whether the reader lives (86% io full while it
+ * reads, none after), because the host's own are what other work on it decides; every other figure (the scopes, `/proc/<pid>/io`, the start times and the signals) is the machine's.
+ */
+import { after, test, type TestContext } from "node:test";
+import assert from "node:assert/strict";
+import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { attempt } from "../../lib/attempt.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { loadSignals } from "../board-signals/store.ts";
+import { RUNS_CGROUP_ENV } from "../host-memory/reading.ts";
+import { liveProcSeams, readRunProcesses, startTimeOf } from "./run-processes.ts";
+import { type HostSample, liveSampleSeams, takeSample } from "./sample.ts";
+import { stall } from "./samples.test.support.ts";
+import { type CommandStopped, PressureWatch } from "./watch.ts";
+
+const CGROUP_ROOT = "/sys/fs/cgroup";
+const UNIT_WAIT_MS = 10_000;
+const LOOK_MS = 500;
+const GIB = 1024 ** 3;
+
+/** Why this test cannot run here, or false. */
+function whyNot(): string | false {
+  if (process.env.AGENT_ORG_HOST_TESTS !== "1") return "it makes real systemd scopes and reads a gigabyte from the disk: set AGENT_ORG_HOST_TESTS=1, and run it through `agent-org budget run`";
+  if (process.platform !== "linux") return "it needs systemd and /proc";
+  return hasUserBus() ? false : "this machine has no user bus that busctl reaches";
+}
+
+function hasUserBus(): boolean {
+  try {
+    execFileSync("busctl", ["--user", "status"], { stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const systemctl = (...args: string[]): void => void execFileSync("systemctl", ["--user", ...args], { stdio: "ignore" });
+
+/** Whether the process `pid` lives. */
+const lives = (pid: number): boolean => existsSync(`/proc/${pid}`) && !/^\d+ \(.*\) [ZX]/.test(readFileSync(`/proc/${pid}/stat`, "utf8"));
+
+/** The reader: it drops the file from the page cache (which needs no privilege for a clean file) and reads all of it, again and again, until it is killed. */
+const READER = `import os, sys
+fd = os.open(sys.argv[1], os.O_RDONLY)
+while True:
+    os.posix_fadvise(fd, 0, 0, os.POSIX_FADV_DONTNEED)
+    while os.read(fd, 1 << 20):
+        pass
+    os.lseek(fd, 0, 0)
+`;
+
+/**
+ * The shell, the agent and the tool's shell of a stand-in run, and what the tool runs: the reader, or a sleep. Each is a file, so no shell runs the last command of another in its own place.
+ *
+ * @param dir where the scripts are written
+ * @param file the file the reader reads
+ */
+function standIn(dir: string, file: string): Readonly<{ shell: string }> {
+  writeFileSync(join(dir, "reader.py"), READER);
+  writeFileSync(join(dir, "tool.sh"), `python3 "${join(dir, "reader.py")}" "$1"\nsleep 600\n`);
+  writeFileSync(join(dir, "idle.sh"), `sleep 600\n`);
+  writeFileSync(join(dir, "agent.sh"), `sh "${join(dir, "$1.sh")}" "${file}"\nsleep 600\n`);
+  writeFileSync(join(dir, "shell.sh"), `sh "${join(dir, "agent.sh")}" "$1"\nexit 0\n`);
+  return { shell: join(dir, "shell.sh") };
+}
+
+/** A process started by `systemd-run` in the scope `unit` of `slice`, running `command`, once it is in that scope. */
+async function inScope(unit: string, slice: string, command: readonly string[]): Promise<Readonly<{ child: ChildProcess; dir: string }>> {
+  const child = spawn("systemd-run", ["--user", "--scope", "--quiet", `--slice=${slice}`, `--unit=${unit}`, "--", ...command], { stdio: "ignore" });
+  await until(`${unit} has its process`, () => cgroupOf(child.pid!).endsWith(`/${unit}`), UNIT_WAIT_MS);
+  return { child, dir: cgroupOf(child.pid!) };
+}
+
+/** The cgroup directory of the process `pid`, or "" when it cannot be read. */
+function cgroupOf(pid: number): string {
+  try {
+    return join(CGROUP_ROOT, /^0::(.*)$/m.exec(readFileSync(`/proc/${pid}/cgroup`, "utf8"))![1]!);
+  } catch {
+    return "";
+  }
+}
+
+/** Wait until `holds`, for at most `ms`, and fail naming `what` when it never does. */
+async function until(what: string, holds: () => boolean | Promise<boolean>, ms: number): Promise<void> {
+  for (const deadline = Date.now() + ms; !(await holds()); await sleep(100)) assert.ok(Date.now() < deadline, `${what}: not within ${ms / 1000} s`);
+}
+
+/** The pids of the cgroup `dir`'s own processes, by what they run. */
+const pidsOf = (dir: string): number[] => readFileSync(join(dir, "cgroup.procs"), "utf8").split("\n").filter(Boolean).map(Number);
+const commandOf = (pid: number): string => readFileSync(`/proc/${pid}/cmdline`, "utf8").replaceAll("\0", " ").trim();
+
+test("HEY-159: a run's heavy reads are named at 3 s and its reader is stopped at 6 s while another run starts, and both runs' shells go on", { skip: whyNot(), timeout: 120_000 }, async (context: TestContext) => {
+  const dataDir = process.env.AGENT_ORG_HOSTTEST_DIR ?? join(process.cwd(), "node_modules", ".cache", "hosttest");
+  mkdirSync(dataDir, { recursive: true });
+  const work = mkdtempSync(join(dataDir, "watch-"));
+  const file = join(work, "big");
+  const stamp = Date.now();
+  const slice = `agent-org-hosttest-${stamp}.slice`;
+  const unitA = `agent-org-run-HOSTTEST_1-${stamp}.scope`;
+  const unitB = `agent-org-run-HOSTTEST_2-${stamp}.scope`;
+  const children: ChildProcess[] = [];
+  after(() => {
+    for (const child of children) child.kill("SIGKILL");
+    attempt(() => systemctl("stop", unitA, unitB, slice, "agent-org-hosttest.slice"));
+    rmSync(work, { recursive: true, force: true });
+  });
+  execFileSync("dd", ["if=/dev/zero", `of=${file}`, "bs=1M", "count=1024", "conv=fsync"], { stdio: "ignore" });
+  assert.equal(statSync(file).size, GIB, "the file is 1 GiB");
+  const { shell } = standIn(work, file);
+
+  const first = await inScope(unitA, slice, ["sh", shell, "tool"]);
+  children.push(first.child);
+  const sliceDir = join(first.dir, "..");
+  const readerPid = (): number | undefined => pidsOf(first.dir).find((pid) => lives(pid) && commandOf(pid).startsWith("python3 "));
+  await until("run A's reader reads", () => readerPid() !== undefined, UNIT_WAIT_MS);
+  const reader = readerPid()!;
+  const firstPids = pidsOf(first.dir).filter((pid) => pid !== reader);
+  assert.equal(firstPids.length, 3, "a shell, an agent and a tool's shell");
+
+  const second = await inScope(unitB, slice, ["sh", shell, "idle"]);
+  children.push(second.child);
+  const secondPids = pidsOf(second.dir);
+  assert.ok(secondPids.length >= 2, "run B has its shell and its agent");
+
+  const proc = liveProcSeams();
+  const stopped: { unit: string; body: CommandStopped }[] = [];
+  const told: string[] = [];
+  const sent: string[] = [];
+  const stateDir = tmpDir("watch-host-");
+  const reading = (): boolean => lives(reader);
+  const watch = new PressureWatch({
+    stateDir,
+    processes: (scopes) => readRunProcesses(proc, sliceDir, scopes),
+    startOf: (pid) => startTimeOf(proc, pid),
+    held: () => (reading() ? 1 : 0),
+    frozen: () => [],
+    signal: (pid, signal) => { sent.push(`${signal} ${pid}`); process.kill(pid, signal); },
+    stopped: (unit, body) => void stopped.push({ unit, body }),
+    tell: (unit, text) => void told.push(`${unit}: ${text}`),
+    log: (line) => context.diagnostic(line),
+  }, { nameAfterMs: 3_000, stopAfterMs: 6_000, killAfterMs: 2_000 });
+
+  const look = async (): Promise<HostSample> => {
+    const sample = await takeSample(liveSampleSeams({ [RUNS_CGROUP_ENV]: sliceDir }));
+    assert.ok(!("unavailable" in sample), "unavailable" in sample ? sample.unavailable : "");
+    const seen = { ...sample, psi: { ...sample.psi, io: reading() ? stall(90, 86) : stall() } };
+    await watch.onSample(seen);
+    return seen;
+  };
+
+  let named: ReturnType<typeof loadSignals> = [];
+  await until("run A is named", async () => { await look(); await sleep(LOOK_MS); named = loadSignals(stateDir); return named.length > 0; }, 15_000);
+  assert.equal(named[0]!.kind, "pressure-cause");
+  assert.equal(named[0]!.key, "HOSTTEST-1");
+  assert.match(named[0]!.reason, new RegExp(`^HOSTTEST-1's command \`python3 .*reader\\.py .*\` \\(pid ${reader}\\) moved [\\d.]+ GB in [0-9] min while io full held 1 start; the board stops it at 0 min$`));
+  assert.equal(sent.length, 0, "named, and not yet stopped");
+
+  await until("the reader is stopped", async () => { await look(); await sleep(LOOK_MS); return stopped.length > 0; }, 15_000);
+  assert.deepEqual(sent.slice(0, 1), [`SIGTERM ${reader}`]);
+  assert.equal(stopped[0]!.unit, "agent-org-run-HOSTTEST_1");
+  assert.equal(stopped[0]!.body.pid, reader);
+  assert.equal(stopped[0]!.body.resource, "io");
+  assert.match(told[0]!, /^agent-org-run-HOSTTEST_1: The board stopped your command `python3 /);
+  await until("the reader has ended", () => !lives(reader), 10_000);
+
+  const calm = await look();
+  assert.ok(sent.every((each) => each.endsWith(` ${reader}`)), `only the reader was signalled: ${sent.join(", ")}`);
+  assert.ok(firstPids.every(lives), "run A's shell, agent and tool's shell live");
+  assert.ok(secondPids.every(lives), "run B's processes all live");
+  assert.ok(!("unavailable" in calm) && calm.psi.io.full.avg10 === 0, "the io figures have fallen");
+  await look();
+  await look();
+  await look();
+  assert.deepEqual(loadSignals(stateDir), [], "the hold is over once the quiet looks have passed, and B's start is held no more");
+});

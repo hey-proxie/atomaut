@@ -127,7 +127,7 @@ export function tellRun(ctx: PoolContext, unit: string, text: string): Promise<v
 }
 
 /** The entry whose run is scoped under `unit` on the board of `ctx`, a live one before any other. */
-function entryOfUnit(ctx: PoolContext, unit: string): Entry | undefined {
+export function entryOfUnit(ctx: PoolContext, unit: string): Entry | undefined {
   const members = ctx.store.get().entries.filter((entry) => runUnitName(entry.batch ?? entry.ticket.key) === unit);
   return members.find(isLive) ?? members[0];
 }

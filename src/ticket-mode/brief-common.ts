@@ -16,8 +16,14 @@ export const BOTH_SHELLS_LINE = "Claude Code checks each command as bash, and th
  */
 const HEAVY_COMMANDS_LINE = "**Heavy parallel commands** (readings, browser pools, test matrices, builds, anything that starts many processes): run `agent-org budget` first and size the pool from its answer, never from a fixed number. Run the command as `agent-org budget run --name=<what it is> -- <command>`, which waits until the host can take it, gives it `$AGENT_ORG_BUDGET_JOBS` and `$AGENT_ORG_BUDGET_MEMORY`, and returns its share when it ends. Between batches, ask again and resize. Under memory pressure the board may freeze your run until the host is calm. That is not a failure: carry on when it thaws.";
 
+/**
+ * Where a worker searches (HEY-159): one run's `ugrep -rli` over the folder that holds every clone read gigabytes of captured pages for four minutes and held every other start. The data folders carry an `.ignore` that `rg` and Claude
+ * Code's Grep read (`search-ignore.ts`); `ugrep` and `grep -r` read none, so the line asks for the worktree and the budget.
+ */
+export const SEARCHES_LINE = "**Searches**: search inside your own worktree, never the folder that holds the clones, the worktree root or your home. Data folders (`results/`, `captures/`, `*.har`) are left out of the results of `rg` and Claude Code's Grep. A search that has to read them goes through `agent-org budget run`. If the board stops your command because it held the host's disk or CPU while others waited, search a narrower folder.";
+
 /** What an unattended run does with a command Claude Code would stop to ask a person about (A11-174, A11-209): the pool answers that prompt No, whether the main agent or one of its subagents raised it, so the command is written to raise none. */
-export const STALLING_COMMANDS = "## Commands that stall an unattended run\n\nClaude Code still asks a person before some commands even with permissions bypassed, for example an `rm` on a path built from a variable that could be empty. Nobody answers on an unattended run. Always guard variable paths: `rm -rf \"${DIR:?}/x\"`, never `rm -rf $DIR/x`. The subagents you start inherit these rules, so tell them. Every delete names an explicit path guarded with `${VAR:?}`, never a bare `*` after `cd`. " + BOTH_SHELLS_LINE + "\n\n" + HEAVY_COMMANDS_LINE;
+export const STALLING_COMMANDS = "## Commands that stall an unattended run\n\nClaude Code still asks a person before some commands even with permissions bypassed, for example an `rm` on a path built from a variable that could be empty. Nobody answers on an unattended run. Always guard variable paths: `rm -rf \"${DIR:?}/x\"`, never `rm -rf $DIR/x`. The subagents you start inherit these rules, so tell them. Every delete names an explicit path guarded with `${VAR:?}`, never a bare `*` after `cd`. " + BOTH_SHELLS_LINE + "\n\n" + HEAVY_COMMANDS_LINE + "\n\n" + SEARCHES_LINE;
 
 /** The connectors section of the brief, or nothing when the machine allows none. */
 export function connectorsText(connectors: readonly string[]): string {

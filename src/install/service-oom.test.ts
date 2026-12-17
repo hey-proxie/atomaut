@@ -5,8 +5,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { keepRunsSlice, startService, unitFor, type ServiceName } from "./service.ts";
-import { memoryLines, RUNS_SLICE_TEXT } from "./service-memory.ts";
+import { ioWeightWarning, keepRunsSlice, startService, unitFor, type ServiceName } from "./service.ts";
+import { IO_NOT_DELEGATED, memoryLines, RUNS_SLICE_TEXT, RUNS_WEIGHTS_TEXT } from "./service-memory.ts";
 import { migrateInstall } from "./tool-migrate.ts";
 import { runsSliceWiring, update } from "./update.ts";
 import { stubServices, updateFixture } from "./update-fixture.ts";
@@ -52,6 +52,8 @@ test("HEY-143: the runs slice groups the runs and caps nothing", () => {
 
 /** The call that takes an earlier release's caps off a slice that is running. */
 const LIFT = "systemctl --user set-property --runtime agent-org-runs.slice MemoryMax=infinity MemorySwapMax=infinity";
+/** The call that weighs the runs below the board's services, on the slice that holds them (HEY-159). */
+const WEIGH = "systemctl --user set-property --runtime agent.slice CPUWeight=25 IOWeight=25";
 
 test("HEY-141: starting herdr writes the runs slice before the reload, and starting another service writes none", async () => {
   const made = stubServices(tmpDir("service-oom-"));
@@ -65,7 +67,7 @@ test("HEY-141: starting herdr writes the runs slice before the reload, and start
   };
   await startService("herdr", { ...made.services, run });
   assert.equal(atReload, RUNS_SLICE_TEXT);
-  assert.deepEqual(made.calls.filter((call) => /daemon-reload|set-property/.test(call)).slice(-2), ["systemctl --user daemon-reload", LIFT], "a running slice loses its caps once the new unit is read");
+  assert.deepEqual(made.calls.filter((call) => /daemon-reload|set-property/.test(call)).slice(-3), ["systemctl --user daemon-reload", LIFT, WEIGH], "a running slice loses its caps once the new unit is read, and is weighed");
 });
 
 test("HEY-143: herdr starts though a running slice's caps cannot be lifted", async () => {
@@ -78,13 +80,51 @@ test("HEY-143: herdr starts though a running slice's caps cannot be lifted", asy
 test("HEY-141: a host installed earlier gets the slice and a reload, its units left to the migration, and no start or restart", () => {
   const made = installed(["herdr", "instance"]);
   const slice = serviceFile(made.home, "agent-org-runs.slice");
-  assert.deepEqual(keepRunsSlice(made.services), [slice]);
+  const weights = serviceFile(made.home, "agent.slice.d", "50-agent-org-weights.conf");
+  assert.deepEqual(keepRunsSlice(made.services), [slice, weights]);
   assert.equal(made.files.get(slice), RUNS_SLICE_TEXT);
   assert.equal(made.files.get(serviceFile(made.home, "agent-org-herdr.service")), "[Service]\n", "the unit itself is not rewritten");
-  assert.deepEqual(made.calls, ["systemctl --user daemon-reload", LIFT]);
+  assert.deepEqual(made.calls, ["systemctl --user daemon-reload", LIFT, WEIGH]);
   made.calls.length = 0;
   assert.deepEqual(keepRunsSlice(made.services), [], "the next update writes nothing");
-  assert.deepEqual(made.calls, ["systemctl --user daemon-reload", LIFT], "and reloads and lifts again, so a refused call is retried");
+  assert.deepEqual(made.calls, ["systemctl --user daemon-reload", LIFT, WEIGH], "and reloads, lifts and weighs again, so a refused call is retried");
+});
+
+test("HEY-159: the runs weigh 25 against the board's 100, in a drop-in of the slice that holds the runs and not of each scope", () => {
+  const made = installed(["herdr"]);
+  keepRunsSlice(made.services);
+  const text = made.files.get(serviceFile(made.home, "agent.slice.d", "50-agent-org-weights.conf"));
+  assert.equal(text, RUNS_WEIGHTS_TEXT);
+  assert.match(text!, /^\[Slice\]\nCPUWeight=25\nIOWeight=25\n$/);
+  assert.ok(made.calls.includes(WEIGH));
+});
+
+test("HEY-159: a weight the slice refuses is said with systemd's words", () => {
+  const made = installed(["herdr"]);
+  const refusing = { ...made.services, run: (file: string, args: string[]) => (args.includes("IOWeight=25") ? { status: 1, stdout: "", stderr: "Access denied" } : made.services.run(file, args)) };
+  assert.throws(() => keepRunsSlice(refusing), /Access denied/);
+});
+
+test("HEY-159: a host whose user manager lacks the io controller is warned once, and one that has it is not", () => {
+  const controllers = "/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/cgroup.subtree_control";
+  const without = installed(["herdr"]);
+  without.files.set(controllers, "cpu memory pids\n");
+  assert.deepEqual(ioWeightWarning(without.services), [IO_NOT_DELEGATED]);
+  const delegated = installed(["herdr"]);
+  delegated.files.set(controllers, "cpu io memory pids\n");
+  assert.deepEqual(ioWeightWarning(delegated.services), []);
+  assert.deepEqual(ioWeightWarning(installed(["herdr"]).services), [], "a manager whose delegation cannot be read is not warned about");
+  const mac = installed(["herdr"], "darwin");
+  mac.files.set(controllers, "cpu memory pids\n");
+  assert.deepEqual(ioWeightWarning(mac.services), [], "a Mac has none");
+});
+
+test("HEY-159: the update says the warning, beside what it wrote", () => {
+  const made = installed(["herdr"]);
+  made.files.set("/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/cgroup.subtree_control", "cpu memory pids\n");
+  const said = runsSliceWiring(made.services).runsSlice().said;
+  assert.equal(said.length, 2);
+  assert.equal(said[1], IO_NOT_DELEGATED);
 });
 
 test("HEY-141: the update's migration rewrites an installed host's board units with their settings, and restarts no herdr", () => {
