@@ -22,10 +22,10 @@ const MIN = 60_000;
 const NINE = Date.parse("2026-12-15T09:00:00Z");
 const CHECK = SPAN_CHECKS.find(({ check }) => check === "A11-364#1")!;
 
-/** Run figures of a board that started a run `since` ms ago, and has had `startable` runs startable for `startableFor` ms with `freeSlots` slots free. */
+/** Run figures of a board with one startable run and 4 free slots, with whatever `over` changes. */
 const runs = (over: Partial<RunFigures> = {}): RunFigures => ({ sinceLastStartMs: 0, startable: 1, freeSlots: 4, starting: 0, oldestStartingMs: null, holding: null, startableForMs: 0, queued: 1, ...over });
 
-/** What the board's pass at `at` records when `figuresAt` says what the figures are: the record once it is folded in. */
+/** The record of a board read every 30 s from `from` to `to`, whose figures at each reading `figuresAt` says. */
 function record(from: number, to: number, figuresAt: (at: number) => RunFigures): SpanRecord {
   let held = emptySpanRecord(from);
   for (let at = from; at <= to; at += MIN / 2) held = observe(held, { at, holding: stallNow({ at, runs: () => figuresAt(at) }), keepFromMs: CHECK.keepFromMs });

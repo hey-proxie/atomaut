@@ -9,7 +9,7 @@ import type { Holding } from "./record.ts";
 const plural = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;
 
 /**
- * The stall in starting at the reading `input`, as the one thing holding, or nothing. Its start is the later of the last start and the moment a run became startable (`at` less `noStartForMs`), and the id carries it, so
+ * The stall in starting at the reading, from the figures `runs` gives at the time `at`, as the one thing holding, or nothing. Its start is the later of the last start and the moment a run became startable (`at` less `noStartForMs`), and the id carries it, so
  * that a start ends the span even when other runs stay startable: the next stall has another start, so another id. No uptime is passed: `startableForMs` is this instance's own count, so a span cannot begin before the
  * instance that saw it. PURE.
  */

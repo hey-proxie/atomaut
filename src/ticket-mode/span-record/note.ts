@@ -3,6 +3,7 @@
  * timer and not by the pass, so a pass waits for no disk and makes no blocking call.
  */
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
+import type { RunFigures } from "../health-figures.ts";
 import { poolFigures } from "../pool-figures.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { log } from "../pool-state.ts";
@@ -29,12 +30,14 @@ const ACTIVE = new Set<PoolContext>();
  * each reason and stops neither the others nor the pass, and the next pass tries again. A state directory that is not there is the board's to make, not a pass's: a read finds no file and a write is skipped, so the record stays in memory.
  */
 export function noteSpans(ctx: PoolContext, seen: Pick<SpanInput, "queue" | "at">, checks: readonly SpanCheck[] = SPAN_CHECKS): void {
-  // The figures are read at the pass's own time, not at the later `ctx.now()` this runs at, so that a stall's start (and its id) is the same at every pass of it.
-  const pass = { ctx, input: { ...seen, runs: () => poolFigures({ ...ctx, now: () => seen.at }).runs } };
+  const pass = { ctx, input: { ...seen, runs: () => runFiguresAt(ctx, seen.at) } };
   KEEPING.set(ctx, (KEEPING.get(ctx) ?? Promise.resolve()).then(() => keepAll(pass, checks)));
   ACTIVE.add(ctx);
   if (!TIMERS.has(ctx)) TIMERS.set(ctx, setTimeout(() => { TIMERS.delete(ctx); void flushSpans(ctx); }, FLUSH_MS).unref());
 }
+
+/** The run figures of `ctx` read at the pass's own time `at`, not at the later `ctx.now()` this runs at, so that a stall's start (and its id) is the same at every pass of it. */
+const runFiguresAt = (ctx: PoolContext, at: number): RunFigures => poolFigures({ ...ctx, now: () => at }).runs;
 
 /** Write every record of `ctx` that has changed since it was written, after the readings in hand are folded in. The timer calls it, and so may a stop. Never rejects. */
 export async function flushSpans(ctx: PoolContext): Promise<void> {
