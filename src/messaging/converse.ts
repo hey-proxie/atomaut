@@ -99,6 +99,14 @@ type SentRoute = Route & { sender: string; };
 type Delivery = { recipient: string; text: string; };
 
 /**
+ * `createConverse` for a provider with these `capabilities`, and the rest of its `options`: `spoken` and `acknowledges` come from the provider's own declaration, so the listener cannot
+ * hand one on and drop the other.
+ */
+export function converseFor(capabilities: { spoken?: boolean; acknowledges?: boolean }, options: Omit<Parameters<typeof createConverse>[0], "spoken" | "acknowledges">): ReturnType<typeof createConverse> {
+  return createConverse({ ...options, spoken: capabilities.spoken === true, acknowledges: capabilities.acknowledges === true });
+}
+
+/**
  * `chairman` is the ids the messages must come from, `ledger` where each outcome is written, `maxText` the longest text the provider carries, and `now` the clock.
  * `queuePath` is left out by the listener, so the port names it (the real queue's own file); a test gives one. `send` is the provider's; `agents` is herdr's roster, by default of the session this host's seats live in (HEY-103; the queue refuses a session herdr does not know); `queue` is the port, real by default.
  * `live` is the project's `messaging.liveDelivery` (HEY-69): the recipients typed into while working. A message still queued for the liaison is handed
@@ -181,14 +189,6 @@ export function createConverse({ chairman, queuePath, ledger, send, maxText = 40
       return { outcome: verdict.verdict, handoff: verdict.handoff };
     },
   };
-}
-
-/**
- * `createConverse` for a provider with these `capabilities`, and the rest of its `options`: `spoken` and `acknowledges` come from the provider's own declaration, so the listener cannot
- * hand one on and drop the other.
- */
-export function converseFor(capabilities: { spoken?: boolean; acknowledges?: boolean }, options: Omit<Parameters<typeof createConverse>[0], "spoken" | "acknowledges">): ReturnType<typeof createConverse> {
-  return createConverse({ ...options, spoken: capabilities.spoken === true, acknowledges: capabilities.acknowledges === true });
 }
 
 /**

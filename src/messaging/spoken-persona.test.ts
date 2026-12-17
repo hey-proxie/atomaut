@@ -122,8 +122,7 @@ describe("a provider that acknowledges each spoken message aloud", () => {
 });
 
 describe("converseFor: the listener's converse, from the provider's capabilities", () => {
-  /** The order `converseFor` hands the queue for one message, for a provider with these `capabilities`. */
-  async function orderThrough(capabilities: { spoken?: boolean; acknowledges?: boolean }): Promise<string> {
+  async function orderThroughConverseFor(capabilities: { spoken?: boolean; acknowledges?: boolean }): Promise<string> {
     const ledger = ledgerOf();
     const inbound = createInbound({ ledger, chairman: CHAIRMAN, identity: { from: "room" } });
     const queue = recordingQueue();
@@ -135,9 +134,9 @@ describe("converseFor: the listener's converse, from the provider's capabilities
   }
 
   test("a spoken provider that acknowledges aloud gets the acknowledged addendum; one that does not keeps the holding-line rule; a written one gets neither", async () => {
-    const acknowledged = await orderThrough({ spoken: true, acknowledges: true });
-    const spoken = await orderThrough({ spoken: true });
-    const written = await orderThrough({});
+    const acknowledged = await orderThroughConverseFor({ spoken: true, acknowledges: true });
+    const spoken = await orderThroughConverseFor({ spoken: true });
+    const written = await orderThroughConverseFor({});
     assert.ok(acknowledged.includes(ACKNOWLEDGED_LINE));
     assert.equal(acknowledged.includes(SPOKEN_PERSONA.at(-1) as string), false);
     assert.ok(spoken.includes(SPOKEN_PERSONA.at(-1) as string));
