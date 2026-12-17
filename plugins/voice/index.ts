@@ -25,6 +25,8 @@ import { type Server, speechServers, waitForServers } from "./servers-ready.ts";
 import { MAX_TEXT, Speaker } from "./send.ts";
 import { type VoiceSettings, voiceSettings } from "./settings.ts";
 import { createTranscriber } from "./stt.ts";
+import type { FinishedTurn } from "./turn-ask.ts";
+import { lazyFinishedTurn, turnModelPath } from "./turn-model.ts";
 import { captureOfPrint, modelPath, readVoiceprint, sherpaEmbed, VoiceMatch } from "./voiceprint.ts";
 
 export type VoiceOptions = Readonly<{
@@ -38,6 +40,8 @@ export type VoiceOptions = Readonly<{
   front?: Front;
   /** The enrolled voice, when `settings.voiceprint` is `"on"` (`voiceprint.ts`). */
   voiceMatch?: Pick<VoiceMatch, "matches">;
+  /** Whether what was heard so far is a finished turn, when `settings.turnModel` is `"on"` (`turn-model.ts`). */
+  finishedTurn?: FinishedTurn;
 }>;
 
 /** What the speaker and the listener of one provider share: the queue, and whether the microphone is in the middle of an utterance. */
@@ -53,6 +57,7 @@ export function create(settings: PluginSettings, deps: PluginDeps): MessagingPro
     ...(helper === undefined ? {} : { helper }),
     ...(voice.ack === "front" ? { front: frontOf(deps) } : {}),
     ...voiceMatchFor(deps, voice),
+    ...(voice.turnModel === "on" ? { finishedTurn: lazyFinishedTurn({ path: turnModelPath(deps.stateDir), fetch: deps.fetch, log: deps.log }) } : {}),
   });
 }
 
@@ -158,7 +163,7 @@ function portsOf(listening: ListenOptions, parts: Readonly<{ options: VoiceOptio
     transcribe: createTranscriber({ url: settings.sttUrl, fetch: options.fetch }),
     send: (message) => speaker.send(message), interrupt: () => speaker.interrupt(), earcon: (name) => speaker.earcon(name),
     onHearing: (isHearing) => { shared.isHearing = isHearing; },
-    ...(options.voiceMatch === undefined ? {} : { isEnrolledVoice: (samples: Int16Array) => options.voiceMatch?.matches(samples) ?? true }),
+    ...(options.finishedTurn === undefined ? {} : { finishedTurn: options.finishedTurn }), ...(options.voiceMatch === undefined ? {} : { isEnrolledVoice: (samples: Int16Array) => options.voiceMatch?.matches(samples) ?? true }),
     ...(options.front === undefined ? {} : { front: { answer: (said: string) => options.front?.answer(said) ?? Promise.resolve({ say: "", pass: true }), say: (answer: FrontAnswer) => speaker.front(answer) } }),
   };
 }

@@ -29,6 +29,8 @@ export type Run = Partial<typeof DEFAULTS> & {
   endWhenQuiet?: ListenOptions["endWhenQuiet"];
   front?: ListenerPorts["front"];
   isEnrolledVoice?: (words: string | null) => boolean;
+  /** The turn model's answer for what was heard so far, by its words; the samples it was given are kept in `turnAsked`. */
+  finishedTurn?: (words: string | null) => Promise<boolean | null>;
 };
 
 /** What happens when `said` is said to a listener whose voice front answers `answer`: what the front was asked and said, and what reached the liaison. */
@@ -52,7 +54,7 @@ export async function listen(scene: (room: Room, did: string[]) => Promise<void>
 
 /** What of `run` is settings: everything but the room's own keys. */
 const settingsIn = (run: Run): Partial<typeof DEFAULTS> => Object.fromEntries(Object.entries(run).filter(([key]) => !ROOM_KEYS.has(key)));
-const ROOM_KEYS = new Set(["reply", "forward", "offset", "onIntent", "front", "isEnrolledVoice", "endWhenQuiet"]);
+const ROOM_KEYS = new Set(["reply", "forward", "offset", "onIntent", "front", "isEnrolledVoice", "endWhenQuiet", "finishedTurn"]);
 
 /** The room a listener hears: frames are made here, and the loudness of each utterance says which words were said in it. */
 class FakeRoom implements Room {
@@ -130,13 +132,14 @@ class FakeRoom implements Room {
 
   /** The listener's ports, over this room. */
   ports(): ListenerPorts {
-    const { front, isEnrolledVoice } = this.#run;
+    const { front, isEnrolledVoice, finishedTurn } = this.#run;
     return {
       settings: this.#settings, frames: this.#frames(), transcribe: async (samples) => this.#transcribe(samples),
       queue: { isBusy: () => this.#isQueued, isPlaying: () => this.#isPlaying }, now: () => this.#at, onHearing: () => {},
       send: async ({ text }) => { this.did.push(`say ${text}`); }, interrupt: async () => this.#interrupted(), earcon: async (name) => { this.did.push(`earcon ${name}`); },
       ...(front === undefined ? {} : { front }),
       ...(isEnrolledVoice === undefined ? {} : { isEnrolledVoice: (samples: Int16Array) => isEnrolledVoice(this.#wordsIn(samples)) }),
+      ...(finishedTurn === undefined ? {} : { finishedTurn: (samples: Int16Array) => { this.did.push(`turn asked ${this.#wordsIn(samples)}`); return finishedTurn(this.#wordsIn(samples)); } }),
     };
   }
 

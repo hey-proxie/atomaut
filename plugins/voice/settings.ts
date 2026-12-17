@@ -28,6 +28,8 @@ export type VoiceSettings = Readonly<{
   /** "on": only the voice enrolled by `enrol.ts` is heard (`voiceprint.ts`); what scores under `voiceprintThreshold` against it is dropped unheard. */
   voiceprint: "off" | "on";
   voiceprintThreshold: number;
+  /** "on": whether a pause ends the turn is read from the sound of what was said by Smart Turn (`turn-model.ts`), not guessed from its last word. */
+  turnModel: "off" | "on";
 }>;
 
 /**
@@ -38,7 +40,7 @@ export const DEFAULTS: VoiceSettings = Object.freeze({
   sttUrl: "http://127.0.0.1:2022/v1", ttsUrl: "http://127.0.0.1:8880/v1", voice: "af_heart", inputDevice: "default", capture: "ffmpeg",
   wakePhrases: Object.freeze(["hey claude"]), stopPhrases: Object.freeze(["stop", "stop claude", "claude stop", "stop talking", "stop it", "be quiet", "quiet", "shush", "hold on", "enough"]),
   sleepAfterSeconds: 120, duplex: "half", earcons: true, speak: true,
-  endSilenceMs: VAD.endSilenceMs, ack: "earcon", quickEndMs: 600, voiceprint: "off", voiceprintThreshold: 0.35,
+  endSilenceMs: VAD.endSilenceMs, ack: "earcon", quickEndMs: 600, voiceprint: "off", voiceprintThreshold: 0.35, turnModel: "off",
 });
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "[::1]", "localhost"]);
@@ -110,7 +112,7 @@ function switchOf(name: string, value: unknown): boolean {
 const READERS: { [Name in keyof VoiceSettings]: (name: string, value: unknown) => VoiceSettings[Name] } = {
   sttUrl: endpointOf, ttsUrl: endpointOf, voice: textOf, inputDevice: deviceOf, capture: captureOf, wakePhrases: phrasesOf, stopPhrases: phrasesOf,
   sleepAfterSeconds: secondsOf, duplex: duplexOf, earcons: switchOf, speak: switchOf,
-  endSilenceMs: pauseOf, ack: ackOf, quickEndMs: quickEndOf, voiceprint: onOffOf, voiceprintThreshold: thresholdOf,
+  endSilenceMs: pauseOf, ack: ackOf, quickEndMs: quickEndOf, voiceprint: onOffOf, voiceprintThreshold: thresholdOf, turnModel: onOffOf,
 };
 
 /**
