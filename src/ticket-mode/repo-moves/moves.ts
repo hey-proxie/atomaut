@@ -43,6 +43,19 @@ export function movedPull(moves: RepoMoves | undefined, url: string): string {
 }
 
 /**
+ * The address a pull request at `url` is given once its repository has moved: the repository's name as GitHub spells it now (the one {@link recordMove} was given), the number kept. The address `url` as it is when its repository has no move, or when it
+ * is no GitHub pull request. What a rewrite writes, so that it spells the address as the code host does and an exact-keyed lookup finds it. PURE.
+ *
+ * @param moves the record of moves
+ * @param url the pull request's address
+ */
+export function movedAddress(moves: RepoMoves | undefined, url: string): string {
+  const match = CANONICAL_PULL.exec(canonicalPull(url));
+  const last = match === null ? undefined : linksFrom(moves, match[1]).at(-1);
+  return match === null || last === undefined ? url : `https://github.com/${moves?.[last[0]]}/pull/${match[2]}`;
+}
+
+/**
  * The `owner/name` that `slug` stands for now, lower-cased: the name it moved to, and the name that one moved to, for as long as the record goes. A name met twice ends the walk, so a record that came to hold a cycle still answers. PURE.
  *
  * @param moves the record of moves, or undefined for none

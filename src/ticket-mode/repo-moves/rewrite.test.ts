@@ -51,6 +51,14 @@ test("HEY-152: moveQueuePulls returns the same queue when nothing moved: with no
   assert.equal(moveQueuePulls(once, MOVES), once, "idempotent: a second pass finds nothing to write");
 });
 
+test("HEY-152: a rewrite spells the address as GitHub spells the repository now, in its own case, so the code host's address finds it by an exact key", () => {
+  const cased = { "a11ign/agent-org": "Hey-Proxie/AtomAut" };
+  assert.equal(movedKey(cased, `${OLD}@abc`), "https://github.com/Hey-Proxie/AtomAut/pull/7@abc");
+  const once = moveQueuePulls(queueUnderOldName(), cased);
+  assert.deepEqual((once.entries[0] as unknown as Record<string, any>).opened, prs("https://github.com/Hey-Proxie/AtomAut/pull/7"));
+  assert.equal(moveQueuePulls(once, cased), once, "and a second pass finds it moved already, whatever the case");
+});
+
 test("HEY-152: movedKey moves a bare address and a url@head key, and leaves a key that only has an address inside it", () => {
   assert.equal(movedKey(MOVES, OLD), NEW);
   assert.equal(movedKey(MOVES, `${OLD}@abc123`), `${NEW}@abc123`);

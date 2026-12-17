@@ -8,7 +8,7 @@
 import { parsePull } from "../board-view/pull-url.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { ReviewerMemory } from "../reviewer-port.ts";
-import { isMoved, movedPull, type RepoMoves } from "./moves.ts";
+import { isMoved, movedAddress, type RepoMoves } from "./moves.ts";
 
 /** A pull request's address, followed by nothing or by `@` and the rest of a `url@head` key. */
 const KEYED_BY_PULL = /^(https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+)(@[\s\S]*)?$/;
@@ -50,7 +50,7 @@ const keptIfSame = (list: readonly unknown[], rewritten: readonly unknown[]): re
  * @param moves the record of moves
  * @param text a string value
  */
-export const movedValue = (moves: RepoMoves, text: string): string => (parsePull(text) !== null && isMoved(moves, text) ? movedPull(moves, text) : text);
+export const movedValue = (moves: RepoMoves, text: string): string => (parsePull(text) !== null && isMoved(moves, text) ? movedAddress(moves, text) : text);
 
 /**
  * `key` with the address it starts with moved to the repository's current name, when the address is followed by nothing or by `@` and the head (a `url@head` key), and `key` itself otherwise. PURE.
@@ -60,7 +60,7 @@ export const movedValue = (moves: RepoMoves, text: string): string => (parsePull
  */
 export function movedKey(moves: RepoMoves, key: string): string {
   const match = KEYED_BY_PULL.exec(key);
-  return match !== null && isMoved(moves, match[1]) ? `${movedPull(moves, match[1])}${match[2] ?? ""}` : key;
+  return match !== null && isMoved(moves, match[1]) ? `${movedAddress(moves, match[1])}${match[2] ?? ""}` : key;
 }
 
 /**
