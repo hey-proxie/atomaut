@@ -117,7 +117,7 @@ test("HEY-93: a foreground result that only quotes a launch line starts nothing"
   }
 });
 
-/** The answer text of a Workflow call that launched a run in the background, as Claude Code 2.1.351 builds it (`Task ID` first, more lines after). */
+/** The answer text of a Workflow call that launched run `taskId` `where` (in the background, or in a remote session), as Claude Code 2.1.351 builds it: `Task ID` first, more lines after. */
 const WORKFLOW_ANSWER = (taskId: string, where = "in background") =>
   `Workflow launched ${where}. Task ID: ${taskId}\nRun ID: run-1\nScript file: /tmp/wf.js\nYou will be notified when it completes.`;
 

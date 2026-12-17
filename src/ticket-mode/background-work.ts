@@ -3,8 +3,8 @@
  * board's {@link ./transcript-background.ts}) or its pane (the board's fallback, when no transcript is found). PURE.
  *
  * CLAUDE CODE WAKES A SESSION ONLY FOR WORK IT STARTED ITSELF: a Bash call with `run_in_background` or one it moved to the background, a Monitor, a
- * background agent, a Workflow run, or a skill forked into the background (a subagent). A process the worker detached on its own (`nohup`, `&`, `setsid`, a unit) wakes nothing when it ends, which is the A11-31 case, so
- * it is not counted here (the control test pins it).
+ * background agent, a Workflow run, or a skill forked into the background (a subagent). A process the worker detached on its own (`nohup`, `&`, `setsid`,
+ * a unit) wakes nothing when it ends, which is the A11-31 case, so it is not counted here (the control test pins it).
  */
 
 /** The background work a transcript shows as started and not yet ended: the ids of its shells, monitors, agents and Workflow runs, in the order they started. */
@@ -32,11 +32,17 @@ type Launcher = Readonly<{ kind: Kind; idIn: (answer: Answer) => string | undefi
 /** The id an answer's text prints where `pattern` captures it. */
 const printed = (pattern: RegExp) => ({ text }: Answer) => pattern.exec(text)?.[1];
 
-/** The id of a Bash call's shell, as the answer's recorded `fields` name it. */
-const recordedShell = ({ fields }: Answer): string | undefined => {
-  const id = (fields as { backgroundTaskId?: unknown } | null | undefined)?.backgroundTaskId;
+/** The id an answer's recorded `fields` name under `key`. */
+const recorded = (key: string) => ({ fields }: Answer): string | undefined => {
+  const id = (fields as Record<string, unknown> | null | undefined)?.[key];
   return typeof id === "string" ? id : undefined;
 };
+
+/** The id of a Bash call's shell, as the answer's recorded `fields` name it. */
+const recordedShell = recorded("backgroundTaskId");
+
+/** The `agentId` of a forked skill, as the answer's recorded `fields` name it. */
+const recordedAgent = recorded("agentId");
 
 /** A Bash call that did not ask for the background and was moved there. Only the field says so: the output can print any words, before or after. */
 const MOVED_SHELL: Launcher = { kind: "shell", idIn: recordedShell };
@@ -56,13 +62,7 @@ const WORKFLOW: Launcher = { kind: "workflow", idIn: printed(/^Workflow launched
  * A Skill call forked into the background runs as a subagent, so it counts as an agent, under the `agentId` Claude Code records. The text says it is in the background:
  * a foreground fork records an `agentId` too, and an inline skill none, so the record alone is not enough.
  */
-const BACKGROUND_SKILL: Launcher = { kind: "agent", idIn: ({ text, fields }) => /^Skill "[^"]*" launched \(forked execution, running in the background\)/.test(text) ? recordedAgent(fields) : undefined };
-
-/** The `agentId` of a forked skill, as the answer's recorded `fields` name it. */
-function recordedAgent(fields: unknown): string | undefined {
-  const id = (fields as { agentId?: unknown } | null | undefined)?.agentId;
-  return typeof id === "string" ? id : undefined;
-}
+const BACKGROUND_SKILL: Launcher = { kind: "agent", idIn: (answer) => /^Skill "[^"]*" launched \(forked execution, running in the background\)/.test(answer.text) ? recordedAgent(answer) : undefined };
 
 /** A message to a finished agent starts it again, under the same id. */
 const RESUMED_AGENT: Launcher = { kind: "agent", idIn: printed(/"resumedAgentId":"([\w-]+)"/), revives: true };
@@ -86,9 +86,10 @@ type Tally = Readonly<{ pending: Map<string, Launcher>; started: Map<string, Kin
  * with ID: <id>`, or any Bash call whose record has a `backgroundTaskId` (Claude Code moved it there); a monitor is a Monitor answered
  * `Monitor started (task <id>, ...`; an agent is an Agent call answered `Async agent launched successfully ... agentId: <id>`, or a SendMessage
  * answered with the `resumedAgentId` it started again, or a Skill answered `Skill "<name>" launched (forked execution, running in the background)` with the
- * `agentId` recorded beside it; a workflow is a Workflow call answered `Workflow launched in background. Task ID: <id>` (or `... in a remote CCR session.`). Each ends on its `<task-notification>` (in a user message or a queue operation) with a
- * `<status>` of completed, failed, killed or stopped, or an expiry notice (a Monitor that ran out of time), or on a TaskStop call naming its id. A
- * notification with no status and no expiry is an event of a running monitor, and ends nothing.
+ * `agentId` recorded beside it; a workflow is a Workflow call answered `Workflow launched in background. Task ID: <id>` (or `... in a remote CCR session.`).
+ * Each ends on its `<task-notification>` (in a user message or a queue operation) with a `<status>` of completed, failed, killed or stopped, or an expiry
+ * notice (a Monitor that ran out of time), or on a TaskStop call naming its id. A notification with no status and no expiry is an event of a running monitor,
+ * and ends nothing.
  */
 export function liveBackgroundWork(transcript: string): LiveBackgroundWork {
   const tally: Tally = { pending: new Map(), started: new Map(), ended: new Set(), notices: new Set() };
