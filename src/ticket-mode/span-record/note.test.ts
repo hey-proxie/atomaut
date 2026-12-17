@@ -96,7 +96,9 @@ test("HEY-48: a record that cannot be read is moved aside, said once, and a new 
 
 test("HEY-48: a state folder that is not there is not made by a pass", async () => {
   const stateDir = join(tmpDir("span-none-"), "state");
-  noteSpans({ settings: { stateDir } } as PoolContext, { queue: emptyQueue(1), at: AT }, [check("one.json", () => [HELD])]);
+  const ctx = { settings: { stateDir } } as PoolContext;
+  noteSpans(ctx, { queue: emptyQueue(1), at: AT }, [check("one.json", () => [HELD])]);
+  await flushSpans(ctx);
   assert.equal(existsSync(stateDir), false);
 });
 

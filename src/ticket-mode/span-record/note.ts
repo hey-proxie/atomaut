@@ -2,7 +2,6 @@
  * The pass's recording of the span checks (HEY-48): after each pass, every check of `checks.ts` reads what holds and folds it into its record, which the pool holds in memory. The file is written at most once a minute, by a
  * timer and not by the pass, so a pass waits for no disk and makes no blocking call.
  */
-import { existsSync } from "node:fs";
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { poolFigures } from "../pool-figures.ts";
 import type { PoolContext } from "../pool-context.ts";
@@ -27,10 +26,9 @@ const ACTIVE = new Set<PoolContext>();
 
 /**
  * Record the reading `seen` of the pass of `ctx` for every one of `checks`, by default those of `SPAN_CHECKS`. The pass does not wait: readings are folded in turn, behind the one before. A failure of one check is said once for
- * each reason and stops neither the others nor the pass, and the next pass tries again. A state directory that is not there is the board's to make, not a pass's: nothing is read or written then.
+ * each reason and stops neither the others nor the pass, and the next pass tries again. A state directory that is not there is the board's to make, not a pass's: a read finds no file and a write is skipped, so the record stays in memory.
  */
 export function noteSpans(ctx: PoolContext, seen: Pick<SpanInput, "queue" | "at">, checks: readonly SpanCheck[] = SPAN_CHECKS): void {
-  if (!existsSync(ctx.settings.stateDir)) return;
   const pass = { ctx, input: { ...seen, runs: () => poolFigures(ctx).runs } };
   KEEPING.set(ctx, (KEEPING.get(ctx) ?? Promise.resolve()).then(() => keepAll(pass, checks)));
   ACTIVE.add(ctx);
