@@ -1,5 +1,9 @@
 // @ts-check
 /** Enrolment: the recording cut into lines, and the voiceprint made of the sentences among them. The embedder is a stand-in that tells two voices by their loudness. */
+import { spawnSync } from "node:child_process";
+import { mkdtempSync as makeTemp, rmSync } from "node:fs";
+import { tmpdir as osTmp } from "node:os";
+import { join as joinPath } from "node:path";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ENROL_SECONDS, enrolSourceOf, enrolmentOf, framesFor, recordingOf, segmentsOf } from "./enrol.ts";
@@ -34,6 +38,16 @@ test("too few sentences are refused, saying how many were heard", () => {
   assert.throws(() => enrolmentOf(segmentsOf(recording([[OWNER, 2], [OWNER, 2], [OWNER, 0.5]])), embed), /heard 2 sentences .* needs 5/);
 });
 
+test("a line of one second counts as a sentence, and one just under does not: five one-second lines enrol", () => {
+  const enrolment = enrolmentOf(segmentsOf(recording(Array.from({ length: 5 }, () => [OWNER, 1] as const))), embed);
+  assert.equal(enrolment.sentences, 5);
+});
+
+test("a refused enrolment says how long each thing it heard was voiced, so it is clear why", () => {
+  const lines = [[OWNER, 1], [OWNER, 1], [OWNER, 1], [OWNER, 1], [OWNER, 0.9]] as const;
+  assert.throws(() => enrolmentOf(segmentsOf(recording(lines)), embed), /heard 4 sentences of a second or more, .*\(voiced seconds of each thing heard: 1\.0 1\.0 1\.0 1\.0 0\.9\)$/);
+});
+
 test("--helper enrols from the voice helper in the state directory, and its frames are the recording; without it, the device is recorded", async () => {
   assert.deepEqual(enrolSourceOf(["--helper"], "/state"), { helper: "/state" });
   assert.deepEqual(enrolSourceOf(["--device", "MacBook Pro Microphone"], "/state"), { device: "MacBook Pro Microphone" });
@@ -55,4 +69,14 @@ test("the helper's frames are kept until there are enough, and then the recordin
   async function* frames() { for (let sent = 0; sent < 10; sent += 1) yield Int16Array.from([sent, sent]); }
   assert.deepEqual(Array.from(await framesFor(frames(), 5, controller)), [0, 0, 1, 1, 2]);
   assert.equal(controller.signal.aborted, true);
+});
+
+test("the voice:enrol command, run as a program, gets as far as fetching the model: every constant it needs is set before it runs (it once stopped at once on RECORDERS)", () => {
+  const stateDir = makeTemp(joinPath(osTmp(), "voice-enrol-command-"));
+  const offline = "data:text/javascript,globalThis.fetch=()=>Promise.reject(new Error('offline in this test'))";
+  const run = spawnSync(process.execPath, ["--import", offline, new URL("./enrol-command.ts", import.meta.url).pathname, "--helper", "--state-dir", stateDir], { encoding: "utf8", timeout: 30_000 });
+  rmSync(stateDir, { recursive: true, force: true });
+  assert.doesNotMatch(run.stderr, /before initialization/);
+  assert.match(run.stderr, /offline in this test/);
+  assert.equal(run.status, 1);
 });
