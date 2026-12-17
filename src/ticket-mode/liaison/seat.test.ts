@@ -378,3 +378,9 @@ test("an assistant seat is started told that a write the person asked for is the
   assert.equal(startOf(boardOnly.calls()).join(" ").includes(ASSISTANT_WRITES_ASK_FIRST), false);
 });
 
+test("the assistant brief quotes the start prompt's write rule word for word, so the two cannot drift apart: a requested write is the yes, the list is kept going, and a spoken message gets one written line", () => {
+  const brief = readFileSync(LIAISON_ASSISTANT_BRIEF, "utf8");
+  assert.ok(brief.includes(`\n${ASSISTANT_WRITES_ASK_FIRST}\n`), "the rule is the constant's, on a line of its own, not a copy that drifts");
+  assert.doesNotMatch(brief, /next message says yes to it|Do not read it back and wait/, "no second rule beside it asks for a yes the request already gave");
+});
+
