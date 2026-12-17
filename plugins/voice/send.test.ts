@@ -24,12 +24,19 @@ let next = 0;
 
 type Setup = FakeOptions & { settings?: Record<string, unknown>; players?: string[]; over?: Partial<VoiceOptions> };
 
-/** A speaker with `ack` ("front" unless given) over the fakes of `setup`, telling `told` each reply it says. */
-function frontSpeaker(setup: ReturnType<typeof voice>, told: string[], ack: "front" | "spoken" = "front"): Speaker {
+/**
+ * A speaker with `ack` ("front" unless given) over the fakes of `setup`, telling `told` each reply it says, and hearing the person while `isHearing` says so.
+ * @param setup the fakes it speaks through
+ * @param told the replies it said, in order
+ * @param options what it is set up with
+ * @param options.ack its `ack` setting
+ * @param options.isHearing whether the person is talking
+ */
+function frontSpeaker(setup: ReturnType<typeof voice>, told: string[], { ack = "front", isHearing = () => false }: { ack?: "front" | "spoken"; isHearing?: () => boolean } = {}): Speaker {
   const settings = voiceSettings({ ack });
   const synthesis = { url: settings.ttsUrl, voice: settings.voice, fetch: setup.servers.fetch, processes: setup.processes, findProgram: (name: string) => `/bin/${name}`, temporaryDirectory: setup.temporaryDirectory };
   const queue = new SpeechQueue({ directory: join(setup.stateDir, "voice"), now: Date.now, isAlive: setup.processes.isAlive });
-  return new Speaker({ queue, synthesis, sleep: realSleep, now: Date.now, log: () => {}, settings, isHearing: () => false, told: (reply) => told.push(reply) });
+  return new Speaker({ queue, synthesis, sleep: realSleep, now: Date.now, log: () => {}, settings, isHearing, told: (reply) => told.push(reply) });
 }
 
 /**
@@ -320,7 +327,7 @@ test("firstSentenceOf splits after the first sentence only when the rest is wort
 for (const ack of ["front", "spoken"] as const) {
   test(`ack ${ack}: hey Claude on its own is answered aloud, and asking it to stop listening is answered aloud; the sleep sound at start and after quiet is never spoken`, async () => {
     const setup = voice();
-    const speaker = frontSpeaker(setup, [], ack);
+    const speaker = frontSpeaker(setup, [], { ack });
     await speaker.earcon("sleep");
     await speaker.earcon("wake");
     await speaker.earcon("bye");
@@ -341,4 +348,16 @@ test("ack front: the front's sentence is the acknowledgement, the plain phrase i
   assert.deepEqual(setup.servers.spoken(), ["Let me check what's running.", ACK_PHRASES[0], "Two runs are going.", "You're welcome.", ACK_PHRASES[1]],
     "after small talk the front answered alone, the next message the front gave nothing for is still acknowledged");
   assert.deepEqual(told, ["Two runs are going."]);
+});
+
+test("a reply waits while the person is still talking, and is said once they stop", async () => {
+  const setup = voice();
+  let talking = true;
+  const speaker = frontSpeaker(setup, [], { isHearing: () => talking });
+  const sent = speaker.send({ text: "The ticket is in the backlog." });
+  await realSleep(300);
+  assert.deepEqual(setup.servers.spoken(), [], "nothing is synthesised or played while they talk");
+  talking = false;
+  await sent;
+  assert.deepEqual(setup.servers.spoken().join(" ").includes("backlog"), true);
 });
