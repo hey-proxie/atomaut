@@ -13,8 +13,8 @@ const REPO_FLAGS = ["--repo", "-R"];
  */
 export function blankRepositoryIn(args: readonly string[], env: Readonly<Record<string, string | undefined>> = {}): string | null {
   if (env.GH_REPO === "") return "GH_REPO is set to an empty repository";
-  const flag = args.findIndex((arg, at) => REPO_FLAGS.includes(arg) ? args[at + 1] === "" : REPO_FLAGS.some((name) => arg === `${name}=`));
-  if (flag !== -1) return `${args[flag]} names an empty repository`;
+  const blankAt = args.findIndex((arg, at) => REPO_FLAGS.includes(arg) ? args[at + 1] === "" : REPO_FLAGS.some((name) => arg === `${name}=`));
+  if (blankAt !== -1) return `${args[blankAt]} names an empty repository`;
   if (args[0] === "api" && args.slice(1).some((arg) => arg.startsWith("repos//"))) return "the api path names an empty repository (`repos//`)";
   return null;
 }
