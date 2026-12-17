@@ -1,8 +1,10 @@
 /**
- * `node scripts/selection-bench.ts [--refs <file> [--base <ref>]]`: how much of the suite `check:changed` selects, read from the import graph and never by running a test (HEY-54).
+ * `node scripts/selection-bench.ts [--refs <file> | --merges <n>] [--base <ref>]`: how much of the suite `check:changed` selects, read from the import graph and never by running a test (HEY-54).
  *
  * With no `--refs`, every module of `src/` and `plugins/` is changed alone, and the spread of the selections is printed. With `--refs <file>` (one git ref a line), each ref is selected
  * for as `check:changed` would on that branch: its diff against its merge base with `origin/main`, over its own tree. A fallback counts as the whole suite.
+ * With `--merges <n>`, the last `n` first-parent merges of the base (`origin/main`, else `main`, or `--base <ref>`) are replayed: each merge's diff against its first parent is selected for over the
+ * checkout's own tree, and the median share of the suite is printed over all `n` and over those that did not fall back (HEY-154). It is how to read the median HEY-54's check asks for.
  * It has no selection logic of its own, and it takes no suite slot: it loads no test and starts none.
  *
  * @module
@@ -12,10 +14,12 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { changedSince, describeSelection, git, mergeBaseOf, planChecks, readTree } from "./check-changed.ts";
+import { changedSince, describeSelection, git, mergeBaseOf, planChecks, planChecksIn, readTree } from "./check-changed.ts";
 import { isEntryScript } from "./lint-cache.ts";
 import { fallbackReasonFor, selectTests, type TestSelection } from "./rstest/select-tests.ts";
 
+const DEFAULT_BRANCHES = ["origin/main", "main"] as const;
+const SHORT_SHA = 9;
 const MODULE = /^(src|plugins)\/.*\.(ts|tsx|mjs|js)$/;
 const PERCENT = 100;
 const MEDIAN = 0.5;
@@ -29,28 +33,38 @@ const HALF_SHARE = 0.5;
 export interface Spread { suite: number; changes: number; p25: number; median: number; p75: number; p90: number; floor: number; overFifth: number; overHalf: number }
 
 /** What one branch's `check:changed` would select: the number, the suite it is out of, and the line that run prints. */
-export interface RefSelection { ref: string; selected: number; suite: number; line: string }
+export interface RefSelection { ref: string; selected: number; suite: number; line: string; fellBack: boolean }
 
-/** `--refs <file>` and `--base <ref>`, as given. */
-export interface BenchOptions { refs?: string; base?: string }
+/** `--refs <file>`, `--merges <n>` and `--base <ref>`, as given. */
+export interface BenchOptions { refs?: string; merges?: number; base?: string }
 
 /** The CLI, over the checkout at `root`. Exit code 2 for an `argv` it does not take, and for a refs file that names no ref. */
 export function main(argv: readonly string[], root: string): number {
   const options = parseBenchArguments(argv);
   const refs = options?.refs === undefined ? null : readRefs(options.refs);
   if (options === null || refs?.length === 0) {
-    console.error("usage: node scripts/selection-bench.ts [--refs <file of git refs, one a line> [--base <ref>]]");
+    console.error("usage: node scripts/selection-bench.ts [--refs <file of git refs, one a line> | --merges <n>] [--base <ref>]");
     return 2;
   }
-  console.log((refs === null ? describeSpread(measureModules(root)) : describeRefs(measureRefs(root, refs, options.base))).join("\n"));
+  console.log(describeRun(options, refs, root).join("\n"));
   return 0;
 }
 
-/** The options in `argv`, `--base` only beside `--refs`. Null for anything else. */
+/** The lines the CLI prints for `options`, `refs` being the contents of the `--refs` file when one was given. */
+function describeRun(options: BenchOptions, refs: readonly string[] | null, root: string): string[] {
+  if (options.merges !== undefined) return describeMerges(measureMerges(root, options.merges, options.base));
+  return refs === null ? describeSpread(measureModules(root)) : describeRefs(measureRefs(root, refs, options.base));
+}
+
+/** The options in `argv`: `--refs` or `--merges` (a whole number of 1 or more), not both, and `--base` only beside one of them. Null for anything else. */
 export function parseBenchArguments(argv: readonly string[]): BenchOptions | null {
   try {
-    const { values } = parseArgs({ args: [...argv], options: { refs: { type: "string" }, base: { type: "string" } } });
-    return values.base !== undefined && values.refs === undefined ? null : { ...values };
+    const { values } = parseArgs({ args: [...argv], options: { refs: { type: "string" }, merges: { type: "string" }, base: { type: "string" } } });
+    const { merges, ...rest } = values;
+    const count = merges === undefined ? undefined : Number(merges);
+    const countFits = count === undefined || (Number.isInteger(count) && count >= 1);
+    const modeFits = (values.refs === undefined || merges === undefined) && (values.base === undefined || values.refs !== undefined || merges !== undefined);
+    return countFits && modeFits ? { ...rest, ...(count === undefined ? {} : { merges: count }) } : null;
   } catch {
     return null;
   }
@@ -122,7 +136,44 @@ function measureRef({ root, clone, base }: { root: string; clone: string; base?:
   const from = mergeBaseOf(root, base, head);
   git(clone, ["checkout", "--quiet", "--force", "--detach", head]);
   const { tests, suite } = planChecks(clone, from, changedSince(clone, from));
-  return { ref, suite, selected: selectedCount(tests, suite), line: describeSelection(tests, suite) };
+  return { ref, suite, selected: selectedCount(tests, suite), line: describeSelection(tests, suite), fellBack: tests.kind === "fallback" };
+}
+
+/** The last `count` first-parent merges of `base` (`origin/main`, else `main`) in the checkout at `root`, newest first, each selected for as `check:changed` would on its own diff over the checkout's tree. */
+export function measureMerges(root: string, count: number, base?: string): RefSelection[] {
+  const tree = readTree(root);
+  return mergesOf(root, count, base).map((merge) => {
+    const changed = git(root, ["diff", "--name-only", "--no-renames", `${merge}^1`, merge]).split("\n").filter(Boolean);
+    const { tests, suite } = planChecksIn(tree, `${merge}^1`, changed);
+    return { ref: merge.slice(0, SHORT_SHA), suite, selected: selectedCount(tests, suite), line: describeSelection(tests, suite), fellBack: tests.kind === "fallback" };
+  });
+}
+
+/** The first `count` merge commits on the first-parent line of `base`, newest first. */
+function mergesOf(root: string, count: number, base?: string): string[] {
+  const head = base ?? DEFAULT_BRANCHES.find((branch) => isCommit(root, branch));
+  if (head === undefined) throw new Error(`no base: none of ${DEFAULT_BRANCHES.join(", ")} is a commit here. Pass --base <ref>.`);
+  return git(root, ["rev-list", "--first-parent", "--merges", `--max-count=${count}`, head]).split("\n").filter(Boolean);
+}
+
+const isCommit = (root: string, ref: string): boolean => {
+  try {
+    git(root, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** A line per merge of `selections`, then the median share of the suite over all of them (a fallback counts as the whole suite) and over those that did not fall back. */
+export function describeMerges(selections: readonly RefSelection[]): string[] {
+  const medianOf = (of: readonly RefSelection[]): string => (of.length === 0 ? "none" : `${(quantile(of.map((selection) => selection.selected / selection.suite), MEDIAN) * PERCENT).toFixed(1)}%`);
+  const without = selections.filter((selection) => !selection.fellBack);
+  return [
+    ...selections.map((selection) => `${selection.ref}: ${selection.line}`),
+    `median share over ${selections.length} merges: ${medianOf(selections)}`,
+    `median share over the ${without.length} that did not fall back: ${medianOf(without)}`,
+  ];
 }
 
 if (isEntryScript(import.meta.url)) {
