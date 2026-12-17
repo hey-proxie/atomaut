@@ -146,24 +146,25 @@ async function checkRepository(ctx: PoolContext, slug: string): Promise<void> {
  */
 function recordAnswer(ctx: PoolContext, answer: Answer): void {
   if (answer.current === null) return;
-  if (answer.current.toLowerCase() === answer.configured.toLowerCase()) return releaseTransfer(forgetStaleMove(ctx, answer), answer);
+  if (answer.current.toLowerCase() === answer.configured.toLowerCase()) return forgetStaleMoveAndRelease(ctx, answer);
   learnMove(ctx, answer.configured, answer.current);
   holdTransfer(ctx, answer);
 }
 
 /**
- * Forget the move recorded for the name the clone's origin carries, when the code host says that name is a repository of its own again: a redirect would have answered the name it moved to. Returns the pool for the release that follows.
+ * The code host says the name the clone's origin carries is a repository of its own: a redirect would have answered the name it moved to. So the move recorded for that name is forgotten, and the clone's transfer hold is released.
  *
  * @param ctx the pool
  * @param answer what the host answered
  */
-function forgetStaleMove(ctx: PoolContext, answer: Answer): PoolContext {
+function forgetStaleMoveAndRelease(ctx: PoolContext, answer: Answer): void {
   const before = ctx.store.get();
   const after = forgetMove(before, answer.configured);
-  if (after === before) return ctx;
-  update(ctx, () => after);
-  log(`${answer.configured} is a repository of its own again, so it no longer stands for ${before.repoMoves?.[answer.configured.toLowerCase()]}`);
-  return ctx;
+  if (after !== before) {
+    update(ctx, () => after);
+    log(`${answer.configured} is a repository of its own again, so it no longer stands for ${before.repoMoves?.[answer.configured.toLowerCase()]}`);
+  }
+  releaseTransfer(ctx, answer);
 }
 
 /**
