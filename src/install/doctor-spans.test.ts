@@ -86,6 +86,6 @@ test("HEY-48: the verdict is read from the state folder the host file names, wit
   const reads: string[] = [];
   const record = watched(NOW - 8 * DAY, NOW);
   const env = { AGENT_ORG_HOST: "/no/such/host.json" };
-  assert.deepEqual(readSpans(env, (file) => { reads.push(file); return JSON.stringify(record); }).map(({ read }) => read.kind), ["none"], "no host file, no state folder to read");
+  assert.deepEqual(readSpans(env, (file) => { reads.push(file); return JSON.stringify(record); }).map(({ read }) => read.kind), ["none", "none"], "no host file, no state folder to read");
   assert.deepEqual(reads, []);
 });

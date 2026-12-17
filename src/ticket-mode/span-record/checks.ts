@@ -4,8 +4,10 @@
  */
 import type { RunFigures } from "../health-figures.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { NO_START_MS } from "../no-start.ts";
 import { noRunHolders } from "./no-run.ts";
 import type { Holding, Span } from "./record.ts";
+import { stallNow } from "./stalls.ts";
 
 /** What a pass offers a detector: the queue as it left the pass, the time, and the run figures, read only when asked since they cost a walk of the queue. */
 export type SpanInput = Readonly<{ queue: Queue; at: number; runs: () => RunFigures }>;
@@ -33,5 +35,16 @@ const NO_RUN_NOTE: SpanCheck = {
   spanWords: ({ id, label }) => `${id} had no run on the board (${label})`,
 };
 
+/** A11-364's check (HEY-50): no stall in starting lasts longer than 10 minutes over 7 days. A stall under a minute is a pass's normal delay and is not kept. */
+const NO_START_STALL: SpanCheck = {
+  check: "A11-364#1",
+  row: "A11-364 check",
+  file: "stall-spans.json",
+  limitMs: NO_START_MS,
+  keepFromMs: 60_000,
+  openNow: stallNow,
+  spanWords: ({ label }) => `a stall in starting (${label})`,
+};
+
 /** Every check the board records and decides from spans. */
-export const SPAN_CHECKS: readonly SpanCheck[] = [NO_RUN_NOTE];
+export const SPAN_CHECKS: readonly SpanCheck[] = [NO_RUN_NOTE, NO_START_STALL];
