@@ -141,7 +141,7 @@ Ticket mode is two services, both on `127.0.0.1`:
   needs no board key.
 - **Span records, and A11-347's check (HEY-48).** The note "has no run on the board" is drawn each time and kept nowhere, so the board keeps how long it stood: after each pass, every check in `src/ticket-mode/span-record/checks.ts`
   reads what holds and folds it into `<stateDir>/tickets/<file>` (for A11-347's check, `no-run-spans.json`, beside `wait-days.json`). A span opens at the first pass that finds a ticket with no run on the board holding queued
-  runs back, in any of the note's four wordings (completing it, queuing it, reading its pull requests, a person decides), and closes at the first pass that does not; it keeps its start across a restart. The file also holds the
+  runs back, in any of the note's four wordings (completing it, queuing it, reading its pull requests, a person decides), and closes at the first pass that does not; it keeps its start across a restart. The board holds the record in memory and writes the file at most once a minute, without blocking its loop. The file also holds the
   times the board was watching: readings at most 5 minutes apart. Nothing from before the release that keeps it is in it. `agent-org doctor` reads the file from the state folder, with no board key, no port and no paired browser,
   and decides the last 7 days. An `A11-347 check` row is printed only when it is decided: `pass: 14 spans read over 7 days; longest 22 min (...)`, or a failing row naming the ticket, when its longest span began and its length
   (a span over 30 minutes; one still open is counted to now). A span over the limit fails even in a short record. Otherwise the check is not decided, and there is no `A11-347 check` row, since the board's doctor window reads a

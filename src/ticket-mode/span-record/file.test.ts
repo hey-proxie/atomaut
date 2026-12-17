@@ -12,31 +12,38 @@ import { emptySpanRecord, observe } from "./record.ts";
 const AT = Date.parse("2026-12-17T09:00:00Z");
 const record = observe(emptySpanRecord(AT), { at: AT, holding: [{ id: "A11-253", label: "A11-253 (queuing it), holding back A11-254" }], keepFromMs: 0 });
 
-test("HEY-48: a record is written beside the file and renamed over it, and reads back whole", () => {
+test("HEY-48: a record is written beside the file and renamed over it, and reads back whole", async () => {
   const stateDir = tmpDir("span-file-");
   const path = spanRecordPath(stateDir, "no-run-spans.json");
-  saveSpanRecord(path, record);
+  mkdirSync(dirname(path), { recursive: true });
+  assert.equal(await saveSpanRecord(path, record), true);
   assert.deepEqual(readdirSync(dirname(path)), ["no-run-spans.json"], "no `.next` is left behind");
-  assert.deepEqual(loadSpanRecord(path), record);
+  assert.deepEqual(await loadSpanRecord(path), record);
   assert.equal(path.endsWith(join("tickets", "no-run-spans.json")), true);
 });
 
-test("HEY-48: no file is no record, and a file that is no record throws instead of reading as empty", () => {
-  const dir = tmpDir("span-load-");
-  assert.equal(loadSpanRecord(join(dir, "none.json")), null);
-  const bad = join(dir, "bad.json");
-  writeFileSync(bad, JSON.stringify({ since: 1, covered: [], open: {}, spans: [{ id: "A11-1" }] }));
-  assert.throws(() => loadSpanRecord(bad), /is not a span record/);
-  writeFileSync(bad, "not json");
-  assert.throws(() => loadSpanRecord(bad));
+test("HEY-48: a folder that is not there is not made by a late write, and the write says so", async () => {
+  const path = spanRecordPath(join(tmpDir("span-gone-"), "state"), "no-run-spans.json");
+  assert.equal(await saveSpanRecord(path, record), false);
+  assert.equal(existsSync(dirname(path)), false);
 });
 
-test("HEY-48: a file that cannot be read is moved aside under the time it was found, and the file is gone for a new record", () => {
+test("HEY-48: no file is no record, and a file that is no record throws instead of reading as empty", async () => {
+  const dir = tmpDir("span-load-");
+  assert.equal(await loadSpanRecord(join(dir, "none.json")), null);
+  const bad = join(dir, "bad.json");
+  writeFileSync(bad, JSON.stringify({ since: 1, covered: [], open: {}, spans: [{ id: "A11-1" }] }));
+  await assert.rejects(loadSpanRecord(bad), /is not a span record/);
+  writeFileSync(bad, "not json");
+  await assert.rejects(loadSpanRecord(bad));
+});
+
+test("HEY-48: a file that cannot be read is moved aside under the time it was found, and the file is gone for a new record", async () => {
   const dir = tmpDir("span-aside-");
   const path = join(dir, "no-run-spans.json");
   mkdirSync(dir, { recursive: true });
   writeFileSync(path, "not a record");
-  const aside = moveAside(path, AT);
+  const aside = await moveAside(path, AT);
   assert.equal(aside, `${path}.unreadable-2026-12-17T09-00-00-000Z`);
   assert.equal(readFileSync(aside, "utf8"), "not a record");
   assert.equal(existsSync(path), false);

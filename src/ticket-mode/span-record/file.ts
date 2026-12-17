@@ -1,10 +1,10 @@
 /**
- * The file of one check's span record (HEY-48), `<stateDir>/tickets/<file>` beside `wait-days.json`, and the pass's write of it. As `wait-days/file.ts` does, it reads and writes with the synchronous calls: the file is a few
- * kilobytes, and a pass writes it at most once a minute, so a late write cannot land in a folder a test or a restart has already removed. A file that cannot be read is never written over: it is moved aside.
+ * The file of one check's span record (HEY-48), `<stateDir>/tickets/<file>` beside `wait-days.json`, and the pass's write of it. Every call here is async, so the board's loop makes no new blocking call. A file that cannot be
+ * read is never written over: it is moved aside.
  */
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { attempt } from "../../lib/attempt.ts";
+import { readFile, rename, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { attemptAsync } from "../../lib/attempt.ts";
 import type { SpanRecord } from "./record.ts";
 
 /** Where the board of `stateDir` keeps the record in `file`: beside the queue, in its tickets directory. */
@@ -14,8 +14,8 @@ export const spanRecordPath = (stateDir: string, file: string): string => join(s
 const isPlainObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** The record in the file at `path`, read with `readText`, or null when there is no file yet. THROWS when it cannot be read or is no record: read as empty, the spans already kept would be written over. */
-export function loadSpanRecord(path: string, readText: (file: string) => string = (file) => readFileSync(file, "utf8")): SpanRecord | null {
-  const read = attempt(() => readText(path));
+export async function loadSpanRecord(path: string, readText: (file: string) => Promise<string> = (file) => readFile(file, "utf8")): Promise<SpanRecord | null> {
+  const read = await attemptAsync(() => readText(path));
   if (!read.ok) {
     if ((read.error as NodeJS.ErrnoException)?.code === "ENOENT") return null;
     throw read.error;
@@ -45,17 +45,24 @@ export function isSpanRecord(value: unknown): value is SpanRecord {
   return everyOf(value.covered, (each) => numbers(each, ["from", "to"])) && everyOf(value.spans, (each) => isSpan(each, "until")) && Object.values(value.open).every((each) => isSpan(each, "seen"));
 }
 
-/** Replace the file at `path` with `record`, whole: write beside it, then rename over it. */
-export function saveSpanRecord(path: string, record: SpanRecord): void {
-  mkdirSync(dirname(path), { recursive: true });
+/**
+ * Replace the file at `path` with `record`, whole: write beside it, then rename over it. Returns false, writing nothing, when the folder is not there: the tickets directory is the board's own, and one that is gone is not
+ * made again by a write that ran late.
+ */
+export async function saveSpanRecord(path: string, record: SpanRecord): Promise<boolean> {
   const next = `${path}.next`;
-  writeFileSync(next, `${JSON.stringify(record)}\n`);
-  renameSync(next, path);
+  const wrote = await attemptAsync(async () => {
+    await writeFile(next, `${JSON.stringify(record)}\n`);
+    await rename(next, path);
+  });
+  if (wrote.ok) return true;
+  if ((wrote.error as NodeJS.ErrnoException)?.code === "ENOENT") return false;
+  throw wrote.error;
 }
 
 /** Move the file at `path`, which cannot be read, to `<path>.unreadable-<time>`, the time being `at`, and return where it went. The record that began in it is not written over. */
-export function moveAside(path: string, at: number): string {
+export async function moveAside(path: string, at: number): Promise<string> {
   const aside = `${path}.unreadable-${new Date(at).toISOString().replace(/[:.]/g, "-")}`;
-  renameSync(path, aside);
+  await rename(path, aside);
   return aside;
 }
