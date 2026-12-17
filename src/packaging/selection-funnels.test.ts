@@ -6,6 +6,7 @@
  * - `src/plugins/active.ts` and `src/plugins/fakes/deps.ts` (every plugin's test) reached the reviewer gate through `reviewing-gate.ts`: the process that loads plugins now hands the gate itself,
  *   and a test's fake hands none.
  * - the reviewer gate reached row mode (`src/claim-stall/`, `src/plugins/rows.ts`) for `cloneOfKey` and for the removal log, which now live in `clone-of-key.ts` and `worktree-removal-log.ts`.
+ * - the outcome file and ticket references (1,113 tests) reached the queue's entry module for one four-line function, `declaredRemains`, which now lives in `declared-remains.ts`.
  *
  * The graph is the one `check:changed` selects by, so an edge here is an edge there: an import, a re-export, a literal `import()`, or a relative path in a string. Each failure names the chain
  * of imports that brought a funnel back. THIS IS A TREE READER (`git ls-files`), so `check:changed` runs it on every source change.
@@ -30,8 +31,12 @@ const GATE_SYNC = "src/reviewer-gate-sync.ts";
 /** Row mode's `rows` contract, and the directory of its claim readings. */
 const ROWS_FILES = ["src/claim-stall/", "src/plugins/rows.ts"] as const;
 
+/** The queue's entry module and its run log: what the outcome file and ticket references must not load. */
+const QUEUE_FILES = ["src/ticket-mode/queue/queue-entries-and-outcomes.ts", "src/ticket-mode/queue/run-log.ts"] as const;
+
 /** One edge that must be there, as `[imported, importer]`: with none, a graph that read nothing would pass every case. */
-const CONTROL_EDGES = [["src/worktree-removal-log.ts", "src/ticket-mode/reviewer-gate/review-checkout.ts"], ["src/plugins/rows.ts", "src/worktree-removal.ts"]] as const;
+const CONTROL_EDGES = [["src/worktree-removal-log.ts", "src/ticket-mode/reviewer-gate/review-checkout.ts"], ["src/plugins/rows.ts", "src/worktree-removal.ts"],
+  ["src/ticket-mode/declared-remains.ts", "src/ticket-mode/outcome.ts"], ["src/ticket-mode/declared-remains.ts", "src/ticket-mode/queue/queue-entries-and-outcomes.ts"]] as const;
 
 type Forward = ReadonlyMap<string, string[]>;
 
@@ -71,4 +76,9 @@ test("the reviewer gate reaches no module of row mode's `rows` or claim readings
   assert.ok(entries.length > 1 && entries.every((entry) => forward.has(entry)), "the gate's files are in the graph");
   const chains = chainsFrom(forward, entries, under(...ROWS_FILES));
   assert.deepEqual(chains, [], `these chains bring row mode into the reviewer gate:\n${chains.join("\n")}`);
+});
+
+test("the outcome file and ticket references reach neither the queue's entry module nor its run log", () => {
+  const chains = chainsFrom(forward, ["src/ticket-mode/outcome.ts", "src/ticket-mode/ticket-references.ts"], (path) => QUEUE_FILES.some((file) => file === path));
+  assert.deepEqual(chains, [], `these chains bring the queue into every test of the outcome file:\n${chains.join("\n")}`);
 });

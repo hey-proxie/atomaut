@@ -4,7 +4,7 @@
 // A LEAF, ON PURPOSE. `pr-open-ticket.ts` imports `CI_BODY_REPORTS` from the acceptance module, and CI's own `closes` report must read a ticket's declaration with the same
 // grammar `pr:open` does. Were the grammar left in `pr-open-ticket.ts`, the acceptance module would import it back and the two would form a cycle. So both import this file,
 // and there is one grammar, not two.
-import { declaredRemains } from "./queue/queue-entries-and-outcomes.ts";
+import { declaredRemains } from "./declared-remains.ts";
 import type { Keywords } from "../plugins/contracts/tracker.ts";
 
 /** A `Closes` or `Refs` line, at the start of a line, as a worker writes it, with or without bold around its verb: the tracker's two words. */

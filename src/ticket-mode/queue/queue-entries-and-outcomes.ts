@@ -31,16 +31,8 @@ import type { OutcomeRun } from "../outcomes/outcome-record.ts";
 import type { FallbackSite, FreshAgent } from "../fallback-once.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 
-
-
-/**
- * What a worker's `partial` declaration says remains of its ticket: its words, trimmed, or null for none, which is a blank declaration or the brief's
- * `<what remains>` placeholder. The outcome file and the pull request body read a declaration by this one rule (A11-92). PURE.
- */
-export function declaredRemains(text: string): string | null {
-  const remains = text.trim();
-  return remains === "" || /^<.*>$/.test(remains) ? null : remains;
-}
+/** Moved to `declared-remains.ts` (HEY-154), so the outcome file and ticket references read it without loading the queue; re-exported here, so the queue's importers are unchanged. */
+export { declaredRemains } from "../declared-remains.ts";
 
 /** A pull request a run opened: the repository it is in and its web address. */
 export type PullRequest = Readonly<{ repo: string; url: string }>;
