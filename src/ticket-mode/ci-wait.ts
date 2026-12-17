@@ -10,7 +10,7 @@ export const END_AT_PUSH = "**End the round at the push.** Push, write the outco
 /** The longest a `sleep` may run in a worker's command, in seconds: a pause between two reads, not a wait for CI. */
 export const LONGEST_SLEEP_SECONDS = 60;
 
-/** A `sleep` this long or longer, in one command line with a read of CI or of the pull request's state, is a wait on CI (HEY-46): a retry takes a few seconds, and a wait kept under the limit above took 20 and more. */
+/** A `sleep` this long or longer, in one command line with a read of CI or of the pull request's state, is a wait on CI (HEY-46): a retry takes a few seconds, and each wait seen under the limit above paused 20 or more. */
 export const PAUSE_BEFORE_READ_SECONDS = 10;
 
 /** What a refused wait is told: the run ends at its push and the board wakes it. */
@@ -153,26 +153,26 @@ function afterTimeout(words: readonly string[], from: number): number {
  * after the line's own, and one word where it stood, so that it cuts no flag or path off the command that holds it. PURE.
  */
 function simpleCommands(line: string): string[][] {
-  const substituted: string[] = [];
-  const outer = bare(line).replace(SUBSTITUTION, (_, body: string) => `$_${substituted.push(body)}`);
-  return [outer, ...substituted].join("\n").split(/[;&|\n`()]+/).map((part) => part.trim().split(/\s+/).filter((word) => word !== ""));
+  const text = bare(line);
+  const substituted = Array.from(text.matchAll(SUBSTITUTION), (match) => match[1]);
+  return [text.replace(SUBSTITUTION, () => "$_"), ...substituted].join("\n").split(/[;&|\n`()]+/).map((part) => part.trim().split(/\s+/).filter((word) => word !== ""));
 }
 
 /**
  * The `command` line as the words the shell would see, without what only holds text: heredoc bodies, comments and redirections (`2>&1`, `> file`, `< file`), so that
- * `sleep 300 2>&1` is the `sleep` it names. A quoted string stays as ONE word ({@link asWord}): a `--json` list or a `gh api` path is often quoted, while a commit
+ * `sleep 300 2>&1` is the `sleep` it names. A quoted string stays as ONE word ({@link replacementFor}): a `--json` list or a `gh api` path is often quoted, while a commit
  * message, a pull request body or a `grep` pattern is an argument and never a command. A command in a quoted string, as `bash -c '...'` holds one, is not seen,
  * but the `$(...)` of a double-quoted one is, as the shell runs it. PURE.
  */
 function bare(command: string): string {
   return command
     .replace(HEREDOC, (heredoc) => heredoc.slice(0, heredoc.indexOf("\n")))
-    .replace(ESCAPE_QUOTE_OR_COMMENT, asWord)
+    .replace(ESCAPE_QUOTE_OR_COMMENT, replacementFor)
     .replace(/(?:(?<!\d)\d+)?>>?&?\d+|(?:(?<!\d)\d+)?>>?\s*[^\s;&|]+|<{1,3}\s*[^\s;&|]*/g, "");
 }
 
 /** What one {@link ESCAPE_QUOTE_OR_COMMENT} `match` becomes: a comment goes, a line continuation joins its lines, another escape stays, and a quoted string, whose text is `single` or `double` by its quotes, is one word ({@link oneWord}). PURE. */
-function asWord(match: string, single: string | undefined, double: string | undefined): string {
+function replacementFor(match: string, single: string | undefined, double: string | undefined): string {
   if (match.startsWith("#")) return "";
   if (match.startsWith("\\")) return match === "\\\n" ? "" : match;
   return (double === undefined ? oneWord(single ?? "") : doubleQuotedWord(double)) || '""';

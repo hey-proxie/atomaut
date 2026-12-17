@@ -168,8 +168,9 @@ test("HEY-46: POSITIVE CONTROL: a short retry, a pause with no read, a finished 
   }
 });
 
-test("HEY-46: an apostrophe inside double quotes, a comment or an escape opens no string that would hide the wait after it", () => {
+test("HEY-46: an apostrophe inside double quotes, a comment or an escape, and a continued line inside quotes, hide no wait that follows", () => {
   assertPauseRefused([
+    ['sleep 30; gh pr comment 5 --body "one \\\ntwo" && gh pr view 5 --json mergeable && echo "done"', "sleep 30", "gh pr view"],
     [`gh pr comment 1 --body "it's done"; sleep 30; gh run list --branch 'x'`, "sleep 30", "gh run list"],
     ["# the run's state\nsleep 30; gh run list --branch 'x'", "sleep 30", "gh run list"],
     ["echo don\\'t; sleep 30; gh run list --branch 'x'", "sleep 30", "gh run list"],
@@ -182,11 +183,10 @@ test("HEY-46: a read inside a `$(...)` is seen, and a `$(...)` cuts no flag or p
     [`sleep 45; echo "checks: $(gh pr checks 5)"`, "sleep 45", "gh pr checks"],
     ["sleep 30; gh api repos/o/r/commits/$(git rev-parse HEAD)/check-runs", "sleep 30", "gh api"],
     ["sleep 30; gh pr view $(cat url) --json mergeable", "sleep 30", "gh pr view"],
-    ['sleep 30; gh pr comment 5 --body "one \\\ntwo" && gh pr view 5 --json mergeable && echo "done"', "sleep 30", "gh pr view"],
   ]);
 });
 
-test("HEY-46: what only holds text stays text, and a finished run's log stays a log", () => {
+test("HEY-46: text, a finished run's log and a file path that only looks like a status are not reads of CI", () => {
   for (const command of [
     "sleep 30; gh run view $(cat id) --log",
     "sleep 30; gh run view \"$(cat id)\" --log-failed",
@@ -207,7 +207,10 @@ test("HEY-46: a long quoted run of digits is judged at once", () => {
 });
 
 test("HEY-46: a commit status is a read of CI", () => {
-  assertPauseRefused([["sleep 30; gh api repos/o/r/statuses/abc", "sleep 30", "gh api"], ["sleep 30; gh api 'repos/o/r/commits/abc/status?per_page=1'", "sleep 30", "gh api"]]);
+  assertPauseRefused([
+    ["sleep 30; gh api repos/o/r/statuses/abc", "sleep 30", "gh api"],
+    ["sleep 30; gh api 'repos/o/r/commits/abc/status?per_page=1'", "sleep 30", "gh api"],
+  ]);
 });
 
 test("HEY-46: a pause of ten seconds or more before a read is the wait", () => {
