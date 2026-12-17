@@ -6,9 +6,9 @@ The acceptance criteria, and the test that proves each:
 
 - `SPOKEN_PERSONA` holds the one-at-a-time line: `the addendum asks for short answers, a list one item at a time, ...` (`src/messaging/spoken-persona.test.ts`).
 - The liaison brief quotes the persona word for word, the new line included: `scenario 5: the brief quotes the spoken persona word for word ...` (`src/ticket-mode/liaison/seat.test.ts`), which failed until `brief.md` gained the line.
-- `assistant.md` gains a "When the seat starts" section. It is text for the seat, read when `tickets.liaison.assistant` is on, and no test reads its sections.
+- `assistant.md` gains a "When the seat starts" section, read when `tickets.liaison.assistant` is on, that has the seat load its Linear, Slack and Claude in Chrome tools in one ToolSearch call before its first reply: `the assistant brief has the seat load its Linear, Slack and Chrome tools ...` (`src/ticket-mode/liaison/seat.test.ts`).
 
-Mutation: removing the line from `SPOKEN_PERSONA` turns the persona test red. Removing it from `brief.md` turns scenario 5 red.
+Mutation: removing the line from `SPOKEN_PERSONA` turns the persona test red. Removing it from `brief.md` turns scenario 5 red. Removing the "When the seat starts" section, or any of its three tool families, turns the assistant-brief test red.
 
 Consumer declaration: none; the persona text grows by one line.
 

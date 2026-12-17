@@ -450,6 +450,14 @@ test("tickets.liaison.assistant starts the seat with --chrome before its own fla
   assert.equal(existsSync(LIAISON_ASSISTANT_BRIEF), true);
 });
 
+test("the assistant brief has the seat load its Linear, Slack and Chrome tools in one ToolSearch call before its first reply, so a spoken request does not wait for them", () => {
+  const brief = readFileSync(LIAISON_ASSISTANT_BRIEF, "utf8");
+  const section = brief.split("## When the seat starts\n")[1]?.split("\n## ")[0] ?? "";
+  assert.match(section.trim(), /^Before your first reply, load in one ToolSearch call/);
+  for (const tools of [/Linear issues and their comments/, /Slack channels, threads and search/, /Claude in Chrome tools/]) assert.match(section, tools);
+  assert.ok(brief.indexOf("## When the seat starts") < brief.indexOf("## When to ask first"), "read before the rules for acting");
+});
+
 test("without tickets.liaison.assistant, or with it anything but true, the seat has no --chrome and no assistant brief", async () => {
   const board = boardSeat();
   await board.sweep();
