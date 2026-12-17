@@ -33,6 +33,20 @@ test("update moves to the newest release by numeric order, and restarts only the
   assert.deepEqual(rig.restarted, ["instance"]);
 });
 
+test("update leaves a running listener that restarts itself at a quiet moment, and says so; the instance still restarts", () => {
+  const rig = installed({ states: { instance: "running", listener: "running" } });
+  rig.state.restartsItself.push("listener");
+  update({ version: undefined, channel: "release" }, rig.deps());
+  assert.deepEqual(rig.restarted, ["instance"]);
+  assert.ok(rig.said.some((line) => line.startsWith("left the listener service running: it restarts itself")), rig.said.join("\n"));
+});
+
+test("update restarts a running listener that does not say it restarts itself", () => {
+  const rig = installed({ states: { instance: "running", listener: "running" } });
+  update({ version: undefined, channel: "release" }, rig.deps());
+  assert.deepEqual([...rig.restarted].sort(), ["instance", "listener"]);
+});
+
 test("update --version moves to that release, and restarts nothing when no service runs", () => {
   const rig = installed({ states: { instance: "stopped" } });
   update({ version: "v0.2.0", channel: "release" }, rig.deps());

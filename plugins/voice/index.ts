@@ -102,9 +102,9 @@ export function createVoiceProvider(options: VoiceOptions): MessagingProvider {
   };
 }
 
-/** What the voice provider of `settings` declares: spoken, 600 characters, one destination, the `duplex` of the project, and that it acknowledges each message aloud when its `ack` is the voice front. */
+/** What the voice provider of `settings` declares: spoken, 600 characters, one destination, the `duplex` of the project, that it acknowledges each message aloud when its `ack` is the voice front, and that it restarts itself at a quiet moment. */
 function capabilitiesOf(settings: VoiceSettings): MessagingProvider["capabilities"] {
-  return Object.freeze({ silent: false, buttons: false, replies: false, conversation: false, maxText: MAX_TEXT, destinations: 1, spoken: true, duplex: settings.duplex, acknowledges: settings.ack === "front" });
+  return Object.freeze({ silent: false, buttons: false, replies: false, conversation: false, maxText: MAX_TEXT, destinations: 1, spoken: true, duplex: settings.duplex, acknowledges: settings.ack === "front", restartsWhenQuiet: true });
 }
 
 /** THROWS when `options` give a `helper` and the `settings` say `capture` is not `"helper"`, or the other way round: one of them would be ignored. */

@@ -49,6 +49,8 @@ import { breakingLines } from "./breaking-release.ts";
 import { toolDir, toolVersionAt } from "./tool-versions.ts";
 import { buildVersion, completeUiBuild, withUpdateLock, currentVersionName, fetchMirror, mainVersionName, mirrorGit, mirrorTags, pruneVersions, seedMirror, swapCurrent, uiBuildReleased, type Build, type Exec, type Git } from "./tool-install.ts";
 import { migrateInstall } from "./tool-migrate.ts";
+import { isAlive, restartsItself } from "../messaging/release-watch.ts";
+import { defaultLedgerPath } from "../messaging/state.ts";
 import { pluginUpkeep } from "./plugin-upkeep.ts";
 import { HOUR_MS } from "./update-safety.ts";
 import type { StepResult } from "../plugins/manifest.ts";
@@ -87,6 +89,8 @@ export type UpdateDeps = Readonly<{
   pinned: () => string | undefined;
   state: (name: ServiceName) => ServiceState;
   restart: (name: ServiceName) => void;
+  /** Whether the service `name` restarts itself onto the new release, at a quiet moment: the voice listener, whose note is fresh. The update then leaves it running. */
+  restartsItself: (name: ServiceName) => boolean;
   /** How many runs the instance has live, or null when its queue cannot be read (no host file, or no ticket settings in it). */
   liveRuns: () => number | null;
   /** How many runs the instance has that are still `starting` (A11-294), or null when its queue cannot be read. */
@@ -442,10 +446,14 @@ function waitForStarts(deps: UpdateDeps, running: readonly ServiceName[]): void 
 
 /** Restart the services that ran, so they run the version `current` names.  */
 function restartRunning(deps: UpdateDeps, running: readonly ServiceName[]): void {
-  for (const name of running) {
-    deps.restart(name);
-    deps.out.log(`restarted the ${name} service so it runs the version above`);
-  }
+  for (const name of running) deps.out.log(restartOrLeave(deps, name));
+}
+
+/** Restart the service `name` with `deps`, unless it restarts itself at a quiet moment; the line that says which. */
+function restartOrLeave(deps: UpdateDeps, name: ServiceName): string {
+  if (deps.restartsItself(name)) return `left the ${name} service running: it restarts itself on the version above at its next quiet moment, so a conversation is not cut`;
+  deps.restart(name);
+  return `restarted the ${name} service so it runs the version above`;
 }
 
 function swapTo(deps: UpdateDeps, name: string, installed: string | null): void {
@@ -511,6 +519,7 @@ function defaultUpdateDeps(upkeep: UpdateDeps["upkeep"], newestHerdr: HerdrNewes
     pinned: () => pinnedVersion(),
     state: (name) => serviceState(name, services),
     restart: (name) => restartService(name, services),
+    restartsItself: (name) => name === "listener" && restartsItself(dirname(defaultLedgerPath(home)), { now: Date.now(), alive: isAlive }),
     liveRuns: () => readLiveRuns(),
     startingRuns: () => readStartingRuns(),
     pause: (ms) => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); },

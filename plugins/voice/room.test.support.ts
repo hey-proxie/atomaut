@@ -26,6 +26,7 @@ export type Run = Partial<typeof DEFAULTS> & {
   forward?: (accepted: Readonly<Record<string, unknown>>) => Promise<void> | void;
   offset?: number;
   onIntent?: ListenOptions["onIntent"];
+  endWhenQuiet?: ListenOptions["endWhenQuiet"];
   front?: ListenerPorts["front"];
   isEnrolledVoice?: (words: string | null) => boolean;
 };
@@ -41,22 +42,24 @@ export async function withFront(said: string, answer: { say: string; pass: boole
 /** Runs the listener over `scene`, and answers everything it did, in order. `run` holds the classifier's answer (`reply`), core's consumer (`forward`), the stored offset, core's intent handler, the voice front, the voiceprint (asked of the words heard), and the rest are settings. */
 export async function listen(scene: (room: Room, did: string[]) => Promise<void>, run: Run = {}) {
   const room = new FakeRoom(run);
-  const running = runListener(room.options(), room.ports());
+  const running = runListener(room.options(), room.ports()).finally(() => room.markEnded());
   await scene(room, room.did);
+  const endedByItself = room.ended;
   room.end();
   await running;
-  return { did: room.did, accepted: room.accepted, logged: room.logged, transcribed: room.transcribed, offset: room.offset };
+  return { endedByItself, did: room.did, accepted: room.accepted, logged: room.logged, transcribed: room.transcribed, offset: room.offset };
 }
 
 /** What of `run` is settings: everything but the room's own keys. */
 const settingsIn = (run: Run): Partial<typeof DEFAULTS> => Object.fromEntries(Object.entries(run).filter(([key]) => !ROOM_KEYS.has(key)));
-const ROOM_KEYS = new Set(["reply", "forward", "offset", "onIntent", "front", "isEnrolledVoice"]);
+const ROOM_KEYS = new Set(["reply", "forward", "offset", "onIntent", "front", "isEnrolledVoice", "endWhenQuiet"]);
 
 /** The room a listener hears: frames are made here, and the loudness of each utterance says which words were said in it. */
 class FakeRoom implements Room {
   readonly did: string[] = [];
   readonly accepted: InboundEvent[] = [];
   readonly logged: string[] = [];
+  #ended = false;
   #transcribed = 0;
   #offset: number | undefined;
   readonly #run: Run;
@@ -70,6 +73,16 @@ class FakeRoom implements Room {
 
   constructor(run: Run) {
     [this.#run, this.#offset, this.#settings] = [run, run.offset, { ...DEFAULTS, ...settingsIn(run) }];
+  }
+
+  /** Whether the listener has ended: frames sent after it are never taken, and are not waited for. */
+  get ended(): boolean {
+    return this.#ended;
+  }
+
+  /** Marks the listener ended. */
+  markEnded(): void {
+    this.#ended = true;
   }
 
   /** How many utterances were transcribed. */
@@ -129,8 +142,9 @@ class FakeRoom implements Room {
 
   /** What core gives the listener, as this room's run says. */
   options(): ListenOptions {
-    const { forward, onIntent } = this.#run;
+    const { forward, onIntent, endWhenQuiet } = this.#run;
     return {
+      ...(endWhenQuiet === undefined ? {} : { endWhenQuiet }),
       inbound: { handle: () => ({ action: "drop", reason: "unused" }), accept: (event) => this.#accepted(event) },
       offsets: { read: () => this.#offset, write: (value) => { this.#offset = value; this.did.push("offset"); } },
       chairman: { userId: 1, chatId: 1 }, sleep: async () => {}, log: (line) => this.logged.push(line),
@@ -180,7 +194,7 @@ class FakeRoom implements Room {
   async #feed(amplitude: number, count: number): Promise<void> {
     for (let sent = 0; sent < count; sent += 1) this.#pending.push(Int16Array.from({ length: FRAME_SAMPLES }, (_, i) => (i % 2 === 0 ? amplitude : -amplitude)));
     this.#wake?.();
-    while (this.#pending.length > 0) await settle();
+    while (this.#pending.length > 0 && !this.#ended) await settle();
     for (let turn = 0; turn < 5; turn += 1) await settle();
   }
 }

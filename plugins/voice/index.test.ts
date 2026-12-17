@@ -47,7 +47,7 @@ for (const duplex of ["half", "full"]) {
 
 test("what it declares: spoken, 600 characters, one destination, no silence, buttons, replies or conversation, and the room's identity", () => {
   const { provider } = voice();
-  assert.deepEqual(provider.capabilities, { silent: false, buttons: false, replies: false, conversation: false, maxText: 600, destinations: 1, spoken: true, duplex: "half", acknowledges: false });
+  assert.deepEqual(provider.capabilities, { silent: false, buttons: false, replies: false, conversation: false, maxText: 600, destinations: 1, spoken: true, duplex: "half", acknowledges: false, restartsWhenQuiet: true });
   assert.deepEqual([provider.id, provider.identity, typeof provider.listen, typeof provider.interrupt], ["voice", { from: "voice:room" }, "function", "function"]);
 });
 

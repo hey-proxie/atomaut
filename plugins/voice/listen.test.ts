@@ -388,3 +388,30 @@ test("with a voice front, its sentence is said first, and the liaison is given w
     { front: ["asked what is the board doing"], forwarded: ["forward what is the board doing"] },
   ]);
 });
+
+test("a new release waits for a quiet moment: awake the listener is never asked and hears the whole question; once asleep and quiet it ends", async () => {
+  let replaced = false;
+  const log = { lines: [] as string[] };
+  const { did, endedByItself } = await listen(async (room, lines) => {
+    log.lines = lines;
+    await room.say("hey claude");
+    replaced = true;
+    await room.talk("what is the board doing", 600);
+    await room.hush();
+    await room.quiet(2500);
+  }, { sleepAfterSeconds: 1, endWhenQuiet: () => { log.lines.push("asked"); return replaced; } });
+  assert.deepEqual(did.filter((line) => line.startsWith("forward")), ["forward what is the board doing"], "the question said after the release was replaced is still heard");
+  const awake = did.slice(did.indexOf("intent wake"), did.indexOf("intent sleep"));
+  assert.equal(awake.includes("asked"), false, `never asked while awake: ${did.join(", ")}`);
+  assert.deepEqual(did.slice(did.indexOf("intent sleep") + 1), ["asked"], "asleep, it ends at the first quiet moment once the release is replaced");
+  assert.equal(endedByItself, true);
+});
+
+test("asleep and quiet with the release unchanged, the listener is asked and keeps listening", async () => {
+  const { did, endedByItself } = await listen(async (room) => {
+    await room.quiet(500);
+    await room.say("hey claude");
+  }, { endWhenQuiet: () => false });
+  assert.equal(endedByItself, false);
+  assert.ok(did.includes("intent wake"), did.join(", "));
+});

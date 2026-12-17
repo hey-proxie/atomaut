@@ -47,7 +47,7 @@ import { spokenForm } from "./spoken.ts";
  * absent `edit` or `pin` is false. `maxText` is the longest text `send` takes whole. `spoken` (1.2) is a provider that says its text aloud, and `duplex`
  * (1.2) whether it listens while it speaks (`full`) or not (`half`): core only reads the first.
  */
-export type MessagingCapabilities = { silent?: boolean; buttons?: boolean; replies?: boolean; conversation?: boolean; maxText?: number; ratePerSecond?: number; destinations?: number; edit?: boolean; pin?: boolean; spoken?: boolean; duplex?: "half" | "full"; acknowledges?: boolean };
+export type MessagingCapabilities = { silent?: boolean; buttons?: boolean; replies?: boolean; conversation?: boolean; maxText?: number; ratePerSecond?: number; destinations?: number; edit?: boolean; pin?: boolean; spoken?: boolean; duplex?: "half" | "full"; acknowledges?: boolean; restartsWhenQuiet?: boolean; };
 
 /** The intents a provider can tell core (1.2): stop the output now, wake, and go to sleep. */
 export const INTENT_KINDS = Object.freeze(["stop", "wake", "sleep"] as const);
@@ -77,6 +77,8 @@ export type ListenOptions = Readonly<{
   sleep: (ms: number) => Promise<void>;
   signal?: AbortSignal;
   log?: (line: string) => void;
+  /** Asked by a provider that declares `restartsWhenQuiet`, at each quiet moment: true ends its loop, so the listener restarts on a new release between conversations. */
+  endWhenQuiet?: () => boolean;
 }>;
 
 /** The messaging contract's provider (A11-158): the shape `runProviderConformance` checks, written as a type. `poll`, `edit` and `pin` are opt-in, and so are the two of 1.1 (A11-162) and the two of 1.2 (HEY-68). */
