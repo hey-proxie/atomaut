@@ -19,7 +19,7 @@ export const ENROL_LINES = Object.freeze([
 ]);
 /** How long enrolment records: the lines take about a minute, with time to spare. */
 export const ENROL_SECONDS = 75;
-const ENROL_MIN_MS = 1500;
+const ENROL_MIN_MS = 1000;
 const ENROL_MIN_SENTENCES = 5;
 /** A sentence that scores under this against the others is not the person (a cough, a voice in the room) and is left out of the voiceprint. */
 const OUTLIER_BELOW = 0.4;
@@ -47,9 +47,15 @@ export type Enrolment = Readonly<{ embedding: number[]; sentences: number; used:
  */
 export function enrolmentOf(segments: readonly Segment[], embed: Embed): Enrolment {
   const sentences = segments.filter((segment) => segment.voicedMs >= ENROL_MIN_MS);
-  if (sentences.length < ENROL_MIN_SENTENCES) throw new Error(`voice: heard ${sentences.length} sentences of a second and a half or more, and enrolment needs ${ENROL_MIN_SENTENCES}: read the lines again, closer to the microphone`);
+  if (sentences.length < ENROL_MIN_SENTENCES) throw new Error(tooFewSentences(segments, sentences.length));
   const { embedding, kept } = voiceprintOf(sentences.map((segment) => embed(floatSamples(segment.samples))), OUTLIER_BELOW);
   return { embedding, sentences: sentences.length, used: kept, scores: segments.map((segment) => similarity(embed(floatSamples(segment.samples)), embedding)) };
+}
+
+/** Why `segments`, of which `heard` were long enough, are too few: with how long each was voiced, so a failed enrolment says what it heard, and nothing it heard said. */
+function tooFewSentences(segments: readonly Segment[], heard: number): string {
+  const lengths = segments.map((segment) => (segment.voicedMs / 1000).toFixed(1)).join(" ");
+  return `voice: heard ${heard} sentences of a second or more, and enrolment needs ${ENROL_MIN_SENTENCES}: read the lines again, closer to the microphone (voiced seconds of each thing heard: ${lengths || "none"})`;
 }
 
 /** Where an enrolment's recording comes from: a microphone through ffmpeg, or the voice helper whose socket is in the state directory `helper`. */

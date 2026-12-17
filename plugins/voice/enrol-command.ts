@@ -23,18 +23,16 @@ const REFUSED = 2;
 const FLAGS = new Set(["--device", "--state-dir"]);
 const SWITCHES = new Set(["--helper"]);
 
-if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) await runCommand(process.argv.slice(2));
-
 /** Reads `args`, enrols, and sets the exit code: 0 when a voiceprint was kept, 1 when enrolment failed, and `REFUSED` for `args` the command does not read. */
 async function runCommand(args: string[]): Promise<void> {
   const unknown = args.filter((arg, at) => arg.startsWith("-") && !FLAGS.has(arg) && !SWITCHES.has(arg) && !FLAGS.has(args[at - 1] ?? ""));
   if (unknown.length > 0) return refuse(`agent-org voice:enrol: ${unknown[0]} is not a flag this command reads`);
   const stateDir = flagOf(args, "--state-dir") ?? join(homedir(), ".local", "state", "agent-org");
-  return enrolOrSayWhy({ source: enrolSourceOf(args, stateDir), stateDir });
+  return enrolOrSayWhy({ source: enrolSourceOf(args, stateDir), stateDir, recorders: RECORDERS });
 }
 
 /** Enrols from `where`, and says why when it cannot, with exit code 1. */
-async function enrolOrSayWhy(where: Readonly<{ source: EnrolSource; stateDir: string }>): Promise<void> {
+async function enrolOrSayWhy(where: Readonly<{ source: EnrolSource; stateDir: string; recorders: Recorders }>): Promise<void> {
   try {
     await enrol(where);
   } catch (error) {
@@ -43,11 +41,11 @@ async function enrolOrSayWhy(where: Readonly<{ source: EnrolSource; stateDir: st
   }
 }
 
-/** Records the person reading {@link ENROL_LINES} from `source`, and keeps their voiceprint in `stateDir`. */
-async function enrol({ source, stateDir }: Readonly<{ source: EnrolSource; stateDir: string }>): Promise<void> {
+/** Records the person reading {@link ENROL_LINES} from `source` with `recorders`, and keeps their voiceprint in `stateDir`. */
+async function enrol({ source, stateDir, recorders }: Readonly<{ source: EnrolSource; stateDir: string; recorders: Recorders }>): Promise<void> {
   await ensureModel(modelPath(stateDir));
   console.log(`Recording for ${ENROL_SECONDS} seconds now. Read each line, pausing a second between them:\n\n${ENROL_LINES.join("\n")}\n`);
-  const enrolment = enrolmentOf(segmentsOf(await recordingOf(source, RECORDERS)), sherpaEmbed(modelPath(stateDir)));
+  const enrolment = enrolmentOf(segmentsOf(await recordingOf(source, recorders)), sherpaEmbed(modelPath(stateDir)));
   writeVoiceprint(stateDir, enrolment.embedding, "helper" in source ? "helper" : "ffmpeg");
   console.log(`Kept your voiceprint in ${voiceprintPath(stateDir)}, from ${enrolment.used} of ${enrolment.sentences} sentences.`);
   console.log(`Each thing you said scored: ${enrolment.scores.map((score) => score.toFixed(2)).join(" ")} (0.35 or more is heard).`);
@@ -100,3 +98,5 @@ function refuse(message: string): void {
   console.error(message);
   process.exitCode = REFUSED;
 }
+
+if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) await runCommand(process.argv.slice(2));
