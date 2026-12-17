@@ -7,7 +7,9 @@ npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/tmp-entr
 
 Mutation: drop the `state.tmpHistory.keep(...)` line in `readTmp` (`host-alerts.ts`), and the three HEY-45 tests of `host-alerts.test.ts` fail.
 
-After release, over the 7 days that follow it, run this on the host. `<history>` is `tmp-entry-readings.jsonl` in the host file's `stateDir` (`~/.local/state/agent-org` when it names none), and `<first day>` is the first full UTC day after the release, as `YYYY-MM-DD`. It prints each day's counted reads, highest count and failed reads. Pass: the last line is `true` (every day has a count, and none reached 1,000).
+After merge, Runner: agent. The verifier run that the board starts once this is in a release installed on the host, and the 7 days after that release have passed, runs the command below on the host and records `passed` or `failed` with its output as evidence (Window: 7d). The board does not run it itself: none of its `Observe:` specs reads a file in the state directory. It should run soon after the 7th day ends, because the history keeps 8 days.
+
+`<history>` is `tmp-entry-readings.jsonl` in the host file's `stateDir` (`~/.local/state/agent-org` when it names none), and `<first day>` is the first full UTC day after the release, as `YYYY-MM-DD`. The command prints each day's counted reads, highest count and failed reads. Pass: the last line is `true` (every day has a count, and none reached 1,000).
 
 ```sh
 node --input-type=module -e '
