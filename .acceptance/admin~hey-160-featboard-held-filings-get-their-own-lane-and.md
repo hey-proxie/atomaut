@@ -2,7 +2,7 @@ Held filings get their own lane and MCP tools (HEY-160). `needs_attention` and t
 
 Acceptance:
 ```bash
-node --import ./src/test-host-setup.ts --test src/ticket-mode/board-filing/held.test.ts src/ticket-mode/board-filing/marks.test.ts src/ticket-mode/board-filing/route.test.ts src/ticket-mode/board-filing/sweep-marks.test.ts src/mcp/filing-tools.test.ts src/mcp/attention/lanes.test.ts src/mcp/attention/filing-items.test.ts src/mcp/needs-attention.test.ts src/mcp/read-tools.test.ts src/ticket-mode/hook-filings-route.test.ts
+npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/board-filing/held.test.ts src/ticket-mode/board-filing/marks.test.ts src/ticket-mode/board-filing/route.test.ts src/ticket-mode/board-filing/sweep-marks.test.ts src/mcp/filing-tools.test.ts src/mcp/attention/lanes.test.ts src/mcp/attention/filing-items.test.ts src/mcp/needs-attention.test.ts src/mcp/read-tools.test.ts src/ticket-mode/hook-filings-route.test.ts
 ```
 
 Mutation: make `laneOf` answer needs-you for every `filing-held` item and the findings-waiting cases of `lanes.test.ts` fail; set `SIMILARITY` in `held.ts` to 0.99 and the four-pnpm group case of `held.test.ts` fails.
