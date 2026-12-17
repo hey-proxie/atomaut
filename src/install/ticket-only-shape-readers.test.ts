@@ -12,7 +12,7 @@ import { COMMANDS } from "../commands.ts";
 import { diagnose, type DoctorDeps } from "./doctor.ts";
 import { planHostFix } from "./migrate-host.ts";
 import { onboard, type OnboardDeps, type OnboardOptions } from "./onboard.ts";
-import { realShellDeps } from "./shell-command.ts";
+import { realShellDeps, shellContext } from "./shell-command.ts";
 import { shimTextFor } from "./launcher.ts";
 import type { Prompts } from "./prompts.ts";
 import { unitFor, type RunResult, type ServiceDeps } from "./service.ts";
@@ -171,4 +171,16 @@ async function onboardedWith(host: object): Promise<{ shim: string; wrote: boole
 test("HEY-151: onboard writes the agent-org shim for a ticket-only host, and not for a host with projects and no `primary`", async () => {
   assert.equal((await onboardedWith({ tickets: {} })).wrote, true, "the host file onboard writes holds `tickets`, so a ticket-only host gets the shim");
   assert.equal((await onboardedWith({ tickets: {}, projects: [{ id: "p" }] })).wrote, false, "a host with projects is not ticket-only: its launcher is host:install's");
+});
+
+test("HEY-151: the shell command's context owns no launcher for a ticket-only host or none, and does for a host with a `primary` or with projects and no `primary`", () => {
+  const orgHostOf = (host: object | null): boolean => shellContext({}, "/home/me", host === null ? null : JSON.stringify(host)).orgHost;
+  assert.deepEqual([orgHostOf(TICKET_ONLY), orgHostOf(null), orgHostOf({})], [false, false, false]);
+  assert.deepEqual([orgHostOf({ ...TICKET_ONLY, primary: "p" }), orgHostOf(MIXED)], [true, true]);
+});
+
+test("HEY-151: doctor --fix keeps naming the ticket settings a host file refuses, and not its projects, when it declares none", async () => {
+  const plan = await planHostFix(JSON.stringify({ clones: { netbox: "/src/netbox" }, tickets: [], gh: { workers: "/w", leads: "/l" } }));
+  assert.equal(plan.kind, "refused");
+  assert.doesNotMatch(plan.kind === "refused" ? plan.reason : "", /declares projects/);
 });

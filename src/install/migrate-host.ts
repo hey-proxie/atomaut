@@ -41,7 +41,7 @@ export async function planHostFix(text: string, catalog: Catalog = defaultCatalo
   const host = JSON.parse(text) as Host;
   const { host: next, moves } = migrateHost(host, catalog);
   if (moves.length === 0) return { kind: "nothing", reason: "no key is read as an alias: the host file already names its providers" };
-  if (!hasTicketOnlyShape(host) && !("primary" in host)) return { kind: "refused", reason: MIXED_HOST_REFUSAL };
+  if (Object.hasOwn(host, "projects") && !hasTicketOnlyShape(host) && !("primary" in host)) return { kind: "refused", reason: MIXED_HOST_REFUSAL };
   const migrated = `${JSON.stringify(next, null, 2)}\n`;
   const differing = await differences(text, migrated, catalog);
   if (differing.length > 0) return { kind: "refused", reason: `the migrated host file would read differently, in ${differing.join(" and ")}, so nothing is written` };
