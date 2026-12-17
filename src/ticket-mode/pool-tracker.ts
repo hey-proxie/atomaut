@@ -45,7 +45,7 @@ import { syncReliabilityWatches } from "./reliability/sweep.ts";
 import { syncBoardSignals } from "./board-signals/sweep.ts";
 import { syncBoardFiling } from "./board-filing/sweep.ts";
 import { attempt, attemptAsync } from "../lib/attempt.ts";
-import { recordsOfListed, runnerPhrase, type ChecksFile } from "./after-merge/checks.ts";
+import { namedOwner, recordsOfListed, runnerPhrase, type ChecksFile } from "./after-merge/checks.ts";
 
 /**
  * Ask the tracker where each finished run's ticket and pull requests stand, so a run whose pull requests merged reads as completed, except a partial run whose ticket the tracker's integration completed, which is put back (A11-178) once the merged bodies are read, since a merged `Closes` or `Partial:` decides over the outcome's `partial`
@@ -150,7 +150,7 @@ export function afterMergeComment(entry: Entry, checks: ChecksFile): string | nu
   const records = recordsOfListed(checks, entry);
   if (records === null) return null;
   const merged = pullsOf(entry).filter(({ url }) => entry.pullStates?.[url] === "merged").map(({ url }) => pullLabel(url));
-  const lines = (entry.afterMerge ?? []).map(({ line, owner }, at) => `- ${line} (${owner ?? records[at].owner ?? runnerPhrase(records[at].runner)})`);
+  const lines = (entry.afterMerge ?? []).map(({ line, owner }, at) => `- ${line} (${namedOwner(owner) ?? namedOwner(records[at].owner) ?? runnerPhrase(records[at].runner)})`);
   return [`After-merge checks for ${entry.ticket.key}, now that ${merged.join(", ")} merged:`, ...lines].join("\n");
 }
 

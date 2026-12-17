@@ -12,7 +12,7 @@
 import { openPulls, pullsOf, type ViewEntry, type ViewTicket } from "./board-view/view-types-and-filters.ts";
 import { pullLabel } from "./board-view/pull-label.ts";
 import type { RunEvent } from "./queue/run-log.ts";
-import { followUpText, runnerPhrase, type CheckRecord, type ChecksFile } from "./after-merge/checks.ts";
+import { followUpText, namedOwner, runnerPhrase, type CheckRecord, type ChecksFile } from "./after-merge/checks.ts";
 import { personItemOf } from "./after-merge/dispatch.ts";
 import { describeObserve, windowEnd } from "./after-merge/observe.ts";
 
@@ -163,7 +163,7 @@ export function afterMergeChecks(file: ChecksFile): AfterMergeCheck[] {
   const listed = Object.values(file.checks).filter((check) => personItemOf(check) !== undefined || (check.state === "failed" && check.followUp === undefined && closedByPerson(check)));
   return listed.sort((a, b) => a.listedAt - b.listedAt).map((check) => ({
     id: check.id, key: check.key, url: check.url, line: check.line, runner: check.runner, listedAt: check.listedAt, state: check.state, ...(check.result === undefined ? {} : { result: check.result }),
-    owner: check.owner ?? runnerPhrase(check.runner), followUpText: check.state === "failed" ? followUpText(check) : null,
+    owner: namedOwner(check.owner) ?? runnerPhrase(check.runner), followUpText: check.state === "failed" ? followUpText(check) : null,
     needsYou: personItemOf(check)?.label ?? null, overdue: check.overdueAt !== undefined,
   }));
 }

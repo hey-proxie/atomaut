@@ -6,7 +6,7 @@
 //
 // A CHECK OUTLIVES ITS RUN. A11-173 recorded a merged run's After-merge lines on the run, so a row left only when its run was dismissed, and a pass, a fail and a check nobody ran all left the same way. Each line is
 // now copied once into a record of its own, `<KEY>#<n>` (its 1-based place in the run's list, which is recorded once), and leaves the list only when its runner closes it with one line of evidence.
-import { ownerOf } from "../done-when.ts";
+import { ownerOf, RUNNER_PREFIX } from "../done-when.ts";
 import { escalationItem } from "../escalation.ts";
 import { isBoardMoved, isMovedLine } from "../after-merge-move.ts";
 import type { AfterMergeLine } from "../board-view/view-types-and-filters.ts";
@@ -24,6 +24,9 @@ export type CheckResult = "passed" | "failed" | "superseded";
 const RUNNER_PHRASE: Readonly<Record<RecordedRunner, string>> = { board: "run by the board", agent: "run by an agent", person: "run by the person", session: "run by the session (retired)" };
 /** The words a row says for a check whose line names no one: who its `runner` is (HEY-25). PURE. */
 export const runnerPhrase = (runner: RecordedRunner): string => RUNNER_PHRASE[runner];
+
+/** The owner a row may print: `owner` unless it is absent or the word "Runner", which records written before HEY-121 hold for a `Runner: agent.` line and which names nobody. Null when it names no one. PURE. */
+export const namedOwner = (owner: string | null | undefined): string | null => (owner === null || owner === undefined || owner === RUNNER_PREFIX ? null : owner);
 
 export type CheckState = "open" | CheckResult;
 
