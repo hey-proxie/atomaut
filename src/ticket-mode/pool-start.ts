@@ -30,6 +30,7 @@ import { repoOfProject } from "./project-repo.ts";
 import { generatedOf } from "./generated-files/read.ts";
 import { afterMerge, conflictFeedback, mergeBaseIn, remoteHead, stackBaseIn } from "./stack-rebase.ts";
 import { isParked, repoOf, waitNote } from "./board-view/pull-status-and-notes.ts";
+import { withoutSettled } from "./pool-settled-drop.ts";
 import { withinTime } from "../install/time-limit.ts";
 import { loginSentence } from "./claude-login.ts";
 import { startsAfterLoginCheck } from "./claude-login-hold.ts";
@@ -748,7 +749,7 @@ export function talkTo(ctx: PoolContext, key: string): void {
 async function startOne(ctx: PoolContext, queued: Entry): Promise<void> {
   const { now } = ctx;
   // The sweep is merging this run's branch in its worktree: the run waits, still queued, for a later tick (A11-150).
-  if (ctx.rebasing.has(queued.ticket.key)) return;
+  if (ctx.rebasing.has(queued.ticket.key) || (await withoutSettled(ctx, [queued])).length === 0) return;
   if (queued.batch !== undefined) update(ctx, (queue) => leaveBatch(queue, queued.ticket.key));
   const entry = withoutKeys(queued, "batch");
   // The copy of agent-org this start writes its hooks and commands for is recorded as the start is, before any file names it (A11-169).
@@ -846,8 +847,9 @@ export async function takeTicket(ctx: PoolContext, run: Entry): Promise<void> {
  * worked from that plan, and leaves the batch. Fewer than two left are each planned alone. A start that fails, such as a tracker that cannot
  * be read for one ticket, crashes every ticket of the batch, and a retry plans each one alone.
  */
-async function startBatch(ctx: PoolContext, batch: readonly Entry[]): Promise<void> {
+async function startBatch(ctx: PoolContext, queuedBatch: readonly Entry[]): Promise<void> {
   const { now } = ctx;
+  const batch = await withoutSettled(ctx, queuedBatch);
   updateEach(ctx, batch, (queue, key) => recordToolPin(markStarting(queue, key, now(), workerOf(ctx)), [key], toolPinOf(ctx)));
   noteRunStarted(ctx);
   try {
