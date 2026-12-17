@@ -4,8 +4,8 @@ What happened (2026-12-17, the owner's MacBook): asked to reassign a Linear tick
 
 The acceptance criteria, and the test that proves each:
 
-- The assistant brief allows writes, Linear changes and messages to others included, only after the step is read back and the person's next message says yes; anything else means no: `the assistant brief lets the seat write, Linear and messages to others included, only after it reads the step back and the person says yes; push, merge and secrets stay barred` (`src/ticket-mode/liaison/seat.test.ts`).
-- Push, merge and secrets stay barred, as the two limits: the same test. On the previous brief it fails.
+- An assistant seat is started with `ASSISTANT_WRITES_ASK_FIRST` in its start prompt: any write, including changing a ticket and messaging someone else, only after reading it back and a yes in the person's next message; anything else means no; never push, merge or reveal a secret. A board-only seat is not given it: `an assistant seat is started told to read back every write and wait for a yes ...` (`src/ticket-mode/liaison/seat.test.ts`), through the seat keeper's real sweep and the `agent start` call it makes. Leaving the rule out of the start prompt fails it.
+- The brief does not narrow the rule to some writes, nor bar writing to others: the same test.
 
 Consumer declaration: none.
 

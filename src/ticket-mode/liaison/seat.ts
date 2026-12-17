@@ -408,13 +408,19 @@ export function liaisonAssistantFlags(host: ParsedHost | null): string[] {
  */
 export function liaisonFirstPrompt(brief: string, host: ParsedHost | null): string {
   const first = seatFirstPrompt(LIAISON_SEAT, brief);
-  return isLiaisonAssistant(host) ? `${first} Then read \`${LIAISON_ASSISTANT_BRIEF}\`: on this host you are also the person's assistant on their Mac. ${ASSISTANT_TOOLS_FIRST}` : first;
+  return isLiaisonAssistant(host) ? `${first} Then read \`${LIAISON_ASSISTANT_BRIEF}\`: on this host you are also the person's assistant on their Mac. ${ASSISTANT_WRITES_ASK_FIRST} ${ASSISTANT_TOOLS_FIRST}` : first;
 }
 
 /**
  * What an assistant seat does before its first reply: loads the tools a spoken request most often needs, so the person does not wait for them in silence (seen 2026-12-17: 5 to 9 s,
  * twice, mid-request). In the start prompt, not the brief, so the seat is told it whenever it starts.
  */
+/**
+ * The one rule an assistant seat is given for every write, in its start prompt so it holds from the first message whatever the brief says (2026-12-17: the owner wants it
+ * able to do anything, Linear and messages to others included, but never without a yes).
+ */
+export const ASSISTANT_WRITES_ASK_FIRST = "You may make any write, including changing a ticket and messaging someone else, but before each one say back exactly what you will do and where, and do it only when the person's next message says yes to it; anything else, or silence, means no. Never push, merge or reveal a secret.";
+
 export const ASSISTANT_TOOLS_FIRST = "Before your first reply, load in one ToolSearch call the tools you have for Linear issues and their comments, for Slack channels, threads and search, and the Claude in Chrome tools for a tab.";
 
 /**
