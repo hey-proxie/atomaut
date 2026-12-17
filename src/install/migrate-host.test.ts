@@ -168,7 +168,7 @@ test("A11-144: a ticket-only host with no primary is migrated by the planner, wh
 });
 
 test("A11-144: doctor and doctor --fix run on a ticket-only host with no primary, in processes that do not load the project declaration", () => {
-  // The project declaration is loaded at import when a host file names no ticket run (`AGENT_ORG_TICKET` unset): a `doctor` that loads it refuses here.
+  // The project declaration is loaded at import unless the host file has the ticket-only shape (hasTicketOnlyShape: tickets, no primary, no projects): a doctor that loads it refuses here.
   const host = join(tmpDir("doctor-ticket-only-"), "host.json");
   writeFileSync(host, JSON.stringify(TICKET_ONLY_FILE, null, 2));
   const env = plainDoctorEnv(host);

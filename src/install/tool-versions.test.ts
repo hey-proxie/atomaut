@@ -93,7 +93,7 @@ test("the first update from a checkout builds the first folder and rewrites the 
   const launcher = join(rig.binDir, "agent-org");
   mkdirSync(rig.binDir, { recursive: true });
   writeFileSync(launcher, `#!/bin/sh\nexec node '${rig.checkout}/src/bin.ts' "$@"\n`, { mode: 0o755 });
-  writeFileSync(rig.hostPath, `${JSON.stringify({ clones: {}, tool: rig.checkout }, null, 2)}\n`);
+  writeFileSync(rig.hostPath, `${JSON.stringify({ clones: {}, tickets: {}, tool: rig.checkout }, null, 2)}\n`);
   rig.files.set(rig.hostPath, readFileSync(rig.hostPath, "utf8"));
   rig.calls.length = 0;
 

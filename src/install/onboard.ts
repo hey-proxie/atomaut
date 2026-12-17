@@ -60,6 +60,7 @@ import { publishingHelpers } from "../plugins/publishing-helpers.ts";
 import { gateHelpers } from "../plugins/reviewing-gate.ts";
 import type { Catalog, CatalogPlugin, OnboardStep, OnboardStepDeps, PluginDeps, PluginSettings, RunnableRepair, StepResult } from "../plugins/manifest.ts";
 import { readPluginContract, type Contract } from "../ticket-mode/plugin-contract.ts";
+import { hasTicketOnlyShape } from "../ticket-mode/ticket-only-shape.ts";
 import { agentOrgHome, hostFilePath, hostPointerPath, readOrNull, type Env } from "./paths.ts";
 import { ensureBun, realBunDeps } from "./bun.ts";
 import { chromiumProblems, chromiumReport, lacksLibraries, PLAYWRIGHT_CLI, type ChromiumReport } from "./chromium.ts";
@@ -492,7 +493,7 @@ function sayNext(board: string | null, say: OnboardOutput): void {
 }
 
 /**
- * The `agent-org` command (A11-285): on a host that declares no project, the shim that always runs `<tool>/current` is written when there is none; then the same check and fix `install.sh` ends with
+ * The `agent-org` command (A11-285): on a ticket-only host (`hasTicketOnlyShape`), the shim that always runs `<tool>/current` is written when there is none; then the same check and fix `install.sh` ends with
  * runs, and says what it replaced and where the backup is. An org host's launcher belongs to `host:install`, so it is not written here. Nothing is done where there is no installed tool: the shim would
  * run nothing. A person at a terminal is asked before a definition is replaced; unattended, it is replaced and said.
  * @returns whether the shell's `agent-org` still runs another copy, said as a ✗ here
@@ -500,7 +501,7 @@ function sayNext(board: string | null, say: OnboardOutput): void {
 async function setUpCommand(host: Readonly<Record<string, unknown>>, deps: Session): Promise<boolean> {
   const context = shellContext(deps.env, deps.home, JSON.stringify(host));
   if (!deps.exists(join(currentLink(context.tool), "src", "bin.ts"))) return false;
-  if (!Object.hasOwn(host, "primary")) installShim(context, deps);
+  if (hasTicketOnlyShape(host)) installShim(context, deps);
   const confirm = () => deps.prompts.confirm({ message: "Replace it with the installed command? A backup is kept.", initial: true });
   const outcome = await checkCommand({ fix: true, ask: deps.interactive }, { shell: deps.shell, context, fix: fixDepsFor(context, deps.env, deps.now), confirm });
   for (const line of outcome.fixed) deps.say.done(`agent-org command: ${line}`);

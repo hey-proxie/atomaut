@@ -12,6 +12,7 @@ import type { Catalog } from "../plugins/manifest.ts";
 import { defaultCatalog, isTrackerConnector } from "../plugins/registry.ts";
 import { writeAtomic } from "./write-atomic.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
+import { hasTicketOnlyShape } from "../ticket-mode/ticket-only-shape.ts";
 
 type Host = Record<string, unknown>;
 
@@ -23,8 +24,8 @@ const blockOf = (place: string): ProviderBlock => place.split(".")[2] as Provide
 /** The tracker plugins' patterns of `tickets.connectors`, and the rest, which stay: a tracker's patterns are the ones its manifest's tooling names a server for. */
 const isTrackerPattern = (catalog: Catalog) => (pattern: unknown): boolean => isTrackerConnector(catalog, pattern);
 
-/** Whether a host file names a `primary` project, which the strict reader requires and a ticket-only host does not have (A11-144). */
-const hasPrimary = (text: string): boolean => Object.hasOwn(JSON.parse(text) as Host, "primary");
+/** Why `doctor --fix` writes nothing for a host file that declares projects and no `primary`: no reader can name its project, and the strict reader, which loads the project declaration, would refuse it at import. */
+const MIXED_HOST_REFUSAL = "the host file declares projects and no `primary`, so no reader can name its project: add `primary`, or remove `projects` for a ticket-only host; nothing is written";
 
 /** What `doctor --fix` does with a host file, decided before anything is written. */
 export type HostFix =
@@ -33,11 +34,12 @@ export type HostFix =
   | Readonly<{ kind: "move"; text: string; moves: readonly AliasRead[]; lines: readonly string[] }>;
 
 /**
- * The move for a host file's text, or why there is none. A host with no alias to move is `nothing`, so a second run changes nothing. A move that
+ * The move for a host file's text, or why there is none. A host that declares projects and no `primary` is `refused` by name, whether or not an alias needs moving. Any other host with no alias to move is `nothing`, so a second run changes nothing. A move that
  * would read differently is `refused`, naming what differs, and nothing is written.
  */
 export async function planHostFix(text: string, catalog: Catalog = defaultCatalog()): Promise<HostFix> {
   const host = JSON.parse(text) as Host;
+  if (Object.hasOwn(host, "projects") && !hasTicketOnlyShape(host) && !("primary" in host)) return { kind: "refused", reason: MIXED_HOST_REFUSAL };
   const { host: next, moves } = migrateHost(host, catalog);
   if (moves.length === 0) return { kind: "nothing", reason: "no key is read as an alias: the host file already names its providers" };
   const migrated = `${JSON.stringify(next, null, 2)}\n`;
@@ -53,7 +55,7 @@ async function differences(before: string, after: string, catalog: Catalog): Pro
   const names = [];
   if (settingsOf(before, catalog) !== settingsOf(after, catalog)) names.push("the ticket settings");
   // A ticket-only host has no project for the strict reader to read, so only its ticket settings are compared there.
-  if (hasPrimary(before) && (await hostConfigOf(before)) !== (await hostConfigOf(after))) names.push("the host file's own settings (the gh wrapper's and the units')");
+  if (!hasTicketOnlyShape(JSON.parse(before)) && (await hostConfigOf(before)) !== (await hostConfigOf(after))) names.push("the host file's own settings (the gh wrapper's and the units')");
   return names;
 }
 
