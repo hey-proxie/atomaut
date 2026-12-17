@@ -188,6 +188,17 @@
         "explanation": "How closely what was said must match your voiceprint to be heard, when voiceprint is on. Your own voice scores about 0.5 to 0.9 and other voices under about 0.25; the listener log names the score of each voice it ignored.",
         "breaks": "Anything else is refused by name.",
         "edit": { "editable": true, "input": "number", "applies": "unit", "unit": "the messaging listener" }
+      },
+      "turnModel": {
+        "key": "messaging.turnModel",
+        "file": "project.json",
+        "group": "Project",
+        "type": "\"off\" or \"on\"",
+        "absent": "default",
+        "default": "off",
+        "explanation": "on: whether you have finished speaking is read from the sound of what you said by Smart Turn v3 (pipecat-ai), an 8 MB model run on this machine by onnxruntime-node, an optional dependency, and not guessed from your last word. It is checked after a short pause; a turn it hears as unfinished waits for endSilenceMs. The model is downloaded once, pinned by its checksum. Without onnxruntime-node or the model, the pause rules apply and the log says why.",
+        "breaks": "Anything else is refused by name.",
+        "edit": { "editable": true, "input": "text", "applies": "unit", "unit": "the messaging listener" }
       }
     }
   }

@@ -10,6 +10,7 @@
  * threshold, and what begins over a playing sound can only stop it. BARGE-IN (HEY-72; the voice helper's `capture` only): `BARGE_IN_MS` of voiced speech over a playing sound cuts the speech at once, without waiting for
  * the utterance to end, and the utterance is then handled as any other would be. It cuts the speech and not the liaison: no `stop` intent is sent unless the person said a stop phrase.
  */
+import { TurnAsk, isSameReading, type FinishedTurn } from "./turn-ask.ts";
 import type { FrontAnswer } from "./front.ts";
 import type { InboundEvent, Intent, ListenOptions } from "../../src/messaging/provider-contract.ts";
 import { createIntentMatcher, type IntentMatcher, type Match, soundsFinished } from "./intent.ts";
@@ -64,6 +65,8 @@ export type ListenerPorts = Readonly<{
   front?: Readonly<{ answer: (said: string) => Promise<FrontAnswer>; say: (answer: FrontAnswer) => Promise<void> }>;
   /** With `voiceprint` on: whether an utterance's samples are the enrolled person's voice (`voiceprint.ts`). One that is not is dropped unheard, and cannot wake, stop or cut a reply. */
   isEnrolledVoice?: (samples: Int16Array) => boolean;
+  /** With `turnModel` on: whether what was heard so far is a finished turn, read from its sound (`turn-ask.ts`); null when the model gives no answer. */
+  finishedTurn?: FinishedTurn;
 }>;
 
 /**
@@ -109,12 +112,14 @@ class Listener {
   #checked: object | null = null;
   /** The transcript the quick end made of the reading `#checked`, kept so the utterance is not transcribed again when its full pause ends it unchanged. */
   #checkedText: string | null = null;
+  readonly #turnAsk: TurnAsk | null;
 
   constructor(options: ListenOptions, ports: ListenerPorts) {
     const log = options.log ?? (() => undefined);
     this.#options = options;
     this.#ports = ports;
     this.#matcher = ports.matcher ?? createIntentMatcher(ports.settings);
+    this.#turnAsk = ports.finishedTurn === undefined ? null : new TurnAsk(ports.finishedTurn);
     [this.#hearing, this.#stops, this.#cuts, this.#forwarding, this.#sounds] = [new Lane(log), new Lane(log), new Lane(log), new Lane(log), new Sounds(log)];
     ports.onHearing(() => this.#vad.active);
   }
@@ -166,8 +171,14 @@ class Listener {
    */
   #endTurnIfFinished(): void {
     const sofar = this.#vad.sofar;
-    if (this.#checking || sofar === null || !this.#pausedLongEnough(sofar)) return;
-    if (sameReading(this.#checked, sofar.mark) || sofar.segment === null || !this.#mayHear(sofar.segment)) return;
+    if (sofar === null || sofar.segment === null || !this.#mayHear(sofar.segment)) return;
+    this.#turnAsk?.ask({ ...sofar, segment: sofar.segment }, (mark) => this.#finishHeard(mark));
+    if (this.#turnAsk?.decides(sofar.mark) !== true) this.#quickEnd({ ...sofar, segment: sofar.segment });
+  }
+
+  /** The quick end of the transcript: what was said so far (`sofar`) is transcribed, and the turn ends if it reads as finished. */
+  #quickEnd(sofar: Readonly<{ segment: Segment; silentMs: number; mark: object }>): void {
+    if (this.#checking || !this.#pausedLongEnough(sofar) || isSameReading(this.#checked, sofar.mark)) return;
     [this.#checking, this.#checked, this.#checkedText] = [true, sofar.mark, null];
     void this.#ports.transcribe(sofar.segment.samples, this.#options.signal)
       .then((text) => this.#finishIfFinished(sofar.mark, text))
@@ -177,7 +188,7 @@ class Listener {
 
   /** The quick end's transcript of the reading `mark`, when it made one of that very reading. */
   #transcriptOf(mark: object | null): string | undefined {
-    return mark !== null && sameReading(this.#checked, mark) && this.#checkedText !== null ? this.#checkedText : undefined;
+    return mark !== null && isSameReading(this.#checked, mark) && this.#checkedText !== null ? this.#checkedText : undefined;
   }
 
   /** Whether the pause at the end of `sofar` has lasted `quickEndMs`, when the quick end is on. */
@@ -192,10 +203,14 @@ class Listener {
   }
 
   #finishIfFinished(mark: object, text: string | null): void {
-    if (sameReading(this.#checked, mark)) this.#checkedText = text;
-    if (text === null || !soundsFinished(text)) return;
+    if (isSameReading(this.#checked, mark)) this.#checkedText = text;
+    if (text !== null && soundsFinished(text)) this.#finishHeard(mark, text);
+  }
+
+  /** Ends the utterance of the reading `mark`, if nothing was said into it since, and hears it, with its `text` when it was transcribed already. */
+  #finishHeard(mark: object, text?: string): void {
     const segment = this.#vad.finishIf(mark);
-    if (segment !== null) this.#hearing.add("hearing an utterance", () => this.#handle(segment, { hasCut: false, text }));
+    if (segment !== null) this.#hearing.add("hearing an utterance", () => this.#handle(segment, { hasCut: false, ...(text === undefined ? {} : { text }) }));
   }
 
   #hearNothing(): void {
@@ -366,10 +381,3 @@ function acceptUtterance(text: string, { options, now }: Readonly<{ options: Lis
 
 /** What goes before a message said over a spoken reply: the liaison's brief says what a cut reply means. */
 export const TALKED_OVER = "(Said over your spoken reply, which was cut off: they heard only its start.)";
-
-
-/** Whether `checked` and `mark` are readings of the same utterance with nothing spoken between them. */
-function sameReading(checked: object | null, mark: object): boolean {
-  const [earlier, now] = [checked as { heard?: unknown; voicedMs?: number } | null, mark as { heard?: unknown; voicedMs?: number }];
-  return earlier !== null && earlier.heard === now.heard && earlier.voicedMs === now.voicedMs;
-}
