@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- a fake tracker and a temporary state directory; no host file is read and nothing is sent
 /**
  * HEY-160: the filing pass acts on a person's marks: release files past the cap, dismiss files nothing, merge files one ticket, and a finding whose group-mate is filed is related, not filed again
@@ -46,7 +47,7 @@ function boardOf(runs: readonly string[], dailyCap: number) {
     mkdirSync(ticketDir(settings as never, run), { recursive: true });
     writeFileSync(join(ticketDir(settings as never, run), FOUND_FILE), JSON.stringify(findings));
   };
-  const route = (path: string, body: unknown) => filingsRoute({ stateDir, now: () => clock.ms }, "POST", path, body) as [number, { sentence?: string; error?: string }];
+  const route = (path: string, body: unknown) => filingsRoute({ stateDir, now: () => clock.ms }, { method: "POST", path, body }) as [number, { sentence?: string; error?: string }];
   const idOf = (run: string, title: string): string => `found:${run}:${findingHash(title)}`;
   return { stateDir, tracker, settings, said, found, route, idOf, pass: () => syncBoardFiling(ctx, (line) => { said.push(line); }), advance: (ms: number): void => { clock.ms += ms; }, now: () => clock.ms,
     held: () => loadHeld(stateDir), signals: () => loadSignals(stateDir).filter(({ kind }) => kind === "filing-held"), ledger: () => loadLedger(stateDir), filed: () => Array.from({ length: 12 }, (_, index) => tracker.ticketOf(`FAKE-${index + 1}`)).flatMap((ticket) => (ticket === undefined ? [] : [ticket])) };

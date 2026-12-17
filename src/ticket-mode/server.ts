@@ -658,7 +658,7 @@ function storeRoute(board: Board, request: Readonly<{ method: string; path: stri
     ?? sessionAsksRoute(asks, method, path, query)
     ?? sessionAnswerRoute(asks, method, path, body)
     ?? boardSignalsRoute({ stateDir, now }, method, path)
-    ?? filingsRoute({ stateDir, now }, method, path, body, query);
+    ?? filingsRoute({ stateDir, now }, { method, path, body, query });
 }
 
 /**

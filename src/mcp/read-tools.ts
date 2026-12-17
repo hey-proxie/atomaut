@@ -274,13 +274,22 @@ async function needsAttention(deps: ReadDeps, args: Args): Promise<ToolAnswer> {
 /** The title of each lane's heading. */
 const LANE_HEADINGS: Readonly<Record<AttentionLane, string>> = { "needs-you": "Needs you", "findings-waiting": "Findings waiting", watching: "Watching", health: "Health" };
 
-/** The lines of `items`, in lane order, a heading before each lane that has items and its items after it, most urgent first. PURE. */
+/**
+ * The lines of `items`, in lane order, a heading before each lane that has items and its items after it, most urgent first. PURE.
+ * @param items the items, each in its lane
+ * @param now the time (ms) the ages are told from
+ */
 const laneLines = (items: readonly LanedItem[], now: number): string[] => ATTENTION_LANES.flatMap((lane) => {
   const inLane = items.filter((item) => item.lane === lane);
   return inLane.length === 0 ? [] : [`${LANE_HEADINGS[lane]} (${inLane.length}):`, ...inLane.map((item) => itemLine(item, now))];
 });
 
-/** What `needs_attention` could not check, given why the health read, the signals read and the held filings read failed, each null when it did not: a clause per failed read, or nothing. PURE. */
+/**
+ * What `needs_attention` could not check: a clause per failed read, or nothing. PURE.
+ * @param healthFailure why the health read failed, or null
+ * @param signalsFailure why the signals read failed, or null
+ * @param filingsFailure why the held filings read failed, or null
+ */
 function unreadWords(healthFailure: string | null, signalsFailure: string | null, filingsFailure: string | null): string {
   const health = healthFailure === null ? "" : ` (board health unread, so a board that starts nothing is not checked: ${oneLine(healthFailure, 100)})`;
   const signals = signalsFailure === null ? "" : ` (board signals unread: ${oneLine(signalsFailure, 100)})`;

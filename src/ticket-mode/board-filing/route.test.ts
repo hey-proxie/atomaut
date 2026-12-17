@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the routes read and write files in a temporary directory; no host file is read
 /**
  * HEY-160: `GET /api/filings` lists held filings in groups, and the release, dismiss and merge routes write the person's marks and file nothing
@@ -17,12 +18,15 @@ const NOW = Date.UTC(2026, 11, 17, 9);
 function boardOf(entries: readonly HeldEntry[] = REAL_HELD) {
   const stateDir = tmpDir("filings-route-");
   saveHeld(stateDir, entries);
-  const call = (method: string, path: string, body: unknown = {}, query = ""): [number, unknown] => filingsRoute({ stateDir, now: () => NOW }, method, path, body, new URLSearchParams(query)) as [number, unknown];
-  return { stateDir, call, list: (state = "held") => call("GET", "/api/filings", {}, `state=${state}`)[1] as FilingsView, marks: () => loadMarks(stateDir) };
+  const call = (method: string, path: string, body: unknown = {}): [number, unknown] => {
+    const [pathname, query = ""] = path.split("?");
+    return filingsRoute({ stateDir, now: () => NOW }, { method, path: pathname, body, query: new URLSearchParams(query) }) as [number, unknown];
+  };
+  return { stateDir, call, list: (state = "held") => call("GET", `/api/filings?state=${state}`)[1] as FilingsView, marks: () => loadMarks(stateDir) };
 }
 
 const oneOf = (runKey: string, why: HeldEntry["why"] = "cap"): HeldEntry => REAL_HELD.find((entry) => entry.runKey === runKey && entry.why === why) as HeldEntry;
-const pnpmGroup = (board: ReturnType<typeof boardOf>) => board.list().groups.find(({ members }) => members.length > 1)!;
+const pnpmGroup = (view: FilingsView) => view.groups.find(({ members }) => members.length > 1)!;
 
 test("HEY-160: GET /api/filings lists the 51 held filings as 48 groups, the four pnpm 12 findings as one, and held is the default", () => {
   const board = boardOf();
@@ -30,7 +34,7 @@ test("HEY-160: GET /api/filings lists the 51 held filings as 48 groups, the four
   assert.equal(status, 200);
   assert.equal((view as FilingsView).state, "held");
   assert.equal((view as FilingsView).groups.length, 48);
-  assert.deepEqual(pnpmGroup(board).members.map(({ runKey }) => runKey).sort(), ["HEY-110", "HEY-128", "HEY-130", "HEY-28"]);
+  assert.deepEqual(pnpmGroup(board.list()).members.map(({ runKey }) => runKey).sort(), ["HEY-110", "HEY-128", "HEY-130", "HEY-28"]);
   assert.ok(board.list().groups.every(({ state }) => state === "held"));
 });
 
@@ -42,12 +46,12 @@ test("HEY-160: another route, and a method that is not the route's, are not thes
 });
 
 test("HEY-160: a state that is not one of the four is a 400", () => {
-  assert.deepEqual(boardOf().call("GET", "/api/filings", {}, "state=filed"), [400, { error: "state must be one of held, released, dismissed, all" }]);
+  assert.deepEqual(boardOf().call("GET", "/api/filings?state=filed"), [400, { error: "state must be one of held, released, dismissed, all" }]);
 });
 
 test("HEY-160: release marks the id released and the others of its group merged into it, answers the group, and files nothing", () => {
   const board = boardOf();
-  const group = pnpmGroup(board);
+  const group = pnpmGroup(board.list());
   const [status, answer] = board.call("POST", "/api/filings/release", { id: group.id });
   assert.equal(status, 200);
   assert.match((answer as FilingActionView).sentence, /^released ".*" with 3 more like it: it is filed at the board's next tracker refresh, past the daily cap$/);
@@ -73,8 +77,8 @@ testEach("a named filing that no held id answers is refused", [
   { name: "an id that is not text", body: { id: 7 }, status: 400, error: /id must be a held filing's id/ },
 ], ({ body, status, error }) => {
   const board = boardOf();
-  for (const route of ["release", "dismiss"]) {
-    const [got, answer] = board.call("POST", `/api/filings/${route}`, { ...body, reason: "a reason" });
+  const answers = ["release", "dismiss"].map((route) => [route, board.call("POST", `/api/filings/${route}`, { ...body, reason: "a reason" })] as const);
+  for (const [route, [got, answer]] of answers) {
     assert.equal(got, status, route);
     assert.match((answer as { error: string }).error, error);
   }
@@ -100,7 +104,7 @@ test("HEY-160: release of a filing sent to the board that owns a moved repositor
 
 test("HEY-160: dismiss marks every filing of the group with the reason and the time, and lists them under dismissed", () => {
   const board = boardOf();
-  const group = pnpmGroup(board);
+  const group = pnpmGroup(board.list());
   const [status, answer] = board.call("POST", "/api/filings/dismiss", { id: group.members[2].id, reason: "  pnpm 12 is fixed on the host  " });
   assert.equal(status, 200);
   assert.match((answer as FilingActionView).sentence, /^dismissed ".*" and 3 more like it: it is never filed, and is listed under dismissed$/);
@@ -141,17 +145,17 @@ test("HEY-160: merge into a ticket's key marks every id merged into the key, and
 });
 
 testEach("a merge the board cannot take is refused and marks nothing", [
-  { name: "one id", body: (a: string) => ({ ids: [a], into: a }), status: 400, error: /ids must name 2 to 20 held filings/ },
-  { name: "the same id twice", body: (a: string) => ({ ids: [a, a], into: a }), status: 400, error: /2 to 20 different held filings/ },
-  { name: "21 ids", body: (a: string) => ({ ids: Array(21).fill(a), into: a }), status: 400, error: /ids must name 2 to 20 held filings/ },
-  { name: "ids that are no list", body: (a: string) => ({ ids: a, into: a }), status: 400, error: /ids must name 2 to 20 held filings/ },
-  { name: "an into that is not one of the ids", body: (a: string, b: string, c: string) => ({ ids: [a, b], into: c }), status: 400, error: /into must be one of ids, or a ticket's key/ },
-  { name: "an id that is not held", body: (a: string) => ({ ids: [a, "found:HEY-1:" + "0".repeat(64)], into: a }), status: 404, error: /is not a held filing/ },
-  { name: "no into", body: (a: string, b: string) => ({ ids: [a, b] }), status: 400, error: /id must be a held filing's id/ },
+  { name: "one id", body: (first: string) => ({ ids: [first], into: first }), status: 400, error: /ids must name 2 to 20 held filings/ },
+  { name: "the same id twice", body: (first: string) => ({ ids: [first, first], into: first }), status: 400, error: /2 to 20 different held filings/ },
+  { name: "21 ids", body: (first: string) => ({ ids: Array(21).fill(first), into: first }), status: 400, error: /ids must name 2 to 20 held filings/ },
+  { name: "ids that are no list", body: (first: string) => ({ ids: first, into: first }), status: 400, error: /ids must name 2 to 20 held filings/ },
+  { name: "an into that is not one of the ids", body: (first: string, second: string, third: string) => ({ ids: [first, second], into: third }), status: 400, error: /into must be one of ids, or a ticket's key/ },
+  { name: "an id that is not held", body: (first: string) => ({ ids: [first, "found:HEY-1:" + "0".repeat(64)], into: first }), status: 404, error: /is not a held filing/ },
+  { name: "no into", body: (first: string, second: string) => ({ ids: [first, second] }), status: 400, error: /id must be a held filing's id/ },
 ], ({ body, status, error }) => {
   const board = boardOf();
-  const [a, b, c] = REAL_HELD.filter(({ why }) => why === "cap").map(({ id }) => id);
-  const [got, answer] = board.call("POST", "/api/filings/merge", body(a, b, c));
+  const [first, second, third] = REAL_HELD.filter(({ why }) => why === "cap").map(({ id }) => id);
+  const [got, answer] = board.call("POST", "/api/filings/merge", body(first, second, third));
   assert.equal(got, status);
   assert.match((answer as { error: string }).error, error);
   assert.deepEqual(board.marks(), NO_MARKS);
@@ -168,6 +172,6 @@ test("HEY-160: a mark whose filing the pass no longer holds is still listed, by 
   const stateDir = tmpDir("filings-route-gone-");
   saveHeld(stateDir, []);
   saveMarks(stateDir, withDismissed(NO_MARKS, ["found:HEY-5:aa"], { at: NOW, reason: "gone" }));
-  const [, view] = filingsRoute({ stateDir, now: () => NOW }, "GET", "/api/filings", {}, new URLSearchParams("state=dismissed")) as [number, FilingsView];
+  const [, view] = filingsRoute({ stateDir, now: () => NOW }, { method: "GET", path: "/api/filings", query: new URLSearchParams("state=dismissed") }) as [number, FilingsView];
   assert.deepEqual(view.groups.map(({ id, title, members }) => ({ id, title, runs: members.map(({ runKey }) => runKey) })), [{ id: "found:HEY-5:aa", title: "found:HEY-5:aa", runs: ["HEY-5"] }]);
 });

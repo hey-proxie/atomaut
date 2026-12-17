@@ -97,14 +97,15 @@ const conflictItems = (entries: readonly ViewEntry[]): AttentionItem[] =>
   entries.filter((entry) => conflictingPulls(entry).length > 0).map((entry) => ({ kind: "pull-conflict", key: entry.ticket.key,
     reason: conflictNote(entry) ?? conflictingPulls(entry).map(({ url }) => `${pullLabel(url)} conflicts`).join("; "), since: entry.finishedAt ?? null, act: `respond(key: "${entry.ticket.key}")` }));
 
-/** Everything to act on in the board's reads (`asks`, `queue`, `health`, `signals`, `filings`) at `now`, in lane order (needs you first), within a lane the most urgent kind first, and within a kind the oldest first. PURE. */
+/** Everything to act on in the board's reads (`asks`, `queue`, `health`, `signals`, `filings`) at `now`, in lane order (needs you first, a kind this version does not know last of all), within a lane the most urgent kind first, and within a kind the oldest first. PURE. */
 export function attentionItems({ asks, queue, health, signals = null, filings = null }: AttentionReads, now: number): LanedItem[] {
   const { entries } = queue;
   const items = [...askItems(asks), ...trustDefectItems(entries, now), ...needsYouItems(entries, now), ...idleItems(entries, now), ...boardSignalItems(signals), ...crashedItems(entries, now), ...notMergingItems(entries, now), ...notStartingItems(queue, health),
     ...(queue.paused === true ? [] : queueStalledItems(entries, now, STUCK_MINUTES * MINUTE_MS)), ...longWaitItems(entries, now), ...conflictItems(entries), ...redItems(entries)];
   const rank = (item: AttentionItem): number => rankOf(item.kind);
+  const unknown = (item: AttentionItem): number => (rank(item) === ATTENTION_KINDS.length ? 1 : 0);
   const laned = withGroupedFilings(withoutSignalledHold(withoutExplainedStalls(items), signals), filings).map((item): LanedItem => ({ ...item, lane: laneOf(item) }));
-  return laned.sort((a, b) => ATTENTION_LANES.indexOf(a.lane) - ATTENTION_LANES.indexOf(b.lane) || rank(a) - rank(b) || (a.since ?? now) - (b.since ?? now));
+  return laned.sort((a, b) => unknown(a) - unknown(b) || ATTENTION_LANES.indexOf(a.lane) - ATTENTION_LANES.indexOf(b.lane) || rank(a) - rank(b) || (a.since ?? now) - (b.since ?? now));
 }
 
 /**

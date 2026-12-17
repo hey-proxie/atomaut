@@ -25,7 +25,7 @@ const ESCALATION_HOLD = "in the escalation list's";
 
 /**
  * The lane `item` is in: the lane it carries when the item was placed already (a held filing the board's groups placed), else by its kind. PURE.
- * @param item the item
+ * @param item what the lane is asked of: its kind, its reason, and its lane when it carries one
  */
 export function laneOf(item: Readonly<{ kind: string; reason: string; lane?: AttentionLane }>): AttentionLane {
   if (item.lane !== undefined) return item.lane;

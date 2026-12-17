@@ -13,14 +13,14 @@ import { dirname, join } from "node:path";
 /** The file's name in the board's state directory, the routes' to write: a run that names it is refused by the ticket hook. */
 export const MARKS_FILE = "filing-marks.json";
 
-/** The marks. */
+/** What a person decided of held filings: which are released for filing, which are dismissed and why, and which are merged into another filing or ticket. */
 export type FilingMarks = Readonly<{
   released: Readonly<Record<string, number>>;
   dismissed: Readonly<Record<string, Readonly<{ at: number; reason: string }>>>;
   merged: Readonly<Record<string, string>>;
 }>;
 
-/** No marks. */
+/** The marks of a board where nobody has decided anything yet. */
 export const NO_MARKS: FilingMarks = { released: {}, dismissed: {}, merged: {} };
 
 /** The shape of a ticket's key: the team's letters or digits, a hyphen and a number. A held id always holds a colon, so it is never one. */
@@ -60,7 +60,7 @@ export function loadMarks(stateDir: string): FilingMarks {
 /**
  * Write `marks` in `stateDir`: to a temporary file beside the file, then renamed over it.
  * @param stateDir the board's state directory
- * @param marks the marks
+ * @param marks what the person decided
  */
 export function saveMarks(stateDir: string, marks: FilingMarks): void {
   const path = marksPath(stateDir);
@@ -72,14 +72,14 @@ export function saveMarks(stateDir: string, marks: FilingMarks): void {
 
 /**
  * Whether any mark names `id`: released, dismissed, or merged into another. PURE.
- * @param marks the marks
+ * @param marks what the person decided
  * @param id a held id
  */
 export const isMarked = (marks: FilingMarks, id: string): boolean => id in marks.released || id in marks.dismissed || id in marks.merged;
 
 /**
  * The ids released, dismissed, or merged into by another: what the pass files past the cap. A merge into an id releases that id. An id that is dismissed or merged away is not among them. PURE.
- * @param marks the marks
+ * @param marks what the person decided
  */
 export function releasedIds(marks: FilingMarks): ReadonlySet<string> {
   const into = Object.values(marks.merged).filter((target) => !isTicketKey(target));
@@ -87,8 +87,15 @@ export function releasedIds(marks: FilingMarks): ReadonlySet<string> {
 }
 
 /**
+ * The ids merged into `id`. PURE.
+ * @param marks what the person decided
+ * @param id a held id
+ */
+export const mergedInto = (marks: FilingMarks, id: string): string[] => Object.entries(marks.merged).filter(([, into]) => into === id).map(([member]) => member);
+
+/**
  * `marks` with `id` released at `at`. PURE.
- * @param marks the marks
+ * @param marks what the person decided
  * @param id a held id
  * @param at the time (ms)
  */
@@ -96,7 +103,7 @@ export const withReleased = (marks: FilingMarks, id: string, at: number): Filing
 
 /**
  * `marks` with each of `ids` dismissed at `at` for `reason`. PURE.
- * @param marks the marks
+ * @param marks what the person decided
  * @param ids held ids
  * @param dismissal when and why
  */
@@ -105,7 +112,7 @@ export const withDismissed = (marks: FilingMarks, ids: readonly string[], dismis
 
 /**
  * `marks` with each of `ids` merged into `into`. PURE.
- * @param marks the marks
+ * @param marks what the person decided
  * @param ids held ids
  * @param into another held id, or a ticket key
  */

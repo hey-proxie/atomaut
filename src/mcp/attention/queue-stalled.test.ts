@@ -16,7 +16,7 @@ const itemsFor = (entries: readonly ViewEntry[]) => attentionItems({ asks: [], q
 test("A11-533: a run waiting on a person for 30 minutes, holding 3 queued tickets by overlap alone, is one queue-stalled item that names it and the count", () => {
   const entries = [personWaiting(30), queuedRun("A11-601"), queuedRun("A11-602"), queuedRun("A11-603")];
   assert.deepEqual(itemsFor(entries), [{
-    kind: "queue-stalled", key: "A11-508", reason: "board starts nothing: 3 startable-but-for-overlap tickets wait on A11-508, which is waiting on a person", since: NOW - 30 * MINUTE,
+    kind: "queue-stalled", lane: "watching", key: "A11-508", reason: "board starts nothing: 3 startable-but-for-overlap tickets wait on A11-508, which is waiting on a person", since: NOW - 30 * MINUTE,
     act: "answer_session_ask(key: \"A11-508\", result: \"<what you saw>\") or stop the run; the tickets start once it releases its hold",
   }]);
 });

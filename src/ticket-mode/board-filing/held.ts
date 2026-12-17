@@ -41,16 +41,65 @@ const STOP_WORDS: ReadonlySet<string> = new Set([
 const COMMIT_PREFIX = /^[a-z]+(?:\([^)]*\))?!?:\s*/;
 
 /**
- * The tokens of `title`: lower-cased, without a leading commit prefix, split on anything outside `[a-z0-9._-]`, trimmed of the punctuation at their ends, without stop words, and without one-character tokens that hold no digit. PURE.
- * @param title a filing's title
+ * The ids of the other filings in the group of `id` among `entries`: the same defect as another worker found it. None for an id no entry holds. PURE.
+ * @param entries the held filings, in the order the pass held them
+ * @param id a held id
  */
-export function tokensOf(title: string): ReadonlySet<string> {
-  const words = title.toLowerCase().replace(COMMIT_PREFIX, "").split(/[^a-z0-9._-]+/).map((word) => word.replace(/^[._-]+|[._-]+$/g, ""));
-  return new Set(words.filter((word) => word !== "" && !STOP_WORDS.has(word) && (word.length > 1 || /\d/.test(word))));
+export function groupMatesOf(entries: readonly HeldEntry[], id: string): string[] {
+  const group = groupHeld(entries).find(({ members }) => members.some((member) => member.id === id));
+  return group === undefined ? [] : group.members.map((member) => member.id).filter((each) => each !== id);
 }
 
-/** The class an entry groups within: a needs-you finding is never folded into a waiting one, nor one sent to another board. */
+/**
+ * `entries` as groups of the same defect: two entries of one class join when their titles are alike (see {@link joins}), and a group is every entry joined to another by any chain of such pairs. The groups come in the order of
+ * their first members, and each member keeps the order of `entries`. PURE.
+ * @param entries the held filings, in the order the pass held them
+ */
+export function groupHeld(entries: readonly HeldEntry[]): HeldGroup[] {
+  const tokens = entries.map(({ title }) => tokensOf(title));
+  const weights = weightsOf(tokens);
+  const indexes = entries.map((_, index) => index);
+  const alike = (one: number, two: number): boolean => classOf(entries[one]) === classOf(entries[two]) && joins(tokens[one], tokens[two], weights);
+  const pairs = indexes.flatMap((one) => indexes.filter((two) => two > one && alike(one, two)).map((two) => [one, two] as const));
+  const labels = pairs.reduce((each, [one, two]) => each.map((label) => (label === each[two] ? each[one] : label)), indexes);
+  return [...new Set(labels)].map((label) => groupOf(entries.filter((_, index) => labels[index] === label)));
+}
+
+/**
+ * The group of `members`, the oldest of which stands for it: seen sooner, and a filing never seen after one that was. PURE.
+ * @param members the held filings of one group
+ */
+export function groupOf(members: readonly HeldEntry[]): HeldGroup {
+  const oldest = members.reduce((best, entry) => (olderThan(entry, best) ? entry : best));
+  const { id, title, why, escalation, since } = oldest;
+  return { id, title, why, escalation, since, members: members.map((member) => ({ id: member.id, runKey: member.runKey, title: member.title })) };
+}
+
+/**
+ * Whether `entry` was seen sooner than `other`, a filing never seen counting as the newest.
+ * @param entry a held filing
+ * @param other another held filing
+ */
+const olderThan = (entry: HeldEntry, other: HeldEntry): boolean => (entry.since ?? Number.POSITIVE_INFINITY) < (other.since ?? Number.POSITIVE_INFINITY);
+
+/**
+ * The class `entry` groups within: a needs-you finding is never folded into a waiting one, nor one sent to another board.
+ * @param entry a held filing
+ */
 const classOf = (entry: HeldEntry): string => (entry.why === "escalation" || entry.why === "moved" ? entry.why : "waiting");
+
+/**
+ * Whether `one` and `other`, the tokens of two titles, are the same finding: they share enough tokens, and the weight they share is enough of the lighter title's. PURE.
+ * @param one the tokens of a title
+ * @param other the tokens of another title
+ * @param weights the weight of each token
+ */
+function joins(one: ReadonlySet<string>, other: ReadonlySet<string>, weights: ReadonlyMap<string, number>): boolean {
+  const total = (tokens: ReadonlySet<string>): number => [...tokens].reduce((sum, token) => sum + (weights.get(token) ?? 0), 0);
+  const shared = [...one].filter((token) => other.has(token));
+  if (shared.length < SHARED_TOKENS) return false;
+  return total(new Set(shared)) / Math.min(total(one), total(other)) >= SIMILARITY;
+}
 
 /**
  * The weight of each token of `titles`, `ln(1 + N / df)`: a token most titles hold counts for little, one only a few hold for much. PURE.
@@ -62,50 +111,13 @@ function weightsOf(titles: readonly ReadonlySet<string>[]): ReadonlyMap<string, 
   return new Map([...frequency].map(([token, df]) => [token, Math.log(1 + titles.length / df)]));
 }
 
-/** Whether two titles, as token sets, are the same finding: they share enough tokens, and the weight they share is enough of the lighter title's. PURE. */
-function joins(one: ReadonlySet<string>, other: ReadonlySet<string>, weights: ReadonlyMap<string, number>): boolean {
-  const total = (tokens: ReadonlySet<string>): number => [...tokens].reduce((sum, token) => sum + (weights.get(token) ?? 0), 0);
-  const shared = [...one].filter((token) => other.has(token));
-  if (shared.length < SHARED_TOKENS) return false;
-  return total(new Set(shared)) / Math.min(total(one), total(other)) >= SIMILARITY;
-}
-
-/** The root of `index` in a union-find over `parents`, with the path halved. */
-function rootOf(parents: number[], index: number): number {
-  let at = index;
-  while (parents[at] !== at) {
-    parents[at] = parents[parents[at]];
-    at = parents[at];
-  }
-  return at;
-}
-
-/** Whether `a` is older than `b`: seen sooner, and a filing never seen after one that was. */
-const olderThan = (a: HeldEntry, b: HeldEntry): boolean => (a.since ?? Number.POSITIVE_INFINITY) < (b.since ?? Number.POSITIVE_INFINITY);
-
 /**
- * `entries` as groups of the same defect: two entries of one class join when their titles are alike (see {@link joins}), and a group is every entry joined to another by any chain of such pairs. The groups come in the order of
- * their oldest members, and each member keeps the order of `entries`. PURE.
- * @param entries the held filings, in the order the pass held them
+ * The tokens of `title`: lower-cased, without a leading commit prefix, split on anything outside `[a-z0-9._-]`, trimmed of the punctuation at their ends, without stop words, and without one-character tokens that hold no digit. PURE.
+ * @param title a filing's title
  */
-export function groupHeld(entries: readonly HeldEntry[]): HeldGroup[] {
-  const tokens = entries.map(({ title }) => tokensOf(title));
-  const weights = weightsOf(tokens);
-  const parents = entries.map((_, index) => index);
-  entries.forEach((entry, one) => entries.slice(one + 1).forEach((other, offset) => {
-    const two = one + 1 + offset;
-    if (classOf(entry) === classOf(other) && joins(tokens[one], tokens[two], weights)) parents[rootOf(parents, two)] = rootOf(parents, one);
-  }));
-  const members = new Map<number, HeldEntry[]>();
-  entries.forEach((entry, index) => members.set(rootOf(parents, index), [...(members.get(rootOf(parents, index)) ?? []), entry]));
-  return [...members.values()].map(groupOf);
-}
-
-/** The group of `members`, the oldest first to stand for it. PURE. */
-export function groupOf(members: readonly HeldEntry[]): HeldGroup {
-  const oldest = members.reduce((best, entry) => (olderThan(entry, best) ? entry : best));
-  const { id, title, why, escalation, since } = oldest;
-  return { id, title, why, escalation, since, members: members.map((member) => ({ id: member.id, runKey: member.runKey, title: member.title })) };
+export function tokensOf(title: string): ReadonlySet<string> {
+  const words = title.toLowerCase().replace(COMMIT_PREFIX, "").split(/[^a-z0-9._-]+/).map((word) => word.replace(/^[._-]+|[._-]+$/g, ""));
+  return new Set(words.filter((word) => word !== "" && !STOP_WORDS.has(word) && (word.length > 1 || /\d/.test(word))));
 }
 
 /**

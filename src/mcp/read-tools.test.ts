@@ -410,10 +410,10 @@ test("HEY-159: board_status says the run that causes a hold in one Pressure caus
 const HELD_SIGNAL = { kind: "filing-held", key: null, target: "found:HEY-28:aa", reason: "held by the daily cap of 10 agent-filed tickets: would file pnpm 12 breaks install (found by HEY-28's worker)", since: NOW - 2 * HOUR, act: "no board action" };
 const ESCALATED_SIGNAL = { kind: "filing-held", key: null, target: "found:HEY-77:bb", reason: "HEY-77's worker found \"no jq\" in the escalation list's frozen area: a person decides", since: null, act: "no board action" };
 const QUIET_BOARD = { ...ROUTES, "GET /api/queue": queueOf([]), "GET /api/session-asks": { at: NOW, asks: [] } };
-const group = (id: string, title: string, why: string, runs: readonly string[]) => ({ id, title, why, escalation: why === "escalation" ? "frozen" : null, since: null, state: "held", members: runs.map((runKey, index) => ({ id: index === 0 ? id : `${id}-${index}`, runKey, title })) });
+const group = (id: string, title: string, held: Readonly<{ why: string; runs: readonly string[] }>) => ({ id, title, why: held.why, escalation: held.why === "escalation" ? "frozen" : null, since: null, state: "held", members: held.runs.map((runKey, index) => ({ id: index === 0 ? id : `${id}-${index}`, runKey, title })) });
 
 test("HEY-160: needs_attention starts with the four counts, and lists one item for a group of held filings under the lane it is in", async () => {
-  const filings = { at: NOW, state: "held", groups: [group("found:HEY-28:aa", "pnpm 12 breaks install", "cap", ["HEY-28", "HEY-110", "HEY-128"]), group("found:HEY-77:bb", "no jq", "escalation", ["HEY-77"])] };
+  const filings = { at: NOW, state: "held", groups: [group("found:HEY-28:aa", "pnpm 12 breaks install", { why: "cap", runs: ["HEY-28", "HEY-110", "HEY-128"] }), group("found:HEY-77:bb", "no jq", { why: "escalation", runs: ["HEY-77"] })] };
   const signals = { at: NOW, signals: [HELD_SIGNAL, { ...HELD_SIGNAL, target: "found:HEY-110:cc" }, { ...HELD_SIGNAL, target: "found:HEY-128:dd" }, ESCALATED_SIGNAL] };
   const { text } = await call("needs_attention", {}, { ...QUIET_BOARD, "GET /api/board-signals": signals, "GET /api/filings?state=held": filings });
   assert.deepEqual(text.split("\n"), [

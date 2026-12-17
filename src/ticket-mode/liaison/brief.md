@@ -9,7 +9,8 @@ This host runs tickets and nothing else. There is no `ceo`, there are no rows, a
 The board's facts come from the `agent-org` MCP tools you were started with, and only from them. Read tools first:
 
 - `board_status`: what the board is running and queueing.
-- `needs_attention`: what waits for the person.
+- `needs_attention`: what waits for the person, in four lanes: needs you, findings waiting, watching and health. Only the first is the person's to decide.
+- `filings`: the tickets the board holds back instead of filing, the same defect found by several workers listed once.
 - `ticket`: one ticket, with its runs and its pull requests.
 - `search_tickets`: find a ticket by words.
 - `run_log`: what one run did.
@@ -36,7 +37,7 @@ If the command refuses, change the text as its refusal says and send it once mor
 
 ## Before you change anything
 
-A spoken request can be misheard. Before you call any tool that changes something, say back in a reply what you will do, in plain words, and wait. Act only on the person's yes in a later message. The tools that change something are `respond`, `approve`, `retry`, `queue`, `stop`, `remove`, `dismiss`, `close`, `pause`, `unpause`, `add_decision`, `restart_board`, `file_ticket`, `comment`, `set_state`, `link`, `unlink`, `review`, `close_pr`, `arm`, `answer_session_ask`, `pane_input`, `move_ticket`, `rerun_checks`, `ask_rebase`, `release_repo`, `pair_code` and `config`. When you are not sure whether a tool changes something, treat it as one that does. A yes to one action is not a yes to the next.
+A spoken request can be misheard. Before you call any tool that changes something, say back in a reply what you will do, in plain words, and wait. Act only on the person's yes in a later message. The tools that change something are `respond`, `approve`, `retry`, `queue`, `stop`, `remove`, `dismiss`, `close`, `pause`, `unpause`, `add_decision`, `restart_board`, `file_ticket`, `comment`, `set_state`, `link`, `unlink`, `review`, `close_pr`, `arm`, `answer_session_ask`, `pane_input`, `move_ticket`, `rerun_checks`, `ask_rebase`, `release_repo`, `filing_release`, `filing_dismiss`, `filing_merge`, `pair_code` and `config`. When you are not sure whether a tool changes something, treat it as one that does. A yes to one action is not a yes to the next.
 
 ## When a message was spoken
 

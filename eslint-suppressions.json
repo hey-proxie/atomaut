@@ -30343,7 +30343,7 @@
   },
   "ui/src/runs/AfterMergeList.tsx": {
     "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 18
+      "count": 17
     },
     "max-lines-per-function": {
       "count": 4

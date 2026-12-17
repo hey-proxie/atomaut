@@ -110,7 +110,7 @@ test("HEY-159: a pressure-cause signal from the pressure watch round-trips, and 
   setSignals(dir, "pressure-watch", [cause]);
   setSignals(dir, "run-frozen", []);
   assert.deepEqual(loadSignals(dir), [cause]);
-  assert.deepEqual(attentionItems({ asks: [], queue: { entries: [], paused: false, max: 3 }, health: null, signals: loadSignals(dir) }, 10), [{ kind: "pressure-cause", key: "HEY-1", reason: cause.reason, since: 5, act: cause.act }]);
+  assert.deepEqual(attentionItems({ asks: [], queue: { entries: [], paused: false, max: 3 }, health: null, signals: loadSignals(dir) }, 10), [{ kind: "pressure-cause", lane: "watching", key: "HEY-1", reason: cause.reason, since: 5, act: cause.act }]);
   setSignals(dir, "pressure-watch", []);
   assert.deepEqual(loadSignals(dir), []);
 }));

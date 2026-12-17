@@ -14,7 +14,7 @@ test("A11-533: each board signal is one item in the source's own words, and unre
 
 test("A11-533: with board-signals.json holding one tracker-full signal, needs_attention lists one tracker-full item with its reason and act", () => {
   const items = attentionItems({ asks: [], queue: { entries: [], max: 10 }, health: null, signals: [FULL] }, 10);
-  assert.deepEqual(items, [{ kind: "tracker-full", key: null, reason: FULL.reason, since: 5, act: FULL.act }]);
+  assert.deepEqual(items, [{ kind: "tracker-full", lane: "health", key: null, reason: FULL.reason, since: 5, act: FULL.act }]);
 });
 
 test("A11-552: a signal's target is carried to its item, and an item of a signal with none has no target field", () => {

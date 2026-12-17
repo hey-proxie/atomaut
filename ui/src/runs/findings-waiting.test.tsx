@@ -3,7 +3,7 @@ import { completed, queueWith } from "../../test/runs/runs-stand.ts";
 import type { FilingGroupView, FilingsView } from "../api/types.ts";
 import { pageOn, screen, textOf, waitFor, within } from "./runs-harness.tsx";
 
-// HEY-160: the Runs page lists the filings the board holds back under their own heading, "Needs you" over those a person decides and "Findings waiting" over the rest, and counts none of them as a run that needs you.
+/** HEY-160: the Runs page lists the filings the board holds back under their own heading, "Needs you" over those a person decides and "Findings waiting" over the rest, and counts none of them as a run that needs you. */
 
 const run = completed({ key: "HEY-1", title: "A merged run", startedAgo: 60_000 });
 const member = (runKey: string, id: string, title: string) => ({ id, runKey, title });

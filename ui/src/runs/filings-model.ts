@@ -7,7 +7,10 @@ export type FilingRow = Readonly<{ id: string; title: string; why: string; found
 /** The held filings in the two groups the page draws: those a person decides, and those that wait. */
 export type FilingSections = Readonly<{ needsYou: readonly FilingRow[]; waiting: readonly FilingRow[] }>;
 
-/** The row of a group of held filings, in the board's words. */
+/**
+ * The row of a group of held filings, in the board's words.
+ * @param group the held filings that say one thing
+ */
 const rowOf = (group: FilingGroupView): FilingRow => ({
   id: group.id, title: group.title, why: whyWords(group.why, group.escalation), foundBy: `found by ${foundByWords(group.members[0]?.runKey ?? null)}`, more: moreLikeIt(group.members),
 });
@@ -21,5 +24,8 @@ export function sectionsOf(groups: readonly FilingGroupView[]): FilingSections {
   return { needsYou: held.filter(({ why }) => why === "escalation").map(rowOf), waiting: held.filter(({ why }) => why !== "escalation").map(rowOf) };
 }
 
-/** The line of the row: why it is held, who found it, and the others like it. */
+/**
+ * The line of the row: why it is held, who found it, and the others like it.
+ * @param row the held filings that say one thing, as the page words them
+ */
 export const metaOf = (row: FilingRow): string => [row.why, row.foundBy, row.more].filter((part) => part !== "").join(" · ");

@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the grouping rule is pure; it reads no file of the host
 /**
  * HEY-160: held filings are deduplicated into groups before they are shown
@@ -45,11 +46,11 @@ test("HEY-160: titles share too little to join: two shared tokens, or a heavy ti
   assert.equal(groups.length, 2);
 });
 
-test("HEY-160: a chain joins A with C through B, as the rule is single-link", () => {
-  const a = "pnpm 12 breaks installed-layout.test.ts install check";
-  const b = "pnpm 12 breaks installed-layout.test.ts install check and the host doctor reports";
-  const c = "installed-layout.test.ts install check and the host doctor reports pnpm";
-  assert.equal(groupHeld([entry("1", a), entry("2", b), entry("3", c)]).length, 1);
+test("HEY-160: a chain joins the first with the third through the second, as the rule is single-link", () => {
+  const first = "pnpm 12 breaks installed-layout.test.ts install check";
+  const second = "pnpm 12 breaks installed-layout.test.ts install check and the host doctor reports";
+  const third = "installed-layout.test.ts install check and the host doctor reports pnpm";
+  assert.equal(groupHeld([entry("1", first), entry("2", second), entry("3", third)]).length, 1);
 });
 
 test("HEY-160: tokens drop a commit prefix, stop words, punctuation at their ends and one-letter words that hold no digit", () => {

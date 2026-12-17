@@ -18,21 +18,22 @@
  * A finding whose group-mate (`groupHeld`) is already filed is related to that ticket and not filed again.
  */
 import { boardKeyPath } from "../board-key.ts";
-import { loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";
+import { loadSignals, type BoardSignal } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { log, messageOf } from "../pool-state.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { movedRepoOf, owningBoardDeps, type OwningBoardDeps } from "../repo-holds/owning-board.ts";
-import type { Ticket } from "../source.ts";
 import { ticketDir } from "../ticket-paths.ts";
 import { noteFiled, noteRefused } from "../tracker-upkeep/sweep.ts";
 import { fileWith, LIMIT_REFUSAL, type TrackerWriteDeps } from "../tracker-write-route.ts";
-import { type Candidate, candidatesOf, decisionOf, descriptionOf, namesTarget, titleOf } from "./detectors.ts";
+import { coveredBy } from "./covering.ts";
+import { type Candidate, candidatesOf, decisionOf, descriptionOf, titleOf } from "./detectors.ts";
 import { type Finding, findingHash, readFindings } from "./found.ts";
-import { groupHeld, type HeldEntry, type HeldMeta, loadHeld, saveHeld } from "./held.ts";
-import { type FilingMarks, isMarked, isTicketKey, loadMarks, releasedIds } from "./marks.ts";
+import { groupMatesOf, type HeldEntry, type HeldMeta } from "./held.ts";
+import { alsoFoundLines, type Marked, readMarked, runOf, writeHeld } from "./held-pass.ts";
+import { isTicketKey } from "./marks.ts";
 import { fileMovedFinding, holdUnconfirmed, type MovedPass } from "./moved.ts";
-import { FOUND_PREFIX, type FilingLedger, filedToday, firstSeen, isFiled, isQuiet, loadLedger, observed, quietedUntil, saveLedger, WINDOW_MS, withFiled } from "./ledger.ts";
+import { FOUND_PREFIX, type FilingLedger, filedToday, firstSeen, isFiled, isQuiet, loadLedger, observed, quietedUntil, saveLedger, withFiled } from "./ledger.ts";
 
 const HOUR_MS = 60 * 60 * 1000;
 /** How long a pass leaves an item alone after a search found it covered, or the tracker refused it: a lasting duplicate is not searched for at every refresh. */
@@ -52,9 +53,6 @@ type Filing = Readonly<{ title: string; description: string; who: string; decisi
 
 /** What {@link FilingPass.fileUnlessCovered} is asked: the id, the text a search looks for, the filing, and what is done with a ticket that covers it. */
 type Ask = Readonly<{ id: string; text: string; filing: Filing; onCovered: (key: string) => Promise<void> }>;
-
-/** What a search says of a target: a ticket covers it, none does, or the tracker could not be asked, which is an unknown and files nothing. */
-type Covering = Readonly<{ state: "covered"; key: string } | { state: "clear" } | { state: "unknown" }>;
 
 /** The boards whose pass is running now: a refresh that starts while the last one's pass is still filing leaves it to finish, rather than file a second time beside it. */
 const running = new WeakSet<PoolContext>();
@@ -125,58 +123,13 @@ const filingOfFinding = (runKey: string, found: Finding): Filing => ({
  */
 const filingOfCandidate = (candidate: Candidate): Filing => ({ title: titleOf(candidate), description: descriptionOf(candidate), who: "the board", decision: decisionOf(candidate.kind) });
 
-/**
- * Whether the text of `ticket` names `text` as a whole.
- * @param ticket the ticket as a search read it, with its title and description
- * @param text the target or title
- */
-const namedIn = (ticket: Pick<Ticket, "title" | "description">, text: string): boolean => namesTarget(`${ticket.title}\n${ticket.description}`, text);
-
-/** What a pass holds, to be written: its signals, its entries, and what it read of the last pass's entries and of the marks. */
-type Held = Readonly<{ signals: readonly BoardSignal[]; entries: readonly HeldEntry[]; last: readonly HeldEntry[]; marks: FilingMarks }>;
-
-/**
- * The `filing-held` signals of this pass, written as the source's list when they differ from the last pass's, and the held filings beside them: this pass's, and the last pass's that a person has marked, which stay so that a
- * released or dismissed filing is still listed by its title.
- * @param stateDir the board's state directory
- * @param before the board's signals as the pass read them
- * @param held what the pass holds
- */
-function writeHeld(stateDir: string, before: readonly BoardSignal[], held: Held): void {
-  const last = before.filter(({ kind }) => kind === "filing-held");
-  if (JSON.stringify(last) !== JSON.stringify(held.signals)) setSignals(stateDir, "board-filing", held.signals);
-  const current = new Set(held.entries.map(({ id }) => id));
-  const entries = [...held.entries, ...held.last.filter(({ id }) => !current.has(id) && isMarked(held.marks, id))];
-  if (JSON.stringify(held.last) !== JSON.stringify(entries)) saveHeld(stateDir, entries);
-}
-
-/**
- * The held filings of the last pass, none when the file cannot be read: the pass wrote it, so it is written again from this pass's holds.
- * @param stateDir the board's state directory
- */
-function lastHeldIn(stateDir: string): HeldEntry[] {
-  try {
-    return loadHeld(stateDir);
-  } catch {
-    return [];
-  }
-}
-
-/**
- * The run's ticket key in a finding's id, `found:<run key>:<hash>`, or null for a detector's id.
- * @param id the item's or finding's id
- */
-const runOf = (id: string): string | null => (id.startsWith(FOUND_PREFIX) ? (id.split(":")[1] ?? null) : null);
-
 /** One pass of a board: the ledger as it stands, whether the tracker is full, and the signals held so far. It files, relates and holds, and records each at once. */
 class FilingPass {
   private ledger: FilingLedger;
   private full: boolean;
   private readonly holds: BoardSignal[] = [];
   private readonly entries: HeldEntry[] = [];
-  private readonly marks: FilingMarks;
-  private readonly released: ReadonlySet<string>;
-  private readonly lastHeld: readonly HeldEntry[];
+  private readonly marked: Marked;
   private readonly candidates: readonly Candidate[];
   private readonly loaded: FilingLedger;
   private readonly signals: readonly BoardSignal[];
@@ -201,9 +154,7 @@ class FilingPass {
     this.loaded = loadLedger(ctx.settings.stateDir);
     this.ledger = observed(this.loaded, this.candidates.map(({ id }) => id), this.at);
     this.full = this.signals.some(({ kind }) => kind === "tracker-full");
-    this.marks = loadMarks(ctx.settings.stateDir);
-    this.released = releasedIds(this.marks);
-    this.lastHeld = lastHeldIn(ctx.settings.stateDir);
+    this.marked = readMarked(ctx.settings.stateDir);
   }
 
   /** The detector items, then the findings, then the held signals written: a pass that fails part way leaves the last pass's held signals as they were. */
@@ -211,7 +162,7 @@ class FilingPass {
     await this.fileCandidates();
     await this.fileFindings();
     await this.settleMerged();
-    writeHeld(this.ctx.settings.stateDir, this.signals, { signals: this.holds, entries: this.entries, last: this.lastHeld, marks: this.marks });
+    writeHeld(this.ctx.settings.stateDir, this.marked, { before: this.signals, signals: this.holds, entries: this.entries });
   }
 
   /** The ledger written, when it changed. */
@@ -263,7 +214,7 @@ class FilingPass {
    * @param id the item's or finding's id
    */
   private isSettled(id: string): boolean {
-    return isFiled(this.ledger, id, this.at) || isQuiet(this.ledger, id, this.at) || id in this.marks.dismissed || id in this.marks.merged;
+    return isFiled(this.ledger, id, this.at) || isQuiet(this.ledger, id, this.at) || id in this.marked.marks.dismissed || id in this.marked.marks.merged;
   }
 
   /**
@@ -273,7 +224,7 @@ class FilingPass {
   private holdReason(id: string): HoldReason | null {
     const { dailyCap } = this.ctx.settings.filing;
     if (this.full) return { why: "tracker-full", text: "held because the tracker is near or at its issue limit" };
-    if (this.released.has(id)) return null;
+    if (this.marked.released.has(id)) return null;
     return filedToday(this.ledger, this.at) >= dailyCap ? { why: "cap", text: `held by the daily cap of ${dailyCap} agent-filed tickets` } : null;
   }
 
@@ -294,8 +245,7 @@ class FilingPass {
    * @param filing what is filed
    */
   private withAlso(id: string, filing: Filing): Filing {
-    const members = Object.entries(this.marks.merged).filter(([, into]) => into === id).map(([member]) => this.lastHeld.find((entry) => entry.id === member));
-    const lines = members.flatMap((entry) => (entry === undefined ? [] : [`Also found as "${entry.title}" by ${entry.runKey ?? "the board"}'s worker`]));
+    const lines = alsoFoundLines(this.marked, id);
     return lines.length === 0 ? filing : { ...filing, description: `${filing.description.trimEnd()}\n\n${lines.join("\n")}\n` };
   }
 
@@ -312,53 +262,9 @@ class FilingPass {
    * @param ask what to file, and what to do when a ticket covers it
    */
   private async fileUnlessCovered(ask: Ask): Promise<string | null> {
-    const covering = await this.coveredBy(ask.text);
+    const covering = await coveredBy({ source: this.ctx.source, at: this.at }, this.say, ask.text);
     if (covering.state === "covered") return ask.onCovered(covering.key).then(() => null);
     return covering.state === "clear" ? this.fileFor(ask.id, ask.filing) : null;
-  }
-
-  /**
-   * What the tracker says of `text`: a ticket that covers it, none, or (said) that it could not be asked.
-   * @param text the target or title
-   */
-  private async coveredBy(text: string): Promise<Covering> {
-    try {
-      const key = await this.coveringTicket(text);
-      return key === null ? { state: "clear" } : { state: "covered", key };
-    } catch (err) {
-      return this.searchFailed(text, err);
-    }
-  }
-
-  /**
-   * Say that `text` could not be searched for, and answer that it is unknown: nothing is filed for it this pass.
-   * @param text the target or title
-   * @param err what the tracker answered
-   */
-  private searchFailed(text: string, err: unknown): Covering {
-    this.say(`board filing: the tracker could not be searched for ${JSON.stringify(text)}, so nothing is filed for it this pass: ${messageOf(err)}`);
-    return { state: "unknown" };
-  }
-
-  /**
-   * The key of an open ticket that names `text`, else of one closed in the last 7 days that does, else null. THROWS when the tracker cannot be asked.
-   * @param text the target or title
-   */
-  private async coveringTicket(text: string): Promise<string | null> {
-    const open = (await this.ctx.source.search!(text)).find((ticket) => namedIn(ticket, text));
-    return open === undefined ? this.closedCovering(text) : open.key;
-  }
-
-  /**
-   * The key of a ticket closed in the last 7 days that names `text`, else null. A tracker that cannot list its closed tickets (`closedTickets`) cannot date a close, so none of its closed tickets covers `text`.
-   * @param text the target or title
-   */
-  private async closedCovering(text: string): Promise<string | null> {
-    const { source } = this.ctx;
-    const closed = (await source.search!(text, { closed: true })).filter((ticket) => namedIn(ticket, text));
-    if (closed.length === 0 || source.closedTickets === undefined) return null;
-    const recent = new Set((await source.closedTickets(this.at)).filter(({ closedAt }) => this.at - closedAt < WINDOW_MS).map(({ key }) => key));
-    return closed.find(({ key }) => recent.has(key))?.key ?? null;
   }
 
   /**
@@ -431,7 +337,7 @@ class FilingPass {
     const runKey = entry.ticket.key;
     const id = `${FOUND_PREFIX}${runKey}:${findingHash(found.title)}`;
     if (this.isSettled(id)) return;
-    if (found.escalation !== null && !this.released.has(id)) return this.holdEscalated(id, runKey, found);
+    if (found.escalation !== null && !this.marked.released.has(id)) return this.holdEscalated(id, runKey, found);
     const run = { id, runKey, found, filing: filingOfFinding(runKey, found) };
     const sent = this.ledger.unconfirmed?.[id];
     if (sent !== undefined) return holdUnconfirmed(this.movedPass(), run, sent);
@@ -458,20 +364,26 @@ class FilingPass {
    * @param id the finding's id
    */
   private filedSibling(id: string): string | null {
-    const group = groupHeld(this.lastHeld).find(({ members }) => members.some((member) => member.id === id));
-    const filed = group?.members.find((member) => member.id !== id && isFiled(this.ledger, member.id, this.at));
-    return filed === undefined ? null : this.ledger.filed[filed.id].key;
+    const filed = groupMatesOf(this.marked.lastHeld, id).find((mate) => isFiled(this.ledger, mate, this.at));
+    return filed === undefined ? null : this.ledger.filed[filed].key;
   }
 
   /** Each filing a person merged into another, once the other is filed (or when it is a ticket's key): recorded with that key, and its run's ticket related to it. */
   private async settleMerged(): Promise<void> {
-    for (const [member, into] of Object.entries(this.marks.merged)) {
-      const key = isTicketKey(into) ? into : this.ledger.filed[into]?.key;
-      if (key === undefined || isFiled(this.ledger, member, this.at)) continue;
-      const run = runOf(member);
-      if (run === null) this.ledger = withFiled(this.ledger, member, { key, now: this.at, counted: false });
-      else await this.relate(member, run, key);
-    }
+    for (const [member, into] of Object.entries(this.marked.marks.merged)) await this.settleMember(member, into);
+  }
+
+  /**
+   * The filing `member`, merged into `into`: recorded with the ticket `into` is or was filed as, and its run's ticket related to it, unless that ticket does not exist yet or `member` is recorded already.
+   * @param member the merged filing's id
+   * @param into the id or the ticket's key it was merged into
+   */
+  private async settleMember(member: string, into: string): Promise<void> {
+    const key = isTicketKey(into) ? into : this.ledger.filed[into]?.key;
+    if (key === undefined || isFiled(this.ledger, member, this.at)) return;
+    const run = runOf(member);
+    if (run === null) this.ledger = withFiled(this.ledger, member, { key, now: this.at, counted: false });
+    else await this.relate(member, run, key);
   }
 
   /** What the filing of a moved repository's findings acts on: this pass. */

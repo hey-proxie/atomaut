@@ -69,9 +69,8 @@ export function createClient(connection: ViewConnection | null, { fetch: fetchWi
     /** The person-interventions of the last 7 days and today's total (A11-257): the board's health number. */
     interventions: read<InterventionsView>("/api/interventions"),
     /** The tests that flaked three times in seven days (A11-300): the board lists them as needing a fix. */
-    /** The filings the board holds back (HEY-160), in groups of one defect: the Runs page lists them under their own heading. */
-    filings: read<FilingsView>("/api/filings"),
     flakes: read<FlakesView>("/api/flakes"),
+    filings: read<FilingsView>("/api/filings"),
     ciWeeks: read<CiWeeksView>("/api/ci-weeks"),
     /** The outcome rollups of a time window (A11-430): `query` is the page's own `?from=&to=`, passed on as it is, or empty for the last seven days. */
     outcomes: (query: string) => read<OutcomesView>(`/api/outcomes${query}`),

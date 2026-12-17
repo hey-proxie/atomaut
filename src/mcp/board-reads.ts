@@ -55,7 +55,11 @@ export const readConfig = async (board: BoardClient): Promise<ConfigRead> => (aw
 export const readAsks = async (board: BoardClient): Promise<AsksRead> => (await board.read("/api/session-asks")) as AsksRead;
 /** The signals the reads of `board`'s own found (A11-533): a tracker near its issue limit, a workflow whose runs never start. */
 export const readBoardSignals = async (board: BoardClient): Promise<BoardSignalsView> => (await board.read("/api/board-signals")) as BoardSignalsView;
-/** The filings the board holds (HEY-160), in the groups of one defect, of `state`: held when none is named. */
+/**
+ * The filings the board holds (HEY-160), in the groups of one defect, of `state`: held when none is named.
+ * @param board where the filings are read
+ * @param state which filings: held, released, dismissed or all
+ */
 export const readFilings = async (board: BoardClient, state: FilingState = "held"): Promise<FilingsView> => (await board.read(`/api/filings?state=${state}`)) as FilingsView;
 /** The board's search of `query`: open tickets only, or with `closed` (A11-476) completed, canceled and duplicate ones too. */
 export const readSearch = async (board: BoardClient, query: string, options: Readonly<{ closed?: boolean }> = {}): Promise<readonly FoundTicket[]> =>
