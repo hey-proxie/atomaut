@@ -47,7 +47,7 @@ for (const duplex of ["half", "full"]) {
 
 test("what it declares: spoken, 600 characters, one destination, no silence, buttons, replies or conversation, and the room's identity", () => {
   const { provider } = voice();
-  assert.deepEqual(provider.capabilities, { silent: false, buttons: false, replies: false, conversation: false, maxText: 600, destinations: 1, spoken: true, duplex: "half" });
+  assert.deepEqual(provider.capabilities, { silent: false, buttons: false, replies: false, conversation: false, maxText: 600, destinations: 1, spoken: true, duplex: "half", acknowledges: false });
   assert.deepEqual([provider.id, provider.identity, typeof provider.listen, typeof provider.interrupt], ["voice", { from: "voice:room" }, "function", "function"]);
 });
 
@@ -256,7 +256,7 @@ test("ack front, through the provider: the front starts when listening starts, a
   assert.equal(claude.killed(), 1, "ended with the listener");
 });
 
-test("ack front: the message the front passes on reaches the liaison as the very value the inbound minted, unchanged, so the board's chairman check takes it", async () => {
+test("ack front: the message the front passes on reaches the liaison as the very value the inbound minted, unchanged, so the board's chairman check takes it; and the provider declares that it acknowledges", async () => {
   const claude = fakeClaude([`${PASS} Let me check the board.`]);
   const front = new Front({ processes: claude.processes, claude: "/bin/claude", folder: join(scratch, "front-pass"), log: () => {}, wait: () => new Promise(() => {}) });
   const servers = fakeServers({ transcript: () => "hey claude what is ready" });
@@ -283,6 +283,7 @@ test("ack front: the message the front passes on reaches the liaison as the very
   assert.equal(forwarded.length, 1);
   assert.equal(forwarded[0], minted[0], "the very value the inbound minted, not a copy");
   assert.equal((forwarded[0] as { text?: string }).text, "what is ready");
+  assert.equal(provider.capabilities.acknowledges, true);
 });
 
 test("ack front: the front is the claude on the PATH, run in a folder of its own under the state directory; with none on the PATH there is no front", async () => {

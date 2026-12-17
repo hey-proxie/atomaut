@@ -8349,14 +8349,8 @@
     "clean-code-book/ai-no-inline-comments": {
       "count": 51
     },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 27
-    },
     "max-lines-per-function": {
       "count": 4
-    },
-    "max-params": {
-      "count": 3
     }
   },
   "src/messaging/core-silent-record.test.ts": {

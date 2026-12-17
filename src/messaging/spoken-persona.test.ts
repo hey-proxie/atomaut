@@ -12,7 +12,7 @@ import { buttonOrderText, createConverse, provenanceText, spokenProvenanceText }
 import { createFakeProvider } from "./fake-provider.ts";
 import { createInbound } from "./inbound.ts";
 import { createLedger } from "./ledger.ts";
-import { SPOKEN_PERSONA } from "./spoken.ts";
+import { ACKNOWLEDGED_LINE, SPOKEN_PERSONA } from "./spoken.ts";
 
 const CHAIRMAN = Object.freeze({ userId: 4242, chatId: 4242 });
 const WORDS = "what is ready";
@@ -23,7 +23,7 @@ after(() => rmSync(scratch, { recursive: true, force: true }));
 const ledgerOf = () => createLedger({ path: join(scratch, `${randomUUID()}.jsonl`), now: () => 0 });
 
 /** What a voice room says, and the order the liaison reads for it from a converse made with `options`. */
-async function orderFor(options: { spoken?: boolean; } = {}): Promise<string> {
+async function orderFor(options: { spoken?: boolean; acknowledges?: boolean; } = {}): Promise<string> {
   const ledger = ledgerOf();
   const inbound = createInbound({ ledger, chairman: CHAIRMAN, identity: { from: "room" } });
   const queue = recordingQueue();
@@ -101,5 +101,22 @@ describe("HEY-73: the listener says which messages are spoken", () => {
   test("the fake provider declares `spoken` only when asked to, as the listener reads it", () => {
     assert.equal(createFakeProvider({ capabilities: { spoken: true } }).capabilities.spoken === true, true);
     assert.equal(createFakeProvider().capabilities.spoken === true, false);
+  });
+});
+
+describe("a provider that acknowledges each spoken message aloud", () => {
+  test("its orders swap the holding-line rule for being told the person already heard an acknowledgement; without it, the holding-line rule stays", () => {
+    const accepted = { kind: "message", updateId: 1, userId: 1, chatId: 1, from: null, text: WORDS };
+    const acknowledged = spokenProvenanceText(accepted, 0, { acknowledges: true });
+    const plain = spokenProvenanceText(accepted, 0);
+    assert.ok(acknowledged.includes(ACKNOWLEDGED_LINE));
+    assert.equal(acknowledged.includes(SPOKEN_PERSONA.at(-1) as string), false);
+    assert.ok(plain.includes(SPOKEN_PERSONA.at(-1) as string));
+    assert.equal(plain.includes(ACKNOWLEDGED_LINE), false);
+  });
+
+  test("createConverse with `acknowledges` sends the liaison that order", async () => {
+    assert.ok((await orderFor({ spoken: true, acknowledges: true })).includes(ACKNOWLEDGED_LINE));
+    assert.equal((await orderFor({ spoken: true })).includes(ACKNOWLEDGED_LINE), false);
   });
 });

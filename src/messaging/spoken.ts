@@ -19,6 +19,16 @@ export const SPOKEN_PERSONA: readonly string[] = [
   "- Before you read or check anything, send a one-line reply saying what you are about to check (\"Let me look at the board.\"), then the answer as a second reply. The person hears silence until your first reply.",
 ];
 
+/** The line of {@link SPOKEN_PERSONA} that asks for a holding line, which a provider that `acknowledges` each message aloud replaces with {@link ACKNOWLEDGED_LINE}. */
+const HOLDING_LINE = SPOKEN_PERSONA.length - 1;
+/** What the liaison is told instead of sending a holding line, when the provider has already acknowledged the message aloud: a second one would say it again. */
+export const ACKNOWLEDGED_LINE = "- The person has already heard this message acknowledged aloud, so they know you have it. Send no holding line: reply once, with the answer.";
+
+/** The addendum for a spoken message: {@link SPOKEN_PERSONA}, with its holding-line rule replaced by {@link ACKNOWLEDGED_LINE} when the provider `acknowledges` each message itself. */
+export function spokenPersona({ acknowledges }: { acknowledges: boolean }): readonly string[] {
+  return acknowledges ? SPOKEN_PERSONA.map((line, at) => (at === HOLDING_LINE ? ACKNOWLEDGED_LINE : line)) : SPOKEN_PERSONA;
+}
+
 /** `send` as a provider with these `capabilities` is to be handed it: a spoken one gets every text in its spoken form, any other gets it as written. */
 export function speaking<Message extends { text: string }, Sent>(capabilities: { spoken?: boolean }, send: (message: Message) => Sent): (message: Message) => Sent {
   return (message) => send(inFormFor(capabilities, message));
