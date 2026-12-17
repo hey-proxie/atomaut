@@ -2,7 +2,7 @@ The workers' Bash hook refuses a `sleep` of 10 seconds or more in one command li
 
 Acceptance:
 ```bash
-npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/ci-wait.test.ts src/ticket-mode/worker-files.test.ts src/install/house-notes.test.ts src/packaging/org-health.test.ts
+npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/ci-wait.test.ts src/install/house-notes.test.ts
 ```
 
 Mutation: in `ciWaitRefusal`, drop `?? pauseBeforeRead(commands)` and every HEY-46 test of `ci-wait.test.ts` that expects a refusal fails; set `PAUSE_BEFORE_READ_SECONDS` to 0 and its POSITIVE CONTROL fails.

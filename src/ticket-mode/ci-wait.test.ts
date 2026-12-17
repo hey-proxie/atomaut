@@ -2,7 +2,7 @@
 // A11-306: a worker that waits on CI (`gh pr checks … --watch`, `gh run watch`, a `sleep` over a minute) is refused by the Bash hook, with the board waking the run in the message; and (HEY-46) so is one that keeps the pause under the minute and reads CI in the same command.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CI_WAIT_WHY, ciWaitRefusal, LONGEST_SLEEP_SECONDS, PAUSE_BEFORE_READ_SECONDS } from "./ci-wait.ts";
+import { CI_WAIT_WHY, ciWaitRefusal, END_AT_PUSH, LONGEST_SLEEP_SECONDS, PAUSE_BEFORE_READ_SECONDS } from "./ci-wait.ts";
 import { toolVerdict } from "./hook.ts";
 
 const verdict = (command: string) => toolVerdict("Bash", { command });
@@ -217,4 +217,8 @@ test("HEY-46: a pause of ten seconds or more before a read is the wait", () => {
   assert.equal(PAUSE_BEFORE_READ_SECONDS, 10);
   assert.equal(ciWaitRefusal("sleep 9.9; gh run list"), null);
   assert.notEqual(ciWaitRefusal("sleep 10s; gh run list"), null);
+});
+
+test("HEY-46: the rule the brief carries names the pause before a read, with its threshold", () => {
+  assert.ok(END_AT_PUSH.includes(`a pause of ${PAUSE_BEFORE_READ_SECONDS} seconds or more before a read of CI or of the pull request's state`), END_AT_PUSH);
 });
