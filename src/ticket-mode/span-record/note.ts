@@ -43,7 +43,10 @@ export async function flushSpans(ctx: PoolContext): Promise<void> {
   clearTimeout(TIMERS.get(ctx));
   TIMERS.delete(ctx);
   const held = HELD.get(ctx) ?? new Map<string, Held>();
-  for (const [check, each] of held) held.set(check, await written(ctx, each));
+  for (const [check, each] of [...held]) {
+    const change = await written(ctx, each);
+    held.set(check, { ...(held.get(check) ?? each), ...change });
+  }
 }
 
 /** Write every record of every pool that has one to keep. A test calls it to see what the board would have written within the minute. */
@@ -51,13 +54,14 @@ export async function flushAllSpans(): Promise<void> {
   for (const ctx of ACTIVE) await flushSpans(ctx);
 }
 
-/** `each` once its record is written to its file under the state folder of `ctx`, or as it was when the write fails (said once for each reason, so the next flush tries again). */
-async function written(ctx: PoolContext, each: Held): Promise<Held> {
-  if (each.record === null || each.record === each.written) return each;
-  const saved = await attemptAsync(() => saveSpanRecord(spanRecordPath(ctx.settings.stateDir, each.file), each.record as SpanRecord));
+/** What the write of the record of `each`, under the state folder of `ctx`, changes of what is held: the record it wrote, and the reason it last said for a failure (said once for each reason, so the next flush tries again). A pass may have folded in a newer record meanwhile, so the record itself is never part of it. */
+async function written(ctx: PoolContext, each: Held): Promise<Pick<Held, "written" | "said">> {
+  const record = each.record;
+  if (record === null || record === each.written) return { written: each.written, said: each.said };
+  const saved = await attemptAsync(() => saveSpanRecord(spanRecordPath(ctx.settings.stateDir, each.file), record));
   const why = saved.ok ? null : messageOf(saved.error).split("\n")[0];
   if (why !== null && why !== each.said) log(`the span record in ${each.file} cannot be written, so it is kept in memory and tried again: ${why}`);
-  return { ...each, written: saved.ok && saved.value ? each.record : each.written, said: why };
+  return { written: saved.ok && saved.value ? record : each.written, said: why };
 }
 
 /** Fold the reading of `pass` into each of `checks`, in turn. Never rejects. */

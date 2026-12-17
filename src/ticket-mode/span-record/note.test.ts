@@ -108,3 +108,15 @@ test("HEY-48: the board's own pass records its reading, and the minute's flush w
   const record = await loadSpanRecord(spanRecordPath(fixture.settings.stateDir, "no-run-spans.json"));
   assert.deepEqual([record?.since, record?.covered, record?.spans], [AT, [{ from: AT, to: AT }], []]);
 });
+
+test("HEY-48: a reading folded in while a write is under way is not lost to it", async () => {
+  const { ctx, stateDir } = pool();
+  const only = check("one.json", ({ at }) => (at <= AT + MIN ? [HELD] : []));
+  noteSpans(ctx, { queue: emptyQueue(1), at: AT }, [only]);
+  const flushing = flushSpans(ctx);
+  noteSpans(ctx, { queue: emptyQueue(1), at: AT + 5 * MIN }, [only]);
+  await flushing;
+  await flushSpans(ctx);
+  const record = await loadSpanRecord(spanRecordPath(stateDir, "one.json"));
+  assert.deepEqual(record?.spans.map(({ since, until }) => [since, until]), [[AT, AT + 5 * MIN]]);
+});
