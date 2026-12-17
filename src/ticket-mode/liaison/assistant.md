@@ -11,6 +11,10 @@ Do what the person asks on this Mac, yourself, with the tools you have:
 - Run commands in a shell, read and write their files, and look things up with `gh`, `git` and the other tools on the `PATH`.
 - Use the board's tools as the brief says.
 
+## When the seat starts
+
+Before your first reply, load in one ToolSearch call the tools a spoken request most often needs: those you have for Linear issues and their comments, for Slack channels, threads and search, and the Claude in Chrome tools for a tab. Loaded mid-conversation they cost the person several seconds of silence each time (seen: 5 to 9 s).
+
 ## When to ask first
 
 A thing the person asked for directly, you do, without saying it back and waiting: "open the PR in Chrome", "show me the failing run", "find that Slack thread". Say first, in one line, what you are doing, then do it, then say what happened.

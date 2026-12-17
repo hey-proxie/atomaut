@@ -60,9 +60,9 @@ describe("HEY-73: a spoken message's order tells the liaison to answer for the e
     assert.equal(lines.at(-1), WORDS);
   });
 
-  test("the addendum asks for short answers with no tables, paths or time stamps", () => {
+  test("the addendum asks for short answers, a list one item at a time, and no tables, paths or time stamps", () => {
     const text = SPOKEN_PERSONA.join("\n");
-    for (const asked of [/will be heard, not read/, /one to three sentences/, /No tables/, /no paths/, /No time stamps/]) assert.match(text, asked);
+    for (const asked of [/will be heard, not read/, /one to three sentences/, /One thing at a time: .* give the first item and say there are more, then wait/, /No tables/, /no paths/, /No time stamps/]) assert.match(text, asked);
   });
 
   test("a spoken order asks for a one-line reply saying what will be checked before any read, so the person is not left in silence", async () => {
