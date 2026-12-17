@@ -1,17 +1,17 @@
 /**
- * A run's background work as its transcript shows it: the board's first source for whether a shell, a Monitor or an agent still runs (HEY-94).
+ * A run's background work as its transcript shows it: the board's first source for whether a shell, a Monitor, an agent or a Workflow run still runs (HEY-94).
  *
  * The pane cannot say. Its status line counts shells and Monitors, and `N background tasks` once an agent runs beside one, but a background agent ALONE leaves no
  * count at all (read on Claude Code 2.1.347, 2026-12-15). The transcript is what the Stop hook already trusts, so the board reads the same file with the same
  * `liveBackgroundWork`, and the two agree on what is live. A transcript the board cannot find or read says nothing, and the pane is read as before.
  */
 import { readFile, stat } from "node:fs/promises";
-import { liveBackgroundWork } from "./background-work.ts";
+import { liveBackgroundWork, liveCount } from "./background-work.ts";
 import { remember, transcriptOf } from "./allowance.ts";
 import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
 import type { PoolContext } from "./pool-context.ts";
 
-/** What a transcript shows of its run's background work: `live` when a shell, a Monitor or an agent runs, `over` when none does. */
+/** What a transcript shows of its run's background work: `live` when a shell, a Monitor, an agent or a Workflow run runs, `over` when none does. */
 export type TranscriptBackground = "live" | "over";
 
 /** What was last read of one transcript: the size and time it had, and what it showed. */
@@ -44,10 +44,9 @@ async function readBackground(reads: Map<string, Read>, path: string): Promise<T
   return answer;
 }
 
-/** Whether the `transcript` text shows any shell, Monitor or agent still running. */
+/** Whether the `transcript` text shows any shell, Monitor, agent or Workflow run still running. */
 function backgroundIn(transcript: string): TranscriptBackground {
-  const { shells, monitors, agents } = liveBackgroundWork(transcript);
-  return shells.length + monitors.length + agents.length > 0 ? "live" : "over";
+  return liveCount(liveBackgroundWork(transcript)) > 0 ? "live" : "over";
 }
 
 /** The reads this pool remembers, kept with the pool `ctx` and dropped with it. */

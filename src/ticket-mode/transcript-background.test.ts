@@ -28,6 +28,17 @@ const agent = (agentId: string) => [
   result("a1", `Async agent launched successfully. (This tool result is internal metadata.)\nagentId: ${agentId} (internal ID - do not mention to user.)\nThe agent is working in the background.`),
 ];
 
+/** A Workflow the session launched in the background, naming it `taskId`. */
+const workflow = (taskId: string) => [
+  call("w1", "Workflow", { script: "export const meta = {}" }),
+  result("w1", `Workflow launched in background. Task ID: ${taskId}\nYou will be notified when it completes.`),
+];
+/** A Skill forked into the background: its launch answer, with the `agentId` Claude Code records beside it. */
+const backgroundSkill = (agentId: string) => [
+  call("s1", "Skill", { skill: "bgprobe" }),
+  JSON.stringify({ type: "user", toolUseResult: { success: true, commandName: "bgprobe", status: "forked", agentId }, message: { content: [{ type: "tool_result", tool_use_id: "s1", content: 'Skill "bgprobe" launched (forked execution, running in the background).' }] } }),
+];
+
 const run = { workspace: "w1" } as unknown as Entry;
 
 /** A pool context that holds only what the reader asks of it: the `sessions` by workspace, where the transcripts are, and a clock. */
@@ -57,6 +68,18 @@ test("a transcript that shows a shell or an agent still running is live, and one
   const none = poolWith({ w1: "s-none" });
   none.write("s-none", call("t9", "Bash", { command: "ls" }), 10_000);
   assert.equal(await transcriptBackground(none.ctx, run), "over", "CONTROL: a transcript with no background work is over, not unknown");
+});
+
+test("HEY-148: a transcript that shows only a Workflow run or a background skill still running is live, and over once its notice ends it", async () => {
+  const flow = poolWith({ w1: "s-flow" });
+  flow.write("s-flow", workflow("wf1abc").join("\n"), 10_000);
+  assert.equal(await transcriptBackground(flow.ctx, run), "live", "POSITIVE: a lone Workflow run, which the pane cannot show");
+  const skill = poolWith({ w1: "s-skill" });
+  skill.write("s-skill", backgroundSkill("a3c3b3e4f4d0377a5").join("\n"), 10_000);
+  assert.equal(await transcriptBackground(skill.ctx, run), "live", "POSITIVE: a lone background skill");
+  const ended = poolWith({ w1: "s-ended" });
+  ended.write("s-ended", [...workflow("wf1abc"), completed("wf1abc")].join("\n"), 10_000);
+  assert.equal(await transcriptBackground(ended.ctx, run), "over", "CONTROL: the Workflow's completion ends it");
 });
 
 test("a run with no session, a session with no transcript, and a transcript that cannot be read answer null", async () => {
