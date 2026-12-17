@@ -401,8 +401,8 @@ const keptAskSince = (look: Look | undefined): number | undefined => (look?.aske
  */
 function keptAskAnswer(ctx: PoolContext, url: string, look: Look | undefined): Pick<AnsweredBy, "decided" | "session"> {
   const since = keptAskSince(look);
-  const held = heldBy(ctx, url);
   if (since === undefined) return { decided: [], session: [] };
+  const held = heldBy(ctx, url);
   return { decided: decisionsChangeSince(look, held), session: held === undefined ? [] : sessionAnswersSince(ctx, held, since) };
 }
 
@@ -933,9 +933,10 @@ export async function rereviewOnAsk(on: ReviewedHead): Promise<StartAnswer> {
  */
 function personAnsweredSince(on: ReviewedHead, held: Entry | undefined, against: Readonly<{ answered: Review; look: Look | undefined; block: Review | null; sessionSince?: number }>): Pick<AnsweredBy, "decided" | "session"> {
   const { answered, look, block, sessionSince = Math.max(answered.at, look?.at ?? 0) } = against;
+  const answersSince = block === null ? sessionSince : keptAskSince(look) ?? sessionSince;
   return {
     decided: decisionsChangeSince(look, held),
-    session: owesAnswer(look, block) && held !== undefined ? sessionAnswersSince(on.ctx, held, block === null ? sessionSince : keptAskSince(look) ?? sessionSince) : [],
+    session: owesAnswer(look, block) && held !== undefined ? sessionAnswersSince(on.ctx, held, answersSince) : [],
   };
 }
 
