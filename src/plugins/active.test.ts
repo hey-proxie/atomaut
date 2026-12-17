@@ -84,9 +84,9 @@ test("the real seams: a program that runs answers its status and output, one tha
   chmodSync(file, 0o600);
   assert.equal(realMode(file), 0o600);
   assert.equal(realMode(join(dir, "absent")), null);
-  const deps = realPluginDeps({ env: { A: "b" }, stateDir: dir, pick: "assigned" });
+  const deps = realPluginDeps({ reviewing: fakePluginDeps().reviewing, env: { A: "b" }, stateDir: dir, pick: "assigned" });
   assert.deepEqual([deps.env, deps.stateDir, deps.pick, deps.readFile(file), deps.clones], [{ A: "b" }, dir, "assigned", "secret", {}]);
-  assert.deepEqual(realPluginDeps({ env: {}, stateDir: dir, pick: "assigned", clones: { netbox: "/src/netbox" } }).clones, { netbox: "/src/netbox" });
+  assert.deepEqual(realPluginDeps({ reviewing: fakePluginDeps().reviewing, env: {}, stateDir: dir, pick: "assigned", clones: { netbox: "/src/netbox" } }).clones, { netbox: "/src/netbox" });
 });
 
 test("A11-160: a program runs with the environment it is given laid over this process's, for that run only, and a long answer is not cut off as a failure", () => {

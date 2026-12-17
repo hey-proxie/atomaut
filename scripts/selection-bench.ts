@@ -50,7 +50,7 @@ export function main(argv: readonly string[], root: string): number {
   return 0;
 }
 
-/** The lines the CLI prints for `options`, `refs` being the contents of the `--refs` file when one was given. */
+/** The lines the CLI prints for `options` over the checkout at `root`, `refs` being the contents of the `--refs` file when one was given. */
 function describeRun(options: BenchOptions, refs: readonly string[] | null, root: string): string[] {
   if (options.merges !== undefined) return describeMerges(measureMerges(root, options.merges, options.base));
   return refs === null ? describeSpread(measureModules(root)) : describeRefs(measureRefs(root, refs, options.base));
@@ -58,13 +58,19 @@ function describeRun(options: BenchOptions, refs: readonly string[] | null, root
 
 /** The options in `argv`: `--refs` or `--merges` (a whole number of 1 or more), not both, and `--base` only beside one of them. Null for anything else. */
 export function parseBenchArguments(argv: readonly string[]): BenchOptions | null {
+  const values = parseValues(argv);
+  if (values === null) return null;
+  const { merges, ...rest } = values;
+  const count = merges === undefined ? undefined : Number(merges);
+  const countFits = count === undefined || (Number.isInteger(count) && count >= 1);
+  const modeFits = (rest.refs === undefined || merges === undefined) && (rest.base === undefined || rest.refs !== undefined || merges !== undefined);
+  return countFits && modeFits ? { ...rest, ...(count === undefined ? {} : { merges: count }) } : null;
+}
+
+/** The flags of `argv` as the strings they were given, or null for one this tool does not take. */
+function parseValues(argv: readonly string[]): { refs?: string; merges?: string; base?: string } | null {
   try {
-    const { values } = parseArgs({ args: [...argv], options: { refs: { type: "string" }, merges: { type: "string" }, base: { type: "string" } } });
-    const { merges, ...rest } = values;
-    const count = merges === undefined ? undefined : Number(merges);
-    const countFits = count === undefined || (Number.isInteger(count) && count >= 1);
-    const modeFits = (values.refs === undefined || merges === undefined) && (values.base === undefined || values.refs !== undefined || merges !== undefined);
-    return countFits && modeFits ? { ...rest, ...(count === undefined ? {} : { merges: count }) } : null;
+    return parseArgs({ args: [...argv], options: { refs: { type: "string" }, merges: { type: "string" }, base: { type: "string" } } }).values;
   } catch {
     return null;
   }
@@ -149,7 +155,7 @@ export function measureMerges(root: string, count: number, base?: string): RefSe
   });
 }
 
-/** The first `count` merge commits on the first-parent line of `base`, newest first. */
+/** The first `count` merge commits on the first-parent line of `base` in the checkout at `root`, newest first. */
 function mergesOf(root: string, count: number, base?: string): string[] {
   const head = base ?? DEFAULT_BRANCHES.find((branch) => isCommit(root, branch));
   if (head === undefined) throw new Error(`no base: none of ${DEFAULT_BRANCHES.join(", ")} is a commit here. Pass --base <ref>.`);

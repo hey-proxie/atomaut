@@ -13,16 +13,14 @@
 //      the source of truth; `.a11y-owner` is the COPY that a claim's re-creation can lose (#2020 reads only
 //      that copy, which is what this closes).
 
-import { appendFileSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
-import { worktreeOwner } from "./worktree-owner.ts";
-import { stateEntryPath } from "./host-config.ts";
+import { readdirSync, readFileSync } from "node:fs";
+import { basename, join, resolve } from "node:path";
 import { homeProjectDeclaration, type Tracker } from "./project-config.ts";
 import { SESSION_PREFIX } from "./project-vocabulary.ts";
 import { rows } from "./plugins/rows.ts";
+import { defaultRemovalLog, type RemovalRecord, recordRemoval, REMOVAL_LOG_ENV, removalLogPath } from "./worktree-removal-log.ts";
 
-/** Overrides the log's path: a test must not write the host's real record. */
-export const REMOVAL_LOG_ENV = "A11Y_WORKTREE_REMOVAL_LOG";
+export { defaultRemovalLog, type RemovalRecord, recordRemoval, REMOVAL_LOG_ENV, removalLogPath };
 
 /** `git worktree` directories are named for the row, so `wt-2623` names #2623 even with no branch to read. */
 const ROW_FROM_DIRECTORY = /^wt-(\d+)$/;
@@ -32,50 +30,6 @@ const KEYED_DIRECTORY = /^wt-(.+)-\d+$/;
 
 /** Sub-directories searched for worktrees inside a tree a remover deletes whole -- a scratchpad holds them one or two deep. */
 const NESTED_DEPTH = 3;
-
-export type RemovalRecord = { path: string, caller: string, reason: string, event: "removing" | "removed" | "refused" | "failed", branch?: string | null, owner?: string | null, detail?: string };
-
-/**
- * APPEND one line saying who asked for a removal, and what the tree's own owner file read at that moment.
- * THROWS when the line cannot be written: the caller refuses the removal, because a delete nobody can see in
- * the log is the defect this file exists to end, and a disk that cannot take a line is not a moment to delete.
- *
- * @param {RemovalRecord} record
- * @param {{ env?: NodeJS.ProcessEnv, now?: () => Date, append?: typeof appendFileSync, owner?: typeof worktreeOwner }} [deps]
- */
-export function recordRemoval(record: RemovalRecord, { env = process.env, now = () => new Date(), append = appendFileSync, owner = worktreeOwner }: { env?: NodeJS.ProcessEnv; now?: () => Date; append?: typeof appendFileSync; owner?: typeof worktreeOwner; } = {}) {
-  const file = removalLogPath(env);
-  mkdirSync(dirname(file), { recursive: true });
-  const line = { at: now().toISOString(), pid: process.pid, ...record,
-    owner: record.owner !== undefined ? record.owner : safeOwner(record.path, owner) };
-  append(file, `${JSON.stringify(line)}\n`);
-}
-
-/** @param {NodeJS.ProcessEnv} [env] @returns {string} */
-export function removalLogPath(env: NodeJS.ProcessEnv = process.env): string {
-  return env[REMOVAL_LOG_ENV] ?? defaultRemovalLog();
-}
-
-/**
- * The log's default home, beside the other host state (`claim-stalls.json`, `kept-claims.json`, `salvage/`). Resolved when asked, so that a
- * declaration `stateEntryPath` refuses stops the call and not the import.
- */
-export function defaultRemovalLog(): string {
-  return stateEntryPath("worktree-removals");
-}
-
-/**
- * The owner file's content, or `null` when it is gone. A failed read must not stop the LOG: the line is most
- * valuable exactly when the tree is already in an odd state.
- * @param {string} path @param {typeof worktreeOwner} owner @returns {string | null}
- */
-function safeOwner(path: string, owner: typeof worktreeOwner): string | null {
-  try {
-    return owner(path);
-  } catch {
-    return null;
-  }
-}
 
 /** One `gh` argument list in, its text out, throwing as the command fails: the removers' reads go through one of these. */
 export type Gh = (args: string[]) => string;

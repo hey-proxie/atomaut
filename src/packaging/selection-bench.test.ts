@@ -24,6 +24,24 @@ const FILES: Record<string, string> = {
   "src/last.test.ts": "export {};\n",
 };
 
+/** `main` with three merges on it, oldest first: one touching `src/leaf.ts` (2 tests reach it), one only `src/alone.ts` (none does), and the manifest, which falls back. */
+function repositoryWithMerges(): ReturnType<typeof repository> {
+  const fixture = repository();
+  const { git, write } = fixture;
+  const merge = (name: string, files: Record<string, string>): void => {
+    git("checkout", "--quiet", "-b", name, "main");
+    for (const [path, text] of Object.entries(files)) write(path, text);
+    git("add", "-A");
+    git("commit", "--quiet", "-m", name);
+    git("checkout", "--quiet", "main");
+    git("merge", "--quiet", "--no-ff", "-m", `Merge ${name}`, name);
+  };
+  merge("wide", { "src/leaf.ts": "export const leaf = 2;\n" });
+  merge("narrow", { "src/alone.ts": "export const alone = 2;\n" });
+  merge("manifest", { "package.json": "{}\n" });
+  return fixture;
+}
+
 function repository(): { root: string; git: (...args: string[]) => string; write: (path: string, text: string) => void } {
   const root = tmpDir("selection-bench-tree-");
   const env = sandboxGitEnv({ GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" });
@@ -85,24 +103,6 @@ test("a ref is selected for over its own tree, a fallback counts as the whole su
   assert.equal(git("branch", "--show-current"), "main");
   assert.equal(git("status", "--porcelain"), "");
 });
-
-/** `main` with three merges on it, oldest first: one touching `src/leaf.ts` (3 tests reach it), one only `src/alone.ts` (none does), and the manifest, which falls back. */
-function repositoryWithMerges(): ReturnType<typeof repository> {
-  const fixture = repository();
-  const { git, write } = fixture;
-  const merge = (name: string, files: Record<string, string>): void => {
-    git("checkout", "--quiet", "-b", name, "main");
-    for (const [path, text] of Object.entries(files)) write(path, text);
-    git("add", "-A");
-    git("commit", "--quiet", "-m", name);
-    git("checkout", "--quiet", "main");
-    git("merge", "--quiet", "--no-ff", "-m", `Merge ${name}`, name);
-  };
-  merge("wide", { "src/leaf.ts": "export const leaf = 2;\n" });
-  merge("narrow", { "src/alone.ts": "export const alone = 2;\n" });
-  merge("manifest", { "package.json": "{}\n" });
-  return fixture;
-}
 
 test("the last merges of a base are replayed over the checkout's tree, newest first, and a fallback counts as the whole suite", () => {
   const { root, git } = repositoryWithMerges();

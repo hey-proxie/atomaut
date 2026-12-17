@@ -54,6 +54,7 @@ import { startLoopMonitor, type LoopReading } from "./loop-delay.ts";
 import { pageReportsPath } from "./page-reports-file.ts";
 import { pageDrawsPath } from "./page-draws-file.ts";
 import { reportRoutes } from "./ui-server-reports.ts";
+import { gateHelpers } from "../plugins/reviewing-gate.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 /** What a browser that has not paired is shown, in place of the board. */
@@ -134,7 +135,7 @@ async function serve(): Promise<void> {
   const loop = startLoopMonitor();
   const settings = readTicketSettings();
   // The page is served by the enabled exposure plugin (`plugins/local`, unless the host file names another); it builds that and nothing else, so it reads no tracker key.
-  const active = await activatePlugins(settings.providers, defaultCatalog(), realPluginDeps({ env: process.env, stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones }), undefined, ["exposure"]);
+  const active = await activatePlugins(settings.providers, defaultCatalog(), realPluginDeps({ reviewing: gateHelpers(), env: process.env, stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones }), undefined, ["exposure"]);
   const log = (line: string) => process.stderr.write(`ticket:ui: ${line}\n`);
   const keyPath = boardKeyPath(settings.stateDir);
   const read = readConnections();
