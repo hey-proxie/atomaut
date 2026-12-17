@@ -17,35 +17,11 @@ import { SPOKEN_PERSONA } from "../../messaging/spoken.ts";
 import { startRefusal } from "../../mcp/server.ts";
 import { MCP_SERVER_NAME, MCP_TOOL_NAMES } from "../../mcp/tool-names.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
-import { type PoolContext, newPoolContext } from "../pool-context.ts";
-import { poolFixture } from "../pool-fixture.ts";
-import { ASSISTANT_TOOLS_FIRST, ASSISTANT_WRITES_ASK_FIRST, isLiaisonAssistant, keepLiaisonSeat, LIAISON_ASSISTANT_BRIEF, liaisonMcpConfig, liaisonTierOf, liaisonPaneEnv, liaisonSeatSettled, LIAISON_CONTEXT, LIAISON_EVERY_MS, LIAISON_FOLDER, LIAISON_IDLE_BEFORE_COMPACT_MS, LIAISON_ROSTER, LIAISON_SEAT } from "./seat.ts";
+import { boardSeat, createOf, logged, SESSION, startOf, VOICE, writesOf, type HostShape } from "./seat.test.support.ts";
+import { ASSISTANT_TOOLS_FIRST, ASSISTANT_WRITES_ASK_FIRST, isLiaisonAssistant, keepLiaisonSeat, LIAISON_ASSISTANT_BRIEF, liaisonMcpConfig, liaisonTierOf, liaisonPaneEnv, liaisonSeatSettled, LIAISON_EVERY_MS, LIAISON_ROSTER, LIAISON_SEAT } from "./seat.ts";
 
-const SESSION = "board-x";
-const VOICE = { provider: "voice", liveDelivery: ["liaison"] };
-const T0 = Date.UTC(2026, 11, 15, 10, 0, 0);
-/** The seat's last turn every test reads by default: none, so no test reads this machine's own transcripts. A compaction test sets its own. */
-let lastTurn: { cacheRead: number; model: string } | null = null;
-LIAISON_CONTEXT.lastTurn = () => lastTurn;
 const BRIEF = fileURLToPath(new URL("./brief.md", import.meta.url));
 const INTERRUPT = fileURLToPath(new URL("../../interrupt-session.ts", import.meta.url));
-
-const tracker = createFakeTracker();
-const source = { assigned: tracker.assigned, read: tracker.read, download: tracker.download, keywords: tracker.keywords };
-
-/** What a board's herdr is held by, when a test holds a sweep out. */
-type SeatOptions = Readonly<{ holding?: Promise<void> }>;
-
-/** What a test's host file holds: a ticket-only host's `tickets` block (the session, and `messaging` when it is given), or a host that declares a project. */
-type HostShape = Readonly<{ messaging?: unknown; project?: boolean }>;
-
-/**
- * The text of the host file for a host of the given shape.
- * @param shape what `tickets.messaging` holds, when anything, and whether the host declares a project
- */
-const hostText = (shape: HostShape): string => JSON.stringify({ clones: {}, ...(shape.project === true ? { primary: "app" } : {}), tickets: { port: 4899, herdrSession: SESSION, ...(shape.messaging === undefined ? {} : { messaging: shape.messaging }) } });
 
 /**
  * Sweep a board whose liaison reads `status` and say what it wrote.
@@ -95,89 +71,6 @@ async function switchedOffWhile(status: string) {
   board.advance(LIAISON_EVERY_MS);
   return { board, said: await logged(board.sweep) };
 }
-
-/**
- * A board's pool context over a recording herdr whose workspaces are `status`, labelled as a test sets them, and a host file the test rewrites with `setHost`. `agentless` are the labels `agent list` leaves out, as herdr does
- * for a workspace whose agent is gone. `advance` moves the clock; `sweep` runs the seat's keeper at the clock now and waits for it.
- * @param shape the host file's shape
- * @param options a promise every herdr call waits for, so a test can hold a sweep out
- */
-function boardSeat(shape: HostShape = { messaging: VOICE }, options: SeatOptions = {}) {
-  const { holding } = options;
-  let clock = T0;
-  const made = poolFixture({ keys: [], tickets: { herdrSession: SESSION }, now: () => clock });
-  const hostFile = join(made.root, "host.json");
-  writeFileSync(hostFile, hostText(shape));
-  const agentless = new Set<string>();
-  const trusted: string[] = [];
-  const failing: { listings: number[] } = { listings: [] };
-  let listings = 0;
-  const countListing = (): void => {
-    listings += 1;
-    if (failing.listings.includes(listings)) throw new Error("herdr did not answer");
-  };
-  const visibleAgents = (args: string[]): string => {
-    const answer = JSON.parse(made.herdr.run(args)) as { result: { agents: { workspace_id: string }[] } };
-    const hidden = new Set([...agentless].map((label) => workspaceOf(label)));
-    return JSON.stringify({ result: { agents: answer.result.agents.filter((agent) => !hidden.has(agent.workspace_id)) } });
-  };
-  const herdr = (args: string[]): string => {
-    if (args.includes("workspace") && args.includes("list")) countListing();
-    return args.includes("agent") && args.includes("list") ? visibleAgents(args) : made.herdr.run(args);
-  };
-  const workspaceOf = (label: string): string => {
-    const listed = (JSON.parse(made.herdr.run(["--session", SESSION, "workspace", "list"])) as { result: { workspaces: { label: string; workspace_id: string }[] } }).result.workspaces;
-    return listed.find((workspace) => workspace.label === label)?.workspace_id ?? "";
-  };
-  const ctx: PoolContext = newPoolContext(made.store, { settings: made.settings, source, hook: { node: "/node", bin: "/tool/versions/v0.273.0/src/bin.ts" }, codeHost: createFakeCodeHost(), herdr, hostFile, now: () => clock,
-    ...(holding === undefined ? {} : { herdrAsync: async (args: string[]) => { await holding; return herdr(args); } }),
-    wait: async () => {}, trustDirs: (dirs) => { trusted.push(...dirs); } });
-  const calls = (): string[][] => made.herdr.calls.filter((args) => !args.includes("list") && !(args.includes("read") && args.includes("pane")));
-  return {
-    ...made, ctx, hostFile, agentless, trusted, failing, calls, closing: made.herdr.closing, folder: join(made.settings.stateDir, LIAISON_FOLDER),
-    setHost: (next: HostShape) => writeFileSync(hostFile, hostText(next)),
-    advance: (ms: number) => { clock += ms; },
-    sweep: async () => { keepLiaisonSeat(ctx); await liaisonSeatSettled(ctx); },
-  };
-}
-
-/**
- * The lines the board's log got while `body` ran (the log is the process's standard error), those of the liaison.
- * @param body what runs while the log is read
- */
-async function logged(body: () => Promise<void>): Promise<string[]> {
-  const lines: string[] = [];
-  const original = process.stderr.write;
-  const capture = ((chunk: string | Uint8Array) => { lines.push(String(chunk)); return true; }) as typeof process.stderr.write;
-  await finishing(async () => { process.stderr.write = capture; await body(); }, () => { process.stderr.write = original; });
-  return lines.join("").split("\n").filter((line) => line.includes("liaison: ")).map((line) => line.replace(/^ticket:serve: /, ""));
-}
-
-/**
- * Run `body` and then `cleanup`, however `body` ends.
- * @param body what runs first
- * @param cleanup what runs after it
- */
-async function finishing(body: () => Promise<void>, cleanup: () => void): Promise<void> {
-  try {
-    await body();
-  } finally {
-    cleanup();
-  }
-}
-
-/**
- * The calls that open a workspace, start an agent or close a workspace, as the first words of each after the session.
- * @param calls the argv of each call
- */
-const writesOf = (calls: readonly string[][]): string[] => calls.map((args) => args.slice(2, 4).join(" "));
-
-/**
- * The call that created the seat's workspace, and the one that started its agent.
- * @param calls the argv of each call
- */
-const createOf = (calls: readonly string[][]): string[] => calls.find((args) => args[2] === "workspace" && args[3] === "create") ?? [];
-const startOf = (calls: readonly string[][]): string[] => calls.find((args) => args[2] === "agent" && args[3] === "start") ?? [];
 
 /**
  * The `--env` pairs of a `workspace create` call.
@@ -480,35 +373,3 @@ test("an assistant seat is started told to read back every write and wait for a 
   assert.doesNotMatch(readFileSync(LIAISON_ASSISTANT_BRIEF, "utf8"), /outside your own folder|never speak or write to anyone but the person/, "the brief does not narrow the rule, nor bar writing to others");
 });
 
-/** The writes of a seat started, then in `status` (idle by default) for `idleMs` over sweeps a minute apart, with its last turn `turn`. */
-async function writesWhenIdle(turn: { cacheRead: number; model: string } | null, { idleMs = LIAISON_IDLE_BEFORE_COMPACT_MS, status = "idle" } = {}): Promise<{ writes: string[]; prompts: string[][]; said: string[] }> {
-  lastTurn = turn;
-  const board = boardSeat();
-  await board.sweep();
-  board.status.set(LIAISON_SEAT, status);
-  const before = board.calls().length;
-  const said: string[] = [];
-  for (let waited = 0; waited <= idleMs; waited += LIAISON_EVERY_MS) {
-    board.advance(LIAISON_EVERY_MS);
-    said.push(...(await logged(board.sweep)));
-  }
-  lastTurn = null;
-  const after = board.calls().slice(before);
-  return { writes: writesOf(after), prompts: after.filter((args) => args[2] === "agent" && args[3] === "prompt"), said };
-}
-
-test("a liaison idle for two sweeps and over half its Sonnet window is compacted then, once, and said; the next order does not wait for it", async () => {
-  const { writes, prompts, said } = await writesWhenIdle({ cacheRead: 600_000, model: "claude-sonnet-5-5" });
-  assert.deepEqual(writes, ["agent prompt"]);
-  assert.deepEqual(prompts[0].slice(0, 2), ["--session", SESSION]);
-  assert.equal(prompts[0].at(-1), "/compact");
-  assert.deepEqual(said, [`liaison: compacted while idle, at 600000 tokens (session ${SESSION})`]);
-});
-
-test("a liaison is not compacted while working, before two idle sweeps, or under the threshold for its model", async () => {
-  assert.deepEqual((await writesWhenIdle({ cacheRead: 600_000, model: "claude-sonnet-5-5" }, { status: "working" })).writes, [], "working");
-  assert.deepEqual((await writesWhenIdle({ cacheRead: 600_000, model: "claude-sonnet-5-5" }, { idleMs: LIAISON_IDLE_BEFORE_COMPACT_MS - 2 * LIAISON_EVERY_MS })).writes, [], "idle for one sweep");
-  assert.deepEqual((await writesWhenIdle({ cacheRead: 130_000, model: "claude-sonnet-5-5" })).writes, [], "a Sonnet seat at 130k is under half its window");
-  assert.deepEqual((await writesWhenIdle(null)).writes, [], "no transcript to read");
-  assert.deepEqual((await writesWhenIdle({ cacheRead: 130_000, model: "claude-opus-5" })).writes, ["agent prompt"], "another model keeps the 120k threshold");
-});

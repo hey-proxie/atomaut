@@ -30,7 +30,8 @@ import { paneShellNotReady } from "../pool-start.ts";
 import { log, messageOf } from "../pool-state.ts";
 import { hasTicketOnlyShape } from "../ticket-only-shape.ts";
 import { compactThresholdFor } from "../seat-prompt/compact-threshold.ts";
-import { lastTurnIn, transcriptsOf } from "./seat-transcript.ts";
+import { LIAISON_CONTEXT, LIAISON_IDLE_BEFORE_COMPACT_MS } from "./seat-transcript.ts";
+export { LIAISON_CONTEXT, LIAISON_IDLE_BEFORE_COMPACT_MS } from "./seat-transcript.ts";
 import { seatFirstPrompt, seatStartFlags } from "./seat-launch.ts";
 
 /** The seat's name: its workspace's label and its agent's name, and the recipient `messaging/converse.ts` addresses (`RECIPIENT`; a test pins the two together). */
@@ -39,14 +40,6 @@ export const LIAISON_SEAT = "liaison";
 /** The least time between two sweeps: the pool's pass runs every 30 s, and a seat that keeps dying is started again at most once a minute, each time said in the log. */
 export const LIAISON_EVERY_MS = 60_000;
 
-/**
- * How long the seat is seen idle before the board compacts it: two sweeps, so a seat between the replies of one conversation is not compacted under the
- * person, and a compaction lands while nobody is waiting rather than in front of their next message (2026-12-17: the board compacted it before a spoken order, and the person heard nothing for most of a minute).
- */
-export const LIAISON_IDLE_BEFORE_COMPACT_MS = 2 * LIAISON_EVERY_MS;
-
-/** The seat's last turn (cache read, model) from the newest transcript for its `folder`; not the order path's reader, which loads the reviewer gate. A test replaces it. */
-export const LIAISON_CONTEXT: { lastTurn: (folder: string) => { cacheRead: number; model: string } | null } = { lastTurn: (folder) => lastTurnIn(transcriptsOf(folder)) };
 
 /** The roster the tool ships for a ticket-only host, and the brief it names, beside this file. */
 export const LIAISON_ROSTER = fileURLToPath(new URL("./sessions.json", import.meta.url));
