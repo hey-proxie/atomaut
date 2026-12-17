@@ -23,6 +23,10 @@ const TRAILING_STAMP = /(?:(?:^|\n)[ \t]*as of \d{2}:\d{2}Z)+\s*$/;
 const ISO_STAMP = /\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?/g;
 const CLOCK = /(?:\bas of )?\b(?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?Z?\b/gi;
 
+/** The longest a reply waits for the person to stop talking before it is said anyway. */
+export const HOLD_FOR_PERSON_MS = 20_000;
+/** How often a held reply looks again whether the person has stopped. */
+const HOLD_CHECK_MS = 100;
 export const EARCONS = Object.freeze({ wake: "Pop", ack: "Tink", sleep: "Bottle", bye: "Bottle" });
 /** What `ack: "spoken"` says, in turn, so that two messages in a row are not acknowledged in the same words. Short, so that the liaison's reply is not held behind it. */
 export const ACK_PHRASES = Object.freeze(["Got it.", "On it.", "One sec."]);
@@ -145,9 +149,20 @@ export class Speaker {
   /** Says `words`, or logs them when the project turned speech off. */
   async #say(words: string): Promise<Outcome> {
     const { settings, synthesis, log } = this.#ports;
+    if (words !== "" && settings.speak && this.#ports.isHearing()) await this.#waitForQuiet();
     if (words !== "" && settings.speak) return inTurn(this.#ports, (playback) => speakAloud(words, synthesis, playback));
     if (words !== "") log(`voice: not spoken: ${words}`);
     return { interrupted: false };
+  }
+
+  /**
+   * Waits while the person is talking, up to {@link HOLD_FOR_PERSON_MS}, so a reply does not start over them (2026-12-17: a reply to the first half of
+   * what they said started while they were still saying the second half). Short phrases are left out instead; a reply is held, because it is the answer.
+   */
+  async #waitForQuiet(): Promise<void> {
+    const { isHearing, sleep, now } = this.#ports;
+    const until = now() + HOLD_FOR_PERSON_MS;
+    while (isHearing() && now() < until) await sleep(HOLD_CHECK_MS);
   }
 }
 
