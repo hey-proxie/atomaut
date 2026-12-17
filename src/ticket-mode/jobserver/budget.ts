@@ -67,15 +67,14 @@ function share(asker: Asker, look: ReadLook, why: string): Budget {
   const others = new Set(look.ledger.map(holderOf));
   others.delete(holderOf(asker));
   const sharers = others.size + 1;
-  const { tokens, memory } = leasable(look, reserveOf(look.sample));
+  const { tokens, memory } = leasable(look);
   return { jobs: Math.max(1, Math.floor(tokens / sharers)), memoryBytes: Math.floor(memory / sharers), state: "busy", reason: `busy (${why}): a fair share of what is free, among ${sharers}` };
 }
 
 /** The budget of a calm host, as `look` reads it. PURE. */
 function allFree(look: ReadLook): Budget {
-  const reserve = reserveOf(look.sample);
-  const { tokens, memory } = leasable(look, reserve);
-  const kept = reserveWords(reserve);
+  const { tokens, memory } = leasable(look);
+  const kept = reserveWords(reserveOf(look.sample));
   const reason = `calm: all that is free${kept === "" ? "" : ` but ${kept}`} (${tokens} of ${look.sample.cores} cores, ${gigabytes(memory)})`;
   return { jobs: Math.max(1, tokens), memoryBytes: memory, state: "calm", reason };
 }
@@ -83,9 +82,10 @@ function allFree(look: ReadLook): Budget {
 /** What is kept for short work, in words, as `2 cores and 2.0 GB kept for short work` from its `tokens` and `memoryBytes`; nothing when nothing is kept. PURE. */
 export const reserveWords = ({ tokens, memoryBytes }: Reserve): string => (tokens === 0 && memoryBytes === 0 ? "" : `${tokens} core${tokens === 1 ? "" : "s"} and ${gigabytes(memoryBytes)} kept for short work`);
 
-/** The tokens and memory of `look` that a lease may take: what is free less the `reserve`, though never less than half the memory, so a host with little left is not given a lease of nothing. PURE. */
-function leasable(look: ReadLook, reserve: Reserve): Readonly<{ tokens: number; memory: number }> {
+/** The tokens and memory of `look` that a lease may take: what is free less the host's reserve, though never less than half the memory, so a host with little left is not given a lease of nothing. PURE. */
+function leasable(look: ReadLook): Readonly<{ tokens: number; memory: number }> {
   const { tokens, memory } = free(look);
+  const reserve = reserveOf(look.sample);
   return { tokens: Math.max(0, tokens - reserve.tokens), memory: Math.max(memory - reserve.memoryBytes, Math.floor(memory / 2)) };
 }
 
@@ -118,14 +118,17 @@ function tooManyJobs({ unit }: Asker, jobs: number, host: Cores): string | null 
 function shellTooMany(jobs: number, { cores, reserve }: Cores): string | null {
   const most = Math.max(1, cores - reserve.tokens);
   if (jobs <= most) return null;
-  return `asks for ${jobs} jobs, and ${reserve.tokens === 0 ? "the host has" : `a shell can be given at most ${most}: the host has`} ${cores} cores${reserve.tokens === 0 ? "" : ` and ${reserve.tokens} are kept for short work`}`;
+  const given = reserve.tokens === 0 ? "" : `a shell can be given at most ${most}: `;
+  const kept = reserve.tokens === 0 ? "" : ` and ${reserve.tokens} are kept for short work`;
+  return `asks for ${jobs} jobs, and ${given}the host has ${cores} cores${kept}`;
 }
 
 /** Why a run could never be given `jobs` of the `cores` of a host that keeps the `reserve`, or null. PURE. */
 function runTooMany(jobs: number, { cores, reserve }: Cores): string | null {
   const most = Math.max(1, cores - 1 - reserve.tokens);
   if (jobs <= most) return null;
-  return `asks for ${jobs} jobs, and a run can be given at most ${most}: the host has ${cores} cores and the run holds one${reserve.tokens === 0 ? "" : `, and ${reserve.tokens} are kept for short work`}`;
+  const kept = reserve.tokens === 0 ? "" : `, and ${reserve.tokens} are kept for short work`;
+  return `asks for ${jobs} jobs, and a run can be given at most ${most}: the host has ${cores} cores and the run holds one${kept}`;
 }
 
 /** Why `wanted` cannot be given to `asker` now, on `look`, or null when it fits. PURE. */
@@ -139,12 +142,12 @@ export function waitReason(asker: Asker, wanted: Wanted, look: Look): string | n
 /** Why `asker` must wait for the `jobs` wanted, on `look`, or null. PURE. */
 function shortOfTokens(asker: Asker, { jobs }: Wanted, look: ReadLook): string | null {
   const holdsNothing = !look.ledger.some((lease) => holderOf(lease) === holderOf(asker));
-  const tokens = Math.max(leasable(look, reserveOf(look.sample)).tokens, holdsNothing ? 1 : 0);
+  const tokens = Math.max(leasable(look).tokens, holdsNothing ? 1 : 0);
   return jobs > tokens ? `waits for CPU: asks for ${jobs} jobs, ${tokens} free` : null;
 }
 
 /** Why the `memoryBytes` wanted do not fit on `look`, or null. PURE. */
 function shortOfMemory({ memoryBytes }: Wanted, look: ReadLook): string | null {
-  const { memory } = leasable(look, reserveOf(look.sample));
+  const { memory } = leasable(look);
   return memoryBytes > memory ? `waits for memory: needs about ${gigabytes(memoryBytes)}, ${gigabytes(memory)} free` : null;
 }
