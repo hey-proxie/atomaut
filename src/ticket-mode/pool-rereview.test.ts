@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../plugins/fakes/reviewer.ts";
 import { poolFixture } from "./pool-fixture.ts";
+import { doorRefusedCopy } from "./pool-standoff-fixture.ts";
 import type { Outcome } from "./queue/queue-entries-and-outcomes.ts";
 import { logOf } from "./queue/run-log.ts";
 import { MAX_FEEDBACK_ROUNDS } from "./queue/queue-transitions.ts";
@@ -50,7 +51,7 @@ async function blockedRun({ held = true, rounds = 0, roundEnded = true }: { held
   /** The run's round that answers the block ends: the worker has edited and replied, and finished. */
   const endRound = () => fixture.store.set({ ...fixture.store.get(), entries: [{ ...entry(), phase: "finished", finishedAt: clock.ms }] });
   /** The reviewer of a re-review ends having posted nothing, as the door refuses a second `not convinced` at an equal patch. */
-  const settleRereview = async () => { reviewer.wrote(ref, null); await pool.reviewNewHeads(); };
+  const settleRereview = async () => { reviewer.wrote(ref, doorRefusedCopy()); await pool.reviewNewHeads(); };
   if (roundEnded) endRound();
   return { fixture, host, reviewer, pool, pull, url, ref, reply, entry, endRound, settleRereview };
 }
@@ -217,8 +218,8 @@ test("A11-235: a run handed back at the cap reads no replies on the sweeps that 
 
 test("A11-219: a re-review is logged as a round of the run's own, with how the block was answered, and at the cap the deciding agent's round is logged once, not a person (A11-495)", async () => {
   const { fixture, pool, pull, reply, settleRereview } = await blockedRun({ rounds: MAX_FEEDBACK_ROUNDS - 1 });
-  // The fixture's own queueing is the first event: this test is about what follows it.
-  const events = () => logOf(fixture.store.get(), "NBF-1").map(({ at: _at, ...event }) => event).slice(1);
+  // The fixture's own queueing is the first event: this test is about what follows it, leaving out the record of each refused re-review (A11-290).
+  const events = () => logOf(fixture.store.get(), "NBF-1").map(({ at: _at, ...event }) => event).slice(1).filter(({ kind }) => kind !== "rereview" && kind !== "standoff");
   pull.body = FIXED;
   await pool.reviewNewHeads();
   await settleRereview();

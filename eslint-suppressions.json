@@ -22037,7 +22037,7 @@
       "count": 11
     },
     "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 131
+      "count": 124
     },
     "clean-code-book/max-block-statements": {
       "count": 17
@@ -22055,7 +22055,7 @@
       "count": 17
     },
     "max-params": {
-      "count": 20
+      "count": 16
     }
   },
   "src/ticket-mode/pool-round-pulls.test.ts": {

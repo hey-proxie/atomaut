@@ -184,6 +184,16 @@ test("HEY-141: a re-review of a block that herdr's restart cut short is started 
   assert.deepEqual(run.said, [lostLine({ url, head }, "herdr", "re-reviewer")]);
 });
 
+test("HEY-145: a re-review whose look keeps the first one's time, long before herdr, is judged by when it was started, so one herdr's restart cut short is started again", async () => {
+  const run = await world();
+  const { url, key } = await startedPull(run, { turn: "gone", reviews: [{ ...BLOCK, at: 0 }] });
+  const look = run.memory.looks.get(key)!;
+  run.memory.looks.set(key, { ...look, at: 1, startedAt: look.at });
+  run.memory.rereviewed.add(key);
+  await run.pass(HERDR);
+  assert.deepEqual(run.rereviewed, [url]);
+});
+
 test("HEY-141: a re-review started a review's lease or more before herdr is taken to have ended, and so is one with herdr's start unread", async () => {
   const old = await world();
   const lost = await startedPull(old, { turn: "gone", at: HERDR_STARTED_MS - REVIEW_LEASE_MS, reviews: [{ ...BLOCK, at: 0 }] });
@@ -286,6 +296,14 @@ async function endedWithVerdict(run: Awaited<ReturnType<typeof world>>, writtenA
   run.reviewer.wrote({ pr: pull.url, head: pull.head }, file);
   return { ...pull, file };
 }
+
+test("HEY-145: a verdict an earlier reviewer of the re-review wrote is not posted as the lost stand-in's", async () => {
+  const run = await world();
+  const { url, key } = await endedWithVerdict(run, BEFORE + 1000);
+  run.memory.looks.set(key, { at: BEFORE, startedAt: BEFORE + 2000, body: "" });
+  await run.pass(HERDR);
+  assert.deepEqual(run.reviewed, [url]);
+});
 
 test("HEY-141: a verdict written since the reviewer started is posted through the door, and no fresh reviewer is started", async () => {
   const run = await world();

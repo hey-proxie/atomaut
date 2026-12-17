@@ -385,3 +385,8 @@ test("HEY-100: a re-review a person asked for with nothing new written says so, 
   assert.ok(!bare.includes("since that review ,"), bare);
   assert.ok(rereviewWords({ ...ask, replies: [{ author: "w", url: "u", text: "t" }] }).includes("since that review a reply has been posted to it"));
 });
+
+test("HEY-145: a re-review of a block is told to keep its refused verdict file where the board reads it, or a refused verdict reads as none and the head is re-reviewed again", () => {
+  const words = rereviewWords({ number: 7, head: "a1b2c3d4e5f6", pr: "u", roleFile: "r.md", replies: [], doneWhen: null });
+  assert.match(words, /at the top of your checkout and never in `\/tmp`/);
+});

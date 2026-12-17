@@ -11,6 +11,7 @@ import { latestOutcomes, outcomesPath, readOutcomes } from "./outcomes/outcome-r
 import { execFileSync } from "node:child_process";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
+import { doorRefusedCopy } from "./pool-standoff-fixture.ts";
 import { stopVerdict } from "./hook.ts";
 import { isParked, publishable, rebaseNote, runStatus, terminalLink, waitNote } from "./board-view/pull-status-and-notes.ts";
 import { checkNote, promptNote, reasonOf } from "./board-view/run-reason.ts";
@@ -4227,6 +4228,7 @@ test("A11-156, A11-235: a head is re-reviewed by reply once, and again only by a
   await ctx.pool.reviewNewHeads();
   assert.equal(starts.length, 1);
   // The re-reviewer ends having posted nothing (its not-convinced was refused by the door), and is closed.
+  control.file = doorRefusedCopy();
   end();
   await ctx.pool.reviewNewHeads();
   assert.equal(control.open, false, "closed once its turn ended");
@@ -4251,7 +4253,7 @@ test("A11-156: an unconvinced re-review is not read as a lost verdict: no repost
   const logged = await captureStderr(async () => {
     await ctx.pool.reviewNewHeads();
     end();
-    control.file = "/checkout/verdict.md";
+    control.file = doorRefusedCopy();
     await ctx.pool.reviewNewHeads();
     await ctx.pool.reviewNewHeads();
   });

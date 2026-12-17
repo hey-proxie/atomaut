@@ -24,7 +24,7 @@ import type { Restart } from "../pool-resume.ts";
 import { restartLostRereview, restartLostReviewer, type HandReview } from "../pool-review-by-hand.ts";
 import { adoptRememberedReviewers, oneLookAtATime } from "../pool-reviewers.ts";
 import { log } from "../pool-state.ts";
-import { answerableReview, reviewPostedAt, splitHeadKey, type ReviewerPort, type ReviewerRef, type ReviewState } from "../reviewer-port.ts";
+import { answerableReview, reviewPostedAt, splitHeadKey, type ReviewerPort, type ReviewerRef, type ReviewState, startOfLook } from "../reviewer-port.ts";
 
 /** How long the board waits for herdr's listing, in ms, as the resume of the runs does. */
 const LISTING_MS = 30_000;
@@ -135,7 +135,7 @@ function rereviewStartedAt(pass: Pass, key: string, state: ReviewState): number 
   const answered = answerableReview(state.reviews, state.head);
   const look = ctx.reviewerMemory.looks.get(key);
   if (!ctx.reviewerRereviewed.has(key) || answered === null || look === undefined) return null;
-  return look.at > answered.at ? look.at : null;
+  return look.at > answered.at ? startOfLook(look) : null;
 }
 
 /** Whether a start at `at` was less than a review's claim lease before the herdr restart of `pass`. An instance's restart takes no pane, so no start is. */
@@ -149,7 +149,8 @@ function isJustBeforeHerdr(pass: Pass, at: number): boolean {
 /** Posts through the door the verdict the reviewer for `ref`, lost in `pass`, had written since it started, and answers whether it is now on the pull request: a reviewer that wrote one ran to its end, and its head is not reviewed again. */
 async function postWrittenVerdict(pass: Pass, ref: ReviewerRef): Promise<boolean> {
   const { ctx, reviewer, restart, seams } = pass;
-  const started = ctx.reviewerMemory.looks.get(`${ref.pr}@${ref.head}`)?.at;
+  const look = ctx.reviewerMemory.looks.get(`${ref.pr}@${ref.head}`);
+  const started = look === undefined ? undefined : startOfLook(look);
   const file = reviewer.verdictFileOf(ref);
   if (started === undefined || file === null || !isWrittenSince(file, started)) return false;
   const posted = "posted" in await reviewer.repostVerdict(ref, file);
@@ -177,7 +178,8 @@ async function isPaneGone(pass: Pass, ref: ReviewerRef): Promise<boolean> {
 
 /** Whether the reviewer for the head of `ref` in `ctx` was started before herdr, which started at `herdrStartedMs`. */
 function startedBeforeHerdr({ ctx, herdrStartedMs }: Pass, ref: ReviewerRef): boolean {
-  const started = ctx.reviewerMemory.looks.get(`${ref.pr}@${ref.head}`)?.at;
+  const look = ctx.reviewerMemory.looks.get(`${ref.pr}@${ref.head}`);
+  const started = look === undefined ? undefined : startOfLook(look);
   return started !== undefined && herdrStartedMs !== null && started < herdrStartedMs;
 }
 

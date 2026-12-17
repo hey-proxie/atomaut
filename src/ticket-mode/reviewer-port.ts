@@ -180,6 +180,9 @@ export function standingBlock(reviews: readonly Review[], head: string): Review 
   return newest?.state === "CHANGES_REQUESTED" ? newest : null;
 }
 
+/** Whether the reviewer has posted, among `reviews`, one on `head` at `since` (epoch ms) or after, in any state {@link reviewPostedAt} counts: what a re-review, whose head carries the review it answers, is judged by (HEY-145). PURE. */
+export const reviewPostedSince = (reviews: readonly Review[], head: string, since: number): boolean => reviewPostedAt(reviews.filter((review) => review.at >= since), head);
+
 /**
  * Whether the reviewer has a review on `head` that was posted, in any state the door posts, including one a person dismissed (A11-83). A dismissed
  * review is one the reviewer posted: re-posting its verdict would undo the dismissal, so the verdict is not unposted. A review on an earlier head says
@@ -188,6 +191,9 @@ export function standingBlock(reviews: readonly Review[], head: string): Review 
 export function reviewPostedAt(reviews: readonly Review[], head: string): boolean {
   return reviews.some((r) => isReviewerAuthor(r.author) && r.commit === head && (r.state === "APPROVED" || r.state === "CHANGES_REQUESTED" || r.state === "DISMISSED" || asksForDecision(r)));
 }
+
+/** Whether a re-review of the head may yet answer `verdict`: a block, or a `needs a decision` (HEY-82). An approval ends it. PURE. */
+export const mayBeAnswered = (verdict: Verdict | null): boolean => verdict === "not-convinced" || verdict === "needs-decision";
 
 /** The words a reviewer's review states read as on the board (A11-119). A review in any other state is no verdict. */
 const REVIEW_WORDS: Readonly<Record<string, ReviewWord>> = { APPROVED: "approved", CHANGES_REQUESTED: "changes requested", DISMISSED: "dismissed" };
@@ -298,9 +304,10 @@ export function reviewerMemoryPath(stateDir: string): string {
  * What a re-post of a reviewer's verdict has done for one `url@head` (A11-83): how many attempts were made, and the reason the last one was refused.
  * Kept on disk, so a restart does not reset the count. `fresh` is set once the pool has started a FRESH reviewer for the head after the first one ended with no verdict file and its one
  * prompt came to nothing (A11-459): a head gets one, and a second ending with no file is the failure the run says. `retryAt` is set once the pool has given up on the head's verdict that way (A11-485): at that time (epoch ms) it starts
- * the cycle again with a fresh reviewer, so a give-up is moved on by the pool and never parked for a person. On disk, so a restart keeps the retry.
+ * the cycle again with a fresh reviewer, so a give-up is moved on by the pool and never parked for a person. On disk, so a restart keeps the retry. `since` is set on the record of a RE-REVIEW's verdict (HEY-145): the time of the
+ * look of the re-review it belongs to, which tells it from a first review's record and from an earlier re-review's.
  */
-export type Repost = { attempts: number; reason?: string; fresh?: true; retryAt?: number };
+export type Repost = { attempts: number; reason?: string; fresh?: true; retryAt?: number; since?: number };
 
 /**
  * What a reviewer was started against for one `url@head` (A11-235): when it started, and the pull request body it was started with. A description edit is not a new head, so this is what a later look compares
@@ -309,8 +316,9 @@ export type Repost = { attempts: number; reason?: string; fresh?: true; retryAt?
  * with (A11-290), kept the same way: a planner's amendment of a decision is a new decision too, and a look without it is never re-reviewed for the plan. `decided` is the lines of the ticket's Decisions that changed and so summoned this re-review (A11-290),
  * absent for a start no Decisions change summoned: a re-review that stays not convinced after them is a stand-off the planner is shown at once. `rereview` is what a re-review's brief was told had
  * answered the review (HEY-141), so a re-review a restart took is briefed with it again: the look then holds the description and the Decisions as that start saw them, and no later comparison finds the change.
+ * A re-review started again with that same brief keeps the look it stands in for (HEY-145), so what arrived since is still new to a later comparison, and `startedAt` then says when the reviewer that runs now was started.
  */
-export type Look = { at: number; body: string; decisions?: string; plan?: string; decided?: string; asked?: string; rereview?: ReviewBrief["rereview"] };
+export type Look = { at: number; startedAt?: number; body: string; decisions?: string; plan?: string; decided?: string; asked?: string; rereview?: ReviewBrief["rereview"] };
 
 /**
  * What herdr's refusals to start the reviewer for one `url@head` have come to (A11-241): herdr's reason for the last one, and how many in a row gave that same reason. A different reason starts the count again at 1.
@@ -368,7 +376,7 @@ export function readReviewerMemory(path: string): { memory: ReviewerMemory; unre
     const lookOf = (value: unknown): value is Look => value !== null && typeof value === "object" && Number.isFinite((value as Look).at) && typeof (value as Look).body === "string"
       && ((value as Look).decisions === undefined || typeof (value as Look).decisions === "string") && ((value as Look).plan === undefined || typeof (value as Look).plan === "string")
       && ((value as Look).decided === undefined || typeof (value as Look).decided === "string") && ((value as Look).asked === undefined || typeof (value as Look).asked === "string")
-      && ((value as Look).rereview === undefined || Array.isArray((value as Look).rereview?.replies));
+      && isReadableRereview(value as Look);
     // `refusals` is absent in a file written before A11-241, and in one for a pool whose starts herdr never refused. One that is not the right shape is left out like a `look`: its head is then refused again from a count of 1.
     const refusalOf = (value: unknown): value is StartRefusal => value !== null && typeof value === "object" && typeof (value as StartRefusal).reason === "string"
       && Number.isInteger((value as StartRefusal).count) && (value as StartRefusal).count >= 1;
@@ -376,7 +384,8 @@ export function readReviewerMemory(path: string): { memory: ReviewerMemory; unre
     const carriedOf = (value: unknown): value is Carried => value !== null && typeof value === "object" && typeof (value as Carried).from === "string" && typeof (value as Carried).review === "string"
       && Number.isFinite((value as Carried).at) && ((value as Carried).asked === undefined || Number.isFinite((value as Carried).asked));
     const repost = (value: any) => value !== null && typeof value === "object" && Number.isInteger(value.attempts) && value.attempts >= 0
-      && (value.reason === undefined || typeof value.reason === "string") && (value.fresh === undefined || value.fresh === true) && (value.retryAt === undefined || Number.isFinite(value.retryAt));
+      && (value.reason === undefined || typeof value.reason === "string") && (value.fresh === undefined || value.fresh === true) && (value.retryAt === undefined || Number.isFinite(value.retryAt))
+      && (value.since === undefined || Number.isFinite(value.since));
     const isMalformedMemory = data === null || typeof data !== "object" || data.heads === null || typeof data.heads !== "object"
       || !Object.values(data.heads).every((head) => typeof head === "string") || !strings(data.started) || !strings(data.resumed) || !strings(rereviewed)
       || reposts === null || typeof reposts !== "object" || !Object.values(reposts).every(repost);
@@ -399,6 +408,13 @@ export function readReviewerMemory(path: string): { memory: ReviewerMemory; unre
 function startsOf(value: unknown): ReviewerStart[] {
   return Array.isArray(value) ? value.filter(isReviewerStart) : [];
 }
+
+/** Whether what a look keeps of a re-review reads as one: `rereview`, what had answered the review, and `startedAt`, when the reviewer that runs now was started. PURE. */
+const isReadableRereview = ({ rereview, startedAt }: Look): boolean =>
+  (rereview === undefined || Array.isArray(rereview?.replies)) && (startedAt === undefined || Number.isFinite(startedAt));
+
+/** When the reviewer a look is of was started: later than the look's own time, `at`, for a re-review that stands in for an earlier one and keeps its look, which `startedAt` says (HEY-145). PURE. */
+export const startOfLook = ({ at, startedAt }: Look): number => startedAt ?? at;
 
 /** Writes the memory whole, through a temporary file renamed over the last one, so a write that stops midway leaves that last one. */
 export function writeReviewerMemory(path: string, memory: ReviewerMemory): void {

@@ -8,6 +8,9 @@ import { createFakeReviewer } from "../plugins/fakes/reviewer.ts";
 import { newPoolContext } from "./pool-context.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { resumeAfterRestart, type RestartReads } from "./pool-resume.ts";
+import type { HostView } from "./host-pressure/admission.ts";
+import { GB, hostSample } from "./host-pressure/samples.test.support.ts";
+import { reviewNewHeads } from "./pool-reviewers.ts";
 import { reviewByHand } from "./pool-review-by-hand.ts";
 import { reviewerRestartsOf } from "./reviewer-after-restart/restart-reviewers.ts";
 import { loadReviewerGate, REVIEWER_LOGIN, writeReviewerMemory } from "./reviewer-port.ts";
@@ -15,8 +18,8 @@ import { loadReviewerGate, REVIEWER_LOGIN, writeReviewerMemory } from "./reviewe
 const REPO = "a11ign/nbl-ui-netbox";
 const HEAD = "h1";
 
-/** A board with the reviewer on and pull request 1 open at `HEAD`, whose started reviewer is gone, and herdr's start as `held` says it. */
-async function board() {
+/** A board with the reviewer on and pull request 1 open at `HEAD`, whose started reviewer is gone, and herdr's start as `held` says it. `over` replaces what the pool context is made with. */
+async function board(over: Partial<Parameters<typeof newPoolContext>[1]> = {}) {
   await loadReviewerGate();
   const held = { herdr: "1" };
   const restartReads: RestartReads = { bootId: () => "boot-1", herdrStart: () => held.herdr };
@@ -26,7 +29,7 @@ async function board() {
   const reviewer = createFakeReviewer();
   await reviewer.load();
   const ctx = newPoolContext(fixture.store, { settings: fixture.settings, source: { assigned: async () => [], read: async () => { throw new Error("unused"); }, download: async () => [] }, codeHost: host,
-    hook: { node: "n", bin: "b" }, restartReads, reviewer, herdr: fixture.herdr.run, now: () => 100_000 });
+    hook: { node: "n", bin: "b" }, restartReads, reviewer, herdr: fixture.herdr.run, now: () => 100_000 , ...over});
   ctx.reviewerStarted.add(`${url}@${HEAD}`);
   const pass = (): Promise<string> => loggedBy(async () => {
     await resumeAfterRestart(ctx, new Map());
@@ -90,4 +93,46 @@ test("HEY-141: a reviewer only the memory file knows of, one `ticket:review` sta
   writeReviewerMemory(run.ctx.reviewerFile, { ...run.ctx.reviewerMemory, heads: new Map(), started: new Set([`${run.url}@${HEAD}`]) });
   await run.pass();
   assert.equal(run.reviewer.briefs.length, 1);
+});
+
+test("HEY-145: a re-review the board starts again after a restart counts its own attempts, not those of the reviewer the restart took", async () => {
+  const run = await board();
+  const key = `${run.url}@${HEAD}`;
+  run.host.pullAt(run.url)!.reviews = [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: HEAD, at: 1000 }];
+  run.ctx.reviewerRereviewed.add(key);
+  run.ctx.reviewerMemory.looks.set(key, { at: 2000, body: "", rereview: { replies: [{ author: "worker-bot", url: `${run.url}#c1`, text: "answered" }] } });
+  run.ctx.reviewerReposts.set(key, { attempts: 2, reason: "no verdict", since: 2000 });
+  await run.pass();
+  run.held.herdr = String(Number(process.hrtime.bigint() / 1000n) - 50_000_000);
+  await run.pass();
+  assert.deepEqual(run.reviewer.started, [{ pr: run.url, head: HEAD }]);
+  assert.equal(run.ctx.reviewerReposts.has(key), false);
+  assert.equal(run.ctx.reviewerMemory.looks.get(key)?.at, 2000, "the re-review it stands in for keeps its look");
+});
+
+/** A host with `free` GB available and one lease held, so it is not one with nothing under way, which always starts one. */
+const hostWith = (free: number): HostView => ({
+  sample: hostSample({ at: 100_000, availableBytes: free * GB }),
+  state: { state: "calm", why: "nothing stalls", quiet: 0 },
+  ledger: [{ id: "l", unit: null, name: "shell", jobs: 0, memoryBytes: 0, pid: 1, at: 0, baselineBytes: 0 }],
+  peaks: {},
+});
+
+test("HEY-145: a re-review the board restarts when the host has no room keeps its look, and counts its own attempts once it starts", async () => {
+  let free = 0.5;
+  const run = await board({ hostView: () => hostWith(free) });
+  const key = `${run.url}@${HEAD}`;
+  run.host.pullAt(run.url)!.reviews = [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: HEAD, at: 1000 }];
+  run.ctx.reviewerRereviewed.add(key);
+  run.ctx.reviewerMemory.looks.set(key, { at: 2000, body: "", rereview: { replies: [{ author: "worker-bot", url: `${run.url}#c1`, text: "answered" }] } });
+  run.ctx.reviewerReposts.set(key, { attempts: 2, reason: "no verdict", since: 2000 });
+  await run.pass();
+  run.held.herdr = String(Number(process.hrtime.bigint() / 1000n) - 50_000_000);
+  await run.pass();
+  assert.deepEqual(run.reviewer.started, [], "no room");
+  free = 64;
+  await reviewNewHeads(run.ctx);
+  assert.deepEqual(run.reviewer.started, [{ pr: run.url, head: HEAD }]);
+  assert.equal(run.ctx.reviewerMemory.looks.get(key)?.at, 2000);
+  assert.equal(run.ctx.reviewerReposts.has(key), false);
 });
