@@ -11,7 +11,8 @@ import { FakeProcesses } from "./fake-processes.ts";
 import { fakeServers } from "./fake-servers.ts";
 import { fakeClaude } from "./fake-claude.ts";
 import { Front, PASS, SELF } from "./front.ts";
-import { create, createVoiceProvider, frontOf, onboardSteps, pair } from "./index.ts";
+import { create, createVoiceProvider, frontOf, onboardSteps, pair, voiceMatchFor } from "./index.ts";
+import { writeVoiceprint } from "./voiceprint.ts";
 import { readMicrophoneState } from "./microphone-state.ts";
 import { realSleep } from "./seams.ts";
 import { WAKE_PHRASES } from "./send.ts";
@@ -188,6 +189,17 @@ test("HEY-71: with speak off the listener does not wait for Kokoro, which it is 
 test("voiceprint on with no voiceprint enrolled is refused by name, saying to run enrol.ts, before the microphone opens", () => {
   const stateDir = join(scratch, "no-print");
   assert.throws(() => create({ voiceprint: "on" }, fakePluginDeps({ stateDir })), (error: Error & { refusal?: boolean }) => error.refusal === true && /run plugins\/voice\/enrol\.ts/.test(error.message));
+});
+
+test("a voiceprint recorded through another capture than the listener's is set aside, said once in the log with how to enrol again, so it cannot drop the enrolled person", () => {
+  const stateDir = join(scratch, "other-capture");
+  writeVoiceprint(stateDir, [1, 0], "ffmpeg");
+  const logged: string[] = [];
+  const settings = { voiceprint: "on", voiceprintThreshold: 0.35, capture: "helper" } as const;
+  assert.deepEqual(voiceMatchFor({ stateDir, log: (line) => logged.push(line) }, settings), {});
+  assert.deepEqual(logged, ["voice: the voiceprint was recorded through ffmpeg, and the listener hears through helper, so it is not used: enrol again with agent-org voice:enrol --helper"]);
+  assert.deepEqual(voiceMatchFor({ stateDir, log: (line) => logged.push(line) }, { ...settings, voiceprint: "off" }), {});
+  assert.equal(logged.length, 1);
 });
 
 test("HEY-72: capture helper is refused by name where there is no Mac, as a refusal that no restart mends, and touches nothing", { skip: process.platform === "darwin" }, () => {
