@@ -7,6 +7,7 @@ import { utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createFakeCodeHost, fakePullUrl } from "../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../plugins/fakes/reviewer.ts";
+import type { Reviewer } from "../plugins/contracts/reviewer.ts";
 import type { PullFeedback } from "../plugins/contracts/code-host.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { herdrName } from "./pool.ts";
@@ -33,16 +34,18 @@ async function logged(act: () => Promise<void>): Promise<string[]> {
   return written;
 }
 
+/** The fake reviewer with its `start` replaced by `start`. */
+const reviewerStartingWith = (start: Reviewer["start"]): ReturnType<typeof createFakeReviewer> => ({ ...createFakeReviewer(), start });
+
 /**
  * NBF-1 as the board holds it once its worker opened pull request 1 (`opened`, unless a test says it did not), wrote `working` waiting on it `until` and went idle, over a host whose pull request has `settled` checks and `feedback`. The reviewer is
- * on unless `reviewerOn` is false. `until` is what the wait waits for.
+ * on unless `reviewerOn` is false, and is `reviewer` when a test makes it. `until` is what the wait waits for.
  */
-async function waitingOnOwn({ settled = true, feedback = {}, until = "merged", opened = true, reviewerOn = true }: { settled?: boolean; feedback?: Partial<PullFeedback>; until?: "merged" | "reviewed"; opened?: boolean; reviewerOn?: boolean } = {}) {
+async function waitingOnOwn({ settled = true, feedback = {}, until = "merged", opened = true, reviewerOn = true, reviewer = createFakeReviewer() }: { settled?: boolean; feedback?: Partial<PullFeedback>; until?: "merged" | "reviewed"; opened?: boolean; reviewerOn?: boolean; reviewer?: ReturnType<typeof createFakeReviewer> } = {}) {
   await loadReviewerGate();
   let clock = T0;
   const host = createFakeCodeHost("worker-bot");
   const { url } = host.seedPull(REPO, 1, { head: HEAD, settled, trust: "inside", feedback });
-  const reviewer = createFakeReviewer();
   await reviewer.load();
   const made = poolFixture({ now: () => clock, tickets: { reviewer: "atomic", drafts: false } });
   const pool = made.restart({ codeHost: host, ...(reviewerOn ? { reviewer } : {}) });
@@ -136,4 +139,23 @@ test("HEY-155: the reviewer's changes-requested verdict on the waited pull reque
   assert.equal(run.prompts().length, 1, "told once, at the next read");
   assert.match(run.prompts()[0], new RegExp(`^A pull request you wait on or opened needs you: ${REPO.replace("/", "\\/")} #1 has a review asking for changes on its current head\\. `));
   assert.equal(fakePullUrl(REPO, 1), run.url);
+});
+
+test("HEY-155: a start that never answers does not hold back the trouble prompt to the worker, and is not asked again meanwhile", async () => {
+  let asks = 0;
+  const reviewer = reviewerStartingWith(async () => { asks += 1; return new Promise<never>(() => {}); });
+  const run = await waitingOnOwn({ feedback: { conflicting: true }, reviewer });
+  await run.passes(8);
+  assert.equal(run.prompts().length, 1, "a conflict at a green head is told to the worker though a start is under way");
+  assert.equal(asks, 1, "and the head whose start is under way is not asked for again, though eight minutes have passed");
+});
+
+test("HEY-155: a start the host refuses is asked for again once in five minutes, not every minute", async () => {
+  let asks = 0;
+  const reviewer = reviewerStartingWith(async () => { asks += 1; return { refusal: "no seat is free for a reviewer" }; });
+  const run = await waitingOnOwn({ reviewer });
+  await run.passes(4);
+  assert.equal(asks, 1, "four minutes of reads: one ask");
+  await run.passes(2);
+  assert.equal(asks, 2, "and once more after five minutes");
 });

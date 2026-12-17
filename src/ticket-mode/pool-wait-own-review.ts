@@ -19,20 +19,51 @@ import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
 /** A pull request a run waits on to merge, as it stands at the head the review is owed for. */
 type OwedReview = Readonly<{ url: string; head: string }>;
 
+/** One ask for the review of a head: when it was made, and whether it is still under way. */
+type Ask = { at: number; underWay: boolean };
+
+/** The least time between two asks for the review of one head: five minutes. A start the host refuses is counted by the pool's refusal figures, so a read every minute must not ask every minute. */
+const ASK_EVERY_MS = 5 * 60_000;
+
 /** What the board said of each pull request head, by pool: a refusal or an answer is said once for each `url@head`, so a read every minute does not fill the log. */
 const SAID = new WeakMap<PoolContext, Set<string>>();
 
+/** When each head was last asked for, and whether that ask is still under way, by pool: the ask does not hold the wait watch, so a read must not start a second ask for a head whose first has not ended. */
+const ASKED = new WeakMap<PoolContext, Map<string, Ask>>();
+
 /**
- * Ask the pool to start the reviewer of each pull request `entry` waits on to merge that is owed one (HEY-155), through {@link reviewByHand}. A refusal (a board with no reviewer, a head whose required checks have not settled green) and any other
- * error is said in the log once for each head, and does not stop the wait watch: the next read asks again.
+ * Ask the pool to start the reviewer of each pull request `entry` waits on to merge that is owed one (HEY-155), through {@link reviewByHand}. THE CALLER DOES NOT WAIT FOR IT: a start can wait for a sweep's look and for herdr, and the watch's
+ * prompt to the worker and its hour must not wait with it. A head is asked for once in {@link ASK_EVERY_MS}, and never while its last ask is under way. A refusal (a board with no reviewer, a head whose required checks have not settled green) and
+ * any other error is said in the log once for each head, and does not stop the wait watch.
  *
  * @param ctx the pool
  * @param entry the run, read after its pull requests were
  * @param reads what the host said of each pull request the run watches, by address
  */
-export async function startOwedReviews(ctx: PoolContext, entry: Entry, reads: ReadonlyMap<string, PullFeedback>): Promise<void> {
-  for (const owed of owedReviews(entry, reads, ctx.reviewerStarted)) await startOwedReview(ctx, entry, owed);
+export function startOwedReviews(ctx: PoolContext, entry: Entry, reads: ReadonlyMap<string, PullFeedback>): void {
+  for (const owed of owedReviews(entry, reads, ctx.reviewerStarted)) askOnce(ctx, entry, owed);
 }
+
+/**
+ * Start the ask for `owed` unless its head was asked for lately or its last ask is under way.
+ *
+ * @param ctx the pool
+ * @param entry the run
+ * @param owed the pull request and head
+ */
+function askOnce(ctx: PoolContext, entry: Entry, owed: OwedReview): void {
+  const asked = ASKED.get(ctx) ?? new Map<string, Ask>();
+  ASKED.set(ctx, asked);
+  const key = `${owed.url}@${owed.head}`;
+  const last = asked.get(key);
+  if (last !== undefined && isRecentOrUnderWay(last, ctx.now())) return;
+  const ask = { at: ctx.now(), underWay: true };
+  asked.set(key, ask);
+  void startOwedReview(ctx, entry, owed).finally(() => { ask.underWay = false; });
+}
+
+/** Whether `ask` is not over, or ended less than {@link ASK_EVERY_MS} before `now`. PURE. */
+const isRecentOrUnderWay = (ask: Ask, now: number): boolean => ask.underWay || now - ask.at < ASK_EVERY_MS;
 
 /**
  * The pull requests of `entry` that are owed a review now: ones the run's `working` note waits on `until: "merged"` and that are its own (opened by it, or listed by its outcome), read open at a head with no failing or unsettled required
@@ -42,16 +73,20 @@ export async function startOwedReviews(ctx: PoolContext, entry: Entry, reads: Re
  * @param reads what the host said of each pull request the run watches, by address
  * @param started the `url@head` of each head the pool started a reviewer for
  */
-export function owedReviews(entry: Entry, reads: ReadonlyMap<string, PullFeedback>, started: ReadonlySet<string>): readonly OwedReview[] {
+function owedReviews(entry: Entry, reads: ReadonlyMap<string, PullFeedback>, started: ReadonlySet<string>): readonly OwedReview[] {
   const own = new Set(pullsOf(entry).map(({ url }) => url));
   const waited = (entry.working?.waits ?? []).flatMap((wait) => (wait.kind === "pullRequest" && wait.until === "merged" && own.has(wait.url) ? [wait.url] : []));
   return [...new Set(waited)].flatMap((url) => {
     const read = reads.get(url);
     const head = read?.head ?? null;
-    const clear = read?.state === "open" && head !== null && read.failing.length === 0 && (read.pendingRequired ?? []).length === 0 && !read.verdictAtHead;
-    return clear && !started.has(`${url}@${head}`) ? [{ url, head }] : [];
+    const owed = read !== undefined && head !== null && isOpenGreenAndUnruled(read);
+    return owed && !started.has(`${url}@${head}`) ? [{ url, head }] : [];
   });
 }
+
+/** Whether `read` is an open pull request with no required check failing or unconcluded and no verdict at its head. PURE. */
+const isOpenGreenAndUnruled = (read: PullFeedback): boolean => read.state === "open" && read.failing.length === 0 && (read.pendingRequired ?? []).length === 0 && !read.verdictAtHead;
+
 
 async function startOwedReview(ctx: PoolContext, entry: Entry, { url, head }: OwedReview): Promise<void> {
   const who = entry.ticket.key;

@@ -104,7 +104,7 @@ async function readAndTell(ctx: PoolContext, started: Entry): Promise<void> {
   const troubles = await troublesOf(ctx, started, self);
   const entry = ctx.store.get().entries.find((each) => each.ticket.key === started.ticket.key);
   if (entry === undefined || !isStillWaiting(ctx, entry)) return;
-  await startOwedReviews(ctx, entry, troubles.reads);
+  startOwedReviews(ctx, entry, troubles.reads);
   const before = entry.working?.fed ?? {};
   const fresh = [...troubles.found].filter(([url, trouble]) => !wasTold(before[url], trouble));
   const refusal = await tellWorker(ctx, entry, fresh);
