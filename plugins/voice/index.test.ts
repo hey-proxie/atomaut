@@ -256,7 +256,7 @@ test("ack front, through the provider: the front starts when listening starts, a
   assert.equal(claude.killed(), 1, "ended with the listener");
 });
 
-test("ack front: a message the front passes on reaches the liaison told what the person already heard, so it does not say a holding line of its own", async () => {
+test("ack front: the message the front passes on reaches the liaison as the very value the inbound minted, unchanged, so the board's chairman check takes it", async () => {
   const claude = fakeClaude([`${PASS} Let me check the board.`]);
   const front = new Front({ processes: claude.processes, claude: "/bin/claude", folder: join(scratch, "front-pass"), log: () => {}, wait: () => new Promise(() => {}) });
   const servers = fakeServers({ transcript: () => "hey claude what is ready" });
@@ -267,9 +267,10 @@ test("ack front: a message the front passes on reaches the liaison told what the
   });
   const controller = new AbortController();
   const forwarded: unknown[] = [];
+  const minted: unknown[] = [];
   const done = provider.listen?.({
-    inbound: { handle: () => ({ action: "drop", reason: "" }), accept: (event) => ({ action: "forward", accepted: event as never }) },
-    offsets: { read: () => undefined, write: () => {} }, chairman: { userId: 1, chatId: 1 }, sleep: realSleep, signal: controller.signal, onForward: (accepted) => { forwarded.push((accepted as { text?: string }).text); },
+    inbound: { handle: () => ({ action: "drop", reason: "" }), accept: (event) => { const accepted = Object.freeze({ ...(event as object) }); minted.push(accepted); return { action: "forward", accepted: accepted as never }; } },
+    offsets: { read: () => undefined, write: () => {} }, chairman: { userId: 1, chatId: 1 }, sleep: realSleep, signal: controller.signal, onForward: (accepted) => { forwarded.push(accepted); },
   });
   while (!processes.started.some(({ program }) => program === "ffmpeg")) await realSleep(1);
   const tone = Buffer.alloc(32_000);
@@ -279,7 +280,9 @@ test("ack front: a message the front passes on reaches the liaison told what the
   controller.abort();
   await done;
   assert.deepEqual(servers.spoken(), ["Let me check the board."]);
-  assert.deepEqual(forwarded, ['(They have already heard you say "Let me check the board." Do not send a holding line or say that again: reply once, with the answer.) what is ready']);
+  assert.equal(forwarded.length, 1);
+  assert.equal(forwarded[0], minted[0], "the very value the inbound minted, not a copy");
+  assert.equal((forwarded[0] as { text?: string }).text, "what is ready");
 });
 
 test("ack front: the front is the claude on the PATH, run in a folder of its own under the state directory; with none on the PATH there is no front", async () => {

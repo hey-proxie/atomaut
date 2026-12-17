@@ -325,7 +325,7 @@ class Listener {
     const { front } = this.#ports;
     const answer = front === undefined ? { say: "", pass: true } : await front.answer(text.replace(TALKED_OVER, "").trim());
     if (answer.say !== "") this.#sounds.start(front?.say(answer) ?? Promise.resolve());
-    if (answer.pass) await this.#options.onForward?.(answer.say === "" ? accepted : { ...accepted, text: `${alreadySaid(answer.say)} ${accepted.text}` });
+    if (answer.pass) await this.#options.onForward?.(accepted);
   }
 
   async #sleepWhenQuiet(at: number): Promise<void> {
@@ -349,11 +349,6 @@ function acceptUtterance(text: string, { options, now }: Readonly<{ options: Lis
 /** What goes before a message said over a spoken reply: the liaison's brief says what a cut reply means. */
 export const TALKED_OVER = "(Said over your spoken reply, which was cut off: they heard only its start.)";
 
-/**
- * What the liaison is told before a message the front has already acknowledged aloud (`say`): the person has heard that, so a holding line of the liaison's own would say it a second
- * time. It answers once instead.
- */
-export const alreadySaid = (say: string): string => `(They have already heard you say "${say}" Do not send a holding line or say that again: reply once, with the answer.)`;
 
 /** Whether `checked` and `mark` are readings of the same utterance with nothing spoken between them. */
 function sameReading(checked: object | null, mark: object): boolean {
