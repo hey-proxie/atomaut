@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readdirSync, symlinkSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { listenUntilReplaced, NOTE_FRESH_MS } from "../messaging/release-watch.ts";
+import { listenUntilReplaced, NOTE_FRESH_MS, RESTART_NOTE_FILE, restartsItself } from "../messaging/release-watch.ts";
 import type { ListenOptions } from "../messaging/provider-contract.ts";
 import type { Queue } from "../ticket-mode/queue/queue-entries-and-outcomes.ts";
 import { pruneVersions } from "./tool-install.ts";
@@ -50,4 +50,12 @@ test("a stale note keeps nothing: a listener that stopped writing it is restarte
 
 test("an unreadable queue prunes nothing, a listener's note or not", () => {
   assert.equal(versionsInUse(null, { state: movedTool().state, now: 0, alive: () => true }), null);
+});
+
+test("a fresh note that names no release, from a listener started before notes named one, is restarted by the updater, never left running while its release goes", () => {
+  const tool = movedTool();
+  writeFileSync(join(tool.state, RESTART_NOTE_FILE), `${JSON.stringify({ pid: 41, at: 1_000 })}\n`);
+  const checking = { now: 1_000, alive: () => true };
+  assert.equal(restartsItself(tool.state, checking), false, "the updater restarts it onto the new release");
+  assert.deepEqual(versionsInUse(EMPTY_QUEUE, { state: tool.state, ...checking }), []);
 });

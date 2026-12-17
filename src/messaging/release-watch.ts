@@ -86,9 +86,13 @@ export function clearRestartNote(state: string): void {
   rmSync(join(state, RESTART_NOTE_FILE), { force: true });
 }
 
-/** Whether the note in `state` is fresh and names a running process, by `checking`'s clock and liveness: then the listener restarts itself, and the updater leaves it. */
+/**
+ * Whether the note in `state` is fresh, names a running process and the release it runs, by `checking`'s clock and liveness: then the listener restarts
+ * itself, and the updater leaves it. A note without its release, from a listener started before notes named one, is restarted by the updater: the update could
+ * not tell which release to keep for it.
+ */
 export function restartsItself(state: string, checking: Readonly<{ now: number; alive: (pid: number) => boolean }>): boolean {
-  return liveNote(state, checking) !== null;
+  return listenerRelease(state, checking) !== null;
 }
 
 /**
