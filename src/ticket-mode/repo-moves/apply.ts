@@ -42,7 +42,7 @@ function moveMemoryFile(ctx: PoolContext, moves: RepoMoves): void {
 
 /**
  * Rewrites, in place, the keys of the pool's own sets and maps that hold a pull request by address, and answers whether any changed: the reviewers' memory (which the pool's `reviewerStarted`, `reviewerResumed`, `reviewerReposts` and
- * `reviewerRereviewed` are), the heads it dropped, the refusals it said, the green it saw, the pull requests it read settled, the reviewers it is closing, the re-reviews it owes, and what it did about a pull request's stack merge, base and restack. What the pool re-reads on every sweep (`pullReads`, `offPulls`,
+ * `reviewerRereviewed` are), the heads it dropped, the refusals it said, the fresh reviewers it already started for a stuck one, the replies it read, the waits it said, the green it saw, the pull requests it read settled, the reviewers it is closing, the re-reviews it owes, and what it did about a pull request's stack merge, base and restack. What the pool re-reads on every sweep (`pullReads`, `offPulls`,
  * the reviewers' waits) is left to be written again under the current name.
  *
  * @param ctx the pool
@@ -50,6 +50,7 @@ function moveMemoryFile(ctx: PoolContext, moves: RepoMoves): void {
  */
 function movePoolCopies(ctx: PoolContext, moves: RepoMoves): boolean {
   const changed = [moveMemoryInPlace(moves, ctx.reviewerMemory), moveSet(moves, ctx.reviewerDropped), moveSet(moves, ctx.refusedHeads), moveSet(moves, ctx.settledPulls),
+    moveSet(moves, ctx.reviewerDialogRestarts), moveSet(moves, ctx.repliesRead), moveSet(moves, ctx.fit.said),
     moveMap(moves, ctx.greenSeen), moveMap(moves, ctx.fit.owed), moveMap(moves, ctx.closing), moveMap(moves, ctx.stackMergeAsked), moveMap(moves, ctx.baseMerges), moveMap(moves, ctx.restacked)];
   for (const [key, ref] of ctx.closing) if (movedValue(moves, ref.pr) !== ref.pr) ctx.closing.set(key, { ...ref, pr: movedValue(moves, ref.pr) });
   return changed.some(Boolean);

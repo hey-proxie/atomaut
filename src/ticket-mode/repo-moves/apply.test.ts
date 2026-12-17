@@ -51,6 +51,9 @@ test("HEY-152: applyMoves rewrites the queue, the memory file and the pool's own
   ctx.refusedHeads.add(`${OLD}@${HEAD}`);
   ctx.refusedHeads.add("no-commentOnPull");
   ctx.settledPulls.add(OLD);
+  ctx.reviewerDialogRestarts.add(`${OLD}@${HEAD}`);
+  ctx.repliesRead.add(`${OLD}@${HEAD}`);
+  ctx.fit.said.add(`${OLD}@${HEAD}`);
   ctx.greenSeen.set(`${OLD}@${HEAD}`, 9);
   ctx.closing.set(`${OLD}@${HEAD}`, { pr: OLD, head: HEAD });
   ctx.stackMergeAsked.set(OLD, { head: HEAD, at: 3 });
@@ -63,6 +66,9 @@ test("HEY-152: applyMoves rewrites the queue, the memory file and the pool's own
   assert.deepEqual([...ctx.reviewerDropped], [`${NEW}@${HEAD}`]);
   assert.deepEqual([...ctx.refusedHeads].sort(), [`${NEW}@${HEAD}`, "no-commentOnPull"], "a key that is no address stays");
   assert.deepEqual([...ctx.settledPulls], [NEW]);
+  assert.deepEqual([...ctx.reviewerDialogRestarts], [`${NEW}@${HEAD}`], "the one fresh reviewer a stuck head gets is not given twice");
+  assert.deepEqual([...ctx.repliesRead], [`${NEW}@${HEAD}`], "a round's replies are read once");
+  assert.deepEqual([...ctx.fit.said], [`${NEW}@${HEAD}`]);
   assert.deepEqual([...ctx.greenSeen], [[`${NEW}@${HEAD}`, 9]]);
   assert.deepEqual([...ctx.stackMergeAsked.keys()], [NEW], "what the board did about a pull request's stack merge");
   assert.deepEqual([...ctx.baseMerges.keys()].sort(), [NEW, `unheld ${NEW}`], "and about its base");
