@@ -39,6 +39,12 @@ export class FillLog {
     this.#state = { ...this.#state, holding: reason, holdingSince };
   }
 
+  /** `count` queued runs could start at `now`: the stretch begins when the count goes from 0 to more, and ends when it falls back to 0 (HEY-49). */
+  startable(count: number, now: number): void {
+    const startableSince = count <= 0 ? null : this.#state.startableSince ?? now;
+    this.#state = { ...this.#state, startableSince };
+  }
+
   /** `runs` are the queued runs the latest pass held for what is known of their blockers or plan, each with why (A11-364). */
   held(runs: readonly HeldRun[]): void {
     this.#state = { ...this.#state, held: runs };

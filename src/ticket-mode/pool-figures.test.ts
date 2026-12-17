@@ -9,7 +9,7 @@ import { deliberateHold } from "./pool-start.ts";
 import { replace } from "./queue/queue-entries-and-outcomes.ts";
 import { ALLOWANCE_GRACE_MS, queueWriter, writerOf } from "./queue.ts";
 import { recordBlockers, recordPaths } from "./queue/queue-transitions.ts";
-import type { TicketSource } from "./source.ts";
+import type { Blocker, TicketSource } from "./source.ts";
 
 const ticket = (key: string) => ({ key, title: key, description: "", url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 });
 
@@ -201,4 +201,28 @@ test("deliberateHold names the paused queue, the host's load and the spent allow
   assert.equal(deliberateHold(empty, OVERLOADED, CORES, AT), null, "nothing queued");
   const full = { ...queue, paused: true, entries: queue.entries.map((entry, i) => ({ ...entry, phase: "running" as const, workspace: `w${i}`, pane: `w${i}:p1` })) };
   assert.equal(deliberateHold(full, OVERLOADED, CORES, AT), null, "no slot is free");
+});
+
+test("HEY-49: startableForMs is null with nothing startable, counts from the first reading that found a startable run, and is null again once none is", () => {
+  let clock = 100;
+  const made = poolFixture({ keys: ["NBF-1"], max: 3, now: () => clock });
+  const read = (blockers: readonly Blocker[]) => recordPaths(recordBlockers(made.store.get(), new Map([["NBF-1", blockers]]), clock), new Map([["NBF-1", []]]));
+  const blocker: Blocker = { key: "NBF-0", state: "started", status: "In Progress", pulls: {} };
+  const forMs = () => made.pool.figures().runs.startableForMs;
+  made.store.set(read([blocker]));
+  assert.equal(made.pool.figures().runs.startable, 0, "the run waits on a blocker");
+  assert.equal(forMs(), null);
+  clock = 10 * 60_000;
+  assert.equal(forMs(), null, "however long it waits");
+  made.store.set(read([]));
+  assert.equal(forMs(), 0, "the blocker let go just now");
+  clock += 30_000;
+  assert.deepEqual([made.pool.figures().runs.startable, forMs()], [1, 30_000]);
+  made.store.set(read([blocker]));
+  assert.equal(forMs(), null, "held again");
+});
+
+test("HEY-49: the figures count the queued entries, startable or not", () => {
+  const made = poolFixture({ keys: ["NBF-1", "NBF-2"], max: 3, now: () => 100 });
+  assert.equal(made.pool.figures().runs.queued, 2);
 });

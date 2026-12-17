@@ -7,6 +7,7 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import type { HealthFigures } from "./health-figures.ts";
+import { noStartForMs } from "./no-start.ts";
 import { ACTIVE_GRACE_MS, decide, NO_ANSWER_MS, NO_FILL_MS, NO_START_MS, probeHealth, runWatchdog, STARTING_GRACE_MS, type HealthAnswer, type Observation, type Probe, type WatchdogDeps } from "./watchdog.ts";
 import { readRecord, watchdogPath } from "./watchdog-record.ts";
 
@@ -14,13 +15,14 @@ const MINUTE = 60_000;
 const NOON = Date.parse("2026-10-27T12:00:00Z");
 
 /** Figures of an instance that has run an hour, with a pass 4 s ago, a run started 2 min ago, and nothing waiting to start unless a test says so. */
-function figures(over: { uptimeMs?: number; sinceFill?: number | null; sinceStart?: number | null; startable?: number; freeSlots?: number; starting?: number; oldestStarting?: number | null; early?: string; holding?: string | null } = {}): HealthFigures {
+function figures(over: { uptimeMs?: number; sinceFill?: number | null; sinceStart?: number | null; startable?: number; freeSlots?: number; starting?: number; oldestStarting?: number | null; early?: string; holding?: string | null; startableFor?: number | null; queued?: number } = {}): HealthFigures {
   return {
     at: NOON, uptimeMs: over.uptimeMs ?? 60 * MINUTE,
     loop: { lastMinute: { p50Ms: 1, p99Ms: 5 }, lastHour: { p50Ms: 1, p99Ms: 9 } }, syncHolds: { lastHour: 0, holdMs: 100 },
     calls: { linear: { calls: 0, failures: 0, failuresPer100: 0 }, github: { calls: 0, failures: 0, failuresPer100: 0 }, herdr: { calls: 0, failures: 0, failuresPer100: 0 } },
     outsideCalls: { calls: 0, failures: 0, failuresPer100: 0 },
-    runs: { sinceLastStartMs: over.sinceStart === undefined ? 2 * MINUTE : over.sinceStart, startable: over.startable ?? 0, freeSlots: over.freeSlots ?? 2, starting: over.starting ?? 0, oldestStartingMs: over.oldestStarting ?? null, holding: over.holding ?? null },
+    runs: { sinceLastStartMs: over.sinceStart === undefined ? 2 * MINUTE : over.sinceStart, startable: over.startable ?? 0, freeSlots: over.freeSlots ?? 2, starting: over.starting ?? 0, oldestStartingMs: over.oldestStarting ?? null, holding: over.holding ?? null,
+      ...(over.startableFor === undefined ? {} : { startableForMs: over.startableFor }), ...(over.queued === undefined ? {} : { queued: over.queued }) },
     fill: { sinceLastCompletedMs: over.sinceFill === undefined ? 4_000 : over.sinceFill, lastEarlyReturn: over.early === undefined ? null : { reason: over.early, agoMs: 1_000 }, held: [] },
   };
 }
@@ -263,4 +265,74 @@ test("HEY-143: a sample the watchdog cannot take says nothing and leaves its ver
   assert.equal((await runWatchdog({ ...watched.deps, sample: async () => ({ at: 0, unavailable: "no meminfo", cores: 1, freeBytes: 1 }) })).act, "none");
   assert.equal((await runWatchdog({ ...watched.deps, sample: async () => { throw new Error("boom"); } })).act, "none");
   assert.deepEqual(watched.log, []);
+});
+
+test("HEY-49: the limits are unchanged: 10 minutes to start, 5 to fill, 30 s to answer", () => {
+  assert.deepEqual([NO_START_MS, NO_FILL_MS, NO_ANSWER_MS], [600_000, 300_000, 30_000]);
+});
+
+test("HEY-49: a queued run that became startable 30 s ago is not restarted, though nothing has started for 15.5 min (the 2026-10-30 09:05 restart was false)", () => {
+  const verdict = decide(seen(answered(figures({ startable: 1, freeSlots: 9, sinceStart: 15.5 * MINUTE, startableFor: 30_000, queued: 1 }), 0)));
+  assert.equal(verdict.act, "none");
+});
+
+test("HEY-49: a board whose only queued run waits on a blocker is not restarted, and the watchdog says why", () => {
+  const verdict = decide(seen(answered(figures({ startable: 0, freeSlots: 9, sinceStart: 15 * MINUTE, startableFor: null, queued: 1 }), 0)));
+  assert.equal(verdict.act, "none");
+  assert.match(verdict.act === "none" ? verdict.note : "", /^would not restart \(no-start\): 1 queued run waits and none could start .*, 9 slots are free, and nothing has started for 15\.0 min$/);
+});
+
+test("HEY-49: an empty queue, a young instance and a short wait stay silent", () => {
+  const noteOf = (over: Parameters<typeof figures>[0]) => decide(seen(answered(figures({ startable: 0, freeSlots: 9, ...over }), 0)));
+  const healthy = { act: "none", unansweredSince: null, note: "healthy" };
+  assert.deepEqual(noteOf({ sinceStart: 15 * MINUTE, queued: 0 }), healthy, "nothing queued");
+  assert.deepEqual(noteOf({ sinceStart: 5 * MINUTE, queued: 1 }), healthy, "a short wait");
+  assert.deepEqual(noteOf({ sinceStart: 15 * MINUTE, uptimeMs: 4 * MINUTE, queued: 1 }), healthy, "an instance younger than the limit");
+});
+
+test("HEY-49: a run startable for 10.5 min with nothing started in that time restarts the board, and the detail says how long it has been startable", () => {
+  const verdict = decide(seen(answered(figures({ startable: 1, freeSlots: 2, sinceStart: 10.5 * MINUTE, startableFor: 10.5 * MINUTE, queued: 1 }), 0)));
+  assert.equal(reasonOf(verdict), "no-start");
+  assert.match(detailOf(verdict), /^1 queued run has been startable for 10\.5 min, 2 slots are free, and nothing has started for 10\.5 min$/);
+});
+
+test("HEY-49: a run startable for 9 min is not restarted, though nothing started for 30; a start ends the stall even while others stay startable", () => {
+  assert.equal(decide(seen(answered(figures({ startable: 1, freeSlots: 2, sinceStart: 30 * MINUTE, startableFor: 9 * MINUTE }), 0))).act, "none");
+  assert.equal(decide(seen(answered(figures({ startable: 2, freeSlots: 2, sinceStart: 3 * MINUTE, startableFor: 30 * MINUTE }), 0))).act, "none");
+});
+
+test("HEY-49: the snapshot's age counts in the time a run has been startable", () => {
+  const verdict = decide(seen(answered(figures({ startable: 1, freeSlots: 2, sinceStart: 15 * MINUTE, startableFor: 9 * MINUTE }), 2 * MINUTE)));
+  assert.match(detailOf(verdict), /startable for 11\.0 min/);
+});
+
+test("HEY-49: noStartForMs is null with nothing startable or no free slot, and falls back to the time since a start for an instance that sends no startableForMs", () => {
+  const base = figures({ startable: 1, freeSlots: 2, sinceStart: 12 * MINUTE }).runs;
+  assert.equal(noStartForMs(base), 12 * MINUTE, "an older instance: the time since the last start");
+  assert.equal(noStartForMs({ ...base, startableForMs: 4 * MINUTE }), 4 * MINUTE);
+  assert.equal(noStartForMs({ ...base, startableForMs: 20 * MINUTE }, 6 * MINUTE), 6 * MINUTE, "uptime caps it");
+  assert.equal(noStartForMs({ ...base, startable: 0 }), null);
+  assert.equal(noStartForMs({ ...base, freeSlots: 0 }), null);
+});
+
+test("HEY-49: runWatchdog logs why it left a board with a waiting queue alone, and restarts nothing", async () => {
+  const lines: string[] = [];
+  let restarts = 0;
+  const dir = tmpDir("watchdog-wait");
+  const probe = async (): Promise<Probe> => answered(figures({ startable: 0, freeSlots: 9, sinceStart: 15 * MINUTE, queued: 1 }), 0);
+  const verdict = await runWatchdog({ now: () => NOON, probe, activeForMs: () => 60 * MINUTE, restart: () => { restarts += 1; }, recordPath: watchdogPath(dir), log: (line) => lines.push(line) });
+  assert.equal(verdict.act, "none");
+  assert.equal(restarts, 0);
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /^watchdog: no restart: would not restart \(no-start\): 1 queued run waits and none could start/);
+});
+
+test("HEY-49: figures whose startableForMs or queued is not a number are not an answer, so they cannot hold back a restart", async () => {
+  const figs = figures({ startable: 1, freeSlots: 1 });
+  for (const runs of [{ ...figs.runs, startableForMs: "10" }, { ...figs.runs, queued: "1" }]) {
+    const probe = await probeHealth(1, 1_000, { fetchImpl: (async () => Response.json({ boardSnapshotAgeMs: 0, figures: { ...figs, runs } })) as typeof fetch });
+    assert.equal(probe.kind, "unanswered", JSON.stringify(runs));
+  }
+  const probe = await probeHealth(1, 1_000, { fetchImpl: (async () => Response.json({ boardSnapshotAgeMs: 0, figures: { ...figs, runs: { ...figs.runs, startableForMs: null, queued: 1 } } })) as typeof fetch });
+  assert.equal(probe.kind, "answered");
 });
