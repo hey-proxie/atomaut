@@ -12,6 +12,7 @@ import { buttonOrderText, converseFor, createConverse, provenanceText, spokenPro
 import { createFakeProvider } from "./fake-provider.ts";
 import { createInbound } from "./inbound.ts";
 import { createLedger } from "./ledger.ts";
+import { listenerDeps, wireListener } from "./listen.ts";
 import { ACKNOWLEDGED_LINE, SPOKEN_PERSONA } from "./spoken.ts";
 
 const CHAIRMAN = Object.freeze({ userId: 4242, chatId: 4242 });
@@ -142,5 +143,31 @@ describe("converseFor: the listener's converse, from the provider's capabilities
     assert.ok(spoken.includes(SPOKEN_PERSONA.at(-1) as string));
     assert.equal(spoken.includes(ACKNOWLEDGED_LINE), false);
     assert.equal(written.includes(SPOKEN_PERSONA[0]), false);
+  });
+});
+
+describe("the listener wires converse from its provider's own capabilities", () => {
+  async function orderThroughListener(capabilities: { spoken?: boolean; acknowledges?: boolean }): Promise<string> {
+    const queue = recordingQueue();
+    const config = { enabled: true, provider: "fake", tokenFile: null, chairmanFile: null, announcementsFile: null, summary: null, milestones: null, liveDelivery: [], plugin: {} } as const;
+    const deps = listenerDeps({
+      home: mkdtempSync(join(scratch, "home-")), now: () => 0, err: () => {}, github: { readRow: async () => null, comment: async () => {}, removeLabel: async () => {}, addLabel: async () => {} } as never, readers: {} as never,
+      provider: createFakeProvider({ capabilities, identity: { from: "room" } }) as never,
+      conversePorts: { queue: queue.port as never, queuePath: "/nowhere/queue.jsonl", agents: () => [{ label: "liaison", status: "idle" }] },
+    });
+    const { inbound, conversation } = await wireListener({ config, paired: CHAIRMAN }, deps);
+    const action = inbound.accept({ id: 1, from: "room", kind: "message", text: WORDS });
+    assert.ok(action.action === "forward");
+    await conversation.forward(action.accepted);
+    return queue.orders[0];
+  }
+
+  test("a provider that acknowledges aloud gets the acknowledged addendum, and one that does not keeps the holding-line rule", async () => {
+    const acknowledged = await orderThroughListener({ spoken: true, acknowledges: true });
+    const spoken = await orderThroughListener({ spoken: true });
+    assert.ok(acknowledged.includes(ACKNOWLEDGED_LINE));
+    assert.equal(acknowledged.includes(SPOKEN_PERSONA.at(-1) as string), false);
+    assert.ok(spoken.includes(SPOKEN_PERSONA.at(-1) as string));
+    assert.equal(spoken.includes(ACKNOWLEDGED_LINE), false);
   });
 });

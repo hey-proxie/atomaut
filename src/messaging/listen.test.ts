@@ -606,7 +606,7 @@ describe("(#3646) the walk-through's readers are handed the fleet-watch files an
 
 describe("HEY-69: what the listener wires", () => {
   test("converse gets the project's `liveDelivery`, and the listener's default seat port is `interrupt:session` for the liaison", () => {
-    assert.match(SOURCE, /converseFor\(provider\.capabilities, \{[^}]*live: config\.liveDelivery, until: ending\.signal \}\)/);
+    assert.match(SOURCE, /converseFor\(provider\.capabilities, \{[^}]*live: config\.liveDelivery, until: ending\.signal[,} ]/);
     assert.match(SOURCE, /interruptSeat: \(\) => interruptSession\(\{ label: RECIPIENT \}\)/);
   });
 

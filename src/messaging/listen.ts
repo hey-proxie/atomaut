@@ -36,7 +36,7 @@ import { createAnswers } from "./answers.ts";
 import type { Answered, GithubWriter } from "./answers.ts";
 import { interruptSession } from "../interrupt-session.ts";
 import { hostMessagingConfig, MessagingConfigRefusal, type MessagingOn, TICKET_HOST_SETS_MESSAGING, ticketHostSetsMessaging } from "./config.ts";
-import { converseFor, createConverse, heardFrom, inboundRef, notReached, RECIPIENT } from "./converse.ts";
+import { converseFor, createConverse, heardFrom, inboundRef, notReached, RECIPIENT, type QueuePort } from "./converse.ts";
 import { createGithubWriter } from "./github-writer.ts";
 import { createInbound } from "./inbound.ts";
 import { createIntentHandler } from "./intent.ts";
@@ -90,7 +90,11 @@ const DEFAULT_DEPS = () => ({
   readers: undefined as Readers | undefined,
   env: process.env as Record<string, string | undefined>,
   interruptSeat: () => interruptSession({ label: RECIPIENT }),
+  provider: undefined as MessagingProvider | undefined, conversePorts: undefined as ConversePorts | undefined,
 });
+
+/** A test's own queue for converse: the port, its file, and the roster that says who is idle. The listener leaves it out, and converse uses `prompt:session`'s queue and herdr. */
+type ConversePorts = { queue: QueuePort; queuePath: string; agents: () => { label: string; status: string; }[] | null; };
 
 type NoticeSend = (message: { text: string; replyTo?: string; }) => Promise<{ messageRef: string; }>;
 
@@ -121,7 +125,9 @@ async function listen(deps: Parameters<typeof main>[0], config: MessagingOn): Pr
   }
 }
 
-type ListenerDeps = ReturnType<typeof DEFAULT_DEPS>;
+export type ListenerDeps = ReturnType<typeof DEFAULT_DEPS>;
+/** `DEFAULT_DEPS` with a caller's `overrides`: what `listen` resolves, for a test that wires a listener of its own. */
+export const listenerDeps = (overrides: Partial<ListenerDeps>): ListenerDeps => ({ ...DEFAULT_DEPS(), ...overrides });
 type Chairman = ReturnType<typeof readChairman>;
 
 /** The polling itself, with the `config`, the `paired` chairman (null with no chairman file) and `state` directory `listen` read. `keepStop` is handed the notice retries' stop as soon as they start, so `listen`'s `finally` stops them, and the drain's waits, however the polling ends; `deps` are `main`'s, with the defaults in. */
@@ -156,14 +162,14 @@ function endingWaits(ending: AbortController, stop: () => Promise<void>): () => 
  * names (A11-162): it reads the token and the chairman's chat id as the listener always did, and not the announcements channel. The queue is `prompt:session`'s own, at the path it and the
  * gate resolve from no `--ledger`: a message for the liaison lands where the liaison's next wake reads it.
  */
-async function wireListener({ config, paired }: { config: MessagingOn; paired: Chairman | null; }, deps: ListenerDeps) {
+export async function wireListener({ config, paired }: { config: MessagingOn; paired: Chairman | null; }, deps: ListenerDeps) {
   const ending = new AbortController();
   const ledger = createLedger({ path: defaultLedgerPath(deps.home), now: deps.now });
-  const provider = await messagingListener(config, { fetch: deps.fetch, sleep: deps.sleep, log: deps.err });
+  const provider = deps.provider ?? await messagingListener(config, { fetch: deps.fetch, sleep: deps.sleep, log: deps.err });
   const chairman = paired ?? roomChairman(config, provider);
   const inbound = createInbound({ ledger, chairman, identity: provider.identity });
   const send = speaking(provider.capabilities, (message: { text: string; replyTo?: string; actions?: { label: string; data: string; }[]; }) => provider.send(message));
-  const conversation = converseFor(provider.capabilities, { chairman, ledger, send, now: deps.now, live: config.liveDelivery, until: ending.signal });
+  const conversation = converseFor(provider.capabilities, { chairman, ledger, send, now: deps.now, live: config.liveDelivery, until: ending.signal, ...deps.conversePorts });
   const answers = await listenerAnswers({ ledger, chairman, conversation }, deps);
   return { ledger, chairman, inbound, provider, send, conversation, answers, ending };
 }
