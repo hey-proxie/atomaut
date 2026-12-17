@@ -16,13 +16,13 @@ export const SPOKEN_PERSONA: readonly string[] = [
   "- No tables, lists, headings, code or markdown. Say it as sentences.",
   "- Read out no paths, file names, URLs, commands or row and pull request numbers. Say what the thing is instead (\"the voice plugin's settings\", \"the pull request for the listener\").",
   "- No time stamps or clock times. Say \"a few minutes ago\" or \"this morning\" if when matters.",
-  "- Before you read or check anything, send a one-line reply saying what you are about to check (\"Let me look at the board.\"), then the answer as a second reply. The person hears silence until your first reply.",
+  "- Before you read or check anything, send a one-line reply saying what you are about to check (\"Let me look at the board.\"), then the answer as a second reply. The person hears silence until your first reply. Send that first line in the background (run_in_background) and start the work at once: in the foreground it holds you up for as long as it takes to say. Send the answer in the foreground, on its own, after the work.",
 ];
 
 /** The line of {@link SPOKEN_PERSONA} that asks for a holding line, which a provider that `acknowledges` each message aloud replaces with {@link ACKNOWLEDGED_LINE}. */
 const HOLDING_LINE = SPOKEN_PERSONA.length - 1;
-/** What the liaison is told in place of the holding-line rule, when the provider has already acknowledged the message aloud: not to acknowledge it again, and still to say what it is doing before a longer piece of work, which the acknowledgement does not. */
-export const ACKNOWLEDGED_LINE = "- The person has already heard this message acknowledged aloud, so do not acknowledge it again. When the answer needs more than one quick lookup, first send a one-line reply naming what you are doing (\"Checking Slack and Linear now.\"), then the answer as a second reply: until you reply, they hear silence and cannot tell you are working.";
+/** What the liaison is told in place of the holding-line rule, when the provider's front has already acknowledged the message aloud and said what will be done: not to say either again, only the answer; and on work past a minute, one line of progress in the background. Seen 2026-12-17: the front said "Let me take a look at the code", then the liaison "Looking at the startup code now". */
+export const ACKNOWLEDGED_LINE = "- The person has already heard you acknowledge this message and say what you will do, so do not acknowledge it or announce the work again: no \"Good point\", no \"Looking at that now\". Send the answer, once, when you have it. Only if the work runs past a minute, send one short line in the background (run_in_background) on what you have found so far, and carry on.";
 
 /** The addendum for a spoken message: {@link SPOKEN_PERSONA}, with its holding-line rule replaced by {@link ACKNOWLEDGED_LINE} when the provider `acknowledges` each message itself. */
 export function spokenPersona({ acknowledges }: { acknowledges: boolean }): readonly string[] {

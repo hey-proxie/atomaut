@@ -70,6 +70,7 @@ describe("HEY-73: a spoken message's order tells the liaison to answer for the e
     const order = await orderFor({ spoken: true });
     assert.match(order, /Before you read or check anything, send a one-line reply saying what you are about to check/);
     assert.match(order, /then the answer as a second reply/);
+    assert.match(order, /Send that first line in the background \(run_in_background\) and start the work at once/);
   });
 
   test("without `spoken`, the order holds none of the lines and is what `provenanceText` wrote before", async () => {
@@ -116,11 +117,14 @@ describe("a provider that acknowledges each spoken message aloud", () => {
     assert.equal(plain.includes(ACKNOWLEDGED_LINE), false);
   });
 
-  test("the acknowledged addendum still asks for a line naming the work before a longer piece of it, so the person is not left in silence, and not for a second acknowledgement", () => {
+  test("the acknowledged addendum asks for the answer only, with no second acknowledgement and no line announcing the work, and for progress in the background only past a minute", () => {
     const acknowledged = spokenProvenanceText({ kind: "message", updateId: 1, userId: 1, chatId: 1, from: null, text: WORDS }, 0, { acknowledges: true });
-    assert.match(acknowledged, /do not acknowledge it again/);
-    assert.match(acknowledged, /more than one quick lookup, first send a one-line reply naming what you are doing/);
+    assert.match(acknowledged, /do not acknowledge it or announce the work again/);
+    assert.match(acknowledged, /Send the answer, once, when you have it\./);
+    assert.match(acknowledged, /Only if the work runs past a minute, send one short line in the background \(run_in_background\)/);
+    assert.doesNotMatch(acknowledged, /first send a one-line reply naming what you are doing/, "the front already named the work");
   });
+
 
   test("createConverse with `acknowledges` sends the liaison that order", async () => {
     assert.ok((await orderFor({ spoken: true, acknowledges: true })).includes(ACKNOWLEDGED_LINE));
