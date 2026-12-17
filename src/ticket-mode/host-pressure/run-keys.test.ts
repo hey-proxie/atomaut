@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { herdrName } from "../pool-herdr.ts";
 import type { Entry, Queue, WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { runUnitName } from "../run-scope/scope.ts";
-import { runKeysOf } from "./run-keys.ts";
+import { runKeysOf, ticketRunKeys } from "./run-keys.ts";
 
 const ticket = (key: string, labels: string[]) => ({ key, description: "", projectSummary: "github.com/me/atomaut", labels: labels.map((name) => ({ name })) }) as unknown as Entry["ticket"];
 const entry = (key: string, over: Partial<Entry> = {}, labels: string[] = ["Feature"]): Entry => ({ ticket: ticket(key, labels), ...over }) as Entry;
@@ -51,4 +51,23 @@ test("HEY-143: a reviewer's unit is keyed by what the pool started it as, which 
   const reviewers = new Map([["agent-org-run-reviewer_atomaut_7", ["run:reviewer:atomaut/Feature"]]]);
   assert.deepEqual(runKeysOf({ queue: QUEUE, clones: ["atomaut"], plans: true, reviewers }, "agent-org-run-reviewer_atomaut_7"), ["run:reviewer:atomaut/Feature"]);
   assert.deepEqual(keys("agent-org-run-reviewer_atomaut_7"), []);
+});
+
+/** A ticket with `labels` whose project, with `projectSummary`, names no address, as most of this host's do. */
+const bare = (labels: string[], projectSummary: string | null = ""): Entry["ticket"] => ({ key: "A11-673", description: "", projectSummary, labels: labels.map((name) => ({ name })) }) as unknown as Entry["ticket"];
+const placed = (over: Partial<Entry>, labels: string[] = ["Ticket mode"], projectSummary: string | null = ""): Entry => ({ ticket: bare(labels, projectSummary), repos: [], ...over }) as Entry;
+const CLONES = ["control", "announcement-emulator", "atomaut"];
+
+test("HEY-172: a run is keyed by the repository the board placed it in, not only its project", () => {
+  assert.deepEqual(ticketRunKeys("worker", placed({ plannedRepo: "control" }, ["Ticket mode"], null), CLONES), ["run:worker:control/Ticket mode"]);
+  assert.deepEqual(ticketRunKeys("worker", placed({ projectRepo: null, plannedRepo: "announcement-emulator" }, ["Feature"], "Foresay dev loop"), CLONES), ["run:worker:announcement-emulator/Feature"]);
+  assert.deepEqual(ticketRunKeys("worker", placed({ projectRepo: null, repos: ["atomaut"] }), CLONES), ["run:worker:atomaut/Ticket mode"]);
+  assert.deepEqual(ticketRunKeys("worker", placed({ paths: ["atomaut:src/x.ts"] }), CLONES), ["run:worker:atomaut/Ticket mode"]);
+  assert.deepEqual(ticketRunKeys("worker", placed({ plannedRepo: "elsewhere", repos: ["atomaut"] }), CLONES), ["run:worker:atomaut/Ticket mode"]);
+  assert.deepEqual(ticketRunKeys("worker", placed({}), CLONES), ["run:worker:unknown/Ticket mode"]);
+});
+
+test("HEY-172: the reviewer of a held pull request is keyed the same way, and the ticket's own repository is the fallback", () => {
+  assert.deepEqual(ticketRunKeys("reviewer", placed({ plannedRepo: "control" }, ["Ticket mode"], null), CLONES), ["run:reviewer:control/Ticket mode"]);
+  assert.deepEqual(ticketRunKeys("worker", placed({}, ["Feature"], "github.com/me/atomaut"), CLONES), ["run:worker:atomaut/Feature"]);
 });

@@ -649,7 +649,7 @@ const standInLook = (look: Look, startedAt: number): Look => ({ ...withoutKeys(l
 /** The keys the peaks of a reviewer of `url` on the board of `ctx` are kept under (HEY-143): its ticket's kind when a run holds the pull request, else its repository's. */
 function reviewerKeys(ctx: PoolContext, url: string): string[] {
   const held = heldBy(ctx, url);
-  if (held !== undefined) return ticketRunKeys("reviewer", held.ticket, Object.keys(ctx.settings.clones));
+  if (held !== undefined) return ticketRunKeys("reviewer", held, Object.keys(ctx.settings.clones));
   return [`run:reviewer:${parsePull(url)?.repo ?? "unknown"}`];
 }
 
