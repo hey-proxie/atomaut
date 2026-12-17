@@ -203,7 +203,12 @@ function judgeFigures(health: HealthAnswer & { figures: HealthFigures }): Verdic
     const early = figures.fill.lastEarlyReturn;
     return { act: "restart", reason, detail: `no fill() pass has completed for ${minutes(fillAge)}${early === null ? "" : `; the last returned early: ${early.reason}`}` };
   }
-  return { act: "restart", reason, detail: stallDetail(figures.runs, Math.min(figures.runs.sinceLastStartMs ?? Infinity, figures.uptimeMs) + age, age) };
+  return { act: "restart", reason, detail: stallDetail(figures.runs, sinceStartMs(figures, age), age) };
+}
+
+/** Ms since a run last started, as old as the instance when none has, and as old as the snapshot's `age` on top: what `figures` say of the time nothing has started. PURE. */
+function sinceStartMs({ runs, uptimeMs }: HealthFigures, age: number): number {
+  return Math.min(runs.sinceLastStartMs ?? Infinity, uptimeMs) + age;
 }
 
 /** The `no-start` restart's detail of `runs`: the queued runs, how long they have been startable (`startableForMs`, plus the snapshot's `age`; an instance from before HEY-49 does not say), the free slots and `sinceStartMs`. PURE. */
@@ -216,10 +221,9 @@ function stallDetail(runs: HealthFigures["runs"], sinceStartMs: number, age: num
 
 /** Why the watchdog leaves alone a board whose queued runs all wait and nothing has started for over `NO_START_MS` (`figures`, aged by the snapshot's `age`), or null (HEY-49). PURE. */
 function waitingNote(figures: HealthFigures, age: number): string | null {
-  const { runs, uptimeMs } = figures;
-  const sinceStart = Math.min(runs.sinceLastStartMs ?? Infinity, uptimeMs) + age;
+  const sinceStart = sinceStartMs(figures, age);
   if (!onlyWaitingRuns(figures) || sinceStart <= NO_START_MS) return null;
-  const { queued = 0, freeSlots } = runs;
+  const { queued = 0, freeSlots } = figures.runs;
   return `would not restart (no-start): ${queued} queued run${queued === 1 ? " waits" : "s wait"} and none could start (each waits on a blocker, its files, a read or a hold), ${freeSlots} slot${freeSlots === 1 ? " is" : "s are"} free, and nothing has started for ${minutes(sinceStart)}`;
 }
 
