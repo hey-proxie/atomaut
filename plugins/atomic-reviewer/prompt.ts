@@ -232,9 +232,9 @@ const answeredAskWords = (roleFile: string): string => `Review it per ${roleFile
 const opensAsVerdict = ({ body }: Review): boolean => body?.startsWith("**Review of #") === true;
 
 /**
- * The commit of the newest block among `reviews` that opens as a verdict, or undefined when there is none (HEY-146). After a rebase that keeps the patch the block that stands is at the head's earlier commit, and the door looks for the approval to name it by that commit, not by the head's. PURE.
+ * The commit of the newest block among `reviews` that the reviewer's own account posted (`isReviewerAuthor`) and that opens as a verdict, or undefined when there is none (HEY-146). After a rebase that keeps the patch the block that stands is at the head's earlier commit, and the door looks for the approval to name it by that commit, not by the head's. PURE.
  */
-export const standingBlockCommit = (reviews: readonly Review[]): string | undefined => reviews.filter((review) => review.state === "CHANGES_REQUESTED" && opensAsVerdict(review)).sort((a, b) => b.at - a.at)[0]?.commit;
+export const standingBlockCommit = (reviews: readonly Review[], isReviewerAuthor: (login: string) => boolean): string | undefined => reviews.filter((review) => isReviewerAuthor(review.author) && review.state === "CHANGES_REQUESTED" && opensAsVerdict(review)).sort((a, b) => b.at - a.at)[0]?.commit;
 
 /**
  * The prompt of a re-review of a head that has this reviewer's `not convinced` review, or its `needs a decision` comment (`askedDecision`), and no new commit (A11-156, A11-235), in this order: what this is and what changed since the review (the description, the ticket's Decisions, a reply, any of them, or nothing when a person asked by hand) with the

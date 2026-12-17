@@ -887,3 +887,13 @@ test("HEY-146: a fresh reviewer started for a rebased head with the answer to a 
   assert.ok(words.includes("Corrects review: Review of #7 at `h0`"), words);
   assert.ok(!words.includes("Corrects review: Review of #7 at `h1`"), "the head's commit is not the block's");
 });
+
+test("HEY-146: a newer verdict-shaped block of another account is not the block a rebased head's re-review names", async () => {
+  await loadReviewerGate();
+  const opened = (login: string, commit: string, minutes: number) => ({ ...review(login, "CHANGES_REQUESTED", commit, Date.now() - minutes * 60_000), body: `**Review of #7 at \`${commit}\`, by ${login}: not convinced (CI run 1)**\n\nA reason.\n` });
+  const { port, prompted } = startingPort({ reviews: [opened("a11ign-reviewer", "h0", 30), opened("someone-else", "h9", 5)], statuses: [FIRST_CLAIM()] });
+  assert.deepEqual(await port.start({ pr: PR_URL, head: "h1" }, { doneWhen: DONE_WHEN, rereview: { replies: [REPLY] } }), { label: "reviewer-7" });
+  const words = prompted();
+  assert.ok(words.includes("Corrects review: Review of #7 at `h0`"), words);
+  assert.ok(!words.includes("Review of #7 at `h9`"), "the other account's block is not named");
+});
