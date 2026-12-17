@@ -18,7 +18,7 @@ import { loadReviewerGate, REVIEWER_LOGIN, writeReviewerMemory } from "./reviewe
 const REPO = "a11ign/nbl-ui-netbox";
 const HEAD = "h1";
 
-/** A board with the reviewer on and pull request 1 open at `HEAD`, whose started reviewer is gone, and herdr's start as `held` says it. */
+/** A board with the reviewer on and pull request 1 open at `HEAD`, whose started reviewer is gone, and herdr's start as `held` says it. `over` replaces what the pool context is made with. */
 async function board(over: Partial<Parameters<typeof newPoolContext>[1]> = {}) {
   await loadReviewerGate();
   const held = { herdr: "1" };
