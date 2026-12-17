@@ -34,14 +34,14 @@ export type HostFix =
   | Readonly<{ kind: "move"; text: string; moves: readonly AliasRead[]; lines: readonly string[] }>;
 
 /**
- * The move for a host file's text, or why there is none. A host with no alias to move is `nothing`, so a second run changes nothing. A move that
+ * The move for a host file's text, or why there is none. A host that declares projects and no `primary` is `refused` by name, whether or not an alias needs moving. Any other host with no alias to move is `nothing`, so a second run changes nothing. A move that
  * would read differently is `refused`, naming what differs, and nothing is written.
  */
 export async function planHostFix(text: string, catalog: Catalog = defaultCatalog()): Promise<HostFix> {
   const host = JSON.parse(text) as Host;
+  if (Object.hasOwn(host, "projects") && !hasTicketOnlyShape(host) && !("primary" in host)) return { kind: "refused", reason: MIXED_HOST_REFUSAL };
   const { host: next, moves } = migrateHost(host, catalog);
   if (moves.length === 0) return { kind: "nothing", reason: "no key is read as an alias: the host file already names its providers" };
-  if (Object.hasOwn(host, "projects") && !hasTicketOnlyShape(host) && !("primary" in host)) return { kind: "refused", reason: MIXED_HOST_REFUSAL };
   const migrated = `${JSON.stringify(next, null, 2)}\n`;
   const differing = await differences(text, migrated, catalog);
   if (differing.length > 0) return { kind: "refused", reason: `the migrated host file would read differently, in ${differing.join(" and ")}, so nothing is written` };

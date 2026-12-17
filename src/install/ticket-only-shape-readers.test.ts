@@ -79,13 +79,14 @@ test("HEY-151: doctor reads a host with `tickets`, no `primary` and projects as 
   assert.equal(clone?.ok, false, "the clone rows run as on an org host");
 });
 
-test("HEY-151: doctor --fix refuses a host with projects and no `primary` by name, and moves a ticket-only host's aliases", async () => {
+test("HEY-151: doctor --fix refuses a host with projects and no `primary` by name, with an alias to move or not, and moves a ticket-only host's aliases", async () => {
   const aliased = (host: object) => JSON.stringify({ ...host, tickets: { ...TICKETS, port: 4800 } });
   const plain = await planHostFix(aliased(TICKET_ONLY));
   assert.equal(plain.kind, "move");
   const mixed = await planHostFix(aliased(MIXED));
   assert.deepEqual(mixed, { kind: "refused", reason: "the host file declares projects and no `primary`, so no reader can name its project: add `primary`, or remove `projects` for a ticket-only host; nothing is written" });
-  assert.equal((await planHostFix(JSON.stringify(MIXED))).kind, "nothing", "a host with no alias to move is `nothing`, whatever its shape");
+  assert.deepEqual(await planHostFix(JSON.stringify(MIXED)), mixed, "a host with projects and no `primary` is refused by name even when no alias needs moving");
+  assert.equal((await planHostFix(JSON.stringify(TICKET_ONLY))).kind, "nothing", "a ticket-only host with no alias to move is still `nothing`");
 });
 
 const done: RunResult = { status: 0, stdout: "", stderr: "" };
@@ -170,9 +171,9 @@ async function onboardedWith(host: object): Promise<{ shim: string; wrote: boole
   return { shim, wrote: existsSync(shim) && readFileSync(shim, "utf8") === shimTextFor(tool) };
 }
 
-test("HEY-151: onboard writes the agent-org shim for a ticket-only host, and not for a host with projects and no `primary`", async () => {
+test("HEY-151: onboard writes the agent-org shim for a ticket-only host, and refuses a host with projects and no `primary` by name, writing none", async () => {
   assert.equal((await onboardedWith({ tickets: {} })).wrote, true, "the host file onboard writes holds `tickets`, so a ticket-only host gets the shim");
-  assert.equal((await onboardedWith({ tickets: {}, projects: [{ id: "p" }] })).wrote, false, "a host with projects is not ticket-only: its launcher is host:install's");
+  await assert.rejects(onboardedWith({ tickets: {}, projects: [{ id: "p" }] }), /declares projects and no `primary`/);
 });
 
 test("HEY-151: the shell command's context owns no launcher for a ticket-only host or none, and does for a host with a `primary` or with projects and no `primary`", () => {
