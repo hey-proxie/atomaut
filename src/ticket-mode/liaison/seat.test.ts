@@ -21,7 +21,7 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { type PoolContext, newPoolContext } from "../pool-context.ts";
 import { poolFixture } from "../pool-fixture.ts";
-import { isLiaisonAssistant, keepLiaisonSeat, LIAISON_ASSISTANT_BRIEF, liaisonMcpConfig, liaisonTierOf, liaisonPaneEnv, liaisonSeatSettled, LIAISON_EVERY_MS, LIAISON_FOLDER, LIAISON_ROSTER, LIAISON_SEAT } from "./seat.ts";
+import { ASSISTANT_TOOLS_FIRST, isLiaisonAssistant, keepLiaisonSeat, LIAISON_ASSISTANT_BRIEF, liaisonMcpConfig, liaisonTierOf, liaisonPaneEnv, liaisonSeatSettled, LIAISON_EVERY_MS, LIAISON_FOLDER, LIAISON_ROSTER, LIAISON_SEAT } from "./seat.ts";
 
 const SESSION = "board-x";
 const VOICE = { provider: "voice", liveDelivery: ["liaison"] };
@@ -437,7 +437,7 @@ test("tickets.liaison names the seat's model and effort, and a value that is not
   assert.deepEqual(liaisonTierOf(null), {});
 });
 
-test("tickets.liaison.assistant starts the seat with --chrome before its own flags, and tells it to read the assistant brief", async () => {
+test("tickets.liaison.assistant starts the seat with --chrome before its own flags, and tells it to read the assistant brief and load its common tools before its first reply", async () => {
   const board = boardSeat();
   const host = JSON.parse(readFileSync(board.hostFile, "utf8"));
   writeFileSync(board.hostFile, JSON.stringify({ ...host, tickets: { ...host.tickets, liaison: { assistant: true } } }));
@@ -447,6 +447,8 @@ test("tickets.liaison.assistant starts the seat with --chrome before its own fla
   assert.equal(tail.indexOf("--chrome") > tail.indexOf("--mcp-config"), true);
   assert.equal(tail.indexOf("--chrome") < tail.indexOf("--model"), true);
   assert.match(tail[0], /Then read `[^`]*assistant\.md`/);
+  assert.ok(tail[0].endsWith(` ${ASSISTANT_TOOLS_FIRST}`), "the seat is started told to load its common tools before its first reply");
+  assert.match(ASSISTANT_TOOLS_FIRST, /^Before your first reply, load in one ToolSearch call .*Linear issues .*Slack channels, threads and search, and the Claude in Chrome tools/);
   assert.equal(existsSync(LIAISON_ASSISTANT_BRIEF), true);
 });
 
@@ -456,6 +458,7 @@ test("without tickets.liaison.assistant, or with it anything but true, the seat 
   const tail = startOf(board.calls()).slice(1);
   assert.equal(tail.includes("--chrome"), false);
   assert.doesNotMatch(tail.join(" "), /assistant\.md/);
+  assert.doesNotMatch(tail.join(" "), /ToolSearch/, "a board-only seat is not told to load the assistant's tools");
   assert.equal(isLiaisonAssistant({ tickets: { liaison: { assistant: "yes" } } }), false);
   assert.equal(isLiaisonAssistant(null), false);
 });

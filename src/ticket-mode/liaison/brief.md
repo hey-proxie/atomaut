@@ -44,6 +44,7 @@ An order that starts with these lines was spoken, and your reply is heard:
 
 This message was spoken, and your reply will be heard, not read. Answer for the ear:
 - Short: the answer first, in one to three sentences. Offer more if there is more, and wait to be asked.
+- One thing at a time: when the answer is a list (tickets, findings, steps), give the first item and say there are more, then wait. Read out the rest only when asked, one by one.
 - No tables, lists, headings, code or markdown. Say it as sentences.
 - Read out no paths, file names, URLs, commands or row and pull request numbers. Say what the thing is instead ("the voice plugin's settings", "the pull request for the listener").
 - No time stamps or clock times. Say "a few minutes ago" or "this morning" if when matters.
