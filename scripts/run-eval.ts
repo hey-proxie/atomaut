@@ -29,6 +29,7 @@ import { readChoice } from "../src/ticket-mode/read-routes.ts";
 import { hostFilePath, readTicketSettings, type TicketSettings } from "../src/ticket-mode/settings.ts";
 import { sandboxGitEnv } from "../src/lib/git-env.ts";
 import { DEFAULT_KEYWORDS } from "../src/ticket-mode/source.ts";
+import { gateHelpers } from "../src/plugins/reviewing-gate.ts";
 
 const HOUR = 3_600_000;
 const BIG_BUFFER = 256 * 1024 * 1024;
@@ -76,7 +77,7 @@ function revision(): Revision {
 
 /** What the eval reads and runs, for real: the host's tracker and code host, read-only; `claude`, `sh` and `codex` in the offline environment. */
 async function realDeps(settings: TicketSettings): Promise<RunEvalDeps> {
-  const tracker = (await activatePlugins(settings.providers, defaultCatalog(), realPluginDeps({ env: process.env, stateDir: settings.stateDir, pick: settings.pick }), undefined, ["tracker"])).tracker();
+  const tracker = (await activatePlugins(settings.providers, defaultCatalog(), realPluginDeps({ reviewing: gateHelpers(), env: process.env, stateDir: settings.stateDir, pick: settings.pick }), undefined, ["tracker"])).tracker();
   return {
     readTicket: async (key, dir) => {
       const ticket = await tracker.read(key);

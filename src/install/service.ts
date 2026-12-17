@@ -49,6 +49,7 @@ import { TOOL_HERDR_VERSION } from "./herdr-install.ts";
 import { ServiceRefusal } from "./service-refusal.ts";
 import { stableNode } from "./listener-service.ts";
 import { REFUSED_EXIT, REFUSED_EXIT_ENV } from "./refused-exit.ts";
+import { gateHelpers } from "../plugins/reviewing-gate.ts";
 
 export { ServiceRefusal };
 
@@ -765,7 +766,7 @@ function loadExposurePlugin(host: Record<string, unknown>, deps: ServiceDeps) {
   const stateDir = typeof host.stateDir === "string" ? host.stateDir : join(deps.home, ".local", "state", "agent-org");
   const exec: PluginDeps["exec"] = (file, args) => deps.run(file, [...args]);
   const env = { ...deps.env, USER: deps.user };
-  return loadActive(resolveProviders(host), defaultCatalog(), { ...realPluginDeps({ env, stateDir, pick: "assigned" }), exec }, undefined, ["exposure"]);
+  return loadActive(resolveProviders(host), defaultCatalog(), { ...realPluginDeps({ reviewing: gateHelpers(), env, stateDir, pick: "assigned" }), exec }, undefined, ["exposure"]);
 }
 
 /**

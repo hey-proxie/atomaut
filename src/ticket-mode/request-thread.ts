@@ -31,6 +31,7 @@ import { hostFilePath, type TicketSettings } from "./settings.ts";
 import type { TicketSource } from "./source.ts";
 import { onListenFailure } from "./start-exit.ts";
 import { applyCopies, type BoardSnapshot, copiesOf, LISTEN_FAILED, namedKeys, REQUEST_THREAD, type RequestThreadData, type ToBoard, type ToRequests } from "./thread-messages.ts";
+import { gateHelpers } from "../plugins/reviewing-gate.ts";
 
 /** The board thread as this thread reaches it: `parentPort`, or a test's stand-in. */
 export type BoardPort = Readonly<{ postMessage: (message: ToBoard) => void; on: (event: "message", listener: (message: ToRequests) => void) => unknown }>;
@@ -191,7 +192,7 @@ export function readBoardOf(data: RequestThreadData, parts: Readonly<{ source: T
 
 /** The enabled tracker plugin's source, activated in this thread alone: the other plugins stay the board thread's. */
 async function trackerOf(settings: TicketSettings): Promise<TicketSource> {
-  const deps = realPluginDeps({ env: process.env, stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones });
+  const deps = realPluginDeps({ reviewing: gateHelpers(), env: process.env, stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones });
   return (await loadActive(settings.providers, defaultCatalog(), deps, undefined, ["tracker"])).tracker();
 }
 

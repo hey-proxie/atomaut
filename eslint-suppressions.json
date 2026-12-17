@@ -4195,7 +4195,7 @@
       "count": 15
     },
     "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 50
+      "count": 47
     },
     "clean-code-book/no-complex-condition": {
       "count": 1
@@ -4204,7 +4204,7 @@
       "count": 2
     },
     "jsdoc/no-types": {
-      "count": 53
+      "count": 52
     },
     "max-lines": {
       "count": 1
@@ -29532,13 +29532,13 @@
       "count": 4
     },
     "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 15
+      "count": 9
     },
     "clean-code-book/max-block-statements": {
       "count": 3
     },
     "jsdoc/no-types": {
-      "count": 15
+      "count": 11
     },
     "max-depth": {
       "count": 1
