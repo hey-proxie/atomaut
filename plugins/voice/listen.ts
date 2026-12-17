@@ -107,8 +107,12 @@ class Listener {
   #checking = false;
   /** Whether the utterance being heard cut a reply that was still playing, and not one that had already ended. */
   #hasCutReply = false;
-  /** Whether the utterance being heard over a sound was checked against the voiceprint and is another voice, so it is not checked again on every frame. */
-  #isOtherVoice = false;
+  /**
+   * How long the utterance being heard over a sound must be voiced before it is next checked against the voiceprint: each check that finds another
+   * voice moves it on by {@link VERIFIED_BARGE_IN_MS}, so the person is checked again on more of their voice and not refused for good on the first
+   * 700 ms, which their own reply's leftover echo can drag under the threshold (2026-12-17: talking over replies scored 0.1 to 0.2, and never cut them).
+   */
+  #nextBargeInCheckMs = 0;
   #checked: object | null = null;
   /** The transcript the quick end made of the reading `#checked`, kept so the utterance is not transcribed again when its full pause ends it unchanged. */
   #checkedText: string | null = null;
@@ -153,7 +157,7 @@ class Listener {
     if (segment !== null) this.#take(segment, { hasCut: this.#hasBargedIn, cutReply: this.#hasCutReply, text: this.#transcriptOf(before) });
     else this.#endTurnIfFinished();
     this.#bargeInWhenTalkedOver();
-    if (!this.#vad.active) [this.#hasBargedIn, this.#hasCutReply, this.#isOtherVoice] = [false, false, false];
+    if (!this.#vad.active) [this.#hasBargedIn, this.#hasCutReply, this.#nextBargeInCheckMs] = [false, false, 0];
   }
 
   /**
@@ -221,11 +225,10 @@ class Listener {
   /** Cuts the speech once an utterance that began over a playing sound has been voiced for `BARGE_IN_MS`. A sound that already ended is not cut, but the person is still heard. */
   #bargeInWhenTalkedOver(): void {
     const heard = this.#vad.heard;
-    const isDecided = this.#hasBargedIn || this.#isOtherVoice;
-    if (heard === null || isDecided || !this.#canBargeIn()) return;
-    if (!heard.overPlayback || heard.voicedMs < this.#bargeInMs()) return;
+    if (heard === null || this.#hasBargedIn || !this.#canBargeIn()) return;
+    if (!heard.overPlayback || heard.voicedMs < Math.max(this.#bargeInMs(), this.#nextBargeInCheckMs)) return;
     if (this.#isEnrolled(this.#vad.sofar?.segment ?? null)) this.#bargeIn();
-    else this.#isOtherVoice = true;
+    else this.#nextBargeInCheckMs = heard.voicedMs + VERIFIED_BARGE_IN_MS;
   }
 
   /** How long talking over a sound must be voiced to cut it: longer with a voiceprint on, which needs that much to tell the voice. */
