@@ -41,6 +41,15 @@ export const EMPTY_LEDGER: FilingLedger = { seen: {}, filed: {}, quiet: {}, perD
 /** The prefix of a worker's finding's id, which no detector kind has. */
 export const FOUND_PREFIX = "found:";
 
+/** The prefix of the id of an entry of a run's `writer-request.json` (`writer-request:<run key>:<sha256 of the request>`, HEY-161). Like a finding's, it is kept: the file stays in the run's folder and would be queued again. */
+export const WRITER_REQUEST_PREFIX = "writer-request:";
+
+/** The prefix of the id that records a queued agent writer request (`writer:<request id>`, HEY-161), counted once against the day's cap. It is kept for {@link WINDOW_DAYS} days, as a detector's is. */
+export const WRITER_RUN_PREFIX = "writer:";
+
+/** Whether the filing `id` is kept whenever it was made, because the file that names it stays: a worker's finding or a run's writer request. */
+const keptAlways = (id: string): boolean => id.startsWith(FOUND_PREFIX) || id.startsWith(WRITER_REQUEST_PREFIX);
+
 /**
  * The id of the detector item `kind` about `target`. PURE.
  * @param kind the signal's kind
@@ -109,7 +118,7 @@ const within = (at: number, now: number): boolean => now - at < WINDOW_MS;
 export function observed(ledger: FilingLedger, ids: readonly string[], now: number): FilingLedger {
   const seen = Object.fromEntries(ids.map((id) => [id, ledger.seen[id] ?? now]));
   const quiet = Object.fromEntries(Object.entries(ledger.quiet).filter(([, until]) => until > now));
-  const filed = Object.fromEntries(Object.entries(ledger.filed).filter(([id, { filedAt }]) => id.startsWith(FOUND_PREFIX) || within(filedAt, now)));
+  const filed = Object.fromEntries(Object.entries(ledger.filed).filter(([id, { filedAt }]) => keptAlways(id) || within(filedAt, now)));
   return { ...ledger, seen, quiet, filed };
 }
 
@@ -128,7 +137,7 @@ export const firstSeen = (ledger: FilingLedger, id: string): number | undefined 
  */
 export function isFiled(ledger: FilingLedger, id: string, now: number): boolean {
   const entry = ledger.filed[id];
-  return entry !== undefined && (id.startsWith(FOUND_PREFIX) || within(entry.filedAt, now));
+  return entry !== undefined && (keptAlways(id) || within(entry.filedAt, now));
 }
 
 /**

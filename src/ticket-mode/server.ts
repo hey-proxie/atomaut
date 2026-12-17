@@ -47,6 +47,9 @@ import { markQueuedBy, type QueuedOrigin } from "./queue/run-log.ts";
 import { amend, childOrder, enqueue, find, type PlanFirst, type Queue, type RunChoice, type WriterRun } from "./queue/queue-entries-and-outcomes.ts";
 import type { QueueAfter } from "./queue/queue-after-writing.ts";
 import { WRITER_REQUEST_CHARS } from "./writer-limits.ts";
+import { isTrackerFull } from "./board-filing/agent-hold.ts";
+import { loadLedger } from "./board-filing/ledger.ts";
+import { agentName, queueAgentWriterRequest } from "./board-filing/writer-requests.ts";
 import { type Placement, placementOf } from "./writer-placement.ts";
 import { approve, queuePublish, setMax, pauseQueue, resumeQueue, startAnyway } from "./queue/queue-transitions.ts";
 import { dismissFinishedWriters, dismissWriter, loadQueue, queueWriter, saveQueue, writerOf } from "./queue.ts";
@@ -88,7 +91,7 @@ import { idleBlockerSweep } from "./idle-blockers.ts";
 import { idleFillSweep } from "./idle-fill/sweep.ts";
 import { liveClaudeLoginReads } from "./claude-login.ts";
 import { fileLedger } from "./idle-fill/ledger.ts";
-import { setSignals } from "./board-signals/store.ts";
+import { loadSignals, setSignals } from "./board-signals/store.ts";
 import { askClaude, retroSweep } from "./retro/retro-job.ts";
 import { lessonsRoute } from "./retro/lessons-route.ts";
 import { operatorOf } from "./operator/sweep.ts";
@@ -872,6 +875,7 @@ async function writerRoute(board: Board, method: string, path: string, body: Jso
     if (settings.writer === null) throw new Error("this machine names no tickets.writer, so it writes no tickets: name one in the host file");
     const request = typeof body.request === "string" ? body.request.trim() : "";
     if (request === "" || request.length > WRITER_REQUEST_CHARS) throw new Error(`a request is 1 to ${WRITER_REQUEST_CHARS} characters`);
+    if (body.agent !== undefined) return agentWriterRequest(board, body, request);
     const mode = body.mode === undefined ? "quick" : body.mode;
     if (mode !== "quick" && mode !== "grill") throw new Error("mode must be \"quick\" or \"grill\"");
     if (mode === "grill" && settings.terminal === null) throw new Error("grill needs tickets.terminal, where the run's terminal opens: name it in the host file, or choose quick");
@@ -883,9 +887,10 @@ async function writerRoute(board: Board, method: string, path: string, body: Jso
     if (form.parent !== undefined && (await source.read(form.parent)) === null) throw new Error(`no ticket ${form.parent}`);
     const model = saved.writerModel ?? settings.writer.model;
     const effort = saved.writerEffort ?? settings.writer.effort;
-    store.set(queueWriter(store.get(), { id: `w${now().toString(36)}`, request, mode, placement, form, model, effort, ...(queueAfter === undefined ? {} : { queueAfter }) }, now()));
+    const id = `w${now().toString(36)}`;
+    store.set(queueWriter(store.get(), { id, request, mode, placement, form, model, effort, ...(queueAfter === undefined ? {} : { queueAfter }) }, now()));
     wake();
-    return [200, writersViewOf(store.get())];
+    return [200, { ...writersViewOf(store.get()), id }];
   }
   if (method === "POST" && path === "/api/grill-ticket") {
     // A Grill on a ticket that holds an open decision, or a screen's behaviour to grill (A11-134), is a person's own choice (A11-257): the New ticket Grill in a terminal, with the ticket on the run.
@@ -923,6 +928,28 @@ async function writerRoute(board: Board, method: string, path: string, body: Jso
     return [200, writersViewOf(store.get())];
   }
   return undefined;
+}
+
+/** The fields of a person's request an agent's request may not carry: an agent's is quick and auto placed, with nothing for the writer to be told to place. */
+const PERSON_ONLY_FIELDS = ["repo", "project", "goal", "priority", "parent", "queueAfter"] as const;
+
+/**
+ * An agent's new-ticket request (`agent` in the body): checked against the agent filing hold, queued as a quick, auto placed request stamped with who asked, and answered as the list with the new run's `id`. A request the
+ * hold stops is answered 429 with its sentence, and nothing is queued. Throws naming the field at fault.
+ * @param board the board the request is queued on
+ * @param body the request as the route was sent it
+ * @param request the request's text, trimmed
+ */
+function agentWriterRequest(board: Board, body: Json, request: string): [number, unknown] {
+  const { deps, settings, store, now, wake } = board;
+  const agent = agentName(body.agent);
+  if (body.mode !== undefined && body.mode !== "quick") throw new Error("an agent's request has mode \"quick\": a grill needs a person's terminal");
+  if (body.placement !== undefined && body.placement !== "auto") throw new Error("an agent's request has placement \"auto\": placing a ticket by hand needs a person's form");
+  const named = PERSON_ONLY_FIELDS.filter((field) => body[field] !== undefined);
+  if (named.length > 0) throw new Error(`an agent's request names no ${named.join(", ")}: the writer places its tickets`);
+  const queued = queueAgentWriterRequest({ settings, store, choice: () => readChoice(deps.choicePath), now, wake },
+    { request, agent, ledger: loadLedger(settings.stateDir), trackerFull: isTrackerFull(loadSignals(settings.stateDir)) });
+  return "held" in queued ? [429, { error: queued.held.text }] : [200, { ...writersViewOf(store.get()), id: queued.id }];
 }
 
 /**

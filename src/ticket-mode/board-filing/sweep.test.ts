@@ -11,6 +11,7 @@ import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSource } from "../source.ts";
 import { ticketDir } from "../ticket-paths.ts";
 import { FOUND_FILE, findingHash } from "./found.ts";
+import { loadLedger } from "./ledger.ts";
 import { QUIET_MS, syncBoardFiling } from "./sweep.ts";
 
 const HOUR = 60 * 60 * 1000;
@@ -31,7 +32,7 @@ type Calls = { created: string[]; moved: string[]; links: string[] };
 type Passes = Readonly<{ pass: () => Promise<void>; advance: (ms: number) => void }>;
 
 /** What a test changes of its board: the filing settings, the keys of the runs on the queue, and the tracker's source. */
-type Options = Readonly<{ filing?: Partial<{ afterHours: number; dailyCap: number }>; entries?: readonly string[]; over?: (tracker: ReturnType<typeof createFakeTracker>) => Partial<TicketSource> }>;
+type Options = Readonly<{ filing?: Partial<{ afterHours: number; dailyCap: number }>; entries?: readonly string[]; writers?: readonly unknown[]; over?: (tracker: ReturnType<typeof createFakeTracker>) => Partial<TicketSource> }>;
 
 /**
  * A pass at the time the item is first seen, then one `hours` later: the pass a detector item is filed at.
@@ -66,7 +67,7 @@ function boardOf(options: Options = {}) {
   writeFileSync(queueFile, JSON.stringify({ entries: entries.map(({ ticket }) => ticket.key) }));
   const sets: unknown[] = [];
   const unreadable = { queue: false };
-  const store = { get: () => { if (unreadable.queue) throw new Error("queue unreadable"); return { entries }; }, set: (queue: unknown) => { sets.push(queue); } };
+  const store = { get: () => { if (unreadable.queue) throw new Error("queue unreadable"); return { entries, writers: options.writers }; }, set: (queue: unknown) => { sets.push(queue); } };
   const settings = { stateDir, filing: { afterHours: 6, dailyCap: 10, ...options.filing } };
   const said: string[] = [];
   const ctx = { source: wrapped, store, settings, now: () => clock.ms } as unknown as PoolContext;
@@ -418,6 +419,21 @@ test("A11-554: a tracker that cannot file or search is left alone, and a board w
   await seenThenAfter(unreadable, 7);
   assert.deepEqual(unreadable.filed(), []);
   assert.match(unreadable.said.join("\n"), /board filing: the pass failed/);
+});
+
+test("HEY-161: the board's own detector filing is held by the agent writer runs counted today, and the pass records them in the ledger, so a dismissed request still counts", async () => {
+  const agentRun = (id: string) => ({ id, request: "r", mode: "quick", placement: "auto", form: {}, phase: "finished", queuedAt: T0, tickets: [], agent: "HEY-9" });
+  const board = boardOf({ filing: { dailyCap: 2 }, writers: [agentRun("w1"), agentRun("w2"), { ...agentRun("w3"), agent: undefined }] });
+  board.signal(workflowSignal());
+  await seenThenAfter(board, 7);
+  assert.deepEqual(board.filed(), [], "2 agent requests are the whole cap of 2; a person's own request is not counted");
+  assert.match(board.held()[0].reason, /^held by the daily cap of 2 agent-filed tickets: would file workflow-not-starting/);
+  const ledger = loadLedger(board.stateDir);
+  assert.deepEqual([Object.keys(ledger.filed).sort(), Object.values(ledger.perDay)], [["writer:w1", "writer:w2"], [2]]);
+  const roomy = boardOf({ filing: { dailyCap: 3 }, writers: [agentRun("w1"), agentRun("w2")] });
+  roomy.signal(workflowSignal());
+  await seenThenAfter(roomy, 7);
+  assert.equal(roomy.filed().length, 1, "one under the cap is filed");
 });
 
 test("A11-554: findingHash is the title's hash, whatever the spaces around it", () => {

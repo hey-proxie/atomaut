@@ -83,3 +83,8 @@ test("a run may not write a decision into a ticket through the board's decision 
 test("another connector the machine allows is still let through", () => {
   assert.deepEqual(toolVerdict("mcp__linear__get_issue", {}, { connectors: [/^mcp__linear__(get|list|search|extract)_/] }), { code: 0, say: [] });
 });
+
+test("HEY-161: a run may not call write_tickets under any server name: it writes writer-request.json, and the board hands the request over", () => {
+  for (const toolName of ["mcp__agent-org__write_tickets", "mcp__anything__write_tickets"]) assert.equal(toolVerdict(toolName, {}, { connectors: EVERY_CONNECTOR }).code, 2, toolName);
+  assert.deepEqual(toolVerdict("Write", { file_path: "/home/ai/.local/state/agent-org/tickets/HEY-9/writer-request.json" }), { code: 0, say: [] }, "the file is the run's to write, beside outcome.json");
+});

@@ -9,23 +9,27 @@
  * 2. THE WORKERS' FINDINGS. A worker that finds a defect outside its ticket's Region writes `found-on-path.json` in its ticket's folder (`found.ts`), and the board files it, relates it to the worker's ticket, and never lets the
  *    worker call the tracker. A finding that names an existing ticket is related to it instead, and one that names an escalation item is held. A finding of a run whose repository moved (HEY-138) is never filed or related here: it is
  *    filed on the board that owns the repository (`../repo-holds/owning-board.ts`), or held while no connection names that board.
+ * 3. THE WORKERS' REQUESTS TO THE TICKET WRITER (HEY-161): each entry of a run's `writer-request.json` (`writer-requests.ts`) is queued once as a quick, auto-placed request, through the same hold (`agent-hold.ts`) as the tickets above.
  *
- * GUARD RAILS, for what this board's own tracker is given. At most `tickets.filing.dailyCap` tickets a UTC day, the board's and the workers' together (10 by default). A finding in the escalation list's areas, a candidate past the cap and every candidate while the tracker is
+ * GUARD RAILS, for what this board's own tracker is given. At most `tickets.filing.dailyCap` tickets a UTC day, the board's and the workers' together, and the agents' ticket-writer requests (10 by default). A finding in the escalation list's areas, a candidate past the cap and every candidate while the tracker is
  * near or at its issue limit (A11-535's `tracker-full` signal) are not filed: each is a `filing-held` signal, which `needs_attention` lists, and an entry of `held-filings.json` (`held.ts`), which the filing routes and tools list. NOTHING FILED IS EVER QUEUED OR MOVED: the operator run (A11-555) or a person queues it.
  *
  * A PERSON'S MARKS (HEY-160). The filing routes only write `filing-marks.json` (`marks.ts`); the pass is the one filer, and reads the marks once, when it starts. A dismissed filing is neither filed nor held. A released one, and one a
  * merge named as the target, is filed past the daily cap (not past a full tracker), and counted. A merged one is filed as the other, or as the ticket it names, with a line for it in the description and the run's ticket related.
  * A finding whose group-mate (`groupHeld`) is already filed is related to that ticket and not filed again.
  */
+import { join } from "node:path";
 import { boardKeyPath } from "../board-key.ts";
 import { loadSignals, type BoardSignal } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { log, messageOf } from "../pool-state.ts";
+import { readChoice } from "../read-routes.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { movedRepoOf, owningBoardDeps, type OwningBoardDeps } from "../repo-holds/owning-board.ts";
 import { ticketDir } from "../ticket-paths.ts";
 import { noteFiled, noteRefused } from "../tracker-upkeep/sweep.ts";
 import { fileWith, LIMIT_REFUSAL, type TrackerWriteDeps } from "../tracker-write-route.ts";
+import { agentFilingHold, type HoldReason, isTrackerFull, withAgentRuns } from "./agent-hold.ts";
 import { coveredBy } from "./covering.ts";
 import { type Candidate, candidatesOf, decisionOf, descriptionOf, titleOf } from "./detectors.ts";
 import { type Finding, findingHash, readFindings } from "./found.ts";
@@ -33,7 +37,8 @@ import { groupMatesOf, type HeldEntry, type HeldMeta } from "./held.ts";
 import { alsoFoundLines, type Marked, readMarked, runOf, writeHeld } from "./held-pass.ts";
 import { isTicketKey } from "./marks.ts";
 import { fileMovedFinding, holdUnconfirmed, type MovedPass } from "./moved.ts";
-import { FOUND_PREFIX, type FilingLedger, filedToday, firstSeen, isFiled, isQuiet, loadLedger, observed, quietedUntil, saveLedger, withFiled } from "./ledger.ts";
+import { FOUND_PREFIX, type FilingLedger, firstSeen, isFiled, isQuiet, loadLedger, observed, quietedUntil, saveLedger, withFiled } from "./ledger.ts";
+import { type AgentQueue, queueRunRequests, type RequestsPass } from "./writer-requests.ts";
 
 const HOUR_MS = 60 * 60 * 1000;
 /** How long a pass leaves an item alone after a search found it covered, or the tracker refused it: a lasting duplicate is not searched for at every refresh. */
@@ -41,9 +46,6 @@ export const QUIET_MS = 30 * 60 * 1000;
 
 /** What acts on a ticket held by a guard rail: nothing the board does until the rail lifts, or a person's release. */
 const HELD_ACT = "no board action: it is filed on a later day, or once the tracker has room, if it still holds; or file it by hand";
-
-/** Why a ticket may not be filed now: the kind of hold, and the start of the held signal's reason. */
-type HoldReason = Readonly<{ why: "cap" | "tracker-full"; text: string }>;
 
 /** Where a line of the pass is said: the board's log unless a test replaces it. */
 type Say = (line: string) => void;
@@ -153,12 +155,13 @@ class FilingPass {
     this.candidates = candidatesOf(this.signals);
     this.loaded = loadLedger(ctx.settings.stateDir);
     this.ledger = observed(this.loaded, this.candidates.map(({ id }) => id), this.at);
-    this.full = this.signals.some(({ kind }) => kind === "tracker-full");
+    this.full = isTrackerFull(this.signals);
     this.marked = readMarked(ctx.settings.stateDir);
   }
 
   /** The detector items, then the findings, then the held signals written: a pass that fails part way leaves the last pass's held signals as they were. */
   async run(): Promise<void> {
+    this.recordAgentRuns();
     await this.fileCandidates();
     await this.fileFindings();
     await this.settleMerged();
@@ -168,6 +171,12 @@ class FilingPass {
   /** The ledger written, when it changed. */
   saveLedger(): void {
     if (JSON.stringify(this.loaded) !== JSON.stringify(this.ledger)) saveLedger(this.ctx.settings.stateDir, this.ledger);
+  }
+
+  /** The agent writer runs the ledger does not hold yet, recorded as counted against the day they were queued on (`agent-hold.ts`). */
+  private recordAgentRuns(): void {
+    const next = withAgentRuns(this.ledger, this.ctx.store.get().writers ?? [], this.at);
+    if (next !== this.ledger) this.record(() => next);
   }
 
   /** Each detector item, the oldest first, filed or held when it is due. */
@@ -218,14 +227,12 @@ class FilingPass {
   }
 
   /**
-   * Why a ticket may not be filed now, or null when it may: the tracker is full, or the day's cap is reached, which a person's release of `id` lifts.
+   * Why a ticket may not be filed now, or null when it may: the tracker is full, or the day's cap (the tickets filed and the agent requests queued, `agent-hold.ts`) is reached, which a person's release of `id` lifts.
    * @param id the item's or finding's id
    */
   private holdReason(id: string): HoldReason | null {
     const { dailyCap } = this.ctx.settings.filing;
-    if (this.full) return { why: "tracker-full", text: "held because the tracker is near or at its issue limit" };
-    if (this.marked.released.has(id)) return null;
-    return filedToday(this.ledger, this.at) >= dailyCap ? { why: "cap", text: `held by the daily cap of ${dailyCap} agent-filed tickets` } : null;
+    return agentFilingHold({ ledger: this.ledger, writers: this.ctx.store.get().writers ?? [], trackerFull: this.full, dailyCap: this.marked.released.has(id) ? Infinity : dailyCap, now: this.at });
   }
 
   /**
@@ -325,6 +332,15 @@ class FilingPass {
     const { findings, skipped } = readFindings(ticketDir(this.ctx.settings, key), key);
     skipped.forEach((line) => this.say(`board filing: ${line}`));
     for (const finding of findings) await this.fileFinding(entry, finding);
+    queueRunRequests(this.requestsPass(), ticketDir(this.ctx.settings, key), key);
+  }
+
+  /** What the pass lends to the queueing of a run's requests to the ticket writer (`writer-requests.ts`). */
+  private requestsPass(): RequestsPass {
+    const { settings, store, wake } = this.ctx;
+    const queue: AgentQueue = { settings, store, choice: () => readChoice(join(settings.stateDir, "tickets", "choice.json")), now: () => this.at, wake: () => wake.run() };
+    return { say: this.say, queue, ledger: () => this.ledger, trackerFull: () => this.full, isSettled: (id) => this.isSettled(id), isReleased: (id) => this.marked.released.has(id),
+      hold: (id, reason, meta) => this.hold(id, { key: null, since: null, reason, act: HELD_ACT }, meta), record: (change) => this.record(change) };
   }
 
   /**

@@ -41,13 +41,26 @@ export type FoundRead = Readonly<{ findings: readonly Finding[]; skipped: readon
  * @param key the run's ticket key
  */
 export function readFindings(dir: string, key: string): FoundRead {
-  const path = join(dir, FOUND_FILE);
+  const read = readRunFile(join(dir, FOUND_FILE), "findings");
+  if (read === null) return { findings: [], skipped: [] };
+  return "skip" in read ? { findings: [], skipped: [read.skip] } : parseFindings(read.text, key);
+}
+
+/** What a read of a run's file is: its text, or the line that says why it is skipped. */
+export type RunFileRead = Readonly<{ text: string }> | Readonly<{ skip: string }>;
+
+/**
+ * The text of the run's file at `path`: null for a folder with no file; a file that is no regular file, is over {@link FILE_BYTES} or cannot be read is one skip, with the reason, saying that its `what` are not read.
+ * @param path the file's path
+ * @param what what the file holds, as the skip names it
+ */
+export function readRunFile(path: string, what: string): RunFileRead | null {
   const size = regularFileSize(path);
-  if (size === null) return { findings: [], skipped: [] };
-  if (typeof size === "object") return { findings: [], skipped: [`${path} could not be read (${size.unreadable}): its findings are not filed`] };
-  if (size === "not-regular" || size > FILE_BYTES) return { findings: [], skipped: [`${path} is not a regular file of at most ${FILE_BYTES} bytes`] };
+  if (size === null) return null;
+  if (typeof size === "object") return { skip: `${path} could not be read (${size.unreadable}): its ${what} are not filed` };
+  if (size === "not-regular" || size > FILE_BYTES) return { skip: `${path} is not a regular file of at most ${FILE_BYTES} bytes` };
   const text = textOf(path);
-  return typeof text === "string" ? parseFindings(text, key) : { findings: [], skipped: [`${path} could not be read (${text.unreadable}): its findings are not filed`] };
+  return typeof text === "string" ? { text } : { skip: `${path} could not be read (${text.unreadable}): its ${what} are not filed` };
 }
 
 /**
@@ -110,7 +123,7 @@ function unreadableOrMissing(err: unknown): Unreadable | null {
  * The array `text` is as JSON, or null when it is not JSON or no array. PURE.
  * @param text the file's content, to be read as JSON
  */
-function parsedArray(text: string): unknown[] | null {
+export function parsedArray(text: string): unknown[] | null {
   try {
     const parsed: unknown = JSON.parse(text);
     return Array.isArray(parsed) ? parsed : null;
