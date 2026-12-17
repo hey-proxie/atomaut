@@ -129,6 +129,20 @@ test("voice processing does not turn down the Mac's other audio: ducking is set 
   assert.match(source, /voiceProcessingOtherAudioDuckingConfiguration = AVAudioVoiceProcessingOtherAudioDuckingConfiguration\(enableAdvancedDucking: false, duckingLevel: \.min\)/);
 });
 
+const swiftc = spawnSync("sh", ["-c", "command -v swiftc"], { encoding: "utf8" }).stdout.trim();
+
+test("the capture, run by the helper's own --self-test with a stand-in engine and real notifications: a client or an audio change from the engine that finds it stopped opens it again", { skip: process.platform !== "darwin" || swiftc === "" ? "needs macOS and swiftc; the voice-helper workflow runs it on macOS" : false }, () => {
+  const binary = join(scratch, "VoiceHelper-self-test");
+  const build = spawnSync(swiftc, ["-swift-version", "5", "-o", binary, join(helper, "VoiceHelper.swift")], { encoding: "utf8" });
+  assert.equal(build.status, 0, build.stderr);
+  const run = spawnSync(binary, ["--self-test"], { encoding: "utf8", timeout: 30_000 });
+  assert.deepEqual([run.status, run.stdout.trim()], [0, "self-test: the capture lifecycle holds"]);
+});
+
+test("the workflow runs the helper's self-test on the app it built", () => {
+  assert.match(readFileSync(workflow, "utf8"), /run: "\$VOICE_HELPER_INSTALL_DIR\/VoiceHelper\.app\/Contents\/MacOS\/VoiceHelper" --self-test/);
+});
+
 test("the workflow builds on macOS only for a change to the helper, and never for a draft, and is not a required check", () => {
   const text = readFileSync(workflow, "utf8");
   assert.match(text, /paths:\n\s+- "plugins\/voice\/helper\/\*\*"/);
