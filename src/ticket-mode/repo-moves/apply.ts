@@ -55,6 +55,6 @@ function moveMemoryFile(ctx: PoolContext, moves: RepoMoves): void {
 function movePoolCopies(ctx: PoolContext, moves: RepoMoves): boolean {
   const changed = [moveMemoryInPlace(moves, ctx.reviewerMemory), moveSet(moves, ctx.reviewerDropped), moveSet(moves, ctx.refusedHeads), moveSet(moves, ctx.settledPulls),
     moveMap(moves, ctx.greenSeen), moveMap(moves, ctx.fit.owed), moveMap(moves, ctx.closing)];
-  for (const [key, ref] of ctx.closing) ctx.closing.set(key, { ...ref, pr: movedValue(moves, ref.pr) });
+  for (const [key, ref] of ctx.closing) if (movedValue(moves, ref.pr) !== ref.pr) ctx.closing.set(key, { ...ref, pr: movedValue(moves, ref.pr) });
   return changed.some(Boolean);
 }
