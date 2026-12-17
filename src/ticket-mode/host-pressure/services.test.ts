@@ -66,13 +66,13 @@ test("HEY-143: a service that never used a gigabyte holds nothing", () => {
 });
 
 test("HEY-143: what a heavy service holds is free neither to a start nor to a worker's budget", () => {
-  const sample = hostSample({ availableBytes: 12 * GB, services: [{ service: "bookctx-mcp.service", bytes: GB, recentBytes: 11 * GB }] });
+  const sample = hostSample({ availableBytes: 14 * GB, services: [{ service: "bookctx-mcp.service", bytes: GB, recentBytes: 11 * GB }] });
   const state = { state: "calm", why: "nothing stalls", quiet: 0 } as const;
-  assert.deepEqual(admit({ role: "worker", keys: [] }, { sample: { ...sample, availableBytes: 11 * GB }, state, ledger: [], peaks: {} }, { runs: 1, claims: [] }), {
+  assert.deepEqual(admit({ role: "worker", keys: [] }, { sample: { ...sample, availableBytes: 13 * GB }, state, ledger: [], peaks: {} }, { runs: 1, claims: [] }), {
     wait: "waits for memory: needs about 1.5 GB (assumed: no worker run of its kind has been measured), 1.0 GB free (10.0 GB kept for services outside runs)", brief: "needs 1.5 GB",
   });
   const budget = budgetFor({ unit: null, pid: 1 }, { sample, state, ledger: [], runs: 0 });
-  assert.deepEqual([budget.memoryBytes, budget.jobs], [2 * GB, 15]);
+  assert.deepEqual([budget.memoryBytes, budget.jobs], [2 * GB, 13]);
 });
 
 test("HEY-143: a service's page cache and reclaimable slab are free memory, not what it holds, so reading files makes no service heavy", async () => {

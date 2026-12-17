@@ -52,18 +52,30 @@ test("HEY-143: the pressure read gives the state, the figures, what waits to fit
   const sample = hostSample({ availableBytes: 18 * GB, swapFreeBytes: 5 * GB, load: 9.1, services: [{ service: "dbus.service", bytes: 5, recentBytes: 5 }, heavy] });
   const held = [{ run: "HEY-12", wait: "waits for memory: needs about 6.0 GB (assumed), 4.1 GB free", brief: "needs 6.0 GB" }];
   const frozen = [{ unit: "agent-org-run-HEY_7", since: 5, bytes: 6 * GB }];
-  assert.deepEqual(pressureRead({ sample, state: { state: "busy", why: "cpu", quiet: 0 }, held, frozen }), {
+  assert.deepEqual(pressureRead({ sample, state: { state: "busy", why: "cpu", quiet: 0 }, ledger: [], held, frozen }), {
     state: "busy", psi: sample.psi, availableBytes: 18 * GB, totalBytes: 32 * GB, swapUsedBytes: 3 * GB, swapTotalBytes: 8 * GB, load: 9.1, cores: 16, services: [heavy],
+    tokens: { cores: 16, free: 15, reserve: { tokens: 2, memoryBytes: 2 * GB }, runs: 0, services: 1, leases: [] },
     held: [{ run: "HEY-12", reason: held[0]!.wait, brief: "needs 6.0 GB" }], frozen: [{ run: "HEY-7", since: 5, bytes: 6 * GB }],
   });
 });
 
 test("HEY-143: a host that cannot be read is served with why, and still with what waits and what is frozen", () => {
   const unread = { at: 0, unavailable: "no PSI", cores: 4, freeBytes: 1 };
-  assert.deepEqual(pressureRead({ sample: unread, state: null, held: [], frozen: [] }), { unavailable: "no PSI", held: [], frozen: [] });
+  assert.deepEqual(pressureRead({ sample: unread, state: null, ledger: [], held: [], frozen: [] }), { unavailable: "no PSI", held: [], frozen: [] });
 });
 
 test("HEY-143: a board with no jobserver serves no pressure", async () => {
   const without = { ...DEPS, pressure: undefined };
   assert.equal("pressure" in await readHost(without), false);
+});
+
+test("HEY-156: the pressure read names what holds the tokens: each lease and its holder, the runs, the services and the reserve", () => {
+  const heavy = { service: "bookctx-mcp.service", bytes: GB, recentBytes: 10 * GB };
+  const lease = (id: string, unit: string | null, name: string, jobs: number, memoryBytes: number) => ({ id, unit, name, jobs, memoryBytes, pid: 2, at: 0, baselineBytes: 0 });
+  const ledger = [lease("a", null, "build", 2, GB), lease("b", "agent-org-run-HEY_140", "dev-loop", 11, 6 * GB)];
+  const read = pressureRead({ sample: hostSample({ services: [heavy] }), state: { state: "calm", why: "nothing stalls", quiet: 0 }, ledger, runs: 2, held: [], frozen: [] });
+  assert.deepEqual("tokens" in read ? read.tokens : null, {
+    cores: 16, free: 0, reserve: { tokens: 2, memoryBytes: 2 * GB }, runs: 2, services: 1,
+    leases: [{ name: "dev-loop", holder: "HEY-140", jobs: 11, memoryBytes: 6 * GB }, { name: "build", holder: "a shell", jobs: 2, memoryBytes: GB }],
+  });
 });
