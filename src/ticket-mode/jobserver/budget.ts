@@ -2,7 +2,10 @@
 /**
  * How many parallel jobs and how much memory a caller may use now (HEY-143), and whether what it asks for fits. PURE.
  *
- * A CALM HOST GIVES ALL THAT IS FREE, A BUSY ONE A FAIR SHARE, AND ONE UNDER PRESSURE NOTHING. A host that cannot be read (no PSI, as on macOS) holds nothing back: the answer is a local estimate that says so.
+ * A CALM HOST GIVES ALL THAT IS FREE BUT A RESERVE, A BUSY ONE A FAIR SHARE, AND ONE UNDER PRESSURE NOTHING. A host that cannot be read (no PSI, as on macOS) holds nothing back: the answer is a local estimate that says so.
+ *
+ * A RESERVE OF CORES AND MEMORY IS KEPT FOR SHORT WORK (HEY-156): no lease takes it, however greedy, so a review or a planning run is never held for the whole run of a reading that was given every free core. It is kept from leases and
+ * long starts, not from the pool (`host-pressure/admission.ts` lets short work use it).
  *
  * A CALLER THAT HOLDS NOTHING MAY ALWAYS TAKE ONE JOB, as each `make` has one token of its own: a full host slows it, and only memory or pressure holds it.
  */
@@ -26,6 +29,23 @@ export const BYTES_PER_GB = 1024 ** 3;
 /** `bytes` as `6.2 GB`. PURE. */
 export const gigabytes = (bytes: number): string => `${(bytes / BYTES_PER_GB).toFixed(1)} GB`;
 
+/** What is kept back from every lease for short work. */
+export type Reserve = Readonly<{ tokens: number; memoryBytes: number }>;
+
+/** The most cores and memory kept for short work. */
+const RESERVE_CORES = 2;
+const RESERVE_BYTES = 2 * BYTES_PER_GB;
+
+/** A quarter of a host's cores and a tenth of its memory are the most a reserve takes, so a small host is not halved. */
+const RESERVE_CORE_SHARE = 4;
+const RESERVE_MEMORY_SHARE = 10;
+
+/** What a host keeps for short work: 2 cores and 2 GB, as far as a quarter of its `cores` and a tenth of its memory (`totalBytes`) go. PURE. */
+export const reserveOf = ({ cores, totalBytes }: Pick<HostSample, "cores" | "totalBytes">): Reserve => ({
+  tokens: Math.min(RESERVE_CORES, Math.floor(cores / RESERVE_CORE_SHARE)),
+  memoryBytes: Math.min(RESERVE_BYTES, Math.floor(totalBytes / RESERVE_MEMORY_SHARE)),
+});
+
 /** What `asker` may use now, on `look`. PURE. */
 export function budgetFor(asker: Asker, look: Look): Budget {
   const { sample, state } = look;
@@ -42,20 +62,31 @@ function nothing(why: string): Budget {
 /** A look at a host that can be read. */
 type ReadLook = Look & Readonly<{ sample: HostSample }>;
 
-/** The budget `asker` has on a busy host, as `look` reads it, busy for `why`. PURE. */
+/** The budget `asker` has on a busy host, as `look` reads it, busy for `why`: a fair share of what a lease may take, so a sole sharer is left the reserve too. PURE. */
 function share(asker: Asker, look: ReadLook, why: string): Budget {
   const others = new Set(look.ledger.map(holderOf));
   others.delete(holderOf(asker));
   const sharers = others.size + 1;
-  const { tokens, memory } = free(look);
+  const { tokens, memory } = leasable(look);
   return { jobs: Math.max(1, Math.floor(tokens / sharers)), memoryBytes: Math.floor(memory / sharers), state: "busy", reason: `busy (${why}): a fair share of what is free, among ${sharers}` };
 }
 
 /** The budget of a calm host, as `look` reads it. PURE. */
 function allFree(look: ReadLook): Budget {
-  const { tokens, memory } = free(look);
-  const reason = `calm: all that is free (${tokens} of ${look.sample.cores} cores, ${gigabytes(memory)})`;
+  const { tokens, memory } = leasable(look);
+  const kept = reserveWords(reserveOf(look.sample));
+  const reason = `calm: all that is free${kept === "" ? "" : ` but ${kept}`} (${tokens} of ${look.sample.cores} cores, ${gigabytes(memory)})`;
   return { jobs: Math.max(1, tokens), memoryBytes: memory, state: "calm", reason };
+}
+
+/** What is kept for short work, in words, as `2 cores and 2.0 GB kept for short work` from its `tokens` and `memoryBytes`; nothing when nothing is kept. PURE. */
+export const reserveWords = ({ tokens, memoryBytes }: Reserve): string => (tokens === 0 && memoryBytes === 0 ? "" : `${tokens} core${tokens === 1 ? "" : "s"} and ${gigabytes(memoryBytes)} kept for short work`);
+
+/** The tokens and memory of `look` that a lease may take: what is free less the host's reserve, though never less than half the memory, so a host with little left is not given a lease of nothing. PURE. */
+function leasable(look: ReadLook): Readonly<{ tokens: number; memory: number }> {
+  const { tokens, memory } = free(look);
+  const reserve = reserveOf(look.sample);
+  return { tokens: Math.max(0, tokens - reserve.tokens), memory: Math.max(memory - reserve.memoryBytes, Math.floor(memory / 2)) };
 }
 
 /** The tokens and memory free for the `runs` live runs and the leases of `ledger` on the host of `sample`. PURE. */
@@ -67,16 +98,37 @@ export type Wanted = Readonly<{ jobs: number; memoryBytes: number }>;
 /** Why the `jobs` and `memoryBytes` wanted could never be given to `asker` on the host of `sample`, or null. PURE. */
 export function neverFits(asker: Asker, { jobs, memoryBytes }: Wanted, sample: Sample): string | null {
   if ("unavailable" in sample) return null;
-  const tooMany = tooManyJobs(asker, jobs, sample.cores);
+  const reserve = reserveOf(sample);
+  const tooMany = tooManyJobs(asker, jobs, { cores: sample.cores, reserve });
   if (tooMany !== null) return tooMany;
-  return memoryBytes > sample.totalBytes ? `asks for ${gigabytes(memoryBytes)}, and the host has ${gigabytes(sample.totalBytes)}` : null;
+  const most = sample.totalBytes - reserve.memoryBytes;
+  if (memoryBytes <= most) return null;
+  return memoryBytes > sample.totalBytes ? `asks for ${gigabytes(memoryBytes)}, and the host has ${gigabytes(sample.totalBytes)}` : `asks for ${gigabytes(memoryBytes)}, and at most ${gigabytes(most)} can be given: the host has ${gigabytes(sample.totalBytes)} and ${gigabytes(reserve.memoryBytes)} are kept for short work`;
 }
 
-/** Why the asker, of the run `unit` or a shell, could never be given `jobs` of `cores`, or null: a run holds one token itself for as long as it asks. PURE. */
-function tooManyJobs({ unit }: Asker, jobs: number, cores: number): string | null {
-  if (unit === null) return jobs > cores ? `asks for ${jobs} jobs, and the host has ${cores} cores` : null;
-  const most = Math.max(1, cores - 1);
-  return jobs > most ? `asks for ${jobs} jobs, and a run can be given at most ${most}: the host has ${cores} cores and the run holds one` : null;
+/** What a caller can be given of a host: its `cores`, and the `reserve` kept from every lease. */
+type Cores = Readonly<{ cores: number; reserve: Reserve }>;
+
+/** Why the asker, of the run `unit` or a shell, could never be given `jobs` of the cores of `host`, or null: a run holds one token itself for as long as it asks, and the reserve is kept from every lease. PURE. */
+function tooManyJobs({ unit }: Asker, jobs: number, host: Cores): string | null {
+  return unit === null ? shellTooMany(jobs, host) : runTooMany(jobs, host);
+}
+
+/** Why a shell could never be given `jobs` of the `cores` of a host that keeps the `reserve`, or null. PURE. */
+function shellTooMany(jobs: number, { cores, reserve }: Cores): string | null {
+  const most = Math.max(1, cores - reserve.tokens);
+  if (jobs <= most) return null;
+  const given = reserve.tokens === 0 ? "" : `a shell can be given at most ${most}: `;
+  const kept = reserve.tokens === 0 ? "" : ` and ${reserve.tokens} are kept for short work`;
+  return `asks for ${jobs} jobs, and ${given}the host has ${cores} cores${kept}`;
+}
+
+/** Why a run could never be given `jobs` of the `cores` of a host that keeps the `reserve`, or null. PURE. */
+function runTooMany(jobs: number, { cores, reserve }: Cores): string | null {
+  const most = Math.max(1, cores - 1 - reserve.tokens);
+  if (jobs <= most) return null;
+  const kept = reserve.tokens === 0 ? "" : `, and ${reserve.tokens} are kept for short work`;
+  return `asks for ${jobs} jobs, and a run can be given at most ${most}: the host has ${cores} cores and the run holds one${kept}`;
 }
 
 /** Why `wanted` cannot be given to `asker` now, on `look`, or null when it fits. PURE. */
@@ -90,12 +142,12 @@ export function waitReason(asker: Asker, wanted: Wanted, look: Look): string | n
 /** Why `asker` must wait for the `jobs` wanted, on `look`, or null. PURE. */
 function shortOfTokens(asker: Asker, { jobs }: Wanted, look: ReadLook): string | null {
   const holdsNothing = !look.ledger.some((lease) => holderOf(lease) === holderOf(asker));
-  const tokens = Math.max(free(look).tokens, holdsNothing ? 1 : 0);
+  const tokens = Math.max(leasable(look).tokens, holdsNothing ? 1 : 0);
   return jobs > tokens ? `waits for CPU: asks for ${jobs} jobs, ${tokens} free` : null;
 }
 
 /** Why the `memoryBytes` wanted do not fit on `look`, or null. PURE. */
 function shortOfMemory({ memoryBytes }: Wanted, look: ReadLook): string | null {
-  const { memory } = free(look);
+  const { memory } = leasable(look);
   return memoryBytes > memory ? `waits for memory: needs about ${gigabytes(memoryBytes)}, ${gigabytes(memory)} free` : null;
 }

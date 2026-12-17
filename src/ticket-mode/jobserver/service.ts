@@ -82,9 +82,9 @@ export class Jobserver {
     return { budget: this.#desk.budget(null), runs: this.#runs(), leases };
   }
 
-  /** The host as last looked at, with the leases and the learnt peaks. */
+  /** The host as last looked at, with the leases, the learnt peaks and the live runs. */
   hostView(): HostView {
-    return { sample: this.#sample, state: this.#pressure, ledger: this.#desk.leases(), peaks: this.#peaks };
+    return { sample: this.#sample, state: this.#pressure, ledger: this.#desk.leases(), peaks: this.#peaks, runs: this.#runs() };
   }
 
   async close(): Promise<void> {

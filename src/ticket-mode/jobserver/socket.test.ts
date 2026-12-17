@@ -40,7 +40,7 @@ test("HEY-143: the socket is the owner's alone, and answers the four ops", async
   assert.equal(statSync(path).mode & 0o777, 0o600);
   const client = await connectJobserver(path);
   closedAfter(() => client.close());
-  assert.equal((await client.budget(1)).jobs, 14);
+  assert.equal((await client.budget(1)).jobs, 12);
   const lease = leaseOf(await client.acquire({ pid: 1, name: "suite", jobs: 2 }, () => assert.fail("it fits")));
   assert.equal(lease.unit, UNIT_A);
   assert.deepEqual(await client.release(lease.id), { ok: true });
@@ -60,7 +60,7 @@ test("HEY-143: closing a connection gives back its leases, but not a detached on
 
 test("HEY-143: an acquire that waits says why, and is answered when it fits", async () => {
   const { desk, path } = await served();
-  const first = asked(desk, { pid: 2, jobs: 14, memoryBytes: 1 });
+  const first = asked(desk, { pid: 2, jobs: 12, memoryBytes: 1 });
   const client = await connectJobserver(path, 200);
   closedAfter(() => client.close());
   const said: string[] = [];
@@ -75,7 +75,7 @@ test("HEY-143: an acquire that waits says why, and is answered when it fits", as
 
 test("HEY-143: a connection that closes while it waits is given nothing", async () => {
   const { desk, path } = await served();
-  const first = asked(desk, { pid: 2, jobs: 14, memoryBytes: 1 });
+  const first = asked(desk, { pid: 2, jobs: 12, memoryBytes: 1 });
   const client = await connectJobserver(path);
   let waiting = false;
   const pending = client.acquire({ pid: 1, name: "suite", jobs: 4, wait: true }, () => { waiting = true; });

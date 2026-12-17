@@ -12,8 +12,10 @@ import { availableParallelism, homedir, loadavg } from "node:os";
 import { defaultServiceDeps, type RunResult, SERVICE_NAMES, type ServiceName, type ServiceState, serviceStateAsync } from "../install/service.ts";
 import { readUpdateStatus, type StatusFile, updateStatusPath } from "../install/update-safety.ts";
 import type { Psi } from "./host-pressure/psi.ts";
-import type { Resource, Sample } from "./host-pressure/sample.ts";
-import { heavyServices } from "./host-pressure/services.ts";
+import type { HostSample, Resource, Sample } from "./host-pressure/sample.ts";
+import { heavyServices, serviceTokens } from "./host-pressure/services.ts";
+import { reserveOf, type Reserve } from "./jobserver/budget.ts";
+import { freeTokens, type Ledger } from "./jobserver/ledger.ts";
 import type { Pressure, PressureState } from "./host-pressure/state.ts";
 import { runLabel } from "./host-memory/words.ts";
 
@@ -29,9 +31,15 @@ export type FrozenHost = Readonly<{ run: string; since: number; bytes: number }>
 /** A service outside the runs that holds a token (HEY-143): its unit, what it uses now and the most it lately used. */
 export type HostService = Readonly<{ service: string; bytes: number; recentBytes: number }>;
 
+/** A lease as `board_status` says it: its name, who holds it (a run's ticket key or its unit, `a shell` for a person's), and what it holds. */
+export type LeaseHolder = Readonly<{ name: string; holder: string; jobs: number; memoryBytes: number }>;
+
+/** What holds the CPU tokens (HEY-156; an older board serves none): the cores, how many are free, what is kept for short work, the live runs and heavy services that hold one each, and the leases. */
+export type TokenRead = Readonly<{ cores: number; free: number; reserve: Reserve; runs: number; services: number; leases: readonly LeaseHolder[] }>;
+
 /** The host's pressure: its figures and heavy services, or why it cannot be read; with the starts that wait to fit it and the runs frozen for it. */
 export type PressureRead = Readonly<{ held: readonly HeldStart[]; frozen: readonly FrozenHost[] }> & (Readonly<{ unavailable: string }> | Readonly<{
-  state: Pressure; psi: Readonly<Record<Resource, Psi>>; availableBytes: number; totalBytes: number; swapUsedBytes: number; swapTotalBytes: number; load: number; cores: number; services: readonly HostService[];
+  state: Pressure; psi: Readonly<Record<Resource, Psi>>; availableBytes: number; totalBytes: number; swapUsedBytes: number; swapTotalBytes: number; load: number; cores: number; services: readonly HostService[]; tokens?: TokenRead;
 }>);
 
 /** What `GET /api/host` answers: the 1, 5 and 15 minute load, the cores `fill` counts, every service of `SERVICE_NAMES`, the update status file as read, and the pressure. A board with no jobserver serves no `pressure`. */
@@ -41,14 +49,20 @@ export type HostRead = Readonly<{ load: readonly number[]; cores: number; servic
 export type HostDeps = Readonly<{ load: () => readonly number[]; cores: () => number; state: (name: ServiceName) => Promise<ServiceState>; update: () => StatusFile; pressure?: () => PressureRead }>;
 
 /** What the pressure is made of: the last sample and its state, what waits to fit, and what is frozen. */
-export type PressureSource = Readonly<{ sample: Sample; state: PressureState | null; held: readonly (Readonly<{ run: string; wait: string; brief: string }>)[]; frozen: readonly Readonly<{ unit: string; since: number; bytes: number }>[] }>;
+export type PressureSource = Readonly<{ sample: Sample; state: PressureState | null; ledger: Ledger; runs?: number; held: readonly (Readonly<{ run: string; wait: string; brief: string }>)[]; frozen: readonly Readonly<{ unit: string; since: number; bytes: number }>[] }>;
 
-/** A source of `sample` judged `state`, with the starts `held` and the runs `frozen`, as the route answers it. PURE. */
-export function pressureRead({ sample, state, held, frozen }: PressureSource): PressureRead {
+/** A source of `sample` judged `state`, with the starts `held` and the runs `frozen`, and the `ledger` and `runs` that hold the tokens, as the route answers it. PURE. */
+export function pressureRead({ sample, state, ledger, runs = 0, held, frozen }: PressureSource): PressureRead {
   const waiting = { held: held.map(({ run, wait, brief }) => ({ run, reason: wait, brief })), frozen: frozen.map((run) => ({ run: runLabel(run), since: run.since, bytes: run.bytes })) };
   if ("unavailable" in sample || state === null) return { ...waiting, unavailable: "unavailable" in sample ? sample.unavailable : "the host has not been judged yet" };
   const { psi, availableBytes, totalBytes, swapTotalBytes, swapFreeBytes, load, cores } = sample;
-  return { ...waiting, state: state.state, psi, availableBytes, totalBytes, swapUsedBytes: swapTotalBytes - swapFreeBytes, swapTotalBytes, load, cores, services: heavyServices(sample.services) };
+  return { ...waiting, state: state.state, psi, availableBytes, totalBytes, swapUsedBytes: swapTotalBytes - swapFreeBytes, swapTotalBytes, load, cores, services: heavyServices(sample.services), tokens: tokenRead(ledger, runs, sample) };
+}
+
+/** What holds the tokens of the host of `sample`, which `ledger` and the `runs` live hold. PURE. */
+function tokenRead(ledger: Ledger, runs: number, sample: HostSample): TokenRead {
+  const leases = ledger.map(({ name, unit, jobs, memoryBytes }) => ({ name, holder: unit === null ? "a shell" : runLabel({ unit }), jobs, memoryBytes })).sort((a, b) => b.jobs - a.jobs);
+  return { cores: sample.cores, free: freeTokens(ledger, sample, runs), reserve: reserveOf(sample), runs, services: serviceTokens(sample.services), leases };
 }
 
 /** The longest one service's state call may take before it is answered as failed. */

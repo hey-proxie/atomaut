@@ -21,7 +21,7 @@ export function hostLines(host: HostRead | null, failure: string | null, { now }
 /** The pressure line of a host read: its `pressure` as the state with what stalls, the memory and swap free and the load, with what waits to fit and what is frozen, as at `now`. None from a board that serves none. PURE. */
 function pressureLines({ pressure }: HostRead, now: number): string[] {
   if (pressure === undefined) return [];
-  const figures = "unavailable" in pressure ? [`not read on this host (${pressure.unavailable})`] : [figureWords(pressure), ...heavyServiceWords(pressure)];
+  const figures = "unavailable" in pressure ? [`not read on this host (${pressure.unavailable})`] : [figureWords(pressure), ...heavyServiceWords(pressure), ...tokenWords(pressure)];
   return [`Pressure: ${[...figures, ...heldWords(pressure), ...frozenWords(pressure, now)].join("; ")}`];
 }
 
@@ -40,6 +40,20 @@ function heavyServiceWords({ services }: Extract<PressureRead, Readonly<{ state:
     return `${service.replace(/\.service$/, "")} ${gbWords(bytes)}${lately}`;
   });
   return words.length === 0 ? [] : [`services: ${words.join(", ")}`];
+}
+
+/** What holds the CPU tokens of a host's `pressure`, as its `tokens` say, and what is kept for short work (HEY-156), when its board says. Leases are listed largest first, runs and services only when any holds a token. PURE. */
+function tokenWords({ tokens }: Extract<PressureRead, Readonly<{ state: string }>>): string[] {
+  if (tokens === undefined) return [];
+  const { cores, free, reserve, runs, services, leases } = tokens;
+  const held = leases.map(({ name, holder, jobs, memoryBytes }) => `${name} ${holder === "a shell" ? "from" : "of"} ${holder} (${jobs} job${jobs === 1 ? "" : "s"}, ${gbWords(memoryBytes)})`);
+  const holders = [
+    ...(held.length === 0 ? [] : [`held by ${held.join(", ")}`]),
+    ...(runs === 0 ? [] : [`${runs} run${runs === 1 ? "" : "s"}`]),
+    ...(services === 0 ? [] : [`${services} service${services === 1 ? "" : "s"}`]),
+  ];
+  const kept = reserve.tokens === 0 && reserve.memoryBytes === 0 ? "" : `; ${reserve.tokens} core${reserve.tokens === 1 ? "" : "s"} and ${gbWords(reserve.memoryBytes)} kept for short work`;
+  return [`tokens: ${[`${free} of ${cores} free`, ...holders].join(", ")}${kept}`];
 }
 
 /** What is `held` to fit the host, when anything is. PURE. */

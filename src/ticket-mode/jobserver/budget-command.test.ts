@@ -59,13 +59,13 @@ function depsOf({ env = {}, scopes = true, exit = 0 }: Host, seen: Seen): Comman
 test("HEY-143: budget prints jobs, memory and state, then why", async () => {
   const { deps, out } = await command();
   assert.equal(await main([], deps), 0);
-  assert.deepEqual(out, ["jobs=14 memory=24.0GB state=calm\ncalm: all that is free (14 of 16 cores, 24.0 GB)"]);
+  assert.deepEqual(out, ["jobs=12 memory=22.0GB state=calm\ncalm: all that is free but 2 cores and 2.0 GB kept for short work (12 of 16 cores, 22.0 GB)"]);
 });
 
 test("HEY-143: budget --json prints the budget as JSON", async () => {
   const { deps, out } = await command();
   await main(["--json"], deps);
-  assert.deepEqual(JSON.parse(out[0]!), { jobs: 14, memoryBytes: 24 * GB, state: "calm", reason: "calm: all that is free (14 of 16 cores, 24.0 GB)" });
+  assert.deepEqual(JSON.parse(out[0]!), { jobs: 12, memoryBytes: 22 * GB, state: "calm", reason: "calm: all that is free but 2 cores and 2.0 GB kept for short work (12 of 16 cores, 22.0 GB)" });
 });
 
 test("HEY-143: with no board, budget prints the local estimate and says so", async () => {
@@ -138,7 +138,7 @@ test("HEY-143: where systemd-run does not work the command is run as it is, and 
   const { deps, ran } = await command({ scopes: false });
   await main(["run", "--name=suite", "--", "make"], deps);
   assert.deepEqual(ran[0]!.argv, ["make"]);
-  assert.equal(ran[0]!.env[JOBS_ENV], "14");
+  assert.equal(ran[0]!.env[JOBS_ENV], "12");
 });
 
 test("HEY-143: a run inside a run takes no second lease", async () => {

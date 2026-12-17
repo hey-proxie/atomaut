@@ -16,7 +16,7 @@ import { nextStarts } from "../queue.ts";
 import { idleFillOf } from "../server.ts";
 import { runUnitName } from "../run-scope/scope.ts";
 import type { HostView } from "./admission.ts";
-import { waitFor } from "./pool-fit.ts";
+import { waitFor, waitKept } from "./pool-fit.ts";
 import { GB, hostSample } from "./samples.test.support.ts";
 
 /** A lease that takes nothing, so the host is not one with nothing under way, which always starts one. */
@@ -41,7 +41,7 @@ test("HEY-143: a run that does not fit waits with its reason, and the pool says 
   await run.pool.tick();
   assert.equal(run.opened(), 0);
   assert.equal(run.entry("NBF-1").phase, "queued");
-  const reason = "waits for memory: needs about 1.5 GB (assumed: no worker run of its kind has been measured), 1.0 GB free";
+  const reason = "waits for memory: needs about 1.5 GB (assumed: no worker run of its kind has been measured), 0.0 GB free; 2 cores and 2.0 GB kept for short work";
   assert.deepEqual(run.entry("NBF-1").fitWait, { wait: reason, brief: "needs 1.5 GB" });
   assert.match(waitNote(run.entry("NBF-1"), run.store.get().entries) ?? "", new RegExp(reason.replace(/[()]/g, "\\$&")));
   assert.equal(run.pool.figures().runs.holding, "1 queued that the host cannot take now: NBF-1 (needs 1.5 GB)");
@@ -60,7 +60,7 @@ test("HEY-143: it starts on its own once it fits, and its wait is taken off", as
 });
 
 test("HEY-143: one pass does not give the same free memory to two runs, before the host's next sample shows the first", async () => {
-  const run = watched(["NBF-1", "NBF-2"], 2);
+  const run = watched(["NBF-1", "NBF-2"], 4);
   await run.pool.tick();
   assert.deepEqual([run.entry("NBF-1").phase, run.entry("NBF-2").phase], ["running", "queued"]);
   assert.equal(run.entry("NBF-2").fitWait?.brief, "needs 1.5 GB");
@@ -215,4 +215,14 @@ test("HEY-143: the wait of a replacement reviewer outlasts the look that found n
   await reviewerLines(ctx, run.entry("NBF-1"), [run.url]);
   assert.deepEqual(run.reviewer.started, []);
   assert.deepEqual([...ctx.fit.waits.keys()], ["a review of a11ign/nbl-ui-netbox #1"]);
+});
+
+test("HEY-156: a reviewer is not held behind a greedy reading, and a worker is", async () => {
+  const run = await reviewable(24);
+  const reading = { id: "l", unit: "agent-org-run-HEY_140", name: "dev-loop", jobs: 16, memoryBytes: 16 * GB, pid: 2, at: 0, baselineBytes: 0 };
+  run.host.view = { sample: hostSample({ load: 3 }), state: { state: "calm", why: "nothing stalls", quiet: 0 }, ledger: [reading], peaks: {} };
+  const ctx = run.context();
+  assert.equal(waitKept(ctx, "a review", { role: "reviewer", keys: ["run:reviewer:a"] }), null);
+  assert.equal(ctx.fit.waits.has("a review"), false);
+  assert.match(waitKept(ctx, "a worker", { role: "worker", keys: ["run:worker:a"] })?.wait ?? "", /^waits for CPU: needs 1 core/);
 });
