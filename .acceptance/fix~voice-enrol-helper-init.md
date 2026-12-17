@@ -6,7 +6,9 @@ The acceptance criteria, and the test that proves each:
 
 - The command, run as a program, gets past its constants to the model fetch: `the voice:enrol command, run as a program, gets as far as fetching the model ...` (`plugins/voice/enrol.test.ts`). It runs `enrol-command.ts` in a child process with fetch stubbed offline, and fails with the entry point back above `RECORDERS` (checked: 1 of 6 failed).
 - The recorders are passed to `enrol` at call time, not read from the module.
-- Sentences count from 1 s, and a failed enrolment lists the voiced seconds of each thing heard: the existing `heard 2 sentences .* needs 5` test still passes.
+- Sentences count from 1 s: `a line of one second counts as a sentence ...` enrols five 1 s lines (the VAD hears 1.02 s each). With the minimum back at 1.5 s it fails, as does the next test (checked: 2 of 8 failed).
+- A failed enrolment lists the voiced seconds of each thing heard: `a refused enrolment says how long each thing it heard was voiced ...` reads four 1 s lines and one of 0.9 s (heard as 0.90 s, under the minimum), and matches `heard 4 sentences ... (voiced seconds of each thing heard: 1.0 1.0 1.0 1.0 0.9)`. Without the detail it fails (checked: 1 of 8 failed).
+- The recorders reach `enrol` at call time: the child-process test above fails while they are read from the module before it is initialised.
 
 Consumer declaration: none; the command's flags and the voiceprint file are unchanged.
 

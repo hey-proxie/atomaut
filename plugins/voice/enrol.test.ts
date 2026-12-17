@@ -38,6 +38,16 @@ test("too few sentences are refused, saying how many were heard", () => {
   assert.throws(() => enrolmentOf(segmentsOf(recording([[OWNER, 2], [OWNER, 2], [OWNER, 0.5]])), embed), /heard 2 sentences .* needs 5/);
 });
 
+test("a line of one second counts as a sentence, and one just under does not: five one-second lines enrol", () => {
+  const enrolment = enrolmentOf(segmentsOf(recording(Array.from({ length: 5 }, () => [OWNER, 1] as const))), embed);
+  assert.equal(enrolment.sentences, 5);
+});
+
+test("a refused enrolment says how long each thing it heard was voiced, so it is clear why", () => {
+  const lines = [[OWNER, 1], [OWNER, 1], [OWNER, 1], [OWNER, 1], [OWNER, 0.9]] as const;
+  assert.throws(() => enrolmentOf(segmentsOf(recording(lines)), embed), /heard 4 sentences of a second or more, .*\(voiced seconds of each thing heard: 1\.0 1\.0 1\.0 1\.0 0\.9\)$/);
+});
+
 test("--helper enrols from the voice helper in the state directory, and its frames are the recording; without it, the device is recorded", async () => {
   assert.deepEqual(enrolSourceOf(["--helper"], "/state"), { helper: "/state" });
   assert.deepEqual(enrolSourceOf(["--device", "MacBook Pro Microphone"], "/state"), { device: "MacBook Pro Microphone" });
