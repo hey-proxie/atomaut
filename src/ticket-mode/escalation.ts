@@ -97,7 +97,8 @@ export const SESSION_WAIT_SENTENCE = "An ask that only the person's session can 
   + "the board lists it in the session's queue (`GET /api/session-asks`, as `kind: \"waiting-run\"`), the session answers it there (`POST /api/session-asks/<KEY>/answer` with `{ \"ask\": \"<the ask>\", \"result\": \"<what it saw>\" }`), and the board wakes you with the result. "
   + "If you are woken at `until` with the ask unanswered, declare it again with a new `until`; never stop on it. "
   + "A session ask is for something the session does now, never a watch over hours or days: that is an After-merge check, and the Stop hook sends back a session ask that asks for one. "
-  + "A run whose outcomes include no `working` (a plan, say) declares nothing: it names the ask in its plan or pull request body, as a command for the person's session to run, and goes on.";
+  + "A run whose outcomes include no `working` (a plan, say) declares nothing: it names the ask in its plan or pull request body, as a command for the person's session to run, and goes on. "
+  + "New tickets are never a session ask: to have tickets written, write `writer-request.json` in your ticket's folder (an array of at most 3 `{ \"request\": \"...\" }`), and the board hands each to the ticket writer within the daily cap; never ask the person or the session to call `/api/writer` or `write_tickets`.";
 
 /**
  * A fact a command on the host can read is never a person's to confirm (A11-460): a plan step names the command the worker runs and the output that passes, and a worker whose plan still says a person confirms such a fact runs the

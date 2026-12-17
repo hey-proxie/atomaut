@@ -11,6 +11,7 @@ import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSource } from "../source.ts";
 import { ticketDir } from "../ticket-paths.ts";
 import { FOUND_FILE, findingHash } from "./found.ts";
+import { logAgentRequest } from "./agent-requests.ts";
 import { QUIET_MS, syncBoardFiling } from "./sweep.ts";
 
 const HOUR = 60 * 60 * 1000;
@@ -418,6 +419,22 @@ test("A11-554: a tracker that cannot file or search is left alone, and a board w
   await seenThenAfter(unreadable, 7);
   assert.deepEqual(unreadable.filed(), []);
   assert.match(unreadable.said.join("\n"), /board filing: the pass failed/);
+});
+
+test("HEY-161: the board's own detector filing is held by the agent requests logged today, whether or not their runs are still on the queue", async () => {
+  const board = boardOf({ filing: { dailyCap: 2 } });
+  logAgentRequest(board.stateDir, "w1", T0);
+  logAgentRequest(board.stateDir, "w2", T0);
+  board.signal(workflowSignal());
+  await seenThenAfter(board, 7);
+  assert.deepEqual(board.filed(), [], "2 agent requests are the whole cap of 2");
+  assert.match(board.held()[0].reason, /^held by the daily cap of 2 agent-filed tickets: would file workflow-not-starting/);
+  const roomy = boardOf({ filing: { dailyCap: 3 } });
+  logAgentRequest(roomy.stateDir, "w1", T0);
+  logAgentRequest(roomy.stateDir, "w2", T0);
+  roomy.signal(workflowSignal());
+  await seenThenAfter(roomy, 7);
+  assert.equal(roomy.filed().length, 1, "one under the cap is filed");
 });
 
 test("A11-554: findingHash is the title's hash, whatever the spaces around it", () => {

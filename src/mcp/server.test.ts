@@ -236,3 +236,12 @@ function hostFileOn(port: number, stateDir: string, uiPort?: number): string {
   writeFileSync(host, JSON.stringify({ clones: { "agent-org": "/r/agent-org" }, stateDir, tickets: { port, uiPort } }));
   return host;
 }
+
+test("HEY-161: write_tickets is offered after the tracker's tools, needs confirm, is listed, and is refused to a run under any server name", () => {
+  const tools = boardTools(fakeBoard({}));
+  const names = tools.map(({ name }) => name);
+  assert.equal(names[names.indexOf("unlink") + 1], "write_tickets");
+  assert.equal(MCP_TOOL_NAMES[MCP_TOOL_NAMES.indexOf("unlink") + 1], "write_tickets");
+  assert.ok(OWN_TOOL_NAMES.includes("write_tickets"));
+  assert.ok((tools.find(({ name }) => name === "write_tickets")?.inputSchema as { required: string[] }).required.includes("confirm"));
+});

@@ -1,7 +1,7 @@
 // no-token: gh -- pure builders over text; nothing is read or spawned
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ESCALATION_IDS, ESCALATION_ITEMS, ESCALATION_RULE, OFF_LIST_PREFIX, escalationItem, escalationList, escalationReason, offListRefusal, questionEscalation, questionText } from "./escalation.ts";
+import { ESCALATION_IDS, ESCALATION_ITEMS, ESCALATION_RULE, OFF_LIST_PREFIX, SESSION_WAIT_SENTENCE, escalationItem, escalationList, escalationReason, offListRefusal, questionEscalation, questionText } from "./escalation.ts";
 import { batchPlanBriefText, briefText, planBriefText, reviewBriefText } from "./worker-files.ts";
 import { OUTCOME_EXAMPLES, checkOutcome } from "./outcome.ts";
 import { planDecisionWords } from "../../plugins/atomic-reviewer/prompt.ts";
@@ -94,4 +94,10 @@ test("A11-257: the planner, the worker, the review round and the reviewer all qu
   }
   assert.ok(planDecisionWords("- a decision", rendered).includes(rendered), "the reviewer's prompt carries the list it is handed");
   assert.ok(WORKER_NOTES.includes(rendered), "and so do the shipped house notes");
+});
+
+test("HEY-161: the rule tells a run that new tickets are never a session ask, and that it writes writer-request.json for the board to hand to the ticket writer", () => {
+  assert.ok(SESSION_WAIT_SENTENCE.includes("New tickets are never a session ask: to have tickets written, write `writer-request.json` in your ticket's folder (an array of at most 3 `{ \"request\": \"...\" }`)"));
+  assert.ok(SESSION_WAIT_SENTENCE.includes("never ask the person or the session to call `/api/writer` or `write_tickets`"));
+  assert.ok(ESCALATION_RULE.includes(SESSION_WAIT_SENTENCE), "and every brief that carries the rule carries it");
 });

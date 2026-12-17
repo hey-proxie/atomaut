@@ -190,6 +190,16 @@ test("a filed ticket already on the board, or one the search does not find open,
   assert.deepEqual(asked, []);
 });
 
+test("HEY-161: a request handed to the ticket writer is no filed ticket: its ledger entry names a writer run, which the tracker is never asked for", async () => {
+  const stateDir = mkdtempSync(join(tmpdir(), "operator-filing-"));
+  dirs.push(stateDir);
+  saveFilingLedger(stateDir, withFiled(EMPTY_FILING, `writer-request:HEY-9:${"a".repeat(64)}`, { key: "w1abc", now: NOW - HOUR, counted: false }));
+  const { sweep, board, lines, asked } = filedSweep(stateDir, {});
+  await sweep();
+  assert.deepEqual(board.calls.filter(({ path }) => path.startsWith("/api/search")), []);
+  assert.deepEqual([asked, lines.filter((line) => line.includes("could not be checked"))], [[], []]);
+});
+
 /** A sweep over `stateDir`'s filing ledger and the fake board of `extra` routes and `entries`, with the lines it says and the prompts it asks. */
 function filedSweep(stateDir: string, extra: Routes, entries: readonly ViewEntry[] = []) {
   const { board } = setup({ extra, entries });
