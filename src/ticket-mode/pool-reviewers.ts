@@ -305,7 +305,7 @@ async function lookAt(ctx: PoolContext, reviewer: ReviewerPort, url: string, giv
   if (forgetRefusalsExcept(ctx, url, needsNoStart ? null : key)) rememberReviewers(ctx);
   let unposted: string | null = null;
   if (posted) {
-    unposted = await unpostedRereview({ ctx, reviewer, url, state });
+    unposted = await rereviewUnpostedLine({ ctx, reviewer, url, state });
   } else if (reviewerStarted.has(key) && !awaitsAnswer(ctx, url, key)) {
     unposted = await unpostedVerdict(ctx, firstReviewCycle({ ctx, reviewer, url, state }));
   }
@@ -403,7 +403,7 @@ function firstReviewCycle(on: ReviewedHead): VerdictCycle {
  * The verdict of the head of `on`, which has a review posted (HEY-145): the line about a re-review whose own verdict is not posted, or null. A repost record that is not that re-review's (the first review's, an earlier re-review's, or one of a
  * re-review that is owed nothing now) is over, and is dropped.
  */
-async function unpostedRereview(on: ReviewedHead): Promise<string | null> {
+async function rereviewUnpostedLine(on: ReviewedHead): Promise<string | null> {
   const { ctx, url, state } = on;
   const key = `${url}@${state.head}`;
   const cycle = rereviewCycle(on);
@@ -994,6 +994,9 @@ function keepOwed({ ctx, url, state, replaces, fresh }: ReviewedHead, brief: Rev
   else if (replaces === true && fresh === undefined) ctx.fit.owed.set(key, brief);
 }
 
+/** Whether `brief` tells a re-reviewer the same had answered the review as the start `look` is of was told. PURE. */
+const isSameSummons = (brief: ReviewBrief, look: Look | undefined): boolean => JSON.stringify(brief.rereview) === JSON.stringify(look?.rereview);
+
 /**
  * The re-review owed to the head of `on`, its `ctx`, `reviewer`, `url` and `state` (HEY-143), started if it now fits the host, or null when none is owed, a reviewer is live for the head, or its review no longer asks for one.
  * One briefed as the head's last start was is that re-review again (HEY-145), and keeps its look.
@@ -1003,7 +1006,7 @@ async function owedRereview(on: ReviewedHead): Promise<StartAnswer | null> {
   const key = `${url}@${state.head}`;
   const brief = ctx.fit.owed.get(key);
   if (brief === undefined || await reviewer.live({ pr: url, head: state.head })) return null;
-  const again = JSON.stringify(brief.rereview) === JSON.stringify(ctx.reviewerMemory.looks.get(key)?.rereview) ? { standsIn: true as const } : {};
+  const again = isSameSummons(brief, ctx.reviewerMemory.looks.get(key)) ? { standsIn: true as const } : {};
   if (mayBeAnswered(reviewVerdict(state.reviews, state.head))) return startBriefedRereview({ ...on, replaces: true, ...again }, brief);
   ctx.fit.owed.delete(key);
   return null;
