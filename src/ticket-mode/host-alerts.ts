@@ -6,7 +6,7 @@
 // when it began, and the alert clears itself when the condition does: nothing here is dismissed, so nothing here goes stale.
 //
 // THE SLOW READS ARE MADE EVERY {@link HOST_ALERTS_EVERY_MS}, NOT ON EACH TICK. Listing `/tmp` and asking the kernel log are the reads that cost; the exposure's result is the one the tick already holds (`pool-exposure.ts`), so a
-// serve that comes back clears its alert in the same pass. A read that fails keeps the last answer, and says so once: "could not read" is not "all well", and not an alert either, since the board cannot name what it did not see.
+// serve that comes back clears its alert in the same pass. A read that fails keeps the last answer, and says so once: "could not read" is not "all well", and not an alert either, since the board cannot name what it did not see. Every read of `/tmp`, failed ones too, is also kept in `tmp-entry-readings.ts`'s history (HEY-45).
 // A pool made without `deps.hostAlertReads` (every test; the instance passes the machine's) reads nothing of the host, and shows the exposure's alerts alone.
 import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -18,6 +18,7 @@ import { LEGACY_TMP_ROOT } from "./legacy-tmp.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { hostFilePath } from "./settings.ts";
 import { log } from "./pool-state.ts";
+import { TmpHistory } from "./tmp-entry-readings.ts";
 import { loginSentence } from "./claude-login.ts";
 
 /** The least time between two reads of the host: the instance ticks every 30 s, and a request to the board wakes a tick sooner. */
@@ -62,9 +63,9 @@ type HostReading = { tmpEntries: number | null; tmpWriters: readonly TmpWriter[]
 export type HostAlertReads = Readonly<{ unitPrefix?: string; tmpEntries: () => Promise<number>; tmpWriters?: (since: number) => Promise<readonly TmpWriter[]>; softLockupAt: () => Promise<number | undefined>; hangSettings: () => string | undefined }>;
 
 /** What the pool keeps of the host's alerts between passes. */
-export type HostAlertState = { at: number | null; reading: HostReading; alerts: readonly HostAlert[]; since: Map<string, number>; said: Set<string>; pending: Promise<void> | null };
+export type HostAlertState = { at: number | null; reading: HostReading; alerts: readonly HostAlert[]; since: Map<string, number>; said: Set<string>; pending: Promise<void> | null; tmpHistory: TmpHistory };
 
-export const newHostAlertState = (): HostAlertState => ({ at: null, reading: { tmpEntries: null, tmpWriters: null, softLockupAt: null, hangSettings: null }, alerts: [], since: new Map(), said: new Set(), pending: null });
+export const newHostAlertState = (): HostAlertState => ({ at: null, reading: { tmpEntries: null, tmpWriters: null, softLockupAt: null, hangSettings: null }, alerts: [], since: new Map(), said: new Set(), pending: null, tmpHistory: new TmpHistory() });
 
 /** The machine's reads, `hostPath` being the host file that names the project: `/tmp`'s entries (one `readdir`, as `prune-tmp.ts` counts them) and, while it is over its limit, the prefixes of the entries of the last hour; this boot's kernel log, and the hang settings against the text hang-settings.ts holds. */
 export function liveHostAlertReads(hostPath: string = hostFilePath()): HostAlertReads {
@@ -229,29 +230,59 @@ function serveConditions(ctx: PoolContext): readonly Condition[] {
 
 async function readHost(ctx: PoolContext, reads: HostAlertReads): Promise<void> {
   const { hostAlerts: state } = ctx;
-  state.at = ctx.now();
+  const startedAt = ctx.now();
+  state.at = startedAt;
   const { reading } = state;
-  const ms = ctx.deps.hostReadMs ?? HOST_READ_MS;
-  reading.tmpEntries = await attempt(state, "the host's /tmp listing", reads.tmpEntries, reading.tmpEntries, ms);
-  // Who is writing is asked only while there is a reason to: a directory under its limit is not listed again entry by entry.
-  const over = reading.tmpEntries !== null && reading.tmpEntries > TMP_ENTRY_LIMIT;
-  reading.tmpWriters = over && reads.tmpWriters !== undefined ? await attempt(state, "the host's /tmp entries of the last hour", () => reads.tmpWriters!(ctx.now() - TMP_WRITERS_WINDOW_MS), reading.tmpWriters, ms) : null;
+  const ms = readLimit(ctx);
+  await readTmp(ctx, reads, startedAt);
   reading.softLockupAt = await attempt(state, "the host's kernel log", async () => (await reads.softLockupAt()) ?? null, reading.softLockupAt, ms);
   reading.hangSettings = await attempt(state, "the host's hang settings", () => reads.hangSettings() ?? null, reading.hangSettings, ms);
   settle(ctx);
 }
 
-/** Ask one read, and keep `previous` when it fails, saying so once. */
-async function attempt<T>(state: HostAlertState, name: string, read: () => Promise<T> | T, previous: T, ms: number): Promise<T> {
+/** How long each read of the host is waited for in the pool `ctx`. */
+function readLimit(ctx: PoolContext): number {
+  return ctx.deps.hostReadMs ?? HOST_READ_MS;
+}
+
+/** `/tmp`'s count and, while it is over its limit, who is writing there, into `ctx`'s reading by `reads`. The count's read, `startedAt` then, also goes into the history, a failure as a failure. */
+async function readTmp(ctx: PoolContext, reads: HostAlertReads, startedAt: number): Promise<void> {
+  const { hostAlerts: state } = ctx;
+  const { reading } = state;
+  const ms = readLimit(ctx);
+  const listing = await ask(reads.tmpEntries, ms, "the host's /tmp listing");
+  state.tmpHistory.keep(ctx.settings.stateDir, startedAt, "value" in listing ? { count: listing.value } : listing);
+  reading.tmpEntries = heldOr(state, listing, reading.tmpEntries);
+  // Who is writing is asked only while there is a reason to: a directory under its limit is not listed again entry by entry.
+  const over = reading.tmpEntries !== null && reading.tmpEntries > TMP_ENTRY_LIMIT;
+  reading.tmpWriters = over && reads.tmpWriters !== undefined ? await attempt(state, "the host's /tmp entries of the last hour", () => reads.tmpWriters!(ctx.now() - TMP_WRITERS_WINDOW_MS), reading.tmpWriters, ms) : null;
+}
+
+/** What one read, called `name`, answered: its value, or the first line of why it has none. */
+type Answer<T> = Readonly<{ name: string } & ({ value: T } | { error: string })>;
+
+/** `read`'s answer within `ms`, or why there is none; `name` is what the read is called. Never rejects. */
+async function ask<T>(read: () => Promise<T> | T, ms: number, name: string): Promise<Answer<T>> {
   try {
-    return await withinMs(read, ms, name);
+    return { name, value: await withinMs(read, ms, name) };
   } catch (err) {
-    if (!state.said.has(name)) {
-      state.said.add(name);
-      log(`${name} could not be read, so its alert keeps the last answer: ${err instanceof Error ? err.message.split("\n")[0] : String(err)}`);
-    }
-    return previous;
+    return { name, error: err instanceof Error ? err.message.split("\n")[0] : String(err) };
   }
+}
+
+/** The `answer`'s value, or `previous` when the read failed, saying so once per read in the board's `state`. */
+function heldOr<T>(state: HostAlertState, answer: Answer<T>, previous: T): T {
+  if ("value" in answer) return answer.value;
+  if (!state.said.has(answer.name)) {
+    state.said.add(answer.name);
+    log(`${answer.name} could not be read, so its alert keeps the last answer: ${answer.error}`);
+  }
+  return previous;
+}
+
+/** Ask one read, and keep `previous` when it fails. */
+async function attempt<T>(state: HostAlertState, name: string, read: () => Promise<T> | T, previous: T, ms: number): Promise<T> {
+  return heldOr(state, await ask(read, ms, name), previous);
 }
 
 /** `read`'s answer, or a rejection when it has not answered in `ms`. The read itself is not cancelled; its answer is dropped. */

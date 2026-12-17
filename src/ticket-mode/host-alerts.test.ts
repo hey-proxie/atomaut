@@ -3,10 +3,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { poolFixture } from "./pool-fixture.ts";
-import { chmodSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { firstLogTime, hangDifference, HOST_ALERTS_EVERY_MS, prefixOf, softLockupInJournal, TMP_ENTRY_LIMIT, liveHostAlertReads, TMP_WRITERS_NAMED, TMP_WRITERS_WINDOW_MS, tmpWritersIn, topPrefixes, withinMs, type HostAlertReads, type TmpWriter } from "./host-alerts.ts";
+import { TMP_READINGS_FILE } from "./tmp-entry-readings.ts";
 import type { HostReads } from "../hang-settings.ts";
 import type { ServeCheck } from "../install/service.ts";
 
@@ -25,7 +26,9 @@ function watched({ withReads = true, unitPrefix = "atomaut-", ...over }: Partial
   const reads: HostAlertReads = { unitPrefix: unitPrefix ?? undefined, tmpEntries: read("tmp", () => host.tmp), tmpWriters: (since) => read("writers", () => { host.writersSince.push(since); return host.writers; })(), softLockupAt: read("lockup", () => host.lockup), hangSettings: () => { if (host.failing.has("hang")) throw new Error("hang refused"); return host.hang; } };
   const made = poolFixture({ keys: [], now: () => clock });
   const pool = made.restart({ hostReadMs: 20, serveCheck: async () => host.serves, ...(withReads ? { hostAlertReads: reads } : {}) });
-  return { host, pool, advance: async (ms: number) => { clock += ms; await pool.tick(); await pool.hostAlertsSettled(); } };
+  const historyFile = join(made.settings.stateDir, TMP_READINGS_FILE);
+  const history = (): unknown[] => (existsSync(historyFile) ? readFileSync(historyFile, "utf8").trim().split("\n").map((line) => JSON.parse(line) as unknown) : []);
+  return { host, pool, history, advance: async (ms: number) => { clock += ms; await pool.tick(); await pool.hostAlertsSettled(); } };
 }
 
 const ids = (pool: { hostAlerts: () => readonly { id: string }[] }): string[] => pool.hostAlerts().map(({ id }) => id);
@@ -152,6 +155,7 @@ test("A11-279: a pool made without host reads shows the exposure's alerts alone 
   await run.advance(0);
   assert.deepEqual(ids(run.pool), ["serve:ui"]);
   assert.equal(run.host.asked, 0);
+  assert.deepEqual(run.history(), [], "nothing read, so nothing kept of /tmp");
 });
 
 test("A11-279: firstLogTime reads the first line's time out of journalctl's short-unix output, in ms", () => {
@@ -269,4 +273,30 @@ test("A11-303: tmpWritersIn reads a real directory: the entries modified since t
   for (const name of ["ae-pw-old111", "a11-290-old222"]) { writeFileSync(join(root, name), ""); stamp(join(root, name), since - 60_000); }
   assert.deepEqual(await tmpWritersIn(root, since), [{ prefix: "ae-pw-*", count: 2 }, { prefix: "ae-tar-*", count: 1 }, { prefix: "tmp.*", count: 1 }]);
   assert.deepEqual(await tmpWritersIn(root, Date.now() + 60_000), [], "nothing is newer than the future");
+});
+
+test("HEY-45: the history does not depend on tmp-prune.service: the board's own read adds a line with its count, under the limit too, and raises no alert", async () => {
+  const run = watched({ tmp: 38 });
+  await run.advance(0);
+  run.host.tmp = 233;
+  await run.advance(HOST_ALERTS_EVERY_MS);
+  assert.deepEqual(run.history(), [{ at: new Date(T0).toISOString(), count: 38 }, { at: new Date(T0 + HOST_ALERTS_EVERY_MS).toISOString(), count: 233 }]);
+  assert.deepEqual(run.pool.hostAlerts(), []);
+});
+
+test("HEY-45: a /tmp that cannot be listed adds a line that says why and holds no count, while the alert keeps its last answer", async () => {
+  const run = watched({ tmp: 5_000 });
+  await run.advance(0);
+  run.host.failing.add("tmp");
+  await run.advance(HOST_ALERTS_EVERY_MS);
+  assert.deepEqual(run.history()[1], { at: new Date(T0 + HOST_ALERTS_EVERY_MS).toISOString(), count: null, error: "tmp refused" });
+  assert.deepEqual(ids(run.pool), ["tmp-entries"]);
+});
+
+test("HEY-45: a listing of /tmp that does not answer is kept as a failed read, not as the last count", async () => {
+  const run = watched({ tmp: 38 });
+  await run.advance(0);
+  run.host.hanging.add("tmp");
+  await run.advance(HOST_ALERTS_EVERY_MS);
+  assert.deepEqual(run.history()[1], { at: new Date(T0 + HOST_ALERTS_EVERY_MS).toISOString(), count: null, error: "the host's /tmp listing did not answer in 20 ms" });
 });
