@@ -42,7 +42,7 @@ export const RESTARTING_FOR_RELEASE = "agent-org moved to a new release; the lis
  */
 function watchRelease(provider: Watched, { state, now, started }: Watching) {
   if (provider.capabilities.restartsWhenQuiet !== true) return { replaced: () => false, stop: () => {} };
-  const note = () => writeRestartNote(state, { pid: process.pid, at: now() });
+  const note = () => writeRestartNote(state, { pid: process.pid, at: now(), root: started.loaded });
   note();
   const timer = setInterval(note, NOTE_EVERY_MS);
   timer.unref();
@@ -76,9 +76,9 @@ export function atMostEvery(check: () => boolean, { every, now }: Readonly<{ eve
   };
 }
 
-/** Writes the note in `state` for the process `pid` at the time `at`. */
-export function writeRestartNote(state: string, { pid, at }: Readonly<{ pid: number; at: number }>): void {
-  writeFileSync(join(state, RESTART_NOTE_FILE), `${JSON.stringify({ pid, at })}\n`);
+/** Writes the note in `state` for the process `pid` at the time `at`, running the release at `root`. */
+export function writeRestartNote(state: string, { pid, at, root }: Readonly<{ pid: number; at: number; root: string }>): void {
+  writeFileSync(join(state, RESTART_NOTE_FILE), `${JSON.stringify({ pid, at, root })}\n`);
 }
 
 /** Removes the note in `state`: the listener is ending, and the updater restarts the next one until it writes its own. */
@@ -86,13 +86,33 @@ export function clearRestartNote(state: string): void {
   rmSync(join(state, RESTART_NOTE_FILE), { force: true });
 }
 
-/** Whether the note in `state` is fresh at `now` and names a process `alive` says is running: then the listener restarts itself, and the updater leaves it. */
-export function restartsItself(state: string, { now, alive }: Readonly<{ now: number; alive: (pid: number) => boolean }>): boolean {
+/** Whether the note in `state` is fresh and names a running process, by `checking`'s clock and liveness: then the listener restarts itself, and the updater leaves it. */
+export function restartsItself(state: string, checking: Readonly<{ now: number; alive: (pid: number) => boolean }>): boolean {
+  return liveNote(state, checking) !== null;
+}
+
+/**
+ * The release a listener that restarts itself is still running, from its note in `state`, or null when `checking` finds no live note. The updater keeps that
+ * release until the listener has moved off it: removing it would leave the listener without the modules it loads as it goes.
+ */
+export function listenerRelease(state: string, checking: Readonly<{ now: number; alive: (pid: number) => boolean }>): string | null {
+  const root = liveNote(state, checking)?.root;
+  return typeof root === "string" ? root : null;
+}
+
+/** The note in `state`, when it is fresh at `now` and names a process `alive` says is running; otherwise null. */
+function liveNote(state: string, { now, alive }: Readonly<{ now: number; alive: (pid: number) => boolean }>): { root?: unknown } | null {
+  const note = readNote(state);
+  const isFresh = note !== null && typeof note.at === "number" && now - note.at < NOTE_FRESH_MS;
+  return isFresh && typeof note.pid === "number" && alive(note.pid) ? note : null;
+}
+
+/** The note in `state` as written, or null when there is none or it does not parse. */
+function readNote(state: string): { pid?: unknown; at?: unknown; root?: unknown } | null {
   try {
-    const note = JSON.parse(readFileSync(join(state, RESTART_NOTE_FILE), "utf8")) as { pid?: unknown; at?: unknown };
-    return typeof note.pid === "number" && typeof note.at === "number" && now - note.at < NOTE_FRESH_MS && alive(note.pid);
+    return JSON.parse(readFileSync(join(state, RESTART_NOTE_FILE), "utf8")) as { pid?: unknown; at?: unknown; root?: unknown };
   } catch {
-    return false;
+    return null;
   }
 }
 

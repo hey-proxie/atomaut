@@ -41,14 +41,14 @@ test("the updater leaves the restart to a listener whose note is fresh and names
   const state = tmpDir("release-note-");
   const alive = (pid: number) => pid === 41;
   assert.equal(restartsItself(state, { now: 0, alive }), false, "no note");
-  writeRestartNote(state, { pid: 41, at: 1_000 });
+  writeRestartNote(state, { pid: 41, at: 1_000, root: "/r" });
   assert.equal(restartsItself(state, { now: 1_000 + NOTE_FRESH_MS - 1, alive }), true);
   assert.equal(restartsItself(state, { now: 1_000 + NOTE_FRESH_MS, alive }), false, "stale");
-  writeRestartNote(state, { pid: 42, at: 1_000 });
+  writeRestartNote(state, { pid: 42, at: 1_000, root: "/r" });
   assert.equal(restartsItself(state, { now: 1_000, alive }), false, "its process is gone");
   writeFileSync(join(state, "listener-restarts-itself.json"), "not json");
   assert.equal(restartsItself(state, { now: 1_000, alive }), false, "unreadable");
-  writeRestartNote(state, { pid: 41, at: 1_000 });
+  writeRestartNote(state, { pid: 41, at: 1_000, root: "/r" });
   clearRestartNote(state);
   assert.equal(restartsItself(state, { now: 1_000, alive }), false, "cleared when the listener ends");
 });
