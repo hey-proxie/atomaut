@@ -1,0 +1,268 @@
+// @ts-check
+/**
+ * The pressure watch (HEY-159): when the disk or the CPU holds starts for long, the board names the run that causes it and then stops that run's one heavy command. Memory is `Relief`'s (HEY-143) and is left alone.
+ *
+ * A HOLD is a stretch of looks at a host that is pressed on the disk (io full at the `pressure` mark) or the CPU (cpu some at the `busy` mark), while at least one start waits on the host, and memory is not what presses. It ends
+ * after {@link QUIET_LOOKS} looks in a row without one, so a dip of one look does not reset the clocks. While it lasts, each look adds up what each process moved on the disk (or used of the CPU) since the hold began.
+ *
+ * AT 5 MIN THE CAUSE IS NAMED, in a board signal: the run whose processes add up to at least half of all runs' total. When no run has half, the signal says so and nothing is stopped: stopping one of several equal runs would not end
+ * the hold. AT 10 MIN THE RUN'S HEAVIEST COMMAND IS STOPPED, and only it: SIGTERM, and SIGKILL after {@link KILL_AFTER_MS} if it lives. A command is a process that is neither the pane's shell (the scope process whose parent is outside the run's scopes)
+ * nor the agent (its direct child): they are protected by their place in the process tree, not by their name, so the rule holds for any agent. The process is read again by pid and start time before the signal, so a pid another process
+ * has reused is never signalled. The run goes on: its agent's tool call fails, and the worker is told why.
+ *
+ * THE WATCH KEEPS NO FILE: a restarted instance starts the clocks again, so at worst it waits 10 min more. A stopped command leaves nothing to undo, unlike a freeze.
+ */
+import { attempt, attemptAsync, messageOf } from "../../lib/attempt.ts";
+import { type BoardSignal, setSignals } from "../board-signals/store.ts";
+import { ticketKeyOf } from "../host-memory/words.ts";
+import { gigabytes } from "../jobserver/budget.ts";
+import { CAUSE_SHARE, Hold, type HoldResource, type Tally } from "./hold.ts";
+import type { RunProcess } from "./run-processes.ts";
+import type { HostSample, Sample } from "./sample.ts";
+import { CPU_SOME_MARK, IO_FULL_MARK, memoryPressed } from "./state.ts";
+
+/** The looks without pressure in a row that end a hold (15 s at one look in 5 s): the rule `state.ts` leaves `pressure` by. */
+export const QUIET_LOOKS = 3;
+
+const MINUTE_MS = 60_000;
+export const NAME_AFTER_MS = 5 * MINUTE_MS;
+export const STOP_AFTER_MS = 10 * MINUTE_MS;
+export const KILL_AFTER_MS = 10_000;
+
+/** The longest a command is kept in a message or an event. */
+const COMMAND_MAX = 160;
+
+/** The kernel's clock ticks per second, which `/proc/<pid>/stat` counts CPU time in. */
+const TICKS_PER_SECOND = 100;
+
+/** What the board logs to a run when it stops its command: the command (cut), the pid, what was held, for how long, and the figure the command had reached. */
+export type CommandStopped = Readonly<{ kind: "command-stopped"; command: string; pid: number; resource: HoldResource; heldMs: number; figure: string }>;
+
+/** What the watch reads and does. `startOf` is a process's start time now, or null when it is gone. */
+export type WatchSeams = Readonly<{
+  stateDir: string;
+  processes: (scopes: readonly string[]) => Promise<readonly RunProcess[]>;
+  startOf: (pid: number) => Promise<number | null>;
+  held: () => number;
+  frozen: () => readonly string[];
+  signal: (pid: number, signal: "SIGTERM" | "SIGKILL") => void;
+  stopped: (unit: string, body: CommandStopped) => void;
+  tell: (unit: string, text: string) => void;
+  log: (line: string) => void;
+}>;
+
+/** The windows and marks, which a test shortens. They are not a host setting. */
+export type WatchOptions = Readonly<{ nameAfterMs: number; stopAfterMs: number; killAfterMs: number; ioFullAtLeast: number; cpuSomeAtLeast: number; quietLooks: number }>;
+
+const DEFAULT_OPTIONS: WatchOptions = { nameAfterMs: NAME_AFTER_MS, stopAfterMs: STOP_AFTER_MS, killAfterMs: KILL_AFTER_MS, ioFullAtLeast: IO_FULL_MARK, cpuSomeAtLeast: CPU_SOME_MARK, quietLooks: QUIET_LOOKS };
+
+export class PressureWatch {
+  readonly #seams: WatchSeams;
+  readonly #options: WatchOptions;
+  #hold: Hold | null = null;
+  #kill: Readonly<{ pid: number; started: number; at: number }> | null = null;
+  #signalled: string | null = null;
+  readonly #said = new Set<string>();
+
+  /**
+   * A watch that acts through `seams`, with `options` in place of the default windows and marks.
+   *
+   * @param seams what the watch reads and does
+   * @param options the windows and marks a test shortens
+   */
+  constructor(seams: WatchSeams, options: Partial<WatchOptions> = {}) {
+    this.#seams = seams;
+    this.#options = { ...DEFAULT_OPTIONS, ...options };
+  }
+
+  /**
+   * Act on one look at the host. Never rejects: a look that fails is said once and costs nothing else.
+   *
+   * @param sample the look at the host
+   */
+  async onSample(sample: Sample): Promise<void> {
+    const done = await attemptAsync(() => this.#look(sample));
+    if (!done.ok) this.#sayOnce(`the pressure watch could not read the runs' processes: ${messageOf(done.error).split("\n")[0]}`);
+  }
+
+  async #look(sample: Sample): Promise<void> {
+    await this.#finishKill(sample.at);
+    const resource = this.#resourceOf(sample);
+    if (resource === null || "unavailable" in sample) return this.#quietLook();
+    await this.#holdLook(sample, resource);
+  }
+
+  /** The resource that holds starts at `sample`, or null: the sample is unread, no start waits, memory presses, or neither mark is reached. */
+  #resourceOf(sample: Sample): HoldResource | null {
+    if ("unavailable" in sample || this.#seams.held() === 0 || memoryPressed(sample)) return null;
+    if (sample.psi.io.full.avg10 >= this.#options.ioFullAtLeast) return "io";
+    return sample.psi.cpu.some.avg10 >= this.#options.cpuSomeAtLeast ? "cpu" : null;
+  }
+
+  /** Count a look with no hold, and end the hold after enough of them: its signals are emptied and its clocks forgotten. */
+  #quietLook(): void {
+    const quiet = this.#hold?.countQuiet() ?? 0;
+    if (quiet < this.#options.quietLooks) return;
+    this.#hold = null;
+    this.#writeSignals([]);
+  }
+
+  /** Take a look at a host that holds starts, `sample` on `resource`: add up what the processes did, and name or stop at the windows. */
+  async #holdLook(sample: HostSample, resource: HoldResource): Promise<void> {
+    const hold = this.#hold ?? this.#begin(sample.at, resource);
+    const processes = await this.#readProcesses(sample);
+    hold.record(processes, this.#seams.held());
+    const elapsed = sample.at - hold.since;
+    if (elapsed >= this.#options.nameAfterMs) this.#name(hold, processes, sample.at);
+    if (elapsed >= this.#options.stopAfterMs) await this.#stop(hold, sample.at);
+  }
+
+  #begin(at: number, resource: HoldResource): Hold {
+    this.#hold = new Hold(at, resource);
+    return this.#hold;
+  }
+
+  /** The processes of the runs of `sample` that are not frozen: a frozen run is quiet because it is frozen. */
+  #readProcesses(sample: HostSample): Promise<readonly RunProcess[]> {
+    const frozen = new Set(this.#seams.frozen());
+    return this.#seams.processes(sample.scopes.filter(({ unit }) => !frozen.has(unit)).map(({ scope }) => scope));
+  }
+
+  /** Name the cause of `hold` in a signal, at `now`, from `processes`: the run with at least half of all runs' total, and its heaviest command, or that no run is. */
+  #name(hold: Hold, processes: readonly RunProcess[], now: number): void {
+    hold.nameCause(processes);
+    this.#writeSignals([signalOf(hold, now, this.#options.stopAfterMs)]);
+  }
+
+  /** Stop the command of the cause of `hold` at `now`, if it has one and it is the process that was named, then tell its run and start the clocks again. */
+  async #stop(hold: Hold, now: number): Promise<void> {
+    const command = hold.cause?.command ?? null;
+    if (command === null) return;
+    if ((await this.#seams.startOf(command.process.pid)) !== command.process.started) return;
+    this.#seams.signal(command.process.pid, "SIGTERM");
+    this.#kill = { pid: command.process.pid, started: command.process.started, at: now + this.#options.killAfterMs };
+    this.#tellOfStop(command.process.unit, stoppedOf(hold, command, now - hold.since));
+    this.#writeSignals([stoppedSignal(hold, now, this.#options.stopAfterMs)]);
+    hold.restartClocks(now);
+  }
+
+  /** Log the `stopped` event to the run of `unit`, tell its worker, and say it in the board's log. */
+  #tellOfStop(unit: string, stopped: CommandStopped): void {
+    this.#seams.stopped(unit, stopped);
+    this.#seams.tell(unit, toldWorker(stopped));
+    this.#seams.log(`host pressure: stopped ${nameOf(unit)}'s command \`${stopped.command}\` (pid ${stopped.pid}) after ${Math.round(stopped.heldMs / MINUTE_MS)} min of a held ${stopped.resource}`);
+  }
+
+  /** Send SIGKILL to the process SIGTERM went to, when {@link WatchOptions.killAfterMs} has passed at `now` and it is still the same process. */
+  async #finishKill(now: number): Promise<void> {
+    const kill = this.#kill;
+    if (kill === null || now < kill.at) return;
+    this.#kill = null;
+    if ((await this.#seams.startOf(kill.pid)) === kill.started) this.#seams.signal(kill.pid, "SIGKILL");
+  }
+
+  /** Write `signals`, when they are not what was last written. */
+  #writeSignals(signals: readonly BoardSignal[]): void {
+    const text = JSON.stringify(signals);
+    if (this.#unchanged(text, signals)) return;
+    const written = attempt(() => setSignals(this.#seams.stateDir, "pressure-watch", signals));
+    if (written.ok) this.#signalled = text;
+    else this.#sayOnce(`the pressure cause cannot be written: ${messageOf(written.error).split("\n")[0]}`);
+  }
+
+  /** Whether writing `signals`, which are `text`, would change nothing: they are what was last written, or they are none and none was written. */
+  #unchanged(text: string, signals: readonly BoardSignal[]): boolean {
+    if (text === this.#signalled) return true;
+    return this.#signalled === null && signals.length === 0;
+  }
+
+  #sayOnce(line: string): void {
+    if (this.#said.has(line)) return;
+    this.#said.add(line);
+    this.#seams.log(`host pressure: ${line}`);
+  }
+}
+
+/**
+ * The signal that says the command of the cause of `hold` was stopped at `now`. PURE.
+ *
+ * @param hold the hold whose command was stopped
+ * @param now the time of the stop
+ * @param stopAfterMs when the board stops a command
+ */
+function stoppedSignal(hold: Hold, now: number, stopAfterMs: number): BoardSignal {
+  return { ...signalOf(hold, now, stopAfterMs), reason: reasonOf(hold, now, "stopped"), act: "the board stopped the command; the run goes on" };
+}
+
+/**
+ * The signal that names the cause of `hold` at `now`, with the board stopping its command at `stopAfterMs`. PURE.
+ *
+ * @param hold the hold whose cause is named
+ * @param now the time it is named
+ * @param stopAfterMs when the board stops a command
+ */
+function signalOf(hold: Hold, now: number, stopAfterMs: number): BoardSignal {
+  const { cause } = hold;
+  const named = cause !== null && cause.share >= CAUSE_SHARE;
+  const act = named && cause.command !== null ? `the board stops the command at ${Math.round(stopAfterMs / MINUTE_MS)} min; to end it now, stop the run's command in its pane` : "the board stops nothing; look at what runs on the host";
+  return { kind: "pressure-cause", key: named ? ticketKeyOf({ unit: cause.unit }) : null, since: hold.since, reason: reasonOf(hold, now, stopAfterMs), act };
+}
+
+/**
+ * Why the board names the cause of `hold` at `now`, in its words; `ending` is when the board stops the command (ms), or "stopped" once it has. PURE.
+ *
+ * @param hold the hold whose cause is named
+ * @param now the time it is named
+ * @param ending when the board stops the command, or "stopped"
+ */
+function reasonOf(hold: Hold, now: number, ending: number | "stopped"): string {
+  const { cause } = hold;
+  const minutes = Math.floor((now - hold.since) / MINUTE_MS);
+  const held = `${hold.resource === "io" ? "io full" : "cpu some"} held ${hold.starts} start${hold.starts === 1 ? "" : "s"}`;
+  if (cause === null) return `${held} for ${minutes} min, and no run's processes show what moved: nothing is stopped`;
+  if (cause.share < CAUSE_SHARE) return `${held} for ${minutes} min: no single run causes it (the largest, ${nameOf(cause.unit)}, has ${Math.round(cause.share * 100)}%)`;
+  if (cause.command === null) return `${nameOf(cause.unit)} caused it (${figureOf(hold.resource, cause.figure)} in ${minutes} min while ${held}), and no command of it runs that may be stopped`;
+  return `${commandPhrase(hold, cause.command, minutes)} while ${held}; ${ending === "stopped" ? "the board stopped it" : `the board stops it at ${Math.round(ending / MINUTE_MS)} min`}`;
+}
+
+/**
+ * `command`'s part of the reason: whose command it is, its pid, and what it moved or used in `minutes`. PURE.
+ *
+ * @param hold the hold whose command it is
+ * @param command the tally of the command
+ * @param minutes how long the hold has lasted
+ */
+function commandPhrase(hold: Hold, command: Tally, minutes: number): string {
+  const verb = hold.resource === "io" ? "moved" : "used";
+  return `${nameOf(command.process.unit)}'s command \`${clip(command.process.command)}\` (pid ${command.process.pid}) ${verb} ${figureOf(hold.resource, command.total)} in ${minutes} min`;
+}
+
+/** What the run of `unit` is called: its ticket's key, else the unit. PURE. */
+const nameOf = (unit: string): string => ticketKeyOf({ unit }) ?? unit;
+
+const clip = (command: string): string => (command.length > COMMAND_MAX ? command.slice(0, COMMAND_MAX) : command);
+
+/** `amount` as the figure of a hold on `resource`: gigabytes moved, or CPU minutes used. PURE. */
+const figureOf = (resource: HoldResource, amount: number): string => (resource === "io" ? gigabytes(amount) : `${(amount / TICKS_PER_SECOND / 60).toFixed(1)} CPU min`);
+
+/**
+ * The event of a stop of `command` of `hold` after `heldMs`. PURE.
+ *
+ * @param hold the hold whose command was stopped
+ * @param command the tally of the command stopped
+ * @param heldMs how long the hold had lasted
+ */
+function stoppedOf(hold: Hold, command: Tally, heldMs: number): CommandStopped {
+  const { process } = command;
+  return { kind: "command-stopped", command: clip(process.command), pid: process.pid, resource: hold.resource, heldMs, figure: figureOf(hold.resource, command.total) };
+}
+
+/**
+ * What the worker is told after its command was stopped: what the board did, why, and what to do instead. PURE.
+ *
+ * @param stopped the event of the stop
+ */
+function toldWorker(stopped: CommandStopped): string {
+  const minutes = Math.round(stopped.heldMs / MINUTE_MS);
+  return `The board stopped your command \`${stopped.command}\` (pid ${stopped.pid}): it held the host's ${stopped.resource === "io" ? "disk" : "CPU"} for ${minutes} minutes while other runs waited to start. Search inside your own worktree, and run heavy reads through \`agent-org budget run\`.`;
+}

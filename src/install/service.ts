@@ -39,7 +39,7 @@ import type { PluginDeps } from "../plugins/manifest.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
 import { toolEntryOf } from "./tool-versions.ts";
 import { HERDR_UNIT } from "./herdr-place.ts";
-import { memoryLines, RUNS_SLICE, RUNS_SLICE_TEXT } from "./service-memory.ts";
+import { APPLY_WEIGHTS, IO_NOT_DELEGATED, memoryLines, RUNS_SLICE, RUNS_SLICE_TEXT, RUNS_WEIGHTS_DROPIN, RUNS_WEIGHTS_TEXT } from "./service-memory.ts";
 import type { MoveDeps } from "./herdr-move.ts";
 import { resolveProviders } from "../ticket-mode/providers.ts";
 import { uiPortOf } from "../ticket-mode/settings.ts";
@@ -591,9 +591,9 @@ function installUnit(name: ServiceName, unit: Unit, deps: ServiceDeps): void {
     installLaunchd({ name, unit, deps }, previous);
     return;
   }
-  if (name === "herdr") writeRunsSlice(deps);
+  if (name === "herdr") { writeRunsSlice(deps); writeRunsWeights(deps); }
   must(deps.run("systemctl", ["--user", "daemon-reload"]), "systemctl --user daemon-reload");
-  if (name === "herdr") liftRunsSliceCaps(deps);
+  if (name === "herdr") { liftRunsSliceCaps(deps); deps.run("systemctl", [...APPLY_WEIGHTS]); }
   must(deps.run("systemctl", ["--user", "enable", unit.id]), `systemctl --user enable ${unit.id}`);
   const verb = name === "herdr" ? "start" : "restart";
   must(deps.run("systemctl", ["--user", verb, unit.id]), `systemctl --user ${verb} ${unit.id}`);
@@ -606,9 +606,10 @@ function installUnit(name: ServiceName, unit: Unit, deps: ServiceDeps): void {
  */
 export function keepRunsSlice(deps: ServiceDeps): readonly string[] {
   if (deps.platform !== "linux" || !deps.exists(join(systemdUserDir(deps), HERDR_UNIT.systemd))) return [];
-  const written = writeRunsSlice(deps);
+  const written = [...writeRunsSlice(deps), ...writeRunsWeights(deps)];
   must(deps.run("systemctl", ["--user", "daemon-reload"]), "systemctl --user daemon-reload");
   must(liftRunsSliceCaps(deps), `systemctl ${LIFT_SLICE_CAPS.join(" ")}`);
+  must(deps.run("systemctl", [...APPLY_WEIGHTS]), `systemctl ${APPLY_WEIGHTS.join(" ")}`);
   return written;
 }
 
@@ -619,6 +620,14 @@ const LIFT_SLICE_CAPS = ["--user", "set-property", "--runtime", RUNS_SLICE, "Mem
  * stop herdr from starting, whose old server `start herdr --move` has already stopped, and the next update lifts again and says when it cannot.
  */
 const liftRunsSliceCaps = (deps: ServiceDeps) => deps.run("systemctl", [...LIFT_SLICE_CAPS]);
+
+/** The runs' weights go in a drop-in of `agent.slice`, through `deps` (HEY-159). Returns the files written. */
+function writeRunsWeights(deps: ServiceDeps): readonly string[] {
+  const path = join(systemdUserDir(deps), RUNS_WEIGHTS_DROPIN);
+  if (deps.read(path) === RUNS_WEIGHTS_TEXT) return [];
+  deps.write(path, RUNS_WEIGHTS_TEXT);
+  return [path];
+}
 
 /** herdr's panes hold the runs, so the slice every run is in is written beside its unit, through `deps` (HEY-141). Returns the files written. */
 function writeRunsSlice(deps: ServiceDeps): readonly string[] {
@@ -869,7 +878,18 @@ async function startHerdrService({ move }: Readonly<{ move: boolean }>, { deps, 
   const started = await startHerdr({ move }, moveDeps ?? defaultMoveDeps(deps), (line) => out.log(line));
   // `--move` ends on its own result line, said by `startHerdr` after its four steps.
   if (!move) out.log(`started the herdr service (${started.manager} ${started.id}), logging to ${started.log ?? "`journalctl --user -u agent-org-herdr`"}`);
+  for (const line of ioWeightWarning(deps)) out.error(`agent-org: ${line}`);
   return 0;
+}
+
+/**
+ * The warning `start` and `update` print on a Linux host whose user manager is not delegated the io controller (HEY-159), or none: there `IOWeight` is written and does nothing. Read through `deps`; a manager whose
+ * delegation cannot be read is not warned about, since the file's absence says nothing.
+ */
+export function ioWeightWarning(deps: ServiceDeps): readonly string[] {
+  if (deps.platform !== "linux") return [];
+  const controllers = deps.read(`/sys/fs/cgroup/user.slice/user-${deps.uid}.slice/user@${deps.uid}.service/cgroup.subtree_control`);
+  return controllers === null || controllers.split(/\s+/).includes("io") ? [] : [IO_NOT_DELEGATED];
 }
 
 async function startAndReport(name: ServiceName, { deps, out }: Cli): Promise<number> {
@@ -877,6 +897,7 @@ async function startAndReport(name: ServiceName, { deps, out }: Cli): Promise<nu
   const journal = unit.companion === null ? unit.id : basename(unit.companion.path);
   const where = unit.address === null ? "" : `, served at ${unit.address}`;
   out.log(`started the ${name} service (${unit.manager} ${unit.id})${where}${unit.log ? `, logging to ${unit.log}` : `, logging to \`journalctl --user -u ${journal}\``}`);
+  if (name === "instance") for (const line of ioWeightWarning(deps)) out.error(`agent-org: ${line}`);
   return 0;
 }
 

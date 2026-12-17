@@ -35,7 +35,7 @@ import { pathToFileURL } from "node:url";
 import { runCommand } from "./command-exit.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { chooseReleaseTag, compareReleaseTags, isReleaseTag, isToolVersion, LATEST } from "../lib/release-tag.ts";
-import { defaultServiceDeps, keepRunsSlice, registerService, reloadService, restartService, serviceState, TOOL_SERVICES, type ServiceDeps, type ServiceName, type ServiceState } from "./service.ts";
+import { defaultServiceDeps, ioWeightWarning, keepRunsSlice, registerService, reloadService, restartService, serviceState, TOOL_SERVICES, type ServiceDeps, type ServiceName, type ServiceState } from "./service.ts";
 import { hostFilePath, readOrNull, TOOL_ROOT } from "./paths.ts";
 import { hostSettings, readLiveRuns, readQueue, readStartingRuns } from "./instance-queue.ts";
 import { toolRootsInUse } from "../ticket-mode/queue/queue-pins.ts";
@@ -635,16 +635,15 @@ function registerWatchdog(services: ServiceDeps): ConventionsUpdate {
 
 /** The production wiring of the runs slice's upkeep (HEY-141) over `services`, so the slice reaches a host that is already installed. Exported so the wiring is tested with stand-in services. */
 export function runsSliceWiring(services: ServiceDeps): Pick<UpdateDeps, "runsSlice"> {
-  return {
-    runsSlice: () => {
-      try {
-        const written = keepRunsSlice(services);
-        return { said: written.length === 0 ? [] : [`wrote the slice the runs are accounted in: ${written.join(", ")}`], failed: [] };
-      } catch (err) {
-        return { said: [], failed: [`the runs' slice could not be set up: ${String((err as Error)?.message ?? err).split("\n")[0]}`] };
-      }
-    },
-  };
+  return { runsSlice: () => runsSliceUpkeep(services) };
+}
+
+/** The upkeep of the runs' slice over `services`: what it wrote and the io warning, or why it could not be set up. */
+function runsSliceUpkeep(services: ServiceDeps): ConventionsUpdate {
+  const done = attempt(() => keepRunsSlice(services));
+  if (!done.ok) return { said: [], failed: [`the runs' slice could not be set up: ${messageOf(done.error).split("\n")[0]}`] };
+  const wrote = done.value.length === 0 ? [] : [`wrote the slice the runs are accounted in: ${done.value.join(", ")}`];
+  return { said: [...wrote, ...ioWeightWarning(services)], failed: [] };
 }
 
 /**

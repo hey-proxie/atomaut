@@ -97,6 +97,7 @@ function rowOf(event: TimelineEvent, { now, startedAt, newest, going, canceled, 
     case "needs-you": return { text: "Waiting on a person", when: ago, tone: "amber" };
     case "wake": return wakeRow(event, ago);
     case "push-check": return { text: event.step === "passed" ? "Push access checked by the board: it works" : "Push access checked by the board: the push failed", when: joined(ago, event.detail, note), tone: event.step === "passed" ? "green" : "red" };
+    case "command-stopped": return { text: `Command stopped by the board: ${event.command}`, when: joined(`held the host's ${event.resource === "io" ? "disk" : "CPU"} for ${Math.round(event.heldMs / 60_000)} min while others waited`, ago, note), tone: "amber" };
     case "answered": return { text: "Answered", when: joined(ago, ANSWER_WORDS[event.by]), tone: "grey" };
     case "pane-input": return { text: "Typed into its terminal", when: joined(ago, event.sent), tone: "grey" };
     case "auto-answered": return { text: `Answered automatically: ${event.answer}`, when: joined(ago, `${Math.round(event.confidence * 100)}% sure`, event.sources.length === 0 ? null : `from ${event.sources.join(", ")}`), tone: "green" };

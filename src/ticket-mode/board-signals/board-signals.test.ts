@@ -104,3 +104,13 @@ test("HEY-143: the retired host-memory list is not read, and is dropped from the
   setSignals(dir, "run-frozen", []);
   assert.doesNotMatch(readFileSync(boardSignalsPath(dir), "utf8"), /host-memory/);
 }));
+
+test("HEY-159: a pressure-cause signal from the pressure watch round-trips, and is one item of needs_attention", () => withDir((dir) => {
+  const cause: BoardSignal = { kind: "pressure-cause", key: "HEY-1", reason: "HEY-1's command `ugrep` (pid 4242) moved 41.0 GB in 6 min while io full held 3 starts", since: 5, act: "the board stops the command at 10 min" };
+  setSignals(dir, "pressure-watch", [cause]);
+  setSignals(dir, "run-frozen", []);
+  assert.deepEqual(loadSignals(dir), [cause]);
+  assert.deepEqual(attentionItems({ asks: [], queue: { entries: [], paused: false, max: 3 }, health: null, signals: loadSignals(dir) }, 10), [{ kind: "pressure-cause", key: "HEY-1", reason: cause.reason, since: 5, act: cause.act }]);
+  setSignals(dir, "pressure-watch", []);
+  assert.deepEqual(loadSignals(dir), []);
+}));

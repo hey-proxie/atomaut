@@ -387,3 +387,16 @@ test("run_log's until keeps the events at or before it, and says so in its head"
   assert.deepEqual(await call("run_log", { key: "A11-390", until: "soon" }),
     { text: "until must be an ISO time, such as 2026-12-04T18:00:00Z, or a duration back from now, such as 30m, 2h or 1d", isError: true });
 });
+
+test("HEY-159: board_status says the run that causes a hold in one Pressure cause line after the host lines, and none without a signal or when the signal read fails", async () => {
+  const signal = { kind: "pressure-cause", key: "A11-390", since: NOW - 7 * MINUTE, act: "the board stops the command at 10 min", reason: "A11-390's command `ugrep -rli foresay .` (pid 4242) moved 41.0 GB in 7 min while io full held 3 starts; the board stops it at 10 min" };
+  const lineOf = async (routes: Routes) => (await call("board_status", {}, routes)).text.split("\n");
+  const lines = await lineOf({ ...ROUTES, "GET /api/board-signals": { at: NOW, signals: [signal] } });
+  const at = lines.findIndex((line) => line.startsWith("Pressure cause: "));
+  assert.equal(lines[at], `Pressure cause: ${signal.reason} (since 7 min)`);
+  assert.ok(lines.findIndex((line) => line.startsWith("Auto-update: ")) < at, "after the host lines");
+  assert.deepEqual((await lineOf(ROUTES)).filter((line) => line.startsWith("Pressure cause")), []);
+  const failed = await lineOf({ ...ROUTES, "GET /api/board-signals": () => [500, { error: "the signals file is unreadable" }] });
+  assert.deepEqual(failed.filter((line) => line.startsWith("Pressure cause")), []);
+  assert.deepEqual(failed.filter((line) => line.startsWith("Board: ") || line.startsWith("Slots: ") || line.startsWith("Runs: ")).length, 3, "the rest of the status stands");
+});

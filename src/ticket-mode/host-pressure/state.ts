@@ -19,18 +19,22 @@ export const QUIET_SAMPLES = 3;
 /** The share of memory still available under which the host is under pressure, whatever stalls. */
 export const LOW_AVAILABLE_SHARE = 0.05;
 
+/** The figures the pressure watch (HEY-159) holds the host against, which are the marks below: io full for `pressure`, and cpu some for `busy`. */
+export const IO_FULL_MARK = 10;
+export const CPU_SOME_MARK = 40;
+
 /** One mark: what it is called, the figure a sample has, and the line it is held against. */
 type Mark = Readonly<{ name: string; of: (sample: HostSample) => number; atLeast: number }>;
 
 const PRESSURE_MARKS: readonly Mark[] = [
   { name: "memory some", of: ({ psi }) => psi.memory.some.avg10, atLeast: 10 },
   { name: "memory full", of: ({ psi }) => psi.memory.full.avg10, atLeast: 2 },
-  { name: "io full", of: ({ psi }) => psi.io.full.avg10, atLeast: 10 },
+  { name: "io full", of: ({ psi }) => psi.io.full.avg10, atLeast: IO_FULL_MARK },
 ];
 
 const BUSY_MARKS: readonly Mark[] = [
   { name: "memory some", of: ({ psi }) => psi.memory.some.avg10, atLeast: 2 },
-  { name: "cpu some", of: ({ psi }) => psi.cpu.some.avg10, atLeast: 40 },
+  { name: "cpu some", of: ({ psi }) => psi.cpu.some.avg10, atLeast: CPU_SOME_MARK },
   { name: "io some", of: ({ psi }) => psi.io.some.avg10, atLeast: 20 },
 ];
 

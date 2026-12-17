@@ -17,6 +17,30 @@ Description=agent-org's ticket runs, accounted together
 [Slice]
 `;
 
+/** The weights of everything the runs hold, against the default 100 of the board's own services (HEY-159). */
+export const RUNS_CPU_WEIGHT = 25;
+export const RUNS_IO_WEIGHT = 25;
+
+/**
+ * The slice that holds only what agent-org's `agent-org-*.slice` names put there: the runs' slice and the host tests' slice. THE WEIGHTS ARE ON IT AND NOT ON EACH RUN'S SCOPE: a weight only counts against siblings, and the board's
+ * services are in `app.slice`, a sibling of this one, so this is the one level where a lower weight puts the runs behind the board.
+ */
+export const WEIGHTED_SLICE = "agent.slice";
+
+/** The drop-in that sets the weights, in the user manager's directory for {@link WEIGHTED_SLICE}. A drop-in leaves the slice's own unit to systemd. */
+export const RUNS_WEIGHTS_DROPIN = "agent.slice.d/50-agent-org-weights.conf";
+
+export const RUNS_WEIGHTS_TEXT = `[Slice]
+CPUWeight=${RUNS_CPU_WEIGHT}
+IOWeight=${RUNS_IO_WEIGHT}
+`;
+
+/** The `systemctl` arguments that apply the weights to the slice while it runs, until the next boot. */
+export const APPLY_WEIGHTS = ["--user", "set-property", "--runtime", WEIGHTED_SLICE, `CPUWeight=${RUNS_CPU_WEIGHT}`, `IOWeight=${RUNS_IO_WEIGHT}`];
+
+/** What `start` and `update` print on a host whose user manager is not delegated the io controller: the weight is written and does nothing. */
+export const IO_NOT_DELEGATED = `IOWeight=${RUNS_IO_WEIGHT} is written but has no effect: this host's user manager is not delegated the io controller. Until it is, the pressure watch is what stops a run's disk use.`;
+
 /** The services whose own processes the kernel is to kill after any run's. */
 const MEMORY_PROTECTED: readonly ServiceName[] = Object.freeze(["herdr", "instance", "ui"]);
 

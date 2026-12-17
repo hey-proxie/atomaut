@@ -16,6 +16,7 @@ import { type Args, DETAIL_SCHEMA, KEY_SCHEMA, keyArg, objectSchema, optionalFla
 import { type BoardClient, BoardRefusal, failureText } from "./board-client.ts";
 import type { HostRead } from "../ticket-mode/host-route.ts";
 import { type ConfigRead, entryOf, type EntryRead, type FoundTicket, type HealthRead, liveRuns, type QueueRead, readAsks, readBoardSignals, readConfig, readEntry, readHealth, readHost, readQueue, readSearch } from "./board-reads.ts";
+import type { BoardSignal } from "../ticket-mode/board-signals/store.ts";
 import { agoWords, CONCISE_BYTES, detailText, FINISHED_PAGE, fitLines, oneLine, type TrimmableList } from "./cap.ts";
 import { hostLines } from "./host-lines.ts";
 import { attentionItems, type AttentionItem } from "./needs-attention.ts";
@@ -36,7 +37,7 @@ export const HOST_READ_MS = 5_000;
 const HELD_BY_BOARD = "held by the board (see Holding)";
 
 /** What `board_status` read: the queue, and each other read or null with why it failed. */
-type StatusReads = Readonly<{ queue: QueueRead; config: ConfigRead | null; health: HealthRead | null; healthFailure: string | null; host: HostRead | null; hostFailure: string | null }>;
+type StatusReads = Readonly<{ queue: QueueRead; config: ConfigRead | null; health: HealthRead | null; healthFailure: string | null; host: HostRead | null; hostFailure: string | null; signals: readonly BoardSignal[] | null }>;
 
 /** Which finished runs a `board_status` detail lists: none, or one page of them. */
 type FinishedAsk = Readonly<{ finished: boolean; page: number }>;
@@ -279,12 +280,12 @@ function unreadWords(healthFailure: string | null, signalsFailure: string | null
 /** `board_status`: whether the board is up, its version, slots, pause, runs and why each queued one waits, the last hour's failures, the last start, and the host's health (A11-478). */
 async function boardStatus(deps: ReadDeps, args: Args): Promise<ToolAnswer> {
   const ask = finishedAsk(args);
-  const [queue, config, health, host] = await Promise.all([settled(readQueue(deps.board)), settled(readConfig(deps.board)), settled(readHealth(deps.board)), settled(within(readHost(deps.board), HOST_READ_MS))]);
+  const [queue, config, health, host, signals] = await Promise.all([settled(readQueue(deps.board)), settled(readConfig(deps.board)), settled(readHealth(deps.board)), settled(within(readHost(deps.board), HOST_READ_MS)), settled(readBoardSignals(deps.board))]);
   if (queue.value === null) return { text: `Board: not answering: ${queue.failure}` };
   if (wantsDetail(args)) {
     return { text: detailText({ ...queueDetail(queue.value, ask), config: config.value, health: health.value, host: host.value }, [BOARD_RUNS], "board_status without detail, or ticket with a run's key") };
   }
-  return { text: statusText({ queue: queue.value, config: config.value, health: health.value, healthFailure: health.failure, host: host.value, hostFailure: host.failure }, deps.now()) };
+  return { text: statusText({ queue: queue.value, config: config.value, health: health.value, healthFailure: health.failure, host: host.value, hostFailure: host.failure, signals: signals.value?.signals ?? null }, deps.now()) };
 }
 
 /** `read`, or a failure that says the board thread did not answer within `ms`. */
@@ -311,9 +312,20 @@ function statusText(reads: StatusReads, now: number): string {
     `Last start: ${lastStartWords(since, now)}`,
     hourLine(health, healthFailure),
     ...hostLines(reads.host, reads.hostFailure, { now }),
+    ...pressureCauseLines(reads.signals, now),
     ...(queued.length === 0 ? [] : ["Queued, and why each is not starting:"]),
   ].join("\n");
   return fitLines(head, queued.map((entry) => `  ${entry.ticket.key}: ${oneLine(queuedReason(entry, queue, health, free), 140)}`), CONCISE_BYTES);
+}
+
+/**
+ * One line for each `pressure-cause` signal that stands (HEY-159): the run whose command holds the disk or CPU while starts wait. None when there is no signal or the signals could not be read (null). PURE.
+ *
+ * @param signals the board's signals, or null when they could not be read
+ * @param now the time the status is read
+ */
+function pressureCauseLines(signals: readonly BoardSignal[] | null, now: number): string[] {
+  return (signals ?? []).filter(({ kind }) => kind === "pressure-cause").map(({ reason, since }) => `Pressure cause: ${reason}${since === null ? "" : ` (since ${Math.max(0, Math.round((now - since) / MINUTE_MS))} min)`}`);
 }
 
 /** When a run last started, from how long ago the health figures say: unknown when they are unread, none since the board started when none has. PURE. */
