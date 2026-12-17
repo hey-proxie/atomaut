@@ -136,6 +136,14 @@ test("HEY-25: a line that names no owner is listed with who runs it, read from i
   assert.equal(comment.includes("owner not named"), false);
 });
 
+test("HEY-121: a line stored with owner Runner says the recorded runner, whether the run entry or the record holds it", () => {
+  const line = "Runner: board. Observe: the /tmp entry count.";
+  const run = { ...listedRun(line), afterMerge: [{ line, owner: "Runner" }] } as unknown as Entry;
+  const checks = seedChecks(emptyChecks(), [run], 9, new Map([["A11-275", [{ line, runner: "agent" as const, evidence: "x" }]]]));
+  const stored = { checks: { ...checks.checks, "A11-275#1": { ...checks.checks["A11-275#1"], owner: "Runner" } } };
+  assert.deepEqual(afterMergeComment(run, stored)!.split("\n").slice(1), [`- ${line} (run by an agent)`]);
+});
+
 test("HEY-25: no comment is written while a line has no record of this run's, so no runner is guessed", () => {
   const run = listedRun(NO_OWNER, "A second line.");
   assert.equal(afterMergeComment(run, emptyChecks()), null);

@@ -1888,6 +1888,13 @@ test("HEY-25: a row of the person's list whose line names no owner says who runs
   assert.deepEqual(afterMergeChecks(file).map(({ owner }) => owner), ["run by an agent", "run by the board", "run by the session (retired)"]);
 });
 
+test("HEY-121: an open person check stored with owner Runner says it is run by the person, and the record is unchanged", () => {
+  const record = { id: "A11-1#1", key: "A11-1", url: null, line: "Runner: person. Check the log.", owner: "Runner", runner: "person" as const, escalation: "legal", listedAt: 1, state: "open" as const };
+  const file: ChecksFile = { checks: { "A11-1#1": record } };
+  assert.deepEqual(afterMergeChecks(file).map(({ owner }) => owner), ["run by the person"]);
+  assert.equal(file.checks["A11-1#1"].owner, "Runner", "the stored check is not rewritten");
+});
+
 test("HEY-25: a ticket's checks carry why no run holds them", () => {
   const base = { key: "A11-1", url: null, line: "x", owner: null, listedAt: 1, state: "open" as const, runner: "agent" as const };
   const file: ChecksFile = { checks: { "A11-1#1": { ...base, id: "A11-1#1", waitingFor: "release" }, "A11-1#2": { ...base, id: "A11-1#2" } } };

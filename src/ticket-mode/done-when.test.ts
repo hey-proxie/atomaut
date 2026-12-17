@@ -84,6 +84,11 @@ test("A11-277: every line on the board on 2026-10-25 reads an owner, and A11-184
   assert.equal([...owners.values()].filter((owner) => owner === "Chairman session").length, 31);
 });
 
+test("HEY-121: a Runner: prefix names no owner, and no later form reads the next sentence as one", () => {
+  for (const line of ["Runner: agent. Check the log.", "Runner: board. Observe: the /tmp entry count.", "Runner: person.", "Runner: person. The chairman, after merge."]) assert.equal(ownerOf(line), null, line);
+  assert.equal(ownerOf("Chairman session: the next release carries the note."), "Chairman session", "a real owner still reads");
+});
+
 test("HEY-25: ownerOf reads the place form, `On <place>` up to after, before or the first comma", () => {
   assert.equal(ownerOf("On the agents host after the release, clear the `failed` entries in `dependency-tickets.json`."), "On the agents host");
   assert.equal(ownerOf("On the chairman's Mac after the release, Machine and Plugins draw within 1 s."), "On the chairman's Mac");

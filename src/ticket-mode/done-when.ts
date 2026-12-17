@@ -28,6 +28,9 @@ const ownerShaped = (text: string): boolean => text !== "" && text.length <= OWN
 /** The prefix form, `<owner>: <what is checked>`: the text before the line's first colon, which a space or the line's end follows (A11-277). */
 const PREFIX = /^([^:]*):(?:\s|$)/;
 
+/** The prefix of a line that names who runs its check by the plan's word, `Runner: agent. …` (HEY-121): the word names a role, not an owner, and no form is tried after it. */
+export const RUNNER_PREFIX = "Runner";
+
 /** The place form, `On <place> after …`, `On <place> before …` or `On <place>, …`: where the check is run, at the head of the line (HEY-25). */
 const PLACE = /^(On\s+[^,`]+?)(?=\s+(?:after|before)\b|,)/i;
 
@@ -82,6 +85,7 @@ export function afterMergeLines(description: string | null | undefined): AfterMe
  * ("On the agents host after the release, …", HEY-25), the subject form ("The chairman chooses …"), then the trailing form, each only when what it reads is shaped like an owner. Null when the line names no one. PURE.
  */
 export function ownerOf(line: string): string | null {
+  if (PREFIX.exec(line)?.[1]?.trim() === RUNNER_PREFIX) return null;
   const read = [PREFIX.exec(line)?.[1]?.trim(), placeAtHead(line), SUBJECT.exec(line)?.[1], trailingClause(line)];
   return read.find((owner): owner is string => owner !== undefined && ownerShaped(owner)) ?? null;
 }
