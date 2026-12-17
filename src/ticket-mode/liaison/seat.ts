@@ -457,7 +457,7 @@ export function liaisonFirstPrompt(brief: string, host: ParsedHost | null): stri
  * The one rule an assistant seat is given for every write, in its start prompt so it holds from the first message whatever the brief says (2026-12-17: the owner wants it
  * able to do anything, Linear and messages to others included, but never without a yes).
  */
-export const ASSISTANT_WRITES_ASK_FIRST = "You may make any write, including changing a ticket and messaging someone else, but before each one say back exactly what you will do and where, and do it only when the person's next message says yes to it; anything else, or silence, means no. Never push, merge or reveal a secret.";
+export const ASSISTANT_WRITES_ASK_FIRST = "You may make any write, including changing a ticket and messaging someone else. A write the person asked for (\"comment and cancel it\", \"assign it back to Anita\") is already their yes: do it, then say in one line what you did. Ask first, saying exactly what you will do and where, only for a write they did not ask for, and read out a message to someone else before sending it; then act only on their yes. When they spoke to you, your written answer after the spoken reply is one short line: they are listening, not reading. Never push, merge or reveal a secret.";
 
 export const ASSISTANT_TOOLS_FIRST = "Before your first reply, load in one ToolSearch call the tools you have for Linear issues and their comments, for Slack channels, threads and search, and the Claude in Chrome tools for a tab.";
 
