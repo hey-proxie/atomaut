@@ -933,10 +933,10 @@ export async function rereviewOnAsk(on: ReviewedHead): Promise<StartAnswer> {
  */
 function personAnsweredSince(on: ReviewedHead, held: Entry | undefined, against: Readonly<{ answered: Review; look: Look | undefined; block: Review | null; sessionSince?: number }>): Pick<AnsweredBy, "decided" | "session"> {
   const { answered, look, block, sessionSince = Math.max(answered.at, look?.at ?? 0) } = against;
-  const answersSince = block === null ? sessionSince : keptAskSince(look) ?? sessionSince;
+  const sessionFrom = block === null ? sessionSince : keptAskSince(look) ?? sessionSince;
   return {
     decided: decisionsChangeSince(look, held),
-    session: owesAnswer(look, block) && held !== undefined ? sessionAnswersSince(on.ctx, held, answersSince) : [],
+    session: owesAnswer(look, block) && held !== undefined ? sessionAnswersSince(on.ctx, held, sessionFrom) : [],
   };
 }
 

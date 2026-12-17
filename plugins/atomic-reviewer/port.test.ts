@@ -56,14 +56,14 @@ const claiming = (fake: ReturnType<typeof ghFor>) => ({ codeHost: fake.codeHost,
 function ghFor(pr: { head: string; reviews?: unknown[]; outside?: boolean; checks?: unknown[]; state?: string; statuses?: Status[]; unrequiredRed?: string[]; base?: string }) {
   const host = createFakeCodeHost("worker-bot");
   const statuses: Status[] = pr.statuses ?? [];
-  type Reviewed = { author: { login: string }; state: string; commit: { oid: string }; submittedAt: string };
+  type Reviewed = { author: { login: string }; state: string; commit: { oid: string }; submittedAt: string; body?: string };
   const hold = (url: string): void => {
     const match = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/.exec(url);
     if (match === null) return;
     const checks = (pr.checks ?? GREEN) as { conclusion: string | null }[];
     host.seedPull(match[1], Number(match[2]), {
       head: pr.head, state: (pr.state ?? "OPEN").toLowerCase() as "open" | "merged" | "closed", trust: pr.outside === true ? "outside" : "inside", settled: checks.every(({ conclusion }) => conclusion === "SUCCESS"), ...(pr.unrequiredRed === undefined ? {} : { unrequiredRed: pr.unrequiredRed }),
-      reviews: ((pr.reviews ?? []) as Reviewed[]).map((r) => ({ author: r.author.login, state: r.state, commit: r.commit.oid, at: Date.parse(r.submittedAt) })),
+      reviews: ((pr.reviews ?? []) as Reviewed[]).map((r) => ({ author: r.author.login, state: r.state, commit: r.commit.oid, at: Date.parse(r.submittedAt), ...(r.body === undefined ? {} : { body: r.body }) })),
       ...(pr.base === undefined ? {} : { view: { baseRefName: pr.base } }),
     });
   };
@@ -875,4 +875,15 @@ test("HEY-82: a re-review of a head the reviewer asked a decision on is prompted
   const { port, prompted } = startingPort({ reviews: [asked], statuses: [FIRST_CLAIM(), { ...BLOCK_STATUS(), description: `needs-decision by work at ${at(Date.now() - 30 * 60_000)}` }] });
   assert.deepEqual(await port.start({ pr: PR_URL, head: "h1" }, { doneWhen: null, rereview: { replies: [REPLY], askedDecision: true } }), { label: "reviewer-7" });
   assert.ok(prompted().includes("since your `needs a decision` review"), prompted());
+});
+
+test("HEY-146: a fresh reviewer started for a rebased head with the answer to a block at its earlier commit is told to name that commit", async () => {
+  await loadReviewerGate();
+  const block = { ...review("a11ign-reviewer", "CHANGES_REQUESTED", "h0", Date.now() - 30 * 60_000), body: "**Review of #7 at `h0`, by a11ign-reviewer: not convinced (CI run 1)**\n\nThe limit is exceeded.\n" };
+  const { port, prompted } = startingPort({ reviews: [block], statuses: [FIRST_CLAIM()] });
+  assert.deepEqual(await port.start({ pr: PR_URL, head: "h1" }, { doneWhen: DONE_WHEN, rereview: { replies: [REPLY] } }), { label: "reviewer-7" });
+  const words = prompted();
+  assert.ok(words.startsWith("This is a re-review of #7"), words);
+  assert.ok(words.includes("Corrects review: Review of #7 at `h0`"), words);
+  assert.ok(!words.includes("Corrects review: Review of #7 at `h1`"), "the head's commit is not the block's");
 });

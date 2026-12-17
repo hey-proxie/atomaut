@@ -18,6 +18,7 @@
 //
 // THE SAME GOES FOR THE DECISION RULE (A11-213): the first review, the reprompt and the re-review all carry the ticket's decisions and the rule that they come before a general direction. A reviewer that held
 // "permissions only shrink" against the chairman's written decision to widen one blocked a pull request the ticket asked for, and a re-review that did not see the decision could not correct it.
+import type { Review } from "../../src/plugins/contracts/code-host.ts";
 import type { ReviewDiff } from "../../src/plugins/manifest.ts";
 import type { ReviewBodyLine, ReviewBrief, ReviewClosing, ReviewerReply, ReviewStep } from "../../src/plugins/contracts/reviewer.ts";
 import { CI_COST_RULE } from "./ci-rule.ts";
@@ -227,15 +228,23 @@ const answeredBlockWords = (roleFile: string, standing: string): string => `Revi
 const answeredAskWords = (roleFile: string): string => `Review it per ${roleFile} and post the verdict as it says. Your earlier review was a comment, which neither approves nor blocks, so the door takes your verdict at this patch: `
   + "`convinced`, `not convinced`, or `needs a decision` again when the decision is still owed.";
 
+/** Whether a review opens as one of the reviewer's verdicts, the door's own test of a review it could have posted (`**Review of #<n> at <sha>`). PURE. */
+const opensAsVerdict = ({ body }: Review): boolean => body?.startsWith("**Review of #") === true;
+
+/**
+ * The commit of the newest block among `reviews` that opens as a verdict, or undefined when there is none (HEY-146). After a rebase that keeps the patch the block that stands is at the head's earlier commit, and the door looks for the approval to name it by that commit, not by the head's. PURE.
+ */
+export const standingBlockCommit = (reviews: readonly Review[]): string | undefined => reviews.filter((review) => review.state === "CHANGES_REQUESTED" && opensAsVerdict(review)).sort((a, b) => b.at - a.at)[0]?.commit;
+
 /**
  * The prompt of a re-review of a head that has this reviewer's `not convinced` review, or its `needs a decision` comment (`askedDecision`), and no new commit (A11-156, A11-235), in this order: what this is and what changed since the review (the description, the ticket's Decisions, a reply, any of them, or nothing when a person asked by hand) with the
  * instruction to review the whole diff again, `diff`, the pull request's own diff (A11-375), the description's changed lines, the lines of the ticket's Decisions that changed (A11-250), the replies since the review, the claims of a person's decision the ticket does not record, the ticket's decisions and the rule that they come first (A11-213), the plan's decisions and the order of authority (A11-257), the ticket's Done-when (or the plan step), the word that names the ticket (A11-274), the CI cost rule (A11-261), the rule for a Before-merge line no branch can meet (A11-275),
- * the post-merge rule, and how the verdict posts. The verdict door refuses a second review at an equal patch except an approval that names the standing block on a line after the verdict line (agent-org#514), so a `not convinced` verdict is the expected end and not a failure; the door keeps the refused verdict file, and the board records it (A11-290).
+ * the post-merge rule, and how the verdict posts. The verdict door refuses a second review at an equal patch except an approval that names the standing block on a line after the verdict line (agent-org#514), by the commit the block is at (`standingAt`, which is not the head's after a rebase that keeps the patch, HEY-146), so a `not convinced` verdict is the expected end and not a failure; the door keeps the refused verdict file, and the board records it (A11-290).
  */
-export function rereviewWords({ number, head, pr, roleFile, replies, body, decided, planChanged, unsupported, askedDecision, doneWhen, decisions, planDecisions, escalation, step, closing, unrequiredRed, diff }: { number: number; head: string; pr: string; roleFile: string; replies: readonly ReviewerReply[]; body?: readonly ReviewBodyLine[]; decided?: readonly ReviewBodyLine[]; planChanged?: readonly ReviewBodyLine[]; unsupported?: readonly string[]; askedDecision?: true; doneWhen: string | null; decisions?: string; planDecisions?: string; escalation?: string; step?: ReviewStep; closing?: ReviewClosing; unrequiredRed?: readonly string[]; diff?: ReviewDiff }): string {
+export function rereviewWords({ number, head, standingAt, pr, roleFile, replies, body, decided, planChanged, unsupported, askedDecision, doneWhen, decisions, planDecisions, escalation, step, closing, unrequiredRed, diff }: { number: number; head: string; standingAt?: string; pr: string; roleFile: string; replies: readonly ReviewerReply[]; body?: readonly ReviewBodyLine[]; decided?: readonly ReviewBodyLine[]; planChanged?: readonly ReviewBodyLine[]; unsupported?: readonly string[]; askedDecision?: true; doneWhen: string | null; decisions?: string; planDecisions?: string; escalation?: string; step?: ReviewStep; closing?: ReviewClosing; unrequiredRed?: readonly string[]; diff?: ReviewDiff }): string {
   const shortHead = head.slice(0, 8);
   // The verdict door finds the standing review by this spelling, with the backtick before the commit (`names_review` in pr-review-verdict.sh): without it the approval is refused.
-  const standing = `Review of #${number} at \`${shortHead}\``;
+  const standing = `Review of #${number} at \`${(standingAt ?? head).slice(0, 8)}\``;
   const edited = body !== undefined && body.length > 0;
   const decisionsChanged = decided !== undefined && decided.length > 0;
   const planAmended = planChanged !== undefined && planChanged.length > 0;
