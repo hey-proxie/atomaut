@@ -27,7 +27,7 @@ const ESCALATION_HOLD = "in the escalation list's";
  * The lane `item` is in: the lane it carries when the item was placed already (a held filing the board's groups placed), else by its kind. PURE.
  * @param item the item
  */
-export function laneOf(item: Pick<AttentionItem, "kind" | "reason" | "lane">): AttentionLane {
+export function laneOf(item: Readonly<{ kind: string; reason: string; lane?: AttentionLane }>): AttentionLane {
   if (item.lane !== undefined) return item.lane;
   if (NEEDS_YOU.has(item.kind)) return "needs-you";
   if (item.kind === "filing-held") return item.reason.includes(ESCALATION_HOLD) ? "needs-you" : "findings-waiting";

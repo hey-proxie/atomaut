@@ -7,7 +7,7 @@
  * released at its next tracker refresh, so nothing is filed twice. A refusal is the route's own sentence, unchanged. They are the person's, so the ticket hook refuses them to every run under any server name (`tool-names.ts`).
  */
 import { foundByWords, moreLikeIt, whyWords } from "../ticket-mode/board-filing/held-words.ts";
-import type { FilingActionView, FilingGroupView, FilingsView, FilingState } from "../ticket-mode/board-filing/route.ts";
+import type { FilingActionView, FilingGroupView, FilingState } from "../ticket-mode/board-filing/route.ts";
 import { actionTool, type ActionDeps, CHANGES } from "./action-tools.ts";
 import { type Args, CONFIRM_SCHEMA, confirmRefusal, DETAIL_SCHEMA, objectSchema, optionalText, textArg, wantsDetail } from "./args.ts";
 import { agoWords, CONCISE_BYTES, detailText, fitLines, oneLine, type TrimmableList } from "./cap.ts";
@@ -65,7 +65,7 @@ async function filings(deps: FilingDeps, now: number, args: Args): Promise<ToolA
 
 /** One group as a line: its id, why it is held or what was decided, its title, who found it, and the others like it. PURE. */
 function groupLine(group: FilingGroupView, now: number): string {
-  const decided = group.state === "dismissed" ? `dismissed ${agoWords(group.at ?? now, now)}: ${oneLine(group.reason ?? "", 120)}` : group.state === "released" ? `released ${agoWords(group.at ?? now, now)}` : null;
+  const decided = group.state === "dismissed" ? `dismissed ${agoWords(group.at ?? now, now)} ago: ${oneLine(group.reason ?? "", 120)}` : group.state === "released" ? `released ${agoWords(group.at ?? now, now)} ago` : null;
   const found = `found by ${foundByWords(group.members[0]?.runKey ?? null)}`;
   const more = moreLikeIt(group.members);
   return `- ${group.id} [${decided ?? whyWords(group.why, group.escalation)}] ${oneLine(group.title, 140)} (${[found, more].filter((part) => part !== "").join("; ")})`;
@@ -74,7 +74,7 @@ function groupLine(group: FilingGroupView, now: number): string {
 /** `filing_release(id, confirm)`: the route's sentence. */
 async function release(deps: FilingDeps, args: Args): Promise<ToolAnswer> {
   const id = textArg(args, "id");
-  const unconfirmed = confirmRefusal(args, `releasing a held filing (${oneLine(id, 40)})`);
+  const unconfirmed = confirmRefusal(args, `releasing the held filing ${id}`);
   if (unconfirmed !== null) return unconfirmed;
   return { text: ((await deps.board.send("/api/filings/release", { id })) as FilingActionView).sentence };
 }
@@ -83,7 +83,7 @@ async function release(deps: FilingDeps, args: Args): Promise<ToolAnswer> {
 async function dismiss(deps: FilingDeps, args: Args): Promise<ToolAnswer> {
   const id = textArg(args, "id");
   const reason = textArg(args, "reason");
-  const unconfirmed = confirmRefusal(args, `dismissing a held filing (${oneLine(id, 40)})`);
+  const unconfirmed = confirmRefusal(args, `dismissing the held filing ${id}`);
   if (unconfirmed !== null) return unconfirmed;
   return { text: ((await deps.board.send("/api/filings/dismiss", { id, reason })) as FilingActionView).sentence };
 }
@@ -102,4 +102,3 @@ async function merge(deps: FilingDeps, args: Args): Promise<ToolAnswer> {
   return { text: ((await deps.board.send("/api/filings/merge", { ids, into })) as FilingActionView).sentence };
 }
 
-export type { FilingsView };

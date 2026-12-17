@@ -7,12 +7,9 @@ import { NewTicketDialog } from "../new-ticket/NewTicketDialog.tsx";
 import { useNewTicketRequest } from "../new-ticket/use-new-ticket-request.ts";
 import { useShell } from "../shell/ShellProvider.tsx";
 import { CLOSES, EVIDENCE_CHARS, needsYouOf, openMeta, sendable, useAfterMergeActions, type AfterMergeActions } from "./after-merge-actions.ts";
-import { ExtraGroup } from "./ExtraGroup.tsx";
+import { ExtraGroup, GroupHeading } from "./ExtraGroup.tsx";
 
 type RowProps = Readonly<{ check: AfterMergeCheck; now: number; disabled: boolean; actions: AfterMergeActions }>;
-
-/** A group's heading inside the list. */
-const GroupHeading = ({ label }: Readonly<{ label: string }>) => <div className="runs-extra-row run-meta" role="heading" aria-level={3}>{label}</div>;
 
 /**
  * The open After-merge checks, oldest first, as `GET /api/queue` lists them (A11-277): "Needs you" over the checks that wait on the person for an escalation item, then "Failed: follow-up?" over the failed checks

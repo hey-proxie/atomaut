@@ -3,7 +3,7 @@
 // ONLY THE FIELDS THE SHELL READS ARE FILLED, so the fixtures are cast to the server's types: a field the shell starts to read that is missing here fails its check. Used by the
 // component checks (as the client's `fetch`) and by the page checks (answered through Playwright's `page.route`), so both see the same instance.
 import type { Fetch } from "../src/api/request.ts";
-import type { CiWeeksView, ConfigView, ConnectionsView, PickView, ProjectView, QueueView, People, SuggestionView, Ticket, TicketCheck, TicketsPageView, TicketView, ViewConnection, WritersView } from "../src/api/types.ts";
+import type { CiWeeksView, ConfigView, ConnectionsView, FilingsView, PickView, ProjectView, QueueView, People, SuggestionView, Ticket, TicketCheck, TicketsPageView, TicketView, ViewConnection, WritersView } from "../src/api/types.ts";
 
 export const HERE: ViewConnection = { name: "here", kind: "local" };
 export const PERSONAL: ViewConnection = { name: "personal", kind: "ssh" };
@@ -53,6 +53,8 @@ export type InstanceAnswers = Readonly<{
   ticketChecksUnreadable?: string;
   /** What `/api/suggestion` answers for the keys asked (A11-435), or the failure it answers with; absent, the route is not there, as on an instance from before it. */
   suggestion?: (keys: readonly string[]) => SuggestionView | Failure;
+  /** What `/api/filings` answers (HEY-160), or the failure it answers with; absent, the route is not there, as on an instance from before it. */
+  filings?: FilingsView | Failure;
 }>;
 
 export type Stand = Readonly<{
@@ -135,6 +137,8 @@ export function answerFor(stand: Stand, path: string, request: Readonly<{ method
       return answers.pick === undefined ? null : json(answers.pick);
     case "/api/writer":
       return answers.writer === undefined ? null : json(answers.writer);
+    case "/api/filings":
+      return answers.filings === undefined ? null : isFailure(answers.filings) ? failed(answers.filings) : json(answers.filings);
     case "/api/suggestion":
       return answers.suggestion === undefined ? null : suggestionAnswer(answers.suggestion((new URLSearchParams(path.split("?")[1] ?? "").get("keys") ?? "").split(",")));
     default: {
