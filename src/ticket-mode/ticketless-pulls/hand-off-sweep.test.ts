@@ -291,3 +291,31 @@ test("HEY-157: a ledger that cannot be read hands off nothing and the card is ra
   assert.equal(readFileSync(join(stateDir, HAND_OFF_FILE), "utf8"), "{ not json", "the file is left as it was");
   assert.equal(existsSync(join(stateDir, `${HAND_OFF_FILE}.next`)), false);
 });
+
+test("HEY-157: a refusal to file is kept while a pull request cannot be read, so the board does not retry at once", async () => {
+  const scene = world({ create: "HTTP 502" });
+  const { ctx, stateDir } = boardOf(scene);
+  await sync(ctx);
+  const refused = loadHandOffs(stateDir)[`${PULL}@${HEAD}`];
+  assert.equal(refused?.refused, "the tracker did not file the ticket: HTTP 502");
+  const unread = { ...scene, states: { [PULL]: null } as unknown as World["states"] };
+  const { ctx: blind } = boardOf(unread, stateDir);
+  await sync(blind);
+  assert.deepEqual(loadHandOffs(stateDir)[`${PULL}@${HEAD}`], refused, "the entry and its time to retry survive a sweep that could not read the pull request");
+});
+
+test("HEY-157: a sweep that never ends does not hold back the next one for good", async () => {
+  const scene = world();
+  const { ctx, stateDir } = boardOf(scene);
+  const hung = new Promise<null>(() => undefined);
+  const codeHost = (ctx as unknown as { codeHost: { readOwnLogin: () => Promise<unknown> } }).codeHost;
+  const readOwnLogin = codeHost.readOwnLogin;
+  codeHost.readOwnLogin = () => hung as Promise<unknown>;
+  void sync(ctx);
+  await sync(ctx);
+  assert.deepEqual(kinds(stateDir), [], "the second sweep is skipped while the first runs");
+  scene.now += 16 * MIN;
+  codeHost.readOwnLogin = readOwnLogin;
+  await sync(ctx);
+  assert.equal(scene.filed.length, 1, "after 15 minutes the first sweep is taken for hung");
+});

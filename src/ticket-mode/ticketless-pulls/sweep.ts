@@ -30,7 +30,10 @@ export type WatchedRepositories = (ctx: PoolContext) => Promise<readonly string[
 type Sweep = Readonly<{ ctx: PoolContext; last: readonly BoardSignal[]; self: string | null; kept: RerunTries | null; next: Map<string, PullTries>; handOffs: HandOffs | null }>;
 
 /** The boards whose sweep is running now: a refresh that starts while the last one's sweep is still filing leaves it to finish, rather than hand a pull request off a second time beside it. */
-const running = new WeakSet<PoolContext>();
+const running = new WeakMap<PoolContext, number>();
+
+/** How long a sweep is waited for (ms): one that has not ended by then is taken for hung, and the next refresh runs beside it, so that the signals do not go stale for good. */
+const HUNG_MS = 15 * 60 * 1000;
 
 /** What one pull request came to: its signal (null when it is not blocked), or unknown when a read of it failed. */
 type PullReading = Readonly<{ signal: BoardSignal | null }> | "unknown";
@@ -43,8 +46,8 @@ export async function syncTicketlessPulls(ctx: PoolContext, repositoriesOf: Watc
   const { stateDir } = ctx.settings;
   const last = loadSignals(stateDir).filter(({ kind }) => kind === "ticketless-pull");
   if (ctx.reviewer === undefined) return last.length === 0 ? undefined : setSignals(stateDir, "ticketless-pulls", []);
-  if (running.has(ctx)) return;
-  running.add(ctx);
+  if ((running.get(ctx) ?? 0) > ctx.now() - HUNG_MS) return;
+  running.set(ctx, ctx.now());
   return sweepGuarded(ctx, last, repositoriesOf);
 }
 
@@ -88,17 +91,12 @@ export async function reviewedRepositories(ctx: PoolContext): Promise<readonly s
 async function repositorySignals(sweep: Sweep, repository: string): Promise<BoardSignal[]> {
   const urls = await sweep.ctx.codeHost.openPullUrlsOf(repository);
   if (urls === null) {
-    keepTriesOf(sweep, (url) => url.toLowerCase().startsWith(`https://github.com/${repository}/pull/`.toLowerCase()));
+    keepUnread(sweep, (url) => url.toLowerCase().startsWith(`https://github.com/${repository}/pull/`.toLowerCase()));
     return sweep.last.filter(({ reason }) => reason.startsWith(repositoryLead(repository)));
   }
   const signals: BoardSignal[] = [];
   for (const url of urls) signals.push(...signalOf(sweep, url, await readPull(sweep, url, repository)));
   return signals;
-}
-
-/** Carries forward the reruns `sweep` kept for each pull request whose address `isOf` says so: a read that failed does not say they are done with. */
-function keepTriesOf(sweep: Sweep, isOf: (url: string) => boolean): void {
-  for (const [url, tries] of Object.entries(sweep.kept ?? {})) if (isOf(url)) sweep.next.set(url, tries);
 }
 
 /** The signal `reading` of the pull request at `url` comes to in `sweep`, as a list of one or none: the last one written for it when the reading is unknown. PURE. */
@@ -127,7 +125,7 @@ async function readPull(sweep: Sweep, url: string, repository: string): Promise<
 /** The reading on `sweep`'s board of the pull request `read`, after the board's answer to its cancelled runs (`stop`): no signal while a ticket the board filed holds it (HEY-157), unknown when the hand-off could not be read, else its signal, with the words of the failed hand-off when the board could not file or queue the ticket. */
 async function handedReading(sweep: Sweep, read: Readonly<{ url: string; state: ReviewState; feedback: PullFeedback }>, stop: GateStop | undefined): Promise<PullReading> {
   const handed = (await sweep.handOffs?.answer(read)) ?? "none";
-  if (handed === "unknown") return "unknown";
+  if (handed === "unknown") return unseenReading(sweep);
   if (handed === "handed") return { signal: null };
   return { signal: ticketlessSignal({ ...read, stop, ...(handed === "none" ? {} : { failedHandOff: handed.failed }) }, sweep.ctx.now()) };
 }
@@ -151,10 +149,27 @@ function keepTries(sweep: Sweep, url: string, tries: PullTries): void {
   if (sweep.kept !== null && tries !== sweep.kept[url]) saveRerunTries(sweep.ctx.settings.stateDir, { ...sweep.kept, ...Object.fromEntries(sweep.next) });
 }
 
+/** The unknown reading, on `sweep`, of a pull request whose hand-off could not be settled: the reruns the sweep took for it stand, and the hand-offs it did not see are kept. */
+function unseenReading(sweep: Sweep): "unknown" {
+  sweep.handOffs?.keepUnseen();
+  return "unknown";
+}
+
 /** The unknown reading of the pull request at `url`, with the reruns `sweep` kept for it carried forward. */
 function unknownReading(sweep: Sweep, url: string): "unknown" {
-  keepTriesOf(sweep, (kept) => kept === url);
+  keepUnread(sweep, (kept) => kept === url);
   return "unknown";
+}
+
+/** Carries forward the reruns `sweep` kept for each pull request whose address `isOf` says so, and keeps the hand-offs it holds for pull requests it did not see: a read that failed is no sign that a case is gone. */
+function keepUnread(sweep: Sweep, isOf: (url: string) => boolean): void {
+  sweep.handOffs?.keepUnseen();
+  keepTriesOf(sweep, isOf);
+}
+
+/** Carries forward the reruns `sweep` kept for each pull request whose address `isOf` says so: a read that failed does not say they are done with. */
+function keepTriesOf(sweep: Sweep, isOf: (url: string) => boolean): void {
+  for (const [url, tries] of Object.entries(sweep.kept ?? {})) if (isOf(url)) sweep.next.set(url, tries);
 }
 
 /**

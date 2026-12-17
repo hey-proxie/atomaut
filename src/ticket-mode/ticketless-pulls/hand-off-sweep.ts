@@ -42,6 +42,7 @@ type Named = string | null | "unknown";
 export class HandOffs {
   private ledger: HandOffLedger;
   private readonly ids = new Set<string>();
+  private unseen = false;
   private readonly ctx: PoolContext;
   private readonly trackerFull: boolean;
 
@@ -64,9 +65,15 @@ export class HandOffs {
     }
   }
 
-  /** Close the sweep: drop what it no longer sees and write the ledger. */
+  /** Say that the sweep could not read every pull request: it then drops nothing it did not see, since a case it could not look at is not gone. */
+  keepUnseen(): void {
+    this.unseen = true;
+  }
+
+  /** Close the sweep: drop what it no longer sees (all of it seen, unless {@link HandOffs.keepUnseen} was said) and write the ledger. */
   close(): void {
-    saveHandOffs(this.ctx.settings.stateDir, kept(this.ledger, this.ids, this.ctx.now()));
+    const seenIds = this.unseen ? new Set(Object.keys(this.ledger)) : this.ids;
+    saveHandOffs(this.ctx.settings.stateDir, kept(this.ledger, seenIds, this.ctx.now()));
   }
 
   /**
