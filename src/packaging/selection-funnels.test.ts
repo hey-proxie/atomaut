@@ -31,6 +31,7 @@ const GATE_SYNC = "src/reviewer-gate-sync.ts";
 /** Row mode's `rows` contract, and the directory of its claim readings. */
 const ROWS_FILES = ["src/claim-stall/", "src/plugins/rows.ts"] as const;
 
+/** The queue's entry module and its run log: what the outcome file and ticket references must not load. */
 const QUEUE_FILES = ["src/ticket-mode/queue/queue-entries-and-outcomes.ts", "src/ticket-mode/queue/run-log.ts"] as const;
 
 /** One edge that must be there, as `[imported, importer]`: with none, a graph that read nothing would pass every case. */
