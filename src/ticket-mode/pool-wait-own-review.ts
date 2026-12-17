@@ -62,7 +62,7 @@ function askOnce(ctx: PoolContext, entry: Entry, owed: OwedReview): void {
   void startOwedReview(ctx, entry, owed).finally(() => { ask.underWay = false; });
 }
 
-/** Whether `ask` is not over, or ended less than {@link ASK_EVERY_MS} before `now`. PURE. */
+/** Whether `ask` is still under way, or was made less than {@link ASK_EVERY_MS} before `now`. PURE. */
 const isRecentOrUnderWay = (ask: Ask, now: number): boolean => ask.underWay || now - ask.at < ASK_EVERY_MS;
 
 /**
