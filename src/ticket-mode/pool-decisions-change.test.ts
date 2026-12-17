@@ -225,3 +225,19 @@ test("A11-305: a retried Decisions round is still a Decisions round, and the cau
   assert.equal(retried.phase, "queued");
   assert.equal(retried.decisions, true, "it is not retried as the round for approved drafts");
 });
+
+test("HEY-158: a Decision added to a run whose only pull request merged records nothing on the queue, and a dismissal then leaves it off the queue too", async () => {
+  const { fixture, pool, entry } = finishedRun({ over: { pullStates: { "https://github.com/a11ign/nbl-ui-netbox/pull/1": "merged" } } });
+  await pool.refreshTracker();
+  clock.ms += MIN;
+  await pool.tick();
+  await settled();
+  assert.equal(entry().phase, "finished", "no round queued");
+  assert.deepEqual(fixture.store.get().runLog?.["NBF-1"]?.filter((event) => event.kind === "round" || event.kind === "requeued"), []);
+  pool.dismiss("NBF-1");
+  await pool.refreshTracker();
+  await pool.tick();
+  await settled();
+  assert.deepEqual(fixture.store.get().entries, [], "dismissed, and nothing queued after it");
+  assert.equal(fixture.store.get().runLog?.["NBF-1"]?.at(-1)?.kind, "dismissed");
+});

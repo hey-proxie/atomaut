@@ -1,0 +1,47 @@
+import { type PoolContext } from "./pool-context.ts";
+import { log, messageOf, update } from "./pool-state.ts";
+import { type Entry, remove, SETTLED } from "./queue/queue-entries-and-outcomes.ts";
+import { withinTime } from "../install/time-limit.ts";
+
+type StateTypes = ReadonlyMap<string, string | undefined>;
+
+/**
+ * The entries whose ticket is not Done, Canceled or a duplicate (HEY-158). Each other entry is taken off the queue, with the run log's `removed` event and a line in the board's log: starting it would hold a slot and the
+ * host's budget for work nobody wants. Talk sessions are not checked, as they resume a finished run at a person's request and start no work. Nor is a later step of a partial run, nor a round on one that holds its next step: the tracker's integration completes a ticket when a step's pull request merges, and the start puts such a ticket back (A11-178, `undoEarlyCompletion`), so its Done is no sign that nobody wants the step. Never throws: a state that cannot be read within `ctx.readMs` says so and
+ * keeps every entry, so a tracker outage never holds the board (A11-364). `ctx` is the pool's context and `entries` the queued runs about to start.
+ */
+export async function withoutSettled(ctx: PoolContext, entries: readonly Entry[]): Promise<Entry[]> {
+  const keys = entries.filter(isChecked).map(({ ticket }) => ticket.key);
+  if (keys.length === 0) return [...entries];
+  const types = await readTypes(ctx, keys);
+  if (types === undefined) return [...entries];
+  const settled = new Set(keys.filter((key) => SETTLED.has(types.get(key) ?? "")));
+  for (const key of settled) dropEntry(ctx, key, types.get(key) ?? "");
+  return entries.filter(({ ticket }) => !settled.has(ticket.key));
+}
+
+/** Whether `entry` is a run whose ticket's state decides whether it starts: not a talk session, and not a step of a partial run or a round that holds its next step. */
+const isChecked = (entry: Entry): boolean => entry.talk !== true && (entry.steps ?? []).length === 0 && entry.afterRound === undefined;
+
+/** The state type of each of `keys`, or undefined, after saying why, when the tracker could not tell within `ctx.readMs`; `ctx` is the pool's context. */
+async function readTypes(ctx: PoolContext, keys: readonly string[]): Promise<StateTypes | undefined> {
+  try {
+    return await withinTime(ctx.readMs, `the tracker's read of the state of ${keys.join(", ")}`, stateTypesOf(ctx, keys));
+  } catch (err) {
+    for (const key of keys) log(`${key}: the board could not read its state before the start (${messageOf(err).split("\n")[0]}), so it starts as queued`);
+    return undefined;
+  }
+}
+
+/** Take `key`'s queued entry off `ctx`'s queue, and say its ticket is `type` in the tracker. */
+function dropEntry(ctx: PoolContext, key: string, type: string): void {
+  update(ctx, (queue) => remove(queue, key, ctx.now()));
+  log(`${key}: its ticket is ${type} in the tracker, so the board dropped its queued run instead of starting it`);
+}
+
+/** The state type of each of `keys`, in one call when `ctx.source` has it, else one read each; `ctx` is the pool's context. A key the tracker does not know has none. */
+async function stateTypesOf(ctx: PoolContext, keys: readonly string[]): Promise<StateTypes> {
+  const { source } = ctx;
+  if (source.stateTypes !== undefined) return source.stateTypes(keys);
+  return new Map(await Promise.all(keys.map(async (key) => [key, (await source.read(key))?.statusType] as const)));
+}
