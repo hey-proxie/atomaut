@@ -417,7 +417,8 @@ test("an assistant seat is started told that a write the person asked for is the
   assert.match(ASSISTANT_WRITES_ASK_FIRST, /Ask first, saying exactly what you will do and where, only for a write they did not ask for/);
   assert.match(ASSISTANT_WRITES_ASK_FIRST, /your written answer after the spoken reply is one short line/);
   assert.match(rule, /read out a message to someone else before sending it, unless they gave you its words/);
-  assert.match(rule, /working through a list with the person, once one item is done, open the next, start on it and tell them, without asking whether to/);
+  assert.match(rule, /once they have said what to do with one item and you have done it, open the next and tell them about it, without asking whether to/);
+  assert.match(ASSISTANT_WRITES_ASK_FIRST, /Telling them about an item is not doing it: then wait for their call, however long they take, and never move on by yourself\./, "an item read out is not done (2026-12-17: it moved on in silence after reading one out)");
   assert.match(ASSISTANT_WRITES_ASK_FIRST, /Never push, merge or reveal a secret\.$/);
   assert.doesNotMatch(ASSISTANT_WRITES_ASK_FIRST, /next message says yes to it; anything else, or silence, means no/, "the request is not read back for a second yes");
   const boardOnly = boardSeat();
