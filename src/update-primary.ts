@@ -144,7 +144,7 @@ export type PrimaryDrift = {sha: string, originSha: string, behind: number, ahea
  * failed, HEAD equals the old `origin/main` and this says "current", which is a network blip and not a dirty primary.
  *
  * `null` FOR EVERY UNASKABLE CASE, NEVER A CLEAN READING -- a linked worktree (CI, a reviewer's clone), a repository with no
- * `origin/main`, a git that failed. "Could not look" and "looked and it is current" must not share a value.
+ * `origin/main`, a git that failed, a blank `root` (a ticket-only host has no primary checkout: git would run with `cwd: ""`, HEY-149). "Could not look" and "looked and it is current" must not share a value.
  *
  * @param {string} [root]
  * @param {(args: string[]) => string} [run]
@@ -152,7 +152,7 @@ export type PrimaryDrift = {sha: string, originSha: string, behind: number, ahea
  */
 export function readPrimaryDrift(root: string = PRIMARY_CHECKOUT, run: (args: string[]) => string = (args) =>
   execFileSync("git", args, { cwd: root, env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] })): PrimaryDrift | null {
-  if (root === "" || !isPrimaryWorktree(root)) return null; // a ticket-only host has no primary checkout to ask (HEY-149): git would run with `cwd: ""`
+  if (root === "" || !isPrimaryWorktree(root)) return null;
   try {
     const sha = run(["rev-parse", "HEAD"]).trim();
     const originSha = run(["rev-parse", "refs/remotes/origin/main"]).trim();

@@ -59,20 +59,26 @@ export class TicketOnlyHostRefusal extends Error {
 }
 
 /**
+ * Throws a {@link TicketOnlyHostRefusal} for a `gh` call that is aimed at no repository (`aimedAt` is `undefined`: it runs in the working directory, which is the project's own checkout) when the project's repository
+ * `projectRepo` is blank, as a ticket-only host's is: the call would read the repository of whatever directory the command was started in.
+ * @param aimedAt the repository the call is aimed at, or `undefined` for none
+ * @param projectRepo the project's declared repository
+ * @param env the environment whose `AGENT_ORG_HOST` the refusal names
+ */
+export function projectRepositoryOrRefuse(aimedAt: string | undefined, projectRepo: string, env: Readonly<Record<string, string | undefined>> = process.env): void {
+  if (aimedAt === undefined) projectRootOrRefuse(projectRepo, "a `gh` call about the project's own repository", env);
+}
+
+/**
  * `root` unchanged when it names a project, and a {@link TicketOnlyHostRefusal} when it is blank (a ticket-only host resolves its project root to `""`). The one refusal every reader that turns a root into a path or a
  * process shares, so a blank root is never read as "the directory I am in". `env` names the host file the refusal cites.
+ * @param root the project root a reader was handed
+ * @param what what the reader needs it for, as the refusal says it
+ * @param env the environment whose `AGENT_ORG_HOST` the refusal names
  */
 export function projectRootOrRefuse(root: string, what: string, env: Readonly<Record<string, string | undefined>> = process.env): string {
   if (root !== "") return root;
   throw new TicketOnlyHostRefusal(what, env.AGENT_ORG_HOST || "$AGENT_ORG_HOST");
-}
-
-/**
- * Throws a {@link TicketOnlyHostRefusal} for a `gh` call that is aimed at no repository (`aimedAt` is `undefined`: it runs in the working directory, which is the project's own checkout) when the project's repository
- * `projectRepo` is blank, as a ticket-only host's is: the call would read the repository of whatever directory the command was started in.
- */
-export function projectRepositoryOrRefuse(aimedAt: string | undefined, projectRepo: string, env: Readonly<Record<string, string | undefined>> = process.env): void {
-  if (aimedAt === undefined) projectRootOrRefuse(projectRepo, "a `gh` call about the project's own repository", env);
 }
 
 /**

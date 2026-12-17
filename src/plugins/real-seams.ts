@@ -42,10 +42,16 @@ export function realExec(file: string, args: readonly string[], options: ExecOpt
   return answer;
 }
 
-/** Throws, before anything is started, for a `gh` aimed at a blank repository (HEY-149): it would run against the repository of the working directory. */
+/**
+ * Throws, before anything is started, for a `gh` aimed at a blank repository (HEY-149): it would run against the repository of the working directory. Only a blank `GH_REPO` that this call sets in its own `env` counts:
+ * an ambient one is `gh`'s "unset", and an explicit `--repo` overrides it.
+ * @param file the program
+ * @param args its arguments
+ * @param options the call's options
+ */
 function refuseBlankRepository(file: string, args: readonly string[], options: ExecOptions): void {
   if (basename(file) !== "gh") return;
-  const reason = blankRepositoryIn(args, options.env); // only a blank GH_REPO this call sets: an ambient one is `gh`'s "unset", and an explicit `--repo` overrides it
+  const reason = blankRepositoryIn(args, options.env);
   if (reason !== null) throw blankRepositoryRefusal(args, reason);
 }
 

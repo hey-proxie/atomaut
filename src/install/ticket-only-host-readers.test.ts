@@ -53,15 +53,6 @@ const hostFile = (): string => {
   return path;
 };
 
-/** A working directory that is a project of its own: its switches turn `outside.trunk` on, and its declaration names a tracker. What a blank root would be read against. */
-function projectDirectory(): string {
-  const cwd = freshDir("cwd");
-  mkdirSync(join(cwd, ".agent-org"));
-  writeFileSync(join(cwd, ".agent-org", "decisions.json"), JSON.stringify({ "outside.trunk": true }));
-  writeFileSync(join(cwd, ".agent-org", "project.json"), JSON.stringify({ schema: 1, tracker: [{ key: "", repo: "cwd-owner/cwd-repo" }], roles: { dir: ".agent-org/roles" } }));
-  return cwd;
-}
-
 /** A directory holding a `gh` that writes its arguments to `gh.log` and fails: a `gh` that started leaves a line. */
 function recordingGh(): { bin: string; log: string } {
   const bin = freshDir("bin");
@@ -75,6 +66,15 @@ function runOnTicketOnlyHost(args: string[], { path = process.env.PATH }: { path
   const env = { ...withoutKeys(process.env, "AGENT_ORG_TICKET", "GH_REPO"), AGENT_ORG_HOST: hostFile(), HOME: freshDir("home"), PATH: path };
   const result = spawnSync(process.execPath, args, { encoding: "utf8", env, cwd: projectDirectory(), stdio: ["ignore", "pipe", "pipe"], timeout: 120_000 });
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
+}
+
+/** A working directory that is a project of its own: its switches turn `outside.trunk` on, and its declaration names a tracker. What a blank root would be read against. */
+function projectDirectory(): string {
+  const cwd = freshDir("cwd");
+  mkdirSync(join(cwd, ".agent-org"));
+  writeFileSync(join(cwd, ".agent-org", "decisions.json"), JSON.stringify({ "outside.trunk": true }));
+  writeFileSync(join(cwd, ".agent-org", "project.json"), JSON.stringify({ schema: 1, tracker: [{ key: "", repo: "cwd-owner/cwd-repo" }], roles: { dir: ".agent-org/roles" } }));
+  return cwd;
 }
 
 const REFUSAL = /REFUSED: .* needs a project, and this is a ticket-only host: its host file has a `tickets` block and names no `primary` and no projects/;
@@ -147,17 +147,24 @@ test("HEY-149: settingsRootOf, decisionSwitchesPath, readProjectDeclaration and 
   assert.throws(() => homeRolesDir("/srv/none"), /the declaration cannot be read/);
 });
 
-test("HEY-149: readMessagingConfig and trackerRepo refuse a blank root and read no file, though the working directory holds a project", () => {
-  const reads: string[] = [];
-  const read = ((path: string) => { reads.push(String(path)); return "{}"; }) as unknown as typeof readFileSync;
+/** Runs `run` with the working directory changed to a directory that is a project of its own, then puts it back. */
+function inProjectDirectory<T>(run: () => T): T {
   const before = process.cwd();
-  process.chdir(projectDirectory());
   try {
-    assertRefused(() => readMessagingConfig("", { read, env: {} }), "settings");
-    assertRefused(() => trackerRepo(""), "settings");
+    process.chdir(projectDirectory());
+    return run();
   } finally {
     process.chdir(before);
   }
+}
+
+test("HEY-149: readMessagingConfig and trackerRepo refuse a blank root and read no file, though the working directory holds a project", () => {
+  const reads: string[] = [];
+  const read = ((path: string) => { reads.push(String(path)); return "{}"; }) as unknown as typeof readFileSync;
+  inProjectDirectory(() => {
+    assertRefused(() => readMessagingConfig("", { read, env: {} }), "settings");
+    assertRefused(() => trackerRepo(""), "settings");
+  });
   assert.deepEqual(reads, []);
 });
 
@@ -180,25 +187,47 @@ test("HEY-149: blankRepositoryIn answers a reason for each way a gh call is aime
   assert.equal(blankRepositoryIn(["issue", "list"], {}), null);
 });
 
-test("HEY-149: realExec and realExecAsync throw the refusal for a blank repository before gh starts, and run a named one", async () => {
-  const { bin, log } = recordingGh();
-  const noGh = freshDir("empty-path");
-  const savedPath = process.env.PATH;
+/**
+ * Runs `run` with `PATH` and `GH_REPO` set in this process's environment, then puts both back.
+ * @param path the value of `PATH`
+ * @param ambientRepo the value of `GH_REPO`, or `undefined` for none
+ * @param run what to run
+ */
+function withGhEnvironment<T>(path: string, ambientRepo: string | undefined, run: () => T): T {
+  const saved = { path: process.env.PATH, repo: process.env.GH_REPO };
   try {
-    process.env.PATH = noGh;
+    setVariable("PATH", path), setVariable("GH_REPO", ambientRepo);
+    return run();
+  } finally {
+    setVariable("PATH", saved.path), setVariable("GH_REPO", saved.repo);
+  }
+}
+
+/** Sets the environment variable `name` to `value` in this process, or removes it when `value` is `undefined`. */
+function setVariable(name: string, value: string | undefined): void {
+  if (value === undefined) delete process.env[name]; else process.env[name] = value;
+}
+
+test("HEY-149: realExec throws the refusal for a blank repository before gh starts, with no gh on PATH", () => {
+  withGhEnvironment(freshDir("empty-path"), undefined, () => {
     assert.throws(() => realExec("gh", ["issue", "list", "--repo", ""]), (error: unknown) => error instanceof Error && /REFUSED: .*names an empty repository/.test(error.message) && !/ENOENT/.test(error.message));
     assert.throws(() => realExec("gh", ["issue", "list"], { env: { GH_REPO: "" } }), /GH_REPO is set to an empty repository/);
-    process.env.GH_REPO = "";
-    assert.equal(realExec("gh", ["auth", "status"], { env: {} }).spawnError !== undefined, true, "an ambient blank GH_REPO is gh's unset: the call starts (and here, with no gh on PATH, fails to spawn)");
-    delete process.env.GH_REPO;
-    await assert.rejects(realExecAsync("gh", ["api", "repos//pulls"]), /REFUSED: .*empty repository/);
-    process.env.PATH = bin;
-    const named: ExecResult = realExec("gh", ["issue", "list", "--repo", "o/r"]);
-    assert.equal(named.status, 1);
-    assert.equal(readFileSync(log, "utf8"), "issue list --repo o/r\n");
-  } finally {
-    process.env.PATH = savedPath;
-  }
+  });
+});
+
+test("HEY-149: realExecAsync rejects with the refusal for a blank repository before gh starts", async () => {
+  const rejection = withGhEnvironment(freshDir("empty-path"), undefined, () => assert.rejects(realExecAsync("gh", ["api", "repos//pulls"]), /REFUSED: .*empty repository/));
+  await rejection;
+});
+
+test("HEY-149: realExec runs a gh that names a repository, and an ambient blank GH_REPO is gh's unset, not a refusal", () => {
+  const { bin, log } = recordingGh();
+  const named: ExecResult = withGhEnvironment(bin, undefined, () => realExec("gh", ["issue", "list", "--repo", "o/r"]));
+  assert.equal(named.status, 1);
+  assert.equal(readFileSync(log, "utf8"), "issue list --repo o/r\n");
+  const ambient: ExecResult = withGhEnvironment(bin, "", () => realExec("gh", ["auth", "status"]));
+  assert.equal(ambient.status, 1);
+  assert.equal(readFileSync(log, "utf8"), "issue list --repo o/r\nauth status\n");
 });
 
 test("HEY-149: gateRunner and runGhTogether throw for a blank repository before deps.exec is called", () => {

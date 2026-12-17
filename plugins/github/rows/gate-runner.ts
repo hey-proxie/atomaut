@@ -77,6 +77,7 @@ export function runGhTogether(deps: Pick<PluginDeps, "exec" | "log">, { calls, e
 /**
  * The refusal for a call aimed at `GH_REPO=""` (HEY-149): `gh` reads it as no repository and uses the working directory's. It is written here, with no import, because the plugin imports core's types only; core's `realExec`
  * refuses the same for `--repo ""` (`src/plugins/blank-repository.ts`), and the gate aims with `GH_REPO`, which `realExec` would see only through `options.env`.
+ * @param args the refused call's arguments
  */
 const blankRepoInGate = (args: readonly string[]): Error => new Error(`gh ${args.join(" ")}: REFUSED: GH_REPO is set to an empty repository: a blank repository would aim gh at the repository of the working directory (a ticket-only host declares no tracker or code repository)`);
 
