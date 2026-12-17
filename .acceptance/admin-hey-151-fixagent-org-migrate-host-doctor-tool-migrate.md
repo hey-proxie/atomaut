@@ -3,7 +3,7 @@ doctor, `doctor --fix`, the install move (`migrateInstall`) and onboard decide w
 Acceptance:
 ```bash
 node --import ./src/test-host-setup.ts --test src/install/ticket-only-shape-readers.test.ts
-test -z "$(git grep -nE 'hasOwn\([^)]*"primary"\)' HEAD -- src/install/migrate-host.ts src/install/doctor.ts src/install/tool-migrate.ts src/install/onboard.ts)"
+! git grep -qE 'hasOwn\([^)]*"primary"\)' HEAD -- src/install/migrate-host.ts src/install/doctor.ts src/install/tool-migrate.ts src/install/onboard.ts
 ```
 
 Mutation: put `!Object.hasOwn(parsed as object, "primary")` back in `acceptedHost` and the doctor test of `ticket-only-shape-readers.test.ts` fails.
