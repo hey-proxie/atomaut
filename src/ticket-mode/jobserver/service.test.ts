@@ -95,7 +95,7 @@ test("HEY-143: when a run's scopes are gone its peak is written under its kind, 
   await jobserver.tick();
   const peaks = loadPeaks(stateDir);
   assert.deepEqual(Object.keys(peaks).sort(), ["cmd:suite", "run:worker:atomaut/Feature"]);
-  assert.deepEqual([peaks["cmd:suite"]![0]!.memoryBytes, peaks["run:worker:atomaut/Feature"]![0]!.memoryBytes], [5000, 6000]);
+  assert.deepEqual([peaks["cmd:suite"]![0]!.memoryBytes, peaks["run:worker:atomaut/Feature"]![0]!.memoryBytes], [5000, 1000]);
 });
 
 test("HEY-143: a host that cannot be read is said once, and everything is then granted on a local estimate", async () => {

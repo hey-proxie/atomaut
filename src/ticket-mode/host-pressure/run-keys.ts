@@ -7,6 +7,7 @@ import { isCheckRun } from "../after-merge/verify.ts";
 import { herdrName } from "../pool-herdr.ts";
 import type { Entry, Queue, WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { runUnitName } from "../run-scope/scope.ts";
+import { reposOfEntry } from "../repo-holds/holds.ts";
 import { kindOf } from "../suggest-model.ts";
 
 /** What the keys are read from: the queue, the repositories this machine has, whether it plans (a ticket with a plan to make is then on a planning run), and the keys of each reviewer started, by its unit. */
@@ -16,15 +17,21 @@ export type KeySource = Readonly<{ queue: Queue; clones: readonly string[]; plan
 export function runKeysOf(source: KeySource, unit: string): string[] {
   const { queue, clones } = source;
   const entry = queue.entries.find((each) => runUnitName(each.batch ?? each.ticket.key) === unit);
-  if (entry !== undefined) return ticketRunKeys(roleOf(entry, source), entry.ticket, clones);
+  if (entry !== undefined) return ticketRunKeys(roleOf(entry, source), entry, clones);
   const writer = (queue.writers ?? []).map(writerKey).find(([of]) => of === unit);
   return writer?.[1] ?? [...(source.reviewers?.get(unit) ?? publishKeys(queue, unit))];
 }
 
-/** The keys of a run of `role` on `ticket`, in one of the repositories `clones`. PURE. */
-export function ticketRunKeys(role: string, ticket: Entry["ticket"], clones: readonly string[]): string[] {
-  const { repo, labels } = kindOf(ticket, clones);
-  const of = repo ?? "unknown";
+/** The entry fields a run's repository is read from. */
+export type KeyedEntry = Pick<Entry, "ticket" | "plannedRepo" | "projectRepo" | "repos" | "paths" | "stepPaths">;
+
+/**
+ * The keys of a run of `role` on `entry`, in one of the repositories `clones` (HEY-172). The repository is the first clone the board placed the entry in (planned, project, worktrees, plan paths),
+ * else the one its ticket names; the labels are the ticket's. PURE.
+ */
+export function ticketRunKeys(role: string, entry: KeyedEntry, clones: readonly string[]): string[] {
+  const { repo, labels } = kindOf(entry.ticket, clones);
+  const of = reposOfEntry({ ...entry, repos: entry.repos ?? [] }).find((placed) => clones.includes(placed)) ?? repo ?? "unknown";
   return labels.length === 0 ? [`run:${role}:${of}`] : labels.map((label) => `run:${role}:${of}/${label}`);
 }
 

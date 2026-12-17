@@ -6,7 +6,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { expectedPeak, loadPeaks, type Peak, peakLearner, type Peaks, PEAKS_FILE, savePeaks, withPeak } from "./peaks.ts";
+import { expectedPeak, isUnknownKind, loadPeaks, type Peak, peakLearner, type Peaks, PEAKS_FILE, savePeaks, withPeak } from "./peaks.ts";
 import { hostSample, scopeSample } from "./samples.test.support.ts";
 
 const UNIT = "agent-org-run-HEY_1";
@@ -20,7 +20,7 @@ function learner(run: (unit: string) => string[] = () => ["run:worker:a/x"]) {
   return { told, see };
 }
 
-test("HEY-143: a run's peak is all its scopes together, a command's its own, each recorded when it is gone", () => {
+test("HEY-143: a run's peak is its own scopes, a command's its own, each recorded when it is gone", () => {
   const { told, see } = learner();
   see(hostSample({ at: 0, scopes: [scopeSample({ unit: UNIT, scope: RUN, bytes: 1000, cpuUsec: 0 })] }));
   see(hostSample({ at: 5000, scopes: [scopeSample({ unit: UNIT, scope: RUN, bytes: 1200, cpuUsec: 5_000_000 }), scopeSample({ unit: UNIT, scope: COMMAND, bytes: 4000, peakBytes: 4500, cpuUsec: 1_000_000 })] }));
@@ -29,7 +29,7 @@ test("HEY-143: a run's peak is all its scopes together, a command's its own, eac
   see(hostSample({ at: 15_000, scopes: [scopeSample({ unit: UNIT, scope: RUN, bytes: 800, peakBytes: 1200, cpuUsec: 10_000_000 })] }));
   assert.deepEqual(told, [[["cmd:suite"], { memoryBytes: 4500, cores: 2, at: 15_000 }]]);
   see(hostSample({ at: 20_000 }));
-  assert.deepEqual(told[1], [["run:worker:a/x"], { memoryBytes: 5200, cores: 1.33, at: 20_000 }]);
+  assert.deepEqual(told[1], [["run:worker:a/x"], { memoryBytes: 1200, cores: 0.67, at: 20_000 }]);
 });
 
 test("HEY-143: the run scope's own kernel peak counts when it is more than what was seen", () => {
@@ -78,4 +78,33 @@ test("HEY-143: the peaks are written to the state directory and read back; a mis
   assert.deepEqual(loadPeaks(dir), {});
   writeFileSync(join(dir, PEAKS_FILE), JSON.stringify({ "cmd:a": 5, "cmd:b": [{ memoryBytes: "1", cores: 1, at: 0 }, null], "cmd:c": [peak(2), 7] }));
   assert.deepEqual(loadPeaks(dir), { "cmd:c": [peak(2)] });
+});
+
+test("HEY-172: a run's peak leaves out the heavy command it ran, which is recorded under its own key, and so is its CPU time", () => {
+  const { told, see } = learner();
+  const run = scopeSample({ unit: UNIT, scope: RUN, bytes: 500, peakBytes: 500 });
+  see(hostSample({ at: 0, scopes: [{ ...run, cpuUsec: 0 }, scopeSample({ unit: UNIT, scope: COMMAND, bytes: 5000, peakBytes: 5000, cpuUsec: 0 })] }));
+  see(hostSample({ at: 10_000, scopes: [{ ...run, cpuUsec: 10_000_000 }, scopeSample({ unit: UNIT, scope: COMMAND, bytes: 5000, peakBytes: 5000, cpuUsec: 40_000_000 })] }));
+  see(hostSample({ at: 20_000 }));
+  assert.deepEqual(told, [[["run:worker:a/x"], { memoryBytes: 500, cores: 1, at: 20_000 }], [["cmd:suite"], { memoryBytes: 5000, cores: 4, at: 20_000 }]]);
+});
+
+const UNKNOWN = "run:worker:unknown/Ticket mode";
+const FIVE = [0.3, 0.4, 16.7, 0.5, 13.3];
+const keyed = (key: string, memory: readonly number[]): Peaks => memory.reduce((peaks, gb) => withPeak(peaks, key, peak(gb * 1000)), {} as Peaks);
+
+test("HEY-172: a run kind of unknown repository is expected at the median of its newest five peaks, a known one at the largest", () => {
+  assert.equal(isUnknownKind(UNKNOWN), true);
+  assert.equal(isUnknownKind("run:worker:unknown"), true);
+  assert.equal(isUnknownKind("run:worker:control/Ticket mode"), false);
+  assert.equal(isUnknownKind("run:writer"), false);
+  assert.equal(isUnknownKind("cmd:unknown"), false);
+  assert.equal(expectedPeak(keyed(UNKNOWN, FIVE), [UNKNOWN])?.memoryBytes, Math.ceil(0.5 * 1000 * 1.2));
+  assert.equal(expectedPeak(keyed("run:worker:control/Ticket mode", FIVE), ["run:worker:control/Ticket mode"])?.memoryBytes, Math.ceil(16.7 * 1000 * 1.2));
+});
+
+test("HEY-172: the median of two peaks is their mean, and cmd and role-only keys keep the largest", () => {
+  assert.equal(expectedPeak(keyed(UNKNOWN, [1, 3]), [UNKNOWN])?.memoryBytes, Math.ceil(2000 * 1.2));
+  assert.equal(expectedPeak(keyed("cmd:unknown", [1, 3, 9]), ["cmd:unknown"])?.memoryBytes, Math.ceil(9000 * 1.2));
+  assert.equal(expectedPeak(keyed("run:writer", [1, 3, 9]), ["run:writer"])?.memoryBytes, Math.ceil(9000 * 1.2));
 });

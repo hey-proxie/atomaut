@@ -75,7 +75,7 @@ export function fitGate(ctx: PoolContext): Readonly<{ fits: (entry: Entry) => bo
 /** What the run of `entry` is, to admission, under the `settings` of the board. */
 function candidateOf({ settings }: PoolContext, entry: Entry): Candidate {
   const role = roleOf(entry, { plans: settings.planner !== null });
-  return { role, keys: ticketRunKeys(role, entry.ticket, Object.keys(settings.clones)) };
+  return { role, keys: ticketRunKeys(role, entry, Object.keys(settings.clones)) };
 }
 
 /** Put on each card of the board of `ctx` why its run waits, as `waiting` has it, and take off the wait of every other entry. Writes the queue only when a card changes. */

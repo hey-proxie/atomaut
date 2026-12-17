@@ -226,3 +226,15 @@ test("HEY-156: a reviewer is not held behind a greedy reading, and a worker is",
   assert.equal(ctx.fit.waits.has("a review"), false);
   assert.match(waitKept(ctx, "a worker", { role: "worker", keys: ["run:worker:a"] })?.wait ?? "", /^waits for CPU: needs 1 core/);
 });
+
+test("HEY-172: admission asks the key of the repository the board placed a run in, not the heavy readings of the unknown kind", async () => {
+  const made = poolFixture({ keys: ["A11-673"], clones: { control: "/repos/control" } });
+  const queue = made.store.get();
+  made.store.set({ ...queue, entries: queue.entries.map((entry) => ({ ...entry, plannedRepo: "control", projectRepo: null, ticket: { ...entry.ticket, projectSummary: "", labels: [{ name: "Ticket mode" }] } as unknown as Entry["ticket"] })) });
+  const peak = (gb: number) => [{ memoryBytes: gb * GB, cores: 1, at: 0 }];
+  const peaks = { "run:worker:unknown/Ticket mode": peak(16.7), "run:worker:control/Ticket mode": peak(0.4) };
+  const pool = made.restart({ hostView: () => ({ ...hostWith(4), peaks }) });
+  await pool.tick();
+  assert.equal(made.entry("A11-673").phase, "running");
+  assert.equal(pool.figures().runs.holding, null);
+});
