@@ -24,6 +24,7 @@ import { ticketDir, ticketFolder } from "./ticket-paths.ts";
 import { READY_FILE } from "./worker-files.ts";
 import { LOCAL_REVIEW_FILE, LOCAL_REVIEW_RECORD_FILE, localReviewCheck, readLocalReviews, type LocalReviewRecord } from "./local-review-record.ts";
 import { hostSettingsOf, TICKET_ENV } from "./worktree-command.ts";
+import { gateHelpers } from "../plugins/reviewing-gate.ts";
 
 /**
  * A ticket-mode run's facts, read once before anything is checked: the ticket, the tree `pr:open` runs in, and the machine's drafts setting. Plain
@@ -122,7 +123,7 @@ export async function readTicketContext(env: TicketEnv, { settings = () => hostS
 
 /** The tracker the host file names: the enabled tracker plugin's source, built with the key its block names. It alone is built: a command that reads one ticket needs no publisher or reviewer, whose plugin a broken package must not refuse it for. */
 const trackerOf = async (host: TicketSettings): Promise<TicketSource> =>
-  (await activatePlugins(host.providers, defaultCatalog(), realPluginDeps({ env: process.env, stateDir: host.stateDir, pick: host.pick }), undefined, ["tracker"])).tracker();
+  (await activatePlugins(host.providers, defaultCatalog(), realPluginDeps({ reviewing: gateHelpers(), env: process.env, stateDir: host.stateDir, pick: host.pick }), undefined, ["tracker"])).tracker();
 
 /** A downloaded file's name without the `attachment-<n>-` the download puts before the title the file was uploaded under. */
 const titleOf = (file: string): string => basename(file).replace(/^attachment-\d+-/, "");

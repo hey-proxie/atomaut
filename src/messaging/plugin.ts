@@ -15,6 +15,7 @@ import { defaultCatalog, pluginNamed } from "../plugins/registry.ts";
 import { type MessagingOn, knownProviders } from "./config.ts";
 import { messagingHelpers } from "./plugin-helpers.ts";
 import type { MessagingProvider } from "./provider-contract.ts";
+import { gateHelpers } from "../plugins/reviewing-gate.ts";
 
 /** What a caller may inject: its `fetch`, its clock and where its lines go (the real ones when absent), and a test's own catalog and importer. */
 export type MessagingContext = Readonly<{
@@ -73,7 +74,7 @@ export function pluginSettingsOf(config: MessagingOn, extra: PluginSettings = {}
 
 /** The deps a messaging plugin runs with: the real programs and files, the caller's `fetch`, clock and log, and the secret helpers. */
 export function messagingPluginDeps({ fetch: fetchImpl, sleep, log, env = process.env, home = homedir() }: MessagingContext = {}): PluginDeps {
-  const base = realPluginDeps({ env, stateDir: join(home, ".local", "state", "agent-org"), pick: "assigned" });
+  const base = realPluginDeps({ reviewing: gateHelpers(), env, stateDir: join(home, ".local", "state", "agent-org"), pick: "assigned" });
   return { ...base, fetch: fetchImpl ?? base.fetch, log: log ?? base.log, messaging: messagingHelpers(sleep) };
 }
 

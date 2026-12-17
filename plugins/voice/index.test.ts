@@ -11,7 +11,8 @@ import { FakeProcesses } from "./fake-processes.ts";
 import { fakeServers } from "./fake-servers.ts";
 import { fakeClaude } from "./fake-claude.ts";
 import { Front, PASS, SELF } from "./front.ts";
-import { create, createVoiceProvider, frontOf, onboardSteps, pair } from "./index.ts";
+import { create, createVoiceProvider, frontOf, onboardSteps, pair, voiceMatchFor } from "./index.ts";
+import { writeVoiceprint } from "./voiceprint.ts";
 import { readMicrophoneState } from "./microphone-state.ts";
 import { realSleep } from "./seams.ts";
 import { WAKE_PHRASES } from "./send.ts";
@@ -190,6 +191,17 @@ test("voiceprint on with no voiceprint enrolled is refused by name, saying to ru
   assert.throws(() => create({ voiceprint: "on" }, fakePluginDeps({ stateDir })), (error: Error & { refusal?: boolean }) => error.refusal === true && /run plugins\/voice\/enrol\.ts/.test(error.message));
 });
 
+test("a voiceprint recorded through another capture than the listener's is set aside, said once in the log with how to enrol again, so it cannot drop the enrolled person", () => {
+  const stateDir = join(scratch, "other-capture");
+  writeVoiceprint(stateDir, [1, 0], "ffmpeg");
+  const logged: string[] = [];
+  const settings = { voiceprint: "on", voiceprintThreshold: 0.35, capture: "helper" } as const;
+  assert.deepEqual(voiceMatchFor({ stateDir, log: (line) => logged.push(line) }, settings), {});
+  assert.deepEqual(logged, ["voice: the voiceprint was recorded through ffmpeg, and the listener hears through helper, so it is not used: enrol again with agent-org voice:enrol --helper"]);
+  assert.deepEqual(voiceMatchFor({ stateDir, log: (line) => logged.push(line) }, { ...settings, voiceprint: "off" }), {});
+  assert.equal(logged.length, 1);
+});
+
 test("HEY-72: capture helper is refused by name where there is no Mac, as a refusal that no restart mends, and touches nothing", { skip: process.platform === "darwin" }, () => {
   const stateDir = join(scratch, "no-mac");
   assert.throws(() => create({ capture: "helper" }, fakePluginDeps({ stateDir })), (error: Error & { refusal?: boolean }) => error.refusal === true && new RegExp(`voice: messaging\\.capture "helper" needs macOS, and this is ${process.platform}`).test(error.message));
@@ -242,6 +254,32 @@ test("ack front, through the provider: the front starts when listening starts, a
   assert.deepEqual(forwarded, [], "small talk the front answered is not given to the liaison");
   assert.deepEqual(claude.written, ["They said: thanks nice one", "(After looking it up, you told them: Nothing is running.)\nThey said: anything else?"]);
   assert.equal(claude.killed(), 1, "ended with the listener");
+});
+
+test("ack front: a message the front passes on reaches the liaison told what the person already heard, so it does not say a holding line of its own", async () => {
+  const claude = fakeClaude([`${PASS} Let me check the board.`]);
+  const front = new Front({ processes: claude.processes, claude: "/bin/claude", folder: join(scratch, "front-pass"), log: () => {}, wait: () => new Promise(() => {}) });
+  const servers = fakeServers({ transcript: () => "hey claude what is ready" });
+  const processes = new FakeProcesses();
+  const provider = createVoiceProvider({
+    settings: voiceSettings({ ack: "front" }), fetch: servers.fetch, processes, findProgram: (name) => (name === "ffplay" ? "/usr/bin/ffplay" : null), stateDir: freshStateDir(),
+    temporaryDirectory: scratch, now: Date.now, sleep: realSleep, log: () => {}, program: { binary: "/opt/node", pid: process.pid }, front,
+  });
+  const controller = new AbortController();
+  const forwarded: unknown[] = [];
+  const done = provider.listen?.({
+    inbound: { handle: () => ({ action: "drop", reason: "" }), accept: (event) => ({ action: "forward", accepted: event as never }) },
+    offsets: { read: () => undefined, write: () => {} }, chairman: { userId: 1, chatId: 1 }, sleep: realSleep, signal: controller.signal, onForward: (accepted) => { forwarded.push((accepted as { text?: string }).text); },
+  });
+  while (!processes.started.some(({ program }) => program === "ffmpeg")) await realSleep(1);
+  const tone = Buffer.alloc(32_000);
+  for (let at = 0; at < 16_000; at += 1) tone.writeInt16LE(at % 2 === 0 ? 8000 : -8000, at * 2);
+  processes.started.find(({ program }) => program === "ffmpeg")?.stdout.write(Buffer.concat([tone, Buffer.alloc(64_000)]));
+  while (forwarded.length === 0) await realSleep(5);
+  controller.abort();
+  await done;
+  assert.deepEqual(servers.spoken(), ["Let me check the board."]);
+  assert.deepEqual(forwarded, ['(They have already heard you say "Let me check the board." Do not send a holding line or say that again: reply once, with the answer.) what is ready']);
 });
 
 test("ack front: the front is the claude on the PATH, run in a folder of its own under the state directory; with none on the PATH there is no front", async () => {

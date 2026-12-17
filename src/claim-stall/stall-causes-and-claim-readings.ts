@@ -14,11 +14,11 @@ import { ownsPr } from "../pr-ownership.ts";
 import type { LabelEvent } from "../claim-provenance.ts";
 import { PluginActivationRefusal } from "../plugins/code-host-slot.ts";
 import { rows } from "../plugins/rows.ts";
-import { hostConfigPath, readHostConfig } from "../host-config.ts";
-import { cloneOfDeclared } from "../declared-clone.ts";
-import { declaredCodeOrNone } from "../project-config.ts";
+import { cloneOfKey, type CloneAnswer } from "../clone-of-key.ts";
 import { parseWaits, conditionHolds, isItemWait, type RefFact } from "../wait-condition.ts";
 import { claimRecordOf, type RowComment, type ClaimRecord } from "../claim-record.ts";
+
+export { cloneOfKey, type CloneAnswer };
 
 export const MINUTE_MS = 60_000;
 
@@ -153,7 +153,6 @@ export const DONE_FOOTER = /\bdone \d{1,2}:\d{2}\b/;
  * One process run, WITHOUT a throw: the status decides what an answer MEANS (`rev-parse --verify` exits 1 for "no such ref", which is an answer, and anything else is "could not ask", which is not one).
  */
 export type GitRun = (dir: string, args: string[]) => { status: number | null, out: string };
-export type CloneAnswer = { clone: string } | { refusal: string };
 /**
  * `cloneOf` (#3453) is the seam for WHERE A KEYED REPOSITORY'S CLONE LIVES; absent, it is `host.json`'s declaration ({@link cloneOfKey}).
  * `labelEvents` (#4789) is the row's `labeled`/`unlabeled` history, `null` for a read that could not be made; absent, the caller does not
@@ -749,31 +748,6 @@ function worktreesListed(out: string): { path: string; branch: string | null; }[
     const ref = lines.find((line) => line.startsWith("branch "))?.slice("branch ".length) ?? null;
     return [{ path, branch: ref === null ? null : ref.replace(/^refs\/heads\//, "") }];
   });
-}
-
-/**
- * #2969: WHERE A DECLARED KEY'S CLONE LIVES, from `host.json`'s `clones` (`{ "<key>": "<absolute path>" }`), or why it cannot be said. A clone is a
- * machine fact no repository can know (ADR 0040, decision 3). EVERY failure is a refusal naming the host file and what is wrong -- an unreadable file
- * is never read as "no clone declared", and a clone is never defaulted to the primary's checkout, whose `origin` is the wrong repository's. The reading
- * is `host-config.ts`'s (#2991), so a relative clone is refused with the whole file, naming `clones.<key>`. MOVED HERE from `wake.ts`'s
- * `reviewCloneOf` (which now calls it), because the merged release reads the same clones and this file cannot import `wake.ts`.
- * @param {string} key @param {{ path?: string, read?: typeof readFileSync, declared?: () => readonly { key: string, repo: string }[] }} [from] @returns {CloneAnswer}
- */
-export function cloneOfKey(key: string, { path = hostConfigPath(), read = readFileSync, declared = declaredCodeOrNone }: { path?: string; read?: typeof readFileSync; declared?: () => readonly { key: string; repo: string; }[]; } = {}): CloneAnswer {
-  const declaration = hostDeclarationAt(path, read);
-  if ("refusal" in declaration) return declaration;
-  const found = cloneOfDeclared(declaration.host.clones, key, declared());
-  if ("clone" in found) return found;
-  const [, name] = found.tried;
-  return { refusal: `${path} declares no absolute \`clones.${key}\` path${name === undefined ? "" : ` (nor \`clones.${name}\`, the name of the declared repository)`}` };
-}
-
-function hostDeclarationAt(path: string, read: typeof readFileSync): { host: Readonly<import("../host-config.ts").HostConfig>; } | { refusal: string; } {
-  try {
-    return { host: readHostConfig(path, read) };
-  } catch (err) {
-    return { refusal: `${path} cannot be read as the host declaration (${String((err as any)?.message ?? err).split("\n")[0]})` };
-  }
 }
 
 /**

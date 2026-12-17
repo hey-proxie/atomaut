@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CI_COST_RULE } from "./ci-rule.ts";
-import { CLOSING_DEFERS, closedWorkWords, closingWords, DECISION_RULE, decisionWords, EQUAL_PATCH_RULE, IMPOSSIBLE_BEFORE_MERGE_RULE, NO_SECTION_LINE, NO_TICKET_LINE, PLAN_DECISION_RULE, PLAN_DEVIATION_RULE, planDecisionWords, POST_MERGE_RULE, RATCHET_RULE, rereviewWords, REVIEW_DIFF_LIST_LIMIT, reviewDiffRule, reviewDiffWords, reviewWords, UNSUPPORTED_RULE, unrequiredRedWords } from "./prompt.ts";
+import { CLOSING_DEFERS, closedWorkWords, closingWords, DECISION_RULE, decisionWords, EQUAL_PATCH_RULE, IMPOSSIBLE_BEFORE_MERGE_RULE, NO_SECTION_LINE, NO_TICKET_LINE, PLAN_DECISION_RULE, PLAN_DEVIATION_RULE, planDecisionWords, POST_MERGE_RULE, RATCHET_RULE, rereviewWords, REVIEW_DIFF_LIST_LIMIT, reviewDiffRule, reviewDiffWords, reviewWords, standingBlockCommit, UNSUPPORTED_RULE, unrequiredRedWords } from "./prompt.ts";
 
 const GATE = "Ready (not a draft) #7 at `h1` has settled green checks and no verdict at that head. Review it per .agent-org/roles/reviewer.md and post the verdict as it says.";
 const DONE_WHEN = "## Done-when\n\n### Before merge\n\n- a test\n\n### After merge (who runs it)\n\n- the chairman, after 0.9.0";
@@ -389,4 +389,32 @@ test("HEY-100: a re-review a person asked for with nothing new written says so, 
 test("HEY-145: a re-review of a block is told to keep its refused verdict file where the board reads it, or a refused verdict reads as none and the head is re-reviewed again", () => {
   const words = rereviewWords({ number: 7, head: "a1b2c3d4e5f6", pr: "u", roleFile: "r.md", replies: [], doneWhen: null });
   assert.match(words, /at the top of your checkout and never in `\/tmp`/);
+});
+
+const isReviewer = (login: string): boolean => login === "a11ign-reviewer";
+
+test("HEY-146: a re-review after a rebase that keeps the patch names the block at its own commit, which the door finds the approval's naming by, and not the head's", () => {
+  const block = { author: "a11ign-reviewer", state: "CHANGES_REQUESTED", commit: "b10c4ed0f00d", at: 5, body: "**Review of #7 at `b10c4ed0`, by a11ign-reviewer: not convinced**" };
+  assert.equal(standingBlockCommit([block], isReviewer), "b10c4ed0f00d");
+  const words = rereviewWords({ number: 7, head: "a1b2c3d4e5f6", standingAt: standingBlockCommit([block], isReviewer), pr: "u", roleFile: "r.md", replies: [], doneWhen: null });
+  assert.ok(words.includes("Corrects review: Review of #7 at `b10c4ed0`"), words);
+  assert.ok(!words.includes("Corrects review: Review of #7 at `a1b2c3d4`"), "the head's commit is not the block's");
+  assert.ok(words.includes("re-review of #7 (u) at `a1b2c3d4`"), "the prompt still says which head it reads");
+});
+
+test("HEY-146: the block a re-review names is the newest of the reviewer's own verdict-shaped blocks, and none when there is none", () => {
+  const review = (state: string, commit: string, at: number) => ({ author: "a11ign-reviewer", state, commit, at });
+  const opening = (commit: string) => ({ body: `**Review of #7 at \`${commit}\`**` });
+  assert.equal(standingBlockCommit([{ ...review("CHANGES_REQUESTED", "old", 1), ...opening("old") }, { ...review("CHANGES_REQUESTED", "new", 2), ...opening("new") }], isReviewer), "new");
+  assert.equal(standingBlockCommit([{ ...review("CHANGES_REQUESTED", "hand", 3), body: "please change this" }, { ...review("APPROVED", "ok", 4), ...opening("ok") }], isReviewer), undefined, "a hand-written block and an approval are no verdict block");
+  assert.equal(standingBlockCommit([review("CHANGES_REQUESTED", "bare", 1)], isReviewer), undefined, "a review with no body read is not known to be a verdict");
+  assert.equal(standingBlockCommit([], isReviewer), undefined);
+});
+
+test("HEY-146: another account's newer verdict-shaped block is not the standing block, in either spelling of the App's account", () => {
+  const block = (author: string, commit: string, at: number) => ({ author, state: "CHANGES_REQUESTED", commit, at, body: `**Review of #7 at \`${commit}\`**` });
+  assert.equal(standingBlockCommit([block("a11ign-reviewer", "mine", 1), block("someone-else", "theirs", 9)], isReviewer), "mine", "the foreign block is newer and is passed over");
+  assert.equal(standingBlockCommit([block("someone-else", "theirs", 9)], isReviewer), undefined);
+  const spelled = (login: string): boolean => login.replace(/\[bot\]$/, "") === "a11ign-reviewer";
+  assert.equal(standingBlockCommit([block("a11ign-reviewer[bot]", "mine", 1), block("someone-else", "theirs", 9)], spelled), "mine");
 });

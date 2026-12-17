@@ -39,7 +39,7 @@ function boardOf(world: World): { ctx: PoolContext; stateDir: string } {
     readPullFeedback: async (url: string) => world.feedback?.[url] ?? null,
   };
   const queue = queueOf(world.entries);
-  const ctx = { settings: { stateDir, stallTimeoutHours: world.timeouts ?? { run: 3, pull: 3 } }, get reviewer() { return world.reviewerOn ? {} : undefined; }, codeHost, store: { get: () => queue }, now: () => NOW } as unknown as PoolContext;
+  const ctx = { settings: { stateDir, filing: { dailyCap: 10 }, stallTimeoutHours: world.timeouts ?? { run: 3, pull: 3 } }, source: {}, deps: {}, get reviewer() { return world.reviewerOn ? {} : undefined; }, codeHost, store: { get: () => queue }, now: () => NOW } as unknown as PoolContext;
   return { ctx, stateDir };
 }
 

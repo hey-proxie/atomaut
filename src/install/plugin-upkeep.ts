@@ -8,6 +8,7 @@ import { realPluginDeps } from "../plugins/active.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
 import { type ImportModule, importEnabled, settingsOfBlock } from "../plugins/loader.ts";
 import { blockOf } from "../plugins/concerns.ts";
+import { gateHelpers } from "../plugins/reviewing-gate.ts";
 
 /**
  * What the enabled plugins keep true, as a function to run once the update is done. Their entry modules are imported NOW, before the checkout moves, so the code that runs is the code that
@@ -17,7 +18,7 @@ import { blockOf } from "../plugins/concerns.ts";
  */
 export async function pluginUpkeep(settings: TicketSettings | null, env: NodeJS.ProcessEnv = process.env, seams: Readonly<{ deps?: PluginDeps; importModule?: ImportModule; hostText?: string | null }> = {}): Promise<() => readonly StepResult[]> {
   const providers = settings?.providers ?? providersOfText(seams.hostText ?? null);
-  const deps = seams.deps ?? realPluginDeps({ env, stateDir: settings?.stateDir ?? "", pick: settings?.pick ?? "assigned", clones: settings?.clones ?? {} });
+  const deps = seams.deps ?? realPluginDeps({ reviewing: gateHelpers(), env, stateDir: settings?.stateDir ?? "", pick: settings?.pick ?? "assigned", clones: settings?.clones ?? {} });
   const { modules, refusals } = await importEnabled(providers, defaultCatalog(), seams.importModule);
   return () => [
     ...refusals.map(({ plugin, concern, why }): StepResult => ({ ok: false, detail: `the ${concern} plugin ${plugin} was refused: ${why}` })),

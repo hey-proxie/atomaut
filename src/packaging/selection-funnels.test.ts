@@ -1,0 +1,74 @@
+/**
+ * THE FUNNELS THAT PUT THE CORE IN EVERY TEST'S CLOSURE STAY CUT (HEY-154). `check:changed` selects every test that imports a changed file at any depth, so one import from a module that
+ * a thousand tests load into a module that loads most of the core makes a change to any of that core select a thousand tests. The median share of the suite a merged pull request selects
+ * was 65% before these cuts (`node scripts/selection-bench.ts --merges 40`), and these are the edges that did it:
+ *
+ * - `src/plugins/active.ts` and `src/plugins/fakes/deps.ts` (every plugin's test) reached the reviewer gate through `reviewing-gate.ts`: the process that loads plugins now hands the gate itself,
+ *   and a test's fake hands none.
+ * - the reviewer gate reached row mode (`src/claim-stall/`, `src/plugins/rows.ts`) for `cloneOfKey` and for the removal log, which now live in `clone-of-key.ts` and `worktree-removal-log.ts`.
+ *
+ * The graph is the one `check:changed` selects by, so an edge here is an edge there: an import, a re-export, a literal `import()`, or a relative path in a string. Each failure names the chain
+ * of imports that brought a funnel back. THIS IS A TREE READER (`git ls-files`), so `check:changed` runs it on every source change.
+ */
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+import { loadSources, readImportsOf } from "../../scripts/rstest/import-graph.ts";
+import { sandboxGitEnv } from "../lib/git-env.ts";
+import { chainToRowMode } from "../lib/import-cycles.ts";
+
+const ROOT = fileURLToPath(new URL("../..", import.meta.url));
+const GRAPH_FILE = /^(src|plugins|scripts)\/.*\.(ts|tsx|mjs|js)$/;
+/** A test, a test's support, a fixture or a fake: not part of the runtime graph a gate runs in. */
+const NOT_RUNTIME = /\.test\.|(?:^|\/)(?:fixtures|fakes)\/|-fixture\.ts$|(?:^|\/)fake-[^/]*$/;
+
+const GATE_DIRECTORY = "src/ticket-mode/reviewer-gate/";
+const GATE_PORT = "src/ticket-mode/reviewer-port.ts";
+const GATE_SYNC = "src/reviewer-gate-sync.ts";
+/** Row mode's `rows` contract, and the directory of its claim readings. */
+const ROWS_FILES = ["src/claim-stall/", "src/plugins/rows.ts"] as const;
+
+/** One edge that must be there, as `[imported, importer]`: with none, a graph that read nothing would pass every case. */
+const CONTROL_EDGES = [["src/worktree-removal-log.ts", "src/ticket-mode/reviewer-gate/review-checkout.ts"], ["src/plugins/rows.ts", "src/worktree-removal.ts"]] as const;
+
+type Forward = ReadonlyMap<string, string[]>;
+
+const forward: Forward = readForward();
+
+function readForward(): Forward {
+  const listed = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], { cwd: ROOT, env: sandboxGitEnv(), encoding: "utf8", maxBuffer: 1 << 26 });
+  const sources = loadSources(ROOT, listed.split("\n").filter((path) => GRAPH_FILE.test(path)));
+  return new Map(sources.map((source) => [source.path, readImportsOf(ROOT, source)]));
+}
+
+/** The chains, one line each, by which each of `entries` reaches a file `isFunnel` names at any depth in `graph`. */
+function chainsFrom(graph: Forward, entries: readonly string[], isFunnel: (path: string) => boolean): string[] {
+  return entries.flatMap((entry) => chainToRowMode(graph, entry, isFunnel)?.join(" -> ") ?? []);
+}
+
+const under = (...prefixes: readonly string[]) => (path: string): boolean => prefixes.some((prefix) => path.startsWith(prefix));
+const runtimeFilesUnder = (prefix: string): string[] => [...forward.keys()].filter((path) => path.startsWith(prefix) && !NOT_RUNTIME.test(path));
+
+test("the graph holds the edges these guards rest on", () => {
+  for (const [imported, importer] of CONTROL_EDGES) assert.ok(forward.get(importer)?.includes(imported), `the graph does not hold ${importer}'s import of ${imported}`);
+});
+
+test("a chain that leads to a funnel is named import by import, and one that does not is not reported", () => {
+  const graph: Forward = new Map([["a.ts", ["b.ts"]], ["b.ts", ["gate/x.ts"]], ["gate/x.ts", []], ["c.ts", ["d.ts"]], ["d.ts", []]]);
+  assert.deepEqual(chainsFrom(graph, ["a.ts", "c.ts"], under("gate/")), ["a.ts -> b.ts -> gate/x.ts"]);
+});
+
+test("the plugins' deps and their fake reach no module of the reviewer gate", () => {
+  const isGate = (path: string): boolean => path === GATE_PORT || path === GATE_SYNC || path.startsWith(GATE_DIRECTORY);
+  const chains = chainsFrom(forward, ["src/plugins/active.ts", "src/plugins/fakes/deps.ts"], isGate);
+  assert.deepEqual(chains, [], `these chains bring the reviewer gate into every plugin's test:\n${chains.join("\n")}`);
+});
+
+test("the reviewer gate reaches no module of row mode's `rows` or claim readings", () => {
+  const entries = [...runtimeFilesUnder(GATE_DIRECTORY), GATE_SYNC];
+  assert.ok(entries.length > 1 && entries.every((entry) => forward.has(entry)), "the gate's files are in the graph");
+  const chains = chainsFrom(forward, entries, under(...ROWS_FILES));
+  assert.deepEqual(chains, [], `these chains bring row mode into the reviewer gate:\n${chains.join("\n")}`);
+});

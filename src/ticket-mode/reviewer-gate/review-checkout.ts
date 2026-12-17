@@ -6,11 +6,11 @@
 
 import { HOME_CHECKOUT } from "../../project-config.ts";
 import type { LinkResult } from "./review-links.ts";
-import { recordRemoval } from "../../worktree-removal.ts";
+import { recordRemoval } from "../../worktree-removal-log.ts";
 import { reviewerInstance } from "../../review-attribution.ts";
 import { codeRepositoryOf } from "./repository-scopes.ts";
 import { REPO } from "../../project-identity.ts";
-import { cloneOfKey } from "../../claim-stall/stall-causes-and-claim-readings.ts";
+import { cloneOfKey } from "../../clone-of-key.ts";
 
 /** The project checkout the tick serves (`HOME_CHECKOUT`), where every review tree's git metadata lives (a linked worktree keeps it there). */
 export const REPO_ROOT = HOME_CHECKOUT;

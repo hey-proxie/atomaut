@@ -294,6 +294,8 @@ export type ReviewerBoard = Readonly<{
     headMatches(stated: string | null | undefined, head: string): boolean;
     /** The verdict a line of text carries: its word (`convinced`, `not-convinced`, or another reading) and the head it names. */
     reviewVerdict(text: string): Readonly<{ verdict: string; head?: string | null }>;
+    /** Whether `login` is the account the gate's reviewer posts as here, however GitHub spells an App's (`<slug>[bot]` or `app/<slug>`): its reviews are the standing ones, and any other account's are not (HEY-146). */
+    isReviewerAuthor(login: string): boolean;
   }>;
 }>;
 

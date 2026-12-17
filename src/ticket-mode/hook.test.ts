@@ -663,6 +663,21 @@ test("HEY-93: working with a live background agent is accepted", () => {
   assert.match(refused.say[0], /nothing is running that will wake you; .*\(a background shell, a Monitor or a background agent\) is running/);
 });
 
+test("HEY-148: working with a live background Workflow is accepted, and refused once its notification ends it", () => {
+  const dir = tmpDir("ticket-hook-workflow-");
+  const outcome = writeWorkingOutcome(dir, "the workflow is still running");
+  const workflow = [
+    JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id: "w1", name: "Workflow", input: { script: "export const meta = {}" } }] } }),
+    JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "w1", content: [{ type: "text", text: "Workflow launched in background. Task ID: wf1abc\nYou will be notified when it completes." }] }] } }),
+  ].join("\n");
+  assert.deepEqual(stopVerdict(dir, { transcriptPath: transcriptIn(dir, workflow) }), { code: 0, say: [] }, "POSITIVE: a live Workflow lets it through, silently");
+  const finished = `${workflow}\n${JSON.stringify({ type: "queue-operation", operation: "enqueue", content: "<task-notification>\n<task-id>wf1abc</task-id>\n<status>completed</status>\n</task-notification>" })}`;
+  utimesSync(outcome, 2000, 2000);
+  const refused = stopVerdict(dir, { transcriptPath: transcriptIn(dir, finished) });
+  assert.equal(refused.code, 2, "CONTROL: a finished Workflow wakes nothing");
+  assert.match(refused.say[0], /nothing is running that will wake you/);
+});
+
 test("A11-245: a `working` that declares what it waits on stops with no background work running, because the board wakes the worker; a second stop on the same file is refused, and an undeclared one still is", () => {
   const dir = tmpDir("ticket-hook-declared-");
   const outcome = join(dir, "outcome.json");

@@ -6,7 +6,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { poolFixture } from "./pool-fixture.ts";
-import { idleBlockerSweep } from "./idle-blockers.ts";
+import { dismissedLast, idleBlockerSweep } from "./idle-blockers.ts";
+import { logEvent } from "./queue/run-log.ts";
+import { emptyQueue } from "./queue.ts";
 import { holderMove } from "./board-view/long-waits.ts";
 import { enqueue } from "./queue/queue-entries-and-outcomes.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
@@ -118,4 +120,27 @@ test("A11-347: a ticket a person has moved out of In Progress since the blockers
   open.tracker.setClaimant(IDLE, "me");
   await open.sweep();
   assert.equal(open.store.get().entries.some((e) => e.ticket.key === IDLE), false, "not queued");
+});
+
+test("HEY-158: a ticket whose run a person dismissed is not queued by the sweep, and said once; the same ticket with no dismissal is queued", async () => {
+  const body = `Refs ${IDLE}\n\nPartial: step 1 of 2: the first half`;
+  const control = world({ 1: { state: "merged", body } });
+  await refreshed(control);
+  await control.sweep();
+  assert.equal(control.entry(IDLE).phase, "queued", "control: with no dismissal it is queued, as before");
+
+  const made = world({ 1: { state: "merged", body } });
+  made.store.set(logEvent(made.store.get(), IDLE, 900, { kind: "dismissed" }));
+  await refreshed(made);
+  await made.sweep();
+  await made.sweep();
+  assert.equal(made.store.get().entries.some((e) => e.ticket.key === IDLE), false, "not queued");
+  assert.deepEqual(made.lines, [`${IDLE}: it has no run here and blocks ${DEPENDENT}, but a person dismissed its run, so the board leaves it to a person`]);
+});
+
+test("HEY-158: a ticket a person queued again after dismissing it is treated as before", () => {
+  const dismissed = logEvent(emptyQueue(1), IDLE, 900, { kind: "dismissed" });
+  assert.equal(dismissedLast(dismissed, IDLE), true);
+  assert.equal(dismissedLast(logEvent(dismissed, IDLE, 950, { kind: "queued" } as never), IDLE), false);
+  assert.equal(dismissedLast(emptyQueue(1), IDLE), false, "no log reads false");
 });

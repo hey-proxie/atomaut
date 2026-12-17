@@ -9,6 +9,7 @@ import { pathToFileURL } from "node:url";
 import { activatePlugins, realPluginDeps } from "../plugins/active.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
 import { hostSettingsOf } from "./worktree-command.ts";
+import { gateHelpers } from "../plugins/reviewing-gate.ts";
 
 /** A pull request's address as GitHub prints it: `https://github.com/<owner>/<repo>/pull/<number>`. */
 const PULL_URL = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/;
@@ -26,7 +27,7 @@ export function pullNowOf(url: string, feedback: Readonly<{ head: string | null;
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
   const url = process.argv[2] ?? "";
   const settings = hostSettingsOf(process.env);
-  const active = await activatePlugins(settings.providers, defaultCatalog(), realPluginDeps({ env: process.env, stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones }), undefined, ["codeHost"]);
+  const active = await activatePlugins(settings.providers, defaultCatalog(), realPluginDeps({ reviewing: gateHelpers(), env: process.env, stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones }), undefined, ["codeHost"]);
   // Read with no review comments: the stop hook wants only the head and the description, and nothing of this read reaches the card.
   const read = PULL_URL.test(url) ? await active.codeHost().readPullFeedback(url, "", []) : null;
   const { code, out } = pullNowOf(url, read);

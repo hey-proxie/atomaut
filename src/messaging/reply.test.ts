@@ -624,6 +624,19 @@ describe("HEY-68: a spoken reply", () => {
     assert.deepEqual(run.provider.sent, []);
   });
 
+  test("may say a count, a number in words and a state word in its own words, which a written reply may not, but a row number still comes from a placeholder", async () => {
+    const words = "Fifteen of the 26 tickets are still in triage, and two look approved.";
+    const spoken = said({ spoken: true });
+    assert.equal((await spoken.reply.send(words)).outcome, "sent");
+    assert.equal(spoken.provider.sent[0].text, words);
+    const written = await said({}).reply.send(words);
+    assert.ok(written.outcome === "refused");
+    assert.deepEqual(written.problems.map((problem) => problem.reason.split(" outside")[0]), ['"26" is a number', '"Fifteen" is a count in words', '"two" is a count in words', '"approved" is a state word']);
+    const numbered = await said({ spoken: true }).reply.send("Look at #12 first.");
+    assert.ok(numbered.outcome === "refused");
+    assert.match(numbered.problems[0].reason, /"#12" is a row or pull request number outside a placeholder/);
+  });
+
   test("cut short by an interrupt is ledgered as replied and interrupted", async () => {
     const run = said({ spoken: true });
     const send = run.provider.send;
