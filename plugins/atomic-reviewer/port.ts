@@ -488,7 +488,7 @@ async function sendPrompt(context: Context, seat: { label: string; key: string }
   }
 }
 
-/** The `standingAt` of a re-review prompt, when the block it answers is at a commit that is known. PURE. */
+/** The `standingAt` of a re-review prompt: the `commit` the block it answers is at, when that is known. PURE. */
 const withStanding = (commit: string | undefined): { standingAt?: string } => (commit === undefined ? {} : { standingAt: commit });
 
 /**

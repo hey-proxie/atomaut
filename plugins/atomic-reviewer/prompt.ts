@@ -228,7 +228,7 @@ const answeredBlockWords = (roleFile: string, standing: string): string => `Revi
 const answeredAskWords = (roleFile: string): string => `Review it per ${roleFile} and post the verdict as it says. Your earlier review was a comment, which neither approves nor blocks, so the door takes your verdict at this patch: `
   + "`convinced`, `not convinced`, or `needs a decision` again when the decision is still owed.";
 
-/** Whether a review opens as one of the reviewer's verdicts, the door's own test of a review it could have posted (`**Review of #<n> at <sha>`). PURE. */
+/** Whether a review, by its `body`, opens as one of the reviewer's verdicts, the door's own test of a review it could have posted (`**Review of #<n> at <sha>`). PURE. */
 const opensAsVerdict = ({ body }: Review): boolean => body?.startsWith("**Review of #") === true;
 
 /**

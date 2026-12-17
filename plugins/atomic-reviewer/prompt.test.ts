@@ -401,9 +401,10 @@ test("HEY-146: a re-review after a rebase that keeps the patch names the block a
 });
 
 test("HEY-146: the block a re-review names is the newest of the reviewer's verdict-shaped blocks, and none when there is none", () => {
-  const review = (state: string, commit: string, at: number, body?: string) => ({ author: "a11ign-reviewer", state, commit, at, ...(body === undefined ? {} : { body }) });
-  assert.equal(standingBlockCommit([review("CHANGES_REQUESTED", "old", 1, "**Review of #7 at `old`**"), review("CHANGES_REQUESTED", "new", 2, "**Review of #7 at `new`**")]), "new");
-  assert.equal(standingBlockCommit([review("CHANGES_REQUESTED", "hand", 3, "please change this"), review("APPROVED", "ok", 4, "**Review of #7 at `ok`**")]), undefined, "a hand-written block and an approval are no verdict block");
+  const review = (state: string, commit: string, at: number) => ({ author: "a11ign-reviewer", state, commit, at });
+  const opening = (commit: string) => ({ body: `**Review of #7 at \`${commit}\`**` });
+  assert.equal(standingBlockCommit([{ ...review("CHANGES_REQUESTED", "old", 1), ...opening("old") }, { ...review("CHANGES_REQUESTED", "new", 2), ...opening("new") }]), "new");
+  assert.equal(standingBlockCommit([{ ...review("CHANGES_REQUESTED", "hand", 3), body: "please change this" }, { ...review("APPROVED", "ok", 4), ...opening("ok") }]), undefined, "a hand-written block and an approval are no verdict block");
   assert.equal(standingBlockCommit([review("CHANGES_REQUESTED", "bare", 1)]), undefined, "a review with no body read is not known to be a verdict");
   assert.equal(standingBlockCommit([]), undefined);
 });
