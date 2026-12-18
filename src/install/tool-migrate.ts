@@ -2,13 +2,14 @@
 // module: the one-time move of an install from a git checkout to version folders (A11-169) -- the units, the launcher and the host file's `tool` are rewritten to run through `<tool>/current`
 //
 // WHAT RUNS THE TOOL NAMES THE CHECKOUT: each service's unit, the `agent-org` launcher, and the host file's `tool`. The first `update` that runs from a checkout (its root is not under `versions/`)
-// builds the first version folder, points `current` at it, and then calls this, so none of the three is written again by an update: they name `current`, and an update moves the link.
+// builds the first version folder, points `current` at it, and then calls this, so none of the three needs writing again for a move: they name `current`, and an update moves the link. A unit whose text a release changes is rewritten by `rewriteUnits` on every update (HEY-179: by the new release's own code, see `update-units.ts`).
 // IT IS IDEMPOTENT, judged by the files and not by what is loaded: a unit already equal to the one it would write is left alone, so a second run, such as the old checkout's own timer firing
 // again before the timer was re-armed, rewrites and restarts nothing. The checkout is left untouched: runs that started on it keep calling it.
 import { existsSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { prepareUnit, reloadRewrittenLaunchd, SERVICE_NAMES, ServiceRefusal, unitFor, type ServiceDeps, type ServiceName, type Unit } from "./service.ts";
-import { agentOrgHome } from "./paths.ts";
+import { agentOrgHome, type Env } from "./paths.ts";
+import { unitEnvironment } from "./unit-environment.ts";
 import { currentLink, versionNameOf } from "./tool-versions.ts";
 import { writeAtomic } from "./write-atomic.ts";
 import { attempt } from "../lib/attempt.ts";
@@ -126,8 +127,29 @@ function writeStaleFiles(unit: Unit, services: ServiceDeps): boolean {
   return stale.length > 0;
 }
 
-/** The unit `name` would be written as when the tool runs through `entry`, or null when this version or machine cannot run it. */
+/**
+ * The unit `name` would be written as through `services`, or null when this version or machine cannot run it. A unit already on disk keeps its own `PATH` and `GH_CONFIG_DIR` (HEY-179): they are what
+ * `agent-org start` was given, and the updater's may be a shell's. The host file's `GH_CONFIG_DIR` still wins over both (`toolEnvironment`), and a unit not on disk takes the updater's environment.
+ * @param name the service
+ * @param services the machine, whose `env` is the updater's
+ */
 function wanted(name: (typeof SERVICE_NAMES)[number], services: ServiceDeps): Unit | null {
+  const unit = unitOrNull(name, services);
+  if (unit === null || !services.exists(unit.path)) return unit;
+  const own = unitEnvironment(unit, services.read);
+  return own === null ? unit : unitOrNull(name, { ...services, env: keepingOwn(services.env, own) });
+}
+
+/**
+ * `env` with the `PATH` and `GH_CONFIG_DIR` the unit carries: its `PATH` when it has one, and its `GH_CONFIG_DIR` or none.
+ * @param env the updater's environment
+ * @param own what the unit on disk sets
+ */
+function keepingOwn(env: Env, own: Readonly<Record<string, string>>): Env {
+  return { ...env, PATH: own.PATH ?? env.PATH, GH_CONFIG_DIR: own.GH_CONFIG_DIR };
+}
+
+function unitOrNull(name: (typeof SERVICE_NAMES)[number], services: ServiceDeps): Unit | null {
   try {
     return unitFor(name, services);
   } catch (err) {

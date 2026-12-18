@@ -13,7 +13,7 @@
 // again; it applies when no run is live, and deletes the record. `--force` applies a breaking release at once, past the drain.
 //
 // THE FIRST UPDATE FROM A CHECKOUT INSTALL MIGRATES: the checkout `install.sh` made (or the agents host's clone) is not under `versions/`, so the mirror is seeded from its remote, the units, the
-// launcher and the host file's `tool` are rewritten once to run through `<tool>/current`, and the services restart on it. The checkout itself is left untouched: runs that started on it keep calling it.
+// launcher and the host file's `tool` are rewritten once to run through `<tool>/current`, and the services restart on it. EVERY update rewrites a unit whose text the release changes, by the release's own code (HEY-179, `update-units.ts`). The checkout itself is left untouched: runs that started on it keep calling it.
 // Each run writes the status file `doctor` reads.
 //
 // EVERY RUN ENDS BY INSTALLING WHAT THE RELEASE SHIPS TO THE AGENTS HOST (A11-354, `host-install.ts`): the units, the launcher, the workers README and the reviewers' door, from `<tool>/current` and
@@ -50,6 +50,7 @@ import { breakingLines } from "./breaking-release.ts";
 import { toolDir, toolVersionAt } from "./tool-versions.ts";
 import { buildVersion, completeUiBuild, withUpdateLock, currentVersionName, fetchMirror, mainVersionName, mirrorGit, mirrorTags, pruneVersions, seedMirror, swapCurrent, uiBuildReleased, type Build, type Exec, type Git } from "./tool-install.ts";
 import { migrateInstall } from "./tool-migrate.ts";
+import { migrateThroughCurrent } from "./update-units.ts";
 import { isAlive, listenerRelease, restartsItself } from "../messaging/release-watch.ts";
 import { defaultLedgerPath } from "../messaging/state.ts";
 import { pluginUpkeep } from "./plugin-upkeep.ts";
@@ -526,7 +527,10 @@ function defaultUpdateDeps(upkeep: UpdateDeps["upkeep"], newestHerdr: HerdrNewes
     pause: (ms) => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); },
     inUse: () => versionsInUse(readQueue(), { state: dirname(defaultLedgerPath(home)), now: Date.now(), alive: isAlive }),
     prune: (inUse) => pruneVersions({ tool, inUse, self: root }),
-    migrate: () => migrateInstall({ oldRoot: root, tool, home, env: process.env, services, hostPath: hostFilePath(process.env), binDir: settings?.binDir ?? join(home, ".local", "bin") }),
+    migrate: () => migrateThroughCurrent({
+      tool, oldRoot: root,
+      inProcess: () => migrateInstall({ oldRoot: root, tool, home, env: process.env, services, hostPath: hostFilePath(process.env), binDir: settings?.binDir ?? join(home, ".local", "bin") }),
+    }),
     drain: { read: () => readDrain(drainFile), write: (record) => writeDrain(drainFile, record), clear: () => clearDrain(drainFile) },
     maxDeferHours: settings?.updateMaxDeferHours ?? 2,
     now: () => Date.now(),
