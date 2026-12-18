@@ -38,6 +38,12 @@ test("HEY-179: the update that moves current runs current's unit migration", () 
   assert.equal(inProcessCalls(), 0);
 });
 
+test("HEY-179: the warnings of a unit migration that succeeded are still said", () => {
+  const { lines, warned } = through(ok("rewrote x\n", "agent-org update: io.github.agent-org.auto-update is the job running this update\n"));
+  assert.deepEqual(lines, ["rewrote x"]);
+  assert.deepEqual(warned, ["agent-org update: io.github.agent-org.auto-update is the job running this update"]);
+});
+
 test("HEY-179: a current older than this change migrates in-process", () => {
   const { lines, ran, inProcessCalls } = through(ok(), { hasProgram: false });
   assert.deepEqual(lines, ["in-process line"]);

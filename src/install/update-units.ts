@@ -44,11 +44,21 @@ export function migrateThroughCurrent(through: Through): string[] {
   const { tool, oldRoot, inProcess, run = runProgram, exists = existsSync, node = process.execPath, env = process.env, warn = console.error } = through;
   const program = join(currentLink(tool), PROGRAM);
   if (!exists(program)) return inProcess();
-  const result = run(node, [program, "--from", oldRoot], { AGENT_ORG_HOST: hostFilePath(env) });
-  if (result.status === 0) return linesOf(result.stdout);
+  return saidBy(run(node, [program, "--from", oldRoot], { AGENT_ORG_HOST: hostFilePath(env) }), currentLink(tool), warn);
+}
+
+/**
+ * What the program's `result` says: its stdout lines when it exited 0, with its stderr on `warn` either way, and when it failed why the units of `current` were not rewritten.
+ * @param result what the run answered
+ * @param current the release the program belongs to
+ * @param warn where warnings go
+ */
+function saidBy(result: ReturnType<Run>, current: string, warn: (line: string) => void): string[] {
+  const failed = result.status !== 0;
   const why = result.status === null ? "it could not start" : `it exited ${result.status}`;
-  [`agent-org update: the units of ${currentLink(tool)} were not rewritten (${why}):`, ...linesOf(result.stderr)].forEach(warn);
-  return [];
+  if (failed) warn(`agent-org update: the units of ${current} were not rewritten (${why}):`);
+  linesOf(result.stderr).forEach(warn);
+  return failed ? [] : linesOf(result.stdout);
 }
 
 /** What `migrateInstall` is given when it is not the host's own: a test's stand-in machine. */
