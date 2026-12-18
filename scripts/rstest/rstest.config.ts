@@ -44,8 +44,8 @@ export default {
   hookTimeout: TEST_LIMIT_MS,
   // EVERY RUN HAS A PRIVATE `TMPDIR` (a11ign/a11ign#3854, from the #3846 incident): the globalSetup makes `~/.cache/a11ign/tmp/run-*`, each test file's worker
   // points `TMPDIR` at its own directory inside it, and the teardown names the files that left something and removes the run. Both paths are relative to `root`.
-  /** NO RUN SEES THE MACHINE'S LIVE HOST (HEY-74, `src/test-host.ts`): the second globalSetup lays a fixture host and names it in `AGENT_ORG_HOST`, whatever the caller had. */
-  globalSetup: ["src/private-tmp.ts", "src/test-host.ts"],
+  /** NO RUN SEES THE MACHINE'S LIVE HOST (HEY-74, `src/test-host.ts`): the second globalSetup lays a fixture host and names it in `AGENT_ORG_HOST`, whatever the caller had. THE THIRD PUTS A REFUSING `gh` SHIM FIRST ON `PATH` (HEY-178, `src/test-run-gh.ts`; each worker's `test-host-setup.ts` loads `test-run-gh-setup.ts`). */
+  globalSetup: ["src/private-tmp.ts", "src/test-host.ts", "src/test-run-gh.ts"],
   // EVERY TEST IS OFF THE NETWORK (`src/offline-fetch.ts`), after its TMPDIR is set. The first entry takes the live host out before anything else loads.
   setupFiles: ["src/test-host-setup.ts", "src/private-tmp-setup.ts", "src/offline-setup.ts"],
 };
