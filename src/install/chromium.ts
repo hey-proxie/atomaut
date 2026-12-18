@@ -12,9 +12,9 @@
 // NOTHING IS STARTED HERE. The binaries are found on disk, by the revisions `playwright-core` names in its own `browsers.json`, so this module loads no
 // browser and imports nothing from `playwright-core`. A test injects the probe.
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, type Dirent } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync, type Dirent } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { browsersPath } from "../lib/playwright-browsers-path.ts";
 import { TOOL_ROOT, type Env } from "./paths.ts";
 
@@ -31,8 +31,11 @@ export type BuildReport = Readonly<{ build: Build; binary: string | null; missin
 /** Each build's report, and why the check could not run at all (`playwright-core` is not in this checkout), or null when it ran. */
 export type ChromiumReport = Readonly<{ builds: readonly BuildReport[]; unchecked: string | null }>;
 
+/** The `playwright-core` package this checkout installed. */
+export const PLAYWRIGHT_CORE = join(TOOL_ROOT, "node_modules", "playwright-core");
+
 /** The Playwright CLI this checkout installed, which the commands below run. */
-export const PLAYWRIGHT_CLI = join(TOOL_ROOT, "node_modules", "playwright-core", "cli.js");
+export const PLAYWRIGHT_CLI = join(PLAYWRIGHT_CORE, "cli.js");
 
 /** The command that installs both browsers, as the person who runs agent-org: no root. */
 export const INSTALL_BROWSERS = `node ${PLAYWRIGHT_CLI} install chromium`;
@@ -85,9 +88,9 @@ export function chromiumReport(env: Env = process.env, home: string = homedir(),
 
 /** The real probe: the browsers folder on this machine, and `ldd` on Linux. Nothing is started. */
 export function defaultChromiumProbe(env: Env, home: string, platform: NodeJS.Platform): ChromiumProbe {
-  const root = browsersPath(env, home, platform);
+  const root = (): string => browsersPath(env, { home, platform, playwrightCore: playwrightCoreRealPath() });
   return {
-    binary: (build, revision) => findBinary(join(root, `${build.replaceAll("-", "_")}-${revision}`), BINARY_NAMES),
+    binary: (build, revision) => findBinary(join(root(), `${build.replaceAll("-", "_")}-${revision}`), BINARY_NAMES),
     ldd: (binary) => {
       if (platform !== "linux") return null;
       const result = spawnSync("ldd", [binary], { encoding: "utf8" });
@@ -95,10 +98,15 @@ export function defaultChromiumProbe(env: Env, home: string, platform: NodeJS.Pl
       return `${result.stdout}${result.stderr}`;
     },
     browsersJson: () => {
-      const path = join(dirname(PLAYWRIGHT_CLI), "browsers.json");
+      const path = join(PLAYWRIGHT_CORE, "browsers.json");
       return existsSync(path) ? readFileSync(path, "utf8") : null;
     },
   };
+}
+
+/** The real path of `PLAYWRIGHT_CORE`, which is Playwright's own package root (its `__dirname`, the real path of a pnpm-linked package) and holds the browsers when `PLAYWRIGHT_BROWSERS_PATH` is `0`. */
+function playwrightCoreRealPath(): string {
+  return existsSync(PLAYWRIGHT_CORE) ? realpathSync(PLAYWRIGHT_CORE) : PLAYWRIGHT_CORE;
 }
 
 /** The first file named as one of `names` under `dir`, searched `depth` folders down, or null. Reads the disk. */

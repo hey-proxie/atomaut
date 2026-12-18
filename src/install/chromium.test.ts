@@ -1,10 +1,10 @@
 // no-token: none -- the probe is injected, and the default probe reads only a temporary folder laid out as Playwright lays its browsers
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { BUILDS, browserRevisions, buildStarts, checkBuilds, chromiumProblems, defaultChromiumProbe, INSTALL_BROWSERS, INSTALL_DEPS, lacksLibraries, missingLibraries, PLAYWRIGHT_CLI, type BuildReport } from "./chromium.ts";
+import { BUILDS, browserRevisions, buildStarts, checkBuilds, chromiumProblems, defaultChromiumProbe, INSTALL_BROWSERS, INSTALL_DEPS, lacksLibraries, missingLibraries, PLAYWRIGHT_CLI, PLAYWRIGHT_CORE, type BuildReport } from "./chromium.ts";
 
 const BROWSERS_JSON = JSON.stringify({ browsers: [
   { name: "chromium", revision: "1243", installByDefault: true },
@@ -108,4 +108,35 @@ test("the default probe finds each build's binary in Playwright's folder for the
 
 test("the Playwright CLI the commands run is the one in this checkout's dependencies", () => {
   assert.match(PLAYWRIGHT_CLI, /node_modules\/playwright-core\/cli\.js$/);
+});
+
+test("the default probe finds a build under XDG_CACHE_HOME, where Playwright keeps it on Linux", () => {
+  const cache = tmpDir("chromium-probe-xdg-");
+  mkdirSync(join(cache, "ms-playwright", "chromium-1243", "chrome-linux"), { recursive: true });
+  writeFileSync(join(cache, "ms-playwright", "chromium-1243", "chrome-linux", "chrome"), "");
+  const probe = defaultChromiumProbe({ XDG_CACHE_HOME: cache }, "/home/me", "linux");
+  assert.equal(probe.binary("chromium", "1243"), join(cache, "ms-playwright", "chromium-1243", "chrome-linux", "chrome"));
+});
+
+/** Lays a fake chromium in `.local-browsers` inside the playwright-core package, and returns that folder. The caller removes it. */
+function layLocalBrowsers(): string {
+  const folder = join(realpathSync(PLAYWRIGHT_CORE), ".local-browsers");
+  assert.equal(existsSync(folder), false, "the control: nothing of a person's is there to be overwritten");
+  mkdirSync(join(folder, "chromium-1243", "chrome-linux"), { recursive: true });
+  writeFileSync(join(folder, "chromium-1243", "chrome-linux", "chrome"), "");
+  return folder;
+}
+
+test("the default probe's PLAYWRIGHT_BROWSERS_PATH=0 folder is .local-browsers inside the playwright-core package", () => {
+  const folder = layLocalBrowsers();
+  try {
+    const probe = defaultChromiumProbe({ PLAYWRIGHT_BROWSERS_PATH: "0" }, "/home/me", "linux");
+    assert.equal(probe.binary("chromium", "1243"), join(folder, "chromium-1243", "chrome-linux", "chrome"));
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+test("the playwright-core package is the folder of the CLI the commands run", () => {
+  assert.equal(PLAYWRIGHT_CORE, dirname(PLAYWRIGHT_CLI));
 });

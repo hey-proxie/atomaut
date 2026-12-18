@@ -106,7 +106,7 @@ test("HEY-111: Playwright's browsers are looked for under the machine's home, no
   const env: NodeJS.ProcessEnv = { HOME: machine };
   assert.equal(env.PLAYWRIGHT_BROWSERS_PATH, undefined, "the control: nothing names a folder before the call");
   layTestHost(env)();
-  assert.equal(env.PLAYWRIGHT_BROWSERS_PATH, browsersPath({}, machine, process.platform));
+  assert.equal(env.PLAYWRIGHT_BROWSERS_PATH, browsersPath({}, { home: machine, platform: process.platform, playwrightCore: join(TOOL_ROOT, "node_modules", "playwright-core") }));
   assert.notEqual(env.HOME, machine, "the run's HOME is its own, so the default Playwright would compute from it is not this folder");
 });
 
@@ -120,6 +120,12 @@ test("HEY-111: a variable that already says where Playwright looks is not covere
   const decidedElsewhere = process.platform === "linux" ? ["XDG_CACHE_HOME", "npm_config_playwright_browsers_path"] : ["npm_config_playwright_browsers_path"];
   const laid = decidedElsewhere.map((other) => layTestHostWith({ HOME: tmpDir("test-host-decided-browsers-"), [other]: "/elsewhere" }));
   assert.deepEqual(laid.map((env) => env.PLAYWRIGHT_BROWSERS_PATH), decidedElsewhere.map(() => undefined), "the run's HOME does not hide what these name");
+});
+
+test("HEY-177: an empty PLAYWRIGHT_BROWSERS_PATH stops the chain, so an npm spelling after it does not stop the machine's folder being named", () => {
+  const machine = tmpDir("test-host-empty-primary-");
+  const env = layTestHostWith({ HOME: machine, PLAYWRIGHT_BROWSERS_PATH: "", npm_config_playwright_browsers_path: "/cfg" });
+  assert.equal(env.PLAYWRIGHT_BROWSERS_PATH, browsersPath({}, { home: machine, platform: process.platform, playwrightCore: join(TOOL_ROOT, "node_modules", "playwright-core") }), "Playwright reads the empty value and takes its default, which the run's HOME would otherwise move");
 });
 
 test("A11-587: a ticket run's variables and, HEY-133, the ones `gh` is routed by are taken out of the run's environment, by the laid host and by a preload that finds one laid", async () => {
