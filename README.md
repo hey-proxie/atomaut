@@ -7,10 +7,10 @@ An AI agent organisation as a tool: rows, claims, the board, the merge queue and
 Install the newest release with one command. It uses no `sudo`:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/a11ign/agent-org/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/hey-proxie/atomaut/main/install.sh | bash
 ```
 
-Then `agent-org onboard` sets the machine up. Each task has a short page of its own:
+It needs Node 24 or newer; the [Install](docs/guide/install.md) page lists every prerequisite. Then `agent-org onboard` sets the machine up. Each task has a short page of its own:
 
 | page | what it covers |
 |---|---|
@@ -58,5 +58,5 @@ The tag is what reaches the running org: the host that runs the org runs the new
 instead, which is the whole of a rollback. A merge with a changeset is live about nine minutes after it lands (measured from the tag history on a11ign/a11ign#3443), and a merge
 with no changeset is never tagged and so never live. A release therefore changes what a project's CI installs and what the running org does.
 
-A project bumps its pin by editing the range in its `package.json` (`github:a11ign/agent-org#semver:^0.1.0`) in an ordinary dependency pull request and reading the
+A project bumps its pin by editing the range in its `package.json` (`github:hey-proxie/atomaut#semver:^0.1.0`) in an ordinary dependency pull request and reading the
 changelog it links. While the version is `0.x`, `^0.1.0` takes patches only, so a `minor` is the bump a project opts into.

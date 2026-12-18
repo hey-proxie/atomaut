@@ -5,7 +5,7 @@
 Install the newest release with one command. It uses no `sudo`:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/a11ign/agent-org/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/hey-proxie/atomaut/main/install.sh | bash
 ```
 
 **Prerequisites:**
@@ -34,7 +34,7 @@ install's checkout, `~/.agent-org/agent-org`, is left as it is, and `agent-org u
 `agent-org` is published to no registry. A project takes it as a git dependency pinned to a release tag, with `typescript` beside it:
 
 ```bash
-pnpm add -D typescript "github:a11ign/agent-org#semver:^0.1.0"
+pnpm add -D typescript "github:hey-proxie/atomaut#semver:^0.1.0"
 pnpm exec agent-org <command> [args]
 ```
 
