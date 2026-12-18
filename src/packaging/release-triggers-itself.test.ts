@@ -195,7 +195,7 @@ test("positive control: the properties are about something (one push trigger, on
   assert.equal(callJob(REAL).concurrency?.group, "release");
   assert.equal((callJob(REAL).permissions as Record<string, string>)["id-token"], "write");
   assert.equal(callJob(REAL).with?.kind, "tag");
-  assert.ok(WORKFLOW_TEXT.includes("uses: a11ign/toolchain/"), "the file is not the call these properties were written for");
+  assert.ok(WORKFLOW_TEXT.includes("uses: hey-proxie/toolchain/"), "the file is not the call these properties were written for");
 });
 
 test("positive control: each copy with ONE thing broken is refused by the property that owns it, naming it", () => {
