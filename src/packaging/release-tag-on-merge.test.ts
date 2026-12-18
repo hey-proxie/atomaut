@@ -41,7 +41,7 @@ const REAL = parse(read(".github/workflows/release.yml")) as Workflow;
 const CI = parse(read(".github/workflows/ci.yml")) as Workflow;
 const PACKAGE = JSON.parse(read("package.json")) as PackageJson;
 
-const SHARED = /^a11ign\/toolchain\/\.github\/workflows\/release-per-merge\.yml@[0-9a-f]{40}$/;
+const SHARED = /^hey-proxie\/toolchain\/\.github\/workflows\/release-per-merge\.yml@[0-9a-f]{40}$/;
 
 const clone = (w: Workflow): Workflow => structuredClone(w);
 const callJob = (w: Workflow): Job => Object.values(w.jobs).find((j) => j.uses !== undefined) ?? (Object.values(w.jobs)[0] as Job);
