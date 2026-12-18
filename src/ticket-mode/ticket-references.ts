@@ -104,8 +104,9 @@ const isTeammate = (name: string, key: string): boolean => !sameKey(name, key) &
 export function referencesIn(body: string, keywords: Keywords): { verb: string; first: string; names: string[]; reason: string; }[] {
   // A reason after a dash is not a name, and a word that is not a key is not one either: `Closes A11-74 (done-when met)` names A11-74.
   return [...body.matchAll(referenceLine(keywords))].map(([, verb, rest]) => {
-    const words = rest.split(/\s(?:--|—)\s/)[0].split(/[\s,;]+/).filter((word) => word !== "");
-    const reason = rest.split(/\s(?:--|—)\s/).slice(1).join(" — ").trim();
+    const [named, ...reasons] = rest.split(/\s(?:--|—)\s/);
+    const words = named.split(/[\s,;]+/).filter((word) => word !== "");
+    const reason = reasons.join(" — ").trim();
     return { verb, first: words[0] ?? "", names: words.map((word) => REFERENCED.exec(word)?.[1]).filter((name): name is string => name !== undefined), reason };
   });
 }
