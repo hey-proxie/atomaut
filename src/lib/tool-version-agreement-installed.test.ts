@@ -8,7 +8,7 @@ import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "./tmp-fixture.ts";
 import { agreement, installedReleaseCycleMs, readFacts, readInstalledTool, readToolCheckout, releaseCycleMs, TAG_LAG_MINUTES } from "./tool-version-agreement.ts";
-import { UPDATE_INTERVAL_SECONDS } from "../install/service.ts";
+import { UPDATE_INTERVAL_SECONDS } from "../install/tool-versions.ts";
 import { toolVersionFindings } from "../host-units/host-drift-findings-and-notes.ts";
 
 const MINUTE = 60_000;
@@ -91,7 +91,7 @@ test("a host with no current still reads its tool checkout", () => {
 });
 
 test("the installed cycle is the tag lag and two update intervals", () => {
-  assert.equal(UPDATE_INTERVAL_SECONDS, 600);
+  assert.equal(UPDATE_INTERVAL_SECONDS, 600, "the interval auto-update is scheduled by");
   assert.equal(installedReleaseCycleMs(), (TAG_LAG_MINUTES + (2 * UPDATE_INTERVAL_SECONDS) / 60) * MINUTE);
   assert.equal(installedReleaseCycleMs(), 29 * MINUTE);
   assert.ok(installedReleaseCycleMs() > releaseCycleMs("[Timer]\nOnUnitActiveSec=2min\n"), "longer than the work-tick path's cycle");
