@@ -177,7 +177,12 @@ async function main() {
 /**
  * EVERY FACT, FROM THE MACHINE: the host's tool, each worktree of each declared project, and the last CI run of the PRIMARY project. A project's repository that cannot be named is
  * an unread CI reading, never an omitted one. On a host with an installed `current` the tool is that release ({@link readInstalledTool}), not the checkout, and the cycle is {@link installedReleaseCycleMs}.
- * @param host the host's tool checkout, agent-org home, primary project and projects
+ * @param host the host's declaration
+ * @param host.tool the tool checkout
+ * @param host.home the agent-org home the install lives under
+ * @param host.primary the primary project's id
+ * @param host.projects the declared projects
+ * @param options the readers' seams
  * @param options.now the clock
  * @param options.cycle the release cycle, a seam for a test
  * @param options.installed the installed tool's `current` link, null when there is none; a seam for a test
@@ -363,17 +368,26 @@ export function readToolCheckout({ tool }: { tool: string; }, { git = gitIn(tool
  * name is the release the host runs; host.json's checkout runs nothing there. A `main-<sha>` folder is passed through as the version, which the comparison reads UNKNOWN. A link that cannot be
  * resolved, or resolves outside a `versions/` folder, is unread.
  * @param link the `current` link
+ * @param options the seams
  * @param options.real the path resolver, a seam for a test
  */
 export function readInstalledTool(link: string, { real = realpathSync }: { real?: (path: string) => string; } = {}): RunnerFact {
   const runner = `installed tool ${link}`;
   try {
-    const folder = real(link);
-    const version = versionNameOf(folder);
-    return version !== null ? { kind: "tool", runner: `${runner} (${version})`, version } : { kind: "tool", runner, unreadable: `${folder} is not a folder under versions/` };
+    return installedFact(runner, real(link));
   } catch (err) {
     return { kind: "tool", runner, unreadable: why(err) };
   }
+}
+
+/**
+ * The `tool` fact for the version folder `folder` that `current` resolved to: its name, or unread when it is no folder under `versions/`.
+ * @param runner the runner's name
+ * @param folder the real path of `current`
+ */
+function installedFact(runner: string, folder: string): RunnerFact {
+  const version = versionNameOf(folder);
+  return version !== null ? { kind: "tool", runner: `${runner} (${version})`, version } : { kind: "tool", runner, unreadable: `${folder} is not a folder under versions/` };
 }
 
 /**
