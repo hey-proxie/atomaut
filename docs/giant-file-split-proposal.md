@@ -6,21 +6,21 @@ The two files, as they stand at `a640c3c38`:
 
 | File | Lines | Shape | Consumers |
 |---|---|---|---|
-| `src/row-claim.ts` | 3,655 | 159 top-level declarations (131 functions, 22 constants, 6 types); 46 exported | 52 files: 47 test files + 5 production modules |
+| `src/row-claim.ts` | 3,655 | 159 top-level declarations (131 functions, 22 constants, 6 types); 46 exported | 66 files: 61 test files + 5 production modules |
 | `src/ticket-mode/pool.test.ts` | 8,175 | 459 flat `test(...)` blocks, no section markers; a ~117-line shared import preamble | imported nowhere |
 
 ## `src/row-claim.ts`
 
 ### What it is
 
-A standalone CLI, registered in `src/commands.ts:61` as `"row-claim": "row-claim.ts"` and entered through a `main()` guard at the foot of the file -- so it is run, not imported, by the command layer. It is also a library: its 46 exports are consumed by 52 files. Five of those are production modules, not tests:
+A standalone CLI, registered in `src/commands.ts:61` as `"row-claim": "row-claim.ts"` and entered through a `main()` guard at the foot of the file -- so it is run, not imported, by the command layer. It is also a library: its 46 exports are consumed by 66 files. Five of those are production modules, not tests:
 
 - `src/close-rows-for-merged-pr.ts:100` -- `moveProjectStatus`
 - `src/merge-guard/claimed-row-rule.ts:39` -- `claimStatus`, `decideClaim`
 - `src/row-file.ts:96` -- `fetchLabels`
 - `src/row-file/roadmap-and-milestone-checks.ts`, `src/row-file/title-kind-and-label-refusals.ts`
 
-The other 47 are test files (`src/row-claim*.test.ts`, the `src/claim-stall*`, `src/work-gate*`, `src/packaging/row-claim*` suites, and `src/row-claim/lane-one-shot-claim.test.ts`). A split therefore has a broad blast radius: it must keep all 46 exports working for 52 importers, or update every one of them.
+The other 61 are test files, and they reach further than the name suggests: the 15 `src/row-claim*` tests, the `src/claim-stall*` and `src/work-gate*` families, sixteen `src/packaging/` tests, and readers like `src/liaison-seat.test.ts`, `src/sweep-window.test.ts` and `src/worker-state.test.ts` that take one export. The count holds every form of import -- 44 static imports on one line, 3 whose `import` statement spans lines, and 14 that load the module with a dynamic `await import()` -- and counts no file that only names the path: `src/claim-labels.ts:15` quotes an import in a comment, and two `plugins/github/rows/` tests carry `"src/row-claim.ts"` as fixture data, none of them importers. A split therefore has a broad blast radius: it must keep all 46 exports working for 66 importers, or update every one of them.
 
 There is already a `src/row-claim/` directory beside the file, holding a rules subsystem -- `blocked-by-rule.ts`, `runner-rule.ts`, `file-overlap-rule.ts`, `stale-rule-guard.ts` and siblings, each an independent module with its own shebang. That directory is the established direction for row-claim code; a split would extend it, not invent a new home.
 
@@ -45,7 +45,7 @@ One module per concern, each in `src/row-claim/`. The mapping is a proposal to b
 | `report.ts` | the output: `claimRecordComment`, `claimLineFor`, `renderStatus`, `renderTrackerStatus`, `printClaimedRow`, `filedByLine`, `reportReachability`, `failureReport`, `landedWritesOf`, `withLandedWrites`, `reportFailure` | one concern: what a run prints and records |
 | `tracker.ts` | the tracker config: `trackerFor`, `trackerOfKey`, `claimNames`, `undeclaredKeyHint` | one concern: resolving a tracker key |
 | `cli.ts` | `main`, `usage`, `runDispatchOrClaim`, `runDeclineOrConflict`, `runDecline`, `runConflict`, `runStatus`, `trackerKeyOf`, `releaseFlags`, `ROW_CLAIM_FLAGS` | one concern: argument parsing and command dispatch |
-| `row-claim.ts` (shrunk) | a re-export shim for all 46 exports, so the 52 importers keep working; `src/commands.ts` keeps pointing at it | the CLI entry and the stable import surface |
+| `row-claim.ts` (shrunk) | a re-export shim for all 46 exports, so the 66 importers keep working; `src/commands.ts` keeps pointing at it | the CLI entry and the stable import surface |
 
 ### Split order, safest first
 
@@ -60,11 +60,11 @@ Each step extracts one module, keeps the shim re-exporting it, and runs `npm run
 
 ### Risk
 
-High. The dense coupling means any cluster boundary cuts real dependencies; a careless split creates import cycles or changes behaviour. The five production importers and 47 test files make the blast radius wide. The re-export shim contains that radius, but it is a layer the file does not have today, and the whole exercise is reorganisation, not a fix.
+High. The dense coupling means any cluster boundary cuts real dependencies; a careless split creates import cycles or changes behaviour. The five production importers and 61 test files make the blast radius wide. The re-export shim contains that radius, but it is a layer the file does not have today, and the whole exercise is reorganisation, not a fix.
 
 ### Recommendation
 
-`row-claim.ts` is cohesive, widely depended on (52 importers) and already tracked by the `max-lines` suppression and the burndown plan. Splitting it is high-risk, organisation-only work. **The recommendation is to not split it now.** If the reorganisation is wanted, do it in the order above, one module per pull request, with the shim until every importer moves -- but treat it as optional, not owed.
+`row-claim.ts` is cohesive, widely depended on (66 importers) and already tracked by the `max-lines` suppression and the burndown plan. Splitting it is high-risk, organisation-only work. **The recommendation is to not split it now.** If the reorganisation is wanted, do it in the order above, one module per pull request, with the shim until every importer moves -- but treat it as optional, not owed.
 
 ## `src/ticket-mode/pool.test.ts`
 
@@ -102,4 +102,4 @@ Safe to split, but it too is reorganisation -- the file works and is tracked by 
 
 ## What is recommended
 
-Neither split is urgent: both files are recorded in `eslint-suppressions.json` and sequenced in `docs/lint-burndown.md`. Of the two, `pool.test.ts` is the safe one to split if the reorganisation is valued -- one theme per pull request, no production risk. `row-claim.ts` is the risky one -- cohesive, 52 importers, dense coupling -- and the recommendation is to leave it alone unless the reorganisation is clearly wanted, in which case it goes module-by-module behind a re-export shim. This page is the proposal; no code changes it.
+Neither split is urgent: both files are recorded in `eslint-suppressions.json` and sequenced in `docs/lint-burndown.md`. Of the two, `pool.test.ts` is the safe one to split if the reorganisation is valued -- one theme per pull request, no production risk. `row-claim.ts` is the risky one -- cohesive, 66 importers, dense coupling -- and the recommendation is to leave it alone unless the reorganisation is clearly wanted, in which case it goes module-by-module behind a re-export shim. This page is the proposal; no code changes it.
