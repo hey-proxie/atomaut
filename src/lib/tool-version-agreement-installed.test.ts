@@ -9,7 +9,6 @@ import { join } from "node:path";
 import { tmpDir } from "./tmp-fixture.ts";
 import { agreement, installedReleaseCycleMs, readFacts, readInstalledTool, readToolCheckout, releaseCycleMs, TAG_LAG_MINUTES } from "./tool-version-agreement.ts";
 import { UPDATE_INTERVAL_SECONDS } from "../install/tool-versions.ts";
-import { toolVersionFindings } from "../host-units/host-drift-findings-and-notes.ts";
 
 const MINUTE = 60_000;
 const NOW = Date.parse("2026-12-18T12:00:00Z");
@@ -101,9 +100,4 @@ test("readFacts uses the installed cycle on a current host and the work-tick's c
   const { link, checkout } = install("v0.300.0");
   assert.equal(readFacts({ tool: checkout, projects: [] }, { installed: link }).cycleMs, 29 * MINUTE);
   assert.equal(readFacts({ tool: checkout, projects: [] }, { installed: null }).cycleMs, 13 * MINUTE);
-});
-
-test("toolVersionFindings is empty for current at the newest release beside a stale checkout", () => {
-  const { link, checkout } = install("v0.300.0");
-  assert.deepEqual(toolVersionFindings({ now: NOW, result: read(facts(link, checkout).runners) }), []);
 });

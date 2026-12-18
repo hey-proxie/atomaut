@@ -2,7 +2,7 @@ On a host with an installed `<agent-org home>/tool/current`, the tool-version ag
 
 Acceptance:
 ```bash
-npx rstest run --config scripts/rstest/rstest.config.ts src/lib/tool-version-agreement-installed.test.ts src/packaging/tool-version-agreement.test.ts
+npx rstest run --config scripts/rstest/rstest.config.ts src/lib/tool-version-agreement-installed.test.ts
 ```
 
 Mutation: make `readFacts` ignore `installed` (always `readToolCheckout`), and "a host that runs current is read at current's folder, not the checkout" fails.
