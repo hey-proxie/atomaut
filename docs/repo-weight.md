@@ -4,7 +4,7 @@ Measured on `main` at `175b5a0d6`. This records a finding, not a change: the rep
 
 ## What is on disk
 
-`git count-objects -vH` reports one pack of 294.44 MiB holding 84,184 objects, 108 loose objects, no garbage and nothing prune-packable -- `git gc` is already optimal, and there is nothing to reclaim locally. `git rev-list --count HEAD` counts 8,185 commits on `main`. A fresh clone pays for the whole pack once; that is the entire cost, not a per-fetch one.
+`git count-objects -vH` reports one pack of 294.44 MiB holding 84,184 objects, no garbage and nothing prune-packable -- `git gc` is already optimal, and there is nothing to reclaim locally. `git rev-list --count 175b5a0d6` counts 8,190 commits on `main`. A fresh clone pays for the whole pack once; that is the entire cost, not a per-fetch one.
 
 The working tree is modest beside it, and its largest tracked files are deliberate. `ui/captures/` holds 253 PNGs (~32 MiB) the UI tests read as fixtures. `eslint-suppressions.json` is 700 KB of generated lint debt, which `docs/lint-burndown.md` sequences. The largest source file is `src/ticket-mode/pool.test.ts` at 564 KB, tracked by the split proposal in #2475. `node_modules/` is ignored, since #931.
 
@@ -16,7 +16,7 @@ The blob sizes below are uncompressed content sizes (`git cat-file --batch-check
 
 **node_modules -- 2,216 blobs, ~87 MiB.** `node_modules/` went into every tag from v0.155.5 (2,278 files per tag, as `.gitignore`'s own comment records), and `npm install` of such a tag failed (#931). The directory is ignored since, so it cannot recur, but the tags that caught it keep the blobs: a 49.6 MiB `@rspack/binding-linux-x64-gnu/rspack.linux-x64-gnu.node` and an 8.7 MiB `typescript.js` among them. Binaries compress poorly, so their packed share is a large part of the 87 MiB.
 
-**A stray comparison PNG -- 1.2 MiB.** `comparison/runs-draining-390.png` is in history; the directory is gone from the tree.
+**Comparison artifacts -- 286 blobs, ~41 MiB.** The `comparison/` directory is gone from the tree, but its PNGs stay in history: 286 blobs totalling ~41 MiB, the largest `comparison/runs-draining-390.png` at 1.2 MiB.
 
 ## The options
 
@@ -28,4 +28,4 @@ The blob sizes below are uncompressed content sizes (`git cat-file --batch-check
 
 ## Verdict
 
-No action. The repository's weight is the release model's changelog copies (~784 MiB uncompressed) and one pre-#931 node_modules accident (~87 MiB); the recurrence path is closed, local cleanup is optimal, and the only remaining fix is a destructive rewrite that would cost more than the weight it removes.
+No action. The repository's weight is the release model's changelog copies (~784 MiB uncompressed), one pre-#931 node_modules accident (~87 MiB), and the gone `comparison/` directory's artifacts (~41 MiB); all three are understood history -- the recurrence path is closed, local cleanup is optimal, and the only remaining fix, a destructive rewrite, would cost more than the weight it removes.
