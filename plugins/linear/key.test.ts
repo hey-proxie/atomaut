@@ -1,7 +1,19 @@
 // no-token: none -- the key is read through injected seams; no Keychain or file is touched
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { attempt } from "../../src/lib/attempt.ts";
+import { keyOf } from "./checks.ts";
+import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
+import { isFinalRefusal } from "../../src/plugins/final-refusal.ts";
 import { DEFAULT_KEYCHAIN_SERVICE, describeSource, keySource, placeOf, readLinearKey } from "./key.ts";
+
+const statused = (status: number | undefined, stderr = "security: SecKeychainSearchCopyNext\nsecond line") => Object.assign(new Error("Command failed"), { status, stderr });
+const coded = (code: string) => Object.assign(new Error(code), { code });
+const refusalOf = (read: () => unknown): Error => {
+  const outcome = attempt(read);
+  assert.ok(!outcome.ok && outcome.error instanceof Error, "it refuses");
+  return outcome.error;
+};
 
 test("an absent key setting is the Keychain's default service, and a service or an absolute path is read as it is", () => {
   assert.deepEqual(keySource(undefined), { keychain: DEFAULT_KEYCHAIN_SERVICE });
@@ -25,9 +37,9 @@ test("the key comes from the Keychain service or the file the host file names, a
   assert.deepEqual(calls, [["find-generic-password", "-s", "agent-org-linear", "-w"]]);
   assert.equal(readLinearKey({ path: "/k" }, () => { throw new Error("not used"); }, () => " lin_api_y \n"), "lin_api_y");
   assert.throws(() => readLinearKey({ keychain: "s" }, () => "\n"), /is empty/);
-  assert.throws(() => readLinearKey({ keychain: "agent-org-linear" }, () => { throw new Error("SecKeychainSearchCopyNext"); }),
+  assert.throws(() => readLinearKey({ keychain: "agent-org-linear" }, () => { throw statused(44); }),
     /no Linear key in the Keychain under agent-org-linear\. Store one with: security add-generic-password/);
-  assert.throws(() => readLinearKey({ path: "/nope" }, () => "", () => { throw new Error("ENOENT"); }), /cannot be read/);
+  assert.throws(() => readLinearKey({ path: "/nope" }, () => "", () => { throw coded("ENOENT"); }), /cannot be read/);
 });
 
 test("a source is described in the words of a row (doctor) and of a sentence (onboard)", () => {
@@ -35,4 +47,37 @@ test("a source is described in the words of a row (doctor) and of a sentence (on
   assert.equal(describeSource({ path: "/k/linear.key" }), "/k/linear.key");
   assert.equal(placeOf({ keychain: "agent-org-linear" }), "the Keychain service agent-org-linear");
   assert.equal(placeOf({ path: "/k/linear.key" }), "the file /k/linear.key");
+});
+
+test("HEY-180: only a missing Keychain item (security status 44) is a final refusal; a locked Keychain, any other status and a throw with no status are read again at the next start", () => {
+  const keychain = (error: unknown) => refusalOf(() => readLinearKey({ keychain: "svc" }, () => { throw error; }));
+  assert.equal(isFinalRefusal(keychain(statused(44))), true);
+  const locked = (status: number) => keychain(statused(status, "User interaction is not allowed.\nmore"));
+  for (const status of [36, 51, 1]) assert.equal(isFinalRefusal(locked(status)), false, `status ${status}`);
+  assert.equal(locked(36).message, "ticket mode: the Keychain could not be read for svc (security exited 36: User interaction is not allowed.); a locked Keychain is read again at the next start");
+  const unknown = keychain(new Error("spawn security ENOENT"));
+  assert.equal(isFinalRefusal(unknown), false);
+  assert.match(unknown.message, /security exited with no status: spawn security ENOENT\)/);
+});
+
+test("HEY-180: a key file that is missing, forbidden or a directory is final; another read error is read again at the next start", () => {
+  const file = (code: string) => refusalOf(() => readLinearKey({ path: "/k" }, () => "", () => { throw coded(code); }));
+  for (const code of ["ENOENT", "EACCES", "EISDIR"]) assert.equal(isFinalRefusal(file(code)), true, code);
+  const transient = file("EIO");
+  assert.equal(isFinalRefusal(transient), false);
+  assert.equal(transient.message, "ticket mode: the Linear key file /k cannot be read (EIO); it is read again at the next start");
+  assert.equal(isFinalRefusal(refusalOf(() => readLinearKey({ path: "/k" }, () => "", () => { throw new Error("odd"); }))), false);
+});
+
+test("HEY-180: an empty key and a key setting of the wrong shape are final: only a change to the host file or the machine mends them", () => {
+  assert.equal(isFinalRefusal(refusalOf(() => readLinearKey({ keychain: "s" }, () => "\n"))), true);
+  assert.equal(isFinalRefusal(refusalOf(() => keySource("file"))), true);
+  assert.equal(isFinalRefusal(refusalOf(() => keySource({ path: "rel" }))), true);
+});
+
+test("HEY-180: keyOf carries the status of a failed `security`, so the refusal can tell a missing item from a locked Keychain", () => {
+  const through = (status: number) => refusalOf(() => keyOf({ keychain: "svc" }, fakePluginDeps({ exec: () => ({ status, stdout: "", stderr: "denied" }) })));
+  assert.equal(isFinalRefusal(through(44)), true);
+  assert.equal(isFinalRefusal(through(36)), false);
+  assert.match(through(36).message, /security exited 36: denied/);
 });

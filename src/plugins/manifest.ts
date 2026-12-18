@@ -441,6 +441,7 @@ export type OnboardStep = Readonly<{ name: string; explain: string; run(settings
  * safe to repeat, and never prompts.
  */
 export type PluginModule = Readonly<{
+  /** Builds the implementation from the block's `settings` and the `deps` core gives. Throw a {@link FinalRefusal} when a restart of the process cannot mend the refusal (only a change to the host file or the machine can); any other throw is read as one a restart may mend (HEY-180). */
   create(settings: PluginSettings, deps: PluginDeps): unknown;
   doctorChecks(settings: PluginSettings, deps: PluginDeps): readonly PluginCheck[] | Promise<readonly PluginCheck[]>;
   onboardSteps: readonly OnboardStep[];
@@ -451,6 +452,8 @@ export type PluginModule = Readonly<{
   /** A messaging plugin's own step of `messaging:pair` (messaging contract 1.1): the one-time code, and the chairman file written once it comes back right. */
   pair?: MessagingPair;
 }>;
+
+export type { FinalRefusal } from "./final-refusal.ts";
 
 /** A plugin that was loaded: the plugin, the implementation `create` returned, and its doctor rows and onboard steps. */
 export type LoadedPlugin = Readonly<{ plugin: CatalogPlugin; implementation: unknown; module: PluginModule }>;

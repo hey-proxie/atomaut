@@ -3,12 +3,19 @@
  */
 import type { Server } from "node:net";
 import { REFUSED_EXIT } from "../install/refused-exit.ts";
+import { PluginActivationRefusal } from "../plugins/code-host-slot.ts";
 import { TicketSettingsRefusal } from "./settings-refusal.ts";
 
 const FAILED_EXIT = 1;
 
-/** The exit status for `error`, which stopped a daemon from starting: a host file the settings refuse is still refused at the next start, and anything else may be gone by then, so it is restarted. */
-export const startExitCode = (error: unknown): number => error instanceof TicketSettingsRefusal ? REFUSED_EXIT : FAILED_EXIT;
+/** The exit status for `error`, which stopped a daemon from starting: a host file the settings refuse, and a plugin's refusal that says a restart cannot mend it (HEY-180), are still refused at the next start; anything else may be gone by then, so it is restarted. */
+export const startExitCode = (error: unknown): number => (isRefusedForGood(error) ? REFUSED_EXIT : FAILED_EXIT);
+
+/** Whether `error` is a refusal that the next start would meet again. */
+const isRefusedForGood = (error: unknown): boolean => error instanceof TicketSettingsRefusal || isFinalActivationRefusal(error);
+
+/** Whether `error` is a plugin's refusal that says a restart cannot mend it. */
+const isFinalActivationRefusal = (error: unknown): boolean => error instanceof PluginActivationRefusal && error.final;
 
 /** Ends the process with the refusal's status when `server` cannot listen on `port`, saying so through `say`. Call it before `listen`. */
 export function refuseOnListenFailure(server: Server, port: number, say: (line: string) => void): void {

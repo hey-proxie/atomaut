@@ -51,11 +51,11 @@ function keyModeCheck(source: KeySource, deps: PluginDeps): PluginCheck {
   return ok("tracker key", `readable from ${describeSource(source)}`);
 }
 
-/** The key as the Keychain or the file gives it, through the deps' seams: `security` prints it on stdout, and a program that fails is a missing key. */
+/** The key as the Keychain or the file gives it, through the deps' seams: `security` prints it on stdout, and a program that fails is a key that cannot be read, with its status carried so the refusal can tell a missing item from a locked Keychain (HEY-180). */
 export function keyOf(source: KeySource, deps: Pick<PluginDeps, "exec" | "readFile">): string {
   const security = (args: string[]): string => {
     const result = deps.exec("security", args);
-    if (result.status !== 0) throw new Error(result.stderr);
+    if (result.status !== 0) throw Object.assign(new Error(result.stderr), { status: result.status });
     return result.stdout;
   };
   return readLinearKey(source, security, deps.readFile);

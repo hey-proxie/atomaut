@@ -15,6 +15,7 @@ import { type Concern, PROVIDER_BLOCKS, type ProviderBlock } from "./concerns.ts
 import { type BlockReport, DEFAULT_PROVIDER, type Providers } from "../ticket-mode/providers.ts";
 import type { Catalog, CatalogPlugin, LoadedPlugin, PluginDeps, PluginModule, PluginSettings } from "./manifest.ts";
 import { blockSettings, pluginNamed } from "./registry.ts";
+import { finalRefusal, isFinalRefusal } from "./final-refusal.ts";
 import { readsConcernContract, unreadMajorRefusal } from "./version.ts";
 import { outsideClient, type OutsideClient, type OutsideService } from "../ticket-mode/outside-client.ts";
 
@@ -25,8 +26,11 @@ import { outsideClient, type OutsideClient, type OutsideService } from "../ticke
 export type LoadResult = Readonly<{
   loaded: readonly LoadedPlugin[];
   unbuilt: readonly Readonly<{ plugin: CatalogPlugin; module: PluginModule }>[];
-  refusals: readonly Readonly<{ plugin: string; concern: Concern; why: string }>[];
+  refusals: readonly Refusal[];
 }>;
+
+/** One plugin the loader refused. `final` is present, and `true`, only when the refusal says a restart cannot mend it (HEY-180). */
+type Refusal = Readonly<{ plugin: string; concern: Concern; why: string; final?: true }>;
 
 /** An enabled plugin and what its block says. */
 type Enabled = Readonly<{ plugin: CatalogPlugin; report: BlockReport }>;
@@ -54,7 +58,7 @@ export async function importEnabled(providers: Providers, catalog: Catalog, impo
   modules: readonly Readonly<{ plugin: CatalogPlugin; module: PluginModule }>[]; refusals: LoadResult["refusals"];
 }>> {
   const modules: { plugin: CatalogPlugin; module: PluginModule }[] = [];
-  const refusals: { plugin: string; concern: Concern; why: string }[] = [];
+  const refusals: Refusal[] = [];
   for (const { plugin } of enabledBundled(providers, catalog, PROVIDER_BLOCKS)) {
     const imported = await attemptAsync(() => importPlugin(plugin, importModule));
     if (imported.ok) modules.push({ plugin, module: imported.value });
@@ -74,16 +78,16 @@ function enabledBundled(providers: Providers, catalog: Catalog, blocks: readonly
 
 /** The refusal of `plugin`, which `error` stopped from loading. */
 function loadRefusalOf(plugin: CatalogPlugin, error: unknown): LoadResult["refusals"][number] {
-  return { plugin: plugin.name, concern: plugin.concern, why: messageOf(error) };
+  return { plugin: plugin.name, concern: plugin.concern, why: messageOf(error), ...(isFinalRefusal(error) ? { final: true as const } : {}) };
 }
 
 /** A bundled plugin's entry module, imported and checked: REFUSES, by name, a contract major this agent-org does not read and a module that is not a plugin's. */
 export async function importPlugin(plugin: CatalogPlugin, importModule: ImportModule = (url) => import(url)): Promise<PluginModule> {
   const refusal = refusalOf(plugin);
-  if (refusal !== null) throw new Error(refusal);
-  if (plugin.dir === null || plugin.entry === null) throw new Error(`plugin ${plugin.name} is bundled but names no entry module`);
+  if (refusal !== null) throw finalRefusal(refusal);
+  if (plugin.dir === null || plugin.entry === null) throw finalRefusal(`plugin ${plugin.name} is bundled but names no entry module`);
   const module = await importModule(pathToFileURL(join(plugin.dir, plugin.entry)).href);
-  if (!isPluginModule(module)) throw new Error(`plugin ${plugin.name}: ${plugin.entry} must export create, doctorChecks and onboardSteps`);
+  if (!isPluginModule(module)) throw finalRefusal(`plugin ${plugin.name}: ${plugin.entry} must export create, doctorChecks and onboardSteps`);
   return module;
 }
 
@@ -136,11 +140,11 @@ export function depsFor(concern: Concern, deps: PluginDeps, client: OutsideClien
  * loaded is the refusal, by name.
  */
 export async function loadDefault(block: ProviderBlock, providers: Providers, catalog: Catalog, deps: PluginDeps, importModule: ImportModule = (url) => import(url)): Promise<Readonly<{
-  loaded?: LoadedPlugin; refusal?: Readonly<{ plugin: string; concern: Concern; why: string }>;
+  loaded?: LoadedPlugin; refusal?: Refusal;
 }>> {
   const name = DEFAULT_PROVIDER[block];
   const plugin = pluginNamed(catalog, name);
-  if (plugin === undefined || plugin.where !== "bundled") return { refusal: { plugin: name, concern: plugin?.concern ?? "exposure", why: `the default ${block} plugin ${name} is not a bundled plugin of this checkout` } };
+  if (plugin === undefined || plugin.where !== "bundled") return { refusal: { plugin: name, concern: plugin?.concern ?? "exposure", why: `the default ${block} plugin ${name} is not a bundled plugin of this checkout`, final: true } };
   const built = await attemptAsync(() => buildDefault({ plugin, report: providers.blocks[block] }, { deps, importModule }));
   return built.ok ? { loaded: built.value } : { refusal: loadRefusalOf(plugin, built.error) };
 }
