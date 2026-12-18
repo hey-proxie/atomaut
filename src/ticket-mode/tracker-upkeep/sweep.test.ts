@@ -37,7 +37,7 @@ test("A11-535: a ticket completed 8 days ago, with no open sub-issue or pull req
   saveChecks(afterMergeChecksPath(board.dir), { checks: { "A11-1#1": check("A11-1", "passed") } });
   await board.sweep();
   assert.equal(tracker.isArchived("A11-1"), true);
-  assert.deepEqual(board.said, ["archived A11-1: closed 2026-11-27, its After-merge checks passed"]);
+  assert.deepEqual(board.said, ["archived A11-1: closed 2026-11-27, its After-merge checks passed", "tracker upkeep: archive pass archived 1 of 1 closed tickets old enough; the tracker has not been counted, so closed tickets wait 7 days"]);
   assert.equal((await tracker.read("A11-1"))?.key, "A11-1", "an archived ticket is still read by key");
 });
 
@@ -124,7 +124,7 @@ test("A11-535: a refused archive is said and stops the pass; the next pass tries
   } };
   const board = boardOver(source);
   await board.sweep();
-  assert.deepEqual(board.said, ["tracker upkeep: the tracker did not archive A11-1, so this pass stops: Linear did not archive A11-1"]);
+  assert.deepEqual(board.said, ["tracker upkeep: the tracker did not archive A11-1, so this pass stops: Linear did not archive A11-1", "tracker upkeep: archive pass archived 0 of 2 closed tickets old enough; the tracker has not been counted, so closed tickets wait 7 days"]);
   assert.deepEqual([tracker.isArchived("A11-1"), tracker.isArchived("A11-2")], [false, false], "A11-2 was not tried after the refusal");
   refusing.on = false;
   board.clock.ms += ARCHIVE_EVERY_MS;
@@ -202,4 +202,60 @@ test("A11-535: a refresh that starts while the board's upkeep is still running l
   answer.done();
   await first;
   assert.equal(counts.length, 1);
+});
+
+/** A fake tracker of `total` tickets under a limit of 250, the first four closed as HEY-189's fixture says, relative to `NOW`: canceled 1.5 and 0.5 days ago, completed 2.5 and 1.5 days ago. */
+function crowdedTracker(total: number) {
+  const tracker = createFakeTracker(Array.from({ length: total }, (_, i) => fakeTicket(`A11-${i + 1}`)));
+  tracker.setLimit(250);
+  tracker.closeAt("A11-1", "canceled", NOW - 1.5 * DAY);
+  tracker.closeAt("A11-2", "canceled", NOW - 0.5 * DAY);
+  tracker.closeAt("A11-3", "completed", NOW - 2.5 * DAY);
+  tracker.closeAt("A11-4", "completed", NOW - 1.5 * DAY);
+  return tracker;
+}
+
+/** `tracker` with the pass's reads of closed tickets recorded in `closedReads`. */
+function recordingClosedReads(tracker: ReturnType<typeof crowdedTracker>) {
+  const closedReads: number[] = [];
+  const source: TicketSource = { ...tracker, closedTickets: (before) => { closedReads.push(before); return tracker.closedTickets!(before); } };
+  return { source, closedReads };
+}
+
+test("HEY-189: at 226 of 250, a ticket canceled 1.5 days ago and one completed 2.5 days ago are archived, the older first; those canceled 0.5 and completed 1.5 days ago are kept", async () => {
+  const tracker = crowdedTracker(226);
+  const { source, closedReads } = recordingClosedReads(tracker);
+  const board = boardOver(source);
+  await board.sweep();
+  assert.deepEqual(["A11-1", "A11-2", "A11-3", "A11-4"].map((key) => tracker.isArchived(key)), [true, false, true, false]);
+  assert.deepEqual(board.said, [
+    "archived A11-3: closed 2026-12-03, it has no After-merge checks",
+    "archived A11-1: closed 2026-12-04, it has no After-merge checks",
+    "tracker upkeep: archive pass archived 2 of 2 closed tickets old enough; the tracker held 226 of 250, so canceled tickets wait 1 day and done ones 2",
+  ]);
+  assert.deepEqual(closedReads, [NOW - DAY], "the pass asked for tickets closed before 1 day ago");
+});
+
+test("HEY-189: at 226 of 250, a canceled ticket with an open pull request, an open sub-issue, an open After-merge check or a queued run is still kept", async () => {
+  const tracker = crowdedTracker(226);
+  tracker.seed(fakeTicket("A11-300", { parent: "A11-6" }));
+  for (const key of ["A11-5", "A11-6", "A11-7", "A11-8"]) tracker.closeAt(key, "canceled", NOW - 1.5 * DAY);
+  tracker.linkPull("A11-5", "https://github.com/a11ign/agent-org/pull/5", "open");
+  const board = boardOver(tracker, enqueue(emptyQueue(3), [fakeTicket("A11-8")], { model: "opus", effort: "high" }, NOW));
+  saveChecks(afterMergeChecksPath(board.dir), { checks: { "A11-7#1": check("A11-7", "open") } });
+  await board.sweep();
+  assert.deepEqual(["A11-5", "A11-6", "A11-7", "A11-8"].filter((key) => tracker.isArchived(key)), []);
+  assert.equal(tracker.isArchived("A11-1"), true, "while the one with nothing open is archived");
+});
+
+test("HEY-189: at 212 of 250, a ticket canceled 3 days ago and one completed 3 days ago are kept, the pass asks for tickets closed 7 days ago, and says so", async () => {
+  const tracker = crowdedTracker(212);
+  tracker.closeAt("A11-5", "canceled", NOW - 3 * DAY);
+  tracker.closeAt("A11-6", "completed", NOW - 3 * DAY);
+  const { source, closedReads } = recordingClosedReads(tracker);
+  const board = boardOver(source);
+  await board.sweep();
+  assert.deepEqual(["A11-1", "A11-3", "A11-5", "A11-6"].filter((key) => tracker.isArchived(key)), []);
+  assert.deepEqual(closedReads, [NOW - 7 * DAY]);
+  assert.deepEqual(board.said, ["tracker upkeep: archive pass archived 0 of 0 closed tickets old enough; the tracker held 212 of 250, so closed tickets wait 7 days"]);
 });

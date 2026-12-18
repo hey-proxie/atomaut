@@ -34,7 +34,7 @@ test("A11-535: a count past the most pages it reads answers that many pages' wor
 });
 
 const closedNode = (identifier: string, closed: Readonly<{ completedAt?: string; canceledAt?: string }>, openChildren = 0) =>
-  ({ identifier, completedAt: closed.completedAt ?? null, canceledAt: closed.canceledAt ?? null, children: { nodes: ids(openChildren) } });
+  ({ identifier, completedAt: closed.completedAt ?? null, canceledAt: closed.canceledAt ?? null, state: { type: closed.canceledAt === undefined ? "completed" : "canceled" }, children: { nodes: ids(openChildren) } });
 
 test("A11-535: closedTickets reads completed and canceled issues not archived, keeps those closed before the time, and counts each one's open sub-issues", async () => {
   const { fetch, sent } = linear([
@@ -43,9 +43,10 @@ test("A11-535: closedTickets reads completed and canceled issues not archived, k
   ]);
   const closed = await linearSource({ key: "k", fetch }).closedTickets!(Date.parse("2026-11-28T00:00:00.000Z"));
   assert.deepEqual(closed, [
-    { key: "A11-1", closedAt: Date.parse("2026-11-20T10:00:00.000Z"), openChildren: 1 },
-    { key: "A11-2", closedAt: Date.parse("2026-11-21T10:00:00.000Z"), openChildren: 0 },
+    { key: "A11-1", closedAt: Date.parse("2026-11-20T10:00:00.000Z"), openChildren: 1, canceled: false },
+    { key: "A11-2", closedAt: Date.parse("2026-11-21T10:00:00.000Z"), openChildren: 0, canceled: true },
   ], "one closed since, and one with no time it closed, are left out");
+  assert.match(sent[0].query, /state \{ type \}/, "the state's type is asked for, to tell canceled from completed");
   assert.match(sent[0].query, /filter: \{ state: \{ type: \{ in: \["completed", "canceled"\] \} \} \}/);
   assert.match(sent[0].query, /children\(first: 50, filter: \{ state: \{ type: \{ nin: \["completed", "canceled", "duplicate"\] \} \} \}\)/, "only open sub-issues are counted");
   assert.ok(!sent[0].query.includes("includeArchived"), "an issue already archived is not listed again");

@@ -314,7 +314,7 @@ const closedAs = (entry: Held, statusType: "completed" | "canceled", at: number)
  */
 function upkeepOf(held: Tickets, plan: Readonly<{ limit: number | null }>): Pick<TicketSource, "activeTicketCount" | "closedTickets" | "archive"> {
   const kept = (): Held[] => [...held.values()].filter(({ archived }) => archived !== true);
-  const closedOf = (entry: Held) => ({ key: entry.ticket.key, closedAt: entry.closedAt ?? Date.parse(EPOCH), openChildren: kept().filter((child) => child.ticket.parent === entry.ticket.key && isOpen(child)).length });
+  const closedOf = (entry: Held) => ({ key: entry.ticket.key, closedAt: entry.closedAt ?? Date.parse(EPOCH), openChildren: kept().filter((child) => child.ticket.parent === entry.ticket.key && isOpen(child)).length, canceled: entry.statusType === "canceled" });
   return {
     activeTicketCount: async (): Promise<ActiveCount> => ({ active: kept().length, limit: plan.limit }),
     closedTickets: async (closedBefore) => kept().filter((entry) => !isOpen(entry)).map(closedOf).filter(({ closedAt }) => closedAt < closedBefore),
