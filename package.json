@@ -60,6 +60,7 @@
     "typecheck": "node src/suite-slot-hold.ts low -- tsc --noEmit -p tsconfig.json --incremental --tsBuildInfoFile node_modules/.cache/tsc/typecheck.tsbuildinfo",
     "check:changed": "node scripts/check-changed.ts",
     "lint": "node scripts/lint.ts",
+    "lint:report": "node scripts/lint-report.ts",
     "test": "node scripts/test-entry.ts",
     "changeset": "pnpm dlx @changesets/cli@3.1.0",
     "ui:dev": "pnpm --dir ui dev",
