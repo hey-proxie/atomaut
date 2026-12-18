@@ -32,8 +32,9 @@ export function commandBaseRefusal(command: string, defaultBranch: string): stri
 
 /** The refusal of one simple command's `words`, when it is a pull request create or edit based on a branch other than `defaultBranch`, else null. PURE. */
 function refusalOfWords(words: readonly string[], defaultBranch: string): string | null {
-  const at = words.findIndex((word, index) => word === "gh" && words[index + 1] === "pr" && ["create", "edit"].includes(words[index + 2]));
-  return at < 0 ? null : baseRefusal(namedBaseOf(words.slice(at + 3)), defaultBranch);
+  const gh = words.indexOf("gh");
+  const at = gh < 0 ? -1 : words.findIndex((word, index) => index > gh && word === "pr" && ["create", "edit"].includes(words[index + 1]));
+  return at < 0 ? null : baseRefusal(namedBaseOf(words.slice(at + 2)), defaultBranch);
 }
 
 /**
@@ -47,11 +48,10 @@ export function baseRefusal(named: string | null, defaultBranch: string): string
     + "end the round with a `working` outcome that waits on that pull request (`\"waitingOn\": [{ \"pullRequest\": \"<url>\" }]`) and open yours after it merges.";
 }
 
-/** The branch `--base`/`-B` names in the `args` (`--base x`, `--base=x`, `-B x`, `-Bx`, `-B=x`), or null when none is named. PURE. */
+/** The branch `--base`/`-B` names in the `args` (`--base x`, `--base=x`, `-B x`, `-Bx`, `-B=x`), the last one when it is named twice as `gh` reads it, or null when none is named. PURE. */
 export function namedBaseOf(args: readonly string[]): string | null {
-  const flagAt = args.findIndex((arg) => arg === "--base" || arg === "-B");
-  if (flagAt >= 0) return args[flagAt + 1] ?? null;
-  return args.map((arg) => /^(?:--base=|-B=?)(.+)$/.exec(arg)?.[1]).find((value) => value !== undefined) ?? null;
+  const named = args.flatMap((arg, index) => (arg === "--base" || arg === "-B" ? [args[index + 1] ?? null] : [/^(?:--base=|-B=?)(.+)$/.exec(arg)?.[1] ?? null]));
+  return named.filter((base) => base !== null).at(-1) ?? null;
 }
 
 /** A word of a command, quotes and escapes kept, or one of the characters that end a simple command. */

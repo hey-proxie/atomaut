@@ -32,6 +32,9 @@ test("HEY-184: a command is refused only for a gh pull request create or edit ba
   assert.notEqual(commandBaseRefusal("gh pr create --base a11-692 --title t", "main"), null);
   assert.notEqual(commandBaseRefusal("cd r && git push\ngh pr edit 7 -B a11-692", "main"), null);
   assert.equal(commandBaseRefusal("gh pr create --base main", "main"), null);
+  assert.notEqual(commandBaseRefusal("gh -R o/r pr create --base a11-692", "main"), null, "a global flag before pr");
+  assert.notEqual(commandBaseRefusal("gh pr create -B main -B a11-692", "main"), null, "the last base wins, as gh reads it");
+  assert.equal(commandBaseRefusal("gh pr create -B a11-692 -B main", "main"), null);
   assert.equal(commandBaseRefusal("gh pr create --title 'x --base y'", "main"), null, "quoted text is no flag");
   assert.equal(commandBaseRefusal("gh pr view 7 --base y", "main"), null, "another subcommand is not a create");
   assert.equal(commandBaseRefusal("git diff --base y", "main"), null);
