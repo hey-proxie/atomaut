@@ -427,7 +427,7 @@ test("A11-92: a source with its own keywords is briefed with them, and not with 
   const brief = briefWith({ keywords: { closing: "Resolves", nonClosing: "Relates" } });
   assert.ok(brief.includes("names the ticket `Resolves NBF-1270` when this pull request completes it"), "the source's closing word");
   assert.ok(brief.includes("it names the ticket `Relates NBF-1270` instead, with a `Partial: <what remains>` line"), "the source's non-closing word");
-  assert.equal(brief.includes("Closes"), false, "not the default closing word");
+  assert.equal(brief.replaceAll("Closes: none", "").includes("Closes"), false, "not the default closing word, but for the code host's own `Closes: none` line (HEY-185)");
   assert.equal(brief.includes("Refs"), false, "not the default non-closing word");
   assert.equal(briefWith().includes("Resolves"), false, "and the default brief names neither");
 });

@@ -1027,7 +1027,7 @@ test("A11-92: the brief names the words the tracker reads a pull request by, and
   await pool.tick();
   const brief = readFileSync(join(ticketDir(settings, "NBF-1"), "brief.md"), "utf8");
   assert.ok(brief.includes("names the ticket `Resolves NBF-1` when this pull request completes it"));
-  assert.equal(brief.includes("Closes"), false);
+  assert.equal(brief.replaceAll("Closes: none", "").includes("Closes"), false);
   const plain = setup(1, ["NBF-2"]);
   await plain.pool.tick();
   assert.ok(readFileSync(join(ticketDir(plain.settings, "NBF-2"), "brief.md"), "utf8").includes("names the ticket `Closes NBF-2` when this pull request completes it"));

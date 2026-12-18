@@ -101,11 +101,12 @@ const sameKey = (a: string, b: string): boolean => a.toLowerCase() === b.toLower
 const isTeammate = (name: string, key: string): boolean => !sameKey(name, key) && name.slice(0, name.lastIndexOf("-")).toLowerCase() === key.slice(0, key.lastIndexOf("-")).toLowerCase();
 
 /** A body's `Closes` and `Refs` lines: each verb, the first word after it, and the ticket keys or pull request numbers its words name. */
-export function referencesIn(body: string, keywords: Keywords): { verb: string; first: string; names: string[]; }[] {
+export function referencesIn(body: string, keywords: Keywords): { verb: string; first: string; names: string[]; reason: string; }[] {
   // A reason after a dash is not a name, and a word that is not a key is not one either: `Closes A11-74 (done-when met)` names A11-74.
   return [...body.matchAll(referenceLine(keywords))].map(([, verb, rest]) => {
     const words = rest.split(/\s(?:--|—)\s/)[0].split(/[\s,;]+/).filter((word) => word !== "");
-    return { verb, first: words[0] ?? "", names: words.map((word) => REFERENCED.exec(word)?.[1]).filter((name): name is string => name !== undefined) };
+    const reason = rest.split(/\s(?:--|—)\s/).slice(1).join(" — ").trim();
+    return { verb, first: words[0] ?? "", names: words.map((word) => REFERENCED.exec(word)?.[1]).filter((name): name is string => name !== undefined), reason };
   });
 }
 
@@ -128,13 +129,13 @@ const keyOfFirstWord = (word: string): string | undefined => {
  * THE `closes` REPORT IN CI, where no ticket is known to compare with: the same report as `ticketClosesReport`, for the one ticket the body names. A reference names a
  * ticket by its FIRST word, as a worker writes it (`Closes A11-127`), so `Closes the SHA-256 bug` names none. That ticket is the one the first closing line names, else the
  * first a non-closing line does. Null, so the row report's verdict stands, when the body names no ticket, or when any closing line names something else first: a row's
- * `#N` (a row that was tried and got wrong must not be read past), `none`, or prose. PURE.
+ * `#N` (a row that was tried and got wrong must not be read past), `none` with no reason, or prose. A `Closes: none — <reason>` line declares no row and names no ticket (HEY-185), so it is not a closing line that names something else. PURE.
  * @param {string} body @param {Keywords} keywords the tracker's two words
  * @returns {{ ok: boolean, lines: string[] } | null}
  */
 export function namedTicketClosesReport(body: string, keywords: Keywords): { ok: boolean; lines: string[]; } | null {
-  const references = referencesIn(body, keywords).map(({ verb, first }) => ({ verb, key: keyOfFirstWord(first) }));
-  const closing = references.filter(({ verb }) => verb === keywords.closing);
+  const references = referencesIn(body, keywords).map(({ verb, first, reason }) => ({ verb, first, reason, key: keyOfFirstWord(first) }));
+  const closing = references.filter(({ verb, first, reason }) => verb === keywords.closing && !(isNone(first) && reason !== ""));
   if (closing.some(({ key }) => key === undefined)) return null;
   const key = (closing[0] ?? references.find(({ key: named }) => named !== undefined))?.key;
   return key === undefined ? null : ticketClosesReport(body, key, keywords);
@@ -153,10 +154,8 @@ export function ticketClosesReport(body: string, key: string, keywords: Keywords
   const references = referencesIn(body, keywords);
   const closes = references.filter(({ verb }) => verb === closing);
   const partial = partialOf(body);
-  if (closes.some(({ first }) => first.toLowerCase() === "none")) {
-    return refuse(`CLOSES: REFUSED -- \`${closing}: none\` is not a ticket's pull request's declaration. Name ${key} with \`${closing} ${key}\` when this pull request `
-      + `completes it, or with \`${nonClosing} ${key}\` and a \`Partial:\` line when it does not (A11-74, A11-92).`);
-  }
+  const noneRefusal = refusalOfNoneLine(body, key, keywords);
+  if (noneRefusal !== null) return noneRefusal;
   const partialWords = partialWordsOf(body)?.trim() ?? "";
   if (saysNothingRemains(partialWords)) {
     return refuse(`CLOSES: REFUSED -- the \`Partial:\` line says nothing remains ("${cutAt(partialWords, SHOWN_WORDS)}"). The last step closes the ticket: write \`${closing} ${key}\` and no \`Partial:\` line (A11-239).`);
@@ -192,11 +191,59 @@ export function ticketClosesReport(body: string, key: string, keywords: Keywords
       return refuse(`CLOSES: REFUSED -- \`${nonClosing} ${key}\` links the ticket and does not complete it, and the body has no \`Partial:\` line. Write \`${closing} ${key}\` `
         + `if this pull request completes ${key}, or add \`Partial: <what remains>\` if it does not (A11-92).`);
     }
-    return { ok: true, lines: [`CLOSES: ${key} -- \`${nonClosing}\` links it and does not complete it: the pull request is partial, and ${partial} remains`] };
+    return { ok: true, lines: [`CLOSES: ${key} -- \`${nonClosing}\` links it and does not complete it: the pull request is partial, and ${partial} remains${declaredNoRow(closes, closing)}`] };
   }
   return refuse(`CLOSES: MISSING -- the body names no ticket: write \`${closing} ${key}\` when this pull request completes it, or \`${nonClosing} ${key}\` with a `
     + `\`Partial:\` line when it does not (A11-74, A11-92).`);
 }
+
+/**
+ * The clause of an ok report that says a body's `Closes: none` line declares no row, or nothing when it has none. PURE.
+ * @param closes the body's closing lines
+ * @param closing the tracker's closing word
+ */
+const declaredNoRow = (closes: readonly { first: string }[], closing: string): string => (closes.some(({ first }) => isNone(first)) ? `; \`${closing}: none\` declares no row` : "");
+
+/**
+ * Whether the first word of a closing line is the row grammar's `none`. PURE.
+ * @param word the first word of the line
+ */
+const isNone = (word: string): boolean => word.toLowerCase() === "none";
+
+/**
+ * The refusal of a body's `Closes: none — <reason>` line, or null when the body has none or it sits as it should (HEY-185): the code host's row declaration, which a partial pull request
+ * writes beside `Refs <KEY>` and a real `Partial:` line. A line with no reason, one beside `Closes <KEY>`, and one on a body that is not the ticket's partial are refused. PURE.
+ * @param body the pull request's body
+ * @param key the ticket's key
+ * @param keywords the tracker's two words
+ * @returns the refusal, or null
+ */
+function refusalOfNoneLine(body: string, key: string, keywords: Keywords): { ok: boolean; lines: string[]; } | null {
+  const references = referencesIn(body, keywords);
+  const closes = references.filter(({ verb }) => verb === keywords.closing);
+  const noneLines = closes.filter(({ first }) => isNone(first));
+  if (noneLines.length === 0) return null;
+  if (noneLines.some(({ reason }) => reason === "")) return refuse(`CLOSES: REFUSED -- \`${keywords.closing}: none\` has no reason. Write \`${keywords.closing}: none — step <N> of <M> of ${key}; <what closes it>\` (HEY-185).`);
+  if (closes.some(({ names }) => names.includes(key))) return refuse(bothNoneAndClosesText(key, keywords));
+  const linksTicket = references.some(({ verb, names }) => verb === keywords.nonClosing && names.includes(key));
+  return linksTicket && partialWordsOf(body) !== undefined ? null : refuse(noneOnNonPartialText(key, keywords));
+}
+
+/**
+ * The refusal of a body that says both that it closes nothing and that it completes the ticket. PURE.
+ * @param key the ticket's key
+ * @param keywords the tracker's two words
+ */
+const bothNoneAndClosesText = (key: string, keywords: Keywords): string => `CLOSES: REFUSED -- the body has \`${keywords.closing}: none\` and also \`${keywords.closing} ${key}\`: it says both that the pull request closes nothing and that it completes ${key}. `
+  + `Keep \`${keywords.closing} ${key}\` alone if it completes the ticket, or \`${keywords.nonClosing} ${key}\`, a \`Partial:\` line and \`${keywords.closing}: none — <reason>\` if it does not (HEY-185).`;
+
+/**
+ * The refusal of a `Closes: none` line on a body that is not the ticket's partial pull request. PURE.
+ * @param key the ticket's key
+ * @param keywords the tracker's two words
+ */
+const noneOnNonPartialText = (key: string, keywords: Keywords): string => `CLOSES: REFUSED -- \`${keywords.closing}: none\` is the declaration of a partial pull request, and this body is not one of ${key}'s: name ${key} with \`${keywords.nonClosing} ${key}\` and a \`Partial: step <N> of <M> …\` line, `
+  + `with \`${keywords.closing}: none — step <N> of <M> of ${key}; <what closes it>\` beside them. When this pull request completes the ticket, write \`${keywords.closing} ${key}\` and no \`${keywords.closing}: none\` line (HEY-185, A11-74, A11-92).`;
 
 /**
  * Every closing word of the tracker followed by ticket keys, ANYWHERE in `body` (A11-178): any case, on word boundaries, with an optional colon or markdown between, and a list of keys as the tracker reads it

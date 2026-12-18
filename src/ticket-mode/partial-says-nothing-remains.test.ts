@@ -37,7 +37,7 @@ test("A11-239: each wording that says nothing remains is refused by `pr:open`'s 
 test("A11-239: the refusal is the report's first after `Closes: none`, so the A11-92 refusal does not offer `Refs` to a last step", () => {
   const report = ticketClosesReport("Closes A11-239\nPartial: none\n", "A11-239", DEFAULT_KEYWORDS);
   assert.doesNotMatch(report.lines.join(" "), /write `Refs/);
-  assert.match(ticketClosesReport("Closes: none\nPartial: none\n", "A11-239", DEFAULT_KEYWORDS).lines.join(" "), /`Closes: none` is not a ticket's pull request's declaration/);
+  assert.match(ticketClosesReport("Closes: none\nPartial: none\n", "A11-239", DEFAULT_KEYWORDS).lines.join(" "), /`Closes: none` has no reason/);
 });
 
 test("A11-239: a real remainder is still accepted, as is a placeholder's reading as it is today", () => {
