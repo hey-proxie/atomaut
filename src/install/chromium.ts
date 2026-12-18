@@ -88,9 +88,9 @@ export function chromiumReport(env: Env = process.env, home: string = homedir(),
 
 /** The real probe: the browsers folder on this machine, and `ldd` on Linux. Nothing is started. */
 export function defaultChromiumProbe(env: Env, home: string, platform: NodeJS.Platform): ChromiumProbe {
-  const root = browsersPath(env, { home, platform, playwrightCore: playwrightCoreRealPath() });
+  const root = (): string => browsersPath(env, { home, platform, playwrightCore: playwrightCoreRealPath() });
   return {
-    binary: (build, revision) => findBinary(join(root, `${build.replaceAll("-", "_")}-${revision}`), BINARY_NAMES),
+    binary: (build, revision) => findBinary(join(root(), `${build.replaceAll("-", "_")}-${revision}`), BINARY_NAMES),
     ldd: (binary) => {
       if (platform !== "linux") return null;
       const result = spawnSync("ldd", [binary], { encoding: "utf8" });

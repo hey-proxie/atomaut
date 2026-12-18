@@ -229,10 +229,10 @@ function giveRunHome(env: NodeJS.ProcessEnv, home: string): void {
 /**
  * `PLAYWRIGHT_BROWSERS_PATH` for a run whose `HOME` is not the machine's (HEY-111): the default folder under `machine`, the machine's home, so the page tests find the Chromium
  * installed there. Nothing, when `env` already says where Playwright looks and the run's `HOME` does not change that: a named folder (`0` is its folder inside
- * its own package), `npm_config_playwright_browsers_path`, or, on Linux, `XDG_CACHE_HOME`.
+ * its own package), `npm_config_playwright_browsers_path`, `npm_package_config_playwright_browsers_path`, or, on Linux, `XDG_CACHE_HOME`.
  */
 function browsersUnderMachineHome(env: NodeJS.ProcessEnv, machine: string): { PLAYWRIGHT_BROWSERS_PATH?: string } {
-  const decided = env.PLAYWRIGHT_BROWSERS_PATH || env.npm_config_playwright_browsers_path || (process.platform === "linux" && env.XDG_CACHE_HOME);
+  const decided = env.PLAYWRIGHT_BROWSERS_PATH || env.npm_config_playwright_browsers_path || env.npm_package_config_playwright_browsers_path || (process.platform === "linux" && env.XDG_CACHE_HOME);
   return decided ? {} : { PLAYWRIGHT_BROWSERS_PATH: browsersPath(env, { home: machine, platform: process.platform, playwrightCore: join(TOOL_ROOT, "node_modules", "playwright-core") }) };
 }
 
