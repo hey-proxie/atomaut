@@ -7,7 +7,7 @@ import { fillCommand, type PluginHealth, pluginHealth, sectionHeader, sectionPlu
 import type { LoadResult } from "./loader.ts";
 import type { CatalogPlugin, PluginCheck } from "./manifest.ts";
 import { buildCatalog, defaultCatalog } from "./registry.ts";
-import type { MessagingState } from "./view.ts";
+import { HOST_MESSAGING, type MessagingState } from "./view.ts";
 
 const NO_LOAD: Pick<LoadResult, "loaded" | "unbuilt" | "refusals"> = { loaded: [], unbuilt: [], refusals: [] };
 const NO_MESSAGING: MessagingState = { provider: null, why: "project.json has no messaging key, so messaging is off" };
@@ -248,4 +248,22 @@ test("A11-163: the answer sent to the page carries the plugin the messaging key 
   const health = healthOf(FRESH, { messaging });
   assert.deepEqual(health.messaging, { provider: "telegram", enabled: true, settings: {} });
   assert.doesNotMatch(JSON.stringify(health), /SECRET-TOKEN/);
+});
+
+const TICKET_ONLY_MESSAGING = (provider: string): MessagingState => ({ provider, enabled: true, settings: {}, place: HOST_MESSAGING });
+
+test("HEY-176: on a ticket-only host voice's setting keys are named in tickets.messaging, and on a project host in messaging", () => {
+  const onHost = pluginOf(healthOf(FRESH, { messaging: TICKET_ONLY_MESSAGING("voice") }), "voice").settingKeys;
+  assert.ok(onHost.length > 0);
+  assert.deepEqual(onHost.filter((key) => !key.startsWith("tickets.messaging.")), []);
+  assert.deepEqual(onHost.filter((key) => key.startsWith("messaging.")), []);
+  const onProject = pluginOf(healthOf(FRESH), "voice").settingKeys;
+  assert.deepEqual(onProject, onHost.map((key) => key.replace("tickets.messaging.", "messaging.")));
+});
+
+test("HEY-176: on a ticket-only host telegram's token field says it sets tickets.messaging.tokenFile, and a tracker's key is unchanged", () => {
+  const health = healthOf(FRESH, { platform: "linux", messaging: TICKET_ONLY_MESSAGING("telegram") });
+  assert.equal(pluginOf(health, "telegram").secrets[0].field?.sets, "tickets.messaging.tokenFile");
+  const linear = pluginOf(healthOf(FRESH, { platform: "linux", messaging: TICKET_ONLY_MESSAGING("telegram") }), "linear");
+  assert.deepEqual(linear.settingKeys.filter((key) => key.startsWith("tickets.messaging.")), []);
 });

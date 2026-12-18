@@ -27,7 +27,7 @@ import { pluginsOfConcern } from "./registry.ts";
 import { enableRefusal } from "./rules.ts";
 import { heldValue, isPlace, pointerOf, secretPlace } from "./secret-place.ts";
 import { readsConcernContract, unreadMajorRefusal } from "./version.ts";
-import { type MessagingState, PROJECT_MESSAGING, whereOf } from "./view.ts";
+import { type MessagingPlace, messagingKeyAt, messagingPlaceOf, type MessagingState, PROJECT_MESSAGING, whereOf } from "./view.ts";
 
 export type HealthState = "enabled" | "disabled" | "not installed" | "failed";
 
@@ -167,13 +167,15 @@ function entryOf(plugin: CatalogPlugin, input: HealthInput, context: PlanContext
   // The messaging key the reader or the loader refused fails the plugin it names, in the words doctor's row has.
   const refusedKey = plugin.concern === "messaging" && enabled ? input.messagingFailure : null;
   const failure = refusedKey ?? failureOf(plugin, input, checks);
-  const secrets = secretsOf(plugin, report, input.platform ?? process.platform);
+  // A messaging manifest names its keys as a project reads them; the page names them where this host does.
+  const place = plugin.concern === "messaging" ? messagingPlaceOf(input.messaging) : PROJECT_MESSAGING;
+  const secrets = secretsOf(plugin, report, input.platform ?? process.platform, place);
   // The page installs a plugin only when it can give it every secret it needs (A11-445): a secret with no field, and no sibling with one (the Linear key's Keychain service off a Mac has
   // `key.path`), is set on the host, so such a plugin is installed from the CLI or onboard.
   const commandOnly = secrets.some((secret) => secret.field === null && !secrets.some((other) => other.field !== null && sameParent(other.setting, secret.setting)));
   const state: HealthState = failure !== null ? "failed" : enabled ? "enabled" : named ? "disabled" : "not installed";
   return { name: plugin.name, concern: plugin.concern, version: input.version, contract: plugin.contract, where: whereOf(plugin), description: plugin.description, state, installed, enabled,
-    checks, failure, controls: controlsOf(plugin, { installed, enabled, secrets: commandOnly }, context), installCommand: `agent-org plugin install ${plugin.name}`, secrets, settingKeys: Object.values(plugin.settings).map((entry) => entry.key) };
+    checks, failure, controls: controlsOf(plugin, { installed, enabled, secrets: commandOnly }, context), installCommand: `agent-org plugin install ${plugin.name}`, secrets, settingKeys: Object.values(plugin.settings).map((entry) => messagingKeyAt(entry.key, place)) };
 }
 
 function controlsOf(plugin: CatalogPlugin, flags: Flags, context: PlanContext): Controls {
@@ -247,9 +249,9 @@ function loaderFailure(why: string, checks: readonly PluginCheck[]): Failure {
   return failing === undefined ? { why, fix: LOADER_FIX } : { why: failing.detail, fix: failing.fix ?? ENABLE_FIX };
 }
 
-function secretsOf(plugin: CatalogPlugin, report: BlockReport, platform: string): readonly SecretCommand[] {
+function secretsOf(plugin: CatalogPlugin, report: BlockReport, platform: string, place: MessagingPlace): readonly SecretCommand[] {
   return Object.entries(plugin.settings).filter(([, entry]) => isSecret(entry))
-    .map(([setting, entry]) => ({ setting, command: fillCommand(entry.setCommand!, report.provider === plugin.name ? heldValue(setting, report) : undefined), field: fieldOf(plugin, setting, report, platform) }));
+    .map(([setting, entry]) => ({ setting, command: fillCommand(entry.setCommand!, report.provider === plugin.name ? heldValue(setting, report) : undefined), field: fieldOf(plugin, setting, report, { platform, place }) }));
 }
 
 /**
@@ -262,11 +264,11 @@ export function fillCommand(template: string, value: unknown): string {
 }
 
 /** The write-only field of a secret, or null when the page does not take it. */
-function fieldOf(plugin: CatalogPlugin, setting: string, report: BlockReport, platform: string): SecretField | null {
-  const found = secretPlace(plugin, setting, report, platform);
+function fieldOf(plugin: CatalogPlugin, setting: string, report: BlockReport, host: Readonly<{ platform: string; place: MessagingPlace }>): SecretField | null {
+  const found = secretPlace(plugin, setting, report, host.platform);
   if (!isPlace(found)) return null;
   const place = found.kind === "path" ? `the file ${found.place}` : `the Keychain service ${found.place}`;
-  return { place, sets: found.held ? null : pointerOf(plugin, setting, found.place).key };
+  return { place, sets: found.held ? null : messagingKeyAt(pointerOf(plugin, setting, found.place).key, host.place) };
 }
 
 /**

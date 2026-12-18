@@ -229,7 +229,8 @@ function writerOf(declared: Record<string, unknown>): TrackerWriting | string {
 
 /**
  * The settings a manifest declares, each keyed `tickets.providers.<block>.<name>`, or the reason one is wrong. Messaging has no block: its settings are keys of the project's `messaging`
- * (`messaging.<name>` in `project.json`), and a messaging manifest says so (A11-162). A name with a dot (`key.path`) is a part of the setting before the dot, which the Settings page draws
+ * (`messaging.<name>` in `project.json`), and a messaging manifest says so (A11-162). That is the project's form: a ticket-only host reads the same setting at `tickets.messaging.<name>`
+ * in `host.json`, and `messagingKeyAt` resolves the key where the page shows it. A name with a dot (`key.path`) is a part of the setting before the dot, which the Settings page draws
  * as a row of its own: it must follow a setting the manifest declares, and it is not a setting of the block (`blockSettings`).
  */
 function settingsOf(concern: Concern, declared: unknown): Readonly<Record<string, SchemaEntry>> | string {
