@@ -84,7 +84,7 @@ const LAUNCHERS: ReadonlyMap<unknown, Launcher> = new Map([
   ["Skill", BACKGROUND_SKILL],
 ]);
 
-/** What the lines read so far say: the calls awaiting a result, the work started and when its launch was recorded (when the record says),  the ids ended, and the notices already counted. */
+/** What the lines read so far say: the calls awaiting a result, the work started and when its launch was recorded (when the record says), the ids ended, and the notices already counted. */
 type Tally = Readonly<{ pending: Map<string, Launcher>; started: Map<string, Kind>; launchedAt: Map<string, number>; ended: Set<string>; notices: Set<string> }>;
 
 /**

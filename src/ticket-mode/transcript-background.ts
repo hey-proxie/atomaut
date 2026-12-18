@@ -3,7 +3,8 @@
  *
  * The pane cannot say. Its status line counts shells and Monitors, and `N background tasks` once an agent runs beside one, but a background agent ALONE leaves no
  * count at all (read on Claude Code 2.1.347, 2026-12-15). The transcript is what the Stop hook already trusts, so the board reads the same file with the same
- * `liveBackgroundWork`, and the two agree on what is live. A transcript the board cannot find or read says nothing, and the pane is read as before.
+ * `liveBackgroundWork`, and the two agree on what is live, except that only the board knows when the run's Claude process started (HEY-182), so work of an earlier
+ * process is `over` here and still counted by the Stop hook, which errs towards letting a stop through. A transcript the board cannot find or read says nothing, and the pane is read as before.
  */
 import { readFile, stat } from "node:fs/promises";
 import { rootPaneOf } from "../herdr-agents.ts";
