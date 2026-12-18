@@ -45,7 +45,7 @@ export function runMessagingCheck({ root, hostPath, home, uid, exists }: { root:
 
 function readConfigOrRefusal(site: MessagingSite, home: string | undefined): ReturnType<typeof hostMessagingConfig> | MessagingConfigRefusal {
   try {
-    return hostMessagingConfig({ root: site.root, hostPath: site.hostPath, home });
+    return hostMessagingConfig({ ...site, home });
   } catch (error) {
     if (error instanceof MessagingConfigRefusal) return error;
     throw error;

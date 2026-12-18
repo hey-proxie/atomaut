@@ -127,7 +127,7 @@ export async function main(argv: string[], deps: Partial<ReturnType<typeof DEFAU
 async function runVerb(argv: string[], { root, env, home, now, readers, out, err }: ReturnType<typeof DEFAULT_DEPS>): Promise<number> {
   const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: { message: { type: "string" } } });
   const site = messagingSiteOf({ cwd: root, hostPath: hostFilePath(env, home) });
-  if (!hostMessagingConfig({ root: site.root, hostPath: site.hostPath, home }).enabled) throw new Refusal(`messaging is OFF (${messagingOffPlace(site)}); nothing was written`);
+  if (!hostMessagingConfig({ ...site, home }).enabled) throw new Refusal(`messaging is OFF (${messagingOffPlace(site)}); nothing was written`);
   if (!accountIsDeclared(env)) throw new Refusal("no GitHub account is declared (GH_CONFIG_DIR, or an agent workspace); refusing to read as whoever `gh` last logged in as (#1967)");
   const watches = createWatchList({ ledger: createLedger({ path: defaultLedgerPath(home), now }), readers: readers ?? createWatchReaders(site.ticketOnly ? undefined : trackerRepo(site.root), now), now });
   const [verb = "", ...rest] = positionals;

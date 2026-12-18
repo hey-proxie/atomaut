@@ -4,6 +4,7 @@
 //
 // THE FLAGS ARE READ BEFORE ANYTHING ELSE (a11ign/agent-org#513): `--help` once started the poll, and Telegram answered the listener's next `getUpdates` with a 409. Strict, so a flag this
 // command does not have is refused by name and never ignored.
+import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
@@ -40,7 +41,7 @@ type PairDeps = NonNullable<Parameters<typeof main>[1]> & { out: (line: string) 
 
 /** The place to read for `root`, `cwd`, `env` and `home`: a `--root` names a project and reads its file, and the implicit current directory goes through the host's site rule. */
 function siteFor(root: string | undefined, { cwd, env, home }: { cwd: string; env: Record<string, string | undefined>; home: string | undefined; }): MessagingSite {
-  if (root !== undefined) return { root, hostPath: "", ticketOnly: false };
+  if (root !== undefined) return { root: resolve(root), hostPath: "", ticketOnly: false };
   return messagingSiteOf({ cwd, hostPath: hostFilePath(env, home) });
 }
 
@@ -56,7 +57,7 @@ async function pairOrReport(site: MessagingSite, deps: PairDeps): Promise<number
 /** Runs the `pair` step of the plugin the messaging at `site` names, with `deps` as `main` was given them. */
 async function pairConfigured(site: MessagingSite, deps: PairDeps): Promise<number> {
   const { fetch: fetchImpl, home, out, err, importModule } = deps;
-  const config = hostMessagingConfig({ root: site.root, hostPath: site.hostPath, home });
+  const config = hostMessagingConfig({ ...site, home });
   if (!config.enabled) return notPairedSaying(out, `messaging: OFF (${messagingOffPlace(site)}); there is nothing to pair`);
   const { module } = await loadMessagingModule(config.provider, { importModule });
   if (module.pair === undefined) return notPairedSaying(err, `messaging:pair: the messaging plugin ${config.provider} offers no pairing: its chairman file is written another way`);

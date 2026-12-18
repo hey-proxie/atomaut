@@ -110,7 +110,7 @@ function readCommandLine(command: Command, deps: CommandDeps) {
   const site = messagingSiteOf({ cwd: root, hostPath: hostFilePath(env, home) });
   const { values } = parseArgs({ args: argv, options: { row: { type: "string" }, message: { type: "string" }, ...options } });
   if (typeof values.message !== "string" || values.message === "") throw new Refusal("--message=<the chairman's message ref> is required");
-  if (!hostMessagingConfig({ root: site.root, hostPath: site.hostPath, home }).enabled) throw new Refusal(`messaging is OFF (${messagingOffPlace(site)}); nothing was written`);
+  if (!hostMessagingConfig({ ...site, home }).enabled) throw new Refusal(`messaging is OFF (${messagingOffPlace(site)}); nothing was written`);
   if (site.ticketOnly) throw new Refusal("a ticket-only host has no tracker rows to record on; nothing was written");
   if (!accountIsDeclared(env)) throw new Refusal("no GitHub account is declared (GH_CONFIG_DIR, or an agent workspace); refusing to write as whoever `gh` last logged in as (#1967)");
   return { values, ref: values.message, row: rowFrom(values.row, trackerRepo(site.root)) };

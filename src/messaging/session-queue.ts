@@ -95,7 +95,7 @@ async function runVerb(argv: string[], { root, env, home, now, stdin, out, err }
   const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: OPTIONS });
   const [verb = "", ...rest] = positionals;
   const site = messagingSiteOf({ cwd: root, hostPath: hostFilePath(env, home) });
-  if (verb === "add" && !hostMessagingConfig({ root: site.root, hostPath: site.hostPath, home }).enabled) throw new Refusal(`messaging is OFF (${messagingOffPlace(site)}); nothing was written`);
+  if (verb === "add" && !hostMessagingConfig({ ...site, home }).enabled) throw new Refusal(`messaging is OFF (${messagingOffPlace(site)}); nothing was written`);
   const queue = createSessionQueue({ path: defaultQueuePath(home), ledger: createLedger({ path: defaultLedgerPath(home), now }), now });
   const { lines, code } = await perform(queue, { verb, positionals: rest, values, stdin });
   for (const line of lines) (code === EXIT.ok ? out : err)(code === EXIT.ok ? line : `chairman:queue: ${line}`);

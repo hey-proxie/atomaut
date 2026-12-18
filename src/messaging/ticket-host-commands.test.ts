@@ -123,6 +123,44 @@ test("messaging:pair on a ticket-only host", async () => {
   assert.doesNotMatch(paired.out + paired.err, /OFF|ENOENT|telegram/, "voice's own pair step (or its refusal to pair) answered, not a project's");
 });
 
+/** A ticket-only host run from a directory whose project declares no messaging. */
+function hostOverEmptyProject(): Host {
+  const host = ticketHost({ provider: "voice" });
+  writeFileSync(join(host.cwd, ".agent-org", "project.json"), "{}");
+  return host;
+}
+
+const PROJECT_OFF = /messaging: OFF \(no `messaging` key in \.agent-org\/project\.json\)/;
+
+test("messaging:pair with an explicit root reads that project and not the host's tickets.messaging", async () => {
+  const host = hostOverEmptyProject();
+  const named = await ran((io) => pair([`--root=${host.cwd}`], { ...io, env: host.env, home: host.home }));
+  assert.match(named.out, PROJECT_OFF);
+});
+
+test("messaging:pair with an empty --root reads the current directory's project", async () => {
+  const host = hostOverEmptyProject();
+  const empty = await inDirectory(host.cwd, () => ran((io) => pair(["--root="], { ...io, env: host.env, home: host.home })));
+  assert.match(empty.out, PROJECT_OFF);
+});
+
+/** Runs `work` with `dir` as the current directory, and puts the old one back. */
+async function inDirectory<T>(dir: string, work: () => Promise<T>): Promise<T> {
+  const leave = enter(dir);
+  try {
+    return await work();
+  } finally {
+    leave();
+  }
+}
+
+/** Makes `dir` the current directory; returns what goes back. */
+function enter(dir: string): () => void {
+  const before = process.cwd();
+  process.chdir(dir);
+  return () => process.chdir(before);
+}
+
 test("chairman:queue add on a ticket-only host", async () => {
   const on = ticketHost({ provider: "voice" });
   const added = await ran((io) => queue(["add", "--message=1", "--what=a", "--why=b", "--result-wanted=c"], { ...io, root: on.cwd, env: on.env, home: on.home, stdin: async () => "" }));
@@ -166,30 +204,27 @@ test("chairman:reply finds a ticket-only host without AGENT_ORG_HOST", async () 
   assert.doesNotMatch(refused.err, /telegram|ENOENT/);
 });
 
-/** Replaces `process.exit` with a throw of the code it was given and `process.stderr.write` with a capture into `captured`; returns what puts both back. */
-function trapExit(captured: { stderr: string }): () => void {
-  const exit = process.exit;
-  const write = process.stderr.write;
-  process.stderr.write = ((chunk: string) => { captured.stderr += chunk; return true; }) as typeof process.stderr.write;
-  process.exit = ((code?: number) => { throw Object.assign(new Error("exit"), { code }); }) as typeof process.exit;
-  return () => {
-    process.exit = exit;
-    process.stderr.write = write;
-  };
-}
-
 /** Runs `delivery` and says the code it exited with (undefined when it did not) and what it wrote to stderr. */
 async function exitOf(delivery: () => Promise<unknown>): Promise<{ code: number | undefined; stderr: string }> {
-  const captured = { stderr: "" };
-  const restore = trapExit(captured);
+  const trap = trapExit();
   try {
     await delivery();
-    return { code: undefined, ...captured };
+    return { code: undefined, stderr: trap.stderr() };
   } catch (error) {
-    return { code: (error as { code?: number }).code, ...captured };
+    return { code: (error as { code?: number }).code, stderr: trap.stderr() };
   } finally {
-    restore();
+    trap.restore();
   }
+}
+
+/** Replaces `process.exit` with a throw of the code it was given and `process.stderr.write` with a capture; says what was captured and puts both back. */
+function trapExit(): { stderr: () => string; restore: () => void } {
+  const exit = process.exit;
+  const write = process.stderr.write;
+  let captured = "";
+  process.stderr.write = ((chunk: string) => { captured += chunk; return true; }) as typeof process.stderr.write;
+  process.exit = ((code?: number) => { throw Object.assign(new Error("exit"), { code }); }) as typeof process.exit;
+  return { stderr: () => captured, restore: () => { process.exit = exit; process.stderr.write = write; } };
 }
 
 test("the two daily posters stop on a ticket-only host before reading any project", async () => {
