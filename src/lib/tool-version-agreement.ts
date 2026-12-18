@@ -182,12 +182,11 @@ async function main() {
  */
 export function readFacts(host: { tool: string; home?: string; primary?: string; projects: { id: string; checkout: string; }[]; }, { now = Date.now(), cycle, installed = installedLinkOf(host.home), memo }: { now?: number; cycle?: () => number; installed?: string | null; memo?: RunMemo; } = {}): { now: number; tags: string[] | null; newestCutAt: number | null; runners: RunnerFact[]; cycleMs: number; } {
   const { tags, newestCutAt } = readRemoteTags(host);
-  const runs = installed ?? null;
-  const toolRunner = runs !== null ? readInstalledTool(runs) : readToolCheckout(host);
+  const toolRunner = installed !== null ? readInstalledTool(installed) : readToolCheckout(host);
   const runners = [toolRunner, ...host.projects.flatMap((project) => worktreeFacts(project.checkout))];
   const primary = host.projects.find((project) => project.id === host.primary) ?? host.projects[0];
   if (primary !== undefined) runners.push(ciFact(primary.checkout, host.tool, memo));
-  const cycleMs = cycle !== undefined ? cycle() : runs !== null ? installedReleaseCycleMs() : shippedReleaseCycleMs();
+  const cycleMs = cycle !== undefined ? cycle() : installed !== null ? installedReleaseCycleMs() : shippedReleaseCycleMs();
   return { now, tags, newestCutAt, runners, cycleMs };
 }
 
