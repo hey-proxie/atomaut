@@ -553,12 +553,13 @@ const CLOSES_MENTIONED_PATTERN = new RegExp(`\\b${CLOSES_FIELD}\\b`, "i");
  * to close, and names its ticket as the tracker's words do: `Closes A11-127` when it completes the ticket, `Refs A11-127` and a `Partial:` line when it does not.
  * That is the grammar `pr:open` already holds a ticket's body to (`ticketClosesReport`), read with the tracker's default words, since CI holds no tracker and so
  * accepts any ticket-shaped name. A body whose row declaration reads ok is reported exactly as before; a body that names a ticket is judged as a ticket's. A body
- * that names neither keeps `closesDeclarationReport`'s MISSING or MALFORMED. `extractClosesDeclaration` is not changed: the readers that close or compare GitHub
+ * that names neither keeps `closesDeclarationReport`'s MISSING or MALFORMED. A row's `Closes: none — <reason>` declares no row to close, and a ticket's partial body carries it (HEY-185): when the body
+ * also names a ticket, the ticket's grammar judges it. `extractClosesDeclaration` is not changed: the readers that close or compare GitHub
  * rows still see a ticket's name as no row.
  */
 export function ciClosesReport(body: string | null | undefined): { ok: boolean; line: string; } {
   const row = closesDeclarationReport(body);
-  if (row.ok) return row;
+  if (row.ok && !row.line.startsWith("CLOSES: NONE")) return row;
   const ticket = namedTicketClosesReport(body ?? "", DEFAULT_KEYWORDS);
   return ticket === null ? row : { ok: ticket.ok, line: ticket.lines.join(" ") };
 }
