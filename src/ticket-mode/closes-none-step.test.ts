@@ -47,6 +47,7 @@ test("a Closes: none line with no Partial: line, beside Closes KEY, or beside a 
   assert.equal(ciClosesReport(noPartial).ok, false);
   const both = `Closes ${KEY}\nCloses: none — step 1 of 2 of ${KEY}; step 2 closes it\n`;
   assert.equal(ticketClosesReport(both, KEY, DEFAULT_KEYWORDS).ok, false);
+  assert.equal(ciClosesReport(both).ok, false);
   const nothing = `Refs ${KEY}\nCloses: none — reason\nPartial: none\n`;
   assert.match(ticketClosesReport(nothing, KEY, DEFAULT_KEYWORDS).lines.join(" "), /says nothing remains/);
   assert.equal(ciClosesReport(nothing).ok, false);
