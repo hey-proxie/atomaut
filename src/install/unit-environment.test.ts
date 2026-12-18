@@ -1,3 +1,4 @@
+// no-token: declaredGhAccount
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { COMMANDS } from "../commands.ts";

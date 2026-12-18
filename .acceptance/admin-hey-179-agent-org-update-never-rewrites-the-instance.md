@@ -5,5 +5,5 @@ The update runs the unit migration as a program of `<tool>/current` (`src/instal
 Acceptance:
 ```bash
 npx rstest run --config scripts/rstest/rstest.config.ts src/install/update-units.test.ts src/install/unit-environment.test.ts src/install/tool-migrate-environment.test.ts src/install/tool-migrate-launchd.test.ts src/install/update.test.ts src/install/update-safety.test.ts
-! grep -n "does not rewrite their plists" docs/guide/services.md
+test -z "$(grep -n "does not rewrite their plists" docs/guide/services.md)"
 ```
