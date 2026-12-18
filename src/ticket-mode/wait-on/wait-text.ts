@@ -9,12 +9,18 @@ const MINUTES_PER_HOUR = 60;
 
 const countOf = ({ done, total }: Progress, unit: string): string => `${done} of ${total} ${unit}`;
 
+/** What a board that cannot start the job service's client is told to change. */
+export const FLEET_COMMAND_HINT = "set tickets.fleetCommand to the job service's client";
+
+/** Whether an unreadable reading's reason, `why` (of a fleet job), is a failure to start the program (`spawn <program> ENOENT`), which only a setting mends. PURE. */
+export const isSpawnFailure = (why: string): boolean => /\bspawn\b.*\b(?:ENOENT|EACCES)\b/.test(why);
+
 /** An item as the card spells it: its subject, then its detail in brackets. */
 const itemOf = (reading: Reading, now: number): string => `${subjectOf(reading.wait)} (${detailOf(reading, now)})`;
 
 /** What a reading says in brackets after its item. PURE. */
 function detailOf(reading: Reading, now: number): string {
-  if (reading.status === "unreadable") return `could not read it: ${reading.why}`;
+  if (reading.status === "unreadable") return `could not read it: ${reading.why}${reading.wait.kind === "fleetJob" && isSpawnFailure(reading.why) ? `: ${FLEET_COMMAND_HINT}` : ""}`;
   if ("job" in reading) {
     const { job } = reading;
     if (reading.status === "finished") return "done";

@@ -71,6 +71,7 @@ const HOST = {
     reviewer: "atomic",
     pick: { team: "A11" },
     stallMinutes: 30,
+    fleetCommand: ["fleet"],
     overlapReserveMinutes: 30,
     filing: { afterHours: 6, dailyCap: 10 },
     idleFill: { enabled: true, perDay: 10 },

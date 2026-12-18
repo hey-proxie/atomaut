@@ -14,6 +14,14 @@ test("A11-236: a fleet job reads as the ticket shows it: pages done of total and
   assert.equal(waitText([job("123")], NOW), "Waiting on fleet job 123 (4 of 6 pages, about 20 min)");
 });
 
+test("HEY-187: a fleet job the board cannot start the client for says which setting to change, and other unreadable items do not", () => {
+  const unreadable = (wait: Reading["wait"], why: string): Reading => ({ wait, status: "unreadable", why });
+  assert.equal(waitText([unreadable({ kind: "fleetJob", id: "1" }, "fleet job status 1 failed: spawn fleet ENOENT")], NOW), "Waiting on fleet job 1 (could not read it: fleet job status 1 failed: spawn fleet ENOENT: set tickets.fleetCommand to the job service's client)");
+  assert.equal(waitText([unreadable({ kind: "fleetJob", id: "1" }, "fleet job status 1 did not answer in 30 s")], NOW), "Waiting on fleet job 1 (could not read it: fleet job status 1 did not answer in 30 s)");
+  assert.equal(waitText([unreadable({ kind: "fleetJob", id: "1" }, "ENOENT: no such file or directory, open package.json")], NOW), "Waiting on fleet job 1 (could not read it: ENOENT: no such file or directory, open package.json)", "an error of the client that did start is not a spawn failure");
+  assert.doesNotMatch(waitText([unreadable({ kind: "ciRun", repository: "a/b", runId: 9 }, "spawn gh ENOENT")], NOW), /fleetCommand/);
+});
+
 test("A11-245: the time left is rounded to 5 minutes, then to hours, so the text changes rarely", () => {
   const cases: [number, string | null][] = [[0, null], [-5, null], [1, "about 5 min"], [2, "about 5 min"], [3, "about 5 min"], [8, "about 10 min"], [20, "about 20 min"], [21, "about 20 min"], [23, "about 25 min"], [54, "about 55 min"], [58, "about 1 h"], [88, "about 1 h"],
     [60, "about 1 h"], [74, "about 1 h"], [89, "about 1 h"], [90, "about 2 h"], [148, "about 2 h"], [91, "about 2 h"], [180, "about 3 h"], [600, "about 10 h"]];
