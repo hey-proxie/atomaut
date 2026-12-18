@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { RUN_ROOT_ENV } from "../private-tmp.ts";
-import { GH_TOKEN_ENV, TEST_GH_GUARD_ENV } from "../test-run-gh.ts";
+import { GH_CREDENTIAL_ENV, TEST_GH_GUARD_ENV } from "../test-run-gh.ts";
 
 const UNDER_CONFIG = process.env[RUN_ROOT_ENV] ? false : "not run by scripts/rstest/rstest.config.ts (no private TMPDIR run root), which is what lays the guard";
 
@@ -21,5 +21,5 @@ test("in this run, `command -v gh` in a child process is the shim of the directo
 });
 
 test("this run carries no token variable for gh", () => {
-  for (const name of GH_TOKEN_ENV) assert.equal(process.env[name], undefined, name);
+  for (const name of GH_CREDENTIAL_ENV) assert.equal(process.env[name], undefined, name);
 });

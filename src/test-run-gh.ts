@@ -31,7 +31,7 @@ import { RUN_ROOT_ENV } from "./private-tmp.ts";
 /** The directory of the run's guard: it holds the shim (`gh`), the ledger and the empty config directory. The shim's directory is first on `PATH` while this names it. */
 export const TEST_GH_GUARD_ENV = "AGENT_ORG_TEST_GH_GUARD";
 /** The variables `gh` takes a credential from. The run carries none of them. */
-export const GH_TOKEN_ENV = ["GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"] as const;
+export const GH_CREDENTIAL_ENV = ["GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"] as const;
 
 const SHIM_NAME = "gh";
 const LEDGER_NAME = "ledger";
@@ -101,7 +101,7 @@ export function preloadRunGh(env: NodeJS.ProcessEnv = process.env): void {
 
 /** Take the variables `gh` reads a credential from out of `env`. */
 export function dropTokens(env: NodeJS.ProcessEnv): void {
-  for (const name of GH_TOKEN_ENV) Reflect.deleteProperty(env, name);
+  for (const name of GH_CREDENTIAL_ENV) Reflect.deleteProperty(env, name);
 }
 
 /** Whether `env` already has the guard of a run: the directory `TEST_GH_GUARD_ENV` names holds the shim, and is the first entry of `PATH`. */

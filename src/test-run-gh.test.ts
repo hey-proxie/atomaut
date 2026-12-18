@@ -10,7 +10,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { tmpDir } from "./lib/tmp-fixture.ts";
-import { GH_TOKEN_ENV, hasRunGh, layRunGh, type LaidGuard, preloadRunGh, readLedger, summaryLines, summaryOf, TEST_GH_GUARD_ENV } from "./test-run-gh.ts";
+import { GH_CREDENTIAL_ENV, hasRunGh, layRunGh, type LaidGuard, preloadRunGh, readLedger, summaryLines, summaryOf, TEST_GH_GUARD_ENV } from "./test-run-gh.ts";
 
 const SYSTEM_PATH = "/usr/bin:/bin";
 
@@ -89,9 +89,9 @@ test("a stub a test prepends to the inherited PATH is reached instead of the shi
 });
 
 test("the four token variables are absent from an environment that had them, and the guard names its directory", () => {
-  const tokens = Object.fromEntries(GH_TOKEN_ENV.map((name) => [name, "secret"]));
+  const tokens = Object.fromEntries(GH_CREDENTIAL_ENV.map((name) => [name, "secret"]));
   withGuard(recordingGh().dir, tokens, (env, guard) => {
-    for (const name of GH_TOKEN_ENV) assert.equal(env[name], undefined, name);
+    for (const name of GH_CREDENTIAL_ENV) assert.equal(env[name], undefined, name);
     assert.equal(env[TEST_GH_GUARD_ENV], guard.dir);
     assert.equal(env.GH_CONFIG_DIR, undefined);
     assert.equal(env.PATH?.split(delimiter)[0], guard.dir);
