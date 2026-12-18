@@ -4,7 +4,7 @@
 
 ## Reporting a vulnerability
 
-**Please do not open a public issue for a security problem.** Report it through GitHub's private vulnerability reporting for this repository: the **Security** tab, **Report a vulnerability**, so the report stays between you and the maintainers until a fix ships. If that option is not offered to you, open an issue asking for a security contact and stop there — do not post the vulnerability's detail publicly.
+**Please do not open a public issue for a security problem.** Report it through GitHub's private vulnerability reporting for this repository: the **Security** tab, **Report a vulnerability**, so the report stays between you and the maintainers until a fix ships. Private vulnerability reporting is enabled on this repository. If GitHub is unavailable to you, open an issue that says only that you have a security report and need a private contact — do not post the vulnerability's detail publicly.
 
 Say what you observed, the version or tag you tested (`vX.Y.Z`), and the steps to reproduce. A report that turns out not to be a vulnerability is fine; a vulnerability that went public first is not fixable for everyone who pinned an earlier tag.
 
