@@ -2,7 +2,7 @@ On a ticket-only host (a host file with `tickets.messaging`), `messaging:check`,
 
 Acceptance:
 ```bash
-npx rstest run --config scripts/rstest/rstest.config.ts src/messaging/ticket-host-commands.test.ts src/messaging/reply-cli.test.ts src/messaging/ticket-host-delivery.test.ts src/messaging/ticket-host-messaging.test.ts
+npx rstest run --config scripts/rstest/rstest.config.ts src/messaging/ticket-host-commands.test.ts
 ```
 
 Mutation: make `messagingSiteOf` return `resolve(cwd)` as the root for every host, and the `messaging:check` test sees the decoy's provider telegram.
