@@ -85,9 +85,14 @@ test("A11-442: a blocker the run was stopped for stays on the path while that wa
 const PULL = "https://github.com/a11ign/agent-org/pull/7";
 const MEMBER = "https://github.com/a11ign/agent-org/pull/8";
 
-test("A11-442: a run the board starts stacked on its blocker is still after it on the path: it starts on the blocker's open pull request, but merges after it", () => {
+test("HEY-184: a run recorded as stacked on its blocker is still after it on the path: it started on the blocker's open pull request, but merges after it; one not stacked waits, and is after it as well", () => {
   const base = entry("A-1", { phase: "finished", outcome: { kind: "ready-pr", prs: [{ repo: "a11ign/agent-org", url: PULL }] } });
-  const member = entry("A-2", { plannedRepo: "agent-org", blockers: [{ key: "A-1", state: "started", status: "In Review", branch: "a-1", pulls: { [PULL]: "open" } }] });
+  const blockers = [{ key: "A-1", state: "started", status: "In Review", branch: "a-1", pulls: { [PULL]: "open" } }];
+  const fresh = entry("A-2", { plannedRepo: "agent-org", blockers });
+  assert.deepEqual(stackedOn(fresh, [base, fresh]), [], "a run not stacked yet is not started stacked (HEY-184)");
+  assert.deepEqual(waitsOn(fresh, [base, fresh]).map(({ key }) => key), ["A-1"], "it waits for A-1 to merge");
+  assert.deepEqual(paths([base, fresh]), { "A-1": ["A-1", "A-2"], "A-2": ["A-1", "A-2"] });
+  const member = entry("A-2", { plannedRepo: "agent-org", blockers, stackBase: { key: "A-1", repo: "agent-org", branch: "a-1", sha: "abc" } });
   const entries = [base, member];
   assert.deepEqual(stackedOn(member, entries).map(({ key }) => key), ["A-1"], "the board shows it as Stacked on A-1");
   assert.deepEqual(waitsOn(member, entries), [], "and not as waiting on it");

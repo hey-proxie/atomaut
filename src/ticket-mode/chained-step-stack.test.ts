@@ -45,30 +45,38 @@ const chainedOf = (queue: Queue): Entry => queue.entries.find((entry) => entry.t
 const startedKeys = (queue: Queue): string[] => nextStarts(queue, 0, 4).map((entry) => entry.ticket.key);
 const baseOf = (queue: Queue) => stackedOn(chainedOf(queue), queue.entries).map(({ key, url, branch }) => ({ key, url, branch }));
 
-test("A11-557: a ticket chained on a blocker between steps starts on the blocker's step branch, with the pull request that step has open", () => {
-  const queue = readBy([trackerBlocker({ pulls: { [MERGED_STEP_PR]: "merged", [CURRENT_STEP_PR]: "open" } })], blockerRun(), chained());
-  assert.equal(chainedOf(queue).blockers?.[0].branch, STEP_12_BRANCH, "the board stacks on the branch of the step the blocker is on, and not the one branch the tracker names");
-  assert.deepEqual(startedKeys(queue), ["A11-528"], "it starts at once, while the blocker's step 12 is in review");
+test("HEY-184: a ticket chained on a blocker between steps waits for the step's pull request to merge; one recorded as stacked keeps its stack on the blocker's step branch, with the pull request that step has open", () => {
+  const read = [trackerBlocker({ pulls: { [MERGED_STEP_PR]: "merged", [CURRENT_STEP_PR]: "open" } })];
+  const fresh = readBy(read, blockerRun(), chained());
+  assert.equal(chainedOf(fresh).blockers?.[0].branch, STEP_12_BRANCH, "the blocker is read on the branch of the step it is on, and not the one branch the tracker names");
+  assert.deepEqual([startedKeys(fresh), baseOf(fresh)], [[], []], "a run not stacked yet starts no new stack: it waits while the blocker's step 12 is in review");
+  const queue = readBy(read, blockerRun(), chained({ stackBase: { key: "A11-523", repo: REPO, branch: STEP_12_BRANCH, sha: HEAD } }));
+  assert.deepEqual(startedKeys(queue), ["A11-528"], "a run recorded as stacked on it starts at once, while the blocker's step 12 is in review");
   assert.deepEqual(baseOf(queue), [{ key: "A11-523", url: CURRENT_STEP_PR, branch: STEP_12_BRANCH }]);
   assert.equal(stackNote(stackedOn(chainedOf(queue), queue.entries)), "Stacked on A11-523 #812");
   assert.equal(waitNote(chainedOf(queue), queue.entries), null, "and nothing holds it");
 });
 
-test("A11-557: a blocker between steps whose step branch is pushed with no pull request yet is stacked on at the branch alone; one with neither is waited for, and the card says what ends the wait", () => {
+test("A11-557: a blocker between steps whose step branch is pushed with no pull request yet is stacked on at the branch alone by a run recorded as stacked; one with neither is waited for, and the card says what ends the wait", () => {
   const read = [trackerBlocker()];
   const unpushed = readBy(read, blockerRun(), chained());
   assert.deepEqual([startedKeys(unpushed), baseOf(unpushed)], [[], []], "no branch of step 12 is pushed: nothing to build on");
   assert.equal(waitNote(chainedOf(unpushed), unpushed.entries), "Waits for A11-523 to push step 12's branch", "said as what the run waits for, in place of `(running)`");
-  const pushed = recordHeads(unpushed, new Map([["A11-528", new Map([["A11-523", HEAD]])]]));
-  assert.deepEqual(baseOf(pushed), [{ key: "A11-523", url: null, branch: STEP_12_BRANCH }], "the pushed branch is built on");
-  assert.deepEqual(startedKeys(pushed), ["A11-528"]);
-  assert.equal(waitNote(chainedOf(pushed), pushed.entries), null);
+  const heads = new Map([["A11-528", new Map([["A11-523", HEAD]])]]);
+  const pushed = recordHeads(unpushed, heads);
+  assert.deepEqual([startedKeys(pushed), baseOf(pushed)], [[], []], "HEY-184: a pushed branch alone is no longer built on by a run not stacked yet");
+  const kept = recordHeads(readBy(read, blockerRun(), chained({ stackBase: { key: "A11-523", repo: REPO, branch: STEP_12_BRANCH, sha: HEAD } })), heads);
+  assert.deepEqual(baseOf(kept), [{ key: "A11-523", url: null, branch: STEP_12_BRANCH }], "the pushed branch is built on by a run recorded as stacked on it");
+  assert.deepEqual(startedKeys(kept), ["A11-528"]);
+  assert.equal(waitNote(chainedOf(kept), kept.entries), null);
 });
 
-test("A11-557: a blocker that is no step of a plan is stacked on as before: its tracker branch, and its merged pull requests let it go", () => {
+test("HEY-184: a blocker that is no step of a plan is waited for by a run not stacked on it, and stacked on at its tracker branch by one recorded as stacked; its merged pull requests let it go", () => {
   const single = { ticket: { key: "A11-523", branch: FIRST_BRANCH }, phase: "running", plannedRepo: REPO } as unknown as Entry;
   const open = readBy([trackerBlocker({ pulls: { [CURRENT_STEP_PR]: "open" } })], single, chained());
-  assert.deepEqual(baseOf(open), [{ key: "A11-523", url: CURRENT_STEP_PR, branch: FIRST_BRANCH }], "the branch the tracker names");
+  assert.deepEqual(baseOf(open), [], "a run not stacked yet waits");
+  const stacked = readBy([trackerBlocker({ pulls: { [CURRENT_STEP_PR]: "open" } })], single, chained({ stackBase: { key: "A11-523", repo: REPO, branch: FIRST_BRANCH, sha: HEAD } }));
+  assert.deepEqual(baseOf(stacked), [{ key: "A11-523", url: CURRENT_STEP_PR, branch: FIRST_BRANCH }], "the branch the tracker names");
   const merged = readBy([trackerBlocker({ pulls: { [CURRENT_STEP_PR]: "merged" } })], { ...single, phase: "finished" } as Entry, chained({ blockersDeclared: { [CURRENT_STEP_PR]: [{ kind: "closes" }] } }));
   assert.deepEqual([baseOf(merged), waitNote(chainedOf(merged), merged.entries)], [[], null], "its work is on the default branch: it is no base, and no wait");
 });
@@ -86,20 +94,23 @@ test("A11-557: a ticket the planner said to wait for to merge still waits for th
   assert.equal(waitNote(chainedOf(queue), queue.entries), "Waits for A11-523 (running) to merge");
 });
 
-test("A11-557: a ticket chained on a blocker whose open pull request is itself stacked on an unmerged one waits for the stack to shorten (depth 2), and stacks once that merged", () => {
+test("A11-557: a ticket chained on a blocker whose open pull request is itself stacked on an unmerged one says it waits for the stack to shorten (depth 2); once that merged it waits for the blocker, and a run recorded as stacked starts", () => {
   const read = [trackerBlocker({ pulls: { [MERGED_STEP_PR]: "merged", [CURRENT_STEP_PR]: "open" } })];
   const stackedOnStep = { step: 11, repo: REPO, url: MERGED_STEP_PR, branch: STEP_11_BRANCH, head: HEAD };
   const full = readBy(read, blockerRun({ stepBase: stackedOnStep }), chained());
   assert.deepEqual([startedKeys(full), baseOf(full)], [[], []], "three deep: not built");
   assert.equal(waitNote(chainedOf(full), full.entries), "Waits for A11-523's stack to shorten: a stack is at most 2 deep");
   const shortened = readBy(read, blockerRun({ stepBase: { ...stackedOnStep, ended: "merged" } }), chained());
-  assert.deepEqual(startedKeys(shortened), ["A11-528"], "step 11 merged: the blocker's pull request is on the default branch, and a stack on it is two deep");
-  assert.equal(waitNote(chainedOf(shortened), shortened.entries), null);
+  assert.deepEqual(startedKeys(shortened), [], "HEY-184: step 11 merged, but a run not stacked yet starts no new stack: it waits for the blocker's merge, not for the stack to shorten");
+  assert.notEqual(waitNote(chainedOf(shortened), shortened.entries), null);
+  const keptShort = readBy(read, blockerRun({ stepBase: { ...stackedOnStep, ended: "merged" } }), chained({ stackBase: { key: "A11-523", repo: REPO, branch: STEP_12_BRANCH, sha: HEAD } }));
+  assert.deepEqual(startedKeys(keptShort), ["A11-528"], "a run recorded as stacked on it starts: step 11 merged, so a stack on the blocker is two deep");
+  assert.equal(waitNote(chainedOf(keptShort), keptShort.entries), null);
   const below = { key: "A11-519", state: "started", status: "In Progress", branch: "a11-519-x", pulls: { [fakePullUrl(SLUG, 700)]: "open" } };
   const onBlocker = readBy(read, blockerRun({ blockers: [below] }), chained());
   assert.equal(waitNote(chainedOf(onBlocker), onBlocker.entries), "Waits for A11-523's stack to shorten: a stack is at most 2 deep", "a blocker stacked on another ticket's open pull request is as deep");
   const merged = readBy(read, blockerRun({ blockers: [{ ...below, pulls: { [fakePullUrl(SLUG, 700)]: "merged" } }] }), chained());
-  assert.equal(waitNote(chainedOf(merged), merged.entries), null, "that one merged");
+  assert.equal(waitNote(chainedOf(merged), merged.entries), "Waits for A11-523 (running)", "that one merged: no stack is too deep, and the run waits for the blocker itself (HEY-184)");
 });
 
 test("A11-557: the blockers of a queued run follow the blocker's run to its next step, and the head read of the earlier branch is dropped", () => {

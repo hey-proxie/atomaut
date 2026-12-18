@@ -24,6 +24,7 @@ import { ticketDir, ticketFolder } from "./ticket-paths.ts";
 import { READY_FILE } from "./worker-files.ts";
 import { LOCAL_REVIEW_FILE, LOCAL_REVIEW_RECORD_FILE, localReviewCheck, readLocalReviews, type LocalReviewRecord } from "./local-review-record.ts";
 import { hostSettingsOf, TICKET_ENV } from "./worktree-command.ts";
+import { baseRefusal, defaultBranchOf, namedBaseOf } from "./pr-base-rule.ts";
 import { gateHelpers } from "../plugins/reviewing-gate.ts";
 
 /**
@@ -180,6 +181,8 @@ export function ticketChecks(mode: string, rest: string[], body: string, ticket:
   if (owner !== null) return { refusal: owner, notes: [] };
   const draft = ticketDraftRefusal(mode, rest, ticket);
   if (draft !== null) return { refusal: draft, notes: [] };
+  const stacked = ticketBaseRefusal(mode, rest, git);
+  if (stacked !== null) return { refusal: stacked, notes: [] };
   const notes: string[] = [];
   const reviewed = localReviewStep(mode, body, ticket, { git, base });
   if (reviewed.note !== null) notes.push(reviewed.note);
@@ -208,6 +211,16 @@ function ownerRefusal(ticket: TicketContext, git: (args: string[]) => string): s
   const where = branch === null ? "a checkout git could not read" : branch === "HEAD" ? "a detached HEAD" : `\`${branch}\``;
   return `pr-open: REFUSED -- ${ticket.key}'s branch is \`${ticket.branch}\`, but this working tree is on ${where}. Run pr:open from that branch's worktree. `
     + "Nothing was sent to GitHub (A11-74).";
+}
+
+/**
+ * THE BASE (HEY-184): a ticket run's pull request is based on the repository's default branch, read in the tree `git` runs in. A `--base` among the `rest` of the args handed to `gh pr <mode>` (`mode` is `create` or `edit`) that names another branch makes GitHub treat the pull request as a stack, which it will not
+ * auto-merge, so a create or an edit of one is refused and says to rebase onto the default branch. `null` is "go on".
+ */
+export function ticketBaseRefusal(mode: string, rest: string[], git: (args: string[]) => string): string | null {
+  const named = mode === "create" || mode === "edit" ? namedBaseOf(rest) : null;
+  const why = named === null ? null : baseRefusal(named, defaultBranchOf(git));
+  return why === null ? null : `pr-open: REFUSED -- ${why} Nothing was sent to GitHub (HEY-184).`;
 }
 
 /**

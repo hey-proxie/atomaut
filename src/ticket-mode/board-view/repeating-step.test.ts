@@ -79,10 +79,11 @@ test("HEY-140: once the loop's last pass names the next step, that step is queue
   assert.deepEqual([next.step.step, next.step.of], [3, 4], "step 3 finished, so step 4 is queued");
 });
 
-test("HEY-140: an open green pass stacks no step above it, as a numbered step's would", () => {
+test("HEY-184: an open green pass queues no step above it, and a numbered step's does not either: the board stacks no step on an open pull request", () => {
   const open = { pullStates: { [URL]: "open" }, pullHeads: { [URL]: { head: "abc1234", red: [], pending: [] } } };
-  assert.deepEqual(stackedStepRuns(queueOf(mergedRun("step 3 of 4", open))).map(({ step }) => step.step), [3], "the control: a numbered step is stacked on");
+  assert.deepEqual(stackedStepRuns(queueOf(mergedRun("step 3 of 4", open))), [], "a numbered step is no longer stacked on (HEY-184)");
   assert.deepEqual(stackedStepRuns(queueOf(mergedRun(passWords(1), open))), []);
+  assert.deepEqual(nextStepRuns(queueOf(mergedRun("step 3 of 4: the docs remain"))).map(({ step }) => step.step), [3], "the control: the step is queued once its pass merged");
 });
 
 test("HEY-140: a run between passes that was once marked as waiting on a ticket waits for no ticket: its pull requests merged, so no round is owed", () => {

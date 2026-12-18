@@ -57,6 +57,9 @@ const gitFor = ({ branch = BRANCH, top = TREE, files = [CHANGED], added = [ACCEP
     return "abc1234";
   };
 
+/** The `git` of {@link gitFor} that also reads `origin/HEAD` as `originHead`. */
+const gitWithOriginHead = (originHead: string) => (args: string[]): string => (args[0] === "symbolic-ref" ? originHead : gitFor()(args));
+
 /** `main` in a ticket run, with the seams a test drives, and what it sent and said. */
 function open(args: string[], over: Partial<Parameters<typeof main>[1]> = {}) {
   const sent: string[][] = [];
@@ -491,14 +494,41 @@ test("A11-74 control: a GitHub-row create with Closes #N still reads its row's R
 /** A local review recorded at `head` with `verdict`, as `ticket:review-local` writes one. */
 const localReviewAt = (head: string, verdict: "convinced" | "not convinced" | null = "convinced") => ({ record: { head, base: "origin/main", verdict, at: "2026-11-14T00:00:00.000Z", review: "/r.md" } });
 
+test("HEY-184: a ticket run's pull request is based on the default branch: another base is refused, with what to do, and nothing is sent", () => {
+  const stacked = open(["--body", BODY, "--base", "admin/a11-1-lower"]);
+  assert.equal(stacked.code, EXIT_NOTHING_SENT);
+  assert.deepEqual(stacked.sent, [], "nothing reached GitHub");
+  assert.match(stacked.refused, /based on the default branch `main`, not `admin\/a11-1-lower`/);
+  assert.match(stacked.refused, /git fetch origin && git rebase origin\/main/, "it says to rebase onto the default branch");
+  assert.match(stacked.refused, /"waitingOn": \[\{ "pullRequest": "<url>" \}\]/, "and to wait on the pull request the work needs");
+  const inline = open(["--body", BODY, "--base=admin/a11-1-lower"]);
+  assert.equal(inline.code, EXIT_NOTHING_SENT, "the `--base=` spelling too");
+  const short = open(["--body", BODY, "-B", "admin/a11-1-lower"]);
+  assert.equal(short.code, EXIT_NOTHING_SENT, "and `-B`");
+  const editRefused: string[] = [];
+  const edit = main(["edit", "7", "--body", BODY, "--base", "admin/a11-1-lower"], { ticket: ticket(), git: gitFor(), prHead: () => ({ ref: BRANCH, oid: "abc1234" }), run: () => undefined, out: () => undefined, err: (line) => { editRefused.push(line); }, login: () => "a11ign-ai-workers" });
+  assert.equal(edit, EXIT_NOTHING_SENT, "an edit that moves a pull request onto another branch is refused as well");
+  assert.match(editRefused.join(""), /based on the default branch `main`/);
+});
+
+test("HEY-184: the default branch is the one origin/HEAD names, and a create with no base, or with that base, is sent", () => {
+  assert.equal(open(["--body", BODY, "--base", "main"]).code, 0, "POSITIVE CONTROL: --base main");
+  assert.equal(open(["--body", BODY]).code, 0, "no --base");
+  const develop = (base: string[]) => open(["--body", BODY, ...base], { git: gitWithOriginHead("origin/develop") });
+  assert.equal(develop(["--base", "develop"]).code, 0, "a repository whose default branch is develop opens on it");
+  const onMain = develop(["--base", "main"]);
+  assert.equal(onMain.code, EXIT_NOTHING_SENT, "and main is then another branch");
+  assert.match(onMain.refused, /default branch `develop`, not `main`/);
+});
+
 test("A11-440: with the local review on, a create with no review, or a review of an earlier commit, is refused and nothing is sent", () => {
   const none = open(["--body", BODY], { ticket: ticket({ localReview: { record: null } }) });
   assert.equal(none.code, EXIT_NOTHING_SENT);
   assert.deepEqual(none.sent, [], "nothing reached GitHub");
   assert.match(none.refused, /no review of this tree ran for A11-74\. Run `agent-org ticket:review-local`/);
   const otherBase = open(["--body", BODY, "--base", "admin/a11-1-lower"], { ticket: ticket({ localReview: localReviewAt("abc1234") }) });
-  assert.equal(otherBase.code, EXIT_NOTHING_SENT, "a review of the diff against main does not cover a create stacked on another branch");
-  assert.match(otherBase.refused, /read the diff against origin\/main, and this pull request's diff is against origin\/admin\/a11-1-lower/);
+  assert.equal(otherBase.code, EXIT_NOTHING_SENT, "a create stacked on another branch is refused, whatever was reviewed (HEY-184)");
+  assert.match(otherBase.refused, /based on the default branch `main`, not `admin\/a11-1-lower`/);
   const stale = open(["--body", BODY], { ticket: ticket({ localReview: localReviewAt("0123456789") }) });
   assert.equal(stale.code, EXIT_NOTHING_SENT);
   assert.match(stale.refused, /last local review of this tree was at 01234567, and it is now at abc1234/);
