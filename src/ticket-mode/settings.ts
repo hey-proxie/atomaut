@@ -30,6 +30,7 @@ import { TicketSettingsRefusal } from "./settings-refusal.ts";
 import { hasTicketOnlyShape } from "./ticket-only-shape.ts";
 import { DEFAULT_PUBLISH_WHEN, PUBLISH_WHEN, type PublishWhen } from "./board-view/publish-when.ts";
 import { defaultTakenStates } from "./pick-taken.ts";
+import { DEFAULT_FLEET_COMMAND } from "./wait-on/wait-read.ts";
 import { randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";
@@ -165,6 +166,11 @@ export type TicketSettings = Readonly<{
    * should have woken it by then. Marking it ends nothing. 30 by default.
    */
   stallMinutes: number;
+  /**
+   * The job service's client, as the argv prefix the board runs before `job status <id> --json` to read a fleet job a worker waits on (`tickets.fleetCommand`, HEY-187). `["fleet"]` by default. A host whose client is a checkout's script
+   * sets it to say how to run that, such as `["pnpm", "--silent", "--dir", "/root/control", "run", "fleet", "--"]`.
+   */
+  fleetCommand: readonly string[];
   /**
    * How many minutes a queued run may wait on the files another run holds before it holds a reservation on its own files (A11-556): no newer queued run whose files overlap them starts ahead of it. 30 by default.
    */
@@ -445,6 +451,7 @@ export function parseTicketSettings(host: unknown, home: string = homedir(), mac
     publishWhen: publishWhenOf(publish),
     pick: pickOf(tickets.pick),
     ...workerLimitsOf(tickets),
+    fleetCommand: fleetCommandOf(tickets.fleetCommand),
     // Where the tailnet ports were read before they moved to the exposure plugin: a value no exposure could serve on is still refused after the fields before it.
     ...refuseUnservablePorts(settingOf(exposure, "tailnetPorts")),
     stackRequired: stack.value ?? true,
@@ -851,6 +858,18 @@ function workerLimitsOf(tickets: Readonly<Record<string, unknown>>): Pick<Ticket
     ...ciLimitsOf(tickets),
     updateMaxDeferHours: positiveInteger(tickets.updateMaxDeferHours, "tickets.updateMaxDeferHours", 2),
   };
+}
+
+/**
+ * `tickets.fleetCommand`: absent (the bare `fleet`), or a non-empty list of non-empty strings, the argv the board runs before `job status <id> --json`. Anything else is refused by name (HEY-187).
+ * @param value the setting as the host file holds it
+ */
+function fleetCommandOf(value: unknown): readonly string[] {
+  if (value === undefined) return DEFAULT_FLEET_COMMAND;
+  if (!Array.isArray(value) || value.length === 0 || value.some((part) => typeof part !== "string" || part.trim() === "")) {
+    throw new TicketSettingsRefusal("tickets.fleetCommand", `must be a non-empty list of non-empty strings, the job service's client as a command, such as ["fleet"], not ${JSON.stringify(value)}`);
+  }
+  return Object.freeze([...value] as string[]);
 }
 
 /**

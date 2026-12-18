@@ -203,6 +203,22 @@ test("A11-245: the fleet program is run with no shell, answers what it printed, 
   for (const id of ["--help", "-h", "a b", ""]) await assert.rejects(refusing(id), /is not a fleet job ID/, `an ID of ${JSON.stringify(id)} is never handed to the program`);
 });
 
+test("HEY-187: the client is the host's command: its own arguments come first, and a pnpm banner before the JSON is read past", async () => {
+  const dir = tmpDir("wait-read-command-");
+  const script = join(dir, "client.sh");
+  writeFileSync(script, '#!/bin/sh\necho "> control@0.0.0 fleet"\necho\necho "{\\"state\\":\\"done\\",\\"results\\":\\"/srv/r\\",\\"args\\":\\"$*\\"}"\n');
+  chmodSync(script, 0o755);
+  const text = await fleetJobStatusVia({ command: [script, "--silent", "run", "fleet", "--"], env: { PATH: "" } })("fj-1");
+  assert.equal(JSON.parse(text.slice(text.indexOf("{"))).args, "--silent run fleet -- job status fj-1 --json", "the prefix, then job status <id> --json");
+  const via = (output: string): Promise<Reading> => readWait({ kind: "fleetJob", id: "fj-1" }, { ...seamsOf({}).seams, fleetJobStatus: async () => output });
+  assert.equal((await via(text)).status, "finished", "a banner, a blank line, then the JSON");
+  assert.equal((await via('> control@0.0.0 fleet\n> node cli.ts job status fj-1 --json\n\n{\n  "state": "running"\n}\n')).status, "pending", "a status over several lines");
+  assert.equal((await via("> control@0.0.0 fleet\nno job here")).status, "unreadable", "text with no line that starts with { is unreadable");
+  assert.equal((await via('> banner\n{"state": ')).status, "unreadable", "a cut-off status is unreadable");
+  assert.equal((await via('> banner\n{"nostate":1}')).status, "unreadable", "JSON with no state is unreadable");
+  await assert.rejects(fleetJobStatusVia({ command: ["/nonexistent/client"] })("fj-1"), /failed: spawn \/nonexistent\/client ENOENT/, "a command that cannot start says why");
+});
+
 test("A11-275: an ask for the person's session is pending until the board holds its result, and then finished with it", async () => {
   const ask = "run `agent-org update` on the Mac";
   const wait: Wait = { kind: "session", ask };

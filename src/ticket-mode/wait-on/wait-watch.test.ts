@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
 import type { WaitSeams } from "./wait-read.ts";
-import { POLL_EVERY_MS, judgedWait, pollWhenDue, type WaitPolls } from "./wait-watch.ts";
+import { POLL_EVERY_MS, UNREADABLE_SAID_AFTER, judgedWait, pollWhenDue, type WaitPolls } from "./wait-watch.ts";
 
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 const note = (over: Partial<WorkingNote> = {}): WorkingNote => ({ reason: "r", at: 1000, waits: [{ kind: "fleetJob", id: "fj-1" }, { kind: "fleetJob", id: "fj-2" }], ...over });
@@ -64,4 +64,33 @@ test("A11-245: nothing is read for a note with no declared wait, one already wok
   assert.ok(polls.has("t-1"));
   pollWhenDue(polls, "t-1", { reason: "r", at: 1000 }, () => 0, stubs);
   assert.equal(polls.has("t-1"), false, "a run that no longer declares a wait holds no reading");
+});
+
+test("HEY-187: an item unreadable three reads in a row is said once, a read that works starts the count again, and a throwing log loses nothing", async () => {
+  const polls: WaitPolls = new Map();
+  let clock = 0;
+  let broken = true;
+  const stubs: WaitSeams = { codeHost: {} as WaitSeams["codeHost"], source: {}, fleetJobStatus: async (id) => { if (broken) throw new Error(`spawn fleet ENOENT for ${id}`); return JSON.stringify({ state: "running" }); } };
+  const one = note({ waits: [{ kind: "fleetJob", id: "fj-1" }] });
+  const said: string[] = [];
+  const read = async () => { pollWhenDue(polls, "t-1", one, () => clock, stubs, (wait, why) => said.push(`${wait.kind}: ${why}`)); await flush(); clock += POLL_EVERY_MS; };
+  for (let reads = 1; reads < UNREADABLE_SAID_AFTER; reads += 1) await read();
+  assert.deepEqual(said, [], "two in a row: not said");
+  await read();
+  assert.deepEqual(said, ["fleetJob: spawn fleet ENOENT for fj-1"], "the third says it, with why");
+  for (let reads = 0; reads < 5; reads += 1) await read();
+  assert.equal(said.length, 1, "said once for the note, however long it stays unreadable");
+  broken = false;
+  await read();
+  assert.equal(judgedWait(polls, "t-1", one)?.verdict.outcome, "pending", "a read that works is pending, as before");
+  const quiet = new Map<string, number>();
+  const again = async (when: () => boolean) => { broken = when(); pollWhenDue(polls, "t-2", one, () => clock, stubs, () => { quiet.set("said", (quiet.get("said") ?? 0) + 1); throw new Error("the log is closed"); }); await flush(); clock += POLL_EVERY_MS; };
+  await again(() => true);
+  await again(() => false);
+  await again(() => true);
+  await again(() => true);
+  assert.equal(quiet.get("said") ?? 0, 0, "a read that worked between them starts the count again: two and two is not three in a row");
+  await again(() => true);
+  assert.equal(quiet.get("said"), 1, "three in a row after it says");
+  assert.equal(judgedWait(polls, "t-2", one)?.verdict.outcome, "pending", "the log that throws does not lose the reading");
 });

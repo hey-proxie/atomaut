@@ -5,13 +5,19 @@ import { MAX_WAKE_TRIES } from "./wait-note.ts";
 import { type WaitSeams, readWaits } from "./wait-read.ts";
 import { type Judged, judgeWaits } from "./wait-verdict.ts";
 import { waitText } from "./wait-text.ts";
-import { type Reading, waitKey } from "./wait-types.ts";
+import { type Reading, type Wait, waitKey } from "./wait-types.ts";
 
 /** The least time between two reads of the same run's unfinished items: one minute. */
 export const POLL_EVERY_MS = 60_000;
 
-/** What the board last read of one run's declared wait, for the note written at `noteAt`. `judged` is the last COMPLETED reading, and `startedAt` when the last read began (a read still under way is `running`). */
-type WaitPoll = { noteAt: number; readings: ReadonlyMap<string, Reading>; judged: Judged | null; startedAt: number | null; running: boolean };
+/** How many reads of one item in a row may be unreadable before the board says so, once: about 3 minutes at {@link POLL_EVERY_MS}. */
+export const UNREADABLE_SAID_AFTER = 3;
+
+/** What the board last read of one run's declared wait, for the note written at `noteAt`. `judged` is the last COMPLETED reading, and `startedAt` when the last read began (a read still under way is `running`). `unreadable` counts each item's reads in a row that said nothing, and `said` holds the items the board has already said so of. */
+type WaitPoll = { noteAt: number; readings: ReadonlyMap<string, Reading>; judged: Judged | null; startedAt: number | null; running: boolean; unreadable: Map<string, number>; said: Set<string> };
+
+/** Called once for an item that has been unreadable {@link UNREADABLE_SAID_AFTER} reads in a row, with the item and why. */
+export type SaidUnreadable = (wait: Wait, why: string) => void;
 
 /** The polls the board holds, by the run's herdr name: in memory, so a restart reads afresh and the note's own `woke` says whether the worker was already told. */
 export type WaitPolls = Map<string, WaitPoll>;
@@ -33,9 +39,9 @@ const needsReading = (note: WorkingNote): boolean => {
 
 /**
  * Starts a read of a run's declared wait when one is due: the note declares events and has not woken its worker, no read is under way, and a minute has passed since the last began. Call it only while the run's agent is
- * idle or done. It returns at once; the reading is there for a later tick through {@link judgedWait}. A run with no wait to read drops what was held for it.
+ * idle or done. `say` is told, once, of an item unreadable {@link UNREADABLE_SAID_AFTER} reads in a row. It returns at once; the reading is there for a later tick through {@link judgedWait}. A run with no wait to read drops what was held for it.
  */
-export function pollWhenDue(polls: WaitPolls, name: string, note: WorkingNote, clock: () => number, seams: WaitSeams): void {
+export function pollWhenDue(polls: WaitPolls, name: string, note: WorkingNote, clock: () => number, seams: WaitSeams, say: SaidUnreadable = () => undefined): void {
   const { waits } = note;
   if (waits === undefined) return void polls.delete(name);
   if (!needsReading(note)) return;
@@ -47,15 +53,40 @@ export function pollWhenDue(polls: WaitPolls, name: string, note: WorkingNote, c
   // `readWaits` never rejects (an item it cannot read is `unreadable`); the catch keeps a defect in this folder's own code from becoming an unhandled rejection that stops the board.
   void readWaits(waits, poll.readings, seams).then((readings) => {
     poll.readings = new Map(readings.map((reading) => [waitKey(reading.wait), reading]));
+    countUnreadable(poll, readings, say);
     poll.judged = { verdict: judgeWaits(readings), readAt: now, text: waitText(readings, clock()) };
   }).catch(() => undefined).finally(() => { poll.running = false; });
 }
+
+/** Counts each item's unreadable reads in a row in `poll` from `readings`, and says once, through `say`, of an item that reaches {@link UNREADABLE_SAID_AFTER}. A read that is anything else starts the count again. */
+function countUnreadable(poll: WaitPoll, readings: readonly Reading[], say: SaidUnreadable): void {
+  for (const reading of readings) countOne(poll, reading, say);
+}
+
+function countOne(poll: WaitPoll, reading: Reading, say: SaidUnreadable): void {
+  const key = waitKey(reading.wait);
+  if (reading.status !== "unreadable") return void poll.unreadable.delete(key);
+  const count = (poll.unreadable.get(key) ?? 0) + 1;
+  poll.unreadable.set(key, count);
+  if (count < UNREADABLE_SAID_AFTER || poll.said.has(key)) return;
+  poll.said.add(key);
+  withoutFailing(() => say(reading.wait, reading.why));
+}
+
+/** Runs `act` and drops what it throws: the log is the board's, and a line it cannot write must not lose a reading. */
+const withoutFailing = (act: () => void): void => {
+  try {
+    act();
+  } catch {
+    return undefined;
+  }
+};
 
 /** The poll held for a note: the one for this note, or a fresh one that replaces any held for an earlier note. */
 function pollFor(polls: WaitPolls, name: string, note: Pick<WorkingNote, "at">): WaitPoll {
   const held = polls.get(name);
   if (held?.noteAt === note.at) return held;
-  const fresh: WaitPoll = { noteAt: note.at, readings: new Map(), judged: null, startedAt: null, running: false };
+  const fresh: WaitPoll = { noteAt: note.at, readings: new Map(), judged: null, startedAt: null, running: false, unreadable: new Map(), said: new Set() };
   polls.set(name, fresh);
   return fresh;
 }

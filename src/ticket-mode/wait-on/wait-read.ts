@@ -1,5 +1,5 @@
 // A leaf of ticket mode, run by no command: one read of each kind of event a worker may declare it waits on (A11-245). Every seam is handed in, so a test answers it and the board's pool supplies the real ones: the code host for CI runs
-// and pull requests, the tracker for tickets, and the `fleet` program for fleet jobs. ONE CALL PER UNFINISHED ITEM; an item already read as finished or failed is not read again. A read that says nothing, throws or runs out of time is
+// and pull requests, the tracker for tickets, and the job service's client (`tickets.fleetCommand`, `fleet` by default) for fleet jobs. ONE CALL PER UNFINISHED ITEM; an item already read as finished or failed is not read again. A read that says nothing, throws or runs out of time is
 // `unreadable`, never a verdict. Nothing here throws. The fleet and tracker reads are cut after {@link READ_TIMEOUT_MS}; the code host's reads are synchronous (its contract), so they cannot be cut and are bounded by its own `gh` timeout.
 import { execFile } from "node:child_process";
 import type { CodeHost, ReviewState } from "../../plugins/contracts/code-host.ts";
@@ -24,15 +24,19 @@ export type WaitSeams = Readonly<{
   readTimeoutMs?: number;
 }>;
 
-/** What running the program may be given besides the job: how long it may run, and the environment it runs in (a test puts a stub `fleet` on its `PATH`). */
-export type FleetRun = Readonly<{ timeoutMs?: number; env?: NodeJS.ProcessEnv }>;
+/** The program that is the job service's client, as an argv prefix: `tickets.fleetCommand`. A bare `fleet` unless a host says otherwise. */
+export const DEFAULT_FLEET_COMMAND: readonly string[] = Object.freeze(["fleet"]);
 
-/** Runs `fleet job status <id> --json` (no shell) and answers what it printed. Rejects, saying so, when it exits non-zero, cannot start or outlives its timeout. */
-export function fleetJobStatusVia({ timeoutMs = READ_TIMEOUT_MS, env = process.env }: FleetRun = {}): (id: string) => Promise<string> {
+/** What running the program may be given besides the job: the client's argv prefix (`tickets.fleetCommand`), how long it may run, and the environment it runs in (a test puts a stub client on its `PATH`). */
+export type FleetRun = Readonly<{ command?: readonly string[]; timeoutMs?: number; env?: NodeJS.ProcessEnv }>;
+
+/** Runs `command` (`fleet` unless the host sets `tickets.fleetCommand`) with `job status <id> --json` (no shell) and answers what it printed, in `env`. Rejects, saying so, when it exits non-zero, cannot start or outlives `timeoutMs`. */
+export function fleetJobStatusVia({ command = DEFAULT_FLEET_COMMAND, timeoutMs = READ_TIMEOUT_MS, env = process.env }: FleetRun = {}): (id: string) => Promise<string> {
+  const [program = "fleet", ...prefix] = command;
   return (id) => new Promise((resolve, reject) => {
     // The ID is checked again here: it is handed to a program, and a `Wait` that was built or restored without the shape check must not be read as an option.
     if (!isFleetJobId(id)) return reject(new Error(`${JSON.stringify(id)} is not a fleet job ID`));
-    execFile("fleet", ["job", "status", id, "--json"], { encoding: "utf8", timeout: timeoutMs, killSignal: "SIGKILL", env }, (error, stdout, stderr) => {
+    execFile(program, [...prefix, "job", "status", id, "--json"], { encoding: "utf8", timeout: timeoutMs, killSignal: "SIGKILL", env }, (error, stdout, stderr) => {
       if (error === null) return resolve(stdout);
       const cut = (error as NodeJS.ErrnoException & { killed?: boolean }).killed === true;
       reject(new Error(cut ? `fleet job status ${id} did not answer in ${timeoutMs / MS_PER_SECOND} s` : `fleet job status ${id} failed: ${firstLine(stderr) || firstLine(error.message)}`));
@@ -101,15 +105,24 @@ async function readFleetJob(wait: FleetJobWait, seams: WaitSeams): Promise<Readi
 
 /** The job service's status, read as far as it is understood: fields it does not know are ignored (A11-243 had not fixed their names when this was written). Null when the text is not a status with a state. */
 function jobFactsOf(text: string): JobFacts | null {
-  let answer: unknown;
-  try {
-    answer = JSON.parse(text);
-  } catch {
-    return null;
-  }
+  const answer = parsedStatus(text);
   if (!isObject(answer) || textOf(answer.state) === null) return null;
   const finish = typeof answer.estimatedFinish === "string" ? Date.parse(answer.estimatedFinish) : Number.NaN;
   return { state: textOf(answer.state)!, reason: textOf(answer.reason), results: textOf(answer.results) ?? textOf(answer.resultsPath), progress: progressOf(answer), estimatedFinish: Number.isFinite(finish) ? finish : null };
+}
+
+const parseOrUndefined = (text: string): unknown => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+};
+
+/** What the client printed in `text`, as JSON: the whole of it, or else from the first line that starts with `{` (a `pnpm run` banner comes before the JSON unless it is given `--silent`). Undefined when neither parses. */
+function parsedStatus(text: string): unknown {
+  const start = text.search(/^\{/m);
+  return parseOrUndefined(text) ?? (start < 0 ? undefined : parseOrUndefined(text.slice(start)));
 }
 
 /** A job's progress: `{ done, total }`, or the sum of per-box `{ done, total }` given as a list or as an object by box name. Null when the answer holds neither. */

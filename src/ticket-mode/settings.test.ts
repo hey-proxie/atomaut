@@ -68,6 +68,7 @@ test("the `tickets` block and `stateDir` override the defaults", () => {
     publishWhen: "ready-to-merge",
     pick: "assigned",
     stallMinutes: 30,
+    fleetCommand: ["fleet"],
     overlapReserveMinutes: 30,
     stallTimeoutHours: { run: 3, pull: 3 },
     filing: { afterHours: 6, dailyCap: 10 },
@@ -359,6 +360,15 @@ test("A11-80: a machine names how long a working run may sit idle before the boa
   assert.equal(parseTicketSettings({ clones }, "/home/me").stallMinutes, 30);
   assert.equal(parseTicketSettings({ clones, tickets: { stallMinutes: 90 } }, "/home/me").stallMinutes, 90);
   assert.throws(() => parseTicketSettings({ clones, tickets: { stallMinutes: 0 } }), /`tickets\.stallMinutes` in the host file must be a whole number of 1 or more, not 0/);
+});
+
+test("HEY-187: tickets.fleetCommand is the job service's client as a list: the bare fleet by default, a non-empty list of non-empty strings otherwise, refused by name", () => {
+  assert.deepEqual(parseTicketSettings({ clones }, "/home/me").fleetCommand, ["fleet"]);
+  const command = ["pnpm", "--silent", "--dir", "/root/control", "run", "fleet", "--"];
+  assert.deepEqual(parseTicketSettings({ clones, tickets: { fleetCommand: command } }, "/home/me").fleetCommand, command);
+  for (const fleetCommand of [[], "fleet", [""], ["pnpm", " "], ["pnpm", 3], null, {}]) {
+    assert.throws(() => parseTicketSettings({ clones, tickets: { fleetCommand } }, "/home/me"), /`tickets\.fleetCommand` in the host file must be a non-empty list of non-empty strings/, JSON.stringify(fleetCommand));
+  }
 });
 
 test("A11-552: tickets.stallTimeoutHours defaults to 3 hours for a run and for a pull request, and each kind is set on its own", () => {

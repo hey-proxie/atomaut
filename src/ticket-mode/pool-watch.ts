@@ -30,7 +30,8 @@ import { sessionResultsFrom } from "./session-answers.ts";
 import { fleetJobStatusVia, type WaitSeams } from "./wait-on/wait-read.ts";
 import { judgedWait, pollWhenDue } from "./wait-on/wait-watch.ts";
 import type { Judged } from "./wait-on/wait-verdict.ts";
-import { askCut, WAIT_ITEM_SEPARATOR, waitLabel, type Woke } from "./wait-on/wait-types.ts";
+import { FLEET_COMMAND_HINT, isSpawnFailure } from "./wait-on/wait-text.ts";
+import { askCut, subjectOf, WAIT_ITEM_SEPARATOR, waitLabel, type Wait, type Woke } from "./wait-on/wait-types.ts";
 import { paneShowsBackground } from "./background-work.ts";
 import { transcriptBackground } from "./transcript-background.ts";
 import { holdAllowance, holdChanges, readAllowance, releaseAllowance, resumeAfterReset } from "./allowance.ts";
@@ -502,7 +503,7 @@ async function watchStall(ctx: PoolContext, entry: Entry, seen: string): Promise
   const before = find();
   const wasResumed = before?.resumed === true;
   const background = seen === "working" || before?.waits !== undefined ? null : await runBackground(ctx, entry);
-  if (before !== undefined && (seen === "idle" || seen === "done")) pollWhenDue(waitPolls, name, before, now, waitSeamsOf(ctx, entry, before));
+  if (before !== undefined && (seen === "idle" || seen === "done")) pollWhenDue(waitPolls, name, before, now, waitSeamsOf(ctx, entry, before), (wait, why) => log(unreadableLine({ who: entry.batch ?? entry.ticket.key, wait, why, until: deadlineOf(before) })));
   const judged = before === undefined ? null : judgedWait(waitPolls, name, before);
   // One time for every ticket of a batch, so a wake they share carries the same `at` on each.
   const at = now();
@@ -511,6 +512,16 @@ async function watchStall(ctx: PoolContext, entry: Entry, seen: string): Promise
   if (before?.stalled !== true && note?.stalled === true) log(stallLine(entry.batch ?? entry.ticket.key, note, settings.stallMinutes));
   if (!wasResumed && note?.resumed === true) await promptBackgroundGone(ctx, entry);
   if (before?.woke === undefined && note?.woke !== undefined) await wakeWorker(ctx, entry, note, note.woke, judged);
+}
+
+/**
+ * The log line of a declared wait the board has failed to read three times in a row (HEY-187): what is wrong, what happens next, and, when the program could not start, which setting to change. The wait still runs to its deadline. PURE.
+ * @param said the run (`who`), the item (`wait`) and why it could not be read (`why`), and the deadline (`until`, in milliseconds) the wait still runs to
+ */
+function unreadableLine(said: Readonly<{ who: string; wait: Wait; why: string; until: number }>): string {
+  const { who, wait, why, until } = said;
+  const hint = wait.kind === "fleetJob" && isSpawnFailure(why) ? `: ${FLEET_COMMAND_HINT}` : "";
+  return `${who} cannot read its wait on ${subjectOf(wait)}: ${why}; it will wait to ${new Date(until).toISOString()}${hint}`;
 }
 
 /** The log line of a run first marked stalled on its `working` note: which of the reasons stalled it (A11-85, A11-236, A11-245). PURE. */
@@ -530,7 +541,7 @@ function waitSeamsOf(ctx: PoolContext, entry: Entry, note: WorkingNote): WaitSea
   const { codeHost, source, deps, settings } = ctx;
   const keys = runMembers(ctx, entry).map((member) => member.ticket.key);
   return {
-    codeHost, source, fleetJobStatus: deps.waitSeams?.fleetJobStatus ?? fleetJobStatusVia(), sessionResult: sessionResultsFrom(settings.stateDir, keys, note.at),
+    codeHost, source, fleetJobStatus: deps.waitSeams?.fleetJobStatus ?? fleetJobStatusVia({ command: settings.fleetCommand }), sessionResult: sessionResultsFrom(settings.stateDir, keys, note.at),
     ...(deps.waitSeams?.readTimeoutMs === undefined ? {} : { readTimeoutMs: deps.waitSeams.readTimeoutMs }),
   };
 }
