@@ -83,7 +83,7 @@ jobs:
     concurrency:
       group: release
       cancel-in-progress: false
-    uses: a11ign/toolchain/.github/workflows/release-per-merge.yml@c130b5f266c5bc5323a0dc643d17b350968e6f7c
+    uses: hey-proxie/toolchain/.github/workflows/release-per-merge.yml@c130b5f266c5bc5323a0dc643d17b350968e6f7c
     with:
       kind: tag
       gate-check: gate
