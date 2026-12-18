@@ -106,7 +106,7 @@ test("HEY-111: Playwright's browsers are looked for under the machine's home, no
   const env: NodeJS.ProcessEnv = { HOME: machine };
   assert.equal(env.PLAYWRIGHT_BROWSERS_PATH, undefined, "the control: nothing names a folder before the call");
   layTestHost(env)();
-  assert.equal(env.PLAYWRIGHT_BROWSERS_PATH, browsersPath({}, machine, process.platform));
+  assert.equal(env.PLAYWRIGHT_BROWSERS_PATH, browsersPath({}, { home: machine, platform: process.platform, playwrightCore: join(TOOL_ROOT, "node_modules", "playwright-core") }));
   assert.notEqual(env.HOME, machine, "the run's HOME is its own, so the default Playwright would compute from it is not this folder");
 });
 

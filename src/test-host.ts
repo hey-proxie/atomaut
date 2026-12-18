@@ -233,7 +233,7 @@ function giveRunHome(env: NodeJS.ProcessEnv, home: string): void {
  */
 function browsersUnderMachineHome(env: NodeJS.ProcessEnv, machine: string): { PLAYWRIGHT_BROWSERS_PATH?: string } {
   const decided = env.PLAYWRIGHT_BROWSERS_PATH || env.npm_config_playwright_browsers_path || (process.platform === "linux" && env.XDG_CACHE_HOME);
-  return decided ? {} : { PLAYWRIGHT_BROWSERS_PATH: browsersPath(env, machine, process.platform) };
+  return decided ? {} : { PLAYWRIGHT_BROWSERS_PATH: browsersPath(env, { home: machine, platform: process.platform, playwrightCore: join(TOOL_ROOT, "node_modules", "playwright-core") }) };
 }
 
 /**
