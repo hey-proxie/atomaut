@@ -18,6 +18,7 @@ test("HEY-187: a fleet job the board cannot start the client for says which sett
   const unreadable = (wait: Reading["wait"], why: string): Reading => ({ wait, status: "unreadable", why });
   assert.equal(waitText([unreadable({ kind: "fleetJob", id: "1" }, "fleet job status 1 failed: spawn fleet ENOENT")], NOW), "Waiting on fleet job 1 (could not read it: fleet job status 1 failed: spawn fleet ENOENT: set tickets.fleetCommand to the job service's client)");
   assert.equal(waitText([unreadable({ kind: "fleetJob", id: "1" }, "fleet job status 1 did not answer in 30 s")], NOW), "Waiting on fleet job 1 (could not read it: fleet job status 1 did not answer in 30 s)");
+  assert.equal(waitText([unreadable({ kind: "fleetJob", id: "1" }, "ENOENT: no such file or directory, open package.json")], NOW), "Waiting on fleet job 1 (could not read it: ENOENT: no such file or directory, open package.json)", "an error of the client that did start is not a spawn failure");
   assert.doesNotMatch(waitText([unreadable({ kind: "ciRun", repository: "a/b", runId: 9 }, "spawn gh ENOENT")], NOW), /fleetCommand/);
 });
 

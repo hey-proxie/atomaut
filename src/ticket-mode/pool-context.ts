@@ -120,7 +120,7 @@ export type PoolDeps = Readonly<{
   drain?: DrainStore;
   /** Starts the auto-update service now, once a drain's runs have been stopped (A11-169). */
   startUpdate?: () => void;
-  /** How the board reads a fleet job a worker declared it waits on (A11-245): `fleet job status <id> --json` by default, and how long the tracker may take to answer. A test injects both. */
+  /** How the board reads a fleet job a worker declared it waits on (A11-245): `tickets.fleetCommand` followed by `job status <id> --json` (a bare `fleet` by default), and how long the tracker may take to answer. A test injects both. */
   waitSeams?: Partial<Pick<WaitSeams, "fleetJobStatus" | "readTimeoutMs">>;
   /** What the board reads a restart from (A11-279): this boot's id and when herdr's service last started. Absent: the kernel's and the service manager's, which are only read. */
   restartReads?: RestartReads;

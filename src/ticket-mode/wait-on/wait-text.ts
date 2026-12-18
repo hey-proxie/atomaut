@@ -13,7 +13,7 @@ const countOf = ({ done, total }: Progress, unit: string): string => `${done} of
 export const FLEET_COMMAND_HINT = "set tickets.fleetCommand to the job service's client";
 
 /** Whether an unreadable reading's reason, `why` (of a fleet job), is a failure to start the program (`spawn <program> ENOENT`), which only a setting mends. PURE. */
-export const isSpawnFailure = (why: string): boolean => /\bENOENT\b|\bEACCES\b/.test(why);
+export const isSpawnFailure = (why: string): boolean => /\bspawn\b.*\b(?:ENOENT|EACCES)\b/.test(why);
 
 /** An item as the card spells it: its subject, then its detail in brackets. */
 const itemOf = (reading: Reading, now: number): string => `${subjectOf(reading.wait)} (${detailOf(reading, now)})`;
