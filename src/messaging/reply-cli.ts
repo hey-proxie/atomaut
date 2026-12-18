@@ -26,12 +26,13 @@
 
 import { execFile } from "node:child_process";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs, promisify } from "node:util";
 
 import { completionPath } from "../lib/tick-completion.ts";
-import { hostMessagingConfig, MessagingConfigRefusal, type MessagingOn, messagingRootOf, TICKET_ONLY_CHECKOUT } from "./config.ts";
+import { hostFilePath } from "../install/paths.ts";
+import { hostMessagingConfig, MessagingConfigRefusal, type MessagingOn, type MessagingSite, messagingOffPlace, messagingSiteOf } from "./config.ts";
 import { createLedger, describeError, readLedgerLines } from "./ledger.ts";
 import { createGhReaders } from "./placeholders.ts";
 import type { AsyncRowsRun } from "../plugins/contracts/code-host-rows-facts.ts";
@@ -137,7 +138,7 @@ function checkStart(message: { text: string; replyTo: string | undefined; }, dep
   const { env, home } = deps;
   const flag = flagShapedWord(message.text);
   if (flag !== undefined) return { refusal: flagRefusal(flag) };
-  const config = hostMessagingConfig({ root: commandRoot(deps), hostPath: env.AGENT_ORG_HOST ?? "", home });
+  const config = hostMessagingConfig({ ...commandSite(deps), home });
   if (!config.enabled) return { refusal: offRefusal(deps) };
   if (!accountIsDeclared(env)) return { refusal: "chairman:reply: no GitHub account is declared (GH_CONFIG_DIR, or an agent workspace); refusing to read as whoever `gh` last logged in as (#1967)" };
   if (!isKnownInbound(message.replyTo, defaultLedgerPath(home))) {
@@ -147,17 +148,16 @@ function checkStart(message: { text: string; replyTo: string | undefined; }, dep
 }
 
 /**
- * The root `deps` read the host's messaging under: the blank {@link TICKET_ONLY_CHECKOUT} when `$AGENT_ORG_HOST` names a ticket-only host's file (HEY-104: that host has no project, and the
- * liaison seat the board starts there runs from a folder of its own), else the directory `deps.root` names, as an absolute path.
+ * Where `deps` read the host's messaging (HEY-104, HEY-175): the blank root when the host file the command runs on, found as `messaging:listen` finds it, is a ticket-only host's (that host has
+ * no project, and the liaison seat the board starts there runs from a folder of its own), else the directory `deps.root` names, as an absolute path.
  */
-function commandRoot(deps: CommandDeps): string {
-  return messagingRootOf({ cwd: resolve(deps.root), hostPath: deps.env.AGENT_ORG_HOST });
+function commandSite(deps: CommandDeps): MessagingSite {
+  return messagingSiteOf({ cwd: deps.root, hostPath: hostFilePath(deps.env, deps.home) });
 }
 
 /** Why the command refuses, for the host `deps` describe, whose messaging is off: it names the place it read. */
 function offRefusal(deps: CommandDeps): string {
-  const place = commandRoot(deps) === TICKET_ONLY_CHECKOUT ? `no \`tickets.messaging\` key, or \`enabled\` is false, in ${deps.env.AGENT_ORG_HOST}` : "no `messaging` key in .agent-org/project.json";
-  return `chairman:reply: messaging is OFF (${place}); nothing was sent`;
+  return `chairman:reply: messaging is OFF (${messagingOffPlace(commandSite(deps))}); nothing was sent`;
 }
 
 /** Writes `line` with `err` and returns the refused code. */
@@ -169,8 +169,7 @@ function refuseSaying(err: (line: string) => void, line: string): number {
 /** The readers over the host `deps` describe. A ticket-only host has no project, so it names no tracker repository, fleet files or tick, and the placeholders that read them refuse by name. */
 async function commandReaders(deps: CommandDeps) {
   const { env, home, now, wakeLedgerPath, gh, systemctl, err } = deps;
-  const root = commandRoot(deps);
-  const hasNoProject = root === TICKET_ONLY_CHECKOUT;
+  const { root, ticketOnly: hasNoProject } = commandSite(deps);
   const files = hasNoProject ? {} : await hostFiles({ root, wakeLedger: () => wakeLedgerPath({ home, env }), err });
   return createGhReaders({ gh, systemctl, repo: hasNoProject ? undefined : trackerRepo(root), ...files, now });
 }

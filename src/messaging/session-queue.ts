@@ -29,12 +29,13 @@
 import { randomBytes } from "node:crypto";
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
 import { classifyText, VERDICT } from "./classify.ts";
-import { MessagingConfigRefusal, readMessagingConfig } from "./config.ts";
+import { hostFilePath } from "../install/paths.ts";
+import { hostMessagingConfig, MessagingConfigRefusal, messagingOffPlace, messagingSiteOf } from "./config.ts";
 import { createLedger, describeError } from "./ledger.ts";
 import { checkMessage } from "./record.ts";
 import { defaultLedgerPath } from "./state.ts";
@@ -56,7 +57,7 @@ const TEXT_FIELDS = Object.freeze(["what", "why", "resultWanted"]);
 export type Ask = { id: string; askedAt: string; approvedByMessage: string; what: string; why: string; resultWanted: string };
 
 const DEFAULT_DEPS = () => ({
-  root: process.cwd(), home: homedir(), now: Date.now, stdin: readStdin,
+  root: process.cwd(), env: process.env as Record<string, string | undefined>, home: homedir(), now: Date.now, stdin: readStdin,
   out: (line: string) => console.log(line), err: (line: string) => console.error(line),
 });
 
@@ -90,10 +91,11 @@ const OPTIONS = {
   message: { type: "string" }, what: { type: "string" }, why: { type: "string" }, "result-wanted": { type: "string" }, result: { type: "string" }, "hand-fix": { type: "boolean" },
 } as const;
 
-async function runVerb(argv: string[], { root, home, now, stdin, out, err }: ReturnType<typeof DEFAULT_DEPS>): Promise<number> {
+async function runVerb(argv: string[], { root, env, home, now, stdin, out, err }: ReturnType<typeof DEFAULT_DEPS>): Promise<number> {
   const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: OPTIONS });
   const [verb = "", ...rest] = positionals;
-  if (verb === "add" && !readMessagingConfig(resolve(root), { home }).enabled) throw new Refusal("messaging is OFF (no `messaging` key in .agent-org/project.json); nothing was written");
+  const site = messagingSiteOf({ cwd: root, hostPath: hostFilePath(env, home) });
+  if (verb === "add" && !hostMessagingConfig({ ...site, home }).enabled) throw new Refusal(`messaging is OFF (${messagingOffPlace(site)}); nothing was written`);
   const queue = createSessionQueue({ path: defaultQueuePath(home), ledger: createLedger({ path: defaultLedgerPath(home), now }), now });
   const { lines, code } = await perform(queue, { verb, positionals: rest, values, stdin });
   for (const line of lines) (code === EXIT.ok ? out : err)(code === EXIT.ok ? line : `chairman:queue: ${line}`);

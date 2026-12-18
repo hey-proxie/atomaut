@@ -84,6 +84,9 @@ export const TICKET_HOST_KEY = "tickets.messaging";
 /** What a ticket-only host is told where messaging is set, and what writes it. */
 export const TICKET_HOST_SETS_MESSAGING = "A ticket-only host sets messaging in its host file's tickets.messaging; `agent-org plugin install voice` writes it";
 
+/** Why a command that posts a reading on a tracker epic stops on a ticket-only host. */
+export const TICKET_HOST_NO_TRACKER_TO_POST = `this is a ticket-only host: it has no tracker to post the reading on, and its messaging is in ${TICKET_HOST_KEY} of its host file`;
+
 /** The refusal of `field` of the key at `place` for `reason`; `field` is the path below the key (empty for the key itself). */
 const refusalAt = (place: Place, field: string, reason: string): MessagingConfigRefusal =>
   new MessagingConfigRefusal(field === "" ? place.key : `${place.key}.${field}`, reason, place.source);
@@ -99,12 +102,30 @@ export function hostMessagingConfig({ root, hostPath, home }: { root: string; ho
 }
 
 /**
- * The root a command that runs from any directory reads its messaging under: the blank {@link TICKET_ONLY_CHECKOUT} when `hostPath` (`$AGENT_ORG_HOST`) names a ticket-only host's file,
+ * The root a command that runs from any directory reads its messaging under: the blank {@link TICKET_ONLY_CHECKOUT} when `hostPath` names a ticket-only host's file,
  * else `cwd`. The shape of the file decides, as it does for `HOME_CHECKOUT`. An unset, unreadable or unparseable file is not a ticket host's, so a project's own refusals apply as before.
  * `read` reads the file.
  */
 export function messagingRootOf({ cwd, hostPath, read = readFileSync }: { cwd: string; hostPath: string | undefined; read?: typeof readFileSync; }): string {
   return isTicketOnlyHostFile(hostPath, read) ? TICKET_ONLY_CHECKOUT : cwd;
+}
+
+/** Where a command reads its messaging: the `root` (blank on a ticket-only host), the host file `hostPath` it was decided against, and whether that host is `ticketOnly`. */
+export type MessagingSite = Readonly<{ root: string; hostPath: string; ticketOnly: boolean }>;
+
+/**
+ * THE ONE RULE FOR WHERE A COMMAND READS MESSAGING (HEY-175). A command that runs from any directory names the directory it was started in (`cwd`) and the host file it runs on
+ * (`hostPath`, from `hostFilePath`); the answer is the blank {@link TICKET_ONLY_CHECKOUT} when that file is a ticket-only host's, else `resolve(cwd)`. It never reads the project's file from a
+ * blank root, and a stray `.agent-org/project.json` in `cwd` is not a ticket host's project. Hand the result to {@link hostMessagingConfig}. `read` reads the host file.
+ */
+export function messagingSiteOf({ cwd, hostPath, read = readFileSync }: { cwd: string; hostPath: string; read?: typeof readFileSync; }): MessagingSite {
+  const ticketOnly = isTicketOnlyHostFile(hostPath, read);
+  return { root: ticketOnly ? TICKET_ONLY_CHECKOUT : resolve(cwd), hostPath, ticketOnly };
+}
+
+/** The one wording of where messaging is set and was found off, for the `ticketOnly` host whose file is `hostPath`: a command that refuses or reports OFF names it. */
+export function messagingOffPlace({ ticketOnly, hostPath }: Pick<MessagingSite, "ticketOnly" | "hostPath">): string {
+  return ticketOnly ? `no \`${TICKET_HOST_KEY}\` key, or \`enabled\` is false, in ${hostPath}` : `no \`${KEY_NAME}\` key in ${PROJECT_FILE}`;
 }
 
 /** Whether `hostPath`, read with `read`, is the file of a ticket-only host. A path that is unset, or a file that cannot be read or parsed, is not. */

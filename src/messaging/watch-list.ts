@@ -24,13 +24,14 @@
 
 import { execFile } from "node:child_process";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs, promisify } from "node:util";
 
 import { attemptAsync } from "../lib/attempt.ts";
 import { completionPath } from "../lib/tick-completion.ts";
-import { MessagingConfigRefusal, readMessagingConfig } from "./config.ts";
+import { hostFilePath } from "../install/paths.ts";
+import { hostMessagingConfig, MessagingConfigRefusal, messagingOffPlace, messagingSiteOf } from "./config.ts";
 import { stateFingerprint } from "./event.ts";
 import { STATUS, createLedger, describeError } from "./ledger.ts";
 import { createGhReaders, parsePlaceholders, readPlaceholders } from "./placeholders.ts";
@@ -125,9 +126,10 @@ export async function main(argv: string[], deps: Partial<ReturnType<typeof DEFAU
 
 async function runVerb(argv: string[], { root, env, home, now, readers, out, err }: ReturnType<typeof DEFAULT_DEPS>): Promise<number> {
   const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: { message: { type: "string" } } });
-  if (!readMessagingConfig(resolve(root), { home }).enabled) throw new Refusal("messaging is OFF (no `messaging` key in .agent-org/project.json); nothing was written");
+  const site = messagingSiteOf({ cwd: root, hostPath: hostFilePath(env, home) });
+  if (!hostMessagingConfig({ ...site, home }).enabled) throw new Refusal(`messaging is OFF (${messagingOffPlace(site)}); nothing was written`);
   if (!accountIsDeclared(env)) throw new Refusal("no GitHub account is declared (GH_CONFIG_DIR, or an agent workspace); refusing to read as whoever `gh` last logged in as (#1967)");
-  const watches = createWatchList({ ledger: createLedger({ path: defaultLedgerPath(home), now }), readers: readers ?? createWatchReaders(trackerRepo(resolve(root)), now), now });
+  const watches = createWatchList({ ledger: createLedger({ path: defaultLedgerPath(home), now }), readers: readers ?? createWatchReaders(site.ticketOnly ? undefined : trackerRepo(site.root), now), now });
   const [verb = "", ...rest] = positionals;
   const { lines, code } = await perform(watches, verb, rest, values.message);
   for (const line of lines) (code === EXIT.ok ? out : err)(code === EXIT.ok ? line : `chairman:watch: ${line}`);
@@ -267,7 +269,7 @@ function exitCodeFor(error: Error): number {
  * `files`: what `hostFiles` names
  * Returns the real reads, over `gh` and `systemctl` runners that make no write
  */
-export function createWatchReaders(repo: string, now: () => number = Date.now, files: { fleet?: { statePath: string; capturesPath: string; }; gateRecordPath?: string; } = {}): Readers {
+export function createWatchReaders(repo: string | undefined, now: () => number = Date.now, files: { fleet?: { statePath: string; capturesPath: string; }; gateRecordPath?: string; } = {}): Readers {
   return createGhReaders({ gh: guardedGh, systemctl: guardedRunner("systemctl", assertReadOnlySystemctl), repo, now, ...files });
 }
 

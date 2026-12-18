@@ -11,8 +11,9 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { hostFilePath } from "../install/paths.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { MessagingConfigRefusal, readMessagingConfig } from "./config.ts";
+import { hostMessagingConfig, MessagingConfigRefusal, type MessagingSite, messagingOffPlace, messagingSiteOf } from "./config.ts";
 import { secretFileProblem } from "./secret.ts";
 import { MilestonesRefusal, readMilestonesFile } from "./sources/milestones.ts";
 
@@ -20,16 +21,18 @@ type Verdict = { exitCode: number; lines: string[] };
 
 function printCheck(argv: string[]): number {
   refuseUnknownFlags(["--root="], { entry: import.meta.url, argv, command: "agent-org messaging:check" });
-  const { exitCode, lines } = runMessagingCheck({ root: rootFrom(argv) });
+  const { exitCode, lines } = runMessagingCheck(checkedPlace(argv));
   process.stdout.write(`${lines.join("\n")}\n`);
   return exitCode;
 }
 
-export function runMessagingCheck({ root, home, uid, exists }: { root: string; home?: string; uid?: number; exists?: (path: string) => boolean; }): Verdict {
-  const config = readConfigOrRefusal(root, home);
+/** Checks the messaging under `root`; `hostPath`, when given, is the host file the command runs on, so that a ticket-only host's messaging is read from it and not from a project. Without it `root` is a project. `home`, `uid` and `exists` are the ports of the secret-file checks. */
+export function runMessagingCheck({ root, hostPath, home, uid, exists }: { root: string; hostPath?: string; home?: string; uid?: number; exists?: (path: string) => boolean; }): Verdict {
+  const site = hostPath === undefined ? { root, hostPath: "", ticketOnly: false } : messagingSiteOf({ cwd: root, hostPath });
+  const config = readConfigOrRefusal(site, home);
   if (config instanceof MessagingConfigRefusal) return { exitCode: 1, lines: [`messaging: MALFORMED -- ${config.message}`] };
   if (!config.enabled) {
-    return { exitCode: 0, lines: ["messaging: OFF (no `messaging` key in .agent-org/project.json); nothing is constructed and no unit is installed"] };
+    return { exitCode: 0, lines: [`messaging: OFF (${messagingOffPlace(site)}); nothing is constructed and no unit is installed`] };
   }
   const files = judgeFiles(config, { uid, exists });
   const milestones = judgeMilestones(config.milestones);
@@ -40,9 +43,9 @@ export function runMessagingCheck({ root, home, uid, exists }: { root: string; h
   return { exitCode: failed ? 1 : 0, lines: [...header, ...lines, "no network call was made"] };
 }
 
-function readConfigOrRefusal(root: string, home: string | undefined): ReturnType<typeof readMessagingConfig> | MessagingConfigRefusal {
+function readConfigOrRefusal(site: MessagingSite, home: string | undefined): ReturnType<typeof hostMessagingConfig> | MessagingConfigRefusal {
   try {
-    return readMessagingConfig(root, { home });
+    return hostMessagingConfig({ ...site, home });
   } catch (error) {
     if (error instanceof MessagingConfigRefusal) return error;
     throw error;
@@ -88,10 +91,10 @@ function judgeChairmanFile({ provider, chairmanFile }: import("./config.ts").Mes
   return { failed: chairman !== null, lines: [chairman === null ? `chairman file: ok (${chairmanFile}, mode 0600, owned by the running user)` : `chairman file: REFUSED -- ${chairman}`] };
 }
 
-/** Returns the project root: `--root=<dir>`, else the current directory */
-function rootFrom(argv: string[]): string {
+/** What `argv` asks to check: an explicit `--root=<dir>` names a project and reads its file, and the implicit current directory goes through the host's site rule. */
+function checkedPlace(argv: string[]): { root: string; hostPath?: string; } {
   const flag = argv.find((arg) => arg.startsWith("--root="));
-  return resolve(flag === undefined ? process.cwd() : flag.slice("--root=".length));
+  return flag === undefined ? { root: resolve(process.cwd()), hostPath: hostFilePath() } : { root: resolve(flag.slice("--root=".length)) };
 }
 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {

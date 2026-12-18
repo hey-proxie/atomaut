@@ -24,11 +24,11 @@
 
 import { createHash } from "node:crypto";
 import { homedir } from "node:os";
-import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
-import { MessagingConfigRefusal, readMessagingConfig } from "./config.ts";
+import { hostFilePath } from "../install/paths.ts";
+import { hostMessagingConfig, MessagingConfigRefusal, messagingOffPlace, messagingSiteOf } from "./config.ts";
 import { createGithubWriter } from "./github-writer.ts";
 import type { GithubWriter, RowRef } from "./answers.ts";
 import { createLedger, describeError } from "./ledger.ts";
@@ -107,11 +107,13 @@ async function performAndSay(command: Command, deps: CommandDeps): Promise<numbe
 function readCommandLine(command: Command, deps: CommandDeps) {
   const { argv, options } = command;
   const { root, env, home } = deps;
+  const site = messagingSiteOf({ cwd: root, hostPath: hostFilePath(env, home) });
   const { values } = parseArgs({ args: argv, options: { row: { type: "string" }, message: { type: "string" }, ...options } });
   if (typeof values.message !== "string" || values.message === "") throw new Refusal("--message=<the chairman's message ref> is required");
-  if (!readMessagingConfig(resolve(root), { home }).enabled) throw new Refusal("messaging is OFF (no `messaging` key in .agent-org/project.json); nothing was written");
+  if (!hostMessagingConfig({ ...site, home }).enabled) throw new Refusal(`messaging is OFF (${messagingOffPlace(site)}); nothing was written`);
+  if (site.ticketOnly) throw new Refusal("a ticket-only host has no tracker rows to record on; nothing was written");
   if (!accountIsDeclared(env)) throw new Refusal("no GitHub account is declared (GH_CONFIG_DIR, or an agent workspace); refusing to write as whoever `gh` last logged in as (#1967)");
-  return { values, ref: values.message, row: rowFrom(values.row, trackerRepo(resolve(root))) };
+  return { values, ref: values.message, row: rowFrom(values.row, trackerRepo(site.root)) };
 }
 
 /** The line for `error`, on the stream and under the command name `to` gives, and its exit code; what is not an `Error` is thrown on. */

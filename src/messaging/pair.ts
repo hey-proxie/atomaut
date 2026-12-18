@@ -4,10 +4,12 @@
 //
 // THE FLAGS ARE READ BEFORE ANYTHING ELSE (a11ign/agent-org#513): `--help` once started the poll, and Telegram answered the listener's next `getUpdates` with a 409. Strict, so a flag this
 // command does not have is refused by name and never ignored.
+import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
-import { MessagingConfigRefusal, readMessagingConfig } from "./config.ts";
+import { hostFilePath } from "../install/paths.ts";
+import { hostMessagingConfig, MessagingConfigRefusal, type MessagingSite, messagingOffPlace, messagingSiteOf } from "./config.ts";
 import { loadMessagingModule, messagingPluginDeps } from "./plugin.ts";
 
 export const EXIT = Object.freeze({ paired: 0, notPaired: 1, refused: 2 });
@@ -19,9 +21,9 @@ export const USAGE = [
   "  -h, --help    print this and exit: nothing is read and no request is made",
 ].join("\n");
 
-/** The exit code: 0 paired, 1 not, 2 refused to start (a flag it does not have). */
-export async function main(argv: string[], { fetch: fetchImpl, home, out = (line) => { process.stdout.write(`${line}\n`); }, err = (line) => { process.stderr.write(`${line}\n`); }, importModule }: {
-  fetch?: typeof fetch; home?: string; out?: (line: string) => void; err?: (line: string) => void; importModule?: (url: string) => Promise<unknown>;
+/** The exit code: 0 paired, 1 not, 2 refused to start (a flag it does not have). `cwd` and `env` say where the host file is looked for. */
+export async function main(argv: string[], { fetch: fetchImpl, home, cwd = process.cwd(), env = process.env, out = (line) => { process.stdout.write(`${line}\n`); }, err = (line) => { process.stderr.write(`${line}\n`); }, importModule }: {
+  fetch?: typeof fetch; home?: string; cwd?: string; env?: Record<string, string | undefined>; out?: (line: string) => void; err?: (line: string) => void; importModule?: (url: string) => Promise<unknown>;
 } = {}): Promise<number> {
   const flags = readFlags(argv);
   if ("refusal" in flags) {
@@ -32,25 +34,31 @@ export async function main(argv: string[], { fetch: fetchImpl, home, out = (line
     out(USAGE);
     return EXIT.paired;
   }
-  return pairOrReport(flags.root, { fetch: fetchImpl, home, out, err, importModule });
+  return pairOrReport(siteFor(flags.root, { cwd, env, home }), { fetch: fetchImpl, home, out, err, importModule });
 }
 
 type PairDeps = NonNullable<Parameters<typeof main>[1]> & { out: (line: string) => void; err: (line: string) => void; };
 
-/** Pairs for the project at `root`, and turns a failure into its line on the error stream of `deps`. */
-async function pairOrReport(root: string, deps: PairDeps): Promise<number> {
+/** The place to read for `root`, `cwd`, `env` and `home`: a `--root` names a project and reads its file, and the implicit current directory goes through the host's site rule. */
+function siteFor(root: string | undefined, { cwd, env, home }: { cwd: string; env: Record<string, string | undefined>; home: string | undefined; }): MessagingSite {
+  if (root !== undefined) return { root: resolve(root), hostPath: "", ticketOnly: false };
+  return messagingSiteOf({ cwd, hostPath: hostFilePath(env, home) });
+}
+
+/** Pairs for the messaging at `site`, and turns a failure into its line on the error stream of `deps`. */
+async function pairOrReport(site: MessagingSite, deps: PairDeps): Promise<number> {
   try {
-    return await pairConfigured(root, deps);
+    return await pairConfigured(site, deps);
   } catch (error) {
     return reportFailure(error, deps.err);
   }
 }
 
-/** Runs the `pair` step of the plugin the project at `root` names, with `deps` as `main` was given them. */
-async function pairConfigured(root: string, deps: PairDeps): Promise<number> {
+/** Runs the `pair` step of the plugin the messaging at `site` names, with `deps` as `main` was given them. */
+async function pairConfigured(site: MessagingSite, deps: PairDeps): Promise<number> {
   const { fetch: fetchImpl, home, out, err, importModule } = deps;
-  const config = readMessagingConfig(root, { home });
-  if (!config.enabled) return notPairedSaying(out, "messaging: OFF (no `messaging` key in .agent-org/project.json); there is nothing to pair");
+  const config = hostMessagingConfig({ ...site, home });
+  if (!config.enabled) return notPairedSaying(out, `messaging: OFF (${messagingOffPlace(site)}); there is nothing to pair`);
   const { module } = await loadMessagingModule(config.provider, { importModule });
   if (module.pair === undefined) return notPairedSaying(err, `messaging:pair: the messaging plugin ${config.provider} offers no pairing: its chairman file is written another way`);
   return await module.pair({ tokenFile: config.tokenFile ?? "", chairmanFile: config.chairmanFile ?? "", print: out }, messagingPluginDeps({ fetch: fetchImpl, home, log: err })) === 0 ? EXIT.paired : EXIT.notPaired;
@@ -68,10 +76,10 @@ function reportFailure(error: unknown, err: (line: string) => void): number {
   return notPairedSaying(err, `messaging:pair: ${error instanceof MessagingConfigRefusal ? "MALFORMED -- " : ""}${error.message}`);
 }
 
-function readFlags(argv: string[]): { help: boolean; root: string; } | { refusal: string; } {
+function readFlags(argv: string[]): { help: boolean; root: string | undefined; } | { refusal: string; } {
   try {
     const { values } = parseArgs({ args: argv, options: { root: { type: "string" }, help: { type: "boolean", short: "h" } } });
-    return { help: values.help === true, root: values.root ?? process.cwd() };
+    return { help: values.help === true, root: values.root };
   } catch (error) {
     if (!(error instanceof TypeError)) throw error;
     return { refusal: error.message };
