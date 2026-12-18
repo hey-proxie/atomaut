@@ -25,6 +25,12 @@ export const HOST_MESSAGING: MessagingPlace = { file: "host.json", block: "ticke
 /** The place that `state`, a messaging state, says its key is in: the project's, unless it says it is a ticket-only host's. */
 export const messagingPlaceOf = (state: MessagingState): MessagingPlace => state.place ?? PROJECT_MESSAGING;
 
+/**
+ * A messaging manifest declares its keys in the project's form, `messaging.<name>`. This is that `key` as the host reads it at `place`: `tickets.messaging.<name>` on a ticket-only host.
+ * A key that is not a messaging key (a provider block's) is returned as it is.
+ */
+export const messagingKeyAt = (key: string, place: MessagingPlace): string => (key.startsWith("messaging.") ? `${place.block}${key.slice("messaging".length)}` : key);
+
 /** The `place` as a sentence says it: `project.json's messaging key`, or `host.json's tickets.messaging`. */
 export const messagingPlaceWords = (place: MessagingPlace): string => (place.file === "project.json" ? `${place.file}'s ${place.block} key` : `${place.file}'s ${place.block}`);
 

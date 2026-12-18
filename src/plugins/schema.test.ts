@@ -55,3 +55,7 @@ test("A11-447: the keys only another tracker declares are the ones the named tra
   assert.deepEqual(short(keysOfOtherPlugins("tracker", "linear", catalog)), ["prefix", "repo", "token", "token.keychain", "token.path"]);
   assert.deepEqual(short(keysOfOtherPlugins("tracker", "github-issues", catalog)), ["key", "key.keychain", "key.path", "ticketLabel"]);
 });
+
+test("HEY-176: the schema holds no row for a messaging plugin's setting, so none names the project's key on a ticket-only host", () => {
+  assert.deepEqual(schemaOf(defaultCatalog()).filter((row) => row.key.startsWith("messaging.")), []);
+});
