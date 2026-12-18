@@ -80,20 +80,29 @@ async function main(): Promise<void> {
   process.exit(result.posted || result.why === "already-posted" ? EXIT.POSTED_OR_NOTHING_TO_DO : EXIT.NOT_SENT);
 }
 
-async function deliveryFromHost(now: number): Promise<Delivery> {
-  const { HOME_CHECKOUT } = await import("./project-config.ts");
+/**
+ * The delivery of the day's post on the host this process runs on, which `now` is the time of. `checkout` is the host's project checkout, `HOME_CHECKOUT` unless a test says otherwise.
+ * A ticket-only host has no tracker epic and installs no unit of this, so it stops before any read.
+ */
+export async function deliveryFromHost(now: number, checkout?: string): Promise<Delivery> {
+  const { TICKET_HOST_NO_TRACKER_TO_POST, TICKET_ONLY_CHECKOUT } = await import("./messaging/config.ts");
+  const hostCheckout = checkout ?? (await import("./project-config.ts")).HOME_CHECKOUT;
+  return hostCheckout === TICKET_ONLY_CHECKOUT ? cannotPost(TICKET_HOST_NO_TRACKER_TO_POST) : projectDelivery(now, hostCheckout);
+}
+
+async function projectDelivery(now: number, checkout: string): Promise<Delivery> {
   const { MessagingConfigRefusal, readMessagingConfig } = await import("./messaging/config.ts");
   const { trackerRepo } = await import("./messaging/state.ts");
   let config;
   try {
-    config = readMessagingConfig(HOME_CHECKOUT);
+    config = readMessagingConfig(checkout);
   } catch (error) {
     // A declaration that cannot be read is not "no messaging configured": the epic is for the second, and posting there would hide the first.
     if (error instanceof MessagingConfigRefusal) return cannotPost(error.message);
     throw error;
   }
   if (!config.enabled) {
-    return { via: "tracker", repo: trackerRepo(HOME_CHECKOUT), run: (args) => rows().runnerWith({ timeoutMs: GH_TIMEOUT_MS })(args) };
+    return { via: "tracker", repo: trackerRepo(checkout), run: (args) => rows().runnerWith({ timeoutMs: GH_TIMEOUT_MS })(args) };
   }
   return messengerDelivery({ config, now });
 }
