@@ -46,8 +46,8 @@ export type Active = Readonly<{
   reviewer(): Reviewer | null;
 }>;
 
-const refused = (message: string): never => {
-  throw new PluginActivationRefusal(message);
+const refused = (message: string, options: Readonly<{ final?: boolean }> = {}): never => {
+  throw new PluginActivationRefusal(message, options);
 };
 
 let activation: Promise<Active> | null = null;
@@ -61,12 +61,12 @@ export function activatePlugins(providers: Providers, catalog: Catalog, deps: Pl
 /** Loads the bundled plugins `providers` enables and answers their implementations. REFUSES, naming each plugin, any the loader refuses. Not memoized: see {@link activatePlugins}. */
 export async function loadActive(providers: Providers, catalog: Catalog, deps: PluginDeps, importModule?: ImportModule, blocks: readonly ProviderBlock[] = PROVIDER_BLOCKS): Promise<Active> {
   const { loaded: enabled, refusals } = await loadEnabled(providers, catalog, deps, importModule, blocks);
-  if (refusals.length > 0) return refused(refusals.map(({ plugin, concern, why }) => `the ${concern} plugin ${plugin} was refused: ${why}`).join("; "));
+  if (refusals.length > 0) return refused(refusals.map(({ plugin, concern, why }) => `the ${concern} plugin ${plugin} was refused: ${why}`).join("; "), { final: refusals.every(({ final }) => final === true) });
   // An exposure always resolves: a block that is switched off runs the concern's default, so the readers never ask whether there is one. A block that is on and names a plugin with
   // no code to run (a fake) is not defaulted: the host file would say one thing while core did another, and `exposure()` refuses it by name.
   const needsDefault = blocks.includes("exposure") && !providers.blocks.exposure.enabled;
   const fallback = needsDefault ? await loadDefault("exposure", providers, catalog, deps, importModule) : null;
-  if (fallback?.refusal !== undefined) return refused(`the exposure plugin ${fallback.refusal.plugin} was refused: ${fallback.refusal.why}`);
+  if (fallback?.refusal !== undefined) return refused(`the exposure plugin ${fallback.refusal.plugin} was refused: ${fallback.refusal.why}`, { final: fallback.refusal.final === true });
   const loaded = fallback?.loaded === undefined ? enabled : [...enabled, fallback.loaded];
   return {
     loaded,
@@ -76,8 +76,8 @@ export async function loadActive(providers: Providers, catalog: Catalog, deps: P
       const { provider } = providers.blocks.exposure;
       const plugin = loaded.find(({ plugin: candidate }) => candidate.concern === "exposure");
       if (plugin !== undefined) return plugin.implementation as Exposure;
-      return refused(blocks.includes("exposure") ? `the exposure is ${provider}, which has no code to run on a host: name a bundled exposure plugin in tickets.providers.exposure (\`agent-org plugin list\`)`
-        : "the exposure was not built by this process: it asked for the other plugins only");
+      if (!blocks.includes("exposure")) return refused("the exposure was not built by this process: it asked for the other plugins only");
+      return refused(`the exposure is ${provider}, which has no code to run on a host: name a bundled exposure plugin in tickets.providers.exposure (\`agent-org plugin list\`)`, { final: true });
     },
     publisher: () => optionalImplementationOf<Publisher>(providers, loaded, "publish", blocks, "publisher"),
     reviewer: () => optionalImplementationOf<Reviewer>(providers, loaded, "reviewer", blocks, "reviewer"),
@@ -88,7 +88,7 @@ export async function loadActive(providers: Providers, catalog: Catalog, deps: P
 function implementationOf<Implementation>(providers: Providers, loaded: readonly LoadedPlugin[], concern: "tracker" | "codeHost", label: string): Implementation {
   const { provider } = providers.blocks[concern];
   const plugin = loaded.find(({ plugin: candidate }) => candidate.concern === concern);
-  if (plugin === undefined) return refused(`the ${label} is ${provider}, which has no code to run on a host: name a bundled ${label} plugin in tickets.providers.${concern} (\`agent-org plugin list\`)`);
+  if (plugin === undefined) return refused(`the ${label} is ${provider}, which has no code to run on a host: name a bundled ${label} plugin in tickets.providers.${concern} (\`agent-org plugin list\`)`, { final: true });
   return plugin.implementation as Implementation;
 }
 
@@ -101,7 +101,7 @@ function optionalImplementationOf<Implementation>(providers: Providers, loaded: 
   if (!isActive(report)) return null;
   if (!blocks.includes(block)) return refused(`the ${label} was not built by this process: it asked for the other plugins only`);
   const plugin = loaded.find(({ plugin: candidate }) => candidate.name === report.provider);
-  if (plugin === undefined) return refused(`the ${label} is ${report.provider}, which has no code to run on a host: name a bundled ${label} plugin in tickets.providers.${block} (\`agent-org plugin list\`)`);
+  if (plugin === undefined) return refused(`the ${label} is ${report.provider}, which has no code to run on a host: name a bundled ${label} plugin in tickets.providers.${block} (\`agent-org plugin list\`)`, { final: true });
   return plugin.implementation as Implementation;
 }
 

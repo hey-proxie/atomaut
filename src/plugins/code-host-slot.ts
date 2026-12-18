@@ -21,7 +21,15 @@ import { publishingHelpers } from "./publishing-helpers.ts";
 import { realExec, realExecAsync, realMode, realPlace, realProbe } from "./real-seams.ts";
 
 /** A plugin that cannot run the host, or a concern with nothing to run it: the start is refused with the reason, naming the concern and the plugin. */
-export class PluginActivationRefusal extends Error {}
+export class PluginActivationRefusal extends Error {
+  /** Whether a restart of the process cannot mend the refusal (HEY-180): `ticket:serve` and `ticket:ui` then exit 2 and are not restarted. */
+  readonly final: boolean;
+
+  constructor(message: string, { final = false }: Readonly<{ final?: boolean }> = {}) {
+    super(message);
+    this.final = final;
+  }
+}
 
 /** What an activation answers that the slot reads: the plugins it loaded and the code host among them. */
 export type ActivatedHost = Readonly<{ loaded: readonly LoadedPlugin[]; codeHost(): CodeHost }>;

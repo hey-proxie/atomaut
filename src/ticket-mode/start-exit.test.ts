@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:net";
 import { after, test } from "node:test";
+import { PluginActivationRefusal } from "../plugins/code-host-slot.ts";
 import { TicketSettingsRefusal } from "./settings-refusal.ts";
 import { onListenFailure, startExitCode } from "./start-exit.ts";
 
@@ -28,4 +29,10 @@ test("an error after the server listens is not a failed listen: it is left unhan
   after(() => server.close());
   assert.throws(() => server.emit("error", new Error("accept EMFILE")), /accept EMFILE/);
   assert.deepEqual(failures, []);
+});
+
+test("HEY-180: a plugin refusal that a restart cannot mend exits 2, and one that it may mend exits 1", () => {
+  assert.equal(startExitCode(new PluginActivationRefusal("no key", { final: true })), 2);
+  assert.equal(startExitCode(new PluginActivationRefusal("keychain locked")), 1);
+  assert.equal(startExitCode(Object.assign(new Error("not a refusal of the activation"), { final: true })), 1);
 });

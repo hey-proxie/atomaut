@@ -4,9 +4,10 @@ import assert from "node:assert/strict";
 import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { attempt } from "../lib/attempt.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { resolveProviders } from "../ticket-mode/providers.ts";
-import { activatePlugins, forgetActivation, loadActive, PluginActivationRefusal, realExec, realMode, realPluginDeps } from "./active.ts";
+import { activatePlugins, activeCodeHost, forgetActivation, loadActive, PluginActivationRefusal, realExec, realMode, realPluginDeps } from "./active.ts";
 import { fakePluginDeps } from "./fakes/deps.ts";
 import { createFakeCodeHost } from "./fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "./fakes/tracker.ts";
@@ -210,3 +211,42 @@ async function assertRefusedWhenAsked(
   const narrowed = await loadActive(providers, catalog, fakePluginDeps(), importing({}), ["codeHost"]);
   assert.throws(() => ask(narrowed), new RegExp(`the ${label} was not built by this process: it asked for the other plugins only`));
 }
+
+test("HEY-180: a load whose every refusal is final throws a final refusal, and one with any refusal a restart may mend throws a non-final one", async () => {
+  const catalog = catalogOf({ "my-tracker": "tracker", "my-publisher": "publisher" });
+  const providers = resolveProviders(host({ tracker: { provider: "my-tracker" }, publish: { provider: "my-publisher" } }), catalog);
+  const final = moduleOf(() => { throw Object.assign(new Error("no key"), { final: true }); });
+  const mendable = moduleOf(() => { throw new Error("keychain locked"); });
+  const finalOf = async (modules: Record<string, unknown>) => (await loadActive(providers, catalog, fakePluginDeps(), importing(modules)).catch((error: unknown) => error) as PluginActivationRefusal).final;
+  assert.equal(await finalOf({ [urlOf("my-tracker")]: final, [urlOf("my-publisher")]: final }), true);
+  assert.equal(await finalOf({ [urlOf("my-tracker")]: final, [urlOf("my-publisher")]: mendable }), false);
+  assert.equal(await finalOf({ [urlOf("my-tracker")]: mendable, [urlOf("my-publisher")]: mendable }), false);
+});
+
+test("HEY-180: a fake or a built-in has no code to run on a host, and its accessor's refusal is final; an activation that did not build a concern refuses it non-final", async () => {
+  const catalog = defaultCatalog();
+  const refusalOf = (ask: () => unknown): PluginActivationRefusal => {
+    const outcome = attempt(ask);
+    assert.ok(!outcome.ok && outcome.error instanceof PluginActivationRefusal, "it refuses");
+    return outcome.error;
+  };
+  const fakeTracker = await loadActive(resolveProviders(host({ tracker: { provider: "fake-tracker" } }), catalog), catalog, fakePluginDeps(), undefined, ["tracker"]);
+  assert.equal(refusalOf(() => fakeTracker.tracker()).final, true);
+  const fakeExposure = await loadActive(resolveProviders(host({ exposure: { provider: "fake-exposure" } })), catalog, fakePluginDeps(), undefined, ["exposure"]);
+  assert.equal(refusalOf(() => fakeExposure.exposure()).final, true);
+  const narrowed = await loadActive(resolveProviders(host({})), catalog, fakePluginDeps({ exec: () => ({ status: 0, stdout: "lin_api_x\n", stderr: "" }) }), undefined, ["tracker"]);
+  assert.equal(refusalOf(() => narrowed.exposure()).final, false, "not built by this process is a caller's mistake, not the host file's");
+  forgetActivation();
+  assert.equal(refusalOf(() => activeCodeHost()).final, false);
+});
+
+test("HEY-180: through the real loader, the Linear plugin's missing Keychain item (status 44) refuses the start finally, and a locked Keychain (status 36) does not", async () => {
+  const catalog = defaultCatalog();
+  const providers = resolveProviders(host({ tracker: { provider: "linear" } }), catalog);
+  const security = (status: number, stderr: string) => fakePluginDeps({ exec: () => ({ status, stdout: "", stderr }) });
+  const refusalOf = async (deps: ReturnType<typeof fakePluginDeps>) => await loadActive(providers, catalog, deps, undefined, ["tracker"]).then(() => null, (error: unknown) => error as PluginActivationRefusal);
+  const missing = await refusalOf(security(44, "could not be found"));
+  assert.ok(missing instanceof PluginActivationRefusal && missing.final && /no Linear key in the Keychain under agent-org-linear/.test(missing.message));
+  const locked = await refusalOf(security(36, "User interaction is not allowed."));
+  assert.ok(locked instanceof PluginActivationRefusal && !locked.final && /could not be read/.test(locked.message));
+});
