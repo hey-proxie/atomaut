@@ -5,7 +5,13 @@
  * CLAUDE CODE WAKES A SESSION ONLY FOR WORK IT STARTED ITSELF: a Bash call with `run_in_background` or one it moved to the background, a Monitor, a
  * background agent, a Workflow run, or a skill forked into the background (a subagent). A process the worker detached on its own (`nohup`, `&`, `setsid`,
  * a unit) wakes nothing when it ends, which is the A11-31 case, so it is not counted here (the control test pins it).
+ *
+ * BACKGROUND WORK ENDS WITH THE CLAUDE PROCESS THAT STARTED IT. A host boot, a herdr restart or a reseat replaces that process, and the work dies with it, often
+ * with no end notice in the transcript. A caller that knows when the current process started passes it, and work launched before it is not live (HEY-182).
  */
+
+/** How long before the process's start a launch may be recorded and still count as live: the wall clock and the tick-based start time disagree by about this much. */
+export const PROCESS_START_SLACK_MS = 5_000;
 
 /** The background work a transcript shows as started and not yet ended: the ids of its shells, monitors, agents and Workflow runs, in the order they started. */
 export type LiveBackgroundWork = Readonly<{ shells: readonly string[]; monitors: readonly string[]; agents: readonly string[]; workflows: readonly string[] }>;
@@ -78,8 +84,8 @@ const LAUNCHERS: ReadonlyMap<unknown, Launcher> = new Map([
   ["Skill", BACKGROUND_SKILL],
 ]);
 
-/** What the lines read so far say: the calls awaiting a result, the work started, the ids ended, and the notices already counted. */
-type Tally = Readonly<{ pending: Map<string, Launcher>; started: Map<string, Kind>; ended: Set<string>; notices: Set<string> }>;
+/** What the lines read so far say: the calls awaiting a result, the work started and when its launch was recorded (when the record says), the ids ended, and the notices already counted. */
+type Tally = Readonly<{ pending: Map<string, Launcher>; started: Map<string, Kind>; launchedAt: Map<string, number>; ended: Set<string>; notices: Set<string> }>;
 
 /**
  * The background work a session's `transcript` shows as live. A shell is a Bash call with `run_in_background` answered `Command running in background
@@ -90,11 +96,15 @@ type Tally = Readonly<{ pending: Map<string, Launcher>; started: Map<string, Kin
  * Each ends on its `<task-notification>` (in a user message or a queue operation) with a `<status>` of completed, failed, killed or stopped, or an expiry
  * notice (a Monitor that ran out of time), or on a TaskStop call naming its id. A notification with no status and no expiry is an event of a running monitor,
  * and ends nothing.
+ *
+ * With `startedAt`, the epoch ms when the Claude process that now holds the session started, work whose launch record is dated more than
+ * {@link PROCESS_START_SLACK_MS} before it is not live: it belonged to a process that is gone. A launch record with no readable `timestamp` is judged
+ * as without `startedAt`, and a SendMessage that revives an agent after the start is a new launch.
  */
-export function liveBackgroundWork(transcript: string): LiveBackgroundWork {
-  const tally: Tally = { pending: new Map(), started: new Map(), ended: new Set(), notices: new Set() };
+export function liveBackgroundWork(transcript: string, startedAt?: number): LiveBackgroundWork {
+  const tally: Tally = { pending: new Map(), started: new Map(), launchedAt: new Map(), ended: new Set(), notices: new Set() };
   for (const record of recordsOf(transcript)) readRecord(record, tally);
-  return liveIn(tally);
+  return liveIn(tally, startedAt);
 }
 
 /** Each line of `transcript` that is a JSON record. */
@@ -105,7 +115,7 @@ function recordsOf(transcript: string): Record<string, unknown>[] {
 /** Adds what one `record` says to the `tally`. */
 function readRecord(record: Record<string, unknown>, tally: Tally): void {
   for (const block of blocksOf(record, "assistant")) readCall(block, tally);
-  for (const block of blocksOf(record, "user")) readResult(block, record.toolUseResult, tally);
+  for (const block of blocksOf(record, "user")) readResult(block, record, tally);
   readNotice(record, tally);
 }
 
@@ -139,19 +149,28 @@ function endNamed(input: unknown, tally: Tally): void {
   for (const value of Object.values(input ?? {})) if (typeof value === "string") tally.ended.add(value);
 }
 
-/** A user's `block` and its record's `fields`: an awaited call's answer that names an id started that work in the `tally`; any other started nothing. */
-function readResult(block: Record<string, unknown>, fields: unknown, tally: Tally): void {
+/** A user's `block` of `record`: an awaited call's answer that names an id started that work in the `tally`, at the record's time; any other started nothing. */
+function readResult(block: Record<string, unknown>, record: Record<string, unknown>, tally: Tally): void {
   const callId = String(block.tool_use_id);
   const launcher = tally.pending.get(callId);
   if (block.type !== "tool_result" || launcher === undefined) return;
   tally.pending.delete(callId);
-  const id = launcher.idIn({ text: textOf(block.content), fields });
-  if (id !== undefined) markStarted(id, launcher, tally);
+  const id = launcher.idIn({ text: textOf(block.content), fields: record.toolUseResult });
+  if (id !== undefined) markStarted(id, { launcher, at: launchTime(record) }, tally);
 }
 
-/** Records in the `tally` the work `id` as started by `launcher`, live again when the launcher revives one that ended. */
-function markStarted(id: string, launcher: Launcher, tally: Tally): void {
+/** The epoch ms a `record`'s `timestamp` names, or undefined when it has none or it does not parse. */
+function launchTime(record: Record<string, unknown>): number | undefined {
+  const time = typeof record.timestamp === "string" ? Date.parse(record.timestamp) : Number.NaN;
+  return Number.isNaN(time) ? undefined : time;
+}
+
+/** Records in the `tally` the work `id` as started by `launch`'s launcher at its time, live again when the launcher revives one that ended. */
+function markStarted(id: string, launch: Readonly<{ launcher: Launcher; at: number | undefined }>, tally: Tally): void {
+  const { launcher, at } = launch;
   tally.started.set(id, launcher.kind);
+  if (at === undefined) tally.launchedAt.delete(id);
+  else tally.launchedAt.set(id, at);
   if (launcher.revives) tally.ended.delete(id);
 }
 
@@ -171,9 +190,13 @@ function saysWorkIsOver(body: string): boolean {
   return /^<status>(completed|failed|killed|stopped)<\/status>$/m.test(body) || /\[Monitor expired/.test(body);
 }
 
-/** The work the `tally` shows as started and not ended. */
-function liveIn(tally: Tally): LiveBackgroundWork {
-  const live = [...tally.started].filter(([id]) => !tally.ended.has(id));
+/** The work the `tally` shows as started and not ended, and, with `startedAt`, not launched by a process that was gone before it. */
+function liveIn(tally: Tally, startedAt: number | undefined): LiveBackgroundWork {
+  const ofEarlierProcess = (id: string) => {
+    const launched = tally.launchedAt.get(id);
+    return startedAt !== undefined && launched !== undefined && launched < startedAt - PROCESS_START_SLACK_MS;
+  };
+  const live = [...tally.started].filter(([id]) => !tally.ended.has(id) && !ofEarlierProcess(id));
   const idsOf = (wanted: Kind) => live.filter(([, kind]) => kind === wanted).map(([id]) => id);
   return { shells: idsOf("shell"), monitors: idsOf("monitor"), agents: idsOf("agent"), workflows: idsOf("workflow") };
 }

@@ -412,7 +412,8 @@ async function hasBackgroundWork(ctx: PoolContext, entry: Entry, screen: () => s
 
 /**
  * Until when a transcript's `live` keeps a run waiting: the deadline of its `working` note, as the stall watch and the card say it, or, with no note, {@link BACKGROUND_WAIT_MS} after `idleSince`, the
- * start of its idle clock; with no clock yet, no end. A shell or agent whose end notice never reached the file stays `live` for good, and the idle watch has no other deadline. PURE.
+ * start of its idle clock; with no clock yet, no end. Work of an earlier Claude process is not `live` once the board can read the current process's start time
+ * ({@link transcriptBackground}); where it cannot, a shell or agent whose end notice never reached the file stays `live`, and this is the only bound. PURE.
  */
 export function transcriptLiveUntil({ working, idleSince }: Pick<Entry, "working" | "idleSince">): number {
   if (working !== undefined) return deadlineOf(working);

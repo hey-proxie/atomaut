@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import type { PoolContext } from "./pool-context.ts";
 import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
+import type { PaneClaudeStart } from "./claude-process-start.ts";
 import { transcriptBackground } from "./transcript-background.ts";
 
 /** A transcript line for an assistant's call `id` of the tool `name` with `input`, as Claude Code writes it. */
@@ -40,6 +41,14 @@ const backgroundSkill = (agentId: string) => [
 ];
 
 const run = { workspace: "w1" } as unknown as Entry;
+
+/** A pool whose panes' Claude processes started as `starts` gives, counting each ask, over the transcript of `session`. */
+function poolStartingAt(session: string, starts: () => number | null) {
+  const pool = poolWith({ w1: session });
+  const asked: string[] = [];
+  const paneClaudeStart: PaneClaudeStart = (pane) => { asked.push(pane); return starts(); };
+  return { ...pool, ctx: Object.assign(pool.ctx, { paneClaudeStart }), asked };
+}
 
 /** A pool context that holds only what the reader asks of it: the `sessions` by workspace, where the transcripts are, and a clock. */
 function poolWith(sessions: Record<string, string>) {
@@ -109,4 +118,49 @@ test("a transcript is read again only when its size or its time changed", async 
   assert.equal(await transcriptBackground(ctx, run), "over", "a new time: read again");
   write("s-1", `${base}\n${ending}\n${shell("b2").join("\n")}`, 20_000);
   assert.equal(await transcriptBackground(ctx, run), "live", "a new size at the same time: read again, and the shell started since is live");
+});
+
+/** `lines` of a transcript, each dated `at`. */
+const datedAt = (lines: readonly string[], at: string) => lines.map((line) => JSON.stringify({ ...JSON.parse(line) as object, timestamp: at })).join("\n");
+
+const onPane = { workspace: "w1", pane: "w1:p1" } as unknown as Entry;
+const LAUNCHED_AT = "2026-12-18T10:00:00.000Z";
+const HOUR_LATER = Date.parse(LAUNCHED_AT) + 3_600_000;
+
+test("HEY-182: a shell launched before its pane's Claude process started reads over, and live when the start cannot be read", async () => {
+  const gone = poolStartingAt("s-1", () => HOUR_LATER);
+  gone.write("s-1", datedAt(shell("b5005kl0z"), LAUNCHED_AT), 10_000);
+  assert.equal(await transcriptBackground(gone.ctx, onPane), "over", "POSITIVE: the process that launched it is gone");
+  const unreadable = poolStartingAt("s-2", () => null);
+  unreadable.write("s-2", datedAt(shell("b5005kl0z"), LAUNCHED_AT), 10_000);
+  assert.equal(await transcriptBackground(unreadable.ctx, onPane), "live", "CONTROL: no start time, no change");
+  const noSeam = poolWith({ w1: "s-3" });
+  noSeam.write("s-3", datedAt(shell("b5005kl0z"), LAUNCHED_AT), 10_000);
+  assert.equal(await transcriptBackground(noSeam.ctx, onPane), "live", "CONTROL: a context with no seam");
+  const noPane = poolStartingAt("s-4", () => HOUR_LATER);
+  noPane.write("s-4", datedAt(shell("b5005kl0z"), LAUNCHED_AT), 10_000);
+  assert.deepEqual([await transcriptBackground(noPane.ctx, run), noPane.asked], ["over", ["w1:p1"]], "a record with no pane is read at its workspace's root pane");
+});
+
+test("HEY-182: a transcript with no live work never asks for the process start", async () => {
+  const pool = poolStartingAt("s-1", () => HOUR_LATER);
+  pool.write("s-1", datedAt([...shell("b5005kl0z"), completed("b5005kl0z")], LAUNCHED_AT), 10_000);
+  assert.equal(await transcriptBackground(pool.ctx, onPane), "over");
+  assert.deepEqual(pool.asked, []);
+});
+
+test("HEY-182: a new process start judges the file again, and an unchanged one does not read it", async () => {
+  const launched = Date.parse(LAUNCHED_AT);
+  let start: number | null = launched - 60_000;
+  const pool = poolStartingAt("s-1", () => start);
+  const running = datedAt(shell("b5005kl0z"), LAUNCHED_AT);
+  const ended = `${running}\n${completed("b5005kl0z")}`;
+  pool.write("s-1", `${running}\n${"x".repeat(ended.length - running.length - 1)}`, 10_000);
+  assert.equal(await transcriptBackground(pool.ctx, onPane), "live", "POSITIVE: started before the launch");
+  pool.write("s-1", ended, 10_000);
+  assert.equal(await transcriptBackground(pool.ctx, onPane), "live", "the same file and the same start: not read again, so the ending is not seen");
+  start = launched - 30_000;
+  assert.equal(await transcriptBackground(pool.ctx, onPane), "over", "another start: read again, and the ending is seen");
+  start = HOUR_LATER;
+  assert.equal(await transcriptBackground(pool.ctx, onPane), "over", "a reseat after it: still over");
 });
