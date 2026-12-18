@@ -12,7 +12,7 @@
 import type { Entry, Queue, RepoHold } from "../queue/queue-entries-and-outcomes.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { isCyclePlanner } from "../queue/queue-cycle.ts";
-import { mergedPullOf } from "../pool-push-check.ts";
+import { mergedPullOf } from "./merged-pull.ts";
 
 /**
  * The queue with `repo` held as `hold`. A hold of the same kind that already stands keeps its `since`, so a second refusal does not move when the hold began. A transfer found over a push hold replaces it: it says why the push was refused, and
@@ -135,7 +135,7 @@ const repoOfPath = (path: string): string | null => {
  * @param hold why it is held
  */
 export function holdWords(repo: string, hold: RepoHold): string {
-  if (hold.kind === "push") return `${repo} is held: a run's push was refused twice (${hold.reason}); a passing push check or release_repo clears it, and so does the holding ticket being Done or its pull request merging`;
+  if (hold.kind === "push") return `${repo} is held: a run's push was refused twice (${hold.reason}); a passing push check or release_repo clears it${hold.by === undefined ? "" : `, and so does ${hold.by} being Done or its pull request merging`}`;
   const to = hold.movedTo ?? "another owner";
   return `${repo} is held: its origin ${hold.configured ?? "(as configured)"} now redirects to ${to}; move its tickets to the board that owns ${to}, or point the clone's origin at it`;
 }

@@ -56,7 +56,8 @@ test("heldRepoOf finds the first held repository an entry works in, and nothing 
 });
 
 test("holdWords says what holds the repository and how it is cleared", () => {
-  assert.equal(holdWords("x", PUSH), "x is held: a run's push was refused twice (remote: denied); a passing push check or release_repo clears it, and so does the holding ticket being Done or its pull request merging");
+  assert.equal(holdWords("x", PUSH), "x is held: a run's push was refused twice (remote: denied); a passing push check or release_repo clears it, and so does NBF-1 being Done or its pull request merging");
+  assert.equal(holdWords("x", { ...PUSH, by: undefined }), "x is held: a run's push was refused twice (remote: denied); a passing push check or release_repo clears it", "a hold with no ticket claims no self-clearing");
   assert.equal(holdWords("x", TRANSFER), "x is held: its origin a/x now redirects to b/y; move its tickets to the board that owns b/y, or point the clone's origin at it");
 });
 

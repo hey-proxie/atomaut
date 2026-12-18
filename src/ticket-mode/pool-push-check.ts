@@ -13,9 +13,6 @@ import { type PoolContext } from "./pool-context.ts";
 import { type Entry, type Outcome } from "./queue/queue-entries-and-outcomes.ts";
 import { isPlanning, runPlace } from "./pool-state.ts";
 import { isCapPlanner } from "./queue/queue-cap.ts";
-import { logOf } from "./queue/run-log.ts";
-import { pullsOf } from "./board-view/view-types-and-filters.ts";
-import type { Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { isParked } from "./board-view/pull-status-and-notes.ts";
 import { worktreesIn } from "./pool-paths.ts";
 import { sendToAgentAsync } from "./pool-resume.ts";
@@ -59,23 +56,6 @@ export const isPullQueuedRefusal = (error: string): boolean => PULL_QUEUED.test(
  * repository: a push that did not answer, or was refused for a queued pull request, is no evidence that the right to push is gone. PURE.
  */
 export const isAccessRefusal = (error: string): boolean => REFUSED.test(error) && !error.includes(UNREADABLE_BRANCH) && !isPullQueuedRefusal(error);
-
-/**
- * The address of one of the run's pull requests that the board knows merged, or undefined: a `merged` event in the run's log, or a pull request of the run (`pullsOf`) whose `pullStates` say merged. PURE.
- * @param queue the queue holding the run's log
- * @param entry the run
- */
-export function mergedPullOf(queue: Queue, entry: Entry): string | undefined {
-  const logged = logOf(queue, entry.ticket.key).find((event) => event.kind === "merged");
-  if (logged?.kind === "merged") return logged.url;
-  return pullsOf(entry).find(({ url }) => entry.pullStates?.[url] === "merged")?.url;
-}
-
-/**
- * The run's pull request that is not merged or closed, or undefined: the one a merge queue refusal is about. PURE.
- * @param entry the run
- */
-export const openPullOf = (entry: Entry): string | undefined => pullsOf(entry).find(({ url }) => entry.pullStates?.[url] !== "merged" && entry.pullStates?.[url] !== "closed")?.url;
 
 /** Why the board pushed nothing more: the pull request is `queued` for merging, or has `merged`. */
 export type PullSettled = "queued" | "merged";
