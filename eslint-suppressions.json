@@ -22547,7 +22547,7 @@
   },
   "src/ticket-mode/pool.test.ts": {
     "clean-code-book/ai-no-inline-comments": {
-      "count": 107
+      "count": 104
     },
     "clean-code-book/error-handling-is-one-thing": {
       "count": 1
