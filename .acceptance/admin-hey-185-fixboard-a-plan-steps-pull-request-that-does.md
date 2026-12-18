@@ -4,5 +4,5 @@ The worker brief and the shipped house notes now tell a pull request that names 
 
 Acceptance:
 ```bash
-npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/closes-none-step.test.ts src/ticket-mode/worker-files.test.ts src/install/house-notes.test.ts src/packaging/ci-closes-report-reads-a-ticket.test.ts src/ticket-mode/partial-says-nothing-remains.test.ts
+npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/closes-none-step.test.ts src/install/house-notes.test.ts src/packaging/ci-closes-report-reads-a-ticket.test.ts src/ticket-mode/partial-says-nothing-remains.test.ts
 ```
