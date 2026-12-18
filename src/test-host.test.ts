@@ -122,6 +122,12 @@ test("HEY-111: a variable that already says where Playwright looks is not covere
   assert.deepEqual(laid.map((env) => env.PLAYWRIGHT_BROWSERS_PATH), decidedElsewhere.map(() => undefined), "the run's HOME does not hide what these name");
 });
 
+test("HEY-177: an empty PLAYWRIGHT_BROWSERS_PATH stops the chain, so an npm spelling after it does not stop the machine's folder being named", () => {
+  const machine = tmpDir("test-host-empty-primary-");
+  const env = layTestHostWith({ HOME: machine, PLAYWRIGHT_BROWSERS_PATH: "", npm_config_playwright_browsers_path: "/cfg" });
+  assert.equal(env.PLAYWRIGHT_BROWSERS_PATH, browsersPath({}, { home: machine, platform: process.platform, playwrightCore: join(TOOL_ROOT, "node_modules", "playwright-core") }), "Playwright reads the empty value and takes its default, which the run's HOME would otherwise move");
+});
+
 test("A11-587: a ticket run's variables and, HEY-133, the ones `gh` is routed by are taken out of the run's environment, by the laid host and by a preload that finds one laid", async () => {
   const agentRun = {
     AGENT_ORG_TICKET: "A11-1", GH_CONFIG_DIR: "/workers/gh", AGENT_ORG_TICKET_HOST: "/live/host.json", HERDR_WORKSPACE_ID: "w1", AGENT_ORG_GH_ROLE: "workers",

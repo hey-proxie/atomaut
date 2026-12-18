@@ -30,7 +30,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sandboxGitEnv } from "./lib/git-env.ts";
-import { browsersPath } from "./lib/playwright-browsers-path.ts";
+import { browsersPath, namedFolder } from "./lib/playwright-browsers-path.ts";
 import { DECLARATION_IN_SETTINGS, SETTINGS_FOLDER, settingsRootsIn } from "./lib/settings-root.ts";
 import { TEST_RUN_HOME_ENV, TEST_STATE_DIR_ENV } from "./lib/test-run-state.ts";
 import { cloneProjectTree, namedTreeIn, PROJECT_TREE_ENV, ProjectTreeRefusal } from "./test-host-project-tree.ts";
@@ -229,10 +229,10 @@ function giveRunHome(env: NodeJS.ProcessEnv, home: string): void {
 /**
  * `PLAYWRIGHT_BROWSERS_PATH` for a run whose `HOME` is not the machine's (HEY-111): the default folder under `machine`, the machine's home, so the page tests find the Chromium
  * installed there. Nothing, when `env` already says where Playwright looks and the run's `HOME` does not change that: a named folder (`0` is its folder inside
- * its own package), `npm_config_playwright_browsers_path`, `npm_package_config_playwright_browsers_path`, or, on Linux, `XDG_CACHE_HOME`.
+ * its own package) by the first of the three variables that is set, as `browsersPath` reads them, so an empty `PLAYWRIGHT_BROWSERS_PATH` is not replaced by an npm one, or, on Linux, `XDG_CACHE_HOME`.
  */
 function browsersUnderMachineHome(env: NodeJS.ProcessEnv, machine: string): { PLAYWRIGHT_BROWSERS_PATH?: string } {
-  const decided = env.PLAYWRIGHT_BROWSERS_PATH || env.npm_config_playwright_browsers_path || env.npm_package_config_playwright_browsers_path || (process.platform === "linux" && env.XDG_CACHE_HOME);
+  const decided = namedFolder(env) || (process.platform === "linux" && env.XDG_CACHE_HOME);
   return decided ? {} : { PLAYWRIGHT_BROWSERS_PATH: browsersPath(env, { home: machine, platform: process.platform, playwrightCore: join(TOOL_ROOT, "node_modules", "playwright-core") }) };
 }
 

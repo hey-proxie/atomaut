@@ -29,7 +29,7 @@ export function browsersPath(env: Env, machine: PlaywrightMachine): string {
 }
 
 /** The value of the first of `NAMING_VARIABLES` that `env` sets, an empty string included, as `getFromENV` stops at it; undefined when none is. */
-function namedFolder(env: Env): string | undefined {
+export function namedFolder(env: Env): string | undefined {
   const name = NAMING_VARIABLES.find((variable) => env[variable] !== undefined);
   return name === undefined ? undefined : env[name];
 }
