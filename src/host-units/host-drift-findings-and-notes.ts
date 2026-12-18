@@ -1094,7 +1094,7 @@ export function toolVersionFindings(reading: ReturnType<typeof readToolVersionAg
 export function readToolVersionAgreement({ host = homeHostConfig(), now = Date.now(), facts }: { host?: HostConfig; now?: number; facts?: ReturnType<typeof readFacts>; } = {}): { now: number; result: ReturnType<typeof agreement>; } | null {
   if (host.tool === undefined) return null;
   const memo = memoFile(stateEntryPath("tool-version-ci-logs.json", { host }));
-  return { now, result: agreement(facts ?? readFacts({ tool: host.tool, primary: host.primary, projects: host.projects }, { now, memo })) };
+  return { now, result: agreement(facts ?? readFacts({ tool: host.tool, home: host.home, primary: host.primary, projects: host.projects }, { now, memo })) };
 }
 
 export type OrphanOrigin = { state: "retired" | "never" | "unreadable" } | { state: "unmerged", sha: string };
