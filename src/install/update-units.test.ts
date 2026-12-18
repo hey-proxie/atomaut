@@ -1,0 +1,117 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { join } from "node:path";
+import { COMMANDS } from "../commands.ts";
+import { REFUSED_EXIT_ENV } from "./refused-exit.ts";
+import { unitFor, type RunResult, type ServiceDeps } from "./service.ts";
+import { currentLink } from "./tool-versions.ts";
+import { main, migrateThroughCurrent } from "./update-units.ts";
+
+const TOOL = "/home/alice/.agent-org/tool";
+const OLD_ROOT = join(TOOL, "versions", "v1.0.0");
+const PROGRAM = join(currentLink(TOOL), "src", "install", "update-units.ts");
+const ok = (stdout = "", stderr = ""): RunResult => ({ status: 0, stdout, stderr });
+
+/**
+ * `migrateThroughCurrent` over a stand-in runner that answers `result`, and a `current` that has the program or not.
+ * @param result what the program's run answers
+ * @param options the seams
+ * @param options.hasProgram whether `current` has the program
+ */
+function through(result: RunResult, options: { hasProgram?: boolean } = {}) {
+  const { hasProgram = true } = options;
+  const ran: { file: string; args: string[]; env: Record<string, string | undefined> | undefined }[] = [];
+  const warned: string[] = [];
+  let inProcessCalls = 0;
+  const lines = migrateThroughCurrent({
+    tool: TOOL, oldRoot: OLD_ROOT, inProcess: () => { inProcessCalls += 1; return ["in-process line"]; }, node: "/opt/node", env: { AGENT_ORG_HOST: "/h/host.json" },
+    run: (file, args, env) => { ran.push({ file, args, env }); return result; }, exists: (path) => hasProgram && path === PROGRAM, warn: (line) => { warned.push(line); },
+  });
+  return { lines, ran, warned, inProcessCalls: () => inProcessCalls };
+}
+
+test("HEY-179: the update that moves current runs current's unit migration", () => {
+  const { lines, ran, inProcessCalls } = through(ok("rewrote io.github.agent-org.instance to run through x\nloaded io.github.agent-org.instance again from its new plist\n"));
+  assert.deepEqual(ran.map(({ file, args }) => [file, ...args]), [["/opt/node", PROGRAM, "--from", OLD_ROOT]]);
+  assert.equal(ran[0]?.env?.AGENT_ORG_HOST, "/h/host.json");
+  assert.deepEqual(lines, ["rewrote io.github.agent-org.instance to run through x", "loaded io.github.agent-org.instance again from its new plist"]);
+  assert.equal(inProcessCalls(), 0);
+});
+
+test("HEY-179: the warnings of a unit migration that succeeded are still said", () => {
+  const { lines, warned } = through(ok("rewrote x\n", "agent-org update: io.github.agent-org.auto-update is the job running this update\n"));
+  assert.deepEqual(lines, ["rewrote x"]);
+  assert.deepEqual(warned, ["agent-org update: io.github.agent-org.auto-update is the job running this update"]);
+});
+
+test("HEY-179: a current older than this change migrates in-process", () => {
+  const { lines, ran, inProcessCalls } = through(ok(), { hasProgram: false });
+  assert.deepEqual(lines, ["in-process line"]);
+  assert.equal(inProcessCalls(), 1);
+  assert.deepEqual(ran, []);
+});
+
+test("HEY-179: a unit migration that fails is said and the older code writes nothing", () => {
+  const failed = through({ status: 1, stdout: "", stderr: "boom\n" });
+  assert.deepEqual(failed.lines, []);
+  assert.equal(failed.inProcessCalls(), 0);
+  assert.match(failed.warned[0] ?? "", /were not rewritten \(it exited 1\)/);
+  assert.equal(failed.warned[1], "boom");
+  const unstarted = through({ status: null, stdout: "", stderr: "spawn ENOENT" });
+  assert.match(unstarted.warned[0] ?? "", /it could not start/);
+  assert.equal(unstarted.inProcessCalls(), 0);
+});
+
+/**
+ * A machine whose `instance` unit lacks the new release's variable, as one registered before it does.
+ * @param platform darwin or linux
+ */
+function stale(platform: "darwin" | "linux") {
+  const home = "/home/alice";
+  const files = new Map<string, string>([["/opt/bin/herdr", ""], [join(home, ".agent-org", "host.json"), "{}"]]);
+  const calls: string[] = [];
+  const loaded = new Set<string>(["io.github.agent-org.instance"]);
+  const services: ServiceDeps = {
+    platform, env: { PATH: "/opt/bin:/usr/bin" }, home, uid: 501, node: "/opt/node/bin/node", toolRoot: currentLink(TOOL), commands: COMMANDS, user: "alice",
+    exists: (path) => files.has(path), read: (path) => files.get(path) ?? null, write: (path, text) => { files.set(path, text); },
+    run: (file, args): RunResult => {
+      calls.push([file, ...args].join(" "));
+      if (file === "launchctl" && args[0] === "bootout") loaded.delete(args[1]?.split("/")[2] ?? "");
+      if (file === "launchctl" && args[0] === "bootstrap") loaded.add("io.github.agent-org.instance");
+      if (file === "launchctl" && args[0] === "print") return loaded.has(args[1]?.split("/")[2] ?? "") ? ok("state = running\n") : { status: 113, stdout: "", stderr: "Could not find service" };
+      return ok();
+    },
+    pause: () => undefined,
+  };
+  const unit = unitFor("instance", services);
+  files.set(unit.path, unit.text.replace(REFUSED_EXIT_ENV, "AGENT_ORG_OLD_RELEASE").replace("EnvironmentFile=-%h/.config/agent-org/claude.env\n", ""));
+  const out: string[] = [];
+  const err: string[] = [];
+  const code = () => main(["--from", OLD_ROOT], { log: (line: string) => out.push(line), error: (line: string) => err.push(line) }, {
+    tool: TOOL, home, env: {}, services, hostPath: join(home, ".agent-org", "host.json"), binDir: join(home, ".local", "bin"),
+  });
+  return { unit, files, calls, out, err, code };
+}
+
+test("HEY-179: the program rewrites an instance plist that lacks the release's variable, loads it again, and says so (launchd)", () => {
+  const mac = stale("darwin");
+  assert.equal(mac.code(), 0);
+  assert.ok(mac.files.get(mac.unit.path)?.includes(REFUSED_EXIT_ENV));
+  assert.ok(mac.calls.some((call) => call.startsWith("launchctl bootout") && call.endsWith("io.github.agent-org.instance")));
+  assert.ok(mac.calls.some((call) => call.startsWith("launchctl bootstrap") && call.endsWith("io.github.agent-org.instance.plist")));
+  assert.ok(mac.out.includes("loaded io.github.agent-org.instance again from its new plist"));
+});
+
+test("HEY-179: the program rewrites a systemd unit that lacks the release's line and reloads the manager (systemd)", () => {
+  const box = stale("linux");
+  assert.equal(box.code(), 0);
+  assert.ok(box.files.get(box.unit.path)?.includes("EnvironmentFile=-%h/.config/agent-org/claude.env"));
+  assert.ok(box.calls.includes("systemctl --user daemon-reload"));
+  assert.match(box.out.join("\n"), /rewrote .*agent-org-instance\.service/);
+});
+
+test("HEY-179: the program exits 1 with the reason on stderr when it is not told where the update came from", () => {
+  const err: string[] = [];
+  assert.equal(main([], { log: () => undefined, error: (line: string) => err.push(line) }), 1);
+  assert.match(err[0] ?? "", /--from/);
+});
