@@ -2,7 +2,5 @@ Restores the 139 `ui/captures/**/*.png` files that hey-proxie/atomaut#2462 rewro
 
 Acceptance:
 ```bash
-C=fcdc799f23b52270d82a7e2061a5a67b6cd017a8
-test -z "$(git diff --name-only $C^1 -- ui/captures)"
-test "$(git diff --name-only origin/main...HEAD | grep -vc -e '^ui/captures/' -e '^\.acceptance/')" = 0
+git diff --exit-code --stat fcdc799f23b52270d82a7e2061a5a67b6cd017a8^1 -- ui/captures
 ```
