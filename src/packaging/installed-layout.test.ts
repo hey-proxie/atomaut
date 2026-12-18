@@ -27,10 +27,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { parse, stringify } from "yaml";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { installedRuntimeOverrides, linkToolchain } from "./copied-tool-fixture.ts";
 
@@ -91,13 +92,21 @@ function cleanEnv(): NodeJS.ProcessEnv {
 /** An empty project, with or without its own `typescript`, that has `agent-org` installed from the tagged repository. */
 function installedProject({ withTypescript }: { withTypescript: boolean }) {
   const project = projectRepository();
-  // The tool declares runtime dependencies (`@a11ign/toolchain`, a11ign/agent-org#522, and the others `installedRuntimeOverrides` names) and `pnpm` runs `--offline`, so each is resolved from the one this checkout
-  // has installed, by an override, and not from a registry mirror this machine may not hold.
-  const overrides = installedRuntimeOverrides();
-  writeFileSync(join(project, "package.json"), JSON.stringify({ name: "acme-widgets", version: "1.0.0", private: true, pnpm: { overrides } }));
+  writeOverridingManifest(project);
   const typescript = withTypescript ? [`typescript@file:${fixtureTypescript()}`] : [];
   const added = pnpm(project, "add", "--offline", "-D", ...typescript, `agent-org@git+file://${taggedTool()}#semver:^0.1.0`);
   return { project, added };
+}
+
+/**
+ * The tool declares runtime dependencies (`@a11ign/toolchain`, a11ign/agent-org#522, and the others `installedRuntimeOverrides` names) and `pnpm` runs `--offline`, so each is resolved from the one this checkout
+ * has installed, by an override, and not from a registry mirror this machine may not hold. The overrides are in `pnpm-workspace.yaml`, which pnpm 10 (CI's pin) and pnpm 12 (the host's) both read:
+ * pnpm 12 no longer reads `package.json`'s `pnpm` field, so there the overrides would be ignored and the install would only pass from a warm store.
+ * @param project the scratch project directory the manifest and workspace file are written into
+ */
+function writeOverridingManifest(project: string): void {
+  writeFileSync(join(project, "package.json"), JSON.stringify({ name: "acme-widgets", version: "1.0.0", private: true }));
+  writeFileSync(join(project, "pnpm-workspace.yaml"), stringify({ overrides: installedRuntimeOverrides() }));
 }
 
 function pnpm(cwd: string, ...args: string[]) {
@@ -166,7 +175,12 @@ test("(a) the tool installs through `pnpm add -D` as a git dependency pinned by 
   assert.ok(existsSync(join(toolDir(installed.project), "src", "bin.ts")), "the installed package has no src/bin.ts");
 });
 
-/** pnpm 12 checks the dependencies before `exec` and refuses this fixture for its `pnpm` field, before Node is ever reached. CI's pnpm 10 does not. */
+test("(a) POSITIVE CONTROL: the project's lockfile carries every runtime override, so the installing pnpm read them and did not resolve the dependencies from a warm store", () => {
+  const lockfile = parse(readFileSync(join(installed.project, "pnpm-lock.yaml"), "utf8")) as { overrides?: Record<string, string> };
+  assert.deepEqual(lockfile.overrides, installedRuntimeOverrides());
+});
+
+/** The row pins Node's refusal, so no check pnpm makes before `exec` (a stale-lockfile install, or a refusal of its own) may stand between the command and Node, whichever pnpm the host has. */
 const NO_DEPENDENCY_CHECK = "--config.verify-deps-before-run=false";
 
 test("(a) #4389 the pinned copy REFUSES where it is installed: Node 24 will not strip types under node_modules, and the package is raw source (the positive control for the runs below)", () => {
