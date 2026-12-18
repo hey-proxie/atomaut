@@ -23,9 +23,9 @@ export const MAX_ARCHIVES_PER_PASS = 50;
 
 /**
  * What the board knows of the closed tickets: the keys with an open pull request, the keys the board still needs for its own reasons (a run on the board that is not settled, a board-reliability watch that may still reopen
- * the ticket), and the After-merge checks.
+ * the ticket), the After-merge checks, and the waits in force.
  */
-export type ArchiveFacts = Readonly<{ openPulls: ReadonlySet<string>; kept: ReadonlySet<string>; checks: ChecksFile }>;
+export type ArchiveFacts = Readonly<{ openPulls: ReadonlySet<string>; kept: ReadonlySet<string>; checks: ChecksFile; waits: ArchiveWaits }>;
 
 /** The checks that leave a ticket archivable once closed: passed, or superseded by another. */
 const CLOSED_CHECKS: ReadonlySet<string> = new Set(["passed", "superseded"]);
@@ -34,23 +34,23 @@ const CLOSED_CHECKS: ReadonlySet<string> = new Set(["passed", "superseded"]);
 export type ArchiveWaits = Readonly<{ done: number; canceled: number; pressed: boolean }>;
 
 /**
- * The waits in force for the tracker's last `count`: the short ones when it holds more than {@link PRESSED_SHARE} of its limit, else {@link ARCHIVE_AFTER_DAYS} for both. A count or a limit that is not known is not pressed.
- * PURE.
+ * The waits in force for the tracker's last count, `active` tickets held against its `limit`: the short ones when it holds more than {@link PRESSED_SHARE} of its limit, else {@link ARCHIVE_AFTER_DAYS} for both. A count or a
+ * limit that is not known (null) is not pressed. PURE.
  */
 export function archiveWaits({ active, limit }: Pick<TrackerUpkeep, "active" | "limit">): ArchiveWaits {
   const pressed = active !== null && limit !== null && active > PRESSED_SHARE * limit;
   return pressed ? { done: PRESSED_DONE_DAYS * DAY_MS, canceled: PRESSED_CANCELED_DAYS * DAY_MS, pressed } : { done: ARCHIVE_AFTER_MS, canceled: ARCHIVE_AFTER_MS, pressed };
 }
 
-/** The shorter of `waits`: closed tickets older than it are the ones worth reading from the tracker. PURE. */
+/** The shorter of the `done` and `canceled` waits: closed tickets older than it are the ones worth reading from the tracker. PURE. */
 export const shortestWait = ({ done, canceled }: ArchiveWaits): number => Math.min(done, canceled);
 
 /**
- * The tickets of `closed` to archive this pass at `now`, oldest first, at most {@link MAX_ARCHIVES_PER_PASS}: closed longer than `waits` say, with no open sub-issue, and, by `facts`, no open pull request, nothing the board
- * keeps it for, and every check done. PURE.
+ * The tickets of `closed` to archive this pass at `now`, oldest first, at most {@link MAX_ARCHIVES_PER_PASS}: closed longer than `facts.waits` say, with no open sub-issue, and, by `facts`, no open pull request, nothing the
+ * board keeps it for, and every check done. PURE.
  */
-export function toArchive(closed: readonly ClosedTicket[], facts: ArchiveFacts, now: number, waits: ArchiveWaits): ClosedTicket[] {
-  return oldEnough(closed, now, waits)
+export function toArchive(closed: readonly ClosedTicket[], facts: ArchiveFacts, now: number): ClosedTicket[] {
+  return oldEnough(closed, now, facts.waits)
     .filter(({ key }) => !facts.openPulls.has(key) && !facts.kept.has(key) && checksDone(facts.checks, key))
     .slice(0, MAX_ARCHIVES_PER_PASS);
 }

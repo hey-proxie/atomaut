@@ -86,31 +86,38 @@ async function archivePass(ctx: PoolContext, say: Say): Promise<void> {
   const waits = archiveWaits(count);
   const closed = oldEnough(await source.closedTickets!(at - shortestWait(waits)), at, waits);
   changeUpkeep(stateDir, (record) => ({ ...record, archivedAt: at }));
-  if (source.pullStates === undefined) {
-    if (closed.length > 0) say(`tracker upkeep: ${closed.length} closed tickets were not archived: the tracker cannot say whether their pull requests are open`);
-    return;
-  }
-  const archived = closed.length === 0 ? 0 : await archiveEach(ctx, await chosen(ctx, closed, at, waits), say);
+  if (source.pullStates === undefined) return sayUnchecked(closed, say);
+  const archived = closed.length === 0 ? 0 : await archiveEach(ctx, await chosen(ctx, { closed, at, waits }), say);
   say(passLine({ archived, old: closed.length, count, waits }));
 }
 
-/** The pass's line: how many of the closed tickets old enough it archived, and the tracker's last count with the waits it put in force. PURE. */
+/** Say through `say` that the `closed` tickets old enough were not archived, when there are any: the tracker cannot say whether their pull requests are open. */
+function sayUnchecked(closed: readonly ClosedTicket[], say: Say): void {
+  if (closed.length > 0) say(`tracker upkeep: ${closed.length} closed tickets were not archived: the tracker cannot say whether their pull requests are open`);
+}
+
+/**
+ * The pass's line: how many (`archived`) of the `old` closed tickets old enough it archived, and the tracker's last `count` (its `active` and `limit`) with the `waits` it put in force. PURE.
+ */
 function passLine({ archived, old, count: { active, limit }, waits }: Readonly<{ archived: number; old: number; count: Pick<TrackerUpkeep, "active" | "limit">; waits: ArchiveWaits }>): string {
   const counted = active === null || limit === null ? "the tracker has not been counted" : `the tracker held ${active} of ${limit}`;
   const wait = waits.pressed ? "canceled tickets wait 1 day and done ones 2" : "closed tickets wait 7 days";
   return `tracker upkeep: archive pass archived ${archived} of ${old} closed tickets old enough; ${counted}, so ${wait}`;
 }
 
+/** The closed tickets of a pass: those old enough, when the pass ran (`at`), and the `waits` in force. */
+type OldEnough = Readonly<{ closed: readonly ClosedTicket[]; at: number; waits: ArchiveWaits }>;
+
 /** The tickets chosen to archive, oldest first, and the After-merge checks they were chosen by. */
 type Chosen = Readonly<{ tickets: readonly ClosedTicket[]; checks: ChecksFile }>;
 
-/** The tickets of `closed` that `ctx`'s board archives at `at`, with the After-merge checks they were chosen by: their pull requests are read from the tracker, and the rest from the board's own files. */
-async function chosen(ctx: PoolContext, closed: readonly ClosedTicket[], at: number, waits: ArchiveWaits): Promise<Chosen> {
+/** The tickets of the `closed` old enough that `ctx`'s board archives at `at` under `waits`, with the After-merge checks they were chosen by: their pull requests are read from the tracker, and the rest from the board's own files. */
+async function chosen(ctx: PoolContext, { closed, at, waits }: OldEnough): Promise<Chosen> {
   const { source, settings: { stateDir }, store } = ctx;
   const openPulls = openPullKeys(await source.pullStates!(closed.map(({ key }) => key)));
   const checks = loadChecks(afterMergeChecksPath(stateDir));
   const kept = new Set([...unsettledOnBoard(store.get()), ...watchedKeys(stateDir)]);
-  return { tickets: toArchive(closed, { openPulls, kept, checks }, at, waits), checks };
+  return { tickets: toArchive(closed, { openPulls, kept, checks, waits }, at), checks };
 }
 
 /** The keys of `pulls` (each key's pull requests by address) with a pull request still open. PURE. */

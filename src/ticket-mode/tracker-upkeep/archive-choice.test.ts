@@ -6,11 +6,13 @@ import { type ArchiveFacts, ARCHIVE_AFTER_DAYS, archiveWaits, checksDone, MAX_AR
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.parse("2026-12-05T12:00:00.000Z");
-const closed = (key: string, days: number, openChildren = 0, canceled?: boolean) => ({ key, closedAt: NOW - days * DAY, openChildren, ...(canceled === undefined ? {} : { canceled }) });
+const closed = (key: string, days: number, openChildren = 0) => ({ key, closedAt: NOW - days * DAY, openChildren });
+const canceledAfter = (key: string, days: number) => ({ ...closed(key, days), canceled: true });
+const completedAfter = (key: string, days: number) => ({ ...closed(key, days), canceled: false });
 const check = (key: string, n: number, state: CheckRecord["state"]): CheckRecord => ({ id: `${key}#${n}`, key, url: null, line: "a line", owner: null, runner: "agent", listedAt: 1, state });
 const checksOf = (...records: CheckRecord[]): ChecksFile => ({ checks: Object.fromEntries(records.map((record) => [record.id, record])) });
 /** The keys `chooseTickets` picks of `closed` by `facts` at `now`. */
-const toArchive = (closed: Parameters<typeof chooseTickets>[0], facts: ArchiveFacts, now: number): string[] => chooseTickets(closed, facts, now, archiveWaits({ active: null, limit: null })).map(({ key }) => key);
+const toArchive = (closed: Parameters<typeof chooseTickets>[0], facts: Omit<ArchiveFacts, "waits">, now: number): string[] => chooseTickets(closed, { ...facts, waits: archiveWaits({ active: null, limit: null }) }, now).map(({ key }) => key);
 const NO_FACTS = { openPulls: new Set<string>(), kept: new Set<string>(), checks: checksOf() };
 
 test("A11-535: a ticket closed more than 7 days ago with nothing open is archived; one closed within the days is not", () => {
@@ -49,6 +51,6 @@ test("HEY-189: the tracker is pressed above 85% of its limit: 212 of 250 is not,
 
 test("HEY-189: pressed waits pick a canceled ticket at 1.1 days, not a completed one at 1.9, and a ticket with no canceled field at 2.1; oldest first", () => {
   const waits = archiveWaits({ active: 226, limit: 250 });
-  const picked = oldEnough([closed("A11-1", 1.1, 0, true), closed("A11-2", 1.9, 0, false), closed("A11-3", 2.1), closed("A11-4", 0.9, 0, true), closed("A11-5", 1.5, 1, true)], NOW, waits);
+  const picked = oldEnough([canceledAfter("A11-1", 1.1), completedAfter("A11-2", 1.9), closed("A11-3", 2.1), canceledAfter("A11-4", 0.9), { ...canceledAfter("A11-5", 1.5), openChildren: 1 }], NOW, waits);
   assert.deepEqual(picked.map(({ key }) => key), ["A11-3", "A11-1"]);
 });

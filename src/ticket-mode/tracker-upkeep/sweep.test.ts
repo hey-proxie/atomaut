@@ -216,7 +216,7 @@ function crowdedTracker(total: number) {
 }
 
 /** `tracker` with the pass's reads of closed tickets recorded in `closedReads`. */
-function recordingClosedReads(tracker: ReturnType<typeof crowdedTracker>) {
+function recordingClosedReads(tracker: ReturnType<typeof createFakeTracker>) {
   const closedReads: number[] = [];
   const source: TicketSource = { ...tracker, closedTickets: (before) => { closedReads.push(before); return tracker.closedTickets!(before); } };
   return { source, closedReads };
