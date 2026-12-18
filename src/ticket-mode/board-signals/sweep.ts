@@ -13,6 +13,7 @@ import { syncStalls } from "../stalls/sweep.ts";
 import { syncTicketlessPulls } from "../ticketless-pulls/sweep.ts";
 import { syncWorkflowStartups } from "../workflow-startups/sweep.ts";
 import { syncPullMerges } from "../pull-merges/sweep.ts";
+import { releaseSettledHolds } from "../repo-holds/push-hold.ts";
 import { syncUnblocked } from "../unblocked/sweep.ts";
 
 /** A source of the board's signals: the name a failure is logged under, and what writes its list. */
@@ -27,6 +28,7 @@ const SOURCES: readonly BoardSignalSourceRun[] = [
   { name: "readings", sync: syncReadings },
   { name: "repo moves", sync: (ctx) => syncRepoMoves(ctx) },
   { name: "pull merges", sync: syncPullMerges },
+  { name: "repo holds", sync: async (ctx) => releaseSettledHolds(ctx) },
   { name: "unblocked", sync: syncUnblocked },
   { name: "stalls", sync: syncStalls },
 ];

@@ -8,7 +8,7 @@
 import { log, update } from "../pool-state.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { isAccessRefusal, type PushCheck } from "../pool-push-check.ts";
-import { holdRepo, holdWords, releaseRepos } from "./holds.ts";
+import { holdRepo, holdWords, releaseRepos, releaseSettledPushHolds, settledBy } from "./holds.ts";
 
 type FailedCheck = Extract<PushCheck, { ok: false }>;
 
@@ -63,4 +63,21 @@ function withoutRepoPrefix(failed: FailedCheck): string {
   const { error, repo } = failed;
   const said = error.startsWith(`${repo}: `) ? error.slice(repo.length + 2) : error;
   return said.trim().split("\n")[0].trim();
+}
+
+/**
+ * Release the `push` holds whose ticket is Done or whose pull request merged (HEY-188), and say so in the log once for each repository: a hold the board recorded for a push that a queued or merged pull request, or a fixed token, has since made right. Nothing is
+ * written when no hold has settled.
+ *
+ * @param ctx the pool
+ */
+export function releaseSettledHolds(ctx: PoolContext): void {
+  const queue = ctx.store.get();
+  const settled = Object.entries(queue.repoHolds ?? {}).flatMap(([repo, hold]) => {
+    const by = settledBy(queue, hold);
+    return by === undefined ? [] : [`${repo} is no longer held: ${hold.by} ${by === "done" ? "is Done" : "has a pull request that merged"}`];
+  });
+  if (settled.length === 0) return;
+  update(ctx, releaseSettledPushHolds);
+  for (const line of settled) log(line);
 }

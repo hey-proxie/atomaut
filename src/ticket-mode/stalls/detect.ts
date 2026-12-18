@@ -11,6 +11,7 @@ import { overlapWait } from "../board-view/overlap-hold.ts";
 import { awaitsNextPass } from "../board-view/plan-steps.ts";
 import { reservedBy } from "../board-view/overlap-reserve.ts";
 import { waitsOn } from "../board-view/pull-status-and-notes.ts";
+import { heldRepoOf } from "../repo-holds/holds.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import type { BoardSignal } from "../board-signals/store.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
@@ -169,14 +170,14 @@ const newest = (events: readonly LastEvent[]): LastEvent | null => events.reduce
 
 /**
  * Whether the board itself will act on a run before it is stalled: a run with a declared wait whose `until` is still ahead, which the board wakes at `until`, or a queued run that waits its turn: held by a ticket or by files
- * (`isHeldByWait`), one that waits to fit the host (HEY-143), or while the board holds them all on purpose (`isHeldOnPurpose`). What holds a queued run is a target of its own (a run on the queue gets its own stall, a crashed one its crashed item, a ticket off the board is not
+ * (`isHeldByWait`), one that waits to fit the host (HEY-143), one whose repository the board holds (HEY-188: the `repo-held` item is its cause), or while the board holds them all on purpose (`isHeldOnPurpose`). What holds a queued run is a target of its own (a run on the queue gets its own stall, a crashed one its crashed item, a ticket off the board is not
  * the board's to time), so the waiting run is never listed beside it, whatever its holder is doing. PURE.
  * @param entry the run
  * @param reads the queue, the pull requests' last events, the time now and the timeouts
  */
 function isOwned(entry: Entry, reads: StallReads): boolean {
   if (entry.working?.until !== undefined && entry.working.until > reads.now) return true;
-  return entry.phase === "queued" && (entry.fitWait !== undefined || isHeldOnPurpose(reads.queue) || isHeldByWait(entry, reads.queue));
+  return entry.phase === "queued" && (entry.fitWait !== undefined || isHeldOnPurpose(reads.queue) || isHeldByWait(entry, reads.queue) || heldRepoOf(entry, reads.queue) !== undefined);
 }
 
 /**

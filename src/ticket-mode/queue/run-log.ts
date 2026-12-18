@@ -88,8 +88,8 @@ type EventBody =
   | Readonly<{ kind: "cap"; step: "planner" | "decided" | "waiting" | "resumed"; detail: string | null }>
   | Readonly<{ kind: "needs-you"; reason: string }>
   | WakeBody
-  /** What the board's own push found when a worker handed back on a lost push access (A11-346): it `passed` (`detail` names the repositories, and the worker was told access is fine) or `failed` twice (`detail` is git's error, the `remote:` lines among it). */
-  | Readonly<{ kind: "push-check"; step: "passed" | "failed"; detail: string }>
+  /** What the board's own push found when a worker handed back on a lost push access (A11-346): it `passed` (`detail` names the repositories, and the worker was told access is fine) or `failed` twice (`detail` is git's error, the `remote:` lines among it). The board pushed nothing more, and held no repository, when the run's pull request is in the merge queue (`pull-queued`) or has merged (`pull-merged`, HEY-188): `detail` is its address, and the worker was told. */
+  | Readonly<{ kind: "push-check"; step: "passed" | "failed" | "pull-queued" | "pull-merged"; detail: string }>
   | Readonly<{ kind: "command-stopped"; command: string; pid: number; resource: "io" | "cpu"; heldMs: number; figure: string }>
   | Readonly<{ kind: "answered"; by: AnsweredBy }>
   | Readonly<{ kind: "pane-input"; by: "person" | "board"; sent: string }>

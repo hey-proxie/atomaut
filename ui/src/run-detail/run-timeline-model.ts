@@ -31,6 +31,15 @@ const REREVIEW_TEXT: Readonly<Record<Extract<RunEvent, Readonly<{ kind: "rerevie
   "not-convinced": "rereview: still not convinced", convinced: "rereview: convinced, but the door refused it", "needs-decision": "rereview: needs a decision",
 };
 
+/** What the board's push check came to, in words and tone (HEY-188 added the queued and merged steps). */
+type PushCheckStep = Extract<RunEvent, { kind: "push-check" }>["step"];
+const PUSH_CHECK_WORDS: Readonly<Record<PushCheckStep, string>> = {
+  passed: "Push access checked by the board: it works",
+  failed: "Push access checked by the board: the push failed",
+  "pull-queued": "Push refused: the pull request is in the merge queue, so the repository is not held",
+  "pull-merged": "Push refused: the pull request has merged, so the repository is not held",
+};
+const PUSH_CHECK_TONES: Readonly<Record<PushCheckStep, "green" | "red" | "amber">> = { passed: "green", failed: "red", "pull-queued": "amber", "pull-merged": "amber" };
 /** What the board did with a stand-off (A11-290, A11-553), in words. */
 const STANDOFF_WORDS: Readonly<Record<StandoffStep, string>> = {
   contested: "The worker contested a block: stand-off opened", planner: "Stand-off sent to the deciding agent", worker: "Stand-off sent to the worker", decided: "The deciding agent decided the stand-off",
@@ -96,7 +105,7 @@ function rowOf(event: TimelineEvent, { now, startedAt, newest, going, canceled, 
     case "cap": return { text: CAP_WORDS[event.step], when: joined(ago, event.detail), tone: event.step === "resumed" ? "green" : "amber" };
     case "needs-you": return { text: "Waiting on a person", when: ago, tone: "amber" };
     case "wake": return wakeRow(event, ago);
-    case "push-check": return { text: event.step === "passed" ? "Push access checked by the board: it works" : "Push access checked by the board: the push failed", when: joined(ago, event.detail, note), tone: event.step === "passed" ? "green" : "red" };
+    case "push-check": return { text: PUSH_CHECK_WORDS[event.step] ?? PUSH_CHECK_WORDS.failed, when: joined(ago, event.detail, note), tone: PUSH_CHECK_TONES[event.step] ?? "red" };
     case "command-stopped": return { text: `Command stopped by the board: ${event.command}`, when: joined(`held the host's ${event.resource === "io" ? "disk" : "CPU"} for ${Math.round(event.heldMs / 60_000)} min while others waited`, ago, note), tone: "amber" };
     case "answered": return { text: "Answered", when: joined(ago, ANSWER_WORDS[event.by]), tone: "grey" };
     case "pane-input": return { text: "Typed into its terminal", when: joined(ago, event.sent), tone: "grey" };

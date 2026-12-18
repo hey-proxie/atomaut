@@ -212,3 +212,10 @@ test("HEY-140: a finished run between passes of a repeating step with no event f
   });
   assert.equal(signalOf(betweenPasses("step 2 of 3"), "A11-7"), null, "any other finished run is left to its card");
 });
+
+test("HEY-188: a queued run held by its repository's hold, past the stall timeout, is owned by the repo-held item and gives no stalled signal", () => {
+  const base = queueOf([run("A11-H", "queued", { queuedAt: NOW - 5 * HOUR, plannedRepo: "atomaut" })], { "A11-H": [queuedEvent(5 * HOUR)] });
+  assert.notEqual(signalOf(base, "A11-H"), null, "without the hold the run is stalled");
+  const held = { ...base, repoHolds: { atomaut: { kind: "push" as const, reason: "remote: denied", since: NOW - 5 * HOUR } } };
+  assert.equal(signalOf(held, "A11-H"), null);
+});

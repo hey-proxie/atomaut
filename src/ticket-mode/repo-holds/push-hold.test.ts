@@ -23,13 +23,15 @@ import { createBoard } from "../server.ts";
 import { ticketDir, ticketFolder } from "../ticket-paths.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { Git } from "../worktree.ts";
+import type { PoolContext } from "../pool-context.ts";
+import { releaseSettledHolds, recordPushCheck } from "./push-hold.ts";
 
 const CLONE = "nbl-ui-netbox";
 const OTHER = "other-repo";
 const CLAIM = { kind: "needs-human", escalation: "access", reason: "The workers lost push access to a11ign/agent-org: git push got a 403 and gh api repos/a11ign/agent-org returns permissions.push=false." };
 const FIRST_LINE = "remote: Permission to a11ign/agent-org.git denied to the-workers[bot].";
 const REMOTE = `${FIRST_LINE}\nfatal: unable to access 'https://github.com/a11ign/agent-org.git/': The requested URL returned error: 403`;
-const SENTENCE = `${CLONE} is held: a run's push was refused twice (${FIRST_LINE}); a passing push check or release_repo clears it`;
+const SENTENCE = `${CLONE} is held: a run's push was refused twice (${FIRST_LINE}); a passing push check or release_repo clears it, and so does NBF-1 being Done or its pull request merging`;
 const settled = async () => { for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
 
 type Setup = Readonly<{ keys: readonly string[]; repos: Readonly<Record<string, string>>; push: (n: number, cwd: string) => string | undefined; max?: number; started?: number }>;
@@ -189,4 +191,40 @@ test("HEY-109: POST /api/repo-holds/<clone>/release releases a push hold, and on
 test("HEY-109: releasing a repository the board does not hold is a 404 that says so", async () => {
   const [status, answer] = await boardHolding(HELD).api("POST", "/api/repo-holds/never-held/release", {}) as [number, { error: string }];
   assert.deepEqual([status, answer.error], [404, "never-held is not held"]);
+});
+
+/**
+ * The lines the board writes to stderr while `act` runs.
+ *
+ * @param act what is run
+ */
+async function loggedBy(act: () => Promise<void>): Promise<string[]> {
+  const lines: string[] = [];
+  const write = process.stderr.write;
+  try {
+    process.stderr.write = ((chunk: string | Uint8Array) => { lines.push(String(chunk)); return true; }) as typeof process.stderr.write;
+    return await act().then(() => lines);
+  } finally {
+    process.stderr.write = write;
+  }
+}
+
+test("HEY-188: a push hold clears when its ticket is Done: releaseSettledHolds logs the release", async () => {
+  const run = await pool({ keys: ["NBF-1", "NBF-2"], repos: { "NBF-1": CLONE, "NBF-2": CLONE }, push: () => undefined });
+  run.store.set({ ...run.store.get(), repoHolds: { [CLONE]: { kind: "push", reason: "remote: denied", since: 100, by: "NBF-1" } } });
+  const ctx = { store: run.store } as unknown as PoolContext;
+  releaseSettledHolds(ctx);
+  assert.deepEqual(Object.keys(run.store.get().repoHolds ?? {}), [CLONE], "an open ticket keeps its hold");
+  const queue = run.store.get();
+  run.store.set({ ...queue, entries: queue.entries.map((entry) => (entry.ticket.key === "NBF-1" ? { ...entry, trackerState: "completed" } : entry)) });
+  const lines = await loggedBy(async () => releaseSettledHolds(ctx));
+  assert.equal(run.store.get().repoHolds, undefined, "the hold is released");
+  assert.ok(lines.some((line) => line.includes(`${CLONE} is no longer held: NBF-1 is Done`)), "and the log says so");
+});
+
+test("HEY-188: recordPushCheck for HEY-184's merge-queue refusal leaves repoHolds empty", async () => {
+  const queued = "remote: error: GH006: Protected branch update failed.\nremote: - A pull request for this branch has been added to a merge queue. Branches that\nremote:   are queued for merging cannot be updated. To modify this branch, dequeue the\nremote:   associated pull request.";
+  const run = await pool({ keys: ["NBF-1"], repos: { "NBF-1": CLONE }, push: () => queued });
+  recordPushCheck({ store: run.store, now: () => 1 } as unknown as PoolContext, "NBF-1", { ok: false, repo: CLONE, error: `${CLONE}: ${queued}` });
+  assert.equal(run.store.get().repoHolds, undefined);
 });
