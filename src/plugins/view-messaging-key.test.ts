@@ -1,4 +1,3 @@
-// no-token: none -- pure: a key and a place as data
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { HOST_MESSAGING, messagingKeyAt, PROJECT_MESSAGING } from "./view.ts";
