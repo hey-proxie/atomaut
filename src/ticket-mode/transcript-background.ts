@@ -6,6 +6,7 @@
  * `liveBackgroundWork`, and the two agree on what is live. A transcript the board cannot find or read says nothing, and the pane is read as before.
  */
 import { readFile, stat } from "node:fs/promises";
+import { rootPaneOf } from "../herdr-agents.ts";
 import { liveBackgroundWork, liveCount } from "./background-work.ts";
 import { remember, transcriptOf } from "./allowance.ts";
 import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
@@ -14,8 +15,8 @@ import type { PoolContext } from "./pool-context.ts";
 /** What a transcript shows of its run's background work: `live` when a shell, a Monitor, an agent or a Workflow run runs, `over` when none does. */
 export type TranscriptBackground = "live" | "over";
 
-/** What was last read of one transcript: the size and time it had, and what it showed. */
-type Read = Readonly<{ size: number; mtimeMs: number; answer: TranscriptBackground }>;
+/** What was last read of one transcript: the size and time it had, what it showed (`shown`), the process start it was judged against, and the answer given. */
+type Read = Readonly<{ size: number; mtimeMs: number; startedAt: number | null; shown: TranscriptBackground; answer: TranscriptBackground }>;
 
 /** What each pool remembers of the transcripts it read, by path, kept with the pool and dropped with it. */
 const memories = new WeakMap<PoolContext, Map<string, Read>>();
@@ -28,25 +29,43 @@ const memories = new WeakMap<PoolContext, Map<string, Read>>();
 export async function transcriptBackground(ctx: PoolContext, entry: Entry): Promise<TranscriptBackground | null> {
   try {
     const path = transcriptOf(ctx, entry);
-    return path === null ? null : await readBackground(readsOf(ctx), path);
+    return path === null ? null : await readBackground(readsOf(ctx), path, () => processStart(ctx, entry));
   } catch {
     return null;
   }
 }
 
-/** What the transcript at `path` shows, from what `reads` remembers of it while its size and time are those it had. */
-async function readBackground(reads: Map<string, Read>, path: string): Promise<TranscriptBackground> {
+/**
+ * What the transcript at `path` shows, from what `reads` remembers of it while its size and time are those it had. Work shown as live is judged again against the start of the Claude process
+ * that now holds the session, which `processStart` reads: work of an earlier process is over. A transcript that shows none never asks, and a start that cannot be read leaves `live`.
+ */
+async function readBackground(reads: Map<string, Read>, path: string, processStart: () => Promise<number | null>): Promise<TranscriptBackground> {
   const { size, mtimeMs } = await stat(path);
   const last = reads.get(path);
-  if (last !== undefined && last.size === size && last.mtimeMs === mtimeMs) return last.answer;
-  const answer = backgroundIn(await readFile(path, "utf8"));
-  remember(reads, path, { size, mtimeMs, answer });
-  return answer;
+  const same = last !== undefined && last.size === size && last.mtimeMs === mtimeMs;
+  const text = same ? null : await readFile(path, "utf8");
+  const shown = text === null ? last!.shown : backgroundIn(text);
+  const startedAt = shown === "over" ? null : await processStart();
+  if (same && last.startedAt === startedAt) return last.answer;
+  const answer = startedAt === null ? shown : backgroundIn(text ?? await readFile(path, "utf8"), startedAt);
+  return remembered(reads, path, { size, mtimeMs, shown, startedAt, answer });
 }
 
-/** Whether the `transcript` text shows any shell, Monitor, agent or Workflow run still running. */
-function backgroundIn(transcript: string): TranscriptBackground {
-  return liveCount(liveBackgroundWork(transcript)) > 0 ? "live" : "over";
+/** Remembers `read` of the transcript at `path` in `reads`, and gives its answer. */
+function remembered(reads: Map<string, Read>, path: string, read: Read): TranscriptBackground {
+  remember(reads, path, read);
+  return read.answer;
+}
+
+/** Whether the `transcript` text shows any shell, Monitor, agent or Workflow run still running, started by the process that began at `startedAt` or later when it is given. */
+function backgroundIn(transcript: string, startedAt?: number): TranscriptBackground {
+  return liveCount(liveBackgroundWork(transcript, startedAt)) > 0 ? "live" : "over";
+}
+
+/** When the Claude process of the run `entry`'s pane started, read through `ctx`, or null when the run has no pane or the pool cannot read it. A run whose record holds no pane is read at its workspace's root pane. */
+async function processStart(ctx: PoolContext, entry: Entry): Promise<number | null> {
+  const pane = entry.pane ?? (entry.workspace === undefined ? undefined : rootPaneOf(entry.workspace));
+  return pane === undefined ? null : (await ctx.paneClaudeStart?.(pane)) ?? null;
 }
 
 /** The reads this pool remembers, kept with the pool `ctx` and dropped with it. */

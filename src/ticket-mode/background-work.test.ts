@@ -226,3 +226,45 @@ test("A11-129: the question a grill run asked is the last text its assistant wro
   assert.equal(lastAssistantText(JSON.stringify({ type: "assistant", message: { content: "Q2: which goal?" } })), "Q2: which goal?", "a message that is one string");
   assert.equal(lastAssistantText(""), "", "a transcript with no assistant text says none");
 });
+
+/** The epoch ms of the ISO `at`. */
+const ms = (at: string) => Date.parse(at);
+/** `line`, a transcript record, dated `at`. */
+const dated = (line: string, at: string) => JSON.stringify({ ...JSON.parse(line) as object, timestamp: at });
+/** Every line of `lines` dated `at`. */
+const allDated = (lines: readonly string[], at: string) => lines.map((line) => dated(line, at));
+
+const LAUNCHED = "2026-12-18T10:00:00.000Z";
+const NO_WORK = { shells: [], monitors: [], agents: [], workflows: [] };
+
+/** Asserts that the work `live` that `text` launched at LAUNCHED is gone for a process that started a minute later, and live for one inside the slack, before it, or none. */
+function assertLiveOnlyFromItsProcess(text: string, live: ReturnType<typeof liveBackgroundWork>): void {
+  assert.deepEqual(liveBackgroundWork(text, ms(LAUNCHED) + 60_000), NO_WORK, "a process that started a minute later did not launch it");
+  assert.deepEqual(liveBackgroundWork(text, ms(LAUNCHED) + 2_000), live, "CONTROL: inside the slack it stays live");
+  assert.deepEqual(liveBackgroundWork(text), live, "CONTROL: with no start time, nothing changes");
+  assert.deepEqual(liveBackgroundWork(text, ms(LAUNCHED) - 60_000), live, "CONTROL: a process that started before the launch launched it");
+}
+
+test("HEY-182: work launched before the Claude process started is not live: a shell, a Monitor, an agent and a Workflow", () => {
+  const launches = [
+    { work: allDated(shell("t1", "sh1"), LAUNCHED), live: { ...NO_WORK, shells: ["sh1"] } },
+    { work: allDated(monitor("t2", "mo1"), LAUNCHED), live: { ...NO_WORK, monitors: ["mo1"] } },
+    { work: allDated([call("a1", "Agent", { prompt: "p" }), result("a1", "Async agent launched successfully. (internal)\nagentId: ag1 (internal ID)")], LAUNCHED), live: { ...NO_WORK, agents: ["ag1"] } },
+    { work: allDated([call("w1", "Workflow", { script: "s" }), result("w1", "Workflow launched in background. Task ID: wf1\nYou will be notified.")], LAUNCHED), live: { ...NO_WORK, workflows: ["wf1"] } },
+  ];
+  for (const { work, live } of launches) assertLiveOnlyFromItsProcess(transcript(...work), live);
+});
+
+test("HEY-182: an agent launched before the process started and revived by SendMessage after it is live", () => {
+  const launched = allDated([call("a1", "Agent", { prompt: "p" }), result("a1", "Async agent launched successfully. (internal)\nagentId: ag1 (internal ID)")], LAUNCHED);
+  const revived = allDated([call("m1", "SendMessage", { to: "ag1", message: "go on" }), result("m1", 'Agent resumed {"resumedAgentId":"ag1"}')], "2026-12-18T10:30:00.000Z");
+  assert.deepEqual(liveBackgroundWork(transcript(...launched, ...revived), ms("2026-12-18T10:10:00.000Z")).agents, ["ag1"], "POSITIVE: the new launch is after the start");
+  assert.deepEqual(liveBackgroundWork(transcript(...launched), ms("2026-12-18T10:10:00.000Z")).agents, [], "CONTROL: without the revival it is not live");
+});
+
+test("HEY-182: a launch record with no timestamp, or one that does not parse, is judged as without a start time", () => {
+  const undated = transcript(...shell("t1", "sh1"));
+  assert.deepEqual(liveBackgroundWork(undated, ms(LAUNCHED)).shells, ["sh1"], "no timestamp");
+  const garbled = transcript(...allDated(shell("t1", "sh1"), "not a time"));
+  assert.deepEqual(liveBackgroundWork(garbled, ms(LAUNCHED)).shells, ["sh1"], "a timestamp that does not parse");
+});

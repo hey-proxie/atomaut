@@ -36,6 +36,7 @@ import type { WaitPolls } from "./wait-on/wait-watch.ts";
 import type { WaitSeams } from "./wait-on/wait-read.ts";
 import type { RestartReads } from "./pool-resume.ts";
 import type { WorkspaceCloses } from "./pool-close.ts";
+import { livePaneClaudeStart, type PaneClaudeStart } from "./claude-process-start.ts";
 import { livePaneEnv, type PaneEnv } from "./run-env.ts";
 import type { ServeCheck } from "../install/service.ts";
 import type { ExposureState } from "./pool-exposure.ts";
@@ -125,6 +126,8 @@ export type PoolDeps = Readonly<{
   restartReads?: RestartReads;
   /** The environment of the Claude process in a pane (A11-279): `herdr pane process-info` and `/proc/<pid>/environ` by default, which only read. A test gives the panes' recorded environments. */
   paneEnv?: PaneEnv;
+  /** When the Claude process in a pane started (HEY-182): `herdr pane process-info` and `/proc` by default, which only read. Background work launched before it is not live. A test gives the panes' start times, or none. */
+  paneClaudeStart?: PaneClaudeStart;
   /** Checks, and puts back, the board's and the terminal's serves on the exposure (A11-279); the instance passes the machine's. Absent: the pool checks nothing, as in every test. */
   serveCheck?: () => Promise<readonly ServeCheck[]>;
   /** Reads the host for the board's alerts (A11-279, `host-alerts.ts`): `/tmp`'s entries, this boot's kernel log, the hang settings. The instance passes the machine's. Absent: only the exposure's alerts are raised, as in every test. */
@@ -304,6 +307,8 @@ export type PoolContext = Readonly<{
   envLost: Map<string, readonly string[]>;
   /** The environment of the Claude process in a pane (A11-279). */
   paneEnv: PaneEnv;
+  /** When the Claude process in a pane started (HEY-182). */
+  paneClaudeStart: PaneClaudeStart;
   /** What the pool last read of the exposure's serves (A11-279). */
   exposure: ExposureState;
   /** What is wrong with the host, as the board shows it (A11-279). */
@@ -409,6 +414,7 @@ export function newPoolContext(store: QueueStore, deps: PoolDeps): PoolContext {
     startedHere, attaching, cloning: new Map<string, Promise<string>>(), cloneSweep: new SweepGate(), attachRetries, writeRetries, telling: new Set<string>(), answering: new Set<string>(), pendingMoves, removing, batches, reviewerOn, reviewerFile, reviewerMemory, reviewer, reviewerState, offPulls: new Set<string>(), publisher: deps.publisher, reviewerStarted, reviewerResumed,
     reviewerReposts, reviewerRereviewed, closing, pullReads, refusedHeads, reviewerDialogRestarts: new Set<string>(), greenSeen, reviewerDropped, claudeSessions, finishing, tickState: { busy: false, again: false }, fillState: new FillLog(), ownLogin: new OwnLogin(), flakes: flakeLog(settings.stateDir, now), repliesRead: new Set<string>(), baseMerges: new Map<string, BaseMerge>(), mergeFlows: new Map(), settledPulls: new Set<string>(), listingMs: deps.listingMs ?? 60_000, readMs: deps.readMs ?? READ_TIMEOUT_MS, idleSaid: new IdleReason(), keptSweep: new SweepGate(), stackMergeAsked: new Map<string, StackMergeAsk>(), restacked: new Map<string, RestackDone>(), restackSaid: new Set<string>(), waitPolls: new Map(), pullReadAt: new Map<string, number>(), namingReads: new Map<string, number>(), recordSaid: new Set<string>(), capSaid: new Set<string>(), capping: new Map<string, Promise<void>>(), fit: newFitState(), waitReading: new Set<string>(), restart: new FirstPass(),
     reseating: new Map<string, Reseat>(), envLost: new Map<string, readonly string[]>(), paneEnv: deps.paneEnv ?? livePaneEnv(herdrCall, settings.herdrSession),
+    paneClaudeStart: deps.paneClaudeStart ?? livePaneClaudeStart(herdrCall, settings.herdrSession),
     exposure: { at: null, checks: [], said: new Map<string, string>() }, hostAlerts: newHostAlertState(), claudeLogin: newClaudeLoginState(), runTmpBase: deps.privateTmpBase === undefined ? undefined : resolve(deps.privateTmpBase), legacySweep: newLegacySweepState(),
     startReads: { pending: new Set<Promise<void>>(), reading: new Set<string>() }, workspaceCloses: new Set<Promise<void>>(), wake: { run: () => {} },
     trustDirs: deps.trustDirs ?? defaultTrustDirs(process.env, trustRoots(settings)),
