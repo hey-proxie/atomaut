@@ -7,5 +7,5 @@ The new suites (`update-units`, `unit-environment`, `tool-migrate-environment`) 
 Acceptance:
 ```bash
 npx rstest run --config scripts/rstest/rstest.config.ts src/install/tool-migrate-launchd.test.ts src/install/update.test.ts src/install/update-safety.test.ts
-test -z "$(grep -n "does not rewrite their plists" docs/guide/services.md)"
+grep -q "keeps each unit's own" docs/guide/services.md
 ```
