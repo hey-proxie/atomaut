@@ -4,9 +4,7 @@
 // board's line), and nothing compared it to anything.
 //
 // THREE READINGS, EACH AN INDEPENDENT FACT ABOUT A RUNNER, compared with ONE newest release tag read from the tool's REMOTE (the checkout may itself be behind):
-//   tool       what the units and `agent-org <cmd>` run. On a host with an installed `<agent-org home>/tool/current` (ADR 0004) that is the NAME OF THE VERSION FOLDER `current` resolves
-//              to (`installed tool`), because the host.json checkout runs nothing there and is not read; a `main-<sha>` folder reads UNKNOWN. Otherwise it is the release tag the
-//              host's `tool` checkout sits at (or "at no release" and its commit) (`tool checkout`).
+//   tool       the release tag the host's `tool` checkout sits at (or "at no release" and its commit): what the tick, the units and `agent-org <cmd>` run.
 //   worktree   for each worktree of each declared project, the `version` `node_modules/agent-org/package.json` resolves to through the symlink a worktree's
 //              `node_modules` is, or none. Before the removal row (#3534) that reads `0.7.8` everywhere; after it, none, and a copy that RETURNS is the signal.
 //   ci         the version the last completed `ci.yml` run on `main` ran: the lockfile's at that run's commit, else the line the resolver step printed.
@@ -178,7 +176,12 @@ async function main() {
 
 /**
  * EVERY FACT, FROM THE MACHINE: the host's tool, each worktree of each declared project, and the last CI run of the PRIMARY project. A project's repository that cannot be named is
- * an unread CI reading, never an omitted one.
+ * an unread CI reading, never an omitted one. On a host with an installed `current` the tool is that release ({@link readInstalledTool}), not the checkout, and the cycle is {@link installedReleaseCycleMs}.
+ * @param host the host's tool checkout, agent-org home, primary project and projects
+ * @param options.now the clock
+ * @param options.cycle the release cycle, a seam for a test
+ * @param options.installed the installed tool's `current` link, null when there is none; a seam for a test
+ * @param options.memo the memo of finished CI runs' logs
  */
 export function readFacts(host: { tool: string; home?: string; primary?: string; projects: { id: string; checkout: string; }[]; }, { now = Date.now(), cycle, installed = installedLinkOf(host.home), memo }: { now?: number; cycle?: () => number; installed?: string | null; memo?: RunMemo; } = {}): { now: number; tags: string[] | null; newestCutAt: number | null; runners: RunnerFact[]; cycleMs: number; } {
   const { tags, newestCutAt } = readRemoteTags(host);
@@ -359,7 +362,8 @@ export function readToolCheckout({ tool }: { tool: string; }, { git = gitIn(tool
  * READING 1 ON A HOST THAT RUNS THE INSTALLED TOOL: the version folder `link` (`<tool>/current`) resolves to. Every unit and the launcher run it and `agent-org update` moves it, so its folder's
  * name is the release the host runs; host.json's checkout runs nothing there. A `main-<sha>` folder is passed through as the version, which the comparison reads UNKNOWN. A link that cannot be
  * resolved, or resolves outside a `versions/` folder, is unread.
- * @param real the path resolver, a seam for a test
+ * @param link the `current` link
+ * @param options.real the path resolver, a seam for a test
  */
 export function readInstalledTool(link: string, { real = realpathSync }: { real?: (path: string) => string; } = {}): RunnerFact {
   const runner = `installed tool ${link}`;

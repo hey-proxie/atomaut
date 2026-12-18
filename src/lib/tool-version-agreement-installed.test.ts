@@ -1,4 +1,3 @@
-// no-token: nothing here reaches a remote -- the tool path names no git repository (the tag read answers null), and the tag list, the clock and the cycle are injected.
 /**
  * HEY-173: ON A HOST THAT RUNS THE INSTALLED `current`, THE AGREEMENT READS `current`'S VERSION FOLDER, NOT HOST.JSON'S TOOL CHECKOUT.
  * Every unit runs `<tool>/current` (HEY-110) and `agent-org update` moves it; nothing moves the checkout, so reading it reported a runner that runs nothing.
@@ -19,7 +18,10 @@ const OLD_ENOUGH = NOW - 40 * MINUTE;
 const CYCLE = 29 * MINUTE;
 type Fact = ReturnType<typeof readFacts>["runners"][number];
 
-/** An install under a temp folder: `versions/<name>/src/bin.ts` and a `current` link to the first of `names`. Returns the link and the checkout path that is never created. */
+/**
+ * An install under a temp folder: `versions/<name>/src/bin.ts` and a `current` link to it. Returns the link and the checkout path that is never created.
+ * @param name the version folder `current` points at
+ */
 function install(name: string): { link: string; checkout: string } {
   const root = tmpDir("tool-version-installed-");
   const folder = join(root, "tool", "versions", name);
