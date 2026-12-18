@@ -4,7 +4,9 @@
 // board's line), and nothing compared it to anything.
 //
 // THREE READINGS, EACH AN INDEPENDENT FACT ABOUT A RUNNER, compared with ONE newest release tag read from the tool's REMOTE (the checkout may itself be behind):
-//   tool       the release tag the host's `tool` checkout sits at (or "at no release" and its commit): what the tick, the units and `agent-org <cmd>` run.
+//   tool       what the units and `agent-org <cmd>` run. On a host with an installed `<agent-org home>/tool/current` (ADR 0004) that is the NAME OF THE VERSION FOLDER `current` resolves
+//              to (`installed tool`), because the host.json checkout runs nothing there and is not read; a `main-<sha>` folder reads UNKNOWN. Otherwise it is the release tag the
+//              host's `tool` checkout sits at (or "at no release" and its commit) (`tool checkout`).
 //   worktree   for each worktree of each declared project, the `version` `node_modules/agent-org/package.json` resolves to through the symlink a worktree's
 //              `node_modules` is, or none. Before the removal row (#3534) that reads `0.7.8` everywhere; after it, none, and a copy that RETURNS is the signal.
 //   ci         the version the last completed `ci.yml` run on `main` ran: the lockfile's at that run's commit, else the line the resolver step printed.
@@ -15,14 +17,14 @@
 // THE SIGNAL IS STATELESS: it fires when a reading differs from the newest tag AND the newest tag is older than one release cycle ({@link releaseCycleMs}), so a
 // runner waiting for its next tick is never a signal, and a runner that was unreadable is NAMED as unread, never counted as agreeing.
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { realpathSync } from "node:fs";
 import { rows } from "../plugins/rows.ts";
 import { sandboxGitEnv } from "./git-env.ts";
 import { chooseReleaseTag, compareReleaseTags, isReleaseTag, LATEST } from "./release-tag.ts";
 import { liveToolVersion, gitIn } from "./tool-version.ts";
+import { installedToolLink, toolDir, UPDATE_INTERVAL_SECONDS, versionNameOf } from "../install/tool-versions.ts";
 
 const MS_PER_SECOND = 1000;
 const SECONDS_PER_MINUTE = 60;
@@ -61,6 +63,14 @@ export function releaseCycleMs(timerText: string): number {
   const tick = tickIntervalMs(timerText);
   return tick + TAG_LAG_MINUTES * MS_PER_MINUTE + tick;
 }
+
+/**
+ * THE RELEASE CYCLE OF A HOST THAT RUNS THE INSTALLED `current`: THE TAG LAG, PLUS ONE UPDATE INTERVAL, PLUS ONE MORE. `current` moves on the `auto-update` timer
+ * ({@link UPDATE_INTERVAL_SECONDS}), not the work-tick's `update-tool`, so it can trail a new tag by tag lag + one interval, and one more interval is the slack, the same shape as
+ * {@link releaseCycleMs}. 9 + 10 + 10 = 29 minutes.
+ * @returns milliseconds
+ */
+export const installedReleaseCycleMs = (): number => TAG_LAG_MINUTES * MS_PER_MINUTE + 2 * UPDATE_INTERVAL_SECONDS * MS_PER_SECOND;
 
 /**
  * THE INTERVAL A `work-tick.timer` FIRES AT, read from its `OnUnitActiveSec=` (`2min` is 120000 ms). Refuses a unit with none: the cycle derives from it, so a guess would be a
@@ -162,7 +172,7 @@ async function main() {
   }
   const now = Date.now();
   const memo = memoFile(stateEntryPath("tool-version-ci-logs.json", { host }));
-  const result = agreement(readFacts({ tool: host.tool, primary: host.primary, projects: host.projects }, { now, memo }));
+  const result = agreement(readFacts({ tool: host.tool, home: host.home, primary: host.primary, projects: host.projects }, { now, memo }));
   process.stdout.write(process.argv.includes("--json") ? `${JSON.stringify({ now, result })}\n` : agreementReport(result, now));
 }
 
@@ -170,13 +180,19 @@ async function main() {
  * EVERY FACT, FROM THE MACHINE: the host's tool, each worktree of each declared project, and the last CI run of the PRIMARY project. A project's repository that cannot be named is
  * an unread CI reading, never an omitted one.
  */
-export function readFacts(host: { tool: string; primary?: string; projects: { id: string; checkout: string; }[]; }, { now = Date.now(), cycle = shippedReleaseCycleMs, memo }: { now?: number; cycle?: () => number; memo?: RunMemo; } = {}): { now: number; tags: string[] | null; newestCutAt: number | null; runners: RunnerFact[]; cycleMs: number; } {
+export function readFacts(host: { tool: string; home?: string; primary?: string; projects: { id: string; checkout: string; }[]; }, { now = Date.now(), cycle, installed = installedLinkOf(host.home), memo }: { now?: number; cycle?: () => number; installed?: string | null; memo?: RunMemo; } = {}): { now: number; tags: string[] | null; newestCutAt: number | null; runners: RunnerFact[]; cycleMs: number; } {
   const { tags, newestCutAt } = readRemoteTags(host);
-  const runners = [readToolCheckout(host), ...host.projects.flatMap((project) => worktreeFacts(project.checkout))];
+  const runs = installed ?? null;
+  const toolRunner = runs !== null ? readInstalledTool(runs) : readToolCheckout(host);
+  const runners = [toolRunner, ...host.projects.flatMap((project) => worktreeFacts(project.checkout))];
   const primary = host.projects.find((project) => project.id === host.primary) ?? host.projects[0];
   if (primary !== undefined) runners.push(ciFact(primary.checkout, host.tool, memo));
-  return { now, tags, newestCutAt, runners, cycleMs: cycle() };
+  const cycleMs = cycle !== undefined ? cycle() : runs !== null ? installedReleaseCycleMs() : shippedReleaseCycleMs();
+  return { now, tags, newestCutAt, runners, cycleMs };
 }
+
+/** The installed tool's `current` link on the host whose agent-org home is `home`, else null (no home named, or nothing installed there). */
+const installedLinkOf = (home: string | undefined): string | null => home === undefined ? null : installedToolLink(toolDir(process.env, home));
 
 function ciFact(checkout: string, tool: string, memo: RunMemo | undefined): RunnerFact {
   try {
@@ -335,6 +351,23 @@ export function readToolCheckout({ tool }: { tool: string; }, { git = gitIn(tool
   try {
     const version = liveToolVersion(git);
     return version !== null ? { kind: "tool", runner, version } : { kind: "tool", runner, version: null, commit: git(["rev-parse", "--short", "HEAD"]).trim() };
+  } catch (err) {
+    return { kind: "tool", runner, unreadable: why(err) };
+  }
+}
+
+/**
+ * READING 1 ON A HOST THAT RUNS THE INSTALLED TOOL: the version folder `link` (`<tool>/current`) resolves to. Every unit and the launcher run it and `agent-org update` moves it, so its folder's
+ * name is the release the host runs; host.json's checkout runs nothing there. A `main-<sha>` folder is passed through as the version, which the comparison reads UNKNOWN. A link that cannot be
+ * resolved, or resolves outside a `versions/` folder, is unread.
+ * @param real the path resolver, a seam for a test
+ */
+export function readInstalledTool(link: string, { real = realpathSync }: { real?: (path: string) => string; } = {}): RunnerFact {
+  const runner = `installed tool ${link}`;
+  try {
+    const folder = real(link);
+    const version = versionNameOf(folder);
+    return version !== null ? { kind: "tool", runner: `${runner} (${version})`, version } : { kind: "tool", runner, unreadable: `${folder} is not a folder under versions/` };
   } catch (err) {
     return { kind: "tool", runner, unreadable: why(err) };
   }

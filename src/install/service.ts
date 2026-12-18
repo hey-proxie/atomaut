@@ -37,7 +37,7 @@ import { refuseUnderTests } from "../plugins/real-seams.ts";
 import type { Exposure } from "../plugins/contracts/exposure.ts";
 import type { PluginDeps } from "../plugins/manifest.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
-import { toolEntryOf } from "./tool-versions.ts";
+import { toolEntryOf, UPDATE_INTERVAL_SECONDS } from "./tool-versions.ts";
 import { HERDR_UNIT } from "./herdr-place.ts";
 import { APPLY_WEIGHTS, IO_NOT_DELEGATED, memoryLines, RUNS_SLICE, RUNS_SLICE_TEXT, RUNS_WEIGHTS_DROPIN, RUNS_WEIGHTS_TEXT } from "./service-memory.ts";
 import type { MoveDeps } from "./herdr-move.ts";
@@ -64,8 +64,7 @@ export const SERVICE_NAMES = Object.freeze(["herdr", "instance", "ui", "terminal
 export type ServiceName = (typeof SERVICE_NAMES)[number];
 /** The services that run the tool's code, which `update` restarts once `current` has moved. herdr is never restarted by an update; the terminal runs the plugin's, and the updater is the one moving it. */
 export const TOOL_SERVICES: readonly ServiceName[] = Object.freeze(["instance", "ui", "listener"]);
-/** How often `auto-update` runs `agent-org update`: an update applies within minutes (A11-169), and one with nothing new is a tag fetch that restarts nothing. */
-export const UPDATE_INTERVAL_SECONDS = 600;
+export { UPDATE_INTERVAL_SECONDS };
 /** How often the `watchdog` service runs `agent-org ticket:watchdog` (A11-363): the longest a stall goes unseen is a minute past its limit. */
 export const WATCHDOG_INTERVAL_SECONDS = 60;
 /** The services the instance's unit and the terminal's `Want=` and start after: starting either starts herdr, and a restart of either leaves it alone. */
