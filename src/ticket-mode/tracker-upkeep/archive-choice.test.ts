@@ -2,15 +2,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { CheckRecord, ChecksFile } from "../after-merge/checks.ts";
-import { type ArchiveFacts, ARCHIVE_AFTER_DAYS, checksDone, MAX_ARCHIVES_PER_PASS, toArchive as chooseTickets } from "./archive-choice.ts";
+import { type ArchiveFacts, ARCHIVE_AFTER_DAYS, archiveWaits, checksDone, MAX_ARCHIVES_PER_PASS, oldEnough, shortestWait, toArchive as chooseTickets } from "./archive-choice.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.parse("2026-12-05T12:00:00.000Z");
 const closed = (key: string, days: number, openChildren = 0) => ({ key, closedAt: NOW - days * DAY, openChildren });
+const canceledAfter = (key: string, days: number) => ({ ...closed(key, days), canceled: true });
+const completedAfter = (key: string, days: number) => ({ ...closed(key, days), canceled: false });
 const check = (key: string, n: number, state: CheckRecord["state"]): CheckRecord => ({ id: `${key}#${n}`, key, url: null, line: "a line", owner: null, runner: "agent", listedAt: 1, state });
 const checksOf = (...records: CheckRecord[]): ChecksFile => ({ checks: Object.fromEntries(records.map((record) => [record.id, record])) });
 /** The keys `chooseTickets` picks of `closed` by `facts` at `now`. */
-const toArchive = (closed: Parameters<typeof chooseTickets>[0], facts: ArchiveFacts, now: number): string[] => chooseTickets(closed, facts, now).map(({ key }) => key);
+const toArchive = (closed: Parameters<typeof chooseTickets>[0], facts: Omit<ArchiveFacts, "waits">, now: number): string[] => chooseTickets(closed, { ...facts, waits: archiveWaits({ active: null, limit: null }) }, now).map(({ key }) => key);
 const NO_FACTS = { openPulls: new Set<string>(), kept: new Set<string>(), checks: checksOf() };
 
 test("A11-535: a ticket closed more than 7 days ago with nothing open is archived; one closed within the days is not", () => {
@@ -34,4 +36,21 @@ test("A11-535: a pass archives the oldest first, and at most its limit", () => {
   const chosen = toArchive(many, NO_FACTS, NOW);
   assert.equal(chosen.length, MAX_ARCHIVES_PER_PASS);
   assert.equal(chosen[0], `A11-${MAX_ARCHIVES_PER_PASS + 5}`, "the one closed longest ago comes first");
+});
+
+test("HEY-189: the tracker is pressed above 85% of its limit: 212 of 250 is not, 213 is; with no count or no limit the waits are 7 days", () => {
+  assert.equal(archiveWaits({ active: 212, limit: 250 }).pressed, false);
+  assert.equal(archiveWaits({ active: 213, limit: 250 }).pressed, true);
+  for (const unknown of [{ active: null, limit: 250 }, { active: 226, limit: null }, { active: null, limit: null }]) {
+    assert.deepEqual(archiveWaits(unknown), { done: 7 * DAY, canceled: 7 * DAY, pressed: false });
+  }
+  assert.deepEqual(archiveWaits({ active: 226, limit: 250 }), { done: 2 * DAY, canceled: 1 * DAY, pressed: true });
+  assert.equal(shortestWait(archiveWaits({ active: 226, limit: 250 })), DAY);
+  assert.equal(shortestWait(archiveWaits({ active: 100, limit: 250 })), 7 * DAY);
+});
+
+test("HEY-189: pressed waits pick a canceled ticket at 1.1 days, not a completed one at 1.9, and a ticket with no canceled field at 2.1; oldest first", () => {
+  const waits = archiveWaits({ active: 226, limit: 250 });
+  const picked = oldEnough([canceledAfter("A11-1", 1.1), completedAfter("A11-2", 1.9), closed("A11-3", 2.1), canceledAfter("A11-4", 0.9), { ...canceledAfter("A11-5", 1.5), openChildren: 1 }], NOW, waits);
+  assert.deepEqual(picked.map(({ key }) => key), ["A11-3", "A11-1"]);
 });

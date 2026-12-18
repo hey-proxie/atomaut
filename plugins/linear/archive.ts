@@ -29,7 +29,7 @@ const OPEN_CHILDREN = 'children(first: 50, filter: { state: { type: { nin: ["com
 type Page<T> = Readonly<{ nodes: readonly T[]; pageInfo: Readonly<{ hasNextPage: boolean; endCursor: string | null }> }>;
 
 /** A closed issue as the closed list reads it. */
-type ClosedNode = Readonly<{ identifier: string; completedAt: string | null; canceledAt: string | null; children: Readonly<{ nodes: readonly unknown[] }> }>;
+type ClosedNode = Readonly<{ identifier: string; completedAt: string | null; canceledAt: string | null; state?: Readonly<{ type: string }>; children: Readonly<{ nodes: readonly unknown[] }> }>;
 
 /** Contract 1.11's upkeep of the Linear source, each made through `calls`. */
 export const upkeepOf = (calls: LinearCalls): Required<Pick<TicketSource, "activeTicketCount" | "closedTickets" | "archive">> => ({
@@ -54,9 +54,9 @@ export async function activeIssueCount(calls: LinearCalls): Promise<ActiveCount>
  */
 export async function closedIssues(calls: LinearCalls, closedBefore: number): Promise<ClosedTicket[]> {
   const text = `query($after: String) { issues(first: ${CLOSED_PAGE}, after: $after, filter: { state: { type: { in: ["completed", "canceled"] } } }) {
-            nodes { identifier completedAt canceledAt ${OPEN_CHILDREN} } pageInfo { hasNextPage endCursor } } }`;
+            nodes { identifier completedAt canceledAt state { type } ${OPEN_CHILDREN} } pageInfo { hasNextPage endCursor } } }`;
   const { nodes } = await readPages<ClosedNode>(calls, text);
-  return nodes.map((node) => ({ key: node.identifier, closedAt: closedAtOf(node), openChildren: node.children.nodes.length })).filter(({ closedAt }) => closedAt < closedBefore);
+  return nodes.map((node) => ({ key: node.identifier, closedAt: closedAtOf(node), openChildren: node.children.nodes.length, canceled: node.state?.type === "canceled" })).filter(({ closedAt }) => closedAt < closedBefore);
 }
 
 /** Every node of `text`'s `issues`, read through `calls` a page at a time, at most {@link MOST_PAGES} pages, and whether a page was left unread. THROWS when Linear refuses. */
