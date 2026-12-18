@@ -25,7 +25,7 @@ export function repoHoldTools(deps: ActionDeps): Tool[] {
   return [
     actionTool({ name: "release_repo", title: "Release a held repository", annotations: CHANGES, inputSchema: objectSchema({ repo: REPO_SCHEMA, confirm: CONFIRM_SCHEMA }, ["repo", "confirm"]),
       description: "Clear the board's hold on a repository, so its queued runs may start again. The board holds a repository when a run's push to it was refused twice, or when its clone's origin names a repository GitHub has moved; a queued run of a held "
-        + "repository stays queued with the reason on its card. A passing push check clears a push hold by itself. The board refuses a repository with no hold, and a transfer hold while the clone's origin still names the moved repository: point the origin at "
+        + "repository stays queued with the reason on its card. A passing push check clears a push hold by itself, and so does the holding ticket being Done or its pull request merging. The board refuses a repository with no hold, and a transfer hold while the clone's origin still names the moved repository: point the origin at "
         + "the new name first, or move the tickets to the board that owns it. Needs confirm: true." }, (args) => releaseRepo(deps, args)),
   ];
 }

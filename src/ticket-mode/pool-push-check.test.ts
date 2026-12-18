@@ -8,7 +8,7 @@ import { runStatus } from "./board-view/pull-status-and-notes.ts";
 import { herdrName } from "./pool.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { ACCESS_EVIDENCE_SENTENCE, ESCALATION_RULE } from "./escalation.ts";
-import { claimsLostPush, gitErrorText, PUSH_ERROR_CHARS, PUSH_TRIES } from "./pool-push-check.ts";
+import { claimsLostPush, gitErrorText, isAccessRefusal, isPullQueuedRefusal, mergedPullOf, openPullOf, pullSettledPrompt, PUSH_ERROR_CHARS, PUSH_TRIES } from "./pool-push-check.ts";
 import { logOf } from "./queue/run-log.ts";
 import { ticketDir, ticketFolder } from "./ticket-paths.ts";
 import { briefText } from "./worker-files.ts";
@@ -194,4 +194,39 @@ test("the role text every worker is briefed with names permissions.push as not e
   assert.ok(ESCALATION_RULE.includes(ACCESS_EVIDENCE_SENTENCE));
   const brief = briefText({ ticket: { key: KEY, title: "t", description: "", url: "https://example.test/NBF-1", labels: [], branch: "nbf-1" } as never, folder: "/f", ticketDir: "/d", attachments: [], clones: {}, worktreeCommand: "wt", prOpenCommand: "pr" });
   assert.ok(brief.includes(ACCESS_EVIDENCE_SENTENCE), "the worker's brief carries it");
+});
+
+const QUEUED_REFUSAL = [
+  "remote: error: GH006: Protected branch update failed for refs/heads/admin/hey-184-fix.",
+  "remote: - A pull request for this branch has been added to a merge queue. Branches that",
+  "remote:   are queued for merging cannot be updated. To modify this branch, dequeue the",
+  "remote:   associated pull request.",
+  " ! [remote rejected]     HEAD -> admin/hey-184-fix (protected branch hook declined)",
+].join("\n");
+
+test("HEY-188: GitHub's merge-queue refusal is not an access refusal, though its remote: lines look like one; a real 403 still is", () => {
+  assert.equal(isPullQueuedRefusal(QUEUED_REFUSAL), true);
+  assert.equal(isAccessRefusal(QUEUED_REFUSAL), false);
+  assert.equal(isPullQueuedRefusal(REMOTE), false);
+  assert.equal(isAccessRefusal(REMOTE), true);
+});
+
+test("HEY-188: pullSettledPrompt names the pull request, says it is queued or merged, and tells the worker to branch from origin/main", () => {
+  const ticket = { key: KEY, branch: "admin/nbf-1-x" };
+  const queued = pullSettledPrompt("queued", "https://github.com/o/r/pull/9", ticket);
+  assert.match(queued, /https:\/\/github\.com\/o\/r\/pull\/9 is in the merge queue/);
+  assert.match(queued, /branch from origin\/main/);
+  assert.match(queued, /admin\/nbf-1-x-2/);
+  assert.match(pullSettledPrompt("merged", undefined, ticket), /^Your pull request has merged/);
+});
+
+test("HEY-188: mergedPullOf reads a merged event of the run's log and a merged pullStates entry; openPullOf skips a merged one", () => {
+  const made = poolFixture({ keys: [KEY], max: 1 });
+  const entry = { ...made.entry(KEY), opened: [{ repo: "o/r", url: "u1" }, { repo: "o/r", url: "u2" }], pullStates: { u1: "merged" as const } };
+  assert.equal(mergedPullOf(made.store.get(), entry), "u1");
+  assert.equal(openPullOf(entry), "u2");
+  const open = { ...entry, pullStates: {} };
+  assert.equal(mergedPullOf(made.store.get(), open), undefined);
+  const logged = { ...made.store.get(), runLog: { [KEY]: [{ at: 1, kind: "merged" as const, url: "u2" }] } };
+  assert.equal(mergedPullOf(logged, open), "u2");
 });

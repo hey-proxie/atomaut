@@ -55,7 +55,7 @@ import { HERDR_CALL_MS, herdrRefusal } from "./pool-herdr.ts";
 import { reroute } from "./queue/queue-reroute.ts";
 import { cloneOnDemand, cloneOrNull, movable, organisationOf, wrongRepoTarget } from "./pool-org-repos.ts";
 import { namedIn } from "./org-repos.ts";
-import { checkoutsOf, checkPush, claimsLostPush, isWorkersOwnRun, reasonWithGitError, wakeWorker } from "./pool-push-check.ts";
+import { checkoutsOf, checkPush, claimsLostPush, isPullQueuedRefusal, isWorkersOwnRun, mergedPullOf, openPullOf, pullSettledPrompt, reasonWithGitError, wakeWith, wakeWorker, type PullSettled } from "./pool-push-check.ts";
 import { recordPushCheck } from "./repo-holds/push-hold.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { readFeedbackOf } from "./read-feedback.ts";
@@ -283,13 +283,16 @@ async function settleLostPush(ctx: PoolContext, entry: Entry, outcome: Extract<O
   const key = entry.ticket.key;
   const { name } = runPlace(ctx, entry);
   if (attaching.has(name)) return;
-  // A worker told once that access is fine and still handing back on it has more than a push to say: its card stands, so the board does not wake it again and again.
-  if (logHas(ctx.store.get(), key, (event) => event.kind === "push-check" && event.step === "passed")) return end(ctx, entry, outcome);
+  // A worker told once that access is fine, or that its pull request is queued or merged, and still handing back on it has more than a push to say: its card stands, so the board does not wake it again and again.
+  if (logHas(ctx.store.get(), key, (event) => event.kind === "push-check" && event.step !== "failed")) return end(ctx, entry, outcome);
   attaching.add(name);
   try {
+    const merged = mergedPullOf(ctx.store.get(), entry);
+    if (merged !== undefined) return await settlePullSettled(ctx, entry, { outcome, state: "merged", url: merged });
     const checked = await checkPush(ctx, entry, checkouts);
     if (!sameRun(ctx, entry)) return;
     if ("unchecked" in checked) return end(ctx, entry, outcome);
+    if (!checked.ok && isPullQueuedRefusal(checked.error)) return await settlePullSettled(ctx, entry, { outcome, state: "queued", url: openPullOf(entry) });
     const woken = checked.ok && await wakeWorker(ctx, entry, checked.repos);
     if (!sameRun(ctx, entry)) return;
     const logged = checked.ok
@@ -302,6 +305,24 @@ async function settleLostPush(ctx: PoolContext, entry: Entry, outcome: Extract<O
   } finally {
     attaching.delete(name);
   }
+}
+
+/**
+ * A lost-push claim whose pull request is in the merge queue or has merged (HEY-188): no hold is recorded, `push-check` logs `pull-queued` or `pull-merged` with the pull request's address, and the worker is told to finish or refile from main. A worker herdr
+ * cannot reach ends as it handed back, its reason saying the repository is not held.
+ * @param ctx the pool
+ * @param entry the run that handed back
+ * @param settling the hand-back, whether its pull request is in the merge queue or has merged, and the pull request's address when the board knows it
+ */
+async function settlePullSettled(ctx: PoolContext, entry: Entry, settling: Readonly<{ outcome: Extract<Outcome, { kind: "needs-human" }>; state: PullSettled; url: string | undefined }>): Promise<void> {
+  const { outcome, state, url } = settling;
+  const { key, branch } = entry.ticket;
+  const woken = await wakeWith(ctx, entry, pullSettledPrompt(state, url, { key, branch }));
+  if (!sameRun(ctx, entry)) return;
+  update(ctx, (queue) => logEvent(queue, key, ctx.now(), { kind: "push-check", step: state === "queued" ? "pull-queued" : "pull-merged", detail: url ?? "" }));
+  const pull = url === undefined ? "its pull request" : url;
+  if (woken) return log(`${key}: the push was refused because ${pull} ${state === "queued" ? "is in the merge queue" : "has merged"}; no repository is held, and the worker is told`);
+  end(ctx, entry, { ...outcome, reason: `${outcome.reason}\n\nThe board found ${pull} ${state === "queued" ? "in the merge queue" : "merged"}: that is why the push was refused, it is not lost access, and the repository is not held.` });
 }
 
 /**

@@ -54,6 +54,7 @@ const PERSONS: Readonly<Record<string, string>> = {
   "trust-defect": "a person answers a dialog in the run's terminal",
   "needs-you": "a person decides",
   "claude-login": "access: the host's Claude login",
+  "repo-held": "access: a held repository is released by a person (release_repo), or clears by itself",
   "long-wait": "a person or the owner decides whether to cut a declared wait",
   "tracker-full": "access: the tracker's plan limit",
   "filing-held": "a finding held for the escalation list or the daily cap",

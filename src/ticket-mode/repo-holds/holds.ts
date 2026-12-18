@@ -12,6 +12,7 @@
 import type { Entry, Queue, RepoHold } from "../queue/queue-entries-and-outcomes.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { isCyclePlanner } from "../queue/queue-cycle.ts";
+import { mergedPullOf } from "../pool-push-check.ts";
 
 /**
  * The queue with `repo` held as `hold`. A hold of the same kind that already stands keeps its `since`, so a second refusal does not move when the hold began. A transfer found over a push hold replaces it: it says why the push was refused, and
@@ -48,6 +49,30 @@ export function releaseRepo(queue: Queue, repo: string): Queue {
   if (queue.repoHolds?.[repo] === undefined) return queue;
   const rest = withoutKeys(queue.repoHolds, repo);
   return Object.keys(rest).length === 0 ? withoutKeys(queue, "repoHolds") : { ...queue, repoHolds: rest };
+}
+
+/** Why a `push` hold has settled: the ticket that set it is Done (`done`), or a pull request of it merged (`merged`); undefined while neither is known. PURE. */
+export type SettledBy = "done" | "merged";
+
+/**
+ * The queue with every `push` hold released whose ticket is Done or whose pull request merged (HEY-188); the same queue, the same object, when it releases none. PURE.
+ * @param queue the queue to release them on
+ */
+export const releaseSettledPushHolds = (queue: Queue): Queue =>
+  releaseRepos(queue, Object.entries(queue.repoHolds ?? {}).filter(([, hold]) => settledBy(queue, hold) !== undefined).map(([repo]) => repo), "push");
+
+/**
+ * Why the `push` hold `hold` is settled on `queue`, or undefined: its `by` names a ticket with an entry that the tracker completed, or one of whose pull requests merged (`mergedPullOf`). A hold with no `by`, one whose ticket has no entry
+ * and a `transfer` hold are never settled. PURE.
+ * @param queue the queue holding the ticket's entry and log
+ * @param hold why the repository is held
+ */
+export function settledBy(queue: Queue, hold: RepoHold): SettledBy | undefined {
+  if (hold.kind !== "push" || hold.by === undefined) return undefined;
+  const holder = queue.entries.find((entry) => entry.ticket.key === hold.by);
+  if (holder === undefined) return undefined;
+  if (holder.trackerState === "completed") return "done";
+  return mergedPullOf(queue, holder) === undefined ? undefined : "merged";
 }
 
 /**
@@ -110,7 +135,7 @@ const repoOfPath = (path: string): string | null => {
  * @param hold why it is held
  */
 export function holdWords(repo: string, hold: RepoHold): string {
-  if (hold.kind === "push") return `${repo} is held: a run's push was refused twice (${hold.reason}); a passing push check or release_repo clears it`;
+  if (hold.kind === "push") return `${repo} is held: a run's push was refused twice (${hold.reason}); a passing push check or release_repo clears it, and so does the holding ticket being Done or its pull request merging`;
   const to = hold.movedTo ?? "another owner";
   return `${repo} is held: its origin ${hold.configured ?? "(as configured)"} now redirects to ${to}; move its tickets to the board that owns ${to}, or point the clone's origin at it`;
 }

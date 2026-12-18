@@ -13,6 +13,9 @@ import { type PoolContext } from "./pool-context.ts";
 import { type Entry, type Outcome } from "./queue/queue-entries-and-outcomes.ts";
 import { isPlanning, runPlace } from "./pool-state.ts";
 import { isCapPlanner } from "./queue/queue-cap.ts";
+import { logOf } from "./queue/run-log.ts";
+import { pullsOf } from "./board-view/view-types-and-filters.ts";
+import type { Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { isParked } from "./board-view/pull-status-and-notes.ts";
 import { worktreesIn } from "./pool-paths.ts";
 import { sendToAgentAsync } from "./pool-resume.ts";
@@ -42,11 +45,55 @@ export const claimsLostPush = (outcome: Outcome): outcome is Extract<Outcome, { 
 /** The words a failed check puts after the checkout's name when it cannot read the checkout's branch: a failure of the checkout itself, whatever git says of why, and never of the right to push. */
 const UNREADABLE_BRANCH = "could not read its branch";
 
+/** The words GitHub refuses a push with when the branch's pull request is in a merge queue (GH006): `added to a merge queue`, `queued for merging`, `dequeue the associated pull request`. */
+const PULL_QUEUED = /added to a merge queue|queued for merging|dequeue the\s+associated pull request/i;
+
 /**
- * Whether git's `error` says the account may not push: the words of a refusal ({@link REFUSED}), and not a timeout, a network failure or an unreadable branch (HEY-109). Only this holds a repository: a push that did not answer is no evidence that
- * the right to push is gone. PURE.
+ * Whether git's `error` is GitHub's refusal of a push to a branch whose pull request is in a merge queue (HEY-188). It is not a refusal of the account's right to push, though its `remote:` lines look like one. PURE.
+ * @param error git's words
  */
-export const isAccessRefusal = (error: string): boolean => REFUSED.test(error) && !error.includes(UNREADABLE_BRANCH);
+export const isPullQueuedRefusal = (error: string): boolean => PULL_QUEUED.test(error);
+
+/**
+ * Whether git's `error` says the account may not push: the words of a refusal ({@link REFUSED}), and not a timeout, a network failure, an unreadable branch (HEY-109) or a merge queue holding the branch's pull request (HEY-188). Only this holds a
+ * repository: a push that did not answer, or was refused for a queued pull request, is no evidence that the right to push is gone. PURE.
+ */
+export const isAccessRefusal = (error: string): boolean => REFUSED.test(error) && !error.includes(UNREADABLE_BRANCH) && !isPullQueuedRefusal(error);
+
+/**
+ * The address of one of the run's pull requests that the board knows merged, or undefined: a `merged` event in the run's log, or a pull request of the run (`pullsOf`) whose `pullStates` say merged. PURE.
+ * @param queue the queue holding the run's log
+ * @param entry the run
+ */
+export function mergedPullOf(queue: Queue, entry: Entry): string | undefined {
+  const logged = logOf(queue, entry.ticket.key).find((event) => event.kind === "merged");
+  if (logged?.kind === "merged") return logged.url;
+  return pullsOf(entry).find(({ url }) => entry.pullStates?.[url] === "merged")?.url;
+}
+
+/**
+ * The run's pull request that is not merged or closed, or undefined: the one a merge queue refusal is about. PURE.
+ * @param entry the run
+ */
+export const openPullOf = (entry: Entry): string | undefined => pullsOf(entry).find(({ url }) => entry.pullStates?.[url] !== "merged" && entry.pullStates?.[url] !== "closed")?.url;
+
+/** Why the board pushed nothing more: the pull request is `queued` for merging, or has `merged`. */
+export type PullSettled = "queued" | "merged";
+
+/**
+ * The prompt that wakes a worker whose push was refused because its pull request is queued or merged, which is no lost access and holds no repository (HEY-188). PURE.
+ * @param state whether the pull request is in the merge queue or has merged
+ * @param url the pull request's address, or undefined when the board does not know which it is
+ * @param ticket the ticket's key and branch, for the refiling
+ */
+export const pullSettledPrompt = (state: PullSettled, url: string | undefined, ticket: Readonly<{ key: string; branch: string }>): string => {
+  const pull = url === undefined ? "Your pull request" : `Your pull request ${url}`;
+  const is = state === "queued" ? "is in the merge queue" : "has merged";
+  return `${pull} ${is}, which is why your push was refused: it is not lost push access, and the board holds no repository for it. Do not dequeue it and do not push to its branch. `
+    + "If that pull request already carries all your work, write a `ready-pr` outcome naming it, and end. "
+    + `If you have commits it lacks, branch from origin/main: make a new branch \`${ticket.branch}-2\` from \`origin/main\`, cherry-pick those commits onto it, push it, and open a pull request that says \`Refs ${ticket.key}\` with a \`Partial:\` line `
+    + `(or \`Closes ${ticket.key}\` if the queued pull request is the ticket's last work). Then write a \`ready-pr\` outcome naming both pull requests as the last thing you do.`;
+};
 
 /** What came of the board's own pushes: all of them worked, the error of the last failure in git's words with the checkout it was in (`repo`, which the hold on a repository is keyed by, HEY-109), or `unchecked` when no checkout of the run is on the ticket's branch, so there is nothing of the worker's to push. */
 export type PushCheck = Readonly<{ ok: true; repos: readonly string[] } | { ok: false; error: string; repo: string } | { unchecked: true }>;
@@ -137,11 +184,21 @@ export const accessIsFinePrompt = (repos: readonly string[]): string =>
  * Tell the run's worker access is fine, and mark the outcome it wrote stale so its next one is read, as a send-back does. False, with the run left as it is, when herdr would not take the message: the card then stands.
  */
 export async function wakeWorker(ctx: PoolContext, entry: Entry, repos: readonly string[]): Promise<boolean> {
+  return wakeWith(ctx, entry, accessIsFinePrompt(repos));
+}
+
+/**
+ * Send the run's worker `prompt`, and mark the outcome it wrote stale. False, with the run left as it is, when herdr would not take the message.
+ * @param ctx the pool
+ * @param entry the run
+ * @param prompt what the worker is told
+ */
+export async function wakeWith(ctx: PoolContext, entry: Entry, prompt: string): Promise<boolean> {
   const place = runPlace(ctx, entry);
   // The outcome the worker wrote is read before the prompt goes, so one it writes in answer is never taken for the stale one.
   const written = join(place.dir, OUTCOME_FILE);
   const stale = existsSync(written) ? statSync(written).mtimeMs : ctx.now();
-  if (await sendToAgentAsync(ctx, place, accessIsFinePrompt(repos)) !== null) return false;
+  if (await sendToAgentAsync(ctx, place, prompt) !== null) return false;
   markOutcomeStale(place.dir, stale);
   return true;
 }

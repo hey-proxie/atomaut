@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { emptyQueue, nextStarts } from "../queue.ts";
 import { enqueue, type Entry, type Queue, type RepoHold } from "../queue/queue-entries-and-outcomes.ts";
 import { resumeQueue } from "../queue/queue-transitions.ts";
-import { heldRepoOf, holdRepo, holdWords, releaseRepo, releaseRepos, reposOfEntry, repoHoldReason } from "./holds.ts";
+import { heldRepoOf, holdRepo, holdWords, releaseRepo, releaseRepos, releaseSettledPushHolds, reposOfEntry, repoHoldReason } from "./holds.ts";
 import { isAccessRefusal } from "../pool-push-check.ts";
 import type { Ticket } from "../source.ts";
 
@@ -56,7 +56,7 @@ test("heldRepoOf finds the first held repository an entry works in, and nothing 
 });
 
 test("holdWords says what holds the repository and how it is cleared", () => {
-  assert.equal(holdWords("x", PUSH), "x is held: a run's push was refused twice (remote: denied); a passing push check or release_repo clears it");
+  assert.equal(holdWords("x", PUSH), "x is held: a run's push was refused twice (remote: denied); a passing push check or release_repo clears it, and so does the holding ticket being Done or its pull request merging");
   assert.equal(holdWords("x", TRANSFER), "x is held: its origin a/x now redirects to b/y; move its tickets to the board that owns b/y, or point the clone's origin at it");
 });
 
@@ -93,4 +93,20 @@ test("a failed check holds a repository only for the access reason, and not when
   assert.equal(isAccessRefusal("x: remote: Permission to a/x.git denied to the-workers[bot]."), true);
   assert.equal(isAccessRefusal("x: could not read its branch: fatal: detected dubious ownership: Permission denied"), false);
   assert.equal(isAccessRefusal("the push did not answer in 120 seconds"), false);
+});
+
+test("HEY-188: releaseSettledPushHolds releases a push hold whose ticket is Done, and one whose ticket has a merged pull request", () => {
+  const held = { x: PUSH, y: { ...PUSH, by: "NBF-2" } };
+  const done = { ...queueOf(["NBF-1", "NBF-2"], {}, held) };
+  const completed = { ...done, entries: done.entries.map((entry) => (entry.ticket.key === "NBF-1" ? { ...entry, trackerState: "completed" } : entry)) };
+  assert.deepEqual(Object.keys(releaseSettledPushHolds(completed).repoHolds ?? {}), ["y"], "NBF-1 is Done, NBF-2 is not");
+  const merged = { ...done, entries: done.entries.map((entry) => (entry.ticket.key === "NBF-2" ? { ...entry, opened: [{ repo: "o/r", url: "u" }], pullStates: { u: "merged" as const } } : entry)) };
+  assert.deepEqual(Object.keys(releaseSettledPushHolds(merged).repoHolds ?? {}), ["x"], "NBF-2's pull request merged");
+});
+
+test("HEY-188: releaseSettledPushHolds keeps a hold whose ticket is open with an open pull, one with no `by`, one whose ticket is not on the queue, and a transfer hold; it then returns the same queue", () => {
+  const open = queueOf(["NBF-1"], { opened: [{ repo: "o/r", url: "u" }], pullStates: { u: "open" as const } }, { a: PUSH, b: { ...PUSH, by: undefined }, c: { ...PUSH, by: "GONE-1" }, d: TRANSFER });
+  assert.equal(releaseSettledPushHolds(open), open);
+  const doneTransfer = { ...open, entries: open.entries.map((entry) => ({ ...entry, trackerState: "completed" })) };
+  assert.deepEqual(Object.keys(releaseSettledPushHolds(doneTransfer).repoHolds ?? {}).sort(), ["b", "c", "d"], "only the hold NBF-1 set is released; a transfer hold is never");
 });
