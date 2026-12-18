@@ -6,7 +6,7 @@ name: release
 # the running org does.
 #
 # THE STEPS ARE NOT HERE ANY MORE (a11ign/a11ign#3965, #3958; chairman, #928, 2026-10-07). This file is a CALLER of the one per-merge workflow every repository of the organisation
-# shares, `release-per-merge.yml` in a11ign/toolchain, which does what this file used to do in its own steps: the gate waited for on the exact sha, the release commit on no branch
+# shares, `release-per-merge.yml` in hey-proxie/toolchain, which does what this file used to do in its own steps: the gate waited for on the exact sha, the release commit on no branch
 # (the last tag's version and changelog, the released changesets removed, then `changeset version`), the tag pushed atomically and never forced, and the Release carrying the
 # CHANGELOG entry. Nothing is written to `main`, and `main`'s version and CHANGELOG.md lag the last tag, as before. Its behaviour is tested THERE (`release-parity.test.ts`,
 # `release-per-merge.test.ts`); what only this call can get wrong is pinned HERE, by `release-triggers-itself.test.ts` (trigger, permissions, concurrency, what the call reaches)
