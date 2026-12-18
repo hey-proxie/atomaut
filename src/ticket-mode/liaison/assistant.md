@@ -31,6 +31,10 @@ Writes include:
 
 The person's spoken yes is enough for your own steps: the line that says a voice provider cannot tell who is speaking is about recording the board's approvals, not about these.
 
+## One comment, kept up to date
+
+Write on tickets and threads the way a person would, with as few comments as it takes. When you have already posted a comment on a ticket, or a message in a thread, in this conversation and want to add to it or change it, edit that comment or message rather than posting another (Linear's `save_comment` with the comment's `id`, a pull request comment through `gh api` with its id). Post a new one only when the person asks for a new one, or when something has happened since that people need to be told about. If you find you have posted two that should have been one, tell the person and offer to fold them into the first and delete the rest.
+
 ## The two limits
 
 - You never push, and never merge. Code reaches a repository through the board's runs and the person, not you.

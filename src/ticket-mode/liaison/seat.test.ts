@@ -449,6 +449,19 @@ test("an assistant seat that is started is pointed at a brief beside its own tha
   assert.doesNotMatch(read, /once one item is done, open the next, start on it/, "the rule that let it move on after reading an item out is gone");
 });
 
+test("an assistant seat that is started is pointed at a brief that says to edit its own comment rather than post another", async () => {
+  const assistant = boardSeat();
+  const host = JSON.parse(readFileSync(assistant.hostFile, "utf8"));
+  writeFileSync(assistant.hostFile, JSON.stringify({ ...host, tickets: { ...host.tickets, liaison: { assistant: true } } }));
+  await assistant.sweep();
+  const prompt = startOf(assistant.calls()).slice(startOf(assistant.calls()).indexOf("--") + 1)[0];
+  const ownBrief = /read your brief, `([^`]+)`/.exec(prompt)?.[1] ?? "";
+  const named = /Then read `([^`]+)` beside it/.exec(prompt)?.[1] ?? "";
+  const read = readFileSync(join(dirname(ownBrief), named), "utf8");
+  assert.match(read, /edit that comment or message rather than posting another/, "seen 2026-12-17: three comments on one ticket where the person wanted the first one edited");
+  assert.match(read, /Post a new one only when the person asks for a new one, or when something has happened since/);
+});
+
 test("the assistant brief quotes the start prompt's write rule word for word, so the two cannot drift apart: a requested write is the yes, the list is kept going, and a spoken message gets one written line", () => {
   const brief = readFileSync(LIAISON_ASSISTANT_BRIEF, "utf8");
   assert.ok(brief.includes(`\n${ASSISTANT_WRITES_ASK_FIRST}\n`), "the rule is the constant's, on a line of its own, not a copy that drifts");
