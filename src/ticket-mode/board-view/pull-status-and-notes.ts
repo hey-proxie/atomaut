@@ -69,12 +69,19 @@ export function stackedOn(entry: ViewEntry, entries: readonly ViewEntry[]): Stac
  * a blocker that is itself stacked on an unmerged pull request is not stacked on either, since a stack is at most two deep. PURE.
  */
 export function stackBaseOf(entry: ViewEntry, blocker: ViewBlocker, entries: readonly ViewEntry[] = []): StackBase | null {
+  if (!isStackedOn(entry, blocker)) return null;
   return isTooDeepFor(entry, blocker, entries) ? null : buildableBase(entry, blocker, entries);
 }
 
+/**
+ * Whether the run `entry` is already stacked on `blocker`, by its recorded base or by the run it overlaps (HEY-184). A run's pull request is based on the default branch, since GitHub will not auto-merge a stacked one, so the board starts no new stack: a run
+ * that is not stacked on a blocker waits for it to merge, and a run recorded as stacked before keeps its stack until it drains. PURE.
+ */
+const isStackedOn = (entry: ViewEntry, blocker: ViewBlocker): boolean => entry.stackBase?.key === blocker.key || entry.overlapStack?.key === blocker.key;
+
 /** Whether a stack on `blocker` would be three deep for the run `entry`, over the runs `entries` (A11-557): the blocker is stacked on an unmerged pull request, and the run is not stacked on it already (its recorded base, or the run it overlaps), which it keeps. PURE. */
 const isTooDeepFor = (entry: ViewEntry, blocker: ViewBlocker, entries: readonly ViewEntry[]): boolean =>
-  entry.stackBase?.key !== blocker.key && entry.overlapStack?.key !== blocker.key && isStackFullAt(blocker, entries);
+  !isStackedOn(entry, blocker) && isStackFullAt(blocker, entries);
 
 /** What {@link stackBaseOf} makes of `blocker` for the run `entry`, over the runs `entries`, before the depth of the stack is judged ({@link isTooDeepFor}), or null when it has no branch to build on there. PURE. */
 function buildableBase(entry: ViewEntry, blocker: ViewBlocker, entries: readonly ViewEntry[]): StackBase | null {

@@ -610,7 +610,7 @@ test("a new-ticket run's card names the model and effort it ran on, and names no
   assert.equal(writerChoiceLabel({ model: "sonnet" }), "", "a half-stamped run names none either");
 });
 
-test("a blocker with an open pull request in the run's planned repository is stacked on, not waited for, and any other blocker still holds the run", () => {
+test("HEY-184: a blocker with an open pull request in the run's planned repository is waited for, not stacked on, until the run is recorded as stacked on it; any other blocker holds the run as well", () => {
   const draft = "https://github.com/acme/nbl-ui-netbox/pull/12";
   const elsewhere = "https://github.com/acme/nbl-ui-platform-libs/pull/7";
   const stackable = { key: "NBF-1", state: "started", status: "In Review", branch: "nbf-1-fit", pulls: { [draft]: "open" } };
@@ -618,12 +618,18 @@ test("a blocker with an open pull request in the run's planned repository is sta
   const merged = { key: "NBF-3", state: "started", status: "In Review", branch: "nbf-3", pulls: { "https://github.com/acme/nbl-ui-netbox/pull/13": "merged" } };
   const notStarted = { key: "NBF-4", state: "unstarted", status: "Todo", branch: "nbf-4", pulls: {} };
   const waiting = run({ ticket: { key: "NBF-9" }, phase: "queued", plannedRepo: "nbl-ui-netbox", blockers: [stackable, otherRepo, merged, notStarted], blockersDeclared: { "https://github.com/acme/nbl-ui-netbox/pull/13": { kind: "none" } } });
-  assert.deepEqual(stackedOn(waiting, [waiting]), [{ key: "NBF-1", url: draft, repo: "nbl-ui-netbox", branch: "nbf-1-fit", head: null }]);
-  assert.deepEqual(waitsOn(waiting, [waiting]).map((b) => b.key), ["NBF-2", "NBF-4"], "another repository's or no pull request still holds it; NBF-3's merged, so it holds nothing (A11-154)");
+  assert.deepEqual(stackedOn(waiting, [waiting]), [], "the board starts no new stack (HEY-184)");
+  assert.deepEqual(waitsOn(waiting, [waiting]).map((b) => b.key), ["NBF-1", "NBF-2", "NBF-4"], "NBF-1's open pull request holds the run for its merge; another repository's or no pull request holds it too; NBF-3's merged, so it holds nothing (A11-154)");
   const onlyStackable = run({ ticket: { key: "NBF-9" }, phase: "queued", plannedRepo: "nbl-ui-netbox", blockers: [stackable] });
-  assert.equal(runStatus(onlyStackable, [onlyStackable]), "queued", "a run stacked on every blocker it has is ready to start");
+  assert.equal(runStatus(onlyStackable, [onlyStackable]), "blocked", "a run not recorded as stacked waits for the open pull request to merge");
+  assert.deepEqual(waitsOn(onlyStackable, [onlyStackable]).map((b) => b.key), ["NBF-1"]);
+  const alreadyStacked = run({ ticket: { key: "NBF-9" }, phase: "queued", plannedRepo: "nbl-ui-netbox", blockers: [stackable], stackBase: { key: "NBF-1", repo: "nbl-ui-netbox", branch: "nbf-1-fit", sha: "a".repeat(40) } });
+  assert.deepEqual(stackedOn(alreadyStacked, [alreadyStacked]), [{ key: "NBF-1", url: draft, repo: "nbl-ui-netbox", branch: "nbf-1-fit", head: null }], "a run recorded as stacked on it keeps its stack");
+  assert.equal(runStatus(alreadyStacked, [alreadyStacked]), "queued", "and nothing holds it");
   const unplanned = run({ ticket: { key: "NBF-9" }, phase: "queued", blockers: [stackable] });
   assert.deepEqual([stackedOn(unplanned, [unplanned]), runStatus(unplanned, [unplanned])], [[], "blocked"], "a run with no planned repository never stacks");
+  const unplannedStacked = run({ ticket: { key: "NBF-9" }, phase: "queued", blockers: [stackable], stackBase: { key: "NBF-1", repo: "nbl-ui-netbox", branch: "nbf-1-fit", sha: "a".repeat(40) } });
+  assert.deepEqual(stackedOn(unplannedStacked, [unplannedStacked]), [], "nor does one recorded as stacked, once it has no repository to stack in");
   for (const state of ["canceled", "duplicate"]) {
     const gone = run({ ticket: { key: "NBF-9" }, phase: "queued", plannedRepo: "nbl-ui-netbox", blockers: [{ ...stackable, state }] });
     assert.deepEqual([stackedOn(gone, [gone]), runStatus(gone, [gone])], [[], "queued"], `a ${state} blocker is not stacked on and holds nothing: the run starts on the default branch (A11-497)`);
@@ -635,7 +641,7 @@ test("a blocker with an open pull request in the run's planned repository is sta
   assert.deepEqual(stackedOn(finished, [finished]), [], "a finished run is stacked on nothing any more");
   const done = run({ ticket: { key: "NBF-9" }, phase: "queued", plannedRepo: "nbl-ui-netbox", blockers: [{ ...stackable, state: "completed" }] });
   assert.deepEqual(stackedOn(done, [done]), [], "a blocker that is done is not stacked on: there is nothing to wait for");
-  assert.equal(stackNote(stackedOn(waiting, [waiting])), "Stacked on NBF-1 #12");
+  assert.equal(stackNote(stackedOn(alreadyStacked, [alreadyStacked])), "Stacked on NBF-1 #12");
   assert.equal(stackNote([{ key: "NBF-1", url: `${draft}/`, repo: "nbl-ui-netbox", branch: "b", head: null }]), "Stacked on NBF-1 #12", "a URL with a trailing slash keeps its number");
 });
 
@@ -667,9 +673,12 @@ test("A11-77: a blocker the planner said to wait on to merge is never stacked on
   assert.deepEqual(waitsOn(unmarked, [unmarked]), [], "marked or not, a merged pull request lets the run go, whatever state its ticket is in (A11-154)");
   const mixed = run({ ticket: { key: "NBF-9" }, phase: "queued", plannedRepo: "nbl-ui-netbox", waitMerged: ["NBF-1"],
     blockers: [stackable, { key: "NBF-2", state: "started", status: "In Review", branch: "nbf-2", pulls: { [other]: "open" } }, { ...stackable, key: "NBF-3", branch: "nbf-3", pulls: {} }] });
-  assert.deepEqual(stackedOn(mixed, [mixed]).map((b) => b.key), ["NBF-2"], "a blocker the planner did not mark is still stacked on");
-  assert.deepEqual(waitsOn(mixed, [mixed]).map((b) => b.key), ["NBF-1", "NBF-3"], "and one with no open pull request still waits");
-  assert.equal(waitNote(mixed, [mixed]), "Waits for NBF-1 to merge", "the note names only the blocker the planner marked");
+  assert.deepEqual(stackedOn(mixed, [mixed]), [], "a blocker the planner did not mark is not stacked on either: the board starts no new stack (HEY-184)");
+  assert.deepEqual(waitsOn(mixed, [mixed]).map((b) => b.key), ["NBF-1", "NBF-2", "NBF-3"], "it waits with the rest");
+  const keptStack = { ...mixed, stackBase: { key: "NBF-2", repo: "nbl-ui-netbox", branch: "nbf-2", sha: "a".repeat(40) } } as ViewEntry;
+  assert.deepEqual(stackedOn(keptStack, [keptStack]).map((b) => b.key), ["NBF-2"], "a run recorded as stacked on the unmarked blocker keeps its stack");
+  assert.deepEqual(waitsOn(keptStack, [keptStack]).map((b) => b.key), ["NBF-1", "NBF-3"], "and one with no open pull request still waits");
+  assert.equal(waitNote(keptStack, [keptStack]), "Waits for NBF-1 to merge", "the note names only the blocker the planner marked");
 });
 
 test("A11-116: a run is planned for its planner's repository, else its project's, and a planner's null falls back to the project's", () => {
@@ -717,15 +726,19 @@ test("A11-125: a queued run Blocked on an overlap is offered Start anyway beside
   assert.equal(overrideNote(unread), "Started anyway: it overlapped NBF-1 before its changed files were read; a person overrode the wait");
 });
 
-test("A11-116: a blocker whose branch is pushed stacks on it with no pull request, so the run starts before one exists", () => {
+test("HEY-184: a blocker whose branch is pushed with no pull request is waited for, not stacked on; a run recorded as stacked on it keeps its stack", () => {
   const head = "a".repeat(40);
   const pushed = { key: "NBF-1", state: "started", status: "In Progress", branch: "nbf-1-fit", head, pulls: {} };
   const waiting = run({ ticket: { key: "NBF-9" }, phase: "queued", projectRepo: "agent-org", blockers: [pushed] });
-  assert.deepEqual(stackedOn(waiting, [waiting]), [{ key: "NBF-1", url: null, repo: "agent-org", branch: "nbf-1-fit", head }]);
-  assert.deepEqual(waitsOn(waiting, [waiting]), [], "its branch is pushed: nothing holds the run");
-  assert.equal(runStatus(waiting, [waiting]), "queued");
-  assert.equal(stackNote(stackedOn(waiting, [waiting])), "Stacked on NBF-1 (branch `nbf-1-fit`, no pull request yet)");
-  const planned = run({ ticket: { key: "NBF-9" }, phase: "queued", plannedRepo: "agent-org", projectRepo: null, blockers: [pushed] });
+  assert.deepEqual(stackedOn(waiting, [waiting]), [], "the board starts no new stack, though the branch is pushed");
+  assert.deepEqual(waitsOn(waiting, [waiting]).map((b) => b.key), ["NBF-1"], "the run waits for the blocker");
+  assert.equal(runStatus(waiting, [waiting]), "blocked");
+  const stacked = run({ ticket: { key: "NBF-9" }, phase: "queued", projectRepo: "agent-org", blockers: [pushed], stackBase: { key: "NBF-1", repo: "agent-org", branch: "nbf-1-fit", sha: head } });
+  assert.deepEqual(stackedOn(stacked, [stacked]), [{ key: "NBF-1", url: null, repo: "agent-org", branch: "nbf-1-fit", head }], "a run recorded as stacked on it keeps its stack");
+  assert.deepEqual(waitsOn(stacked, [stacked]), [], "its branch is pushed: nothing holds it");
+  assert.equal(runStatus(stacked, [stacked]), "queued");
+  assert.equal(stackNote(stackedOn(stacked, [stacked])), "Stacked on NBF-1 (branch `nbf-1-fit`, no pull request yet)");
+  const planned = run({ ticket: { key: "NBF-9" }, phase: "queued", plannedRepo: "agent-org", projectRepo: null, blockers: [pushed], stackBase: { key: "NBF-1", repo: "agent-org", branch: "nbf-1-fit", sha: head } });
   assert.equal(runStatus(planned, [planned]), "queued", "a planned repository is enough, with no project default");
 });
 
@@ -1400,10 +1413,13 @@ test("A11-206: a live run holds a blocker that is marked to wait for its merge, 
   assert.equal(waitNote(behind183({ waitMerged: ["A11-183"], blockers: [{ ...A183, pulls: { [FLEET_PULL]: "open" } }] }), [blocker]), "Waits for A11-183 (running) to merge", "with its pull request open too");
 });
 
-test("A11-206: a blocker with a live run that has pushed its branch and no pull request is still stacked on, as before", () => {
+test("HEY-184: a blocker with a live run that has pushed its branch and no pull request is waited for, not stacked on, unless the run is recorded as stacked on it", () => {
   const dependent = behind183({}, { ...A183, pulls: {} });
-  assert.deepEqual(stackedOn(dependent, [dependent, blockerRun({ phase: "running" })]).map((base) => base.key), ["A11-183"]);
-  assert.deepEqual(waitsOn(dependent, [dependent, blockerRun({ phase: "running" })]), []);
+  assert.deepEqual(stackedOn(dependent, [dependent, blockerRun({ phase: "running" })]), []);
+  assert.equal(waitsOn(dependent, [dependent, blockerRun({ phase: "running" })]).length, 1);
+  const stacked = behind183({ stackBase: { key: "A11-183", repo: "agent-org", branch: "a11-183-edge-pin", sha: "a".repeat(40) } }, { ...A183, pulls: {} });
+  assert.deepEqual(stackedOn(stacked, [stacked, blockerRun({ phase: "running" })]).map((base) => base.key), ["A11-183"]);
+  assert.deepEqual(waitsOn(stacked, [stacked, blockerRun({ phase: "running" })]), []);
 });
 
 test("A11-206: a Talk session is not a live run: it is judged by the finished run it resumes", () => {
@@ -1432,7 +1448,9 @@ test("A11-206: a blocker whose merged pull request declared Partial: holds, unti
   const stillOpen = behind183({ blockersDeclared: { [FLEET_PULL]: step } }, { ...A183, branch: undefined, pulls: { [FLEET_PULL]: "merged", [CONTROL_PULL]: "open" } });
   assert.deepEqual(waitsOn(stillOpen, [stillOpen]).map((b) => b.key), ["A11-183"], "the next step's pull request is open: still holds, as before");
   const stacked = behind183({ blockersDeclared: { [FLEET_PULL]: step } }, { ...A183, pulls: { [FLEET_PULL]: "merged", [CONTROL_PULL]: "open" } });
-  assert.deepEqual(stackedOn(stacked, [stacked]).map((base) => base.key), ["A11-183"], "and with its branch pushed it is stacked on, as A11-116 has it");
+  assert.deepEqual(stackedOn(stacked, [stacked]), [], "and with its branch pushed it is still not stacked on: the board starts no new stack (HEY-184)");
+  const alreadyStacked = behind183({ blockersDeclared: { [FLEET_PULL]: step }, stackBase: { key: "A11-183", repo: "agent-org", branch: "a11-183-edge-pin", sha: "a".repeat(40) } }, { ...A183, pulls: { [FLEET_PULL]: "merged", [CONTROL_PULL]: "open" } });
+  assert.deepEqual(stackedOn(alreadyStacked, [alreadyStacked]).map((base) => base.key), ["A11-183"], "a run recorded as stacked on it keeps its stack");
 });
 
 test("A11-206: a blocker's own finished run that declared Partial: and merged holds without any pull request body read, and releases once it closes or its ticket is Done", () => {

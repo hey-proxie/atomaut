@@ -115,7 +115,7 @@ const doneRun: RunFields = {
   outcome: { kind: "done", reason: "Every Done-when item holds.", evidence: [...EVIDENCE] },
 };
 
-/** A queued run that waits on one blocker, is stacked on another, was lost in a restart, and declares a path that a run holding its repository lists only part of its files for. */
+/** A queued run that waits on one blocker, is recorded as stacked on another (the board starts no new stack, HEY-184), was lost in a restart, and declares a path that a run holding its repository lists only part of its files for. */
 export const WAITING_KEY = "A11-95";
 const HOLDER_KEY = "A11-98";
 const STACK_PULL = pullOf(1960);
@@ -123,6 +123,7 @@ const CUT_PULL = pullOf(1961);
 const waiting: RunFields = {
   ticket: ticketOf(WAITING_KEY, "A queued run with everything to say about what it waits on"), phase: "queued", model: "sonnet", effort: "high", repos: ["agent-org"], queuedAt: Date.now() - 6 * MINUTE,
   projectRepo: "agent-org", paths: ["agent-org:src/pool.ts"], lostInRestart: { at: Date.now() - 5 * MINUTE },
+  stackBase: { key: "A11-97", repo: "agent-org", branch: "admin/a11-97-the-base", sha: "9f8e7d6c5b4a" },
   blockers: [
     { key: "A11-9", state: "started", status: "In Progress" },
     { key: "A11-97", state: "started", status: "In Review", branch: "admin/a11-97-the-base", head: "9f8e7d6c5b4a", pulls: { [STACK_PULL]: "open" } },

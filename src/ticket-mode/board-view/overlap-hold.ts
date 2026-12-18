@@ -277,8 +277,8 @@ function unreadWith(holder: ViewEntry, repos: ReadonlySet<string>): Overlapping 
 export function overlapWait(entry: ViewEntry, entries: readonly ViewEntry[]): OverlapWait | null {
   const [first] = blockingHits(entry, overlapHits(entry, entries));
   if (first === undefined) return null;
-  // The run waits for a branch to build on only where it could stack on one: its repository is known and is the overlap's, and the run it overlaps has a branch to push.
-  const pushable = repoOf(entry) === first.repo && first.holder.ticket.branch !== undefined;
+  // The run waits for a branch to push only where it is recorded as stacked on that run (HEY-184): the board starts no new stack, so any other run waits for the run it overlaps to merge.
+  const pushable = entry.overlapStack?.key === first.holder.ticket.key && repoOf(entry) === first.repo && first.holder.ticket.branch !== undefined;
   return pushable ? { ...first.wait, unpushed: true } : first.wait;
 }
 

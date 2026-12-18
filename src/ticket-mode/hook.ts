@@ -65,6 +65,8 @@ import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { escapeRegExp } from "../lib/escape-regexp.ts";
+import { sandboxGitEnv } from "../lib/git-env.ts";
+import { commandBaseRefusal, defaultBranchOf } from "./pr-base-rule.ts";
 import { escalationItem, escalationList, offListRefusal, questionEscalation } from "./escalation.ts";
 import type { PullNow } from "./pull-now-command.ts";
 import { bodyHash } from "./standoff-body-hash.ts";
@@ -124,11 +126,10 @@ const BASH_REFUSALS: readonly Refusal[] = [
   { pattern: /\bgh\s+workflow\s+run\b/, why: "running a workflow is the person's" },
   { pattern: /\bgit\s+push\b[^\n;&|]*(\s--force(-with-lease)?\b|\s-f\b|\s\+\S)/, why: "a force push rewrites what someone may have read" },
   { pattern: /\bassumego\b/, why: "it prints credentials into the session" },
-  // `gh stack link` only records which pull request a worker's sits on. Every other subcommand pushes, rebases or merges a whole stack. The
-  // contract allows the literal `gh stack link` alone, so the extension's other spellings (`gh extension exec stack`, `gh-stack`) are refused
-  // whatever follows them.
-  { pattern: /\bgh\s+stack\b(?!\s+link\b)|\bgh\s+extension\s+exec\s+stack\b|\bgh-stack\b/,
-    why: "a stack's pushes, rebases and merges are the person's: a worker runs only `gh stack link`" },
+  // A run's pull request is based on the default branch (HEY-184): `gh stack link` is what makes GitHub treat two pull requests as a stack, which it will not auto-merge, and every other subcommand pushes, rebases or merges a whole stack. So every
+  // `gh stack` subcommand is refused, and so are the extension's other spellings (`gh extension exec stack`, `gh-stack`), whatever follows them.
+  { pattern: /\bgh\s+stack\b|\bgh\s+extension\s+exec\s+stack\b|\bgh-stack\b/,
+    why: "a run's pull request is based on the default branch, and a stack is never opened: GitHub will not auto-merge a stacked pull request (HEY-184)" },
 ];
 
 
@@ -298,7 +299,7 @@ export function main(stdin: string, argv: string[]): HookResult {
     const verdict = toolVerdict(tool, resolved, {
       machine: refusals, connectors: allowed.connectors, approved: approvedPulls(ticketDir), publish: publishConnectors(ticketDir),
       ready: existsSync(join(ticketDir, READY_FILE)), opened: record.pulls.map(({ url }) => url), hostPrograms: guarded.paths, writer: existsSync(join(ticketDir, WRITER_FILE)),
-      grants: writerGrants(ticketDir), created: readCreatedKeys(ticketDir),
+      grants: writerGrants(ticketDir), created: readCreatedKeys(ticketDir), defaultBranch: () => defaultBranchOf((args) => gitIn(payload.cwd, args)),
     });
     const review = prReviewSetting(ticketDir);
     // A call the other refusals stopped is neither logged nor gated: it did not run.
@@ -809,6 +810,11 @@ function prReviewVerdict(toolName: string, input: Record<string, unknown>, ticke
   return ALLOW;
 }
 
+/** `git` run with `args` in `cwd` (the tree the command runs in, else the hook's own), its output; throws when git cannot answer. */
+function gitIn(cwd: unknown, args: string[]): string {
+  return execFileSync("git", args, { encoding: "utf8", cwd: typeof cwd === "string" && cwd !== "" ? cwd : undefined, timeout: 10_000, stdio: ["ignore", "pipe", "ignore"], env: sandboxGitEnv() });
+}
+
 /** The `check:changed` gate's verdict for a Bash call the others allowed (`check-gate.ts`) on the command in `input`, run in `cwd`: refused with its reason, or allowed, saying which pushes it could not check. */
 function checkVerdict(input: Record<string, unknown>, cwd: unknown): HookResult {
   const { refusal, notes } = checkGate(String(input.command ?? ""), typeof cwd === "string" && cwd !== "" ? cwd : undefined);
@@ -1000,6 +1006,8 @@ export function toolVerdict(toolName: string, input: Record<string, unknown>, op
   opened?: readonly string[];
   /** The host's own programs a worker may not write, by path. */
   hostPrograms?: readonly string[];
+  /** The repository's default branch, read when a pull request command names a `--base` (HEY-184); `main` when absent. */
+  defaultBranch?: () => string;
 } = {}): HookResult {
   const { machine = [], connectors = [], approved = [], publish = null, ready = false, opened = [], hostPrograms = [], writer = false, grants = [], created = [] } = options;
   if (toolName.startsWith("mcp__")) {
@@ -1029,6 +1037,8 @@ export function toolVerdict(toolName: string, input: Record<string, unknown>, op
   if (toolName !== "Bash") return ALLOW;
   const command = String(input.command ?? "");
   if (/\bgh\s+pr\s+create\b/.test(command) && !/--draft\b/.test(command) && !ready) return refuse("open the pull request as a draft: `gh pr create --draft`");
+  const stacked = /(?:--base|-B)/.test(command) ? commandBaseRefusal(command, options.defaultBranch?.() ?? "main") : null;
+  if (stacked !== null) return refuse(stacked);
   const unattendable = ciWaitRefusal(command) ?? zshSyntaxRefusal(command);
   if (unattendable !== null) return refuse(`refused, because ${unattendable}: ${command.split("\n")[0].slice(0, 120)}`);
   const hit = [...BASH_REFUSALS, HOST_INSTALL_REFUSAL, protectedWriteRefusal(hostPrograms), ready ? ownReadyRefusal(approved, opened) : readyRefusal(approved), MARK_REFUSAL, BOARD_KEY_REFUSAL, BOARD_ROUTE_REFUSAL, BOARD_PULL_ROUTE_REFUSAL, BOARD_HOST_ROUTE_REFUSAL, BOARD_PAIR_ROUTE_REFUSAL, BOARD_SETTINGS_ROUTE_REFUSAL, BOARD_REPO_FILE_ROUTE_REFUSAL, BOARD_FILINGS_ROUTE_REFUSAL, BOARD_MCP_COMMAND_REFUSAL, ...machine]

@@ -21,7 +21,6 @@ import { ADD_DIR, ADD_DIR_TRUST, ASK_USER, DANGEROUS_RM } from "./safety-prompt-
 import { MAIN_RM, PARSE_COMMAND, PARSE_RM, PARSE_WARNING_TEXT, SUBAGENT_RM } from "./safety-prompt-fixture.ts";
 import { stackBaseFile, writeStackBase } from "./stack-rebase.ts";
 import { defaultGit, worktreePath } from "./worktree.ts";
-import { TICKET_ENV, main as worktreeMain } from "./worktree-command.ts";
 import { batchDir, batchFolder, createPool, feedbackSince, findFolderSession, findTranscript, herdrName, herdrServerCommand, isStartDialog, parseOutcome, publishDir, publishFolder, publishResult, ticketDir, ticketFolder, worktreesIn } from "./pool.ts";
 import { approve, completableRuns, finish, markResumed, park, queuePublish, recordPullStates, recordStackBase, recordVerdictNotPosted, respond, pauseQueue, resumeQueue } from "./queue/queue-transitions.ts";
 import { firingWaits, unroutedWaits } from "./unrouted-waits/detect.ts";
@@ -2102,18 +2101,28 @@ test("a ticket's folder that is a link is not read, and a folder the board canno
   }
 });
 
-test("a run whose blocker has an open pull request in its planned repository starts stacked on it, and one with no planned repository waits", async () => {
+test("HEY-184: a run whose blocker has an open pull request in its planned repository waits for it to merge instead of stacking on it, as one with no planned repository does", async () => {
   const draft = "https://github.com/acme/nbl-ui-netbox/pull/12";
+  const pulls: Record<string, PullState> = { [draft]: "open" };
   const tracker: TicketSource = { ...source, blockers: async (keys) => new Map(keys.map((key) => [key, key === "NBF-1" ? []
-    : [{ key: "NBF-1", state: "started", status: "In Review", branch: "nbf-1-fit", pulls: { [draft]: "open" as const } }]])) };
+    : [{ key: "NBF-1", state: pulls[draft] === "merged" ? "completed" : "started", status: "In Review", branch: "nbf-1-fit", pulls: { ...pulls } }]])) };
   const { pool, entry, settings, store } = setup(3, ["NBF-2", "NBF-3"], {}, { source: tracker });
   store.set({ ...store.get(), entries: store.get().entries.map((e) => (e.ticket.key === "NBF-2" ? { ...e, plannedRepo: "nbl-ui-netbox" } : e)) });
   await pool.tick();
-  assert.deepEqual([entry("NBF-2").phase, entry("NBF-3").phase], ["running", "queued"], "NBF-3 has no planned repository, so it waits as before");
-  assert.equal(runStatus(entry("NBF-3"), store.get().entries), "blocked");
-  const brief = readFileSync(join(ticketDir(settings, "NBF-2"), "brief.md"), "utf8");
-  assert.ok(brief.includes(`- NBF-1: ${draft}, on branch \`nbf-1-fit\``), brief);
-  assert.ok(brief.includes("ticket:worktree nbl-ui-netbox --from <branch>"));
+  assert.deepEqual([entry("NBF-2").phase, entry("NBF-3").phase], ["queued", "queued"], "neither starts: a pull request open on the blocker is no base to stack on");
+  for (const key of ["NBF-2", "NBF-3"]) {
+    assert.equal(runStatus(entry(key), store.get().entries), "blocked", key);
+    assert.equal(entry(key).stackBase, undefined, key);
+  }
+  assert.equal(waitNote(entry("NBF-2"), store.get().entries), "Waits for NBF-1 to push its branch");
+  assert.equal(waitNote(entry("NBF-3"), store.get().entries), "Waits for NBF-1: no repository is planned for this ticket, so it cannot stack");
+  assert.equal(existsSync(join(ticketDir(settings, "NBF-2"), "brief.md")), false, "no brief names a stack");
+  pulls[draft] = "merged";
+  await pool.refreshTracker();
+  await pool.tick();
+  assert.equal(entry("NBF-2").phase, "running", "once the blocker's pull request has merged, the run starts on the default branch");
+  assert.equal(entry("NBF-2").stackBase, undefined);
+  assert.equal(readFileSync(join(ticketDir(settings, "NBF-2"), "brief.md"), "utf8").includes("ticket:worktree nbl-ui-netbox --from <branch>"), false, "and is told to stack on nothing");
 });
 
 /** Real git with every `GIT_*` scrubbed, for the pool's own reads of a clone's remote in these tests. */
@@ -2121,7 +2130,7 @@ const gitIn = (cwd: string, args: string[]) => execFileSync("git", args, { cwd, 
 /** The committer the real-repository tests commit as. */
 const identity = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"];
 
-test("A11-116: a ticket in a project that names a repository is planned for it, and starts on its blocker's branch once that branch is pushed, with no pull request", async () => {
+test("HEY-184: a ticket in a project that names a repository is planned for it, and still waits for its blocker once that branch is pushed, with no pull request: it does not start on it", async () => {
   // The blocker's branch lives in a clone of this machine's `nbl-ui-netbox`, pushed to a bare origin, and is not pushed until the second pass.
   const { clone } = originAndClone("ticket-pool-stacked-branch-");
   gitIn(clone, ["checkout", "-q", "-b", "nbf-1-fit"]);
@@ -2139,10 +2148,11 @@ test("A11-116: a ticket in a project that names a repository is planned for it, 
   // The tracker read is what re-reads a waiting run's blockers, so its branch's push is seen on the next one, as on the server's cadence.
   await pool.refreshTracker();
   await pool.tick();
-  assert.equal(entry("NBF-2").phase, "running", "pushed, with no pull request: the run starts on it");
-  const brief = readFileSync(join(ticketDir(settings, "NBF-2"), "brief.md"), "utf8");
-  assert.ok(brief.includes("- NBF-1: its branch `nbf-1-fit` is pushed in `nbl-ui-netbox`; there is no pull request yet"), brief);
-  assert.ok(brief.includes("ticket:worktree nbl-ui-netbox --from <branch>"), "the worktree is made from the pushed branch");
+  assert.equal(entry("NBF-2").phase, "queued", "pushed, with no pull request: the run still waits, and does not start on it");
+  assert.equal(entry("NBF-2").stackBase, undefined);
+  assert.equal(runStatus(entry("NBF-2"), store.get().entries), "blocked");
+  assert.equal(waitNote(entry("NBF-2"), store.get().entries), "Waits for NBF-1 to push its branch");
+  assert.equal(existsSync(join(ticketDir(settings, "NBF-2"), "brief.md")), false, "no brief is written for it");
 });
 
 /** Commit `text` to `file` in `cwd` as the test's committer, and return the new head. */
@@ -2393,62 +2403,50 @@ test("A11-150: a conflict the run's worker resolved by merging the blocker's bra
   assert.equal(entry("NBF-2").stackBase?.sha, moved, "the run is branched from the head the worker merged in");
 });
 
-test("A11-116: two tickets of one project run in order over real repositories: the second starts on the first's pushed branch before any pull request, and once the first merges its own is retargeted to the default branch, so both merge in order", async () => {
+test("HEY-184: two tickets of one project run in order over real repositories: the second waits while the first's branch is pushed and while its pull request is open, and starts on the default branch once the first merges", async () => {
   const { root, clone } = originAndClone("ticket-pool-two-tickets-");
   const pullOne = "https://github.com/x/nbl-ui-netbox/pull/1";
-  const pullTwo = "https://github.com/x/nbl-ui-netbox/pull/2";
   // What the tracker says of NBF-1, the blocker of NBF-2: its branch, and its pull request's state once one is open.
   const blockerPulls: Record<string, PullState> = {};
   const tracker: TicketSource = { ...source,
-    blockers: async (keys) => new Map(keys.map((key) => [key, key === "NBF-2" ? [{ key: "NBF-1", state: "started", status: "In Progress", branch: "nbf-1", pulls: { ...blockerPulls } }] : []])),
+    blockers: async (keys) => new Map(keys.map((key) => [key, key === "NBF-2" ? [{ key: "NBF-1", state: blockerPulls[pullOne] === "merged" ? "completed" : "started", status: "In Progress", branch: "nbf-1", pulls: { ...blockerPulls } }] : []])),
     projectSummaries: async (keys) => new Map(keys.map((key) => [key, "github.com/a11ign/nbl-ui-netbox"])) };
-  // The code host holds both pull requests: the second is stacked on the first's branch. Its sweep is the fake's, which moves a stacked pull request whose base merged to the default branch.
   const github = ghFor({});
   github.host.seedPull("x/nbl-ui-netbox", 1, { head: "nbf-1", base: "main" });
-  github.host.seedPull("x/nbl-ui-netbox", 2, { head: "nbf-2", base: "nbf-1" });
-  const { pool, entry, settings, status } = setup(2, ["NBF-1", "NBF-2"], { drafts: false, worktreeRoot: join(root, "tickets") }, { source: tracker, gh: github, clones: { "nbl-ui-netbox": clone } });
+  const { pool, entry, settings, status, store } = setup(2, ["NBF-1", "NBF-2"], { drafts: false, worktreeRoot: join(root, "tickets") }, { source: tracker, gh: github, clones: { "nbl-ui-netbox": clone } });
   await pool.tick();
   assert.deepEqual([entry("NBF-1").phase, entry("NBF-2").phase], ["running", "queued"], "the first starts; the second waits for its branch to be pushed");
-  // The first's worker pushes its branch, with no pull request yet.
+  // The first's worker pushes its branch, with no pull request yet: the second does not start on it.
   gitIn(clone, ["checkout", "-q", "-b", "nbf-1"]);
   gitIn(clone, [...identity, "commit", "-q", "--allow-empty", "-m", "NBF-1: its work"]);
   gitIn(clone, ["push", "-q", "origin", "nbf-1"]);
   await pool.refreshTracker();
   await pool.tick();
-  const second = entry("NBF-2");
-  assert.equal(second.phase, "running", "the second starts on the pushed branch before any pull request exists");
-  assert.ok(readFileSync(join(ticketDir(settings, "NBF-2"), "brief.md"), "utf8").includes("- NBF-1: its branch `nbf-1` is pushed in `nbl-ui-netbox`; there is no pull request yet"));
-  // The second's worker makes its worktree the way ticket:worktree does, from the first's branch, and pushes its own.
-  const made = await worktreeMain(["nbl-ui-netbox", "--from", "nbf-1"], { [TICKET_ENV.key]: "NBF-2", [TICKET_ENV.branch]: "nbf-2" }, () => settings);
-  assert.equal(made.code, 0, made.out);
-  const worktree = worktreePath(settings.worktreeRoot, "NBF-2", "nbl-ui-netbox");
-  gitIn(worktree, [...identity, "commit", "-q", "--allow-empty", "-m", "NBF-2: its work"]);
-  gitIn(worktree, ["push", "-q", "origin", "HEAD:nbf-2"]);
-  assert.equal(gitIn(worktree, ["rev-parse", "HEAD~1"]), gitIn(clone, ["rev-parse", "origin/nbf-1"]), "its worktree sits on the first's pushed branch");
-  // Both open their pull requests, the second based on the first's branch, and both finish.
+  assert.equal(entry("NBF-2").phase, "queued", "the second does not start on the pushed branch before any pull request exists");
+  assert.equal(entry("NBF-2").stackBase, undefined);
+  // The first opens its pull request and finishes: the second still waits, with the first's pull request open.
   status.set(herdrName("NBF-1"), "idle");
   writeFileSync(join(ticketDir(settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "ready-pr", prs: [{ repo: "nbl-ui-netbox", url: pullOne }] }));
-  status.set(herdrName("NBF-2"), "idle");
-  writeFileSync(join(ticketDir(settings, "NBF-2"), "outcome.json"), JSON.stringify({ kind: "ready-pr", prs: [{ repo: "nbl-ui-netbox", url: pullTwo }] }));
+  blockerPulls[pullOne] = "open";
   await pool.tick();
-  assert.deepEqual([entry("NBF-1").phase, entry("NBF-2").phase], ["finished", "finished"]);
+  await pool.refreshTracker();
+  await pool.tick();
+  assert.deepEqual([entry("NBF-1").phase, entry("NBF-2").phase], ["finished", "queued"], "the second waits for the first's pull request to merge");
+  assert.equal(runStatus(entry("NBF-2"), store.get().entries), "blocked");
+  assert.equal(entry("NBF-2").stackBase, undefined);
   await pool.retargetStacked();
-  assert.deepEqual(github.host.retargets, [], "the first's pull request is still open: the second's base is current, so nothing moves");
-  // The first merges: its branch lands on the default branch, the tracker says so, and the second's pull request is moved to the default branch.
+  assert.deepEqual(github.host.retargets, [], "nothing is stacked, so no pull request is retargeted");
+  // The first merges: its branch lands on the default branch, the tracker says so, and the second starts, on the default branch.
   gitIn(clone, ["checkout", "-q", "main"]);
   gitIn(clone, [...identity, "merge", "-q", "--no-ff", "-m", "merge NBF-1", "nbf-1"]);
   gitIn(clone, ["push", "-q", "origin", "main"]);
   github.host.pullAt(pullOne)!.state = "merged";
   blockerPulls[pullOne] = "merged";
   await pool.refreshTracker();
-  await pool.retargetStacked();
-  assert.deepEqual(github.host.retargets, [{ url: pullTwo, base: "main" }], "once the first merged, the second's pull request moves to the default branch, and nothing else moves");
-  assert.equal(github.host.pullAt(pullTwo)?.base, "main");
-  // The second merges after it, into the default branch that already holds the first's commits: no conflict, no hand edit.
-  gitIn(clone, [...identity, "merge", "-q", "--no-ff", "-m", "merge NBF-2", "nbf-2"]);
-  gitIn(clone, ["push", "-q", "origin", "main"]);
-  github.host.pullAt(pullTwo)!.state = "merged";
-  assert.deepEqual(gitIn(clone, ["log", "--format=%s", "origin/main"]).split("\n").filter((line) => line.startsWith("NBF-")), ["NBF-2: its work", "NBF-1: its work"], "both are on the default branch, the second's after the first's");
+  await pool.tick();
+  assert.equal(entry("NBF-2").phase, "running", "once the first has merged, the second starts");
+  assert.equal(entry("NBF-2").stackBase, undefined, "stacked on nothing");
+  assert.equal(readFileSync(join(ticketDir(settings, "NBF-2"), "brief.md"), "utf8").includes("--from <branch>"), false, "and its brief tells it to branch from nothing");
 });
 
 /** A review run, NBF-1, that ended with no outcome after it was seen working, and parked: its worker waited by ending its turn (NBF-1463). */
@@ -3035,7 +3033,7 @@ test("A11-82: tickets queued and planned together whose plans share a path, with
   const { entry, store } = ran!;
   assert.deepEqual([entry("NBF-1").phase, entry("NBF-2").phase], ["running", "queued"], "two slots free, one shared file: the second waits");
   assert.equal(runStatus(entry("NBF-2"), store.get().entries), "blocked");
-  assert.equal(waitNote(entry("NBF-2"), store.get().entries), "Waits for NBF-1 to push its branch: both touch src/a.ts");
+  assert.equal(waitNote(entry("NBF-2"), store.get().entries), "Waits on NBF-1: both touch src/a.ts");
 });
 
 test("A11-117: a pull request whose file list was cut short holds only the files listed, so a run whose own paths are not among them starts beside it", async () => {

@@ -230,10 +230,8 @@ test("A11-171: a batch's brief tells its planner that a person may answer in the
 
 test("A11-77: a batch's brief teaches the wait field: stacking for code that builds on the blocker's diff, merged for work that needs its change live", () => {
   const brief = batchPlanBriefText({ tickets: [{ ticket, attachments: [], parent: null }], runDir: "/d", planDir: "/d/plan", clones: { a: "/a" }, run: "plan {keys} into {dir}" });
-  for (const part of ["\"wait\": \"stacked\" or \"merged\"", "With no `wait`, or `\"stacked\"`, the ticket is stacked", "Choose this when the code builds on the blocker's diff.",
-    "`\"wait\": \"merged\"` keeps the ticket Blocked until every ticket in its `after` has merged, then starts it on the default branch.",
-    "Choose this when the work needs the blocker's change live rather than in a diff: fleet state, a deployed or released package, a published artifact",
-    "When a plan says \"wait until X merges\", set `\"wait\": \"merged\"`, or the board contradicts the plan.",
+  for (const part of ["\"wait\": \"merged\"", "A ticket waits until every ticket in its `after` has merged, in the same repository or another, and then starts on the default branch.",
+    "GitHub will not auto-merge a pull request stacked on another's (HEY-184), so the board starts no stacked run, and `wait` no longer changes that.",
     "and its worker starts only once they are done, or, where it stacks on one, on that one's branch."]) {
     assert.ok(brief.includes(part), part);
   }
@@ -263,7 +261,7 @@ test("a batch's brief lists every ticket with its files and parent, fills {keys}
   }
   assert.equal(brief.includes("NBF-1271 is part of"), false, "a ticket with no parent has no parent section");
   for (const part of ["`/state/tickets/batches/b1-0/plan/<KEY>/`", "a `QUESTION.md`", "`/state/tickets/batches/b1-0/plan/order.json`",
-    "{ \"<KEY>\": { \"repo\": \"<repository>\", \"after\": [\"<KEY>\", ...], \"wait\": \"stacked\" or \"merged\" } }", "or `null` for a ticket with a question", "never the ticket itself, and make no cycle",
+    "{ \"<KEY>\": { \"repo\": \"<repository>\", \"after\": [\"<KEY>\", ...], \"wait\": \"merged\" } }", "or `null` for a ticket with a question", "never the ticket itself, and make no cycle",
     "A question about one ticket does not stop the others", "Write `/state/tickets/batches/b1-0/outcome.json` as the last thing you do, after every plan, question and `order.json`",
     "{ \"kind\": \"planned\" }", "change no code"]) {
     assert.ok(brief.includes(part), part);
@@ -278,7 +276,7 @@ test("a run stacked on its blockers is told to branch from one, link its pull re
     stackedOn: [{ key: "NBF-1", url: draft, repo: "nbl-ui-netbox", branch: "nbf-1-fit", head: null }] });
   for (const part of ["## Stack on the work you wait for", "Each has its branch pushed to `nbl-ui-netbox`", `- NBF-1: ${draft}, on branch \`nbf-1-fit\``,
     "`node bin.ts ticket:worktree nbl-ui-netbox --from <branch>`", "`gh pr view <its pull request url> --json headRefName`", "or on the last one listed when the plan does not say",
-    "`gh stack link <its pull request url> <your pull request url>`", "Run no other `gh stack` command", "which branch, and which pull request if there is one, yours is stacked on"]) {
+    "Run no `gh stack` command: the hook refuses them all.", "which branch, and which pull request if there is one, yours builds on"]) {
     assert.ok(text.includes(part), part);
   }
   assert.match(text, /This ticket waited until each of these was done:\n\n- NBF-5, Done: no pull request linked\n/, "only the blockers it waited for");
@@ -290,10 +288,10 @@ test("A11-106: the stack section says pull request, not draft pull request, and 
   const blockers: Blocker[] = [{ key: "NBF-1", state: "started", status: "In Review", branch: "nbf-1-fit", pulls: { [draft]: "open" as const } }];
   const text = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "node bin.ts ticket:worktree", prOpenCommand: "/node /tool/src/bin.ts pr:open", blockers,
     stackedOn: [{ key: "NBF-1", url: draft, repo: "nbl-ui-netbox", branch: "nbf-1-fit", head: null }] });
-  assert.ok(text.includes("2. Open your pull request in place of the pull request step below, with its base set to that branch: `gh pr create --draft --base <branch>`."), "the step names the base, as a draft on a machine that keeps drafts");
+  assert.ok(text.includes("2. Open your pull request in place of the pull request step below: `gh pr create --draft`, with no `--base`."), "the step names no base, as a draft on a machine that keeps drafts (HEY-184)");
   const ready = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "node bin.ts ticket:worktree", prOpenCommand: "/node /tool/src/bin.ts pr:open", blockers,
     stackedOn: [{ key: "NBF-1", url: draft, repo: "nbl-ui-netbox", branch: "nbf-1-fit", head: null }], drafts: false });
-  assert.ok(ready.includes("with its base set to that branch: `gh pr create --base <branch>`, ready."), "and ready on one that does not");
+  assert.ok(ready.includes("below: `gh pr create`, ready, with no `--base`."), "and ready on one that does not");
   assert.equal(text.includes("draft pull request"), false, "no draft in the stack section");
   assert.ok(text.includes("6. Once the pull request yours is stacked on has merged, agent-org retargets yours to the default branch itself."), "the worker is told agent-org moves a stale base");
   assert.ok(text.includes("That is expected, not a failure: do not retarget, rebase, push or merge to fix it."), "and that a stale base is not a failure");
@@ -316,7 +314,7 @@ test("A11-238: a stacked worker is told a stacked step needs no person to merge,
   assert.ok(text.includes("7. A stacked step needs no person to merge: once your pull request is approved, its required checks are green and the ones below it have merged, the arm bot merges it with GitHub's stack merge, up to yours and no further, and the board hands it back to the arm bot when needed."),
     "no person merges a stacked step, and the stack merge stops at the worker's own pull request");
   assert.ok(text.includes("Never unstack a stack, since another ticket builds on it: `gh stack unstack` is the person's, and the hook refuses it."), "a worker never unstacks");
-  assert.ok(text.includes("Run no other `gh stack` command."), "item 3's rule stays");
+  assert.ok(text.includes("3. Run no `gh stack` command: the hook refuses them all."), "item 3's rule stays, and now covers the link too");
   assert.equal(briefText({ ...options, stackedOn: undefined }).includes("A stacked step needs no person to merge"), false, "a worker with nothing stacked under it is told nothing of the stack merge");
 });
 
@@ -328,12 +326,12 @@ test("A11-116: a stacked run whose blocker has no pull request yet is told its b
   assert.ok(text.includes("- NBF-1: its branch `nbf-1-fit` is pushed in `nbl-ui-netbox`; there is no pull request yet"), "the base is named by its pushed branch");
   assert.ok(text.includes("`node bin.ts ticket:worktree nbl-ui-netbox --from <branch>`"), "the worktree is made from the branch");
   assert.ok(text.includes("`git ls-remote origin <branch>`"), "the branch is checked on the remote when there is no pull request");
-  assert.ok(text.includes("`gh pr create --draft --base <branch>`"), "the pull request is based on the branch");
+  assert.ok(text.includes("`gh pr create --draft`, with no `--base`"), "the pull request is based on the default branch (HEY-184)");
   const named = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "p", repo: "agent-org" });
   assert.ok(named.includes("The ticket's plan, project or an earlier run names `agent-org`, so its work lands there unless it belongs in another of these repositories"), "the repository the ticket is placed in is the default the worker is told");
   assert.equal(briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "p" }).includes("an earlier run names"), false, "no repository, no line");
   assert.equal(text.includes("has an open pull request"), false, "it never says the base has an open pull request");
-  assert.equal(text.includes("gh stack link <its pull request url>"), true, "the link is named for when both pull requests exist");
+  assert.equal(text.includes("gh stack link"), false, "no link is asked for: the hook refuses it (HEY-184)");
   assert.ok(text.includes("Never rebase it, merge it in, or force-push"), "the worker never rebases the branch it builds on");
   assert.ok(text.includes("agent-org merges that branch into yours for you after you stop"), "agent-org does the merge");
   assert.ok(text.includes("that round merges the branch in by hand"), "a conflict is the worker's to merge by hand");

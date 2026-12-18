@@ -442,16 +442,14 @@ test("the command a settings file names runs: `node bin.ts ticket:hook pre-tool-
   assert.match(result.stderr, /the person's/);
 });
 
-test("a worker may link its pull request into a stack with the literal `gh stack link`, and every other gh stack command is the person's", () => {
-  for (const link of ["gh stack link https://github.com/o/r/pull/1 https://github.com/o/r/pull/2", "cd r && gh stack link a b"]) {
-    assert.equal(bash(link), 0, link);
-  }
-  for (const refused of ["gh stack push", "gh stack sync", "gh stack merge", "gh stack rebase --upstack", "gh stack", "cd r && gh stack submit",
-    "gh extension exec stack push", "gh-stack push", "gh stack link a b; gh stack push",
+test("HEY-184: no gh stack command is a worker's, `gh stack link` included, since a stack is what GitHub will not auto-merge", () => {
+  for (const refused of ["gh stack link https://github.com/o/r/pull/1 https://github.com/o/r/pull/2", "cd r && gh stack link a b", "gh stack push", "gh stack sync", "gh stack merge",
+    "gh stack rebase --upstack", "gh stack", "cd r && gh stack submit", "gh extension exec stack push", "gh-stack push", "gh stack link a b; gh stack push",
     "gh extension exec stack link a b", "gh-stack link a b"]) {
     assert.equal(bash(refused), 2, refused);
   }
-  assert.match(toolVerdict("Bash", { command: "gh stack push" }).say[0], /a stack's pushes, rebases and merges are the person's: a worker runs only `gh stack link`/);
+  assert.match(toolVerdict("Bash", { command: "gh stack link 1 2" }).say[0], /a run's pull request is based on the default branch, and a stack is never opened/);
+  assert.equal(bash("gh pr view 12 --json state"), 0, "POSITIVE CONTROL: another gh command is let through");
 });
 
 const SLACK = /^mcp__plugin_slack_slack__slack_send_message$/;
@@ -503,9 +501,11 @@ test("a drafts-off run may open a ready pull request and a drafts-on run may not
   assert.equal(bash("gh pr create --title t --body b"), 2, "POSITIVE CONTROL: drafts on refuses a pull request that is not a draft");
   assert.equal(ready("gh pr create --title t --body b"), 0, "a ready run may open one");
   assert.equal(ready("gh pr create --draft --title t --body b"), 0, "and a draft");
-  // A stacked run bases its pull request on its blocker's branch, which may have no pull request under it (A11-116): the base is not refused.
-  assert.equal(ready("gh pr create --base nbf-1-fit --title t --body b"), 0, "a ready pull request based on a stacked branch is allowed");
-  assert.equal(bash("gh pr create --base nbf-1-fit --draft --title t --body b"), 0, "and a draft one on a drafts-on machine");
+  // A run's pull request is based on the default branch (HEY-184): a stack is what GitHub will not auto-merge.
+  assert.equal(ready("gh pr create --base nbf-1-fit --title t --body b"), 2, "a ready pull request based on another run's branch is refused");
+  assert.equal(bash("gh pr create --base nbf-1-fit --draft --title t --body b"), 2, "and a draft one on a drafts-on machine");
+  assert.equal(bash("gh pr create --base main --draft --title t --body b"), 0, "POSITIVE CONTROL: a draft based on the default branch");
+  assert.equal(ready("gh pr create --title t --body b"), 0, "and one with no base, which GitHub puts on the default branch");
   assert.equal(ready("gh pr ready 12"), 2, "a pull request named by number is none the hook can tie to the run, so it is still refused");
   assert.equal(toolVerdict("Write", { file_path: "/state/tickets/NBF-1/ready-run", content: "\n" }).code, 2, "no worker writes the ready mark with a file tool");
   assert.equal(bash("touch /state/tickets/NBF-1/ready-run"), 2, "no worker writes the ready mark with a command");
@@ -1061,4 +1061,20 @@ test("A11-440: the local review's mark and its record are not a worker's to writ
   assert.equal(bash(`echo '{}' > ${dir}/${LOCAL_REVIEW_RECORD_FILE}`), 2);
   assert.equal(bash(`rm ${dir}/${LOCAL_REVIEW_FILE}`), 2, "nor lift the check by removing the mark");
   assert.equal(bash("agent-org ticket:review-local --base main"), 0, "POSITIVE CONTROL: running the review is allowed");
+});
+
+test("HEY-184: a pull request is based on the repository's default branch, read in the worker's tree: a create or an edit onto another branch is refused, with what to do", () => {
+  const develop = { defaultBranch: () => "develop" };
+  const verdict = (command: string, options: { defaultBranch?: () => string } = {}) => toolVerdict("Bash", { command }, { ready: true, ...options });
+  for (const refused of ["gh pr create --base other --title t", "gh pr create --draft -B other", "gh pr create --base=other", "gh pr create -Bother", "gh pr edit 12 --base other", "gh pr edit 12 -B other",
+    "git push origin x && gh pr create --base 'other' --title t", "gh pr create --title \"a b\" --base \"other\""]) {
+    assert.equal(verdict(refused).code, 2, refused);
+  }
+  assert.match(verdict("gh pr create --base other").say[0], /based on the default branch `main`, not `other`.*git fetch origin && git rebase origin\/main.*waitingOn/);
+  for (const allowed of ["gh pr create --base main --title t", "gh pr create --title t", "gh pr edit 12 --title t", "gh pr edit 12 --base main", "git log --base other"]) {
+    assert.equal(verdict(allowed).code, 0, allowed);
+  }
+  assert.equal(verdict("gh pr create --base develop", develop).code, 0, "a repository whose default branch is develop opens on it");
+  assert.match(verdict("gh pr create --base main", develop).say[0], /default branch `develop`, not `main`/);
+  assert.equal(verdict("gh pr create --title \"fix --base other\" --body 'say --base x'").code, 0, "a flag inside a quoted title or body is no flag");
 });
