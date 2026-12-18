@@ -58,7 +58,7 @@ const STALE_BODY_PINS = ["08fcafc094e6b45c993f7754f0dcfd259c96be93"];
 /** Why the `changeset` job would read a stale body on a rerun; null when its pin is a full SHA that is not a known stale one. */
 function changesetPinGap(workflow: Workflow): string | null {
   const uses = (workflow.jobs.changeset as unknown as { uses?: string }).uses ?? "";
-  const pin = /^a11ign\/toolchain\/\.github\/workflows\/changeset-required\.yml@([0-9a-f]{40})$/.exec(uses)?.[1];
+  const pin = /^hey-proxie\/toolchain\/\.github\/workflows\/changeset-required\.yml@([0-9a-f]{40})$/.exec(uses)?.[1];
   if (pin === undefined) return `the changeset job does not use the shared workflow by a full SHA: ${uses}`;
   return STALE_BODY_PINS.includes(pin) ? `the changeset job is pinned to ${pin}, which reads the body from the event` : null;
 }

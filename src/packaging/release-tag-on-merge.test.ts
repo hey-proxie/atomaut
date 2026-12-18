@@ -41,7 +41,7 @@ const REAL = parse(read(".github/workflows/release.yml")) as Workflow;
 const CI = parse(read(".github/workflows/ci.yml")) as Workflow;
 const PACKAGE = JSON.parse(read("package.json")) as PackageJson;
 
-const SHARED = /^a11ign\/toolchain\/\.github\/workflows\/release-per-merge\.yml@[0-9a-f]{40}$/;
+const SHARED = /^hey-proxie\/toolchain\/\.github\/workflows\/release-per-merge\.yml@[0-9a-f]{40}$/;
 
 const clone = (w: Workflow): Workflow => structuredClone(w);
 const callJob = (w: Workflow): Job => Object.values(w.jobs).find((j) => j.uses !== undefined) ?? (Object.values(w.jobs)[0] as Job);
@@ -138,11 +138,11 @@ test("positive control: the properties are about something (a pinned call, a cha
 
 test("positive control: each copy with ONE thing broken is refused by the property that owns it, naming it", () => {
   const mutants: Array<[string, string, (w: Workflow) => Workflow]> = [
-    ["call", "a branch name instead of a sha", (w) => withFieldAt(w, `${CALL}.uses`, "a11ign/toolchain/.github/workflows/release-per-merge.yml@main")],
-    ["call", "a short sha", (w) => withFieldAt(w, `${CALL}.uses`, "a11ign/toolchain/.github/workflows/release-per-merge.yml@ab856fdd")],
-    ["call", "a 39-character sha, the typo that has already happened once", (w) => withFieldAt(w, `${CALL}.uses`, `a11ign/toolchain/.github/workflows/release-per-merge.yml@${"a".repeat(39)}`)],
+    ["call", "a branch name instead of a sha", (w) => withFieldAt(w, `${CALL}.uses`, "hey-proxie/toolchain/.github/workflows/release-per-merge.yml@main")],
+    ["call", "a short sha", (w) => withFieldAt(w, `${CALL}.uses`, "hey-proxie/toolchain/.github/workflows/release-per-merge.yml@ab856fdd")],
+    ["call", "a 39-character sha, the typo that has already happened once", (w) => withFieldAt(w, `${CALL}.uses`, `hey-proxie/toolchain/.github/workflows/release-per-merge.yml@${"a".repeat(39)}`)],
     ["call", "another repository's workflow", (w) => withFieldAt(w, `${CALL}.uses`, `a11ign/other/.github/workflows/release-per-merge.yml@${"a".repeat(40)}`)],
-    ["call", "another workflow of toolchain", (w) => withFieldAt(w, `${CALL}.uses`, `a11ign/toolchain/.github/workflows/release.yml@${"a".repeat(40)}`)],
+    ["call", "another workflow of toolchain", (w) => withFieldAt(w, `${CALL}.uses`, `hey-proxie/toolchain/.github/workflows/release.yml@${"a".repeat(40)}`)],
     ["call", "a step of its own", (w) => withFieldAt(w, `${CALL}.steps`, [{ run: "echo hi" }])],
     ["call", "a second job (a version-pr job)", (w) => withFieldAt(w, "jobs.version-pr", { uses: callJob(w).uses })],
     ["call", "a job of another name", (w) => ({ ...w, jobs: { publish: callJob(w) } })],
