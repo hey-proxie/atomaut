@@ -32,7 +32,7 @@ export function commandBaseRefusal(command: string, defaultBranch: string): stri
 
 /** The refusal of one simple command's `words`, when it is a pull request create or edit based on a branch other than `defaultBranch`, else null. PURE. */
 function refusalOfWords(words: readonly string[], defaultBranch: string): string | null {
-  const gh = words.indexOf("gh");
+  const gh = words.findIndex((word) => /^gh$/.test(word));
   const at = gh < 0 ? -1 : words.findIndex((word, index) => index > gh && word === "pr" && ["create", "edit"].includes(words[index + 1]));
   return at < 0 ? null : baseRefusal(namedBaseOf(words.slice(at + 2)), defaultBranch);
 }
