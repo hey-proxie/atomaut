@@ -1,0 +1,4 @@
+# pnpm settings only (HEY-208), and no `packages`: this makes `ui/` its own workspace root, so pnpm 10 does not take it into the root's, and pnpm 12 applies the exclude below to `ui/`'s install.
+# Our own `@hey-proxie/*` scope is exempt from the release-age window: only our own release workflows publish it, through npm trusted publishing with provenance. CI's `release-age` hold reads this list too.
+minimumReleaseAgeExclude:
+  - '@hey-proxie/*'

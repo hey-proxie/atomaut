@@ -1,5 +1,5 @@
 // @ts-check
-// module: the code host contract, version 4.12 -- what ticket mode asks of the place pull requests live (A11-158)
+// module: the code host contract, version 4.13 -- what ticket mode asks of the place pull requests live (A11-158)
 //
 // A TYPE FILE: it imports nothing at run time. It is SYNCHRONOUS, because the readers of it are, EXCEPT THE READS THE INSTANCE'S LOOP MAKES ON A SWEEP (contract 2.0), THE REVIEW CLAIM'S TWO CALLS (3.0) AND THE OPERATIONS IT MAKES ON AN EVENT (4.0), which answer a promise: the ticket port's gate (`ticket-port/port.ts`) and ticket
 // mode's injected `gh: (args) => string` (`pool-context.ts`). It is written from the GitHub operations ticket mode makes today, and carries `CodeHostPort`'s four
@@ -25,7 +25,7 @@
 // 1.25 (A11-291): `PullFeedback.armed`, OPTIONAL: whether auto-merge is on for the pull request (GitHub's `autoMergeRequest`), and `readMergeFlow`, OPTIONAL: whether a repository allows auto-merge and has an arm workflow (`.github/workflows/auto-arm.yml`) on its default branch, and which branch that is, which the board reads to say why an approved pull request with green checks is not merging, and which doctor reads for every repository of the host. A plugin of 1.24 is read as one that says nothing of either, and the board then says only that the pull request is not in the merge queue.
 // 1.24 (A11-286): `PullFeedback.behind`, OPTIONAL: whether the host says the pull request's branch is behind its base (GitHub's `mergeStateStatus: BEHIND`, which it reports only where the base requires branches to be up to date), which the board brings up to date with the host's `updateBranch` before the merge queue takes it. A plugin of 1.23 is read as one that says nothing of `behind`, and the board then updates only the pull requests that conflict.
 // 1.23 (A11-248): `closePull`, OPTIONAL: close a pull request with a comment, as the workers' account, which is how the board closes a member of a stack left with no changes of its own once everything it held merged below it. A plugin of 1.22 is read as one that cannot close, and the board then says on the card that the pull request is empty and is to be closed.
-// 1.22 (A11-261): `readBranchCi`, OPTIONAL: the workflow runs on one branch of a repository with each job's runner labels and times, which the board adds up into the CI minutes a ticket's pushes cost (weighted as GitHub bills them) and warns and holds a run on when a ticket passes its budget. A plugin of 1.21 is read as one that reads no branch's CI, and the board then shows and holds nothing.
+// 1.22 (A11-261): `readBranchCi`, OPTIONAL: the workflow runs on one branch of a repository with each job's runner labels and times, which the board adds up into the CI minutes a ticket's pushes cost (weighted as GitHub bills them) and warns and holds a run on when a ticket passes its budget. A plugin of 1.21 is read as one that reads no branch's CI, and the board then shows and holds nothing. 4.13 (HEY-198): `BranchCiRun.attempt`, OPTIONAL: the run's attempt number (1 for a run never re-run), and `readBranchCi`'s `settled` becomes a map of run id to the attempt whose jobs the caller holds, so a host reads again a run listed with a newer attempt. A plugin of 4.12 that calls `settled.has(id)` works on the map unchanged and reports no `attempt`; the board then behaves as it did.
 // 1.21 (A11-264): `PullFeedback.queue`, OPTIONAL: what the merge queue did to a pull request since its head last moved (is it queued, and each removal with its reason, actor and the merge group's commit), read in the same query as the rest of the feedback; `readQueueFailure`, OPTIONAL: the failing `merge_group` run behind one removal, its failing jobs and their first failing step; and `holdFromQueue`, OPTIONAL: put the `hold:board` label on a pull request, or take it off, which every arm bot in the org already honours. A plugin of 1.20 is read as one that reads no queue, and the board then behaves as it did.
 // 1.20 (A11-249): `readClosedWork`, OPTIONAL: what a pull request closed without merging still held, the commits on its head that are not on its base and the files they change, as the host's compare reads them, which the board lists on the ticket so the work is never lost with the pull request. A plugin of 1.19 is read as one that cannot be asked, and the board then lists nothing.
 // 1.19 (A11-255): `openDependencyPulls`, OPTIONAL: the open pull requests of a repository that the host's dependency bot (`DEPENDENCY_PULL_AUTHOR`) opened, with their title, branch, head, author and body, which the board reads to turn a major update, or a grouped update that stays red, into a ticket. The host filters by author, so a pull request anyone else opens with a bot-like title is never returned. A plugin of 1.18 is read as one that cannot be asked, and the board then files no dependency ticket.
@@ -74,8 +74,8 @@ import type { RepoPathRead } from "./code-host-repo-path.ts";
 
 export type { ChangeFacts, ChangeRef, CodeHostEvent, CodeHostEventKind, CodeHostPort, CodeHostRows };
 
-/** The code host contract's version, `<major>.<minor>`: a minor only adds, and a major breaks (`src/plugins/version.ts`). 4.9 (HEY-82) adds the optional `Review.body`; 4.10 (HEY-109) adds the optional `currentRepositoryName`; 4.11 (HEY-23) adds the optional `readStackSettles`; 4.12 (HEY-171) adds the optional `readPullMerge`. */
-export const CODE_HOST_CONTRACT_VERSION = "4.12";
+/** The code host contract's version, `<major>.<minor>`: a minor only adds, and a major breaks (`src/plugins/version.ts`). 4.9 (HEY-82) adds the optional `Review.body`; 4.10 (HEY-109) adds the optional `currentRepositoryName`; 4.11 (HEY-23) adds the optional `readStackSettles`; 4.12 (HEY-171) adds the optional `readPullMerge`; 4.13 (HEY-198) adds the optional `BranchCiRun.attempt` and makes `readBranchCi`'s `settled` a map of run id to held attempt. */
+export const CODE_HOST_CONTRACT_VERSION = "4.13";
 
 /** The account the host's dependency bot opens its pull requests as (contract 1.19): the only author {@link CodeHost.openDependencyPulls} returns. */
 export const DEPENDENCY_PULL_AUTHOR = "dependabot[bot]";
@@ -281,10 +281,10 @@ export type CiRun = Readonly<{ status: "queued" | "in_progress" | "completed"; c
 
 /**
  * One workflow run on a branch, with its jobs' billable facts (contract 1.22): `headSha` is the commit it ran on and `createdAt` when the host created it (ISO time). Each job carries the labels of the runner it ran on and when it started
- * and completed (ISO times, null until it has), which is all a caller needs to bill it. A run read as settled comes back with `jobs: []`.
+ * and completed (ISO times, null until it has), which is all a caller needs to bill it. A run read as settled comes back with `jobs: []`. `attempt` (contract 4.13) is the run's attempt number, 1 for a run never re-run; the jobs of a run answered with it are those of every attempt up to it. A host that does not report it is read as attempt 1.
  */
 export type BranchCiRun = Readonly<{
-  id: number; headSha: string; createdAt: string; status: "queued" | "in_progress" | "completed";
+  id: number; headSha: string; createdAt: string; status: "queued" | "in_progress" | "completed"; attempt?: number;
   jobs: readonly Readonly<{ labels: readonly string[]; startedAt: string | null; completedAt: string | null }>[];
 }>;
 
@@ -446,9 +446,9 @@ export interface CodeHost extends CodeHostPort {
   readCiRun?(repository: string, runId: number): Promise<CiRun | null>;
   /**
    * The workflow runs of `repository` (`owner/name`) on `branch`, newest first, each with its jobs (contract 1.22), or null for "could not ask": a repository the host cannot read, an answer it cannot read and a list cut short at the host's page limit are all
-   * null. Null is never "no runs". A run whose id is in `settled` (the caller holds its jobs and it has completed) is answered with no jobs, so the host reads each completed run's jobs once. A host without it is read as one that cannot be asked.
+   * null. Null is never "no runs". `settled` maps a run id to the attempt whose jobs the caller holds (contract 4.13; a set of ids before). A run whose id is in `settled` and whose attempt (1 when it reports none) is not newer than the held one is answered with no jobs, so the host reads each completed run's jobs once; a run listed with a newer attempt is answered with its jobs. A host without it is read as one that cannot be asked.
    */
-  readBranchCi?(repository: string, branch: string, settled: ReadonlySet<number>): Promise<readonly BranchCiRun[] | null>;
+  readBranchCi?(repository: string, branch: string, settled: ReadonlyMap<number, number>): Promise<readonly BranchCiRun[] | null>;
   /**
    * The pull requests of `repository` (`owner/name`) that are in a stack and were settled at or after `since` (ms), each as a {@link StackSettle} (contract 4.11), or null for "could not ask": a repository the host cannot read, a refused read, an answer it cannot
    * read and a list cut short at the host's page limit are all null. Null is never "none were settled". It READS ONLY: it never writes, dispatches or merges. A host without it is read as one that cannot be asked.

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import type { Entry as DependencyEntry } from "../dependency-updates/filed.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { RunEvent } from "../queue/run-log.ts";
-import { closeObserved, filedKeys, observed, observedChecks, parseObserve, watchesSweep, withFiledBaselines, type ObserveFacts, type ObserveSpec } from "./observe.ts";
+import { closeObserved, filedKeys, observed, observedChecks, parseObserve, watchesSweep, watchStep, withFiledBaselines, type ObserveFacts, type ObserveSpec } from "./observe.ts";
 import { emptyChecks, EVIDENCE_CHARS, type CheckRecord, type ChecksFile } from "./checks.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 
@@ -129,4 +129,15 @@ test("HEY-43: a failed wake on items of two kinds does not say which failed, so 
 
 test("HEY-43: a check may watch the run log for `wake` events", () => {
   assert.deepEqual(parseObserve("run-log wake", { pass: "present", window: "7d" }), { kind: "run-log", event: "wake", pass: "present", windowMs: 7 * 24 * 60 * 60_000 });
+});
+
+test("HEY-196: a check may watch the run log for a dropped round, by its cause", () => {
+  const spec = parseObserve("run-log round-dropped decisions", { pass: "present", window: "7d" });
+  assert.deepEqual(spec, { kind: "run-log", event: "round-dropped", match: "decisions", pass: "present", windowMs: 7 * 24 * 60 * 60_000 });
+  const dropped: RunEvent = { kind: "round-dropped", at: LISTED + 20, cause: "decisions", reason: "the Decisions changed" };
+  const step = (event: RunEvent) => watchStep(watching(spec as ObserveSpec), facts({ queue: runLog({ "A11-254": [event] }) }), LISTED + 10);
+  const sighted = step(dropped);
+  assert.ok(sighted !== null && "close" in sighted && sighted.close.result === "passed" && sighted.close.evidence.includes("A11-254: round-dropped decisions"), JSON.stringify(sighted));
+  const other = step({ ...dropped, cause: "feedback", reason: "lint is red" });
+  assert.ok(other === null || !("close" in other), "a round dropped for another cause is not a Decisions drop");
 });

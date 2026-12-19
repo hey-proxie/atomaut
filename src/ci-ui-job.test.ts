@@ -1,6 +1,6 @@
 // no-token: gh -- reads .github/workflows/ci.yml, package.json, eslint.config.ts and ui/package.json; no network, no `gh`
 // Ticket A11-188: the UI is a package of its own under `ui/` (Astro with React islands, built to static files), checked by a `ui` job of `ci.yml` that `gate` waits for. This file checks the
-// job's shape, the root scripts that call the package, and that `ui/` is a standalone package and not a workspace member (the layout check, which the `typecheck` job runs, refuses a workspace file).
+// job's shape, the root scripts that call the package, and that `ui/` is a standalone package and not a workspace member (the layout check, which the `typecheck` job runs, refuses a workspace file that lists packages; HEY-208 keeps one that lists only the root, for pnpm settings, ADR 0023).
 //
 // EACH CHECK IS A FUNCTION OVER THE PARSED FILES, returning what is wrong, and is also run on a copy with exactly the thing it checks broken, as `ci-lint-job.test.ts` does.
 import { test } from "node:test";
@@ -69,10 +69,15 @@ function scriptProblems(pins: Pins): string[] {
   return problems;
 }
 
-/** `ui/` is a private package of its own: the layout check refuses a workspace file, and the tool's `files` do not ship `ui/` (A11-191 ships its build). */
-function standaloneProblems(pins: Pins, ui: { private?: boolean }, { hasWorkspaceFile }: { hasWorkspaceFile: boolean }): string[] {
+/** The `packages` the root `pnpm-workspace.yaml` lists, or none when the repository has no such file. */
+function workspacePackagesOf(): unknown {
+  return existsSync(`${REPO}pnpm-workspace.yaml`) ? ((parse(read("pnpm-workspace.yaml")) as { packages?: unknown } | null)?.packages ?? []) : [];
+}
+
+/** `ui/` is a private package of its own: the layout check refuses a workspace file that lists packages, and the tool's `files` do not ship `ui/` (A11-191 ships its build). */
+function standaloneProblems(pins: Pins, ui: { private?: boolean }, { workspacePackages }: { workspacePackages: unknown }): string[] {
   return [
-    ...(hasWorkspaceFile ? ["the repository has a pnpm-workspace.yaml, which the layout check refuses"] : []),
+    ...(Array.isArray(workspacePackages) && workspacePackages.every((entry) => entry === ".") ? [] : ["the repository's pnpm-workspace.yaml lists packages beyond the root (or has no list), which makes ui/ or a plugin a member and which the layout check refuses"]),
     ...(ui.private === true ? [] : ["ui/package.json is not private"]),
     ...((pins.files ?? []).some((entry) => entry === "ui" || entry.startsWith("ui/")) ? ["package.json's `files` ships ui/"] : []),
   ];
@@ -87,7 +92,7 @@ test("the real files pass every UI check: the ui job, gate, the root scripts and
   assert.deepEqual(uiJobProblems(ci), []);
   assert.deepEqual(gateProblems(ci), []);
   assert.deepEqual(scriptProblems(pins), []);
-  assert.deepEqual(standaloneProblems(pins, uiPackage, { hasWorkspaceFile: existsSync(`${REPO}pnpm-workspace.yaml`) }), []);
+  assert.deepEqual(standaloneProblems(pins, uiPackage, { workspacePackages: workspacePackagesOf() }), []);
 });
 
 test("the ui job check sees each thing it checks, broken on a copy", () => {
@@ -138,10 +143,13 @@ test("the script check sees a root script that calls something else, and a lint 
   assert.match(scriptProblems(skipsUi).join("\n"), /lint/);
 });
 
-test("the standalone check sees a workspace file, a public package and a shipped ui/, on a copy", () => {
-  assert.match(standaloneProblems(pins, uiPackage, { hasWorkspaceFile: true }).join("\n"), /pnpm-workspace/);
-  assert.match(standaloneProblems(pins, { private: false }, { hasWorkspaceFile: false }).join("\n"), /not private/);
-  assert.match(standaloneProblems({ ...pins, files: [...(pins.files ?? []), "ui"] }, uiPackage, { hasWorkspaceFile: false }).join("\n"), /ships ui/);
+test("the standalone check sees a workspace that lists packages, a public package and a shipped ui/, on a copy", () => {
+  assert.match(standaloneProblems(pins, uiPackage, { workspacePackages: ["ui"] }).join("\n"), /lists packages/);
+  assert.deepEqual(standaloneProblems(pins, uiPackage, { workspacePackages: ["."] }), []);
+  assert.match(standaloneProblems(pins, uiPackage, { workspacePackages: undefined }).join("\n"), /lists packages/);
+  assert.deepEqual(standaloneProblems(pins, uiPackage, { workspacePackages: [] }), []);
+  assert.match(standaloneProblems(pins, { private: false }, { workspacePackages: [] }).join("\n"), /not private/);
+  assert.match(standaloneProblems({ ...pins, files: [...(pins.files ?? []), "ui"] }, uiPackage, { workspacePackages: [] }).join("\n"), /ships ui/);
 });
 
 test("eslint.config.ts reaches .tsx and .astro files and leaves the UI's build out", () => {

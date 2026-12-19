@@ -1,0 +1,66 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: none -- reads .github/workflows/ci.yml; no network, no `gh`
+/** HEY-203: the `release-age` job runs the check against both lockfiles on every event, judged against the first parent, and `gate` needs it and reads its result. */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { parse } from "yaml";
+
+interface Step { name?: string; uses?: string; run?: string; if?: string; with?: Record<string, unknown> }
+interface Job { if?: string; needs?: string[] | string; steps?: Step[] }
+interface Workflow { on: Record<string, unknown>; jobs: Record<string, Job> }
+
+const load = (): Workflow => parse(readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8")) as Workflow;
+const scriptOf = (job: Job | undefined): string => (job?.steps ?? []).map((step) => step.run ?? "").join("\n");
+const cliStep = (ci: Workflow): Step | undefined => ci.jobs["release-age"]?.steps?.find((step) => step.run?.includes("release-age-cli.ts"));
+
+/** Each check of the `release-age` job and `gate`: what is wrong in `ci`, or `null`. */
+const CHECKS: ReadonlyArray<(ci: Workflow) => string | null> = [
+  (ci) => (ci.jobs["release-age"] === undefined ? "there is no `release-age` job" : null),
+  (ci) => (ci.jobs["release-age"]?.if === undefined ? null : "the job has an `if:`, so a skipped run would be read by gate"),
+  (ci) => (Object.keys(ci.on).sort().join() === "merge_group,pull_request,push" ? null : "ci.yml no longer runs on pull_request, merge_group and push"),
+  (ci) => (ci.jobs["release-age"]?.steps?.find((step) => step.uses?.startsWith("actions/checkout"))?.with?.["fetch-depth"] === 2 ? null : "the checkout is not two commits deep, so HEAD^1 may be missing"),
+  (ci) => (scriptOf(ci.jobs["release-age"]).includes("git diff --name-only HEAD^1 HEAD") ? null : "the job does not judge the change against HEAD^1"),
+  (ci) => (/--base HEAD\^1 --head HEAD\b/.test(cliStep(ci)?.run ?? "") ? null : "the CLI is not run from HEAD^1 to HEAD"),
+  (ci) => (cliStep(ci)?.run?.includes("--lockfile pnpm-lock.yaml") ? null : "the CLI is not given --lockfile pnpm-lock.yaml"),
+  (ci) => (cliStep(ci)?.run?.includes("--lockfile ui/pnpm-lock.yaml") ? null : "the CLI is not given --lockfile ui/pnpm-lock.yaml"),
+  (ci) => (cliStep(ci)?.if?.includes("touched") ? null : "the CLI step is not conditional on the lockfile having changed"),
+  (ci) => (scriptOf(ci.jobs["release-age"]).includes("yaml@^2.9.0") ? null : "yaml is not installed for the CLI"),
+  (ci) => (scriptOf(ci.jobs["release-age"]).includes("src/lib/git-env.ts") ? null : "the CLI's git-env import is not copied beside it"),
+  (ci) => (Array.isArray(ci.jobs.gate?.needs) && ci.jobs.gate.needs.includes("release-age") ? null : "gate does not need the `release-age` job"),
+  (ci) => (scriptOf(ci.jobs.gate).includes("${{ needs.release-age.result }}") ? null : "gate's script does not read the release-age job's result"),
+];
+
+/**
+ * What is wrong with the `release-age` job and `gate` in `ci`.
+ * @param ci the parsed workflow
+ * @returns the problems, one line each
+ */
+function problems(ci: Workflow): string[] {
+  return CHECKS.map((check) => check(ci)).filter((problem): problem is string => problem !== null);
+}
+
+/** `ci` with the job `name` replaced by `edit` of it, or removed when `edit` gives none. */
+function editJob(ci: Workflow, name: string, edit: (job: Job) => Job | undefined): Workflow {
+  const jobs = Object.entries(ci.jobs).flatMap(([each, job]) => (each !== name ? [[each, job]] : edit(job) === undefined ? [] : [[each, edit(job)]]));
+  return { ...ci, jobs: Object.fromEntries(jobs) as Workflow["jobs"] };
+}
+
+/** `job` with `edit` applied to each step's `run` text. */
+const editRuns = (job: Job, edit: (run: string) => string): Job => ({ ...job, steps: job.steps?.map((step) => (step.run === undefined ? step : { ...step, run: edit(step.run) })) });
+
+test("the real ci.yml passes every release-age check", () => {
+  assert.deepEqual(problems(load()), []);
+});
+
+test("each check sees the thing it checks broken, on a copy", () => {
+  const ci = load();
+  const seen = (broken: Workflow): string => problems(broken).join("\n");
+  assert.match(seen(editJob(ci, "release-age", () => undefined)), /no `release-age` job/);
+  assert.match(seen(editJob(ci, "release-age", (job) => ({ ...job, if: "github.event_name == 'push'" }))), /has an `if:`/);
+  assert.match(seen(editJob(ci, "release-age", (job) => ({ ...job, steps: job.steps?.map((step) => (step.uses?.startsWith("actions/checkout") ? { ...step, with: { "fetch-depth": 1 } } : step)) }))), /two commits deep/);
+  assert.match(seen(editJob(ci, "release-age", (job) => editRuns(job, (run) => run.replaceAll("HEAD^1", "HEAD~5")))), /HEAD\^1/);
+  assert.match(seen(editJob(ci, "release-age", (job) => editRuns(job, (run) => run.replace(" --lockfile ui/pnpm-lock.yaml", "")))), /ui\/pnpm-lock\.yaml/);
+  assert.match(seen(editJob(ci, "gate", (job) => ({ ...job, needs: (job.needs as string[]).filter((need) => need !== "release-age") }))), /gate does not need/);
+  assert.match(seen(editJob(ci, "gate", (job) => editRuns(job, (run) => run.replace("${{ needs.release-age.result }}", "success")))), /does not read/);
+});

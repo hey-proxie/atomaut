@@ -126,6 +126,21 @@ describe("the Timeline's round-cap rows", () => {
   });
 });
 
+describe("the Timeline's dropped-round row", () => {
+  it("says a Decisions round went unanswered, in amber, and any other dropped round in grey (HEY-196)", () => {
+    const rows = rowsOf([
+      { at: NOW - 3 * MINUTE, kind: "round-dropped", cause: "decisions", reason: "use a queue" },
+      { at: NOW - 2 * MINUTE, kind: "round-dropped", cause: "feedback", reason: null },
+      { at: NOW - 1 * MINUTE, kind: "round-dropped", cause: null, reason: null },
+    ]);
+    expect(rows.map(({ text, when, tone }) => [text, when, tone])).toEqual([
+      ["Queued round dropped before it started: its pull requests merged or closed", "1 min ago", "grey"],
+      ["Queued round dropped before it started: its pull requests merged or closed", "Feedback round · 2 min ago", "grey"],
+      ["Decisions round dropped before it started: the change to the ticket's Decisions went unanswered", "Meeting a change of the ticket's Decisions · use a queue · 3 min ago", "amber"],
+    ]);
+  });
+});
+
 describe("the Timeline's base-merge rows", () => {
   it("word each base-merge step of a pull request the board brings up to date, and the step queued again after its conflict round (A11-286)", () => {
     const rows = rowsOf([

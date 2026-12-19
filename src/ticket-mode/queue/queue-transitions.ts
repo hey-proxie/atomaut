@@ -164,6 +164,14 @@ export function recordCheckHeads(queue: Queue, key: string, heads: CheckHeads): 
   return replace(queue, key, (entry) => (entry.phase === "finished" ? { ...entry, checkHeads: heads } : entry));
 }
 
+/**
+ * Keep what a watch pass did about a run's red checks (`made`, by URL) on the run `key` of `queue`, a run that was handed a round while the pass read (HEY-194). Merged into the record the entry holds, so a record the round or another writer set meanwhile stays.
+ * Written to a finished run and to a review round, which carries `checkHeads` (`carriedFields`); any other entry, such as a fresh retry that starts over, is left as it is. PURE.
+ */
+export function keepCheckHeads(queue: Queue, key: string, made: CheckHeads): Queue {
+  return replace(queue, key, (entry) => (entry.phase === "finished" || entry.review !== undefined ? { ...entry, checkHeads: { ...entry.checkHeads, ...made } } : entry));
+}
+
 /** `entry` goes back on the queue, at the end, as a review round that answers `feedback`, for `cause`, and counts as one of the board's own rounds. */
 const queueRound = (queue: Queue, entry: Entry, feedback: string, now: number, cause: RoundCause): Queue =>
   queuedFor(queue, entry, { feedback, rounds: (entry.rounds ?? 0) + 1 }, now, cause);

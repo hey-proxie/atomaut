@@ -10,3 +10,11 @@ import { replace, type Queue } from "./queue-entries-and-outcomes.ts";
 export function recordQueueHeads(queue: Queue, key: string, heads: Readonly<Record<string, QueueHead>>): Queue {
   return replace(queue, key, (entry) => (entry.phase === "finished" ? { ...entry, queueHeads: heads } : entry));
 }
+
+/**
+ * Keep what a watch pass did about the merge queue's removals (`made`, by URL) on the run `key` of `queue`, a run that was handed a round while the pass read (HEY-194). Merged into the record the entry holds, so a record the round or another writer set meanwhile
+ * stays. Written to a finished run and to a review round, which carries `queueHeads` (`carriedFields`); any other entry, such as a fresh retry that starts over, is left as it is. PURE.
+ */
+export function keepQueueHeads(queue: Queue, key: string, made: Readonly<Record<string, QueueHead>>): Queue {
+  return replace(queue, key, (entry) => (entry.phase === "finished" || entry.review !== undefined ? { ...entry, queueHeads: { ...entry.queueHeads, ...made } } : entry));
+}

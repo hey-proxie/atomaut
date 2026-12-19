@@ -3,19 +3,19 @@
 // EVERY `FEEDBACK_MS` (`watchFeedback` starts it), for every run that is starting, running, or finished with a pull request open, the code host is asked for the workflow runs on the ticket's branch in each repository the run works in
 // (`readBranchCi`, contract 1.22). A run reads as soon as its worker pushes, before a pull request exists: that is the point, since the pushes that cost the most are a live worker's. What is read is merged into `Queue.ciSpend` and a completed run is
 // never asked for again. The ticket's weighted total then decides a step (`budget.ts`): past the budget the worker is told once in its pane; at twice it, and at each further whole budget, the run is held (`hold.ts`): a live run is stopped and queued
-// again, a finished one only has the reason on its next round. A code host without the read, or one that cannot be asked, changes nothing and is said once. When a hold is due, and which runs are never held, is `budget.ts` and `live-settings.ts` (HEY-122).
+// again, a finished one only has the reason on its next round. After every pull request of a finished run has merged or closed the ticket is read once more at once (the closing read, HEY-201), then only while a run is not completed, for {@link CLOSING_READS_MS}; no budget step is taken then. A code host without the read, or one that cannot be asked, changes nothing and is said once. When a hold is due, and which runs are never held, is `budget.ts` and `live-settings.ts` (HEY-122).
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { sendToAgentAsync } from "../pool-resume.ts";
 import { closedOrGone } from "../pool-drain.ts";
 import { forgetRun, log, runPlace, update } from "../pool-state.ts";
 import { find, isLive, type Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { openPulls } from "../board-view/view-types-and-filters.ts";
+import { openPulls, pullsOf } from "../board-view/view-types-and-filters.ts";
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { budgetStep, holdDue, holdReason, warnPrompt } from "./budget.ts";
 import { requeueForCiHold, tellFinishedRun } from "./hold.ts";
 import { liveCiSettings, type CiSettings } from "./live-settings.ts";
-import { mergedRuns, recordAdvisory, recordBudgetStep, recordRuns, runsOf, settledIds } from "./store.ts";
+import { mergedRuns, recordAdvisory, recordBudgetStep, recordClosedRead, recordRuns, runsOf, settledAttempts } from "./store.ts";
 import { totalsOf } from "./weigh.ts";
 
 /** The sweeps under way, so a slow one is not started a second time beside itself. */
@@ -26,6 +26,9 @@ const said = new WeakMap<PoolContext, Set<string>>();
 
 /** How long a finished run's CI is left unread once all of its workflow runs are settled: its pushes are done, and only a new push or a re-run changes what it cost. */
 export const FINISHED_READ_MS = 15 * 60_000;
+
+/** How long after its closing read a ticket whose pull requests have all merged or closed is still read while one of its workflow runs is not completed: a run that never reports completed is not asked about for good. GitHub's jobs time out at 6 hours. */
+export const CLOSING_READS_MS = 24 * 60 * 60_000;
 
 /** When each ticket's CI was last read IN FULL (every repository everyReadAnswered), by pool: kept in memory, since a restart reading everything once is cheap. A read that failed is not one: the next sweep asks again. */
 const lastRead = new WeakMap<PoolContext, Map<string, number>>();
@@ -48,8 +51,8 @@ const privacy = new WeakMap<PoolContext, Map<string, boolean>>();
 /** What a sweep holds of one run while it acts on the budget: the settings it read, and whether the run is advisory. */
 type Spending = Readonly<{ entry: Entry; weighted: number; budget: number; advisory: boolean }>;
 
-/** Whether the sweep reads this run's CI: a run of its own (not a batch's planning run) with a branch and a repository, that is live, or finished with a pull request open. */
-const readable = (entry: Entry): boolean =>
+/** Whether the board acts on the budget of `entry`, and reads its CI as it goes: a run of its own (not a batch's planning run) with a repository, that is live, or finished with a pull request open. */
+const budgeted = (entry: Entry): boolean =>
   entry.batch === undefined && (entry.repos?.length ?? 0) > 0 && (isLive(entry) || (entry.phase === "finished" && openPulls(entry).length > 0));
 
 /** The weighted minutes the ticket's pushes have cost, from the runs the board holds. */
@@ -72,9 +75,9 @@ export async function watchCiSpend(ctx: PoolContext): Promise<void> {
     const counted = await attemptAsync(async () => {
       const settings = liveCiSettings(ctx, (problem) => sayOnce(ctx, `settings ${problem}`, problem));
       if (store.get().ciBudget !== settings.budget) update(ctx, (queue) => ({ ...queue, ciBudget: settings.budget }));
-      const runs = store.get().entries.filter(readable);
+      const runs = store.get().entries.filter((entry) => budgeted(entry) || closing(ctx, entry));
       for (const entry of firstReadsLimited(ctx, runs.filter((each) => dueToRead(ctx, each)))) await readTicket(ctx, entry, readBranchCi.bind(codeHost));
-      for (const entry of runs) await act(ctx, entry.ticket.key, settings);
+      for (const entry of runs.filter(budgeted)) await act(ctx, entry.ticket.key, settings);
     });
     if (!counted.ok) log(`the CI of the runs could not be counted: ${messageOf(counted.error)}`);
   } finally {
@@ -82,11 +85,25 @@ export async function watchCiSpend(ctx: PoolContext): Promise<void> {
   }
 }
 
-/** The entries due to be read, with no more than {@link FIRST_READS_PER_SWEEP} of the tickets this board has not read in full since it started, the ones tried longest ago first. */
+/**
+ * Whether the sweep reads the CI of `entry`, a run on `ctx`'s queue, for its closing read (HEY-201): a run of its own with a repository, finished, whose pull requests have all merged or closed, of a ticket the board holds a record of. It is read once, and then while one of
+ * its workflow runs is not completed, for {@link CLOSING_READS_MS} after that read. A ticket with no record was never counted, so it is not asked about now.
+ */
+function closing(ctx: PoolContext, entry: Entry): boolean {
+  const { batch, repos, phase } = entry;
+  const record = ctx.store.get().ciSpend?.[entry.ticket.key];
+  const settled = batch === undefined && (repos?.length ?? 0) > 0 && phase === "finished" && pullsOf(entry).length > 0 && openPulls(entry).length === 0;
+  if (!settled || record === undefined) return false;
+  if (record.closedReadAt === undefined) return true;
+  return ctx.now() - record.closedReadAt < CLOSING_READS_MS && Object.values(record.runs).some((run) => run.status !== "completed");
+}
+
+/** The entries due to be read, with no more than {@link FIRST_READS_PER_SWEEP} of the tickets this board has not read in full since it started: runs that are budgeted before closing reads, then the ones tried longest ago first. */
 function firstReadsLimited(ctx: PoolContext, due: readonly Entry[]): Entry[] {
   const unread = (entry: Entry): boolean => lastRead.get(ctx)?.has(entry.ticket.key) !== true;
   const tried = (entry: Entry): number => lastTried.get(ctx)?.get(entry.ticket.key) ?? Number.NEGATIVE_INFINITY;
-  const allowed = new Set(due.filter(unread).sort((a, b) => tried(a) - tried(b)).slice(0, FIRST_READS_PER_SWEEP));
+  const closingOnly = (entry: Entry): number => (budgeted(entry) ? 0 : 1);
+  const allowed = new Set(due.filter(unread).sort((a, b) => closingOnly(a) - closingOnly(b) || tried(a) - tried(b)).slice(0, FIRST_READS_PER_SWEEP));
   return due.filter((entry) => !unread(entry) || allowed.has(entry));
 }
 
@@ -108,10 +125,10 @@ async function spendingOf(ctx: PoolContext, key: string, settings: CiSettings): 
   const asked = find(ctx.store.get(), key);
   const weighted = weightedOf(ctx, key);
   const overBudget = budget > 0 && weighted > budget;
-  if (asked === undefined || !readable(asked) || !overBudget) return null;
+  if (asked === undefined || !budgeted(asked) || !overBudget) return null;
   const advisory = await markedAdvisory(ctx, asked, settings);
   const entry = find(ctx.store.get(), key);
-  return entry === undefined || !readable(entry) ? null : { entry, weighted, budget, advisory };
+  return entry === undefined || !budgeted(entry) ? null : { entry, weighted, budget, advisory };
 }
 
 /** Whether the run of `entry` is advisory, recorded on `ctx`'s queue when that changes (an idle sweep writes nothing): it works only in public repositories, and `settings` do not hold those. */
@@ -220,6 +237,7 @@ async function readTicket(ctx: PoolContext, entry: Entry, readBranchCi: NonNulla
   const read: BranchCiRun[] = [];
   let readInFull = true;
   const began = now();
+  const closingRead = closing(ctx, entry);
   noteTime(lastTried, ctx, key, began);
   for (const repo of entry.repos ?? []) {
     const repository = await fullNameOf(ctx, repo);
@@ -228,7 +246,7 @@ async function readTicket(ctx: PoolContext, entry: Entry, readBranchCi: NonNulla
       readInFull = false;
       continue;
     }
-    const runs = await readBranchCi(repository, entry.ticket.branch, settledIds(store.get(), key));
+    const runs = await readBranchCi(repository, entry.ticket.branch, settledAttempts(store.get(), key));
     if (runs === null) {
       sayOnce(ctx, `${key} ${repository} read`, `${key}: the workflow runs on ${entry.ticket.branch} in ${repository} could not be read, so its CI was not counted; the next sweep asks again`);
       readInFull = false;
@@ -240,6 +258,7 @@ async function readTicket(ctx: PoolContext, entry: Entry, readBranchCi: NonNulla
   const held = record?.runs ?? {};
   const firstFull = readInFull && record?.historyReadAt === undefined;
   if (firstFull || JSON.stringify(mergedRuns(held, read)) !== JSON.stringify(held)) update(ctx, (queue) => recordRuns(queue, key, read, now(), readInFull ? began : undefined));
+  if (readInFull && closingRead) update(ctx, (queue) => recordClosedRead(queue, key, began));
 }
 
 /** Record `key` at `now` in the pool's `times`. */
@@ -270,11 +289,24 @@ async function fullNameOf(ctx: PoolContext, repo: string): Promise<string | null
 
 /**
  * Whether the sweep reads this run's CI now. A live run is read every sweep: its pushes are what cost. A finished run is read when it has not been read since the board started, while any of its workflow runs is not completed, and otherwise once every
- * {@link FINISHED_READ_MS}, so the code host is not asked about every quiet pull request every three minutes. It reads the queue and the clock and changes nothing.
+ * {@link FINISHED_READ_MS}, so the code host is not asked about every quiet pull request every three minutes. A run whose closing read is still to make is read at once, without the quiet time (a workflow run may have begun since the last read), and again after {@link FINISHED_READ_MS} when that read failed (HEY-201). It reads the queue and the clock and changes nothing.
  */
 function dueToRead(ctx: PoolContext, entry: Entry): boolean {
   if (isLive(entry)) return true;
+  if (closingReadDue(ctx, entry)) return closingReadRetryable(ctx, entry);
   const runs = runsOf(ctx.store.get(), entry.ticket.key);
   const read = lastRead.get(ctx)?.get(entry.ticket.key);
   return runs.some((run) => run.status !== "completed") || read === undefined || ctx.now() - read >= FINISHED_READ_MS;
 }
+
+/** Whether the closing read of `entry`'s ticket on `ctx`'s queue has not been made yet. */
+const closingReadDue = (ctx: PoolContext, entry: Entry): boolean => closing(ctx, entry) && ctx.store.get().ciSpend?.[entry.ticket.key]?.closedReadAt === undefined;
+
+/** Whether the last read of `entry`'s ticket on `ctx`'s queue did not fail, or failed {@link FINISHED_READ_MS} ago: a closing read that keeps failing is not asked again every sweep. */
+const closingReadRetryable = (ctx: PoolContext, entry: Entry): boolean => {
+  const key = entry.ticket.key;
+  const tried = lastTried.get(ctx)?.get(key);
+  const read = lastRead.get(ctx)?.get(key);
+  const failed = tried !== undefined && (read === undefined || read < tried);
+  return !failed || ctx.now() - tried >= FINISHED_READ_MS;
+};

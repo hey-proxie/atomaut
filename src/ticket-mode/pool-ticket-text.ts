@@ -15,6 +15,7 @@ import { ticketTextRead } from "./queue/queue-held-text.ts";
 import type { PullRead } from "./board-view/pull-review-state.ts";
 import { openPulls } from "./board-view/view-types-and-filters.ts";
 import { type Learned, markTicketChanged, type PlannedAgainst, recordBlockerDeclared, recordLearned, recordTicketChange, replan, type TicketChange } from "./queue/queue-ticket-text.ts";
+import { isPlannersRound } from "./queue/queue-decisions.ts";
 import { declaredByBlockerPull } from "./queue/queue-declarations.ts";
 import { isPlanning, log, messageOf, runPlace, update } from "./pool-state.ts";
 import { agentTargetAsync } from "./pool-resume.ts";
@@ -315,7 +316,7 @@ function watchedKeys(ctx: PoolContext): string[] {
     if (entry.talk === true) return false;
     if (holdsBlockedPull(ctx, entry) || followsDecisions(entry)) return true;
     if (entry.phase === "queued") return entry.plan === undefined && entry.plannedAgainst !== undefined && !resumesStoppedSession(entry) && canReplan(ctx);
-    return entry.phase === "running" && entry.briefedAgainst !== undefined && !isPlanning(ctx, entry);
+    return entry.phase === "running" && entry.briefedAgainst !== undefined && !isPlanning(ctx, entry) && !isPlannersRound(entry);
   });
   return [...new Set(watched.map(({ ticket }) => ticket.key))];
 }

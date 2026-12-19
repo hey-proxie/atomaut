@@ -10,7 +10,7 @@ import { enqueue, find, replace, reviewRound, type Entry, type Queue } from "./q
 import { nextStepRuns, queueNextStep } from "./queue-next-step.ts";
 import { roundSettled, settleRoundPulls } from "./queue-round-pulls.ts";
 import { resumeQueue } from "./queue-transitions.ts";
-import { logOf } from "./run-log.ts";
+import { logEvent, logOf } from "./run-log.ts";
 
 const REPO = "announcement-emulator";
 const MIDDLEWARE_PULL = `https://github.com/a11ign/${REPO}/pull/18`;
@@ -80,4 +80,25 @@ test("A11-298: a round whose pull requests are all open, or a run that is no que
   assert.equal(settleRoundPulls(talk, KEY, { [MIDDLEWARE_PULL]: "merged" }, NOW), talk, "a talk session is a person's, and keeps the pull requests it borrowed");
   const finished = finishedWith(KEY, { kind: "ready-pr", prs: [{ repo: REPO, url: MIDDLEWARE_PULL }] }, NOW);
   assert.equal(settleRoundPulls(finished, KEY, { [MIDDLEWARE_PULL]: "merged" }, NOW), finished, "a finished run's pull requests are the tracker sweep's");
+});
+
+/** The kinds of `KEY`'s log in `queue`, in order, with a dropped round's cause and reason. */
+const trail = (queue: Queue) => logOf(queue, KEY).map((event) => (event.kind === "round-dropped" ? [event.kind, event.cause, event.reason] : event.kind));
+
+test("HEY-196: a Decisions round whose pull requests all merge is logged as dropped, with the cause and reason that queued it, before it finishes", () => {
+  const queued = logEvent(roundOn([MIDDLEWARE_PULL, SIBLING_PULL]), KEY, NOW - 40, { kind: "round", cause: "decisions", reason: "Decisions: use a queue" });
+  const dropped = settleRoundPulls(queued, KEY, { [MIDDLEWARE_PULL]: "merged", [SIBLING_PULL]: "merged" }, NOW);
+  assert.deepEqual(trail(dropped).slice(-4), ["merged", "merged", ["round-dropped", "decisions", "Decisions: use a queue"], "finished"]);
+});
+
+test("HEY-196: a round dropped with no `round` event in its log, or after a `started` one, has no cause or reason", () => {
+  const states = { [MIDDLEWARE_PULL]: "merged" } as const;
+  assert.deepEqual(trail(settleRoundPulls(roundOn([MIDDLEWARE_PULL]), KEY, states, NOW)).filter((kind) => typeof kind !== "string"), [["round-dropped", null, null]]);
+  const ran = logEvent(logEvent(roundOn([MIDDLEWARE_PULL]), KEY, NOW - 40, { kind: "round", cause: "feedback", reason: "old" }), KEY, NOW - 30, { kind: "started", model: "m", effort: "e", instance: null });
+  assert.deepEqual(trail(settleRoundPulls(ran, KEY, states, NOW)).filter((kind) => typeof kind !== "string"), [["round-dropped", null, null]]);
+});
+
+test("HEY-196: a round that is only settled, with a pull request still open, logs no `round-dropped`", () => {
+  const settled = settleRoundPulls(roundOn([MIDDLEWARE_PULL, SIBLING_PULL]), KEY, { [MIDDLEWARE_PULL]: "merged", [SIBLING_PULL]: "open" }, NOW);
+  assert.equal(logOf(settled, KEY).some((event) => event.kind === "round-dropped"), false);
 });

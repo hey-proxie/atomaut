@@ -12,9 +12,10 @@ export const GONE_TICKETS_MAX = 50;
 /**
  * What the board holds of one ticket's CI: the workflow runs of its branch by run id (every repository the ticket is worked in; a run id is unique across them), when it was last read, the total weighted minutes it was warned at (`warned`), and the
  * multiple of its budget it was last held at (`held`, 2 for the first hold at twice the budget) with the budget it was a multiple of (`heldBudget`). `heldAt` is when the board last held the run, and is unset for a multiple recorded without a
- * hold. `historyReadAt` is when the first read every repository answered began. `advisory` is set while the run works only in public repositories, whose ticket is warned and never held.
+ * hold. `historyReadAt` is when the first read every repository answered began. `closedReadAt` is when the first read in full began that was made after every pull request of the run had merged or closed (HEY-201): the closing read.
+ * `advisory` is set while the run works only in public repositories, whose ticket is warned and never held.
  */
-export type TicketCi = Readonly<{ runs: Readonly<Record<string, BranchCiRun>>; readAt: number; warned?: number; held?: number; heldBudget?: number; heldAt?: number; historyReadAt?: number; advisory?: true }>;
+export type TicketCi = Readonly<{ runs: Readonly<Record<string, BranchCiRun>>; readAt: number; warned?: number; held?: number; heldBudget?: number; heldAt?: number; historyReadAt?: number; closedReadAt?: number; advisory?: true }>;
 
 /**
  * Why a queued run is held back, and for how long: the reason the card and the next round's brief give (`reason`), when it was held (`at`), and how many passes of the board have gone by (`passes`). Once {@link HOLD_PASSES} have, the hold
@@ -28,9 +29,9 @@ export const HOLD_PASSES = 2;
 /** The runs of ticket `key`, as the board last read them; none for a ticket it has not read. PURE. */
 export const runsOf = (queue: Queue, key: string): readonly BranchCiRun[] => Object.values(queue.ciSpend?.[key]?.runs ?? {});
 
-/** The ids of the ticket's runs that are settled: completed, with their jobs held. These are never asked for again. PURE. */
-export const settledIds = (queue: Queue, key: string): ReadonlySet<number> =>
-  new Set(runsOf(queue, key).filter((run) => run.status === "completed").map((run) => run.id));
+/** The ticket's runs that are settled, completed with their jobs held, by id, each with the attempt held (1 for a record that holds none). A run is not asked for again unless the host lists a newer attempt of it. PURE. */
+export const settledAttempts = (queue: Queue, key: string): ReadonlyMap<number, number> =>
+  new Map(runsOf(queue, key).filter((run) => run.status === "completed").map((run) => [run.id, run.attempt ?? 1]));
 
 /**
  * Record `read` in `queue` as the runs of ticket `key`, merged with what is held, at `now`. `fullSince` is when the read began, given for a read every repository answered: the first of them is kept as `historyReadAt`. Written even when nothing
@@ -45,13 +46,13 @@ export function recordRuns(queue: Queue, key: string, read: readonly BranchCiRun
 
 /**
  * `read` merged into what the board holds of the ticket's runs: a run read with its jobs replaces what was held; a run read as settled (no jobs, and still completed) keeps the jobs held; a settled run that is no longer completed
- * (a re-run began) keeps its old jobs but is asked for again next time, since the new attempt's jobs are not read. A run the read no longer lists stays. PURE.
+ * (a re-run began) keeps its old jobs but is asked for again next time, since the new attempt's jobs are not read. A run listed with a newer attempt than the one held is read with its jobs by the host, and replaces what was held. A run the read no longer lists stays. PURE.
  */
 export function mergedRuns(held: Readonly<Record<string, BranchCiRun>>, read: readonly BranchCiRun[]): Record<string, BranchCiRun> {
   const merged = { ...held };
   for (const run of read) {
     const before = held[run.id];
-    const unread = before !== undefined && before.status === "completed" && run.jobs.length === 0;
+    const unread = before !== undefined && before.status === "completed" && run.jobs.length === 0 && (run.attempt ?? 1) <= (before.attempt ?? 1);
     merged[run.id] = unread ? { ...before, status: run.status } : run;
   }
   return merged;
@@ -66,6 +67,13 @@ export function recordBudgetStep(queue: Queue, key: string, step: BudgetStepReco
   if (held === undefined) return queue;
   const warned = held.warned ?? step.warned;
   return { ...queue, ciSpend: { ...queue.ciSpend, [key]: { ...held, ...step, ...(warned === undefined ? {} : { warned }) } } };
+}
+
+/** Record in `queue` that the closing read of ticket `key` began at `at`: the first one stands, and a ticket the board holds no record of is left as it is. PURE. */
+export function recordClosedRead(queue: Queue, key: string, at: number): Queue {
+  const held = queue.ciSpend?.[key];
+  if (held === undefined || held.closedReadAt !== undefined) return queue;
+  return { ...queue, ciSpend: { ...queue.ciSpend, [key]: { ...held, closedReadAt: at } } };
 }
 
 /** Record in `queue` whether ticket `key` is `advisory`, leaving it as it was when it already says so. PURE. */
