@@ -62,7 +62,7 @@
     "lint": "node scripts/lint.ts",
     "lint:report": "node scripts/lint-report.ts",
     "test": "node scripts/test-entry.ts",
-    "changeset": "pnpm dlx @changesets/cli@3.1.0",
+    "changeset": "pnpm dlx @changesets/cli@3.2.0",
     "ui:dev": "pnpm --dir ui dev",
     "ui:build": "pnpm --dir ui build",
     "ui:test": "pnpm --dir ui test",
