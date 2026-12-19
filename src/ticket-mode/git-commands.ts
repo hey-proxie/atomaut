@@ -1,8 +1,8 @@
 /**
  * What the `git` calls in a Bash command do and where they run, as the ticket-mode hook's push gates read them (A11-86, HEY-137).
  *
- * The two gates read a command differently. {@link gitSubcommands} reads every `git` in the text, quoted or not, so the pre-PR review gate does not miss one that a quote hides. {@link pushesOf} reads what the shell
- * would run, so the `check:changed` gate does not hold a command that only mentions a push, such as a search for one or a message about one.
+ * Both gates read what the shell would run, so neither holds a command that only mentions a push, such as a search for one or a message about one. {@link gitSubcommands} serves the pre-PR review gate and
+ * {@link pushesOf} the `check:changed` gate; they share one reader, so a quoted `git` word or a heredoc handed to a shell is found by both.
  *
  * @module
  */
@@ -38,11 +38,11 @@ type GitCall = Readonly<{ subcommand: string; args: readonly string[]; moves: re
 export type Push = Readonly<{ directory: string | undefined; afterCommit: boolean }>;
 
 /**
- * The git subcommand each `git` in `command` runs, after git's own options. A command is read twice, once as written and once with its quotes taken
- * off, so a push inside `bash -c '...'` is found as well. A word only searched for, as in `git grep commit`, is not one. PURE.
+ * The git subcommand each `git` the shell would run in `command` runs, after git's own options, a script handed to `bash -c` or `eval` included. Text that only
+ * names a command, in a quoted phrase or a heredoc body no shell reads, is not one, and nor is a word only searched for, as in `git grep commit`. PURE.
  */
 export function gitSubcommands(command: string): string[] {
-  return [...looseCalls(command), ...looseCalls(command.replace(/["']/g, ""))];
+  return shellCalls(withoutHeredocText(command), []).map(({ subcommand }) => subcommand);
 }
 
 /**
@@ -57,18 +57,10 @@ export function pushesOf(command: string, cwd: string | undefined): Push[] {
   });
 }
 
-/** The subcommand of each `git` in `text`, cut where one command ends and the next begins, quoted or not. */
-function looseCalls(text: string): string[] {
-  return text.split(/&&|\|\||[;|&\n()`]/).flatMap((segment) => {
-    const words = wordsOf(segment);
-    return words.flatMap((word, position) => (GIT.test(word) ? [callOf(words.slice(position + 1), []).subcommand] : []));
-  });
-}
-
 const wordsOf = (segment: string): string[] => segment.match(/(?:[^\s"']+|"(?:\\[\s\S]|[^"\\])*"|'[^']*')+/g) ?? [];
 
 /** `command` without the bodies of its heredocs, which are text, unless a shell reads them. */
-const withoutHeredocText = (command: string): string => command.replace(HEREDOC, (whole: string, ...[before, , , after]: string[]) => (SHELL_IN_LINE.test(before) ? whole : `${before}${after}`));
+const withoutHeredocText = (command: string): string => command.replace(HEREDOC, (whole: string, ...[before, , , after]: string[]) => (SHELL_IN_LINE.test(`${before}${after}`) ? whole : `${before}${after}`));
 
 /** The `git` calls the shell runs for `script`, starting under the `outer` directory changes. A `cd` inside parentheses ends with them. */
 function shellCalls(script: string, outer: readonly string[]): GitCall[] {
@@ -99,7 +91,7 @@ function callsOfCommand(words: readonly string[], changes: string[]): GitCall[] 
   if (script !== null) return shellCalls(script, changes);
   const substituted = substitutions(words).flatMap((inner) => shellCalls(inner, changes));
   changes.push(...cdTarget(words));
-  const at = words.findIndex((word) => GIT.test(word));
+  const at = words.findIndex((word) => GIT.test(bare(word)));
   return at < 0 ? substituted : [...substituted, callOf(words.slice(at + 1), changes)];
 }
 
@@ -115,6 +107,9 @@ function scriptOf(words: readonly string[]): string | null {
   if (option >= 0) return unquoted(words[option + 1] ?? "");
   return words[0] === "eval" ? words.slice(1).map(unquoted).join(" ") : null;
 }
+
+/** `word` with its quote characters taken off, as the shell joins `g"i"t` and `"git"` into `git`. A quoted phrase keeps its space, so `"git push"` is still not `git`. */
+const bare = (word: string): string => word.replace(/["']/g, "");
 
 const unquoted = (word: string): string => word.replace(/^(["'])([\s\S]*)\1$/, "$2");
 
@@ -133,7 +128,7 @@ function callOf(words: readonly string[], changes: readonly string[]): GitCall {
   for (; next < words.length && words[next].startsWith("-"); next += GIT_VALUE_OPTIONS.has(words[next]) ? 2 : 1) {
     if (words[next] === "-C" && words[next + 1] !== undefined) moves.push(words[next + 1]);
   }
-  return { subcommand: words[next] ?? "", args: words.slice(next + 1), moves };
+  return { subcommand: bare(words[next] ?? ""), args: words.slice(next + 1), moves };
 }
 
 /** Whether a push with these `args` sends no commit: it deletes, or only rehearses. */
