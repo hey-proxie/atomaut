@@ -40,6 +40,15 @@ test("A11-533: no file reads as no signals, and each source replaces only its ow
   assert.deepEqual(loadSignals(dir), [NOT_STARTING], "an empty list clears that source alone");
 }));
 
+test("HEY-209: the fleet-boxes source's signals are kept beside another source's, and replaced alone", () => withDir((dir) => {
+  const box: BoardSignal = { kind: "needs-you", key: null, target: "fleet-box:2", reason: "fleet box 2 has been off the network for 2 d 2 h", since: 3, act: "power/network: check box 2" };
+  setSignals(dir, "tracker-upkeep", [FULL]);
+  setSignals(dir, "fleet-boxes", [box]);
+  assert.deepEqual(loadSignals(dir), [FULL, box]);
+  setSignals(dir, "fleet-boxes", []);
+  assert.deepEqual(loadSignals(dir), [FULL]);
+}));
+
 test("A11-533: a file that cannot be read throws, rather than saying nothing needs attention", () => withDir((dir) => {
   writeFileSync(boardSignalsPath(dir), "{ not json");
   assert.throws(() => loadSignals(dir));
