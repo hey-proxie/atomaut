@@ -103,10 +103,13 @@ export function repoHoldOf(entry: Entry, queue: Pick<Queue, "repoHolds">): Reado
  */
 export function heldRepoOf(entry: Entry, queue: Pick<Queue, "repoHolds">): Readonly<{ repo: string; hold: RepoHold }> | undefined {
   const { repoHolds } = queue;
-  if (repoHolds === undefined || entry.talk === true || entry.plan !== undefined || isCyclePlanner(entry)) return undefined;
+  if (repoHolds === undefined || isExemptFromHolds(entry)) return undefined;
   const repo = reposOfEntry(entry).find((candidate) => Object.hasOwn(repoHolds, candidate));
   return repo === undefined ? undefined : { repo, hold: repoHolds[repo] };
 }
+
+/** Whether no repository hold stops `entry`: a talk session, a planning run (HEY-211) or the planner's round for a wait cycle. PURE. */
+const isExemptFromHolds = (entry: Entry): boolean => entry.talk === true || entry.plan !== undefined || isCyclePlanner(entry);
 
 /**
  * Every repository `entry` is known to work in, in the order they say it: the planner's, its project's, the ones its worker made worktrees in, and the prefixes of the files its plan names. PURE.

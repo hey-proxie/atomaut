@@ -5,12 +5,13 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { attemptAsync } from "../../lib/attempt.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { poolFixture } from "../pool-fixture.ts";
 import { descriptionHash } from "../ticket-read.ts";
 import type { Entry, Queue, RepoHold } from "../queue/queue-entries-and-outcomes.ts";
 import type { Ticket, TicketSource } from "../source.ts";
-import { heldRepoOf } from "./holds.ts";
+import { heldRepoOf, releaseRepo } from "./holds.ts";
 
 const TRANSFER: RepoHold = { kind: "transfer", reason: "moved", since: 50, configured: "a11ign/agent-org", movedTo: "hey-proxie/atomaut" };
 const PLANNER = { plan: "-plan-[^/]*\\.md$", planner: { run: "Run the planner with: unattended: plan {key} into {dir}", state: "Planned" } };
@@ -19,7 +20,12 @@ const PLANNED = "Move it.";
 const CHANGED = "Move it, but not in agent-org.";
 const ticketOf = (description: string) => ({ key: "NBF-1", title: "NBF-1", description, url: "https://linear.app/x/NBF-1", branch: "nbf-1", status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
 
-/** NBF-1 queued, held through its stamped plan's paths, whose ticket the tracker now reads as `description`. `detached` records each file the board detaches. */
+/**
+ * NBF-1 queued, held through its stamped plan's paths, whose ticket the tracker now reads as `description`. `detached` records each file the board detaches.
+ *
+ * @param description what the tracker reads as the ticket's text
+ * @param over the tracker's calls to replace
+ */
 function heldWithPlan(description: string, over: Partial<TicketSource> = {}) {
   const tracker = createFakeTracker([ticketOf(description)]);
   tracker.attach("NBF-1", PLAN, "# Plan\n");
@@ -56,7 +62,9 @@ test("HEY-211: when the plan cannot be detached the run stays as it was and the 
   const said: string[] = [];
   const write = process.stderr.write.bind(process.stderr);
   process.stderr.write = ((chunk: string | Uint8Array) => { said.push(String(chunk)); return write(chunk); }) as typeof process.stderr.write;
-  try { await board.pool.refreshTracker(); } finally { process.stderr.write = write; }
+  const refreshed = await attemptAsync(() => board.pool.refreshTracker());
+  process.stderr.write = write;
+  assert.ok(refreshed.ok);
   const entry = board.entry("NBF-1");
   assert.deepEqual([entry.plan, entry.paths], [undefined, ["agent-org:src/a.ts"]]);
   assert.ok(said.join("").includes("NBF-1: its stale plan could not be planned again"), "the log names the key and says why");
@@ -64,9 +72,16 @@ test("HEY-211: when the plan cannot be detached the run stays as it was and the 
 
 test("HEY-211: an unheld queued run with a stale plan is only marked, and planned again at its start", async () => {
   const board = heldWithPlan(CHANGED);
-  const { repoHolds: _released, ...open } = board.store.get();
-  board.store.set(open);
+  board.store.set(releaseRepo(board.store.get(), "agent-org"));
   await board.pool.refreshTracker();
   const entry = board.entry("NBF-1");
   assert.deepEqual([entry.plan, entry.ticketChange?.to, board.detached], [undefined, CHANGED, []]);
+});
+
+test("HEY-211: a held run already filed on another board is not planned again here", async () => {
+  const board = heldWithPlan(CHANGED);
+  const refiled = { key: "A11-1", board: "atomaut", movedTo: "hey-proxie/atomaut" } as unknown as Entry["refiled"];
+  board.store.set({ ...board.store.get(), entries: board.store.get().entries.map((entry) => ({ ...entry, refiled })) });
+  await board.pool.refreshTracker();
+  assert.deepEqual([board.entry("NBF-1").plan, board.detached], [undefined, []]);
 });

@@ -16,7 +16,12 @@ import type { Ticket } from "../source.ts";
 const TRANSFER: RepoHold = { kind: "transfer", reason: "moved", since: 50, configured: "a11ign/agent-org", movedTo: "hey-proxie/atomaut" };
 const ticketOf = (key: string, statusType: string) => ({ key, title: key, description: "", url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: statusType, statusOrder: 0, team: "NBF", project: null, priority: 0, statusType }) as Ticket;
 
-/** One held run, NBF-1, whose ticket the tracker reads as `statusType`; the pool is not started, so the run stays queued. */
+/**
+ * One held run, NBF-1, whose ticket the tracker reads as `statusType`; the pool is not started, so the run stays queued.
+ *
+ * @param statusType the state type the tracker gives the ticket
+ * @param tracker the tracker the pool reads
+ */
 function heldBoard(statusType: string, tracker = createFakeTracker([ticketOf("NBF-1", statusType)])) {
   const board = poolFixture({ keys: ["NBF-1"], source: tracker });
   const held: Queue = { ...board.store.get(), repoHolds: { "agent-org": TRANSFER }, entries: board.store.get().entries.map((entry) => ({ ...entry, repos: ["agent-org"] })) };
@@ -24,38 +29,35 @@ function heldBoard(statusType: string, tracker = createFakeTracker([ticketOf("NB
   return { ...board, keys: () => board.store.get().entries.map(({ ticket }) => ticket.key), items: () => loadSignals(board.settings.stateDir).filter(({ kind }) => kind === "needs-you").map(({ key }) => key) };
 }
 
-/** The pool's context as `syncRepoMoves` reads it: its settled check needs the tracker, the clock and the read limit, so a test runs the sweep through the pool's own refresh. */
-const sweep = (board: ReturnType<typeof heldBoard>) => board.pool.refreshTracker();
-
 test("HEY-211: a held run whose ticket is Canceled is taken off the queue with a removed event, and its needs-you item goes", async () => {
   const board = heldBoard("canceled");
-  await sweep(board);
+  await board.pool.refreshTracker();
   assert.deepEqual([board.keys(), board.items()], [[], []]);
   assert.equal(board.store.get().runLog?.["NBF-1"]?.at(-1)?.kind, "removed", "the run log says it was removed");
 });
 
 test("HEY-211: a held run whose ticket is Done is dropped the same way", async () => {
   const board = heldBoard("completed");
-  await sweep(board);
+  await board.pool.refreshTracker();
   assert.deepEqual([board.keys(), board.items()], [[], []]);
 });
 
 test("HEY-211: a held run whose ticket is still started stays queued and listed", async () => {
   const board = heldBoard("started");
-  await sweep(board);
+  await board.pool.refreshTracker();
   assert.deepEqual([board.keys(), board.items()], [["NBF-1"], ["NBF-1"]]);
 });
 
 test("HEY-211: when the tracker's state read throws, every held run and its item stay", async () => {
   const tracker = createFakeTracker([ticketOf("NBF-1", "canceled")]);
   const board = heldBoard("canceled", Object.assign(tracker, { stateTypes: async () => { throw new Error("Linear answered 500"); } }));
-  await sweep(board);
+  await board.pool.refreshTracker();
   assert.deepEqual([board.keys(), board.items()], [["NBF-1"], ["NBF-1"]]);
 });
 
 test("HEY-211: remove rewrites the list at once: the item is gone when remove resolves, with no sweep run", async () => {
   const board = heldBoard("started");
-  await sweep(board);
+  await board.pool.refreshTracker();
   assert.deepEqual(board.items(), ["NBF-1"]);
   await board.pool.remove("NBF-1");
   assert.deepEqual(board.items(), []);
@@ -63,7 +65,7 @@ test("HEY-211: remove rewrites the list at once: the item is gone when remove re
 
 test("HEY-211: a list that cannot be written does not fail the remove, and the run is off the queue", async () => {
   const board = heldBoard("started");
-  await sweep(board);
+  await board.pool.refreshTracker();
   const path = boardSignalsPath(board.settings.stateDir);
   rmSync(path);
   mkdirSync(join(path, "blocks-the-rename"), { recursive: true });

@@ -27,14 +27,20 @@ type ActFacts = Readonly<{ refiled: Entry["refiled"]; work: string | undefined; 
  */
 export async function syncRepoMoves(ctx: PoolContext, read: typeof readConnections = readConnections): Promise<void> {
   const { stateDir } = ctx.settings;
-  await withoutSettled(ctx, ctx.store.get().entries.filter((entry) => isListed(entry, ctx.store.get())));
+  const before = ctx.store.get();
+  await withoutSettled(ctx, before.entries.filter((entry) => isListed(entry, before)));
   let connections: ReturnType<typeof readConnections> | undefined;
   const signals = movedSignals(ctx.store.get(), (movedTo) => owningConnection(movedTo, (connections ??= read()))?.name);
   const last = loadSignals(stateDir).filter(({ kind }) => kind === "needs-you");
   if (JSON.stringify(last) !== JSON.stringify(signals)) setSignals(stateDir, "repo-moves", signals);
 }
 
-/** Whether `entry` is a queued run `movedSignals` lists: one a repository holds, or one filed elsewhere and not closed here. PURE. */
+/**
+ * Whether `entry` is a queued run `movedSignals` lists: one a repository holds, or one filed elsewhere and not closed here. PURE.
+ *
+ * @param entry the run
+ * @param queue the queue holding the repositories
+ */
 const isListed = (entry: Entry, queue: Pick<Queue, "repoHolds">): boolean =>
   entry.phase === "queued" && (heldRepoOf(entry, queue) !== undefined || entry.refiled !== undefined);
 

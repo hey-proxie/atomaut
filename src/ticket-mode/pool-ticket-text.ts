@@ -10,7 +10,7 @@
 // A plan with no stamp, such as one a person attached, is never read as stale: nothing records the text it was written against.
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { type Entry } from "./queue/queue-entries-and-outcomes.ts";
+import { type Entry, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { ticketTextRead } from "./queue/queue-held-text.ts";
 import type { PullRead } from "./board-view/pull-review-state.ts";
 import { openPulls } from "./board-view/view-types-and-filters.ts";
@@ -335,16 +335,19 @@ function readHeldText(ctx: PoolContext, entry: Entry, read: TicketRead): void {
 
 /**
  * Follow a queued work run's ticket text: mark its plan stale, and re-plan it now when a repository holds it (HEY-211). A held run never starts, so `replanStale` at its start would never reach it, and the re-plan is what drops
- * the moved repository from its plan. An unheld run is planned again at its start. A re-plan that fails is said and tried again at the next refresh.
+ * the moved repository from its plan, for the run `entry` as `read` reads its ticket on `ctx`'s board. An unheld run is planned again at its start, and a run filed on another board is not planned here. A re-plan that fails is said and tried again at the next refresh.
  */
 async function followQueued(ctx: PoolContext, entry: Entry, read: TicketRead): Promise<void> {
   markStale(ctx, entry, read);
   const now = ctx.store.get();
   const current = now.entries.find((e) => e.ticket.key === entry.ticket.key);
-  if (current === undefined || current.plan !== undefined || heldRepoOf(current, now) === undefined) return;
-  try { await replanStale(ctx, current, { ...current.ticket, description: read.description }); }
-  catch (err) { log(`${current.ticket.key}: its stale plan could not be planned again while its repository is held, and is tried again at the next refresh: ${messageOf(err)}`); }
+  if (current === undefined || !isHeldWorkHere(current, now)) return;
+  const replanned = await attemptAsync(() => replanStale(ctx, current, { ...current.ticket, description: read.description }));
+  if (!replanned.ok) log(`${current.ticket.key}: its stale plan could not be planned again while its repository is held, and is tried again at the next refresh: ${messageOf(replanned.error)}`);
 }
+
+/** Whether `entry` is a work run here that a repository holds on `queue`: not a planning run, and not one filed on another board, which is planned there. PURE. */
+const isHeldWorkHere = (entry: Entry, queue: Queue): boolean => entry.plan === undefined && entry.refiled === undefined && heldRepoOf(entry, queue) !== undefined;
 
 /** Mark a queued run's plan stale when the ticket no longer has the description it was stamped with, and clear the mark when it has it again. */
 function markStale(ctx: PoolContext, entry: Entry, read: TicketRead): void {
