@@ -24,7 +24,7 @@ const HOST_FILE = join(SCRATCH, "host.json");
 writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join(SCRATCH, "bin"), primary: "fixture",
   projects: [{ id: "fixture", checkout: PROJECT }], clones: { "agent-org": "/clones/agent-org" },
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
-process.env.AGENT_ORG_HOST = HOST_FILE;
+process.env.ATOMAUT_HOST = HOST_FILE;
 
 const { deliver, HOST_REPOS } = await import("./wake/fyi-queue.ts");
 const { spawnClaimer, rebuildCheckOn, worktreeToolchainReason, sayToolchainRefusal, REBUILD_CHECK_SWITCH } = await import("./wake/release-line-and-seats.ts");

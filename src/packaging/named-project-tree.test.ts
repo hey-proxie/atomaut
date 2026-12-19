@@ -1,7 +1,7 @@
 /**
  * no-token: none -- runs rstest and `node --test` in temporary directories against a checkout made there; nothing here reaches `gh` or `herdr`
  *
- * HEY-76: A TEST RUN READS A CHECKOUT NAMED ON PURPOSE, AND CANNOT WRITE IT. `AGENT_ORG_TEST_PROJECT_TREE` names one, and the run is given a clone
+ * HEY-76: A TEST RUN READS A CHECKOUT NAMED ON PURPOSE, AND CANNOT WRITE IT. `ATOMAUT_TEST_PROJECT_TREE` names one, and the run is given a clone
  * of it (`src/test-host-project-tree.ts`). Each case here names a checkout made for it, runs a canary test under the real config's `globalSetup` and
  * `setupFiles` (or the `node --test` preload), and reads what the canary saw and what the run said of the checkout. The writer that goes round the
  * clone is the control: a sentinel that never fires would pass every other case. The last cases run the two real test files that need such a checkout.
@@ -149,7 +149,7 @@ function shellNaming(label: string, tree?: string) {
     ...process.env, TMPDIR: temp, A11Y_PRIVATE_TMP_BASE: join(dir, "base"), RSTEST_NO_AGENT: "1",
     [PROJECT_TREE_ENV]: tree ?? named.dir, HEY76_OUT: out, HEY76_NAMED_DECLARATION: named.declaration,
   };
-  for (const name of ["A11Y_PRIVATE_TMP_RUN", "AGENT_ORG_TEST_HOST_LAID", "NODE_TEST_CONTEXT"]) delete env[name];
+  for (const name of ["A11Y_PRIVATE_TMP_RUN", "ATOMAUT_TEST_HOST_LAID", "NODE_TEST_CONTEXT"]) delete env[name];
   return { dir, temp, named, out, env };
 }
 

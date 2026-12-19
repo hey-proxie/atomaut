@@ -9,7 +9,7 @@ set -euo pipefail
 # project's declaration. The unit's WorkingDirectory is the project's checkout, so the declaration is the file beside it.
 # A missing file or field FAILS the dispatch (`set -e` sees the `node` exit), which is the point: a default here would
 # dispatch the WRONG project's board silently, the failure `project-config.ts` refuses to have anywhere else.
-DECLARATION="${AGENT_ORG_PROJECT:-.agent-org/project.json}"
+DECLARATION="${ATOMAUT_PROJECT:-.agent-org/project.json}"
 declared() {
   node -e '
     const d = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));

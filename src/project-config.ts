@@ -105,7 +105,7 @@ const isRoute = (value: unknown): value is RouteName => typeof value === "string
  * The variable that names the host file. `host-config.ts` owns it (`HOST_CONFIG_ENV`) and imports THIS module, so this one
  * cannot import it back: the name is written here too, and `standalone-candidate.test.ts` pins that the two agree.
  */
-export const HOST_ENV = "AGENT_ORG_HOST";
+export const HOST_ENV = "ATOMAUT_HOST";
 
 export { TICKET_ONLY_CHECKOUT };
 
@@ -134,7 +134,7 @@ const NOT_A_REPOSITORY_STATUS = 128;
 export const HOST_DECLARATION = ".agent-org/host.json";
 
 /**
- * The checkout the tool serves, by LAYOUT. `$AGENT_ORG_HOST` set (and non-empty, as `hostConfigPath` reads it) wins in every layout and names the
+ * The checkout the tool serves, by LAYOUT. `$ATOMAUT_HOST` set (and non-empty, as `hostConfigPath` reads it) wins in every layout and names the
  * host file; the answer is its primary project's checkout (ADR 0040, decision 3). Unset, the layout decides:
  *   - INSTALLED (`node_modules` in the tool's path; the project's own `pnpm add -D`): the git repository the command is run in (#3068). It must
  *     hold the declaration, or the refusal names the file and the directory looked in.
@@ -179,7 +179,7 @@ export function resolveHomeProject({
   const named = hostDeclaringClone(cwd);
   throw new ProjectDeclarationRefusal(HOST_ENV, `it is ${host === undefined ? "unset" : "empty"}, and the checkout it would have guessed, \`${beside}\`, holds no \`${PROJECT_DECLARATION_PATH}\``
     + ` (the tool is not inside a project, and \`${cwd}\` is not inside a repository that holds one).`
-    + " Set it in the unit (`Environment=AGENT_ORG_HOST=<checkout>/.agent-org/host.json`, which `host:install` writes), or in the shell that runs the tool"
+    + " Set it in the unit (`Environment=ATOMAUT_HOST=<checkout>/.agent-org/host.json`, which `host:install` writes), or in the shell that runs the tool"
     + (named === null ? "" : ` (this repository is a clone that the host declaration \`${named}\` names in its \`clones\`, so set \`${HOST_ENV}=${named}\`)`),
   "the tool's checkout resolution");
 }
@@ -246,7 +246,7 @@ function installedProject(cwd: string): string {
   if (existsSync(join(looked, PROJECT_DECLARATION_PATH))) return looked;
   const where = top === null ? `\`${cwd}\`, which is not inside a git repository` : `\`${top}\`, the git repository \`${cwd}\` is in`;
   throw new ProjectDeclarationRefusal(PROJECT_DECLARATION_PATH, `the tool is installed, so the project is the repository it is run in, and ${where}, holds no \`${PROJECT_DECLARATION_PATH}\``
-    + " (declare the project there, or set `AGENT_ORG_HOST` to a host file whose primary is the project)", "the tool's checkout resolution");
+    + " (declare the project there, or set `ATOMAUT_HOST` to a host file whose primary is the project)", "the tool's checkout resolution");
 }
 
 /**

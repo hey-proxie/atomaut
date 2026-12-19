@@ -75,9 +75,9 @@ export function wholeSuiteAcceptanceReason(body: string, tool: string): string |
 }
 
 /** The one config that carries agent-org's `node:test` shim: `package.json`'s `test` passes it, and no other file names it. */
-const AGENT_ORG_RSTEST_CONFIG = "scripts/rstest/rstest.config.ts";
+const ATOMAUT_RSTEST_CONFIG = "scripts/rstest/rstest.config.ts";
 /** The repository key a Region entry carries for agent-org (`agent-org:src/x.ts`), and the last segment of its checkout's path. */
-const AGENT_ORG_KEY = "agent-org";
+const ATOMAUT_KEY = "agent-org";
 /** `rstest run`, whichever launcher precedes it (`pnpm exec`, the package runner, a bare `rstest`). */
 const RSTEST_RUN = /\brstest\s+run\b/g;
 /** A `cd <dir>`, the dir bare or quoted; what a command's working directory is, for as far as a string can say. */
@@ -109,7 +109,7 @@ export function bareRstestRunReason(body: string, tool: string): string | null {
   const region = declaredRegionFiles(body, { rootFiles: new Set() }) ?? [];
   const corrected = section.commands.flatMap((command) => correctionOf(command, region) ?? []);
   if (corrected.length === 0) return null;
-  return `${tool}: REFUSING -- the Acceptance section runs \`rstest run\` against atomaut without \`--config ${AGENT_ORG_RSTEST_CONFIG}\`: `
+  return `${tool}: REFUSING -- the Acceptance section runs \`rstest run\` against atomaut without \`--config ${ATOMAUT_RSTEST_CONFIG}\`: `
     + corrected.map(({ command }) => `\`${command}\``).join(", ")
     + `. The \`node:test\` shim lives only in that config (\`package.json\`'s \`test\` passes it), so the bare form prints "No test suites found" `
     + "for every test file there and the row can never pass; a worker cannot amend a row under its own claim, so the literal command would "
@@ -133,7 +133,7 @@ function withConfig(command: string, run: RegExpExecArray, region: string[]): st
   const end = at + run[0].length;
   const rest = command.slice(end).split(/&&|\|\||[;|]/)[0];
   if (CONFIG_FLAG.test(rest) || !(cdIsAgentOrg(command, at) ?? regionIsAgentOrg(command, region))) return null;
-  return `${command.slice(0, end)} --config ${AGENT_ORG_RSTEST_CONFIG}${command.slice(end)}`;
+  return `${command.slice(0, end)} --config ${ATOMAUT_RSTEST_CONFIG}${command.slice(end)}`;
 }
 
 /**
@@ -144,8 +144,8 @@ function withConfig(command: string, run: RegExpExecArray, region: string[]): st
  */
 function regionIsAgentOrg(command: string, region: string[]): boolean {
   const files = command.split(/[\s'"]+/).filter((token) => /\.test\.m?ts$/.test(token));
-  if (files.some((file) => region.some((entry) => regionCoversIn(entry, AGENT_ORG_KEY, file)))) return true;
-  return region.length > 0 && region.every((entry) => splitRegionEntry(entry).key === AGENT_ORG_KEY);
+  if (files.some((file) => region.some((entry) => regionCoversIn(entry, ATOMAUT_KEY, file)))) return true;
+  return region.length > 0 && region.every((entry) => splitRegionEntry(entry).key === ATOMAUT_KEY);
 }
 
 /**
@@ -160,7 +160,7 @@ function cdIsAgentOrg(command: string, at: number): boolean | null {
   const last = targets.at(-1)?.[1];
   if (last === undefined) return null;
   const dir = last.replace(/^["']|["']$/g, "").replace(/\/+$/, "");
-  return dir.split("/").at(-1) === AGENT_ORG_KEY;
+  return dir.split("/").at(-1) === ATOMAUT_KEY;
 }
 
 /**

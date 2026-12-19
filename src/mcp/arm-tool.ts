@@ -8,7 +8,7 @@
  * THE WAIT IS HERE, NOT IN THE ROUTE, so the board never holds a request for it: after the ask, the pull request is read through `GET /api/pulls/record` every {@link POLL_EVERY_MS}, at most {@link POLLS} times, until it is in the
  * merge queue or merged. The answer says which it reached, or that it is armed and waits for its checks there, or that it is neither yet and how to look later.
  *
- * A RUN NEVER REACHES IT: the server refuses to start under `AGENT_ORG_TICKET`, the hook refuses every tool of the `agent-org` server, and the route's path.
+ * A RUN NEVER REACHES IT: the server refuses to start under `ATOMAUT_TICKET`, the hook refuses every tool of the `agent-org` server, and the route's path.
  */
 import type { PullRecord } from "../plugins/contracts/code-host-pull-record.ts";
 import type { AlreadyArmed, Armed } from "../ticket-mode/pull-arm-route.ts";

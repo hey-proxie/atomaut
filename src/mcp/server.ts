@@ -3,7 +3,7 @@
 // command: mcp -- a stdio MCP server over this machine's board: its status, what needs attention, and its actions, as tools for any AI agent (A11-467)
 //
 // A PERSON'S TOOL, REACHED OVER SSH. A person adds it from a laptop with `claude mcp add atomaut -- ssh <host> atomaut mcp`: it opens no port, keeps no state, and every tool is a call to the running instance's own API
-// with the instance's key (`board-client.ts`). It acts as the person, so a run must never reach it. Three locks keep it from runs, each tested: it refuses to start under `AGENT_ORG_TICKET`, which the pool sets for
+// with the instance's key (`board-client.ts`). It acts as the person, so a run must never reach it. Three locks keep it from runs, each tested: it refuses to start under `ATOMAUT_TICKET`, which the pool sets for
 // every run; the ticket hook refuses a Bash command that starts it; and the hook refuses every tool of a server registered as `atomaut`, and this server's own tool names under any server name,
 // whatever `tickets.connectors` allows (`tool-names.ts`).
 //
@@ -59,11 +59,11 @@ async function serveFromCommandLine(): Promise<void> {
   await serveStdio({ input: process.stdin, output: process.stdout, tools: boardTools(clients.board, Date.now, clients.page), info: { name: MCP_SERVER_NAME, version: versionWords() } });
 }
 
-/** Why the server will not start in this environment, or null: a ticket run (`AGENT_ORG_TICKET`) acts for a ticket, never as the person whose key this server uses. PURE. */
+/** Why the server will not start in this environment, or null: a ticket run (`ATOMAUT_TICKET`) acts for a ticket, never as the person whose key this server uses. PURE. */
 export function startRefusal(env: Record<string, string | undefined>): string | null {
-  const ticket = env.AGENT_ORG_TICKET;
+  const ticket = env.ATOMAUT_TICKET;
   return ticket === undefined || ticket === "" ? null
-    : `refused: atomaut mcp acts with the person's board key, and this is the run of ticket ${ticket} (AGENT_ORG_TICKET is set): a run never drives the board`;
+    : `refused: atomaut mcp acts with the person's board key, and this is the run of ticket ${ticket} (ATOMAUT_TICKET is set): a run never drives the board`;
 }
 
 /** This machine's board clients, or the exit with the reader's own sentence when they cannot be read. */

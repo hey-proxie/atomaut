@@ -25,9 +25,9 @@ Environment=HOME=@@home@@
 Environment=NODE_COMPILE_CACHE=%h/.cache/node-compile-cache
 
 # THE HOST'S DECLARATION, NAMED. The program resolves its project, the provider and the messaging configuration from `host.json` and, run without
-# `AGENT_ORG_HOST`, prints `CANNOT POST: the host declaration could not be read` and posts NOTHING, with exit 0 (the row's own measurement): a
+# `ATOMAUT_HOST`, prints `CANNOT POST: the host declaration could not be read` and posts NOTHING, with exit 0 (the row's own measurement): a
 # unit without this line would be green every morning and silent every morning.
-Environment=AGENT_ORG_HOST=@@checkout@@/.agent-org/host.json
+Environment=ATOMAUT_HOST=@@checkout@@/.agent-org/host.json
 
 # WHICH ACCOUNT THE POST SPENDS, DECLARED: the org's own (`a11ign-ai-workers`), never the person's, as trace-weekly.service states for the same reason.
 Environment=GH_CONFIG_DIR=@@workersDir@@/gh

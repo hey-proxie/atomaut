@@ -63,7 +63,7 @@ export class TicketOnlyHostRefusal extends Error {
  * `projectRepo` is blank, as a ticket-only host's is: the call would read the repository of whatever directory the command was started in.
  * @param aimedAt the repository the call is aimed at, or `undefined` for none
  * @param projectRepo the project's declared repository
- * @param env the environment whose `AGENT_ORG_HOST` the refusal names
+ * @param env the environment whose `ATOMAUT_HOST` the refusal names
  */
 export function projectRepositoryOrRefuse(aimedAt: string | undefined, projectRepo: string, env: Readonly<Record<string, string | undefined>> = process.env): void {
   if (aimedAt === undefined) projectRootOrRefuse(projectRepo, "a `gh` call about the project's own repository", env);
@@ -74,24 +74,24 @@ export function projectRepositoryOrRefuse(aimedAt: string | undefined, projectRe
  * process shares, so a blank root is never read as "the directory I am in". `env` names the host file the refusal cites.
  * @param root the project root a reader was handed
  * @param what what the reader needs it for, as the refusal says it
- * @param env the environment whose `AGENT_ORG_HOST` the refusal names
+ * @param env the environment whose `ATOMAUT_HOST` the refusal names
  */
 export function projectRootOrRefuse(root: string, what: string, env: Readonly<Record<string, string | undefined>> = process.env): string {
   if (root !== "") return root;
-  throw new TicketOnlyHostRefusal(what, env.AGENT_ORG_HOST || "$AGENT_ORG_HOST");
+  throw new TicketOnlyHostRefusal(what, env.ATOMAUT_HOST || "$ATOMAUT_HOST");
 }
 
 /**
  * The settings root of the project checked out at `root`, for a reader that is handed a directory (a `--root=` flag, the working directory, the
  * checkout a caller holds) and must not import `project-config.ts`, which resolves the project when it loads: the messaging readers are leaves, so a
- * command that imports them loads outside a configured host. It is the `settings` of the project in the host file `AGENT_ORG_HOST` of `env` names whose
+ * command that imports them loads outside a configured host. It is the `settings` of the project in the host file `ATOMAUT_HOST` of `env` names whose
  * `checkout` is `root`, or `root` itself when the host file names none for it, when no host file is set, or when it cannot be read (the reader then
  * fails on the declaration it looks for, naming that path, as it did before). `read` reads the host file. Nothing is guessed: only a host file that
  * declares this checkout's settings moves the answer. This module imports `node:fs` and `node:path` only.
  */
 export function settingsRootOf(root: string, { env = process.env, read = (path) => readFileSync(path, "utf8") }: HostRead = {}): string {
   projectRootOrRefuse(root, "the project's settings (.agent-org/project.json)", env);
-  const hostPath = env.AGENT_ORG_HOST;
+  const hostPath = env.ATOMAUT_HOST;
   const declared = hostPath === undefined || hostPath === "" ? [] : declaredFolders(hostPath, read);
   return declared.find((project) => resolve(project.checkout) === resolve(root))?.settings ?? root;
 }

@@ -10,14 +10,14 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpDirForFile } from "./lib/tmp-fixture.ts";
 
-// `project-config.ts` resolves the home checkout from `$AGENT_ORG_HOST` AT IMPORT, so the host file is named before `row-file.ts` is imported
+// `project-config.ts` resolves the home checkout from `$ATOMAUT_HOST` AT IMPORT, so the host file is named before `row-file.ts` is imported
 // (the `gh-identity.test.ts` pattern). Both are recorded fixtures: the host-units host, pointed at the `row-claim-file-overlap-rule` project, read
 // only -- every read this file makes is injected, so it never touches the checkout.
 const SETUP = tmpDirForFile("ready-region-repo-855-");
 const FIXTURE = fileURLToPath(new URL("./packaging/fixtures/row-claim-file-overlap-rule/project", import.meta.url));
 const host = JSON.parse(readFileSync(fileURLToPath(new URL("./packaging/fixtures/host-units/host.json", import.meta.url)), "utf8"));
 writeFileSync(join(SETUP, "host.json"), JSON.stringify({ ...host, projects: [{ id: "fixture", checkout: FIXTURE }] }));
-process.env.AGENT_ORG_HOST ??= join(SETUP, "host.json");
+process.env.ATOMAUT_HOST ??= join(SETUP, "host.json");
 const { absentRegionTopDirReason } = await import("./row-file/issue-body-and-region-checks.ts");
 
 const CODE = [

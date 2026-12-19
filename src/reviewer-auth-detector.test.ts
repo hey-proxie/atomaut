@@ -313,7 +313,7 @@ test("#2401 THE GATE: `main` emits the incident to `ceo` beside the reviewer's o
     writeFileSync(join(home, ".cache/a11ign", REVIEWER_REGISTRY_FILE), JSON.stringify({ "reviewer-9001": { spawnedAt: T0 } }));
     writeFileSync(join(home, ".codex/auth.json"), authFile(new Date(T0 + MIN).toISOString()));
     const ran = spawnSync(process.execPath, [GATE_ENTRY], { encoding: "utf8",
-      env: { ...process.env, HOME: home, AGENT_ORG_HOST: hostFileWithoutStateDir(), PATH: `${bin}:${process.env.PATH ?? ""}` } });
+      env: { ...process.env, HOME: home, ATOMAUT_HOST: hostFileWithoutStateDir(), PATH: `${bin}:${process.env.PATH ?? ""}` } });
     const orders = ran.stdout.split("\n").filter(Boolean).map((line) => JSON.parse(line));
     assert.ok(orders.some((o) => o.session === "reviewer-9001" && o.cause === "draft-awaiting-verdict"),
       `the reviewer's own order is addressed to reviewer-<n>; got ${ran.stdout} ${ran.stderr}`);

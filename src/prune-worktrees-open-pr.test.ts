@@ -51,7 +51,7 @@ const HOST = (() => {
   return host;
 })();
 // The tool's modules resolve their project when IMPORTED, so the host is named BEFORE they are, and only when the caller named none.
-if (!process.env.AGENT_ORG_HOST) process.env.AGENT_ORG_HOST = HOST;
+if (!process.env.ATOMAUT_HOST) process.env.ATOMAUT_HOST = HOST;
 const { pruneWorktrees, formatAppliedReport, listOpenPulls, openPrHoldOn, OPEN_PR_HOLD_FLAG, PULL_LIST_LIMIT, CLOSED_ROW_RELEASE_AGE_MS } =
   await import("./prune-worktrees.ts");
 const { REPO } = await import("./project-identity.ts");

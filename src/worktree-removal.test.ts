@@ -46,7 +46,7 @@ function seeded(rows: Record<string, { state: string, labels?: string[] }>) {
   return { world, asked };
 }
 
-const AGENT_ORG_TREE = { path: "/home/agent/repos/wt-agent-org-1159", branch: "agent/some-slug-1159" };
+const ATOMAUT_TREE = { path: "/home/agent/repos/wt-agent-org-1159", branch: "agent/some-slug-1159" };
 
 test("a row with the same number in the primary is not read for an atomaut tree", () => {
   // The primary's #1159 is open and claimed by another session; agent-org's #1159 is open and unclaimed. Only agent-org's answers.
@@ -54,7 +54,7 @@ test("a row with the same number in the primary is not read for an atomaut tree"
     [`${PRIMARY}#1159`]: { state: "OPEN", labels: ["session:worker-judge"] },
     "a11ign/agent-org#1159": { state: "OPEN", labels: [] },
   });
-  assert.deepEqual(claimRefusal(AGENT_ORG_TREE, { gh, trackers: TRACKERS }), { refused: false });
+  assert.deepEqual(claimRefusal(ATOMAUT_TREE, { gh, trackers: TRACKERS }), { refused: false });
   assert.deepEqual(asked(), ["a11ign/agent-org#1159"]);
 });
 
@@ -63,7 +63,7 @@ test("a claim held in atomaut refuses the atomaut tree, and the primary's row is
     [`${PRIMARY}#1159`]: { state: "OPEN", labels: ["session:worker-judge"] },
     "a11ign/agent-org#1159": { state: "OPEN", labels: ["session:worker-agent-org-1159"] },
   });
-  const verdict = claimRefusal(AGENT_ORG_TREE, { gh, trackers: TRACKERS });
+  const verdict = claimRefusal(ATOMAUT_TREE, { gh, trackers: TRACKERS });
   assert.equal(verdict.refused, true);
   assert.match((verdict as { reason: string }).reason, /row #1159, which still carries session:worker-agent-org-1159/);
   assert.deepEqual(asked(), ["a11ign/agent-org#1159"]);
@@ -92,7 +92,7 @@ test("a closed primary row does not close an open atomaut row of the same number
     [`${PRIMARY}#1159`]: { state: "CLOSED" },
     "a11ign/agent-org#1159": { state: "OPEN" },
   });
-  assert.deepEqual(rowsClosed(AGENT_ORG_TREE, { gh, trackers: TRACKERS }), { closed: false, reason: "row #1159 is open, so the stamp is not stale (#3850)" },
+  assert.deepEqual(rowsClosed(ATOMAUT_TREE, { gh, trackers: TRACKERS }), { closed: false, reason: "row #1159 is open, so the stamp is not stale (#3850)" },
     "the primary's #1159 is closed: only agent-org's open one can have answered");
 });
 

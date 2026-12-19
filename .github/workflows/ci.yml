@@ -7,7 +7,7 @@ name: ci
 # `suite` (what `gate` was before #3986) RUNS THE TOOL'S WHOLE TEST SUITE (a11ign/a11ign#2973, cut-over 2 of 6), because after the cut this repository is the only place the tool's
 # tests can run and "fix forward, no rollback copy" is safe only with a gate that can go red. The tool reads `.agent-org/project.json` and walks the project it is pointed at,
 # so the job points it at THIS REPOSITORY'S OWN FIXTURE PROJECT (`src/packaging/fixtures/project-tree/`, agent-org#1600 to #1604), copied to a temporary directory and `git init`ed,
-# with `AGENT_ORG_HOST` naming the host declaration inside it. The suite runs from this checkout's root. No other repository is checked out: agent-org stands alone (agent-org#1593;
+# with `ATOMAUT_HOST` naming the host declaration inside it. The suite runs from this checkout's root. No other repository is checked out: agent-org stands alone (agent-org#1593;
 # a11ign/a11ign#5429), so a change in a11ign cannot turn a pull request here red, and a red `gate` is this repository's own. The tests that read a fact only a11ign's tree holds
 # (its role briefs, its `packages/`, its `known-gaps.md`) skip where that tree is absent, each naming its reader, or live in a test file that runs against a11ign's checkout on the host.
 #
@@ -82,7 +82,7 @@ jobs:
         if: matrix.shard == 1
         run: node .github/scripts/leak-scan.ts
       # THE FIXTURE PROJECT (agent-org#1593): the committed fixture, copied out of the checkout so a test that writes into the project writes into a scratch directory, `git init`ed and COMMITTED (the suite reads
-      # `git ls-files` and history of the project it is pointed at), and named by the host declaration it carries, whose `@@PROJECT@@` is the copy's path. `AGENT_ORG_HOST` reaches every later step.
+      # `git ls-files` and history of the project it is pointed at), and named by the host declaration it carries, whose `@@PROJECT@@` is the copy's path. `ATOMAUT_HOST` reaches every later step.
       - name: The fixture project the suite runs against, and the host declaration that names it
         run: |
           project="$RUNNER_TEMP/project"
@@ -92,7 +92,7 @@ jobs:
           git -C "$project" init -q
           git -C "$project" add -A
           git -C "$project" -c user.name=fixture -c user.email=fixture@example.invalid commit -q -m "the fixture project"
-          echo "AGENT_ORG_HOST=$project/.agent-org/host.json" >> "$GITHUB_ENV"
+          echo "ATOMAUT_HOST=$project/.agent-org/host.json" >> "$GITHUB_ENV"
       # `yaml` and `typescript` are the tool's own; `@rstest/core` and `@hey-proxie/toolchain` are the runner (a11ign/a11ign#3738). The ranges repeat `package.json`'s devDependencies,
       # because this job installs by name and not from it: move them together.
       # `@hey-proxie/toolchain` is EXACT, not a range (a11ign/a11ign#4308): 0.1.6 was published with no `dist/`, so the `^0.1.2` install resolved it and every `merge_group` run failed with
@@ -110,7 +110,7 @@ jobs:
       # `prRepo` defaults to a11ign/a11ign, so an agent-org pull request was never put to it: a11ign/a11ign#4904 and #4906 were both agent-org pull requests (#782, #770) closed on merge and not
       # on outcome, and the refusal agent-org#838 builds could not have reached them. It is a step of `suite` and not a job of its own because `gate` already needs `suite` (a skipped or failed
       # step is a `suite` that is not `success`), and because only here is a project declared: it resolves the project's declaration at import and REFUSES, naming the field, from a bare
-      # checkout of this repository, so it runs under the fixture's `AGENT_ORG_HOST` set above. The SECOND ARGUMENT is the point: left off, the check judges the pull request number against a11ign/a11ign, a different pull request, and says "REFUSED" about
+      # checkout of this repository, so it runs under the fixture's `ATOMAUT_HOST` set above. The SECOND ARGUMENT is the point: left off, the check judges the pull request number against a11ign/a11ign, a different pull request, and says "REFUSED" about
       # a body that is right here (measured 2026-10-11: #856's own body, refused without it and `ok` with it).
       # `pull_request` only: a `merge_group` or `push` run has no pull request body or number, and the pull request's own run decided before it entered the queue. A body edit reruns this job through
       # `pr-body-edit.yml`, and a rerun replays the event payload it started with, so the body is READ LIVE here (A11-403), as `changeset-required.yml` reads it: `github.event.pull_request.body` is the body as it was

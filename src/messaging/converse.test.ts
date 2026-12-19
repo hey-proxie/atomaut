@@ -11,7 +11,7 @@
 // **TWO QUEUES, SAID OUT LOUD.** `prompt-session.ts` reads the project's declaration when it is imported, so it cannot load in a bare checkout of
 // this repository. The module under test loads the REAL queue on first use; this file therefore runs every behavioural case against
 //   * `fake`: a port that writes the same entry shape and prints the same kind of refusal, always available, and
-//   * `real`: `prompt-session.ts`'s own `promptOrQueue` (and its `queueOrLose`) over a real queue file and a recording herdr, run when the host's declaration can be found (`AGENT_ORG_HOST`, else
+//   * `real`: `prompt-session.ts`'s own `promptOrQueue` (and its `queueOrLose`) over a real queue file and a recording herdr, run when the host's declaration can be found (`ATOMAUT_HOST`, else
 //     the primary checkout's `host.json` where this host keeps it). When it cannot load, the `real` cases are SKIPPED WITH THE REFUSAL AS THE REASON,
 //     and the "real queue loaded" test below says which of the two this run was: a skip that fires always would be a check that never runs.
 // The fixtures that look like secrets are not needed here: the classifier is `inbound.ts`'s and `inbound.test.ts`'s.
@@ -33,7 +33,7 @@ import { createLedger, readLedgerLines } from "./ledger.ts";
 
 // Where this host keeps the project declaration the real queue reads at import. Set BEFORE the first import of it, once, for this process.
 const HOST_FILE = join(homedir(), "repos", "a11y-witness", ".agent-org", "host.json");
-if (!process.env.AGENT_ORG_HOST && existsSync(HOST_FILE)) process.env.AGENT_ORG_HOST = HOST_FILE;
+if (!process.env.ATOMAUT_HOST && existsSync(HOST_FILE)) process.env.ATOMAUT_HOST = HOST_FILE;
 
 const CHAIRMAN = Object.freeze({ userId: 4242, chatId: 4242 });
 const OTHER_CHAIRMAN = Object.freeze({ userId: 4243, chatId: 4243 });

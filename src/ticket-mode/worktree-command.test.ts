@@ -74,12 +74,12 @@ test("a repository this machine does not have is refused, naming the ones it doe
   await assert.rejects(makeWorktree("netbox_physical_geometry", { settings, key: "NBF-2", branch: "nbf-2", git }), /not one of this machine's repositories \(repo-a\).*wrong-repo/);
 });
 
-test("the host file the pool names wins over an AGENT_ORG_HOST the worker's profile sets", async () => {
+test("the host file the pool names wins over an ATOMAUT_HOST the worker's profile sets", async () => {
   const settings = machine();
   const dir = tmpDir("ticket-worktree-host-");
   const poolHost = join(dir, "pool-host.json");
   writeFileSync(poolHost, JSON.stringify({ clones: settings.clones, stateDir: settings.stateDir, tickets: { worktreeRoot: settings.worktreeRoot } }));
-  const made = await main(["repo-a"], { [TICKET_ENV.key]: "NBF-4", [TICKET_ENV.branch]: "nbf-4", [TICKET_ENV.host]: poolHost, AGENT_ORG_HOST: join(dir, "profile-host-that-does-not-exist.json") });
+  const made = await main(["repo-a"], { [TICKET_ENV.key]: "NBF-4", [TICKET_ENV.branch]: "nbf-4", [TICKET_ENV.host]: poolHost, ATOMAUT_HOST: join(dir, "profile-host-that-does-not-exist.json") });
   assert.equal(made.code, 0, made.out);
   assert.ok(made.out.includes(join(settings.worktreeRoot, "NBF-4", "repo-a")));
 });

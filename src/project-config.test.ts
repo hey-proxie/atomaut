@@ -105,7 +105,7 @@ test("guidance is refused for a route the project did not configure, for a missi
 });
 
 /**
- * #1433: A WORKER SHELL WITHOUT `AGENT_ORG_HOST` IN A CLONE'S WORKTREE. The refusal names the host declaration whose `clones` map names that clone, and the
+ * #1433: A WORKER SHELL WITHOUT `ATOMAUT_HOST` IN A CLONE'S WORKTREE. The refusal names the host declaration whose `clones` map names that clone, and the
  * value to set. Its controls: a declaration that names another checkout is not named, a sibling file that cannot be read is skipped, and a directory in no
  * repository still refuses without a path.
  */
@@ -140,14 +140,14 @@ function scratch(): string {
 const standaloneFrom = (cwd: string, beside = scratch()) => resolveHomeCheckout({ env: {}, toolDir: scratch(), beside, cwd });
 
 for (const where of ["worktree", "clone"] as const) {
-  test(`#1433 POSITIVE CONTROL: unset AGENT_ORG_HOST from the ${where} of a clone the host declaration names REFUSES and names that declaration's path, with the value to set`, () => {
+  test(`#1433 POSITIVE CONTROL: unset ATOMAUT_HOST from the ${where} of a clone the host declaration names REFUSES and names that declaration's path, with the value to set`, () => {
     const fixture = cloneWithWorktree((clone) => ({ "agent-org": clone }));
     const cwd = where === "worktree" ? fixture.worktree : fixture.clone;
     assert.throws(() => standaloneFrom(cwd), (error: unknown) => {
       assert.ok(error instanceof ProjectDeclarationRefusal);
-      assert.equal((error as ProjectDeclarationRefusal).field, "AGENT_ORG_HOST");
+      assert.equal((error as ProjectDeclarationRefusal).field, "ATOMAUT_HOST");
       assert.ok(error.message.includes(fixture.host), `the declaration's path is not named:\n${error.message}`);
-      assert.ok(error.message.includes(`AGENT_ORG_HOST=${fixture.host}`), `the value to set is not named:\n${error.message}`);
+      assert.ok(error.message.includes(`ATOMAUT_HOST=${fixture.host}`), `the value to set is not named:\n${error.message}`);
       return true;
     });
   });

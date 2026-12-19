@@ -126,7 +126,7 @@ test("the rendered service carries memory and CPU caps, the swap cap that makes 
   for (const key of ["MemoryHigh", "MemoryMax", "CPUQuota", "TasksMax"]) assert.match(service, new RegExp(`^${key}=\\S+$`, "m"), `${key} is present`);
   assert.match(service, /^MemorySwapMax=0$/m, "MemoryMax alone let a runaway put 7.9 GB into swap for 19 s (measured 2026-10-01)");
   assert.match(service, /^Environment=NODE_OPTIONS=--max-old-space-size=\d+$/m, "the heap cap, which the candidate child inherits");
-  assert.match(service, /^Environment=AGENT_ORG_HOST=\/\S+\/\.agent-org\/host\.json$/m, "the candidate resolves a11ign's project from the host declaration (#2873)");
+  assert.match(service, /^Environment=ATOMAUT_HOST=\/\S+\/\.agent-org\/host\.json$/m, "the candidate resolves a11ign's project from the host declaration (#2873)");
   assert.match(service, /^Environment=NODE_COMPILE_CACHE=%h\/\.cache\/node-compile-cache$/m);
   const exec = /^ExecStart=(.*)$/m.exec(service)?.[1] ?? "";
   assert.match(exec, /--window-timer=a11ign-shadow-window\.timer\b/, "the runner is told which timer to disable");
@@ -459,7 +459,7 @@ test("an ordinary windowed tick leaves the live directory's bytes alone, apart f
 
 // --- 4. the command line
 
-/** The runner inherits `AGENT_ORG_HOST`: blanking it made the child resolve its project by counting directories up from `src`, which standalone is the home directory (#3098). */
+/** The runner inherits `ATOMAUT_HOST`: blanking it made the child resolve its project by counting directories up from `src`, which standalone is the home directory (#3098). */
 function cli(fixture: Rig, ...flags: string[]) {
   return spawnSync(process.execPath, [RUNNER, `--live-dir=${fixture.live}`, `--copy-dir=${fixture.copy}`, `--record=${fixture.record}`, `--candidate=${fixture.candidate}`, ...flags],
     { encoding: "utf8" });

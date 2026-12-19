@@ -34,10 +34,10 @@
 // A PULL REQUEST ON A CLAIMED ROW'S BRANCH CANNOT DECLARE `Closes: none` (agent-org#744): the same refusal CI's closes-mismatch check makes, read
 // from every declared tracker, told here before anything is sent. Wired in the entry block, like the Region's.
 //
-// A TICKET-MODE RUN (`AGENT_ORG_TICKET`, A11-74) HAS A TICKET IN THE TRACKER AND NO ROW, CLAIM OR SESSION. The entry block reads the ticket first
+// A TICKET-MODE RUN (`ATOMAUT_TICKET`, A11-74) HAS A TICKET IN THE TRACKER AND NO ROW, CLAIM OR SESSION. The entry block reads the ticket first
 // (`ticket-mode/pr-open-ticket.ts`), and the checks it makes are that module's: the Region from the ticket's description and plan files, `Refs <KEY>`
 // or `Closes <KEY>` in place of `Closes #N`, the owner the run itself, the machine's drafts setting from its ready mark, and a changeset. Nothing is
-// armed or labelled, because a ticket worker never merges. A ticket that cannot be read refuses the create. With `AGENT_ORG_TICKET` unset, none of
+// armed or labelled, because a ticket worker never merges. A ticket that cannot be read refuses the create. With `ATOMAUT_TICKET` unset, none of
 // this runs, and the row's checks are the ones above; on a ticket-only host (no project, so no row) the command refuses by name instead (HEY-150).
 //
 // EXIT CODES (#1479). A caller must be able to tell a refusal from a partial success, because they need
@@ -176,7 +176,7 @@ const defaultGit = (args: string[]) =>
 const defaultBranchHead = (repo: string, branch: string): string | null => rows().branchHeadForOpening({ repo, branch, run: quietRun() });
 
 /** The login `gh` will author the pull request as -- `gh pr create` runs under the same account (or App) and `GH_CONFIG_DIR`. */
-const defaultLogin = () => loginThrough((args) => quietRun()(args), process.env.AGENT_ORG_GH_ROLE);
+const defaultLogin = () => loginThrough((args) => quietRun()(args), process.env.ATOMAUT_GH_ROLE);
 
 /**
  * #811: THE LOGIN `gh` WILL AUTHOR THE PULL REQUEST AS, FROM `gh api user` AND, WHERE THAT IS REFUSED, FROM THE GRAPHQL VIEWER.
@@ -186,11 +186,11 @@ const defaultLogin = () => loginThrough((args) => quietRun()(args), process.env.
  * GraphQL `viewer { login }` answers for the same token (`a11ign-workers[bot]`; measured 2026-10-11 from a worker session,
  * the 403 and the answer side by side). The second read runs only after the first fails, so a user token pays one call.
  *
- * #796: A THIRD READ, THE ROLE, WHEN BOTH FAIL AND THE CALLER KNOWS ONE. `role` is `AGENT_ORG_GH_ROLE`, the value `plugins/github/wrapper/gh` routes the
+ * #796: A THIRD READ, THE ROLE, WHEN BOTH FAIL AND THE CALLER KNOWS ONE. `role` is `ATOMAUT_GH_ROLE`, the value `plugins/github/wrapper/gh` routes the
  * call's token by and records as `app:<role>` in the ledger, so it names the same App `gh pr create` will author as. It answers
  * `app:<role>`, which `ownsReviewOnlyLane` resolves through `APP_ROLE_LANE_OWNER`: the lane check still decides, where it used to refuse
  * "could not say who is opening it" for every manager. A role the wrapper does not declare is no identity (the third read is skipped, and
- * `AGENT_ORG_GH_ROLE` unset is the ordinary case, where the workspace decides and only the two reads above can say).
+ * `ATOMAUT_GH_ROLE` unset is the ordinary case, where the workspace decides and only the two reads above can say).
  *
  * AN IDENTITY NONE OF THE READS ANSWERS THROWS, naming the failures: `authorshipRefusal` refuses on it, because a login that
  * cannot be read is never read as "not the owner" (#3254). An empty answer is a failure too, not a login.
@@ -237,7 +237,7 @@ const REVERT_LINE = /^[ \t]*Revert:[ \t]*(.*)$/m;
 const NONE_WITH_REASON = /^none[ \t]*(?:—|--)[ \t]*\S.*$/;
 
 /**
- * THE CLI'S SEAMS, WIRED FOR WHAT RUNS IT. A row's checks read GitHub. A ticket-mode run (`AGENT_ORG_TICKET`, which the pool sets for every worker)
+ * THE CLI'S SEAMS, WIRED FOR WHAT RUNS IT. A row's checks read GitHub. A ticket-mode run (`ATOMAUT_TICKET`, which the pool sets for every worker)
  * reads its ticket from the tracker first, and its checks read no row, claim or session: they are `ticket-mode/pr-open-ticket.ts`'s (A11-74).
  * An unreadable ticket refuses the create before anything is sent, as an unreadable row does.
  * @param {NodeJS.ProcessEnv} env
@@ -247,7 +247,7 @@ export async function runFromCli(env: NodeJS.ProcessEnv): Promise<number> {
   if (!env[TICKET_ENV.key]) {
     if (HOME_CHECKOUT === TICKET_ONLY_CHECKOUT) {
       process.stderr.write("pr-open: REFUSED -- this is a ticket-only host: it has no project, so there is no row, tracker or code repository for a pull request opened outside a ticket run. "
-        + "Open it from the ticket's run, where the board sets AGENT_ORG_TICKET. Nothing was sent to GitHub.\n");
+        + "Open it from the ticket's run, where the board sets ATOMAUT_TICKET. Nothing was sent to GitHub.\n");
       return EXIT_USAGE;
     }
     return main(undefined, { rowBody: defaultRowBody, verifyStamp: defaultVerifyStamp,

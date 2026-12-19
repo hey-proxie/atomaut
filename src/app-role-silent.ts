@@ -25,7 +25,7 @@ export const APP_ROLE_SILENT_MS = APP_ROLE_SILENT_MINUTES * 60_000;
  * One ledger file as the caller read it, and the role a call of a workspace in it belongs to when it did not act as an app. THE FILE IS WHAT SEPARATES THEM: `plugins/github/wrapper/gh` keeps one ledger per
  * account directory, a workspace on the leads list writes to the leads account's (`managers`) and every other workspace to the workers' (`workers`), and the line itself carries the
  * account's LOGIN, which is a host's own string and names no role. A call with no workspace id is a unit's or a script's and is the `scheduler`'s in either file (`app_role` in `plugins/github/wrapper/gh`).
- * `AGENT_ORG_GH_ROLE`, which a caller may set to name another role, is not in the line: such a call reads as the role its workspace says unless it ran as the app.
+ * `ATOMAUT_GH_ROLE`, which a caller may set to name another role, is not in the line: such a call reads as the role its workspace says unless it ran as the app.
  */
 export type LedgerSource = { role: Extract<GithubRole, "workers" | "managers">, lines: readonly string[] };
 

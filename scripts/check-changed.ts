@@ -8,7 +8,7 @@
 //
 // CI IS UNCHANGED AND IS THE GATE: it runs every suite on every push. This command is what a worker runs while it works, so that it does not re-run everything after each edit.
 //
-// THE SUITE NEEDS A PROJECT TO RUN AGAINST, and the runner lays it (`src/test-host.ts`, HEY-74). This hands the runner the caller's `AGENT_ORG_HOST` as it is, which on a worker names the live project:
+// THE SUITE NEEDS A PROJECT TO RUN AGAINST, and the runner lays it (`src/test-host.ts`, HEY-74). This hands the runner the caller's `ATOMAUT_HOST` as it is, which on a worker names the live project:
 // the runner never reads a project from it, and watches its files for a write. A fixture named here instead would be the only thing watched.
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -56,7 +56,7 @@ async function entry(argv: readonly string[], root: string): Promise<number> {
 /**
  * THE WHOLE RUN TAKES ONE OF THE HOST'S SUITE SLOTS, AT `nice -n 15 ionice -c 3` (A11-513), AS a11ign's `verify` DOES (#3536). Every ticket run calls this, and nothing limited how many ran
  * at once: on 2026-12-05 three suites and two typechecks ran together on the 16-core host, its load stood near 30 for over 25 minutes, and the board started nothing. The run re-starts ITSELF
- * under the slot (`src/suite-slots.ts`), so lint, typecheck and tests are all inside it, and the child, which has `AGENT_ORG_SUITE_SLOT` set, does the work. A plan run (`--plan`) runs nothing
+ * under the slot (`src/suite-slots.ts`), so lint, typecheck and tests are all inside it, and the child, which has `ATOMAUT_SUITE_SLOT` set, does the work. A plan run (`--plan`) runs nothing
  * and takes no slot; a runner (`CI` set) is not this host, and `runUnderSlot` runs it as it is. Off Linux there is no host to share (`flock` and `ionice` are Linux's), so a contributor's
  * machine runs without a slot and says so. A slot is needed for these `argv` on this `platform` unless `env` shows the run is already inside one.
  */

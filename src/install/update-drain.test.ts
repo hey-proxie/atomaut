@@ -168,7 +168,7 @@ test("a changelog that cannot be read is not known not to be breaking: with runs
 
 test("a host file toolVersion that is neither latest nor a release tag is refused by name, not read as latest", () => {
   const rig = installed(0);
-  const host = (toolVersion: unknown) => { writeFileSync(rig.hostPath, JSON.stringify({ clones: {}, toolVersion })); return { ...rig.env, AGENT_ORG_HOST: rig.hostPath }; };
+  const host = (toolVersion: unknown) => { writeFileSync(rig.hostPath, JSON.stringify({ clones: {}, toolVersion })); return { ...rig.env, ATOMAUT_HOST: rig.hostPath }; };
   assert.equal(pinnedVersion(host("v0.2.0")), "v0.2.0");
   assert.equal(pinnedVersion(host("latest")), undefined);
   assert.throws(() => pinnedVersion(host("main")), (err: Error) => err instanceof UpdateRefusal && /toolVersion is "main", which is neither "latest" nor a release tag/.test(err.message));

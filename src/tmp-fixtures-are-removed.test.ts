@@ -217,19 +217,19 @@ function runUnderOwnTmp(args: string[]): { left: string[], status: number | null
 }
 
 /**
- * The environment the fixed files run in. They import tool modules that REFUSE at import when `AGENT_ORG_HOST` names no project (#3233), so a checkout
+ * The environment the fixed files run in. They import tool modules that REFUSE at import when `ATOMAUT_HOST` names no project (#3233), so a checkout
  * whose caller exports none -- a reviewer's, or the bare Acceptance command -- failed the live reading on `ingest-state.test.ts` and not on a leak.
  * The caller's own declaration wins; otherwise the recorded org-health project (the one `clock-feed.test.mjs` runs against) is declared in `scratch`.
  */
 function envWithHost(scratch: string, own: string): NodeJS.ProcessEnv {
   const env = { ...process.env, TMPDIR: own };
-  if (process.env.AGENT_ORG_HOST) return env;
+  if (process.env.ATOMAUT_HOST) return env;
   const project = join(scratch, "project");
   cpSync(join(SRC, "packaging/fixtures/org-health/project"), project, { recursive: true });
   const hostFile = join(scratch, "host.json");
   writeFileSync(hostFile, JSON.stringify({ schema: 1, home: scratch, binDir: join(scratch, "bin"), primary: "fixture", projects: [{ id: "fixture", checkout: project }],
     gh: { workers: join(scratch, "workers"), leads: join(scratch, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
-  return { ...env, AGENT_ORG_HOST: hostFile };
+  return { ...env, ATOMAUT_HOST: hostFile };
 }
 
 /** The families that leaked on 2026-10-06 and are fixed by this row: each is run for real, so a regression to a bare `mkdtempSync` shows as a name. */

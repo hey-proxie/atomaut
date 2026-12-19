@@ -463,8 +463,8 @@ testEach("the arguments are --plan and --base <ref>, and anything else is refuse
 });
 
 test("the suite runs without the variables npm run adds and keeps the rest, the caller's host among them, so the runner can watch it (HEY-74)", () => {
-  const env = { PATH: "/bin", HOME: "/home/x", npm_lifecycle_event: "check:changed", npm_config_local_prefix: "/r", INIT_CWD: "/r", KEPT: "kept", AGENT_ORG_HOST: "/home/x/.agent-org/host.json" };
-  assert.deepEqual(suiteEnvironment(env), { PATH: "/bin", HOME: "/home/x", KEPT: "kept", AGENT_ORG_HOST: "/home/x/.agent-org/host.json" });
+  const env = { PATH: "/bin", HOME: "/home/x", npm_lifecycle_event: "check:changed", npm_config_local_prefix: "/r", INIT_CWD: "/r", KEPT: "kept", ATOMAUT_HOST: "/home/x/.agent-org/host.json" };
+  assert.deepEqual(suiteEnvironment(env), { PATH: "/bin", HOME: "/home/x", KEPT: "kept", ATOMAUT_HOST: "/home/x/.agent-org/host.json" });
 });
 
 test("a source the graph cannot read is an error that names it, and a source with no file is skipped", () => {
@@ -477,6 +477,6 @@ test("a run on Linux takes a host suite slot; a plan run, a run already inside a
   assert.equal(needsSlot([], {}, "linux"), true);
   assert.equal(needsSlot(["--", "--base", "origin/main"], {}, "linux"), true);
   assert.equal(needsSlot(["--plan"], {}, "linux"), false);
-  assert.equal(needsSlot([], { AGENT_ORG_SUITE_SLOT: "0" }, "linux"), false);
+  assert.equal(needsSlot([], { ATOMAUT_SUITE_SLOT: "0" }, "linux"), false);
   assert.equal(needsSlot([], {}, "darwin"), false);
 });

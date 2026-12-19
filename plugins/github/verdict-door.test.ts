@@ -46,9 +46,9 @@ test("the installer's default destination is the spelling every order prints: $H
 
 test("with GH_REPO unset the door run from the plugin's folder in a checkout reads the repository from the tool's project declaration, and refuses without one", () => {
   const run = (env: Record<string, string>) => spawnSync("bash", [door().source, "not-a-number", "convinced", "/nonexistent"], { encoding: "utf8", env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", ...env } });
-  const declared = run({ AGENT_ORG_HOST: process.env.AGENT_ORG_HOST ?? "" });
+  const declared = run({ ATOMAUT_HOST: process.env.ATOMAUT_HOST ?? "" });
   assert.match(declared.stderr, /PR number must be digits, got 'not-a-number'/, "it got past naming the repository, to the next check");
-  const none = run({ AGENT_ORG_HOST: join(tmpDir("github-verdict-door-none-"), "host.json") });
+  const none = run({ ATOMAUT_HOST: join(tmpDir("github-verdict-door-none-"), "host.json") });
   assert.equal(none.status, 2);
   assert.match(none.stderr, /GH_REPO is unset and the project declaration cannot be read/, "POSITIVE CONTROL: a declaration that cannot be read is told");
 });

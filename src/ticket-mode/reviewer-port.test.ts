@@ -378,10 +378,10 @@ for (const [which, app] of [["no App", { app: null }], ["an App with no slug", {
 }
 
 test("HEY-100: loading the gate takes the reviewer's login from the App the host declares", () => {
-  const host = JSON.parse(readFileSync(process.env.AGENT_ORG_HOST ?? "", "utf8")) as Record<string, unknown>;
+  const host = JSON.parse(readFileSync(process.env.ATOMAUT_HOST ?? "", "utf8")) as Record<string, unknown>;
   const path = join(tmpDir("reviewer-app-host-"), "host.json");
   writeFileSync(path, JSON.stringify({ ...host, github: { identity: { reviewer: { mode: "github-apps", ...APP } } } }));
   const script = `const port = await import(${JSON.stringify(new URL("./reviewer-port.ts", import.meta.url).href)}); await port.loadReviewerGate(); process.stdout.write(port.reviewerLogin());`;
-  const printed = execFileSync(process.execPath, ["--input-type=module", "-e", script], { env: { ...process.env, AGENT_ORG_HOST: path }, encoding: "utf8" });
+  const printed = execFileSync(process.execPath, ["--input-type=module", "-e", script], { env: { ...process.env, ATOMAUT_HOST: path }, encoding: "utf8" });
   assert.equal(printed, APP.slug);
 });

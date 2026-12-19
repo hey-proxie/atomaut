@@ -23,8 +23,8 @@ export const NO_REVIEW_GATE: CodeHostPolicy["review"] = () => {
  * and read by the other is why both are checked.
  */
 export const reviewClaimIdentities = (settings: Pick<TicketSettings, "reviewer" | "drafts">): CodeHostPolicy["claimIdentities"] => (startsReviewers(settings) ? [
-  { role: "reviewer", access: "write", env: { AGENT_ORG_GH_ROLE: "reviewer", GH_CONFIG_DIR: REVIEWER_GH_CONFIG_DIR } },
-  { role: "scheduler", access: "read", env: { AGENT_ORG_GH_ROLE: "scheduler" } },
+  { role: "reviewer", access: "write", env: { ATOMAUT_GH_ROLE: "reviewer", GH_CONFIG_DIR: REVIEWER_GH_CONFIG_DIR } },
+  { role: "scheduler", access: "read", env: { ATOMAUT_GH_ROLE: "scheduler" } },
 ] : []);
 
 /**

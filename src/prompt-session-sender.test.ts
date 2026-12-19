@@ -4,7 +4,7 @@
 // a label returned verbatim would let any session that can run `herdr workspace rename` claim it.
 //
 // RUN FROM THIS CHECKOUT ALONE: `node --import ./src/test-host-setup.ts --test src/prompt-session-sender.test.ts`. The preload gives `prompt-session.ts`,
-// which reads the project's declaration at import, the fixture project's host (HEY-74). Without it the block below points `AGENT_ORG_HOST` at the host file a
+// which reads the project's declaration at import, the fixture project's host (HEY-74). Without it the block below points `ATOMAUT_HOST` at the host file a
 // project carries (`A11IGN_CHECKOUT`) when the shell names none. Inside the project's own tree there is nothing to point at and nothing is set.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -15,8 +15,8 @@ const PROJECT = process.env.A11IGN_CHECKOUT ?? "/home/agent/repos/a11y-witness";
 // The project is found through the host file, never by counting directories up from `src`, which is the HOME directory in this repository.
 // Default it only when the file is there: a CI runner has no primary checkout, and a host path that does not exist throws at import.
 const PROJECT_HOST = join(PROJECT, ".agent-org/host.json");
-if (!process.env.AGENT_ORG_HOST && existsSync(PROJECT_HOST)) {
-  process.env.AGENT_ORG_HOST = PROJECT_HOST;
+if (!process.env.ATOMAUT_HOST && existsSync(PROJECT_HOST)) {
+  process.env.ATOMAUT_HOST = PROJECT_HOST;
 }
 const { senderName, resolveSender } = await import("./prompt-session.ts");
 

@@ -25,7 +25,7 @@
  * edit the baseline, and that file would be a B4 overlap between all of them. So the baseline only ever needs editing to LOWER it, by hand or by anyone who notices, and a RISE HAS
  * NO DOOR: nothing here can be satisfied by raising a number except raising it in `docs/gh-call-baseline.json`, which a reviewer sees as a plain rise.
  *
- * NO SECOND SCANNER. The tree is read through `buildInventory` and `judgedRoot` from `gh-call-inventory.ts`, so this shares the inventory's tree rule (`AGENT_ORG_TOOL_REPO`, test
+ * NO SECOND SCANNER. The tree is read through `buildInventory` and `judgedRoot` from `gh-call-inventory.ts`, so this shares the inventory's tree rule (`ATOMAUT_TOOL_REPO`, test
  * files and fixtures not counted) and the two cannot disagree about what a call is. `calls` is the sum of a file's shape counts.
  *
  * THE FIXTURE TREES NAME THE COMMAND THROUGH `COMMAND`, never as a literal call in this file's own source: `acceptance-commands.ts` reads a spawn of the quoted name as "this test

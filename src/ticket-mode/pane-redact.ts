@@ -25,8 +25,8 @@ const ANSI = /\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-Z
 /** `text` without its ANSI escapes. PURE. */
 export const stripAnsi = (text: string): string => text.replace(ANSI, "");
 
-/** The refusal `project-config.ts` throws when this process serves no project: its field is `AGENT_ORG_HOST`. Any other refusal is a project declaration that is wrong, and is thrown on. PURE. */
-export const servesNoProject = (err: unknown): boolean => err instanceof Error && err.name === "ProjectDeclarationRefusal" && (err as Error & { field?: unknown }).field === "AGENT_ORG_HOST";
+/** The refusal `project-config.ts` throws when this process serves no project: its field is `ATOMAUT_HOST`. Any other refusal is a project declaration that is wrong, and is thrown on. PURE. */
+export const servesNoProject = (err: unknown): boolean => err instanceof Error && err.name === "ProjectDeclarationRefusal" && (err as Error & { field?: unknown }).field === "ATOMAUT_HOST";
 
 /**
  * The instance's leak patterns: the tool's generic two and the project's own (`leakPatterns()`), imported on the first call; the generic two alone on a host that serves no project. THROWS a project declaration that

@@ -41,11 +41,11 @@ function outputOf(response: unknown): string {
 }
 
 /**
- * Append `pull` to the record in `ticketDir`, once: an address already there is not written again. Throws when the record cannot be written, and, while `AGENT_ORG_UNDER_TEST` is set (the rstest config sets it for every test worker and child),
+ * Append `pull` to the record in `ticketDir`, once: an address already there is not written again. Throws when the record cannot be written, and, while `ATOMAUT_UNDER_TEST` is set (the rstest config sets it for every test worker and child),
  * when `ticketDir` is inside the live state directory: nothing is written (A11-550, as A11-84's `writeGhWrapper` holds the real bin directory). A test takes its ticket folder from a temporary directory.
  */
 export function recordOpenedPull(ticketDir: string, pull: OpenedPull): void {
-  if (process.env.AGENT_ORG_UNDER_TEST !== undefined && insideLiveState(ticketDir)) {
+  if (process.env.ATOMAUT_UNDER_TEST !== undefined && insideLiveState(ticketDir)) {
     throw new Error(`${ticketDir} is in the board's live state directory, which a test run may not write: take the ticket folder from a temporary directory`);
   }
   if (readOpenedPulls(ticketDir).some(({ url }) => url === pull.url)) return;

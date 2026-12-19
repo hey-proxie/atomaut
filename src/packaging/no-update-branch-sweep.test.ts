@@ -12,10 +12,10 @@ import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 
-const AGENT_ORG_ROOT = fileURLToPath(new URL("../../", import.meta.url));
+const ATOMAUT_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const SCRIPT_NAME = "update-branch-sweep";
 /** This file must name the script to look for it, so it is excluded in CODE, with the reason, not by a list entry. */
-const SELF = relative(AGENT_ORG_ROOT, fileURLToPath(import.meta.url));
+const SELF = relative(ATOMAUT_ROOT, fileURLToPath(import.meta.url));
 const SCANNED = /^(src|host)\//;
 
 /** Every file under `root` that git knows -- tracked, or untracked-and-not-ignored, so a CI checkout copied in is still seen. */
@@ -32,13 +32,13 @@ function namingTheSweep(root: string, files: string[], exclude: string[] = []): 
 }
 
 test("#3047: no file under src/ or host/ imports or names the update-branch sweep, and the script is gone", () => {
-  const files = sourceFilesOf(AGENT_ORG_ROOT);
+  const files = sourceFilesOf(ATOMAUT_ROOT);
   assert.ok(files.includes(SELF), "the population must contain this very file, or the walk found nothing");
   assert.ok(files.length > 100, `the walk found ${files.length} files; a scan over a handful is not a scan of the tree`);
-  assert.deepEqual(namingTheSweep(AGENT_ORG_ROOT, files, [SELF]), [], "these files still name the deleted sweep");
+  assert.deepEqual(namingTheSweep(ATOMAUT_ROOT, files, [SELF]), [], "these files still name the deleted sweep");
   for (const gone of ["src/update-branch-sweep.mjs", "src/packaging/update-branch-sweep.test.ts",
     "src/packaging/update-branch-decision.test.ts"]) {
-    assert.equal(existsSync(join(AGENT_ORG_ROOT, gone)), false, `${gone} must not exist`);
+    assert.equal(existsSync(join(ATOMAUT_ROOT, gone)), false, `${gone} must not exist`);
   }
 });
 

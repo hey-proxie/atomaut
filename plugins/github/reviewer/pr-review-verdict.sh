@@ -197,11 +197,11 @@ attribute() {
 # review is the authority every reader checks first, and a claim left to expire costs one more reviewer's lease at most. Nothing is written when no instance is
 # named (a door run by hand).
 finish_claim() {
-  [[ -n "${AGENT_ORG_INSTANCE:-}" ]] || return 0
+  [[ -n "${ATOMAUT_INSTANCE:-}" ]] || return 0
   gh api --method POST "repos/$REPO/statuses/$PR_HEAD" --silent \
     -f state=success \
     -f "context=$CLAIM_CONTEXT" \
-    -f "description=$verdict by $AGENT_ORG_INSTANCE at $(date -u +%Y-%m-%dT%H:%M:%SZ)" || {
+    -f "description=$verdict by $ATOMAUT_INSTANCE at $(date -u +%Y-%m-%dT%H:%M:%SZ)" || {
     echo "pr-review-verdict: could not set the claim on #$n's head to the verdict; the review is posted, and the claim expires (A11-149)." >&2
     return 1
   }

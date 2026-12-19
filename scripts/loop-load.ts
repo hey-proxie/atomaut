@@ -103,7 +103,7 @@ export type Health = RequestHealthView | HealthView;
 type Result = Readonly<{ routes: readonly RouteTimes[]; health: Health | null; rounds: number; ghCalls: number; pass: boolean }>;
 
 /**
- * A throwaway instance of this checkout, answering on `port` to `key`: its environment (whose `AGENT_ORG_HOST` names its host file), the stand-in `gh`'s log, the log of the calls
+ * A throwaway instance of this checkout, answering on `port` to `key`: its environment (whose `ATOMAUT_HOST` names its host file), the stand-in `gh`'s log, the log of the calls
  * that have returned (a gated `gh` only; empty file or none while every call is held), how to open the gate (a no-op for a `gh` that sleeps) and how to stop it.
  */
 export type Throwaway = Readonly<{ port: number; key: string; dir: string; env: NodeJS.ProcessEnv; ghLog: string; herdrLog: string; ghDoneLog: string; releaseGh: () => void;
@@ -310,7 +310,7 @@ function throwaway(dir: string, port: number, uiPort: number, hold: GhHold, boar
   for (const program of ["gh", "tailscale", "herdr", "systemctl"]) chmodSync(join(stub, program), 0o755);
   const env = { ...process.env, [HOST_FILE_ENV]: hostPath, XDG_CONFIG_HOME: join(dir, "xdg"), PATH: `${stub}${delimiter}${process.env.PATH ?? ""}`,
     NODE_OPTIONS: [process.env.NODE_OPTIONS, `--import=${OFFLINE}`, ...(boardHold === null ? [] : [`--import=${HOLD_PRELOAD}`])].filter(Boolean).join(" "),
-    ...boardHold?.env, AGENT_ORG_TICK_MS: String(SWEEP_MS), AGENT_ORG_TRACKER_MS: String(SWEEP_MS), AGENT_ORG_FEEDBACK_MS: String(SWEEP_MS) };
+    ...boardHold?.env, ATOMAUT_TICK_MS: String(SWEEP_MS), ATOMAUT_TRACKER_MS: String(SWEEP_MS), ATOMAUT_FEEDBACK_MS: String(SWEEP_MS) };
   return { env, ghLog: join(dir, "gh.log"), herdrLog: join(dir, "herdr.log") };
 }
 

@@ -24,7 +24,7 @@ const HOST_FILE = join(SCRATCH, "host.json");
 writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join(SCRATCH, "bin"), primary: "fixture",
   projects: [{ id: "fixture", checkout: PROJECT }],
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
-process.env.AGENT_ORG_HOST = HOST_FILE;
+process.env.ATOMAUT_HOST = HOST_FILE;
 
 const { SIGNALS, FLEET_BUILD_MIXED_HOURS, FLEET_BUILD_INCIDENT_LINE } = await import("./org-health/thresholds.ts");
 const { fleetBuildMixedReading, readFleetBuildIncidents, orgHealthReadings, orgHealthOrders } = await import("./org-health/fleet-build-readings.ts");

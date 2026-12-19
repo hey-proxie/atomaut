@@ -45,7 +45,7 @@ jobs:
           git -C "$project" init -q
           git -C "$project" add -A
           git -C "$project" -c user.name=fixture -c user.email=fixture@example.invalid commit -q -m "the fixture project"
-          echo "AGENT_ORG_HOST=$project/.agent-org/host.json" >> "$GITHUB_ENV"
+          echo "ATOMAUT_HOST=$project/.agent-org/host.json" >> "$GITHUB_ENV"
       # The install is `suite`'s, version for version (ci.yml carries the reasons for the exact toolchain pin and for the binding).
       - name: Install the tool's dependencies
         run: |

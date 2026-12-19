@@ -1323,7 +1323,7 @@ export function remedy(drift: Finding[]): string {
       + "     packages/agent-org/host/ first.\n").join("")
     + (emptied.length === 0 ? "" : "     the project's units directory holds none of its units, so `host:install` would\n"
       + "     REMOVE every installed unit it does not ship (each listed as ORPHAN). Settle which\n"
-      + "     checkout this host serves (AGENT_ORG_HOST) first.\n")
+      + "     checkout this host serves (ATOMAUT_HOST) first.\n")
     + removes.map((d) => `     ${d.unit} would be DELETED, and this repository has no record of ever\n`
       + "     shipping it -- so nothing here knows what stops when it goes. Read it and its journal\n"
       + "     first, then ship it under packages/agent-org/host/ or confirm it is dead.\n").join("")

@@ -5,7 +5,7 @@
  * Three tests copied "the repository" by `relative(<src up four>, file)`, which in the monorepo held the tool and the
  * project's `.agent-org/` together. They are two trees now: the tool is this checkout and the project is `HOME_CHECKOUT`.
  * So the tool's files land under `<copyRoot>/packages/agent-org/`, the project's under `<copyRoot>/`, and the copied tool is told the
- * copy is its project by a `host.json` of its own (`AGENT_ORG_HOST`), the one way it learns where a project is. That file declares no `stateDir`,
+ * copy is its project by a `host.json` of its own (`ATOMAUT_HOST`), the one way it learns where a project is. That file declares no `stateDir`,
  * and the returned `HOME` is the copy, so a caller that names no `HOME` of its own still keeps the copy's state out of the machine's (HEY-96).
  */
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";

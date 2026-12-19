@@ -3,7 +3,7 @@
  * (#3233) THE PROJECT `host-units.test.ts` RUNS AGAINST: a temp directory built from `fixtures/host-units/`, made the tool's project BEFORE
  * the tool is imported.
  *
- * The tool resolves its project once, at import (`HOME_CHECKOUT`, from `$AGENT_ORG_HOST`), and `host-units.ts` derives its unit directory,
+ * The tool resolves its project once, at import (`HOME_CHECKOUT`, from `$ATOMAUT_HOST`), and `host-units.ts` derives its unit directory,
  * its `package.json` scripts and its declared keys from it. In CI that was a11ign's live checkout, so the file's verdict moved whenever a11ign
  * merged a unit, a script or a workflow -- and the file had four tests that failed outright anywhere the tool is not laid at
  * `<project>/packages/agent-org`. A fixture project makes both true at once: the tool's own templates are the only a11ign-independent input
@@ -42,9 +42,9 @@ function buildProject(): string {
   return root;
 }
 
-/** The fixture project's root, and the process's `$AGENT_ORG_HOST` for as long as this file runs. */
+/** The fixture project's root, and the process's `$ATOMAUT_HOST` for as long as this file runs. */
 export const PROJECT_ROOT = buildProject();
-process.env.AGENT_ORG_HOST = join(PROJECT_ROOT, ".agent-org/host.json");
+process.env.ATOMAUT_HOST = join(PROJECT_ROOT, ".agent-org/host.json");
 
 // A11-160: THE `gh` WRAPPER IS THE CODE HOST PLUGIN'S, so the code that installs and compares it asks the code host the process activated (`plugins/active.ts`). A test of the installing, comparing and
 // re-writing runs on the fake code host's wrapper, which renders a one-line text of the declared roles; the tests that are about the real wrapper are the GitHub plugin's, or hand it in as `wrapper`.

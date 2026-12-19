@@ -36,7 +36,7 @@ import { defaultRun } from "./work-gate/reads/read-memo-and-exit.ts"; // the gat
 /** The tool's root by this file's own location (`org-health.ts`'s `TOOL_ROOT`): the registry is read from the code that is running, not from the project's tree. */
 const TOOL_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
-/** The project's declaration files under `.agent-org/`; the host's `host.json` is read from `hostConfigPath()`, which `$AGENT_ORG_HOST` may move. */
+/** The project's declaration files under `.agent-org/`; the host's `host.json` is read from `hostConfigPath()`, which `$ATOMAUT_HOST` may move. */
 export const PROJECT_DECLARATIONS: readonly string[] = Object.freeze(["project.json", "decisions.json", "seats.json"]);
 /** The declarations a project may not have: `decisions.json` is absent for a project that switches nothing (`decision-provider.ts` reads absent as off) and `seats.json` for one with no seats. */
 const OPTIONAL_DECLARATIONS: readonly string[] = Object.freeze(["decisions.json", "seats.json"]);
@@ -113,7 +113,7 @@ export const readFlagSwitchesFor = (openRows: readonly OpenRow[] | null, deps: O
  * `src/` could not be listed. A tree that holds NO flag is `unknown` too, not clean: this registry has held seven or more since 2026-10-12, so none found is a walk that did not work
  * (`copyDriftReading`'s rule for an empty discovery).
  * @param projectRoot the settings root whose `.agent-org/` holds the project's declarations (the checkout unless the host keeps them apart, HEY-2)
- * @param hostPath the host declaration, `$AGENT_ORG_HOST` or the file beside the checkout
+ * @param hostPath the host declaration, `$ATOMAUT_HOST` or the file beside the checkout
  * @param canary the canary state, or `{ unknown }` when it could not be read; by default the file `machinery-flag.ts` reads
  * @param openRows the open rows (`readOpenRows`), or `null` when the read was refused
  * @param now the time of the read, in epoch milliseconds
@@ -132,7 +132,7 @@ export function readFlagLedger({ toolRoot = TOOL_ROOT, projectRoot = HOME_SETTIN
     try {
       text = read(path);
     } catch (cause) {
-      // An optional file that is not there holds no key. A REQUIRED one that is missing is a wrong path (`$AGENT_ORG_HOST` unset or stale), and reading it as "no key" would name every flag.
+      // An optional file that is not there holds no key. A REQUIRED one that is missing is a wrong path (`$ATOMAUT_HOST` unset or stale), and reading it as "no key" would name every flag.
       if (optional && (cause as NodeJS.ErrnoException)?.code === "ENOENT") continue;
       return { unknown: `${path} could not be read (${String((cause as Error)?.message ?? cause).split("\n")[0].slice(0, 160)}), so no flag is known unset` };
     }

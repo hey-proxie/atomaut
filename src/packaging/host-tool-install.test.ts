@@ -182,7 +182,7 @@ test("#2793 + #2974: with `tool` set, THREE lines are decision 3's, ONE is the h
     ], "the three lines that leave");
     assert.deepEqual(linesOnlyIn(installed, plain), [
       "WorkingDirectory=" + dirs.tool,
-      `Environment=AGENT_ORG_HOST=${dirs.widgets}/.agent-org/host.json`,
+      `Environment=ATOMAUT_HOST=${dirs.widgets}/.agent-org/host.json`,
       "ExecStartPre=-" + TOOL_UPDATE_EXEC,
       `ExecStartPre=-/usr/bin/env -C ${dirs.widgets} npm run widgets:update`,
       "ExecStart=%h/.local/bin/node --import=./src/lib/crash-exit.ts src/work-tick.ts",
@@ -205,12 +205,12 @@ test("HEY-2: settings kept APART from the checkout -- the beforeTick is read fro
       ["ExecStartPre=-" + TOOL_UPDATE_EXEC, `ExecStartPre=-/usr/bin/env -C ${dirs.widgets} npm run settings:update`],
       "the settings folder's beforeTick, run in the checkout it moves (the checkout holds no `.agent-org/` at all)");
     const hostFile = "/home/acme/.agent-org/host.json";
-    const env = { ...process.env, AGENT_ORG_HOST: hostFile };
+    const env = { ...process.env, ATOMAUT_HOST: hostFile };
     const board = shippedUnitText("acme-board-report.service", { host, units: ACME_UNITS, env }) ?? "";
-    assert.match(board, new RegExp(`^Environment=AGENT_ORG_PROJECT=${settings}/\\.agent-org/project\\.json$`, "m"), "the dispatcher reads the declaration in the settings folder");
+    assert.match(board, new RegExp(`^Environment=ATOMAUT_PROJECT=${settings}/\\.agent-org/project\\.json$`, "m"), "the dispatcher reads the declaration in the settings folder");
     assert.match(board, /^Environment=GH_REPO=acme\/widgets$/m, "and the repository it names from there");
     const tick = shippedUnitText("acme-work-tick.service", { host, units: ACME_UNITS, env }) ?? "";
-    assert.equal(tick.match(/^Environment=AGENT_ORG_HOST=.*$/gm)?.join("\n"), `Environment=AGENT_ORG_HOST=${hostFile}`,
+    assert.equal(tick.match(/^Environment=ATOMAUT_HOST=.*$/gm)?.join("\n"), `Environment=ATOMAUT_HOST=${hostFile}`,
       "the units name the host file the installer read, never one in the repository, which holds none");
   });
 });
@@ -273,7 +273,7 @@ test("#2974: with `tool` set, every shipped service runs from the tool's checkou
       assert.ok(installed.includes(`WorkingDirectory=${dirs.tool}`), `${name} runs from the tool: ${installed.join(" | ")}`);
       assert.deepEqual(installed.filter((line) => line.includes("packages/agent-org")), [], `${name} names a path inside the monorepo copy`);
       assert.doesNotMatch(serviceOf(toolHost, name), /packages\/agent-org/, `${name}: not even in a comment, because \`systemctl cat\` shows comments and #2974's done-when 1 reads it`);
-      assert.ok(installed.includes(`Environment=AGENT_ORG_HOST=${dirs.widgets}/.agent-org/host.json`),
+      assert.ok(installed.includes(`Environment=ATOMAUT_HOST=${dirs.widgets}/.agent-org/host.json`),
         `${name} must say where the host's declaration is: a tool run from its own checkout refuses without it`);
     }
     assert.ok(nonComment(serviceOf(plainHost, "work-tick")).some((line) => line.includes("packages/agent-org")),
@@ -289,8 +289,8 @@ test("#2974: the prune and the board report take their project from the checkout
       `the prune is handed the repository it prunes (its cwd is the tool's now): ${prune.join(" | ")}`);
     const report = nonComment(serviceOf(toolHost, "board-report"));
     assert.ok(report.includes("ExecStart=/usr/bin/bash plugins/github/host/board-report-dispatch.sh"));
-    assert.ok(report.includes(`Environment=AGENT_ORG_PROJECT=${dirs.widgets}/.agent-org/project.json`),
-      "the dispatcher reads the project's declaration from $AGENT_ORG_PROJECT, which its default would otherwise look for in the tool's directory");
+    assert.ok(report.includes(`Environment=ATOMAUT_PROJECT=${dirs.widgets}/.agent-org/project.json`),
+      "the dispatcher reads the project's declaration from $ATOMAUT_PROJECT, which its default would otherwise look for in the tool's directory");
     const timer = shippedUnitText("acme-work-tick.timer", { host: toolHost, units: ACME_UNITS });
     assert.equal(timer, shippedUnitText("acme-work-tick.timer", { host: hostAt(dirs, {}), units: ACME_UNITS }), "a timer names no path of its own, so the tool form leaves it alone");
   });

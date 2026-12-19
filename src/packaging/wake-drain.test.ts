@@ -18,7 +18,7 @@ import { startedPanes } from "./started-pane.ts";
 
 // --- (#3233) THE PROJECT THIS FILE RUNS AGAINST IS A RECORDED ONE, NOT A11IGN'S CHECKOUT ---
 //
-// Every reader below resolves the project it serves from `$AGENT_ORG_HOST` AT IMPORT (`HOME_CHECKOUT`), and without it the layout answers a11ign's live
+// Every reader below resolves the project it serves from `$ATOMAUT_HOST` AT IMPORT (`HOME_CHECKOUT`), and without it the layout answers a11ign's live
 // checkout: its `sessions.json`, its declaration, its `package.json`. A verdict that moves when a11ign merges is not a verdict about this tool (agent-org #77
 // and #79). So the host file is set FIRST and the tool is imported AFTER it, dynamically, and the project is `fixtures/wake-drain/project`, copied into a
 // temp directory so no `git` the tool asks resolves to the repository this file sits in. The children it spawns inherit the variable.
@@ -41,7 +41,7 @@ const HOST_FILE = join(FIXTURE_DIR, "host.json");
 writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: FIXTURE_DIR, binDir: join(FIXTURE_DIR, "bin"), primary: "fixture",
   projects: [{ id: "fixture", checkout: PROJECT }],
   gh: { workers: join(FIXTURE_DIR, "workers"), leads: join(FIXTURE_DIR, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
-process.env.AGENT_ORG_HOST = HOST_FILE;
+process.env.ATOMAUT_HOST = HOST_FILE;
 
 const { homeProjectDeclaration } = await import("../project-config.ts");
 const { copyToolAndProject, importClosure, toolFile } = await import("./copied-tool-fixture.ts");

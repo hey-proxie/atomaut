@@ -22,7 +22,7 @@ test("the throwaway host file loads through the settings reader, with the two po
 
 test("the throwaway host file is read by readTicketSettings from the path the environment names", () => {
   const text = JSON.stringify(captureHost(FACTS));
-  const settings = readTicketSettings({ AGENT_ORG_HOST: "/tmp/cap/host.json" }, () => text, "/home/me");
+  const settings = readTicketSettings({ ATOMAUT_HOST: "/tmp/cap/host.json" }, () => text, "/home/me");
   assert.equal(settings.uiPort, 47902);
 });
 

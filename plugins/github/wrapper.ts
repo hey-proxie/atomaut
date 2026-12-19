@@ -8,7 +8,7 @@
 // or unauthenticated (agent-org#1738's two verdicts did not post). The rendering came from a host declaration that named no App, and the tick wrote it over a wrapper that named four. So
 // every path that puts this file on the host asks `refusal`, which refuses when the text it would write holds no App while the host declares one, when it would drop the Apps the installed copy names
 // (unless `allowNoApps` says the host really dropped them), or when it runs its minter from a temporary directory, which is a scratch checkout's. A test run may not write the real home's bin
-// directory at all (`AGENT_ORG_UNDER_TEST`, set by the rstest config).
+// directory at all (`ATOMAUT_UNDER_TEST`, set by the rstest config).
 //
 // IT IMPORTS NODE'S MODULES AND CORE'S TYPES ONLY (ADR 0001). The minter and the authoring switch are run by the wrapper as programs (`app-token.ts`, `author-flag.ts`), found in this folder: under the
 // installed tool's checkout when the host names one, else under the primary project's own `packages/agent-org`.
@@ -237,7 +237,7 @@ function valuesOf({ place, accounts, identity }: WrapperInputs): Record<string, 
  *   4. the text names no App while the host declares `github-apps` roles (the render is broken, or the declaration is not the host's);
  *   5. the text names no App and the installed copy names some, unless `allowNoApps` (the downgrade: the incident's case, which `host:install --allow-no-apps` takes).
  */
-function refusalOf({ target, text, installed, allowNoApps, under = process.env.AGENT_ORG_UNDER_TEST === "1", realBin = realBinDirectory() }: WrapperWrite, declared: readonly string[]): string | null {
+function refusalOf({ target, text, installed, allowNoApps, under = process.env.ATOMAUT_UNDER_TEST === "1", realBin = realBinDirectory() }: WrapperWrite, declared: readonly string[]): string | null {
   if (under && isInside(realBin, target)) {
     return "a test run may not write the real home's bin directory: a test takes its bin directory from a fixture";
   }

@@ -58,7 +58,7 @@ function scratchProject(): { checkout: string; hostFile: string } {
 /** Runs `expression` (which may await an import of the module) in a child whose project is `hostFile`'s, and returns what it printed as JSON. */
 function inChild(hostFile: string, expression: string): unknown {
   const result = spawnSync(process.execPath, ["--input-type=module", "-e", `console.log(JSON.stringify(await (${expression})))`],
-    { cwd: HERE, encoding: "utf8", env: { ...process.env, AGENT_ORG_HOST: hostFile } });
+    { cwd: HERE, encoding: "utf8", env: { ...process.env, ATOMAUT_HOST: hostFile } });
   assert.equal(result.status, 0, `the child died:\n${result.stderr}`);
   return JSON.parse(result.stdout);
 }
@@ -91,7 +91,7 @@ test("POSITIVE CONTROL: a project that lacks the file makes the module FAIL nami
   const { checkout, hostFile } = scratchProject();
   rmSync(join(checkout, "package.json"));
   const result = spawnSync(process.execPath, ["--input-type=module", "-e", `console.log(await (${renderedDocumentHas(MARKER)}))`],
-    { cwd: HERE, encoding: "utf8", env: { ...process.env, AGENT_ORG_HOST: hostFile } });
+    { cwd: HERE, encoding: "utf8", env: { ...process.env, ATOMAUT_HOST: hostFile } });
   assert.notEqual(result.status, 0, "the document rendered with the project's manifest gone");
   assert.ok(result.stderr.includes(join(checkout, "package.json")), `the missing file is not named:\n${result.stderr}`);
 });

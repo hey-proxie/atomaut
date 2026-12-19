@@ -32,7 +32,7 @@ test("A11-279: a run's private TMPDIR is named by its id alone under the base, r
 
 test("A11-279: runEnvOf carries TMPDIR under the base for a ticket's run and for a batch's run, and none when the pool gives runs no base", () => {
   const entry = { ticket: { key: "A11-1", branch: "a11-1" } } as Pick<Entry, "batch" | "ticket">;
-  assert.deepEqual(runEnvOf({ hostFile: "/h.json", runTmpBase: "/base" }, entry), { AGENT_ORG_TICKET: "A11-1", AGENT_ORG_TICKET_BRANCH: "a11-1", AGENT_ORG_TICKET_HOST: "/h.json", TMPDIR: "/base/run-t-A11-1" });
+  assert.deepEqual(runEnvOf({ hostFile: "/h.json", runTmpBase: "/base" }, entry), { ATOMAUT_TICKET: "A11-1", ATOMAUT_TICKET_BRANCH: "a11-1", ATOMAUT_TICKET_HOST: "/h.json", TMPDIR: "/base/run-t-A11-1" });
   assert.deepEqual(runEnvOf({ hostFile: undefined, runTmpBase: "/base" }, { ...entry, batch: "b-1" }), { TMPDIR: "/base/run-t-b-1" });
   assert.equal("TMPDIR" in runEnvOf({ hostFile: "/h.json" }, entry), false);
   assert.equal("A11Y_PRIVATE_TMP_RUN" in runEnvOf({ hostFile: "/h.json", runTmpBase: "/base" }, entry), false, "the pane gets no test-run marker, so step 1's guard still applies only under rstest");
@@ -76,7 +76,7 @@ test("A11-279: a directory that cannot be made starts the run without a TMPDIR r
   const base = tmpDir("run-isolation-");
   writeFileSync(join(base, "a-file"), "");
   const run = await liveRuns(["NBF-1"], join(base, "a-file"));
-  assert.deepEqual(createdWith(run.herdr.calls).map((env) => ["TMPDIR" in env, env.AGENT_ORG_TICKET]), [[false, "NBF-1"]]);
+  assert.deepEqual(createdWith(run.herdr.calls).map((env) => ["TMPDIR" in env, env.ATOMAUT_TICKET]), [[false, "NBF-1"]]);
   assert.equal(run.entry("NBF-1").phase, "running");
 });
 
@@ -93,7 +93,7 @@ test("A11-279: herdr restores both panes without their environment: each run is 
   await run.advance(30_000);
   for (const key of ["NBF-1", "NBF-2"] as const) {
     assert.equal(run.herdr.envs.get(run.entry(key).pane ?? "")?.TMPDIR, join(base, `run-t-${key}`), `${key}: TMPDIR inside the restored pane`);
-    assert.equal(run.herdr.envs.get(run.entry(key).pane ?? "")?.AGENT_ORG_TICKET, key);
+    assert.equal(run.herdr.envs.get(run.entry(key).pane ?? "")?.ATOMAUT_TICKET, key);
   }
   assert.equal(createdWith(run.herdr.calls).length - before, 2);
   assert.deepEqual(readdirSync(base).toSorted(), ["run-t-NBF-1", "run-t-NBF-2"], "no second directory for the restored run, and the first is not swept from under it");

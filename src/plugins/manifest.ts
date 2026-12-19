@@ -412,7 +412,7 @@ export type OnboardStepDeps = PluginDeps & Readonly<{
   writeFile: (path: string, text: string) => void;
   platform: NodeJS.Platform;
   home: string;
-  /** `<AGENT_ORG_HOME>`: where onboard keeps what it writes for the machine. */
+  /** `<ATOMAUT_HOME>`: where onboard keeps what it writes for the machine. */
   agentOrgHome: string;
   /** The settings a person named on the command line for this plugin (`--linear-keychain`, `--linear-key-file`), by setting name; absent when none was named. */
   flags: PluginSettings;

@@ -88,7 +88,7 @@ test("HEY-50: a stall from before the record began is not in it, and the record 
 
 test("HEY-50: the doctor reads the record of A11-364 from the state folder only: no host file means nothing is read, and no key, fetch or port is asked", () => {
   const asked: string[] = [];
-  const reads = readSpans({ AGENT_ORG_HOST: "/no/such/host.json" }, (file) => { asked.push(file); return JSON.stringify(watched(NOW - 8 * DAY, NOW)); });
+  const reads = readSpans({ ATOMAUT_HOST: "/no/such/host.json" }, (file) => { asked.push(file); return JSON.stringify(watched(NOW - 8 * DAY, NOW)); });
   assert.equal(reads.find(({ check }) => check.check === "A11-364#1")!.read.kind, "none");
   assert.deepEqual(asked, []);
   assert.deepEqual(spanRows(reads, NOW).filter(({ name }) => name === "A11-364 record").map(({ detail }) => detail), ["not recorded yet: the record begins at the release that keeps it"]);

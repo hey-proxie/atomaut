@@ -132,7 +132,7 @@ test("the QUIET tick (nothing offered, nothing queued) ends a deferral that went
     const wake = join(dirname(fileURLToPath(import.meta.url)), "wake.ts");
     writeFileSync(join(dir, "wake-deferred"), `${KEY}\t${T0}\n`);
     // No herdr is asked: the quiet exit comes before the roster is read, so this is the whole entry run for real against a scratch ledger directory.
-    const ran = spawnSync(process.execPath, [wake, `--ledger=${join(dir, "wake-ledger")}`], { input: "", encoding: "utf8", env: { ...process.env, HOME: dir, AGENT_ORG_HOST: hostFileWithoutStateDir() } });
+    const ran = spawnSync(process.execPath, [wake, `--ledger=${join(dir, "wake-ledger")}`], { input: "", encoding: "utf8", env: { ...process.env, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir() } });
     assert.equal(ran.status, 0, ran.stderr);
     const [span, ...rest] = parseDeferralLog(logOf(dir));
     assert.deepEqual([span.key, span.startMs, span.how, rest.length], [KEY, T0, "gone", 0]);

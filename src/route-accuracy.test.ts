@@ -258,7 +258,7 @@ test("the CLI with no provider decisions says so, and a log it cannot read is no
   const dir = tmpDirForFile("route-accuracy-");
   const empty = join(dir, "empty-decisions");
   writeFileSync(empty, "");
-  const ran = spawnSync(process.execPath, [CLI, `--log=${empty}`], { encoding: "utf8", env: { ...process.env, AGENT_ORG_HOST: "" } });
+  const ran = spawnSync(process.execPath, [CLI, `--log=${empty}`], { encoding: "utf8", env: { ...process.env, ATOMAUT_HOST: "" } });
   assert.equal(ran.status, 0, ran.stderr);
   assert.equal(ran.stdout.trim(), "no provider decisions in the log");
   const unreadable = spawnSync(process.execPath, [CLI, `--log=${dir}`], { encoding: "utf8" });
@@ -266,8 +266,8 @@ test("the CLI with no provider decisions says so, and a log it cannot read is no
   assert.match(unreadable.stderr, /CANNOT READ: the decision log could not be read/);
 });
 
-// The real criteria need the host's checkout to be imported, so this one runs where AGENT_ORG_HOST is set and says so where it is not.
-test("the real criteria give five levels of two examples each, and the held-out rows the row names", { skip: process.env.AGENT_ORG_HOST ? false : "AGENT_ORG_HOST is unset: engineer-route.ts cannot be imported" }, async () => {
+// The real criteria need the host's checkout to be imported, so this one runs where ATOMAUT_HOST is set and says so where it is not.
+test("the real criteria give five levels of two examples each, and the held-out rows the row names", { skip: process.env.ATOMAUT_HOST ? false : "ATOMAUT_HOST is unset: engineer-route.ts cannot be imported" }, async () => {
   const route = await import("./engineer-route.ts");
   const view = criteriaOf({ score: route.SCORE_LEVEL_DATA, others: [route.MECHANICAL_DATA.yes, route.MECHANICAL_DATA.no, route.SUBSYSTEMS_DATA.yes, route.SUBSYSTEMS_DATA.no, route.DEBUGGING_DATA.yes, route.DEBUGGING_DATA.no] });
   assert.equal(view.scoreExamples.length, 5);

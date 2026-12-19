@@ -44,7 +44,7 @@ const DRAIN_WAIT_MS = 150 * SECOND_MS;
 function layoutOf(dir: string) {
   const org = join(dir, "org");
   return {
-    dir, org, tool: toolDir({ AGENT_ORG_HOME: org }, join(dir, "home")), remote: join(dir, "remote"), state: join(dir, "state"), stub: join(dir, "stub"), hostPath: join(dir, "host.json"),
+    dir, org, tool: toolDir({ ATOMAUT_HOME: org }, join(dir, "home")), remote: join(dir, "remote"), state: join(dir, "state"), stub: join(dir, "stub"), hostPath: join(dir, "host.json"),
     queuePath: join(dir, "state", "tickets", "queue.json"), panePid: join(dir, "pane.pid"), pids: join(dir, "services.json"), ports: join(dir, "ports.json"), log: join(dir, "update.log"),
   };
 }
@@ -66,14 +66,14 @@ const install: Exec = (_file, _args, options) => {
 const OFFLINE = { releases: () => null, exec: () => { throw new Error("no network in this check"); } };
 
 const servicesEnv = (layout: Layout): NodeJS.ProcessEnv => ({
-  ...process.env, AGENT_ORG_HOME: layout.org, [HOST_FILE_ENV]: layout.hostPath, HOME: join(layout.dir, "home"), XDG_CONFIG_HOME: join(layout.dir, "xdg"), PATH: `${layout.stub}${delimiter}${process.env.PATH ?? ""}`,
+  ...process.env, ATOMAUT_HOME: layout.org, [HOST_FILE_ENV]: layout.hostPath, HOME: join(layout.dir, "home"), XDG_CONFIG_HOME: join(layout.dir, "xdg"), PATH: `${layout.stub}${delimiter}${process.env.PATH ?? ""}`,
 });
 
 const portsOf = (layout: Layout): { port: number; uiPort: number } => JSON.parse(readFileSync(layout.ports, "utf8")) as { port: number; uiPort: number };
 
 /** `update()` as the command runs it: under the update lock, with the real build, swap and drain, and the services restarted by stopping both, holding them down, and starting both on `current`. */
 function applyUpdate(layout: Layout, downMs: number): void {
-  const env = { AGENT_ORG_HOME: layout.org } as NodeJS.ProcessEnv;
+  const env = { ATOMAUT_HOME: layout.org } as NodeJS.ProcessEnv;
   const git = mirrorGit(layout.tool);
   const drainFile = drainPath(env, join(layout.dir, "home"));
   let restarted = false;
@@ -214,7 +214,7 @@ async function breakingUpdate(layout: Layout, page: Page, pane: ChildProcess, re
   const reported = await reportedBy(layout, 2);
   expectThat("HEY-22: and the page told the board that update too: Runs, v0.280.0 to v0.281.0, Updating and Back", reported, (held) => held.page === "Runs" && held.from === "v0.280.0" && held.to === "v0.281.0" && held.views.join() === "updating,back" && inOrder(held));
   await reloaded(page);
-  const drain = readDrain(drainPath({ AGENT_ORG_HOME: layout.org } as NodeJS.ProcessEnv, join(layout.dir, "home"))).kind;
+  const drain = readDrain(drainPath({ ATOMAUT_HOME: layout.org } as NodeJS.ProcessEnv, join(layout.dir, "home"))).kind;
   expectThat("the page reloads, with no banner and no card; the drain record is gone", [await page.locator(".drain-banner").count(), await page.locator(".updating-card").count(), drain], ([banner, card, kind]) => banner === 0 && card === 0 && kind === "none");
   expectThat("the breaking update finished (exit 0), and the instance runs v0.281", [await applying, (await queueOf(layout)).update.version], ([status, version]) => status === 0 && version === "v0.281.0");
 }
@@ -274,7 +274,7 @@ const inOrder = (report: PageReport): boolean => [report.updatingAt, report.slow
 /** What `ticket:page-reports --json` of the version folder `version` says, for the throwaway host of `layout`, which holds no board key in its environment. */
 function pageReportsOf(layout: Layout, version: string): { running: string | null; last: { pages: PageReport[] } | null } {
   const bin = join(layout.tool, "versions", version, "src", "bin.ts");
-  const ran = spawnSync(process.execPath, [bin, "ticket:page-reports", "--json"], { env: { ...servicesEnv(layout), AGENT_ORG_TICKET_HOST: layout.hostPath }, encoding: "utf8" });
+  const ran = spawnSync(process.execPath, [bin, "ticket:page-reports", "--json"], { env: { ...servicesEnv(layout), ATOMAUT_TICKET_HOST: layout.hostPath }, encoding: "utf8" });
   return JSON.parse(ran.stdout) as ReturnType<typeof pageReportsOf>;
 }
 

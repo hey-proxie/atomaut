@@ -84,7 +84,7 @@ const floorText = (floor: ConfidenceRow["floor"]): string =>
 const WINDOW_UNITS: Readonly<Record<string, number>> = { m: MS_PER_MINUTE, h: MS_PER_HOUR, d: MS_PER_DAY };
 
 // THE HOST IS IMPORTED WHEN THE CLI NEEDS IT, NOT AT THE TOP. The modules that know the host resolve its checkout on import, so a top-level import would make the reading itself (and its test)
-// refuse on a machine with no `AGENT_ORG_HOST` for a question that is only about lines it is handed.
+// refuse on a machine with no `ATOMAUT_HOST` for a question that is only about lines it is handed.
 
 const EXIT = { REPORTED: 0, CANNOT_ASK: 2 };
 

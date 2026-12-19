@@ -162,11 +162,11 @@ function withUnreadableRecordRepo(check: () => void): void {
 }
 
 function withoutHostInEnvironment(check: () => void): void {
-  const host = process.env.AGENT_ORG_HOST;
+  const host = process.env.ATOMAUT_HOST;
   try {
-    delete process.env.AGENT_ORG_HOST;
+    delete process.env.ATOMAUT_HOST;
     check();
   } finally {
-    if (host !== undefined) process.env.AGENT_ORG_HOST = host;
+    if (host !== undefined) process.env.ATOMAUT_HOST = host;
   }
 }

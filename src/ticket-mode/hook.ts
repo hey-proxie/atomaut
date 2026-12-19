@@ -194,7 +194,7 @@ const BOARD_FILINGS_ROUTE_REFUSAL: Refusal = { pattern: calledRoute("filings(?:\
 /**
  * `atomaut mcp` (A11-467) is the person's: it drives the board with their key. A run may not START it: the launcher (`atomaut mcp`, also behind `env`, `exec`, `npx`, `pnpm exec`, `timeout` or `ssh <host>`),
  * `bin.ts mcp`, or its file run by node or tsx, each where a command begins (the start of a line, or after `;`, `&`, `|`, `(`, a backquote or `$(`). A command that only NAMES it (a commit message, a pull request title, a
- * grep of the README, `git add src/mcp/server.ts`) is let through. Nor may a run call its tools ({@link isBoardMcpTool}). The server also refuses to start under `AGENT_ORG_TICKET`; these are the hook's two locks of three.
+ * grep of the README, `git add src/mcp/server.ts`) is let through. Nor may a run call its tools ({@link isBoardMcpTool}). The server also refuses to start under `ATOMAUT_TICKET`; these are the hook's two locks of three.
  */
 const BOARD_MCP_WHY = "atomaut mcp acts with the person's board key, so a run never starts it or calls its tools";
 const COMMAND_START = String.raw`(?:^|[;&|(\x60]|\$\()\s*`;

@@ -27,7 +27,7 @@ after(() => rmSync(SCRATCH, { recursive: true, force: true }));
 const PROJECT = join(SCRATCH, "project");
 cpSync(fileURLToPath(new URL("./packaging/fixtures/row-claim-file-overlap-rule/project", import.meta.url)), PROJECT, { recursive: true });
 const HOST_FILE = join(SCRATCH, "host.json");
-process.env.AGENT_ORG_HOST = HOST_FILE;
+process.env.ATOMAUT_HOST = HOST_FILE;
 declare("on");
 for (const dir of ["packages", "scripts", "docs", ".github", ".claude"]) {
   mkdirSync(join(PROJECT, dir), { recursive: true });
@@ -114,7 +114,7 @@ function fakeGh(world: World): WatchedCall[] {
   substituteCodeHost(watched.host);
   return watched.calls;
 }
-/** The host declaration with the emergency option ON, OFF, or absent. Read at each call (`hostConfigPath` reads `$AGENT_ORG_HOST` then), so a test sets it. */
+/** The host declaration with the emergency option ON, OFF, or absent. Read at each call (`hostConfigPath` reads `$ATOMAUT_HOST` then), so a test sets it. */
 function declare(option: "on" | "off" | "absent") {
   const emergencyPriority = option === "absent" ? {} : { emergencyPriority: { enabled: option === "on" } };
   writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join(SCRATCH, "bin"), primary: "fixture",

@@ -19,8 +19,8 @@ const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "src
 const PROJECT = process.env.A11IGN_CHECKOUT ?? "/home/agent/repos/a11y-witness";
 // The project is found through the host file, never by counting directories up from `src`. Default it only when the file is there: a CI runner has no primary checkout.
 const PROJECT_HOST = join(PROJECT, ".agent-org/host.json");
-if (!process.env.AGENT_ORG_HOST && existsSync(PROJECT_HOST)) {
-  process.env.AGENT_ORG_HOST = PROJECT_HOST;
+if (!process.env.ATOMAUT_HOST && existsSync(PROJECT_HOST)) {
+  process.env.ATOMAUT_HOST = PROJECT_HOST;
 }
 
 const TRACKER = "a11ign/a11ign";

@@ -70,7 +70,7 @@ Only now take the old path away. Each removal below keeps a copy, so each can be
 
 A ticket-only host is a host file with a `tickets` block, no `primary` and no projects. It has no project, so it has no `project.json`, no roster and no `work-tick`: [Steps 1 to 4](#step-1-ship-the-plugin-alongside-disabled) name `project.json` and apply to a host with a project. On a ticket-only host their order and their checks hold, with the changes below. The Shortcuts and Voice Control parts of Steps 1, 2 and 4 are the same on any host, because they are on your Mac.
 
-**Where messaging is set.** It is the `tickets.messaging` key of the host file (`$AGENT_ORG_HOST`), where a project's is `messaging` in `project.json`. `atomaut plugin install voice` writes it, with `host.json.bak` beside the file, and `atomaut plugin config voice speak=false` and the rest of Step 2's and Step 3's settings change it the same way. Add `"liveDelivery": ["liaison"]` to it, as Step 2 says: without it, what you say while the liaison works waits until the liaison is free. The key looks like this:
+**Where messaging is set.** It is the `tickets.messaging` key of the host file (`$ATOMAUT_HOST`), where a project's is `messaging` in `project.json`. `atomaut plugin install voice` writes it, with `host.json.bak` beside the file, and `atomaut plugin config voice speak=false` and the rest of Step 2's and Step 3's settings change it the same way. Add `"liveDelivery": ["liaison"]` to it, as Step 2 says: without it, what you say while the liaison works waits until the liaison is free. The key looks like this:
 
 ```json
 "tickets": { "messaging": { "provider": "voice", "enabled": true, "liveDelivery": ["liaison"] } }

@@ -90,14 +90,14 @@ test("A11-217: a tool folder that cannot be read leaves /api/queue answering, wi
 });
 
 test("A11-217: with no seam, the board reads the tool folder of its own home, and a home with no tool folder (a checkout install) names no target", async () => {
-  const kept = process.env.AGENT_ORG_HOME;
-  process.env.AGENT_ORG_HOME = tmpDir("ticket-next-home-");
+  const kept = process.env.ATOMAUT_HOME;
+  process.env.ATOMAUT_HOME = tmpDir("ticket-next-home-");
   try {
     const { api } = boardWith(undefined);
     const [, queue] = await api("GET", "/api/queue", {}) as [number, any];
     assert.equal(queue.update.next, null);
   } finally {
-    if (kept === undefined) delete process.env.AGENT_ORG_HOME;
-    else process.env.AGENT_ORG_HOME = kept;
+    if (kept === undefined) delete process.env.ATOMAUT_HOME;
+    else process.env.ATOMAUT_HOME = kept;
   }
 });

@@ -72,7 +72,7 @@ async function freePort(): Promise<number> {
 
 function scratchBoard(machine: ReturnType<typeof scratchMachine>, port: number): ReturnType<typeof createBoard> {
   const settings = parseTicketSettings({ clones: { "demo-app": join(machine.home, "repos", "demo-app") }, stateDir: join(machine.home, "state"), tickets: { port } });
-  const deps: BoardDeps = { settings, source: createFakeTracker([]), codeHost: createFakeCodeHost(), key: TOKEN, hostPath: machine.env.AGENT_ORG_HOST,
+  const deps: BoardDeps = { settings, source: createFakeTracker([]), codeHost: createFakeCodeHost(), key: TOKEN, hostPath: machine.env.ATOMAUT_HOST,
     queuePath: join(machine.home, "queue.json"), choicePath: join(machine.home, "choice.json"), plugins: { version: "v-demo" } };
   return createBoard(deps);
 }
@@ -86,7 +86,7 @@ async function serveBoard(board: ReturnType<typeof createBoard>, port: number): 
 /** Points this process's environment at the scratch `machine`. @returns the PATH and HOME to put back */
 function enterMachine(machine: ReturnType<typeof scratchMachine>): { PATH: string | undefined; HOME: string | undefined } {
   const saved = { PATH: process.env.PATH, HOME: process.env.HOME };
-  Object.assign(process.env, { PATH: machine.env.PATH, HOME: machine.home, AGENT_ORG_HOME: machine.state, AGENT_ORG_HOST: machine.env.AGENT_ORG_HOST });
+  Object.assign(process.env, { PATH: machine.env.PATH, HOME: machine.home, ATOMAUT_HOME: machine.state, ATOMAUT_HOST: machine.env.ATOMAUT_HOST });
   return saved;
 }
 
@@ -125,7 +125,7 @@ function scratchMachine() {
   const stub = join(home, "linear-stub.mjs");
   writeFileSync(stub, LINEAR_STUB);
   // `bin.ts` starts the command as a process of its own, so the stub reaches it through NODE_OPTIONS and not as an argument of the first.
-  const env = { HOME: home, AGENT_ORG_HOME: state, AGENT_ORG_HOST: join(state, "host.json"), PATH: `${bin}:${process.env.PATH ?? ""}`, USER: "demo", LANG: "C", NODE_OPTIONS: `--import=${stub}` };
+  const env = { HOME: home, ATOMAUT_HOME: state, ATOMAUT_HOST: join(state, "host.json"), PATH: `${bin}:${process.env.PATH ?? ""}`, USER: "demo", LANG: "C", NODE_OPTIONS: `--import=${stub}` };
   const run = (...args: string[]) => spawnSync(process.execPath, [BIN, ...args], { env, encoding: "utf8", timeout: 120_000, stdio: ["ignore", "pipe", "pipe"] });
   /** The machine-wide calls the scratch run made, one per line. */
   const calls = () => readFileSync(log, "utf8").split("\n").filter((line) => line !== "");

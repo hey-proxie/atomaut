@@ -389,7 +389,7 @@ function withStubbedHold(state: HoldStubState, ...argv: string[]) {
     const spawned = spawnSync(process.execPath, [PR_HOLD_CLI, PR, ...argv],
       { encoding: "utf8", env: { PATH: `${dir}:${process.env.PATH ?? ""}`, HOME: process.env.HOME ?? "",
         // Without the host's declaration the CLI refuses before it ever calls `gh`, so the stub's argv.log is never written: a tool checkout has no project beside it.
-        ...(process.env.AGENT_ORG_HOST && { AGENT_ORG_HOST: process.env.AGENT_ORG_HOST }) } });
+        ...(process.env.ATOMAUT_HOST && { ATOMAUT_HOST: process.env.ATOMAUT_HOST }) } });
     const after = JSON.parse(readFileSync(join(dir, "state.json"), "utf8")) as
       { labels: string[]; comments?: string[]; repoLabels?: string[]; descriptions?: Record<string, string> };
     const calls = readFileSync(join(dir, "argv.log"), "utf8").split("\n").filter(Boolean);

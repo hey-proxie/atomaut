@@ -75,7 +75,7 @@ function projectHost(projectMessaging: unknown, ticketsMessaging?: unknown): { h
 async function listenOn(hostPath: string, env: Record<string, string | undefined> = {}, home = freshDirectory()) {
   const out: string[] = [];
   const err: string[] = [];
-  const status = await main({ root: TICKET_ONLY_CHECKOUT, home, env: { AGENT_ORG_HOST: hostPath, ...env }, out: (line) => out.push(line), err: (line) => err.push(line) });
+  const status = await main({ root: TICKET_ONLY_CHECKOUT, home, env: { ATOMAUT_HOST: hostPath, ...env }, out: (line) => out.push(line), err: (line) => err.push(line) });
   return { status, out: out.join("\n"), err: err.join("\n") };
 }
 
@@ -117,7 +117,7 @@ test("a ticket-only host's listener with no GitHub account starts with a GitHub 
 test("a host with a project and no GitHub account is still refused before it listens (#1967)", async () => {
   const { hostPath, checkout } = projectHost({ provider: "voice" });
   const err: string[] = [];
-  const status = await main({ root: checkout, home: freshDirectory(), env: { AGENT_ORG_HOST: hostPath }, out: () => {}, err: (line) => err.push(line) });
+  const status = await main({ root: checkout, home: freshDirectory(), env: { ATOMAUT_HOST: hostPath }, out: () => {}, err: (line) => err.push(line) });
   assert.equal(status, 2, err.join("\n"));
   assert.match(err.join("\n"), /no GitHub account is declared/);
 });
@@ -129,7 +129,7 @@ test("HEY-102 acceptance 2: a ticket-only host with no tickets.messaging makes m
   assert.ok(refused.err.includes(`messaging:listen: ${hostPath}: tickets.messaging: not set.`), refused.err);
   assert.match(refused.err, /A ticket-only host sets messaging in its host file's tickets\.messaging; `atomaut plugin install voice` writes it/);
   assert.doesNotMatch(refused.out, /OFF/, "it is a refusal, not a silent OFF");
-  const underLaunchd = await listenOn(hostPath, { AGENT_ORG_REFUSED_EXIT: "0" });
+  const underLaunchd = await listenOn(hostPath, { ATOMAUT_REFUSED_EXIT: "0" });
   assert.equal(underLaunchd.status, 2, "the listener itself exits 2 whatever the variable says: the launchd rule is bin.ts's (HEY-123)");
 });
 

@@ -196,7 +196,7 @@ export async function waitUntilReady(exposure: Pick<Exposure, "readiness">, deps
 /** The refusal of a host whose exposure serves nothing to the internet, naming the host files that were read: this process's, and the instance's when it is another file. */
 function loopbackOnly(env: NodeJS.ProcessEnv, home: string): EventTunnelFailure {
   const mine = hostFilePath(env, home);
-  const instance = hostFilePath({ ...env, AGENT_ORG_HOST: undefined }, home);
+  const instance = hostFilePath({ ...env, ATOMAUT_HOST: undefined }, home);
   const files = mine === instance ? mine : `${mine} and the instance's ${instance}`;
   return new EventTunnelFailure(`the events tunnel needs an exposure that serves to the internet: ${files} name no exposure but local, which serves on loopback only. Set tickets.providers.exposure.provider to tailscale in the instance's host file`);
 }

@@ -7,7 +7,7 @@
  * THE INCIDENT (2026-10-08): agent-org#401 was labelled `hold:worker-4175` at 17:21:14Z with `Waiting-for: merged a11ign/agent-org#400`, and #400 had merged at 17:20:57Z, so the wait was
  * true BEFORE the hold existed. It stood 77 minutes until `ceo` lifted it by hand. The shape is `holdAfterMerge` below: the hold comment is dated after the blocker's merge.
  *
- * `HOST` is the declaration `declaredRepoKeys()` reads (`AGENT_ORG_HOST`, as the row's Acceptance sets it); a host that declares no `agent-org` key makes every keyed case below red for a
+ * `HOST` is the declaration `declaredRepoKeys()` reads (`ATOMAUT_HOST`, as the row's Acceptance sets it); a host that declares no `agent-org` key makes every keyed case below red for a
  * reason that has nothing to do with the gate, which is why `the host declares the key the cases use` is a test of its own.
  */
 import { test } from "node:test";
@@ -79,7 +79,7 @@ const FULL = `${REPO}#${BLOCKER}`;
 const LIFTED: Release[] = [{ number: HELD, session: "worker-4175", repoKey: KEY }];
 
 test("the host declares the key the cases use (positive control for every keyed case below)", () => {
-  assert.ok(homeProjectDeclaration().code.some((entry) => entry.key === KEY), `the host's declaration has no \`${KEY}\` code key; the Acceptance sets AGENT_ORG_HOST`);
+  assert.ok(homeProjectDeclaration().code.some((entry) => entry.key === KEY), `the host's declaration has no \`${KEY}\` code key; the Acceptance sets ATOMAUT_HOST`);
 });
 
 // --- the failing case, and its positive control

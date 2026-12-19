@@ -1,7 +1,7 @@
 // a11ign/a11ign#4184 (#4055 next wave, item 5): the headless pilot's script, against a FAKE `claude` and the FAKE CODE HOST. No model, no network, no org write.
 // Since A11-160 (step 8) the pilot reads its rows through the code host's `rowSnapshotOf`, so the rows are SEEDED in the fake's world and not answered by a stubbed `gh`. The read-only guarantee stays provable: the pilot hands the operation
 // a `run` with `assertGhRead` around it, the fixture records that `run`, and the cases call it with writes (refused before the program) and reads (passed to the injected program).
-// Run with `AGENT_ORG_HOST=<checkout>/.agent-org/host.json npx rstest run --config scripts/rstest/rstest.config.ts src/trace/headless-pilot.test.ts`.
+// Run with `ATOMAUT_HOST=<checkout>/.agent-org/host.json npx rstest run --config scripts/rstest/rstest.config.ts src/trace/headless-pilot.test.ts`.
 // The git side is real (a local bare `origin` and a clone), so the throwaway worktree is a real worktree and "it does not exist afterwards" is read off the disk.
 // no-token: gh -- the rows come from the fake code host; the `gh` handed to the pilot is a stub that fails the run on any write and is reached only through the guarded `run`; wake.ts is imported for `addressed` only and its gh readers are never called here
 // Every claim carries a positive control (the same input made valid passes) and a negative one (the input that must be refused or must fail does), so none is an emptiness assertion.

@@ -24,7 +24,7 @@ import { fileURLToPath } from "node:url";
 
 const CLONE = "/home/agent/repos/agent-org";
 
-// The readers take the project they serve from `$AGENT_ORG_HOST` AT IMPORT, so the host file is set FIRST and the tool imported after it (#3233). The
+// The readers take the project they serve from `$ATOMAUT_HOST` AT IMPORT, so the host file is set FIRST and the tool imported after it (#3233). The
 // project is the recorded `fixtures/keyed-repo-review/project`, whose host names the clone `CLONE` for the key `agent-org`.
 const SCRATCH = mkdtempSync(join(tmpdir(), "wake-keyed-first-review-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
@@ -34,7 +34,7 @@ const HOST_FILE = join(SCRATCH, "host.json");
 writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join(SCRATCH, "bin"), primary: "fixture", clones: { "agent-org": CLONE },
   projects: [{ id: "fixture", checkout: PROJECT }],
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
-process.env.AGENT_ORG_HOST = HOST_FILE;
+process.env.ATOMAUT_HOST = HOST_FILE;
 
 const { homeProjectDeclaration } = await import("../project-config.ts");
 const { scopesOf } = await import("../work-gate/vocabulary.ts");

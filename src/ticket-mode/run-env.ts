@@ -1,7 +1,7 @@
 // @ts-check
 // module: a run's pane environment -- what the board sets when it starts a run, read back from the run's Claude process, and the keys a restored pane lost (A11-279)
 //
-// HERDR RESTORES A PANE'S DIRECTORY AND CLAUDE SESSION, NOT ITS ENVIRONMENT. After the 15:20Z crash herdr brought every session back without `AGENT_ORG_TICKET` and the rest, and the gh wrapper refused A11-246's
+// HERDR RESTORES A PANE'S DIRECTORY AND CLAUDE SESSION, NOT ITS ENVIRONMENT. After the 15:20Z crash herdr brought every session back without `ATOMAUT_TICKET` and the rest, and the gh wrapper refused A11-246's
 // `gh pr create` as if it came from a session that is not a ticket's (`plugins/github/wrapper/gh`). A running process cannot be given variables, so a run that lacks them is started again where it is, with the
 // environment {@link runEnvOf} builds: the same function `start()` passes to `workspace create --env`, so "as the board set it at start" is true by construction.
 import { readFileSync } from "node:fs";

@@ -26,7 +26,7 @@ test("CONTROL: a bare `tsx --test` line with no cd is unchanged", () => {
 });
 
 test("a leading `cd <dir> &&` is not unparseable, and the file resolves against <dir>", () => {
-  assert.deepEqual(testFileArgumentsResolve(`cd ${dir} && AGENT_ORG_HOST=x node --import tsx --test a.test.ts`), { ok: true });
+  assert.deepEqual(testFileArgumentsResolve(`cd ${dir} && ATOMAUT_HOST=x node --import tsx --test a.test.ts`), { ok: true });
 });
 
 test("a glob after the cd resolves against <dir> too", () => {

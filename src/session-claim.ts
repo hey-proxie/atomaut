@@ -7,7 +7,7 @@
 // opened the pull request from a link. This writes the tree's `.a11y-owner` stamp through `stampWorktree`, the writer `row-claim claim` uses, naming the
 // reserved owner `interactive`. Nobody writes the file by hand.
 //
-// IT REFUSES a ticket run (`AGENT_ORG_TICKET` is set: a run owns its pull request already, and cannot be the person's session), a checkout whose `origin` is no
+// IT REFUSES a ticket run (`ATOMAUT_TICKET` is set: a run owns its pull request already, and cannot be the person's session), a checkout whose `origin` is no
 // repository the project declares, and a tree another session stamped. A session that does none of this stays unstamped, and `pr:open` refuses it as before.
 import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";

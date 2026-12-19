@@ -57,7 +57,7 @@ assert.notEqual(ASSERTION_FREE, GOOD, "fixture drift: the assertion-free twin mu
 const PRESENT = new Set(["atomaut:src/row-file.ts"]);
 const lintDeps = (over: Partial<LintDeps> = {}): LintDeps => ({ fileExists: (path) => PRESENT.has(path), onPath: () => true, shellParses: () => true, ...over });
 
-const ACCEPTANCE = `bash -c 'AGENT_ORG_HOST=/home/agent/repos/a11y-witness/.agent-org/host.json npx rstest run --config scripts/rstest/rstest.config.ts ${TEST_FILE}'`;
+const ACCEPTANCE = `bash -c 'ATOMAUT_HOST=/home/agent/repos/a11y-witness/.agent-org/host.json npx rstest run --config scripts/rstest/rstest.config.ts ${TEST_FILE}'`;
 const OPEN_CHECK = "git grep -c \"specLintRefusalReason\" origin/main -- src | wc -l";
 
 const on = (over: SpecLintAtPromotion = {}): SpecLintAtPromotion => ({ enabled: true, deps: lintDeps(), record: () => {}, ...over });

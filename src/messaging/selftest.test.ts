@@ -386,7 +386,7 @@ describe("the command", () => {
 });
 
 // THE TICK STEP in `wake.ts`: it is the one place a report can reach `ceo`'s queue, because `src/messaging/` may not name the queue.
-// `wake.ts` reads the project's declaration at import, so it loads where `AGENT_ORG_HOST` finds one; elsewhere these cases are SKIPPED WITH THE REFUSAL AS THE REASON,
+// `wake.ts` reads the project's declaration at import, so it loads where `ATOMAUT_HOST` finds one; elsewhere these cases are SKIPPED WITH THE REFUSAL AS THE REASON,
 // and the "wake.ts loaded" test says which of the two this run was (a skip that fires always is a check that never runs).
 const wake = await import("../wake.ts").then((module) => ({ module }), (error) => ({ reason: String(error.message).split("\n")[0] }));
 const checkChairmanPathModule = await import("../wake/release-line-and-seats.ts");
@@ -396,7 +396,7 @@ describe("the tick step queues a report for ceo and for nobody else", () => {
   const spawned = (/** @type {Record<string, any>} */ answer: Record<string, any>, status = 0) => /** @type {any} */ (() => ({ status, stdout: `noise\n${JSON.stringify(answer)}\n`, stderr: "" }));
 
   test("wake.ts loaded whenever the host declaration it needs exists (the skips below are for a bare checkout only)", () => {
-    const declared = process.env.AGENT_ORG_HOST !== undefined && existsSync(process.env.AGENT_ORG_HOST);
+    const declared = process.env.ATOMAUT_HOST !== undefined && existsSync(process.env.ATOMAUT_HOST);
     assert.ok(skipUnlessLoaded === false || !declared, String(skipUnlessLoaded));
   });
 
@@ -477,7 +477,7 @@ describe("the entry run as a process, which is how the tick starts it", () => {
     mkdirSync(dirname(state), { recursive: true });
     const pending = { version: "v0.0.1", handoff: "handoff/liaison/00000000", taker: "liaison", queuedAt: START, updateId: 1, degraded: false };
     writeFileSync(state, `${JSON.stringify({ lastPassed: null, decidedFor: null, lastAttemptAt: null, lastRed: null, lastReported: null, pending })}\n`);
-    return spawnSync(process.execPath, [ENTRY, "--tick"], { env: { ...process.env, HOME: home, AGENT_ORG_HOST: hostFileWithoutStateDir() }, encoding: "utf8", timeout: 60_000 });
+    return spawnSync(process.execPath, [ENTRY, "--tick"], { env: { ...process.env, HOME: home, ATOMAUT_HOST: hostFileWithoutStateDir() }, encoding: "utf8", timeout: 60_000 });
   }
 
   test("--tick settles a waiting run through the real queue port: it does not exit 13, and its last stdout line is JSON", { skip: skipUnlessLoaded }, () => {
@@ -490,7 +490,7 @@ describe("the entry run as a process, which is how the tick starts it", () => {
   });
 
   test("the entry still SETS the exit code now that it does not await: a flag it refuses exits 2", () => {
-    const child = spawnSync(process.execPath, [ENTRY, "--send-to-chat"], { env: { ...process.env, HOME: freshHome("entry-home"), AGENT_ORG_HOST: hostFileWithoutStateDir() }, encoding: "utf8", timeout: 60_000 });
+    const child = spawnSync(process.execPath, [ENTRY, "--send-to-chat"], { env: { ...process.env, HOME: freshHome("entry-home"), ATOMAUT_HOST: hostFileWithoutStateDir() }, encoding: "utf8", timeout: 60_000 });
     assert.equal(child.status, 2, child.stderr);
     assert.match(child.stderr, /^messaging:selftest: /);
   });

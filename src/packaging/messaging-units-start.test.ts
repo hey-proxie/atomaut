@@ -79,7 +79,7 @@ const SRC = fileURLToPath(new URL("..", import.meta.url));
 /**
  * Run in a CHILD, not imported: `host-units.ts` calls `git log --all`, so a test that imports it derives a `history` requirement (#2174, `work-gate.test.ts`'s
  * ratchet) and its pull request owes `History: full` (#497). This file never reaches git: it needs only `toolForm`'s rendering, which is the real one run here.
- * The child resolves the tool's modules at import, so `AGENT_ORG_HOST` is the scratch host's.
+ * The child resolves the tool's modules at import, so `ATOMAUT_HOST` is the scratch host's.
  */
 const RENDER = `
 const [, , hostUnits, hostConfig, name, hostFile, project, tool] = process.argv;
@@ -100,7 +100,7 @@ function renderedToolForm(name: string, host: Scratch, tool: string): string {
   const script = join(dirname(host.project), "render.mjs");
   writeFileSync(script, RENDER);
   const run = spawnSync(process.execPath, [script, ...modules, name, host.hostFile, host.project, tool],
-    { env: { AGENT_ORG_HOST: host.hostFile }, encoding: "utf8", timeout: CHILD_TIMEOUT_MS });
+    { env: { ATOMAUT_HOST: host.hostFile }, encoding: "utf8", timeout: CHILD_TIMEOUT_MS });
   assert.equal(run.status, 0, `rendering ${name} in tool form failed: ${run.stderr}`);
   return run.stdout;
 }
@@ -172,12 +172,12 @@ function closureOf(entry: string): Set<string> {
 }
 
 for (const { name, entry, stdout } of UNITS) {
-  test(`#3485 (1)(2): ${name}, rendered in tool form and started from its own WorkingDirectory, reads the project through AGENT_ORG_HOST and reaches its next step`, () => {
+  test(`#3485 (1)(2): ${name}, rendered in tool form and started from its own WorkingDirectory, reads the project through ATOMAUT_HOST and reaches its next step`, () => {
     const host = scratchHost();
     const started = startUnit(renderedToolForm(name, host, TOOL_ROOT), host.home);
     assert.equal(started.workingDirectory, TOOL_ROOT, "the unit starts in the TOOL's checkout");
     assert.ok(!existsSync(join(started.workingDirectory, ".agent-org", "project.json")), "and that directory holds no project declaration (it may hold the tool's own `.agent-org/generated.json`, A11-558): the property the defect lives in");
-    assert.equal(started.env.AGENT_ORG_HOST, host.hostFile, "the unit tells the tool where the project is");
+    assert.equal(started.env.ATOMAUT_HOST, host.hostFile, "the unit tells the tool where the project is");
     assert.equal(started.env.HOME, host.home, "a scratch HOME: the host's real ~/.config/agent-org is never read");
     assert.equal(started.status, 0, `${started.execStart}: ${started.stderr}`);
     assert.equal(started.stderr, "");

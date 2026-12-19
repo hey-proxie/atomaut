@@ -113,7 +113,7 @@ function rowPathOf(declaration: Record<string, unknown>): Record<string, unknown
       mention: refOf("agent-org#7")?.scope ?? null,
     }));
   `;
-  const env = { ...process.env, AGENT_ORG_HOST: host, AGENT_ORG_TICKET: "" };
+  const env = { ...process.env, ATOMAUT_HOST: host, ATOMAUT_TICKET: "" };
   return JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8", env, cwd: dir })) as Record<string, unknown>;
 }
 

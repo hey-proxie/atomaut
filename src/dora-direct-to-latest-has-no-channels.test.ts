@@ -6,7 +6,7 @@
  * that cannot exist: their registry dist-tags are `{reserved, latest}` and nothing else, so there is no `next` to wait on. `unknown` there is permanent, which hides a real
  * defect beside it and cannot be cleared by anyone. The answer is the one a tag repository already gets: `undefined`, with its reason. A package WITH a `next` reads as before.
  *
- * THE POPULATION IS DERIVED, NOT LISTED: every `npm` entry of `dora` in the project's declaration (the acceptance command points `AGENT_ORG_HOST` at it) is fed the dist-tags
+ * THE POPULATION IS DERIVED, NOT LISTED: every `npm` entry of `dora` in the project's declaration (the acceptance command points `ATOMAUT_HOST` at it) is fed the dist-tags
  * the registry answered on 2026-10-08, copied from the row's transcript. POSITIVE CONTROLS: the population is asserted to hold at least five repositories and to split four
  * to one, so an empty or one-sided one cannot pass; a package WITH `next` and a version with no Release is still `unknown` (the new branch has not swallowed the old
  * refusal); and a dist-tags read that is refused, by throwing or by answering `null`, is `unknown` and names the registry, never `undefined`.

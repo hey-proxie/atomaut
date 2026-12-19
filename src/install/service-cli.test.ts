@@ -10,7 +10,7 @@ const BIN = new URL("../bin.ts", import.meta.url).pathname;
 function agentOrg(args: string[]) {
   const home = tmpDir("service-cli-");
   const missingHost = join(home, "no-such-host.json");
-  const result = spawnSync(process.execPath, [BIN, ...args], { encoding: "utf8", env: { PATH: process.env.PATH, HOME: home, AGENT_ORG_HOST: missingHost }, timeout: 60_000 });
+  const result = spawnSync(process.execPath, [BIN, ...args], { encoding: "utf8", env: { PATH: process.env.PATH, HOME: home, ATOMAUT_HOST: missingHost }, timeout: 60_000 });
   return { ...result, missingHost };
 }
 

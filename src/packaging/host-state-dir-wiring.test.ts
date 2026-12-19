@@ -15,7 +15,7 @@
  * **It changes nothing that runs.** A host that declares no `stateDir` resolves each of the four to the string it always did (asserted below
  * against the real modules under a fixture with none). Editing a11ign's `host.json` is #2623's cut-over, not this row's.
  *
- * THE FOUR ARE READ BY IMPORTING THEM in a child process whose `AGENT_ORG_HOST` names a fixture, because three of them are constants
+ * THE FOUR ARE READ BY IMPORTING THEM in a child process whose `ATOMAUT_HOST` names a fixture, because three of them are constants
  * computed at import and a test that re-derived them would be reading its own copy of the derivation.
  */
 import { test } from "node:test";
@@ -71,11 +71,11 @@ function readFourUnder(hostJson: string | null) {
   const dir = mkdtempSync(join(tmpdir(), "state-dir-wiring-"));
   try {
     // `null` reads the host file this process itself found the project through (unset in the project's own CI, where the tool sits inside the project).
-    const env: Record<string, string | undefined> = { ...process.env, HOME: FIXTURE_HOME, AGENT_ORG_HOST: hostJson === null ? process.env[HOST_ENV] : undefined };
+    const env: Record<string, string | undefined> = { ...process.env, HOME: FIXTURE_HOME, ATOMAUT_HOST: hostJson === null ? process.env[HOST_ENV] : undefined };
     if (hostJson !== null) {
       const file = join(dir, "host.json");
       writeFileSync(file, hostJson.replace(FIXTURE_CHECKOUT, REAL_CHECKOUT));
-      env.AGENT_ORG_HOST = file;
+      env.ATOMAUT_HOST = file;
     }
     return spawnSync(process.execPath, ["--input-type=module", "-e", READER], { env: env as NodeJS.ProcessEnv, encoding: "utf8" });
   } finally {

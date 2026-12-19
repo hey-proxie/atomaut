@@ -451,7 +451,7 @@ function cliHome() {
   writeFileSync(transcript, `${[wakeRecord("2026-10-04T10:00:00.000Z", "worker-9001"), blockRecord("2026-10-04T10:00:04.000Z", "msg_w")].join("\n")}\n`);
   const storePath = join(dir, "events.ndjson");
   const run = (...flags: string[]) => spawnSync(process.execPath, [TRACE, "--", ...flags, "--store", storePath], {
-    encoding: "utf8", cwd: PROJECT, env: { PATH: `${GH_BIN}:/usr/bin:/bin`, HOME: dir, AGENT_ORG_HOST: HOST_FILE },
+    encoding: "utf8", cwd: PROJECT, env: { PATH: `${GH_BIN}:/usr/bin:/bin`, HOME: dir, ATOMAUT_HOST: HOST_FILE },
   });
   return { dir, transcript, storePath, run };
 }

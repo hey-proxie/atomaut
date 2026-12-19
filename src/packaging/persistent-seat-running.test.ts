@@ -138,7 +138,7 @@ function hostCheck(env: ReturnType<typeof seatHost>, ...flags: string[]) {
 }
 /**
  * A project and a machine for `host:check` to read. The project is `host-units.test.ts`'s fixture (its units, scripts and declaration, with the roles directory declared, and the tool linked at
- * `packages/agent-org`) PLUS the roster this file is about, built here and not imported from `host-units-project.ts`, which sets `$AGENT_ORG_HOST` for the whole
+ * `packages/agent-org`) PLUS the roster this file is about, built here and not imported from `host-units-project.ts`, which sets `$ATOMAUT_HOST` for the whole
  * file and would point the routing test at a project with no roster. The machine is a temp HOME, a `host.json` (the declared one names this host's own paths, which a
  * runner does not have), a `systemctl` that answers (so the check does not depend on a user manager), and a `herdr` whose `workspace list` answers `labels` -- or
  * fails every call when `broken`.
@@ -164,7 +164,7 @@ function seatHost(labels: string[], { broken = false }: { broken?: boolean } = {
   const hostFile = join(declaration, "host.json");
   writeFileSync(hostFile, readFileSync(join(FIXTURE_DIR, "host.json"), "utf8").replace("@@PROJECT@@", root)
     .replace('"/home/agent"', JSON.stringify(home)).replace('"/home/agent/.local/bin"', JSON.stringify(join(home, ".local/bin"))));
-  return { PATH: `${bin}:${process.env.PATH}`, HOME: home, AGENT_ORG_HOST: hostFile };
+  return { PATH: `${bin}:${process.env.PATH}`, HOME: home, ATOMAUT_HOST: hostFile };
 }
 
 test("2: `host:check` ITSELF fails with a line naming the absent seat, and shows none when every seat is present", () => {

@@ -510,7 +510,7 @@ function promptWords(context: Context, seat: { label: string; key: string }, { s
  * (A11-149). A door run without it writes no claim.
  */
 function reviewerEnvOf(context: Context, seat: Seat): Record<string, string> {
-  return { ...repositoryEnvOf(context, seat), AGENT_ORG_INSTANCE: boardOf(context).instance };
+  return { ...repositoryEnvOf(context, seat), ATOMAUT_INSTANCE: boardOf(context).instance };
 }
 
 /** What a cloned-only seat's checkout is made in: its clone, which the gate would otherwise take from the declaration. Nothing for any other seat. */

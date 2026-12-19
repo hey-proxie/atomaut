@@ -24,7 +24,7 @@ Environment=NODE_COMPILE_CACHE=%h/.cache/node-compile-cache
 # THE CANDIDATE RESOLVES ITS PROJECT FROM THE HOST DECLARATION, NAMED. The candidate runs from its own checkout, which holds no `.agent-org/host.json`,
 # so without this line it exits 1 at import on every tick (#2873 makes the tool honour it, per `worker-2846`'s real run on #2846). The runner and the
 # candidate it spawns read the same file, which is the primary checkout's, as every other unit's `WorkingDirectory` is.
-Environment=AGENT_ORG_HOST=@@checkout@@/.agent-org/host.json
+Environment=ATOMAUT_HOST=@@checkout@@/.agent-org/host.json
 
 # THE WORKERS' ACCOUNT, DECLARED, though `decide` reads nothing from GitHub (the window's whole point is that it adds no calls): a unit with no
 # declaration falls back to the human's stored credentials (#1974), and a candidate that ever grew a read must not spend a person's pool.

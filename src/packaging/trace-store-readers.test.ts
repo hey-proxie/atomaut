@@ -13,7 +13,7 @@ import type { TraceEvent } from "../trace/store.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
-const ENV_HOST = "AGENT_ORG_HOST";
+const ENV_HOST = "ATOMAUT_HOST";
 const MILLION = 1_000_000;
 
 /** `node src/trace/trace.ts <word> ...`, as the host runs it. */

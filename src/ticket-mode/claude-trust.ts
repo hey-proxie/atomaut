@@ -52,11 +52,11 @@ export function trustRoots(settings: Pick<TicketSettings, "stateDir" | "worktree
 }
 
 /**
- * The pool's default pre-trust: {@link ensureTrusted} on the real config Claude Code reads, from `env`, with the board's `roots`. In a test run (`AGENT_ORG_UNDER_TEST` set, to anything, by
+ * The pool's default pre-trust: {@link ensureTrusted} on the real config Claude Code reads, from `env`, with the board's `roots`. In a test run (`ATOMAUT_UNDER_TEST` set, to anything, by
  * the rstest config) it writes and checks nothing: a test that builds a pool without its own `trustDirs` must never write the person's `~/.claude.json`. PURE: the function it returns does the I/O.
  */
 export function defaultTrustDirs(env: Readonly<Record<string, string | undefined>>, roots: readonly string[]): (dirs: readonly string[]) => void {
-  if (env.AGENT_ORG_UNDER_TEST !== undefined) return () => {};
+  if (env.ATOMAUT_UNDER_TEST !== undefined) return () => {};
   const path = claudeConfigPath(env);
   return (dirs) => {
     ensureTrusted(dirs, { path, roots });

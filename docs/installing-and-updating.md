@@ -4,13 +4,13 @@ The `agent-org` a person types must be the installed tool. On 2026-10-25 it was 
 
 ## What the command is
 
-The installed tool is `<agent-org home>/tool/current` (`~/.agent-org/tool/current`, or under `$AGENT_ORG_HOME`), a link to the newest folder under `tool/versions/`. An update moves the link; every service runs through it.
+The installed tool is `<agent-org home>/tool/current` (`~/.agent-org/tool/current`, or under `$ATOMAUT_HOME`), a link to the newest folder under `tool/versions/`. An update moves the link; every service runs through it.
 
 The `agent-org` command is a **shim**: a small script that runs `<agent-org home>/tool/current/src/bin.ts`. It names `current` and never a version folder, so an update changes what it runs and the shim is never rewritten.
 
 | Who | Where it writes the shim |
 |---|---|
-| `install.sh` | `~/.local/bin/agent-org` (`$AGENT_ORG_BIN_DIR`), at the end of every install and update. |
+| `install.sh` | `~/.local/bin/agent-org` (`$ATOMAUT_BIN_DIR`), at the end of every install and update. |
 | `atomaut onboard` | `binDir` (the host file's, else `~/.local/bin`), when there is none, on a host that declares no project. |
 | `atomaut host:install` | `binDir`, on an org host (one that declares a `primary` project): the shipped `host/atomaut`, rendered to run `current` when the machine has one, else host.json's `tool`. A host file with no `tool` is given none, and only a launcher known to run another copy is brought onto `current`. |
 

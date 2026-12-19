@@ -53,7 +53,7 @@ function tick(dir: string, orders: string[], { ghFails = false } = {}) {
   for (const name of ["herdr", "gh"]) chmodSync(join(dir, name), STUB_MODE);
   const ran = spawnSync(process.execPath, [WAKE_ENTRY, `--ledger=${join(dir, "wake-ledger")}`], {
     input: `${orders.join("\n")}\n`, encoding: "utf8",
-    env: { ...process.env, HOME: dir, AGENT_ORG_HOST: hostFileWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}` } });
+    env: { ...process.env, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}` } });
   const labels = readFileSync(ghLog, "utf8").split("\n").filter((line) => line.includes("--add-label"));
   return { ran, labels, ledger: readFileSync(join(dir, "wake-ledger"), "utf8") };
 }

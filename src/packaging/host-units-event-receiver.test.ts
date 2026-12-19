@@ -81,7 +81,7 @@ test("agent-org#980: in tool form it runs from the tool's checkout and carries t
   assert.match(installed, new RegExp(`^WorkingDirectory=${tool}$`, "m"));
   assert.match(installed, /^ExecStart=%h\/\.local\/bin\/node src\/event-receiver\.ts --port 8787 --secret-file /m);
   assert.doesNotMatch(installed, /packages\/agent-org/);
-  assert.match(installed, /^Environment=AGENT_ORG_HOST=.*\/\.agent-org\/host\.json$/m);
+  assert.match(installed, /^Environment=ATOMAUT_HOST=.*\/\.agent-org\/host\.json$/m);
   const plain = shippedUnitText(UNIT, { host: webhookHost(), units: UNITS, projectUnitsDir: null }) ?? "";
   assert.equal(toolForm(TEMPLATE, plain, { tool, checkout: PROJECT_ROOT, beforeTicks: [] }).includes("src/event-receiver.ts"), true, "`toolForm` is what rewrote it");
 });

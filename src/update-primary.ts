@@ -22,7 +22,7 @@ import { changedFiles } from "./lib/changed-files.ts";
 import { projectRootOrRefuse } from "./lib/settings-root.ts";
 import { HOME_CHECKOUT } from "./project-config.ts";
 
-/** The checkout `primary:update` moves: the PROJECT's (`HOME_CHECKOUT`), which is the tool's own `src` up three only when `$AGENT_ORG_HOST` is unset (#2879). */
+/** The checkout `primary:update` moves: the PROJECT's (`HOME_CHECKOUT`), which is the tool's own `src` up three only when `$ATOMAUT_HOST` is unset (#2879). */
 export const PRIMARY_CHECKOUT = HOME_CHECKOUT;
 
 /**

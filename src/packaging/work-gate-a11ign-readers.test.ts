@@ -7,8 +7,8 @@
  * copies the tree without staging it), a11ign's roster (`worker-capture`), its CI job names (`ci.yml`), its shipped units,
  * or the text of a role brief. Each is moved here whole, byte-for-byte, with the reader named in
  * `docs/project-tree-dependency.md`. Against a11ign's checkout they run; against the fixture each one skips with
- * the reason `SKIP_FIXTURE` names (#1651), and nothing is weakened. The runner serves the fixture whatever `AGENT_ORG_HOST` names (HEY-74,
- * `src/test-host.ts`), so they run only when `AGENT_ORG_TEST_PROJECT_TREE` names a11ign's checkout (HEY-76).
+ * the reason `SKIP_FIXTURE` names (#1651), and nothing is weakened. The runner serves the fixture whatever `ATOMAUT_HOST` names (HEY-74,
+ * `src/test-host.ts`), so they run only when `ATOMAUT_TEST_PROJECT_TREE` names a11ign's checkout (HEY-76).
  */
 /**
  * #912: THE TICK IS A SCRIPT, AND THESE ARE THE ANSWERS IT MUST NOT GET WRONG.

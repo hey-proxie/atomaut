@@ -49,10 +49,10 @@ function runMcp(env: NodeJS.ProcessEnv, lines: readonly unknown[]): Promise<Read
   });
 }
 
-/** The environment the child runs in: the test's own, without a ticket run's mark unless `ticket` names one, and with `AGENT_ORG_HOST` naming `host`. */
+/** The environment the child runs in: the test's own, without a ticket run's mark unless `ticket` names one, and with `ATOMAUT_HOST` naming `host`. */
 function childEnv(host: string, ticket?: string): NodeJS.ProcessEnv {
-  const env = withoutKeys(process.env, "AGENT_ORG_TICKET");
-  return { ...env, AGENT_ORG_HOST: host, ...(ticket === undefined ? {} : { AGENT_ORG_TICKET: ticket }) };
+  const env = withoutKeys(process.env, "ATOMAUT_TICKET");
+  return { ...env, ATOMAUT_HOST: host, ...(ticket === undefined ? {} : { ATOMAUT_TICKET: ticket }) };
 }
 
 test("atomaut mcp starts, lists its tools, and answers board_status and needs_attention from the board, sending the key", async () => {
@@ -99,7 +99,7 @@ test("atomaut mcp refuses to start in a ticket run, saying why, and answers noth
   const { code, stdout, stderr } = await runMcp(childEnv(host, "A11-467"), [rpc(1, "initialize")]);
   assert.equal(code, 1);
   assert.equal(stdout, "");
-  assert.match(stderr, /^atomaut mcp: refused: atomaut mcp acts with the person's board key, and this is the run of ticket A11-467 \(AGENT_ORG_TICKET is set\): a run never drives the board\n$/);
+  assert.match(stderr, /^atomaut mcp: refused: atomaut mcp acts with the person's board key, and this is the run of ticket A11-467 \(ATOMAUT_TICKET is set\): a run never drives the board\n$/);
 });
 
 test("atomaut mcp refuses to start without a board key, with the key reader's own sentence", async () => {
@@ -119,10 +119,10 @@ test("a tool called on a board that is not running answers why, through the serv
   assert.match(reply.result.content[0].text, /^the board at http:\/\/127\.0\.0\.1:1 is not answering \(.+\): is atomaut ticket:serve running\?$/);
 });
 
-test("startRefusal refuses only where AGENT_ORG_TICKET names a run", () => {
+test("startRefusal refuses only where ATOMAUT_TICKET names a run", () => {
   assert.equal(startRefusal({}), null);
-  assert.equal(startRefusal({ AGENT_ORG_TICKET: "" }), null);
-  assert.match(startRefusal({ AGENT_ORG_TICKET: "A11-1" }) ?? "", /this is the run of ticket A11-1/);
+  assert.equal(startRefusal({ ATOMAUT_TICKET: "" }), null);
+  assert.match(startRefusal({ ATOMAUT_TICKET: "A11-1" }) ?? "", /this is the run of ticket A11-1/);
 });
 
 test("the command table runs the server as atomaut mcp, and every tool it offers is a name the hook refuses", () => {

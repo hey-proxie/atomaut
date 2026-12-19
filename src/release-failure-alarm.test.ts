@@ -33,7 +33,7 @@ const HOST_FILE = join(SCRATCH, "host.json");
 writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join(SCRATCH, "bin"), primary: "fixture",
   projects: [{ id: "fixture", checkout: PROJECT }],
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
-process.env.AGENT_ORG_HOST = HOST_FILE;
+process.env.ATOMAUT_HOST = HOST_FILE;
 
 const { SIGNALS } = await import("./org-health/thresholds.ts");
 const { releaseFailureReadings, releaseFailedReading, readReleaseFailures, failureStreak, firstErrorLine, fileReleaseIncidents, RELEASE_INCIDENT_KEY, RELEASE_FAILURES_TO_WAKE } = await import("./org-health/sweep-readings.ts");
@@ -52,7 +52,7 @@ const run = (repo: string, id: number, conclusion: string | null, at: string, st
   ({ id, event, status, conclusion, sha: SHA, createdAt: at, updatedAt: at.replace(/:(\d\d)Z$/, ":59Z"), url: `https://github.com/${repo}/actions/runs/${id}` });
 
 /** agent-org's morning, NEWEST FIRST as the API returns it: five failures since 08:42Z, a skipped `status` run between two of them, and the release before them. */
-const AGENT_ORG_STREAK: Run[] = [
+const ATOMAUT_STREAK: Run[] = [
   run(AGENT_ORG, 5005, "failure", "2026-10-11T09:22:10Z"),
   run(AGENT_ORG, 5004, "failure", "2026-10-11T09:10:04Z"),
   run(AGENT_ORG, 5003, "skipped", "2026-10-11T09:02:00Z", "completed", "status"),
@@ -60,7 +60,7 @@ const AGENT_ORG_STREAK: Run[] = [
   run(AGENT_ORG, 5001, "failure", "2026-10-11T08:42:30Z"),
   run(AGENT_ORG, 4990, "success", "2026-10-11T07:30:00Z"),
 ];
-const AGENT_ORG_ONE_FAILURE: Run[] = [run(AGENT_ORG, 5001, "failure", "2026-10-11T08:42:30Z"), run(AGENT_ORG, 4990, "success", "2026-10-11T07:30:00Z")];
+const ATOMAUT_ONE_FAILURE: Run[] = [run(AGENT_ORG, 5001, "failure", "2026-10-11T08:42:30Z"), run(AGENT_ORG, 4990, "success", "2026-10-11T07:30:00Z")];
 const PROJECT_GREEN: Run[] = [run(PROJECT_REPO, 7002, "success", "2026-10-11T09:00:00Z"), run(PROJECT_REPO, 7001, "success", "2026-10-11T07:00:00Z")];
 const PROJECT_FAILED: Run[] = [run(PROJECT_REPO, 7003, "failure", "2026-10-11T09:20:00Z"), ...PROJECT_GREEN];
 
@@ -109,7 +109,7 @@ test("a log with nothing to quote says why, and a marker with no line before it 
 // --- one reading per repository
 
 test("POSITIVE CONTROL: agent-org's streak trips under agent-org's own discriminator, names the run and quotes the first error line; the project, released fine, is silent", () => {
-  const trippedReadings = tripped([read(PROJECT_REPO, PROJECT_GREEN), read(AGENT_ORG, AGENT_ORG_STREAK, LINE)]);
+  const trippedReadings = tripped([read(PROJECT_REPO, PROJECT_GREEN), read(AGENT_ORG, ATOMAUT_STREAK, LINE)]);
   assert.equal(trippedReadings.length, 1);
   assert.equal(trippedReadings[0].signal, SIGNAL);
   assert.equal(trippedReadings[0].discriminator, `${SIGNAL}@${AGENT_ORG}@5001`, "the first failed run of the streak");
@@ -122,11 +122,11 @@ test("POSITIVE CONTROL: agent-org's streak trips under agent-org's own discrimin
 });
 
 test("BOTH repositories failing trip under their OWN discriminators, and a later success on one clears only that one", () => {
-  const both = tripped([read(PROJECT_REPO, PROJECT_FAILED, LINE), read(AGENT_ORG, AGENT_ORG_STREAK, LINE)]);
+  const both = tripped([read(PROJECT_REPO, PROJECT_FAILED, LINE), read(AGENT_ORG, ATOMAUT_STREAK, LINE)]);
   assert.deepEqual(both.map((r) => r.discriminator).sort(), [`${SIGNAL}@${PROJECT_REPO}@7003`, `${SIGNAL}@${AGENT_ORG}@5001`]);
   assert.match(both.find((r) => r.discriminator?.includes(PROJECT_REPO))!.detail, /release\.yml on a11ign\/a11ign's main FAILED and no later run succeeded/);
 
-  const agentOrgFixed = [run(AGENT_ORG, 5006, "success", "2026-10-11T09:40:00Z"), ...AGENT_ORG_STREAK];
+  const agentOrgFixed = [run(AGENT_ORG, 5006, "success", "2026-10-11T09:40:00Z"), ...ATOMAUT_STREAK];
   const remaining = tripped([read(PROJECT_REPO, PROJECT_FAILED, LINE), read(AGENT_ORG, agentOrgFixed)]);
   assert.deepEqual(remaining.map((r) => r.discriminator), [`${SIGNAL}@${PROJECT_REPO}@7003`], "atomaut cleared; the project's reading is the same key");
 });
@@ -136,8 +136,8 @@ test("no repository failing is `clear`; a cancelled, skipped or running run neit
   assert.deepEqual(clear.map((r) => r.status), ["clear"]);
   for (const [conclusion, status] of [["cancelled", "completed"], ["skipped", "completed"], [null, "in_progress"]] as const) {
     const later = run(AGENT_ORG, 5100, conclusion, "2026-10-11T09:40:00Z", status);
-    assert.equal(tripped([read(AGENT_ORG, [later, ...AGENT_ORG_STREAK], LINE)]).length, 1, `a later ${conclusion ?? status} run does not clear`);
-    assert.deepEqual(failureStreak([later, ...AGENT_ORG_STREAK]).failures.map((r) => r.id), [5005, 5004, 5002, 5001], `nor does it break or join the streak`);
+    assert.equal(tripped([read(AGENT_ORG, [later, ...ATOMAUT_STREAK], LINE)]).length, 1, `a later ${conclusion ?? status} run does not clear`);
+    assert.deepEqual(failureStreak([later, ...ATOMAUT_STREAK]).failures.map((r) => r.id), [5005, 5004, 5002, 5001], `nor does it break or join the streak`);
   }
 });
 
@@ -183,7 +183,7 @@ test("a push's success clears; a dispatch's clears only when its release job pub
 });
 
 test("a repository that could not be read is UNKNOWN and NEVER clear, and does not hide another's trip", () => {
-  const allReadings = readings([read(PROJECT_REPO, null), read(AGENT_ORG, AGENT_ORG_STREAK, LINE)]);
+  const allReadings = readings([read(PROJECT_REPO, null), read(AGENT_ORG, ATOMAUT_STREAK, LINE)]);
   assert.deepEqual(allReadings.map((x) => x.status), ["tripped", "unknown"]);
   assert.match(allReadings[1].detail, /a11ign\/a11ign: the runs of release\.yml on main could not be read/);
   assert.deepEqual(readings([read(AGENT_ORG, null)]).map((x) => x.status), ["unknown"]);
@@ -192,7 +192,7 @@ test("a repository that could not be read is UNKNOWN and NEVER clear, and does n
 });
 
 test("a first error line that could not be read is said, and the failure is STILL tripped", () => {
-  const trippedReadings = tripped([read(AGENT_ORG, AGENT_ORG_ONE_FAILURE, { unread: "the failed job's log could not be read" }), read(PROJECT_REPO, PROJECT_FAILED)]);
+  const trippedReadings = tripped([read(AGENT_ORG, ATOMAUT_ONE_FAILURE, { unread: "the failed job's log could not be read" }), read(PROJECT_REPO, PROJECT_FAILED)]);
   assert.equal(trippedReadings.length, 2);
   assert.match(trippedReadings[0].detail, /its first error line is not quoted \(the failed job's log could not be read\)/);
   assert.match(trippedReadings[1].detail, /its first error line was not read/);
@@ -205,15 +205,15 @@ const QUIET = { now: NOW, lastMergedAt: NOW - 60 * 60_000, work: { greenPrs: 0, 
 const ordersOf = (reads: unknown[]) => orgHealthOrders(orgHealthReadings({ ...QUIET, releaseFailures: reads } as never)).filter((o) => o.subject === SIGNAL);
 
 test("a SINGLE failure is the incident only: tripped, and no order to anyone", () => {
-  const trippedReadings = tripped([read(AGENT_ORG, AGENT_ORG_ONE_FAILURE, LINE)]);
+  const trippedReadings = tripped([read(AGENT_ORG, ATOMAUT_ONE_FAILURE, LINE)]);
   assert.equal(trippedReadings.length, 1);
   assert.equal(trippedReadings[0].incidentOnly, true);
-  assert.deepEqual(ordersOf([read(AGENT_ORG, AGENT_ORG_ONE_FAILURE, LINE)]), []);
+  assert.deepEqual(ordersOf([read(AGENT_ORG, ATOMAUT_ONE_FAILURE, LINE)]), []);
 });
 
 test("a SECOND consecutive failure on one repository is an order to `ceo`, quoting the first error line, and a third is the SAME order", () => {
   assert.equal(RELEASE_FAILURES_TO_WAKE, 2);
-  const two = ordersOf([read(AGENT_ORG, [AGENT_ORG_STREAK[0], AGENT_ORG_STREAK[1], AGENT_ORG_STREAK[5]], LINE)]);
+  const two = ordersOf([read(AGENT_ORG, [ATOMAUT_STREAK[0], ATOMAUT_STREAK[1], ATOMAUT_STREAK[5]], LINE)]);
   assert.equal(two.length, 1);
   assert.equal(two[0].session, "ceo");
   assert.equal(two[0].cause, "org-health");
@@ -221,14 +221,14 @@ test("a SECOND consecutive failure on one repository is an order to `ceo`, quoti
   assert.ok(two[0].prompt.includes(QUOTE));
   assert.match(two[0].prompt, /It first tripped at 2026-10-11T09:10:59Z/);
   assert.equal(two[0].causeKey, "ceo/org-health/release-run-failed@a11ign/agent-org@5004", "exactly two: the streak's first failed run is 5004");
-  const three = ordersOf([read(AGENT_ORG, AGENT_ORG_STREAK.slice(1), LINE)]);
+  const three = ordersOf([read(AGENT_ORG, ATOMAUT_STREAK.slice(1), LINE)]);
   assert.match(three[0].prompt, /FAILED 3 times running/);
-  const five = ordersOf([read(AGENT_ORG, AGENT_ORG_STREAK, LINE)]);
+  const five = ordersOf([read(AGENT_ORG, ATOMAUT_STREAK, LINE)]);
   assert.equal(five[0].causeKey, "ceo/org-health/release-run-failed@a11ign/agent-org@5001", "keyed on the streak, so the suppression window keeps it one page");
 });
 
 test("the ORDER is per repository: one repository's single failure and another's streak give ONE order, for the streak", () => {
-  const orders = ordersOf([read(PROJECT_REPO, PROJECT_FAILED, LINE), read(AGENT_ORG, AGENT_ORG_STREAK, LINE)]);
+  const orders = ordersOf([read(PROJECT_REPO, PROJECT_FAILED, LINE), read(AGENT_ORG, ATOMAUT_STREAK, LINE)]);
   assert.deepEqual(orders.map((o) => o.discriminator), [`${SIGNAL}@${AGENT_ORG}@5001`]);
 });
 
@@ -248,7 +248,7 @@ test("the signal is `release-run-failed` still, and a caller that gives only `re
  * The fake code host in place, watched, holding each repository's runs, the jobs of the runs it is given and its `.changeset/`; what it is not given it cannot answer (a refused read). The fake does not model a
  * job's log (`jobLogOf` is unmodeled there), so the test seeds it here: the code host answers `log` for any job (or throws it, a refused read), and `logAsked` is the jobs it was asked for.
  */
-function world({ runs = { [PROJECT_REPO]: PROJECT_GREEN, [AGENT_ORG]: AGENT_ORG_STREAK } as Record<string, Run[]>, jobs = { [`${AGENT_ORG}#5005`]: [{ id: 880001, name: "release", conclusion: "failure", failedSteps: JOB[0].steps }] } as Record<string, { id: number; name: string; conclusion: string | null; failedSteps?: string[] }[]>,
+function world({ runs = { [PROJECT_REPO]: PROJECT_GREEN, [AGENT_ORG]: ATOMAUT_STREAK } as Record<string, Run[]>, jobs = { [`${AGENT_ORG}#5005`]: [{ id: 880001, name: "release", conclusion: "failure", failedSteps: JOB[0].steps }] } as Record<string, { id: number; name: string; conclusion: string | null; failedSteps?: string[] }[]>,
   changesets = { [AGENT_ORG]: ["README.md", "a-change.md"] } as Record<string, string[]>, log = LOG as string | Error } = {}) {
   const watched = watchedRows(createFakeCodeHost());
   substituteCodeHost(watched.host);
@@ -325,7 +325,7 @@ const quiet = (lines: string[]) => (line: string) => { lines.push(line); };
 
 test("a first failure FILES ONE incident item: labelled `incident`, naming the repository, the run and the first error line, carrying the Incident key and the line it is found by", () => {
   const fakeTracker = tracker();
-  const out = fileReleaseIncidents([read(PROJECT_REPO, PROJECT_GREEN), read(AGENT_ORG, AGENT_ORG_ONE_FAILURE, LINE)], { run: never, tracker: TRACKER, say: quiet([]) });
+  const out = fileReleaseIncidents([read(PROJECT_REPO, PROJECT_GREEN), read(AGENT_ORG, ATOMAUT_ONE_FAILURE, LINE)], { run: never, tracker: TRACKER, say: quiet([]) });
   assert.equal(out.filed.length, 1);
   assert.equal(fakeTracker.filed().length, 1);
   const [filed] = fakeTracker.filed();
@@ -338,7 +338,7 @@ test("a first failure FILES ONE incident item: labelled `incident`, naming the r
 });
 
 test("the incident is filed ONCE: an open item for the repository, or a closed one for the same streak, files nothing; the NEXT streak files again", () => {
-  const rows = [read(AGENT_ORG, AGENT_ORG_STREAK, LINE)];
+  const rows = [read(AGENT_ORG, ATOMAUT_STREAK, LINE)];
   const filedWith = (seed: Parameters<typeof tracker>[0]) => { const t = tracker(seed); const out = fileReleaseIncidents(rows, { run: never, tracker: TRACKER, say: quiet([]) }); return { t, out }; };
   const openOne = filedWith({ open: [item(AGENT_ORG, 5001)] });
   assert.deepEqual(openOne.out, { filed: [], closed: [] });
@@ -355,19 +355,19 @@ test("the incident is filed ONCE: an open item for the repository, or a closed o
 test("a closed list that cannot be read files NOTHING and says so: an unread list is never 'no one closed it'", () => {
   const said: string[] = [];
   const fakeTracker = tracker({ unreadable: ["closedIncidentsOf"] });
-  const out = fileReleaseIncidents([read(AGENT_ORG, AGENT_ORG_STREAK, LINE)], { run: never, tracker: TRACKER, say: quiet(said) });
+  const out = fileReleaseIncidents([read(AGENT_ORG, ATOMAUT_STREAK, LINE)], { run: never, tracker: TRACKER, say: quiet(said) });
   assert.deepEqual(out, { filed: [], closed: [] });
   assert.deepEqual(fakeTracker.writes(), []);
   assert.equal(said.length, 1);
   assert.ok(said[0].includes("could not read the closed incidents"), said[0]);
   const control = tracker();
-  assert.equal(fileReleaseIncidents([read(AGENT_ORG, AGENT_ORG_STREAK, LINE)], { run: never, tracker: TRACKER, say: quiet([]) }).filed.length, 1, "CONTROL: the same streak, the list read, is filed");
+  assert.equal(fileReleaseIncidents([read(AGENT_ORG, ATOMAUT_STREAK, LINE)], { run: never, tracker: TRACKER, say: quiet([]) }).filed.length, 1, "CONTROL: the same streak, the list read, is filed");
   assert.equal(control.filed().length, 1);
 });
 
 test("a repository that RELEASES again closes its open incident, and only its own", () => {
   const fakeTracker = tracker({ open: [item(AGENT_ORG, 5001, 41), item(PROJECT_REPO, 7003, 42)] });
-  const fixed = [run(AGENT_ORG, 5006, "success", "2026-10-11T09:40:00Z"), ...AGENT_ORG_STREAK];
+  const fixed = [run(AGENT_ORG, 5006, "success", "2026-10-11T09:40:00Z"), ...ATOMAUT_STREAK];
   const out = fileReleaseIncidents([read(AGENT_ORG, fixed), read(PROJECT_REPO, PROJECT_FAILED, LINE)], { run: never, tracker: TRACKER, say: quiet([]) });
   assert.deepEqual(out.closed, [41]);
   assert.deepEqual(fakeTracker.closedNow(), [41], "the item that was closed is the atomaut one");
@@ -378,7 +378,7 @@ test("a repository that RELEASES again closes its open incident, and only its ow
 test("a tracker that cannot be read files and closes NOTHING and says so; a tick with no verdict to act on makes no call at all", () => {
   const said: string[] = [];
   const refused = tracker({ unreadable: ["openIncidentsOf"] });
-  assert.deepEqual(fileReleaseIncidents([read(AGENT_ORG, AGENT_ORG_ONE_FAILURE, LINE)], { run: never, tracker: TRACKER, say: quiet(said) }), { filed: [], closed: [] });
+  assert.deepEqual(fileReleaseIncidents([read(AGENT_ORG, ATOMAUT_ONE_FAILURE, LINE)], { run: never, tracker: TRACKER, say: quiet(said) }), { filed: [], closed: [] });
   assert.deepEqual(refused.writes(), []);
   assert.match(said.join(""), /could not read the open incidents of a11ign\/a11ign, so none is filed or closed this tick/);
   const idle = tracker();
@@ -396,12 +396,12 @@ const ofSignal = <T extends { subject: string }>(orders: T[]) => orders.filter((
 
 test("orgHealthNow reads each repository ONCE, raises the incidents from the same reads, and orders `ceo` only for a second failure", () => {
   const seen: unknown[][] = [];
-  const first = tick({ readReleaseFailures: () => [read(AGENT_ORG, AGENT_ORG_ONE_FAILURE, LINE)], raiseReleaseIncidents: (reads: unknown[]) => { seen.push(reads); } });
+  const first = tick({ readReleaseFailures: () => [read(AGENT_ORG, ATOMAUT_ONE_FAILURE, LINE)], raiseReleaseIncidents: (reads: unknown[]) => { seen.push(reads); } });
   assert.deepEqual(ofSignal(first), [], "one failure: the incident only");
   assert.equal(seen.length, 1);
   assert.equal((seen[0][0] as { repo: string }).repo, AGENT_ORG);
 
-  const second = ofSignal(tick({ readReleaseFailures: () => [read(AGENT_ORG, AGENT_ORG_STREAK.slice(2), LINE)] }));
+  const second = ofSignal(tick({ readReleaseFailures: () => [read(AGENT_ORG, ATOMAUT_STREAK.slice(2), LINE)] }));
   assert.equal(second.length, 1);
   assert.equal(second[0].session, "ceo");
   assert.ok(second[0].prompt.includes(QUOTE));

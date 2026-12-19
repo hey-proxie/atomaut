@@ -73,7 +73,7 @@ function forwardSpokenMessage(host: TicketHost, status: string): { action: strin
 
 /** The environment of a child process on `host`: no ticket run's variables, its `HOME`, a declared GitHub account, and `path` (when given) first on `PATH`. */
 function childEnv(host: TicketHost, path?: string): Record<string, string> {
-  return { PATH: `${path === undefined ? "" : `${path}:`}${process.env.PATH ?? ""}`, HOME: host.home, AGENT_ORG_HOST: host.hostPath, GH_CONFIG_DIR: join(host.home, "gh") };
+  return { PATH: `${path === undefined ? "" : `${path}:`}${process.env.PATH ?? ""}`, HOME: host.home, ATOMAUT_HOST: host.hostPath, GH_CONFIG_DIR: join(host.home, "gh") };
 }
 
 /** A `herdr` in a PATH directory made under `dir` that records the argv of each call, and lists the liaison as `status`. An order's text has newlines, so a call ends at {@link CALL_END} and not at a line. */
@@ -149,7 +149,7 @@ test("the roster the tool ships for a ticket-only host marks the liaison a persi
 async function replyOn(host: TicketHost, argv: string[], provider = createFakeProvider({ id: "voice", capabilities: { spoken: true } })) {
   const [out, err]: string[][] = [[], []];
   const code = await reply(argv, {
-    root: freshDirectory(), home: host.home, env: { AGENT_ORG_HOST: host.hostPath, GH_CONFIG_DIR: join(host.home, "gh") }, providers: { voice: () => provider },
+    root: freshDirectory(), home: host.home, env: { ATOMAUT_HOST: host.hostPath, GH_CONFIG_DIR: join(host.home, "gh") }, providers: { voice: () => provider },
     out: (line) => out.push(line), err: (line) => err.push(line),
   });
   return { code, out: out.join("\n"), err: err.join("\n"), provider };

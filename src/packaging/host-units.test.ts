@@ -2445,7 +2445,7 @@ test("#2332: END TO END -- `host:install` then `host:check --json` on a temp HOM
     writeFileSync(join(home, ".gitconfig"), helperFile(["", `!${home}/.local/bin/gh auth git-credential`])
       + "[user]\n\tname = Dan Beck\n");
     writeFileSync(join(home, ".zshenv"), 'export NODE_COMPILE_CACHE="$HOME/.cache/node-compile-cache"\n');
-    // #2620: THE MACHINE'S PATHS COME FROM `host.json`, so a temp HOME needs a temp host declaration -- `AGENT_ORG_HOST` says which. Without
+    // #2620: THE MACHINE'S PATHS COME FROM `host.json`, so a temp HOME needs a temp host declaration -- `ATOMAUT_HOST` says which. Without
     // it this test would install the host's real `~/leads/workspaces.txt` and `~/workers/README.md` from a "temp" run.
     const declared = JSON.parse(readFileSync(join(PROJECT_ROOT, ".agent-org/host.json"), "utf8"));
     const hostFile = join(home, "host.json");
@@ -2462,7 +2462,7 @@ test("#2332: END TO END -- `host:install` then `host:check --json` on a temp HOM
     const herdrCalls = join(bin, "herdr-calls");
     writeFileSync(join(bin, "herdr"), `#!/bin/sh\necho "$*" >> "${herdrCalls}"\nexit 1\n`, { mode: 0o755 });
     // A11-84: the child is a test's, so it runs under the test rules (the real-bin tripwire, and no temporary-minter refusal for a fixture checkout).
-    const env = { PATH: `${home}/.opencode/bin:${bin}:${process.env.PATH}`, HOME: home, AGENT_ORG_HOST: hostFile, AGENT_ORG_UNDER_TEST: "1" };
+    const env = { PATH: `${home}/.opencode/bin:${bin}:${process.env.PATH}`, HOME: home, ATOMAUT_HOST: hostFile, ATOMAUT_UNDER_TEST: "1" };
     const entry = join(TOOL_ROOT, "src/host-units.ts");
     const run = (...args: string[]) => {
       const done = spawnSync(process.execPath, [entry, ...args], { encoding: "utf8", env });
@@ -3092,7 +3092,7 @@ const plainHost3443 = () => hostWith({});
 // a11ign/a11ign#5197: and the funnel's only for a host that opens one, so its host does that too (the receiver's own `tunnel` then reads `tailscale`).
 const webhookToolHost3443 = () => hostWith({ tool: TOOL_3443, events: { source: "webhook", tunnel: "tailscale-funnel", publicUrl: "https://agents.example.ts.net/webhook", receiver: { port: 8787, secretPath: "/etc/a11ign/webhook-secret", tunnel: "tailscale" } } });
 
-test("#3443 (6): the chairman listener and watcher render `node <tool>/src/...` with AGENT_ORG_HOST in tool form, and today's bytes without a tool", () => {
+test("#3443 (6): the chairman listener and watcher render `node <tool>/src/...` with ATOMAUT_HOST in tool form, and today's bytes without a tool", () => {
   const units = readUnitsDeclaration();
   const checkout = PROJECT_ROOT;
   for (const [template, script, pnpmLine] of [
@@ -3108,7 +3108,7 @@ test("#3443 (6): the chairman listener and watcher render `node <tool>/src/...` 
     const installed = shippedUnitText(unit, { host: toolHost3443() }) ?? "";
     assert.ok(hasLine(installed, `ExecStart=%h/.local/bin/node ${script}`), `${unit} runs the tool's script: ${execCommands(installed).join(" | ")}`);
     assert.ok(hasLine(installed, `WorkingDirectory=${TOOL_3443}`), `${unit} runs from the tool checkout`);
-    assert.ok(hasLine(installed, `Environment=AGENT_ORG_HOST=${checkout}/.agent-org/host.json`), `${unit} says where the host's declaration is`);
+    assert.ok(hasLine(installed, `Environment=ATOMAUT_HOST=${checkout}/.agent-org/host.json`), `${unit} says where the host's declaration is`);
     assert.doesNotMatch(installed, /^ExecStart=.*pnpm/m, `${unit} no longer runs the project's pinned copy through pnpm`);
     assert.ok(existsSync(join(TOOL_ROOT, script)), `and the script it names exists in the tool: ${script}`);
   }
@@ -3130,7 +3130,7 @@ test("#3443 + #3464: THE PROPERTY -- every shipped service in tool form runs ato
     const unit = renderedName(template, units.prefix);
     const installed = shippedUnitText(unit, { host: webhookToolHost3443() }) ?? "";
     assert.ok(hasLine(installed, `WorkingDirectory=${TOOL_3443}`), `${unit} runs from the tool checkout`);
-    assert.ok(hasLine(installed, `Environment=AGENT_ORG_HOST=${PROJECT_ROOT}/.agent-org/host.json`), `${unit} resolves its project from the host's declaration`);
+    assert.ok(hasLine(installed, `Environment=ATOMAUT_HOST=${PROJECT_ROOT}/.agent-org/host.json`), `${unit} resolves its project from the host's declaration`);
     for (const command of execCommands(installed).map((c) => IN_PROJECT_CHECKOUT(UNDER_TIMEOUT(c)))) {
       assert.doesNotMatch(command, /\bpnpm\b|\bnpm\b|packages\/agent-org/, `${unit} runs ${command}, which is not the tool checkout's code`);
       const [program, ...args] = command.split(/\s+/);
@@ -3184,20 +3184,20 @@ test("#3464: a tool command is the same command however its words are separated 
 // a11ign/a11ign#3627: here and not in trace-weekly-post.test.ts, which must not import this module (that would charge it `History: full`, work-gate.test.ts #2174).
 testEach("#3627: installed as the tool, the weekly report's service runs the script from the tool and is told where the project's declaration is", [
   { name: "runs from the tool", check: (installed: string) => assert.match(installed, /^WorkingDirectory=\/tool$/m) },
-  { name: "the project's declaration", check: (installed: string) => assert.match(installed, /^Environment=AGENT_ORG_PROJECT=\/project\/\.agent-org\/project\.json$/m) },
+  { name: "the project's declaration", check: (installed: string) => assert.match(installed, /^Environment=ATOMAUT_PROJECT=\/project\/\.agent-org\/project\.json$/m) },
   { name: "the script", check: (installed: string) => assert.match(installed, /^ExecStart=\/usr\/bin\/bash plugins\/github\/host\/trace-weekly-post\.sh$/m) },
 ], (c) => c.check(installedAsTool("trace-weekly.service.in")));
 
 // agent-org#912: the daily reading, installed the same way as the weekly report above, so the two cannot drift apart unnoticed.
 testEach("#912: installed as the tool, the daily manager-spend service runs the script from the tool and is told where the project's declaration is", [
   { name: "runs from the tool", check: (installed: string) => assert.match(installed, /^WorkingDirectory=\/tool$/m) },
-  { name: "the project's declaration", check: (installed: string) => assert.match(installed, /^Environment=AGENT_ORG_PROJECT=\/project\/\.agent-org\/project\.json$/m) },
+  { name: "the project's declaration", check: (installed: string) => assert.match(installed, /^Environment=ATOMAUT_PROJECT=\/project\/\.agent-org\/project\.json$/m) },
   { name: "the script", check: (installed: string) => assert.match(installed, /^ExecStart=\/usr\/bin\/bash plugins\/github\/host\/manager-spend-post\.sh$/m) },
 ], (c) => c.check(installedAsTool("manager-spend-post.service.in")));
 
 testEach("#3515: installed as the tool, the trace pages' service runs publish.ts from the tool and is told where the host's declaration is", [
   { name: "runs from the tool", check: (installed: string) => assert.match(installed, /^WorkingDirectory=\/tool$/m) },
-  { name: "the host's declaration", check: (installed: string) => assert.match(installed, /^Environment=AGENT_ORG_HOST=\/project\/\.agent-org\/host\.json$/m) },
+  { name: "the host's declaration", check: (installed: string) => assert.match(installed, /^Environment=ATOMAUT_HOST=\/project\/\.agent-org\/host\.json$/m) },
   { name: "the script", check: (installed: string) => assert.match(installed, /^ExecStart=%h\/\.local\/bin\/node src\/trace\/publish\.ts$/m) },
   { name: "the workers account", check: (installed: string) => assert.match(installed, /^Environment=GH_CONFIG_DIR=\/w\/gh$/m, "it spends the workers account, never the person's") },
 ], (testCase) => {
@@ -3229,7 +3229,7 @@ test("agent-org#498: the trace store's ingest unit declares its account and comp
   assert.match(rendered, /^ExecStart=%h\/\.local\/bin\/node packages\/agent-org\/src\/trace\/freshness\.ts$/m, "POSITIVE CONTROL: the shipped form is the one the tool form rewrites");
   const installed = toolForm("trace-ingest.service.in", rendered, { tool: "/tool", checkout: "/project", beforeTicks: [] });
   assert.match(installed, /^WorkingDirectory=\/tool$/m);
-  assert.match(installed, /^Environment=AGENT_ORG_HOST=\/project\/\.agent-org\/host\.json$/m, "told where the host's declaration is: the incident is posted on the declared tracker");
+  assert.match(installed, /^Environment=ATOMAUT_HOST=\/project\/\.agent-org\/host\.json$/m, "told where the host's declaration is: the incident is posted on the declared tracker");
   assert.match(installed, /^ExecStart=%h\/\.local\/bin\/node src\/trace\/freshness\.ts$/m);
   assert.match(installed, /^Environment=GH_CONFIG_DIR=\/w\/gh$/m);
 });
@@ -3237,7 +3237,7 @@ test("agent-org#498: the trace store's ingest unit declares its account and comp
 // a11ign/a11ign#4879: the daily confidence reading was merged (#4755) and nothing ran it. What is pinned is what makes it arrive WITHOUT a person: that the pair
 // ships, that the service names the host declaration (without it the program prints `CANNOT POST` and exits 0, a green unit that posts nothing), and a daily,
 // persistent clock.
-test("a11ign#4879: the daily confidence reading's pair ships, its service names AGENT_ORG_HOST and the lines every service needs, and its timer is daily and persistent", () => {
+test("a11ign#4879: the daily confidence reading's pair ships, its service names ATOMAUT_HOST and the lines every service needs, and its timer is daily and persistent", () => {
   const read = (name: string) => readFileSync(join(SHIPPED_DIR, name), "utf8");
   const service = read("confidence-post.service.in");
   const timer = read("confidence-post.timer.in");
@@ -3252,7 +3252,7 @@ test("a11ign#4879: the daily confidence reading's pair ships, its service names 
   // THE HOST DECLARATION: asked as the service manager would read it (`hostVariableAsRun`), the same function the install's refusal uses.
   const rendered = render(service);
   assert.equal(hostVariableAsRun([rendered]), "/p/.agent-org/host.json", "POSITIVE CONTROL: the service names the host's declaration");
-  const withoutIt = rendered.replace(/^Environment=AGENT_ORG_HOST=.*\n/m, "");
+  const withoutIt = rendered.replace(/^Environment=ATOMAUT_HOST=.*\n/m, "");
   assert.notEqual(withoutIt, rendered, "the line was there to remove");
   assert.equal(hostVariableAsRun([withoutIt]), null, "NEGATIVE CONTROL: the same service with that line removed starts with no declaration");
 
@@ -3286,7 +3286,7 @@ test("a11ign#4879: the daily confidence reading's pair ships, its service names 
 testEach("a11ign#4879: installed as the tool, the daily confidence reading runs its program from the tool and names the host's declaration once", [
   { name: "runs from the tool", check: (installed: string) => assert.match(installed, /^WorkingDirectory=\/tool$/m) },
   { name: "the program", check: (installed: string) => assert.match(installed, /^ExecStart=%h\/\.local\/bin\/node src\/decision-confidence-post\.ts$/m) },
-  { name: "named once", check: (installed: string) => assert.equal(installed.match(/^Environment=AGENT_ORG_HOST=/gm)?.length, 1, "named once") },
+  { name: "named once", check: (installed: string) => assert.equal(installed.match(/^Environment=ATOMAUT_HOST=/gm)?.length, 1, "named once") },
   { name: "the host the template was rendered for", check: (installed: string) => assert.equal(hostVariableAsRun([installed]), "/p/.agent-org/host.json", "and it is the declaration of the host the template was rendered for") },
 ], (testCase) => {
   assert.match(renderedUnit("confidence-post.service.in"), /^ExecStart=%h\/\.local\/bin\/node packages\/agent-org\/src\/decision-confidence-post\.ts$/m, "POSITIVE CONTROL: the shipped form is the one the tool form rewrites");

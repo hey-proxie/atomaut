@@ -2,7 +2,7 @@
 // @ts-check
 // command: onboard -- set this machine up to run atomaut: its host file, its repositories, its services and its conventions plugin, from a profile (`--profile`) and the secrets it asks for
 //
-// IT ASKS FOR WHAT NO PROFILE OR FLAG GAVE, and only at a terminal. With `--profile <name>` (A11-145), onboard reads `<AGENT_ORG_HOME>/profiles/<name>.json` (or
+// IT ASKS FOR WHAT NO PROFILE OR FLAG GAVE, and only at a terminal. With `--profile <name>` (A11-145), onboard reads `<ATOMAUT_HOME>/profiles/<name>.json` (or
 // the path it names): a saved answer file that holds no secret. A profile that is absent is asked for at a terminal and written there, mode 600, so a copy
 // of it sets up another machine; without one, it is refused by name. A profile holds the answers, the flags override them, and the ONLY questions asked of a
 // complete profile are for the secrets: the tracker's key, and the reviewer App's private key when its file is not there yet.
@@ -32,8 +32,8 @@
 //   - THE CONVENTIONS PLUGIN (A11-145). The plugin is added from its repository as the person's own GitHub login, installed for every session, and its
 //     declared contract sets the planner, the writer and the plan's file pattern (`plugin-install.ts`).
 //   - THE HOUSE NOTES (A11-145): the worker's and the review's, written only where absent (`house-notes.ts`).
-//   - THE REVIEWER'S APP (A11-145): its private key is copied to `<AGENT_ORG_HOME>/apps/<slug>.pem`, mode 600, and named in the host file.
-//   - THE HOST FILE'S PATH, in `<home>/host-file` (A11-68), so a shell with no `AGENT_ORG_HOST` finds it.
+//   - THE REVIEWER'S APP (A11-145): its private key is copied to `<ATOMAUT_HOME>/apps/<slug>.pem`, mode 600, and named in the host file.
+//   - THE HOST FILE'S PATH, in `<home>/host-file` (A11-68), so a shell with no `ATOMAUT_HOST` finds it.
 //   - HERDR'S OWN SERVICE (A11-169) is started first, as `atomaut start herdr` starts it; a herdr server that runs outside it is said, with the `--move` that moves it.
 //   - AUTO-UPDATE: the `auto-update` service runs `atomaut update` every ten minutes. `--no-auto-update` leaves it unregistered, and `--update-channel main` makes it follow `main`.
 //
@@ -93,7 +93,7 @@ export type OnboardOptions = Readonly<{
   repos: readonly string[];
   keychain: string | undefined;
   keyFile: string | undefined;
-  /** The profile to set up from: a name under `<AGENT_ORG_HOME>/profiles`, or a path with a `/` (`--profile`). Undefined keeps the flags-only path. */
+  /** The profile to set up from: a name under `<ATOMAUT_HOME>/profiles`, or a path with a `/` (`--profile`). Undefined keeps the flags-only path. */
   profile: string | undefined;
   start: boolean;
   /** Set up the web terminal (`--no-terminal` leaves it alone). */

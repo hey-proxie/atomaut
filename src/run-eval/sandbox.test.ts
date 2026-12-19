@@ -126,9 +126,9 @@ test("`tailscale` is a stand-in, so a test the worker runs cannot switch off the
 
 test("the offline environment drops credentials, git redirects and the board's variables, names a host file that does not exist, and keeps Claude's own", () => {
   const env = offlineEnv({ PATH: "/usr/bin", HOME: "/home/x", GH_TOKEN: "a", GITHUB_TOKEN: "b", GH_HOST: "c", LINEAR_API_KEY: "d", NPM_TOKEN: "e", MY_SECRET: "f", GIT_DIR: "/real/.git",
-    AGENT_ORG_HOST: "/host.json", AGENT_ORG_TICKET_KEY: "A11-1", CLAUDE_CODE_OAUTH_TOKEN: "g", ANTHROPIC_API_KEY: "h" }, { standIns: "/eval/bin", ghConfig: "/eval/gh", noHost: "/eval/no-host.json" });
+    ATOMAUT_HOST: "/host.json", ATOMAUT_TICKET_KEY: "A11-1", CLAUDE_CODE_OAUTH_TOKEN: "g", ANTHROPIC_API_KEY: "h" }, { standIns: "/eval/bin", ghConfig: "/eval/gh", noHost: "/eval/no-host.json" });
   assert.deepEqual(env, { PATH: "/eval/bin:/usr/bin", HOME: "/home/x", CLAUDE_CODE_OAUTH_TOKEN: "g", ANTHROPIC_API_KEY: "h", GIT_ALLOW_PROTOCOL: "file", GIT_TERMINAL_PROMPT: "0",
-    GH_CONFIG_DIR: "/eval/gh", GH_PROMPT_DISABLED: "1", ENABLE_CLAUDEAI_MCP_SERVERS: "false", AGENT_ORG_HOST: "/eval/no-host.json" });
+    GH_CONFIG_DIR: "/eval/gh", GH_PROMPT_DISABLED: "1", ENABLE_CLAUDEAI_MCP_SERVERS: "false", ATOMAUT_HOST: "/eval/no-host.json" });
 });
 
 test("shellWord quotes a single quote", () => {

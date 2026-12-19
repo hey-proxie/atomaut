@@ -124,7 +124,7 @@ for (const [what, argv, pattern] of [
   test(`(c) ${what} REFUSES and lists the commands, in a directory that holds no project`, () => {
     const scratch = mkdtempSync(join(tmpdir(), "bin-commands-"));
     try {
-      const run = spawnSync(process.execPath, [BIN, ...argv], { cwd: scratch, encoding: "utf8", env: { ...process.env, AGENT_ORG_HOST: "" } });
+      const run = spawnSync(process.execPath, [BIN, ...argv], { cwd: scratch, encoding: "utf8", env: { ...process.env, ATOMAUT_HOST: "" } });
       assert.equal(run.status, REFUSED, run.stderr);
       assert.match(run.stderr, pattern);
       for (const command of ["row-file", "pr:open", "board:settle"]) assert.ok(run.stderr.includes(`  ${command}\n`), `${command} is not listed:\n${run.stderr}`);
@@ -148,7 +148,7 @@ function checkVoiceProject(...flags: string[]) {
 function runCheckIn(project: string, flags: string[]) {
   mkdirSync(join(project, ".agent-org"));
   writeFileSync(join(project, ".agent-org", "project.json"), JSON.stringify({ messaging: { provider: "voice" } }));
-  return spawnSync(process.execPath, [BIN, "messaging:check", ...flags], { cwd: project, encoding: "utf8", env: { ...process.env, AGENT_ORG_HOST: "" } });
+  return spawnSync(process.execPath, [BIN, "messaging:check", ...flags], { cwd: project, encoding: "utf8", env: { ...process.env, ATOMAUT_HOST: "" } });
 }
 
 test("HEY-85: `messaging:check` is a command, as the board's fix line and docs/messaging.md say: run in a voice project, it says there is no chairman file to have", () => {

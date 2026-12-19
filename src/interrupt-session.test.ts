@@ -113,7 +113,7 @@ test("HEY-103: with no session given, the host this test run lays (a project hos
 const scratch = mkdtempSync(join(tmpdir(), "interrupt-session-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 
-/** Runs `interrupt:session liaison` as its own process, over a `herdr` on its PATH that records its argv, with `host` (a host file's JSON, or null for none) as `$AGENT_ORG_HOST`. */
+/** Runs `interrupt:session liaison` as its own process, over a `herdr` on its PATH that records its argv, with `host` (a host file's JSON, or null for none) as `$ATOMAUT_HOST`. */
 function commandOnHost(host: unknown | null): { code: number | null; calls: string[]; stderr: string; } {
   const dir = mkdtempSync(join(scratch, "run-"));
   const log = join(dir, "calls");
@@ -121,7 +121,7 @@ function commandOnHost(host: unknown | null): { code: number | null; calls: stri
   chmodSync(join(dir, "herdr"), 0o755);
   const hostFile = join(dir, "host.json");
   if (host !== null) writeFileSync(hostFile, JSON.stringify(host));
-  const env: Record<string, string> = { PATH: `${dir}:${process.env.PATH ?? ""}`, HOME: dir, ...(host === null ? {} : { AGENT_ORG_HOST: hostFile }) };
+  const env: Record<string, string> = { PATH: `${dir}:${process.env.PATH ?? ""}`, HOME: dir, ...(host === null ? {} : { ATOMAUT_HOST: hostFile }) };
   const ran = spawnSync(process.execPath, [new URL("./interrupt-session.ts", import.meta.url).pathname, "liaison"], { env, encoding: "utf8" });
   const calls = linesOf(log);
   return { code: ran.status, calls, stderr: ran.stderr };

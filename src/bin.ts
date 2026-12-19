@@ -12,7 +12,7 @@
 // `update`, `host:install` AND `start` REFUSE TO RUN FROM A COPY THAT IS NOT THE INSTALLED TOOL AND IS OLDER THAN IT (A11-285): `install/command-guard.ts` decides, here, between the table and the program, so no program changes.
 // Other commands never compare, so they start as fast as before.
 //
-// A `ticket:*` PROGRAM IS HANDED THE HOST FILE THE SERVICES USE (A11-68). Ticket mode reads `$AGENT_ORG_HOST`, and a non-interactive
+// A `ticket:*` PROGRAM IS HANDED THE HOST FILE THE SERVICES USE (A11-68). Ticket mode reads `$ATOMAUT_HOST`, and a non-interactive
 // `ssh <machine> atomaut ticket:remote-info` sets none, so it read `~/.agent-org/host.json`, which on a machine onboarded with another host file
 // does not exist. With the variable unset, the child gets the path `install/paths.ts` resolves (onboard's record, then the instance unit's), the
 // same one `atomaut start` wrote into the unit. Only `ticket:*`: every other program resolves a PROJECT from that variable, and setting it there
@@ -65,15 +65,15 @@ function runProgram(program: string, args: string[], env: NodeJS.ProcessEnv): Pr
 }
 
 /**
- * The environment `name`'s program runs with: the caller's without the variable `bin.ts` acts on, and for a `ticket:*` command with no `AGENT_ORG_HOST`, that variable set to the host
+ * The environment `name`'s program runs with: the caller's without the variable `bin.ts` acts on, and for a `ticket:*` command with no `ATOMAUT_HOST`, that variable set to the host
  * file `hostFile` resolves, and with no `GH_CONFIG_DIR`, the `gh` account `ghConfigDir` reads from that host file. PURE over its arguments.
  */
 export function programEnv(name: string, env: NodeJS.ProcessEnv, hostFile: () => string, ghConfigDir: (hostFile: string) => string | null = () => null): NodeJS.ProcessEnv {
   const inherited = withoutRefusedExit(env);
   if (!name.startsWith("ticket:")) return inherited;
-  const host = (env.AGENT_ORG_HOST ?? "") !== "" ? env.AGENT_ORG_HOST as string : hostFile();
+  const host = (env.ATOMAUT_HOST ?? "") !== "" ? env.ATOMAUT_HOST as string : hostFile();
   const gh = (env.GH_CONFIG_DIR ?? "") !== "" ? null : ghConfigDir(host);
-  return { ...inherited, AGENT_ORG_HOST: host, ...(gh === null ? {} : { GH_CONFIG_DIR: gh }) };
+  return { ...inherited, ATOMAUT_HOST: host, ...(gh === null ? {} : { GH_CONFIG_DIR: gh }) };
 }
 
 /** This copy, the installed tool's folder and the `atomaut` shim's folder, as the guard compares them; read only for a command the guard covers. */

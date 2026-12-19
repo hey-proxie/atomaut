@@ -51,7 +51,7 @@ is open, as it can reach the remote's own terminal service from that machine.
 
 That machine needs four things. This machine reaches it with `ssh <target>` and no prompt, through a key in an agent or one with no
 passphrase. atomaut is installed there, and a non-interactive `ssh <target> atomaut ticket:remote-info` finds it and its host file,
-which it does with no `AGENT_ORG_HOST` once that machine has been onboarded (see "[The host file without `AGENT_ORG_HOST`](onboard.md)" in Onboard). Its instance is
+which it does with no `ATOMAUT_HOST` once that machine has been onboarded (see "[The host file without `ATOMAUT_HOST`](onboard.md)" in Onboard). Its instance is
 running, with `atomaut ticket:serve`. Its instance has made its key, which its first start does. `ticket:remote-info` refuses to print
 the key to a terminal. Check the whole path from this machine with `ssh <target> atomaut ticket:remote-info > /dev/null && echo ok`,
 which prints `ok` and not the key.

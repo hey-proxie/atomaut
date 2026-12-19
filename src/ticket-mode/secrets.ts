@@ -59,7 +59,7 @@ export type SecurityRun = (input: string) => Promise<Readonly<{ status: number |
 
 export type SecretDeps = Pick<PluginCliDeps, "hostPath" | "projectPath" | "catalog" | "outgoing"> & Readonly<{
   home: string;
-  /** `~/.agent-org`, or `AGENT_ORG_HOME`. */
+  /** `~/.agent-org`, or `ATOMAUT_HOME`. */
   agentOrgHome: string;
   platform: string;
   /** The account name a Keychain item is filed under. */

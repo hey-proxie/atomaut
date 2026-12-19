@@ -33,8 +33,8 @@ function entryAt(root: string): string {
 
 function runEntry(entry: string, scratch: string, extra: Record<string, string> = {}) {
   const env: Record<string, string> = { ...process.env, PATH: `${stubDir(scratch)}${delimiter}${process.env.PATH ?? ""}`, ...extra } as Record<string, string>;
-  if (!("AGENT_ORG_TOOL_REPO" in extra)) delete env.AGENT_ORG_TOOL_REPO;
-  if (!("AGENT_ORG_HOST" in extra)) delete env.AGENT_ORG_HOST;
+  if (!("ATOMAUT_TOOL_REPO" in extra)) delete env.ATOMAUT_TOOL_REPO;
+  if (!("ATOMAUT_HOST" in extra)) delete env.ATOMAUT_HOST;
   const child = spawnSync(process.execPath, [entry], { env, encoding: "utf8" });
   return { status: child.status, output: `${child.stdout}${child.stderr}` };
 }
@@ -68,11 +68,11 @@ test("outside a laid project the entry refuses: non-zero, names CI's command and
   }
 });
 
-test("a laid project by AGENT_ORG_TOOL_REPO starts the suite as before, with the same arguments, and passes its exit status through", () => {
+test("a laid project by ATOMAUT_TOOL_REPO starts the suite as before, with the same arguments, and passes its exit status through", () => {
   const scratch = mkdtempSync(join(tmpdir(), "test-entry-env-"));
   try {
     const entry = entryAt(join(scratch, "clone"));
-    const { status, output } = runEntry(entry, scratch, { AGENT_ORG_TOOL_REPO: join(scratch, "checkout") });
+    const { status, output } = runEntry(entry, scratch, { ATOMAUT_TOOL_REPO: join(scratch, "checkout") });
     assert.equal(status, STUB_EXIT, output);
     assert.ok(output.includes(`STUB rstest ${SUITE_ARGS}`), output);
   } finally {
@@ -80,11 +80,11 @@ test("a laid project by AGENT_ORG_TOOL_REPO starts the suite as before, with the
   }
 });
 
-test("a host declaration by AGENT_ORG_HOST (the fixture project CI names) is laid, and starts the suite", () => {
+test("a host declaration by ATOMAUT_HOST (the fixture project CI names) is laid, and starts the suite", () => {
   const scratch = mkdtempSync(join(tmpdir(), "test-entry-host-"));
   try {
     const entry = entryAt(join(scratch, "clone"));
-    const { status, output } = runEntry(entry, scratch, { AGENT_ORG_HOST: join(scratch, "project", ".agent-org", "host.json") });
+    const { status, output } = runEntry(entry, scratch, { ATOMAUT_HOST: join(scratch, "project", ".agent-org", "host.json") });
     assert.equal(status, STUB_EXIT, output);
     assert.ok(output.includes(`STUB rstest ${SUITE_ARGS}`), output);
   } finally {
@@ -92,7 +92,7 @@ test("a host declaration by AGENT_ORG_HOST (the fixture project CI names) is lai
   }
 });
 
-test("a tool at packages/agent-org under a project is laid even without AGENT_ORG_TOOL_REPO, and starts the suite", () => {
+test("a tool at packages/agent-org under a project is laid even without ATOMAUT_TOOL_REPO, and starts the suite", () => {
   const scratch = mkdtempSync(join(tmpdir(), "test-entry-path-"));
   try {
     const entry = entryAt(join(scratch, "project", "packages", "agent-org"));

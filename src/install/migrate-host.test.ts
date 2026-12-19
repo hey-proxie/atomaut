@@ -152,10 +152,10 @@ function assertFixLeavesNoAlias(doctor: string, name: string, file: object): voi
   assert.match(plain.stdout, /tracker \(linear\)/, `${name}: the tracker's provider row is there`);
 }
 
-/** The environment a `doctor` child runs with: the host file it names, and no ticket run (`AGENT_ORG_TICKET` unset), as a plain shell has it. */
+/** The environment a `doctor` child runs with: the host file it names, and no ticket run (`ATOMAUT_TICKET` unset), as a plain shell has it. */
 function plainDoctorEnv(host: string): Record<string, string | undefined> {
-  const env: Record<string, string | undefined> = { ...process.env, AGENT_ORG_HOST: host };
-  delete env.AGENT_ORG_TICKET;
+  const env: Record<string, string | undefined> = { ...process.env, ATOMAUT_HOST: host };
+  delete env.ATOMAUT_TICKET;
   return env;
 }
 

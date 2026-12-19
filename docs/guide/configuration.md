@@ -2,7 +2,7 @@
 
 [Back to the README](../../README.md). Part of [ticket mode](ticket-mode.md).
 
-**Configuration** is machine facts only, in the host file `$AGENT_ORG_HOST` names. Only `clones` is required, and it lists every repository
+**Configuration** is machine facts only, in the host file `$ATOMAUT_HOST` names. Only `clones` is required, and it lists every repository
 a worker can choose from:
 
 ```json

@@ -61,7 +61,7 @@ test("the org-health phase spawns gh no more often than the ceiling docs/gh-call
     writeFileSync(join(dir, "package.json"), '{"type":"module"}'); // node reads a loose .ts as CommonJS without it
     writeFileSync(join(dir, "probe.ts"), PROBE);
 
-    const env = { PATH: bin, STUB_LOG: log, AGENT_ORG_HOST: host };
+    const env = { PATH: bin, STUB_LOG: log, ATOMAUT_HOST: host };
     const run = spawnSync(process.execPath, [`--import=${PRELOAD}`, join(dir, "probe.ts")], { encoding: "utf8", cwd: dir, env });
     assert.equal(run.status, 0, `the org-health phase threw on the fixture:\n${run.stderr}`);
 

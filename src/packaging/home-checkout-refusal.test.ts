@@ -5,7 +5,7 @@
 /**
  * #3039: PROJECT RESOLUTION NEVER GUESSES.
  *
- * `resolveHomeCheckout` answered an unset `AGENT_ORG_HOST` with `beside` -- the tool's `src` up three -- which in the standalone layout is
+ * `resolveHomeCheckout` answered an unset `ATOMAUT_HOST` with `beside` -- the tool's `src` up three -- which in the standalone layout is
  * the home directory, and the program died one call later on `ENOENT: open '<home>/.agent-org/project.json'` (2026-10-02, 63 ticks): a
  * file nobody wrote, with the variable that was missing nowhere in the message. The set-but-unusable case already refused by name; this
  * is the unset case brought under the same rule, and the install-time half: `host:check` and `host:install` refuse a unit that would
@@ -58,7 +58,7 @@ function scratch(): string {
   return dir;
 }
 
-const HOST_ENV = "AGENT_ORG_HOST";
+const HOST_ENV = "ATOMAUT_HOST";
 if (process.env[HOST_ENV] === undefined) {
   const dir = scratch();
   const checkout = checkoutWithDeclaration();
@@ -89,7 +89,7 @@ for (const [what, env] of [["unset", {}], ["empty", { [HOST_ENV]: "" }]] as cons
       assert.match(error.message, new RegExp(HOST_ENV));
       assert.ok(error.message.includes(beside), `the guessed path is not named:\n${error.message}`);
       assert.match(error.message, /host:install/);
-      assert.match(error.message, /Environment=AGENT_ORG_HOST=/);
+      assert.match(error.message, /Environment=ATOMAUT_HOST=/);
       assert.doesNotMatch(error.message, /ENOENT/);
       return true;
     });

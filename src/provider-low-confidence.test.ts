@@ -265,7 +265,7 @@ test("a question is settled only with at least 20 decisions at or under 30%: too
 });
 
 function cli(args: string[], env: Record<string, string> = {}) {
-  const rest = withoutKeys(process.env, "AGENT_ORG_HOST");
+  const rest = withoutKeys(process.env, "ATOMAUT_HOST");
   const result = spawnSync(process.execPath, [SCRIPT, ...args], { encoding: "utf8", env: { ...rest, ...env } });
   return { status: result.status, out: result.stdout, err: result.stderr };
 }
@@ -290,7 +290,7 @@ test("the command's --question exits 0 when settled, 1 when still low and 2 when
     schema: 1, home: dir, binDir: join(dir, "bin"), primary: "a", projects: [{ id: "a", checkout: HOME_CHECKOUT }],
     gh: { workers: join(dir, "w"), leads: join(dir, "l"), leadsHeader: [], leadsWorkspaces: [] },
   }));
-  const plan = cli(["--since=1d", `--log=${log}`], { AGENT_ORG_HOST: noProvider });
+  const plan = cli(["--since=1d", `--log=${log}`], { ATOMAUT_HOST: noProvider });
   assert.equal(plan.status, 0);
   assert.match(plan.out, /No decision provider is declared, or no use is switched on: nothing is asked and nothing is filed\./);
   assert.doesNotMatch(plan.out, /WOULD FILE/, "10 of 24 under the floor is over the bar, so only the missing provider keeps this plan from filing");

@@ -23,7 +23,7 @@ mkdirSync(join(PROJECT, "node_modules", "left-pad"), { recursive: true });
 const HOST_FILE = join(SCRATCH, "host.json");
 writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join(SCRATCH, "bin"), primary: "fixture", projects: [{ id: "fixture", checkout: PROJECT }],
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
-process.env.AGENT_ORG_HOST = HOST_FILE;
+process.env.ATOMAUT_HOST = HOST_FILE;
 const { undelivered } = await import("./wake/seat-reset.ts");
 const { withCiFailureClass } = await import("./wake/ci-class-and-spares.ts");
 const { classifyCiFailure } = await import("./ci-failure-class.ts");

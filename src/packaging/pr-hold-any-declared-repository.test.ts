@@ -159,7 +159,7 @@ function lift(raw: Record<string, unknown>, facts: Record<string, Fact>, { ok = 
 }
 
 test("the host's declaration declares `agent-org`, which the lift tests below are read against", () => {
-  assert.ok(homeProjectDeclaration().code.some((entry) => entry.key === "agent-org" && entry.repo === KEYED), "set AGENT_ORG_HOST to a host whose project declares `agent-org`");
+  assert.ok(homeProjectDeclaration().code.some((entry) => entry.key === "agent-org" && entry.repo === KEYED), "set ATOMAUT_HOST to a host whose project declares `agent-org`");
 });
 
 test("POSITIVE CONTROL (5) THE GATE'S LIFT: a keyed pull request holding `hold:ceo` whose `merged a11ign/agent-org#148` is MERGED is lifted, and the release is given the KEY", () => {

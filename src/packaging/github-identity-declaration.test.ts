@@ -8,13 +8,13 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDirForFile } from "./../lib/tmp-fixture.ts";
 
-// `host-config.ts` resolves the project's checkout from `$AGENT_ORG_HOST` or the working directory AT IMPORT (`project-config.ts`'s
+// `host-config.ts` resolves the project's checkout from `$ATOMAUT_HOST` or the working directory AT IMPORT (`project-config.ts`'s
 // `HOME_CHECKOUT`), and this file may be run as `cd <the tool's own checkout> && npx rstest run <this file>`, which is in no project.
 // So the host file is named first and the two modules are imported after it: a static import would be hoisted above this and refuse.
 // `??=` leaves a host a caller already named alone.
 const SETUP = tmpDirForFile("github-identity-declaration-setup-");
 writeFileSync(join(SETUP, "host.json"), JSON.stringify({ projects: [{ id: "p", checkout: SETUP }], primary: "p" }));
-process.env.AGENT_ORG_HOST ??= join(SETUP, "host.json");
+process.env.ATOMAUT_HOST ??= join(SETUP, "host.json");
 const { GITHUB_ROLES, HostConfigRefusal, parseHostConfig, roleIdentity } = await import("../host-config.ts");
 const { SUPPORTED_SCHEMA } = await import("../project-config.ts");
 

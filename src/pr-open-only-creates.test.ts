@@ -106,19 +106,19 @@ test("#4397: `defaultGh` (pr:open's own child) asks the code host for the one va
   }
 });
 
-test("A11-75: a ticket-mode worker (AGENT_ORG_TICKET set) may `gh pr create`: its own ticket hook decides, and the create reaches gh-real", () => {
+test("A11-75: a ticket-mode worker (ATOMAUT_TICKET set) may `gh pr create`: its own ticket hook decides, and the create reaches gh-real", () => {
   const sandbox = host();
   try {
-    const outcome = sandbox.run({ AGENT_ORG_TICKET: "A11-31" }, "pr", "create", "--title", "x");
+    const outcome = sandbox.run({ ATOMAUT_TICKET: "A11-31" }, "pr", "create", "--title", "x");
     assert.equal(outcome.status, STUB_EXIT, "the stub's own status came back");
     assert.equal(outcome.reached, "pr create --title x");
   } finally { rmSync(sandbox.root, { recursive: true, force: true }); }
 });
 
-test("A11-75: an EMPTY AGENT_ORG_TICKET is absent, so an org workspace is still refused", () => {
+test("A11-75: an EMPTY ATOMAUT_TICKET is absent, so an org workspace is still refused", () => {
   const sandbox = host();
   try {
-    const outcome = sandbox.run({ AGENT_ORG_TICKET: "" }, "pr", "create", "--title", "x");
+    const outcome = sandbox.run({ ATOMAUT_TICKET: "" }, "pr", "create", "--title", "x");
     assert.equal(outcome.status, 1);
     assert.match(outcome.stderr, /pnpm run pr:open/);
     assert.equal(outcome.reached, null);

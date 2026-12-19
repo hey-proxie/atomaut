@@ -140,9 +140,9 @@ test("the descriptions read back as what they say, and a claim fits GitHub's 140
 
 test("a gh run with the reviewer's environment sees it laid over this process's own", () => {
   const dir = tmpDir("review-claim-gh-");
-  writeFileSync(join(dir, "gh"), "#!/bin/sh\necho \"$AGENT_ORG_GH_ROLE $*\"\n");
+  writeFileSync(join(dir, "gh"), "#!/bin/sh\necho \"$ATOMAUT_GH_ROLE $*\"\n");
   chmodSync(join(dir, "gh"), 0o755);
-  withFirstOnPath(dir, () => assert.equal(ghWith({ AGENT_ORG_GH_ROLE: "reviewer" })(["api", "x"]), "reviewer api x\n"));
+  withFirstOnPath(dir, () => assert.equal(ghWith({ ATOMAUT_GH_ROLE: "reviewer" })(["api", "x"]), "reviewer api x\n"));
 });
 
 function withFirstOnPath(dir: string, work: () => void): void {

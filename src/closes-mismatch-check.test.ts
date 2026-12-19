@@ -401,7 +401,7 @@ esac
 `);
   chmodSync(fake, 0o755);
   const result = spawnSync(process.execPath, [CHECK_CLI, "4800"], {
-    encoding: "utf8", env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, PR_BODY: body, ...(twoTrackers ? { AGENT_ORG_HOST: twoTrackerHost(dir) } : {}) },
+    encoding: "utf8", env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, PR_BODY: body, ...(twoTrackers ? { ATOMAUT_HOST: twoTrackerHost(dir) } : {}) },
   });
   return { status: result.status, out: result.stdout };
 }

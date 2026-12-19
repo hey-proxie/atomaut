@@ -48,7 +48,7 @@ const HOST = (() => {
   return host;
 })();
 // The tool's modules resolve their project when IMPORTED, so the host is named BEFORE they are, and only when the caller named none.
-if (!process.env.AGENT_ORG_HOST) process.env.AGENT_ORG_HOST = HOST;
+if (!process.env.ATOMAUT_HOST) process.env.ATOMAUT_HOST = HOST;
 const { pruneWorktrees, formatAppliedReport, formatDryRunReport, ACTIVITY_WINDOW_MS, SALVAGE_REF_PREFIX } = await import("./prune-worktrees.ts");
 const { stampWorktree } = await import("./worktree-owner.ts");
 const { REMOVAL_LOG_ENV } = await import("./worktree-removal.ts");
@@ -524,7 +524,7 @@ test("#4620 THE CLI is the run: `--apply` salvages a tracked edit, removes the t
   for (const file of ["index", "HEAD", "logs/HEAD"]) execFileSync("touch", ["-d", ago(2), join(gitdir, file)]);
   writeFileSync(join(path, "app.txt"), "one\nedit for the CLI\n");
   const stdout = execFileSync(process.execPath, [PRUNE_CLI, primary.root, "--apply"],
-    { env: { ...sandboxGitEnv(), AGENT_ORG_HOST: process.env.AGENT_ORG_HOST }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    { env: { ...sandboxGitEnv(), ATOMAUT_HOST: process.env.ATOMAUT_HOST }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
   const refs = salvageRefs(primary);
   assert.equal(refs.length, 1, stdout);
   assert.ok(!existsSync(path), stdout);

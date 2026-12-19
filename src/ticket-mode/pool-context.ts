@@ -73,7 +73,7 @@ export type PoolDeps = Readonly<{
   herdr?: Herdr;
   /** `agent start`; when absent it is `herdr` itself if that was given, so a test that injects one injects both. */
   herdrAsync?: HerdrAsync;
-  /** The host file the worker's `ticket:worktree` reads; `$AGENT_ORG_HOST` when absent. */
+  /** The host file the worker's `ticket:worktree` reads; `$ATOMAUT_HOST` when absent. */
   hostFile?: string;
   now?: () => number;
   /** The 1-minute load average and the cores it is compared with. */

@@ -295,21 +295,21 @@ test("a11ign#5036 (NEGATIVE CONTROL): a create without --draft, and an edit, are
 // agent-org#952: `pr:open create --repo R` with no `--head` armed with `gh pr merge --auto --merge --repo R` and NO selector, which gh refuses
 // ("argument required when using the --repo flag"), so the PR was left unarmed and its session label never ran. The create was made from the
 // tree's own branch, so the arm and the label name that branch when `--repo` is given. Without `--repo` the argv is what it always was.
-const AGENT_ORG_REPO = "a11ign/agent-org";
+const ATOMAUT_REPO = "a11ign/agent-org";
 test("#952: the arm and the label are built from the tree's branch AND the arguments the author gave, which is the code host's to turn into the steps (the real argument lists: plugins/github/rows/pullwork-rows.test.ts)", () => {
-  assert.deepEqual(armAfterCreate("create", ["--repo", AGENT_ORG_REPO, "--title", "t"], "agent/x"), [["fake-arm", "agent/x", "--repo", AGENT_ORG_REPO, "--title", "t"]]);
-  assert.deepEqual(labelAfterCreate("create", ["--repo", AGENT_ORG_REPO], "ceo", "agent/x"), [["fake-label", "session:ceo", "agent/x", "--repo", AGENT_ORG_REPO]]);
+  assert.deepEqual(armAfterCreate("create", ["--repo", ATOMAUT_REPO, "--title", "t"], "agent/x"), [["fake-arm", "agent/x", "--repo", ATOMAUT_REPO, "--title", "t"]]);
+  assert.deepEqual(labelAfterCreate("create", ["--repo", ATOMAUT_REPO], "ceo", "agent/x"), [["fake-label", "session:ceo", "agent/x", "--repo", ATOMAUT_REPO]]);
 });
 
 test("#952 (NEGATIVE CONTROL): --draft arms nothing with --repo, and an owner who is not a live session labels nothing", () => {
-  assert.deepEqual(armAfterCreate("create", ["--draft", "--repo", AGENT_ORG_REPO], "agent/x"), []);
-  assert.deepEqual(labelAfterCreate("create", ["--repo", AGENT_ORG_REPO], null, "agent/x"), [], "a tree nobody stamped");
-  assert.deepEqual(labelAfterCreate("create", ["--repo", AGENT_ORG_REPO], "nobody-lives-here", "agent/x"), [], "an owner no live session answers for");
+  assert.deepEqual(armAfterCreate("create", ["--draft", "--repo", ATOMAUT_REPO], "agent/x"), []);
+  assert.deepEqual(labelAfterCreate("create", ["--repo", ATOMAUT_REPO], null, "agent/x"), [], "a tree nobody stamped");
+  assert.deepEqual(labelAfterCreate("create", ["--repo", ATOMAUT_REPO], "nobody-lives-here", "agent/x"), [], "an owner no live session answers for");
 });
 
 test("#952 THROUGH sendToGitHub: the arm and the label of a `--repo` create reach `run` naming the branch", () => {
   const ran: string[][] = [];
-  const rest = ["--repo", AGENT_ORG_REPO, "--title", "t", "--body", "b"];
+  const rest = ["--repo", ATOMAUT_REPO, "--title", "t", "--body", "b"];
   const code = sendToGitHub("create", rest, {
     run: (a) => { ran.push(a); }, git: (a) => (a.includes("--abbrev-ref") ? "agent/x" : "abc1234"), err: () => {},
     owner: () => "ceo", labelExists: () => true,
@@ -323,7 +323,7 @@ test("#952 (READ ONCE): the tree's branch is read once per create, and the arm a
   const ran: string[][] = [];
   let reads = 0;
   const git = (a: string[]) => (a.includes("--abbrev-ref") ? `agent/${++reads}` : "abc1234");
-  const code = sendToGitHub("create", ["--repo", AGENT_ORG_REPO, "--title", "t", "--body", "b"], {
+  const code = sendToGitHub("create", ["--repo", ATOMAUT_REPO, "--title", "t", "--body", "b"], {
     run: (a) => { ran.push(a); }, git, err: () => {}, owner: () => "ceo", labelExists: () => true,
   });
   assert.equal(code, 0);
@@ -335,10 +335,10 @@ test("#952 (NO READ OUTSIDE CREATE): an edit reads no branch at all, so the happ
   let reads = 0;
   const git = (a: string[]) => { if (a.includes("--abbrev-ref")) reads++; return "abc1234"; };
   const ran: string[][] = [];
-  const code = sendToGitHub("edit", ["42", "--repo", AGENT_ORG_REPO, "--title", "t"], {
+  const code = sendToGitHub("edit", ["42", "--repo", ATOMAUT_REPO, "--title", "t"], {
     run: (a) => { ran.push(a); }, git, err: () => {}, owner: () => "ceo", labelExists: () => true,
   });
   assert.equal(code, 0);
   assert.equal(reads, 0);
-  assert.deepEqual(ran, [["fake-pull-write", "edit", "42", "--repo", AGENT_ORG_REPO, "--title", "t"]]);
+  assert.deepEqual(ran, [["fake-pull-write", "edit", "42", "--repo", ATOMAUT_REPO, "--title", "t"]]);
 });

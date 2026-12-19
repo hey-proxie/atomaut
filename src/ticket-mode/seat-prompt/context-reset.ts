@@ -23,7 +23,7 @@ export const CLEAR_TIMEOUT_MS = 30_000;
  * value above the real settle is ignored, so a stray export on a host cannot make the tick slower. The default is still the real
  * five seconds, which the two `THE DEFAULT IS REAL` tests in `wake-clear-settle.test.ts` measure.
  */
-export const SETTLE_TEST_CLOCK_ENV = "AGENT_ORG_TEST_SETTLE_MS";
+export const SETTLE_TEST_CLOCK_ENV = "ATOMAUT_TEST_SETTLE_MS";
 
 /** `/clear`'s refusal is reported inside a longer sentence, so it quotes less of the failure. */
 export const CLEAR_REFUSAL_EXCERPT = 80;

@@ -16,11 +16,11 @@ export const shimTextFor = (tool: string): string => launcherText({ agentOrgHome
 export function launcherText({ agentOrgHome, current }: Readonly<{ agentOrgHome: string; current: string }>): string {
   return `#!/bin/sh
 # The atomaut command, written by atomaut's install.sh. Running install.sh again rewrites it.
-if [ -z "\${AGENT_ORG_HOME:-}" ]; then AGENT_ORG_HOME='${agentOrgHome}'; fi
-export AGENT_ORG_HOME
-if [ -z "\${AGENT_ORG_HOST:-}" ] && [ -f "$AGENT_ORG_HOME/host.json" ]; then
-  AGENT_ORG_HOST="$AGENT_ORG_HOME/host.json"
-  export AGENT_ORG_HOST
+if [ -z "\${ATOMAUT_HOME:-}" ]; then ATOMAUT_HOME='${agentOrgHome}'; fi
+export ATOMAUT_HOME
+if [ -z "\${ATOMAUT_HOST:-}" ] && [ -f "$ATOMAUT_HOME/host.json" ]; then
+  ATOMAUT_HOST="$ATOMAUT_HOME/host.json"
+  export ATOMAUT_HOST
 fi
 exec node '${current}/src/bin.ts' "$@"
 `;

@@ -219,7 +219,7 @@ test("#2997 THE GATE: a rulings.jsonl it cannot read is SAID (through `rulingOrd
 }));
 
 test("#2997 THE CLI: `--on 2988 --check ...` records; no check is refused with exit 1 and nothing written", () => scratch((home) => {
-  const env = { PATH: process.env.PATH ?? "", HOME: home, AGENT_ORG_HOST: hostFileWithoutStateDir() };
+  const env = { PATH: process.env.PATH ?? "", HOME: home, ATOMAUT_HOST: hostFileWithoutStateDir() };
   const state = join(home, ".cache", "a11ign");
   const refused = spawnSync(process.execPath, [RECORD_CLI, "--session=ceo", "--on", "2988"], { encoding: "utf8", env });
   assert.equal(refused.status, 1);

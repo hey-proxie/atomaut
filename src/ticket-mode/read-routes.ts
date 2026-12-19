@@ -49,7 +49,7 @@ export type UpdateView = Readonly<{ version: string | null; note: UpdateNote | n
 /** What a read takes from the pool: why runs are held, what is wrong with the host, the pull requests' review lines, the review claims' warning and the reviewer's state. A board with no pool reads none. */
 export type ReadPool = Partial<Pick<Pool, "held" | "hostAlerts" | "pullReviews" | "claimWarning" | "reviewerState">>;
 
-/** The files the reads open: the host file (`AGENT_ORG_HOST`'s when unset), the queue, the saved choice and the Claude Code plugins' install record (the machine's own when unset). */
+/** The files the reads open: the host file (`ATOMAUT_HOST`'s when unset), the queue, the saved choice and the Claude Code plugins' install record (the machine's own when unset). */
 export type ReadPaths = Readonly<{ hostPath?: string; queuePath: string; choicePath: string; pluginRecord?: string }>;
 
 /** What the reads act on: the settings, the tracker, the queue as last stored, the pool's readings, the tickets the page last read, and the readers of the board's other parts. */

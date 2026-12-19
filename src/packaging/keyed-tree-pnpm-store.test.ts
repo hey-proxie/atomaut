@@ -20,7 +20,7 @@ import { fileURLToPath } from "node:url";
 const SCRATCH = mkdtempSync(join(tmpdir(), "keyed-tree-pnpm-store-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
 
-// `wake.ts` reads the project it serves from `$AGENT_ORG_HOST` AT IMPORT, so the recorded project `keyed-repo-review.test.ts` runs against is set FIRST
+// `wake.ts` reads the project it serves from `$ATOMAUT_HOST` AT IMPORT, so the recorded project `keyed-repo-review.test.ts` runs against is set FIRST
 // and the tool imported AFTER it (#3233); nothing here reads a11ign's checkout.
 const PROJECT = join(SCRATCH, "project");
 cpSync(fileURLToPath(new URL("./fixtures/keyed-repo-review/project", import.meta.url)), PROJECT, { recursive: true });
@@ -28,7 +28,7 @@ const HOST_FILE = join(SCRATCH, "host.json");
 writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join(SCRATCH, "bin"), primary: "fixture", clones: {},
   projects: [{ id: "fixture", checkout: PROJECT }],
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
-process.env.AGENT_ORG_HOST = HOST_FILE;
+process.env.ATOMAUT_HOST = HOST_FILE;
 
 const { linkKeyedDependencies } = await import("../wake/reviewer-tokens-and-checkouts.ts");
 

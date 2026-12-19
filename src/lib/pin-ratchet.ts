@@ -16,7 +16,7 @@
  * stricter form runs, and the reason it is the one that ran is returned for the message.
  *
  * THE TOOL'S REPOSITORY (#3245): `ci.yml`'s `gate` lays the tool out WITHOUT its `.git`, so the directory a pin scans is not a repository.
- * `AGENT_ORG_TOOL_REPO` names the checkout the tool was laid out FROM (`$GITHUB_WORKSPACE`); `judgePin` reads the base and the base's files
+ * `ATOMAUT_TOOL_REPO` names the checkout the tool was laid out FROM (`$GITHUB_WORKSPACE`); `judgePin` reads the base and the base's files
  * there, and nowhere else reads the variable. Unset, or naming something that is not a repository of its own, the strict form runs as before.
  */
 import { execFileSync } from "node:child_process";
@@ -31,7 +31,7 @@ export type Scan = (root: string, base: { changed: Set<string> | null }) => stri
 
 const MERGE_GROUP = "merge_group";
 /** The checkout a laid-out copy of the tool came from, for the one reader that needs a repository (`judgePin`). */
-export const TOOL_REPO_ENV = "AGENT_ORG_TOOL_REPO";
+export const TOOL_REPO_ENV = "ATOMAUT_TOOL_REPO";
 /** An archive of `src` is a few MB; node's 1 MiB default would truncate it into a tar error that names nothing. */
 const ARCHIVE_BUFFER_BYTES = 256 * 1024 * 1024;
 

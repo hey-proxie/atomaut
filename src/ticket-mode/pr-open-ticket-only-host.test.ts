@@ -62,13 +62,13 @@ test("isTicketOnlyHost: not with a `primary`, with no `tickets`, or with an unre
 });
 
 test("pr:open in a ticket run on a ticket-only host loads, and reaches the ticket's own read", () => {
-  const { stderr } = prOpen({ AGENT_ORG_HOST: TICKET_ONLY, AGENT_ORG_TICKET: "NBF-1" });
+  const { stderr } = prOpen({ ATOMAUT_HOST: TICKET_ONLY, ATOMAUT_TICKET: "NBF-1" });
   assert.match(stderr, /pr-open: REFUSED -- the ticket could not be read/);
   assert.doesNotMatch(stderr, /primary/);
 });
 
 test("pr:open outside a ticket run on the same host refuses by name with exit 2, and writes no acceptance file: a ticket-only host has no row, tracker or project CI", () => {
-  const { status, stderr } = prOpen({ AGENT_ORG_HOST: TICKET_ONLY });
+  const { status, stderr } = prOpen({ ATOMAUT_HOST: TICKET_ONLY });
   assert.equal(status, 2, stderr);
   assert.match(stderr, /pr-open: REFUSED -- this is a ticket-only host/);
   assert.doesNotMatch(stderr, /field `primary` REFUSED/);
@@ -98,7 +98,7 @@ test("the region read in a ticket run on a ticket-only host reads the worker's o
   git(tree, "commit", "-q", "-m", "init");
   const read = spawnSync(process.execPath, ["--input-type=module", "-e",
     `import { trackedTopLevelDirs } from ${JSON.stringify(new URL("../region-paths.ts", import.meta.url).href)}; console.log(JSON.stringify(trackedTopLevelDirs()));`], {
-    cwd: tree, encoding: "utf8", env: { PATH: process.env.PATH ?? "", HOME: scratch, AGENT_ORG_HOST: TICKET_ONLY, AGENT_ORG_TICKET: "NBF-1" },
+    cwd: tree, encoding: "utf8", env: { PATH: process.env.PATH ?? "", HOME: scratch, ATOMAUT_HOST: TICKET_ONLY, ATOMAUT_TICKET: "NBF-1" },
   });
   assert.equal(read.status, 0, read.stderr);
   assert.deepEqual(JSON.parse(read.stdout), ["packages"]);

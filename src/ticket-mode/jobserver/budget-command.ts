@@ -21,8 +21,8 @@ import { LOCAL_LEASE, NOT_ANSWERING, onConnection, type Share, shareOf } from ".
 import type { Ask } from "./desk.ts";
 
 /** What a command run under a share is told of it. */
-export const JOBS_ENV = "AGENT_ORG_BUDGET_JOBS";
-export const MEMORY_ENV = "AGENT_ORG_BUDGET_MEMORY";
+export const JOBS_ENV = "ATOMAUT_BUDGET_JOBS";
+export const MEMORY_ENV = "ATOMAUT_BUDGET_MEMORY";
 
 const USAGE = [
   "usage: atomaut budget [--json]",

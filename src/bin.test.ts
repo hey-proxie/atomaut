@@ -16,7 +16,7 @@ const BIN = fileURLToPath(new URL("./bin.ts", import.meta.url));
 const RUN_LIMIT_MS = 60_000;
 const HIGHEST_PORT = 65_535;
 const WHY_ZERO = /refused \(exit 2\); exiting 0 so launchd does not restart a refusal/;
-const UNDER_LAUNCHD = { AGENT_ORG_REFUSED_EXIT: "0" };
+const UNDER_LAUNCHD = { ATOMAUT_REFUSED_EXIT: "0" };
 
 /** A home and a host file holding `host`, in a temporary directory. */
 function installation(host: string) {
@@ -46,7 +46,7 @@ function assertRefusal(site: Site, args: string[], reason: RegExp): void {
 
 /** `agent-org` with `args` on `site` (its `home` and its host file at `hostPath`), by hand or with `extra` in its environment. */
 function agentOrg({ home, hostPath }: Site, args: string[], extra: Record<string, string> = {}) {
-  const env = { ...process.env, HOME: home, AGENT_ORG_HOST: hostPath, AGENT_ORG_REFUSED_EXIT: "", ...extra };
+  const env = { ...process.env, HOME: home, ATOMAUT_HOST: hostPath, ATOMAUT_REFUSED_EXIT: "", ...extra };
   const { status, stderr } = spawnSync(process.execPath, [BIN, ...args], { env, encoding: "utf8", timeout: RUN_LIMIT_MS });
   return { status, stderr };
 }
@@ -84,8 +84,8 @@ test("a failure that is not a refusal exits 1 with or without the variable, so l
 });
 
 test("the variable never reaches the program: a command a worker runs under the instance keeps its own exit 2", () => {
-  const given = { ...UNDER_LAUNCHD, PATH: "/usr/bin", AGENT_ORG_HOST: "/h.json" };
+  const given = { ...UNDER_LAUNCHD, PATH: "/usr/bin", ATOMAUT_HOST: "/h.json" };
   for (const command of ["ticket:serve", "messaging:listen"]) {
-    assert.deepEqual(programEnv(command, given, () => "/unused.json"), { PATH: "/usr/bin", AGENT_ORG_HOST: "/h.json" });
+    assert.deepEqual(programEnv(command, given, () => "/unused.json"), { PATH: "/usr/bin", ATOMAUT_HOST: "/h.json" });
   }
 });

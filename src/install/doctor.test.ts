@@ -400,7 +400,7 @@ const lagOf = async (over: Partial<DoctorDeps>) => byName(await diagnose(deps({ 
 
 function deps(over: Partial<DoctorDeps> = {}): DoctorDeps {
   return withoutCallsCount({
-    env: { AGENT_ORG_HOST: "/home/me/.agent-org/host.json", HOME: "/home/me", CODEX_HOME }, home: "/home/me",
+    env: { ATOMAUT_HOST: "/home/me/.agent-org/host.json", HOME: "/home/me", CODEX_HOME }, home: "/home/me",
     nodeVersion: () => "v24.7.0", which: (name) => `/home/me/.local/bin/${name}`,
     readFile: () => HOST, exec: execOf(), mode: () => 0o600, serviceState: () => "running", answers: async (port) => port === 4800 || port === 4801,
     pnpmVersion: () => ({ version: "10.34.5", via: "npm exec" as const }),
@@ -1637,7 +1637,7 @@ test("A11-292: the doctor and onboard import on a machine where no project resol
 function assertImportsWithNoProject(file: string): void {
   const url = new URL(`./${file}`, import.meta.url).href;
   const imported = spawnSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(url)});`],
-    { env: { PATH: process.env.PATH ?? "", HOME: "/nonexistent", AGENT_ORG_HOST: "/nonexistent/host.json" }, encoding: "utf8", cwd: "/" });
+    { env: { PATH: process.env.PATH ?? "", HOME: "/nonexistent", ATOMAUT_HOST: "/nonexistent/host.json" }, encoding: "utf8", cwd: "/" });
   assert.equal(imported.status, 0, `${file}: ${imported.stderr.split("\n").find((line) => /Error|REFUSED/.test(line)) ?? imported.stderr}`);
 }
 
@@ -1993,7 +1993,7 @@ test("A11-500: a host file the reader refuses for another reason, with no old ke
   const path = join(dir, "host.json");
   writeFileSync(path, "{}\n");
   const { seams } = recordingSeams();
-  const lines = await repairAll(await diagnose(deps({ env: { AGENT_ORG_HOST: path, HOME: "/home/me", CODEX_HOME }, readFile: (file) => readFileSync(file, "utf8"), repairs: seams })), { context: "doctor", dryRun: false, runsLive: () => false });
+  const lines = await repairAll(await diagnose(deps({ env: { ATOMAUT_HOST: path, HOME: "/home/me", CODEX_HOME }, readFile: (file) => readFileSync(file, "utf8"), repairs: seams })), { context: "doctor", dryRun: false, runsLive: () => false });
   const hostLine = lines.find((line) => line.includes("host file:")) ?? "";
   assert.match(hostLine, /^could not repair host file: .*nothing is written/, lines.join("\n"));
   assert.equal(readFileSync(path, "utf8"), "{}\n", "the file is left as it was");

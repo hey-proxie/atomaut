@@ -1,5 +1,5 @@
 // no-token: none -- a static file server on 127.0.0.1 that stands in for github.com/<owner>/<repo>/releases/download; nothing reaches the network
-// module: the stand-in for GitHub's release downloads (A11-191) -- `install.sh` and `atomaut update` fetch a release's UI build, and the tests point `AGENT_ORG_RELEASES_URL` here; and the stand-in for macOS's `tar` (A11-266)
+// module: the stand-in for GitHub's release downloads (A11-191) -- `install.sh` and `atomaut update` fetch a release's UI build, and the tests point `ATOMAUT_RELEASES_URL` here; and the stand-in for macOS's `tar` (A11-266)
 //
 // IT IS A CHILD PROCESS because `install-sh.test.ts` runs `install.sh` with `spawnSync`, which blocks the test's event loop: a server in that process would never answer. Run as a program it serves the
 // directory it is given (`<root>/<tag>/<file>`), answers 404 for anything absent, and appends each request's path to a log file; the test reads that log to say what was and was not asked for.

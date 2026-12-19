@@ -63,7 +63,7 @@ function recordingGh(): { bin: string; log: string } {
 }
 
 function runOnTicketOnlyHost(args: string[], { path = process.env.PATH }: { path?: string } = {}) {
-  const env = { ...withoutKeys(process.env, "AGENT_ORG_TICKET", "GH_REPO"), AGENT_ORG_HOST: hostFile(), HOME: freshDir("home"), PATH: path };
+  const env = { ...withoutKeys(process.env, "ATOMAUT_TICKET", "GH_REPO"), ATOMAUT_HOST: hostFile(), HOME: freshDir("home"), PATH: path };
   const result = spawnSync(process.execPath, args, { encoding: "utf8", env, cwd: projectDirectory(), stdio: ["ignore", "pipe", "pipe"], timeout: 120_000 });
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
 }
@@ -121,9 +121,9 @@ test("HEY-149: work:gate on a ticket-only host starts no gh, for the working dir
 
 test("HEY-149: projectRootOrRefuse answers a named root unchanged and refuses a blank one, naming the host file, the ticket-only host and `primary`", () => {
   assert.equal(projectRootOrRefuse("/srv/project", "anything"), "/srv/project");
-  assert.throws(() => projectRootOrRefuse("", "the thing", { AGENT_ORG_HOST: "/h/host.json" }), (error: unknown) => error instanceof TicketOnlyHostRefusal && error.name === "TicketOnlyHostRefusal"
+  assert.throws(() => projectRootOrRefuse("", "the thing", { ATOMAUT_HOST: "/h/host.json" }), (error: unknown) => error instanceof TicketOnlyHostRefusal && error.name === "TicketOnlyHostRefusal"
     && error.message.startsWith("/h/host.json: REFUSED: the thing needs a project, and this is a ticket-only host") && error.message.includes("`primary`"));
-  assert.throws(() => projectRootOrRefuse("", "the thing", {}), /\$AGENT_ORG_HOST: REFUSED/);
+  assert.throws(() => projectRootOrRefuse("", "the thing", {}), /\$ATOMAUT_HOST: REFUSED/);
 });
 
 test("HEY-149: projectRepositoryOrRefuse refuses an unaimed call of a blank project repository, and nothing else", () => {

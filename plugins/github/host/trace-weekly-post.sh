@@ -9,7 +9,7 @@ set -euo pipefail
 
 # THE REPOSITORY AND THE ISSUE ARE THE PROJECT'S, not this tool's, so both are read from its declaration, as board-report-dispatch.sh reads its
 # repository. A missing file or field FAILS (`set -e` sees the `node` exit): a default here would post one project's figures on another's record.
-DECLARATION="${AGENT_ORG_PROJECT:-.agent-org/project.json}"
+DECLARATION="${ATOMAUT_PROJECT:-.agent-org/project.json}"
 declared() {
   node -e '
     const d = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));

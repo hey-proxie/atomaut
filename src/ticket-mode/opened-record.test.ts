@@ -63,7 +63,7 @@ test("A11-550: a command that creates a pull request is told apart from one that
 
 test("A11-550: while a test runs, the record in the board's live state directory is not written, and nothing is created there; a temporary folder is", () => {
   const live = join(userInfo().homedir, ".local", "state", "agent-org", "tickets", "A11-550-never-exists");
-  assert.notEqual(process.env.AGENT_ORG_UNDER_TEST, undefined, "the rstest config sets the mark for every test worker");
+  assert.notEqual(process.env.ATOMAUT_UNDER_TEST, undefined, "the rstest config sets the mark for every test worker");
   assert.throws(() => recordOpenedPull(live, { repo: "x/nbl-ui-netbox", url: FIXTURE }), /live state directory/);
   assert.equal(existsSync(live), false, "nothing is created");
   assert.throws(() => recordOpenedPull(join(userInfo().homedir, ".local", "state", "agent-org", "tickets", "..", "tickets", "A11-550-never-exists"), { repo: "x/nbl-ui-netbox", url: FIXTURE }), /live state directory/, "a path that climbs back in is the same place");

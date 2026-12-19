@@ -2,12 +2,12 @@
  * HEY-92 (ADR 0019 step 3): COST TRACING LEFT ROW MODE, AND THE TICKET-SIDE PROGRAMS THAT LOAD IT STILL FIND THE HOST FILE THEIR OWN WAY.
  *
  * `outcomes/reviewer-tokens.ts` used to import `trace/codex-turns.ts`, so `trace/store.ts`, and the import graph `check:changed` selects by (which counts type imports and paths in strings) reached row mode's
- * `plugins/row-mode.ts` from there. That module registers a host-file reader that falls back to the checkout's own `host.json` when `$AGENT_ORG_HOST` is unset. The ticket's decision (Owner, 2026-12-15) is that this
- * fallback was a side effect and not a contract: a ticket-side program that loads cost tracing reads the host file `$AGENT_ORG_HOST` names, else the defaults, and registers nothing by importing. Three
+ * `plugins/row-mode.ts` from there. That module registers a host-file reader that falls back to the checkout's own `host.json` when `$ATOMAUT_HOST` is unset. The ticket's decision (Owner, 2026-12-15) is that this
+ * fallback was a side effect and not a contract: a ticket-side program that loads cost tracing reads the host file `$ATOMAUT_HOST` names, else the defaults, and registers nothing by importing. Three
  * claims, each run in a child process, one per entry point that loads cost tracing:
  *   1. the entry point, once imported, has not resolved `plugins/row-mode.ts` (a control child that imports it does, so the probe can see it);
- *   2. the host file `$AGENT_ORG_HOST` names is the one read, and a host file naming a code host that cannot run is refused by that code host's name;
- *   3. with `$AGENT_ORG_HOST` unset the host file is the defaults, and the code host is the bundled GitHub one: an entry point that needed the fallback would fail here.
+ *   2. the host file `$ATOMAUT_HOST` names is the one read, and a host file naming a code host that cannot run is refused by that code host's name;
+ *   3. with `$ATOMAUT_HOST` unset the host file is the defaults, and the code host is the bundled GitHub one: an entry point that needed the fallback would fail here.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -44,16 +44,16 @@ registerHooks({ resolve(specifier, context, nextResolve) {
 `;
 
 /**
- * Runs `code` as an ES module in a child, with `AGENT_ORG_HOST` set to `host` and nothing else of the project in its environment.
+ * Runs `code` as an ES module in a child, with `ATOMAUT_HOST` set to `host` and nothing else of the project in its environment.
  * @param code the module's text
  * @param root a directory of the child's own: its working directory, `HOME` and the preload's log
- * @param host the path `AGENT_ORG_HOST` names
+ * @param host the path `ATOMAUT_HOST` names
  */
 function runChild(code: string, root: string, host: string): Promise<ChildRun> {
   const log = join(root, "row-mode-loads.txt");
   const preload = join(root, "record-row-mode.mjs");
   writeFileSync(preload, preloadOf(log));
-  const env = { ...process.env, AGENT_ORG_HOST: host, HOME: root };
+  const env = { ...process.env, ATOMAUT_HOST: host, HOME: root };
   const child = spawn(process.execPath, ["--import", pathToFileURL(preload).href, "--input-type=module", "-e", code], { env, cwd: root, stdio: ["ignore", "pipe", "pipe"] });
   const out = { stdout: "", stderr: "" };
   child.stdout.on("data", (chunk) => { out.stdout += chunk; });
@@ -66,13 +66,13 @@ const importOf = (file: string): string => JSON.stringify(pathToFileURL(join(SRC
 /** What the child does once `entry` is imported: prints what each claim reads, as one JSON line. */
 const probeOf = (entry: string): string => `await import(${importOf(entry)});
 const { hostFileTextForRows, loadedCodeHost } = await import(${importOf("plugins/code-host-slot.ts")});
-const refused = (() => { try { loadedCodeHost({ AGENT_ORG_HOST: process.env.AGENT_ORG_HOST }); return null; } catch (error) { return String(error.message); } })();
-process.stdout.write(JSON.stringify({ named: hostFileTextForRows({ AGENT_ORG_HOST: process.env.AGENT_ORG_HOST }), unset: hostFileTextForRows({}), refused, defaulted: loadedCodeHost({}).rows?.tracker }));`;
+const refused = (() => { try { loadedCodeHost({ ATOMAUT_HOST: process.env.ATOMAUT_HOST }); return null; } catch (error) { return String(error.message); } })();
+process.stdout.write(JSON.stringify({ named: hostFileTextForRows({ ATOMAUT_HOST: process.env.ATOMAUT_HOST }), unset: hostFileTextForRows({}), refused, defaulted: loadedCodeHost({}).rows?.tracker }));`;
 
 const NAMES_A_FAKE_CODE_HOST = JSON.stringify({ tickets: { providers: { codeHost: { provider: "fake-codeHost" } } } });
 
 for (const entry of ENTRY_POINTS) {
-  test(`${entry} loads without row mode's registration, reads the host file $AGENT_ORG_HOST names, and defaults with none`, async () => {
+  test(`${entry} loads without row mode's registration, reads the host file $ATOMAUT_HOST names, and defaults with none`, async () => {
     const root = tmpDir("cost-tracing-host-file-");
     const host = join(root, "host.json");
     writeFileSync(host, NAMES_A_FAKE_CODE_HOST);

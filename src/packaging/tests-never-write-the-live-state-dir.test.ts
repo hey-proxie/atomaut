@@ -1,6 +1,6 @@
 /**
  * A11-550: A TEST NEVER REACHES THE BOARD'S LIVE STATE DIRECTORY (`~/.local/state/agent-org`), where the queue, each ticket's folder and its record of the pull requests a run opened are kept. A fixture address written there is watched by the board as
- * the run's own (A11-495, 2026-12-05). Two things hold it, as A11-84 holds the bin directory: `recordOpenedPull` refuses a ticket folder inside the live state directory while `AGENT_ORG_UNDER_TEST` is set (the rstest config sets it for every
+ * the run's own (A11-495, 2026-12-05). Two things hold it, as A11-84 holds the bin directory: `recordOpenedPull` refuses a ticket folder inside the live state directory while `ATOMAUT_UNDER_TEST` is set (the rstest config sets it for every
  * worker and child), and this file, which reads the test source and fails on a test that BUILDS the live path from the machine's home directory.
  *
  * THE RULE: a test takes its state directory from a temporary one (`tmpDir`), never from `homedir()` or `$HOME`. A path written out as text, such as the one a trust prompt or a hook's refusal names, is not a path the test reaches, and is not

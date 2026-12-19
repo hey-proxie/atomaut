@@ -7,7 +7,7 @@
  * `unreadable`. The commit IS published, in the version's `slsa.dev/provenance/v1` attestation. The same three packages also carried the placeholder versions
  * `0.0.0-reserved.0` / `0.0.0-stage` that held their names, each counted as a release of its own.
  *
- * THE POPULATION IS DERIVED, NOT LISTED: every `npm` entry of `dora` in the project's declaration (the acceptance command points `AGENT_ORG_HOST` at it) is
+ * THE POPULATION IS DERIVED, NOT LISTED: every `npm` entry of `dora` in the project's declaration (the acceptance command points `ATOMAUT_HOST` at it) is
  * run through the resolver with a registry document of ITS package name, once per shape. POSITIVE CONTROLS: the `gitHead` shape is the unchanged behaviour and
  * must never ask for an attestation; the population is asserted to hold the three repositories of the retro, so an empty one cannot pass; and the
  * "neither" shape stays `unknown`, so an attestation that cannot be read is never read as `false`.

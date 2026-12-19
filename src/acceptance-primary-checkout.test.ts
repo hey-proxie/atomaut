@@ -143,7 +143,7 @@ function underHost(script: (checkout: string) => string): { status: number | nul
     projects: [{ id: "proj", checkout }], gh: { workers: "/home/agent/workers", leads: "/home/agent/leads", leadsHeader: [], leadsWorkspaces: [] },
   }));
   const run = spawnSync(process.execPath, ["--input-type=module", "-e", script(checkout)], {
-    cwd: HERE, encoding: "utf8", env: { ...process.env, AGENT_ORG_HOST: hostFile },
+    cwd: HERE, encoding: "utf8", env: { ...process.env, ATOMAUT_HOST: hostFile },
   });
   return { status: run.status, out: `${run.stdout}${run.stderr}` };
 }

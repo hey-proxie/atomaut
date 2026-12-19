@@ -5,7 +5,7 @@
  * unit it will delete, and the directory it compared against, before it deletes anything; and a project units directory that exists and holds none of
  * its units is a PROBLEM line, not silence.
  *
- * Imports `host-units-project.ts` first, for the fixture project's `AGENT_ORG_HOST` and its two units.
+ * Imports `host-units-project.ts` first, for the fixture project's `ATOMAUT_HOST` and its two units.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";

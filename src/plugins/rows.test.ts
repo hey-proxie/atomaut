@@ -96,7 +96,7 @@ test("a code host with no rows refuses a row-mode program by name, and the real 
 
 const PROJECT_FILES = ["project-config.ts", "board-snapshot-scope.ts", "project-vocabulary.ts", "wait-condition.ts"];
 
-/** A module run as an ES module in a child with `AGENT_ORG_HOST` set to `host`, after a preload that records the project's files it resolves. */
+/** A module run as an ES module in a child with `ATOMAUT_HOST` set to `host`, after a preload that records the project's files it resolves. */
 function runChild(code: string, root: string, host: string): Promise<{ code: number | null; stdout: string; stderr: string; loads: string[] }> {
   const loads = join(root, "loads.txt");
   const preload = join(root, "record-loads.mjs");
@@ -111,7 +111,7 @@ registerHooks({ resolve(specifier, context, nextResolve) {
 `);
   const args = ["--import", pathToFileURL(preload).href, "--input-type=module", "-e", code];
   return new Promise((done) => {
-    const child = spawn(process.execPath, args, { env: { ...process.env, AGENT_ORG_HOST: host }, cwd: root, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(process.execPath, args, { env: { ...process.env, ATOMAUT_HOST: host }, cwd: root, stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "";
     let stderr = "";
     child.stdout.on("data", (chunk) => { stdout += chunk; });

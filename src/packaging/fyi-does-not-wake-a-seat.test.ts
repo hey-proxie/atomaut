@@ -211,7 +211,7 @@ function tick({ queued, stdin = "" }: { queued: Queued[]; stdin?: string }) {
     chmodSync(stub, STUB_MODE);
     writeFileSync(handoffQueuePath(ledger), queued.map((h) => JSON.stringify(h)).join("\n") + (queued.length ? "\n" : ""));
     const ran = spawnSync(process.execPath, [WAKE_ENTRY, `--ledger=${ledger}`], { input: stdin, encoding: "utf8",
-      env: { ...process.env, HOME: dir, AGENT_ORG_HOST: hostFileWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}`, [SETTLE_TEST_CLOCK_ENV]: "0" } });
+      env: { ...process.env, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}`, [SETTLE_TEST_CLOCK_ENV]: "0" } });
     const log = existsSync(`${stub}.log`) ? readFileSync(`${stub}.log`, "utf8") : "";
     const calls = log.split("\x1e").filter(Boolean).map((record) => record.split("\x1f").filter((word, at, all) => at < all.length - 1 || word !== ""));
     const typed = calls.filter((c) => c[2] === "agent" && c[3] === "prompt").map((c) => c.slice(5).join(" "));

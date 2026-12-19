@@ -452,8 +452,8 @@ test("onboard adds Linear's read and comment tools to the tracker block, and kee
 });
 
 // A11-68 and auto-update: what onboard records beside the host file.
-test("onboard records the host file's path for shells with no AGENT_ORG_HOST, and the update channel it is given", async () => {
-  const { deps: onboardDeps, home, repo } = deps({ env: { AGENT_ORG_HOST: "/elsewhere/host.json" } });
+test("onboard records the host file's path for shells with no ATOMAUT_HOST, and the update channel it is given", async () => {
+  const { deps: onboardDeps, home, repo } = deps({ env: { ATOMAUT_HOST: "/elsewhere/host.json" } });
   const writes = new Map<string, string>();
   const write = onboardDeps.writeFile;
   await onboard(options({ repos: [repo], updateChannel: "main" }), { ...onboardDeps, writeFile: (path, text) => { writes.set(path, text); if (!path.startsWith("/elsewhere")) write(path, text); } });

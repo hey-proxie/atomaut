@@ -43,7 +43,7 @@ function projectHost(messaging: unknown): Host {
 }
 
 /**
- * A ticket-only host whose `tickets.messaging` is `messaging` (none when undefined), run from a directory holding the decoy. `named` puts the host file in `$AGENT_ORG_HOST`; otherwise
+ * A ticket-only host whose `tickets.messaging` is `messaging` (none when undefined), run from a directory holding the decoy. `named` puts the host file in `$ATOMAUT_HOST`; otherwise
  * the pointer file `<home>/.agent-org/host-file` names it, as onboarding records it.
  */
 function ticketHost(messaging: unknown, { named }: { named: boolean } = { named: true }): Host {
@@ -56,7 +56,7 @@ function ticketHost(messaging: unknown, { named }: { named: boolean } = { named:
   const hostPath = join(dir, "host.json");
   writeFileSync(hostPath, JSON.stringify({ clones: {}, tickets: { port: 4899, ...(messaging === undefined ? {} : { messaging }) } }));
   if (!named) writeFileSync(join(home, ".agent-org", "host-file"), hostPath);
-  return { cwd, hostPath, home, env: named ? { AGENT_ORG_HOST: hostPath } : {} };
+  return { cwd, hostPath, home, env: named ? { ATOMAUT_HOST: hostPath } : {} };
 }
 
 /** A new directory in the scratch directory. */
@@ -196,7 +196,7 @@ test("chairman:record on a ticket-only host refuses by name", async () => {
   assert.throws(() => readFileSync(join(on.home, ".local", "state", "agent-org", "messaging", "ledger.ndjson")), "nothing was written to the ledger");
 });
 
-test("chairman:reply finds a ticket-only host without AGENT_ORG_HOST", async () => {
+test("chairman:reply finds a ticket-only host without ATOMAUT_HOST", async () => {
   const host = ticketHost({ provider: "voice", enabled: false }, { named: false });
   const refused = await ran((io) => reply(["hello"], { ...io, root: host.cwd, env: { GH_CONFIG_DIR: host.home }, home: host.home }));
   assert.equal(refused.code, 2);

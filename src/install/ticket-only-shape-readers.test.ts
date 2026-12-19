@@ -47,7 +47,7 @@ const linear: typeof fetch = async (_url, init) => {
 function doctorOf(host: object) {
   const asked: string[] = [];
   const deps: DoctorDeps = {
-    env: { AGENT_ORG_HOST: "/home/me/.agent-org/host.json", HOME: "/home/me", CODEX_HOME }, home: "/home/me",
+    env: { ATOMAUT_HOST: "/home/me/.agent-org/host.json", HOME: "/home/me", CODEX_HOME }, home: "/home/me",
     nodeVersion: () => "v24.7.0", which: (name) => `/home/me/.local/bin/${name}`,
     readFile: (path) => { if (path.endsWith("/linear-calls.json")) throw Object.assign(new Error(`ENOENT: ${path}`), { code: "ENOENT" }); return JSON.stringify(host); },
     exec: (file, args) => (file === "security" && args[0] === "find-generic-password" ? { status: 0, stdout: `${KEY}\n`, stderr: "" } : { status: null, stdout: "", stderr: `${file} cannot start` }),

@@ -75,7 +75,7 @@ test("HEY-33: the real reader prints the record with no board key file, opening 
   const fetched: unknown[] = [];
   const realFetch = globalThis.fetch;
   globalThis.fetch = async (...request) => { fetched.push(request); throw new Error("no HTTP"); };
-  const read = readRestoringFetch(realFetch, () => readWaitDays({ AGENT_ORG_HOST: host }, (path) => { opened.push(path); return readFileSync(path, "utf8"); }));
+  const read = readRestoringFetch(realFetch, () => readWaitDays({ ATOMAUT_HOST: host }, (path) => { opened.push(path); return readFileSync(path, "utf8"); }));
   assert.deepEqual(opened, [waitDaysPath(stateDir)]);
   assert.deepEqual(fetched, []);
   assert.equal(named(waitDayRows(read, at("18:00")), "queued waits week").warning, true);

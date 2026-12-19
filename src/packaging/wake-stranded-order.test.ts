@@ -224,8 +224,8 @@ function tick(present: string[] | null, queued: object[], { teardown = true } = 
     // PATH is the stub's directory ALONE: no `gh` exists to be reached.
     const ran = spawnSync(process.execPath, [WAKE_ENTRY, `--ledger=${ledger}`], {
       input: "", encoding: "utf8",
-      // The host declaration is found through $AGENT_ORG_HOST, and HOME is a scratch dir with none beside it.
-      env: { HOME: dir, PATH: dir, AGENT_ORG_HOST: hostFileWithoutStateDir() } });
+      // The host declaration is found through $ATOMAUT_HOST, and HOME is a scratch dir with none beside it.
+      env: { HOME: dir, PATH: dir, ATOMAUT_HOST: hostFileWithoutStateDir() } });
     const after = readFileSync(queue, "utf8");
     return { ...ran, before, after, waiting: readHandoffs(handoffQueuePath(ledger)), left: existsSync(queue) };
   });

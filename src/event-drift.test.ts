@@ -22,7 +22,7 @@ cpSync(fileURLToPath(new URL("./packaging/fixtures/org-health/project", import.m
 const HOST_FILE = join(SCRATCH, "host.json");
 writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join(SCRATCH, "bin"), primary: "fixture", projects: [{ id: "fixture", checkout: PROJECT }],
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
-process.env.AGENT_ORG_HOST = HOST_FILE;
+process.env.ATOMAUT_HOST = HOST_FILE;
 const { countSuppressed, fileDrift, groupOf, probeName, readSuppressed, suppressedPath } = await import("./event-drift.ts");
 const { refreshTickSnapshot, probePaths } = await import("./tick-snapshot.ts");
 const { SHARED_FAILURE_LABEL } = await import("./ci-failure-class.ts");

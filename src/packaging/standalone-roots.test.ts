@@ -2,13 +2,13 @@
  * #2875 (child 5d-3 of #69): EVERY MODULE THAT MEANS THE PROJECT'S ROOT TAKES `HOME_CHECKOUT`, NOT `src` UP THREE.
  *
  * #2873 made `HOME_CHECKOUT` the host file's primary checkout, but six modules still computed their own project root from
- * `import.meta.url`, so the extracted gate, run standalone with `$AGENT_ORG_HOST` set, read the home directory for lanes, owned-path
+ * `import.meta.url`, so the extracted gate, run standalone with `$ATOMAUT_HOST` set, read the home directory for lanes, owned-path
  * facts, git calls and review checkouts even once the import no longer died.
  *
  *   1. A SCAN of the non-test `packages/agent-org/src/*.mjs` finds no `import.meta.url` resolved three levels up in any of the
  *      three shapes the tree spells it, except `project-config.ts`'s own `beside` (the named `SELF`). The scan flags a fixture string of
  *      each shape first, so an empty result is not an empty scan.
- *   2. A CHILD `node` per module, with `$AGENT_ORG_HOST` naming a fixture host whose primary checkout is a scratch directory and `src`
+ *   2. A CHILD `node` per module, with `$ATOMAUT_HOST` naming a fixture host whose primary checkout is a scratch directory and `src`
  *      copied to `<scratch>/tool/src`, prints the root-derived value, and it names the fixture checkout and not the directory above
  *      `tool`. With the variable unset the in-tree value is the product checkout, as before.
  *
@@ -38,7 +38,7 @@ const REPO = HOME_CHECKOUT;
 const SRC = fileURLToPath(new URL("..", import.meta.url)).replace(/\/$/, "");
 const CHILD_TIMEOUT_MS = 60_000;
 
-/** The one file allowed to spell it: `resolveHomeCheckout`'s `beside`, the in-tree answer when `$AGENT_ORG_HOST` is unset. */
+/** The one file allowed to spell it: `resolveHomeCheckout`'s `beside`, the in-tree answer when `$ATOMAUT_HOST` is unset. */
 const SELF = { file: "project-config.ts", reason: "it IS the one place the tool finds itself: `beside` is HOME_CHECKOUT's in-tree default" };
 
 /**
@@ -181,7 +181,7 @@ const MODULES: Module[] = [
     expectedInFixture: (checkout) => checkout, expectedInTree: REPO },
 ];
 
-/** Import `<src>/<file>` in a child and print `answer` as JSON. `host` undefined removes `$AGENT_ORG_HOST` whatever this process holds. */
+/** Import `<src>/<file>` in a child and print `answer` as JSON. `host` undefined removes `$ATOMAUT_HOST` whatever this process holds. */
 function readIn(src: string, module: Module, host: string | undefined): unknown {
   const env = { ...process.env };
   delete env[HOST_ENV];
@@ -193,7 +193,7 @@ function readIn(src: string, module: Module, host: string | undefined): unknown 
 }
 
 for (const module of MODULES) {
-  test(`${module.name}: with $AGENT_ORG_HOST set, the fixture checkout and not the directory above tool/`, () => {
+  test(`${module.name}: with $ATOMAUT_HOST set, the fixture checkout and not the directory above tool/`, () => {
     const checkout = fixtureProject();
     const { src, aboveTool } = standaloneTree();
     const got = readIn(src, module, writeHost(checkout));
@@ -203,7 +203,7 @@ for (const module of MODULES) {
 
   // The product layout runs with the variable unset and the module finds the project beside it; the standalone tool is run with it set to the real
   // host file. Either way the module is read the way this process was launched, and must answer the project's own values.
-  test(`${module.name}: read as this process was launched ($AGENT_ORG_HOST as it is here), the in-tree value is unchanged`, () => {
+  test(`${module.name}: read as this process was launched ($ATOMAUT_HOST as it is here), the in-tree value is unchanged`, () => {
     assert.deepEqual(readIn(SRC, module, process.env[HOST_ENV]), module.expectedInTree);
   });
 }

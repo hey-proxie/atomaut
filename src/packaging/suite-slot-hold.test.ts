@@ -49,7 +49,7 @@ while (!existsSync(release)) await new Promise((done) => setTimeout(done, 10));
 
 /** The environment of a ticket's run on this host that shares the slot directory `dir`, with `extra` over it. */
 const env = (dir: string, extra: Record<string, string | undefined> = {}): NodeJS.ProcessEnv =>
-  ({ ...process.env, CI: undefined, [SLOT_ENV]: undefined, AGENT_ORG_TICKET: "HEY-TEST", [SLOT_DIR_ENV]: dir, ...extra });
+  ({ ...process.env, CI: undefined, [SLOT_ENV]: undefined, ATOMAUT_TICKET: "HEY-TEST", [SLOT_DIR_ENV]: dir, ...extra });
 
 const pause = (ms: number): Promise<unknown> => new Promise((done) => setTimeout(done, ms));
 const until = async (what: string, holds: () => boolean, ms = 10_000): Promise<void> => {
@@ -155,7 +155,7 @@ const locksAreListed = (): boolean => {
 describe("a run that cannot get a slot waits, and names the holder's ticket", () => {
   test("with BOTH slots held a third run does not proceed, says who holds them, and proceeds when one is released", async () => {
     const { dir, first, second } = await fullHost();
-    const third = startRun(dir, { extra: { AGENT_ORG_TICKET: "HEY-LATE" } });
+    const third = startRun(dir, { extra: { ATOMAUT_TICKET: "HEY-LATE" } });
     await until("the waiting message", () => third.said().includes("slot 1:"));
     await pause(300);
     assert.equal(third.proceeded(), false);
@@ -437,7 +437,7 @@ describe("the runs that hold no slot", () => {
 
 describe("where the slot is taken", () => {
   test("the label names the ticket, or says there is none", () => {
-    assert.equal(labelWithTicket("rstest", { AGENT_ORG_TICKET: "HEY-1" }), "ticket HEY-1 · rstest");
+    assert.equal(labelWithTicket("rstest", { ATOMAUT_TICKET: "HEY-1" }), "ticket HEY-1 · rstest");
     assert.equal(labelWithTicket("rstest", {}), "no ticket · rstest");
   });
 

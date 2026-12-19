@@ -134,7 +134,7 @@ test("a tick starts as many as `max` allows, each in ticket mode's own herdr ses
   assert.ok(existsSync(join(ticketDir(settings, "NBF-1"), "brief.md")));
   const create = fakeHerdr.calls.find((args) => args.includes("create") && args.includes("t-nbf-1"))!;
   assert.ok(create.includes("--cwd") && create.includes(folder), "the worker starts in the ticket's folder");
-  for (const pair of ["AGENT_ORG_TICKET=NBF-1", "AGENT_ORG_TICKET_BRANCH=nbf-1", "AGENT_ORG_TICKET_HOST=/work/.agent-org/host.json"]) {
+  for (const pair of ["ATOMAUT_TICKET=NBF-1", "ATOMAUT_TICKET_BRANCH=nbf-1", "ATOMAUT_TICKET_HOST=/work/.agent-org/host.json"]) {
     assert.ok(create.includes(pair), `its shell carries ${pair}, which ticket:worktree reads`);
   }
 });
@@ -199,7 +199,7 @@ test("a run is briefed from its ticket as the tracker has it now, on the branch 
   assert.match(brief, /^# NBF-1: Edited title\n/);
   assert.ok(brief.includes("Edited after it was queued."));
   assert.ok(brief.includes("`nbf-1`") && !brief.includes("nbf-1-edited-title"), "Linear renames the branch with the title; a retry's worktree is on the queued one");
-  assert.ok(fakeHerdr.calls.find((args) => args.includes("create") && args.includes("AGENT_ORG_TICKET=NBF-1"))!.includes("AGENT_ORG_TICKET_BRANCH=nbf-1"));
+  assert.ok(fakeHerdr.calls.find((args) => args.includes("create") && args.includes("ATOMAUT_TICKET=NBF-1"))!.includes("ATOMAUT_TICKET_BRANCH=nbf-1"));
   assert.match(readFileSync(join(ticketDir(settings, "NBF-2"), "brief.md"), "utf8"), /^# NBF-2: NBF-2\n/, "a ticket the tracker no longer has is briefed as queued");
 });
 
@@ -1725,7 +1725,7 @@ test("the tickets queued together are planned by one run in one slot: each shows
   const deny = JSON.parse(readFileSync(join(dir, "deny.json"), "utf8")) as { pattern: string }[];
   assert.ok(deny.some(({ pattern }) => new RegExp(pattern).test("git commit -m plan")), "the planning refusals hold for a batch too");
   const create = fakeHerdr.calls.find((args) => args.includes("create") && args.includes(herdrName(BATCH)))!;
-  assert.equal(create.some((arg) => arg.startsWith("AGENT_ORG_TICKET=")), false, "a batch's run has no one ticket to make a worktree for");
+  assert.equal(create.some((arg) => arg.startsWith("ATOMAUT_TICKET=")), false, "a batch's run has no one ticket to make a worktree for");
 });
 
 test("a batch's planned outcome attaches each ticket's plan, hands back the one it asked about and the one it wrote nothing for, and records the order as blockers", async () => {

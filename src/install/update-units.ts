@@ -44,7 +44,7 @@ export function migrateThroughCurrent(through: Through): string[] {
   const { tool, oldRoot, inProcess, run = runProgram, exists = existsSync, node = process.execPath, env = process.env, warn = console.error } = through;
   const program = join(currentLink(tool), PROGRAM);
   if (!exists(program)) return inProcess();
-  return saidBy(run(node, [program, "--from", oldRoot], { AGENT_ORG_HOST: hostFilePath(env) }), currentLink(tool), warn);
+  return saidBy(run(node, [program, "--from", oldRoot], { ATOMAUT_HOST: hostFilePath(env) }), currentLink(tool), warn);
 }
 
 /**

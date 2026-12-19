@@ -11,7 +11,7 @@
 // What is NOT an answer (a message that replies to nothing the organisation asked) goes to row 10's `converse`, which queues it for the `liaison` and nobody else.
 //
 // **THE QUEUE LOADS ON THE FIRST MESSAGE, AND ONLY `converse.ts` NAMES IT.** `prompt-session.ts` and `wake.ts` read the project's declaration when they are
-// imported and REFUSE without it (the `chairman-listen` unit sets `$AGENT_ORG_HOST`, #3064). A message `converse` could not queue for that reason is TOLD to the
+// imported and REFUSE without it (the `chairman-listen` unit sets `$ATOMAUT_HOST`, #3064). A message `converse` could not queue for that reason is TOLD to the
 // chairman (a send) and ledgered `refused` by `tellingWhenUndelivered`, never dropped. When that send fails too, the notice is sent again every minute, up to
 // three times (`retryUndeliveredNotices`, A11-502), and a last failure is said on the journal.
 //
@@ -60,7 +60,7 @@ export const EXIT = Object.freeze({ ok: 0, failed: 1, refused: REFUSED_EXIT });
 export const USAGE = [
   "usage: messaging:listen [-h | --help]",
   "  Long-running: hands what the project's provider hears (Telegram's updates, or a microphone) to the inbound core. One listener per host; the `chairman-listen` unit runs it.",
-  "  It takes no flags but --help: the project comes from $AGENT_ORG_HOST, and a second instance is refused.",
+  "  It takes no flags but --help: the project comes from $ATOMAUT_HOST, and a second instance is refused.",
   "  -h, --help    print this and exit: nothing is read, no lock is taken and no request is made",
 ].join("\n");
 const LOCK_FILE = "listener.lock";
@@ -78,7 +78,7 @@ const WRITE_FAILED_TEXT = "Could not reach GitHub to record that. Nothing was wr
 
 /**
  * What a caller may leave out. A spread and not parameter defaults, as `watch.ts` does. `root` is `HOME_CHECKOUT` and NOT `process.cwd()` (#3485): the unit in
- * tool form runs from the TOOL's checkout, which holds no `.agent-org/`, so a cwd root exited 2 on the project declaration; `$AGENT_ORG_HOST` names the project there,
+ * tool form runs from the TOOL's checkout, which holds no `.agent-org/`, so a cwd root exited 2 on the project declaration; `$ATOMAUT_HOST` names the project there,
  * and where it is unset the installed layout still answers the directory the command ran in.
  */
 const DEFAULT_DEPS = () => ({
@@ -346,7 +346,7 @@ async function sendNotice(send: NoticeSend, replyTo: string): Promise<{ ref: str
 
 /**
  * A message `converse` could not take, because it threw before it wrote a ledger line of its own (the queue would not load, which is what a missing
- * `$AGENT_ORG_HOST` looks like, or would not run), is TOLD to the chairman as not delivered and ledgered `refused`, then thrown. One `converse` did account
+ * `$ATOMAUT_HOST` looks like, or would not run), is TOLD to the chairman as not delivered and ledgered `refused`, then thrown. One `converse` did account
  * for keeps its own line, and its throw stands: a second line would say the same message was refused after it was queued.
  */
 export function tellingWhenUndelivered({ ledger, send, converse }: {

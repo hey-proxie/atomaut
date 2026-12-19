@@ -59,7 +59,7 @@ function assertBroken(file: string): void {
 /** A temporary plugin root and an agent-org home, both empty. */
 function machine() {
   const home = tmpDir("terminal-release-home-");
-  return { root: tmpDir("terminal-release-root-"), home, env: { AGENT_ORG_HOME: join(home, "agent-org") } };
+  return { root: tmpDir("terminal-release-root-"), home, env: { ATOMAUT_HOME: join(home, "agent-org") } };
 }
 
 test("HEY-78: the launcher is optional, as it is to the plugin's installer; a copy made without it is made again once the release has it", () => {
@@ -88,7 +88,7 @@ test("HEY-78: the release is copied under the agent-org home once, and the copy 
   addRelease(root, "0.5.16-aaaa");
   const release = pluginRelease(root, ON_DISK)!;
   const staged = stageRelease(release, env, home);
-  assert.equal(staged, join(env.AGENT_ORG_HOME, "terminal", "releases", "0.5.16-aaaa"));
+  assert.equal(staged, join(env.ATOMAUT_HOME, "terminal", "releases", "0.5.16-aaaa"));
   assert.equal(staged, stagedReleaseDir(env, home, release.name));
   assert.equal(statSync(join(staged, "bin", "ovis-launcher")).mode & 0o777, statSync(join(release.directory, "bin", "ovis-launcher")).mode & 0o777);
   writeFileSync(join(staged, "ovis-server"), "as copied the first time");
@@ -110,7 +110,7 @@ test("HEY-78: a copy that is not whole is made again", () => {
 
 test("HEY-78: two copies are kept, the new one and the one used before it, and what a killed copy left goes", () => {
   const { root, home, env } = machine();
-  const releases = join(env.AGENT_ORG_HOME, "terminal", "releases");
+  const releases = join(env.ATOMAUT_HOME, "terminal", "releases");
   const stageNew = (name: string) => {
     addRelease(root, name);
     return stageRelease(pluginRelease(root, ON_DISK)!, env, home);

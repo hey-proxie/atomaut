@@ -79,7 +79,7 @@ const SCRIPT_IS_UTIL_LINUX = /util-linux/.test(spawnSync("script", ["--version"]
 function installOnTerminal(home: string, path: string, repo: string, extra: Record<string, string> = {}) {
   return spawnSync(programPath("script"), ["-qec", `${BASH} ${INSTALL_SH}`, "/dev/null"], {
     encoding: "utf8",
-    env: { ...GIT_ENV, ...NO_VERSION_MANAGER, HOME: home, PATH: path, AGENT_ORG_REPO: repo, AGENT_ORG_HOME: "", AGENT_ORG_HOST: "", TERM: "xterm", ...extra },
+    env: { ...GIT_ENV, ...NO_VERSION_MANAGER, HOME: home, PATH: path, ATOMAUT_REPO: repo, ATOMAUT_HOME: "", ATOMAUT_HOST: "", TERM: "xterm", ...extra },
   });
 }
 
@@ -126,14 +126,14 @@ test("install.sh refuses a --version that is not a release, and one the reposito
   assert.equal(existsSync(join(home, ".local", "bin", "atomaut")), false);
 });
 
-test("install.sh honours AGENT_ORG_HOME, and the launcher exports it and the host file beside it", () => {
+test("install.sh honours ATOMAUT_HOME, and the launcher exports it and the host file beside it", () => {
   const { root, home, repo, path } = fixture();
   const custom = join(root, "custom-home");
-  assert.equal(install(home, path, repo, [], { AGENT_ORG_HOME: custom }).status, 0);
+  assert.equal(install(home, path, repo, [], { ATOMAUT_HOME: custom }).status, 0);
   assert.ok(existsSync(join(custom, "tool", "versions", "v0.10.0", "src", "bin.ts")));
   assert.equal(launch(home, path), `fixture v0.10.0 ${custom}`);
   const launcher = readFileSync(join(home, ".local", "bin", "atomaut"), "utf8");
-  assert.match(launcher, new RegExp(`AGENT_ORG_HOST="\\$AGENT_ORG_HOME/host.json"`));
+  assert.match(launcher, new RegExp(`ATOMAUT_HOST="\\$ATOMAUT_HOME/host.json"`));
 });
 
 test("install.sh says nothing about PATH when the launcher's directory is on it", () => {
@@ -172,7 +172,7 @@ test("install.sh installs a release's dependencies with the pinned pnpm through 
   assert.equal(install(home, path, repo).status, 0);
   dependencyRelease(root, repo);
   const failing = join(stub(root, "failing-pnpm", "corepack", { fails: true }), "corepack");
-  const failed = install(home, path, repo, [], { AGENT_ORG_COREPACK: failing });
+  const failed = install(home, path, repo, [], { ATOMAUT_COREPACK: failing });
   assert.equal(failed.status, 1);
   assert.match(failed.stdout, /installing the dependencies failed/);
   assert.match(failed.stdout, /^ {2}FAILED Install its dependencies$/m);
@@ -180,7 +180,7 @@ test("install.sh installs a release's dependencies with the pinned pnpm through 
   assert.match(launch(home, path), /^fixture v0\.10\.0 /);
   assert.deepEqual(readdirSync(join(home, ".agent-org", "tool", "versions")), ["v0.10.0"], "no half folder is left for the failed release");
   const passing = join(stub(root, "passing-pnpm", "corepack"), "corepack");
-  const passed = install(home, path, repo, [], { AGENT_ORG_COREPACK: passing });
+  const passed = install(home, path, repo, [], { ATOMAUT_COREPACK: passing });
   assert.equal(passed.status, 0, passed.stdout + passed.stderr);
   assert.equal(readFileSync(join(root, "corepack-args"), "utf8").trim(), `${PINNED_PNPM} ${INSTALL_FLAGS}`);
   assert.match(passed.stdout, /^ {2}ok Installed its dependencies$/m, "the usual runner is not named: the line stays as short as the ticket's example");
@@ -223,12 +223,12 @@ test("with neither corepack nor npm, install.sh fails in preflight with both com
   assert.equal(result.stdout.includes(ESCAPE), false, "no colour when stdout is not a terminal");
 });
 
-test("an AGENT_ORG_COREPACK that is not an executable file is refused by name in preflight, not replaced by a download through npm", () => {
+test("an ATOMAUT_COREPACK that is not an executable file is refused by name in preflight, not replaced by a download through npm", () => {
   const { home, repo, path } = fixture();
-  const result = install(home, path, repo, [], { AGENT_ORG_COREPACK: "/nonexistent/corepack" });
+  const result = install(home, path, repo, [], { ATOMAUT_COREPACK: "/nonexistent/corepack" });
   assert.equal(result.status, 1);
-  assert.match(result.stdout, /AGENT_ORG_COREPACK names \/nonexistent\/corepack, which is not an executable file/);
-  assert.equal(lastLine(result.stdout), "atomaut install FAILED: AGENT_ORG_COREPACK names /nonexistent/corepack, which is not an executable file. Nothing was changed.");
+  assert.match(result.stdout, /ATOMAUT_COREPACK names \/nonexistent\/corepack, which is not an executable file/);
+  assert.equal(lastLine(result.stdout), "atomaut install FAILED: ATOMAUT_COREPACK names /nonexistent/corepack, which is not an executable file. Nothing was changed.");
   assert.equal(existsSync(join(home, ".agent-org")), false);
 });
 
@@ -268,7 +268,7 @@ test("a success ends with the OK line, and its whole report is the plain form: n
   const { root, home, repo, path } = fixture();
   dependencyRelease(root, repo);
   const corepack = join(stub(root, "pnpm-bin", "corepack"), "corepack");
-  const result = install(home, `${join(home, ".local", "bin")}:${path}`, repo, [], { AGENT_ORG_COREPACK: corepack });
+  const result = install(home, `${join(home, ".local", "bin")}:${path}`, repo, [], { ATOMAUT_COREPACK: corepack });
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.equal(result.stdout, [
     "Installing atomaut",
@@ -306,12 +306,12 @@ test("on a terminal the report is the ticket's example, in colour, and NO_COLOR 
     "  atomaut doctor        check everything works",
     "",
   ].join("\n");
-  const coloured = installOnTerminal(home, withBin, repo, { AGENT_ORG_COREPACK: corepack });
+  const coloured = installOnTerminal(home, withBin, repo, { ATOMAUT_COREPACK: corepack });
   assert.equal(coloured.status, 0, coloured.stdout);
   assert.equal(shown(coloured.stdout), expected);
   assert.equal(coloured.stdout.includes(`${ESCAPE}32m`), true, "green marks and outcome");
   rmSync(join(home, ".agent-org"), { recursive: true, force: true });
-  const plainColour = installOnTerminal(home, withBin, repo, { AGENT_ORG_COREPACK: corepack, NO_COLOR: "1" });
+  const plainColour = installOnTerminal(home, withBin, repo, { ATOMAUT_COREPACK: corepack, NO_COLOR: "1" });
   assert.equal(plainColour.status, 0, plainColour.stdout);
   assert.equal(plainColour.stdout.includes(ESCAPE), false, "NO_COLOR removes every colour code");
   assert.equal(plainColour.stdout.replaceAll("\r", ""), expected);
@@ -359,7 +359,7 @@ test("--help prints the usage and no report", () => {
 });
 
 // A11-191: a release that ships a UI build has it downloaded from its GitHub Release, checked against its checksum, and unpacked into its version folder before current moves.
-// GitHub is a static server on 127.0.0.1 (`fixtures/release-server.ts`); AGENT_ORG_RELEASES_URL points the script at it.
+// GitHub is a static server on 127.0.0.1 (`fixtures/release-server.ts`); ATOMAUT_RELEASES_URL points the script at it.
 
 /** A release, v0.13.0, whose package.json declares a UI build, pushed to the bare repository. */
 const uiRelease = (root: string, repo: string): void => pushRelease(root, repo, "v0.13.0", { atomaut: { shipsUiBuild: true } });
@@ -385,11 +385,11 @@ async function withEarlierInstall() {
 async function withGithub() {
   const scratch = fixture();
   const server = await startReleaseServer(join(scratch.root, "github"));
-  return { ...scratch, server, env: { AGENT_ORG_RELEASES_URL: server.url } };
+  return { ...scratch, server, env: { ATOMAUT_RELEASES_URL: server.url } };
 }
 
 /**
- * `AGENT_ORG_HOME: ""` above is the variable unset as far as `${AGENT_ORG_HOME:-...}` reads it, so the default home is what is tested.
+ * `ATOMAUT_HOME: ""` above is the variable unset as far as `${ATOMAUT_HOME:-...}` reads it, so the default home is what is tested.
  * `path` holds node, the tools and an `npm` (so preflight finds a way to run pnpm); `bare` holds node and the tools only, with no way to run pnpm.
  */
 function fixture({ herdr = true }: { herdr?: boolean } = {}) {
@@ -441,7 +441,7 @@ function releaseRepo(root: string): string {
   const bare = join(root, "agent-org.git");
   mkdirSync(join(work, "src"), { recursive: true });
   gitIn(work)(["init", "--quiet", "--initial-branch=main"]);
-  for (const tag of TAGS) commitRelease(work, tag, {}, `console.log("fixture ${tag}", process.env.AGENT_ORG_HOME, process.argv.slice(2).join(" "));\n`);
+  for (const tag of TAGS) commitRelease(work, tag, {}, `console.log("fixture ${tag}", process.env.ATOMAUT_HOME, process.argv.slice(2).join(" "));\n`);
   gitIn(root)(["clone", "--quiet", "--bare", work, bare]);
   return bare;
 }
@@ -449,7 +449,7 @@ function releaseRepo(root: string): string {
 function install(home: string, path: string, repo: string, args: string[] = [], extra: Record<string, string> = {}) {
   return spawnSync(BASH, [INSTALL_SH, ...args], {
     encoding: "utf8",
-    env: { ...GIT_ENV, ...NO_VERSION_MANAGER, HOME: home, PATH: path, AGENT_ORG_REPO: repo, AGENT_ORG_HOME: "", AGENT_ORG_HOST: "", ...extra },
+    env: { ...GIT_ENV, ...NO_VERSION_MANAGER, HOME: home, PATH: path, ATOMAUT_REPO: repo, ATOMAUT_HOME: "", ATOMAUT_HOST: "", ...extra },
   });
 }
 
@@ -541,15 +541,15 @@ test("a tarball changed after its checksum was made fails the install", async ()
   assert.deepEqual(versionsOf(home), []);
 });
 
-test("a download that cannot reach the server fails the install naming curl's words, and a repository that is not on GitHub, with no override, names AGENT_ORG_RELEASES_URL", async () => {
+test("a download that cannot reach the server fails the install naming curl's words, and a repository that is not on GitHub, with no override, names ATOMAUT_RELEASES_URL", async () => {
   const { root, home, repo, path } = fixture();
   uiRelease(root, repo);
-  const unreachable = install(home, path, repo, ["--version", "v0.13.0"], { AGENT_ORG_RELEASES_URL: "http://127.0.0.1:1/dl" });
+  const unreachable = install(home, path, repo, ["--version", "v0.13.0"], { ATOMAUT_RELEASES_URL: "http://127.0.0.1:1/dl" });
   assert.equal(unreachable.status, 1);
   assert.match(unreachable.stdout, /^ {2}the UI build of v0\.13\.0 could not be downloaded from http:\/\/127\.0\.0\.1:1\/dl\/v0\.13\.0\/atomaut-ui-v0\.13\.0\.tar\.gz\.sha256 \(.*\), so current stays where it was\./m);
   const elsewhere = install(home, path, repo, ["--version", "v0.13.0"]);
   assert.equal(elsewhere.status, 1);
-  assert.match(elsewhere.stdout, /the UI build of v0\.13\.0 cannot be fetched: .* is not a GitHub URL, so current stays where it was\. Set AGENT_ORG_RELEASES_URL to where its releases are downloaded from, then run this again/);
+  assert.match(elsewhere.stdout, /the UI build of v0\.13\.0 cannot be fetched: .* is not a GitHub URL, so current stays where it was\. Set ATOMAUT_RELEASES_URL to where its releases are downloaded from, then run this again/);
   assert.deepEqual(versionsOf(home), []);
 });
 

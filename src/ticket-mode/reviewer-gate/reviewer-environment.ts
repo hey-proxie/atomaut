@@ -14,7 +14,7 @@ import { codeRepositoryOf } from "./repository-scopes.ts";
 /**
  * The environment a reviewer instance's workspace starts with: its own `gh` account; as `A11Y_REVIEWER_SESSION`, the
  * name `pr-review-verdict` writes into the attribution status (#2127) -- without it the review posts UNATTRIBUTED --
- * as `npm_config_cache`, a cache the instance can WRITE (#2498), and as `AGENT_ORG_GH_ROLE=reviewer`, which is how the `gh` wrapper
+ * as `npm_config_cache`, a cache the instance can WRITE (#2498), and as `ATOMAUT_GH_ROLE=reviewer`, which is how the `gh` wrapper
  * learns to use the reviewer's GitHub App when `host.json` declares one (a11ign/a11ign#5044; with none declared it changes nothing, as the
  * reviewer's config names no role by itself, #817). An `override` wins, key by key, as in `spawnEnvironment` (`wake/pull-request-spawn-orders.ts`).
  *
@@ -29,7 +29,7 @@ import { codeRepositoryOf } from "./repository-scopes.ts";
  * in the sandbox, so every mint failed there once the token an unsandboxed caller had cached expired. Since #1347 a failed mint REFUSES the
  * reviewer's call, so from 2026-10-13 ~16:06Z no reviewer could post a verdict without improvising a cache of its own.
  *
- * A KEYED REPOSITORY'S REVIEWER ALSO GETS `AGENT_ORG_HOST` ({@link hostConfigPath}), as row mode's `spawnEnvironment` gives every worker (#850). Its
+ * A KEYED REPOSITORY'S REVIEWER ALSO GETS `ATOMAUT_HOST` ({@link hostConfigPath}), as row mode's `spawnEnvironment` gives every worker (#850). Its
  * checkout (an atomaut one) holds no `.agent-org/project.json`, so any Acceptance that imports the project's vocabulary refused at import:
  * agent-org#1378's `src/pr-owner-routing.test.ts` died in review as `Cannot access 'RESOURCES' before initialization` while it passed 11/11 in its
  * worker's pane. The primary's checkout declares its own project, so its reviewer is not given one.
@@ -37,7 +37,7 @@ import { codeRepositoryOf } from "./repository-scopes.ts";
  */
 export function reviewerEnvironment(session: string, override: Record<string, string> = {}, tree: string = reviewCheckoutPath(session)): Record<string, string> {
   const repo = reviewedRepositoryOf(session);
-  return { GH_CONFIG_DIR: REVIEWER_GH_CONFIG_DIR, AGENT_ORG_GH_ROLE: "reviewer", A11Y_REVIEWER_SESSION: session,
+  return { GH_CONFIG_DIR: REVIEWER_GH_CONFIG_DIR, ATOMAUT_GH_ROLE: "reviewer", A11Y_REVIEWER_SESSION: session,
     npm_config_cache: `${tree}/node_modules/.cache/npm`, A11Y_APP_TOKEN_DIR: reviewerTokenDir(tree),
     ...(repo === null ? {} : { GH_REPO: repo, [HOST_CONFIG_ENV]: hostConfigPath() }), ...override };
 }

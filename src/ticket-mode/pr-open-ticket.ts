@@ -32,9 +32,9 @@ import { gateHelpers } from "../plugins/reviewing-gate.ts";
  * data, so `main` stays synchronous and a test hands it in.
  */
 export type TicketContext = Readonly<{
-  /** The ticket's key, which is also the run's owner (`AGENT_ORG_TICKET`). */
+  /** The ticket's key, which is also the run's owner (`ATOMAUT_TICKET`). */
   key: string;
-  /** The branch the ticket's worktrees are made on (`AGENT_ORG_TICKET_BRANCH`). */
+  /** The branch the ticket's worktrees are made on (`ATOMAUT_TICKET_BRANCH`). */
   branch: string;
   /** Where the ticket's worktrees are made: `<worktreeRoot>/<key>`. */
   folder: string;

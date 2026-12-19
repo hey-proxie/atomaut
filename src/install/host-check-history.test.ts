@@ -31,7 +31,7 @@ test("a host:check that gives no reading is a failed reading that says why, neve
 });
 
 test("the history file is in agent-org's home, beside the status file", () => {
-  assert.equal(hostCheckHistoryPath({ AGENT_ORG_HOME: "/h/.agent-org" }, "/h"), "/h/.agent-org/host-check-history.jsonl");
+  assert.equal(hostCheckHistoryPath({ ATOMAUT_HOME: "/h/.agent-org" }, "/h"), "/h/.agent-org/host-check-history.jsonl");
 });
 
 test("entries are appended one line each, in a directory that is made when it is missing, and read back", () => {
@@ -69,14 +69,14 @@ test("a file past the limit is cut to its newest lines, and one at the limit is 
 function toolThatReports(prefix: string): string {
   const tool = join(tmpDir(prefix), "tool");
   mkdirSync(join(tool, "current", "src"), { recursive: true });
-  writeFileSync(join(tool, "current", "src", "bin.ts"), "process.stdout.write(JSON.stringify({ asked: true, findings: [{ unit: process.argv.slice(2).join(' '), problem: String(process.env.AGENT_ORG_HOST) }], notes: [] }));\n");
+  writeFileSync(join(tool, "current", "src", "bin.ts"), "process.stdout.write(JSON.stringify({ asked: true, findings: [{ unit: process.argv.slice(2).join(' '), problem: String(process.env.ATOMAUT_HOST) }], notes: [] }));\n");
   return tool;
 }
 
 test("the step runs `host:check --json` of the release `current` names as a program, with the host file, and keeps what it said", () => {
   const tool = toolThatReports("history-step-");
   const path = historyIn("history-step-file-");
-  const said = recordHostCheck({ tool, path, move: { from: "v0.1.0", to: "v0.2.0" } }, { now: () => 7, env: { AGENT_ORG_HOST: "/h/host.json" } });
+  const said = recordHostCheck({ tool, path, move: { from: "v0.1.0", to: "v0.2.0" } }, { now: () => 7, env: { ATOMAUT_HOST: "/h/host.json" } });
   assert.deepEqual(kept(path), [{ at: 7, from: "v0.1.0", to: "v0.2.0", reading: { ok: true, findings: [{ unit: "host:check --json", problem: "/h/host.json" }] } }]);
   assert.deepEqual(said, { said: [`host check history: kept 1 finding for v0.2.0 in ${path}`], failed: [] });
 });

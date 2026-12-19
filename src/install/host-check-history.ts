@@ -72,7 +72,7 @@ type Seams = Readonly<{ run?: typeof runProgram; now?: () => number; node?: stri
  */
 export function recordHostCheck({ tool, path, move }: Readonly<{ tool: string; path: string; move: Move }>, { run = runProgram, now = Date.now, node = process.execPath, env = process.env }: Seams = {}): ConventionsUpdate {
   const kept = attempt(() => {
-    const result = run(node, [join(currentLink(tool), "src", "bin.ts"), "host:check", "--json"], { AGENT_ORG_HOST: hostFilePath(env) });
+    const result = run(node, [join(currentLink(tool), "src", "bin.ts"), "host:check", "--json"], { ATOMAUT_HOST: hostFilePath(env) });
     const entry = historyEntry({ at: now(), move, result });
     appendHistory(path, entry);
     return entry;

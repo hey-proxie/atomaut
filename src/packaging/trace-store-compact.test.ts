@@ -148,7 +148,7 @@ test("a store whose last line is not a line (no newline, never completed) is ref
 
 // ---- compact-store ----
 
-const ENV_HOST = "AGENT_ORG_HOST";
+const ENV_HOST = "ATOMAUT_HOST";
 
 /** `node src/trace/trace.ts compact-store ...`, as the host runs it. */
 function cli(dir: string, ...args: string[]) {

@@ -21,7 +21,7 @@ export const DEFAULT_HERDR_SESSION = "tickets";
 /** What a herdr session's name may be: its socket directory is named by it. */
 export const HERDR_SESSION_NAME = /^[A-Za-z0-9_-]+$/;
 
-const HOST_ENV = "AGENT_ORG_HOST";
+const HOST_ENV = "ATOMAUT_HOST";
 
 /** The words `tickets.herdrSession` is refused in, as `ticket-mode/settings.ts` says them. */
 export const BAD_SESSION_NAME = "tickets.herdrSession must be a herdr session name";
@@ -37,7 +37,7 @@ export type SeatSessionSeams = { env?: Record<string, string | undefined>; read?
 let memo: string | undefined;
 
 /**
- * The herdr session this machine's seats live in, from the host file `$AGENT_ORG_HOST` names. Unset or empty answers {@link ORG_SESSION}, as the row-mode layouts
+ * The herdr session this machine's seats live in, from the host file `$ATOMAUT_HOST` names. Unset or empty answers {@link ORG_SESSION}, as the row-mode layouts
  * resolve no host file. A file that is named and cannot be read or parsed refuses, naming the path: a host file that is set is a host file, and guessing `org` would type
  * into the wrong session.
  *
@@ -78,7 +78,7 @@ export function seatSessionOf(host: unknown): string {
 }
 
 /**
- * Where the Claude Code transcripts of a ticket host's liaison are, for the host file at `$AGENT_ORG_HOST`: the project folder Claude Code keeps for the liaison's own folder
+ * Where the Claude Code transcripts of a ticket host's liaison are, for the host file at `$ATOMAUT_HOST`: the project folder Claude Code keeps for the liaison's own folder
  * (`<stateDir>/liaison`), and nothing else. The size check before an order (`context-window.ts`) otherwise reads every transcript on the machine and takes the newest that
  * mentions "You are `liaison`" anywhere, so a session that only quoted the liaison was read as its window and the liaison was `/compact`ed before every spoken message.
  * Undefined, keeping that search, on a host with a project (row mode) or with no host file.

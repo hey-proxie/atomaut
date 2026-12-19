@@ -33,7 +33,7 @@ const HOST_FILE = join(SCRATCH, "host.json");
 const HOST_BASE = { schema: 1, home: SCRATCH, binDir: join(SCRATCH, "bin"), primary: "fixture", projects: [{ id: "fixture", checkout: PROJECT }],
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } };
 writeFileSync(HOST_FILE, JSON.stringify(HOST_BASE));
-process.env.AGENT_ORG_HOST = HOST_FILE;
+process.env.ATOMAUT_HOST = HOST_FILE;
 const { refreshSnapshotOrSay, TICK_SCOPES_ENTRY, TICK_SCOPES_ENV, DUE_INDEX_ENTRY, DUE_TICK_ENTRY } = await import("../work-tick.ts");
 
 const SEC = 1000;

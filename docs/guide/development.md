@@ -11,7 +11,7 @@ The mapping from `@ts-check` JSDoc to types is in the ADR's table. Type strippin
 refused (`erasableSyntaxOnly`), and a relative import names the `.ts` file.
 
 **One limit: Node refuses to strip types under `node_modules`** (`ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING`, measured on 24.21.0 and decided on the real path). So the tool
-runs from a checkout outside `node_modules`, which is what `host/agent-org` and the `AGENT_ORG_TOOL` clone are; a copy a package manager installs under `node_modules` can
+runs from a checkout outside `node_modules`, which is what `host/agent-org` and the `ATOMAUT_TOOL` clone are; a copy a package manager installs under `node_modules` can
 be read but not run.
 
 ## The board UI package (`ui/`)
@@ -30,7 +30,7 @@ pnpm ui:typecheck              # astro check (the .astro files) and tsc --noEmit
 pnpm ui:test                   # rstest: the components, the dev proxy, and the page checks over ui/dist
 ```
 
-**The dev server proxies `/api/*` to this machine's instance**, so a page can be built against live data. It runs the checkout's own `ticket:remote-info`, which reads the host file (`$AGENT_ORG_HOST`, else the default) and the board key, and passes each call on to `http://127.0.0.1:<port>` with the key in `x-ticket-token`. The key is held in the dev server's memory only: it is never written to a file, a URL, a log line or a response. With no instance or no key the dev server still starts, and a call to `/api/*` answers 502 with `ticket:remote-info`'s own error, which names the remedy (`atomaut ticket:serve` makes the key). Start the instance and call again: no restart is needed.
+**The dev server proxies `/api/*` to this machine's instance**, so a page can be built against live data. It runs the checkout's own `ticket:remote-info`, which reads the host file (`$ATOMAUT_HOST`, else the default) and the board key, and passes each call on to `http://127.0.0.1:<port>` with the key in `x-ticket-token`. The key is held in the dev server's memory only: it is never written to a file, a URL, a log line or a response. With no instance or no key the dev server still starts, and a call to `/api/*` answers 502 with `ticket:remote-info`'s own error, which names the remedy (`atomaut ticket:serve` makes the key). Start the instance and call again: no restart is needed.
 
 **The page checks need a build and a browser.** They serve `ui/dist/` with `astro preview` and drive Chromium through `playwright-core`, which `ui/` pins to the root's exact version, the build `onboard` and `doctor` install. They refuse to start, saying so, until `pnpm ui:build` has run. The screenshot helper captures a route at 1440px and at 390px wide, writes full-page PNGs named `<route>-<W>x<H>.png` (A11-151's `captureName`) to `ui/screenshots/` (ignored by git), and fails on horizontal overflow, naming the route, the width, `scrollWidth` and `clientWidth`.
 
