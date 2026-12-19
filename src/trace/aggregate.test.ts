@@ -1,4 +1,4 @@
-// a11ign/a11ign#3513 (slice 6 of #3494): `trace --aggregate`. Fixtures only: nothing here reads `~/.claude`, `~/.cache/a11ign` or GitHub.
+// a11ign/a11ign#3513 (slice 6 of #3494): `trace --aggregate`. Fixtures only: nothing here reads `~/.claude`, `~/.cache/atomaut` or GitHub.
 // no-token: gh -- every source is an injected fixture; `aggregate` is a pure function and calls no `gh`
 //
 // TWO WEEKS, so "never pooled" can fail: A (Mon 2026-09-21) holds rows 101 and 102, B (Mon 2026-09-28) holds 201 and 202, and the figures of the two differ. Row 301 is OPEN and

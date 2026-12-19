@@ -2,7 +2,7 @@
  * THE STATE DIRECTORY OF A TEST RUN, for a host that declares none (HEY-96).
  *
  * The host the runner lays declares a `stateDir`, but many tests write a host file of their own that declares none and keep the `HOME` of the run, which
- * is its own empty directory (A11-587; before that it was the machine's, whose `.cache/a11ign` is the live state). The runner names both here (`test-host.ts`), and `stateEntryPath` asks. A `HOME` a test made
+ * is its own empty directory (A11-587; before that it was the machine's, whose `.cache/atomaut` is the live state). The runner names both here (`test-host.ts`), and `stateEntryPath` asks. A `HOME` a test made
  * up is that test's own directory, so it is left as it is.
  *
  * IT IMPORTS NOTHING, because `test-host.ts` reads it before the project may be resolved.

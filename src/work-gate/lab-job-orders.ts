@@ -58,7 +58,7 @@ export function readLabJobRecords({ dir = labJobRecordDir(), list = readdirSync,
 }
 
 /**
- * Where the records are, beside the gate's other host state (`REVIEWER_STATE_DIR`). `run-job.yml` writes `~/.cache/a11ign/lab-jobs` itself:
+ * Where the records are, beside the gate's other host state (`REVIEWER_STATE_DIR`). `run-job.yml` writes `~/.cache/atomaut/lab-jobs` itself:
  * a host that declares a `stateDir` moves the playbook's path with it.
  */
 export function labJobRecordDir(): string {

@@ -682,9 +682,9 @@ const haveTmpfiles = spawnSync("systemd-tmpfiles", ["--version"], { encoding: "u
 
 test("#3849: the user tmpfiles rule ages `run-*` out after a day and leaves a young one, read from the SHIPPED file", { skip: haveTmpfiles ? false : "systemd-tmpfiles is not installed here, so the rule cannot be run" }, () => {
   const rule = directives(shipped("a11ign-tmp.tmpfiles.conf.in"));
-  assert.match(rule, /^e %h\/\.cache\/a11ign\/tmp - - - mM:1d$/m, "the rule names the private tmp root and a one-day age");
+  assert.match(rule, /^e %h\/\.cache\/atomaut\/tmp - - - mM:1d$/m, "the rule names the private tmp root and a one-day age");
   const home = fresh("home");
-  const root = join(home, ".cache", "a11ign", "tmp");
+  const root = join(home, ".cache", "atomaut", "tmp");
   const old = join(root, "run-old"), young = join(root, "run-new");
   for (const dir of [old, young]) {
     mkdirSync(join(dir, "file-0"), { recursive: true });

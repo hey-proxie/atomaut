@@ -1,4 +1,4 @@
-// a11ign/a11ign#3452: wakes per merged row. Fixtures only: nothing here reads `~/.claude`, `~/.cache/a11ign` or GitHub.
+// a11ign/a11ign#3452: wakes per merged row. Fixtures only: nothing here reads `~/.claude`, `~/.cache/atomaut` or GitHub.
 // no-token: gh -- every source is an injected fixture; the only `gh` calls in the module are `readMergedPulls`'s default and `readClaimedAt`; the tests inject `readMergedPulls`'s reader and call no other
 // The worker-3390 fixture is the worked example on the row, in the real record shape (a `user` record whose string content is wrapped in `<pasted_content`).
 import assert from "node:assert/strict";
@@ -360,9 +360,9 @@ function runCommand(ghBody: any) {
   try {
     mkdirSync(join(home, "bin"));
     mkdirSync(join(home, ".claude", "projects"), { recursive: true });
-    mkdirSync(join(home, ".cache", "a11ign"), { recursive: true });
-    for (const file of ["wake-ledger", "spare-cycles"]) writeFileSync(join(home, ".cache", "a11ign", file), "");
-    writeFileSync(join(home, ".cache", "a11ign", "spare-instances.json"), "{}");
+    mkdirSync(join(home, ".cache", "atomaut"), { recursive: true });
+    for (const file of ["wake-ledger", "spare-cycles"]) writeFileSync(join(home, ".cache", "atomaut", file), "");
+    writeFileSync(join(home, ".cache", "atomaut", "spare-instances.json"), "{}");
     writeFileSync(join(home, "bin", "gh"), `#!/bin/sh\n${ghBody}\n`);
     chmodSync(join(home, "bin", "gh"), 0o755);
     const script = fileURLToPath(new URL("./wakes-per-row.ts", import.meta.url));

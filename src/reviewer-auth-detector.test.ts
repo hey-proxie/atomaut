@@ -308,9 +308,9 @@ test("#2401 THE GATE: `main` emits the incident to `ceo` beside the reviewer's o
       + "  *'pane read'*) printf '%s' 'Your access token could not be refreshed. Please log out and sign in again.' ;;\n  *) : ;;\nesac\n");
     chmodSync(join(bin, "gh"), STUB_MODE);
     chmodSync(join(bin, "herdr"), STUB_MODE);
-    mkdirSync(join(home, ".cache/a11ign"), { recursive: true });
+    mkdirSync(join(home, ".cache/atomaut"), { recursive: true });
     mkdirSync(join(home, ".codex"), { recursive: true });
-    writeFileSync(join(home, ".cache/a11ign", REVIEWER_REGISTRY_FILE), JSON.stringify({ "reviewer-9001": { spawnedAt: T0 } }));
+    writeFileSync(join(home, ".cache/atomaut", REVIEWER_REGISTRY_FILE), JSON.stringify({ "reviewer-9001": { spawnedAt: T0 } }));
     writeFileSync(join(home, ".codex/auth.json"), authFile(new Date(T0 + MIN).toISOString()));
     const ran = spawnSync(process.execPath, [GATE_ENTRY], { encoding: "utf8",
       env: { ...process.env, HOME: home, ATOMAUT_HOST: hostFileWithoutStateDir(), PATH: `${bin}:${process.env.PATH ?? ""}` } });
@@ -321,7 +321,7 @@ test("#2401 THE GATE: `main` emits the incident to `ceo` beside the reviewer's o
     assert.ok(incident, `the detector ran inside the gate; got ${ran.stdout} ${ran.stderr}`);
     assert.equal(incident.session, "ceo");
     assert.match(incident.prompt, /reviewer-9001 {2}\(pane \+ refresh-silence\)/);
-    const ledger = readFileSync(join(home, ".cache/a11ign", REVIEWER_REFRESH_LEDGER_FILE), "utf8");
+    const ledger = readFileSync(join(home, ".cache/atomaut", REVIEWER_REFRESH_LEDGER_FILE), "utf8");
     assert.match(ledger, /"type":"refresh".*"live":1/);
   });
 });

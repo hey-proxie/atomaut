@@ -12,7 +12,7 @@ WorkingDirectory=@@checkout@@
 # PATH IS DECLARED because a systemd unit does not get a login shell's. The script calls a bare `gh`, `node` and `atomaut`, all in @@binDir@@.
 Environment=PATH=@@binDir@@:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
-# `gh` needs a home to find credentials under, and `trace` reads the store under it (`~/.cache/a11ign/trace`). Stated rather than assumed.
+# `gh` needs a home to find credentials under, and `trace` reads the store under it (`~/.cache/atomaut/trace`). Stated rather than assumed.
 Environment=HOME=@@home@@
 
 # V8's compile cache goes under the home, not /tmp (#2458), as the weekly report's unit states.

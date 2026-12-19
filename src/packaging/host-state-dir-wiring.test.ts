@@ -30,7 +30,7 @@ import { HOME_CHECKOUT, HOST_ENV } from "../project-config.ts";
 
 const SRC = fileURLToPath(new URL("../", import.meta.url));
 const FIXTURE_HOME = "/home/fixture";
-const A11IGN_STATE = `${FIXTURE_HOME}/.cache/a11ign`;
+const DEFAULT_STATE = `${FIXTURE_HOME}/.cache/atomaut`;
 const FIXTURE_STATE_DIR = "/srv/acme/state";
 /** The fixture project's checkout. It does not exist, and `project-config.ts` now reads `project.json` from the primary's checkout
  * (#2873), so `readFourUnder` swaps in a checkout that does: this file reads the four paths, not the vocabulary. */
@@ -85,10 +85,10 @@ function readFourUnder(hostJson: string | null) {
 
 test("#2799: with no `stateDir` each of the four resolves to exactly today's string", () => {
   const today: Four = {
-    DRAIN_MARKER: `${A11IGN_STATE}/drain`,
-    REVIEWER_STATE_DIR: A11IGN_STATE,
-    LIVE_STATE_DIR: A11IGN_STATE,
-    "ledgerPathFrom([])": `${A11IGN_STATE}/wake-ledger`,
+    DRAIN_MARKER: `${DEFAULT_STATE}/drain`,
+    REVIEWER_STATE_DIR: DEFAULT_STATE,
+    LIVE_STATE_DIR: DEFAULT_STATE,
+    "ledgerPathFrom([])": `${DEFAULT_STATE}/wake-ledger`,
   };
   assert.deepEqual(fourUnder(fixtureHost()), today, "a fixture host with no stateDir");
 });
@@ -104,9 +104,9 @@ test("HEY-96: under the runner each of the four resolves under the laid host's `
   });
 });
 
-test("#2799: with a fixture `stateDir` each of the four resolves under it, and a11ign's directory is not among them", () => {
-  assert.notEqual(FIXTURE_STATE_DIR, A11IGN_STATE, "POSITIVE CONTROL: the fixture's stateDir is not a11ign's, checked before it is used");
-  assert.ok(!FIXTURE_STATE_DIR.startsWith(A11IGN_STATE) && !A11IGN_STATE.startsWith(FIXTURE_STATE_DIR));
+test("#2799: with a fixture `stateDir` each of the four resolves under it, and the default directory is not among them", () => {
+  assert.notEqual(FIXTURE_STATE_DIR, DEFAULT_STATE, "POSITIVE CONTROL: the fixture's stateDir is not a11ign's, checked before it is used");
+  assert.ok(!FIXTURE_STATE_DIR.startsWith(DEFAULT_STATE) && !DEFAULT_STATE.startsWith(FIXTURE_STATE_DIR));
   const declared = fourUnder(fixtureHost({ stateDir: FIXTURE_STATE_DIR }));
   const undeclared = fourUnder(fixtureHost());
   assert.deepEqual(declared, {
@@ -117,12 +117,12 @@ test("#2799: with a fixture `stateDir` each of the four resolves under it, and a
   });
   for (const name of FOUR) {
     assert.notEqual(declared[name], undeclared[name], `POSITIVE CONTROL: ${name} differs between the two hosts, so "equal" above is not one text compared with itself`);
-    assert.ok(!declared[name].includes(".cache/a11ign"), `${name} still names a11ign's directory under a host that declares its own`);
+    assert.ok(!declared[name].includes(".cache/atomaut"), `${name} still names the default directory under a host that declares its own`);
   }
   assert.equal(new Set(FOUR.map((name) => declared[name])).size, DISTINCT_PATHS, "POSITIVE CONTROL: the four are three distinct paths (the directory twice), not one string repeated");
 });
 
-test("#2799: an unreadable host declaration REFUSES the import, and is never answered with a11ign's directory", () => {
+test("#2799: an unreadable host declaration REFUSES the import, and is never answered with the default directory", () => {
   const run = readFourUnder("{ not json");
   assert.notEqual(run.status, 0, "importing against a malformed host.json must fail");
   assert.match(run.stderr, /HostConfigRefusal|not valid JSON/);
@@ -132,16 +132,16 @@ test("#2799: an unreadable host declaration REFUSES the import, and is never ans
 test("#2799: `stateEntryPath` is `stateFilePath`'s answer under a declared `stateDir` and the documented default otherwise", () => {
   const host = (extra: Record<string, unknown>) => ({ ...JSON.parse(fixtureHost()), ...extra });
   assert.equal(stateEntryPath("drain", { host: host({ stateDir: FIXTURE_STATE_DIR }), home: FIXTURE_HOME }), `${FIXTURE_STATE_DIR}/drain`);
-  assert.equal(stateEntryPath("drain", { host: host({}), home: FIXTURE_HOME }), `${A11IGN_STATE}/drain`);
-  assert.equal(stateEntryPath("", { host: host({}), home: "/root" }), "/root/.cache/a11ign", "the home is the process's HOME, as the four constants spelled it");
+  assert.equal(stateEntryPath("drain", { host: host({}), home: FIXTURE_HOME }), `${DEFAULT_STATE}/drain`);
+  assert.equal(stateEntryPath("", { host: host({}), home: "/root" }), "/root/.cache/atomaut", "the home is the process's HOME, as the four constants spelled it");
 });
 
-test("#2799: none of the four sites spells `.cache/a11ign` in code, and the documented default is spelled once", () => {
-  const CODE = /^\s*(?!\/\/|\*|\/\*)\S.*\.cache\/a11ign/;
+test("#2799: none of the four sites spells the state directory in code, and the documented default is spelled once", () => {
+  const CODE = /^\s*(?!\/\/|\*|\/\*)\S.*\.cache\/(?:a11ign|atomaut)/;
   const spelling = (file: string) => readFileSync(join(SRC, file), "utf8").split("\n").filter((line) => CODE.test(line));
   const sites = ["work-gate.ts", "shadow-gate.ts", "wake.ts"];
   assert.equal(sites.length, 3, "POSITIVE CONTROL: the three files the row names are scanned, so an empty offender list is not a scan of nothing");
   const offenders = sites.flatMap((file) => spelling(file).map((line) => `${file}: ${line.trim()}`));
-  assert.deepEqual(offenders, [], "each of these still names a11ign's directory instead of reading the host's");
+  assert.deepEqual(offenders, [], "each of these still names the state directory instead of reading the host's");
   assert.equal(spelling("host-config.ts").length, 1, "POSITIVE CONTROL: the scan does find a spelling where one is documented (the default), so an empty result above is not a scan that matches nothing");
 });

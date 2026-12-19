@@ -1,4 +1,4 @@
-// a11ign/a11ign#4074: the seeded triage sample. Fixtures only: nothing here reads `~/.cache/a11ign`, a transcript or GitHub.
+// a11ign/a11ign#4074: the seeded triage sample. Fixtures only: nothing here reads `~/.cache/atomaut`, a transcript or GitHub.
 // no-token: gh -- every source is an injected fixture; `drawTriageSample` is a pure function and calls no `gh`
 //
 // THE FIXTURE is 6 causes over the three managers in a window of one day: three common (`answer-owed` 120 wakes, `org-health` 60, `pr-checks-failing` 30) and three RARE ones (`trunk-red` 1,

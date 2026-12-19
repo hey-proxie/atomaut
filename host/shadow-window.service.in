@@ -48,7 +48,7 @@ TasksMax=128
 Nice=10
 Environment=NODE_OPTIONS=--max-old-space-size=512
 
-# THE COPY AND THE RECORD LIVE IN THE SCRATCH AREA THE RUNNER OWNS, beside the live state directory (~/.cache/a11ign) and never inside it: the runner
+# THE COPY AND THE RECORD LIVE IN THE SCRATCH AREA THE RUNNER OWNS, beside the live state directory (~/.cache/atomaut) and never inside it: the runner
 # REFUSES either path inside the live directory, because refreshing a copy there would be a write to the state the live tick reads. `.local/state` and
 # not `.cache`, because the record is the window's evidence and a cache is a thing a sweep may clear.
 #

@@ -32,7 +32,7 @@ import { stateEntryPath } from "./host-config.ts"; // #2799
 /**
  * Decision 5's live state directory -- the ONE directory this instrument must never operate against,
  * whether named directly or reached through a symlink. It is THE HOST'S `stateDir` (#2799), and a host that declares none
- * gets `~/.cache/a11ign`, measured live in decision 5's reading 1 (`ls ~/.cache/a11ign`): 13 state entries, all under this one path.
+ * gets `~/.cache/atomaut`; decision 5's reading 1 measured the live directory -- then `~/.cache/a11ign` -- at 13 state entries, all under this one path.
  */
 export const LIVE_STATE_DIR = stateEntryPath("");
 

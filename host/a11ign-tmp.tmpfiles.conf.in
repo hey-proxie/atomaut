@@ -1,4 +1,4 @@
-# THE PRIVATE TMP ROOT'S AGE-OUT -- #3849 (#3854 and #3855 create `~/.cache/a11ign/tmp/run-<id>` per run and remove it at the end of the run; this is what
+# THE PRIVATE TMP ROOT'S AGE-OUT -- #3849 (#3854 and #3855 create `~/.cache/atomaut/tmp/run-<id>` per run and remove it at the end of the run; this is what
 # removes one a killed run left). `systemd-tmpfiles-clean.timer` ships as a USER unit on this host, so this is `systemd --user` and needs no sudo.
 #
 # `e` ADJUSTS AND AGES THE DIRECTORY'S CONTENTS WITHOUT CREATING IT (a missing root is not an error), and applied to the ROOT -- not to a `run-*` glob
@@ -12,4 +12,4 @@
 # ends, so mtime is the honest age.
 #
 # Type Path                          Mode UID GID Age
-e %h/.cache/a11ign/tmp - - - mM:1d
+e %h/.cache/atomaut/tmp - - - mM:1d

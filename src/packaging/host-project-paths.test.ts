@@ -173,7 +173,7 @@ const TODAYS_TEXT = {
 // ticket hook decides the create. Same staleness, re-pinned.
 // A11-424 MOVED IT AGAIN, deliberately: the pacing clock uses monotonic uptime where available, with a portable millisecond date fallback, and drops future starts from a prior clock. Same staleness, re-pinned.
 // A11-482 MOVED IT AGAIN, deliberately: the read-cache store redirects stderr before its output file, so a cache folder the caller cannot write is skipped without a "cannot create" line. Same staleness, re-pinned.
-const TODAYS_GH_WRAPPER = "d2dd3a27c2a7a294f2cb60627e12423c5c5d656ba2f44c7c2c08e3dfb5dcfd45";
+const TODAYS_GH_WRAPPER = "5a4cae6cfc07a0e2bb163344bfbf71f198e10a47d9a5fd4ef2344930c67932ae";
 // #2896 MOVED THIS ONE, deliberately: the recorded host's header says `pnpm run host:install` / `pnpm run host:check` where it said `npm run`.
 const TODAYS_LEADS_LIST = "dbca070c4bb7934ff1e9cdc9505f9edee638d98fcff10963b18d5d3a743770a2";
 

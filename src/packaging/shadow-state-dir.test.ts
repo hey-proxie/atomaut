@@ -97,13 +97,13 @@ test("with a runner-made copy named, all four readers resolve under it, ahead of
   });
 });
 
-test("unset, and no host stateDir: a11ign's directory, and the copy is not among the readings", () => {
+test("unset, and no host stateDir: the default directory, and the copy is not among the readings", () => {
   withRoot((root) => {
     const copy = runnerCopy(root);
     const run = readFour(root, undefined);
     assert.equal(run.status, 0, run.stderr.slice(0, STDERR_EXCERPT));
     const four = JSON.parse(run.stdout) as Four;
-    assert.equal(four.REVIEWER_STATE_DIR, `${FIXTURE_HOME}/.cache/a11ign`);
+    assert.equal(four.REVIEWER_STATE_DIR, `${FIXTURE_HOME}/.cache/atomaut`);
     assert.ok(Object.values(four).every((path) => !path.startsWith(copy)), "a copy exists on disk and nothing read it, because nothing named it");
   });
 });

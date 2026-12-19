@@ -79,8 +79,8 @@ function makeFixture(): Fixture {
   git("update-ref", "refs/remotes/origin/main", "HEAD");
   writeFileSync(join(dir, "gh"), GH_STUB);
   chmodSync(join(dir, "gh"), 0o755);
-  mkdirSync(join(dir, ".cache/a11ign"), { recursive: true });
-  const registry = sparePathsFrom(join(dir, ".cache/a11ign/wake-ledger")).registry;
+  mkdirSync(join(dir, ".cache/atomaut"), { recursive: true });
+  const registry = sparePathsFrom(join(dir, ".cache/atomaut/wake-ledger")).registry;
   return { dir, checkout, entry: copy.entry, env: copy.env, registry };
 }
 

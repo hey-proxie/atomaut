@@ -8,6 +8,7 @@
 import { existsSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { migrateRenamedUnits, prepareUnit, reloadRewrittenLaunchd, SERVICE_NAMES, ServiceRefusal, unitFor, type ServiceDeps, type ServiceName, type Unit } from "./service.ts";
+import { migrateStateDirs } from "./state-dir-migration.ts";
 import { agentOrgHome, type Env } from "./paths.ts";
 import { unitEnvironment } from "./unit-environment.ts";
 import { currentLink, versionNameOf } from "./tool-versions.ts";
@@ -28,6 +29,7 @@ export function migrateInstall({ oldRoot, tool, home, env, services, hostPath, b
   const entry = currentLink(tool);
   const lines: string[] = [];
   lines.push(...migrateRenamedUnits({ ...services, toolRoot: entry }, { warn }));
+  lines.push(...migrateStateDirs({ home, hostPath, warn }));
   const changed = rewriteUnits({ ...services, toolRoot: entry }, warn);
   if (changed.length > 0) lines.push(...reloadRewrittenUnits(changed, { entry, env, services, warn }));
   // The launcher and the host file name the checkout this process runs from, so they are rewritten only when it is one; from a version folder, install.sh wrote the launcher already. A host that declares

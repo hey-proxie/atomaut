@@ -2,7 +2,7 @@
 // WHERE THE USAGE IS, measured on Claude Code 2.1.296 and on the 1,351 compactions of the transcripts of the last 14 days: NOT in the transcript (the summary is a `user` record with no
 // `usage`, `compact_boundary` carries `preTokens`/`postTokens`/`durationMs` only, and no record inside the call's window has a usage), and IN the exporter's `api_request` with
 // `query_source: "compact"`. The `REQUEST` below is that request, field for field, from a live `/compact` of a probe session (its transcript holds the same compaction with none).
-// Fixtures only: nothing here reads `~/.claude`, `~/.cache/a11ign` or GitHub.
+// Fixtures only: nothing here reads `~/.claude`, `~/.cache/atomaut` or GitHub.
 // no-token: none -- no test here calls `gh`
 import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";

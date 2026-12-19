@@ -31,7 +31,7 @@ const SCANNED = ["src", "plugins"];
 const SOURCE = /\.(?:ts|mjs|js|sh)$/;
 const TEST_FILE = /\.test\.(?:ts|mjs|js)$/;
 const COMMENT_LINE = /^\s*(?:\/\/|\/?\*|#)/;
-const SPELLING = /\.cache\/a11ign|["']\.cache["'],\s*["']a11ign["']/;
+const SPELLING = /\.cache\/(?:a11ign|atomaut)|["']\.cache["'],\s*["'](?:a11ign|atomaut)["']/;
 
 /** The files that may spell it, each with why. An entry that no longer spells it fails below, so the list cannot outlive its reasons. */
 const ALLOWED: Record<string, string> = {
@@ -39,6 +39,7 @@ const ALLOWED: Record<string, string> = {
   "src/private-tmp.ts": "the base of the temporary files, not state: #3849's tmpfiles rule ages it out by this name",
   "src/test-host.ts": "`KEPT_UNDER_MACHINE_HOME`, which keeps that temporary base under the machine's home in a test run",
   "src/ticket-mode/config-schema.ts": "the text the settings page shows for `stateDir`",
+  "src/install/state-dir-migration.ts": "the state-dir migration, whose work is the move itself: it names the directory it moves out of and the one it moves into",
 };
 
 const spellingLines = (text: string) => text.split("\n").flatMap((line, index) => (!COMMENT_LINE.test(line) && SPELLING.test(line) ? [`${index + 1}: ${line.trim()}`] : []));
@@ -47,11 +48,11 @@ const sources = () => SCANNED.flatMap((top) => readdirSync(join(ROOT, top), { re
   .filter((entry) => entry.isFile() && SOURCE.test(entry.name) && !TEST_FILE.test(entry.name))
   .map((entry) => relative(ROOT, join(entry.parentPath, entry.name))));
 
-test("HEY-127: POSITIVE CONTROL -- the scan finds both spellings in code, and passes a comment", () => {
-  assert.equal(spellingLines('const dir = `${home}/.cache/a11ign`;').length, 1);
+test("HEY-127: POSITIVE CONTROL -- the scan finds the state directory, old and new, in code, and passes a comment", () => {
+  assert.equal(spellingLines('const dir = `${home}/.cache/atomaut`;').length, 1);
   assert.equal(spellingLines('STORE="${HOME}/.cache/a11ign/trace/events.ndjson"').length, 1);
-  assert.equal(spellingLines('const dir = join(homedir(), ".cache", "a11ign");').length, 1);
-  assert.deepEqual(spellingLines("// ~/.cache/a11ign\n * ~/.cache/a11ign\n/** ~/.cache/a11ign */\n# ~/.cache/a11ign"), []);
+  assert.equal(spellingLines('const dir = join(homedir(), ".cache", "atomaut");').length, 1);
+  assert.deepEqual(spellingLines("// ~/.cache/atomaut\n * ~/.cache/a11ign\n/** ~/.cache/atomaut */\n# ~/.cache/atomaut"), []);
 });
 
 test("HEY-127: no source line under `src/` or `plugins/` spells the state directory -- ask `stateEntryPath`", () => {
@@ -68,7 +69,7 @@ test("HEY-127: each allowed file still spells it, so no entry outlives its reaso
 });
 
 const FIXTURE_HOME = "/home/fixture";
-const DEFAULT_STATE = `${FIXTURE_HOME}/.cache/a11ign`;
+const DEFAULT_STATE = `${FIXTURE_HOME}/.cache/atomaut`;
 const FIXTURE_STATE_DIR = "/srv/acme/state";
 const STDERR_EXCERPT = 400;
 const ENTRIES = { labJobRecordDir: "lab-jobs", defaultRemovalLog: "worktree-removals", defaultStore: "trace/events.ndjson", defaultOut: "trace-pages" };
@@ -158,5 +159,5 @@ test("HEY-127: with `HOME` unset, a host with no `stateDir` resolves under the r
 
 test("HEY-127: with `HOME` unset outside a test run, the default is under the account's home, never `undefined/`", () => {
   const outside = { ATOMAUT_HOST: hostFile(), HOME: undefined, [TEST_STATE_DIR_ENV]: undefined };
-  assert.equal(child(DIRECTORY, outside), `${userInfo().homedir}/.cache/a11ign`);
+  assert.equal(child(DIRECTORY, outside), `${userInfo().homedir}/.cache/atomaut`);
 });

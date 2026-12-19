@@ -351,7 +351,7 @@ test("#2974: the gh-identity check still SEES a unit in tool form -- the populat
 
 // --- 3. stateDir: a different one changes every path the readers use
 
-test("#2793: a fixture host's `stateDir` moves every state path the readers derive, and a11ign's is not among them", () => {
+test("#2793: a fixture host's `stateDir` moves every state path the readers derive, and the default's is not among them", () => {
   const host = parse(acmeHost({ stateDir: "/srv/acme/state" }));
   const ledger = stateFilePath(host, "wake-ledger");
   assert.equal(ledger, "/srv/acme/state/wake-ledger");
@@ -361,10 +361,10 @@ test("#2793: a fixture host's `stateDir` moves every state path the readers deri
   assert.equal(paths.length, 3 + Object.keys(spare).length + Object.keys(reviewer).length,
     "POSITIVE CONTROL: every path the readers derive is checked -- the count is the three singles plus each spare and reviewer path, derived from the two objects rather than floored");
   assert.ok(Object.keys(spare).length > 0 && Object.keys(reviewer).length > 0, "POSITIVE CONTROL: both derivations name paths, so the count above is not 3 + 0 + 0");
-  const a11ignState = stateEntryPath("", { host: parse(acmeHost()), env: {} });
-  assert.match(a11ignState, /\/\.cache\/a11ign$/, "POSITIVE CONTROL: the default IS a11ign's directory, so the exclusion below is against something");
-  const outside = paths.filter((path) => !path.startsWith("/srv/acme/state/") || path.startsWith(`${a11ignState}/`));
-  assert.deepEqual(outside, [], "every reader's path is under the fixture's stateDir, and none is under a11ign's");
+  const defaultState = stateEntryPath("", { host: parse(acmeHost()), env: {} });
+  assert.match(defaultState, /\/\.cache\/atomaut$/, "POSITIVE CONTROL: the default IS the tool's state directory, so the exclusion below is against something");
+  const outside = paths.filter((path) => !path.startsWith("/srv/acme/state/") || path.startsWith(`${defaultState}/`));
+  assert.deepEqual(outside, [], "every reader's path is under the fixture's stateDir, and none is under the default's");
 });
 
 test("#2793: a host with no `stateDir` gets a REFUSAL from `stateFilePath`, never a11ign's directory", () => {

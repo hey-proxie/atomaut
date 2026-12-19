@@ -258,8 +258,10 @@ export function parseBeforeTick(text: string, source: string = PROJECT_DECLARATI
  * #2623). It is the DOCUMENTED DEFAULT and the only spelling of it -- `stateFilePath` refuses without a `stateDir`, so the four readers
  * that predate it (the drain marker, the reviewer state, the shadow gate's live directory, the wake ledger) reach it through
  * `stateEntryPath`, which is the difference between "a host that says nothing keeps working" and "a host that says something is read".
+ * It took the tool's name (`~/.cache/atomaut`); the `~/.cache/a11ign` it replaces is moved by the state-dir migration, so a host that
+ * declares none keeps the state it had.
  */
-const UNDECLARED_STATE_DIR = ".cache/a11ign";
+const UNDECLARED_STATE_DIR = ".cache/atomaut";
 
 /**
  * Handed by the shadow-window runner (#2846) to the CANDIDATE gate it runs, naming the COPY of the state directory that candidate may read
@@ -313,11 +315,11 @@ function eventReceiverValues(host: HostConfig): Record<string, string> {
 
 /**
  * Where one state entry lives on THIS host for a reader that ran before `stateDir` existed. A host that declares a `stateDir` gets
- * `stateFilePath`'s answer; a host that declares none gets `${HOME}/.cache/a11ign`, BYTE-IDENTICAL to the string those readers spelled,
- * so the running unit is unchanged until its `host.json` says otherwise (#2623's cut-over). `name` is `""` for the directory itself.
+ * `stateFilePath`'s answer; a host that declares none gets `${HOME}/.cache/atomaut`, the one spelling of the default the state-dir migration
+ * moves the old `~/.cache/a11ign` into, so the running unit keeps its state until its `host.json` says otherwise (#2623's cut-over). `name` is `""` for the directory itself.
  * A host with NO `host.json` declares none; one that is there and cannot be read or parsed is REFUSED. With `HOME` unset the home is the account's.
  * UNDER `$A11IGN_SHADOW_STATE_DIR` (the candidate gate, #2623 done-when 6) the answer is the runner's COPY, ahead of both, and `host.json` is not read.
- * IN A TEST RUN a host that declares none gets the run's directory in place of the machine's `${HOME}/.cache/a11ign` (`lib/test-run-state.ts`, HEY-96).
+ * IN A TEST RUN a host that declares none gets the run's directory in place of the machine's `${HOME}/.cache/atomaut` (`lib/test-run-state.ts`, HEY-96).
  * @param {string} name @param {{ host?: Pick<HostConfig, "stateDir">, home?: string | undefined, env?: Record<string, string | undefined> }} [where]
  */
 export function stateEntryPath(name: string, { host, home = process.env.HOME, env = process.env }: { host?: Pick<HostConfig, "stateDir">; home?: string | undefined; env?: Record<string, string | undefined>; } = {}) {
@@ -725,7 +727,7 @@ export function hostConfigPath({ env = process.env, root = HOME_CHECKOUT }: { en
 
 /**
  * Where one of the org's state entries lives on THIS host: under `host.json`'s `stateDir`. REFUSED when the host declares none, and
- * never answered with `~/.cache/a11ign` -- the directory a11ign's host uses is a value of its `host.json`, not a fact of the tool.
+ * never answered with the default `~/.cache/atomaut` -- the directory a host uses is a value of its `host.json`, not a fact of the tool.
  * @param {Pick<HostConfig, "stateDir">} host @param {string} name a file name in the state directory, as `wake.ts` and `work-gate.ts` spell it
  */
 export function stateFilePath(host: Pick<HostConfig, "stateDir">, name: string) {

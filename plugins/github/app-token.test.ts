@@ -137,7 +137,7 @@ test("#4900: an unreadable key is a failure at the `key` stage, and nothing is w
 /** The roles, in the order the wrapper lists them. */
 const ROLES = ["scheduler", "workers", "managers", "reviewer"];
 /** A host whose tool is not installed (`tool` undefined), so the programs are found under the primary project's `packages/agent-org`, and whose state directory is undeclared. */
-const PLACE = { binDir: "/home/h/bin", tool: undefined, checkout: "/home/h/p", stateEntry: (name: string) => `/home/h/.cache/a11ign/${name}` };
+const PLACE = { binDir: "/home/h/bin", tool: undefined, checkout: "/home/h/p", stateEntry: (name: string) => `/home/h/.cache/atomaut/${name}` };
 const inputsFor = (identity: Record<string, unknown>, place: WrapperInputs["place"] = PLACE): WrapperInputs => ({
   place, accounts: { workers: "/home/h/workers", leads: "/home/h/leads" },
   identity: Object.fromEntries(ROLES.map((role) => [role, identity[role] ?? { mode: "user-accounts" }])) as WrapperInputs["identity"],
@@ -153,7 +153,7 @@ test("#4900: the shipped wrapper renders with the host's values, and `APP_ROLES`
   assert.equal(none.includes("@@"), false, "every placeholder the wrapper carries has a value");
   const some = textFor({ managers: SCHEDULER_APP, scheduler: SCHEDULER_APP });
   assert.deepEqual(wrapperRoles(some), ["scheduler", "managers"]);
-  assert.match(some, /^  app_dir=\$\{A11Y_APP_TOKEN_DIR:-\/home\/h\/\.cache\/a11ign\/app-tokens\}$/m, "undeclared stateDir: the directory the units have always used");
+  assert.match(some, /^  app_dir=\$\{A11Y_APP_TOKEN_DIR:-\/home\/h\/\.cache\/atomaut\/app-tokens\}$/m, "undeclared stateDir: the directory the units have always used");
   assert.match(some, /^  app_script=\$\{A11Y_APP_TOKEN_SCRIPT:-\/home\/h\/p\/packages\/agent-org\/plugins\/github\/app-token\.ts\}$/m, "the minter is the plugin's, under the primary project's tool");
   const installed = textFor({}, { binDir: "/home/h/bin", tool: "/home/h/agent-org", checkout: "/home/h/p", stateEntry: (name) => `/home/h/state/${name}` });
   assert.match(installed, /app_dir=\$\{A11Y_APP_TOKEN_DIR:-\/home\/h\/state\/app-tokens\}/);
