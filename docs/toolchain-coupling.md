@@ -1,12 +1,12 @@
 # Every place this repository leans on the toolchain
 
-`hey-proxie/toolchain` publishes `@a11ign/toolchain`, and this repository leans on it at five surfaces: as a runtime dependency, from the code the tick and the gate run, from the test config every suite loads, from CI's pinned installs and layout check, and from the changeset and release workflows this repository calls by SHA. This page inventories each point, at what version, and what a move of the toolchain into this repository would touch. Audited at `21d0cd494` (main); the npm versions are as of the audit day.
+`hey-proxie/toolchain` publishes `@hey-proxie/toolchain`, and this repository leans on it at five surfaces: as a runtime dependency, from the code the tick and the gate run, from the test config every suite loads, from CI's pinned installs and layout check, and from the changeset and release workflows this repository calls by SHA. This page inventories each point, at what version, and what a move of the toolchain into this repository would touch. Audited at `21d0cd494` (main); the npm versions are as of the audit day, when the package was still published as `@a11ign/toolchain` -- the inventory below keeps that name and those versions, and the repository has since moved to the name it publishes under, `@hey-proxie/toolchain`, at `0.18.1`.
 
 ## What the toolchain is
 
 A package, not a template: ADR 0043 ("one toolchain for every repository", in the a11ign/a11ign repository, not this one) records that the rstest config is eight recorded decisions and "five copies would drift", so every repository imports one published package by version. It holds the rstest config as a function of what differs per repository, the `node:test` shim that runs an existing suite on rstest unedited, the run record and verdict line, the Rslib presets, the TypeScript base, the layout check and the Dependabot config generator.
 
-Its README names the package `@hey-proxie/toolchain`; the npm name that actually publishes under it does not exist yet -- `@hey-proxie/toolchain` holds only `0.0.0-reserved.0`, and the real package is `@a11ign/toolchain` (`0.17.4` at the audit day, published the same day). This repository depends on the published name.
+Its README names the package `@hey-proxie/toolchain`; at the audit day that name held only `0.0.0-reserved.0`, and the real package was `@a11ign/toolchain` (`0.17.4` at the audit day, published the same day). The name has published for real since -- `@hey-proxie/toolchain` exists from `0.18.0` -- and this repository depends on it: `0.18.1`, whose tarball ships the `MIGRATION.md` recording what 0.18 changed (the renamed env vars, the `scope` option the worktree-resolution and walk-scope families take, the stackless `blank-comments`, `productHome`'s root-manifest default).
 
 ## Why a dependency and not a copy
 

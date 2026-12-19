@@ -28,7 +28,7 @@ test("the vocabulary gains the three release states, and the Open-check's three 
 });
 
 test("a scoped package parses (the LAST @ splits the dist-tag), and malformed spellings stay unreadable", () => {
-  assert.deepEqual(wait("published @a11ign/toolchain@next"), { state: "published", pkg: "@a11ign/toolchain", distTag: "next", key: "npm:@a11ign/toolchain", text: "published @a11ign/toolchain@next" });
+  assert.deepEqual(wait("published @hey-proxie/toolchain@next"), { state: "published", pkg: "@hey-proxie/toolchain", distTag: "next", key: "npm:@hey-proxie/toolchain", text: "published @hey-proxie/toolchain@next" });
   for (const bad of ["published a11ign", "published @next", "a11ign latest = latest", "tagged", "published a11ign@next now"]) {
     assert.equal(wait(bad).state, "unreadable", bad);
   }

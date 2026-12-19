@@ -22,7 +22,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { withEntriesAt, withFieldAt, withoutFieldAt } from "./fixtures/document-edits.ts";
-import { sandboxGitEnv } from "@a11ign/toolchain/lib/git-sandbox";
+import { sandboxGitEnv } from "@hey-proxie/toolchain/lib/git-sandbox";
 import { tmpDirForFile } from "../lib/tmp-fixture.ts";
 
 interface Step { id?: string; name?: string; if?: string; uses?: string; run?: string; with?: Record<string, unknown> }

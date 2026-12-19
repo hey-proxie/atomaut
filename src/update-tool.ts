@@ -43,7 +43,7 @@
 // checkout advances. A program already missing at HEAD is not "lost": the move cannot make it worse, and holding for it would hold for ever.
 //
 // NO BUILD, AND AN INSTALL ONLY WHEN THE RELEASE'S `dependencies` ARE NOT WHAT `node_modules` HOLDS (a11ign/agent-org#714). This mover used to install nothing, on the ground that the tool
-// imported no third-party module (ADR 0040, decision 1) and its `.ts` files run as they are. agent-org#522 made `@a11ign/toolchain` a `dependency` at `^0.7.0` and imports it from the
+// imported no third-party module (ADR 0040, decision 1) and its `.ts` files run as they are. agent-org#522 made `@hey-proxie/toolchain` a `dependency` at `^0.7.0` and imports it from the
 // programs of the tick, the gate and the launcher, while the host's checkout held toolchain 0.1.2: advancing onto a `node_modules` that lacks it is the tick crash of 2026-10-09
 // again, with the one session that mends it asleep. So the dependencies of the release's `package.json` are read BEFORE the move, and when `node_modules` does not hold them they are
 // installed first, IN A FRESH TREE BESIDE THE CHECKOUT (a worktree at the release, as the remedy of `host-install-pending` is): the live `node_modules` is never half-written under a

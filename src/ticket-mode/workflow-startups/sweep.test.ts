@@ -182,7 +182,7 @@ function a11ignRuns(): WorkflowRunBrief[] {
   return [...started, ...failed];
 }
 
-/** The file `@a11ign/toolchain` 0.16.0 generates for dependabot-auto: on `workflow_run` only. */
+/** The file `@hey-proxie/toolchain` 0.16.0 generates for dependabot-auto: on `workflow_run` only. */
 const REGENERATED = "name: dependabot-auto\non:\n  workflow_run:\n    workflows: [ci]\n    types: [completed]\njobs: {}\n";
 
 test("A11-605: a11ign as it is today keeps its signal: the file on the default branch still declares pull_request_target", async () => {

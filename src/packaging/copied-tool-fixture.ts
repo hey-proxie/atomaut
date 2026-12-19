@@ -44,7 +44,7 @@ export function importClosure(entry: string, also: string[] = []): Set<string> {
  */
 export function installedRuntimeOverrides(): Record<string, string> {
   return {
-    "@a11ign/toolchain": `link:${installedToolchain()}`,
+    "@hey-proxie/toolchain": `link:${installedToolchain()}`,
     "playwright-core": `link:${installedPlaywrightCore()}`,
     "@clack/prompts": `link:${installedClackPrompts()}`,
     "smol-toml": `link:${installedSmolToml()}`,
@@ -117,19 +117,19 @@ function copyInto(target: string, source: string): void {
 }
 
 /**
- * The tool's one declared dependency (`@a11ign/toolchain`, a11ign/agent-org#522), linked where a bare specifier in a copy under `root` finds it.
+ * The tool's one declared dependency (`@hey-proxie/toolchain`, a11ign/agent-org#522), linked where a bare specifier in a copy under `root` finds it.
  * It is ALL a copy gets: the closure copied above follows relative imports only, so a copy is still a tree with no other `node_modules`.
  */
 export function linkToolchain(root: string): void {
-  const link = join(root, "node_modules/@a11ign/toolchain");
+  const link = join(root, "node_modules/@hey-proxie/toolchain");
   if (existsSync(link)) return;
   mkdirSync(dirname(link), { recursive: true });
   symlinkSync(installedToolchain(), link);
 }
 
-/** The directory of the `@a11ign/toolchain` this checkout resolves: the one a staged tree or an offline install is given, so no test reaches a registry. */
+/** The directory of the `@hey-proxie/toolchain` this checkout resolves: the one a staged tree or an offline install is given, so no test reaches a registry. */
 export function installedToolchain(): string {
-  return realpathSync(join(dirname(createRequire(import.meta.url).resolve("@a11ign/toolchain/lib/git-env")), "..", ".."));
+  return realpathSync(join(dirname(createRequire(import.meta.url).resolve("@hey-proxie/toolchain/lib/git-env")), "..", ".."));
 }
 
 /**

@@ -1,6 +1,6 @@
 // no-token: none -- lists files with `git ls-files` and reads JSON; nothing here reaches `gh` or `herdr`
 /**
- * (a11ign/a11ign#4249, adopting #4243) THE COUNT OF `.js`/`.mjs`/`.cjs` SOURCE FILES THE TOOL HAS CAN ONLY GO DOWN, judged by `@a11ign/toolchain`'s `checkMjsRatchet`.
+ * (a11ign/a11ign#4249, adopting #4243) THE COUNT OF `.js`/`.mjs`/`.cjs` SOURCE FILES THE TOOL HAS CAN ONLY GO DOWN, judged by `@hey-proxie/toolchain`'s `checkMjsRatchet`.
  *
  * This REPLACES `mjs-source-count.test.ts` and its two literal pins. That test carried a RISE RULE (a new `.mjs` a shipped command imports may raise the
  * pin, with a reason) and 18 of its last 30 rises used it, because node on the host cannot run a `.ts`. How host-run code runs is ADR 0043's amendment
@@ -23,7 +23,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { BASELINE_FILE, checkMjsRatchet, findBaselineRoot, isScriptSource, type Baseline } from "@a11ign/toolchain/mjs-ratchet";
+import { BASELINE_FILE, checkMjsRatchet, findBaselineRoot, isScriptSource, type Baseline } from "@hey-proxie/toolchain/mjs-ratchet";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { TOOL_REPO_ENV } from "../lib/pin-ratchet.ts";
 

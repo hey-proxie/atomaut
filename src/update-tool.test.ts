@@ -191,9 +191,9 @@ const writeFile = (path: string, text: string) => {
 const writePackage = (dir: string, dependencies: Record<string, string>) => writeFile(join(dir, "package.json"), JSON.stringify({ name: "agent-org", version: "0.0.0", dependencies }));
 
 /** The toolchain the host's checkout holds, and what v1.0.0 asked of it (the release before agent-org#522). */
-const OLD_TOOLCHAIN = { "@a11ign/toolchain": "^0.1.0" };
+const OLD_TOOLCHAIN = { "@hey-proxie/toolchain": "^0.1.0" };
 /** What #522 declared, and a dependency that is not in `node_modules` at all. */
-const NEW_TOOLCHAIN = { "@a11ign/toolchain": "^0.7.0", "added-dep": "^1.0.0" };
+const NEW_TOOLCHAIN = { "@hey-proxie/toolchain": "^0.7.0", "added-dep": "^1.0.0" };
 
 type DependencyHost = { tool: string; units: string; git: (args: string[]) => string; v100: string; v101: string };
 
@@ -220,7 +220,7 @@ function withDependencyHost(release: (sandbox: GitSandbox) => void, fn: (host: D
       const git = gitAt(tool);
       git(["fetch", "--force", "--tags", "--quiet", "origin"]);
       git(["checkout", "--detach", "refs/tags/v1.0.0", "--quiet"]);
-      writeFile(join(tool, "node_modules", "@a11ign", "toolchain", "package.json"), JSON.stringify({ name: "@a11ign/toolchain", version: "0.1.2" }));
+      writeFile(join(tool, "node_modules", "@hey-proxie", "toolchain", "package.json"), JSON.stringify({ name: "@hey-proxie/toolchain", version: "0.1.2" }));
       const units = join(scratch, "units");
       mkdirSync(units);
       const sha = (tag: string) => git(["rev-parse", `refs/tags/${tag}^{commit}`]).trim();
@@ -250,7 +250,7 @@ function stubbedPnpm(host: DependencyHost, { fails = false }: { fails?: boolean 
   const calls: PnpmCall[] = [];
   const exec = (file: string, args: string[], options: any) => {
     calls.push({ file, args, cwd: options.cwd, path: String(options.env?.PATH ?? ""), toolHead: host.git(["rev-parse", "HEAD"]).trim(), freshHead: gitAt(options.cwd)(["rev-parse", "HEAD"]).trim() });
-    if (fails) throw Object.assign(new Error("Command failed: pnpm install"), { stderr: " ERR_PNPM_META_FETCH_FAIL  GET https://registry.npmjs.org/@a11ign%2ftoolchain: ENOTFOUND\n" });
+    if (fails) throw Object.assign(new Error("Command failed: pnpm install"), { stderr: " ERR_PNPM_META_FETCH_FAIL  GET https://registry.npmjs.org/@hey-proxie%2ftoolchain: ENOTFOUND\n" });
     const { dependencies } = JSON.parse(readFileSync(join(options.cwd, "package.json"), "utf8"));
     for (const [name, range] of Object.entries(dependencies as Record<string, string>)) {
       writeFile(join(options.cwd, "node_modules", name, "package.json"), JSON.stringify({ name, version: range.replace(/^\D+/, "") }));
@@ -272,7 +272,7 @@ test("#714 (D1): a release that adds a dependency is installed in a fresh tree B
   withDependencyHost(addsDependencies, (host) => {
     const pnpm = stubbedPnpm(host);
     assert.deepEqual(dependencyDrift({ root: host.tool, tag: "v1.0.1", run: host.git }).map(({ name, wanted, installed }) => [name, wanted, installed]),
-      [["@a11ign/toolchain", "^0.7.0", "0.1.2"], ["added-dep", "^1.0.0", null]], "THE PREMISE: the installed toolchain is OLDER than the one named, and the other is absent");
+      [["@hey-proxie/toolchain", "^0.7.0", "0.1.2"], ["added-dep", "^1.0.0", null]], "THE PREMISE: the installed toolchain is OLDER than the one named, and the other is absent");
 
     assert.equal(moveWith(host, pnpm), `agent-org v1.0.1 (${host.v101})`);
 
@@ -286,7 +286,7 @@ test("#714 (D1): a release that adds a dependency is installed in a fresh tree B
     assert.notEqual(call.cwd, host.tool, "and is not the live checkout, whose node_modules a running tick holds");
 
     assert.equal(host.git(["rev-parse", "HEAD"]).trim(), host.v101, "afterwards the checkout is at the release");
-    assert.equal(installedVersionIn(host, "@a11ign/toolchain"), "0.7.0", "and holds the toolchain the release names");
+    assert.equal(installedVersionIn(host, "@hey-proxie/toolchain"), "0.7.0", "and holds the toolchain the release names");
     assert.equal(installedVersionIn(host, "added-dep"), "1.0.0");
     assert.deepEqual(worktrees(host), [`worktree ${host.tool}`], "the fresh tree is gone from git's list");
     assert.ok(!existsSync(call.cwd), "and from the disk");
@@ -306,11 +306,11 @@ test("#714 (D2): a FAILING install leaves the checkout and node_modules where th
 
     assert.equal(pnpm.calls.length, 1, "the install was tried");
     assert.match(said, new RegExp(`^agent-org HELD at ${host.v100}, NOT moved to v1\\.0\\.1 \\(host-install-pending\\)`));
-    assert.match(said, /@a11ign\/toolchain, added-dep/, "naming what is missing");
+    assert.match(said, /@hey-proxie\/toolchain, added-dep/, "naming what is missing");
     assert.match(said, /ENOTFOUND/, "and why pnpm said it failed");
     assert.ok(said.includes("pnpm install --prod --no-frozen-lockfile --ignore-scripts --ignore-workspace"), `naming the command: ${said}`);
     assert.equal(host.git(["rev-parse", "HEAD"]).trim(), host.v100, "THE CHECKOUT DID NOT ADVANCE");
-    assert.equal(installedVersionIn(host, "@a11ign/toolchain"), "0.1.2", "node_modules is untouched");
+    assert.equal(installedVersionIn(host, "@hey-proxie/toolchain"), "0.1.2", "node_modules is untouched");
     assert.deepEqual(worktrees(host), [`worktree ${host.tool}`], "and the half-made fresh tree was removed");
     assert.equal(installedVersionIn(host, "added-dep"), null);
     assert.ok(!existsSync(join(host.tool, "node_modules.superseded")));
@@ -319,7 +319,7 @@ test("#714 (D2): a FAILING install leaves the checkout and node_modules where th
     assert.equal(findings.length, 1, JSON.stringify(findings));
     assert.deepEqual([findings[0].unit, findings[0].problem], ["package.json", "host-install-pending"]);
     assert.ok(findings[0].detail.includes(installCommand(host.tool, "v1.0.1")), "the finding names the command");
-    assert.match(findings[0].detail, /@a11ign\/toolchain@\^0\.7\.0 \(node_modules holds 0\.1\.2\)/, "and what the installed toolchain is");
+    assert.match(findings[0].detail, /@hey-proxie\/toolchain@\^0\.7\.0 \(node_modules holds 0\.1\.2\)/, "and what the installed toolchain is");
     assert.match(findings[0].detail, /added-dep@\^1\.0\.0 \(node_modules holds none\)/);
   });
 });
@@ -342,7 +342,7 @@ test("#714 (D4): a checkout ALREADY at a release whose dependencies it lacks (an
     assert.equal(moveWith(host, pnpm), `agent-org v1.0.1 (${host.v101})`);
     assert.equal(pnpm.calls.length, 1, "it installed although there was no move to make");
     assert.equal(pnpm.calls[0].toolHead, host.v101);
-    assert.equal(installedVersionIn(host, "@a11ign/toolchain"), "0.7.0");
+    assert.equal(installedVersionIn(host, "@hey-proxie/toolchain"), "0.7.0");
     assert.equal(installedVersionIn(host, "added-dep"), "1.0.0");
   });
 });

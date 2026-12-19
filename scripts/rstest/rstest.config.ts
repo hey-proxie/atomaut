@@ -1,7 +1,7 @@
 // @ts-check
 
 /**
- * agent-org's test config: a THIN CALL into `@a11ign/toolchain` (ADR 0043, Decision 3; a11ign/a11ign#3738, the move of #3549 item 3), the one rstest
+ * agent-org's test config: a THIN CALL into `@hey-proxie/toolchain` (ADR 0043, Decision 3; a11ign/a11ign#3738, the move of #3549 item 3), the one rstest
  * config every a11ign repository shares. It carries the `node:test` resolve hook and shim, `forks` isolated, the build cache on in CI only, the
  * worker cap locally, the run record and the verdict line. What is agent-org's is only where the repository is, and which files are tests.
  *
@@ -20,7 +20,7 @@
  * limit the run ends red and names the test.
  */
 import { fileURLToPath } from "node:url";
-import { defineToolchainConfig } from "@a11ign/toolchain/rstest-config";
+import { defineToolchainConfig } from "@hey-proxie/toolchain/rstest-config";
 import { holdSuiteSlot } from "../../src/suite-slot-hold.ts";
 
 // A11-84: A TEST RUN MAY NOT WRITE THE REAL HOME'S BIN DIRECTORY. `writeGhWrapper` (src/host-units.ts) refuses a `gh` target inside the account's `.local/bin` while

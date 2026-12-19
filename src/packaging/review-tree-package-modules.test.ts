@@ -193,7 +193,7 @@ test("#3558 (h): a stale scope that is a LINK into the primary is unlinked, neve
 
 // --- THE ROOT'S REGISTRY `@a11ign/*` (#3816)
 //
-// Since the split `@a11ign/screenreader-fleet` and `@a11ign/toolchain` are the REGISTRY's: in the tick's checkout they are links into `.pnpm`, outside
+// Since the split `@a11ign/screenreader-fleet` and `@hey-proxie/toolchain` are the REGISTRY's: in the tick's checkout they are links into `.pnpm`, outside
 // `packages/`. The root linked third-party entries, skipped the `@a11ign` directory whole, and `removeStaleLinks` then deleted every entry of the tree's
 // scope that was not a workspace package, so a reviewer of a PR importing one died at ERR_MODULE_NOT_FOUND before its Acceptance ran (#3806, #3834).
 

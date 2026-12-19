@@ -3,7 +3,7 @@
 // toolchain's `walk-scope` fixes `REPO_ROOT` at its own install directory, which as installed is not the project (a11ign#4718), so every declared scope would be relative to the wrong tree.
 // The product keeps its original and the two can drift, with no cross-repository pin: `agent-org-outward-edges.test.ts` compares them.
 // CHANGED FROM THE ORIGINAL, 118 NAMED LINES:
-// - its dynamic import of ci-changed, which was `../../../scripts/ci-changed.ts` and is now `@a11ign/toolchain/lib/ci-changed`, the tool's declared dependency
+// - its dynamic import of ci-changed, which was `../../../scripts/ci-changed.ts` and is now `@hey-proxie/toolchain/lib/ci-changed`, the tool's declared dependency
 // - its REPO_ROOT computation, now the project's checkout (`HOME_CHECKOUT`, refused by name when blank: a ticket-only host has no project tree, HEY-149) and not a count of directories up from `src` (#3074)
 // - the original's JSDoc type annotations (`@param`, `@returns`, `@type`, `@typedef`), which this copy writes as TypeScript syntax or drops (the `js-to-ts` sweep, agent-org#431), the renamed locals (A11-528) and the bodies moved into functions of their own (A11-524). The count is the reader's own, 118 lines of the original with no counterpart here, and a ceiling.
 // ==== end of copy header ====
@@ -42,7 +42,7 @@ import { after } from "node:test";
 import { fileURLToPath } from "node:url";
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 // The declaration's parser lives apart, so the selector can read declarations without installing this.
-import { inScope, parseWalkScope } from "@a11ign/toolchain/lib/walk-scope-declaration";
+import { inScope, parseWalkScope } from "@hey-proxie/toolchain/lib/walk-scope-declaration";
 import { HOME_CHECKOUT } from "../project-config.ts";
 import { projectRootOrRefuse } from "./settings-root.ts";
 
@@ -659,8 +659,8 @@ export async function declareWalkScope(testUrl: string) {
     // Dynamic, not static: the selector's module graph is loaded only when a declaring guard's tests finish,
     // and never ahead of the observer in a declarer's import order.
     const [{ sourceClosure, packageIndex }, { knownPackages }] = await Promise.all(
-      [import("@a11ign/toolchain/lib/walk-scope-discovery"), import("@a11ign/toolchain/lib/ci-changed")]);
-    const packages = packageIndex(REPO_ROOT, knownPackages(REPO_ROOT));
+      [import("@hey-proxie/toolchain/lib/walk-scope-discovery"), import("@hey-proxie/toolchain/lib/ci-changed")]);
+    const packages = packageIndex(REPO_ROOT, knownPackages(REPO_ROOT), { scope: "@agent-org", names: ["agent-org", "agent-org-ui"] });
     const own = new Set([...sourceClosure(testPath, REPO_ROOT, packages)]
       .map((absolute) => relative(REPO_ROOT, absolute)));
     for (const path of runnerOwnedPaths(testPath)) own.add(path);

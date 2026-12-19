@@ -18,7 +18,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sandboxGitEnv } from "@a11ign/toolchain/lib/git-sandbox";
+import { sandboxGitEnv } from "@hey-proxie/toolchain/lib/git-sandbox";
 import { tmpDirForFile } from "../lib/tmp-fixture.ts";
 
 const REPO = fileURLToPath(new URL("../../", import.meta.url));

@@ -99,7 +99,7 @@ function installedProject({ withTypescript }: { withTypescript: boolean }) {
 }
 
 /**
- * The tool declares runtime dependencies (`@a11ign/toolchain`, a11ign/agent-org#522, and the others `installedRuntimeOverrides` names) and `pnpm` runs `--offline`, so each is resolved from the one this checkout
+ * The tool declares runtime dependencies (`@hey-proxie/toolchain`, a11ign/agent-org#522, and the others `installedRuntimeOverrides` names) and `pnpm` runs `--offline`, so each is resolved from the one this checkout
  * has installed, by an override, and not from a registry mirror this machine may not hold. The overrides are in `pnpm-workspace.yaml`, which pnpm 10 (CI's pin) and pnpm 12 (the host's) both read:
  * pnpm 12 no longer reads `package.json`'s `pnpm` field, so there the overrides would be ignored and the install would only pass from a warm store.
  * @param project the scratch project directory the manifest and workspace file are written into

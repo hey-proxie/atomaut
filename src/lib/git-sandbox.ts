@@ -1,4 +1,4 @@
-// no-token: none -- a test helper over `@a11ign/toolchain/lib/git-sandbox`; it spawns `git` only through the sandbox that helper makes
+// no-token: none -- a test helper over `@hey-proxie/toolchain/lib/git-sandbox`; it spawns `git` only through the sandbox that helper makes
 /**
  * (A11-301) `withGitSandbox` THAT WAITS OUT A LATE WRITER AND NEVER STARTS THE USUAL ONE.
  *
@@ -20,9 +20,9 @@
  */
 import { existsSync, readdirSync, rmSync } from "node:fs";
 import { attempt } from "./attempt.ts";
-import { withGitSandbox as toolchainWithGitSandbox, type GitSandbox } from "@a11ign/toolchain/lib/git-sandbox";
+import { withGitSandbox as toolchainWithGitSandbox, type GitSandbox } from "@hey-proxie/toolchain/lib/git-sandbox";
 
-export { sandboxGitEnv } from "@a11ign/toolchain/lib/git-sandbox";
+export { sandboxGitEnv } from "@hey-proxie/toolchain/lib/git-sandbox";
 export type { GitSandbox };
 
 /** How many times the whole removal is run, and the pause between runs. Two seconds in all, against a writer that is a `git` process of milliseconds. */

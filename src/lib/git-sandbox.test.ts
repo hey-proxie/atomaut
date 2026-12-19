@@ -15,7 +15,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
-import { withGitSandbox as toolchainWithGitSandbox } from "@a11ign/toolchain/lib/git-sandbox";
+import { withGitSandbox as toolchainWithGitSandbox } from "@hey-proxie/toolchain/lib/git-sandbox";
 import { describeSurvivor, removeUntilSettled, withGitSandbox } from "./git-sandbox.ts";
 
 /** How many removals a late writer undoes, in `lateWriter`. */

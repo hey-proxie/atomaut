@@ -14,7 +14,7 @@ test("A11-255: an ungrouped bump whose semver major differs is a major, with the
 });
 
 test("A11-255: a minor, a patch and a 0.x minor are not majors: Dependabot's semver rule, which the standard configuration groups", () => {
-  for (const title of ["deps: bump a from 1.4.0 to 1.5.0", "deps: bump a from 1.4.0 to 1.4.1", "deps: bump @a11ign/toolchain from 0.1.7 to 0.10.2", "deps: bump a from 0.1.7 to 0.1.8"]) {
+  for (const title of ["deps: bump a from 1.4.0 to 1.5.0", "deps: bump a from 1.4.0 to 1.4.1", "deps: bump @hey-proxie/toolchain from 0.1.7 to 0.10.2", "deps: bump a from 0.1.7 to 0.1.8"]) {
     const update = classify(title);
     assert.equal(update.kind, "skip", title);
     assert.match((update as { reason: string }).reason, /not a major/, title);

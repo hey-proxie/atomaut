@@ -13,7 +13,7 @@ import { importedNamesFor, localImports } from "./local-import-closure.ts";
 import { declaresTreeWideGuard } from "./tree-wide-guard-org-side.ts";
 
 test("the tree-wide guard discovery reads the marker's call after a /* in a string", () => {
-  const marker = 'import { x } from "@a11ign/toolchain/lib/tree-wide-guard";';
+  const marker = 'import { x } from "@hey-proxie/toolchain/lib/tree-wide-guard";';
   assert.equal(declaresTreeWideGuard(`${marker}\n${afterGlobString(`declareTreeWide${"Guard"}();`)}`), true);
 });
 

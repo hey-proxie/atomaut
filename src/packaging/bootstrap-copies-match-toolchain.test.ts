@@ -3,7 +3,7 @@
  * agent-org#715: THE TICK KEEPS SEVEN OF THE TOOLCHAIN'S HELPERS AS COPIES, AND THIS IS THE CHECK THAT SAYS WHEN ONE DRIFTED.
  *
  * `work-gate.ts`, `work-tick.ts` and `wake.ts` run from the host's installed checkout BEFORE any install, so nothing they reach can be a bare
- * `@a11ign/toolchain` import: a tick that cannot load raises nothing and the org sleeps (#2174, #535). The ceo ruled on agent-org#522 that
+ * `@hey-proxie/toolchain` import: a tick that cannot load raises nothing and the org sleeps (#2174, #535). The ceo ruled on agent-org#522 that
  * the stems they reach stay declared copies. A copy with no check is the `cross-repo-copies` defect (chairman, #4425), so: after install,
  * compare each copy with the toolchain's `lib/<stem>` at the version `package.json` declares. The comparison reads NAMES and BEHAVIOUR,
  * never text, so a copy that differs in a comment is not drift. Siblings in a11ign: `bootstrap-copies-match-toolchain.test.ts` (#4707),
@@ -38,7 +38,7 @@ const LIB = join(ROOT, "src", "lib");
 const TICK_ENTRIES = ["src/work-gate.ts", "src/work-tick.ts", "src/wake.ts"].map((path) => join(ROOT, path));
 /** A `// COPIED FROM` line, or the same line inside a file's leading doc comment: the lint keeps only a doc comment, so a copy with no `//` comment of its own has its header there. */
 const COPY_HEADER = /^(?:\/\/| \*) COPIED FROM `[^`]+` at /m;
-const TOOLCHAIN = "@a11ign/toolchain";
+const TOOLCHAIN = "@hey-proxie/toolchain";
 
 type Module = Record<string, unknown>;
 type Outcome = { value: unknown } | { threw: string };
@@ -104,7 +104,7 @@ const GIT_ENV = INSTALLED !== null && (() => {
     return false; // an undeclared or unreadable range is the version test's to report, with its own message
   }
 })()
-  ? await import("@a11ign/toolchain/lib/git-env")
+  ? await import("@hey-proxie/toolchain/lib/git-env")
   : null;
 
 const call = (module: Module, name: string, ...args: unknown[]) => (module[name] as (...a: unknown[]) => unknown)(...args);
@@ -178,7 +178,7 @@ function makeContext() {
     mkdirSync(join(worktree, "node_modules", "@a11ign"), { recursive: true });
     symlinkSync(target, join(worktree, "node_modules", "@a11ign", name));
   };
-  const own = (name: string) => { mkdirSync(join(worktrees, name, "packages", "x"), { recursive: true }); return join(worktrees, name); };
+  const own = (name: string) => { mkdirSync(join(worktrees, name, "packages", "x"), { recursive: true }); put(join(worktrees, name, "package.json"), '{ "name": "@a11ign/fixture" }\n'); return join(worktrees, name); };
   const kinds: Record<string, string> = {};
   kinds.allOwn = own("all-own");
   link(kinds.allOwn, "x", join(kinds.allOwn, "packages", "x"));
@@ -192,6 +192,8 @@ function makeContext() {
   kinds.dangling = own("dangling");
   link(kinds.dangling, "gone", join(worktrees, "nowhere"));
   kinds.bare = own("bare");
+  kinds.unscoped = own("unscoped");
+  put(join(kinds.unscoped, "package.json"), '{ "name": "plain" }\n');
 
   const repo = join(dir, "repo");
   assert.ok(GIT_ENV !== null, `the fixture repository needs ${TOOLCHAIN}/lib/git-env, and the installed ${TOOLCHAIN}@${VERSION} does not satisfy the declared range`);
@@ -245,8 +247,9 @@ const COMMENT_TEXTS = [
 /** The text a `.tsx` file holds that a `.ts` one does not: a `//` and a quote in an element's text are text, and the comment after them is real. */
 const JSX_TEXT = "<p>it's // text</p>\n/* real */ x";
 
-/** The fake file system `worktree-resolution` takes by injection: four links of the four kinds, one of which does not resolve. */
+/** The fake file system `worktree-resolution` takes by injection: the scope its links sit under, and the calls -- four links of the four kinds, one of which does not resolve. */
 const FAKE_FS = {
+  scope: "@a11ign",
   exists: (path: string) => path !== "/wt-without/node_modules/@a11ign",
   list: () => ["z-gone", "b-copy", "a-own", "c-foreign"],
   realpath: (path: string) => {
@@ -371,16 +374,17 @@ const PROBE_TABLES: Record<string, () => Probes> = {
       worktreeResolution: [
         (m) => call(m, "worktreeResolution", "/wt", FAKE_FS), (m) => call(m, "worktreeResolution", "/wt", OWN_ONLY_FS), (m) => call(m, "worktreeResolution", "/wt-without", FAKE_FS),
         ...kindNames.map(real),
+        (m, ctx) => call(m, "worktreeResolution", ctx.kinds.unscoped),
       ],
       resolutionLine: [
         (m) => call(m, "resolutionLine", "/wt", call(m, "worktreeResolution", "/wt", FAKE_FS)),
         (m) => call(m, "resolutionLine", "/wt", call(m, "worktreeResolution", "/wt", OWN_ONLY_FS)),
         (m) => call(m, "resolutionLine", "/wt", call(m, "worktreeResolution", "/wt-without", FAKE_FS)),
-        (m) => call(m, "resolutionLine", "/wt", { kind: "stale-copy", entries: [{ kind: "stale-copy" }, { kind: "own-packages" }], checkouts: [] }),
-        (m) => call(m, "resolutionLine", "/wt", { kind: "other-checkout", entries: [{ kind: "other-checkout" }], checkouts: ["/a", "/b"] }),
+        (m) => call(m, "resolutionLine", "/wt", { kind: "stale-copy", scope: "@a11ign", entries: [{ kind: "stale-copy" }, { kind: "own-packages" }], checkouts: [] }),
+        (m) => call(m, "resolutionLine", "/wt", { kind: "other-checkout", scope: "@a11ign", entries: [{ kind: "other-checkout" }], checkouts: ["/a", "/b"] }),
       ],
       suiteStartVerdict: [
-        verdicts({}, FAKE_FS), verdicts({ A11Y_ALLOW_FOREIGN_RESOLUTION: "1" }, FAKE_FS), verdicts({ A11Y_ALLOW_FOREIGN_RESOLUTION: "0" }, FAKE_FS),
+        verdicts({}, FAKE_FS), verdicts({ TOOLCHAIN_ALLOW_FOREIGN_RESOLUTION: "1" }, FAKE_FS), verdicts({ TOOLCHAIN_ALLOW_FOREIGN_RESOLUTION: "0" }, FAKE_FS),
         verdicts({}, OWN_ONLY_FS), (m: Module) => call(m, "suiteStartVerdict", "/wt-without", { env: {}, ...FAKE_FS }),
       ],
     };

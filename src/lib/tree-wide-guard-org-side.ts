@@ -16,7 +16,7 @@ import { isBrokenRed } from "../red-pr.ts";
 
 /** The marker's specifiers: the toolchain's, and the tool's own declared export a travelling guard may still import. Read off COMMENT-STRIPPED source, so a
  *  specifier spelled in a comment is not a declaration. */
-const MARKER_SPECIFIER = /\b(?:from|import)\s*\(?\s*['"](?:@a11ign\/toolchain\/lib\/tree-wide-guard|agent-org\/tree-wide-guard)['"]/;
+const MARKER_SPECIFIER = /\b(?:from|import)\s*\(?\s*['"](?:@hey-proxie\/toolchain\/lib\/tree-wide-guard|agent-org\/tree-wide-guard)['"]/;
 /** Imported is not used: the call is what declares (the product's own distinction, for a canonical helper pulled in and never called). */
 const MARKER_CALL = /\bdeclareTreeWideGuard\(/;
 

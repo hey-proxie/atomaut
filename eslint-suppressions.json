@@ -7303,9 +7303,6 @@
     "clean-code-book/jsdoc-names-every-parameter": {
       "count": 2
     },
-    "jsdoc/no-types": {
-      "count": 9
-    },
     "max-depth": {
       "count": 1
     },
@@ -7538,10 +7535,7 @@
   },
   "src/lib/worktree-resolution.ts": {
     "clean-code-book/ai-no-inline-comments": {
-      "count": 34
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 12
+      "count": 33
     },
     "jsdoc/no-types": {
       "count": 16
