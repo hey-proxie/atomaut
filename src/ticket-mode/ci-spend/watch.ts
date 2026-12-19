@@ -15,7 +15,7 @@ import type { PoolContext } from "../pool-context.ts";
 import { budgetStep, holdDue, holdReason, warnPrompt } from "./budget.ts";
 import { requeueForCiHold, tellFinishedRun } from "./hold.ts";
 import { liveCiSettings, type CiSettings } from "./live-settings.ts";
-import { mergedRuns, recordAdvisory, recordBudgetStep, recordRuns, runsOf, settledIds } from "./store.ts";
+import { mergedRuns, recordAdvisory, recordBudgetStep, recordRuns, runsOf, settledAttempts } from "./store.ts";
 import { totalsOf } from "./weigh.ts";
 
 /** The sweeps under way, so a slow one is not started a second time beside itself. */
@@ -228,7 +228,7 @@ async function readTicket(ctx: PoolContext, entry: Entry, readBranchCi: NonNulla
       readInFull = false;
       continue;
     }
-    const runs = await readBranchCi(repository, entry.ticket.branch, settledIds(store.get(), key));
+    const runs = await readBranchCi(repository, entry.ticket.branch, settledAttempts(store.get(), key));
     if (runs === null) {
       sayOnce(ctx, `${key} ${repository} read`, `${key}: the workflow runs on ${entry.ticket.branch} in ${repository} could not be read, so its CI was not counted; the next sweep asks again`);
       readInFull = false;

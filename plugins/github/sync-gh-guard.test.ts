@@ -41,7 +41,7 @@ const ASYNCHRONOUS_READS: Readonly<Record<string, (host: ReturnType<typeof creat
   readPullState: (host) => host.readPullState(PULL),
   openPullUrlsOf: (host) => host.openPullUrlsOf("owner/repo"),
   readReplies: (host) => host.readReplies(PULL, { since: 0, authors: ["worker"] }),
-  readBranchCi: (host) => host.readBranchCi!("owner/repo", "main", new Set()),
+  readBranchCi: (host) => host.readBranchCi!("owner/repo", "main", new Map()),
   openDependencyPulls: (host) => host.openDependencyPulls!("owner/repo"),
   readMergedFindings: (host) => host.readMergedFindings!(PULL),
   // The reviewer's start claims a head with these two (A11-379, code host 3.0): the port awaits them, so the start holds the loop for neither.

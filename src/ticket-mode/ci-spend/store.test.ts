@@ -6,20 +6,21 @@ import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
 import { enqueue, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue, loadQueue, saveQueue } from "../queue.ts";
 import type { Ticket } from "../source.ts";
-import { mergedRuns, GONE_TICKETS_MAX, recordBudgetStep, recordRuns, runsOf, settledIds } from "./store.ts";
+import { mergedRuns, GONE_TICKETS_MAX, recordBudgetStep, recordRuns, runsOf, settledAttempts } from "./store.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { join } from "node:path";
 
 const ticket = (key: string) => ({ key, title: key, description: "", url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
 const job = { labels: ["ubuntu-latest"], startedAt: "2026-10-25T10:00:00Z", completedAt: "2026-10-25T10:01:00Z" };
 const run = (id: number, status: BranchCiRun["status"], jobs: BranchCiRun["jobs"] = [job]): BranchCiRun => ({ id, headSha: `sha-${id}`, createdAt: "2026-10-25T10:00:00Z", status, jobs });
+const attempt = (of: BranchCiRun, number: number): BranchCiRun => ({ ...of, attempt: number });
 const queued = (...keys: string[]) => enqueue(emptyQueue(3), keys.map(ticket), { model: "sonnet", effort: "high" }, 0, null);
 
 test("A11-261: runs read are recorded by ticket, and only a completed run is settled", () => {
   const queue = recordRuns(queued("NBF-1"), "NBF-1", [run(2, "in_progress"), run(1, "completed")], 10);
   assert.deepEqual(runsOf(queue, "NBF-1").map(({ id }) => id).sort(), [1, 2]);
-  assert.deepEqual([...settledIds(queue, "NBF-1")], [1]);
-  assert.deepEqual([...settledIds(queue, "NBF-2")], [], "a ticket nothing was read for has none");
+  assert.deepEqual([...settledAttempts(queue, "NBF-1")], [[1, 1]], "a completed run with no attempt is held at attempt 1");
+  assert.deepEqual([...settledAttempts(queue, "NBF-2")], [], "a ticket nothing was read for has none");
   assert.deepEqual(runsOf(queue, "NBF-2"), []);
 });
 
@@ -34,7 +35,15 @@ test("A11-261: a settled run that is running again (a re-run) keeps its old jobs
   const queue = recordRuns(recordRuns(queued("NBF-1"), "NBF-1", [run(1, "completed")], 10), "NBF-1", [run(1, "in_progress", [])], 20);
   assert.equal(runsOf(queue, "NBF-1")[0]!.jobs.length, 1);
   assert.equal(runsOf(queue, "NBF-1")[0]!.status, "in_progress");
-  assert.deepEqual([...settledIds(queue, "NBF-1")], []);
+  assert.deepEqual([...settledAttempts(queue, "NBF-1")], []);
+});
+
+test("HEY-198: a completed run is settled at the attempt held, and a newer attempt read with its jobs replaces what was held", () => {
+  const first = recordRuns(queued("NBF-1"), "NBF-1", [attempt(run(1, "completed"), 1)], 10);
+  assert.deepEqual([...settledAttempts(first, "NBF-1")], [[1, 1]]);
+  const again = recordRuns(first, "NBF-1", [attempt(run(1, "completed", [job, job]), 2)], 20);
+  assert.deepEqual([runsOf(again, "NBF-1")[0]!.jobs.length, runsOf(again, "NBF-1")[0]!.attempt], [2, 2], "replaced whole, not added to");
+  assert.deepEqual([...settledAttempts(again, "NBF-1")], [[1, 2]]);
 });
 
 test("A11-261: a run the read no longer lists stays: the ticket's total never falls because the host's list was cut", () => {
