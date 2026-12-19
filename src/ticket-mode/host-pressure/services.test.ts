@@ -37,7 +37,7 @@ const using = (at: number, bytes: number) => hostSample({ at, services: [{ servi
 test("HEY-143: the sample has every service of the user manager outside the runs' slice, and no run's scope or command", async () => {
   const sample = await takeSample(manager({
     "app.slice/bookctx-mcp.service": 700,
-    "app.slice/agent-org-herdr.service": 900,
+    "app.slice/atomaut-herdr.service": 900,
     "session.slice/dbus.service": 5,
     "app.slice/app-ovis.slice/ovis.service": 40,
     "agent.slice/agent-org.slice/agent-org-runs.slice/agent-org-run-HEY_1-1.scope": 1000,
@@ -45,7 +45,7 @@ test("HEY-143: the sample has every service of the user manager outside the runs
     "init.scope": 3,
   }));
   assert.ok(!("unavailable" in sample));
-  assert.deepEqual(sample.services.map(({ service, bytes }) => [service, bytes]).sort(), [["agent-org-herdr.service", 900], ["bookctx-mcp.service", 700], ["dbus.service", 5], ["ovis.service", 40]]);
+  assert.deepEqual(sample.services.map(({ service, bytes }) => [service, bytes]).sort(), [["atomaut-herdr.service", 900], ["bookctx-mcp.service", 700], ["dbus.service", 5], ["ovis.service", 40]]);
   assert.deepEqual(sample.scopes.map(({ unit }) => unit), ["agent-org-run-HEY_1"]);
 });
 
@@ -76,7 +76,7 @@ test("HEY-143: what a heavy service holds is free neither to a start nor to a wo
 });
 
 test("HEY-143: a service's page cache and reclaimable slab are free memory, not what it holds, so reading files makes no service heavy", async () => {
-  const seams = manager({ "app.slice/agent-org-herdr.service": 8000 });
+  const seams = manager({ "app.slice/atomaut-herdr.service": 8000 });
   const stat = "anon 200\nshmem 700\nactive_file 400\ninactive_file 6000\nslab_reclaimable 500\ninactive_anon 1000\n";
   const read = async (path: string): Promise<string> => (path.endsWith("memory.stat") ? stat : seams.read(path));
   const sample = await takeSample({ ...seams, read });

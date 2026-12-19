@@ -367,8 +367,8 @@ test("A11-184: the production wiring moves the web UI, rewrites the terminal's u
   assert.ok(rig.said.includes("atomaut update: restarted the terminal service so it runs herdr web ui v0.4.13"));
   assert.ok(calls.includes("herdr plugin install devswha/herdr-web-ui --ref v0.4.13 -y [PATH /opt/bin:/opt/bin:/usr/bin]"), calls.join("\n"));
   assert.match(stub.files.get(unit.path) ?? "", /\/h\/herdr\/plugins\/new/, "the unit names the plugin_root that is installed now");
-  assert.ok(calls.includes("systemctl --user daemon-reload") && calls.includes("systemctl --user restart agent-org-terminal.service"));
-  assert.deepEqual(calls.filter((call) => /restart|stop|kill/.test(call) && !call.includes("agent-org-terminal")), [], "herdr, the instance and the ui are not restarted by upkeep");
+  assert.ok(calls.includes("systemctl --user daemon-reload") && calls.includes("systemctl --user restart atomaut-terminal.service"));
+  assert.deepEqual(calls.filter((call) => /restart|stop|kill/.test(call) && !call.includes("atomaut-terminal")), [], "herdr, the instance and the ui are not restarted by upkeep");
   const status = readHerdrStatus(herdrStatusPath(services.env, rig.home));
   assert.deepEqual(status.kind === "status" ? [status.status.herdr, status.status.plugins] : status, [{ newest: "0.9.5" }, [{ repo: "devswha/herdr-web-ui", newest: "v0.4.13" }]]);
 });
@@ -386,7 +386,7 @@ function releasedTerminal() {
   rig.files.set("/opt/bin/bun", "");
   rig.files.set(join(herdrConfigDir(env, rig.home), "plugins.json"), JSON.stringify([{ plugin_id: "devswha.ovis", plugin_root: plugin, source: { owner: "devswha", repo: "herdr-web-ui", requested_ref: "v0.4.13" } }]));
   const seen = { herdr: [] as string[], actions: [] as string[], manager: [] as string[], unitWrites: [] as string[] };
-  const unitPath = join(rig.home, ".config", "systemd", "user", "agent-org-terminal.service");
+  const unitPath = join(rig.home, ".config", "systemd", "user", "atomaut-terminal.service");
   const services = {
     ...rig.services, env,
     exists: (path: string) => rig.files.has(path) || existsSync(path),
@@ -409,7 +409,7 @@ test("HEY-78: two updates in a row on a machine with a current release make no n
   assert.equal(seen.unitWrites.length, 1, "the first run moves the unit off the source supervisor");
   assert.ok(seen.unitWrites[0].includes(`ExecStart="${staged}/bin/ovis-launcher" "${staged}/ovis-server" "launch-plan"`), seen.unitWrites[0]);
   assert.equal(existsSync(join(staged, "ovis-server")), true, "the release it names is there");
-  assert.ok(seen.manager.includes("systemctl --user try-restart agent-org-terminal.service"), "and the running terminal is restarted onto it");
+  assert.ok(seen.manager.includes("systemctl --user try-restart atomaut-terminal.service"), "and the running terminal is restarted onto it");
   seen.manager.length = 0;
   rig.runFromVersion("v0.1.0");
   run();
@@ -427,7 +427,7 @@ test("HEY-78: a release that cannot be copied is said, and leaves the terminal's
   run();
   assert.equal(rig.files.get(unitPath), "the unit that ran server/supervisor.ts");
   assert.deepEqual(seen.unitWrites, []);
-  assert.match(rig.errors.join("\n"), /^atomaut update: agent-org-terminal\.service was not rewritten: /);
+  assert.match(rig.errors.join("\n"), /^atomaut update: atomaut-terminal.service was not rewritten: /);
 });
 
 // A11-191: a release ships its UI build, and update fetches it, verifies it and unpacks it into the version folder before the version becomes current.
@@ -764,7 +764,7 @@ test("the update registers the watchdog service on a machine that runs the insta
   update({ version: undefined, channel: "release" }, rig.deps({ ...watchdogWiring(services) }));
   assert.ok(rig.said.includes("atomaut update: registered the watchdog service, which restarts the instance when it stalls: `atomaut stop watchdog` turns it off"), rig.said.join("\n"));
   assert.ok(stub.files.has(unitFor("watchdog", services).path), "the timer is written");
-  assert.ok(calls.includes("systemctl --user enable agent-org-watchdog.timer") && calls.includes("systemctl --user restart agent-org-watchdog.timer"), calls.join("\n"));
+  assert.ok(calls.includes("systemctl --user enable atomaut-watchdog.timer") && calls.includes("systemctl --user restart atomaut-watchdog.timer"), calls.join("\n"));
 });
 
 test("the update leaves the watchdog alone where it is registered (a person's stop of it stays a stop), and where there is no instance service to watch", () => {

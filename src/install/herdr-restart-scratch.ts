@@ -71,7 +71,7 @@ export function scratchIn(herdrPath: string, seams: RestartCheckSeams): Scratch 
   const tmp = mkdtempSync(join(temporaryRoot(session), "aohrc-"));
   return {
     tmp, session, herdrPath, ...runnersOf(seams),
-    unit: `agent-org-herdr-check-${process.pid}-${randomBytes(3).toString("hex")}`,
+    unit: `atomaut-herdr-check-${process.pid}-${randomBytes(3).toString("hex")}`,
     standIn: join(tmp, "bin", "claude"),
     env: scratchEnvironment(tmp, host.PATH ?? ""),
     withoutEnv: Object.keys(host).filter((name) => name.startsWith("HERDR_")),
@@ -149,7 +149,7 @@ export async function stopUnit(scratch: Scratch): Promise<string> {
   return UNIT_GONE.test(refusal) ? "" : refusal;
 }
 
-/** When the herdr of the unit of `scratch` last started, read as the board reads `agent-org-herdr.service`'s. */
+/** When the herdr of the unit of `scratch` last started, read as the board reads `atomaut-herdr.service`'s. */
 export async function unitStart(scratch: Scratch): Promise<string | null> {
   const answer = await runProgram(scratch, "systemctl", ["--user", "show", scratch.unit, "-p", "ExecMainStartTimestampMonotonic", "--value"]);
   const started = answer.status === 0 ? answer.stdout.trim() : "";

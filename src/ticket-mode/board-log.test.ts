@@ -1,7 +1,7 @@
 // no-token: none -- journalctl and the log files are recorded text the test hands the reader; nothing is run
 //
 // A11-478: the board reads its own log lines. The fixtures in `fixtures/board-log/` are recorded:
-// - `journal.jsonl` is `journalctl --user -u agent-org-instance.service -u agent-org-watchdog.service -o json` on the agents host, 2026-12-04 20:55:00Z to 21:01:10Z, the window in which
+// - `journal.jsonl` is `journalctl --user -u atomaut-instance.service -u agent-org-instance.service -u atomaut-watchdog.service -u agent-org-watchdog.service -o json` on the agents host, 2026-12-04 20:55:00Z to 21:01:10Z, the window in which
 //   `fill: 4 queued, and the host's load is past its 16 cores` was logged and the watchdog restarted the instance. Only the fields the reader asks for are kept, `/home/agent/` is written `/home/user/`, and the repository `a11ign/a11ign` is written `a11ign/web`.
 //   The reviewer start of #2112 has its MESSAGE stored as an array of UTF-8 bytes, as journald stores a message it does not keep as text. Two lines the host has not logged are added, each in the exact form its
 //   code writes: `start: A11-451 started in t-a11-451` (the line this ticket adds to `openRun`) and `ERROR watchdog: the restart was refused: …` (`watchdog.ts`).
@@ -39,7 +39,7 @@ const LAUNCHD_FILES = { "/home/user/.agent-org/logs/instance.log": fixture("inst
 
 testEach("kindsOf names each kind by its rule", [
   { name: "fill: the reason fill starts nothing", unit: "instance", text: "fill: 4 queued, and the host's load is past its 16 cores", kinds: ["fill"] },
-  { name: "watchdog: any line of the watchdog's unit", unit: "watchdog", text: "Starting agent-org-watchdog.service - atomaut watchdog", kinds: ["watchdog"] },
+  { name: "watchdog: any line of the watchdog's unit", unit: "watchdog", text: "Starting atomaut-watchdog.service - atomaut watchdog", kinds: ["watchdog"] },
   { name: "watchdog: an instance line that starts watchdog: ", unit: "instance", text: "watchdog: no restart", kinds: ["watchdog"] },
   { name: "watchdog and error: ERROR watchdog: ", unit: "watchdog", text: "ERROR watchdog: the restart was refused: masked", kinds: ["watchdog", "error"] },
   { name: "reviewer: names a reviewer", unit: "instance", text: "https://github.com/a11ign/agent-org/pull/2112: started reviewer-agent-org-2112 for 59f7a9f2", kinds: ["reviewer"] },
@@ -48,21 +48,33 @@ testEach("kindsOf names each kind by its rule", [
   { name: "start: a run started again by the re-seat", unit: "instance", text: "A11-9 was started again in t-a11-9", kinds: ["start"] },
   { name: "error: says failed", unit: "instance", text: "Linear: a call failed (ETIMEDOUT), trying again", kinds: ["error"] },
   { name: "error: says could not", unit: "instance", text: "A11-9: the talk session could not start (gone)", kinds: ["error"] },
-  { name: "error: systemd's failure line", unit: "instance", text: "agent-org-instance.service: Main process exited, code=exited, status=143/n/a", kinds: ["error"] },
+  { name: "error: systemd's failure line", unit: "instance", text: "atomaut-instance.service: Main process exited, code=exited, status=143/n/a", kinds: ["error"] },
   { name: "operator: a line of the operator run is of its own kind, whatever words the model's reason or a refusal holds (A11-555)", unit: "instance", text: "operator: A11-1: refused retry: the pull request could not be read; the review failed", kinds: ["operator"] },
   { name: "none: a line no rule names", unit: "instance", text: "github: sweep of 2026-12-04T20:54:49.642Z made 23 calls", kinds: [] },
 ] satisfies readonly { name: string; unit: LogUnit; text: string; kinds: LogKind[] }[], ({ unit, text, kinds }) => {
   assert.deepEqual(kindsOf(unit, text), kinds);
 });
 
-test("the journal call reads both units since the time asked, as JSON of the fields used, newest 20 000 at most", async () => {
+test("the journal call reads both units under their old and new names since the time asked, as JSON of the fields used, newest 20 000 at most", async () => {
   const { deps, runs } = recorded("linux");
   const read = await readBoardLog({ sinceMs: WINDOW }, deps);
   assert.deepEqual(runs, [["journalctl", ...journalArgs(WINDOW)]]);
-  assert.deepEqual(journalArgs(WINDOW), ["--user", "-u", "agent-org-instance.service", "-u", "agent-org-watchdog.service", "--since", `@${WINDOW / 1000}`, "-n", String(JOURNAL_LINES), "-o", "json",
+  assert.deepEqual(journalArgs(WINDOW), ["--user", "-u", "atomaut-instance.service", "-u", "agent-org-instance.service", "-u", "atomaut-watchdog.service", "-u", "agent-org-watchdog.service", "--since", `@${WINDOW / 1000}`, "-n", String(JOURNAL_LINES), "-o", "json",
     "--output-fields=MESSAGE,USER_UNIT,UNIT,_SYSTEMD_USER_UNIT", "--no-pager"]);
-  assert.equal(read.source, `journalctl --user -u agent-org-instance.service -u agent-org-watchdog.service --since @${WINDOW / 1000}`);
+  assert.equal(read.source, `journalctl --user -u atomaut-instance.service -u agent-org-instance.service -u atomaut-watchdog.service -u agent-org-watchdog.service --since @${WINDOW / 1000}`);
   assert.equal(read.cut, null);
+});
+
+test("a line the journal holds under a unit's old name, from before the units took the tool's name, is read and attributed to its unit", async () => {
+  const old = JSON.stringify({ __REALTIME_TIMESTAMP: String(WINDOW * 1000 + 1000), _SYSTEMD_USER_UNIT: "agent-org-instance.service", MESSAGE: "ticket:serve: fill: 9 queued before the rename" });
+  const { deps } = recorded("linux", `${old}\n${JOURNAL}`);
+  const { lines } = await readBoardLog({ sinceMs: WINDOW, kind: "fill" }, deps);
+  assert.deepEqual(lines.map(({ unit, text }) => [unit, text]), [
+    ["instance", "fill: 9 queued before the rename"],
+    ["instance", "fill: 3 queued, and the host's load is past its 16 cores"],
+    ["instance", "fill: 4 queued, and the host's load is past its 16 cores"],
+    ["instance", "fill: 1 queued with free slots, and none starts: A11-451 (blockers unread: not read yet)"],
+  ], "the old-named line is first, the recorded ones newest last");
 });
 
 test("the recorded fill reason of 2026-12-04 is read, with its time, unit and kind, and the instance's prefix taken off", async () => {
@@ -81,11 +93,11 @@ test("the watchdog's restart is read from its own unit with its ISO time taken o
   const { lines } = await readBoardLog({ sinceMs: WINDOW, kind: "watchdog" }, deps);
   assert.deepEqual(lines.map(({ text }) => text), [
     "watchdog: restarting the instance (no-start): 4 queued runs could start, 5 slots are free, and nothing has started for 17.4 min. Restart 75 in all, 1 this hour",
-    "ERROR watchdog: the restart was refused: Failed to restart agent-org-instance.service: Unit agent-org-instance.service is masked.",
+    "ERROR watchdog: the restart was refused: Failed to restart atomaut-instance.service: Unit atomaut-instance.service is masked.",
   ], "the timer's Starting, Finished and Consumed lines are left out");
   const all = await readBoardLog({ sinceMs: WINDOW }, deps);
-  assert.ok(!all.lines.some(({ text }) => /agent-org-watchdog\.service(?: -|: Consumed)/.test(text)), "no timer routine line in the unfiltered read either");
-  assert.deepEqual(all.lines.filter(({ text }) => text.startsWith("agent-org-instance.service: ")).map(({ unit, kinds }) => [unit, kinds]),
+  assert.ok(!all.lines.some(({ text }) => /atomaut-watchdog.service(?: -|: Consumed)/.test(text)), "no timer routine line in the unfiltered read either");
+  assert.deepEqual(all.lines.filter(({ text }) => text.startsWith("atomaut-instance.service: ")).map(({ unit, kinds }) => [unit, kinds]),
     [["instance", ["error"]], ["instance", ["error"]], ["instance", []]], "Main process exited, Failed with result, Consumed: systemd's lines about the instance");
 });
 
@@ -115,7 +127,7 @@ test("the lines are newest last, and since and kind are applied to the journal's
 });
 
 test("a read of the newest 20 000 lines says where it stopped", async () => {
-  const record = JSON.stringify({ __REALTIME_TIMESTAMP: String(WINDOW * 1000), _SYSTEMD_USER_UNIT: "agent-org-instance.service", MESSAGE: "github: sweep made 1 calls" });
+  const record = JSON.stringify({ __REALTIME_TIMESTAMP: String(WINDOW * 1000), _SYSTEMD_USER_UNIT: "atomaut-instance.service", MESSAGE: "github: sweep made 1 calls" });
   const { deps } = recorded("linux", `${Array.from({ length: JOURNAL_LINES }, () => record).join("\n")}\n`);
   const read = await readBoardLog({ sinceMs: WINDOW - 1 }, deps);
   assert.deepEqual(read.cut, { limit: JOURNAL_LINES, reachesBackTo: WINDOW });
@@ -125,7 +137,7 @@ test("a journalctl that fails throws its first line of stderr with the command, 
   const { deps } = recorded("linux", new Error("No journal files were found.\n-- No entries --"));
   await assert.rejects(readBoardLog({ sinceMs: WINDOW }, deps), (err: unknown) => {
     assert.ok(err instanceof LogReadFailure);
-    assert.equal(err.message, `journalctl --user -u agent-org-instance.service -u agent-org-watchdog.service --since @${WINDOW / 1000}: No journal files were found.`);
+    assert.equal(err.message, `journalctl --user -u atomaut-instance.service -u agent-org-instance.service -u atomaut-watchdog.service -u agent-org-watchdog.service --since @${WINDOW / 1000}: No journal files were found.`);
     return true;
   });
 });

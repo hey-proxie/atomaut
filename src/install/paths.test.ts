@@ -14,7 +14,7 @@ import { unitFor, type ServiceDeps } from "./service.ts";
 
 const HOME = "/home/me";
 const files = (entries: Record<string, string>) => (path: string) => entries[path] ?? null;
-const SYSTEMD_UNIT = join(HOME, ".config", "systemd", "user", "agent-org-instance.service");
+const SYSTEMD_UNIT = join(HOME, ".config", "systemd", "user", "atomaut-instance.service");
 const POINTER = join(HOME, ".agent-org", "host-file");
 
 // A11-68: a shell with no ATOMAUT_HOST finds the host file the services use.

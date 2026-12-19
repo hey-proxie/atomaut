@@ -40,7 +40,7 @@
           "editable": true,
           "input": "number",
           "applies": "unit",
-          "unit": "agent-org-instance.service and agent-org-ui.service",
+          "unit": "atomaut-instance.service and atomaut-ui.service",
           "dangerous": "A port another program holds stops the page, and the board cannot be opened."
         }
       },

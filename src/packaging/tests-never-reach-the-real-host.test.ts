@@ -53,7 +53,7 @@ function liveShell(label: string) {
   const sentinel = plantSentinel(join(dir, "sentinel"));
   const machine = join(dir, "home");
   mkdirSync(join(machine, ".config", "systemd", "user"), { recursive: true });
-  writeFileSync(join(machine, ".config", "systemd", "user", "agent-org-instance.service"), `Environment="ATOMAUT_HOST=${sentinel.host}"\n`);
+  writeFileSync(join(machine, ".config", "systemd", "user", "atomaut-instance.service"), `Environment="ATOMAUT_HOST=${sentinel.host}"\n`);
   const out = join(dir, "resolved.json");
   const env: NodeJS.ProcessEnv = {
     ...process.env, HOME: machine, TMPDIR: temp, A11Y_PRIVATE_TMP_BASE: join(dir, "base"), RSTEST_NO_AGENT: "1",

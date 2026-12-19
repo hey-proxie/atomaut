@@ -11,7 +11,7 @@ import { migrateInstall } from "./tool-migrate.ts";
 const done = (stdout = ""): RunResult => ({ status: 0, stdout, stderr: "" });
 const absent: RunResult = { status: 113, stdout: "", stderr: "Could not find service" };
 const OLD_CHECKOUT = "/old/checkout";
-const label = (name: ServiceName) => `io.github.agent-org.${name}`;
+const label = (name: ServiceName) => `io.github.atomaut.${name}`;
 
 /** A Mac whose plists name an old checkout, with `loaded` of them in the `gui/501` domain. `migrate` runs the migration to `<tool>/current` as the job `runningAs` (XPC_SERVICE_NAME), if any. */
 function oldMac(loaded: readonly ServiceName[], names: readonly ServiceName[] = ["instance", "ui", "auto-update"], { exited = [], refuses = [] }: { exited?: readonly ServiceName[]; refuses?: readonly ServiceName[] } = {}) {
@@ -28,7 +28,7 @@ function oldMac(loaded: readonly ServiceName[], names: readonly ServiceName[] = 
       case "bootstrap": {
         if (refuses.some((name) => args[2]?.endsWith(`${label(name)}.plist`))) return { status: 5, stdout: "", stderr: "Bootstrap failed: 5: Input/output error\n" };
         const loadedLabel = [...files].find(([path]) => path === args[2])?.[0] ?? "";
-        inDomain.add(/(io\.github\.agent-org\.[a-z-]+)\.plist$/.exec(loadedLabel)?.[1] ?? "");
+        inDomain.add(/(io\.github\.atomaut\.[a-z-]+)\.plist$/.exec(loadedLabel)?.[1] ?? "");
         return done();
       }
       default: return done();
@@ -75,7 +75,7 @@ test("A11-266: the auto-update job that is running this update is not booted out
   assert.equal(launchctlCalls(mac.calls).some((call) => call.includes(label("auto-update"))), false, "no launchctl command names the job running the update");
   assert.equal(mac.inDomain.has(label("auto-update")), true, "and it is still loaded");
   assert.equal(mac.warnings.length, 1);
-  assert.match(mac.warnings[0] ?? "", /^atomaut update: io\.github\.agent-org\.auto-update is the job running this update, so it was not loaded again and still runs the code it was loaded with\. Run `atomaut start auto-update`/);
+  assert.match(mac.warnings[0] ?? "", /^atomaut update: io\.github\.atomaut\.auto-update is the job running this update, so it was not loaded again and still runs the code it was loaded with\. Run `atomaut start auto-update`/);
   assert.ok(launchctlCalls(mac.calls).some((call) => call === `launchctl bootout gui/501/${label("instance")}`), "the other jobs are still loaded again");
 });
 
@@ -102,7 +102,7 @@ test("A11-266: a job launchd will not load again is said and the others still ar
   const mac = oldMac(["instance", "ui", "auto-update"], undefined, { refuses: ["instance"] });
   const lines = mac.migrate();
   assert.equal(mac.warnings.length, 1);
-  assert.match(mac.warnings[0] ?? "", /^atomaut update: io\.github\.agent-org\.instance was not loaded again: the instance service \(io\.github\.agent-org\.instance\) did not load: launchctl bootstrap gui\/501 .* failed: Bootstrap failed: 5: Input\/output error\. To fix it by hand, run: launchctl bootout gui\/501\/io\.github\.agent-org\.instance; launchctl bootstrap/);
+  assert.match(mac.warnings[0] ?? "", /^atomaut update: io\.github\.atomaut\.instance was not loaded again: the instance service \(io\.github\.atomaut\.instance\) did not load: launchctl bootstrap gui\/501 .* failed: Bootstrap failed: 5: Input\/output error\. To fix it by hand, run: launchctl bootout gui\/501\/io\.github\.atomaut\.instance; launchctl bootstrap/);
   assert.deepEqual(lines.filter((line) => line.startsWith("loaded")), [`loaded ${label("ui")} again from its new plist`, `loaded ${label("auto-update")} again from its new plist`]);
 });
 

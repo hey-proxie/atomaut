@@ -31,17 +31,17 @@ function through(result: RunResult, options: { hasProgram?: boolean } = {}) {
 }
 
 test("HEY-179: the update that moves current runs current's unit migration", () => {
-  const { lines, ran, inProcessCalls } = through(ok("rewrote io.github.agent-org.instance to run through x\nloaded io.github.agent-org.instance again from its new plist\n"));
+  const { lines, ran, inProcessCalls } = through(ok("rewrote io.github.atomaut.instance to run through x\nloaded io.github.atomaut.instance again from its new plist\n"));
   assert.deepEqual(ran.map(({ file, args }) => [file, ...args]), [["/opt/node", PROGRAM, "--from", OLD_ROOT]]);
   assert.equal(ran[0]?.env?.ATOMAUT_HOST, "/h/host.json");
-  assert.deepEqual(lines, ["rewrote io.github.agent-org.instance to run through x", "loaded io.github.agent-org.instance again from its new plist"]);
+  assert.deepEqual(lines, ["rewrote io.github.atomaut.instance to run through x", "loaded io.github.atomaut.instance again from its new plist"]);
   assert.equal(inProcessCalls(), 0);
 });
 
 test("HEY-179: the warnings of a unit migration that succeeded are still said", () => {
-  const { lines, warned } = through(ok("rewrote x\n", "atomaut update: io.github.agent-org.auto-update is the job running this update\n"));
+  const { lines, warned } = through(ok("rewrote x\n", "atomaut update: io.github.atomaut.auto-update is the job running this update\n"));
   assert.deepEqual(lines, ["rewrote x"]);
-  assert.deepEqual(warned, ["atomaut update: io.github.agent-org.auto-update is the job running this update"]);
+  assert.deepEqual(warned, ["atomaut update: io.github.atomaut.auto-update is the job running this update"]);
 });
 
 test("HEY-179: a current older than this change migrates in-process", () => {
@@ -70,14 +70,14 @@ function stale(platform: "darwin" | "linux") {
   const home = "/home/alice";
   const files = new Map<string, string>([["/opt/bin/herdr", ""], [join(home, ".agent-org", "host.json"), "{}"]]);
   const calls: string[] = [];
-  const loaded = new Set<string>(["io.github.agent-org.instance"]);
+  const loaded = new Set<string>(["io.github.atomaut.instance"]);
   const services: ServiceDeps = {
     platform, env: { PATH: "/opt/bin:/usr/bin" }, home, uid: 501, node: "/opt/node/bin/node", toolRoot: currentLink(TOOL), commands: COMMANDS, user: "alice",
     exists: (path) => files.has(path), read: (path) => files.get(path) ?? null, write: (path, text) => { files.set(path, text); },
     run: (file, args): RunResult => {
       calls.push([file, ...args].join(" "));
       if (file === "launchctl" && args[0] === "bootout") loaded.delete(args[1]?.split("/")[2] ?? "");
-      if (file === "launchctl" && args[0] === "bootstrap") loaded.add("io.github.agent-org.instance");
+      if (file === "launchctl" && args[0] === "bootstrap") loaded.add("io.github.atomaut.instance");
       if (file === "launchctl" && args[0] === "print") return loaded.has(args[1]?.split("/")[2] ?? "") ? ok("state = running\n") : { status: 113, stdout: "", stderr: "Could not find service" };
       return ok();
     },
@@ -97,9 +97,9 @@ test("HEY-179: the program rewrites an instance plist that lacks the release's v
   const mac = stale("darwin");
   assert.equal(mac.code(), 0);
   assert.ok(mac.files.get(mac.unit.path)?.includes(REFUSED_EXIT_ENV));
-  assert.ok(mac.calls.some((call) => call.startsWith("launchctl bootout") && call.endsWith("io.github.agent-org.instance")));
-  assert.ok(mac.calls.some((call) => call.startsWith("launchctl bootstrap") && call.endsWith("io.github.agent-org.instance.plist")));
-  assert.ok(mac.out.includes("loaded io.github.agent-org.instance again from its new plist"));
+  assert.ok(mac.calls.some((call) => call.startsWith("launchctl bootout") && call.endsWith("io.github.atomaut.instance")));
+  assert.ok(mac.calls.some((call) => call.startsWith("launchctl bootstrap") && call.endsWith("io.github.atomaut.instance.plist")));
+  assert.ok(mac.out.includes("loaded io.github.atomaut.instance again from its new plist"));
 });
 
 test("HEY-179: the program rewrites a systemd unit that lacks the release's line and reloads the manager (systemd)", () => {
@@ -107,7 +107,7 @@ test("HEY-179: the program rewrites a systemd unit that lacks the release's line
   assert.equal(box.code(), 0);
   assert.ok(box.files.get(box.unit.path)?.includes("EnvironmentFile=-%h/.config/agent-org/claude.env"));
   assert.ok(box.calls.includes("systemctl --user daemon-reload"));
-  assert.match(box.out.join("\n"), /rewrote .*agent-org-instance\.service/);
+  assert.match(box.out.join("\n"), /rewrote .*atomaut-instance.service/);
 });
 
 test("HEY-179: the program exits 1 with the reason on stderr when it is not told where the update came from", () => {

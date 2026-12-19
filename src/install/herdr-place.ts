@@ -1,7 +1,7 @@
 // @ts-check
 // module: where the herdr server of the tickets session runs -- in its own service, inside the instance's, or somewhere else (A11-169)
 //
-// HERDR HOLDS EVERY WORKER'S PANE, so what a restart of the instance reaches depends on where its server sits. In `agent-org-herdr.service` (launchd: `io.github.agent-org.herdr`) a restart of the
+// HERDR HOLDS EVERY WORKER'S PANE, so what a restart of the instance reaches depends on where its server sits. In `atomaut-herdr.service` (launchd: `io.github.atomaut.herdr`) a restart of the
 // instance, the ui or the terminal never touches it. Inside the instance's cgroup (a server an older instance started itself) it dies with the instance, and so does every pane. In the transient
 // scope the older `systemd-run` branch made, it survives a restart but was started BY the instance and carried the instance's working directory. `doctor` and `start herdr` read the place
 // from /proc and systemd on Linux and from `ps` and launchd on macOS. Where the answer cannot be read it is `unknown`, and `unknown` is never read as the unit.
@@ -22,8 +22,8 @@ export type HerdrPlace =
 export type Proc = { pid: number; argv: readonly string[] };
 
 /** The units the place is judged against: their names in the service manager. */
-export const HERDR_UNIT = { systemd: "agent-org-herdr.service", launchd: "io.github.agent-org.herdr" } as const;
-const INSTANCE_UNIT = { systemd: "agent-org-instance.service", launchd: "io.github.agent-org.instance" } as const;
+export const HERDR_UNIT = { systemd: "atomaut-herdr.service", launchd: "io.github.atomaut.herdr" } as const;
+const INSTANCE_UNIT = { systemd: "atomaut-instance.service", launchd: "io.github.atomaut.instance" } as const;
 
 /** Every read the place check makes, each injected, so a test drives it without a host. */
 export type PlaceReads = Readonly<{

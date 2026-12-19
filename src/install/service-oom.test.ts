@@ -26,7 +26,7 @@ function textOf(name: ServiceName, services: Parameters<typeof unitFor>[1]): str
 function installed(names: readonly string[], platform: "linux" | "darwin" = "linux") {
   const home = tmpDir("service-oom-");
   const stub = stubServices(home, {}, platform);
-  for (const name of names) stub.files.set(serviceFile(home, `agent-org-${name}.service`), "[Service]\n");
+  for (const name of names) stub.files.set(serviceFile(home, `atomaut-${name}.service`), "[Service]\n");
   return { ...stub, home };
 }
 
@@ -74,7 +74,7 @@ test("HEY-143: herdr starts though a running slice's caps cannot be lifted", asy
   const made = stubServices(tmpDir("service-oom-"));
   const run = (file: string, args: string[]) => (args.includes("set-property") ? { status: 1, stdout: "", stderr: "Access denied" } : made.services.run(file, args));
   await startService("herdr", { ...made.services, run });
-  assert.deepEqual(made.calls.slice(-1), ["systemctl --user start agent-org-herdr.service"]);
+  assert.deepEqual(made.calls.slice(-1), ["systemctl --user start atomaut-herdr.service"]);
 });
 
 test("HEY-141: a host installed earlier gets the slice and a reload, its units left to the migration, and no start or restart", () => {
@@ -83,7 +83,7 @@ test("HEY-141: a host installed earlier gets the slice and a reload, its units l
   const weights = serviceFile(made.home, "agent.slice.d", "50-agent-org-weights.conf");
   assert.deepEqual(keepRunsSlice(made.services), [slice, weights]);
   assert.equal(made.files.get(slice), RUNS_SLICE_TEXT);
-  assert.equal(made.files.get(serviceFile(made.home, "agent-org-herdr.service")), "[Service]\n", "the unit itself is not rewritten");
+  assert.equal(made.files.get(serviceFile(made.home, "atomaut-herdr.service")), "[Service]\n", "the unit itself is not rewritten");
   assert.deepEqual(made.calls, ["systemctl --user daemon-reload", LIFT, WEIGH]);
   made.calls.length = 0;
   assert.deepEqual(keepRunsSlice(made.services), [], "the next update writes nothing");
@@ -131,8 +131,8 @@ test("HEY-141: the update's migration rewrites an installed host's board units w
   const made = installed(["herdr", "instance", "ui"]);
   const services = { ...made.services, toolRoot: join(made.home, "tool", "current") };
   migrateInstall({ oldRoot: join(made.home, "tool", "versions", "v0.1.0"), tool: join(made.home, "tool"), home: made.home, env: services.env, services, hostPath: join(made.home, ".agent-org", "host.json"), binDir: made.home });
-  for (const name of ["herdr", "instance", "ui"]) assert.match(made.files.get(serviceFile(made.home, `agent-org-${name}.service`))!, /^OOMScoreAdjust=100$/m, name);
-  assert.match(made.files.get(serviceFile(made.home, "agent-org-herdr.service"))!, /^OOMPolicy=continue$/m);
+  for (const name of ["herdr", "instance", "ui"]) assert.match(made.files.get(serviceFile(made.home, `atomaut-${name}.service`))!, /^OOMScoreAdjust=100$/m, name);
+  assert.match(made.files.get(serviceFile(made.home, "atomaut-herdr.service"))!, /^OOMPolicy=continue$/m);
   assert.deepEqual(made.calls.filter((call) => /restart|start|stop/.test(call) && call.includes("herdr")), []);
 });
 
@@ -147,7 +147,7 @@ test("HEY-141: the update writes the slice and says so, and a refused reload is 
   const rig = updateFixture();
   rig.release("0.1.0");
   const stub = stubServices(rig.home);
-  stub.files.set(serviceFile(rig.home, "agent-org-herdr.service"), "[Service]\n");
+  stub.files.set(serviceFile(rig.home, "atomaut-herdr.service"), "[Service]\n");
   update({ version: undefined, channel: "release" }, rig.deps({ ...runsSliceWiring(stub.services) }));
   assert.ok(rig.said.some((line) => line.startsWith("atomaut update: wrote the slice the runs are accounted in: ")), rig.said.join("\n"));
   assert.ok(stub.files.has(serviceFile(rig.home, "agent-org-runs.slice")));

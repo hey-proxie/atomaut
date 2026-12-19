@@ -18,7 +18,7 @@
 # with no limit on the tries (`StartLimitIntervalSec=0`), until the exposure is there. `After=` the instance service is the order the board's own serves are put back in.
 Description=a11ign: serve the event receiver's loopback port at its Tailscale Funnel path (a11ign/a11ign#5197)
 Wants=@@prefix@@event-receiver.service
-After=network-online.target tailscaled.service @@prefix@@event-receiver.service agent-org-instance.service
+After=network-online.target tailscaled.service @@prefix@@event-receiver.service atomaut-instance.service
 StartLimitIntervalSec=0
 
 [Service]

@@ -130,10 +130,10 @@ function assertMovesWithoutRestart(upkeep: ReturnType<typeof world>, terminal: s
 
 test("A11-184: a terminal that refuses to restart is a failure with the command to run; the move stands", () => {
   const upkeep = world({ ref: null });
-  const deps = { ...upkeep.deps, restartTerminal: () => { throw new Error("systemctl --user restart agent-org-terminal.service failed: no\nmore"); } };
+  const deps = { ...upkeep.deps, restartTerminal: () => { throw new Error("systemctl --user restart atomaut-terminal.service failed: no\nmore"); } };
   const { said, failed } = herdrUpkeep(deps);
   assert.deepEqual(said, ["moved the herdr plugin devswha/herdr-web-ui from @35bf28fa to v0.4.13"]);
-  assert.deepEqual(failed, ["the herdr web ui moved, but the terminal service did not restart: systemctl --user restart agent-org-terminal.service failed: no. Run `atomaut start terminal`"]);
+  assert.deepEqual(failed, ["the herdr web ui moved, but the terminal service did not restart: systemctl --user restart atomaut-terminal.service failed: no. Run `atomaut start terminal`"]);
 });
 
 test("A11-184: a remote with only main, a pre-release and `latest` moves nothing and logs the refusal", () => {

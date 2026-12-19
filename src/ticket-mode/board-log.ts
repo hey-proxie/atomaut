@@ -47,14 +47,18 @@ export const FILE_LINES = 5_000;
 const RUN_TIMEOUT_MS = 10_000;
 const RUN_MAX_BUFFER = 64 * 1024 * 1024;
 
-const UNITS: Readonly<Record<string, LogUnit>> = { "agent-org-instance.service": "instance", "agent-org-watchdog.service": "watchdog" };
+/** The units the board reads its own log from, old-named and new: the journal keeps the history a host wrote before its units took the tool's name. */
+const UNITS: Readonly<Record<string, LogUnit>> = {
+  "atomaut-instance.service": "instance", "agent-org-instance.service": "instance",
+  "atomaut-watchdog.service": "watchdog", "agent-org-watchdog.service": "watchdog",
+};
 
 /** The instance's own prefix (`pool-state.ts`'s `log`), and the ISO time the watchdog's `log` puts first (`watchdog.ts`). */
 const INSTANCE_PREFIX = /^ticket:serve: /;
 const LEADING_ISO = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z) /;
 
-/** systemd's lines that say only that the watchdog's timer ran. */
-const TIMER_ROUTINE = /^(?:(?:Starting|Finished) agent-org-watchdog\.service\b|agent-org-watchdog\.service: Consumed )/;
+/** systemd's lines that say only that the watchdog's timer ran, under either name: the old-named unit's history is in the journal too. */
+const TIMER_ROUTINE = /^(?:(?:Starting|Finished) (?:atomaut|agent-org)-watchdog\.service\b|(?:atomaut|agent-org)-watchdog\.service: Consumed )/;
 
 /** The first line of `text` that says something. PURE. */
 const firstLine = (text: string): string => text.split("\n").map((line) => line.trim()).find((line) => line !== "") ?? "";

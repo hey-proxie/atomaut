@@ -35,7 +35,7 @@ import type { ServiceName, ServiceState } from "./service.ts";
 
 const NOW = Date.parse("2026-10-18T10:00:00.000Z");
 /** Where a herdr server runs on a host that has moved it (A11-169): its own service. */
-const UNIT_PLACE: HerdrPlace = { kind: "unit", where: "/user.slice/agent-org-herdr.service" };
+const UNIT_PLACE: HerdrPlace = { kind: "unit", where: "/user.slice/atomaut-herdr.service" };
 const HOUR = 3600e3;
 const TERMINAL = "http://127.0.0.1:7318/?ws={workspace}&pane={pane}&view=terminal";
 // The provider blocks (A11-144): the tracker and the exposure named, each with its own settings, so no alias is read.
@@ -345,7 +345,7 @@ test("doctor checks the pinned pnpm install and update run, names the runner, an
 
 // A11-67: a unit systemd refuses is a failure with systemd's reason, not a "stopped" service.
 test("doctor reports a unit systemd loads as bad-setting, with the line it refused, and start as the fix", async () => {
-  const reason = "systemd reads agent-org-instance.service as bad-setting: agent-org-instance.service:6: WorkingDirectory= path is not absolute";
+  const reason = "systemd reads atomaut-instance.service as bad-setting: atomaut-instance.service:6: WorkingDirectory= path is not absolute";
   const checks = byName(await diagnose(deps({ unitProblem: (name) => (name === "instance" ? reason : null), serviceState: () => "stopped" })));
   assert.equal(checks["instance service"].ok, false);
   assert.equal(checks["instance service"].detail, reason);
@@ -488,13 +488,13 @@ test("A11-90: doctor passes an install at the newest release, one no update has 
 const MOVE = "run `atomaut start herdr --move` at a quiet moment: it stops the server that runs outside the unit and starts the unit (every pane restarts once)";
 const scopeOf = async (over: Partial<DoctorDeps>) => byName(await diagnose(deps(over)))["herdr scope"];
 
-test("A11-169: herdr scope passes for a server in agent-org-herdr.service, and fails inside the instance's cgroup and in the old transient scope, each with the --move command", async () => {
+test("A11-169: herdr scope passes for a server in atomaut-herdr.service, and fails inside the instance's cgroup and in the old transient scope, each with the --move command", async () => {
   const unit = await scopeOf({});
   assert.equal(unit.ok, true);
-  assert.equal(unit.detail, "the herdr server for session tickets is in agent-org-herdr.service (/user.slice/agent-org-herdr.service), so a restart of the instance, the ui or the terminal never reaches it");
-  const inside = await scopeOf({ herdrPlace: () => ({ kind: "instance", where: "/user.slice/agent-org-instance.service" }) });
+  assert.equal(unit.detail, "the herdr server for session tickets is in atomaut-herdr.service (/user.slice/atomaut-herdr.service), so a restart of the instance, the ui or the terminal never reaches it");
+  const inside = await scopeOf({ herdrPlace: () => ({ kind: "instance", where: "/user.slice/atomaut-instance.service" }) });
   assert.equal(inside.ok, false);
-  assert.equal(inside.detail, "the herdr server for session tickets is in the instance's cgroup (/user.slice/agent-org-instance.service), the same place as the instance: a restart of the instance interrupts every worker");
+  assert.equal(inside.detail, "the herdr server for session tickets is in the instance's cgroup (/user.slice/atomaut-instance.service), the same place as the instance: a restart of the instance interrupts every worker");
   assert.equal(inside.fix, MOVE);
   const scope = await scopeOf({ herdrPlace: () => ({ kind: "elsewhere", where: "/user.slice/agent-org-herdr-tickets.scope" }) });
   assert.equal(scope.ok, false, "the old transient scope survives a restart but is not the service");

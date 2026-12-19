@@ -21,11 +21,11 @@ test("the macOS move, with launchctl and herdr stubbed, completes and reports ea
   assert.equal(await main(["start", "herdr", "--move"], services, said.console, deps), 0);
   assert.deepEqual(said.err, []);
   const [one, two, three, four, ...rest] = said.out;
-  assert.equal(one, `step 1 of 4: registered the herdr unit (launchd io.github.agent-org.herdr, ${unit.path})`);
+  assert.equal(one, `step 1 of 4: registered the herdr unit (launchd io.github.atomaut.herdr, ${unit.path})`);
   assert.equal(two, "step 2 of 4: stopped the herdr server that ran outside the unit (process group of pid 4242); herdr restores its workspaces when the unit's server is up");
-  assert.equal(three, `step 3 of 4: started the herdr unit (launchd io.github.agent-org.herdr), logging to ${unit.log}`);
+  assert.equal(three, `step 3 of 4: started the herdr unit (launchd io.github.atomaut.herdr), logging to ${unit.log}`);
   assert.equal(four, `step 4 of 4: the herdr server for session work answers in the unit (${IN_UNIT.where})`);
-  assert.equal(rest.at(-1), "moved herdr into its service: the server for session work runs in io.github.agent-org.herdr, and herdr restores its workspaces in it");
+  assert.equal(rest.at(-1), "moved herdr into its service: the server for session work runs in io.github.atomaut.herdr, and herdr restores its workspaces in it");
   const stop = calls.indexOf("herdr --session work server stop");
   const bootstrap = calls.findIndex((call) => call.startsWith("launchctl bootstrap gui/501 "));
   assert.ok(stop >= 0 && bootstrap > stop, `the outside server is stopped, then launchd bootstraps the unit: ${calls.join(" | ")}`);
@@ -36,7 +36,7 @@ test("a move on a server already in the unit says it stopped nothing, and a unit
   files.set(unit.path, "registered earlier");
   const said: string[] = [];
   await startHerdr({ move: true }, deps, (line) => said.push(line));
-  assert.equal(said[0], `step 1 of 4: registered the herdr unit (launchd io.github.agent-org.herdr, already registered at ${unit.path})`);
+  assert.equal(said[0], `step 1 of 4: registered the herdr unit (launchd io.github.atomaut.herdr, already registered at ${unit.path})`);
   assert.equal(said[1], "step 2 of 4: no herdr server ran outside the unit, so none was stopped");
   assert.match(said[3], /^step 4 of 4: the herdr server for session work answers in the unit/);
 });
@@ -71,7 +71,7 @@ test("a plain start of herdr prints no steps and does not wait for the server to
   const { deps } = mac({ from: { kind: "none" }, afterStart: { kind: "none" } });
   const said: string[] = [];
   const started = await startHerdr({ move: false }, deps, (line) => said.push(line));
-  assert.equal(started.id, "io.github.agent-org.herdr");
+  assert.equal(started.id, "io.github.atomaut.herdr");
   assert.deepEqual(said, []);
 });
 

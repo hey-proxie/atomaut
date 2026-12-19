@@ -969,7 +969,7 @@ function herdrPlaceOf(settings: TicketSettings | null, instanceState: ServiceSta
 }
 
 /**
- * Where the herdr server of the tickets session runs (A11-169). It passes in `agent-org-herdr.service`, where a restart of the instance, the ui or the terminal never reaches it. It fails inside
+ * Where the herdr server of the tickets session runs (A11-169). It passes in `atomaut-herdr.service`, where a restart of the instance, the ui or the terminal never reaches it. It fails inside
  * the instance's cgroup (a restart of the instance ends every worker) and in the old transient scope, with the `--move` that fixes both. Checked only when the instance is registered and a host file
  * names the session.
  */
@@ -989,7 +989,7 @@ function herdrScopeRow(place: HerdrPlace, { session, registered }: { session: st
     return registered ? ok(name, `no herdr server runs for session ${session} yet; the herdr service is registered and starts it`)
       : withRepair(failed(name, `no herdr server runs for session ${session}, and the herdr service is not registered`, "run `atomaut start herdr`"), startRepair(deps, "herdr", "not-registered"));
   }
-  if (place.kind === "unit") return ok(name, `the herdr server for session ${session} is in agent-org-herdr.service (${place.where}), so a restart of the instance, the ui or the terminal never reaches it`);
+  if (place.kind === "unit") return ok(name, `the herdr server for session ${session} is in atomaut-herdr.service (${place.where}), so a restart of the instance, the ui or the terminal never reaches it`);
   const where = place.kind === "instance" ? `the instance's cgroup (${place.where}), the same place as the instance: a restart of the instance interrupts every worker`
     : `${place.where}, a scope the instance started: it survives a restart but is not the service, and carries the instance's working directory`;
   return withRepair(failed(name, `the herdr server for session ${session} is in ${where}`, MOVE_HERDR), toolRepair(deps, ["start", "herdr", "--move"], "restart"));
@@ -1055,7 +1055,7 @@ function drawChecks(settings: TicketSettings | null, deps: DoctorDeps): Check[] 
 const HEALTH_FIXES: Readonly<Record<HealthFlag["figure"], string>> = {
   loop: "`GET /api/health` names the calls that held the loop (`blocking`); a synchronous `gh` or `git` on the board's thread is the usual one",
   calls: "a service that fails one call in a hundred is sick or unreachable from this machine; `ticket:serve` says each failure in its log",
-  watchdog: "the watchdog's record is `tickets/watchdog.json` in the state directory; each restart is a line of the watchdog's log (`journalctl --user -u agent-org-watchdog` on Linux, `~/.agent-org/logs/watchdog.log` on macOS) with the figure that tripped it",
+  watchdog: "the watchdog's record is `tickets/watchdog.json` in the state directory; each restart is a line of the watchdog's log (`journalctl --user -u atomaut-watchdog` on Linux, `~/.agent-org/logs/watchdog.log` on macOS) with the figure that tripped it",
   reviewers: "each restart is a line of the board's reviewer log (`board_log kind=reviewer`) that says a fresh reviewer was started; a restart followed by a review from the first reviewer is a false end (A11-519)",
 };
 

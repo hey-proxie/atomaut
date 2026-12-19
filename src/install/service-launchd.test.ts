@@ -10,7 +10,7 @@ const done = (stdout = ""): RunResult => ({ status: 0, stdout, stderr: "" });
 const absent: RunResult = { status: 113, stdout: "", stderr: "Could not find service" };
 /** What launchctl says to a bootstrap of a label that is still in the domain, root advice and all. */
 const BOOTSTRAP_5: RunResult = { status: 5, stdout: "", stderr: "Bootstrap failed: 5: Input/output error\nTry re-running the command as root for richer errors.\n" };
-const LABEL = "io.github.agent-org.instance";
+const LABEL = "io.github.atomaut.instance";
 const TARGET = `gui/501/${LABEL}`;
 
 type Launchd = Readonly<{
@@ -125,7 +125,7 @@ test("a bootout that fails for another reason stops the registration, saying whi
   files.set(plist, "an older plist");
   await assert.rejects(startService("instance", services), (err: Error) => {
     assert.ok(err instanceof ServiceRefusal);
-    assert.match(err.message, /^the instance service \(io\.github\.agent-org\.instance\) did not load: launchctl bootout /);
+    assert.match(err.message, /^the instance service \(io\.github\.atomaut\.instance\) did not load: launchctl bootout /);
     assert.match(err.message, /Boot-out failed: 1: Operation not permitted/);
     return true;
   });
@@ -221,7 +221,7 @@ test("a failed enable, kickstart and disable each name the service and their own
   await assert.rejects(startService("instance", enable.services), (err: Error) =>
     err.message === `the instance service (${LABEL}) could not be enabled: launchctl enable ${TARGET} failed: Enable failed. To fix it by hand, run: launchctl enable ${TARGET}`);
   const kickstart = mac({ loaded: true, answers: { kickstart: { status: 113, stdout: "", stderr: "Could not find service\n" } } });
-  assert.throws(() => runAutoUpdateNow(kickstart.services), (err: Error) => err.message.startsWith("the auto-update service (io.github.agent-org.auto-update) did not restart: launchctl kickstart gui/501/io.github.agent-org.auto-update failed: Could not find service."));
+  assert.throws(() => runAutoUpdateNow(kickstart.services), (err: Error) => err.message.startsWith("the auto-update service (io.github.atomaut.auto-update) did not restart: launchctl kickstart gui/501/io.github.atomaut.auto-update failed: Could not find service."));
   const disable = mac({ loaded: true, answers: { disable: { status: 1, stdout: "", stderr: "Disable failed\n" } } });
   await assert.rejects(stopService("instance", { ...disable.services, exists: () => true }), (err: Error) =>
     err.message === `the instance service (${LABEL}) could not be disabled: launchctl disable ${TARGET} failed: Disable failed. To fix it by hand, run: launchctl disable ${TARGET}`);
