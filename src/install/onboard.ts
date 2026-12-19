@@ -546,7 +546,7 @@ async function runPluginSteps({ options, host, tickets, planned, answered, clone
   deps: Session): Promise<Record<string, Record<string, unknown>>> {
   const providers = plannedProviders({ host, tickets, planned, catalog: deps.catalog() });
   sayDisabled(providers, existing, deps);
-  const stateDir = typeof host.stateDir === "string" ? host.stateDir : join(deps.home, ".local", "state", "agent-org");
+  const stateDir = typeof host.stateDir === "string" ? host.stateDir : join(deps.home, ".local", "state", "atomaut");
   const pluginDeps: PluginDeps = { env: deps.env, stateDir, log: (line) => deps.say.note(line), fetch: (input, init) => deps.fetch(input, init),
     exec: deps.exec, execAsync: (file, args, options) => Promise.resolve(deps.exec(file, args, options)), readFile: deps.readFile, mode: realMode, probe: realProbe, messaging: messagingHelpers(), pick: "assigned", clones, policy: corePolicy(),
     publishing: publishingHelpers(), reviewing: gateHelpers(), rows: coreRowsHelpers, place: realPlace };

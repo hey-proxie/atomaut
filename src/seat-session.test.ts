@@ -69,9 +69,9 @@ test("the process's own answer, from the test run's fixture host, is `org` and i
 test("a ticket host's liaison transcripts are the Claude Code project folder of its own folder, and nowhere else", () => {
   const ticketHost = JSON.stringify({ clones: {}, tickets: { herdrSession: "work" } });
   const env = { ATOMAUT_HOST: "/h/host.json", HOME: "/Users/dan" };
-  assert.equal(liaisonTranscripts({ env, read: () => ticketHost }), "/Users/dan/.claude/projects/-Users-dan--local-state-agent-org-liaison");
+  assert.equal(liaisonTranscripts({ env, read: () => ticketHost }), "/Users/dan/.claude/projects/-Users-dan--local-state-atomaut-liaison");
   assert.equal(liaisonTranscripts({ env: { ...env, CLAUDE_CONFIG_DIR: "/Users/dan/.claude-work" }, read: () => ticketHost }),
-    "/Users/dan/.claude-work/projects/-Users-dan--local-state-agent-org-liaison");
+    "/Users/dan/.claude-work/projects/-Users-dan--local-state-atomaut-liaison");
   const ownState = JSON.stringify({ clones: {}, stateDir: "/srv/state", tickets: {} });
   assert.equal(liaisonTranscripts({ env, read: () => ownState }), "/Users/dan/.claude/projects/-srv-state-liaison");
 });
@@ -79,5 +79,5 @@ test("a ticket host's liaison transcripts are the Claude Code project folder of 
 test("a host with a project, or no host file, keeps the machine-wide transcript search", () => {
   assert.equal(liaisonTranscripts({ env: { ATOMAUT_HOST: "/h/host.json", HOME: "/Users/dan" }, read: () => JSON.stringify({ primary: "app", clones: {}, tickets: {} }) }), undefined);
   assert.equal(liaisonTranscripts({ env: {} }), undefined);
-  assert.equal(claudeProjectFolder("/Users/dan/.local/state/agent-org/liaison"), "-Users-dan--local-state-agent-org-liaison");
+  assert.equal(claudeProjectFolder("/Users/dan/.local/state/atomaut/liaison"), "-Users-dan--local-state-atomaut-liaison");
 });

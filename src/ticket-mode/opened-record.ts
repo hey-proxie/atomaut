@@ -53,7 +53,7 @@ export function recordOpenedPull(ticketDir: string, pull: OpenedPull): void {
 }
 
 /** The board's own state directory on this machine: where a test must never write. The account's home, not `HOME`, which a test run replaces (A11-587). */
-const liveStateDir = (): string => join(userInfo().homedir, ".local", "state", "agent-org");
+const liveStateDir = (): string => join(userInfo().homedir, ".local", "state", "atomaut");
 
 /** Whether `path` is the live state directory or inside it. */
 function insideLiveState(path: string): boolean {

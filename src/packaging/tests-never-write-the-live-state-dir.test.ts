@@ -1,5 +1,5 @@
 /**
- * A11-550: A TEST NEVER REACHES THE BOARD'S LIVE STATE DIRECTORY (`~/.local/state/agent-org`), where the queue, each ticket's folder and its record of the pull requests a run opened are kept. A fixture address written there is watched by the board as
+ * A11-550: A TEST NEVER REACHES THE BOARD'S LIVE STATE DIRECTORY (`~/.local/state/atomaut`), where the queue, each ticket's folder and its record of the pull requests a run opened are kept. A fixture address written there is watched by the board as
  * the run's own (A11-495, 2026-12-05). Two things hold it, as A11-84 holds the bin directory: `recordOpenedPull` refuses a ticket folder inside the live state directory while `ATOMAUT_UNDER_TEST` is set (the rstest config sets it for every
  * worker and child), and this file, which reads the test source and fails on a test that BUILDS the live path from the machine's home directory.
  *
@@ -16,8 +16,8 @@ import { stripComments } from "@hey-proxie/toolchain/lib/source-text";
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "..");
 const TOOL_ROOT = dirname(SRC);
 
-/** The machine's home directory, then on the same line the live state directory, written out or as the segments of a `join`: the path a test builds to reach it. */
-const BUILDS_LIVE_STATE = /(?:\bhomedir\s*\(|process\.env\.(?:HOME|USERPROFILE)\b|process\.env\[\s*["'](?:HOME|USERPROFILE)["']\s*\])[^;\n]{0,120}?(?:\.local\/state\/agent-org|["']state["']\s*,\s*["']agent-org["'])/;
+/** The machine's home directory, then on the same line the live state directory, written out or as the segments of a `join`: the path a test builds to reach it. The old spelling is the stale directory a test must not reach either. */
+const BUILDS_LIVE_STATE = /(?:\bhomedir\s*\(|process\.env\.(?:HOME|USERPROFILE)\b|process\.env\[\s*["'](?:HOME|USERPROFILE)["']\s*\])[^;\n]{0,120}?(?:\.local\/state\/(?:agent-org|atomaut)|["']state["']\s*,\s*["'](?:agent-org|atomaut)["'])/;
 /** The test that builds the live path to see the tripwire refuse it. */
 const TRIPWIRE_TEST = "src/ticket-mode/opened-record.test.ts";
 /** This file, whose fixture sources name the live path inside strings. */
@@ -52,16 +52,17 @@ test("A11-550: no test file builds the board's live state directory from the mac
 });
 
 test("A11-550 POSITIVE CONTROL: a fixture source that names the live state directory and takes the machine's home is flagged, in each way of writing it", () => {
-  assert.equal(reachesLiveState("import { homedir } from \"node:os\";\nconst live = join(homedir(), \".local/state/agent-org\");\n"), true);
-  assert.equal(reachesLiveState("const live = join(homedir(), \".local\", \"state\", \"agent-org\", \"tickets\");\n"), true);
-  assert.equal(reachesLiveState("const live = `${process.env.HOME}/.local/state/agent-org/tickets`;\n"), true);
-  assert.equal(reachesLiveState("const live = join(process.env[\"HOME\"] ?? \"\", \".local\", 'state', 'agent-org');\n"), true);
+  assert.equal(reachesLiveState("import { homedir } from \"node:os\";\nconst live = join(homedir(), \".local/state/atomaut\");\n"), true);
+  assert.equal(reachesLiveState("const live = join(homedir(), \".local\", \"state\", \"atomaut\", \"tickets\");\n"), true);
+  assert.equal(reachesLiveState("const live = `${process.env.HOME}/.local/state/atomaut/tickets`;\n"), true);
+  assert.equal(reachesLiveState("const live = join(process.env[\"HOME\"] ?? \"\", \".local\", 'state', 'atomaut');\n"), true);
+  assert.equal(reachesLiveState("const live = join(homedir(), \".local/state/agent-org\");\n"), true, "the old spelling is the stale directory, which a test must not reach either");
 });
 
 test("A11-550 CONTROL: a path written out as text, a temporary state directory, and a comment that names the live one are not flagged", () => {
   assert.equal(reachesLiveState("const prompt = \"asking to trust /home/agent/.local/state/agent-org/tickets/A11-467\";\n"), false, "text a test matches is not a path it reaches");
   assert.equal(reachesLiveState("const state = join(tmpDir(\"state-\"), \"tickets\");\nconst home = homedir();\n"), false, "the home directory alone is not the live state");
-  assert.equal(reachesLiveState("// join(homedir(), \".local/state/agent-org\") is the live one, which a test must not use\ntest(\"x\", () => {});\n"), false);
+  assert.equal(reachesLiveState("// join(homedir(), \".local/state/atomaut\") is the live one, which a test must not use\ntest(\"x\", () => {});\n"), false);
 });
 
 test("A11-550: the walk reads today's test files, so the guard is a reading of the tree and not a list kept by hand", () => {

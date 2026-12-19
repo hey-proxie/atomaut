@@ -20,8 +20,8 @@ test("only `clones` is required, every repository in it is offered, and every ot
   assert.equal(settings.port, 4747);
   assert.equal(settings.uiPort, 4748);
   assert.equal(settings.herdrSession, "tickets", "never the org's own session");
-  assert.equal(settings.stateDir, "/home/me/.local/state/agent-org");
-  assert.equal(settings.worktreeRoot, "/home/me/.local/state/agent-org/tickets/worktrees");
+  assert.equal(settings.stateDir, "/home/me/.local/state/atomaut");
+  assert.equal(settings.worktreeRoot, "/home/me/.local/state/atomaut/tickets/worktrees");
   assert.equal(settings.providers.blocks.tracker.settings.key.value, undefined, "the key is the tracker plugin's: the block holds none, and the plugin defaults it to the Keychain service");
 });
 

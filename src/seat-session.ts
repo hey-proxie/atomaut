@@ -92,7 +92,7 @@ export function liaisonTranscripts({ env = process.env, read = (path: string) =>
   const host = parsedHostFile(path, read) as { stateDir?: unknown };
   if (!hasTicketOnlyShape(host)) return undefined;
   const home = env.HOME ?? "";
-  const stateDir = typeof host.stateDir === "string" ? host.stateDir : join(home, ".local", "state", "agent-org");
+  const stateDir = typeof host.stateDir === "string" ? host.stateDir : join(home, ".local", "state", "atomaut");
   return join(env.CLAUDE_CONFIG_DIR ?? join(home, ".claude"), "projects", claudeProjectFolder(join(stateDir, "liaison")));
 }
 

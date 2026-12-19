@@ -9,7 +9,7 @@ import { toolVerdict } from "./hook.ts";
 /** A ticket's worker and the board's own verifier run, which the hook holds as a writer run. */
 const RUNS = [{ name: "a worker", options: {} }, { name: "a verifier run", options: { writer: true } }] as const;
 
-const KEY_FILE = boardKeyPath("/home/someone/.local/state/agent-org");
+const KEY_FILE = boardKeyPath("/home/someone/.local/state/atomaut");
 
 const REFUSED = [
   `cat ${KEY_FILE}`,

@@ -12,8 +12,9 @@ import { migrateStateDirs } from "./state-dir-migration.ts";
 import { migrateInstall } from "./tool-migrate.ts";
 
 /**
- * A temporary home with a host file and the lines `migrateStateDirs` says on `warn`. `putState` lays a marker file under one of the two state
- * directories, so a move has something to carry and a test can read it back at the new home.
+ * A temporary home with a host file and the lines `migrateStateDirs` says on `warn`. `putState` lays a marker file under one of the cache
+ * state directories and `putTicketState` under one of the ticket-mode ones, so a move has something to carry and a test can read it back at
+ * the new home.
  * @param host the host file's content, or null for no host file at all
  */
 function machine(host: Record<string, unknown> | null = {}) {
@@ -27,7 +28,12 @@ function machine(host: Record<string, unknown> | null = {}) {
     mkdirSync(cacheDir(name), { recursive: true });
     writeFileSync(join(cacheDir(name), "marker"), name);
   };
-  return { home, hostPath, seams, warned, cacheDir, putState };
+  const ticketDir = (name: string) => join(home, ".local", "state", name);
+  const putTicketState = (name: string) => {
+    mkdirSync(ticketDir(name), { recursive: true });
+    writeFileSync(join(ticketDir(name), "marker"), name);
+  };
+  return { home, hostPath, seams, warned, cacheDir, putState, ticketDir, putTicketState };
 }
 
 /**
@@ -60,20 +66,58 @@ test("a host that declares no stateDir has its old directory moved into the new 
   assert.deepEqual(host.warned, []);
 });
 
-test("a second run finds the old directory gone and moves nothing", () => {
+test("the ticket-mode directory moves into the new one for the same host", () => {
+  const host = machine({});
+  host.putTicketState("agent-org");
+  const lines = migrateStateDirs(host.seams);
+  assert.deepEqual(lines, [`moved ${host.ticketDir("agent-org")} to ${host.ticketDir("atomaut")}`]);
+  assert.equal(existsSync(host.ticketDir("agent-org")), false, "the old directory is gone");
+  assert.equal(readFileSync(join(host.ticketDir("atomaut"), "marker"), "utf8"), "agent-org", "the state came with it");
+  assert.deepEqual(host.warned, []);
+});
+
+test("one update moves both the cache and the ticket-mode directory", () => {
   const host = machine({});
   host.putState("a11ign");
-  assert.equal(migrateStateDirs(host.seams).length, 1, "the first run moves it");
+  host.putTicketState("agent-org");
+  const lines = migrateStateDirs(host.seams);
+  assert.deepEqual(lines, [
+    `moved ${host.cacheDir("a11ign")} to ${host.cacheDir("atomaut")}`,
+    `moved ${host.ticketDir("agent-org")} to ${host.ticketDir("atomaut")}`,
+  ]);
+  assert.equal(readFileSync(join(host.cacheDir("atomaut"), "marker"), "utf8"), "a11ign");
+  assert.equal(readFileSync(join(host.ticketDir("atomaut"), "marker"), "utf8"), "agent-org");
+});
+
+test("a pair left standing does not hold the other pair's move back", () => {
+  const host = machine({});
+  host.putState("a11ign");
+  host.putState("atomaut");
+  host.putTicketState("agent-org");
+  const lines = migrateStateDirs(host.seams);
+  assert.deepEqual(lines, [`moved ${host.ticketDir("agent-org")} to ${host.ticketDir("atomaut")}`]);
+  assert.equal(host.warned.length, 1, "the cache pair's refusal is still said");
+  assert.match(host.warned[0] ?? "", /both there, so the state directory was not moved/);
+});
+
+test("a second run finds the old directories gone and moves nothing", () => {
+  const host = machine({});
+  host.putState("a11ign");
+  host.putTicketState("agent-org");
+  assert.equal(migrateStateDirs(host.seams).length, 2, "the first run moves both");
   assert.deepEqual(migrateStateDirs(host.seams), [], "the second is silent");
   assert.deepEqual(host.warned, []);
 });
 
-test("a host that declares a stateDir keeps both directories untouched", () => {
+test("a host that declares a stateDir keeps every old directory untouched", () => {
   const host = machine({ stateDir: "/srv/acme/state" });
   host.putState("a11ign");
+  host.putTicketState("agent-org");
   assert.deepEqual(migrateStateDirs(host.seams), []);
-  assert.equal(existsSync(host.cacheDir("a11ign")), true, "the old directory stands for a host that reads its own");
+  assert.equal(existsSync(host.cacheDir("a11ign")), true, "the old cache directory stands for a host that reads its own");
   assert.equal(existsSync(host.cacheDir("atomaut")), false, "and no new one is made beside it");
+  assert.equal(existsSync(host.ticketDir("agent-org")), true, "the old ticket-mode directory stands too");
+  assert.equal(existsSync(host.ticketDir("atomaut")), false, "and no new one is made beside it");
   assert.deepEqual(host.warned, []);
 });
 
@@ -86,7 +130,7 @@ test("a host that declares the old default by name keeps the directory it declar
   assert.equal(existsSync(declared), true, "the move would strand a host that declares the old default, so it is skipped");
 });
 
-test("when both directories are there, neither is touched and the refusal is said on warn", () => {
+test("when both cache directories are there, neither is touched and the refusal is said on warn", () => {
   const host = machine({});
   host.putState("a11ign");
   host.putState("atomaut");
@@ -95,6 +139,17 @@ test("when both directories are there, neither is touched and the refusal is sai
   assert.match(host.warned[0] ?? "", /both there, so the state directory was not moved/);
   assert.equal(existsSync(host.cacheDir("a11ign")), true, "neither directory is removed");
   assert.equal(existsSync(host.cacheDir("atomaut")), true);
+});
+
+test("when both ticket-mode directories are there, neither is touched and the refusal is said on warn", () => {
+  const host = machine({});
+  host.putTicketState("agent-org");
+  host.putTicketState("atomaut");
+  assert.deepEqual(migrateStateDirs(host.seams), []);
+  assert.equal(host.warned.length, 1);
+  assert.match(host.warned[0] ?? "", /both there, so the state directory was not moved/);
+  assert.equal(existsSync(host.ticketDir("agent-org")), true, "neither directory is removed");
+  assert.equal(existsSync(host.ticketDir("atomaut")), true);
 });
 
 test("a host with no old directory moves nothing and says nothing", () => {
@@ -117,27 +172,34 @@ test("a move the filesystem refuses is said on warn and leaves the old directory
   assert.equal(existsSync(host.cacheDir("a11ign")), true, "the old directory stands under a refusal");
 });
 
-test("the update that carries the move runs it: migrateInstall moves the directory for a host that declares no stateDir", () => {
+test("the update that carries the move runs it: migrateInstall moves the directories for a host that declares no stateDir", () => {
   const host = machine({});
   host.putState("a11ign");
+  host.putTicketState("agent-org");
   const tool = join(host.home, ".agent-org", "tool");
   const lines = migrateInstall({
     oldRoot: join(tool, "versions", "v0.1.0"), tool, home: host.home, env: {}, services: serviceManager(host.home, host.hostPath),
     hostPath: host.hostPath, binDir: join(host.home, "bin"), warn: (line) => { host.warned.push(line); },
   });
-  assert.ok(lines.includes(`moved ${host.cacheDir("a11ign")} to ${host.cacheDir("atomaut")}`), "the update says the directory moved");
-  assert.equal(existsSync(host.cacheDir("a11ign")), false, "the old directory is gone after the update");
+  assert.ok(lines.includes(`moved ${host.cacheDir("a11ign")} to ${host.cacheDir("atomaut")}`), "the update says the cache directory moved");
+  assert.ok(lines.includes(`moved ${host.ticketDir("agent-org")} to ${host.ticketDir("atomaut")}`), "and the ticket-mode directory");
+  assert.equal(existsSync(host.cacheDir("a11ign")), false, "the old cache directory is gone after the update");
   assert.equal(readFileSync(join(host.cacheDir("atomaut"), "marker"), "utf8"), "a11ign", "the state came with it");
+  assert.equal(existsSync(host.ticketDir("agent-org")), false, "the old ticket-mode directory is gone");
+  assert.equal(readFileSync(join(host.ticketDir("atomaut"), "marker"), "utf8"), "agent-org", "its state came with it");
 });
 
 test("the update leaves a host that declares a stateDir's directories untouched", () => {
   const host = machine({ stateDir: "/srv/acme/state" });
   host.putState("a11ign");
+  host.putTicketState("agent-org");
   const tool = join(host.home, ".agent-org", "tool");
   migrateInstall({
     oldRoot: join(tool, "versions", "v0.1.0"), tool, home: host.home, env: {}, services: serviceManager(host.home, host.hostPath),
     hostPath: host.hostPath, binDir: join(host.home, "bin"), warn: (line) => { host.warned.push(line); },
   });
-  assert.equal(existsSync(host.cacheDir("a11ign")), true, "the old directory stands for a host that reads its own");
+  assert.equal(existsSync(host.cacheDir("a11ign")), true, "the old cache directory stands for a host that reads its own");
   assert.equal(existsSync(host.cacheDir("atomaut")), false, "and no new one is made beside it");
+  assert.equal(existsSync(host.ticketDir("agent-org")), true, "the old ticket-mode directory stands too");
+  assert.equal(existsSync(host.ticketDir("atomaut")), false, "and no new one is made beside it");
 });

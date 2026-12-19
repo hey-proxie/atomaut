@@ -6,7 +6,7 @@ A run that is stuck on a question only a person can settle ends `needs-human`, a
 
 ```bash
 curl -sS -X POST \
-  -H "x-ticket-token: $(cat ~/.local/state/agent-org/tickets/board.key)" \
+  -H "x-ticket-token: $(cat ~/.local/state/atomaut/tickets/board.key)" \
   -H 'content-type: application/json' \
   -d '{"answer":"Keep the current wording.","who":"the chairman"}' \
   http://127.0.0.1:<port>/api/queue/<KEY>/answer

@@ -936,7 +936,7 @@ async function bundledExposure(host: Record<string, unknown>, deps: ServiceDeps)
 
 /** Loads the exposure concern of `host`'s plugins over `deps`. The person who started the service is the operator Tailscale's refusal names, so their name goes in the environment the plugin reads it from. */
 function loadExposurePlugin(host: Record<string, unknown>, deps: ServiceDeps) {
-  const stateDir = typeof host.stateDir === "string" ? host.stateDir : join(deps.home, ".local", "state", "agent-org");
+  const stateDir = typeof host.stateDir === "string" ? host.stateDir : join(deps.home, ".local", "state", "atomaut");
   const exec: PluginDeps["exec"] = (file, args) => deps.run(file, [...args]);
   const env = { ...deps.env, USER: deps.user };
   return loadActive(resolveProviders(host), defaultCatalog(), { ...realPluginDeps({ reviewing: gateHelpers(), env, stateDir, pick: "assigned" }), exec }, undefined, ["exposure"]);
