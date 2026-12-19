@@ -394,6 +394,53 @@ jobs:
             npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund
           fi
 
+  # THE RELEASE-AGE HOLD (HEY-203). The hosts install with pnpm 12, whose built-in `minimumReleaseAge` is 1440 minutes and refuses a lockfile entry published more recently (ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION). CI installs
+  # with pnpm 10, which has no such rule, so #2478 merged two entries a few hours old and every worker's `pnpm install --frozen-lockfile` failed until they aged out. This job asks the registry, for each
+  # entry a lockfile change ADDS, when it was published, and fails while one is inside the window; its error says from what time a rerun passes. `src/release-age/` is the check, and the board's clone-install
+  # sweep (`src/ticket-mode/clone-install/`) runs the same one before it installs on a host. The rule itself is not changed.
+  #
+  # IT RUNS ON EVERY EVENT AND DOES ITS WORK ONLY WHEN THE CHANGE TOUCHES `pnpm-lock.yaml` OR `ui/pnpm-lock.yaml`, for the reason `release-dry-run` gives: an untouched change is a `success` here, never a skip, and `gate` accepts `success` alone.
+  # The paths are judged against the first parent of the checked-out commit (`HEAD^1`): the base of a pull request's merge ref, of a merge-queue entry, and the previous `main` on a push. The checkout is two commits deep for that.
+  #
+  # THE CLI NEEDS `yaml` ALONE. It is installed in a scratch folder beside a copy of `src/release-age/` and `src/lib/git-env.ts`, so this job installs nothing of the repository's own tree.
+  # EXIT 2 IS THE REGISTRY NOT ANSWERING and its lines carry the network code (`ETIMEDOUT`, `ECONNRESET`), so `dependabot-auto.yml`'s `red` job reads an outage as infrastructure and reruns the job once.
+  release-age:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Does the change touch a lockfile?
+        id: touched
+        run: |
+          set -euo pipefail
+          changed=$(git diff --name-only HEAD^1 HEAD)
+          echo "changed paths:"
+          echo "$changed"
+          if grep -q -E '^(ui/)?pnpm-lock\.yaml$' <<<"$changed"; then
+            echo "touched=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "touched=false" >> "$GITHUB_OUTPUT"
+            echo "no lockfile changed: nothing new to hold for the release-age window"
+          fi
+      - uses: actions/setup-node@v7
+        if: steps.touched.outputs.touched == 'true'
+        with:
+          node-version: 24.21.0
+      - name: Every entry a lockfile adds is older than the release-age window
+        if: steps.touched.outputs.touched == 'true'
+        run: |
+          set -euo pipefail
+          tool="$RUNNER_TEMP/release-age"
+          mkdir -p "$tool/src/release-age" "$tool/src/lib"
+          cp src/release-age/release-age.ts src/release-age/release-age-cli.ts "$tool/src/release-age/"
+          cp src/lib/git-env.ts "$tool/src/lib/"
+          (cd "$tool" && npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund "yaml@^2.9.0")
+          node "$tool/src/release-age/release-age-cli.ts" --base HEAD^1 --head HEAD --lockfile pnpm-lock.yaml --lockfile ui/pnpm-lock.yaml --checkout "$GITHUB_WORKSPACE"
+
   # THE ONE CONTEXT `main` REQUIRES (a11ign/a11ign#3986), and the only way `typecheck` is required without an admin's act. `typecheck` is a job of its own so a type error does not wait
   # for the suite, but a job nobody requires is advisory: `rules/branches/main` listed `gate` alone and whether classic protection listed `typecheck` is admin-only to read, so the
   # repository-settings table read it CANNOT_TELL. Requiring it by a `needs:` on `gate` puts it where any token reads it, and keeps the name every other reader
@@ -402,13 +449,13 @@ jobs:
   # `if: always() && !cancelled()` IS THE POINT, not decoration: with the default `success()` a failing `typecheck` SKIPS `gate`, and a skipped required check counts as passing, so a type
   # error would merge. The same form as a11ign/a11ign's own `gate`. Unlike that one, `skipped` is accepted in ONE place: `changeset` on a `push`, where it carries an `if:` that is
   # false by design (a push has no pull request; a11ign/a11ign#4139), and `ui` on a draft pull request, which waits for `ready_for_review` (A11-363 review). Everywhere else a skip means a job that did not run for a reason nobody wrote, so on `pull_request` and
-  # `merge_group` the only green is `success` from all six, and `suite`, `typecheck`, `lint` and `ui` must be `success` on a push too.
+  # `merge_group` the only green is `success` from all seven, and `suite`, `typecheck`, `lint` and `ui` must be `success` on a push too.
   gate:
-    needs: [suite, typecheck, lint, ui, changeset, release-dry-run]
+    needs: [suite, typecheck, lint, ui, changeset, release-dry-run, release-age]
     if: always() && !cancelled()
     runs-on: ubuntu-latest
     steps:
-      - name: The suite, the typecheck, the lint, the UI, the changeset check and the release dry run all succeeded
+      - name: The suite, the typecheck, the lint, the UI, the changeset check, the release dry run and the release-age hold all succeeded
         env:
           EVENT: ${{ github.event_name }}
           DRAFT: ${{ github.event.pull_request.draft }}
@@ -417,6 +464,6 @@ jobs:
           if [ "$EVENT" = "push" ] && [ "$changeset" = "skipped" ]; then changeset="success"; fi
           ui="${{ needs.ui.result }}"
           if [ "$EVENT" = "pull_request" ] && [ "$DRAFT" = "true" ] && [ "$ui" = "skipped" ]; then ui="success"; fi
-          for result in "${{ needs.suite.result }}" "${{ needs.typecheck.result }}" "${{ needs.lint.result }}" "$ui" "$changeset" "${{ needs.release-dry-run.result }}"; do
+          for result in "${{ needs.suite.result }}" "${{ needs.typecheck.result }}" "${{ needs.lint.result }}" "$ui" "$changeset" "${{ needs.release-dry-run.result }}" "${{ needs.release-age.result }}"; do
             [ "$result" = "success" ] || { echo "::error::a job reported '$result', not success"; exit 1; }
           done
