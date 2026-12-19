@@ -13,6 +13,7 @@ import { capPlanBriefText } from "./cap-brief.ts";
 import { attachesPlans } from "./pool-cap.ts";
 import { CAP_DECISION_FILE, CAP_PLANNER_FILE } from "./cap-files.ts";
 import { isCapPlanner } from "./queue/queue-cap.ts";
+import { isPlannersRound } from "./queue/queue-decisions.ts";
 import { logOf } from "./queue/run-log.ts";
 import { STANDOFF_DECISION_FILE, STANDOFF_PLANNER_FILE, STANDOFF_ROUND_FILE } from "./standoff-files.ts";
 import { ticketReadOf, type TicketRead } from "./ticket-read.ts";
@@ -128,7 +129,7 @@ export async function prepare(ctx: PoolContext, entry: Entry): Promise<{ folder:
       read, comments: await readTicketComments(source, ticket.key), findings, closed, numberedSteps: startedSteps(store.get().entries, entry), opened: await openedPullsOf(ctx, entry), held: entry.ciHold?.reason ?? entry.ciTold, lost: lostBeforeThisStart(entry), replaced, ...localReviewCommand,
       lessons: lessonsFor(ctx, [repoOf(entry), ...entry.repos]) }));
   }
-  update(ctx, (queue) => recordBriefed(queue, [ticket.key], read));
+  if (!isPlannersRound(entry)) update(ctx, (queue) => recordBriefed(queue, [ticket.key], read));
   await writeRunFiles(ctx, entry, folder, dir);
   recordPluginCopies(ctx, [entry.ticket.key], folder);
   return { folder, dir, ...(resume ? { resume } : {}) };

@@ -22,8 +22,14 @@ const sameLines = (a: readonly string[] | undefined, b: readonly string[]): bool
  */
 export const awaitsDecisionsPlace = (entry: Entry): boolean => isQueuedRound(entry) && entry.decisions !== true && isAnsweringWorkerRound(entry);
 
+/**
+ * Whether `entry` is a planner's round, at the round cap or for a stand-off: its brief does not answer a change of the Decisions and its agent changes no code, so it never counts as briefing the worker (HEY-195). The worker round after it
+ * opens with any change. PURE.
+ */
+export const isPlannersRound = (entry: Entry): boolean => isCapPlanner(entry) || (entry.standoff?.stage === "planner" && entry.review !== undefined);
+
 /** Whether the round `entry` is a worker's, answering feedback or a Respond. PURE. */
-const isAnsweringWorkerRound = (entry: Entry): boolean => (entry.feedback !== undefined || entry.asked === true) && !isCapPlanner(entry) && entry.standoff?.stage !== "planner";
+const isAnsweringWorkerRound = (entry: Entry): boolean => (entry.feedback !== undefined || entry.asked === true) && !isPlannersRound(entry);
 
 /**
  * The ticket's Decisions gained `added` lines the run was not briefed with. A finished run's ticket goes back on the queue, ahead of the queued runs, as a review round that resumes the same worker and answers them (A11-305). The round keeps the run's
