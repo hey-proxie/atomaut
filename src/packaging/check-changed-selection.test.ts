@@ -20,7 +20,7 @@ import { testEach } from "../lib/test-each.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import rstestConfig from "../../scripts/rstest/rstest.config.ts";
 import { buildImporterMap, loadSources, readImportsOf } from "../../scripts/rstest/import-graph.ts";
-import { fallbackReasonFor, readsRepositoryTree, RUNNER_SETUP_FILES, selectLintScope, selectTests, suiteTestFiles, type TestSelection } from "../../scripts/rstest/select-tests.ts";
+import { fallbackReasonFor, readsRepositoryTree, RUNNER_SETUP_FILES, selectLintScope, SUITE_TEST_FILES, selectTests, suiteTestFiles, type TestSelection } from "../../scripts/rstest/select-tests.ts";
 import { changedSince, describePlan, mergeBaseOf, needsSlot, parseArguments, planChecks, suiteEnvironment } from "../../scripts/check-changed.ts";
 
 type Tree = Record<string, string>;
@@ -28,7 +28,7 @@ type Tree = Record<string, string>;
 /** Select the tests for `changed` over a tree of `files`; a path in `changed` that is not in `files` is a deleted file. */
 function select(files: Tree, changed: string[]): TestSelection {
   const root = writeTree(files);
-  const paths = Object.keys(files).filter((path) => /\.(ts|mjs)$/.test(path));
+  const paths = Object.keys(files).filter((path) => /\.(ts|tsx|mjs)$/.test(path));
   const sources = loadSources(root, paths);
   return selectTests({ changed, testFiles: suiteTestFiles(paths), importers: buildImporterMap(root, sources), sources });
 }
@@ -322,6 +322,21 @@ testEach("a change the graph cannot follow runs the whole suite", FALLBACKS, ({ 
 test("the runner's setup files are the rstest config's globalSetup and setupFiles", () => {
   const config = rstestConfig as { globalSetup?: string[]; setupFiles?: string[] };
   assert.deepEqual([...RUNNER_SETUP_FILES].sort(), [...(config.globalSetup ?? []), ...(config.setupFiles ?? [])].sort());
+});
+
+test("SUITE_TEST_FILES is the rstest config's include", () => {
+  const config = rstestConfig as { include?: string[] };
+  assert.deepEqual(SUITE_TEST_FILES.map(({ root, suffix }) => `${root}**/*${suffix}`).sort(), [...(config.include ?? [])].sort());
+});
+
+test("suiteTestFiles keeps only what the rstest config's include runs", () => {
+  const paths = ["src/a.test.ts", "src/b.test.mjs", "plugins/p/c.test.ts", "src/d.test.tsx", "plugins/p/e.test.mjs", "ui/src/f.test.ts", "scripts/g.test.ts", "src/h.ts"];
+  assert.deepEqual(suiteTestFiles(paths), ["src/a.test.ts", "src/b.test.mjs", "plugins/p/c.test.ts"]);
+});
+
+test("a changed .test.tsx is not a selected test, because no suite runs it", () => {
+  const tree = { "src/a.ts": "export const a = 1;\n", "src/a.test.ts": 'import "./a.ts";\n', "src/zz-probe.test.tsx": 'import "./a.ts";\n' };
+  assert.deepEqual(selectedFiles(select(tree, ["src/zz-probe.test.tsx"])), []);
 });
 
 test("a source file that only a test imports is not a fallback, and a file under scripts/ other than the runner's is followed by the graph", () => {

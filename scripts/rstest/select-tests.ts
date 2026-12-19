@@ -9,13 +9,19 @@
 import { filesReaching, type ImporterMap, type Reach, type SourceText } from "./import-graph.ts";
 import { listsRepositoryPath } from "./repository-listings.ts";
 
-const TEST_FILE = /\.test\.(ts|tsx|mjs)$/;
 const MODULE_FILE = /\.(ts|tsx|mjs|js)$/;
 const LINTED_FILE = /\.(ts|tsx|astro)$/;
 const LINTED_ROOTS = ["src/", "scripts/", "plugins/", "ui/"] as const;
 const IGNORED_FOR_LINT = ["ui/dist/", "ui/.astro/", "ui/node_modules/"] as const;
-/** The directories the root suite's `include` globs reach (`scripts/rstest/rstest.config.ts`); a test in `ui/` runs under `pnpm ui:test`, not here. */
-const SUITE_ROOTS = ["src/", "plugins/"] as const;
+/**
+ * The root suite's `include` globs (`scripts/rstest/rstest.config.ts`), each as the `<root>**\/*<suffix>` it is; `check-changed-selection.test.ts` holds this list equal to the config's.
+ * A test in `ui/` runs under `pnpm ui:test`, and a `.test.tsx` or a `plugins/**\/*.test.mjs` is run by no suite, so none of them is a suite test.
+ */
+export const SUITE_TEST_FILES = [
+  { root: "src/", suffix: ".test.ts" },
+  { root: "src/", suffix: ".test.mjs" },
+  { root: "plugins/", suffix: ".test.ts" },
+] as const;
 /** Paths a change to which can only be judged by running the code, not by reading it: data, notes and shell a test may read by a path it builds. */
 const OPAQUE_ROOTS = ["src/", "plugins/", "scripts/", "host/"] as const;
 /** Paths no test in the root suite reads by a path it builds: notes, changesets, and the UI package (which has its own `pnpm ui:test`). A change that is only these selects no test. */
@@ -158,8 +164,9 @@ export function readsRepositoryTree(source: SourceText): boolean {
 /** The wider rule for what is loaded at run time: the test file `source` reads the tree, or lists any directory at all, its own temporary one included. */
 const listsAnyDirectory = (source: SourceText): boolean => source.text.includes("readdirSync(") || readsRepositoryTree(source);
 
-/** Keep only the tests the root suite's `include` globs reach: `src/` and `plugins/`. */
-export const suiteTestFiles = (paths: readonly string[]): string[] => paths.filter((path) => TEST_FILE.test(path) && isUnder(path, SUITE_ROOTS));
+/** Keep exactly the tests the root suite's `include` globs run (`SUITE_TEST_FILES`): a `.test.tsx`, or a `plugins/**\/*.test.mjs`, is not one, because no suite would run it. */
+export const suiteTestFiles = (paths: readonly string[]): string[] =>
+  paths.filter((path) => SUITE_TEST_FILES.some(({ root, suffix }) => path.startsWith(root) && path.endsWith(suffix)));
 
 /** The lint scope: the changed files ESLint has a config for, or the whole tree when a lint input changed. */
 export type LintScope = { kind: "fallback"; fallbacks: Fallback[] } | { kind: "files"; files: string[] };
