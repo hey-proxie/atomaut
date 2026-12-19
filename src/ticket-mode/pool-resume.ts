@@ -73,7 +73,7 @@ function readBootId(): string | null {
 }
 
 /**
- * When `agent-org-herdr.service` last started, on the monotonic clock of this boot; null when it is not running under systemd, or the service manager cannot be asked. It is asked on every watch pass, and a
+ * When `atomaut-herdr.service` last started, on the monotonic clock of this boot; null when it is not running under systemd, or the service manager cannot be asked. It is asked on every watch pass, and a
  * synchronous `systemctl` held the board thread for as long as the service manager took, 100 ms and more on a loaded host; it is asked beside the loop now (A11-282).
  */
 async function readHerdrStart(): Promise<string | null> {

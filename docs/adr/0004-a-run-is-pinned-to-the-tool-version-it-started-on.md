@@ -6,7 +6,7 @@ agent-org was installed as one git checkout. `update` moved that checkout in pla
 
 ## Decision
 
-1. **herdr runs in a service of its own** (`agent-org-herdr.service`). The instance and the terminal `Want=` it and start after it; nothing `Requires=`, `BindsTo=` or `PartOf=` it, so restarting the instance, the ui or the terminal never reaches a worker. `update` never restarts it.
+1. **herdr runs in a service of its own** (`atomaut-herdr.service`). The instance and the terminal `Want=` it and start after it; nothing `Requires=`, `BindsTo=` or `PartOf=` it, so restarting the instance, the ui or the terminal never reaches a worker. `update` never restarts it.
 2. **Each release installs into its own folder**, `<agent-org home>/tool/versions/<tag>`, built from a bare mirror (`tool/repo.git`) with `git archive` and the pinned pnpm install. A `current` symlink names the newest, and every unit and the launcher run `<tool>/current/src/bin.ts`.
 3. **Node runs a script by its real path**, so a process started through `current` gets its version folder as `TOOL_ROOT`. A run's hooks and brief commands are written with that path at each start and each round, and recorded on its queue entry (`toolRoot`, `toolVersion`). A folder is pruned only once no live or parked run names it.
 4. **Updates apply at once.** Only a release whose changeset starts `Breaking:` drains first: no new run starts, the live runs finish, and at most `tickets.updateMaxDeferHours` later the remaining runs are stopped and re-queued. The instance drives the drain (it owns its queue); `update` only writes the record and applies once no run is live.

@@ -70,11 +70,11 @@ test("HEY-20 scenario 2: the success transcript reports steps 1 to 4 in order an
   await writeHerdrMoveTranscripts(machine.out);
   const lines = linesOf(join(machine.out, SUCCESS));
   assert.equal(lines.length, 5);
-  assert.ok(lines[0].startsWith("step 1 of 4: registered the herdr unit (launchd io.github.agent-org.herdr"), lines[0]);
+  assert.ok(lines[0].startsWith("step 1 of 4: registered the herdr unit (launchd io.github.atomaut.herdr"), lines[0]);
   assert.ok(lines[1].startsWith("step 2 of 4: stopped the herdr server that ran outside the unit"), lines[1]);
-  assert.ok(lines[2].startsWith("step 3 of 4: started the herdr unit (launchd io.github.agent-org.herdr)"), lines[2]);
+  assert.ok(lines[2].startsWith("step 3 of 4: started the herdr unit (launchd io.github.atomaut.herdr)"), lines[2]);
   assert.ok(lines[3].startsWith("step 4 of 4: the herdr server for session work answers in the unit"), lines[3]);
-  assert.equal(lines[4], "moved herdr into its service: the server for session work runs in io.github.agent-org.herdr, and herdr restores its workspaces in it");
+  assert.equal(lines[4], "moved herdr into its service: the server for session work runs in io.github.atomaut.herdr, and herdr restores its workspaces in it");
 });
 
 test("HEY-20 scenario 3: a server that never answers in the unit leaves steps 1 to 3, then step 4's refusal naming the unit's log and `atomaut start herdr`", async () => {

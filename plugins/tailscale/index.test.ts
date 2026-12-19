@@ -27,7 +27,7 @@ test("the tailnet ports' entries name the services that read them: the page and 
 /** Checks that the `edit` rule of the setting `name` names the page and the terminal as what reads it. */
 function assertReadByBothServices(edit: NonNullable<ReturnType<typeof pluginNamed>>["settings"][string]["edit"], name: string): void {
   assert.ok(edit.editable);
-  assert.equal(edit.unit, "agent-org-ui.service and agent-org-terminal.service", name);
+  assert.equal(edit.unit, "atomaut-ui.service and atomaut-terminal.service", name);
 }
 
 test("the plugin has no dependencies and its entry exports what the loader needs, and release", () => {

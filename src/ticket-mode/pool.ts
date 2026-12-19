@@ -87,7 +87,7 @@
 // `tickets.publish`, in a folder of its own (`publishDir`), holding one slot. Only it may run the publisher plugin's skill and the connectors
 // `tickets.publish.connectors` names (`hook.ts`). When it writes `published`, each run it posted shows Published with a link to the message.
 //
-// A RESTART OF THE INSTANCE LEAVES THE WORKERS ALONE (A11-78, A11-169). The workers run in herdr's server, which runs in a service of its own (`agent-org-herdr.service`; this process only starts the unit,
+// A RESTART OF THE INSTANCE LEAVES THE WORKERS ALONE (A11-78, A11-169). The workers run in herdr's server, which runs in a service of its own (`atomaut-herdr.service`; this process only starts the unit,
 // `ensureSession`), so stopping or restarting the instance stops only the instance. A pool that starts up re-adopts what herdr lists and the
 // queue file holds (`reconcile`) and carries on watching it: it sends a running worker no key and no second start of its own accord. The only keys
 // the pool ever sends answer a start dialog, and only on a run this pool started itself, until its agent is first seen up (`startedHere`): a

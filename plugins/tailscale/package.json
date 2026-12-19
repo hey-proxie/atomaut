@@ -40,7 +40,7 @@
           "editable": true,
           "input": "number",
           "applies": "unit",
-          "unit": "agent-org-instance.service and agent-org-ui.service",
+          "unit": "atomaut-instance.service and atomaut-ui.service",
           "dangerous": "A port another program holds stops the page, and the board cannot be opened."
         }
       },
@@ -72,7 +72,7 @@
           "editable": true,
           "input": "json",
           "applies": "unit",
-          "unit": "agent-org-ui.service and agent-org-terminal.service",
+          "unit": "atomaut-ui.service and atomaut-terminal.service",
           "dangerous": "The tailnet HTTPS ports the board and terminal are served on; a port another program holds stops them, and a wrong one serves them where no one looks."
         }
       },
@@ -89,7 +89,7 @@
           "editable": true,
           "input": "number",
           "applies": "unit",
-          "unit": "agent-org-ui.service and agent-org-terminal.service"
+          "unit": "atomaut-ui.service and atomaut-terminal.service"
         }
       },
       "tailnetPorts.terminal": {
@@ -105,7 +105,7 @@
           "editable": true,
           "input": "number",
           "applies": "unit",
-          "unit": "agent-org-ui.service and agent-org-terminal.service"
+          "unit": "atomaut-ui.service and atomaut-terminal.service"
         }
       }
     }

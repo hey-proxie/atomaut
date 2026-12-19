@@ -23,7 +23,7 @@ function queueRead(entries: Entry[], more: Partial<Pick<Queue, "writers" | "publ
 function services(page: ServiceState = "running", fail?: "instance" | "ui"): ServiceControl & { restarted: string[] } {
   const restarted: string[] = [];
   return { restarted, state: () => page, restart: (name) => {
-    if (name === fail) throw new Error(`systemctl --user restart agent-org-${name} failed`);
+    if (name === fail) throw new Error(`systemctl --user restart atomaut-${name} failed`);
     restarted.push(name);
   } };
 }
@@ -101,9 +101,9 @@ test("a board that does not answer within the wait is a refusal that says where 
 test("an instance that does not restart says so and restarts nothing else; a page that does not is said, and the board is still waited for", async () => {
   const noInstance = services("running", "instance");
   const first = await restartWith({ "GET /api/queue": queue() }, noInstance).tool.call({ confirm: true });
-  assert.deepEqual(first, { text: "the instance did not restart: systemctl --user restart agent-org-instance failed. Nothing else was restarted.", isError: true });
+  assert.deepEqual(first, { text: "the instance did not restart: systemctl --user restart atomaut-instance failed. Nothing else was restarted.", isError: true });
   assert.deepEqual(noInstance.restarted, []);
   const noPage = services("running", "ui");
   const second = await restartWith({ "GET /api/queue": queue() }, noPage).tool.call({ confirm: true });
-  assert.equal(second.text, "restarted the instance, but not the page (systemctl --user restart agent-org-ui failed); the board answers again after 0 s");
+  assert.equal(second.text, "restarted the instance, but not the page (systemctl --user restart atomaut-ui failed); the board answers again after 0 s");
 });

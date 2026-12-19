@@ -424,7 +424,7 @@ test("A11-279: a host whose exposure serves nothing to the internet is refused b
 
 test("A11-279: the unit starts after the instance, is started again after a failure with no limit on the tries, and its wait is inside its start timeout", () => {
   const text = unitText(UNIT, FUNNEL);
-  assert.match(text, /^After=network-online\.target tailscaled\.service a11ign-event-receiver\.service agent-org-instance\.service$/m);
+  assert.match(text, /^After=network-online\.target tailscaled\.service a11ign-event-receiver\.service atomaut-instance.service$/m);
   assert.match(text, /^StartLimitIntervalSec=0$/m, "in [Unit]: a host that boots before tailscale is not given up on");
   assert.ok(text.indexOf("StartLimitIntervalSec=0") < text.indexOf("[Service]"));
   assert.match(text, /^Restart=on-failure$/m);

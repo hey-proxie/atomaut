@@ -45,7 +45,7 @@ for (const { where, sentence } of restarted) {
 }
 
 const facts: Readonly<Record<string, readonly RegExp[]>> = {
-  start: [/`atomaut messaging:listen`/, /`voice` messaging provider/, /`io\.github\.agent-org\.listener`/, /macOS only/, /`start`, `stop` and `status listener` each refuse/, /`atomaut onboard` never starts it/],
+  start: [/`atomaut messaging:listen`/, /`voice` messaging provider/, /`io\.github\.atomaut\.listener`/, /macOS only/, /`start`, `stop` and `status listener` each refuse/, /`atomaut onboard` never starts it/],
   stop: [/`atomaut stop listener`/, /not return at login until `atomaut start listener`/, /`voice` provider[^.]*microphone closes/],
 };
 

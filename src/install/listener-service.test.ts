@@ -50,8 +50,8 @@ test("the plist runs node itself, at Homebrew's stable path, on messaging:listen
   const { services, home } = mac();
   const unit = unitFor("listener", services);
   assert.equal(unit.manager, "launchd");
-  assert.equal(unit.id, "io.github.agent-org.listener");
-  assert.equal(unit.path, join(home, "Library", "LaunchAgents", "io.github.agent-org.listener.plist"));
+  assert.equal(unit.id, "io.github.atomaut.listener");
+  assert.equal(unit.path, join(home, "Library", "LaunchAgents", "io.github.atomaut.listener.plist"));
   assert.deepEqual(arrayOf(unit.text, "ProgramArguments"), [STABLE_NODE, join(home, ".agent-org", "tool", "current", "src", "bin.ts"), "messaging:listen"]);
 });
 
@@ -119,7 +119,7 @@ test("start listener writes the plist, enables it and loads it; stop listener bo
   const unit = unitFor("listener", services);
   await startService("listener", services);
   assert.equal(files.get(unit.path), unit.text);
-  const target = "gui/501/io.github.agent-org.listener";
+  const target = "gui/501/io.github.atomaut.listener";
   assert.ok(calls.includes(`launchctl enable ${target}`), calls.join("\n"));
   assert.ok(calls.some((call) => call === `launchctl bootstrap gui/501 ${unit.path}`), calls.join("\n"));
   calls.length = 0;

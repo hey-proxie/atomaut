@@ -211,7 +211,7 @@ test("HEY-21: a runner with no gui domain fails the job and names the domain, an
 test("HEY-21: control: a start instance that exits 0 and loads nothing fails run 1", () => {
   const mac = fakeMac({ startDoesNothing: 1 });
   assert.equal(runLaunchdCheck(mac.deps), 1);
-  assert.match(mac.said.at(-1) ?? "", /^launchd-macos: failed: run 1 of 3 \(first registration\): atomaut start instance exited 0 but launchctl print does not find io\.github\.agent-org\.instance in gui\/501$/);
+  assert.match(mac.said.at(-1) ?? "", /^launchd-macos: failed: run 1 of 3 \(first registration\): atomaut start instance exited 0 but launchctl print does not find io\.github\.atomaut\.instance in gui\/501$/);
 });
 
 test("HEY-21: control: a start instance that exits non-zero fails run 1, whatever launchd says", () => {
@@ -238,7 +238,7 @@ test("HEY-21: control: a label that a bootout cannot remove is refused before an
   const mac = fakeMac({ loadedAtStart: true, bootoutIgnored: true });
   assert.equal(runLaunchdCheck(mac.deps), 1);
   assert.equal(starts(mac.calls).length, 0);
-  assert.match(mac.said.at(-1) ?? "", /^launchd-macos: failed: clean start: io\.github\.agent-org\.instance is still loaded in gui\/501 after a bootout/);
+  assert.match(mac.said.at(-1) ?? "", /^launchd-macos: failed: clean start: io\.github\.atomaut\.instance is still loaded in gui\/501 after a bootout/);
   assert.equal(mac.pauses(), UNLOAD_POLLS, "it waited the whole 30 s first");
 });
 

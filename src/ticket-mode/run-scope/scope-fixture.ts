@@ -2,7 +2,7 @@
 /** A fake host for a run's scope (HEY-141): a process tree in `/proc`, and a `busctl` that moves its processes as the manager does */
 import type { ScopeSeams } from "./scope.ts";
 
-export const HERDR_CGROUP = "/user.slice/app.slice/agent-org-herdr.service";
+export const HERDR_CGROUP = "/user.slice/app.slice/atomaut-herdr.service";
 const SLICE_CGROUP = "/user.slice/agent.slice/agent-org.slice/agent-org-runs.slice";
 
 export type FakeProcess = { cgroup: string; score: number; children: number[] };

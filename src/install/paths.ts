@@ -43,8 +43,13 @@ export const readOrNull: ReadOrNull = (path) => {
   }
 };
 
-/** The instance service's unit, on either service manager: its name is `service.ts`'s, restated so this module imports nothing. */
+/**
+ * The instance service's unit, on either service manager: its name is `service.ts`'s, restated so this module imports nothing. The old-named
+ * unit is listed beside the new one until the rename migration has run on a host: the host file's `ATOMAUT_HOST` may be recorded only in it.
+ */
 export const instanceUnitPaths = (home: string) => [
+  join(home, ".config", "systemd", "user", "atomaut-instance.service"),
+  join(home, "Library", "LaunchAgents", "io.github.atomaut.instance.plist"),
   join(home, ".config", "systemd", "user", "agent-org-instance.service"),
   join(home, "Library", "LaunchAgents", "io.github.agent-org.instance.plist"),
 ];

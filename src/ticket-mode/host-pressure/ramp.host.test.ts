@@ -32,7 +32,7 @@ import { type Pressure, pressureState } from "./state.ts";
 /** The slice systemd makes above the test's own, from its name. */
 const PARENT_SLICE = "agent-org-hosttest.slice";
 
-const BOARD = ["agent-org-herdr.service", "agent-org-instance.service", "agent-org-ui.service"];
+const BOARD = ["atomaut-herdr.service", "atomaut-instance.service", "atomaut-ui.service"];
 const CGROUP_ROOT = "/sys/fs/cgroup";
 
 /** The share of the host's memory the ramp leaves available, the share no allocator grows past, and the share under which the test ends the ramp whatever it was doing. */

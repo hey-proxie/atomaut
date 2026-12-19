@@ -5,7 +5,7 @@
 /**
  * `atomaut herdr:restart-check <dir>`: restart a scratch herdr under two stand-in runs, run the board's own restart pass over them, and write what it saw into `<dir>` (HEY-32).
  *
- * A11-279's After-merge check asked for a deliberate restart of the host's herdr with live runs. A verifier run cannot do that: it lives in `agent-org-herdr.service`'s own cgroup, so the restart ends it and every
+ * A11-279's After-merge check asked for a deliberate restart of the host's herdr with live runs. A verifier run cannot do that: it lives in `atomaut-herdr.service`'s own cgroup, so the restart ends it and every
  * live run. This starts a herdr of its own in a transient user unit, with its HOME and XDG folders in a temporary directory, and restarts that unit instead. Only the outside is scratch: the pass is
  * `readRestart` and `resumeAfterRestart` over a real pool context, and the card and log lines are the ones the board writes.
  *

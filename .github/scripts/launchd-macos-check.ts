@@ -20,7 +20,7 @@ import { basename, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 /** The launchd label of the `instance` service (`launchdUnit` in `src/install/service.ts`). */
-export const LABEL = "io.github.agent-org.instance";
+export const LABEL = "io.github.atomaut.instance";
 export const SAY_PREFIX = "launchd-macos: ";
 /** `launchctl bootout` exits with these when the label is not loaded (3: no such process, 113: could not find service). */
 const NOT_LOADED = [3, 113];

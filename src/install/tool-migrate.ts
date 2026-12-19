@@ -7,7 +7,7 @@
 // again before the timer was re-armed, rewrites and restarts nothing. The checkout is left untouched: runs that started on it keep calling it.
 import { existsSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { prepareUnit, reloadRewrittenLaunchd, SERVICE_NAMES, ServiceRefusal, unitFor, type ServiceDeps, type ServiceName, type Unit } from "./service.ts";
+import { migrateRenamedUnits, prepareUnit, reloadRewrittenLaunchd, SERVICE_NAMES, ServiceRefusal, unitFor, type ServiceDeps, type ServiceName, type Unit } from "./service.ts";
 import { agentOrgHome, type Env } from "./paths.ts";
 import { unitEnvironment } from "./unit-environment.ts";
 import { currentLink, versionNameOf } from "./tool-versions.ts";
@@ -19,7 +19,7 @@ import { hasTicketOnlyShape } from "../ticket-mode/ticket-only-shape.ts";
 type Rewritten = Readonly<{ name: ServiceName; unit: Unit }>;
 
 /**
- * Point the units, the launcher and the host file's `tool` at `<tool>/current`. @returns one line per thing rewritten; none when everything already names `current`. A systemd manager is told to reload,
+ * Point the units, the launcher and the host file's `tool` at `<tool>/current`, after tearing each service's old-named unit down and writing its new-named one (`migrateRenamedUnits`). @returns one line per thing rewritten; none when everything already names `current`. A systemd manager is told to reload,
  * and the auto-update timer is restarted to take its new cadence; a launchd job's plist is rewritten and the job, when it is loaded, is loaded again from it (A11-266).
  */
 export function migrateInstall({ oldRoot, tool, home, env, services, hostPath, binDir, warn = console.error }: {
@@ -27,6 +27,7 @@ export function migrateInstall({ oldRoot, tool, home, env, services, hostPath, b
 }): string[] {
   const entry = currentLink(tool);
   const lines: string[] = [];
+  lines.push(...migrateRenamedUnits({ ...services, toolRoot: entry }, { warn }));
   const changed = rewriteUnits({ ...services, toolRoot: entry }, warn);
   if (changed.length > 0) lines.push(...reloadRewrittenUnits(changed, { entry, env, services, warn }));
   // The launcher and the host file name the checkout this process runs from, so they are rewritten only when it is one; from a version folder, install.sh wrote the launcher already. A host that declares
@@ -53,7 +54,7 @@ function reloadRewrittenUnits(changed: readonly Rewritten[], how: { entry: strin
  */
 function reloadSystemd(changed: readonly Rewritten[], services: ServiceDeps): void {
   services.run("systemctl", ["--user", "daemon-reload"]);
-  if (changed.some(({ unit }) => unit.interval)) services.run("systemctl", ["--user", "try-restart", "agent-org-auto-update.timer"]);
+  if (changed.some(({ unit }) => unit.interval)) services.run("systemctl", ["--user", "try-restart", "atomaut-auto-update.timer"]);
   for (const { unit } of changed.filter(({ name }) => name === "terminal")) services.run("systemctl", ["--user", "try-restart", unit.id]);
 }
 

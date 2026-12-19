@@ -16,7 +16,7 @@ const KEY = "k".repeat(48);
 /** Just after the recorded window: the fill reason of 20:58:24Z is in the last hour. */
 const NOW = Date.parse("2026-12-04T21:01:10Z");
 const HOUR = 3_600_000;
-const SOURCE = "journalctl --user -u agent-org-instance.service -u agent-org-watchdog.service --since @1796414470";
+const SOURCE = "journalctl --user -u atomaut-instance.service -u agent-org-instance.service -u atomaut-watchdog.service -u agent-org-watchdog.service --since @1796414470";
 
 /** The recorded journal of 2026-12-04, as `journalctl` would answer it on a systemd host. */
 const RECORDED: LogDeps = {

@@ -26,14 +26,14 @@ test("the herdr unit runs `herdr --session <s> server` with the instance's envir
   const { services, home } = setup();
   const herdr = unitFor("herdr", services);
   const instance = unitFor("instance", services);
-  assert.equal(herdr.id, "agent-org-herdr.service");
+  assert.equal(herdr.id, "atomaut-herdr.service");
   assert.match(herdr.text, /^ExecStart="\/opt\/bin\/herdr" "--session" "work" "server"$/m, "an absolute path: a unit gets no login shell's PATH");
   assert.match(herdr.text, new RegExp(`^WorkingDirectory=${join(home, ".agent-org").replace(/[.]/g, "\\.")}$`, "m"), "never a tool folder: a version folder can be pruned under it");
   const environment = (text: string) => lines(text).filter((line) => line.startsWith("Environment=")).toSorted();
   assert.deepEqual(environment(herdr.text), environment(instance.text), "every pane's shell inherits the server's environment, which was the instance's");
   assert.match(herdr.text, /^Restart=on-failure$/m);
   assert.doesNotMatch(herdr.text, /^KillMode=/m, "the default KillMode: stopping the unit stops its panes, and nothing else does");
-  assert.equal(unitFor("herdr", setup("darwin").services).id, "io.github.agent-org.herdr", "launchd carries the same service");
+  assert.equal(unitFor("herdr", setup("darwin").services).id, "io.github.atomaut.herdr", "launchd carries the same service");
 });
 
 test("the herdr unit is refused, naming the fix, when herdr is not on PATH", () => {
@@ -50,15 +50,15 @@ test("the instance and the terminal Want= and start After= herdr, and no unit na
     const unit = unitFor(name, services);
     for (const text of [unit.text, unit.companion?.text ?? ""]) {
       assert.doesNotMatch(text, /^(Requires|BindsTo|PartOf|Requisite|Upholds)=.*herdr/m, `${name}: a restart of it must not reach herdr`);
-      assert.doesNotMatch(text, /^(Requires|BindsTo|PartOf)=.*agent-org-instance/m, `${name}: nothing hangs on the instance's restart either`);
+      assert.doesNotMatch(text, /^(Requires|BindsTo|PartOf)=.*atomaut-instance/m, `${name}: nothing hangs on the instance's restart either`);
     }
   }
-  assert.doesNotMatch(unitFor("ui", services).text, /agent-org-herdr/, "the ui does not need herdr");
+  assert.doesNotMatch(unitFor("ui", services).text, /atomaut-herdr/, "the ui does not need herdr");
 });
 
 function assertStartsAfterHerdr(name: string, text: string): void {
-  assert.match(text, /^Wants=agent-org-herdr\.service$/m, `${name} starts herdr`);
-  assert.match(text, /^After=network-online\.target agent-org-herdr\.service$/m, `${name} starts after herdr`);
+  assert.match(text, /^Wants=atomaut-herdr.service$/m, `${name} starts herdr`);
+  assert.match(text, /^After=network-online\.target atomaut-herdr.service$/m, `${name} starts after herdr`);
 }
 
 test("herdr is not a service an update restarts", () => {
@@ -72,7 +72,7 @@ test("starting herdr STARTS the unit and never restarts it, on systemd and on la
   await startService("herdr", services);
   const lift = "systemctl --user set-property --runtime agent-org-runs.slice MemoryMax=infinity MemorySwapMax=infinity";
   const weigh = "systemctl --user set-property --runtime agent.slice CPUWeight=25 IOWeight=25";
-  assert.deepEqual(calls, ["systemctl --user daemon-reload", lift, weigh, "systemctl --user enable agent-org-herdr.service", "systemctl --user start agent-org-herdr.service"]);
+  assert.deepEqual(calls, ["systemctl --user daemon-reload", lift, weigh, "systemctl --user enable atomaut-herdr.service", "systemctl --user start atomaut-herdr.service"]);
   calls.length = 0;
   await startService("instance", services);
   assert.equal(calls.some((call) => call.includes("herdr")), false, "starting the instance names no herdr call: the Wants= does it");
@@ -97,7 +97,7 @@ test("ensureSession starts the herdr unit when it is registered, and never spawn
     wait: async () => { up = true; }, herdrService: herdrServiceOf(services), startServer: (session) => spawned.push(session),
   });
   await pool.ensureSession();
-  assert.deepEqual(calls.filter((call) => !call.includes("is-active")), ["systemctl --user start agent-org-herdr.service"]);
+  assert.deepEqual(calls.filter((call) => !call.includes("is-active")), ["systemctl --user start atomaut-herdr.service"]);
   assert.deepEqual(spawned, [], "the instance never spawns the server beside the unit");
   assert.equal(calls.some((call) => call.includes("systemd-run")), false);
 });
@@ -125,7 +125,7 @@ test("a machine with no herdr service spawns the server directly as before, and 
 
 const server = (pid: number, session = "work") => ({ pid, argv: ["/opt/bin/herdr", "--session", session, "server"] });
 
-function reads(cgroups: Record<number, string>, unitCgroups: Record<string, string> = { "agent-org-herdr.service": "/app.slice/agent-org-herdr.service", "agent-org-instance.service": "/app.slice/agent-org-instance.service" },
+function reads(cgroups: Record<number, string>, unitCgroups: Record<string, string> = { "atomaut-herdr.service": "/app.slice/atomaut-herdr.service", "atomaut-instance.service": "/app.slice/atomaut-instance.service" },
   procs: readonly { pid: number; argv: readonly string[] }[] = Object.keys(cgroups).map((pid) => server(Number(pid)))): PlaceReads {
   return {
     platform: "linux", session: "work", processes: () => procs, cgroupOf: (pid) => cgroups[pid] ?? null, unitCgroup: (unit) => unitCgroups[unit] ?? "",
@@ -133,22 +133,22 @@ function reads(cgroups: Record<number, string>, unitCgroups: Record<string, stri
   };
 }
 
-test("a herdr server in agent-org-herdr.service is the unit's, one in the instance's cgroup is the instance's, and any other cgroup is elsewhere", () => {
-  assert.deepEqual(herdrPlace(reads({ 10: "/app.slice/agent-org-herdr.service" })), { kind: "unit", where: "/app.slice/agent-org-herdr.service" });
-  assert.deepEqual(herdrPlace(reads({ 10: "/app.slice/agent-org-instance.service" })), { kind: "instance", where: "/app.slice/agent-org-instance.service" });
+test("a herdr server in atomaut-herdr.service is the unit's, one in the instance's cgroup is the instance's, and any other cgroup is elsewhere", () => {
+  assert.deepEqual(herdrPlace(reads({ 10: "/app.slice/atomaut-herdr.service" })), { kind: "unit", where: "/app.slice/atomaut-herdr.service" });
+  assert.deepEqual(herdrPlace(reads({ 10: "/app.slice/atomaut-instance.service" })), { kind: "instance", where: "/app.slice/atomaut-instance.service" });
   assert.deepEqual(herdrPlace(reads({ 10: "/app.slice/agent-org-herdr-work.scope" })), { kind: "elsewhere", where: "/app.slice/agent-org-herdr-work.scope" }, "the old transient scope is not the service");
-  assert.equal(herdrPlace(reads({ 10: "/app.slice/agent-org-instance.service/herdr" })).kind, "instance", "a cgroup inside the instance's");
-  assert.equal(herdrPlace(reads({ 10: "/app.slice/agent-org-instance.service.d" })).kind, "elsewhere", "the sibling .d is not inside it");
+  assert.equal(herdrPlace(reads({ 10: "/app.slice/atomaut-instance.service/herdr" })).kind, "instance", "a cgroup inside the instance's");
+  assert.equal(herdrPlace(reads({ 10: "/app.slice/atomaut-instance.service.d" })).kind, "elsewhere", "the sibling .d is not inside it");
   assert.deepEqual(herdrPlace(reads({}, undefined, [])), { kind: "none" });
   assert.deepEqual(herdrPlace(reads({ 10: "/x" }, undefined, [server(10, "other")])), { kind: "none" }, "another session's server is not this one's");
-  assert.equal(herdrPlace(reads({ 10: "/app.slice/agent-org-herdr.service", 11: "/app.slice/agent-org-instance.service" })).kind, "instance", "the worst place of several servers is the one reported");
+  assert.equal(herdrPlace(reads({ 10: "/app.slice/atomaut-herdr.service", 11: "/app.slice/atomaut-instance.service" })).kind, "instance", "the worst place of several servers is the one reported");
   assert.equal(isHerdrServer(["/usr/bin/herdr", "--session", "work", "server"], "work"), true);
   const unknown = herdrPlace({ ...reads({ 10: "x" }), cgroupOf: () => null });
   assert.equal(unknown.kind, "unknown");
 });
 
 test("a cgroup path is the `0::` line of /proc/<pid>/cgroup, a host with only v1 lines has none, and a server is found by its argument vector", () => {
-  assert.equal(cgroupPath("0::/user.slice/app.slice/agent-org-herdr.service\n"), "/user.slice/app.slice/agent-org-herdr.service");
+  assert.equal(cgroupPath("0::/user.slice/app.slice/atomaut-herdr.service\n"), "/user.slice/app.slice/atomaut-herdr.service");
   assert.equal(cgroupPath("12:cpu:/user.slice\n11:memory:/user.slice\n"), null);
   assert.equal(isHerdrServer(["herdr", "server", "--session", "org"], "org"), true);
   assert.equal(isHerdrServer(["grep", "herdr", "--session", "tickets", "server"], "tickets"), false, "a program that only names herdr");
@@ -184,7 +184,7 @@ function mover(place: HerdrPlace, options: { live?: number | null } = {}) {
     calls.push([file, ...args].join(" "));
     if (file === "herdr" && args.includes("stop")) current = { kind: "none" };
     // The unit's own start puts the server in the unit, as launchd and systemd do: the move's last step waits for that.
-    if (startsUnit(file, args)) current = { kind: "unit", where: "/app.slice/agent-org-herdr.service" };
+    if (startsUnit(file, args)) current = { kind: "unit", where: "/app.slice/atomaut-herdr.service" };
     return done();
   };
   const wired: ServiceDeps = { ...services, run };
@@ -207,9 +207,9 @@ function setup(platform: NodeJS.Platform = "linux", host: Record<string, unknown
 }
 
 test("start herdr refuses while a server runs outside the unit, saying how many runs are live, and starts nothing", async () => {
-  const { deps, calls } = mover({ kind: "instance", where: "/app.slice/agent-org-instance.service" }, { live: 2 });
+  const { deps, calls } = mover({ kind: "instance", where: "/app.slice/atomaut-instance.service" }, { live: 2 });
   await assert.rejects(() => startHerdr({ move: false }, deps), (err: Error) => err instanceof ServiceRefusal
-    && /runs outside agent-org-herdr\.service \(\/app\.slice\/agent-org-instance\.service\), and moving it ends every pane and agent in it: 2 runs are live/.test(err.message)
+    && /runs outside atomaut-herdr.service \(\/app\.slice\/atomaut-instance.service\), and moving it ends every pane and agent in it: 2 runs are live/.test(err.message)
     && err.message.includes("atomaut start herdr --move"));
   assert.deepEqual(calls, []);
   const queueless = mover({ kind: "elsewhere", where: "/x.scope" }, { live: null });
@@ -221,16 +221,16 @@ test("start herdr --move stops the server outside the unit and starts the unit",
   const said: string[] = [];
   await startHerdr({ move: true }, deps, (line) => said.push(line));
   const stop = calls.findIndex((call) => call === "herdr --session work server stop");
-  const start = calls.findIndex((call) => call === "systemctl --user start agent-org-herdr.service");
+  const start = calls.findIndex((call) => call === "systemctl --user start atomaut-herdr.service");
   assert.ok(stop >= 0 && start > stop, "the outside server is stopped first, then the unit is started");
   assert.ok(said.some((line) => line.includes("stopped the herdr server that ran outside the unit")));
 });
 
 test("start herdr with the server already in the unit starts it without stopping anything, and --move on such a host stops nothing either", async () => {
-  const plain = mover({ kind: "unit", where: "/app.slice/agent-org-herdr.service" });
+  const plain = mover({ kind: "unit", where: "/app.slice/atomaut-herdr.service" });
   await startHerdr({ move: false }, plain.deps);
   assert.equal(plain.calls.some((call) => call.includes("server stop")), false);
-  const moved = mover({ kind: "unit", where: "/app.slice/agent-org-herdr.service" });
+  const moved = mover({ kind: "unit", where: "/app.slice/atomaut-herdr.service" });
   await startHerdr({ move: true }, moved.deps);
   assert.equal(moved.calls.some((call) => call.includes("server stop")), false, "nothing outside the unit, so nothing to stop");
 });
@@ -247,7 +247,7 @@ test("the start command takes --move for herdr only, and a start of herdr says s
   const out: string[] = [];
   const io = { log: (line: string) => out.push(line), error: (line: string) => out.push(line) };
   assert.equal(await main(["start", "herdr"], deps.services, io, deps), 0);
-  assert.ok(out.some((line) => line.startsWith("started the herdr service (systemd agent-org-herdr.service)")));
+  assert.ok(out.some((line) => line.startsWith("started the herdr service (systemd atomaut-herdr.service)")));
   assert.equal(await main(["start", "herdr", "--move"], deps.services, io, deps), 0);
   assert.ok(out.at(-1)?.startsWith("moved herdr into its service"), "--move ends on its own result line");
   assert.equal(await main(["start", "ui", "--move"], deps.services, io, deps), 2);
@@ -261,7 +261,7 @@ test("stopping herdr says it ends every pane and agent, and stopping the instanc
   files.set(unitFor("herdr", services).path, "registered");
   files.set(unitFor("instance", services).path, "registered");
   assert.equal(await main(["stop", "herdr"], services, io), 0);
-  assert.ok(calls.some((call) => call.endsWith("disable --now agent-org-herdr.service")));
+  assert.ok(calls.some((call) => call.endsWith("disable --now atomaut-herdr.service")));
   assert.match(out.at(-1) ?? "", /^stopped the herdr service; every pane and agent it held ended; it will not start at login until `atomaut start herdr`$/);
   assert.equal(await main(["stop", "instance"], services, io), 0);
   assert.doesNotMatch(out.at(-1) ?? "", /every pane/);
@@ -270,7 +270,7 @@ test("stopping herdr says it ends every pane and agent, and stopping the instanc
 test("the drain's forced update is started without waiting for it, since it restarts the instance that asked", () => {
   const { services, calls } = setup();
   runAutoUpdateNow(services);
-  assert.deepEqual(calls, ["systemctl --user start --no-block agent-org-auto-update.service"]);
+  assert.deepEqual(calls, ["systemctl --user start --no-block atomaut-auto-update.service"]);
 });
 
 test("start herdr --move registers the unit before it stops the server, so an instance that finds none in between starts the unit", async () => {

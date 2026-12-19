@@ -20,7 +20,7 @@ test("HEY-143: the scope is in the runs slice with no memory limit, outlives a k
     "PIDs", "au", "1", "10",
     "Slice", "s", "agent-org-runs.slice",
     "OOMPolicy", "s", "continue",
-    "PartOf", "as", "1", "agent-org-herdr.service",
+    "PartOf", "as", "1", "atomaut-herdr.service",
     "Delegate", "b", "true",
     "CollectMode", "s", "inactive-or-failed",
     "0",

@@ -23,7 +23,7 @@
 //
 // NO SECRET IS IN A UNIT. The unit names the host file, and the board reads the tracker key from where the host file says.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { parseArgs } from "node:util";
@@ -33,6 +33,7 @@ import { findBun } from "./bun.ts";
 import { herdrConfigDir, pluginRoot, terminalProgram, terminalTarget } from "./terminal.ts";
 import { missingSourceBuild, pluginRelease, stagedReleaseDir, stageRelease, type PluginRelease } from "./terminal-release.ts";
 import { loadActive, realPluginDeps } from "../plugins/active.ts";
+import { readLiveRuns } from "./instance-queue.ts";
 import { refuseUnderTests } from "../plugins/real-seams.ts";
 import type { Exposure } from "../plugins/contracts/exposure.ts";
 import type { PluginDeps } from "../plugins/manifest.ts";
@@ -48,6 +49,8 @@ import { MS_PER_SECOND } from "./time-limit.ts";
 import { TOOL_HERDR_VERSION } from "./herdr-install.ts";
 import { ServiceRefusal } from "./service-refusal.ts";
 import { stableNode } from "./listener-service.ts";
+import { unitEnvironment, type UnitEnvironment } from "./unit-environment.ts";
+import { attempt } from "../lib/attempt.ts";
 import { REFUSED_EXIT, REFUSED_EXIT_ENV } from "./refused-exit.ts";
 import { gateHelpers } from "../plugins/reviewing-gate.ts";
 
@@ -442,7 +445,7 @@ export function updateChannel(deps: Pick<ServiceDeps, "env" | "home" | "read">):
 
 /** The launchd plist for `name`. PURE over `deps`. A `tool` daemon's asks `bin.ts` to exit 0 on a refusal, which is how launchd is told not to restart it (`refused-exit.ts`). */
 function launchdUnit(name: ServiceName, deps: ServiceDeps, { argv, environment, workingDirectory, tool, everySeconds, log }: UnitSource): Unit {
-  const id = `io.github.agent-org.${name}`;
+  const id = `io.github.atomaut.${name}`;
   const strings = (values: string[]) => values.map((value) => `    <string>${escapeXml(value)}</string>`).join("\n");
   const variables = tool && everySeconds === null ? { ...environment, [REFUSED_EXIT_ENV]: "0" } : environment;
   const env = Object.entries(variables).map(([key, value]) => `    <key>${key}</key>\n    <string>${escapeXml(value)}</string>`).join("\n");
@@ -501,7 +504,7 @@ const systemdUserDir = (deps: ServiceDeps): string => join(deps.home, ".config",
 /** The systemd units for `name`: a service that restarts on failure, or a oneshot service with the timer that starts it. PURE over `deps`. */
 function systemdUnit(name: ServiceName, deps: ServiceDeps, { description, argv, environment, workingDirectory, tool, everySeconds }: UnitSource): Unit {
   const dir = systemdUserDir(deps);
-  const service = `agent-org-${name}.service`;
+  const service = `atomaut-${name}.service`;
   const memory = memoryLines(name);
   const body = `WorkingDirectory=${systemdPath(workingDirectory)}
 ExecStart=${argv.map(systemdQuoted).join(" ")}
@@ -531,7 +534,7 @@ type TimerSource = Readonly<{ name: ServiceName; dir: string; service: string; d
 /** A timer and the oneshot service it starts, from `source`. `OnCalendar` with `Persistent` runs a missed run once the machine is up again. */
 function timerUnit(source: TimerSource): Unit {
   const { name, dir, service } = source;
-  const timer = `agent-org-${name}.timer`;
+  const timer = `atomaut-${name}.timer`;
   const companion = { path: join(dir, service), text: oneshotText(source) };
   return { manager: "systemd", id: timer, path: join(dir, timer), text: timerText(source), log: null, companion, interval: true };
 }
@@ -579,11 +582,173 @@ export function registerService(name: Exclude<ServiceName, "ui" | "terminal">, d
 }
 
 /**
+ * The one-time rename migration an update runs: each service whose OLD-named unit is on this machine has it torn down (stopped, disabled,
+ * deleted) and its new-named unit written, enabled and started in its place, carrying the old unit's `PATH` and `GH_CONFIG_DIR` (HEY-179),
+ * because the caller's environment — an updater's — may be a shell's.
+ *
+ * HERDR IS MOVED ONLY WHEN NO RUN IS LIVE: a new unit started beside a running old server ends every pane, and while runs are live the
+ * migration waits for the next quiet update. A queue that cannot be read (null) is a machine with no org to hold, so herdr migrates. One
+ * service's refusal is said on `warn` and the others go on.
+ * @param deps the machine
+ * @param opts the live-runs reader and where warnings go
+ * @param opts.liveRuns the reader of the instance's live runs, or the queue's own when none is given
+ * @param opts.warn where warnings go
+ * @returns one line per migrated service; none when nothing carried an old name
+ */
+export function migrateRenamedUnits(deps: ServiceDeps, opts: { liveRuns?: () => number | null; warn?: (line: string) => void } = {}): string[] {
+  const liveRuns = opts.liveRuns ?? (() => readLiveRuns(deps.env));
+  const warn = opts.warn ?? console.error;
+  const lines: string[] = [];
+  for (const name of SERVICE_NAMES) {
+    const moved = attempt(() => migrateOneRenamedUnit(name, deps, { liveRuns, warn }));
+    if (!moved.ok) warn(`atomaut update: the unit rename for ${name} was not finished: ${(moved.error as Error).message}`);
+    else lines.push(...moved.value);
+  }
+  return lines;
+}
+
+/**
+ * One service's rename: the old-named units are torn down and the new-named unit takes their place. Returns the line to say, or none when
+ * the service carries no old name here, or herdr's runs are live.
+ * @param name the service
+ * @param deps the machine
+ * @param seams the live-runs reader and where warnings go
+ * @param seams.liveRuns the reader of the instance's live runs
+ * @param seams.warn where warnings go
+ */
+function migrateOneRenamedUnit(name: ServiceName, deps: ServiceDeps, seams: { liveRuns: () => number | null; warn: (line: string) => void }): string[] {
+  const old = oldUnitNames(name);
+  if (oldUnitFiles(name, deps).length === 0) return [];
+  if (name === "herdr" && liveRunsHold(seams)) return [];
+  const moved = unitFor(name, { ...deps, env: keepingOwnEnv(deps.env, oldUnitEnv(name, deps)) });
+  removeOldUnits(name, deps);
+  installUnit(name, moved, deps);
+  return [`moved ${name} from its old unit (${old.systemd}, ${old.launchd}) to the new name, enabled and started`];
+}
+
+/**
+ * The unit names each service carried before the units took the tool's name: frozen history, read by `migrateRenamedUnits` to tear the old
+ * units down and by `board-log.ts` to label the journal's pre-rename history. What a service's unit is called NOW is what `unitFor` builds.
+ * @param name the service
+ */
+export function oldUnitNames(name: ServiceName): { systemd: string; timer: string; launchd: string } {
+  return { systemd: `agent-org-${name}.service`, timer: `agent-org-${name}.timer`, launchd: `io.github.agent-org.${name}` };
+}
+
+/**
+ * Whether herdr's runs are live, saying on `warn` that its unit keeps its old name while they are. A queue that cannot be read holds no runs.
+ * @param seams the live-runs reader and where warnings go
+ * @param seams.liveRuns the reader of the instance's live runs
+ * @param seams.warn where warnings go
+ */
+function liveRunsHold(seams: { liveRuns: () => number | null; warn: (line: string) => void }): boolean {
+  const live = seams.liveRuns();
+  if (live === null || live === 0) return false;
+  seams.warn(`atomaut update: the herdr unit keeps its old name while ${live} ${live === 1 ? "run is" : "runs are"} live; it migrates on the next quiet update`);
+  return true;
+}
+
+/**
+ * The old-named unit files `name` has on this machine: those the service manager's directory holds. None when the service never had an
+ * old-named unit here.
+ * @param name the service
+ * @param deps the machine
+ */
+function oldUnitFiles(name: ServiceName, deps: ServiceDeps): readonly string[] {
+  const old = oldUnitNames(name);
+  const candidates = deps.platform === "darwin"
+    ? [join(deps.home, "Library", "LaunchAgents", `${old.launchd}.plist`)]
+    : [join(systemdUserDir(deps), old.systemd), join(systemdUserDir(deps), old.timer)];
+  return candidates.filter((path) => deps.exists(path));
+}
+
+/**
+ * The `PATH` and `GH_CONFIG_DIR` the old unit's file sets, read through `deps`: null when it cannot be read, and the migration then uses
+ * the caller's environment as it is.
+ * @param name the service
+ * @param deps the machine
+ */
+function oldUnitEnv(name: ServiceName, deps: ServiceDeps): UnitEnvironment | null {
+  const old = oldUnitNames(name);
+  const darwin = deps.platform === "darwin";
+  const path = darwin ? join(deps.home, "Library", "LaunchAgents", `${old.launchd}.plist`) : join(systemdUserDir(deps), old.systemd);
+  return unitEnvironment({ manager: darwin ? "launchd" : "systemd", path, companion: null, interval: false }, deps.read);
+}
+
+/**
+ * The caller's `env` with the old unit's `PATH` and `GH_CONFIG_DIR` over it (HEY-179): what `atomaut start` gave the unit beats the shell
+ * that runs the migration.
+ * @param env the caller's environment
+ * @param own the old unit's environment, or null when it cannot be read
+ */
+function keepingOwnEnv(env: Env, own: UnitEnvironment | null): Env {
+  if (own === null) return env;
+  return { ...env, PATH: own.PATH ?? env.PATH, GH_CONFIG_DIR: own.GH_CONFIG_DIR };
+}
+
+/**
+ * Stops, disables and deletes the old-named units of `name`, so the new-named unit that follows is the only one the service manager knows.
+ * A stop that fails is a refusal and nothing is deleted: the old unit keeps running, and a second copy beside it is worse than saying why.
+ * @param name the service
+ * @param deps the machine
+ */
+function removeOldUnits(name: ServiceName, deps: ServiceDeps): void {
+  if (deps.platform === "darwin") { removeLaunchdOldUnit(name, deps); return; }
+  removeSystemdOldUnits(name, deps);
+}
+
+/**
+ * The old-named timer before the old-named oneshot service it starts, so no tick runs from a unit about to be deleted.
+ * @param name the service
+ * @param deps the machine
+ */
+function removeSystemdOldUnits(name: ServiceName, deps: ServiceDeps): void {
+  const old = oldUnitNames(name);
+  removeOneOldSystemdUnit(old.timer, deps);
+  removeOneOldSystemdUnit(old.systemd, deps);
+}
+
+/**
+ * One old unit file: stopped, disabled and deleted when the service manager's directory holds it. A failing disable is said and carried
+ * past — a dangling enable symlink is cosmetic — but a failing stop leaves the old unit running, and deleting under it would put a second
+ * copy beside it, so it is a refusal.
+ * @param unitName the old unit's name, timer or service
+ * @param deps the machine
+ */
+function removeOneOldSystemdUnit(unitName: string, deps: ServiceDeps): void {
+  const path = join(systemdUserDir(deps), unitName);
+  if (!deps.exists(path)) return;
+  must(deps.run("systemctl", ["--user", "stop", unitName]), `systemctl --user stop ${unitName}`);
+  deps.run("systemctl", ["--user", "disable", unitName]);
+  rmSync(path);
+}
+
+/**
+ * The old-named plist is booted out and deleted. A bootout the manager answers with "not loaded" is the job that was never running, and
+ * goes on; any other refusal is said and nothing is deleted.
+ * @param name the service
+ * @param deps the machine
+ */
+function removeLaunchdOldUnit(name: ServiceName, deps: ServiceDeps): void {
+  const old = oldUnitNames(name);
+  const path = join(deps.home, "Library", "LaunchAgents", `${old.launchd}.plist`);
+  if (!deps.exists(path)) return;
+  const target = `gui/${deps.uid}/${old.launchd}`;
+  const booted = deps.run("launchctl", ["bootout", target]);
+  if (booted.status !== 0 && !LABEL_NOT_LOADED.includes(booted.status)) {
+    throw new ServiceRefusal(`launchctl bootout ${target} failed: ${(booted.stderr || booted.stdout).trim() || `exit ${booted.status}`}`);
+  }
+  rmSync(path);
+}
+
+/**
  * Write the unit (and the oneshot service a timer starts), register it to start at login, and start it. herdr is STARTED, never restarted: a start leaves a running server alone, and a restart ends every worker's
- * pane and agent.
+ * pane and agent. An old-named unit of the same service is torn down first, so a start on a machine that has not run the rename migration
+ * cannot leave the service registered twice.
  */
 function installUnit(name: ServiceName, unit: Unit, deps: ServiceDeps): void {
   prepareUnit(unit, deps);
+  removeOldUnits(name, deps);
   const previous = deps.read(unit.path);
   if (unit.companion !== null) deps.write(unit.companion.path, unit.companion.text);
   deps.write(unit.path, unit.text);
@@ -829,7 +994,7 @@ export function runAutoUpdateNow(deps: ServiceDeps): void {
   const unit = unitFor("auto-update", deps);
   if (unit.manager === "launchd") launchctlMust({ name: "auto-update", unit, deps }, "restart", ["kickstart", launchdTarget(unit, deps)]);
   // `--no-block`: the oneshot service runs `update`, which restarts the instance that asked for it, so waiting for it would hold the instance's loop while it is stopped.
-  else must(deps.run("systemctl", ["--user", "start", "--no-block", unit.companion?.path ? basename(unit.companion.path) : unit.id]), "systemctl --user start --no-block agent-org-auto-update.service");
+  else must(deps.run("systemctl", ["--user", "start", "--no-block", unit.companion?.path ? basename(unit.companion.path) : unit.id]), "systemctl --user start --no-block atomaut-auto-update.service");
 }
 
 const STATE_WORDS: Readonly<Record<ServiceState, string>> = { "not-registered": "not registered", stopped: "stopped", running: "running" };
@@ -877,7 +1042,7 @@ async function startHerdrService({ move }: Readonly<{ move: boolean }>, { deps, 
   const { defaultMoveDeps, startHerdr } = await import("./herdr-move.ts");
   const started = await startHerdr({ move }, moveDeps ?? defaultMoveDeps(deps), (line) => out.log(line));
   // `--move` ends on its own result line, said by `startHerdr` after its four steps.
-  if (!move) out.log(`started the herdr service (${started.manager} ${started.id}), logging to ${started.log ?? "`journalctl --user -u agent-org-herdr`"}`);
+  if (!move) out.log(`started the herdr service (${started.manager} ${started.id}), logging to ${started.log ?? "`journalctl --user -u atomaut-herdr`"}`);
   for (const line of ioWeightWarning(deps)) out.error(`atomaut: ${line}`);
   return 0;
 }

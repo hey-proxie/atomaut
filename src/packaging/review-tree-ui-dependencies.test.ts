@@ -28,7 +28,7 @@ function world({ ui = true, lock = true } = {}) {
   mkdirSync(join(tree, "packages"), { recursive: true });
   if (ui) {
     mkdirSync(join(tree, "ui"), { recursive: true });
-    writeFileSync(join(tree, "ui", "package.json"), JSON.stringify({ name: "agent-org-ui", devDependencies: { "playwright-core": "1.0.0" } }));
+    writeFileSync(join(tree, "ui", "package.json"), JSON.stringify({ name: "atomaut-ui", devDependencies: { "playwright-core": "1.0.0" } }));
     if (lock) writeFileSync(join(tree, "ui", "pnpm-lock.yaml"), "lockfileVersion: '9.0'\n");
   }
   return { primary, tree };
@@ -67,7 +67,7 @@ test("a tree with no ui/ package runs no install and no browser step", async () 
 
 test("a ui/ package that declares no Playwright gets its install and no browser", () => {
   const paths = world();
-  writeFileSync(join(paths.tree, "ui", "package.json"), JSON.stringify({ name: "agent-org-ui" }));
+  writeFileSync(join(paths.tree, "ui", "package.json"), JSON.stringify({ name: "atomaut-ui" }));
   assert.deepEqual(uiSteps(realFs as never, paths.tree).map((step) => step.args[0]), ["install"]);
 });
 

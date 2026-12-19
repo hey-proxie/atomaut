@@ -252,14 +252,14 @@ test("HEY-32: the caller is outside the scratch unit: nothing is asked of the ho
   const run = await check();
   const [started] = run.of("systemd-run");
   const unit = started.args.find((arg) => arg.startsWith("--unit="))!.slice("--unit=".length);
-  assert.match(unit, /^agent-org-herdr-check-\d+-[0-9a-f]{6}$/);
+  assert.match(unit, /^atomaut-herdr-check-\d+-[0-9a-f]{6}$/);
   assert.ok(started.args.includes("--property=KillMode=control-group"));
   assert.match(started.args.find((arg) => arg.startsWith("--property=UnsetEnvironment="))!, /[= ]HERDR_SOCKET_PATH( |$)/, "a socket path the user manager holds does not reach the scratch server");
   assert.deepEqual(run.of("systemctl").map((call) => call.args[1]).filter((verb) => verb !== "show"), ["restart", "stop"]);
   for (const { args } of run.of("systemctl")) assert.equal(args[2], unit, args.join(" "));
   assert.ok(run.of("herdr").length > 0);
   for (const call of run.of("herdr")) assertScratchOnly(call);
-  assert.ok(!run.calls.some(({ args }) => args.includes("tickets") || args.includes("agent-org-herdr.service")));
+  assert.ok(!run.calls.some(({ args }) => args.includes("tickets") || args.includes("atomaut-herdr.service")));
 });
 
 /** Fails when a herdr `call` does not name a scratch session, or lets the host's `HERDR_*` variables through. */
@@ -337,7 +337,7 @@ test("HEY-32: a run the pass could not prompt fails the command, with the eviden
 test("HEY-32: a scratch unit that will not stop fails the command and is named", async () => {
   const run = await check({ stopRefused: "Failed to stop: access denied" });
   assert.equal(run.result.code, 1);
-  assert.match(run.result.err!, /^herdr:restart-check: the scratch unit agent-org-herdr-check-\S+ was not stopped: Failed to stop: access denied$/);
+  assert.match(run.result.err!, /^herdr:restart-check: the scratch unit atomaut-herdr-check-\S+ was not stopped: Failed to stop: access denied$/);
 });
 
 test("HEY-32: a unit that will not stop is named when the check broke as well", async () => {

@@ -344,10 +344,10 @@ test("onboard's start starts the instance and the ui service, in that order", as
   const started: string[] = [];
   const lines = await startServices(["instance", "ui"], async (name) => {
     started.push(name);
-    return { manager: "systemd", id: `agent-org-${name}.service`, path: `/u/agent-org-${name}.service`, text: "", log: null, companion: null, interval: false, address: null };
+    return { manager: "systemd", id: `atomaut-${name}.service`, path: `/u/atomaut-${name}.service`, text: "", log: null, companion: null, interval: false, address: null };
   });
   assert.deepEqual(started, ["instance", "ui"]);
-  assert.equal(lines, "started the instance service (systemd agent-org-instance.service)\nstarted the ui service (systemd agent-org-ui.service)");
+  assert.equal(lines, "started the instance service (systemd atomaut-instance.service)\nstarted the ui service (systemd atomaut-ui.service)");
 });
 
 test("onboard starts the terminal only once it is set up and auto-update unless opted out; a refused optional service is said, a refused instance fails", async () => {
@@ -361,10 +361,10 @@ test("onboard starts the terminal only once it is set up and auto-update unless 
   assert.equal(lines, "started the instance service (systemd instance)\ndid not start the terminal service: no bun");
   await assert.rejects(startServices(["instance"], async () => { throw new ServiceRefusal("port in use"); }), /port in use/);
   const moved = await startServices(["herdr", "instance"], async (name) => {
-    if (name === "herdr") throw new ServiceRefusal("the herdr server for session tickets runs outside agent-org-herdr.service. Run `atomaut start herdr --move` at a quiet moment");
+    if (name === "herdr") throw new ServiceRefusal("the herdr server for session tickets runs outside atomaut-herdr.service. Run `atomaut start herdr --move` at a quiet moment");
     return unit(name);
   });
-  assert.equal(moved, "did not start the herdr service: the herdr server for session tickets runs outside agent-org-herdr.service. Run `atomaut start herdr --move` at a quiet moment\nstarted the instance service (systemd instance)",
+  assert.equal(moved, "did not start the herdr service: the herdr server for session tickets runs outside atomaut-herdr.service. Run `atomaut start herdr --move` at a quiet moment\nstarted the instance service (systemd instance)",
     "a herdr server outside its unit is said, with the move, and onboard goes on: it never starts a second server beside it");
 });
 
@@ -463,8 +463,8 @@ test("onboard records the host file's path for shells with no ATOMAUT_HOST, and 
 });
 
 test("a service on the tailnet is said with its address when it starts, and a page the exposure refuses fails onboard", async () => {
-  const served = (name: string) => ({ manager: "systemd" as const, id: `agent-org-${name}.service`, path: name, text: "", log: null, companion: null, interval: false, address: "https://agents.tail1234.ts.net:9443/" });
-  assert.equal(await startServices(["ui"], async (name) => served(name)), "started the ui service (systemd agent-org-ui.service), served at https://agents.tail1234.ts.net:9443/");
+  const served = (name: string) => ({ manager: "systemd" as const, id: `atomaut-${name}.service`, path: name, text: "", log: null, companion: null, interval: false, address: "https://agents.tail1234.ts.net:9443/" });
+  assert.equal(await startServices(["ui"], async (name) => served(name)), "started the ui service (systemd atomaut-ui.service), served at https://agents.tail1234.ts.net:9443/");
   await assert.rejects(startServices(["instance", "ui"], async (name) => {
     if (name === "ui") throw new TailnetRefusal("the ui service started on 127.0.0.1, but the exposure does not reach it: refused");
     return { ...served(name), address: null };
@@ -474,9 +474,9 @@ test("a service on the tailnet is said with its address when it starts, and a pa
 test("a terminal the exposure does not reach is said as running on loopback, not as not started", async () => {
   const lines = await startServices(["instance", "terminal"], async (name) => {
     if (name === "terminal") throw new TailnetRefusal("the terminal service started on 127.0.0.1, but the exposure does not reach it: refused");
-    return { manager: "systemd" as const, id: "agent-org-instance.service", path: name, text: "", log: null, companion: null, interval: false, address: null };
+    return { manager: "systemd" as const, id: "atomaut-instance.service", path: name, text: "", log: null, companion: null, interval: false, address: null };
   });
-  assert.equal(lines, "started the instance service (systemd agent-org-instance.service)\nthe terminal service started on 127.0.0.1, but the exposure does not reach it: refused");
+  assert.equal(lines, "started the instance service (systemd atomaut-instance.service)\nthe terminal service started on 127.0.0.1, but the exposure does not reach it: refused");
 });
 
 /** A machine whose `gh` lists the stacking extension once `install` has run, recording each call's environment and command, and whose host file names the workers' account. */
@@ -641,7 +641,7 @@ function greenDoctor(home: string): DoctorDeps {
     probe: async () => 200,
     fetch: stubLinear({ teams: [{ ...newTeam("FAKE"), states: [...newTeam("FAKE").states, { name: "Planned", type: "unstarted" }], labels: [{ name: "Ticket mode", isGroup: false }] }] }).fetch,
     hostPlace: async () => ({ kind: "no-project" }), platform: "linux", arch: "x64",
-    herdrPlace: () => ({ kind: "unit", where: "/user.slice/agent-org-herdr.service" }), updateStatus: () => ({ kind: "absent" }),
+    herdrPlace: () => ({ kind: "unit", where: "/user.slice/atomaut-herdr.service" }), updateStatus: () => ({ kind: "absent" }),
     herdrIntegrations: () => ({ status: 0, stdout: "claude: current (v10)\ncodex: current (v8)\n", stderr: "" }), herdrVersion: () => "herdr 0.9.3", herdrPlugins: () => null, exists: () => true, herdrStatus: () => ({ kind: "absent" }),
     uiBuild: () => ({ found: "/t/ui-build", declared: true, looked: "/t/ui-build", version: "v0.280.0" }),
     drain: () => ({ kind: "none" }), runs: () => [], longWaits: () => [], boardFigures: async () => null, reliabilityWatches: () => null, watchdog: () => null, instanceVersion: () => "v0.280.0", pluginCopies: () => [], releaseTags: () => [],

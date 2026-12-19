@@ -123,7 +123,7 @@ test("HEY-143: run holds a lease around the command, names its scope after the r
   assert.equal(await main(["run", "--name=suite", "--jobs=4", "--memory=2G", "--", "npm", "test", "--jobs=9"], deps), 3);
   const [{ argv, env, held }] = ran as [Run];
   const scope = `${UNIT_A}-cmd-771.scope`;
-  assert.deepEqual(argv, ["systemd-run", "--user", "--scope", "--quiet", "--slice-inherit", `--unit=${scope}`, "-p", "PartOf=agent-org-herdr.service", "--", "npm", "test", "--jobs=9"]);
+  assert.deepEqual(argv, ["systemd-run", "--user", "--scope", "--quiet", "--slice-inherit", `--unit=${scope}`, "-p", "PartOf=atomaut-herdr.service", "--", "npm", "test", "--jobs=9"]);
   assert.deepEqual([env[JOBS_ENV], env[MEMORY_ENV], held], ["4", String(2 * GB), 1]);
   await until(() => desk.leases().length === 0);
 });

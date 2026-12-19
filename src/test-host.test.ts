@@ -185,7 +185,7 @@ test("HEY-96: a host of a test's own, with no `stateDir`, resolves to the run's 
 
 test("code that drops ATOMAUT_HOST finds the laid host, not the one the machine's instance service names", () => {
   const machine = tmpDir("test-host-unit-");
-  write(join(machine, ".config", "systemd", "user", "agent-org-instance.service"), "[Service]\nEnvironment=\"ATOMAUT_HOST=/live/host.json\"\n");
+  write(join(machine, ".config", "systemd", "user", "atomaut-instance.service"), "[Service]\nEnvironment=\"ATOMAUT_HOST=/live/host.json\"\n");
   assert.equal(hostFilePath({}, machine), "/live/host.json", "the premise: with no variable, the unit names the live file");
   const env: NodeJS.ProcessEnv = {};
   const remove = layTestHost(env);

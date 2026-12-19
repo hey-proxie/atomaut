@@ -108,7 +108,7 @@ async function writeTranscript(target: string, one: Case, boundMs: number): Prom
  * @param boundMs how long it has to end
  */
 async function moveOnScratchHome(one: Case, boundMs: number): Promise<Transcript> {
-  const home = mkdtempSync(join(tmpdir(), "agent-org-herdr-move-transcript-"));
+  const home = mkdtempSync(join(tmpdir(), "atomaut-herdr-move-transcript-"));
   try {
     return await moveIn(home, one, boundMs);
   } finally {

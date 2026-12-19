@@ -38,8 +38,8 @@ test("a since and a kind are read and the reader's answer is the route's", async
 });
 
 test("a log that cannot be read is a 502 naming the command, never an empty log", async () => {
-  const { get } = routeOver(new LogReadFailure("journalctl --user -u agent-org-instance.service: No journal files were found."));
-  assert.deepEqual(await get(`since=${NOW}`), [502, { error: "the board's log could not be read: journalctl --user -u agent-org-instance.service: No journal files were found." }]);
+  const { get } = routeOver(new LogReadFailure("journalctl --user -u atomaut-instance.service: No journal files were found."));
+  assert.deepEqual(await get(`since=${NOW}`), [502, { error: "the board's log could not be read: journalctl --user -u atomaut-instance.service: No journal files were found." }]);
 });
 
 test("the route answers only GET /api/board-log, and is one of the MCP routes", async () => {

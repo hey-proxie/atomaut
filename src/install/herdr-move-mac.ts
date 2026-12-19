@@ -11,7 +11,7 @@ import type { MoveDeps } from "./herdr-move.ts";
 import type { HerdrPlace } from "./herdr-place.ts";
 import { unitFor, type Run, type RunResult, type ServiceDeps } from "./service.ts";
 
-export const IN_UNIT = { kind: "unit", where: "process group of io.github.agent-org.herdr" } as const satisfies HerdrPlace;
+export const IN_UNIT = { kind: "unit", where: "process group of io.github.atomaut.herdr" } as const satisfies HerdrPlace;
 
 export const done = (stdout = ""): RunResult => ({ status: 0, stdout, stderr: "" });
 

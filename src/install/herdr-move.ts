@@ -47,7 +47,7 @@ export async function startHerdr({ move }: { move: boolean }, deps: MoveDeps, sa
     throw new ServiceRefusal(`where the herdr server for session ${session} runs cannot be read (${place.why}), so it is not started. Run \`atomaut start herdr --move\` to stop whatever runs and start the unit`);
   }
   if (outside && !move) {
-    throw new ServiceRefusal(`the herdr server for session ${session} runs outside agent-org-herdr.service (${whereOf(place)}), and moving it ends every pane and agent in it: ${running(deps.liveRuns())}. `
+    throw new ServiceRefusal(`the herdr server for session ${session} runs outside atomaut-herdr.service (${whereOf(place)}), and moving it ends every pane and agent in it: ${running(deps.liveRuns())}. `
       + "Run `atomaut start herdr --move` at a quiet moment");
   }
   if (!move) return bounded(limitMs, "starting the herdr unit", startUnit(deps));
