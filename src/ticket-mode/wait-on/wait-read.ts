@@ -120,7 +120,7 @@ const parseOrUndefined = (text: string): unknown => {
 };
 
 /** What the client printed in `text`, as JSON: the whole of it, or else from the first line that starts with `{` (a `pnpm run` banner comes before the JSON unless it is given `--silent`). Undefined when neither parses. */
-function parsedStatus(text: string): unknown {
+export function parsedStatus(text: string): unknown {
   const start = text.search(/^\{/m);
   return parseOrUndefined(text) ?? (start < 0 ? undefined : parseOrUndefined(text.slice(start)));
 }
