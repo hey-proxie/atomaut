@@ -272,7 +272,10 @@ function feedbackOf(pr: Record<string, any>, self: string, alsoIgnore: readonly 
   // A rollup cut at 100 may hide a red or running required run: nothing is said to be only cancelled then.
   const red = failingChecks(contexts, policy, flowRequires);
   const failing = red.filter(({ counted }) => counted);
-  const newest = (times: (number | null)[]): number | null => times.reduce<number | null>((max, at) => (at !== null && (max === null || at > max) ? at : max), null);
+  const newest = (times: (number | null)[]): number | null => times.reduce<number | null>((max, at) => {
+    const newer = at !== null && (max === null || at > max);
+    return newer ? at : max;
+  }, null);
   return {
     state: pr.state === "MERGED" ? "merged" : pr.state === "CLOSED" ? "closed" : "open",
     feedbackAt: newest(items.map(({ at }) => at)),

@@ -94,7 +94,8 @@ function flowItems(inside: string): string[] {
       current = "";
       continue;
     }
-    if (quote === "" && (char === '"' || char === "'")) quote = char;
+    const opensQuote = quote === "" && (char === '"' || char === "'");
+    if (opensQuote) quote = char;
     else if (char === quote) quote = "";
     current += char;
   }
@@ -386,7 +387,8 @@ function segmentsOf(command: string): string[] {
   let current = "";
   for (let index = 0; index < command.length; index += 1) {
     const char = command[index];
-    if (quote === "" && (char === "'" || char === '"')) quote = char;
+    const opensQuote = quote === "" && (char === "'" || char === '"');
+    if (opensQuote) quote = char;
     else if (char === quote) quote = "";
     const operator = quote === "" ? /^(?:&&|\|\||;|\||\n)/.exec(command.slice(index))?.[0] : undefined;
     if (operator === undefined) {
@@ -601,13 +603,24 @@ export function underspecifiedStops(comments: readonly unknown[], { since, until
   return comments.flatMap((comment) => {
     const { body, created_at: createdAt, issue_url: issueUrl } = (comment ?? {}) as { body?: unknown; created_at?: unknown; issue_url?: unknown };
     const at = typeof createdAt === "string" ? Date.parse(createdAt) : Number.NaN;
-    if (typeof body !== "string" || !(at >= since && at < until)) return [];
+    if (typeof body !== "string" || !inWindow(at, since, until)) return [];
     const row = typeof issueUrl === "string" ? Number(issueUrl.split("/").pop()) : Number.NaN;
     return body.split(/\r?\n/).flatMap((line) => {
       const match = STOP_LINE.exec(line);
       return match === null ? [] : fieldsOfLine(match[1]).map((field) => ({ at, row: Number.isInteger(row) ? row : null, field }));
     });
   });
+}
+
+/**
+ * Whether `at` falls inside the window: at or past `since`, and before `until`. PURE.
+ * @param at the comment's time, when it parsed
+ * @param since the window's start
+ * @param until the window's end
+ * @returns whether `at` falls inside the window
+ */
+function inWindow(at: number, since: number, until: number): boolean {
+  return at >= since && at < until;
 }
 
 function fieldsOfLine(rest: string): string[] {

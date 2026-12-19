@@ -383,12 +383,23 @@ function pullOf(number: number, events: TraceEvent[]): Pull {
   const runs: Map<string, TraceEvent> = new Map();
   for (const run of of("ci_run")) {
     const key = `${run.headSha}\t${run.name}\t${run.startedAt}`;
-    if (!runs.has(key) || (run.completedAt !== null && run.completedAt !== undefined)) runs.set(key, run);
+    if (replacesSeen(runs.get(key), run)) runs.set(key, run);
   }
   return {
     number, opened: of("opened")[0], ready: of("ready_for_review")[0], heads: of("head_moved"), reviews: of("reviewed"), adds: of("added_to_merge_queue"),
     removes: of("removed_from_merge_queue"), ci: [...runs.values()].sort((a, b) => (a.startedAt ?? a.at) - (b.startedAt ?? b.at)), merged: of("merged")[0], closed: of("closed")[0],
   };
+}
+
+/**
+ * Whether `run` replaces what the map holds for its key: nothing is held for it yet, or the run has completed
+ * and so is the one to keep of a run seen twice. PURE.
+ * @param held the run the map holds for this key, when it holds one
+ * @param run the run just read
+ * @returns whether the run replaces what is held
+ */
+function replacesSeen(held: TraceEvent | undefined, run: TraceEvent): boolean {
+  return held === undefined || (run.completedAt !== null && run.completedAt !== undefined);
 }
 
 /** Sorted, overlapping and touching spans joined, empty ones dropped. */

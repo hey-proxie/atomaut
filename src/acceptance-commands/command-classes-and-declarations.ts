@@ -505,7 +505,8 @@ export function handRunEvidence(body: string | null | undefined): string | null 
     }
     // #438's stop rule, unchanged: a section ends where the next one begins, whether that is a markdown
     // heading or another field's bare header.
-    if (inside && (/^#{1,6}\s/.test(trimmed) || isSectionHeaderLine(trimmed))) inside = false;
+    const endsSection = inside && (/^#{1,6}\s/.test(trimmed) || isSectionHeaderLine(trimmed));
+    if (endsSection) inside = false;
     return inside ? [line] : [];
   });
   const text = collected.join("\n");
@@ -1045,7 +1046,8 @@ export function deriveClosureRequirements(entry: string, memo: ClosureMemo = cre
   // is scanned again with the union, so the order imports are met in can never hide a reachable body.
   const walk = (file: string, chain: string[], seen: Map<string, Set<string>>, names: Set<string>) => {
     const prior = seen.get(file);
-    if ((prior && [...names].every((name) => prior.has(name))) || !isFile(file)) return;
+    const nothingToScan = (prior && [...names].every((name) => prior.has(name))) || !isFile(file);
+    if (nothingToScan) return;
     const union = new Set([...(prior ?? []), ...names]);
     seen.set(file, union);
     const { text, codeOnly } = sourceOf(memo, file);
@@ -1322,7 +1324,8 @@ function blankUnkept(ts: typeof import("typescript"), source: import("typescript
     }
     // An expression's BODY only: what surrounds it may be top-level code that really does run, as in
     // `const root = runsRoot();` or `export const x = (() => runsRoot())();`.
-    if (body && (ts.isFunctionExpression(node) || ts.isArrowFunction(node))) {
+    const hasFunctionBody = body && (ts.isFunctionExpression(node) || ts.isArrowFunction(node));
+    if (hasFunctionBody) {
       bodies.push([body.getStart(source), body.getEnd()]);
       return; // a nested function inside a blanked body needs no separate blanking
     }

@@ -54,13 +54,34 @@ export type ScopedReads = Readonly<{ scope: string | null; extra: readonly Ticke
 export function ticketsView(tickets: PollView<TicketView[]>, config: PollView<ConfigView>, { scope = null, extra = [], reading = null, refusal = null }: Partial<ScopedReads> = {}): PollView<TicketView[]> {
   const cached = tickets.cached || config.cached;
   if (config.data === null && FAILED.includes(config.state)) return { state: config.state, data: null, refusal: config.refusal, cached: false };
-  if (tickets.state === "loading" || (config.state === "loading" && tickets.data !== null)) return { state: "loading", data: null, refusal: null, cached: false };
+  if (tickets.state === "loading" || configStillReading({ state: config.state, data: tickets.data })) return { state: "loading", data: null, refusal: null, cached: false };
   const shown = scopeOf(config.data, scope);
   const data = tickets.data === null ? null : ticketsInScope(mergedTickets(tickets.data, extra), config.data, shown);
   if (data?.length === 0 && reading === shown) return { state: "loading", data: null, refusal: null, cached: false };
-  if (refusal !== null && (tickets.state === "ready" || tickets.state === "empty")) return { state: "error", data, refusal, cached };
+  if (refusal !== null && shownState(tickets.state)) return { state: "error", data, refusal, cached };
   const state = tickets.state === "ready" || tickets.state === "empty" ? (data?.length === 0 ? "empty" : "ready") : tickets.state;
   return { state, data, refusal: tickets.refusal, cached };
+}
+
+/**
+ * Whether the config's read is still going on behind tickets that have some: the page keeps loading until both
+ * have arrived. PURE.
+ * @param seams the config read's state (`state`) and the tickets read's data (`data`)
+ * @param seams.state the config read's state
+ * @param seams.data the tickets read's data, when it has any
+ * @returns whether the config read is still going on
+ */
+function configStillReading(seams: { state: string; data: unknown }): boolean {
+  return seams.state === "loading" && seams.data !== null;
+}
+
+/**
+ * Whether the tickets read has landed in a state that shows: it is ready, or it came back empty. PURE.
+ * @param state the tickets read's state
+ * @returns whether the read has landed in a showing state
+ */
+function shownState(state: string): boolean {
+  return state === "ready" || state === "empty";
 }
 
 /** The tickets the first read gave and the pages of the scopes read since, once each by key. PURE. */

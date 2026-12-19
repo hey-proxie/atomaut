@@ -51,7 +51,8 @@ export async function carryEqualPatchApproval(ctx: PoolContext, url: string, sta
     return false;
   }
   if (held === undefined) {
-    if (!mayCarry(state) || (!state.settled && !ctx.reviewerStarted.has(key))) return false;
+    const cannotCarry = !mayCarry(state) || (!state.settled && !ctx.reviewerStarted.has(key));
+    if (cannotCarry) return false;
     const standing = await standingApproval(ctx, url, head, key);
     if (standing === null) return false;
     held = standing;
@@ -72,7 +73,8 @@ async function armCarriedHead(ctx: PoolContext, url: string, head: string, carri
   const key = `${url}@${head}`;
   const { refusedAt } = askedOf(ctx);
   const refused = refusedAt.get(key);
-  if (carried.asked !== undefined || (refused !== undefined && ctx.now() - refused < STACK_MERGE_ASK_AGAIN_MS)) return false;
+  const askedOrRefusedRecently = carried.asked !== undefined || (refused !== undefined && ctx.now() - refused < STACK_MERGE_ASK_AGAIN_MS);
+  if (askedOrRefusedRecently) return false;
   const carry = `${url}: approved at equal patch: the approval at ${carried.from.slice(0, 8)} stands for ${head.slice(0, 8)}, so no reviewer was started`;
   try {
     const request = stackMergeRequestOf(url);

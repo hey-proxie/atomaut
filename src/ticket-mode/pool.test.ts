@@ -2647,7 +2647,10 @@ function feedbackOfDescribed(pull: Described, self: string, ignored: readonly st
   const red = corePolicy().redChecksOf({ rollup: contexts, labels: [] }).map(({ name, failedAt }) => ({ name, at: Number.isNaN(failedAt) ? null : failedAt,
     detailsUrl: (contexts.filter((check) => check.name === name).at(-1)?.detailsUrl ?? null) as string | null, counted: required.size === 0 || required.has(name) }));
   const failing = red.filter(({ counted }) => counted);
-  const newest = (times: (number | null)[]) => times.reduce<number | null>((max, at) => (at !== null && (max === null || at > max) ? at : max), null);
+  const newest = (times: (number | null)[]) => times.reduce<number | null>((max, at) => {
+    const newer = at !== null && (max === null || at > max);
+    return newer ? at : max;
+  }, null);
   return {
     feedbackAt: newest(items.map(({ at }) => at)), authors: [...new Set(items.sort((x, y) => y.at - x.at).map(({ author }) => author))],
     failing: failing.map(({ name }) => name), failures: red.map(({ name, detailsUrl }) => ({ name, detailsUrl })), failedAt: newest(failing.map(({ at }) => at)),

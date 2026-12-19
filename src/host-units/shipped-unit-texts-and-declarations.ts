@@ -863,7 +863,8 @@ function stageRuns(stage: string, bases: ScriptBases): StageRuns {
   // The project's scripts run the tool through its one bin (`atomaut worktrees:prune`, #2975), which is the table's program, not a path.
   const command = agentOrgCommand([tool, ...argv.slice(1)]);
   if (command !== null && Object.hasOwn(COMMANDS, command)) return { files: [resolve(TOOL_SRC, (COMMANDS as Record<string, string>)[command])] };
-  if ((tool === "node" || SHELLS.has(tool)) && isPath(script)) return { files: scriptPaths(script, bases) };
+  const scriptRun = (tool === "node" || SHELLS.has(tool)) && isPath(script);
+  if (scriptRun) return { files: scriptPaths(script, bases) };
   return PACKAGE_RUNNERS.has(tool) && argv[1] === "run" && argv[2] ? { script: argv[2] } : { files: [] };
 }
 

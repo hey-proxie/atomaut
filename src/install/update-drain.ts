@@ -44,7 +44,8 @@ function recordOf(value: unknown): DrainRecord | null {
   const { target, since, deadline, forcedAt, stopped } = value as Record<string, unknown>;
   const keys = Array.isArray(stopped) && stopped.every((key) => typeof key === "string") ? stopped as string[] : null;
   const readable = typeof target === "string" && isText(since) && isText(deadline) && keys !== null;
-  if (!readable || (forcedAt !== undefined && !isText(forcedAt))) return null;
+  const refused = !readable || (forcedAt !== undefined && !isText(forcedAt));
+  if (refused) return null;
   return { target, since, deadline, stopped: keys, ...(forcedAt === undefined ? {} : { forcedAt }) };
 }
 

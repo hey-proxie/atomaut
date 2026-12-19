@@ -1529,7 +1529,8 @@ function boardLane(argv: string[], loadLanesConfig: typeof loadLanes): { label: 
   }
   const lanes = loadLanesConfig();
   const known = lanes === null ? null : lanes.lanes.map((lane) => lane.owner);
-  if (lanes === null || (owner !== "any" && !known?.includes(owner))) {
+  const laneRefused = lanes === null || (owner !== "any" && !known?.includes(owner));
+  if (laneRefused) {
     return { refusal: lanes === null
       ? `row-file: could not read ${LANES_FILE_PATH} -- refusing to guess whether \`${owner}\` is a lane. `
         + "Nothing was changed."

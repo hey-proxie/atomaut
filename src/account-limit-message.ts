@@ -140,11 +140,21 @@ export function lastSaidInTail(tail: string): { role: string; text: string; at: 
   for (const line of tail.split("\n").reverse()) {
     let entry: any;
     try { entry = JSON.parse(line); } catch { continue; } // a cut or half-written line: not an entry
-    if ((entry?.type !== "user" && entry?.type !== "assistant") || entry.isSidechain) continue;
+    if (skipsEntry(entry)) continue;
     const content = entry.message?.content;
     const text = typeof content === "string" ? content
       : (Array.isArray(content) ? content.map((c: any) => (c?.type === "text" ? c.text : "")).join("") : "");
     return { role: entry.type, text, at: Date.parse(entry.timestamp) };
   }
   return null;
+}
+
+/**
+ * Whether a parsed transcript entry is not the conversation: bookkeeping entries, neither `user` nor `assistant`,
+ * and sub-agent (`isSidechain`) entries are not things said, so the last thing said skips them.
+ * @param entry the parsed transcript entry
+ * @returns whether the entry is skipped
+ */
+function skipsEntry(entry: any): boolean {
+  return (entry?.type !== "user" && entry?.type !== "assistant") || entry.isSidechain;
 }

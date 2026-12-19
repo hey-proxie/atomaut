@@ -122,12 +122,21 @@ export function pullRefOf(ref: unknown, repositories: readonly string[]): Readon
 export function carryOverText(work: ClosedWork, pull: PullRef): string {
   const shown = { commits: work.commits.length, files: work.files.length };
   let text = carryOverWith(work, pull, shown);
-  while (text.length > ANSWER_CHARS && (shown.files > 0 || shown.commits > 0)) {
+  while (text.length > ANSWER_CHARS && cuttable(shown)) {
     if (shown.files > 0) shown.files -= 1;
     else shown.commits -= 1;
     text = carryOverWith(work, pull, shown);
   }
   return text;
+}
+
+/**
+ * Whether the carry-over still has whole items to cut: it lists files, or it lists commits. PURE.
+ * @param shown the items the carry-over text still lists
+ * @returns whether there is an item to cut
+ */
+function cuttable(shown: Readonly<{ commits: number; files: number }>): boolean {
+  return shown.files > 0 || shown.commits > 0;
 }
 
 /** The carry-over with the first `commits` commits and `files` files listed. PURE. */

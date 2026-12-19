@@ -50,7 +50,9 @@ function answerOf(path: string, transition: (file: ChecksFile) => Transition): [
 
 /** The writer request a follow-up names, or null for none. A malformed one THROWS. */
 function writerOf(body: Json): string | null {
-  if (body.writer === null || (typeof body.writer === "string" && body.writer !== "")) return body.writer;
+  const { writer } = body;
+  const writerKept = writer === null || (typeof writer === "string" && writer !== "");
+  if (writerKept) return writer;
   throw new Error("writer must be the writer request the follow-up was filed by, or null for none");
 }
 

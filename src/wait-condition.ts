@@ -376,7 +376,8 @@ export function liftableHolds(stale: StaleWait[], now: number, declared: Readonl
 
 /** @param {WaitItem} item @param {StaleWait[]} group @param {{ now: number, declared: ReadonlySet<string> }} io @returns {string[]} the sessions to release, empty when the gate must not lift this item */
 function gateLiftHolders(item: WaitItem, group: StaleWait[], { now, declared }: { now: number; declared: ReadonlySet<string>; }): string[] {
-  if (item.kind !== "pr" || (item.repoKey !== undefined && !declared.has(item.repoKey))) return [];
+  const notLiftable = item.kind !== "pr" || (item.repoKey !== undefined && !declared.has(item.repoKey));
+  if (notLiftable) return [];
   const everyWaitResolved = declaredWaitsOf(item).waits.length === group.length && group.every((s) => s.wait.state === "merged" || s.wait.state === "closed");
   const fields = waitFieldsOf(item, now).filter((f) => needsRemoving(f.kind));
   if (!everyWaitResolved || !fields.every((f) => f.kind === "hold:*")) return [];

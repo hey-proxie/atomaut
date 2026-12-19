@@ -146,7 +146,8 @@ async function decidedThen(deps: TrackerWriteDeps, key: string, decision: Readon
 /** Why `body` is refused before anything else is read: no `confirm: true`, or a `who` that is not one short line. Null when neither. PURE. */
 export function commonRefusal(body: Body, what: string): string | null {
   if (body.confirm !== true) return `refused: ${what} needs confirm: true, so it is never done by a default or a guess`;
-  if (body.who !== undefined && (typeof body.who !== "string" || badName(body.who))) return `who is one line of at most ${WHO_CHARS} characters`;
+  const whoRefused = body.who !== undefined && (typeof body.who !== "string" || badName(body.who));
+  if (whoRefused) return `who is one line of at most ${WHO_CHARS} characters`;
   return null;
 }
 

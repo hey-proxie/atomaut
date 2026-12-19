@@ -152,10 +152,22 @@ export function softLockupInJournal(env: NodeJS.ProcessEnv = process.env): Promi
   return new Promise((resolve, reject) => {
     execFile("journalctl", ["-k", "-b", "--grep", "soft lockup", "-q", "--no-pager", "-o", "short-unix"], { timeout: JOURNAL_CALL_MS, encoding: "utf8", env }, (error, stdout, stderr) => {
       const code = (error as { code?: unknown } | null)?.code;
-      if (error === null || (code === 1 && stderr.trim() === "")) resolve(firstLogTime(stdout));
+      if (cleanExit(error, code, stderr)) resolve(firstLogTime(stdout));
       else reject(error);
     });
   });
+}
+
+/**
+ * Whether `journalctl` exited clean: no error at all, or exit 1 with nothing printed, which is "no line
+ * matched" rather than a failure.
+ * @param error the error the call gave, when it gave one
+ * @param code the error's exit code, when it had one
+ * @param stderr what the call printed on standard error
+ * @returns whether the call exited clean
+ */
+function cleanExit(error: unknown, code: unknown, stderr: string): boolean {
+  return error === null || (code === 1 && stderr.trim() === "");
 }
 
 /** The first time in `journalctl -o short-unix` output (`1792941622.123456 host kernel: ...`), in ms, or `undefined` for output with no line. PURE. */

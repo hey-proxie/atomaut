@@ -16,7 +16,8 @@ const counted = (count: number, word: string, plural = `${word}s`): string => `$
  * of the ticket pushed. Past the ticket's budget it ends ` · over budget (300)`, and at twice the budget, where the board holds the run, ` · over twice the budget (300)`. PURE.
  */
 export function ciNote(ci: CiView | undefined): string | null {
-  if (ci === undefined || (ci.run.pushes === 0 && ci.ticket.pushes === 0)) return null;
+  const noPushes = ci === undefined || (ci.run.pushes === 0 && ci.ticket.pushes === 0);
+  if (noPushes) return null;
   const line = `CI: ${counted(ci.run.pushes, "push", "pushes")}, ${counted(ci.run.jobs, "job")}, ~${ci.run.weighted} min`;
   return `${line}${ci.ticket.weighted === ci.run.weighted ? "" : ` (ticket ~${ci.ticket.weighted} min)`}${budgetWords(ci)}`;
 }

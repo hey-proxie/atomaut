@@ -163,7 +163,8 @@ function writtenChecks(lines: readonly Line[]): Written[] | string {
     if (fenced || text.trim() === "") continue;
     const bullet = BULLET.exec(text);
     const last = written.at(-1);
-    if (bullet !== null && (top === -1 || bullet[1].length <= top)) {
+    const newBullet = bullet !== null && (top === -1 || bullet[1].length <= top);
+    if (newBullet) {
       const quote = QUOTE.exec(bullet[2]);
       if (quote === null) return `its bullet "${bullet[2]}" is not \`\` - \`<the After-merge line>\` \`\``;
       top = bullet[1].length;

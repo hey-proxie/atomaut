@@ -45,7 +45,8 @@ export function NotificationCentre() {
     const close = (event: KeyboardEvent) => {
       const inside = event.target instanceof Node && (panel.current?.contains(event.target) === true || bell.current === event.target);
       // Escape closes the panel wherever the focus is, as the panel may have opened by itself: a field keeps its own Escape, and the focus goes back to the bell from the panel.
-      if (!isEscape(event) || (!inside && keepsEscape(event.target))) return;
+      const ignoresEscape = !isEscape(event) || (!inside && keepsEscape(event.target));
+      if (ignoresEscape) return;
       setOpen(false);
       if (inside) bell.current?.focus();
     };

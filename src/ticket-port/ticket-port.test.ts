@@ -44,11 +44,21 @@ function ghFindings(source: string): string[] {
   for (const spec of importsOf(source)) if (CHILD_PROCESS.test(spec)) found.push(`imports ${spec}`);
   const visit = (node: ts.Node) => {
     if (ts.isCallExpression(node)) found.push(...spawnerCallsOf(node));
-    if ((ts.isStringLiteralLike(node) || ts.isTemplateHead(node)) && /^gh$|^gh\s/.test(node.text)) found.push(`names the command ${JSON.stringify(node.text)}`);
+    if (isGhName(node)) found.push(`names the command ${JSON.stringify(node.text)}`);
     ts.forEachChild(node, visit);
   };
   visit(ts.createSourceFile("x.ts", source, ts.ScriptTarget.Latest, true));
   return found;
+}
+
+/**
+ * Whether the node names the `gh` command: it is a string literal or a template head, and its text is `gh` or
+ * begins with `gh` and whitespace.
+ * @param node the syntax tree node to judge
+ * @returns whether the node names the command
+ */
+function isGhName(node: ts.Node): node is ts.StringLiteralLike | ts.TemplateHead {
+  return (ts.isStringLiteralLike(node) || ts.isTemplateHead(node)) && /^gh$|^gh\s/.test(node.text);
 }
 
 /** What `call` is to a spawner, as a finding, or nothing. */

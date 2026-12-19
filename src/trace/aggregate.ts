@@ -776,7 +776,8 @@ function addToTotals(accumulator: ReturnType<typeof emptySpend>, { turn, kind, r
 function addToSeats(accumulator: ReturnType<typeof emptySpend>, { turn, kind }: Placed) {
   if (kind === "overhead" && isStanding(turn.session)) accumulator.standingSeats = withTurn(accumulator.standingSeats, turn);
   else if (kind === "overhead") accumulator.otherOverhead = withTurn(accumulator.otherOverhead, turn);
-  if (kind === "overhead" || (kind === "rowed" && isStanding(turn.session))) {
+  const standingSeat = kind === "overhead" || (kind === "rowed" && isStanding(turn.session));
+  if (standingSeat) {
     const own = accumulator.standing.get(turn.session) ?? { ...emptyTally(), onRows: emptyTally() };
     accumulator.standing.set(turn.session, kind === "overhead" ? withTurn(own, turn) : { ...own, onRows: withTurn(own.onRows, turn) });
   }

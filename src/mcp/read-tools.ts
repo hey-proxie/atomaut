@@ -467,7 +467,8 @@ function queuedReason(entry: ViewEntry, queue: QueueRead, health: HealthRead | n
 function finishedAsk(args: Args): FinishedAsk {
   const finished = optionalFlag(args, "finished") === true;
   const page = optionalPositive(args, "page");
-  if (!wantsDetail(args) && (finished || page !== undefined)) throw new Error(`${finished ? "finished" : "page"} needs detail: true: the short answer lists no finished runs`);
+  const detailConflict = !wantsDetail(args) && (finished || page !== undefined);
+  if (detailConflict) throw new Error(`${finished ? "finished" : "page"} needs detail: true: the short answer lists no finished runs`);
   if (page !== undefined && !finished) throw new Error("page needs finished: true: it pages the finished runs");
   return { finished, page: page ?? 1 };
 }

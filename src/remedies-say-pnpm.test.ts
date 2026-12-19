@@ -71,7 +71,8 @@ const NOT_THE_TOOLS = "src/packaging";
 function toolFiles(dir = ""): string[] {
   return readdirSync(join(TOOL_ROOT, dir || "."), { withFileTypes: true }).flatMap((entry) => {
     const path = dir === "" ? entry.name : `${dir}/${entry.name}`;
-    if (entry.isDirectory()) return (dir === "" && !["src", "host"].includes(entry.name)) || path === NOT_THE_TOOLS ? [] : toolFiles(path);
+    const notTool = (dir === "" && !["src", "host"].includes(entry.name)) || path === NOT_THE_TOOLS;
+    if (entry.isDirectory()) return notTool ? [] : toolFiles(path);
     return dir === "" || TEST_FILE.test(entry.name) ? [] : [path];
   });
 }

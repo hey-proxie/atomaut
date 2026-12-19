@@ -404,7 +404,8 @@ async function searchOf(client: Client, text: string, options: SearchOptions): P
   const found = (await query<{ searchIssues: { nodes: IssueNode[] } }>(client, searchQuery(options), { term })).searchIssues.nodes.map(toTicket);
   if (!TICKET_KEY.test(term)) return found;
   const named = await issue<IssueNode>(client, term, ISSUE_FIELDS);
-  if (named === null || (!closed && NOT_OPEN.includes(named.state.type))) return found;
+  const skipNamed = named === null || (!closed && NOT_OPEN.includes(named.state.type));
+  if (skipNamed) return found;
   return [toTicket(named), ...found.filter(({ key }) => key !== named.identifier)];
 }
 

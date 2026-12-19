@@ -139,7 +139,8 @@ function armingOperations(world: FakeRowsWorld): Armed {
       call(`jumpToFront ${id} ${headOid}`);
       if (world.jumpRefusal !== null) throw new Error(world.jumpRefusal);
       const pull = [...world.pulls.values()].find((candidate) => `PR_fake_${candidate.number}` === id);
-      if (pull === undefined || pull.headRefOid !== headOid && pull.headRefOid !== undefined) throw new Error("the head moved: the jump was refused");
+      const headMoved = pull === undefined || pull.headRefOid !== headOid && pull.headRefOid !== undefined;
+      if (headMoved) throw new Error("the head moved: the jump was refused");
       world.queueAtFront({ state: "QUEUED", enqueuedAt: "2026-01-01T00:00:00Z", position: 1, headSha: headOid, pull: pull.number, pullId: id });
     },
     dequeueByHandCommand: (id) => `fake: dequeue ${id} by hand`,

@@ -217,9 +217,10 @@ function readFailureLedgerText(path: string): string | null {
  */
 export function readEpisodeStart({ ledgerPath, key }: { ledgerPath: string; key: string; }): number | null {
   let told: number | null = null;
+  const clearsTold = (line: Record<string, any>): boolean => line.status === "withdrawn" || (line.status === "sent" && line.kind === "cleared");
   for (const line of readLedgerLines(ledgerPath)) {
     if (line.direction === "in" || line.key !== key) continue;
-    if (line.status === "withdrawn" || (line.status === "sent" && line.kind === "cleared")) told = null;
+    if (clearsTold(line)) told = null;
     else if (["sent", "digested"].includes(line.status) && ["first", "update", "reminder"].includes(line.kind)) told ??= Date.parse(line.ts);
   }
   return told;

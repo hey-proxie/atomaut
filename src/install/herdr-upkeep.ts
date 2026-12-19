@@ -236,11 +236,24 @@ function keepPlugin(deps: HerdrUpkeepDeps, lines: Lines, plugin: Readonly<{ repo
   const known = { newest: newest.tag };
   const behind = isBehind(found.current, newest.tag);
   const missing = missingBuild(found.current, deps);
-  if (!behind && missing.length === 0 && found.stale.length === 0 && !restartOwed(earlier)) return recordOf(repo, known, undefined);
+  if (owesNothing({ behind, missing, stale: found.stale, earlier })) return recordOf(repo, known, undefined);
   const step = { repo, tag: stepTag(found.current, newest.tag), earlier };
   const moved = behind || missing.length > 0 ? movePlugin(deps, lines, { ...step, before: found.current, missing }) : { entries: found, movedTo: null };
   if ("failure" in moved) return recordOf(repo, known, moved.failure);
   return recordOf(repo, known, settlePlugin(deps, lines, step, moved));
+}
+
+/**
+ * Whether upkeep owes the plugin nothing: not behind the newest tag, no build of it missing, no stale copy standing and no restart owed.
+ * @param seams the plugin's standing: whether it is behind, the builds missing from it, the stale copies that stand and the last run's failure
+ * @param seams.behind whether the installed build is behind the newest tag
+ * @param seams.missing the builds that are missing
+ * @param seams.stale the stale copies that stand
+ * @param seams.earlier the last run's failure, when it had one
+ * @returns whether upkeep owes the plugin nothing
+ */
+function owesNothing(seams: { behind: boolean, missing: readonly string[], stale: readonly InstalledPlugin[], earlier: PluginFailure | undefined }): boolean {
+  return !seams.behind && seams.missing.length === 0 && seams.stale.length === 0 && !restartOwed(seams.earlier);
 }
 
 /**

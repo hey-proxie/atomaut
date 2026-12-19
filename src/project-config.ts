@@ -631,14 +631,16 @@ function readRouting(declaration: Record<string, unknown>, source: string): Rout
 function readVetoThreshold(block: Record<string, unknown>, source: string): number {
   if (!Object.hasOwn(block, "sonnetVetoMinP")) return ABSENT_ROUTING.sonnetVetoMinP;
   const value = block.sonnetVetoMinP;
-  if (typeof value !== "number" || !(value >= 0.5 && value <= 0.99)) throw new ProjectDeclarationRefusal("routing.sonnetVetoMinP", `it must be a probability from 0.5 to 0.99, not ${JSON.stringify(value)}`, source);
+  const probabilityRefused = typeof value !== "number" || !(value >= 0.5 && value <= 0.99);
+  if (probabilityRefused) throw new ProjectDeclarationRefusal("routing.sonnetVetoMinP", `it must be a probability from 0.5 to 0.99, not ${JSON.stringify(value)}`, source);
   return value;
 }
 
 function readThreshold(block: Record<string, unknown>, name: "cheaperMinP" | "dearerMinP", source: string): number {
   if (!Object.hasOwn(block, name)) return ABSENT_ROUTING[name];
   const value = block[name];
-  if (typeof value !== "number" || !(value > 0 && value <= 1)) throw new ProjectDeclarationRefusal(`routing.${name}`, `it must be a probability above 0 and at most 1, not ${JSON.stringify(value)}`, source);
+  const probabilityRefused = typeof value !== "number" || !(value > 0 && value <= 1);
+  if (probabilityRefused) throw new ProjectDeclarationRefusal(`routing.${name}`, `it must be a probability above 0 and at most 1, not ${JSON.stringify(value)}`, source);
   return value;
 }
 

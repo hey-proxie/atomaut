@@ -41,7 +41,8 @@ export function roundEndsOf({ members, watched, read, outcomeOf, pulls, session,
     const before = member.outcomeRun;
     const previousEnd = before?.rounds.at(-1)?.endedAt;
     // A round's start is the run's latest start. A parked round a person answered keeps the start of the round before it, so its own start is unknown: it counts no time, rather than the person's wait.
-    const startedAt = member.startedAt === undefined || (previousEnd !== undefined && member.startedAt < previousEnd) ? null : member.startedAt;
+    const startUnknown = member.startedAt === undefined || (previousEnd !== undefined && member.startedAt < previousEnd);
+    const startedAt = startUnknown ? null : member.startedAt;
     const tokens = spent === null || batch === undefined ? spent : batchShare(spent, index, members.length);
     const round: OutcomeRound = { startedAt, endedAt: now, outcome: outcomeOf(member.ticket.key), ...(session === undefined ? {} : { session }), ...(unread === null ? {} : { unread }), ...(tokens === null ? {} : { tokens }) };
     const carried = before === undefined ? {} : withoutKeys(before, "batch");

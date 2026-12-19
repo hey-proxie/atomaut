@@ -379,12 +379,15 @@ export function topSpender(entries: LedgerEntry[], { account, resource = "graphq
   const spent = inWindow.filter((e) => (account === undefined || e.account === account) && e.resource.replace(/\?$/, "") === resource);
   // a window with any line that carries the pool's counter is a counted one, even when no line in it needed settling: what the counter moved past the calls is `unplaced`
   const counted = spent.some((e) => e.settled !== undefined || e.used !== undefined)
-    ? spent.reduce((sum, entry) => ({
-      read: sum.read + (entry.settled === "read" || (entry.settled === undefined && entry.cost !== null) ? points(entry) : 0),
-      shared: sum.shared + (entry.settled === "shared" ? points(entry) : 0),
-      floor: sum.floor + (entry.settled === undefined && entry.cost === null ? points(entry) : 0),
-      unplaced: sum.unplaced + (entry.unplaced ?? 0),
-    }), { read: 0, shared: 0, floor: 0, unplaced: 0 })
+    ? spent.reduce((sum, entry) => {
+      const countsAsRead = entry.settled === "read" || (entry.settled === undefined && entry.cost !== null);
+      return {
+        read: sum.read + (countsAsRead ? points(entry) : 0),
+        shared: sum.shared + (entry.settled === "shared" ? points(entry) : 0),
+        floor: sum.floor + (entry.settled === undefined && entry.cost === null ? points(entry) : 0),
+        unplaced: sum.unplaced + (entry.unplaced ?? 0),
+      };
+    }, { read: 0, shared: 0, floor: 0, unplaced: 0 })
     : undefined;
   return { caller: top.caller, command: top.command, points: top.points, share: top.points / total, total, ...(counted === undefined ? {} : { counted }) };
 }
@@ -628,7 +631,8 @@ export function poolAlarms(entries: LedgerEntry[], { nowMs = Date.now(), limit =
   for (const entry of entries) {
     const at = Date.parse(entry.time);
     const resource = poolOf(entry);
-    if (resource === null || !(at > nowMs - HOUR_MS && at <= nowMs)) continue;
+    const outsidePool = resource === null || !(at > nowMs - HOUR_MS && at <= nowMs);
+    if (outsidePool) continue;
     const pool = pools.get(`${entry.account}\t${resource}`) ?? { account: entry.account, resource, used: 0, byCaller: new Map() };
     const caller = callerScript(entry.caller);
     const row = pool.byCaller.get(`${caller}\t${entry.command}`) ?? { caller, command: entry.command, points: 0 };
@@ -677,7 +681,8 @@ export function sessionAlarms(entries: LedgerEntry[], { nowMs = Date.now(), limi
     for (let last = 0; last < events.length; last += 1) {
       sum += events[last].points;
       while (events[first].at <= events[last].at - windowMs) sum -= events[first++].points;
-      if (sum > limit && (worst === null || sum > worst.used)) {
+      const newWorst = sum > limit && (worst === null || sum > worst.used);
+      if (newWorst) {
         const byCaller = new Map<string, { caller: string; command: string; points: number }>();
         for (const entry of events.slice(first, last + 1)) {
           const row = byCaller.get(`${entry.caller}\t${entry.command}`) ?? { caller: entry.caller, command: entry.command, points: 0 };

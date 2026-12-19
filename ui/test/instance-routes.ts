@@ -53,7 +53,8 @@ async function answerInstanceCall(route: Route, url: URL, { asked, stand, hold }
   asked.push(path);
   const request = { method: route.request().method(), body: route.request().postData() === null ? undefined : route.request().postDataJSON() };
   asked.requests.push({ ...request, path });
-  if (hold || (stand.holdInstance === true && url.pathname !== "/api/connections")) return;
+  const held = hold || (stand.holdInstance === true && url.pathname !== "/api/connections");
+  if (held) return;
   const answer = answerFor(stand, path, request);
   return route.fulfill({ status: answer?.status ?? 404, contentType: "application/json", body: answer?.body ?? JSON.stringify({ error: `no route ${path}` }) });
 }

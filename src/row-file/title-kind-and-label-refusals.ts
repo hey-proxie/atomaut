@@ -293,12 +293,22 @@ function labelOccurrences(argv: string[]): { start: number; span: 1 | 2; values:
     const inline = /^(?:--label|-l)=(.*)$/s.exec(argv[argIndex]);
     if (inline) {
       found.push({ start: argIndex, span: 1, values: splitLabels(inline[1]) });
-    } else if ((argv[argIndex] === "--label" || argv[argIndex] === "-l") && argIndex + 1 < argv.length) {
+    } else if (labelFlagWith(argv, argIndex)) {
       found.push({ start: argIndex, span: 2, values: splitLabels(argv[argIndex + 1]) });
       argIndex += 1;
     }
   }
   return found;
+}
+
+/**
+ * Whether `argv[argIndex]` is a `--label`/`-l` flag with a value after it to read.
+ * @param argv the arguments as they were given
+ * @param argIndex the index of the argument to judge
+ * @returns whether the argument is a label flag with a value to read
+ */
+function labelFlagWith(argv: string[], argIndex: number): boolean {
+  return (argv[argIndex] === "--label" || argv[argIndex] === "-l") && argIndex + 1 < argv.length;
 }
 
 /**
@@ -476,7 +486,8 @@ export function unverifiedFilingFields(after: {
   }
   const missingLanes = expected.laneLabels.filter((label) => !after.labels.includes(label));
   if (missingLanes.length > 0) missing.push(`${missingLanes.map((label) => `\`${label}\``).join("/")} label(s)`);
-  if (expected.session !== null && (after.body === null || filedByLine(after.body) !== expected.session)) {
+  const sessionMissing = expected.session !== null && (after.body === null || filedByLine(after.body) !== expected.session);
+  if (sessionMissing) {
     missing.push("the Filed-by line");
   }
   // #1011: `gh` ACCEPTING `--milestone` is not evidence the field is set -- a flag nobody reads is this

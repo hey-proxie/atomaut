@@ -763,9 +763,21 @@ export function fileMove({ git, mtime }: HostReads, dir: string): number | null 
   // A rename's second token is the OLD name, which is not a path that exists; a token without a status is skipped.
   for (const entry of entries.slice(0, MAX_PATHS_STAT).filter((token) => /^[ MADRCU?!]{2} /.test(token))) {
     const at = mtime(`${dir}/${entry.slice(3)}`);
-    if (at !== null && (newest === null || at > newest)) newest = at;
+    newest = newerOf(newest, at);
   }
   return newest;
+}
+
+/**
+ * The newer of two mtimes: `at` when it is a time newer than `newest`, `newest` otherwise, so a read that gave no time
+ * leaves the newest seen so far standing.
+ * @param newest the newest time seen so far
+ * @param at the time just read, when the read gave one
+ * @returns the newer of the two
+ */
+function newerOf(newest: number | null, at: number | null): number | null {
+  const newer = at !== null && (newest === null || at > newest);
+  return newer ? at : newest;
 }
 
 /**

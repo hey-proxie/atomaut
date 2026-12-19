@@ -333,7 +333,8 @@ export function machineryValues({ facts, since, now, memo }: { facts: CanaryFact
 
 /** The incident of a flag the gate turned off, once: `null` when it is filed already, the reference when it is filed now, `"unfiled"` when the filer refused (retried next tick). */
 function filedIncident({ name, record, io }: { name: string; record: FlagRecord; io: CanaryIo; }): string | null {
-  if (record.verdict !== "reverted" || (record.incident !== null && record.incident !== "unfiled")) return null;
+  const skipFiling = record.verdict !== "reverted" || (record.incident !== null && record.incident !== "unfiled");
+  if (skipFiling) return null;
   try {
     const { title, body } = canaryIncidentText({ name, record });
     return io.fileIncident(title, body).trim() || "unfiled";

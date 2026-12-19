@@ -105,7 +105,8 @@ export function unclonedOf(live: readonly HostRepository[], clones: Clones, code
 export function cloneKeyOf(repository: HostRepository, clones: Clones, codeHost: CodeHost): string | null {
   const origins = originsOf(clones, codeHost);
   const named = origins.get(repository.name);
-  if (Object.hasOwn(clones, repository.name) && (named === undefined || same(named.fullName, repository.fullName))) return repository.name;
+  const keyIsClone = Object.hasOwn(clones, repository.name) && (named === undefined || same(named.fullName, repository.fullName));
+  if (keyIsClone) return repository.name;
   for (const [key, origin] of origins) if (same(origin.fullName, repository.fullName)) return key;
   return null;
 }

@@ -69,7 +69,8 @@ export function main(argv: readonly string[], { nowMs = Date.now(), env = proces
     return 2;
   }
   const repo = flag("--repo") ?? env.GH_REPO;
-  if (what !== "board" && (repo === undefined || !/^[^/\s]+\/[^/\s]+$/.test(repo))) {
+  const repoMissing = what !== "board" && (repo === undefined || !/^[^/\s]+\/[^/\s]+$/.test(repo));
+  if (repoMissing) {
     process.stderr.write(`gate-snapshot-read ${what}: name the repository with --repo <owner/name>\n${USAGE}\n`);
     return 2;
   }

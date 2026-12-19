@@ -106,7 +106,10 @@ function latestMerge({ merged, row }: { merged: ReadPr[], row: OpenRow }): { pr:
     .map(({ pr }) => ({ pr, at: Date.parse(pr.mergedAt ?? "") }))
     .filter(({ at }) => Number.isFinite(at));
   if (named.length === 0) return null;
-  return named.reduce((newest, next) => (next.at > newest.at || (next.at === newest.at && next.pr.number > newest.pr.number) ? next : newest));
+  return named.reduce((newest, next) => {
+    const nextWins = next.at > newest.at || (next.at === newest.at && next.pr.number > newest.pr.number);
+    return nextWins ? next : newest;
+  });
 }
 
 /** The ledger events: one per incident (`recordFailures` skips a (key, ref) already logged, and the ref names the row AND the merge, so one episode is one line). */

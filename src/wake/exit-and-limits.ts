@@ -213,7 +213,8 @@ export function relaneTarget(order: { session: string; causeKey: string; prompt:
   const since = deferredSince?.get(order.causeKey);
   // #3568: A SEAT THAT HAS ENDED HAS NO TURN TO WAIT OUT, so the bound does not apply to it: nothing will ever free it.
   const ended = goneSeats?.has(order.session) === true;
-  if (!ended && (since === undefined || now - since <= BUSY_SEAT_DEFERRAL_MS)) return null;
+  const seatStillHeld = !ended && (since === undefined || now - since <= BUSY_SEAT_DEFERRAL_MS);
+  if (seatStillHeld) return null;
   const free = route("engineers", live, withSpareInstances(roster, live), ineligibleReason);
   if ("refusal" in free) return free;
   const why = ended ? `"${order.session}" has ended` : `"${order.session}" has been busy for ${Math.round((now - (since ?? now)) / 60_000)} minutes (the bound is ${ORDER_STALL_MINUTES})`;

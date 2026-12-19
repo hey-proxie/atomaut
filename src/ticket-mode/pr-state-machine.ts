@@ -514,7 +514,8 @@ function atHead(pull: QueuePull, known: QueueHead | undefined): QueueStep {
   const queue = queueOf(pull);
   const newest = queue.removals.at(-1);
   // A pull request the board put back in the queue is in it: the card stops saying it was asked to be (the re-arms stay counted for the head).
-  if (queue.queued && (known?.step === "rearmed" || known?.step === "retrying")) return answer(withoutNote(known));
+  const requeued = queue.queued && (known?.step === "rearmed" || known?.step === "retrying");
+  if (requeued) return answer(withoutNote(known));
   if (queue.queued) return answer(known);
   if (newest === undefined) return onNeverRemoved(pull, known);
   return onRemoved(pull, known?.step === "asked" ? undefined : known, newest);
@@ -754,5 +755,6 @@ export function reviewAtHead(read: Pick<PullFeedback, "verdictAtHead" | "reviewD
   if (read.verdictAtHead === undefined || read.reviewDecision === undefined) return undefined;
   if (read.verdictAtHead === null) return "none";
   if (read.reviewDecision === "changes-requested" || read.verdictAtHead === "changes-requested") return "changes-requested";
-  return read.verdictAtHead === "approved" && (read.reviewDecision === "approved" || read.reviewDecision === null) ? "approved" : "none";
+  const approvedAtHead = read.verdictAtHead === "approved" && (read.reviewDecision === "approved" || read.reviewDecision === null);
+  return approvedAtHead ? "approved" : "none";
 }

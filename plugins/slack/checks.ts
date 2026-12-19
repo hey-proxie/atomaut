@@ -38,11 +38,12 @@ function isRegExpSource(source: string): boolean {
 /** The rows of the Slack publisher for its block's settings. */
 export function slackChecks(settings: PluginSettings): PluginCheck[] {
   const { run, connectors } = settings;
+  const noConnector = connectors === undefined || (Array.isArray(connectors) && connectors.length === 0);
   return [
     isRun(run) ? ok("slack run", "the publish run's instruction names {prs} and {dir}")
       : failed("slack run", run === undefined ? "the publish block names no run" : "the publish run's instruction must name {prs}, filled in with the pull requests, and {dir}, filled in with its folder", RUN_FIX),
     isConnectors(connectors) ? ok("slack connectors", `the publish run may call ${connectors.length === 1 ? "one connector pattern" : `${connectors.length} connector patterns`}, ${connectors.join(", ")}`)
-      : failed("slack connectors", connectors === undefined || (Array.isArray(connectors) && connectors.length === 0) ? "the publish block names no connector, so the publish run has no tool to post with"
+      : failed("slack connectors", noConnector ? "the publish block names no connector, so the publish run has no tool to post with"
         : "connectors must be a list of patterns anchored at \"^mcp__\", each a regular expression", CONNECTORS_FIX),
   ];
 }

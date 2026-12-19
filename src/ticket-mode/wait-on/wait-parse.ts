@@ -61,9 +61,19 @@ function itemOf(item: unknown, at: string): Wait | string {
   const value = item[subject];
   if (typeof value !== "string") return `${at} ${subject} needs a string, you wrote ${wrote(value)}`;
   const until = item.until;
-  if (subject in UNTIL_VALUES && (typeof until !== "string" || !UNTIL_VALUES[subject].includes(until))) return `${at} ${subject} needs until: one of ${UNTIL_VALUES[subject].join(" or ")}, you wrote ${wrote(until)}`;
+  if (subject in UNTIL_VALUES && !untilKnown(until, UNTIL_VALUES[subject])) return `${at} ${subject} needs until: one of ${UNTIL_VALUES[subject].join(" or ")}, you wrote ${wrote(until)}`;
   const wait = waitOf(subject, value, until, at);
   return typeof wait === "string" || wait.kind !== "session" || item.escalation === undefined ? wait : sessionEscalation(wait, item.escalation, at);
+}
+
+/**
+ * Whether `until` is one of the values `values` accepts, written as a string. PURE.
+ * @param until the value written for `until`, as it was read
+ * @param values the values the subject accepts
+ * @returns whether `until` is one the subject accepts
+ */
+function untilKnown(until: unknown, values: readonly string[]): boolean {
+  return typeof until === "string" && values.includes(until);
 }
 
 /** A `session` wait with the escalation id it names (A11-460), as written: a string. Whether it is on the list is the Stop hook's to say, as it is for a `needs-human`. */

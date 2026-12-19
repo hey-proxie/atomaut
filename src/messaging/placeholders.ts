@@ -193,9 +193,8 @@ function parseSpec(raw: string, spec: string): Placeholder {
   const [, kind, id = null, field] = match;
   const entry = Object.hasOwn(VOCABULARY, kind) ? VOCABULARY[kind] : undefined;
   if (entry === undefined) throw new TypeError(`${raw}: "${kind}" is not a kind of fact (the kinds: ${Object.keys(VOCABULARY).join(", ")}, unchecked)`);
-  if ((entry.id === null) !== (id === null) || (entry.id !== null && !entry.id.test(String(id)))) {
-    throw new TypeError(`${raw}: "${kind}" ${entry.id === null ? "takes no id" : "needs an id of the right shape"}`);
-  }
+  const idRefused = (entry.id === null) !== (id === null) || (entry.id !== null && !entry.id.test(String(id)));
+  if (idRefused) throw new TypeError(`${raw}: "${kind}" ${entry.id === null ? "takes no id" : "needs an id of the right shape"}`);
   if (!Object.hasOwn(entry.fields, field)) throw new TypeError(`${raw}: "${kind}" has no field "${field}" (its fields: ${Object.keys(entry.fields).join(", ")})`);
   return { raw, kind, id, field };
 }

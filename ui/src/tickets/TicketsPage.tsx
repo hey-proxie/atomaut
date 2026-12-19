@@ -133,7 +133,8 @@ function Body({ page, shell, onNewTicket }: Readonly<{ page: Page; shell: ShellV
 function ListByState({ page, shell, onNewTicket }: Readonly<{ page: Page; shell: ShellValue; onNewTicket?: () => void }>) {
   const { state } = shell.tickets;
   // The queue says which tickets are already on it, so nothing is offered to be picked until it has been read.
-  if (state === "loading" || (shell.queue.data === null && shell.queue.state === "loading")) return <TicketsSkeleton />;
+  const stillLoading = state === "loading" || (shell.queue.data === null && shell.queue.state === "loading");
+  if (stillLoading) return <TicketsSkeleton />;
   if (state === "empty") return <EmptyPanelView list={page.list} writer={shell.config?.writer !== false} {...(onNewTicket === undefined ? {} : { onNewTicket })} />;
   return shell.tickets.data === null ? null : <Listing page={page} shell={shell} />;
 }

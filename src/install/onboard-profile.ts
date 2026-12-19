@@ -154,10 +154,11 @@ function repoOf(value: unknown, index: number): ProfileRepo {
     throw new ProfileRefusal(`${field}.name is a clone's name: letters, digits, \`.\`, \`_\` and \`-\``);
   }
   if (typeof value.path !== "string" || value.path === "") throw new ProfileRefusal(`${field}.path is the checkout's path, such as "~/repos/<dir>"`);
-  if (value.remote !== undefined && (typeof value.remote !== "string" || !REPOSITORY.test(value.remote))) {
+  const remoteRefused = value.remote !== undefined && (typeof value.remote !== "string" || !REPOSITORY.test(value.remote));
+  if (remoteRefused) {
     throw new ProfileRefusal(`${field}.remote is the repository as owner/repo, such as "<owner>/<repo>"`);
   }
-  return { name: value.name, path: value.path, ...(value.remote === undefined ? {} : { remote: value.remote }) };
+  return { name: value.name, path: value.path, ...(typeof value.remote === "string" ? { remote: value.remote } : {}) };
 }
 
 function block(value: unknown, field: string, providers: readonly string[]): ProfileBlock {

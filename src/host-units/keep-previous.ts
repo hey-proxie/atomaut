@@ -90,9 +90,10 @@ export function changedLines(previous: string, next: string): string[] {
   }
   const lines: string[] = [];
   let [beforeIndex, afterIndex] = [0, 0];
+  const takeBefore = (): boolean => afterIndex >= after.length || (beforeIndex < before.length && common[(beforeIndex + 1) * width + afterIndex] >= common[beforeIndex * width + afterIndex + 1]);
   while (beforeIndex < before.length || afterIndex < after.length) {
     if (beforeIndex < before.length && afterIndex < after.length && before[beforeIndex] === after[afterIndex]) { [beforeIndex, afterIndex] = [beforeIndex + 1, afterIndex + 1]; continue; }
-    if (afterIndex >= after.length || (beforeIndex < before.length && common[(beforeIndex + 1) * width + afterIndex] >= common[beforeIndex * width + afterIndex + 1])) lines.push(`- ${before[beforeIndex++]}`);
+    if (takeBefore()) lines.push(`- ${before[beforeIndex++]}`);
     else lines.push(`+ ${after[afterIndex++]}`);
   }
   return lines;

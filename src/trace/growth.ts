@@ -183,7 +183,8 @@ function breakBetween(records: Rec[], { from, to, side }: { from: number; to: nu
 
 /** Whether the record replaces the window: a compaction summary, the harness's boundary marker, or the echo of a `/clear` */
 function windowBreak(record: any) {
-  if (record?.isCompactSummary === true || (record?.type === "system" && record.subtype === "compact_boundary")) return NOT_DERIVABLE.AFTER_COMPACTION;
+  const compacted = record?.isCompactSummary === true || (record?.type === "system" && record.subtype === "compact_boundary");
+  if (compacted) return NOT_DERIVABLE.AFTER_COMPACTION;
   const content = record?.message?.content;
   return record?.type === "user" && typeof content === "string" && content.includes("<command-name>/clear</command-name>") ? NOT_DERIVABLE.AFTER_CLEAR : null;
 }

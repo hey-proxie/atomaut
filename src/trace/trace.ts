@@ -1338,8 +1338,17 @@ function settledIn(held: TraceEvent[]) {
   const github = held.filter((event) => event.source === "github");
   return new Set([
     ...github.flatMap(({ kind, row }) => (kind === "closed" && typeof row === "number" ? [nameOf({ number: row, isPull: false, repo: null })] : [])),
-    ...github.flatMap(({ kind, pr, repo }) => ((kind === "merged" || kind === "closed") && typeof pr === "number" ? [nameOf({ number: pr, isPull: true, repo: repo ?? null })] : [])),
+    ...github.flatMap(({ kind, pr, repo }) => (settlesPull(kind) && typeof pr === "number" ? [nameOf({ number: pr, isPull: true, repo: repo ?? null })] : [])),
   ]);
+}
+
+/**
+ * Whether the event settles the pull request it names: it was merged, or it was closed. PURE.
+ * @param kind the event's kind
+ * @returns whether the event settles its pull request
+ */
+function settlesPull(kind: string): boolean {
+  return kind === "merged" || kind === "closed";
 }
 
 /**

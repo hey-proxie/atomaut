@@ -110,9 +110,21 @@ function rewriteUnits(services: ServiceDeps, warn: (line: string) => void): Rewr
     const unit = wanted(name, services);
     // herdr's unit is registered here too (written, not enabled or started): the instance's unit `Want=`s it and `ensureSession` starts it, so a herdr that dies or a machine that reboots never has the
     // instance spawn a server inside its own cgroup. Starting it is `atomaut start herdr`'s, which refuses to start beside a server that runs outside it.
-    if (unit !== null && (services.exists(unit.path) || name === "herdr") && rewriteUnit(unit, services, warn)) changed.push({ name, unit });
+    if (unit !== null && unitStands(name, unit, services) && rewriteUnit(unit, services, warn)) changed.push({ name, unit });
   }
   return changed;
+}
+
+/**
+ * Whether the unit wanted for `name` is one to rewrite: it stands on disk, or is herdr's, whose unit stands
+ * whether or not it does, because the instance's unit `Want=`s it and `ensureSession` starts it.
+ * @param name the service's name
+ * @param unit the unit wanted for the service
+ * @param services the service seams that say what stands
+ * @returns whether the unit is one to rewrite
+ */
+function unitStands(name: (typeof SERVICE_NAMES)[number], unit: Unit, services: ServiceDeps): boolean {
+  return services.exists(unit.path) || name === "herdr";
 }
 
 /** Put what `unit` runs in place and write its stale files, saying on `warn` what could not be put in place with `services`. @returns whether a file changed */

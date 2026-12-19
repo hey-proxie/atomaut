@@ -17,7 +17,7 @@ import { filedOf, retryPublishOnce, retryWriterOnce } from "./pool-board-runs.ts
 import { log, messageOf, publishPlace, runMembers, runPlace, update, updateEach, writerPlace } from "./pool-state.ts";
 import { takeTicket } from "./pool-start.ts";
 import { isParked } from "./board-view/pull-status-and-notes.ts";
-import { isLive, type Entry, type WriterRun } from "./queue/queue-entries-and-outcomes.ts";
+import { isLive, type Entry, type Phase, type WriterRun } from "./queue/queue-entries-and-outcomes.ts";
 import { markPublishRunning, publishFailed, unpark } from "./queue/queue-transitions.ts";
 import { adoptCrashed, adoptStarting, loseInRestart, requeueStarting, agentNotOpened } from "./queue/queue-readopt.ts";
 import { joined, markWriterRunning, writerEnded } from "./queue.ts";
@@ -135,7 +135,7 @@ function reconcilePublish(ctx: PoolContext, withPane: (name: string) => ListedAg
     if (seat === null) return;
     return update(ctx, (queue) => markPublishRunning(queue, seat.workspace, seat.pane));
   }
-  if (publish.phase === "starting" || (publish.phase === "running" && !listed.has(name))) failPublish(ctx);
+  if (unadoptable(publish.phase, name, listed)) failPublish(ctx);
 }
 
 /** The publish run of the pool `ctx` failed in the restart, and is started again once when it posted nothing (A11-494). */
@@ -155,8 +155,20 @@ function reconcileWriters(ctx: PoolContext, withPane: (name: string) => ListedAg
       if (seat !== null) update(ctx, (queue) => markWriterRunning(queue, run.id, seat.workspace, seat.pane));
       continue;
     }
-    if (run.phase === "starting" || (run.phase === "running" && !listed.has(name))) failWriter(ctx, run);
+    if (unadoptable(run.phase, name, listed)) failWriter(ctx, run);
   }
+}
+
+/**
+ * Whether a run caught in the restart cannot be adopted: it is still starting, so herdr has no pane for it yet, or
+ * it is running but herdr no longer lists its pane.
+ * @param phase the run's phase as the queue holds it
+ * @param name the run's pane name
+ * @param listed the agents herdr lists
+ * @returns whether the run cannot be adopted
+ */
+function unadoptable(phase: Phase, name: string, listed: ReadonlyMap<string, ListedAgent>): boolean {
+  return phase === "starting" || (phase === "running" && !listed.has(name));
 }
 
 /** The new-ticket run `run` of the pool `ctx` failed in the restart, with the tickets it filed, and is queued again once when it filed none (A11-494). */

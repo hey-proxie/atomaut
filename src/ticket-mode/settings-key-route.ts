@@ -120,8 +120,10 @@ function setRefusal(body: Body): string | null {
   if (typeof body.key !== "string" || !/^[A-Za-z0-9_.-]+$/.test(body.key)) return "key must be a dotted path of host.json, such as tickets.providers.tracker.ticketLabel";
   if (body.value === undefined) return `value must be the value ${body.key} is set to: any JSON value; removing a key is the Settings page's`;
   if (typeof body.ticket !== "string" || !TICKET_KEY.test(body.ticket)) return "ticket must be the key of the ticket whose Decisions record the change, such as A11-504";
-  if (body.reason !== undefined && (typeof body.reason !== "string" || body.reason.length > REASON_CHARS)) return `reason must be text of at most ${REASON_CHARS} characters`;
-  if (body.who !== undefined && (typeof body.who !== "string" || badName(body.who))) return `who is one line of at most ${WHO_CHARS} characters`;
+  const reasonRefused = body.reason !== undefined && (typeof body.reason !== "string" || body.reason.length > REASON_CHARS);
+  if (reasonRefused) return `reason must be text of at most ${REASON_CHARS} characters`;
+  const whoRefused = body.who !== undefined && (typeof body.who !== "string" || badName(body.who));
+  if (whoRefused) return `who is one line of at most ${WHO_CHARS} characters`;
   if (PLUGIN_ONLY.test(body.key)) return `${body.key} is set by atomaut plugin, which takes the plugin's secret and tailnet steps: nothing was written, and no decision was recorded`;
   return null;
 }

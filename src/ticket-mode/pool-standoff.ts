@@ -142,7 +142,7 @@ export function decisionAskedOf(ctx: PoolContext, url: string, state: ReviewStat
  */
 export function startStandoffRound(ctx: PoolContext, entry: Entry): boolean {
   const { standoff } = entry;
-  if (standoff === undefined || (standoff.stage !== "open" && standoff.stage !== "planned")) return false;
+  if (standoff === undefined || !routableStage(standoff.stage)) return false;
   if (entry.pullHeads?.[standoff.url]?.head !== standoff.head) return false;
   if (standoff.planner?.decision === "overridden") return false;
   const disputed = standoff.stage === "open" ? decisionAtIssue(ctx, entry, standoff) : null;
@@ -150,6 +150,16 @@ export function startStandoffRound(ctx: PoolContext, entry: Entry): boolean {
   log(`${entry.ticket.key}: ${standoff.url} stayed not convinced at ${standoff.head.slice(0, 8)}; the stand-off goes to ${stage === "planner" ? `the deciding agent (${disputed})` : "the worker"}`);
   update(ctx, (queue) => standoffRound(queue, entry.ticket.key, stage, stage === "planner" ? standoffPlannerFeedback(standoff) : standoffWorkerFeedback(standoff), ctx.now()));
   return true;
+}
+
+/**
+ * Whether a stand-off at this stage can be routed to a round: it is still open, or the planner has decided it and
+ * the round has not run yet. PURE.
+ * @param stage the stand-off's stage
+ * @returns whether the stand-off can be routed
+ */
+function routableStage(stage: NonNullable<Entry["standoff"]>["stage"]): boolean {
+  return stage === "open" || stage === "planned";
 }
 
 /**

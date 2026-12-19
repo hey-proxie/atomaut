@@ -269,13 +269,24 @@ function ciBars(events: TraceEvent[], now: number, repeats: Repeat[]): Bar[] {
   const runs: Map<string, TraceEvent> = new Map();
   for (const run of events.filter((event) => event.kind === "ci_run")) {
     const key = `${run.pr}\t${run.headSha}\t${run.name}\t${run.startedAt}`;
-    if (!runs.has(key) || (run.completedAt !== null && run.completedAt !== undefined)) runs.set(key, run);
+    if (replacesSeen(runs.get(key), run)) runs.set(key, run);
   }
   return [...runs.values()].map((run) => {
     const from = run.startedAt ?? run.at;
     const repeat = repeats.find((one) => one.kind === "CI re-run at the same head" && one.at === from);
     return { id: run.id, lane: CI_LANE, kind: "ci", from, to: run.completedAt ?? now, text: `${run.name} ${run.state ?? "running"} at ${short(run.headSha)}`, ...(repeat ? { repeat } : {}) };
   });
+}
+
+/**
+ * Whether `run` replaces what the map holds for its key: nothing is held for it yet, or the run has completed
+ * and so is the one to keep of a run seen twice. PURE.
+ * @param held the run the map holds for this key, when it holds one
+ * @param run the run just read
+ * @returns whether the run replaces what is held
+ */
+function replacesSeen(held: TraceEvent | undefined, run: TraceEvent): boolean {
+  return held === undefined || (run.completedAt !== null && run.completedAt !== undefined);
 }
 
 /** Each queue entry, add to its exit (or the merge, or the reading). */

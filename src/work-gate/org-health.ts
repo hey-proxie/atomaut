@@ -176,7 +176,8 @@ function untouchedMoves(number: number, holders: Holders): { moves: ClaimMoves; 
 function waitKindsOf(row: any, holder: string | null, now: number): string[] {
   const today = todayIso(new Date(now));
   const waiting = waitingOn({ ...row, blockedBy: { nodes: [] } }, today, now) ?? fleetWaitingOn(row, today, now);
-  const kind = waiting === null || (waiting.kind === "answer" && waiting.session === holder) ? [] : [waiting.kind === "date" ? "not-before" : waiting.kind];
+  const noKinds = waiting === null || (waiting.kind === "answer" && waiting.session === holder);
+  const kind = noKinds ? [] : [waiting.kind === "date" ? "not-before" : waiting.kind];
   return [...kind, ...(labelsOf(row).includes(NEEDS_CHAIRMAN_LABEL) ? ["chairman"] : []), ...(openBlockers(row).length > 0 ? ["blocked-by"] : [])];
 }
 

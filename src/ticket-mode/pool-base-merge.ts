@@ -228,7 +228,8 @@ function remember(ctx: PoolContext, entry: Entry, url: string, base: string | nu
   const before = ctx.baseMerges.get(url);
   ctx.baseMerges.set(url, { ...next, at: next.at ?? ctx.now() });
   const { step } = next;
-  if (!LOGGED.has(step) || (before?.head === next.head && before.step === step)) return;
+  const nothingNew = !LOGGED.has(step) || (before?.head === next.head && before.step === step);
+  if (nothingNew) return;
   const logged = step as BaseMergeStep;
   log(`${entry.ticket.key}: ${baseMergeWords(url, base, logged)}`);
   update(ctx, (queue) => logEvent(queue, entry.ticket.key, ctx.now(), { kind: "base-merge", url, base, step: logged }));

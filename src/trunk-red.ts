@@ -447,10 +447,19 @@ function readMarker(path: string | null): WorkflowMarker | null {
   if (path === null) return null;
   try {
     const parsed = JSON.parse(readFileSync(path, "utf8"));
-    return (parsed?.state === "present" || parsed?.state === "absent") && Number.isFinite(parsed.at) ? parsed : null;
+    return readableMarker(parsed) ? parsed : null;
   } catch {
     return null;
   }
+}
+
+/**
+ * Whether the parsed marker file can be read: it names a state the marker takes, and its time is a number.
+ * @param parsed the marker file's parsed content, as it was read
+ * @returns whether the marker can be read
+ */
+function readableMarker(parsed: any): boolean {
+  return (parsed?.state === "present" || parsed?.state === "absent") && Number.isFinite(parsed.at);
 }
 
 /**

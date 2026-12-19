@@ -400,7 +400,8 @@ export function parseHostConfig(text: string, source: string = HOST_DECLARATION_
  */
 function requiredPath(from: Record<string, unknown>, name: string, at: string, source: string) {
   const value = requiredString(from, name, at, source);
-  if (!isAbsolute(value) || (value.length > 1 && value.endsWith("/"))) {
+  const badPath = !isAbsolute(value) || (value.length > 1 && value.endsWith("/"));
+  if (badPath) {
     throw new HostConfigRefusal(`${at}${name}`, `it must be an absolute path with no trailing slash, not ${JSON.stringify(value)}`, source);
   }
   return value;
@@ -572,7 +573,8 @@ function readTriage(host: Record<string, unknown>, source: string): Readonly<Tri
 function readMinConfidence(triage: Record<string, unknown>, source: string): number {
   if (!Object.hasOwn(triage, "minConfidence")) return DEFAULT_TRIAGE_MIN_CONFIDENCE;
   const value = triage.minConfidence;
-  if (typeof value !== "number" || !(value >= 0 && value <= 1)) {
+  const confidenceRefused = typeof value !== "number" || !(value >= 0 && value <= 1);
+  if (confidenceRefused) {
     throw new HostConfigRefusal("triage.minConfidence", `it must be a number from 0 to 1, not ${JSON.stringify(value)}`, source);
   }
   return value;

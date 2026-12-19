@@ -139,7 +139,8 @@ export function chainWaitsOf({ prs, rows }: { prs: readonly any[]; rows: readonl
   const holders = [...prs.map((raw) => ({ raw, kind: "pr" as const })), ...rows.map((raw) => ({ raw, kind: "row" as const }))];
   for (const { raw, kind } of holders) {
     for (const wait of declaredWaitsOf(waitItemOf(raw, kind)).waits) {
-      if (!isItemWait(wait) || (wait.state !== "merged" && wait.state !== "closed")) continue;
+      const notSettled = !isItemWait(wait) || (wait.state !== "merged" && wait.state !== "closed");
+      if (notSettled) continue;
       const target = blocked.get(`${wait.repo ?? ""}#${wait.number}`);
       if (target === undefined || target.raw === raw) continue;
       const session = sessionOf(raw);
