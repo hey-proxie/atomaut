@@ -53,7 +53,7 @@ function drop(queue: Queue, entry: Entry, states: Readonly<Record<string, PullSt
   return recordPullStates(ended, new Map([[entry.ticket.key, Object.fromEntries(read)]]), now);
 }
 
-/** The cause and reason of the newest `round` event of `key` with no `started` event after it: the round that was queued and never ran. Both are null when the log holds none. PURE. */
+/** The cause and reason of the newest `round` event in the `queue` log of `key` with no `started` event after it: the round that was queued and never ran. Both are null when the log holds none. PURE. */
 function queuedRoundCause(queue: Queue, key: string): Readonly<{ cause: RoundCause | null; reason: string | null }> {
   const log = logOf(queue, key);
   const started = log.findLastIndex((event) => event.kind === "started");

@@ -82,7 +82,7 @@ test("A11-298: a round whose pull requests are all open, or a run that is no que
   assert.equal(settleRoundPulls(finished, KEY, { [MIDDLEWARE_PULL]: "merged" }, NOW), finished, "a finished run's pull requests are the tracker sweep's");
 });
 
-/** The kinds of `KEY`'s log, in order, with a dropped round's cause and reason. */
+/** The kinds of `KEY`'s log in `queue`, in order, with a dropped round's cause and reason. */
 const trail = (queue: Queue) => logOf(queue, KEY).map((event) => (event.kind === "round-dropped" ? [event.kind, event.cause, event.reason] : event.kind));
 
 test("HEY-196: a Decisions round whose pull requests all merge is logged as dropped, with the cause and reason that queued it, before it finishes", () => {
