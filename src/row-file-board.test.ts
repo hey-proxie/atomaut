@@ -307,7 +307,7 @@ function fakeGitHub(options: { itemAddLandsOn?: { owner: string; number: number 
 }
 const filing = (body: string, ...more: string[]) => ["--title", "a row", "--body", body, "--session=worker-4078", ...more];
 
-test("#4078 ACCEPTANCE: an ORG row (a Region of only atomaut paths) is filed in the atomaut tracker -- `gh issue create`, the label writes and the "
+test("#4078 ACCEPTANCE: an ORG row (a Region of only agent-org paths) is filed in the agent-org tracker -- `gh issue create`, the label writes and the "
   + "read-back all name a11ign/agent-org, and the URL printed is that repository's", () => {
   const outcome = fileRow(filing(ORG_ROW, ...OUT_OF_RELEASE_FLAGS), TWO_TRACKERS);
   assert.equal(outcome.code, 0, outcome.err);
@@ -362,7 +362,7 @@ test("#4078 ACCEPTANCE (milestone: SKIPPED for an org row): `--label out-of-rele
   const outcome = fileRow(filing(ORG_ROW, ...OUT_OF_RELEASE_FLAGS), TWO_TRACKERS);
   assert.equal(outcome.code, 0, outcome.err);
   assert.deepEqual(outcome.gh.milestoneReads, []);
-  assert.ok(!outcome.gh.spawned[0].includes("--milestone"), "the home tracker would add `--milestone \"Out of release\"`, which atomaut does not have");
+  assert.ok(!outcome.gh.spawned[0].includes("--milestone"), "the home tracker would add `--milestone \"Out of release\"`, which agent-org does not have");
 });
 
 test("#4078 ACCEPTANCE (milestone: READ for a product row): a product row declaring no release reads the HOME repository's milestones for the refusal", () => {

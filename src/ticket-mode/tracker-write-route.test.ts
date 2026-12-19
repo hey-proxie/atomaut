@@ -251,7 +251,7 @@ test("A11-554: fileWith is the write file_ticket makes: the label, the Decisions
 
 const MOVED_TO = "hey-proxie/atomaut";
 
-/** The routes over a board that holds the clone atomaut because it moved, whose owning board answers `answer`; `sent` records what it was asked to file. */
+/** The routes over a board that holds the clone agent-org because it moved, whose owning board answers `answer`; `sent` records what it was asked to file. */
 function overMovedRepo(answer: OwnerAnswer) {
   const tracker = createFakeTracker([fakeTicket("A11-475", { team: "A11" })]);
   tracker.setFiling({ teams: ["A11"], labels: { A11: ["Ticket mode"] } });

@@ -188,7 +188,7 @@ const writeFile = (path: string, text: string) => {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, text);
 };
-const writePackage = (dir: string, dependencies: Record<string, string>) => writeFile(join(dir, "package.json"), JSON.stringify({ name: "agent-org", version: "0.0.0", dependencies }));
+const writePackage = (dir: string, dependencies: Record<string, string>) => writeFile(join(dir, "package.json"), JSON.stringify({ name: "atomaut", version: "0.0.0", dependencies }));
 
 /** The toolchain the host's checkout holds, and what v1.0.0 asked of it (the release before agent-org#522). */
 const OLD_TOOLCHAIN = { "@hey-proxie/toolchain": "^0.1.0" };

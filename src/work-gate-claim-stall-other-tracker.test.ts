@@ -192,7 +192,7 @@ test("a session's label history is read from ITS tracker: the home `labelEvents`
   const io = { ...noGit, labelEvents: (row: number) => { homeAsked.push(row); return null; } };
   const old = { ...agentOrgRow(), trackers: [trackerOf([rowOf(476, "worker-agent-org-476")], [claimed(476, "worker-agent-org-476", { minutesBefore: STALL_INTERVAL_MS / MIN * 3 })])] };
   tickAt(stoppedMinutes, { ...old, io, labelEventsOf: (row: number, repo: string) => { asked.push([row, repo]); return null; } }, new StallMemory());
-  assert.deepEqual(homeAsked, [], "the home reader is not asked about an atomaut row (it would read the HOME row of that number)");
+  assert.deepEqual(homeAsked, [], "the home reader is not asked about an agent-org row (it would read the HOME row of that number)");
   assert.deepEqual(asked, [[476, "a11ign/agent-org"]], "the tracker's own reader is, with its repository");
 });
 

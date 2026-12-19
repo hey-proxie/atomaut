@@ -26,14 +26,14 @@ const DECLARATION = declarationWith(ORG.repo);
 
 const keyOf = (entries: any, trackers = TWO) => rowTracker(entries, DECLARATION, trackers).tracker.key;
 
-test("#4078: a Region with ONE entry under a product repository's releasable path files in the product tracker, even beside atomaut paths", () => {
+test("#4078: a Region with ONE entry under a product repository's releasable path files in the product tracker, even beside agent-org paths", () => {
   assert.equal(keyOf(["packages/cli/src/index.ts"]), "");
   assert.equal(keyOf(["agent-org:src/row-file.ts", "packages/cli/src/index.ts"]), "", "the other entries are agent-org's and the one product entry decides");
   assert.equal(keyOf(["agent-org:src/row-file.ts", "worker:packages/nvda/x.mjs"]), "", "a KEYED product repository counts as well as the bare one");
   assert.equal(rowTracker(["packages/cli/src/index.ts"], DECLARATION, TWO).unreadable, false);
 });
 
-test("#4078: a Region of only atomaut paths files in the atomaut tracker", () => {
+test("#4078: a Region of only agent-org paths files in the agent-org tracker", () => {
   const { tracker, unreadable } = rowTracker(["agent-org:src/row-tracker.ts", "agent-org:src/row-file.ts"], DECLARATION, TWO);
   assert.equal(tracker, ORG);
   assert.equal(unreadable, false);
@@ -77,7 +77,7 @@ test("#773: a control repository's row with ONE declared tracker, and a product 
   assert.equal(keyOf(["control:ansible/patch.yml", "packages/cli/src/index.ts"]), "", "a product entry decides, as before");
 });
 
-test("#4078: an empty or absent Region files in the atomaut tracker AND says it could not be read", () => {
+test("#4078: an empty or absent Region files in the agent-org tracker AND says it could not be read", () => {
   for (const entries of [[], null]) {
     const { tracker, unreadable } = rowTracker(entries, DECLARATION, TWO);
     assert.equal(tracker, ORG, JSON.stringify(entries));

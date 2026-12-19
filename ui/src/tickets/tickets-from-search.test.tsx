@@ -46,7 +46,7 @@ async function ticketsOn(instance: InstanceAnswers) {
   return view;
 }
 
-/** An instance that reads a project at a time and searches, with screenreader-fleet and atomaut to pick. */
+/** An instance that reads a project at a time and searches, with screenreader-fleet and agent-org to pick. */
 function byProject(more: InstanceAnswers = {}): InstanceAnswers {
   return searching(() => [A11_312], [], {
     config: queueingConfig({ projects: true, search: true, scopes: false } as never), tickets: [FLEET[0]],
@@ -72,7 +72,7 @@ describe("a ticket opened from the palette", () => {
     expect(ticked("A11-312")).toBe(true);
     expect(within(bar()).getByRole("button", { name: "Queue 1 ticket" })).toBeTruthy();
     expect(banner()?.getAttribute("role")).toBe("status");
-    expect(textOf(banner())).toBe("Showing A11-312 from search. It is in atomaut and unassigned, so it sits outside Mine. Everyone's tickets are shown here.Back to my tickets");
+    expect(textOf(banner())).toBe("Showing A11-312 from search. It is in agent-org and unassigned, so it sits outside Mine. Everyone's tickets are shown here.Back to my tickets");
   });
 
   it("goes back to the project and the scope the person came from on Back to my tickets", async () => {
@@ -130,7 +130,7 @@ describe("a ticket handed over", () => {
     await waitFor(() => expect(banner()).not.toBeNull());
     expect(ticked("A11-312")).toBe(true);
     expect(pressedProject()).toEqual(["agent-org"]);
-    expect(textOf(banner())).toContain("It is in atomaut and unassigned");
+    expect(textOf(banner())).toContain("It is in agent-org and unassigned");
   });
 
   it("ticks nothing and shows no banner when Tickets loads again after taking it", async () => {
