@@ -42,6 +42,19 @@ test("HEY-197: a heredoc written to a script file is text, and one piped to a sh
   assert.deepEqual(gitSubcommands("cat <<EOF | bash\ngit push\nEOF"), ["push"]);
 });
 
+test("HEY-197: an apostrophe in a comment hides no command after it, and a # in quotes is not a comment", () => {
+  assert.deepEqual(gitSubcommands("# it's done\ngit push origin b\necho 'ok'"), ["push"]);
+  assert.deepEqual(gitSubcommands("git commit -m x # don't\ngit push origin b\necho 'ok'"), ["commit", "push"]);
+  assert.deepEqual(gitSubcommands('echo "a # b"; git push'), ["push"]);
+  assert.equal(pushesOf("# it's done\ngit push origin b\necho 'ok'", undefined).length, 1);
+});
+
+test("HEY-197: a here-string handed to a shell is a script, and a path ending in sh is no shell", () => {
+  for (const command of ['bash <<< "git push origin b"', "bash <<< 'git push origin b'", "sh <<<'git push'"]) assert.deepEqual(gitSubcommands(command), ["push"], command);
+  assert.deepEqual(gitSubcommands("git -C scripts/sh commit -c HEAD~1"), ["commit"]);
+  assert.deepEqual(gitSubcommands('cat <<< "git push"'), []);
+});
+
 test("HEY-197: pushesOf holds a quoted git word and a heredoc piped to a shell, and none of the mentions", () => {
   assert.equal(pushesOf('"git" push', undefined).length, 1);
   assert.equal(pushesOf("cat <<EOF | bash\ngit push\nEOF", undefined).length, 1);
