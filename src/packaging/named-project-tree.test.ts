@@ -21,7 +21,8 @@ const FIXTURE = join(REPO, "src", "packaging", "fixtures", "project-tree");
 /** The shape of a11ign's script that the pin in `ci-health-liveness.test.ts` matches. */
 const CI_HEALTH_SCRIPT = `const WINDOW_DAYS = 7;
 export const commentHeading = ({ date }) => \`## CI health, week of \${date}\`;
-export const alreadyPosted = (commentBodies, heading) => commentBodies.some((body) => body.startsWith(heading));
+export const READING_NAME = "ci-health";
+const READING_SCHEMA = 1;
 export const headingOf = (window) => { const date = window.since.slice(0, "YYYY-MM-DD".length); return commentHeading({ date }); };
 `;
 

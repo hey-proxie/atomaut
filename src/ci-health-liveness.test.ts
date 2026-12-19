@@ -1,14 +1,16 @@
 // no-token: GRACE_HOURS -- every read in this file is the fake code host's (A11-160, step 9); the live reads are run by hand and pasted on the pull request
 // a11ign/a11ign#3659: did ci-health.yml's Monday comment arrive? Pure cases over the fake code host's workflows and comments, no network, and one
-// read-only look at the project's own script.
+// read-only look at the project's own script, and one run of its reading pipeline over fixture reads.
 //
 // POSITIVE CONTROLS (the vacuity failure from both sides): every "no order" assertion has a twin that DOES order, so `ciHealthOrders` is
 // not vacuous; `NO COMMENT` and `SILENT` each have a case a function returning `PRESENT` would turn RED on; and the project-script pin
 // names its own skip and asserts it did not skip when a checkout is named on purpose (HEY-76). Mutations, both directions, are
 // pasted in the pull request.
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { execFileSync } from "node:child_process";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { afterEach, test } from "node:test";
 import {
   GRACE_HOURS, VERDICT, ciHealthLiveness, ciHealthOrders, declarationFrom, headingForRun, latestSlot, readCiHealth, readingLine, slotFromWorkflow,
@@ -19,6 +21,7 @@ import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow, type FakeRowsWorld } from "./plugins/fakes/code-host-rows.ts";
 import { PROJECT_TREE_ENV } from "./test-host-project-tree.ts";
+import { parseReadingText } from "./ticket-mode/readings/reading.ts";
 
 const MONDAY_SLOT = { minute: 43, hour: 6, weekday: 1 };
 const SLOT_AT = "2026-10-05T06:43:00.000Z";
@@ -235,11 +238,12 @@ const SCRIPT = (() => {
 
 const HOW_TO_RUN_THE_PIN = `run the pin with ${PROJECT_TREE_ENV}=<a checkout of the project> (docs/project-tree-dependency.md)`;
 
-test("the heading, the seven-day window and the already-posted rule are still the script's", { skip: SCRIPT === null ? `the host names no primary checkout with scripts/ci-health.ts: ${HOW_TO_RUN_THE_PIN}` : false }, () => {
+test("the heading, the seven-day window and the reading contract are still the script's", { skip: SCRIPT === null ? `the host names no primary checkout with scripts/ci-health.ts: ${HOW_TO_RUN_THE_PIN}` : false }, () => {
   assert.ok(SCRIPT);
   assert.match(SCRIPT.text, /commentHeading = \(\{ date \}(?:: \{[^}]*\})?\) => `## CI health, week of \$\{date\}`/);
   assert.match(SCRIPT.text, /const WINDOW_DAYS = 7;/);
-  assert.match(SCRIPT.text, /alreadyPosted = \(commentBodies(?:: [^,)]+)?, heading(?:: string)?\) => commentBodies\.some\(\(body\) => body\.startsWith\(heading\)\)/);
+  assert.match(SCRIPT.text, /export const READING_NAME = "ci-health";/);
+  assert.match(SCRIPT.text, /const READING_SCHEMA = 1;/);
   assert.match(SCRIPT.text, /const date = window\.since\.slice\(0, "YYYY-MM-DD"\.length\);/);
 });
 
@@ -250,6 +254,97 @@ test("the heading, the seven-day window and the already-posted rule are still th
 const PIN_NOT_ASKED_FOR = `${PROJECT_TREE_ENV} is unset, so the runner serves the fixture project, which has no scripts/ci-health.ts: ${HOW_TO_RUN_THE_PIN}`;
 test(`the script pin RAN: the checkout ${PROJECT_TREE_ENV} names has the project's script`, { skip: process.env[PROJECT_TREE_ENV] ? false : PIN_NOT_ASKED_FOR }, () => {
   assert.ok(SCRIPT, `${PROJECT_TREE_ENV} is set but the checkout it names has no scripts/ci-health.ts: the pin above skipped`);
+});
+
+const SCRIPT_IMPORTS = ["scripts/ci-health.ts", "scripts/agent-org-newest-tag.ts", "scripts/cli-flags.ts", "scripts/npm-cli-executable.ts", "packages/guards/src/git-env.ts"];
+
+const HARNESS = `import { readRepository, renderReading, writeReading, READING_NAME } from "./scripts/ci-health.ts";
+
+const targets = {
+  workflow: "ci.yml",
+  repositories: ["a11ign/app"],
+  minimumPullRequests: 0,
+  targets: {
+    firstRunPassRate: { label: "First-run pass rate", unit: "ratio", atLeast: 0.8 },
+    mergeQueueFailureRate: { label: "Merge-queue failure rate", unit: "ratio", atMost: 0.05 },
+    ciRunsPerPullRequest: { label: "CI runs per pull request", unit: "ratio", atMost: 3 },
+    callsPerMergedPullRequest: { label: "Calls per merged pull request", unit: "count", atMost: 50, readBy: "the calls-and-dollars reading" },
+    dollarsPerMergedPullRequest: { label: "Dollars per merged pull request", unit: "dollars", atMost: 5, readBy: "the calls-and-dollars reading" },
+  },
+};
+
+const runs = [
+  { id: 1, event: "pull_request", conclusion: "success", head_sha: "11111111111111111111111111111111", head_branch: "feature/one", created_at: "2026-12-08T10:00:00Z", head_repository: { full_name: "a11ign/app" } },
+  { id: 2, event: "pull_request", conclusion: "failure", head_sha: "22222222222222222222222222222222", head_branch: "feature/two", created_at: "2026-12-09T10:00:00Z", head_repository: { full_name: "a11ign/app" } },
+];
+
+const readings = [readRepository({ repository: "a11ign/app", runs, failedRuns: [], targets })];
+const reading = renderReading({ date: "2026-12-07", window: { since: "2026-12-07T00:00:00Z", until: "2026-12-14T00:00:00Z" }, commit: "3333333333333333333333333333333333333333", readings });
+writeReading(reading, process.argv[2]);
+console.log(JSON.stringify({ name: READING_NAME, schema: reading.schema }));
+`;
+
+const PLANTED_FILES: [string, string][] = [
+  ["package.json", "{ \"type\": \"module\" }\n"],
+  ["node_modules/@a11ign/screenreader-fleet/package.json", "{ \"name\": \"@a11ign/screenreader-fleet\", \"exports\": { \"./cli-flags\": \"./cli-flags.mjs\" } }\n"],
+  ["node_modules/@a11ign/screenreader-fleet/cli-flags.mjs", "export const refuseUnknownFlags = () => {};\n"],
+  ["tool/package.json", "{ \"name\": \"agent-org\", \"type\": \"module\", \"exports\": { \"./leak-patterns\": \"./leak.mjs\" } }\n"],
+  ["tool/leak.mjs", "export const assertNoLeakInArgv = () => {};\nexport const leakRefusalReason = () => null;\n"],
+  ["harness.mjs", HARNESS],
+];
+
+function assertThePipelineWroteAReading(checkout: string): void {
+  const dir = mkdtempSync(join(tmpdir(), "ci-health-reading-"));
+  try {
+    runAndAssert(dir, checkout);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function runAndAssert(dir: string, checkout: string): void {
+  plantTheScript(dir, checkout);
+  const reported = runThePipeline(dir);
+  const text = readFileSync(join(dir, "reading.json"), "utf8");
+  assertItIsTheReading(text, reported);
+  assert.ok(!parseReadingText(text.replace('"schema": 1', '"schema": 2')).ok, "a reading of another schema is refused, so the parse above is not vacuous");
+}
+
+function plantTheScript(dir: string, checkout: string): void {
+  for (const rel of SCRIPT_IMPORTS) {
+    mkdirSync(dirname(join(dir, rel)), { recursive: true });
+    copyFileSync(join(checkout, rel), join(dir, rel));
+  }
+  for (const [rel, text] of PLANTED_FILES) {
+    mkdirSync(dirname(join(dir, rel)), { recursive: true });
+    writeFileSync(join(dir, rel), text);
+  }
+}
+
+function runThePipeline(dir: string): { name: string } {
+  const out = execFileSync(process.execPath, [join(dir, "harness.mjs"), join(dir, "reading.json")], { cwd: dir, env: { PATH: process.env.PATH, HOME: process.env.HOME, AGENT_ORG_TOOL: join(dir, "tool") }, encoding: "utf8", timeout: 60_000 });
+  return JSON.parse(out.trim().split("\n").pop() ?? "{}");
+}
+
+function assertItIsTheReading(text: string, reported: { name: string }): void {
+  const parsed = parseReadingText(text);
+  assert.ok(parsed.ok, parsed.ok ? "" : parsed.reason);
+  assert.equal(parsed.reading.name, "ci-health");
+  assert.equal(parsed.reading.name, reported.name);
+  assert.equal(parsed.reading.schema, 1);
+  assert.deepEqual(parsed.reading.misses.map((miss) => miss.id), ["a11ign/app firstRunPassRate"]);
+}
+
+const CHECKOUT = SCRIPT === null ? "" : dirname(dirname(SCRIPT.path));
+const MISSING_IMPORTS = SCRIPT === null ? [] : SCRIPT_IMPORTS.filter((rel) => !existsSync(join(CHECKOUT, rel)));
+const RUNTIME_SKIP = SCRIPT === null
+  ? `the host names no primary checkout with scripts/ci-health.ts: ${HOW_TO_RUN_THE_PIN}`
+  : MISSING_IMPORTS.length > 0
+    ? `the checkout ${CHECKOUT} lacks ${MISSING_IMPORTS.join(", ")}: the pipeline test below skips as the pin does (docs/project-tree-dependency.md)`
+    : false;
+
+test("the reading the script's pipeline writes is one this repo's reader accepts", { skip: RUNTIME_SKIP }, () => {
+  assertThePipelineWroteAReading(CHECKOUT);
 });
 
 // ---- #4080: every declared tracker is read, not the first
