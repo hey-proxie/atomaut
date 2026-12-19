@@ -6,7 +6,7 @@ import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
 import { enqueue, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue, loadQueue, saveQueue } from "../queue.ts";
 import type { Ticket } from "../source.ts";
-import { mergedRuns, GONE_TICKETS_MAX, recordBudgetStep, recordRuns, runsOf, settledAttempts } from "./store.ts";
+import { mergedRuns, GONE_TICKETS_MAX, recordBudgetStep, recordClosedRead, recordRuns, runsOf, settledAttempts } from "./store.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { join } from "node:path";
 
@@ -107,4 +107,12 @@ test("HEY-122: a gone ticket that ran nothing is dropped before an older one tha
   for (let n = 0; n < GONE_TICKETS_MAX; n++) queue = recordRuns(queue, `EMPTY-${n}`, [], 100 + n, 100 + n);
   assert.ok("NBF-1" in queue.ciSpend!, "the ticket with a total is kept");
   assert.equal(Object.keys(queue.ciSpend!).length, GONE_TICKETS_MAX);
+});
+
+test("HEY-201: the closing read is recorded once, and only on a ticket the board holds", () => {
+  const held = recordRuns(queued("NBF-1"), "NBF-1", [run(1, "completed")], 10);
+  const closed = recordClosedRead(held, "NBF-1", 20);
+  assert.equal(closed.ciSpend!["NBF-1"]!.closedReadAt, 20);
+  assert.equal(recordClosedRead(closed, "NBF-1", 30), closed, "the first one stands");
+  assert.equal(recordClosedRead(held, "NBF-2", 20), held, "a ticket with no record is left as it was");
 });
