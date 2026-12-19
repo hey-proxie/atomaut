@@ -1,4 +1,4 @@
-# Working on agent-org
+# Working on atomaut
 
 [Back to the README](../../README.md). The commands are in [AGENTS.md](../../AGENTS.md).
 

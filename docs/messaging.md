@@ -21,9 +21,9 @@ read from files on the host, by reference (decision 1, "Secret by reference only
 
 The rest of `messaging:watch`, its unit and `correct.ts` are ADR 0019's to decide.
 
-## Providers are agent-org plugins (A11-162)
+## Providers are atomaut plugins (A11-162)
 
-A provider is an **agent-org plugin** of the messaging concern: a code module behind the messaging contract (`src/plugins/contracts/messaging.ts`, version 1.2), in `plugins/<name>`. Telegram is
+A provider is an **atomaut plugin** of the messaging concern: a code module behind the messaging contract (`src/plugins/contracts/messaging.ts`, version 1.2), in `plugins/<name>`. Telegram is
 `plugins/telegram`, which holds `send.ts`, `poll.ts` and `pair.ts`. The core imports none of it: `plugin.ts` looks `messaging.provider` up in the registry and builds the provider through the
 plugin's `create(settings, deps)`, with the secret helpers the plugin cannot import (`deps.messaging`), and `src/plugins/boundary.test.ts` refuses `api.telegram.org` anywhere else. A provider brings
 its own keys (HEY-70). Core's are `provider`, `enabled` (absent is true; `false` reads as OFF and keeps every setting), `summary`, `milestones` and `liveDelivery`. Beside them the project's `messaging`
@@ -143,7 +143,7 @@ decision 8).
   **every provider's own test calls it**, and it is the only definition of "a provider".
 - **Optional and off by default:** the `messaging` key in `.agent-org/project.json` (`provider`, `tokenFile`, `chairmanFile`,
   `summary: { at: "08:00", timezone: "Europe/London" }`), read like `causes`. Since HEY-70 a provider's own keys come from its plugin's manifest, and `tokenFile`
-  and `chairmanFile` are Telegram's ("Providers are agent-org plugins", above). **Absent means nothing is constructed, no unit is
+  and `chairmanFile` are Telegram's ("Providers are atomaut plugins", above). **Absent means nothing is constructed, no unit is
   installed and `host:check` is silent.** **The daily summary is opt-in and OFF** (chairman, 2026-10-04, `a11ign/a11ign#3410`: he does not want a daily
   message): an absent `summary` key is no summary at all, and a PRESENT one (`summary: {}` is enough) keeps the 08:00 London defaults. A summary that is
   declared is idempotent per LOCAL date (DST-correct, via `Intl`) and is sent silent.
@@ -661,7 +661,7 @@ A **reading** is a small JSON document a project produces each period: its figur
 2. Every `*.json` in `<stateDir>/readings/`, which the command below writes, for a reading built on the host.
 
 ```bash
-agent-org reading:put --file=<path to reading.json>
+atomaut reading:put --file=<path to reading.json>
 # reading ci-health 2026-11-30 queued for the board     (exit 0)
 # reading:put: <file> is not a reading: <the reason>    (exit 2, nothing written)
 ```

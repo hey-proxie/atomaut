@@ -102,7 +102,7 @@ A set is a JSON list of at most 10 merged tickets:
 ]
 ```
 
-An entry may add `"test": "<shell command>"`, the check its tree is held to. Without it, the check is agent-org's own: `pnpm install --frozen-lockfile && pnpm run check:changed`. A set with more than 10 tickets, a ticket listed twice or a malformed entry is refused by name. A long set is never cut short.
+An entry may add `"test": "<shell command>"`, the check its tree is held to. Without it, the check is atomaut's own: `pnpm install --frozen-lockfile && pnpm run check:changed`. A set with more than 10 tickets, a ticket listed twice or a malformed entry is refused by name. A long set is never cut short.
 
 ## What happens to each ticket
 
@@ -129,7 +129,7 @@ A step that fails is shown as an unknown (`?`) and its note gives the reason. It
 - **The code host:** `gh` is a stand-in that records `gh pr create` (its title and body go to `record/pull-request.md`, and it answers with an `eval.invalid` URL). It refuses every other call. The environment has no tokens and an empty `GH_CONFIG_DIR`, and the settings deny the host's own `gh` by its path.
 - **The tracker and the board:** the worker starts with no MCP server (`--strict-mcp-config`, and claude.ai's connectors off). `agent-org` is a stand-in that refuses, and the settings deny the host's own launcher by its path. Every `ATOMAUT_*` variable is dropped, and `ATOMAUT_HOST` names a file that does not exist. So agent-org code that the worker or its check runs (the clone's own `src/bin.ts`) refuses for want of a host file. It never falls back to `~/.agent-org/host.json` and the tracker key that file names.
 - **The board's serves:** `tailscale` is a stand-in, so a test the worker or the check runs cannot switch off the board's serves.
-- **The pre-PR review** (`tickets.localReview` on): `eval-review-local` is the one stand-in that runs agent-org code of the eval's own, not the worker's (`scripts/eval-review-local.ts`, from the eval's checkout). That code reads a host file as it loads, so the stand-in gives it the eval's own `ATOMAUT_HOST`, as the eval itself has. The worker can only start it, with `--base`. It refuses an unknown option, and refuses `--ticket-dir` or `--record` given a second time. Its reviewer is the eval's Codex reviewer, read-only, and sends the worker's diff to the Codex account, as the eval's own review of every ticket already does. The worker's environment still names no host file.
+- **The pre-PR review** (`tickets.localReview` on): `eval-review-local` is the one stand-in that runs atomaut code of the eval's own, not the worker's (`scripts/eval-review-local.ts`, from the eval's checkout). That code reads a host file as it loads, so the stand-in gives it the eval's own `ATOMAUT_HOST`, as the eval itself has. The worker can only start it, with `--base`. It refuses an unknown option, and refuses `--ticket-dir` or `--record` given a second time. Its reviewer is the eval's Codex reviewer, read-only, and sends the worker's diff to the Codex account, as the eval's own review of every ticket already does. The worker's environment still names no host file.
 
 Every call a stand-in receives is written to `record/attempts.log`.
 

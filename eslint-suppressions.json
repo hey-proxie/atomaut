@@ -10839,7 +10839,7 @@
       "count": 1
     }
   },
-  "src/packaging/host-install-agent-org-launcher.test.ts": {
+  "src/packaging/host-install-atomaut-launcher.test.ts": {
     "clean-code-book/ai-no-inline-comments": {
       "count": 13
     },
@@ -28035,7 +28035,7 @@
       "count": 7
     }
   },
-  "src/work-gate-trunk-red-agent-org.test.ts": {
+  "src/work-gate-trunk-red-atomaut.test.ts": {
     "clean-code-book/ai-no-inline-comments": {
       "count": 4
     },

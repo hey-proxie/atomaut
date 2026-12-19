@@ -460,7 +460,7 @@ host file's `clones`. A planner that names another repository for a ticket overr
 
 When the blocker's branch moves (a rebase, review fixes, or a force-push), atomaut merges it into the stacked run's branch. It does that once the worker
 has stopped, for a finished run with its workspace closed, and never while a live worker or a parked run's workspace is open. A run a person stopped, one that
-concluded with nothing more to do, and one whose ticket the tracker settled are left alone, as the base merge and the restack leave them. The merge is plain: agent-org
+concluded with nothing more to do, and one whose ticket the tracker settled are left alone, as the base merge and the restack leave them. The merge is plain: atomaut
 never rebases or force-pushes the run's branch, and the worker is told not to do either while it works. The commit the run was branched at is recorded by
 `ticket:worktree --from` in the ticket's `stack-base.json`. A merge that conflicts is aborted. Where the board can start a round on the run (one it resumes on
 a conflict, with a pull request open in the blocker's repository), the conflict is recorded and that round starts: its worker merges the base in, keeps both
