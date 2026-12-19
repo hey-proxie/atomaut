@@ -1,5 +1,5 @@
 // agent-org#475: the trace store keeps ONE line per event id, so a sum over its lines is a sum over its events. Fixtures only: a scratch store beside a scratch state. Nothing here
-// reads `~/.cache/a11ign`, GitHub or a transcript.
+// reads `~/.cache/atomaut`, GitHub or a transcript.
 // no-token: none -- no test here calls `gh`; the CLI cases run `trace.ts compact-store` against a scratch store
 import assert from "node:assert/strict";
 import { appendFileSync, closeSync, cpSync, existsSync, openSync, readdirSync, readFileSync, statSync, writeFileSync, writeSync } from "node:fs";

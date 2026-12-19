@@ -1,4 +1,4 @@
-// a11ign/a11ign#4073: `trace/growth.ts`. Fixtures only: nothing here reads `~/.claude`, `~/.cache/a11ign` or GitHub (the one directory tree read is built under the temporary directory).
+// a11ign/a11ign#4073: `trace/growth.ts`. Fixtures only: nothing here reads `~/.claude`, `~/.cache/atomaut` or GitHub (the one directory tree read is built under the temporary directory).
 // no-token: gh -- every transcript below is a fixture; `requestsOf` and `summarise` are pure and call no `gh`
 //
 // THE FIXTURE `WORKER` is one seat's main thread, and the hand-computed figures are in the comments beside the assertion that uses them. Its cache reads are 0, 100, 150, 400, 410:

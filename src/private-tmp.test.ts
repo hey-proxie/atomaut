@@ -3,7 +3,7 @@
  *
  * Two layers. The library functions are read directly, and the BEHAVIOUR is read by running real `rstest` children over fixture files (a leaker, a clean file,
  * a failing file), because a teardown that "also runs on a failed run" is a claim about rstest that no unit test of ours can make. The children keep their
- * runs under this file's own private TMPDIR through `A11Y_PRIVATE_TMP_BASE`, so the test never touches `~/.cache/a11ign/tmp`.
+ * runs under this file's own private TMPDIR through `A11Y_PRIVATE_TMP_BASE`, so the test never touches `~/.cache/atomaut/tmp`.
  */
 import { after, test } from "node:test";
 import assert from "node:assert/strict";

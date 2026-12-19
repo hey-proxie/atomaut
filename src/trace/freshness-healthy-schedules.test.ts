@@ -19,7 +19,7 @@
 // MUTATION CHECK (a11ign/agent-org#837): restore the pre-#704 working test (a file's mtime, not its newest message) and the pre-#709 tail read (no going further back in
 // the store) in `freshness.ts`, one at a time; this file must go red for each. The mutations are temporary and the file is restored byte-identically.
 //
-// Nothing here reads `~/.claude`, `~/.cache/a11ign` or GitHub: a scratch projects directory, a scratch store and a scratch state, under one temporary directory.
+// Nothing here reads `~/.claude`, `~/.cache/atomaut` or GitHub: a scratch projects directory, a scratch store and a scratch state, under one temporary directory.
 // no-token: gh -- no test here calls `gh`; `ingestTranscripts` is the transcript half of a run and never reaches GitHub
 import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync, rmSync, utimesSync } from "node:fs";

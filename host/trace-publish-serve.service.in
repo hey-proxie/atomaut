@@ -12,7 +12,7 @@ After=network.target
 Type=simple
 WorkingDirectory=@@checkout@@
 
-# SAME REASON EVERY OTHER SHIPPED SERVICE DECLARES THEM: a systemd unit gets no login shell's PATH and no HOME. HOME is where the pages are (`~/.cache/a11ign/trace-pages`).
+# SAME REASON EVERY OTHER SHIPPED SERVICE DECLARES THEM: a systemd unit gets no login shell's PATH and no HOME. HOME is where the pages are (`~/.cache/atomaut/trace-pages`).
 Environment=PATH=@@binDir@@:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 Environment=HOME=@@home@@
 

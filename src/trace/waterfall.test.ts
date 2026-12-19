@@ -1,4 +1,4 @@
-// a11ign/a11ign#3511 (slice 4 of #3494): the waterfall, on a fixture row in the store's shapes. Nothing here reads `~/.claude`, `~/.cache/a11ign` or GitHub.
+// a11ign/a11ign#3511 (slice 4 of #3494): the waterfall, on a fixture row in the store's shapes. Nothing here reads `~/.claude`, `~/.cache/atomaut` or GitHub.
 // no-token: gh -- every event is a fixture; `waterfall` is a pure function and calls nothing
 import assert from "node:assert/strict";
 import { test } from "node:test";

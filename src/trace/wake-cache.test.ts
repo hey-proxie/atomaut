@@ -1,4 +1,4 @@
-// a11ign/a11ign#3563: `trace --wake-cache`. Fixtures only: nothing here reads `~/.claude`, `~/.cache/a11ign` or GitHub.
+// a11ign/a11ign#3563: `trace --wake-cache`. Fixtures only: nothing here reads `~/.claude`, `~/.cache/atomaut` or GitHub.
 // no-token: gh -- every source is an injected fixture; `wakeCache` is a pure function and calls no `gh`
 //
 // THE FIXTURE is one seat (`ceo`) woken eight times inside the window and once before it, so every class the report prints has a wake in it, and the hand-computed figures are in the

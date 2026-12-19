@@ -589,8 +589,8 @@ function claimProcess(session: string, ledger: string | null) {
     writeFileSync(join(dir, "gh"), GH_READY_ROW);
     chmodSync(join(dir, "gh"), 0o755);
     if (ledger !== null) {
-      const path = sparePathsFrom(join(dir, ".cache/a11ign/wake-ledger")).cycles;
-      mkdirSync(join(dir, ".cache/a11ign"), { recursive: true });
+      const path = sparePathsFrom(join(dir, ".cache/atomaut/wake-ledger")).cycles;
+      mkdirSync(join(dir, ".cache/atomaut"), { recursive: true });
       writeFileSync(path, ledger);
     }
     const { entry, env } = copyClosureAsRepo(join(dir, "checkout"));

@@ -83,7 +83,7 @@ test("A11-587: what the run reads from the machine's home that is not its state 
   const env: NodeJS.ProcessEnv = { HOME: machine, COREPACK_HOME: "/named/corepack" };
   assert.deepEqual(names.filter((name) => env[name] === undefined), names.slice(0, 1).concat(names.slice(2)), "the control: three of the four are unset, one is named");
   const remove = layTestHost(env);
-  assert.equal(env.A11Y_PRIVATE_TMP_BASE, join(machine, ".cache", "a11ign", "tmp"));
+  assert.equal(env.A11Y_PRIVATE_TMP_BASE, join(machine, ".cache", "atomaut", "tmp"));
   assert.equal(env.npm_config_store_dir, join(machine, ".local", "share", "pnpm", "store"));
   assert.equal(env.npm_config_cache_dir, join(machine, ".cache", "pnpm"));
   assert.equal(env.pnpm_config_store_dir, join(machine, ".local", "share", "pnpm", "store"), "HEY-111: pnpm 12 reads its own prefix, not npm_config_*");
@@ -148,7 +148,7 @@ test("HEY-96: the laid host declares a state directory of the run's own, which i
   const scratch = dirname(env.ATOMAUT_HOME ?? "");
   assert.ok(stateDir.startsWith(`${scratch}${sep}`), `${stateDir} is inside the laid scratch directory ${scratch}`);
   assert.ok(existsSync(stateDir), "the declared directory is there, so no reader finds it missing");
-  assert.notEqual(stateDir, join(homedir(), ".cache", "a11ign"), "it is not the live directory, though the temp directory itself may sit under it");
+  assert.notEqual(stateDir, join(homedir(), ".cache", "atomaut"), "it is not the live directory, though the temp directory itself may sit under it");
   remove();
   assert.equal(existsSync(stateDir), false);
 });
@@ -164,7 +164,7 @@ test("HEY-96: under the preload the default reviewer state is the laid host's st
   });
   assert.equal(run.status, 0, run.stderr);
   const { reviewerState, declared } = JSON.parse(run.stdout) as { reviewerState: string; declared?: string };
-  assert.notEqual(reviewerState, join(home, ".cache", "a11ign"));
+  assert.notEqual(reviewerState, join(home, ".cache", "atomaut"));
   assert.equal(reviewerState, declared);
   assert.ok(reviewerState.startsWith(`${tmpdir()}${sep}`), `${reviewerState} is under the temp directory`);
 });
@@ -180,7 +180,7 @@ test("HEY-96: a host of a test's own, with no `stateDir`, resolves to the run's 
   };
   const madeUp = tmpDir("test-host-made-up-home-");
   assert.equal(reviewerStateWith({}), stateDirOf(process.env.ATOMAUT_HOST ?? ""));
-  assert.equal(reviewerStateWith({ HOME: madeUp }), join(madeUp, ".cache", "a11ign"));
+  assert.equal(reviewerStateWith({ HOME: madeUp }), join(madeUp, ".cache", "atomaut"));
 });
 
 test("code that drops ATOMAUT_HOST finds the laid host, not the one the machine's instance service names", () => {

@@ -23,7 +23,7 @@ import { diffOrders, shadowRun, simulateCutover, stateSnapshot, refuseLiveStateD
 import { VOIDED, handoffId, queueHandoff, readHandoffs, HANDOFF_QUEUE_FILE } from "../wake/seat-reset.ts";
 import { ledgerLine } from "../wake/session-endings.ts";
 
-/** A fresh, empty directory nothing else uses -- never the live `~/.cache/a11ign`. */
+/** A fresh, empty directory nothing else uses -- never the live `~/.cache/atomaut`. */
 function copyDir(): string {
   return realpathSync(mkdtempSync(join(tmpdir(), "a11y-shadow-gate-")));
 }

@@ -53,7 +53,7 @@ type Run = {
 const run = (setup: Setup): Run => execute(fixture(setup));
 
 /** Where the state of the case in `dir` is: the declared `stateDir` when its host has one, else the default under its HOME. */
-const stateDirOf = (dir: string) => (existsSync(join(dir, "declared-state")) ? join(dir, "declared-state") : join(dir, ".cache", "a11ign"));
+const stateDirOf = (dir: string) => (existsSync(join(dir, "declared-state")) ? join(dir, "declared-state") : join(dir, ".cache", "atomaut"));
 
 /** Runs the real script in `dir` against the host file `host`, as the timer would. Comments and trace calls accumulate across runs in one `dir`, as they do on a host. */
 function execute(dir: string, host: string = hostFileOf(dir)): Run {
@@ -118,7 +118,7 @@ test("agent-org#912: POSITIVE CONTROL -- yesterday's reading is posted once, on 
   assert.equal(result.comments[0], READING, "the reading is posted as `trace` printed it, not reshaped");
   assert.match(result.comments[0].split("\n")[0], new RegExp(`^### Manager spend, ${YESTERDAY} \\(UTC\\)$`), "the comment names the day it reports");
   assert.ok(result.gh.some((line) => /^issue comment 4242 --repo acme\/widgets --body-file \S+$/.test(line)), `the comment goes to acme/widgets#4242: ${JSON.stringify(result.gh)}`);
-  assert.deepEqual(result.trace, [`trace -- manager-spend --day ${YESTERDAY} --store ${join(result.dir, ".cache", "a11ign", "trace", "events.ndjson")}`], "the reading is of the day named, from the store the script checked");
+  assert.deepEqual(result.trace, [`trace -- manager-spend --day ${YESTERDAY} --store ${join(result.dir, ".cache", "atomaut", "trace", "events.ndjson")}`], "the reading is of the day named, from the store the script checked");
   assert.ok(result.marker, "the marker is written only after the post succeeds");
 });
 
@@ -128,7 +128,7 @@ test("HEY-127: a host that declares a `stateDir` has the store read from it and 
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(result.trace, [`trace -- manager-spend --day ${YESTERDAY} --store ${join(declared, "trace", "events.ndjson")}`]);
   assert.ok(existsSync(join(declared, "manager-spend-post", YESTERDAY)), "the marker is in the declared state directory");
-  assert.ok(!existsSync(join(result.dir, ".cache", "a11ign")), "nothing was read or written under HOME's default");
+  assert.ok(!existsSync(join(result.dir, ".cache", "atomaut")), "nothing was read or written under HOME's default");
 });
 
 test("HEY-127: a host declaration that cannot be read posts nothing and says the state directory cannot be resolved", () => {

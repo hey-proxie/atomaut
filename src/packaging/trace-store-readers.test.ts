@@ -1,6 +1,6 @@
 // agent-org#476: a sum over the trace store's raw lines is wrong twice over (an id on more than one line, and a stored `costUsd` that is the price of the day it was ingested), so no module
 // reads the lines itself, the duplicates are counted, and the one command that sums is `trace cost`. Fixtures only: scratch stores and scratch source trees. Nothing here reads
-// `~/.cache/a11ign`, GitHub or a transcript.
+// `~/.cache/atomaut`, GitHub or a transcript.
 // no-token: none -- no test here calls `gh`; the CLI cases run `trace.ts duplicates` and `trace.ts cost` against a scratch store
 import assert from "node:assert/strict";
 import { cpSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";

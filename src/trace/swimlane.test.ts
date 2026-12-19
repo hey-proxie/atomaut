@@ -1,4 +1,4 @@
-// a11ign/a11ign#3512 (slice 5 of #3494): the swimlane, on a fixture row in the store's shapes. Nothing here reads `~/.claude`, `~/.cache/a11ign` or GitHub, and the page is only ever PARSED, never rendered.
+// a11ign/a11ign#3512 (slice 5 of #3494): the swimlane, on a fixture row in the store's shapes. Nothing here reads `~/.claude`, `~/.cache/atomaut` or GitHub, and the page is only ever PARSED, never rendered.
 // no-token: gh -- every event is a fixture; `swimlane` is a pure function and calls nothing
 import assert from "node:assert/strict";
 import { test } from "node:test";

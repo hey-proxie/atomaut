@@ -180,8 +180,8 @@ function claimProcess(session: string, { registry = null, held = [] }: { registr
     writeFileSync(join(dir, "gh"), GH_READY_ROW);
     chmodSync(join(dir, "gh"), 0o755);
     if (registry !== null) {
-      mkdirSync(join(dir, ".cache/a11ign"), { recursive: true });
-      writeFileSync(sparePathsFrom(join(dir, ".cache/a11ign/wake-ledger")).registry, `${JSON.stringify(registry)}\n`);
+      mkdirSync(join(dir, ".cache/atomaut"), { recursive: true });
+      writeFileSync(sparePathsFrom(join(dir, ".cache/atomaut/wake-ledger")).registry, `${JSON.stringify(registry)}\n`);
     }
     const { entry, env } = copyClosureAsRepo(join(dir, "checkout"));
     return spawnSync(process.execPath, [entry, "claim", String(ROW), `--session=${session}`], {

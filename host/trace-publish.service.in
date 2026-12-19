@@ -4,7 +4,7 @@
 # `src/trace/publish.ts` reads the head of `main` in every code repository the project declares and regenerates the process map and the swimlanes of the rows closed most recently
 # ONLY WHEN a head has moved since its last stamped publication or the stamp is an hour old. A tick that finds neither does nothing and exits 0, so a ten-minute clock is not a
 # regeneration loop. A failure to render or to write exits non-zero, so the unit shows FAILED and is never a green one over an empty directory. The directory it writes is
-# `~/.cache/a11ign/trace-pages`; PUBLISHING it is `tailscale serve` (a host act, `ceo`'s, named on the row and not performed by this unit): nothing here opens a port.
+# `~/.cache/atomaut/trace-pages`; PUBLISHING it is `tailscale serve` (a host act, `ceo`'s, named on the row and not performed by this unit): nothing here opens a port.
 Description=Regenerate the trace pages when main has moved, or hourly (#3515)
 
 [Service]

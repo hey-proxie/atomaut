@@ -1,5 +1,5 @@
 // a11ign/agent-org#498: the trace store's own clock and the signal that it has stopped. Fixtures only: a scratch home (transcripts, wake ledger, store), a fixture host declaration, and a
-// `gh` that records a call and fails, so "calls no GitHub" is a measured absence. Nothing here reads `~/.claude`, `~/.cache/a11ign` or GitHub.
+// `gh` that records a call and fails, so "calls no GitHub" is a measured absence. Nothing here reads `~/.claude`, `~/.cache/atomaut` or GitHub.
 // no-token: gh -- the CLI cases run with a PATH whose `gh` is a recorder that exits 1; the incident's own `gh` is injected as a recording effect
 import assert from "node:assert/strict";
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
@@ -444,8 +444,8 @@ type CliHome = ReturnType<typeof cliHome>;
 /** A scratch HOME for the CLI: a wake ledger, one transcript of one turn, and the places a run would write. */
 function cliHome() {
   const dir = mkdtempSync(join(SCRATCH, "home-"));
-  mkdirSync(join(dir, ".cache", "a11ign"), { recursive: true });
-  writeFileSync(join(dir, ".cache", "a11ign", "wake-ledger"), "");
+  mkdirSync(join(dir, ".cache", "atomaut"), { recursive: true });
+  writeFileSync(join(dir, ".cache", "atomaut", "wake-ledger"), "");
   mkdirSync(join(dir, ".claude", "projects", "-proj"), { recursive: true });
   const transcript = join(dir, ".claude", "projects", "-proj", "worker.jsonl");
   writeFileSync(transcript, `${[wakeRecord("2026-10-04T10:00:00.000Z", "worker-9001"), blockRecord("2026-10-04T10:00:04.000Z", "msg_w")].join("\n")}\n`);
@@ -497,7 +497,7 @@ test("`--ingest` counts and exits on a failure of ANY source: an unreadable `gh`
   // A path that exists and cannot be read as a file (a directory) fails the file: listed, state unmoved, never skipped.
   const unreadable = [
     { source: "gh call ledger", path: (dir: string) => join(dir, "workers", "gh", "gh-calls.tsv") },
-    { source: "deferral log", path: (dir: string) => join(dir, ".cache", "a11ign", DEFERRAL_LOG_FILE) },
+    { source: "deferral log", path: (dir: string) => join(dir, ".cache", "atomaut", DEFERRAL_LOG_FILE) },
   ];
   for (const failing of unreadable) assertCountedAsFailed(failing, cliHome(), since);
 });

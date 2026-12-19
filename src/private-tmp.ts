@@ -6,8 +6,8 @@
 // family at a time, which cures the INSTANCES KNOWN; it does not stop the next test from leaking into the shared directory. This does: whatever a test
 // forgets lands in a directory only this run uses, and goes with it.
 //
-// THE SHAPE: `<base>/run-<stamp>-<pid>-<random>/<one directory per test file>`, with `<base>` = `~/.cache/a11ign/tmp`. THE `run-*` NAME AND THE BASE ARE AN
-// INTERFACE: #3849's user tmpfiles rule ages `~/.cache/a11ign/tmp/run-*` out after a day, which is what clears the run of a process that was killed before its
+// THE SHAPE: `<base>/run-<stamp>-<pid>-<random>/<one directory per test file>`, with `<base>` = `~/.cache/atomaut/tmp`. THE `run-*` NAME AND THE BASE ARE AN
+// INTERFACE: #3849's user tmpfiles rule ages `~/.cache/atomaut/tmp/run-*` out after a day, which is what clears the run of a process that was killed before its
 // teardown could. Change either and that rule stops matching.
 //
 //   - `setup` (the globalSetup entry, main process) makes the run root, publishes it in `A11Y_PRIVATE_TMP_RUN` for the workers, and returns the teardown.
@@ -82,7 +82,7 @@ export function fileDirName(testPath: string, projectRoot: string): string {
 }
 
 export function privateBase(env: NodeJS.ProcessEnv = process.env): string {
-  return env[BASE_ENV] || join(homedir(), ".cache", "a11ign", "tmp");
+  return env[BASE_ENV] || join(homedir(), ".cache", "atomaut", "tmp");
 }
 
 /**

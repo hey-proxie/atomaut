@@ -47,8 +47,8 @@ function claimIn(home: string) {
     { env: { ...process.env, HOME: home, A11Y_POLICY_LAUNCH_REASON: "row-claim-refusal-record test fixture" }, encoding: "utf8" });
 }
 
-/** The ledger under HOME: the declared host sets no `stateDir`, so `host-config.ts`'s `stateEntryPath` falls back to `${HOME}/.cache/a11ign`. A directory tree, so a test can read the line the tool wrote. */
-const ledgerUnder = (home: string): string => join(home, ".cache", "a11ign", "failure-ledger");
+/** The ledger under HOME: the declared host sets no `stateDir`, so `host-config.ts`'s `stateEntryPath` falls back to `${HOME}/.cache/atomaut`. A directory tree, so a test can read the line the tool wrote. */
+const ledgerUnder = (home: string): string => join(home, ".cache", "atomaut", "failure-ledger");
 
 /** The entries under HOME, parsed, so a test reads them as the next tool would. */
 const ledgerEntriesUnder = (home: string) => parseFailureLedger(readFileSync(ledgerUnder(home), "utf8"));

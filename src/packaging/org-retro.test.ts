@@ -527,7 +527,7 @@ test("a readings file that could not be read does not stop the offer, and says s
 
 test("a manual run of the CLI reads the previous line and writes nothing", () => {
   const home = tmpDir("org-retro-home-");
-  const stateDir = join(home, ".cache", "a11ign");
+  const stateDir = join(home, ".cache", "atomaut");
   mkdirSync(stateDir, { recursive: true });
   const path = join(stateDir, READINGS_FILE);
   writeFileSync(path, readingsText(YESTERDAY));

@@ -82,7 +82,7 @@ test("A11-279: only `tailscale` is refused: another program runs under the test 
 });
 
 test("A11-279: refuseUnderTests reads the program's base name, the run root and the opt-in, and nothing else", () => {
-  const run = { [RUN_ROOT_ENV]: "/home/x/.cache/a11ign/tmp/run-1" };
+  const run = { [RUN_ROOT_ENV]: "/home/x/.cache/atomaut/tmp/run-1" };
   assert.equal(refuseUnderTests("/usr/bin/tailscale", run), TAILSCALE_UNDER_TESTS);
   assert.equal(refuseUnderTests("tailscale", { ...run, [TAILSCALE_OPT_IN_ENV]: "1" }), null);
   assert.equal(refuseUnderTests("tailscale", { ...run, [TAILSCALE_OPT_IN_ENV]: "yes" }), TAILSCALE_UNDER_TESTS, "only `1` opts in");

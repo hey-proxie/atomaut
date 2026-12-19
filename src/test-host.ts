@@ -9,9 +9,9 @@
  *     goes looking for the live host again. `ATOMAUT_HOME` is a directory of the run's whose `host-file` names the fixture too, so code that drops
  *     `ATOMAUT_HOST` on purpose finds the fixture before it reaches the instance service's unit. The host declares a `stateDir` of the run's too,
  *     and the environment names it for a host a test writes itself (`lib/test-run-state.ts`): with none, every reader of the org's state resolves to
- *     the machine's `~/.cache/a11ign` (HEY-96).
+ *     the machine's `~/.cache/atomaut` (HEY-96).
  *   - THE HOME (A11-587): `HOME` is an empty directory of the run's too, and a ticket run's variables (`ATOMAUT_TICKET`, `GH_CONFIG_DIR`) are taken out. On the
- *     agents host a test run otherwise read the machine's `~/.cache/a11ign` (its canary turns the gate's flags ON) and ran as the ticket worker; CI has neither.
+ *     agents host a test run otherwise read the machine's `~/.cache/atomaut` (its canary turns the gate's flags ON) and ran as the ticket worker; CI has neither.
  *     So are the variables the host's `gh` wrapper routes by (`GH_ROUTING_ENV`, HEY-133), so that the wrapper refuses a `gh` call that inherits the run's environment, and sends nothing.
  *   - THE SENTINEL: the files of the live host are fingerprinted before and after, and a run during which one changed fails. It only reads. It is what
  *     catches a write through a path the override did not cover.
@@ -59,7 +59,7 @@ const GH_ROUTING_ENV = ["HERDR_WORKSPACE_ID", "ATOMAUT_GH_ROLE"] as const;
  * temporary directories, which #3849's tmpfiles rule ages out from there only.
  */
 const KEPT_UNDER_MACHINE_HOME: ReadonlyArray<readonly [string, readonly string[]]> = [
-  ["A11Y_PRIVATE_TMP_BASE", [".cache", "a11ign", "tmp"]],
+  ["A11Y_PRIVATE_TMP_BASE", [".cache", "atomaut", "tmp"]],
   ["COREPACK_HOME", [".cache", "node", "corepack"]],
   ["npm_config_store_dir", [".local", "share", "pnpm", "store"]],
   ["npm_config_cache_dir", [".cache", "pnpm"]],
@@ -216,7 +216,7 @@ function dropAgentRunVariables(env: NodeJS.ProcessEnv): void {
 
 /**
  * Make `home`, a new empty directory, the `HOME` of `env`'s run, as CI's runner home holds no a11ign state: the `stateEntryPath` fallback, the readers of
- * `~/.cache/a11ign` and `~/.config/systemd/user` then find nothing of the machine's. What the run reads from the machine's own home stays where it was
+ * `~/.cache/atomaut` and `~/.config/systemd/user` then find nothing of the machine's. What the run reads from the machine's own home stays where it was
  * (`KEPT_UNDER_MACHINE_HOME`, and Playwright's browsers), unless the caller named it.
  */
 function giveRunHome(env: NodeJS.ProcessEnv, home: string): void {

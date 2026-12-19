@@ -1,5 +1,5 @@
 // agent-org#487 (Move 0 of a11ign/a11ign#4505): a wake event in the trace store says what the wake did, `wrote`, `no-op` or `escalated`, and which run did it, or `null` when the store cannot tell.
-// no-token: gh -- every source is an injected fixture; nothing here reads `~/.claude`, `~/.cache/a11ign` or GitHub
+// no-token: gh -- every source is an injected fixture; nothing here reads `~/.claude`, `~/.cache/atomaut` or GitHub
 //
 // THE FIXTURE is one hour of one ledger (`2026-10-10T12`) and a handful of wakes of `ceo` in it, each with the turns the store would hold. A wake's window is from the second of its order to its
 // last turn, so the `gh` calls and sends are placed by minute inside that span and one just outside it (a call of the NEXT wake's window, which must not count for this one).

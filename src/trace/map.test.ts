@@ -1,4 +1,4 @@
-// a11ign/a11ign#3514 (slice 7 of #3494): `trace --map`. Fixtures only: nothing here reads `~/.claude`, `~/.cache/a11ign` or GitHub.
+// a11ign/a11ign#3514 (slice 7 of #3494): `trace --map`. Fixtures only: nothing here reads `~/.claude`, `~/.cache/atomaut` or GitHub.
 // no-token: gh -- every source is an injected fixture; `processMap` and `renderMap` are pure functions and call no `gh`
 //
 // FIVE MERGED ROWS in two weeks (A = Mon 2026-09-21, B = Mon 2026-09-28), the figures in the comments beside the assertions that use them are worked by hand:

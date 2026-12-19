@@ -1,5 +1,5 @@
 // a11ign/a11ign#3526: the trace ingest reads only what a transcript gained since its last run. Fixtures only: a projects directory in the real record shape, a scratch
-// store and a scratch state. Nothing here reads `~/.claude`, `~/.cache/a11ign` or GitHub.
+// store and a scratch state. Nothing here reads `~/.claude`, `~/.cache/atomaut` or GitHub.
 // no-token: gh -- no test here calls `gh`; `ingestTranscripts` is the transcript half of a run and never reaches GitHub
 import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
