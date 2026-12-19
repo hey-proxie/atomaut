@@ -24,8 +24,8 @@ export function repairFlagsRefusal(args: readonly string[]): string | null {
   const repairFlags = ["--fix", "--dry-run"].filter((flag) => args.includes(flag));
   if (repairFlags.length === 0) return null;
   const other = ["--install", "--unattended", "--json"].find((flag) => args.includes(flag));
-  if (other !== undefined) return `${repairFlags.join(" and ")} cannot go with ${other}: they are modes of the check's repairs, \`agent-org host:check --fix [--dry-run]\``;
-  if (!args.includes("--fix")) return "--dry-run is a mode of the repairs: use `agent-org host:check --fix --dry-run`";
+  if (other !== undefined) return `${repairFlags.join(" and ")} cannot go with ${other}: they are modes of the check's repairs, \`atomaut host:check --fix [--dry-run]\``;
+  if (!args.includes("--fix")) return "--dry-run is a mode of the repairs: use `atomaut host:check --fix --dry-run`";
   return null;
 }
 

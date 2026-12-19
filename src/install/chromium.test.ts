@@ -54,7 +54,7 @@ test("the problems name each build, and the command that fixes it: the browser i
 
 test("a check that cannot run says so, with the fix", () => {
   assert.deepEqual(chromiumProblems({ builds: [], unchecked: "playwright-core is not installed in this checkout" }), [
-    "Chromium cannot be checked: playwright-core is not installed in this checkout. Run agent-org update, which installs this checkout's dependencies.",
+    "Chromium cannot be checked: playwright-core is not installed in this checkout. Run atomaut update, which installs this checkout's dependencies.",
   ]);
 });
 

@@ -220,7 +220,7 @@ test("HEY-187: the client is the host's command: its own arguments come first, a
 });
 
 test("A11-275: an ask for the person's session is pending until the board holds its result, and then finished with it", async () => {
-  const ask = "run `agent-org update` on the Mac";
+  const ask = "run `atomaut update` on the Mac";
   const wait: Wait = { kind: "session", ask };
   const asked: string[] = [];
   const answers = new Map<string, string>();

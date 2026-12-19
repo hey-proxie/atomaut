@@ -2,7 +2,7 @@
 // module: which copy of the tool a path is, and whether it is at least as new as the installed one (A11-285)
 //
 // THE INSTALLED TOOL IS `<tool>/current`, resolved. A COPY is the root a `bin.ts` lives in: a version folder, a checkout, or anything else. On 2026-10-25 a person's `agent-org`
-// was an alias to a checkout at v0.276.0 while the install was v0.304.1, and `agent-org update` run from that copy moved `current` without the UI build. So doctor, the install
+// was an alias to a checkout at v0.276.0 while the install was v0.304.1, and `atomaut update` run from that copy moved `current` without the UI build. So doctor, the install
 // and the bin's guard all ask the one question here: is this copy the installed tool, and if it is not, is it older?
 //
 // HOW TWO VERSIONS ARE ORDERED. Two release tags are ordered numerically (`compareReleaseTags`). Anything else is ordered by git ancestry, because a checkout of `main` says
@@ -85,7 +85,7 @@ export function copyVersion(root: string, seams: CopySeams = realCopySeams): str
 function byAncestry({ tool, copyRoot, copy, installedName }: Readonly<{ tool: string; copyRoot: string; copy: string; installedName: string }>, seams: CopySeams): CopyComparison {
   const unknown = (reason: string, fix: string): CopyComparison => ({ kind: "unknown", copy, installed: installedName, reason, fix });
   const source = installedSource(tool, installedName, seams);
-  if (source === null) return unknown(`the install's mirror (${mirrorPath(tool)}) does not name the commit ${installedName} was built from`, `agent-org update`);
+  if (source === null) return unknown(`the install's mirror (${mirrorPath(tool)}) does not name the commit ${installedName} was built from`, `atomaut update`);
   const at = copyCommit(tool, copyRoot, seams);
   if (at === null) return unknown(`${copyRoot} is not a git checkout, so its age cannot be told from ${installedName}`, `use the installed tool: node ${currentLink(tool)}/src/bin.ts`);
   const ancestry = seams.git(at.repo, ["merge-base", "--is-ancestor", source, at.commit]);

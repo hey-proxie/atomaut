@@ -19,7 +19,7 @@ test("a minor only adds and a major breaks: major 1 is read at 1.0 and at 1.7, a
   assert.equal(readsMajor([1, 2], "2.0"), true, "a release that reads two majors reads both");
 });
 
-test("this agent-org reads major 1 of every concern's contract but the code host's, which is major 4, and the reviewer's, which is major 2", () => {
+test("this atomaut reads major 1 of every concern's contract but the code host's, which is major 4, and the reviewer's, which is major 2", () => {
   assert.deepEqual(Object.fromEntries(CONCERNS.map((concern) => [concern, READ_MAJORS[concern]])), { tracker: [1], codeHost: [4], publisher: [1], reviewer: [2], exposure: [1], messaging: [1] });
 });
 
@@ -29,11 +29,11 @@ test("A11-379, A11-395: a reviewer plugin of contract 1.x, whose calls answer th
   assert.equal(readsConcernContract("codeHost", "2.1"), false);
   assert.equal(readsConcernContract("codeHost", "3.0"), false);
   assert.equal(readsConcernContract("codeHost", "4.0"), true);
-  assert.equal(unreadMajorRefusal("atomic", "reviewer", "1.11"), "plugin atomic implements reviewer contract 1.11; this agent-org reads reviewer 2.x: update agent-org, or use a plugin of a major it reads");
+  assert.equal(unreadMajorRefusal("atomic", "reviewer", "1.11"), "plugin atomic implements reviewer contract 1.11; this atomaut reads reviewer 2.x: update atomaut, or use a plugin of a major it reads");
 });
 
 test("the refusal names the plugin, the concern, the version it declares, what is read and the fix", () => {
-  assert.equal(unreadMajorRefusal("fake-tracker", "tracker", "2.0"), "plugin fake-tracker implements tracker contract 2.0; this agent-org reads tracker 1.x: update agent-org, or use a plugin of a major it reads");
+  assert.equal(unreadMajorRefusal("fake-tracker", "tracker", "2.0"), "plugin fake-tracker implements tracker contract 2.0; this atomaut reads tracker 1.x: update atomaut, or use a plugin of a major it reads");
   assert.match(unreadMajorRefusal("p", "codeHost", "3.1", [1, 2]), /reads codeHost 1\.x and 2\.x/);
 });
 

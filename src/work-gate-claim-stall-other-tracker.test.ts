@@ -192,7 +192,7 @@ test("a session's label history is read from ITS tracker: the home `labelEvents`
   const io = { ...noGit, labelEvents: (row: number) => { homeAsked.push(row); return null; } };
   const old = { ...agentOrgRow(), trackers: [trackerOf([rowOf(476, "worker-agent-org-476")], [claimed(476, "worker-agent-org-476", { minutesBefore: STALL_INTERVAL_MS / MIN * 3 })])] };
   tickAt(stoppedMinutes, { ...old, io, labelEventsOf: (row: number, repo: string) => { asked.push([row, repo]); return null; } }, new StallMemory());
-  assert.deepEqual(homeAsked, [], "the home reader is not asked about an agent-org row (it would read the HOME row of that number)");
+  assert.deepEqual(homeAsked, [], "the home reader is not asked about an atomaut row (it would read the HOME row of that number)");
   assert.deepEqual(asked, [[476, "a11ign/agent-org"]], "the tracker's own reader is, with its repository");
 });
 
@@ -296,7 +296,7 @@ test("THE GATE'S OWN WIRING: `claimStallsWithFacts` evaluates the declared track
   const stubs = { tick, merged: () => [], elsewhere: () => ({ open: [], merged: [] }), log: () => undefined, run };
   const lanes = [scopeOf("agent-org", "a11ign/agent-org", [rowOf(476, "worker-agent-org-476")])] as never;
   claimStallsWithFacts([], [], [], lanes, stubs);
-  assert.deepEqual(evaluated, ["agent-org:1:1"], "the tracker's rows and the comments of its claimed one reach the pass");
+  assert.deepEqual(evaluated, ["atomaut:1:1"], "the tracker's rows and the comments of its claimed one reach the pass");
   evaluated.length = 0;
   claimStallsWithFacts([], [], [], [] as never, stubs);
   assert.deepEqual(evaluated, [], "twin: no declared second tracker, nothing more than there was");

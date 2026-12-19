@@ -11,7 +11,7 @@ describe("a card's status, in words", () => {
   it("says Checks pass for a whole plugin, N checks failing for a failing one, and Disabled for one that is switched off", () => {
     const whole = answerOf();
     expect(statusOf(concernOf(whole, "tracker"), null)).toEqual({ tone: "ok", text: "Checks pass" });
-    const failed = answerOf({ checks: { linear: [failing("token", "no token", "run agent-org doctor"), failing("key", "no key", "set it")] } });
+    const failed = answerOf({ checks: { linear: [failing("token", "no token", "run atomaut doctor"), failing("key", "no key", "set it")] } });
     expect(statusOf(concernOf(failed, "tracker"), null)).toEqual({ tone: "warn", text: "2 checks failing" });
     const off = answerOf({ host: { tickets: { providers: { exposure: { provider: "tailscale", enabled: false } } } } });
     expect(statusOf(concernOf(off, "exposure"), null)).toEqual({ tone: "unknown", text: "Disabled" });
@@ -20,14 +20,14 @@ describe("a card's status, in words", () => {
   it("says a required concern with no plugin is not running, and an optional one is None", () => {
     const none = answerOf({ host: {} });
     expect(statusOf(concernOf(none, "reviewer"), null)).toEqual({ tone: "unknown", text: "None" });
-    expect(checkRowsOf(concernOf(none, "reviewer"), null)[0].fixes).toEqual(["agent-org plugin install atomic"]);
+    expect(checkRowsOf(concernOf(none, "reviewer"), null)[0].fixes).toEqual(["atomaut plugin install atomic"]);
   });
 
   it("says a required concern with no plugin is not running, and gives the sentence and the command that adds one", () => {
     const tracker = concernOf(answerOf(), "tracker");
-    const none = { ...tracker, enabled: null, plugins: [], empty: { text: "No tracker enabled: the board cannot run", commands: ["agent-org plugin install linear"] } };
+    const none = { ...tracker, enabled: null, plugins: [], empty: { text: "No tracker enabled: the board cannot run", commands: ["atomaut plugin install linear"] } };
     expect(statusOf(none, null)).toEqual({ tone: "warn", text: "Not running" });
-    expect(checkRowsOf(none, null)).toEqual([{ name: "tracker", detail: "No tracker enabled: the board cannot run", tone: "warn", fixes: ["agent-org plugin install linear"] }]);
+    expect(checkRowsOf(none, null)).toEqual([{ name: "tracker", detail: "No tracker enabled: the board cannot run", tone: "warn", fixes: ["atomaut plugin install linear"] }]);
   });
 
   it("is Unknown for every concern while the instance cannot be reached, and each check is not checked", () => {

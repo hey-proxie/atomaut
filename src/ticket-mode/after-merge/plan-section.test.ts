@@ -18,19 +18,19 @@ import { batchPlanBriefText, planBriefText } from "../worker-files.ts";
 
 const OWNERLESS = "The next major arrives as a ticket.";
 const OWNED = "Chairman session: the next stacked step merges with no person.";
-const RELEASE_LINE = "A real `agent-org update` installs the UI build.";
+const RELEASE_LINE = "A real `atomaut update` installs the UI build.";
 const TICKET = ["Fix it.", "", "## Done-when", "", "### Before merge", "", "* The tests pass.", `* ${RELEASE_LINE}`, "", "### After merge", "", `* ${OWNERLESS}`, `* ${OWNED}`, ""].join("\n");
 
 /** A plan whose `## After-merge checks` section holds `bullets`. */
-const planWith = (bullets: string): string => `# Plan\n\n## Approach\n\nDo it.\n\n${AFTER_MERGE_CHECKS_HEADING}\n\n${bullets}\n\n## Paths\n\n- \`agent-org:src/a.ts\`\n`;
-const NO_SECTION = "# Plan\n\n## Approach\n\nDo it.\n\n## Paths\n\n- `agent-org:src/a.ts`\n";
-const BOARD_MAJOR = `- \`${OWNERLESS}\`\n  - Runner: board\n  - Observe: \`sweep-ticket a11ign/agent-org:typescript\`\n  - Evidence: the ticket the dependency sweep filed for the next TypeScript major`;
+const planWith = (bullets: string): string => `# Plan\n\n## Approach\n\nDo it.\n\n${AFTER_MERGE_CHECKS_HEADING}\n\n${bullets}\n\n## Paths\n\n- \`atomaut:src/a.ts\`\n`;
+const NO_SECTION = "# Plan\n\n## Approach\n\nDo it.\n\n## Paths\n\n- `atomaut:src/a.ts`\n";
+const BOARD_MAJOR = `- \`${OWNERLESS}\`\n  - Runner: board\n  - Observe: \`sweep-ticket a11ign/atomaut:typescript\`\n  - Evidence: the ticket the dependency sweep filed for the next TypeScript major`;
 const AGENT_OWNED = `- \`${OWNED}\`\n  - Runner: agent\n  - Evidence: the board's log for the next stacked step, quoted`;
 
 test("A11-277: a section's checks are read with their runner, escalation item, observe spec and evidence, a line holding backticks quoted in double backticks", () => {
   const read = plannedChecks([planWith(`${BOARD_MAJOR}\n- \`\`${RELEASE_LINE}\`\`\n  - Runner: person\n  - Escalation: outward\n  - Evidence: the release note, posted`)]);
   assert.deepEqual(read, { checks: [
-    { line: OWNERLESS, runner: "board", observe: { kind: "sweep-ticket", scope: "a11ign/agent-org:typescript" }, evidence: "the ticket the dependency sweep filed for the next TypeScript major" },
+    { line: OWNERLESS, runner: "board", observe: { kind: "sweep-ticket", scope: "a11ign/atomaut:typescript" }, evidence: "the ticket the dependency sweep filed for the next TypeScript major" },
     { line: RELEASE_LINE, runner: "person", escalation: "outward", evidence: "the release note, posted" },
   ] });
   assert.deepEqual(plannedChecks([NO_SECTION]), { checks: [] }, "a plan with no section names nothing");
@@ -170,7 +170,7 @@ test("A11-302: the board refuses to attach a plan that leaves an After-merge lin
   assert.deepEqual(attached.attached, ["A11-277"]);
 });
 
-const QUOTED_LINE = "Chairman session: none shows \"The UI build is missing\" after `agent-org update`.";
+const QUOTED_LINE = "Chairman session: none shows \"The UI build is missing\" after `atomaut update`.";
 const QUOTED_TICKET = ["Fix it.", "", "## Done-when", "", "### Before merge", "", "* The tests pass.", "", "### After merge", "", `* ${QUOTED_LINE}`, ""].join("\n");
 const checkOf = (quoted: string): string => planWith(`- ${quoted}\n  - Runner: agent\n  - Evidence: the update log`);
 
@@ -218,7 +218,7 @@ test("A11-302: the brief's worked examples, written into a plan outside their fe
   const example = AFTER_MERGE_CHECKS_FORMAT.split("```md\n").at(-1)!.split("\n```")[0];
   const lines = ["For a week after release, no run is lost in a restart.", "The next release's settings page shows the new field."];
   const ticket = ["Fix it.", "", "## Done-when", "", "### After merge", "", ...lines.map((line) => `* ${line}`), ""].join("\n");
-  const plan = `# Plan\n\n${example}\n\n## Paths\n\n- \`agent-org:src/a.ts\`\n`;
+  const plan = `# Plan\n\n${example}\n\n## Paths\n\n- \`atomaut:src/a.ts\`\n`;
   const read = plannedChecks([plan]);
   assert.deepEqual(read, { checks: [
     { line: lines[0], runner: "board", observe: { kind: "run-log", event: "finished", match: "lost in a restart", pass: "absent", windowMs: 7 * 24 * 60 * 60_000 }, evidence: "the run log of every ticket, quoted if a run was lost" },

@@ -370,10 +370,10 @@ const conflictFiles = (files: readonly string[]): string => {
 };
 
 /**
- * The line the board shows for a run stacked on a blocker's branch that agent-org keeps current (A11-116, A11-150), or null when there is nothing to say:
+ * The line the board shows for a run stacked on a blocker's branch that atomaut keeps current (A11-116, A11-150), or null when there is nothing to say:
  * that a merge of the blocker's branch conflicted and the worker is resolving it, such as "Resolving a conflict with NBF-1 in pool.ts"; that the board's rounds
- * ran out before it was resolved; that the blocker's branch moved and it is merged in when the worker stops; or that it was merged in by agent-org, such as
- * "Merged NBF-1 into the branch by agent-org (abc1234 → def5678)". The run's status does not change for it. PURE.
+ * ran out before it was resolved; that the blocker's branch moved and it is merged in when the worker stops; or that it was merged in by atomaut, such as
+ * "Merged NBF-1 into the branch by atomaut (abc1234 → def5678)". The run's status does not change for it. PURE.
  */
 export function rebaseNote(entry: ViewEntry): string | null {
   const base = entry.stackBase;
@@ -386,7 +386,7 @@ export function rebaseNote(entry: ViewEntry): string | null {
   }
   if (base.seen !== undefined && entry.phase !== "finished") return `Will have ${base.key} merged in when the worker stops`;
   const merged = base.merged ?? base.rebased;
-  if (merged !== undefined && merged.to === base.sha) return `Merged ${base.key} into the branch by agent-org (${short(merged.from)} → ${short(merged.to)})`;
+  if (merged !== undefined && merged.to === base.sha) return `Merged ${base.key} into the branch by atomaut (${short(merged.from)} → ${short(merged.to)})`;
   return null;
 }
 

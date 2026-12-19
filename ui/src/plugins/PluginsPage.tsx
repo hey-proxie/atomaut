@@ -41,7 +41,7 @@ function Header() {
     <div className="plugins-head">
       <h1 className="page-heading">Plugins</h1>
       <p className="plugins-lede">
-        Two kinds. <strong className="plugins-kind">Integrations</strong> are code agent-org runs to reach other systems: tracker, code host, chat.{" "}
+        Two kinds. <strong className="plugins-kind">Integrations</strong> are code atomaut runs to reach other systems: tracker, code host, chat.{" "}
         <strong className="plugins-kind">Claude plugins</strong> are skills and conventions your workers load.
       </p>
     </div>
@@ -59,7 +59,7 @@ function Reading() {
 }
 
 /**
- * The page once the connections are read. It reads the plugins once (the shell's shared read, which the badge uses too) and the settings once, and holds the changes: an agent-org plugin's action, a
+ * The page once the connections are read. It reads the plugins once (the shell's shared read, which the badge uses too) and the settings once, and holds the changes: an atomaut plugin's action, a
  * Claude plugin's key of the host file, and a concern's own settings edited through the Settings flow. A failed first read is the shared error banner with Retry; an instance that cannot be reached
  * after an answer is the Unknown board: every status unknown over the last answer. While the plugins drawn are the tab's kept copy (A11-270), a plugin's action waits for the instance's own
  * answer, since it is sent the bases the instance last answered; while the settings are, so do Review, Save and Restore of the host file.

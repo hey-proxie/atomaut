@@ -27,7 +27,7 @@ testEach("a repository's own api/repo-file file, and a command that only names t
   assert.deepEqual(toolVerdict("Bash", { command }), { code: 0, say: [] });
 });
 
-test("a run may not call repo_file, under the agent-org server or under another server's name", () => {
+test("a run may not call repo_file, under the atomaut server or under another server's name", () => {
   assert.equal(toolVerdict("mcp__agent-org__repo_file", {}, { connectors: [/^mcp__.*/] }).code, 2);
   assert.equal(toolVerdict("mcp__board__repo_file", {}, { connectors: [/^mcp__.*/] }).code, 2);
 });

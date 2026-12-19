@@ -33,7 +33,7 @@ test("an inline `Tests-first:` line names its files, in any of the shapes a row 
   assert.deepEqual(testsFirstOf("Tests-first: `src/a.test.ts`, src/b.test.ts"), { marked: true, paths: ["src/a.test.ts", "src/b.test.ts"] });
   assert.deepEqual(testsFirstOf("## Tests-first\n- `src/a.test.ts`\n- tests/test_b.py\n\n## Region\nsrc/a.ts"),
     { marked: true, paths: ["src/a.test.ts", "tests/test_b.py"] }, "a heading, its bullets, and nothing from the next section");
-  assert.deepEqual(testsFirstOf("**Tests-first:** agent-org:src/a.test.ts"), { marked: true, paths: ["src/a.test.ts"] },
+  assert.deepEqual(testsFirstOf("**Tests-first:** atomaut:src/a.test.ts"), { marked: true, paths: ["src/a.test.ts"] },
     "a Region-style `key:` prefix names the repository and is not part of the path");
 });
 

@@ -43,7 +43,7 @@ export function resolveTypescript({ from = process.cwd() }: { from?: string; } =
     if (tried instanceof Error) failures.push(tried);
     else return tried;
   }
-  throw new Error(`\`typescript\` with the JS compiler API is a peer dependency of agent-org and none was usable: add it with \`pnpm add -D typescript\` (5 or 6). Rejected: ${failures.map((failure) => failure.message).join("; ")}`,
+  throw new Error(`\`typescript\` with the JS compiler API is a peer dependency of atomaut and none was usable: add it with \`pnpm add -D typescript\` (5 or 6). Rejected: ${failures.map((failure) => failure.message).join("; ")}`,
     { cause: new AggregateError(failures, "each place `typescript` was looked for") });
 }
 

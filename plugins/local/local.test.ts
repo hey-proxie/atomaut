@@ -74,19 +74,19 @@ test("a port that does not answer is the failure, naming it and the service to s
   const [ports] = await localChecks({ port: 4800, uiPort: 4801 }, probing([4800]).deps);
   assert.equal(ports.ok, false);
   assert.equal(ports.detail, "nothing answers on 127.0.0.1 for the ui (port 4801)");
-  assert.equal(ports.fix, "run `agent-org start ui`");
+  assert.equal(ports.fix, "run `atomaut start ui`");
   const [both] = await localChecks({}, probing([]).deps);
   assert.equal(both.detail, "nothing answers on 127.0.0.1 for the instance (port 4747) and the ui (port 4748)");
-  assert.equal(both.fix, "run `agent-org start instance`");
+  assert.equal(both.fix, "run `atomaut start instance`");
 });
 
 test("A11-500: a silent service is repaired by core's start of it, held as a restart for the instance and as a start for the page; deps that give no repairs build none", async () => {
   const repairs = fakePluginRepairs();
   const [ui] = await localChecks({}, { ...probing([4747]).deps, repairs });
   const [instance] = await localChecks({}, { ...probing([4748]).deps, repairs });
-  assert.deepEqual([ui.repair?.says, (ui.repair as Runnable).runs], ["run `agent-org start ui`", "start"], "the page may have been stopped on purpose: the update leaves it");
-  assert.deepEqual([instance.repair?.says, (instance.repair as Runnable).runs], ["run `agent-org start instance`", "restart"], "starting the instance restarts what live runs use");
-  assert.deepEqual(await (ui.repair as Runnable).run(), { ok: true, line: "`agent-org start ui` ran" });
+  assert.deepEqual([ui.repair?.says, (ui.repair as Runnable).runs], ["run `atomaut start ui`", "start"], "the page may have been stopped on purpose: the update leaves it");
+  assert.deepEqual([instance.repair?.says, (instance.repair as Runnable).runs], ["run `atomaut start instance`", "restart"], "starting the instance restarts what live runs use");
+  assert.deepEqual(await (ui.repair as Runnable).run(), { ok: true, line: "`atomaut start ui` ran" });
   assert.deepEqual(repairs.record.ran, [["start", "ui"]]);
   assert.equal((await localChecks({}, probing([4747]).deps))[0].repair, undefined);
   assert.equal((await localChecks({}, { ...probing([4747, 4748]).deps, repairs }))[0].repair, undefined, "a passing row carries none");

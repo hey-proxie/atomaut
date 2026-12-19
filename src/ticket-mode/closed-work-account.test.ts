@@ -26,7 +26,7 @@ const NONE: ClosedWorkRecord = { kind: "none", number: 15, url: "https://github.
 const kept = (record: Extract<ClosedWorkRecord, { kind: "unique" }> = UNIQUE): KeptClosedWork => ({ file: `/state/tickets/NBF-1/${CLOSED_PULLS_DIR}/a11ign-announcement-emulator-${record.number}.md`, record });
 
 /** A plan whose account is `bullets`, before its Paths. */
-const plan = (bullets: string | null): string => `# Plan\n\n## Approach\n\nFit it.\n\n${bullets === null ? "" : `${ACCOUNT_HEADING}\n\n${bullets}\n\n`}## Paths\n\n- \`agent-org:src/a.ts\`\n`;
+const plan = (bullets: string | null): string => `# Plan\n\n## Approach\n\nFit it.\n\n${bullets === null ? "" : `${ACCOUNT_HEADING}\n\n${bullets}\n\n`}## Paths\n\n- \`atomaut:src/a.ts\`\n`;
 
 /** The bullets that account for everything `UNIQUE` held. */
 const FULL = [

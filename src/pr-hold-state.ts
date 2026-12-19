@@ -208,7 +208,7 @@ export type ManagerDirection = { seat: string; author: string; body: string; at:
 export type HoldFacts = { pr: HeldPr; holder: string; reason: string; directions: ManagerDirection[] };
 
 const releaseCommand = ({ pr, holder }: { pr: HeldPr; holder: string }): string =>
-  `agent-org pr:release ${pr.repoKey === undefined || pr.repoKey === "" ? "" : `--repo-key=${pr.repoKey} `}${pr.number} --session=${holder}`;
+  `atomaut pr:release ${pr.repoKey === undefined || pr.repoKey === "" ? "" : `--repo-key=${pr.repoKey} `}${pr.number} --session=${holder}`;
 
 type OpenPr = { number: number; repoKey?: string; labels?: unknown[]; body?: string; comments?: unknown[]; reviewDecision?: string | null };
 
@@ -305,8 +305,8 @@ export function holderWakeOrder(hold: HoldFacts, { idleMinutes, gone }: { idleMi
       + "A hold stops the pull request being armed; the gate lifts one only when the condition it names is true, and nothing else lifts it but you.\n"
       + directionsText(hold.directions)
       + `IF ITS REASON IS OVER, RELEASE IT NOW: \`${releaseCommand(hold)}\`.\n`
-      + "IF IT STILL STANDS, SAY SO AS A FIELD, because the terminal is not one: `agent-org worker:state blocked <row> <reason>` (the answer you wait for) or "
-      + `\`agent-org worker:state waiting-review ${pr.number}\` / \`waiting-ci ${pr.number}\` (it is open and waits on that), or re-take the hold with \`pr:hold ${pr.number} --until "merged #<m>"\`, which the gate lifts itself.\n`
+      + "IF IT STILL STANDS, SAY SO AS A FIELD, because the terminal is not one: `atomaut worker:state blocked <row> <reason>` (the answer you wait for) or "
+      + `\`atomaut worker:state waiting-review ${pr.number}\` / \`waiting-ci ${pr.number}\` (it is open and waits on that), or re-take the hold with \`pr:hold ${pr.number} --until "merged #<m>"\`, which the gate lifts itself.\n`
       + `${HOLDER_ESCALATE_MINUTES} MINUTES AFTER THIS REACHES YOU, with the hold still on and you idle, \`${escalateTo}\` is asked to decide: release it with a reason written on the pull request, or take the work over. `
       + "THE GATE NEVER REMOVES A HOLD ITSELF.",
     causeKey: `${holder}/${HOLD_HOLDER_CAUSE}/pr-${ref}/${stage}`,

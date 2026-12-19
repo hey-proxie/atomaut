@@ -3,7 +3,7 @@
 // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the command table's test reads this declaration only from a line comment
 // command: herdr:restart-check -- restart a scratch herdr under two stand-in runs and see the board's own restart pass resume them, writing what it saw into a directory, without touching the host's herdr
 /**
- * `agent-org herdr:restart-check <dir>`: restart a scratch herdr under two stand-in runs, run the board's own restart pass over them, and write what it saw into `<dir>` (HEY-32).
+ * `atomaut herdr:restart-check <dir>`: restart a scratch herdr under two stand-in runs, run the board's own restart pass over them, and write what it saw into `<dir>` (HEY-32).
  *
  * A11-279's After-merge check asked for a deliberate restart of the host's herdr with live runs. A verifier run cannot do that: it lives in `agent-org-herdr.service`'s own cgroup, so the restart ends it and every
  * live run. This starts a herdr of its own in a transient user unit, with its HOME and XDG folders in a temporary directory, and restarts that unit instead. Only the outside is scratch: the pass is
@@ -58,7 +58,7 @@ type Observation = Readonly<{
 }>;
 
 const COMMAND = "herdr:restart-check";
-const USAGE = `usage: agent-org ${COMMAND} <dir>  (a directory that is absent or empty)`;
+const USAGE = `usage: atomaut ${COMMAND} <dir>  (a directory that is absent or empty)`;
 /** The stand-in runs' ticket keys, which no tracker has. */
 const KEYS = ["HRC-1", "HRC-2"] as const;
 const BOARD_PORT = ":9443";
@@ -272,7 +272,7 @@ async function reportResume(ctx: PoolContext, scratch: Scratch, key: string): Pr
 /** The herdr call that reports how the stand-in of `scratch` for `key` in `ctx` is resumed: its launch command and a session id. */
 function resumeReport(ctx: PoolContext, scratch: Scratch, key: string): string[] {
   const id = randomUUID();
-  return ["pane", "report-agent-session", entryOf(ctx, key).pane!, "--source", "agent-org:restart-check", "--agent", "claude", "--agent-session-id", id,
+  return ["pane", "report-agent-session", entryOf(ctx, key).pane!, "--source", "atomaut:restart-check", "--agent", "claude", "--agent-session-id", id,
     "--", ...launchOf(ctx, scratch, key), "--resume", id];
 }
 
@@ -410,6 +410,6 @@ function signalled(): AbortSignal {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  refuseUnknownFlags([], { entry: import.meta.url, command: `agent-org ${COMMAND}` });
+  refuseUnknownFlags([], { entry: import.meta.url, command: `atomaut ${COMMAND}` });
   print(await main(process.argv.slice(2), { stopped: signalled() }));
 }

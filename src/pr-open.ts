@@ -870,7 +870,7 @@ export function authorshipRefusal(mode: string, rest: string[], { git = defaultG
 
 /**
  * agent-org#753: THE REPOSITORY A PULL REQUEST OPENS IN WHEN IT IS NOT THIS TREE'S, or null when it is (or when nothing can say). The one
- * single repository the Regions of the rows the body closes name -- `agent-org:src/x.ts` is the declared repository keyed `agent-org`, a bare
+ * single repository the Regions of the rows the body closes name -- `atomaut:src/x.ts` is the declared repository keyed `agent-org`, a bare
  * path is the row's stated repository or else the project's first -- or an explicit `--repo`, which outranks it. Compared with the repository
  * this tree's `origin` is; `Closes: none`, a row that cannot be read or has no Region, and Regions spread over several repositories name none,
  * and the tree's own `origin/<head>` is read as ever. OFF when no `branchHead` is wired, which is every direct caller of `main` (the entry block wires it).
@@ -979,7 +979,7 @@ export function headTreeRefusal(mode: string, rest: string[], { git = defaultGit
 
 /**
  * agent-org#753: THE BRANCH OF THE REPOSITORY THE PULL REQUEST OPENS IN, READ FROM THAT REPOSITORY. `origin/<head>` is this tree's own remote, and
- * for a row whose Region is another repository's (a11ign#4889: `agent-org:` paths, branch pushed to a11ign/agent-org) it is "unreadable --
+ * for a row whose Region is another repository's (a11ign#4889: `atomaut:` paths, branch pushed to a11ign/agent-org) it is "unreadable --
  * push the branch first" whatever was pushed, so the row stalled with finished work. A branch the repository does not hold, one it holds at
  * another commit, and a read that fails each refuse and name the repository; none is read as a match. `null` is "this tree is that head".
  * @param {string} head @param {string} repo @param {string | null} local the commit the Acceptance runs on
@@ -1018,7 +1018,7 @@ export function unstampableRefusal(mode: string, owner: string | null): string |
   if (mode !== "create" || (owner !== null && isOwnerSession(owner))) return null;
   const why = owner === null ? "no session could be named as its owner" : `\`${owner}\` is not a live session`;
   return `pr-open: REFUSED -- ${why}, so the pull request would carry no \`${SESSION_PREFIX}*\` label and every order about it would go to \`ceo\` `
-    + "(#4386). Either stamp this worktree (`.a11y-owner`, which `row-claim claim` writes, or `agent-org session:claim` in the person's own interactive session) or put `Closes <owner/repo>#<n>` in the body, "
+    + "(#4386). Either stamp this worktree (`.a11y-owner`, which `row-claim claim` writes, or `atomaut session:claim` in the person's own interactive session) or put `Closes <owner/repo>#<n>` in the body, "
     + `naming a row that carries \`${SESSION_PREFIX}<you>\`. Nothing was sent to GitHub.`;
 }
 
@@ -1402,7 +1402,7 @@ function labelCreatedPr(mode: string, rest: string[], { run, err, owner, labelEx
 
 /**
  * #3639: `gh pr edit --add-label X` of a label the repository does not have is "not found" (read on
- * `session:worker-3510` in agent-org, 2026-10-05), and agent-org has none of the product repository's labels until
+ * `session:worker-3510` in agent-org, 2026-10-05), and atomaut has none of the product repository's labels until
  * somebody makes them. So the label is MADE here when GitHub says it is absent. A failure to ask, or to create,
  * propagates to `labelCreatedPr`'s warning rather than being swallowed: the same outage as the missing label.
  * OFF when `labelExists` is not wired, like `rowBody`: the tests call `main` directly and must not reach `gh`.
@@ -1475,7 +1475,7 @@ export function rowOwnerLabel(body: string, rest: string[], rowLabels: (number: 
 
 /**
  * Every row the body's `Closes` line or the title's `owner/repo#N` names, once each. A bare `#N` is the default tracker's,
- * as in `readRegions`: a pull request in agent-org closes a row in the tracker, never an agent-org issue.
+ * as in `readRegions`: a pull request in atomaut closes a row in the tracker, never an atomaut issue.
  * @param {string} body @param {string[]} rest
  * @returns {{ repo: string, number: number }[]}
  */

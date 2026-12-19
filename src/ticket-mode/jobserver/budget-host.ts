@@ -1,5 +1,5 @@
 // @ts-check
-/** The machine `agent-org budget` acts on (HEY-143): its jobserver's socket, its own figures, `systemd-run` and its processes. */
+/** The machine `atomaut budget` acts on (HEY-143): its jobserver's socket, its own figures, `systemd-run` and its processes. */
 import { execFile, spawn } from "node:child_process";
 import { constants } from "node:os";
 import { liveSampleSeams, takeSample } from "../host-pressure/sample.ts";

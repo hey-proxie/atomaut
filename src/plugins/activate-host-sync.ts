@@ -27,7 +27,7 @@ const runsOnAHost = (plugin: CatalogPlugin): plugin is HostPlugin => plugin.wher
 
 /**
  * The enabled code host plugin, loaded and built. `depsFor` makes the plugin's deps (core's, so this file imports none of the activation). REFUSES, naming the plugin, a code host that is a fake or
- * a built-in (no code to run on a host), a contract major this agent-org does not read, an entry that is not a plugin's, and a `create` that throws.
+ * a built-in (no code to run on a host), a contract major this atomaut does not read, an entry that is not a plugin's, and a `create` that throws.
  */
 export function loadCodeHostSync(hostFileText: string | null, env: NodeJS.ProcessEnv, depsFor: (env: NodeJS.ProcessEnv) => PluginDeps, catalog: Catalog = defaultCatalog()): CodeHost {
   const providers = providersOfText(hostFileText, catalog);
@@ -37,7 +37,7 @@ export function loadCodeHostSync(hostFileText: string | null, env: NodeJS.Proces
     const noneBundled = catalog.plugins.every((candidate) => candidate.where !== "bundled");
     throw new CodeHostLoadRefusal(noneBundled
       ? `the code host is ${report.provider}, but this tool's checkout holds no bundled plugin: its plugins/ folder is missing, so no code host can be loaded (reinstall the tool)`
-      : `the code host is ${report.provider}, which has no code to run on a host: name a bundled code host plugin in tickets.providers.codeHost (\`agent-org plugin list\`)`);
+      : `the code host is ${report.provider}, which has no code to run on a host: name a bundled code host plugin in tickets.providers.codeHost (\`atomaut plugin list\`)`);
   }
   const refusal = refusalOf(plugin);
   if (refusal !== null) throw new CodeHostLoadRefusal(`the code host plugin ${plugin.name} was refused: ${refusal}`);

@@ -1,8 +1,8 @@
-// no-token: gh -- `gh` and `agent-org` are fake executables on a PATH this file builds; the real script runs under bash against them and nothing reaches GitHub or the host
+// no-token: gh -- `gh` and `atomaut` are fake executables on a PATH this file builds; the real script runs under bash against them and nothing reaches GitHub or the host
 /**
  * agent-org#912: the daily manager-spend reading (`plugins/github/host/manager-spend-post.sh`, `host/manager-spend-post.{service,timer}.in`).
  *
- * The script is run for real, under bash, with a fake `gh` that records every comment it is asked to post and a fake `agent-org` that prints a
+ * The script is run for real, under bash, with a fake `gh` that records every comment it is asked to post and a fake `atomaut` that prints a
  * fixture reading and records the arguments it was given. The store is a fixture file in the state directory (under the fake HOME for a host that
  * declares no `stateDir`), one JSON event per line with `at` in
  * milliseconds, which is the shape the trace store keeps. The day is yesterday in UTC, as the script computes it (TZ is pinned to UTC for both).
@@ -99,13 +99,13 @@ while [ $# -gt 0 ]; do [ "$1" = "--body-file" ] && file="$2"; shift; done
 n=$(ls "${dir}/comments" | wc -l)
 cp "$file" "${dir}/comments/$(printf '%03d' "$n").md"
 `);
-  writeFileSync(join(bin, "agent-org"), `#!/bin/sh
+  writeFileSync(join(bin, "atomaut"), `#!/bin/sh
 echo "$@" >> "${dir}/trace.log"
 [ -f "${dir}/trace-fails" ] && { echo "trace blew up" >&2; exit 1; }
 cat "${dir}/reading"
 `);
   chmodSync(join(bin, "gh"), 0o755);
-  chmodSync(join(bin, "agent-org"), 0o755);
+  chmodSync(join(bin, "atomaut"), 0o755);
   return dir;
 }
 
@@ -211,7 +211,7 @@ test("agent-org#912: NEGATIVE CONTROL -- a project with NO traceWeeklyIssue (or 
 test("agent-org#912: NEGATIVE CONTROL -- a reading that fails posts nothing, exits non-zero, and writes no marker", () => {
   const result = run({ traceFails: true });
   assert.notEqual(result.status, 0, "a reading that fails is a failed unit");
-  assert.match(result.stderr, /agent-org trace -- manager-spend exited non-zero/);
+  assert.match(result.stderr, /atomaut trace -- manager-spend exited non-zero/);
   assert.deepEqual([result.comments.length, result.marker], [0, false]);
 });
 

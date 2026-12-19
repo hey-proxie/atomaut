@@ -55,7 +55,7 @@ const posts = (calls: readonly Call[]) => calls.filter(({ method }) => method ==
 test("answer_session_ask posts the one ask the board lists for the key, with the result", async () => {
   const { text, isError, calls } = await act("answer_session_ask", { key: "A11-256", result: "doctor printed no FAIL line" });
   assert.equal(isError, undefined);
-  assert.match(text, /^answered A11-256's session ask "Run `agent-org doctor`/);
+  assert.match(text, /^answered A11-256's session ask "Run `atomaut doctor`/);
   assert.deepEqual(posts(calls), [{ method: "POST", path: "/api/session-asks/A11-256/answer", body: { ask: A11_256_ASK.ask, result: "doctor printed no FAIL line" } }]);
 });
 

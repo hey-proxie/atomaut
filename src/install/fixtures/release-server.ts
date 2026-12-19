@@ -1,5 +1,5 @@
 // no-token: none -- a static file server on 127.0.0.1 that stands in for github.com/<owner>/<repo>/releases/download; nothing reaches the network
-// module: the stand-in for GitHub's release downloads (A11-191) -- `install.sh` and `agent-org update` fetch a release's UI build, and the tests point `AGENT_ORG_RELEASES_URL` here; and the stand-in for macOS's `tar` (A11-266)
+// module: the stand-in for GitHub's release downloads (A11-191) -- `install.sh` and `atomaut update` fetch a release's UI build, and the tests point `AGENT_ORG_RELEASES_URL` here; and the stand-in for macOS's `tar` (A11-266)
 //
 // IT IS A CHILD PROCESS because `install-sh.test.ts` runs `install.sh` with `spawnSync`, which blocks the test's event loop: a server in that process would never answer. Run as a program it serves the
 // directory it is given (`<root>/<tag>/<file>`), answers 404 for anything absent, and appends each request's path to a log file; the test reads that log to say what was and was not asked for.
@@ -61,7 +61,7 @@ export function publishUiAsset(root: string, tag: string, dist: string): { tarba
   const out = join(root, tag);
   const script = fileURLToPath(new URL("../../../scripts/ui-asset.ts", import.meta.url));
   execFileSync(process.execPath, [script, "pack", dist, tag, out], { stdio: "pipe" });
-  return { tarball: join(out, `agent-org-ui-${tag}.tar.gz`), checksum: join(out, `agent-org-ui-${tag}.tar.gz.sha256`) };
+  return { tarball: join(out, `atomaut-ui-${tag}.tar.gz`), checksum: join(out, `atomaut-ui-${tag}.tar.gz.sha256`) };
 }
 
 /** A failed `tar` as `execFileSync` throws it: the message holds the command and its stderr, and `stderr` holds the stderr. */

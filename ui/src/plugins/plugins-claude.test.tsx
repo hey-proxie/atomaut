@@ -20,7 +20,7 @@ const skillSelect = (label: RegExp) => within(card("a11ign")).getByLabelText(lab
 const sent = (fetchWith: Parameters<typeof posts>[0], suffix: string) => posts(fetchWith).filter(({ path }) => path.endsWith(suffix)).map(({ body }) => body);
 
 describe("the Claude plugins tab", () => {
-  it("says what the tab is, apart from the agent-org plugins: its own intro and cards, with no concern's words or controls", async () => {
+  it("says what the tab is, apart from the atomaut plugins: its own intro and cards, with no concern's words or controls", async () => {
     await claudeTab();
     expect(screen.getByText(/loaded into every worker's session/).textContent).toContain("claude plugin install <plugin> --scope user");
     expect(screen.queryByText("Active plugin")).toBeNull();

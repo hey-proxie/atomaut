@@ -21,5 +21,5 @@ test("a verifier run that names the board's key file in a command is refused, an
   assertRefusedForTheKey(`cat ${KEY_FILE}`);
   assertRefusedForTheKey(`curl -H "x-ticket-token: $(cat ${KEY_FILE})" http://127.0.0.1:4747/api/health`);
   assert.equal(toolVerdict("Read", { file_path: KEY_FILE }, VERIFIER).code, 2);
-  assert.equal(toolVerdict("Bash", { command: "agent-org doctor" }, VERIFIER).code, 0);
+  assert.equal(toolVerdict("Bash", { command: "atomaut doctor" }, VERIFIER).code, 0);
 });

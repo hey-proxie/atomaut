@@ -17,7 +17,7 @@ test("A11-116: a summary with no address, or no summary, names no repository", (
   assert.equal(repoOfProject(null, CLONES), null);
   assert.equal(repoOfProject(undefined, CLONES), null);
   assert.equal(repoOfProject("", CLONES), null);
-  assert.equal(repoOfProject("the agent-org project", CLONES), null, "a name is not an address");
+  assert.equal(repoOfProject("the atomaut project", CLONES), null, "a name is not an address");
 });
 
 test("A11-116: an address to a repository that is not a clone names none, so the worker chooses", () => {

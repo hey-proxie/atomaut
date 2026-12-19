@@ -1,6 +1,6 @@
 // A LEAF: `node:` builtins and relative imports only, and the one relative import is a TYPE. `org-retro.ts` imports this file, and `work-gate.ts`
 // imports that before any `pnpm install`/build, so a package import here would break the gate on a fresh checkout. That is why the spec block
-// is read by `parseSpec` below and not by `yaml`: `yaml` is a devDependency, which a published agent-org does not carry.
+// is read by `parseSpec` below and not by `yaml`: `yaml` is a devDependency, which a published atomaut does not carry.
 import { spawnSync } from "node:child_process";
 import { accessSync, constants, existsSync } from "node:fs";
 import { delimiter, join } from "node:path";
@@ -441,7 +441,7 @@ function checkSize(listed: Listed[], report: Report): void {
 
 /**
  * The subsystem a path belongs to: its repository (a Region-style `repo:` prefix, else the row's own) and its top directory, two levels under `packages/`.
- * A test file and the source it tests are therefore one subsystem, and `.agent-org/roles/x.md` beside `agent-org:src/x.ts` are two: the split a row like that wants.
+ * A test file and the source it tests are therefore one subsystem, and `.agent-org/roles/x.md` beside `atomaut:src/x.ts` are two: the split a row like that wants.
  */
 export function subsystemOf(path: string): string {
   const repo = REPO_PREFIX.exec(path)?.[1] ?? "";

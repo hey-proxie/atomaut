@@ -1,5 +1,5 @@
 // @ts-check
-/** What `agent-org budget` was asked (HEY-143). PURE. */
+/** What `atomaut budget` was asked (HEY-143). PURE. */
 
 const UNIT_BYTES: Readonly<Record<string, number>> = { K: 1024, M: 1024 ** 2, G: 1024 ** 3, T: 1024 ** 4 };
 

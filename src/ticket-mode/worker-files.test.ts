@@ -293,11 +293,11 @@ test("A11-106: the stack section says pull request, not draft pull request, and 
     stackedOn: [{ key: "NBF-1", url: draft, repo: "nbl-ui-netbox", branch: "nbf-1-fit", head: null }], drafts: false });
   assert.ok(ready.includes("below: `gh pr create`, ready, with no `--base`."), "and ready on one that does not");
   assert.equal(text.includes("draft pull request"), false, "no draft in the stack section");
-  assert.ok(text.includes("6. Once the pull request yours is stacked on has merged, agent-org retargets yours to the default branch itself."), "the worker is told agent-org moves a stale base");
+  assert.ok(text.includes("6. Once the pull request yours is stacked on has merged, atomaut retargets yours to the default branch itself."), "the worker is told atomaut moves a stale base");
   assert.ok(text.includes("That is expected, not a failure: do not retarget, rebase, push or merge to fix it."), "and that a stale base is not a failure");
 });
 
-test("A11-248: a stacked worker is told agent-org merges the default branch into its pull request after the one below merged, and what a conflict round asks of it", () => {
+test("A11-248: a stacked worker is told atomaut merges the default branch into its pull request after the one below merged, and what a conflict round asks of it", () => {
   const draft = "https://github.com/o/nbl-ui-netbox/pull/12";
   const blockers: Blocker[] = [{ key: "NBF-1", state: "started", status: "In Review", branch: "nbf-1-fit", pulls: { [draft]: "open" as const } }];
   const text = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "node bin.ts ticket:worktree", prOpenCommand: "/node /tool/src/bin.ts pr:open", blockers,
@@ -333,7 +333,7 @@ test("A11-116: a stacked run whose blocker has no pull request yet is told its b
   assert.equal(text.includes("has an open pull request"), false, "it never says the base has an open pull request");
   assert.equal(text.includes("gh stack link"), false, "no link is asked for: the hook refuses it (HEY-184)");
   assert.ok(text.includes("Never rebase it, merge it in, or force-push"), "the worker never rebases the branch it builds on");
-  assert.ok(text.includes("agent-org merges that branch into yours for you after you stop"), "agent-org does the merge");
+  assert.ok(text.includes("atomaut merges that branch into yours for you after you stop"), "atomaut does the merge");
   assert.ok(text.includes("that round merges the branch in by hand"), "a conflict is the worker's to merge by hand");
 });
 
@@ -971,7 +971,7 @@ test("step 5a has a worker capture a changed page before step 6 opens the pull r
   const capturing = brief({ capture: true });
   assert.ok(capturing.indexOf("\n5a. ") > capturing.indexOf("\n5. "), "5a follows the commit step");
   assert.ok(capturing.indexOf("\n5a. ") < capturing.indexOf("\n6. Push the branch"), "5a comes before the step that opens the pull request");
-  assert.match(capturing, /^5a\. If your change alters what a page of the board looks like, capture each such page before you open the pull request in step 6: run `agent-org ticket:capture <route> --size 1280x800 --out \/d\/captures\/`/m);
+  assert.match(capturing, /^5a\. If your change alters what a page of the board looks like, capture each such page before you open the pull request in step 6: run `atomaut ticket:capture <route> --size 1280x800 --out \/d\/captures\/`/m);
   const expected = [/`\/settings\/models` for the Settings page/, /Commit each PNG as `\.acceptance\/captures\/<name>\.png` on your branch/,
     /\]\(https:\/\/github\.com\/<owner>\/<repo>\/blob\/<head sha>\/\.acceptance\/captures\/<name>\.png\?raw=true\)/, /Do not end `needs-human` to ask a person to look at the page/];
   for (const pattern of expected) assert.match(capturing, pattern);

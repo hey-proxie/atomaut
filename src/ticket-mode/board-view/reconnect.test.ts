@@ -8,7 +8,7 @@ const SSH = { kind: "ssh" };
 test("a read with no answer, or a 502 or 503 from a proxy, looks like a restart", () => {
   assert.equal(looksLikeRestart(LOCAL, 0, "Failed to fetch"), true, "connection refused or a network error");
   assert.equal(looksLikeRestart(null, 0, ""), true, "with no connection chosen");
-  assert.equal(looksLikeRestart(LOCAL, 502, "cannot reach work's instance at 127.0.0.1:7317: ECONNREFUSED. Is agent-org ticket:serve running there?"), true, "the proxy's own 502 for a local instance that is down");
+  assert.equal(looksLikeRestart(LOCAL, 502, "cannot reach work's instance at 127.0.0.1:7317: ECONNREFUSED. Is atomaut ticket:serve running there?"), true, "the proxy's own 502 for a local instance that is down");
   assert.equal(looksLikeRestart(LOCAL, 502, "Bad Gateway"), true, "a 502 from tailscale serve");
   assert.equal(looksLikeRestart(LOCAL, 503, "Service Unavailable"), true);
   assert.equal(looksLikeRestart({ kind: "https" }, 503, "x"), true, "an https connection too");

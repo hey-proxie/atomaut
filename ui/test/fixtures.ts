@@ -211,7 +211,7 @@ export function ticket({ key, project = "a11ign", assignee = VIEWER, goals = [],
 /** The rows the Tickets board draws, by key, title and goal: the first of the 25 in its Backlog section. `A11-24` has ten open sub-issues, `A11-180` is on the queue and `A11-53` has an open decision. */
 const BOARD_ROWS: readonly (readonly [string, string, string | null])[] = [
   ["A11-24", "agent-org stands alone: a11ign runs product checks only, and the org acts on it from outside", "Clean boundaries"],
-  ["A11-180", "lab's cross-repo leg runs old-org tests against agent-org's internals and goes red on every agent-org release", null],
+  ["A11-180", "lab's cross-repo leg runs old-org tests against agent-org's internals and goes red on every atomaut release", null],
   ["A11-65", "INCIDENT 2026-10-06: the agents host hung for 2 h 15 min unnoticed and fleet auto-off refused for ~12 h unread; the record, the corrected measurements and the class-fix rows (chairman, via ceo)", "Fleet"],
   ["A11-63", "The screen loop's observation names an unnamed alert from the text beneath it, as the CLI's screenOf already does (from #5564)", "Capture quality"],
   ["A11-62", "auth-capture-check is a declared code repository, so a row whose Region is in it opens without an Outside-Region line (from #5703)", "Old org gate (review)"],

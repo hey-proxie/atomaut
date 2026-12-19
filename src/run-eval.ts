@@ -3,7 +3,7 @@
 //
 // FOR EACH TICKET OF A SET (`run-eval/set.ts`) it makes a throwaway clone at the ticket's base sha (`run-eval/sandbox.ts`), writes the brief the board would write today
 // (`run-eval/worker.ts`), runs the worker headlessly with nothing able to leave the machine, and scores the tree the worker left:
-// - TESTS: whether the entry's test command passes in it (the agent-org default is `check:changed`, against the base sha as `origin/main`);
+// - TESTS: whether the entry's test command passes in it (the atomaut default is `check:changed`, against the base sha as `origin/main`);
 // - VERDICT: the reviewer's, offline, as `review-eval.ts` asks it (the reviewer's model and effort, the `row-review` skill, a read-only sandbox), with the ticket as the spec;
 // - SIMILARITY and OUTSIDE: how close the worker's diff is to the merged pull request's, and the files it touched that the merged one did not (`run-eval/diff-score.ts`);
 // - TOKENS and WALL TIME of the worker's run.

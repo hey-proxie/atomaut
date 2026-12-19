@@ -66,7 +66,7 @@ describe("a row's Details", () => {
 describe("a provider's row", () => {
   it("says the provider is changed from the Plugins section or the CLI", async () => {
     await pageOn("machine");
-    expect(within(rowOf("tickets.providers.tracker.provider")).getByText("Change the provider with the Plugins section or agent-org plugin.")).toBeTruthy();
+    expect(within(rowOf("tickets.providers.tracker.provider")).getByText("Change the provider with the Plugins section or atomaut plugin.")).toBeTruthy();
   });
 });
 

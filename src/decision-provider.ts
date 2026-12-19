@@ -21,7 +21,7 @@
 // means no calibrated floors, quietly; one that cannot be used says so once and every question takes the host's floor. Written into decisions.json instead, a number there would turn
 // every use off, since that file must hold booleans only.
 //
-// THE LOG is append-only JSON lines beside the wake ledger, and a routing is TWO lines of two shapes, both with an `outcome` (agent-org: a11ign#4754):
+// THE LOG is append-only JSON lines beside the wake ledger, and a routing is TWO lines of two shapes, both with an `outcome` (atomaut: a11ign#4754):
 //   REQUEST  `{ use, id?, fields, questions, answers, via, fellBack, reason?, outcome: "asked", at }`   written by `decide` when the provider was ASKED (a use that is off, or a host
 //            with no key, asked nobody and writes nothing). `"asked"` is its outcome: nothing has come of it yet. Before #4754 the line had no `outcome` and a reader saw None.
 //   OUTCOME  `{ use, id, outcome, reason?, at }`   appended by `recordOutcome` when something came of it, so a floor is tuned from results and not from a guess. It has no `answers`.
@@ -112,7 +112,7 @@ function readSwitchesChecked(path: string, { diagnostic, state, read }: Env): { 
 }
 
 function warnSwitchesOnce(what: string, sink: WarningSink): void {
-  warnOnce("switches", `agent-org: decision-provider: ${what}, so every decision use is off and takes its deterministic rule`, sink);
+  warnOnce("switches", `atomaut: decision-provider: ${what}, so every decision use is off and takes its deterministic rule`, sink);
 }
 
 /**
@@ -168,7 +168,7 @@ export async function decide(use: DecisionUse, state: Readonly<Record<string, un
     return await decideAsked(use, state, questions, deps);
   } catch {
     // The error is not carried into the line: it may name a path, and a read that failed has already cost the provider its say.
-    (deps.diagnostic ?? printDiagnostic)(`agent-org: decision-provider: the ${use} decision failed, so it takes its deterministic rule`);
+    (deps.diagnostic ?? printDiagnostic)(`atomaut: decision-provider: the ${use} decision failed, so it takes its deterministic rule`);
     return unasked(use, questions, "the decision read failed");
   }
 }
@@ -273,7 +273,7 @@ function readFloors(path: string, { diagnostic, state, read }: Env): Floors {
 }
 
 function warnFloorsOnce(path: string, sink: WarningSink): void {
-  warnOnce("floors", `agent-org: decision-provider: ${path} could not be used as calibrated floors (an object of numbers from 0 to 1), so every question takes the host's floor`, sink);
+  warnOnce("floors", `atomaut: decision-provider: ${path} could not be used as calibrated floors (an object of numbers from 0 to 1), so every question takes the host's floor`, sink);
 }
 
 function writeLine(path: string, line: object, diagnostic: (line: string) => void): void {
@@ -282,7 +282,7 @@ function writeLine(path: string, line: object, diagnostic: (line: string) => voi
     appendFileSync(path, `${JSON.stringify(line)}\n`);
   } catch {
     // The error names the path; a log that cannot be written must not take the decision with it, so the line says only that.
-    diagnostic("agent-org: decision-provider: the decision log could not be written");
+    diagnostic("atomaut: decision-provider: the decision log could not be written");
   }
 }
 

@@ -52,7 +52,7 @@ test("doctor: Codex missing from PATH, logged out, or unable to run `codex login
   const [, missing] = await doctorChecks({}, depsOf({ exec: exec({ path: null }) }));
   assert.deepEqual([missing.ok, missing.detail, missing.fix], [false, "`codex` is not on PATH, so the atomic reviewer cannot run", "install Codex (`npm install -g @openai/codex`), then run `codex login`"]);
   const [, loggedOut] = await doctorChecks({}, depsOf({ exec: exec({ status: 1 }) }));
-  assert.deepEqual([loggedOut.ok, loggedOut.detail, loggedOut.fix], [false, "Codex is not logged in", "run `codex login`, then `agent-org doctor` again"]);
+  assert.deepEqual([loggedOut.ok, loggedOut.detail, loggedOut.fix], [false, "Codex is not logged in", "run `codex login`, then `atomaut doctor` again"]);
   const [, cannot] = await doctorChecks({}, depsOf({ exec: exec({ status: null }) }));
   assert.deepEqual([cannot.ok, cannot.detail], [false, "/home/me/.local/bin/codex could not run `codex login status`"]);
 });

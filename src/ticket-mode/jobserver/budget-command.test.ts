@@ -1,6 +1,6 @@
 // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- a socket in a throwaway folder over a desk in memory; the command to run is never started
-/** HEY-143: `agent-org budget` prints what may be used, takes and gives back leases, and runs a command under one; a board that does not answer never blocks it */
+/** HEY-143: `atomaut budget` prints what may be used, takes and gives back leases, and runs a command under one; a board that does not answer never blocks it */
 import assert from "node:assert/strict";
 import { createServer, type Socket } from "node:net";
 import { test } from "node:test";
@@ -160,7 +160,7 @@ test("HEY-143: wrong arguments print the usage and exit 2, taking nothing", asyn
   const { deps, err, desk, ran } = await command();
   const wrong = [["nope"], ["acquire"], ["release"], ["release", "a", "b"], ["run", "--name=x"], ["run", "--", "make"], ["--jobs=0"], ["acquire", "--name=x", "--memory=lots"]];
   for (const argv of wrong) assert.equal(await main(argv, deps), 2, argv.join(" "));
-  assert.ok(err.every((line) => line.includes("usage: agent-org budget")));
+  assert.ok(err.every((line) => line.includes("usage: atomaut budget")));
   assert.deepEqual([desk.leases().length, ran.length], [0, 0]);
 });
 

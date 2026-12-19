@@ -1,7 +1,7 @@
 // @ts-check
 // module: how many plugins need attention, the number the Settings sub-nav's Plugins badge shows (A11-201)
 //
-// PURE. It counts the plugins the Plugins page draws as red or as "not checked", one each: an agent-org plugin that failed to load or has a failing doctor check, a package the registry refused,
+// PURE. It counts the plugins the Plugins page draws as red or as "not checked", one each: an atomaut plugin that failed to load or has a failing doctor check, a package the registry refused,
 // and a Claude Code plugin (`tickets.plugins`) that a worker would not get, whose install cannot be read, or that has a contract row. A plugin that is whole, disabled or not installed is not
 // counted, and neither is a required concern with no plugin: the count is of plugins, and the concern's own card says "the board cannot run".
 import type { Contract, ContractRow } from "../ticket-mode/plugin-contract.ts";

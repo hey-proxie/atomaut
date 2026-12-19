@@ -169,7 +169,7 @@ test("HEY-83: a round that waited past the hour on its blocked pull request, the
 });
 
 test("HEY-83: a round that asks the person's session for something else is still told of the block", async () => {
-  const run = await waitingRound({ session: "run `agent-org update` on the Mac", escalation: "access" }, 3);
+  const run = await waitingRound({ session: "run `atomaut update` on the Mac", escalation: "access" }, 3);
   assert.equal(run.prompted().length, 1);
 });
 

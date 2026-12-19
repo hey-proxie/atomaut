@@ -461,7 +461,7 @@ function guardRouteCost(deps: Pick<RouteDeps, "logPath" | "now" | "diagnostic" |
     const events = routeCostEvents(routeCostReading(lines), now);
     if (events.length > 0) recordFailures({ logPath: join(dirname(logPath), FAILURE_LEDGER_FILE), events, now, report: diagnostic });
   } catch (err) {
-    diagnostic(`agent-org: engineer-route: the route-cost guard could not read the decision log (${err instanceof Error ? err.message : String(err)})`);
+    diagnostic(`atomaut: engineer-route: the route-cost guard could not read the decision log (${err instanceof Error ? err.message : String(err)})`);
   }
 }
 
@@ -653,7 +653,7 @@ function rememberedDecision(key: string, deps: RouteDeps): Decision | null {
     const lines = String((deps.read ?? readFileSync)(path, "utf8")).split("\n").filter((line) => line !== "").map(jsonOrNothing) as (Partial<Remembered> | undefined)[];
     return lines.filter((line) => line?.key === key).at(-1)?.decision ?? null;
   } catch (err) {
-    (deps.diagnostic ?? printDiagnostic)(`agent-org: engineer-route: the route memory could not be read (${err instanceof Error ? err.message : String(err)}), so the route is asked again`);
+    (deps.diagnostic ?? printDiagnostic)(`atomaut: engineer-route: the route memory could not be read (${err instanceof Error ? err.message : String(err)}), so the route is asked again`);
     return null;
   }
 }
@@ -666,7 +666,7 @@ function rememberDecision(key: string, decision: Decision, deps: RouteDeps): voi
     mkdirSync(dirname(path), { recursive: true });
     appendFileSync(path, `${JSON.stringify({ key, decision } satisfies Remembered)}\n`);
   } catch (err) {
-    (deps.diagnostic ?? printDiagnostic)(`agent-org: engineer-route: the route could not be remembered (${err instanceof Error ? err.message : String(err)}), so the next start asks again`);
+    (deps.diagnostic ?? printDiagnostic)(`atomaut: engineer-route: the route could not be remembered (${err instanceof Error ? err.message : String(err)}), so the next start asks again`);
   }
 }
 
@@ -771,7 +771,7 @@ function routingOf(deps: Pick<RouteDeps, "routing" | "diagnostic">): RoutingDecl
   try {
     return homeProjectDeclaration().routing;
   } catch (err) {
-    (deps.diagnostic ?? printDiagnostic)(`agent-org: engineer-route: the project declaration could not be read (${err instanceof Error ? err.message : String(err)}), so the route is composed as before`);
+    (deps.diagnostic ?? printDiagnostic)(`atomaut: engineer-route: the project declaration could not be read (${err instanceof Error ? err.message : String(err)}), so the route is composed as before`);
     return ABSENT_ROUTING;
   }
 }

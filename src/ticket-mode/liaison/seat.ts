@@ -12,7 +12,7 @@
  * - messaging off, a liaison workspace: closed, a working seat too, because nobody listens for its reply.
  * - a host with a project: nothing, and no herdr call. The row-mode tick owns the liaison there.
  *
- * The seat has the board's tools through `agent-org mcp`, a stdio server the board describes in `<stateDir>/liaison/mcp.json` before each start. The server acts with the person's board key and refuses to start under
+ * The seat has the board's tools through `atomaut mcp`, a stdio server the board describes in `<stateDir>/liaison/mcp.json` before each start. The server acts with the person's board key and refuses to start under
  * `AGENT_ORG_TICKET` (`startRefusal`), so the seat has no ticket variable, and it works in a folder of its own outside every ticket worktree, where no ticket hook is installed.
  *
  * A listing that shows no `ceo` is not partial here. Row mode's `listingIsComplete` asks for the org's two standing panes, which a ticket host's session never holds, so this sweep asks for what it can have: herdr
@@ -481,7 +481,7 @@ function shippedSeat(): { entry: RosterEntry; brief: string } {
 }
 
 /**
- * The environment of the seat's pane: the host file, so `agent-org` finds this host, and the GitHub account the board runs as, which `chairman:reply` asks for. No ticket variable: `agent-org mcp` refuses to start
+ * The environment of the seat's pane: the host file, so `atomaut` finds this host, and the GitHub account the board runs as, which `chairman:reply` asks for. No ticket variable: `atomaut mcp` refuses to start
  * under one.
  * @param hostFile the host file the board runs on
  * @param env the board's own environment, for its GitHub account
@@ -492,9 +492,9 @@ export function liaisonPaneEnv(hostFile: string, env: Readonly<Record<string, st
 }
 
 /**
- * What `--mcp-config` names: the board's own tools, served by the `agent-org` on the `PATH` (the one the units run), for the host at `hostFile`.
+ * What `--mcp-config` names: the board's own tools, served by the `atomaut` on the `PATH` (the one the units run), for the host at `hostFile`.
  * @param hostFile the host file the board runs on
  */
 export function liaisonMcpConfig(hostFile: string): { mcpServers: Record<string, { command: string; args: string[]; env: Record<string, string> }> } {
-  return { mcpServers: { [MCP_SERVER_NAME]: { command: "agent-org", args: ["mcp"], env: { AGENT_ORG_HOST: hostFile } } } };
+  return { mcpServers: { [MCP_SERVER_NAME]: { command: "atomaut", args: ["mcp"], env: { AGENT_ORG_HOST: hostFile } } } };
 }

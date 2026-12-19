@@ -2,7 +2,7 @@
 // @ts-check
 // command: ticket:remote-info -- print this instance's port, key and terminal address as JSON, for another machine's `ticket:ui` that runs it over ssh
 //
-// THE KEY GOES ONLY TO A PIPE. Another machine's `ticket:ui` runs `ssh <this machine> agent-org ticket:remote-info` and reads the JSON from stdout,
+// THE KEY GOES ONLY TO A PIPE. Another machine's `ticket:ui` runs `ssh <this machine> atomaut ticket:remote-info` and reads the JSON from stdout,
 // so the key travels inside the SSH connection and lands in that service's memory. A person who runs this in a terminal would put the key on their
 // screen, so it refuses when stdout is a terminal.
 import { realpathSync } from "node:fs";
@@ -20,7 +20,7 @@ export function remoteInfo(settings: TicketSettings, { toTerminal }: { toTermina
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  refuseUnknownFlags([], { entry: import.meta.url, command: "agent-org ticket:remote-info" });
+  refuseUnknownFlags([], { entry: import.meta.url, command: "atomaut ticket:remote-info" });
   try {
     process.stdout.write(`${JSON.stringify(remoteInfo(readTicketSettings(), { toTerminal: process.stdout.isTTY === true }))}\n`);
   } catch (err) {

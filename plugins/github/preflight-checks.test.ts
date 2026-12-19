@@ -137,7 +137,7 @@ test("a permission GitHub refuses is a person's to grant: no board is offered, s
 test("a scheduler App with no permission, or a read-only one over an absent board, is the grant of Projects read and write; one not installed is the install page", async () => {
   const at = project([entry("", "acme/app", "acme#1")]);
   const rowOf = async (apps: Record<string, string | null>) => (await preflightChecks(SCHEDULER_APP, depsOf(github({ owners: { acme: { kind: "Organization", projects: [] } }, apps }), at)))[0];
-  const grant = [false, "access", "grant the scheduler App Projects: read and write on acme, then run `agent-org doctor --fix`"];
+  const grant = [false, "access", "grant the scheduler App Projects: read and write on acme, then run `atomaut doctor --fix`"];
   for (const level of [null, "read"]) {
     const row = await rowOf({ acme: level });
     assert.deepEqual([row.ok, row.repair?.item, row.fix], grant, `level ${level}`);

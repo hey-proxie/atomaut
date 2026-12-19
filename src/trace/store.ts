@@ -143,7 +143,7 @@ export function subjectsOf(key: string): { rows?: number[]; prs?: number[]; } {
 }
 
 /**
- * The row and pull request a cause key names. `worker-3490/pr-review-blocked/pr-agent-org#165/...` is agent-org pull request 165; `pr-3406` is pull request 3406 of
+ * The row and pull request a cause key names. `worker-3490/pr-review-blocked/pr-agent-org#165/...` is atomaut pull request 165; `pr-3406` is pull request 3406 of
  * the primary repository; `row-3390` is a row. `repo` is the keyed repository's name, or `null` for the primary.
  * @param key the ledger key, `<group>/<cause>/<subject...>`
  */

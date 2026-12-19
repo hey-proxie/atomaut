@@ -110,7 +110,7 @@ test("a repository the person cannot read stops the step before any claude call,
   const step = installConventions({ plugin: PLUGIN, repo: REPO }, deps, deps.gh);
   assert.deepEqual(calls, [`gh repo view ${REPO}`]);
   assert.equal(step.installPath, null);
-  assert.equal(step.lines[0], `could not read ${REPO} as your GitHub login: HTTP 404: Not Found. The plugin is private: run \`gh auth login\`, then \`agent-org onboard\` again.`);
+  assert.equal(step.lines[0], `could not read ${REPO} as your GitHub login: HTTP 404: Not Found. The plugin is private: run \`gh auth login\`, then \`atomaut onboard\` again.`);
 });
 
 test("an install that fails is said with its reason, and the plugin is not reported as loading", () => {
@@ -207,7 +207,7 @@ test("A11-169: the conventions refresh runs at an update with runs live, writes 
   const wiring = conventionsWiring({ plugins: ["conv@m"] }, rig.home, claude.run);
   assert.equal(update({ version: undefined, channel: "release" }, rig.deps({ ...wiring })), true, "a non-breaking update applies with two runs live");
   assert.ok(claude.calls.includes("claude plugin update conv@m"), "the refresh ran with runs live");
-  assert.ok(rig.said.includes("agent-org update: updated conv@m from 0.1.0 to 0.2.0"));
+  assert.ok(rig.said.includes("atomaut update: updated conv@m from 0.1.0 to 0.2.0"));
   assert.equal(existsSync(join(rig.home, ".agent-org", "plugins-deferred.json")), false, "no deferral record is written");
   assert.equal(existsSync(liveCopy[0].path), true, "the folder the live run's session started with is still there");
   assert.deepEqual(pluginCopiesOf(["conv@m"], rig.home, claude.record).map(({ path }) => path), [claude.folder("0.2.0")], "a new run or round gets the new copy");

@@ -109,7 +109,7 @@ test("A11-74: a Region entry keyed to another repository covers nothing in this 
   assert.equal(refused.code, EXIT_NOTHING_SENT, "control:src/x.ts is not this tree's src/x.ts");
   assert.match(refused.refused, /changed outside A11-74's Region/);
 
-  const thisRepo = ticket({ regionText: "## Region\n\n```\nagent-org:src/x.ts\n```\n" });
+  const thisRepo = ticket({ regionText: "## Region\n\n```\natomaut:src/x.ts\n```\n" });
   assert.equal(open(["--body", BODY, "--title", "t"], { ticket: thisRepo }).code, 0);
 });
 
@@ -360,7 +360,7 @@ test("A11-125: a plan with only a Paths section is the Region pr:open checks, re
   const dir = mkdtempSync(join(tmpdir(), "pr-open-ticket-paths-"));
   try {
     const settings = planHost(dir);
-    const description: Ticket = { key: KEY, title: "t", description: "Fix the thing.\n\n## Region\n\n```\nagent-org:src/from-description.ts\n```", url: "https://linear.app/x", branch: BRANCH,
+    const description: Ticket = { key: KEY, title: "t", description: "Fix the thing.\n\n## Region\n\n```\natomaut:src/from-description.ts\n```", url: "https://linear.app/x", branch: BRANCH,
       status: "Todo", statusOrder: 0, team: "A11", project: null, priority: 3, parent: null };
     const planned = (files: Record<string, string>): TicketSource => {
       const tracker = createFakeTracker([description]);
@@ -368,19 +368,19 @@ test("A11-125: a plan with only a Paths section is the Region pr:open checks, re
       return tracker;
     };
     const env = { AGENT_ORG_TICKET: KEY, AGENT_ORG_TICKET_BRANCH: BRANCH };
-    const pathsPlan = "## Paths\n\n- `agent-org:src/from-paths.ts`\n";
-    const both = `${pathsPlan}\n## Region\n\n\`\`\`\nagent-org:src/from-region.ts\n\`\`\`\n`;
+    const pathsPlan = "## Paths\n\n- `atomaut:src/from-paths.ts`\n";
+    const both = `${pathsPlan}\n## Region\n\n\`\`\`\natomaut:src/from-region.ts\n\`\`\`\n`;
 
     const paths = await readTicketContext(env, { settings, git: gitFor(), exists: () => false, source: () => planned({ [`attachment-1-${KEY}-0001-plan-x.md`]: pathsPlan }) });
-    assert.equal(declaredRegionFiles(paths.regionText, { rootFiles: new Set() })?.includes("agent-org:src/from-paths.ts"), true, "the plan's Paths is the Region");
+    assert.equal(declaredRegionFiles(paths.regionText, { rootFiles: new Set() })?.includes("atomaut:src/from-paths.ts"), true, "the plan's Paths is the Region");
     assert.equal(paths.regionFrom, "the plan's `## Paths`");
-    assert.equal(declaredRegionFiles(paths.regionText, { rootFiles: new Set() })?.includes("agent-org:src/from-description.ts"), false, "the description's Region is not the one read");
+    assert.equal(declaredRegionFiles(paths.regionText, { rootFiles: new Set() })?.includes("atomaut:src/from-description.ts"), false, "the description's Region is not the one read");
 
     const bothRead = await readTicketContext(env, { settings, git: gitFor(), exists: () => false, source: () => planned({ [`attachment-1-${KEY}-0001-plan-x.md`]: both }) });
-    assert.deepEqual(declaredRegionFiles(bothRead.regionText, { rootFiles: new Set() }), ["agent-org:src/from-paths.ts"], "a plan with both sections is read from Paths alone");
+    assert.deepEqual(declaredRegionFiles(bothRead.regionText, { rootFiles: new Set() }), ["atomaut:src/from-paths.ts"], "a plan with both sections is read from Paths alone");
 
     const noPaths = await readTicketContext(env, { settings, git: gitFor(), exists: () => false, source: () => planned({}) });
-    assert.deepEqual(declaredRegionFiles(noPaths.regionText, { rootFiles: new Set() }), ["agent-org:src/from-description.ts"], "a ticket with no Paths anywhere is read as before");
+    assert.deepEqual(declaredRegionFiles(noPaths.regionText, { rootFiles: new Set() }), ["atomaut:src/from-description.ts"], "a ticket with no Paths anywhere is read as before");
     assert.equal(noPaths.regionFrom, "the ticket's `## Region`");
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -388,7 +388,7 @@ test("A11-125: a plan with only a Paths section is the Region pr:open checks, re
 });
 
 test("A11-125: pr:open's pass line says which section the Region came from", () => {
-  const result = open(["--body", BODY, "--title", "fix: the thing"], { ticket: ticket({ regionText: "## Region\n\n```\nagent-org:src/x.ts\n```\n", regionFrom: "the plan's `## Paths`" }) });
+  const result = open(["--body", BODY, "--title", "fix: the thing"], { ticket: ticket({ regionText: "## Region\n\n```\natomaut:src/x.ts\n```\n", regionFrom: "the plan's `## Paths`" }) });
   assert.equal(result.code, 0, result.refused);
   assert.match(result.said, /REGION: 1 changed path\(s\) against A11-74's Region .* 1 inside.* The Region is read from the plan's `## Paths`\./);
 });
@@ -525,7 +525,7 @@ test("A11-440: with the local review on, a create with no review, or a review of
   const none = open(["--body", BODY], { ticket: ticket({ localReview: { record: null } }) });
   assert.equal(none.code, EXIT_NOTHING_SENT);
   assert.deepEqual(none.sent, [], "nothing reached GitHub");
-  assert.match(none.refused, /no review of this tree ran for A11-74\. Run `agent-org ticket:review-local`/);
+  assert.match(none.refused, /no review of this tree ran for A11-74\. Run `atomaut ticket:review-local`/);
   const otherBase = open(["--body", BODY, "--base", "admin/a11-1-lower"], { ticket: ticket({ localReview: localReviewAt("abc1234") }) });
   assert.equal(otherBase.code, EXIT_NOTHING_SENT, "a create stacked on another branch is refused, whatever was reviewed (HEY-184)");
   assert.match(otherBase.refused, /based on the default branch `main`, not `admin\/a11-1-lower`/);

@@ -88,7 +88,7 @@ export function selectRuns(): RunFields[] {
   return [
     planning({ key: "A11-184", title: "herdr's claude and codex integrations are installed by onboard and kept current, and herdr's plugins are auto-updated", startedAgo: 5 * MINUTE }),
     working({ key: "A11-181", title: "A run's outcome `partial` reopens a ticket whose pull request said Closes", startedAgo: 23 * MINUTE }),
-    readyRun({ key: "A11-180", title: "lab's cross-repo leg runs old-org tests against agent-org's internals and goes red on every agent-org release", repo: "a11ign/lab", number: 150, startedAgo: 20 * MINUTE }),
+    readyRun({ key: "A11-180", title: "lab's cross-repo leg runs old-org tests against agent-org's internals and goes red on every atomaut release", repo: "a11ign/lab", number: 150, startedAgo: 20 * MINUTE }),
     readyRun({ key: "A11-30", title: "Renovate opens no PROJECT_REF bump on agent-org: read why and fix it, so agent-org#1267 can proceed", repo: "a11ign/agent-org", number: 1838, startedAgo: 31 * MINUTE }),
     readyRun({ key: "A11-29", title: "Verify The weekly token-cost unit misses a CI-health comment that lands after its last Monday start", repo: "a11ign/a11ign", number: 5812, startedAgo: 44 * MINUTE }),
     readyRun({ key: "A11-32", title: "Run the outsider test for real and record it (a11ign#4425 done-when 6)", repo: "a11ign/a11ign", number: 5809, startedAgo: HOUR + 2 * MINUTE }),

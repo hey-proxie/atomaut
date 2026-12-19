@@ -15,7 +15,7 @@ github: sweep of 2026-12-04T20:57:49.330Z made 22 calls
 github: 19 calls in the last minute (422 since start, 13 answered 304)
 fatal: not a git repository (or any of the parent directories): .git
 ticket mode instance: 127.0.0.1:4747, which serves no page
-  open the board: agent-org ticket:ui
+  open the board: atomaut ticket:ui
   watch the workers: herdr session attach tickets
   worktrees under /home/user/repos/.tickets
 ticket:serve: A11-466 opened a11ign/agent-org #2115, which the board now watches as its own

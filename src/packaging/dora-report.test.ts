@@ -340,6 +340,6 @@ test("the declaration: `dora` is read, an absent field is an empty list, and eac
   refusedFor([{ ...entry, releasablePaths: [] }], "dora[0].releasablePaths");
 });
 
-test("`agent-org dora` is a command", () => {
+test("`atomaut dora` is a command", () => {
   assert.equal((COMMANDS as Any).dora, "dora.ts");
 });

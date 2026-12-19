@@ -42,7 +42,7 @@ const NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/;
 const SSH_TARGET = /^[A-Za-z0-9_.@:/[\]%][A-Za-z0-9_.@:/[\]%-]*$/;
 const COMMAND = /^[A-Za-z0-9_./~][A-Za-z0-9_./~-]*$/;
 const REPOSITORY = /^[A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9._-]+$/;
-const DEFAULT_AGENT_ORG = "agent-org";
+const DEFAULT_AGENT_ORG = "atomaut";
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 const FIELDS = ["local", "ssh", "agentOrg", "https", "keyFile", "repos"];
 const IMPLICIT: readonly Connection[] = [{ name: "local", kind: "local" }];
@@ -107,7 +107,7 @@ function parseConnection(name: string, entry: unknown, home: string): Connection
       throw new Error(`connection ${name}: ssh must be an ssh target such as "agents" or "me@host", not starting with - and with no spaces or shell characters`);
     }
     const agentOrg = fields.agentOrg ?? DEFAULT_AGENT_ORG;
-    if (typeof agentOrg !== "string" || !COMMAND.test(agentOrg)) throw new Error(`connection ${name}: agentOrg must be a plain path to agent-org on that machine`);
+    if (typeof agentOrg !== "string" || !COMMAND.test(agentOrg)) throw new Error(`connection ${name}: agentOrg must be a plain path to atomaut on that machine`);
     return { name, kind: "ssh", ssh: fields.ssh, agentOrg, ...ownedRepos(name, fields.repos) };
   }
   takesOnly(["https", "keyFile", "repos"], "reached over https");

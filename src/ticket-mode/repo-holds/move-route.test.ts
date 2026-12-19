@@ -77,10 +77,10 @@ test("HEY-138: a held queued run is filed on the owning board, commented, cancel
   assert.deepEqual(await board.move(), [200, { key: "X-1", filed: FILED_AS, state: "Canceled", done: DONE }]);
   assert.deepEqual(board.sent.map(({ method, path }) => `${method} ${path}`), ["POST /api/tracker/tickets"]);
   assert.deepEqual(JSON.parse(board.sent[0].body ?? ""), { title: "Fix the red test", priority: "high", who: "the chairman", confirm: true,
-    description: `Moved from this board's X-1 (https://tracker.example.invalid/X-1): agent-org moved to ${MOVED_TO}.\n\n${DESCRIPTION}` });
+    description: `Moved from this board's X-1 (https://tracker.example.invalid/X-1): atomaut moved to ${MOVED_TO}.\n\n${DESCRIPTION}` });
   assert.deepEqual(board.tracker.comments, [{ key: "X-1", text: "Moved to B-9 on atomaut: https://tracker.example.invalid/B-9" }]);
   assert.equal(board.tracker.ticketOf("X-1")?.status, "Canceled");
-  assert.match(board.tracker.ticketOf("X-1")?.description ?? "", /## Decisions \(the chairman, 2026-12-16\)\n\n\* \*\*Decision:\*\* Moved to B-9 on atomaut: agent-org moved to hey-proxie\/atomaut/);
+  assert.match(board.tracker.ticketOf("X-1")?.description ?? "", /## Decisions \(the chairman, 2026-12-16\)\n\n\* \*\*Decision:\*\* Moved to B-9 on atomaut: atomaut moved to hey-proxie\/atomaut/);
   assert.deepEqual(board.entries(), []);
   assert.equal(board.woken.length, 1);
 });
@@ -91,7 +91,7 @@ testEach("a move that cannot start sends nothing and changes nothing here", [
   { name: "of a key that is not on the queue", options: {}, body: { confirm: true }, key: "X-7", status: 409, said: /^X-7 is not a queued run of a moved repository: nothing was moved$/ },
   { name: "of a running run", options: { entry: { ...HELD, phase: "running" } as Entry }, body: { confirm: true }, key: "X-1", status: 409, said: /not a queued run of a moved repository/ },
   { name: "of a run whose repository did not move", options: { entry: { ...HELD, repos: ["plugin"] } as Entry }, body: { confirm: true }, key: "X-1", status: 409, said: /not a queued run of a moved repository/ },
-  { name: "with no connection that owns the repository", options: { connections: [] }, body: { confirm: true }, key: "X-1", status: 409, said: /^agent-org moved to hey-proxie\/atomaut: nothing was moved; file it on the board that owns hey-proxie\/atomaut, or add "hey-proxie\/atomaut" to the repos/ },
+  { name: "with no connection that owns the repository", options: { connections: [] }, body: { confirm: true }, key: "X-1", status: 409, said: /^atomaut moved to hey-proxie\/atomaut: nothing was moved; file it on the board that owns hey-proxie\/atomaut, or add "hey-proxie\/atomaut" to the repos/ },
   { name: "of a ticket the tracker lacks", options: { over: { read: async () => null } }, body: { confirm: true }, key: "X-1", status: 404, said: /^the tracker has no ticket X-1: nothing was moved$/ },
   { name: "of a ticket that cannot be read", options: { over: { read: async () => { throw new Error("tracker down"); } } }, body: { confirm: true }, key: "X-1", status: 503, said: /^could not read X-1 from the tracker \(tracker down\): nothing was moved$/ },
   { name: "of a run with a pull request open", options: { entry: { ...HELD, review: [{ repo: "a11ign/agent-org", url: "https://code.example.invalid/pull/7" }] } as Entry }, body: { confirm: true }, key: "X-1", status: 409,

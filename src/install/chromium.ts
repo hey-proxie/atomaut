@@ -37,10 +37,10 @@ export const PLAYWRIGHT_CORE = join(TOOL_ROOT, "node_modules", "playwright-core"
 /** The Playwright CLI this checkout installed, which the commands below run. */
 export const PLAYWRIGHT_CLI = join(PLAYWRIGHT_CORE, "cli.js");
 
-/** The command that installs both browsers, as the person who runs agent-org: no root. */
+/** The command that installs both browsers, as the person who runs atomaut: no root. */
 export const INSTALL_BROWSERS = `node ${PLAYWRIGHT_CLI} install chromium`;
 
-/** The command that installs the system libraries the browsers need. It runs as root, which the person does, never agent-org. */
+/** The command that installs the system libraries the browsers need. It runs as root, which the person does, never atomaut. */
 export const INSTALL_DEPS = `sudo node ${PLAYWRIGHT_CLI} install-deps chromium`;
 
 /** The file names a browser's binary goes by, on each platform: the full browser's on macOS is inside its app bundle. */
@@ -60,7 +60,7 @@ export const lacksLibraries = ({ builds }: ChromiumReport): boolean => builds.so
  * and one that lacks libraries by the library install, which the person runs as root. PURE.
  */
 export function chromiumProblems({ builds, unchecked }: ChromiumReport): string[] {
-  if (unchecked !== null) return [`Chromium cannot be checked: ${unchecked}. Run agent-org update, which installs this checkout's dependencies.`];
+  if (unchecked !== null) return [`Chromium cannot be checked: ${unchecked}. Run atomaut update, which installs this checkout's dependencies.`];
   return builds.flatMap((report) => {
     const label = BUILD_LABELS[report.build];
     if (report.binary === null) return [`${label} is not installed: run \`${INSTALL_BROWSERS}\``];

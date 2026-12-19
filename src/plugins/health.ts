@@ -1,5 +1,5 @@
 // @ts-check
-// module: the one account of each agent-org plugin that doctor and the Settings page both read (A11-163)
+// module: the one account of each atomaut plugin that doctor and the Settings page both read (A11-163)
 //
 // PURE. The caller passes the catalog, the resolved providers, what the project says of messaging, the loader's result and the checks each loaded plugin reported; nothing is read or run
 // here. The answer is one entry per concern and, inside it, one per plugin of the catalog (the fakes are core's test doubles and are never listed): its name, version, contract,
@@ -11,7 +11,7 @@
 //   failed         it does not load: the registry refused its package, it implements a contract major this release does not read, or the loader refused it (an import that threw, or a
 //                  `create` that threw). A plugin that loaded and whose own checks fail stays `enabled`, with those checks on its row.
 //
-// A FAILED PLUGIN CARRIES DOCTOR'S WORDS. The reason and the fix are the ones doctor's row says, so the page's red row and `agent-org doctor` agree word for word.
+// A FAILED PLUGIN CARRIES DOCTOR'S WORDS. The reason and the fix are the ones doctor's row says, so the page's red row and `atomaut doctor` agree word for word.
 //
 // THE CONTROLS A PLUGIN OFFERS ARE THE CLI'S PLANS (`manage.ts`), asked and not written: a control a plan refuses is offered with the refusal's sentence, so the page says why a button is
 // off in the CLI's own words. A plugin that needs a secret is installed by a button only when the page can take each secret it needs (A11-445): each is then a write-only field, with
@@ -58,7 +58,7 @@ export type Controls = Readonly<{
 export type PluginEntry = Readonly<{
   name: string;
   concern: Concern;
-  /** agent-org's own release: a bundled or built-in plugin is built and versioned with it (Decision 3 of A11-157). */
+  /** atomaut's own release: a bundled or built-in plugin is built and versioned with it (Decision 3 of A11-157). */
   version: string;
   contract: string;
   /** `plugins/<name>`, or `core, until A11-xxx`. */
@@ -72,7 +72,7 @@ export type PluginEntry = Readonly<{
   checks: readonly PluginCheck[];
   failure: Failure | null;
   controls: Controls;
-  /** `agent-org plugin install <name>`. */
+  /** `atomaut plugin install <name>`. */
   installCommand: string;
   /** The command for each secret the plugin takes. Empty for a plugin that needs none. */
   secrets: readonly SecretCommand[];
@@ -115,15 +115,15 @@ export type HealthInput = Readonly<{
   checks: Readonly<Record<string, readonly PluginCheck[]>>;
   /** Why the project's `messaging` key is not usable, when the plugin it names could not be asked for its checks (its words, with the fix). */
   messagingFailure?: Failure | null;
-  /** agent-org's release, as `vX.Y.Z`. */
+  /** atomaut's release, as `vX.Y.Z`. */
   version: string;
   /** The machine's platform, which decides whether a Keychain secret is taken on the page (A11-445). This process's when left out. */
   platform?: string;
 }>;
 
-const UNREAD_FIX = "update agent-org, or update the plugin to a contract major agent-org reads";
+const UNREAD_FIX = "update atomaut, or update the plugin to a contract major atomaut reads";
 const REFUSED_PACKAGE_FIX = "fix the plugin's package.json, or remove the plugin";
-const LOADER_FIX = "update agent-org, or the plugin";
+const LOADER_FIX = "update atomaut, or the plugin";
 const ENABLE_FIX = "fix the check it summarises";
 
 /** A value as one word of a shell command: bare when it holds only characters a shell leaves alone (a path with `~` stays one a shell expands), else in single quotes, so a space or a metacharacter in it is text. */
@@ -174,7 +174,7 @@ function entryOf(plugin: CatalogPlugin, input: HealthInput, context: PlanContext
   const commandOnly = secrets.some((secret) => secret.field === null && !secrets.some((other) => other.field !== null && sameParent(other.setting, secret.setting)));
   const state: HealthState = failure !== null ? "failed" : enabled ? "enabled" : named ? "disabled" : "not installed";
   return { name: plugin.name, concern: plugin.concern, version: input.version, contract: plugin.contract, where: whereOf(plugin), description: plugin.description, state, installed, enabled,
-    checks, failure, controls: controlsOf(plugin, { installed, enabled, secrets: commandOnly }, context), installCommand: `agent-org plugin install ${plugin.name}`, secrets, settingKeys: Object.values(plugin.settings).map((entry) => messagingKeyAt(entry.key, place)) };
+    checks, failure, controls: controlsOf(plugin, { installed, enabled, secrets: commandOnly }, context), installCommand: `atomaut plugin install ${plugin.name}`, secrets, settingKeys: Object.values(plugin.settings).map((entry) => messagingKeyAt(entry.key, place)) };
 }
 
 function controlsOf(plugin: CatalogPlugin, flags: Flags, context: PlanContext): Controls {
@@ -279,7 +279,7 @@ function fieldOf(plugin: CatalogPlugin, setting: string, report: BlockReport, ho
  */
 function emptyOf(concern: Concern, plugins: readonly PluginEntry[]): Empty {
   const label = CONCERN_LABEL[concern];
-  const commands = [...plugins.filter(({ installed }) => installed).map(({ name }) => `agent-org plugin enable ${name}`), ...plugins.filter(({ installed }) => !installed).map(({ installCommand }) => installCommand)];
+  const commands = [...plugins.filter(({ installed }) => installed).map(({ name }) => `atomaut plugin enable ${name}`), ...plugins.filter(({ installed }) => !installed).map(({ installCommand }) => installCommand)];
   return { text: REQUIRED_CONCERNS.includes(concern) ? `No ${label} enabled: the board cannot run` : "None", commands };
 }
 

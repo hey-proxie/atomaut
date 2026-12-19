@@ -62,7 +62,7 @@ const readings = {
 
 const ownerOf = (prs: Fixture[], rows: Fixture[]) => failingOrders(prs, rows).orders.map((order: Fixture) => order.session);
 
-/** The `pr-checks-failing` order(s) a tick of the agent-org scope makes for these pull requests, with the primary's rows handed in as `home`. */
+/** The `pr-checks-failing` order(s) a tick of the atomaut scope makes for these pull requests, with the primary's rows handed in as `home`. */
 function failingOrders(prs: Fixture[], rows: Fixture[]) {
   const read = { prs, readyRows: [], promotableRows: [], chairmanBlocked: [], openRows: [], codeRepo: AGENT_ORG, trackerRepo: undefined,
     home: { rows, repo: HOME } } as unknown as Parameters<typeof scopeTick>[2];
@@ -93,7 +93,7 @@ test("(2) the `Row:` line alone resolves it; the same line naming ANOTHER reposi
   assert.deepEqual(ownerOf([nameless({ body: "Row: a11ign/a11ign#4371. Two edits." })], LIVE_4371), ["worker-4371"]);
   assert.deepEqual(ownerOf([nameless({ body: "- **Row:** a11ign/a11ign#4371" })], LIVE_4371), ["worker-4371"], "bold and bulleted spellings are read");
   assert.deepEqual(ownerOf([nameless({ body: "Row: a11ign/other#4371" })], LIVE_4371), ["ceo"], "a row of another repository is not the tracker's");
-  assert.deepEqual(ownerOf([nameless({ body: "Row: #4371" })], LIVE_4371), ["ceo"], "a bare #n in an agent-org PR is an agent-org issue, the wrong-tracker match");
+  assert.deepEqual(ownerOf([nameless({ body: "Row: #4371" })], LIVE_4371), ["ceo"], "a bare #n in an agent-org PR is an atomaut issue, the wrong-tracker match");
   assert.deepEqual(ownerOf([nameless({ body: "Two edits; see a11ign/a11ign#4371 for why." })], LIVE_4371), ["ceo"], "a mention on a line that states no row is prose");
 });
 

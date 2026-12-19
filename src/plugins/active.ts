@@ -77,7 +77,7 @@ export async function loadActive(providers: Providers, catalog: Catalog, deps: P
       const plugin = loaded.find(({ plugin: candidate }) => candidate.concern === "exposure");
       if (plugin !== undefined) return plugin.implementation as Exposure;
       if (!blocks.includes("exposure")) return refused("the exposure was not built by this process: it asked for the other plugins only");
-      return refused(`the exposure is ${provider}, which has no code to run on a host: name a bundled exposure plugin in tickets.providers.exposure (\`agent-org plugin list\`)`, { final: true });
+      return refused(`the exposure is ${provider}, which has no code to run on a host: name a bundled exposure plugin in tickets.providers.exposure (\`atomaut plugin list\`)`, { final: true });
     },
     publisher: () => optionalImplementationOf<Publisher>(providers, loaded, "publish", blocks, "publisher"),
     reviewer: () => optionalImplementationOf<Reviewer>(providers, loaded, "reviewer", blocks, "reviewer"),
@@ -88,7 +88,7 @@ export async function loadActive(providers: Providers, catalog: Catalog, deps: P
 function implementationOf<Implementation>(providers: Providers, loaded: readonly LoadedPlugin[], concern: "tracker" | "codeHost", label: string): Implementation {
   const { provider } = providers.blocks[concern];
   const plugin = loaded.find(({ plugin: candidate }) => candidate.concern === concern);
-  if (plugin === undefined) return refused(`the ${label} is ${provider}, which has no code to run on a host: name a bundled ${label} plugin in tickets.providers.${concern} (\`agent-org plugin list\`)`, { final: true });
+  if (plugin === undefined) return refused(`the ${label} is ${provider}, which has no code to run on a host: name a bundled ${label} plugin in tickets.providers.${concern} (\`atomaut plugin list\`)`, { final: true });
   return plugin.implementation as Implementation;
 }
 
@@ -101,7 +101,7 @@ function optionalImplementationOf<Implementation>(providers: Providers, loaded: 
   if (!isActive(report)) return null;
   if (!blocks.includes(block)) return refused(`the ${label} was not built by this process: it asked for the other plugins only`);
   const plugin = loaded.find(({ plugin: candidate }) => candidate.name === report.provider);
-  if (plugin === undefined) return refused(`the ${label} is ${report.provider}, which has no code to run on a host: name a bundled ${label} plugin in tickets.providers.${block} (\`agent-org plugin list\`)`, { final: true });
+  if (plugin === undefined) return refused(`the ${label} is ${report.provider}, which has no code to run on a host: name a bundled ${label} plugin in tickets.providers.${block} (\`atomaut plugin list\`)`, { final: true });
   return plugin.implementation as Implementation;
 }
 
@@ -120,7 +120,7 @@ export function activeCodeHost(): CodeHost {
   const substitute = substitutedHost();
   if (substitute !== null) return substitute;
   const activated = activatedHost();
-  if (activated === null) throw new PluginActivationRefusal("no code host is active in this process: its entry point activates the plugins before it asks (agent-org plugin list shows the code host)");
+  if (activated === null) throw new PluginActivationRefusal("no code host is active in this process: its entry point activates the plugins before it asks (atomaut plugin list shows the code host)");
   return activated.codeHost();
 }
 

@@ -21,7 +21,7 @@ export function ReadFailure({ read, name, hasSettings }: Readonly<{ read: Pick<R
 function UnreachableWords({ hasSettings }: Readonly<{ hasSettings: boolean }>) {
   return (
     <>
-      Atomaut keeps trying, up to once a minute. {hasSettings ? "These are the last settings it read. " : ""}Is <code>agent-org ticket:serve</code> running there?
+      Atomaut keeps trying, up to once a minute. {hasSettings ? "These are the last settings it read. " : ""}Is <code>atomaut ticket:serve</code> running there?
     </>
   );
 }

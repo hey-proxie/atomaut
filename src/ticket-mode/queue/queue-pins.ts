@@ -1,12 +1,12 @@
 // @ts-check
-// module: the copy of agent-org a run holds (A11-169) -- what is recorded on an entry when it starts, which version folders the queue keeps, and a run stopped for a breaking update
+// module: the copy of atomaut a run holds (A11-169) -- what is recorded on an entry when it starts, which version folders the queue keeps, and a run stopped for a breaking update
 
 import { find, isLive, LIVE, writerLive, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
 import { logEvent, type RequeueWhy } from "./run-log.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 
 /**
- * The copy of agent-org a run was prepared with (A11-169): the version folder its hooks and brief commands name (`toolRoot`, the real `<tool>/versions/<tag>` path) and that folder's
+ * The copy of atomaut a run was prepared with (A11-169): the version folder its hooks and brief commands name (`toolRoot`, the real `<tool>/versions/<tag>` path) and that folder's
  * version (`toolVersion`). Recorded when a run or a round starts, so an update that moves `current` leaves it on the copy it began with, and the folder is kept until no live or parked run names it.
  */
 export type ToolPin = Readonly<{ toolVersion?: string; toolRoot: string }>;
@@ -28,7 +28,7 @@ export function toolRootsInUse(queue: Queue): string[] {
   return [...new Set([...held, ...publish, ...writers].filter((root): root is string => root !== undefined))];
 }
 
-/** A run `doctor` lists with the copy of agent-org it was started on. */
+/** A run `doctor` lists with the copy of atomaut it was started on. */
 export type RunVersion = Readonly<{ key: string; toolVersion: string | null; toolRoot: string | null; pluginCopy: readonly PluginCopy[] }>;
 
 /**
@@ -45,7 +45,7 @@ export function runVersions(queue: Queue): RunVersion[] {
 }
 
 /**
- * The copy of agent-org a run is started with (A11-169): its hooks and commands are written naming `pin.toolRoot`, so that is what the entry records, for each of `keys` (a batch's tickets
+ * The copy of atomaut a run is started with (A11-169): its hooks and commands are written naming `pin.toolRoot`, so that is what the entry records, for each of `keys` (a batch's tickets
  * share one run). It replaces an earlier run's pin, since a new round is a new start. A run that is not starting is left alone, so an answered park or a talk session keeps what it had.
  */
 export function recordToolPin(queue: Queue, keys: readonly string[], pin: ToolPin): Queue {
@@ -57,7 +57,7 @@ export function recordToolPin(queue: Queue, keys: readonly string[], pin: ToolPi
   }) };
 }
 
-/** The copy of agent-org the publish run is started with (A11-169), recorded as {@link recordToolPin} records a ticket run's. */
+/** The copy of atomaut the publish run is started with (A11-169), recorded as {@link recordToolPin} records a ticket run's. */
 export const recordPublishPin = (queue: Queue, pin: ToolPin): Queue =>
   (queue.publish === undefined ? queue : { ...queue, publish: { ...queue.publish, toolRoot: pin.toolRoot, ...(pin.toolVersion === undefined ? {} : { toolVersion: pin.toolVersion }) } });
 

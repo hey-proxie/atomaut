@@ -13,7 +13,7 @@
 // correct or supersede the description, and a worker briefed without them re-raised a theory a later comment had ruled out. It is optional, so a 1.7 tracker still passes: the brief then says the board
 // could not give the comments, and points at the ticket.
 // 1.10 (A11-476) ADDS the optional `createTicket`, `setState` and `link`, and an optional `closed` to `search`: a person's session files a ticket, moves one to any state of its team, relates two (blocks,
-// related, duplicate) and finds a closed ticket, all through `agent-org mcp` and the board's routes, never a tracker client of its own. Each is optional, so a 1.9 tracker still passes: the board's route
+// related, duplicate) and finds a closed ticket, all through `atomaut mcp` and the board's routes, never a tracker client of its own. Each is optional, so a 1.9 tracker still passes: the board's route
 // refuses that write with a sentence naming the tracker, and its search reads open tickets only, as it did.
 // 1.9 (A11-378) ADDS the optional `projects`, `projectPage` and `search`: the Pick view is narrowed to one project a person picks, and reads only that project's open tickets, a page at a time,
 // instead of the whole workspace's for Anyone; and a person finds any open ticket of the workspace by key or by words, whoever holds it and whatever its project. All three are optional, so a
@@ -45,7 +45,7 @@
  * The tracker contract's version, `<major>.<minor>`: a minor only adds, and a major breaks (`src/plugins/version.ts`). 1.11 (A11-535) adds the optional `activeTicketCount`, `closedTickets` and `archive`: the board counts
  * the tickets the tracker holds against its plan's limit, reports one near or at it, and archives a ticket some days after it closed, so a tracker on a plan with a limit (Linear's free plan, 250) keeps taking new tickets.
  * Each is optional, so a 1.10 tracker still passes: the board then counts nothing and archives nothing. 1.12 (A11-507) adds the optional `unlink`: a person's session removes a relation `link` would have made, such as
- * a stale blocker, through `agent-org mcp` and the board's route, never a tracker client of its own. It is optional, so a 1.11 tracker still passes: the board's route refuses the removal with a sentence naming the tracker.
+ * a stale blocker, through `atomaut mcp` and the board's route, never a tracker client of its own. It is optional, so a 1.11 tracker still passes: the board's route refuses the removal with a sentence naming the tracker.
  * 1.13 (A11-559) adds the optional `labelled` and `Ticket.createdAt`: the open tickets that carry a label and have not started, which the board fills idle slots from. Both are optional, so a 1.12 tracker still passes: the board then fills nothing.
  */
 export const TRACKER_CONTRACT_VERSION = "1.14";
@@ -251,7 +251,7 @@ export type TrackerSetup = Readonly<{
 
 export interface TicketSource {
   /**
-   * The team's states and labels, and their creation (contract 1.14, HEY-8): what `agent-org doctor` checks a new project's tracker with. A source without it cannot be checked, which doctor says.
+   * The team's states and labels, and their creation (contract 1.14, HEY-8): what `atomaut doctor` checks a new project's tracker with. A source without it cannot be checked, which doctor says.
    */
   setup?: TrackerSetup;
   /**
@@ -296,7 +296,7 @@ export interface TicketSource {
    */
   search?(text: string, options?: SearchOptions): Promise<readonly Ticket[]>;
   /**
-   * File a new ticket (contract 1.10, A11-476), for a person's session through `agent-org mcp`; a run never reaches it. The team is the parent's, else the team `tickets.pick` names, else the workspace's only team;
+   * File a new ticket (contract 1.10, A11-476), for a person's session through `atomaut mcp`; a run never reaches it. The team is the parent's, else the team `tickets.pick` names, else the workspace's only team;
    * with none of those it throws a sentence that names `tickets.pick.team`. The ticket is given the instance's ticket label (the tracker block's `ticketLabel` setting): when that is unset, or the team has no label of
    * that name, it throws a sentence that names the setting, and files nothing. Throws when the tracker refuses.
    */

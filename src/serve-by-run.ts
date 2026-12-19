@@ -172,7 +172,7 @@ export async function serveOrdersByRun(orders: readonly ServeOrder[], options: S
   try {
     classes = await loadClasses(options.classesDir ?? CLASSES_DIR);
   } catch (err) {
-    say(`agent-org: serve-by-run: no class is served by a run this tick: ${err instanceof DecisionClassError ? err.message : "the registry could not be read"}`);
+    say(`atomaut: serve-by-run: no class is served by a run this tick: ${err instanceof DecisionClassError ? err.message : "the registry could not be read"}`);
     return served;
   }
   if (classes.size === 0) return served;
@@ -223,13 +223,13 @@ export async function serveOrdersByRun(orders: readonly ServeOrder[], options: S
   let started = 0;
   for (const order of wanted) {
     if (started >= cap) {
-      say(`agent-org: serve-by-run: ${order.causeKey} falls back to its seat (run-cap: ${cap} runs this tick)`);
+      say(`atomaut: serve-by-run: ${order.causeKey} falls back to its seat (run-cap: ${cap} runs this tick)`);
       continue;
     }
     started += 1;
     const result = await serveByRun(order, deps);
     if (result.outcome === "served") served.set(order.causeKey, result.record);
-    else say(`agent-org: serve-by-run: ${order.causeKey} falls back to its seat (${result.reason})`);
+    else say(`atomaut: serve-by-run: ${order.causeKey} falls back to its seat (${result.reason})`);
   }
   return served;
 }

@@ -48,7 +48,7 @@ test("A11-476's tracker routes are still refused", () => {
   assert.equal(toolVerdict("Bash", { command: "curl -X POST http://127.0.0.1:7317/api/tracker/A11-1/state" }).code, 2);
 });
 
-testEach("a run may not call the pull request tools, under agent-org or, for close_pr, any server name", [
+testEach("a run may not call the pull request tools, under atomaut or, for close_pr, any server name", [
   { name: "pr under agent-org", toolName: "mcp__agent-org__pr" },
   { name: "close_pr under agent-org", toolName: "mcp__agent-org__close_pr" },
   { name: "close_pr under another name", toolName: "mcp__board__close_pr" },

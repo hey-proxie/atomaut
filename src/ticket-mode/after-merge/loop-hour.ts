@@ -153,7 +153,7 @@ export function verdictEvidence(verdict: LoopHourVerdict): string {
   return `${hourWords(verdict)}; ${failedFirst.map(({ name, half }) => halfWords(name, half)).join("; ")}; page p99 ms: ${pages.join(", ")}`;
 }
 
-/** A `verdict` in full, a line for each part of it, as `agent-org ticket:checks` prints it. PURE. */
+/** A `verdict` in full, a line for each part of it, as `atomaut ticket:checks` prints it. PURE. */
 export function verdictLines(verdict: LoopHourVerdict): string[] {
   const pages = verdict.pages.map(({ page, slowest }) => `  ${page}: ${slowest === null ? "unmeasured" : `${slowest.path} p99 ${duration(slowest.p99Ms)}`}`);
   return [

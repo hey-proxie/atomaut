@@ -26,9 +26,9 @@ const OTHER = "NBF-2";
 const DESCRIPTION = ["Fix it.", "", "## Done-when", "", "### Before merge", "", "* The tests pass.", ""].join("\n");
 /** The pool's clock starts an hour ahead of the real one, so a file the test writes now is older than a run that ends on it, as a worker's is on a real clock. */
 const START = Date.now() + 3_600_000;
-const GOOD = "# Plan\n\n## Approach\n\nDo it.\n\n## Paths\n\n- `agent-org:src/a.ts`\n";
+const GOOD = "# Plan\n\n## Approach\n\nDo it.\n\n## Paths\n\n- `atomaut:src/a.ts`\n";
 /** A plan the board refuses for a reason its planner can fix (A11-484): it moves a line the ticket does not hold. */
-const UNHELD_MOVE = "# Plan\n\n## Moved to After merge\n\n- `A line the ticket never had.` — release — a verifier run\n\n## Paths\n\n- `agent-org:src/a.ts`\n";
+const UNHELD_MOVE = "# Plan\n\n## Moved to After merge\n\n- `A line the ticket never had.` — release — a verifier run\n\n## Paths\n\n- `atomaut:src/a.ts`\n";
 const settled = async () => { for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
 const reasonOf = (outcome: Outcome | undefined): string => (outcome?.kind === "needs-human" ? outcome.reason : "");
 const answered = (status: number, message: string) => Object.assign(new Error(message), { status });

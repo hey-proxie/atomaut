@@ -20,7 +20,7 @@ test("A11-533: an ask to watch over hours or days is found, and the phrase that 
 });
 
 test("A11-533: an ask the session does now, or a watch of an hour or less, is not found", () => {
-  assert.equal(longObservation("run `agent-org doctor` on the host and paste the output"), null);
+  assert.equal(longObservation("run `atomaut doctor` on the host and paste the output"), null);
   assert.equal(longObservation("watch the board for 30 minutes and say whether A11-1 starts"), null);
   assert.equal(longObservation("watch the board for an hour"), null, "an hour is the bound, not past it");
   assert.equal(longObservation("open the board and read the 24 hours figure"), null, "a duration with no span word is not a watch");
@@ -34,7 +34,7 @@ test("A11-533: the Stop hook's outcome check refuses a working outcome whose ses
   const refused = checkOutcome(outcome("watch the board hourly for the next 24 hours"));
   assert.equal(refused.ok, false);
   assert.match(refused.ok ? "" : refused.problem, /session asks the person's session to watch for hourly: a session ask is for something the session does now\. An observation over time is an After-merge check/);
-  const accepted = checkOutcome(outcome("run `agent-org doctor` on the host and paste the output"));
+  const accepted = checkOutcome(outcome("run `atomaut doctor` on the host and paste the output"));
   assert.equal(accepted.ok, true);
 });
 

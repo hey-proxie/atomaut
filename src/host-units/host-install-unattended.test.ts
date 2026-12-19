@@ -125,7 +125,7 @@ function identityFixture() {
   const host = { ...hostWith(), home: join(root, "home"), binDir, tool: join(root, "checkout") };
   const said: string[] = [];
   const where = { host, env: {}, scriptDir: binDir, workersDir, leadsDir, out: (line: string) => { said.push(line); } };
-  const launcher = join(binDir, "agent-org");
+  const launcher = join(binDir, "atomaut");
   const readme = join(workersDir, "README.md");
   const install = (over: Record<string, unknown> = {}) => hostIdentityInstall({ ...where, ...over } as never);
   const kept = (target: string) => readdirSync(join(target, "..")).filter((name) => name.startsWith(`${target.split("/").at(-1)}.bak-`));
@@ -141,7 +141,7 @@ test("A11-354: a launcher and a workers README edited by hand are replaced by th
   const written = identityRig.install({ onlyChanged: true });
 
   assert.ok(written.includes(identityRig.launcher) && written.includes(identityRig.readme), "both are rewritten");
-  assert.equal(readFileSync(identityRig.launcher, "utf8"), shippedScriptText("agent-org", { host: { ...hostWith(), tool: identityRig.where.host.tool, home: identityRig.where.host.home, binDir: identityRig.where.host.binDir } as never, env: {} }), "the launcher is the release's");
+  assert.equal(readFileSync(identityRig.launcher, "utf8"), shippedScriptText("atomaut", { host: { ...hostWith(), tool: identityRig.where.host.tool, home: identityRig.where.host.home, binDir: identityRig.where.host.binDir } as never, env: {} }), "the launcher is the release's");
   assert.deepEqual(identityRig.kept(identityRig.launcher).map((name) => readFileSync(join(identityRig.launcher, "..", name), "utf8")), [edited], "the hand-edited launcher is kept beside it");
   assert.deepEqual(identityRig.kept(identityRig.readme).map((name) => readFileSync(join(identityRig.readme, "..", name), "utf8")), ["# workers\nthe 2026-10-17 README\n"], "and so is the README");
   assert.ok(identityRig.said.some((line) => line.includes(identityRig.launcher) && line.includes("- # edited by hand on the host")), "the line the host copy had is logged");
@@ -239,7 +239,7 @@ test("A11-354: after an update to a release that ships a changed user unit, the 
   assert.notEqual(rendered(SERVICE), first, "POSITIVE CONTROL: the release ships a unit that is not the one on the host");
   assert.equal(onDisk(SERVICE), rendered(SERVICE), "after the update the installed unit matches the release");
   assert.equal(readdirSync(installedDir).filter((name) => name.startsWith(`${SERVICE}.bak-`)).map((name) => readFileSync(join(installedDir, name), "utf8")).join(), first, "the unit it replaced is kept beside it");
-  assert.ok(rig.said.includes(`agent-org update: installed ${SERVICE}`), rig.said.join("\n"));
+  assert.ok(rig.said.includes(`atomaut update: installed ${SERVICE}`), rig.said.join("\n"));
   assert.deepEqual(manager, [["daemon-reload"]], "the manager reads the new unit; the timer was current, so it is not restarted, and nothing is enabled");
 
   rig.said.length = 0;
@@ -270,8 +270,8 @@ test("A11-354: what the install said is the update's log, and a failure is an er
   rig.release("0.1.0");
   const hostInstall = () => ({ said: [`installed ${SERVICE}`], failed: ["COULD NOT INSTALL the reviewers' door: install-reviewer-bin: source is missing"] });
   assert.equal(update({ version: "v0.1.0", channel: "release" }, rig.deps({ hostInstall })), true);
-  assert.ok(rig.said.includes(`agent-org update: installed ${SERVICE}`));
-  assert.deepEqual(rig.errors, ["agent-org update: COULD NOT INSTALL the reviewers' door: install-reviewer-bin: source is missing"]);
+  assert.ok(rig.said.includes(`atomaut update: installed ${SERVICE}`));
+  assert.deepEqual(rig.errors, ["atomaut update: COULD NOT INSTALL the reviewers' door: install-reviewer-bin: source is missing"]);
   assert.equal(currentVersionName(rig.tool), "v0.1.0", "the tool moved");
 });
 

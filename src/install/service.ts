@@ -1,12 +1,12 @@
 // @ts-check
-// module: start, stop and status -- run an agent-org service (`herdr`, `instance`, `ui`, `terminal`, `auto-update`, `watchdog` or `listener`) as a launchd user agent on macOS or a systemd user unit on Linux
+// module: start, stop and status -- run an atomaut service (`herdr`, `instance`, `ui`, `terminal`, `auto-update`, `watchdog` or `listener`) as a launchd user agent on macOS or a systemd user unit on Linux
 //
 // A SERVICE IS A NAME AND THE PROGRAM IT RUNS. `instance` runs `ticket:serve` (the queue and the workers) and `ui` runs `ticket:ui` (the page), each
 // looked up in `commands.ts`'s table: a service whose command the table does not hold is refused by name, so a checkout older than the split says so
 // and starts nothing. `terminal` runs herdr web ui against ticket mode's herdr session (`terminal.ts`), so the board can link each run to its live
-// worker (A11-66). `auto-update` runs `agent-org update` every ten minutes: on a ticket-mode machine nothing else moves the tool (the org's gate used
+// worker (A11-66). `auto-update` runs `atomaut update` every ten minutes: on a ticket-mode machine nothing else moves the tool (the org's gate used
 // to), so a merged fix never reached the running instance. Update restarts a service only when `current` moved, so a run with nothing new restarts
-// nothing. `agent-org stop auto-update` is the opt-out, and the channel it follows is `<home>/update-channel` (`release`, or `main`), which onboard writes.
+// nothing. `atomaut stop auto-update` is the opt-out, and the channel it follows is `<home>/update-channel` (`release`, or `main`), which onboard writes.
 //
 // HERDR IS A SERVICE OF ITS OWN (A11-169). `herdr` runs `herdr --session <tickets.herdrSession> server` and holds every worker's pane. The instance and the terminal `Want=` and start `After=` it,
 // so starting either starts it, and nothing `Requires=`, `BindsTo=` or `PartOf=` it, so a restart of the instance, the ui or the terminal never reaches it: that is the whole of "an update
@@ -15,7 +15,7 @@
 //
 // A UNIT SYSTEMD REFUSES IS SAID, WITH WHY (A11-67). A unit with a setting systemd cannot read loads as `bad-setting` and never starts, and
 // `systemctl is-active` says only `inactive`. `unitProblem` asks systemd for the load state and, for a bad one, asks `systemd-analyze verify` for
-// the line it refused, so `status` and `doctor` print the reason, and the fix is `agent-org start`, which writes the unit again.
+// the line it refused, so `status` and `doctor` print the reason, and the fix is `atomaut start`, which writes the unit again.
 //
 // WHY NOT `host-units.ts`: its templates are rendered from a project's declaration (a unit prefix, the project's checkout, the org's `gh` routing), and
 // `host:install` installs every template it ships. A person running ticket mode on a laptop has no project, and an org host must not start a board
@@ -53,7 +53,7 @@ import { gateHelpers } from "../plugins/reviewing-gate.ts";
 
 export { ServiceRefusal };
 
-/** Service name -> the `agent-org` command it runs, and the arguments after it. */
+/** Service name -> the `atomaut` command it runs, and the arguments after it. */
 export const SERVICE_COMMANDS = Object.freeze({
   instance: Object.freeze({ command: "ticket:serve", args: Object.freeze(["--no-open"]) }),
   ui: Object.freeze({ command: "ticket:ui", args: Object.freeze(["--no-open"]) }),
@@ -65,7 +65,7 @@ export type ServiceName = (typeof SERVICE_NAMES)[number];
 /** The services that run the tool's code, which `update` restarts once `current` has moved. herdr is never restarted by an update; the terminal runs the plugin's, and the updater is the one moving it. */
 export const TOOL_SERVICES: readonly ServiceName[] = Object.freeze(["instance", "ui", "listener"]);
 export { UPDATE_INTERVAL_SECONDS };
-/** How often the `watchdog` service runs `agent-org ticket:watchdog` (A11-363): the longest a stall goes unseen is a minute past its limit. */
+/** How often the `watchdog` service runs `atomaut ticket:watchdog` (A11-363): the longest a stall goes unseen is a minute past its limit. */
 export const WATCHDOG_INTERVAL_SECONDS = 60;
 /** The services the instance's unit and the terminal's `Want=` and start after: starting either starts herdr, and a restart of either leaves it alone. */
 const NEEDS_HERDR: readonly ServiceName[] = ["instance", "terminal"];
@@ -155,7 +155,7 @@ type Program = Readonly<BeforeWrite & {
   argv: string[];
   environment: Record<string, string>;
   workingDirectory: string;
-  /** Runs `agent-org`, whose exit 2 is a refusal a restart does not mend. */
+  /** Runs `atomaut`, whose exit 2 is a refusal a restart does not mend. */
   tool: boolean;
   /** Run every this many seconds, or null to run all the time. */
   everySeconds: number | null;
@@ -220,7 +220,7 @@ function launchdRefusal({ name, unit, deps }: LaunchdAgent, { step, command, sai
 
 /**
  * Load the plist just written for a job that is running (an interval job: loaded), since a loaded job keeps the plist it was loaded with (A11-266): booted out, waited for, and bootstrapped. A job that is not loaded is left as it is,
- * for `agent-org start`, and herdr is never booted out, because that ends every worker's pane. @returns whether the job was loaded again. REFUSES, as `bootoutAndWait` and `bootstrap` do, when launchctl does
+ * for `atomaut start`, and herdr is never booted out, because that ends every worker's pane. @returns whether the job was loaded again. REFUSES, as `bootoutAndWait` and `bootstrap` do, when launchctl does
  */
 export function reloadRewrittenLaunchd(name: ServiceName, unit: Unit, deps: ServiceDeps): boolean {
   const agent = { name, unit, deps };
@@ -279,7 +279,7 @@ function unitOrNull(name: ServiceName, deps: ServiceDeps): Unit | null {
 /** The unit file that runs `name`. PURE over `deps`. REFUSES a platform with neither launchd nor systemd, and a service `programFor` refuses. */
 export function unitFor(name: ServiceName, deps: ServiceDeps): Unit {
   if (deps.platform !== "darwin" && deps.platform !== "linux") {
-    throw new ServiceRefusal(`agent-org runs its services under launchd (macOS) or systemd (Linux), and this machine is ${deps.platform}`);
+    throw new ServiceRefusal(`atomaut runs its services under launchd (macOS) or systemd (Linux), and this machine is ${deps.platform}`);
   }
   const { description, argv, environment, workingDirectory, tool, everySeconds, ...beforeWrite } = programFor(name, deps);
   const log = join(agentOrgHome(deps.env, deps.home), "logs", `${name}.log`);
@@ -303,26 +303,26 @@ function programFor(name: ServiceName, deps: ServiceDeps): Program {
 /** The herdr server over `deps`. The workers' panes inherit its environment (they inherited the instance's), and its working directory is the home: a version folder can be pruned under a server that sat in it. */
 function herdrProgram(deps: ServiceDeps): Program {
   const herdr = herdrBinary(servicePath(deps.env.PATH), deps.exists);
-  if (herdr === null) throw new ServiceRefusal(`the herdr service runs \`herdr\`, and this machine has none on PATH. Run \`agent-org onboard\`, which installs herdr ${TOOL_HERDR_VERSION}, then start the herdr service again.`);
+  if (herdr === null) throw new ServiceRefusal(`the herdr service runs \`herdr\`, and this machine has none on PATH. Run \`atomaut onboard\`, which installs herdr ${TOOL_HERDR_VERSION}, then start the herdr service again.`);
   const session = herdrSessionOfHost(deps);
   return { description: `herdr server for the ${session} herdr session (the workers' terminals)`, argv: [herdr, "--session", session, "server"], environment: toolEnvironment(deps),
     workingDirectory: agentOrgHome(deps.env, deps.home), tool: false, everySeconds: null };
 }
 
-/** The `agent-org` command the service `name` runs, over `deps`. */
+/** The `atomaut` command the service `name` runs, over `deps`. */
 function commandProgram(name: "instance" | "ui", deps: ServiceDeps): Program {
   const { command, args } = SERVICE_COMMANDS[name];
   if (!Object.hasOwn(deps.commands, command)) {
-    throw new ServiceRefusal(`the ${name} service runs \`agent-org ${command}\`, which this version of agent-org does not have. Run \`agent-org update\` for a version that does.`);
+    throw new ServiceRefusal(`the ${name} service runs \`atomaut ${command}\`, which this version of atomaut does not have. Run \`atomaut update\` for a version that does.`);
   }
-  return { description: `agent-org ${name} service (agent-org ${command})`, argv: toolArgv(deps, [command, ...args]), environment: toolEnvironment(deps), workingDirectory: deps.toolRoot, tool: true, everySeconds: null };
+  return { description: `atomaut ${name} service (atomaut ${command})`, argv: toolArgv(deps, [command, ...args]), environment: toolEnvironment(deps), workingDirectory: deps.toolRoot, tool: true, everySeconds: null };
 }
 
 function autoUpdateProgram(deps: ServiceDeps): Program {
-  if (!Object.hasOwn(deps.commands, "update")) throw new ServiceRefusal("the auto-update service runs `agent-org update`, which this version of agent-org does not have");
+  if (!Object.hasOwn(deps.commands, "update")) throw new ServiceRefusal("the auto-update service runs `atomaut update`, which this version of atomaut does not have");
   const channel = updateChannel(deps);
   return {
-    description: `agent-org auto-update: agent-org update${channel === "main" ? " --channel main" : ""}, every ten minutes`,
+    description: `atomaut auto-update: atomaut update${channel === "main" ? " --channel main" : ""}, every ten minutes`,
     argv: toolArgv(deps, ["update", ...(channel === "main" ? ["--channel", "main"] : [])]),
     environment: toolEnvironment(deps), workingDirectory: deps.toolRoot, tool: true, everySeconds: UPDATE_INTERVAL_SECONDS,
   };
@@ -330,27 +330,27 @@ function autoUpdateProgram(deps: ServiceDeps): Program {
 
 function watchdogProgram(deps: ServiceDeps): Program {
   const { command } = SERVICE_COMMANDS.watchdog;
-  if (!Object.hasOwn(deps.commands, command)) throw new ServiceRefusal(`the watchdog service runs \`agent-org ${command}\`, which this version of agent-org does not have. Run \`agent-org update\` for a version that does.`);
-  return { description: "agent-org watchdog: agent-org ticket:watchdog, every minute, restarts the instance when it is stalled", argv: toolArgv(deps, [command]), environment: toolEnvironment(deps),
+  if (!Object.hasOwn(deps.commands, command)) throw new ServiceRefusal(`the watchdog service runs \`atomaut ${command}\`, which this version of atomaut does not have. Run \`atomaut update\` for a version that does.`);
+  return { description: "atomaut watchdog: atomaut ticket:watchdog, every minute, restarts the instance when it is stalled", argv: toolArgv(deps, [command]), environment: toolEnvironment(deps),
     workingDirectory: deps.toolRoot, tool: true, everySeconds: WATCHDOG_INTERVAL_SECONDS };
 }
 
 /**
  * The voice listener over `deps`: `messaging:listen`, run by node itself so that node is the program macOS gives the microphone to, and no shell or wrapper stands between launchd and it. A refusal of it
- * is not restarted, as no tool daemon's is (`launchdUnit`). It is started by `agent-org start listener` and never by onboard: an
+ * is not restarted, as no tool daemon's is (`launchdUnit`). It is started by `atomaut start listener` and never by onboard: an
  * always-on microphone is switched on on purpose. REFUSES a machine that is not a Mac (on Linux the `chairman-listen` host unit is the listener, and a second one would fight it for the lock), and a tool with no `messaging:listen`.
  */
 function listenerProgram(deps: ServiceDeps): Program {
   const command = "messaging:listen";
   if (deps.platform !== "darwin") throw new ServiceRefusal("the listener service runs on macOS; on Linux the chairman-listen host unit runs `messaging:listen`");
-  if (!Object.hasOwn(deps.commands, command)) throw new ServiceRefusal(`the listener service runs \`agent-org ${command}\`, which this version of agent-org does not have. Run \`agent-org update\` for a version that does.`);
-  return { description: `agent-org listener service (agent-org ${command}): the voice microphone loop`, argv: toolArgv({ ...deps, node: stableNode(deps.node, deps.exists) }, [command]),
+  if (!Object.hasOwn(deps.commands, command)) throw new ServiceRefusal(`the listener service runs \`atomaut ${command}\`, which this version of atomaut does not have. Run \`atomaut update\` for a version that does.`);
+  return { description: `atomaut listener service (atomaut ${command}): the voice microphone loop`, argv: toolArgv({ ...deps, node: stableNode(deps.node, deps.exists) }, [command]),
     environment: toolEnvironment(deps), workingDirectory: deps.toolRoot, tool: true, everySeconds: null };
 }
 
 function terminalServiceProgram(deps: ServiceDeps): Program {
   const root = pluginRoot(deps.read(join(herdrConfigDir(deps.env, deps.home), "plugins.json")));
-  if (root === null) throw new ServiceRefusal(`the terminal service runs herdr web ui, which herdr has not installed. Run \`agent-org onboard\`, which installs it at its newest release tag.`);
+  if (root === null) throw new ServiceRefusal(`the terminal service runs herdr web ui, which herdr has not installed. Run \`atomaut onboard\`, which installs it at its newest release tag.`);
   const path = servicePath(deps.env.PATH);
   const release = pluginRelease(root, deps);
   const { session, port } = terminalTarget(hostJson(deps));
@@ -371,13 +371,13 @@ function releaseProgram(place: TerminalPlace, release: PluginRelease) {
 /** The program of a plugin with no release, at `place`, built from its source: with no build either, asked of `exists`, it has nothing to run. REFUSES a machine with no bun. */
 function sourceProgram(place: TerminalPlace, exists: (path: string) => boolean) {
   const { machine, bun } = place;
-  if (bun === null) throw new ServiceRefusal("the terminal service runs on bun, and this machine has none in ~/.bun/bin or on PATH. Run `agent-org onboard`, which installs it.");
+  if (bun === null) throw new ServiceRefusal("the terminal service runs on bun, and this machine has none in ~/.bun/bin or on PATH. Run `atomaut onboard`, which installs it.");
   const program = terminalProgram({ ...machine, bun });
   if (missingSourceBuild(machine.root, exists).length === 0) return program;
-  return { ...program, unrunnable: `herdr web ui at ${machine.root} has no prebuilt release and no build, so the terminal service has nothing to run. Run \`agent-org doctor --fix\`` };
+  return { ...program, unrunnable: `herdr web ui at ${machine.root} has no prebuilt release and no build, so the terminal service has nothing to run. Run \`atomaut doctor --fix\`` };
 }
 
-/** The command line that runs `agent-org` with `args`, on the node and the tool checkout `deps` names. */
+/** The command line that runs `atomaut` with `args`, on the node and the tool checkout `deps` names. */
 function toolArgv(deps: ServiceDeps, args: readonly string[]): string[] {
   return [deps.node, join(deps.toolRoot, "src", "bin.ts"), ...args];
 }
@@ -405,7 +405,7 @@ function hostJson(deps: ServiceDeps, service: "terminal" | "herdr" = "terminal")
   const path = hostFilePath(deps.env, deps.home, deps.read);
   const text = deps.read(path);
   const reads = service === "herdr" ? "its herdr session" : "its herdr session and port";
-  if (text === null) throw new ServiceRefusal(`the ${service} service reads ${reads} from the host file, and ${path} cannot be read. Run \`agent-org onboard\` first.`);
+  if (text === null) throw new ServiceRefusal(`the ${service} service reads ${reads} from the host file, and ${path} cannot be read. Run \`atomaut onboard\` first.`);
   return parseHostObject(text, `the ${service} service reads ${reads} from the host file, and ${path} is not valid JSON. Fix it, then start the ${service} service again.`,
     `${path} does not hold a JSON object, so the ${service} service has no herdr session${service === "terminal" ? " or port to serve" : ""}`);
 }
@@ -681,8 +681,8 @@ export type ServeCheck = Readonly<{ service: "ui" | "terminal"; state: "present"
 const SERVED_SERVICES = ["ui", "terminal"] as const;
 
 /**
- * Put back the board's and the terminal's serves that are gone (A11-279). The exposure's serves were set only when `agent-org start` ran, so a host that restarted, a tailscaled that restarted, or a `tailscale serve` that removed them left
- * every terminal link dead until a person served them again (2026-10-25: twice). For each service the exposure serves that is REGISTERED AND RUNNING (a service `agent-org stop` stopped keeps its unit file, and its serve was removed on purpose): a port with this board's entry is left as it is, a free port is served again, and a
+ * Put back the board's and the terminal's serves that are gone (A11-279). The exposure's serves were set only when `atomaut start` ran, so a host that restarted, a tailscaled that restarted, or a `tailscale serve` that removed them left
+ * every terminal link dead until a person served them again (2026-10-25: twice). For each service the exposure serves that is REGISTERED AND RUNNING (a service `atomaut stop` stopped keeps its unit file, and its serve was removed on purpose): a port with this board's entry is left as it is, a free port is served again, and a
  * port another entry holds (or that is open to the internet) is reported and never touched. A host the readers refuse, an exposure that is not ready, and a serve that fails are each one `refused` check with the sentence to act on. NEVER
  * THROWS: it runs inside the instance's tick. A service that is not registered or not running, and a host on `local`, have no check.
  */
@@ -817,7 +817,7 @@ export function restartService(name: ServiceName, deps: ServiceDeps): void {
     const agent = { name, unit, deps };
     if (isLoaded(agent)) launchctlMust(agent, "restart", ["kickstart", "-k", launchdTarget(unit, deps)]);
     else if (deps.exists(unit.path)) bootstrap(agent);
-    else throw new ServiceRefusal(`the ${name} service is not registered. \`agent-org start ${name}\` registers and starts it.`);
+    else throw new ServiceRefusal(`the ${name} service is not registered. \`atomaut start ${name}\` registers and starts it.`);
   } else must(deps.run("systemctl", ["--user", "restart", unit.id]), `systemctl --user restart ${unit.id}`);
 }
 
@@ -836,12 +836,12 @@ const STATE_WORDS: Readonly<Record<ServiceState, string>> = { "not-registered": 
 /** `status`'s exit code when the service does not run, as an init script's `status` answers. */
 const NOT_RUNNING = 3;
 
-/** `agent-org start|stop|status [herdr|instance|ui|terminal|auto-update]`, and `start herdr --move`. @returns the exit code */
+/** `atomaut start|stop|status [herdr|instance|ui|terminal|auto-update]`, and `start herdr --move`. @returns the exit code */
 export async function main(argv: string[], deps: ServiceDeps = defaultServiceDeps(), out: Pick<Console, "log" | "error"> = console, moveDeps?: MoveDeps): Promise<number> {
   try {
     return await runAction(argv, { deps, out, moveDeps });
   } catch (err) {
-    out.error(`agent-org: ${(err as Error).message}`);
+    out.error(`atomaut: ${(err as Error).message}`);
     return REFUSED_EXIT;
   }
 }
@@ -865,7 +865,7 @@ function commandLineOf(argv: string[]) {
   const [action, word, ...extra] = positionals;
   if (extra.length > 0) throw new ServiceRefusal(`one service at a time, and \`${extra.join(" ")}\` is extra`);
   const name = serviceName(word);
-  if (values.move && !(action === "start" && name === "herdr")) throw new ServiceRefusal("--move is for `agent-org start herdr`, which moves a herdr server that runs outside its unit");
+  if (values.move && !(action === "start" && name === "herdr")) throw new ServiceRefusal("--move is for `atomaut start herdr`, which moves a herdr server that runs outside its unit");
   return { action, name, move: values.move };
 }
 
@@ -878,7 +878,7 @@ async function startHerdrService({ move }: Readonly<{ move: boolean }>, { deps, 
   const started = await startHerdr({ move }, moveDeps ?? defaultMoveDeps(deps), (line) => out.log(line));
   // `--move` ends on its own result line, said by `startHerdr` after its four steps.
   if (!move) out.log(`started the herdr service (${started.manager} ${started.id}), logging to ${started.log ?? "`journalctl --user -u agent-org-herdr`"}`);
-  for (const line of ioWeightWarning(deps)) out.error(`agent-org: ${line}`);
+  for (const line of ioWeightWarning(deps)) out.error(`atomaut: ${line}`);
   return 0;
 }
 
@@ -897,14 +897,14 @@ async function startAndReport(name: ServiceName, { deps, out }: Cli): Promise<nu
   const journal = unit.companion === null ? unit.id : basename(unit.companion.path);
   const where = unit.address === null ? "" : `, served at ${unit.address}`;
   out.log(`started the ${name} service (${unit.manager} ${unit.id})${where}${unit.log ? `, logging to ${unit.log}` : `, logging to \`journalctl --user -u ${journal}\``}`);
-  if (name === "instance") for (const line of ioWeightWarning(deps)) out.error(`agent-org: ${line}`);
+  if (name === "instance") for (const line of ioWeightWarning(deps)) out.error(`atomaut: ${line}`);
   return 0;
 }
 
 async function stopAndReport(name: ServiceName, { deps, out }: Cli): Promise<number> {
   await stopService(name, deps);
   const panes = name === "herdr" ? "; every pane and agent it held ended" : "";
-  out.log(`stopped the ${name} service${panes}; it will not start at login until \`agent-org start ${name}\``);
+  out.log(`stopped the ${name} service${panes}; it will not start at login until \`atomaut start ${name}\``);
   return 0;
 }
 
@@ -912,7 +912,7 @@ function reportStatus(name: ServiceName, { deps, out }: Cli): number {
   const state = serviceState(name, deps);
   const unit = unitFor(name, deps);
   const problem = unitProblem(name, deps);
-  out.log(`${name}: ${STATE_WORDS[state]} (${unit.manager} ${unit.id})${problem === null ? "" : `. ${problem}. \`agent-org start ${name}\` writes the unit again`}`);
+  out.log(`${name}: ${STATE_WORDS[state]} (${unit.manager} ${unit.id})${problem === null ? "" : `. ${problem}. \`atomaut start ${name}\` writes the unit again`}`);
   return state === "running" ? 0 : NOT_RUNNING;
 }
 
@@ -937,7 +937,7 @@ export function unitProblem(name: ServiceName, deps: ServiceDeps): string | null
  */
 export async function stopService(name: ServiceName, deps: ServiceDeps): Promise<void> {
   const unit = unitFor(name, deps);
-  if (!deps.exists(unit.path)) throw new ServiceRefusal(`the ${name} service is not registered. \`agent-org start ${name}\` registers and starts it.`);
+  if (!deps.exists(unit.path)) throw new ServiceRefusal(`the ${name} service is not registered. \`atomaut start ${name}\` registers and starts it.`);
   if (unit.manager === "launchd") {
     stopLaunchd({ name, unit, deps });
   } else {
@@ -978,7 +978,7 @@ function portStateOrRefuse(served: Served, left: string) {
 export async function startService(name: ServiceName, deps: ServiceDeps): Promise<Started> {
   const unit = unitFor(name, deps);
   const hostFile = hostFilePath(deps.env, deps.home, deps.read);
-  if (!deps.exists(hostFile)) throw new ServiceRefusal(`there is no host file at ${hostFile}. Run \`agent-org onboard\` first.`);
+  if (!deps.exists(hostFile)) throw new ServiceRefusal(`there is no host file at ${hostFile}. Run \`atomaut onboard\` first.`);
   const served = await servedAt(name, deps);
   const dns = served === null ? null : await machineName(served);
   if (served !== null) {

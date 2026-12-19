@@ -3,7 +3,7 @@
  * The unit migration an update runs from the release it moves to (HEY-179).
  *
  * THE CODE RUNNING AN UPDATE IS THE PREVIOUS RELEASE'S, and its `unitFor` writes the previous release's unit text: it finds nothing to change, so a unit a release changes (a variable in the `instance` or
- * `ui` plist, say) waited for the NEXT update, or for `agent-org start`. So the update runs the migration as a program of `<tool>/current`, as `hostInstallUpkeep` runs `host:install` (A11-354): the new
+ * `ui` plist, say) waited for the NEXT update, or for `atomaut start`. So the update runs the migration as a program of `<tool>/current`, as `hostInstallUpkeep` runs `host:install` (A11-354): the new
  * release's code writes the new release's units, and loads each one again (`migrateInstall`).
  *
  * IT IS RUN BY PATH, `node <tool>/current/src/install/update-units.ts --from <oldRoot>`, and is no command: nothing in `src/commands.ts`, nothing a person types. It takes no update lock, because the update
@@ -56,7 +56,7 @@ export function migrateThroughCurrent(through: Through): string[] {
 function saidBy(result: ReturnType<Run>, current: string, warn: (line: string) => void): string[] {
   const failed = result.status !== 0;
   const why = result.status === null ? "it could not start" : `it exited ${result.status}`;
-  if (failed) warn(`agent-org update: the units of ${current} were not rewritten (${why}):`);
+  if (failed) warn(`atomaut update: the units of ${current} were not rewritten (${why}):`);
   linesOf(result.stderr).forEach(warn);
   return failed ? [] : linesOf(result.stdout);
 }

@@ -6,7 +6,7 @@
  * The agents host's `agent-org` ran `~/repos/agent-org` at v0.277.0 long after v0.322.0 was installed. `update` runs the unattended host install (A11-354), which rewrites a launcher that differs
  * from the one the release ships. What this file holds it to, through `update` on a host that declares a `primary` project:
  *
- *  1. A launcher that runs a checkout is rewritten to the text `host:install` writes, one line says it was pointed at `tool/current`, and the doctor's `agent-org command` row turns from failed to ok.
+ *  1. A launcher that runs a checkout is rewritten to the text `host:install` writes, one line says it was pointed at `tool/current`, and the doctor's `atomaut command` row turns from failed to ok.
  *  2. A launcher already current is not written and not mentioned.
  *  3. The line is only for a launcher that is known to have run something else and now runs `current`.
  *  4. A host file with no `tool` gives a host no launcher, and takes over none but a stale one.
@@ -53,15 +53,15 @@ function orgHost({ namesTool = true }: { namesTool?: boolean } = {}) {
     hostIdentityInstall({ host, env: rig.env, ...dirs, onlyChanged: true, out: (line: string) => { out.push(line); } } as never);
     return { said: out.join("").split("\n").filter((line) => line !== ""), failed: [] };
   };
-  const launcher = join(rig.binDir, "agent-org");
+  const launcher = join(rig.binDir, "atomaut");
   const current = currentLink(rig.tool);
   const runUpdate = () => {
     rig.said.length = 0;
     update({ version: undefined, channel: "release" }, rig.deps({ hostInstall }));
   };
   const aboutLauncher = () => rig.said.filter((line) => line.includes(launcher));
-  const pointed = `agent-org update: pointed ${launcher} at ${current}`;
-  const shipped = () => shippedScriptText("agent-org", { host, env: rig.env } as never);
+  const pointed = `atomaut update: pointed ${launcher} at ${current}`;
+  const shipped = () => shippedScriptText("atomaut", { host, env: rig.env } as never);
   const commandRow = () => {
     const env = { ...rig.env, PATH: rig.binDir, SHELL: "" };
     return judgeShellCommand(readShellCommand(realShellDeps(env, rig.home, rig.tool)), shellContext(env, rig.home, json));
@@ -121,7 +121,7 @@ test("A11-310: a launcher that was not there is installed, and is not said to ha
   rig.runUpdate();
 
   assert.ok(existsSync(rig.launcher), "it is written");
-  assert.ok(rig.said.includes(`agent-org update: installed ${rig.launcher}`), rig.said.join("\n"));
+  assert.ok(rig.said.includes(`atomaut update: installed ${rig.launcher}`), rig.said.join("\n"));
   assert.deepEqual(rig.said.filter((line) => line.includes("pointed")), []);
 });
 

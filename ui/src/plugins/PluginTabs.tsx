@@ -11,7 +11,7 @@ export const tabId = (tab: Tab): string => `plugins-tab-${tab}`;
 export const panelId = (tab: Tab): string => `plugins-panel-${tab}`;
 
 /**
- * The two kinds of plugin, as tabs: the integrations agent-org runs and the Claude plugins its workers load. A count is blank while the plugins are being read. The arrow keys move between the
+ * The two kinds of plugin, as tabs: the integrations atomaut runs and the Claude plugins its workers load. A count is blank while the plugins are being read. The arrow keys move between the
  * tabs, as a tablist does.
  */
 export function PluginTabs({ tab, counts, onChoose }: Readonly<{ tab: Tab; counts: Readonly<Record<Tab, number | null>>; onChoose: (tab: Tab) => void }>) {

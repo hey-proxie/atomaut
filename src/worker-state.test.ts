@@ -1,7 +1,7 @@
 // no-token: gh -- no `gh`, `git` or `herdr` is run; the rows, pull requests, listing and clock are fixtures, the rows `blocked` writes are the fake code host's, and the only files written are in temporary directories (a11ign/agent-org#460)
 // #460: A WORKER'S TURN ENDS WITH A DECLARED STATE, AND AN IDLE WORKER WITHOUT A FRESH ONE IS STALLED.
 //
-// `agent-org worker:state <state>` is the one command; the gate reads what it wrote with no model. Four things are shown here, each beside its twin:
+// `atomaut worker:state <state>` is the one command; the gate reads what it wrote with no model. Four things are shown here, each beside its twin:
 //   1. the command: four states accepted with their arguments, every malformed call refused BY NAME with nothing written;
 //   2. the excuse: an idle worker with a fresh declaration whose condition still holds is NOT nudged, and the same declaration once the condition has
 //      gone (the checks finished, the pull request merged, the label removed) IS, as is no declaration and one older than the worker's last turn;
@@ -96,7 +96,7 @@ test("each malformed call is REFUSED BY NAME (twin: the well-formed call beside 
   assert.equal(refusalOf("blocked", "460", "a reason"), undefined);
   const named = parse("blocked", "460") as { refused: { why: string } };
   assert.match(named.refused.why, /needs the reason/, "and the words say what is missing, then the usage");
-  assert.match(named.refused.why, /usage: agent-org worker:state/);
+  assert.match(named.refused.why, /usage: atomaut worker:state/);
 });
 
 test("the flags are `--session`, `--to` and `--on` and nothing else (twin: both spellings of a value)", () => {
@@ -314,8 +314,8 @@ test("an idle worker with NO declaration is nudged at #458's figure (`stoppedMin
   const [order] = tickAt(stoppedMinutes, { stateDir: none }, new StallMemory({ 460: { session: "worker-9", idleSince: T0 } }));
   assert.equal(order.cause, "claim-stalled", "its ledger line is #458's `claimed-worker-stalled`, which the cause drives");
   assert.match(order.prompt, /YOU DECLARED NOTHING/);
-  assert.match(order.prompt, /agent-org worker:state waiting-ci <pr>/);
-  assert.match(order.prompt, /agent-org worker:state blocked <row> <reason>/);
+  assert.match(order.prompt, /atomaut worker:state waiting-ci <pr>/);
+  assert.match(order.prompt, /atomaut worker:state blocked <row> <reason>/);
 });
 
 test("a declaration older than the worker's last turn, or made before its claim, is no excuse only for a CLOSED pull request (agent-org#805: an open one is never a nudge); with the PR closed the declaration lapses and the worker is nudged at M", () => {
@@ -466,7 +466,7 @@ test("a `blocked` herdr session is sent the declare-or-decide instruction ONCE, 
     assert.deepEqual(first.sent, ["worker-4202"]);
     assert.equal(sent.length, 1);
     assert.equal(sent[0][0], "worker-4202");
-    assert.match(sent[0][1], /agent-org worker:state blocked <row> <reason>/, "it names the command");
+    assert.match(sent[0][1], /atomaut worker:state blocked <row> <reason>/, "it names the command");
     assert.match(sent[0][1], /DECIDE IT YOURSELF/, "or to decide and record why");
     assert.equal(sent[0][1], blockedInstruction("worker-4202"));
 

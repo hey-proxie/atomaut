@@ -75,8 +75,8 @@ test("HEY-15: a run's merge note is sent in the list, so its card reads Needs yo
 });
 
 test("A11-558: a run's generated files are sent in the list, so the page's overlap hold counts what the board's does", () => {
-  const stamped = { ...queue.entries[0], generated: ["agent-org:eslint-suppressions.json"] } as Entry;
-  assert.deepEqual(listEntry(stamped).generated, ["agent-org:eslint-suppressions.json"]);
+  const stamped = { ...queue.entries[0], generated: ["atomaut:eslint-suppressions.json"] } as Entry;
+  assert.deepEqual(listEntry(stamped).generated, ["atomaut:eslint-suppressions.json"]);
 });
 
 test("A11-270: a run that holds and contests no path sends none of the files it once did, and keeps which step it was on", () => {

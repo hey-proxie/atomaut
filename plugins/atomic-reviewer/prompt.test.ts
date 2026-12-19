@@ -17,7 +17,7 @@ test("A11-156: a first review and a reprompt are sent the gate's prompt, then th
 });
 
 /** A11-266's Done-when as it was: a Before-merge line that only a published release can meet. */
-const RELEASE_ONLY = "## Done-when\n\n### Before merge\n\n- The tests pass.\n- A real macOS `agent-org update` installing the UI build is quoted.";
+const RELEASE_ONLY = "## Done-when\n\n### Before merge\n\n- The tests pass.\n- A real macOS `atomaut update` installing the UI build is quoted.";
 
 test("A11-275: a first review, a reprompt and a re-review of a Done-when whose Before-merge line needs a release carry the rule beside it: treat it as After merge, say so, and do not block", () => {
   const first = reviewWords(GATE, { doneWhen: RELEASE_ONLY });
@@ -93,7 +93,7 @@ test("A11-156: a re-review without a ticket says so, and a long reply is cut wit
 });
 
 // A11-175: the checks left red because they are not required are named, and a pull request that finishes one step of a plan is reviewed against that step.
-const SECTION = "### Step 3 of 9: Reviews, checks and the verdict door\n\nMove the reviewer's GitHub calls into `plugins/github`.\n\n- `agent-org:plugins/github/reviews.ts`";
+const SECTION = "### Step 3 of 9: Reviews, checks and the verdict door\n\nMove the reviewer's GitHub calls into `plugins/github`.\n\n- `atomaut:plugins/github/reviews.ts`";
 
 test("A11-175: the prompt names the unrequired red checks and says they did not hold the review, in a first review, a reprompt and a re-review", () => {
   const first = reviewWords(GATE, { doneWhen: DONE_WHEN }, ["checks (cross-repo)", "lint"]);

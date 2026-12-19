@@ -188,7 +188,7 @@ async function completeMerged(ctx: PoolContext): Promise<void> {
 
 /**
  * The branch each stacked run was branched from, kept current on the server's own sweep (A11-116, A11-150). Each stacked run keeps its base commit reachable in
- * its clone, and the blocker's branch is read for a move. A finished run with its workspace closed has the blocker's branch merged in by agent-org when it
+ * its clone, and the blocker's branch is read for a move. A finished run with its workspace closed has the blocker's branch merged in by atomaut when it
  * moved, never by its worker, unless the board leaves it alone ({@link leftAlone}). A merge that conflicts starts the conflict round of a run the board resumes
  * on one, with a pull request open in the blocker's repository; that round merges the base in and resolves it. A merge that cannot be made for another reason is
  * tried again on the next sweep. A run that is not finished is only told the branch moved.

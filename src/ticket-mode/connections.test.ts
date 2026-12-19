@@ -20,13 +20,13 @@ test("a connections file names this machine's instance, others by ssh target and
   assert.deepEqual(parseConnections({
     work: { local: true },
     personal: { ssh: "agents" },
-    aws: { ssh: "me@192.0.2.4", agentOrg: "/home/me/repos/agent-org/host/agent-org" },
+    aws: { ssh: "me@192.0.2.4", agentOrg: "/home/me/repos/agent-org/host/atomaut" },
     lab: { https: "https://agents.example.ts.net:4747", keyFile: "~/.agent-org/keys/lab" },
     tunnel: { https: "http://127.0.0.1:9000/", keyFile: "/keys/tunnel" },
   }, "/home/me"), [
     { name: "work", kind: "local" },
-    { name: "personal", kind: "ssh", ssh: "agents", agentOrg: "agent-org" },
-    { name: "aws", kind: "ssh", ssh: "me@192.0.2.4", agentOrg: "/home/me/repos/agent-org/host/agent-org" },
+    { name: "personal", kind: "ssh", ssh: "agents", agentOrg: "atomaut" },
+    { name: "aws", kind: "ssh", ssh: "me@192.0.2.4", agentOrg: "/home/me/repos/agent-org/host/atomaut" },
     { name: "lab", kind: "https", origin: "https://agents.example.ts.net:4747", keyFile: "/home/me/.agent-org/keys/lab" },
     { name: "tunnel", kind: "https", origin: "http://127.0.0.1:9000", keyFile: "/keys/tunnel" },
   ]);
@@ -62,7 +62,7 @@ test("a connections file is refused by the rule it breaks", () => {
     [{ p: { ssh: "-Jjump" } }, /ssh must be an ssh target/],
     [{ p: { ssh: "agents;id" } }, /ssh must be an ssh target/],
     [{ p: { ssh: "$(id)" } }, /ssh must be an ssh target/],
-    [{ p: { ssh: "agents", agentOrg: "agent-org;id" } }, /agentOrg must be a plain path/],
+    [{ p: { ssh: "agents", agentOrg: "atomaut;id" } }, /agentOrg must be a plain path/],
     [{ p: { https: "agents.example.com", keyFile: "/k" } }, /https must be the instance's address/],
     [{ p: { https: "ftp://agents.example.com", keyFile: "/k" } }, /https must be the instance's address/],
     [{ p: { https: "https://me:pw@agents.example.com", keyFile: "/k" } }, /address alone, with no user, path, query or fragment/],
@@ -96,7 +96,7 @@ test("a profiles.json with no connections.json beside it is read as the connecti
   const dir = tmpDir("connections-migrate-");
   writeFileSync(join(dir, "profiles.json"), JSON.stringify({ work: { local: true }, personal: { ssh: "agents" } }));
   const read = readConnections(dir);
-  assert.deepEqual(read.connections, [{ name: "work", kind: "local" }, { name: "personal", kind: "ssh", ssh: "agents", agentOrg: "agent-org" }]);
+  assert.deepEqual(read.connections, [{ name: "work", kind: "local" }, { name: "personal", kind: "ssh", ssh: "agents", agentOrg: "atomaut" }]);
   assert.equal(read.refusal, null);
   assert.equal(read.migrated, `read ${join(dir, "profiles.json")} as the connections file: rename it to connections.json, as profiles.json is read only until the next major version`);
   writeFileSync(join(dir, "connections.json"), JSON.stringify({ lab: { https: "https://agents.example.ts.net", keyFile: "/k" } }));
@@ -146,7 +146,7 @@ test("an ssh connection is reached through its tunnel, as its own host on the re
     forget: (name: string) => { forgot.push(name); },
     close: () => {},
   } as unknown as Remotes;
-  const personal: Connection = { name: "personal", kind: "ssh", ssh: "agents", agentOrg: "agent-org" };
+  const personal: Connection = { name: "personal", kind: "ssh", ssh: "agents", agentOrg: "atomaut" };
   const connections = createConnections([personal, ...ON_THIS_MACHINE], { local: { port: 4747, keyPath: "/none" }, remotes });
   const target = await connections.reach("personal");
   assert.deepEqual([target.host, target.address], ["127.0.0.1:4747", { socket: "/private/board.sock" }]);
@@ -165,7 +165,7 @@ test("A11-270: restart opens only an ssh connection's tunnel again, from the one
     forget: () => {},
     close: () => {},
   } as unknown as Remotes;
-  const personal: Connection = { name: "personal", kind: "ssh", ssh: "agents", agentOrg: "agent-org" };
+  const personal: Connection = { name: "personal", kind: "ssh", ssh: "agents", agentOrg: "atomaut" };
   const connections = createConnections([personal, ...ON_THIS_MACHINE], { local: { port: 4747, keyPath: keyFile(0o600) }, remotes });
   const failed = await connections.reach("personal");
   const reopened = await connections.restart("personal", failed);
@@ -183,7 +183,7 @@ test("HEY-138: a connection to another instance may name the repositories its bo
     over: { ssh: "agents", repos: ["hey-proxie/atomaut", "a11ign/.github"] },
     tls: { https: "https://agents.example.ts.net", keyFile: "/k", repos: [] },
   }), [
-    { name: "over", kind: "ssh", ssh: "agents", agentOrg: "agent-org", repos: ["hey-proxie/atomaut", "a11ign/.github"] },
+    { name: "over", kind: "ssh", ssh: "agents", agentOrg: "atomaut", repos: ["hey-proxie/atomaut", "a11ign/.github"] },
     { name: "tls", kind: "https", origin: "https://agents.example.ts.net", keyFile: "/k", repos: [] },
   ]);
 });

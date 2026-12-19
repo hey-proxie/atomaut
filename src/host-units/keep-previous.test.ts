@@ -31,12 +31,12 @@ test("A11-354: the stamp is the one install-reviewer-bin.sh puts on its copies",
 
 test("A11-354: a differing file is kept beside its replacement with its text and mode, and the changed lines are said", () => {
   const scratch = fixture();
-  const kept = scratch.keep("agent-org", "#!/bin/sh\nexec node /old/src/bin.ts \"$@\"\n", "#!/bin/sh\nexec node /new/src/bin.ts \"$@\"\n", 0o755);
-  assert.equal(kept, join(scratch.dir, "agent-org.bak-20261027T211509Z"));
+  const kept = scratch.keep("atomaut", "#!/bin/sh\nexec node /old/src/bin.ts \"$@\"\n", "#!/bin/sh\nexec node /new/src/bin.ts \"$@\"\n", 0o755);
+  assert.equal(kept, join(scratch.dir, "atomaut.bak-20261027T211509Z"));
   assert.equal(readFileSync(kept as string, "utf8"), "#!/bin/sh\nexec node /old/src/bin.ts \"$@\"\n");
   assert.equal(statSync(kept as string).mode & 0o777, 0o755, "a kept program is still one");
-  assert.deepEqual(scratch.said.slice(0, 2), [`  ${join(scratch.dir, "agent-org")}: - exec node /old/src/bin.ts "$@"`, `  ${join(scratch.dir, "agent-org")}: + exec node /new/src/bin.ts "$@"`]);
-  assert.match(scratch.said.at(-1) ?? "", /^kept the previous .*agent-org at .*agent-org\.bak-20261027T211509Z$/);
+  assert.deepEqual(scratch.said.slice(0, 2), [`  ${join(scratch.dir, "atomaut")}: - exec node /old/src/bin.ts "$@"`, `  ${join(scratch.dir, "atomaut")}: + exec node /new/src/bin.ts "$@"`]);
+  assert.match(scratch.said.at(-1) ?? "", /^kept the previous .*atomaut at .*atomaut\.bak-20261027T211509Z$/);
 });
 
 test("A11-354: nothing is kept for a file that held nothing or already holds the new text, and a text already kept is not kept again", () => {

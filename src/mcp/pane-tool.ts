@@ -1,5 +1,5 @@
 // @ts-check
-// module: `agent-org mcp`'s pane (A11-479) -- the end of a run's terminal, with its status and the prompt it shows, read only
+// module: `atomaut mcp`'s pane (A11-479) -- the end of a run's terminal, with its status and the prompt it shows, read only
 //
 // WHAT A RUN IS STOPPED ON. On 2026-12-04 the only way to see that A11-467 and A11-468 sat on Claude Code's folder-trust prompt was `herdr pane read` over ssh. `pane` reads the board's `GET /api/pane` (`pane-route.ts`):
 // the board reads the pane and redacts it with the instance's leak patterns, and this server reads nothing of the host. CONCISE BY DEFAULT: a head line with the run's status (`runStatus`, the page's word), the prompt the

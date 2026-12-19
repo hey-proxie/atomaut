@@ -71,7 +71,7 @@ function holdFile(host: ReturnType<typeof createFakeCodeHost>, repository: strin
   host.repoPaths.answers.set(repoPathKey(repository, WORKFLOW), { repository, path: WORKFLOW, ref: null, kind: "file", sha: "a".repeat(40), size: Buffer.byteLength(text), text });
 }
 
-test("A11-534: three startup_failure runs served for agent-org are one workflow-not-starting signal in board-signals.json, and needs_attention lists it", async () => {
+test("A11-534: three startup_failure runs served for atomaut are one workflow-not-starting signal in board-signals.json, and needs_attention lists it", async () => {
   const board = boardOver();
   board.host.workflowRuns.runs.set(AGENT_ORG, THREE_FAILED);
   await board.sweep();

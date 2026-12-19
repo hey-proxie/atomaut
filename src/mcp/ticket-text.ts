@@ -2,7 +2,7 @@
 /**
  * `ticket`'s read of the ticket's own text (A11-507): its description with its Decisions, and its comments, through the board's tracker adapter.
  *
- * THE BOARD READS THE TRACKER, NEVER THIS SERVER. The text comes from the board's text route (`tracker-read-route.ts`), which reads through the enabled tracker's source: agent-org is tracker-agnostic, and this server
+ * THE BOARD READS THE TRACKER, NEVER THIS SERVER. The text comes from the board's text route (`tracker-read-route.ts`), which reads through the enabled tracker's source: atomaut is tracker-agnostic, and this server
  * holds no tracker key.
  *
  * THE DECISIONS COME FIRST. They are the ticket's `## Decisions (...)` sections, which sit at the end of a description, so a head-cut would lose them: the concise answer keeps them, newest last, dropping the oldest when

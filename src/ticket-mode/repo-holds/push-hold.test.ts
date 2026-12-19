@@ -28,7 +28,7 @@ import { releaseSettledHolds, recordPushCheck } from "./push-hold.ts";
 
 const CLONE = "nbl-ui-netbox";
 const OTHER = "other-repo";
-const CLAIM = { kind: "needs-human", escalation: "access", reason: "The workers lost push access to a11ign/agent-org: git push got a 403 and gh api repos/a11ign/agent-org returns permissions.push=false." };
+const CLAIM = { kind: "needs-human", escalation: "access", reason: "The workers lost push access to a11ign/atomaut: git push got a 403 and gh api repos/a11ign/agent-org returns permissions.push=false." };
 const FIRST_LINE = "remote: Permission to a11ign/agent-org.git denied to the-workers[bot].";
 const REMOTE = `${FIRST_LINE}\nfatal: unable to access 'https://github.com/a11ign/agent-org.git/': The requested URL returned error: 403`;
 const SENTENCE = `${CLONE} is held: a run's push was refused twice (${FIRST_LINE}); a passing push check or release_repo clears it, and so does NBF-1 being Done or its pull request merging`;

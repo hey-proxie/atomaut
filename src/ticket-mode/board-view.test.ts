@@ -1061,16 +1061,16 @@ const holdAndWait = (url: string, path: string, pullFiles: string[]) => ({
 });
 
 test("A11-82: paths overlap only in one repository: equal, or a directory that holds the other; sibling directories and other repositories do not", () => {
-  assert.equal(pathsOverlap("agent-org:src/ticket-mode/pool.ts", "agent-org:src/ticket-mode/pool.ts"), true);
+  assert.equal(pathsOverlap("atomaut:src/ticket-mode/pool.ts", "atomaut:src/ticket-mode/pool.ts"), true);
   const cases: [string, string, boolean, string?][] = [
-    ["agent-org:src/ticket-mode/", "agent-org:src/ticket-mode/pool.ts", true, "a directory holds its file"],
-    ["agent-org:src/ticket-mode/pool.ts", "agent-org:src/", true, "the directory holds the file on either side"],
-    ["agent-org:src/", "agent-org:src/ticket-mode/", true, "one directory inside another"],
-    ["agent-org:src/ticket-mode/", "agent-org:src/ticket-port/", false, "sibling directories"],
-    ["agent-org:src/ticket-mode/pool", "agent-org:src/ticket-mode/pool.ts", false, "a name is not a prefix of another"],
-    ["agent-org:src/ticket-mode/pool.ts", "agent-org:src/ticket-mode/pool.ts/", false, "a file is not a directory"],
-    ["agent-org:src/a.ts", "nbl-ui-netbox:src/a.ts", false, "different repositories never overlap"],
-    ["agent-org:src/ticket-mode/pool.ts", "nbl-ui-netbox:src/ticket-mode/pool.ts", false, "and only that repository"],
+    ["atomaut:src/ticket-mode/", "atomaut:src/ticket-mode/pool.ts", true, "a directory holds its file"],
+    ["atomaut:src/ticket-mode/pool.ts", "atomaut:src/", true, "the directory holds the file on either side"],
+    ["atomaut:src/", "atomaut:src/ticket-mode/", true, "one directory inside another"],
+    ["atomaut:src/ticket-mode/", "atomaut:src/ticket-port/", false, "sibling directories"],
+    ["atomaut:src/ticket-mode/pool", "atomaut:src/ticket-mode/pool.ts", false, "a name is not a prefix of another"],
+    ["atomaut:src/ticket-mode/pool.ts", "atomaut:src/ticket-mode/pool.ts/", false, "a file is not a directory"],
+    ["atomaut:src/a.ts", "nbl-ui-netbox:src/a.ts", false, "different repositories never overlap"],
+    ["atomaut:src/ticket-mode/pool.ts", "nbl-ui-netbox:src/ticket-mode/pool.ts", false, "and only that repository"],
   ];
   for (const [a, b, overlap, why] of cases) assert.equal(pathsOverlap(a, b), overlap, why);
 });
@@ -1078,32 +1078,32 @@ test("A11-82: paths overlap only in one repository: equal, or a directory that h
 test("A11-117: a pull request whose file list was cut short holds only the files listed, so a run that touches none of them is not held", () => {
   const url = "https://github.com/a11ign/agent-org/pull/3";
   const cut = holderOf("APP-1", { phase: "finished", outcome: { kind: "draft-pr", prs: [pulled(url)] }, pullFiles: { [url]: ["src/a.ts", ""] } });
-  assert.deepEqual(footprintOf(cut), ["agent-org:src/a.ts"], "the empty name is no file");
-  const waiting = waitingOn(["agent-org:docs/unrelated.md"]);
+  assert.deepEqual(footprintOf(cut), ["atomaut:src/a.ts"], "the empty name is no file");
+  const waiting = waitingOn(["atomaut:docs/unrelated.md"]);
   assert.equal(overlapWait(waiting, [cut, waiting]), null, "a path it was not listed in is not held: the files past the list are unknown, not untouched");
   assert.equal(cutListNote(waiting, [cut, waiting]), "APP-1 #3 lists only part of its changed files, so a clash in the rest shows only as a conflict on the pull request.");
-  const overlapping = waitingOn(["agent-org:src/a.ts"]);
+  const overlapping = waitingOn(["atomaut:src/a.ts"]);
   assert.deepEqual(overlapWait(overlapping, [cut, overlapping]), { key: "APP-1", pull: "3", path: "src/a.ts", overlaps: [{ path: "src/a.ts", folderOf: null, folder: null }] }, "a file it lists still holds the run");
   assert.equal(cutListNote(overlapping, [cut, overlapping]), cutListNote(waiting, [cut, waiting]), "the note is the same whatever the path");
   assert.equal(overlapWait(waitingOn(["nbl-ui-netbox:docs/unrelated.md"]), [cut]), null, "another repository is not");
   assert.equal(cutListNote(waitingOn(["nbl-ui-netbox:docs/unrelated.md"]), [cut]), null, "and its cut list is no note for that repository");
   assert.equal(cutListNote(waitingOn([]), [cut]), null, "a run with no paths declared has no note");
-  assert.equal(cutListNote(waitingOn(["agent-org:.acceptance/admin~a11-2.md"]), [cut]), null, "a run whose paths are only scaffolding contests nothing, so it has no note");
-  assert.equal(pathsOverlap("agent-org:", "agent-org:src/a.ts"), false, "an empty name is no path, so it overlaps nothing");
+  assert.equal(cutListNote(waitingOn(["atomaut:.acceptance/admin~a11-2.md"]), [cut]), null, "a run whose paths are only scaffolding contests nothing, so it has no note");
+  assert.equal(pathsOverlap("atomaut:", "atomaut:src/a.ts"), false, "an empty name is no path, so it overlaps nothing");
 });
 
 test("A11-117: a run's footprint and its hold leave out the scaffolding of .acceptance/ and .changeset/, in the plan and in its pull requests, and keep the source", () => {
   const url = "https://github.com/a11ign/agent-org/pull/4";
   const run = holderOf("APP-1", {
     phase: "finished",
-    paths: ["agent-org:.acceptance/", "agent-org:.acceptance/admin~a11-1.md", "agent-org:.changeset/", "agent-org:.changeset/brave-fox.md", "agent-org:src/a.ts", "agent-org:docs/.acceptance/x.md"],
+    paths: ["atomaut:.acceptance/", "atomaut:.acceptance/admin~a11-1.md", "atomaut:.changeset/", "atomaut:.changeset/brave-fox.md", "atomaut:src/a.ts", "atomaut:docs/.acceptance/x.md"],
     outcome: { kind: "draft-pr", prs: [pulled(url)] }, pullFiles: { [url]: [".acceptance/admin~a11-1.md", ".changeset/brave-fox.md", "src/b.ts"] },
   });
-  assert.deepEqual(footprintOf(run), ["agent-org:src/a.ts", "agent-org:docs/.acceptance/x.md", "agent-org:src/b.ts"], "only the scaffolding at the root is left out");
-  const scaffoldOnly = waitingOn([".acceptance/", ".changeset/", ".acceptance/admin~a11-2.md", ".changeset/calm-owl.md"].map((path) => `agent-org:${path}`));
+  assert.deepEqual(footprintOf(run), ["atomaut:src/a.ts", "atomaut:docs/.acceptance/x.md", "atomaut:src/b.ts"], "only the scaffolding at the root is left out");
+  const scaffoldOnly = waitingOn([".acceptance/", ".changeset/", ".acceptance/admin~a11-2.md", ".changeset/calm-owl.md"].map((path) => `atomaut:${path}`));
   assert.equal(overlapWait(scaffoldOnly, [run, scaffoldOnly]), null, "a run whose paths are only scaffolding is not held, though the other run holds the same directories");
-  assert.equal(overlapWait(waitingOn(["agent-org:.acceptance/admin~a11-1.md"]), [run]), null, "a ticket's own file is not held, though the other run listed it");
-  assert.equal(overlapWait(waitingOn(["agent-org:src/b.ts"]), [run])?.path, "src/b.ts", "a source file a pull request changes holds the run that touches it");
+  assert.equal(overlapWait(waitingOn(["atomaut:.acceptance/admin~a11-1.md"]), [run]), null, "a ticket's own file is not held, though the other run listed it");
+  assert.equal(overlapWait(waitingOn(["atomaut:src/b.ts"]), [run])?.path, "src/b.ts", "a source file a pull request changes holds the run that touches it");
 });
 
 test("A11-117: the board and the Region read one list of scaffolding directories, and the Region still exempts each of them", () => {
@@ -1113,48 +1113,48 @@ test("A11-117: the board and the Region read one list of scaffolding directories
 
 test("A11-117: a shared file a run lists still holds the run beside it, and the note names that file", () => {
   const url = "https://github.com/a11ign/agent-org/pull/7";
-  const live = holderOf("APP-1", { phase: "finished", paths: ["agent-org:eslint.config.ts"], outcome: { kind: "draft-pr", prs: [pulled(url)] }, pullFiles: { [url]: [] } });
-  const waiting = waitingOn(["agent-org:eslint.config.ts"]);
+  const live = holderOf("APP-1", { phase: "finished", paths: ["atomaut:eslint.config.ts"], outcome: { kind: "draft-pr", prs: [pulled(url)] }, pullFiles: { [url]: [] } });
+  const waiting = waitingOn(["atomaut:eslint.config.ts"]);
   assert.equal(waitNote(waiting, [live, waiting]), "Waits on APP-1 #7: both touch eslint.config.ts");
   assert.equal(runStatus(waiting, [live, waiting]), "blocked");
 });
 
 test("A11-117: two tickets that each list .acceptance/, .changeset/ and eslint.config.ts are held only by the shared file, and the note names it", () => {
   const url = "https://github.com/a11ign/agent-org/pull/7";
-  const paths = ["agent-org:.acceptance/", "agent-org:.changeset/", "agent-org:eslint.config.ts"];
+  const paths = ["atomaut:.acceptance/", "atomaut:.changeset/", "atomaut:eslint.config.ts"];
   const live = holderOf("APP-1", { phase: "finished", paths, outcome: { kind: "draft-pr", prs: [pulled(url)] }, pullFiles: { [url]: [] } });
   const waiting = waitingOn(paths);
   assert.equal(waitNote(waiting, [live, waiting]), "Waits on APP-1 #7: both touch eslint.config.ts", "named as the shared file, never the directory");
   assert.equal(runStatus(waiting, [live, waiting]), "blocked");
-  const unshared = waitingOn(["agent-org:.acceptance/", "agent-org:.changeset/", "agent-org:src/a.ts"]);
+  const unshared = waitingOn(["atomaut:.acceptance/", "atomaut:.changeset/", "atomaut:src/a.ts"]);
   assert.equal(waitNote(unshared, [live, unshared]), null, "the same directories and no shared file: it starts");
 });
 
 test("A11-82: a run's footprint is its plan's paths and the files each open pull request changes, in that pull request's repository", () => {
   const run = holderOf("APP-1", {
-    phase: "finished", paths: ["agent-org:src/a.ts"], outcome: { kind: "draft-pr", prs: [pulled("https://github.com/a11ign/agent-org/pull/9"), pulled("https://github.com/a11ign/lab/pull/3", "lab")] },
+    phase: "finished", paths: ["atomaut:src/a.ts"], outcome: { kind: "draft-pr", prs: [pulled("https://github.com/a11ign/agent-org/pull/9"), pulled("https://github.com/a11ign/lab/pull/3", "lab")] },
     pullStates: {}, pullFiles: { "https://github.com/a11ign/agent-org/pull/9": ["src/b.ts"], "https://github.com/a11ign/lab/pull/3": ["x.ts"] },
   });
-  assert.deepEqual(footprintOf(run), ["agent-org:src/a.ts", "agent-org:src/b.ts", "lab:x.ts"]);
+  assert.deepEqual(footprintOf(run), ["atomaut:src/a.ts", "atomaut:src/b.ts", "lab:x.ts"]);
   const merged = { ...run, pullStates: { "https://github.com/a11ign/agent-org/pull/9": "merged" as const } };
-  assert.deepEqual(footprintOf(merged), ["agent-org:src/a.ts", "lab:x.ts"], "a merged pull request's files no longer count");
+  assert.deepEqual(footprintOf(merged), ["atomaut:src/a.ts", "lab:x.ts"], "a merged pull request's files no longer count");
 });
 
 test("A11-82: a queued run waits on a path a live run holds in its repository, names it, and starts once nothing holds it", () => {
-  const live = holderOf("APP-1", { phase: "running", paths: ["agent-org:src/ticket-mode/"] });
-  const waiting = waitingOn(["agent-org:src/ticket-mode/pool.ts"]);
+  const live = holderOf("APP-1", { phase: "running", paths: ["atomaut:src/ticket-mode/"] });
+  const waiting = waitingOn(["atomaut:src/ticket-mode/pool.ts"]);
   assert.deepEqual(overlapWait(waiting, [live, waiting]), { key: "APP-1", pull: null, path: "src/ticket-mode/pool.ts", overlaps: [{ path: "src/ticket-mode/pool.ts", folderOf: "APP-1", folder: "src/ticket-mode/" }] });
   assert.equal(runStatus(waiting, [live, waiting]), "blocked");
   assert.equal(waitNote(waiting, [live, waiting]), "Waits on APP-1: both touch src/ticket-mode/pool.ts; a folder claim, not a shared file: narrow APP-1's `src/ticket-mode/` in its plan");
   assert.equal(overlapWait(waiting, [waiting]), null, "a queued run holds nothing");
   assert.equal(runStatus(waiting, [waiting]), "queued");
-  const other = waitingOn(["agent-org:src/ticket-port/a.ts"]);
+  const other = waitingOn(["atomaut:src/ticket-port/a.ts"]);
   assert.equal(overlapWait(other, [live, other]), null, "a path it does not share does not wait");
 });
 
 test("A11-82: a finished run holds its footprint while its pull request is open, with the number the reason names, and frees it once the pull request merges", () => {
   const url = "https://github.com/a11ign/agent-org/pull/1736";
-  const { hold: draft, wait: waiting } = holdAndWait(url, "agent-org:src/ticket-mode/pool.ts", []);
+  const { hold: draft, wait: waiting } = holdAndWait(url, "atomaut:src/ticket-mode/pool.ts", []);
   assert.equal(waitNote(waiting, [draft, waiting]), "Waits on APP-1 #1736: both touch src/ticket-mode/pool.ts");
   const merged = { ...draft, pullStates: { [url]: "merged" as const } };
   assert.equal(overlapWait(waiting, [merged, waiting]), null);
@@ -1165,16 +1165,16 @@ test("A11-82: a finished run holds its footprint while its pull request is open,
 
 test("A11-82: a run whose ticket ended holds nothing, and a queued review round holds the paths of the pull request it continues", () => {
   const url = "https://github.com/a11ign/agent-org/pull/2";
-  const waiting = waitingOn(["agent-org:src/a.ts"]);
-  const canceled = holderOf("APP-1", { phase: "finished", paths: ["agent-org:src/a.ts"], trackerState: "canceled", outcome: { kind: "draft-pr", prs: [pulled(url)] }, pullStates: {} });
+  const waiting = waitingOn(["atomaut:src/a.ts"]);
+  const canceled = holderOf("APP-1", { phase: "finished", paths: ["atomaut:src/a.ts"], trackerState: "canceled", outcome: { kind: "draft-pr", prs: [pulled(url)] }, pullStates: {} });
   assert.equal(overlapWait(waiting, [canceled, waiting]), null, "a canceled ticket's run is done with its pull request, whatever GitHub says");
-  const round = holderOf("APP-1", { phase: "queued", paths: ["agent-org:src/a.ts"], review: [pulled(url)] });
+  const round = holderOf("APP-1", { phase: "queued", paths: ["atomaut:src/a.ts"], review: [pulled(url)] });
   assert.deepEqual(overlapWait(waiting, [round, waiting]), { key: "APP-1", pull: "2", path: "src/a.ts", overlaps: [{ path: "src/a.ts", folderOf: null, folder: null }] }, "a queued review round still has its pull request open");
 });
 
 test("A11-82: a run is not held by its own blockers, by a run that is blocked by it, or by a review round, planning run or unread plan", () => {
-  const live = holderOf("APP-1", { phase: "running", paths: ["agent-org:src/a.ts"] });
-  const shared = ["agent-org:src/a.ts"];
+  const live = holderOf("APP-1", { phase: "running", paths: ["atomaut:src/a.ts"] });
+  const shared = ["atomaut:src/a.ts"];
   assert.equal(overlapWait(waitingOn(shared, { blockers: [{ key: "APP-1", state: "started", status: "In Progress", pulls: {} }] }), [live]), null, "its own blocker");
   assert.equal(overlapWait(waitingOn(shared), [holderOf("APP-1", { phase: "running", paths: shared, blockers: [{ key: "APP-2", state: "unstarted", status: "Todo", pulls: {} }] })]), null,
     "a run that is blocked by it");
@@ -1297,12 +1297,12 @@ test("A11-172: one board warning covers every pull request that cannot be claime
   assert.equal(claimWarning([]), null);
   assert.equal(claimWarning([read(), read({ reviewing: true })]), null, "no claim problem, no warning");
   const refused = (reason: string) => read({ unclaimed: { reason, started: false } });
-  assert.equal(claimWarning([refused(FORBIDDEN), refused(FORBIDDEN), refused(FORBIDDEN), read()]), `Reviews cannot be claimed on GitHub: ${FORBIDDEN} (3 pull requests). Run agent-org doctor.`);
-  assert.equal(claimWarning([refused(FORBIDDEN)]), `Reviews cannot be claimed on GitHub: ${FORBIDDEN} (1 pull request). Run agent-org doctor.`);
-  assert.equal(claimWarning([refused(FORBIDDEN), refused("gh: HTTP 502")]), `Reviews cannot be claimed on GitHub: ${FORBIDDEN}; gh: HTTP 502 (2 pull requests). Run agent-org doctor.`);
+  assert.equal(claimWarning([refused(FORBIDDEN), refused(FORBIDDEN), refused(FORBIDDEN), read()]), `Reviews cannot be claimed on GitHub: ${FORBIDDEN} (3 pull requests). Run atomaut doctor.`);
+  assert.equal(claimWarning([refused(FORBIDDEN)]), `Reviews cannot be claimed on GitHub: ${FORBIDDEN} (1 pull request). Run atomaut doctor.`);
+  assert.equal(claimWarning([refused(FORBIDDEN), refused("gh: HTTP 502")]), `Reviews cannot be claimed on GitHub: ${FORBIDDEN}; gh: HTTP 502 (2 pull requests). Run atomaut doctor.`);
   const alone = read({ reviewing: true, unclaimed: { reason: FORBIDDEN, started: true } });
-  assert.equal(claimWarning([alone, alone]), `Reviews start without a claim on GitHub: ${FORBIDDEN} (2 pull requests); no other instance is seen. Run agent-org doctor.`);
-  assert.equal(claimWarning([alone, refused(FORBIDDEN)]), `Reviews cannot be claimed on GitHub: ${FORBIDDEN} (1 pull request). Reviews start without a claim on GitHub: ${FORBIDDEN} (1 pull request); no other instance is seen. Run agent-org doctor.`, "still one line when a second instance appears while one reviewer runs without a claim");
+  assert.equal(claimWarning([alone, alone]), `Reviews start without a claim on GitHub: ${FORBIDDEN} (2 pull requests); no other instance is seen. Run atomaut doctor.`);
+  assert.equal(claimWarning([alone, refused(FORBIDDEN)]), `Reviews cannot be claimed on GitHub: ${FORBIDDEN} (1 pull request). Reviews start without a claim on GitHub: ${FORBIDDEN} (1 pull request); no other instance is seen. Run atomaut doctor.`, "still one line when a second instance appears while one reviewer runs without a claim");
 });
 
 test("A11-119: a verdict on the current head says so before a verdict on an earlier one, and a reviewer live beats both", () => {
@@ -1809,81 +1809,81 @@ test("A11-302: the person's list shows no board or agent check, however old, and
 // A11-175: a run on one step of a multi-step plan holds that step's paths and its open pull requests' files, not the whole plan's. A11-160 (step 3 of 9) held every path its nine steps name, so A11-173 and
 // A11-174 sat Blocked on pool-settle.ts and safety-prompt.ts, which its open pull request does not touch.
 const STEP_PULL = "https://github.com/a11ign/agent-org/pull/1824";
-const PLAN_PATHS = ["agent-org:src/", "agent-org:plugins/", "agent-org:docs/gh-call-baseline.json"];
+const PLAN_PATHS = ["atomaut:src/", "atomaut:plugins/", "atomaut:docs/gh-call-baseline.json"];
 const STEP_3_FILES = ["plugins/github/reviews.ts", "src/ticket-mode/reviewer-port.ts"];
 /** A11-160 as it stood: finished on step 3 with its pull request open, its plan's paths the whole nine steps'. */
 const stepThree = (patch: Partial<ViewEntry> = {}) => holderOf("A11-160", { phase: "finished", paths: PLAN_PATHS, partial: "step 3 of 9: reviews, checks and the verdict door", outcome: { kind: "ready-pr", prs: [pulled(STEP_PULL)] },
   pullFiles: { [STEP_PULL]: STEP_3_FILES }, ...patch });
 
 test("A11-175: a finished step-3 run holds its step's paths and its pull request's files, not the plan's", () => {
-  const run = stepThree({ stepPaths: { "2": ["agent-org:plugins/identity/"], "3": ["agent-org:plugins/github/", "agent-org:src/ticket-mode/reviewer-port.ts"], "4": ["agent-org:src/ticket-port/"] } });
-  assert.deepEqual(footprintOf(run), ["agent-org:plugins/github/", "agent-org:src/ticket-mode/reviewer-port.ts", "agent-org:plugins/github/reviews.ts", "agent-org:src/ticket-mode/reviewer-port.ts"]);
+  const run = stepThree({ stepPaths: { "2": ["atomaut:plugins/identity/"], "3": ["atomaut:plugins/github/", "atomaut:src/ticket-mode/reviewer-port.ts"], "4": ["atomaut:src/ticket-port/"] } });
+  assert.deepEqual(footprintOf(run), ["atomaut:plugins/github/", "atomaut:src/ticket-mode/reviewer-port.ts", "atomaut:plugins/github/reviews.ts", "atomaut:src/ticket-mode/reviewer-port.ts"]);
   for (const file of ["src/ticket-mode/pool-settle.ts", "src/ticket-mode/safety-prompt.ts", "plugins/identity/gh.ts", "src/ticket-port/port.ts"]) {
-    const waiting = waitingOn([`agent-org:${file}`], { ticket: { key: "A11-173" } });
+    const waiting = waitingOn([`atomaut:${file}`], { ticket: { key: "A11-173" } });
     assert.equal(overlapWait(waiting, [run, waiting]), null, `${file} is another step's, or no step's: not held`);
     assert.equal(runStatus(waiting, [run, waiting]), "queued");
   }
-  const sharing = waitingOn(["agent-org:plugins/github/pull-feedback.ts"], { ticket: { key: "A11-173" } });
+  const sharing = waitingOn(["atomaut:plugins/github/pull-feedback.ts"], { ticket: { key: "A11-173" } });
   assert.deepEqual(overlapWait(sharing, [run, sharing]), { key: "A11-160", pull: "1824", path: "plugins/github/pull-feedback.ts", overlaps: [{ path: "plugins/github/pull-feedback.ts", folderOf: "A11-160", folder: "plugins/github/" }] }, "a file in its step's directory still holds");
-  const touched = waitingOn(["agent-org:src/ticket-mode/reviewer-port.ts"], { ticket: { key: "A11-173" } });
+  const touched = waitingOn(["atomaut:src/ticket-mode/reviewer-port.ts"], { ticket: { key: "A11-173" } });
   assert.equal(overlapWait(touched, [run, touched])?.key, "A11-160", "and so does a file its pull request changes");
 });
 
 test("A11-175: a step with no paths of its own holds only its open pull request's files, as A11-160's does, whose plan numbers its steps as table rows", () => {
   const run = stepThree();
-  assert.deepEqual(footprintOf(run), ["agent-org:plugins/github/reviews.ts", "agent-org:src/ticket-mode/reviewer-port.ts"], "no new read of its plan: its partial names the step, and its pull request is open");
+  assert.deepEqual(footprintOf(run), ["atomaut:plugins/github/reviews.ts", "atomaut:src/ticket-mode/reviewer-port.ts"], "no new read of its plan: its partial names the step, and its pull request is open");
   for (const file of ["src/ticket-mode/pool-settle.ts", "src/ticket-mode/safety-prompt.ts"]) {
-    const waiting = waitingOn([`agent-org:${file}`], { ticket: { key: file.includes("settle") ? "A11-173" : "A11-174" } });
+    const waiting = waitingOn([`atomaut:${file}`], { ticket: { key: file.includes("settle") ? "A11-173" : "A11-174" } });
     assert.equal(overlapWait(waiting, [run, waiting]), null, `${file}: the pull request does not touch it, so the chairman need not press Start`);
     assert.equal(waitNote(waiting, [run, waiting]), null);
   }
-  const touching = waitingOn(["agent-org:src/ticket-mode/reviewer-port.ts"]);
+  const touching = waitingOn(["atomaut:src/ticket-mode/reviewer-port.ts"]);
   assert.deepEqual(overlapWait(touching, [run, touching]), { key: "A11-160", pull: "1824", path: "src/ticket-mode/reviewer-port.ts", overlaps: [{ path: "src/ticket-mode/reviewer-port.ts", folderOf: null, folder: null }] });
   const unread = stepThree({ pullFiles: undefined });
   assert.deepEqual(footprintOf(unread), [], "a pull request whose files are not read holds none by name");
-  const waiting = waitingOn(["agent-org:src/ticket-mode/pool-settle.ts"]);
+  const waiting = waitingOn(["atomaut:src/ticket-mode/pool-settle.ts"]);
   assert.deepEqual(overlapWait(waiting, [unread, waiting]), { key: "A11-160", pull: "1824", path: null, overlaps: [] }, "but its repository is held until a watch reads them (A11-125)");
   const review = stepThree({ phase: "queued", review: [pulled(STEP_PULL)] });
   assert.deepEqual(footprintOf(review), footprintOf(run), "a review round of the step holds the same");
   const merged = stepThree({ pullStates: { [STEP_PULL]: "merged" } });
   assert.deepEqual(footprintOf(merged), PLAN_PATHS, "a step whose pull request is merged has none open: its footprint is the plan's, and it holds nothing since it is not holding (finished, no pull request open)");
-  const mergedWaiting = waitingOn(["agent-org:src/ticket-mode/reviewer-port.ts"]);
+  const mergedWaiting = waitingOn(["atomaut:src/ticket-mode/reviewer-port.ts"]);
   assert.equal(overlapWait(mergedWaiting, [merged, mergedWaiting]), null);
 });
 
 test("A11-175: a review round on a step's open pull request holds that pull request's files, queued or running, and not the whole plan: the incident's A11-173 and A11-174 stay free while the round answers the reviewer", () => {
   const round = stepThree({ phase: "queued", review: [pulled(STEP_PULL)] });
   const running = stepThree({ phase: "running", review: [pulled(STEP_PULL)] });
-  const files = ["agent-org:plugins/github/reviews.ts", "agent-org:src/ticket-mode/reviewer-port.ts"];
+  const files = ["atomaut:plugins/github/reviews.ts", "atomaut:src/ticket-mode/reviewer-port.ts"];
   assert.deepEqual([footprintOf(round), footprintOf(running)], [files, files]);
-  const waiting = waitingOn(["agent-org:src/ticket-mode/pool-settle.ts"], { ticket: { key: "A11-173" } });
+  const waiting = waitingOn(["atomaut:src/ticket-mode/pool-settle.ts"], { ticket: { key: "A11-173" } });
   assert.equal(overlapWait(waiting, [running, waiting]), null);
 });
 
 test("A11-175: a running step with no paths and no pull request holds the whole plan, and so does a worker that is still going with a pull request open", () => {
   const running = holderOf("A11-160", { phase: "running", paths: PLAN_PATHS, steps: [{ step: 1, of: 9, prs: [] }, { step: 2, of: 9, prs: [] }] });
   assert.deepEqual(footprintOf(running), PLAN_PATHS, "step 3 is running and its files are unknown (A11-125)");
-  const waiting = waitingOn(["agent-org:src/ticket-mode/pool-settle.ts"]);
+  const waiting = waitingOn(["atomaut:src/ticket-mode/pool-settle.ts"]);
   assert.equal(overlapWait(waiting, [running, waiting])?.key, "A11-160");
   const going = { ...running, outcome: { kind: "ready-pr", prs: [pulled(STEP_PULL)] } as ViewEntry["outcome"], pullFiles: { [STEP_PULL]: STEP_3_FILES } };
-  assert.deepEqual(footprintOf(going), [...PLAN_PATHS, "agent-org:plugins/github/reviews.ts", "agent-org:src/ticket-mode/reviewer-port.ts"], "its worker may push more files than the pull request has now");
+  assert.deepEqual(footprintOf(going), [...PLAN_PATHS, "atomaut:plugins/github/reviews.ts", "atomaut:src/ticket-mode/reviewer-port.ts"], "its worker may push more files than the pull request has now");
   const single = holderOf("APP-1", { phase: "finished", paths: PLAN_PATHS, outcome: { kind: "ready-pr", prs: [pulled(STEP_PULL)] }, pullFiles: { [STEP_PULL]: STEP_3_FILES } });
-  assert.deepEqual(footprintOf(single), [...PLAN_PATHS, "agent-org:plugins/github/reviews.ts", "agent-org:src/ticket-mode/reviewer-port.ts"], "a run that is no step of a plan holds what it always held");
+  assert.deepEqual(footprintOf(single), [...PLAN_PATHS, "atomaut:plugins/github/reviews.ts", "atomaut:src/ticket-mode/reviewer-port.ts"], "a run that is no step of a plan holds what it always held");
 });
 
 test("A11-175: a running step holds its step's paths, from the steps merged before it, and step 1 is the step of a plan whose sections list paths", () => {
-  const stepPaths = { "1": ["agent-org:src/a/"], "2": ["agent-org:src/b/"], "3": ["agent-org:src/c/"] };
-  assert.deepEqual(footprintOf(holderOf("APP-1", { phase: "running", paths: PLAN_PATHS, stepPaths, steps: [{ step: 1, of: 3, prs: [] }, { step: 2, of: 3, prs: [] }] })), ["agent-org:src/c/"]);
-  assert.deepEqual(footprintOf(holderOf("APP-1", { phase: "running", paths: PLAN_PATHS, stepPaths })), ["agent-org:src/a/"], "no step merged and none declared: the first");
+  const stepPaths = { "1": ["atomaut:src/a/"], "2": ["atomaut:src/b/"], "3": ["atomaut:src/c/"] };
+  assert.deepEqual(footprintOf(holderOf("APP-1", { phase: "running", paths: PLAN_PATHS, stepPaths, steps: [{ step: 1, of: 3, prs: [] }, { step: 2, of: 3, prs: [] }] })), ["atomaut:src/c/"]);
+  assert.deepEqual(footprintOf(holderOf("APP-1", { phase: "running", paths: PLAN_PATHS, stepPaths })), ["atomaut:src/a/"], "no step merged and none declared: the first");
   assert.deepEqual(footprintOf(holderOf("APP-1", { phase: "running", paths: PLAN_PATHS, stepPaths, steps: [{ step: 3, of: 3, prs: [] }] })), PLAN_PATHS, "past the last section there is no step to hold: the plan's, as before");
 });
 
 test("A11-175: a queued later step contests only its step's paths, so it waits on nobody else in the plan's directories", () => {
-  const stepPaths = { "3": ["agent-org:plugins/github/"], "4": ["agent-org:src/ticket-port/"] };
+  const stepPaths = { "3": ["atomaut:plugins/github/"], "4": ["atomaut:src/ticket-port/"] };
   const later = (patch: Partial<ViewEntry> = {}) => waitingOn(PLAN_PATHS, { ticket: { key: "A11-160" }, stepPaths, steps: [{ step: 1, of: 9, prs: [] }, { step: 2, of: 9, prs: [] }], ...patch });
-  const other = holderOf("A11-190", { phase: "running", paths: ["agent-org:src/ticket-mode/pool.ts"] });
+  const other = holderOf("A11-190", { phase: "running", paths: ["atomaut:src/ticket-mode/pool.ts"] });
   assert.equal(overlapWait(later(), [other, later()]), null, "the whole plan's src/ would hold this run behind A11-190; its step 3 does not");
-  const alike = holderOf("A11-191", { phase: "running", paths: ["agent-org:plugins/github/reviews.ts"] });
+  const alike = holderOf("A11-191", { phase: "running", paths: ["atomaut:plugins/github/reviews.ts"] });
   assert.deepEqual(overlapWait(later(), [alike, later()]), { key: "A11-191", pull: null, path: "plugins/github/", overlaps: [{ path: "plugins/github/reviews.ts", folderOf: "A11-160", folder: "plugins/github/" }] }, "and a holder of its step's path still holds it");
   assert.equal(overlapWait(later({ steps: [{ step: 1, of: 9, prs: [] }, { step: 2, of: 9, prs: [] }, { step: 3, of: 9, prs: [] }] }), [alike]), null, "step 4 contests step 4's paths, not step 3's");
   const noPaths = later({ stepPaths: undefined });

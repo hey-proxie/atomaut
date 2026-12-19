@@ -3,7 +3,7 @@
  * AN ORG HOST'S `agent-org` LAUNCHER RUNS THE INSTALLED TOOL (A11-285).
  *
  * host.json's `tool` is a checkout that `update-tool` moves, while every unit runs `<agent-org home>/tool/current`. A launcher rendered with the checkout was a second version of the tool on every
- * agent's PATH, and the doctor's `agent-org command` row would fail on that host for good. So `@@tool@@` renders as `current` when this machine has one, and as host.json's `tool` when it has not.
+ * agent's PATH, and the doctor's `atomaut command` row would fail on that host for good. So `@@tool@@` renders as `current` when this machine has one, and as host.json's `tool` when it has not.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -18,7 +18,7 @@ const { homeHostConfig } = await import("../host-config.ts");
 const { launcherText } = await import("../install/launcher.ts");
 
 /** The launcher's text for a host whose home is `home` and whose `tool` is `checkout`, with no `AGENT_ORG_HOME`, so the install is `<home>/.agent-org`. */
-const rendered = (home: string, checkout: string): string | null => shippedScriptText("agent-org", { host: { ...homeHostConfig(), home, tool: checkout }, env: {} } as never);
+const rendered = (home: string, checkout: string): string | null => shippedScriptText("atomaut", { host: { ...homeHostConfig(), home, tool: checkout }, env: {} } as never);
 
 test("@@tool@@ renders as the current link when this machine has an installed tool", () => {
   const home = tmpDir("launcher-render-");
@@ -54,7 +54,7 @@ function installTool(agentOrgHome: string): string {
 
 /** The launcher for a host whose agent-org home is `agentOrgHome` (named by `AGENT_ORG_HOME`, as an org host that is not at `~/.agent-org` does). */
 const renderedIn = (agentOrgHome: string): string => {
-  const text = shippedScriptText("agent-org", { host: { ...homeHostConfig(), home: tmpDir("launcher-render-home-"), tool: "/checkout" }, env: { AGENT_ORG_HOME: agentOrgHome } } as never);
+  const text = shippedScriptText("atomaut", { host: { ...homeHostConfig(), home: tmpDir("launcher-render-home-"), tool: "/checkout" }, env: { AGENT_ORG_HOME: agentOrgHome } } as never);
   assert.ok(text !== null, "the launcher is rendered");
   return text;
 };

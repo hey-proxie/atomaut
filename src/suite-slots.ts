@@ -32,7 +32,7 @@
 // **A RUNNER IS NOT THIS HOST.** With `CI` set the command runs as it is: no slot and no renice.
 //
 // THE TWO ENTRY POINTS: `pnpm run verify` (the project's `scripts/verify.mjs` calls {@link runUnderSlot} on ITSELF, so the whole run takes one slot however many steps it runs beside each
-// other), and the full agent-org suite, `node src/suite-slots.ts suite`, which did not exist as one command. `node src/suite-slots.ts run -- <command>` is the same for any other full run. An rstest run of this repository takes its slot from its own config instead (`src/suite-slot-hold.ts`, HEY-55).
+// other), and the full atomaut suite, `node src/suite-slots.ts suite`, which did not exist as one command. `node src/suite-slots.ts run -- <command>` is the same for any other full run. An rstest run of this repository takes its slot from its own config instead (`src/suite-slot-hold.ts`, HEY-55).
 
 import { spawn, type ChildProcess } from "node:child_process";
 import { accessSync, appendFileSync, constants, mkdirSync, readFileSync } from "node:fs";
@@ -162,17 +162,17 @@ export const insideSlot = (env: Record<string, string | undefined> = process.env
 
 /** The root of this repository's checkout: where the full suite's globs are relative to. */
 const TOOL_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-/** The full agent-org suite, as CI's `gate` runs it: every test file, one `node --test`. */
+/** The full atomaut suite, as CI's `gate` runs it: every test file, one `node --test`. */
 export const SUITE_COMMAND = Object.freeze({ command: process.execPath, args: ["--test", "src/**/*.test.ts"], cwd: TOOL_ROOT });
 
-const USAGE = "usage: node src/suite-slots.ts suite                     (the full agent-org suite, in a slot)\n"
+const USAGE = "usage: node src/suite-slots.ts suite                     (the full atomaut suite, in a slot)\n"
   + "       node src/suite-slots.ts run [--label=<text>] -- <command> [args...]   (any full run, in a slot)\n";
 
 /** @param {string[]} argv @returns {Promise<number>} the exit code */
 export async function main(argv: string[]): Promise<number> {
   const [sub, ...rest] = argv;
   try {
-    if (sub === "suite" && rest.length === 0) return await runUnderSlot({ ...SUITE_COMMAND, label: "agent-org suite" });
+    if (sub === "suite" && rest.length === 0) return await runUnderSlot({ ...SUITE_COMMAND, label: "atomaut suite" });
     const split = rest.indexOf("--");
     if (sub === "run" && split >= 0 && rest[split + 1] !== undefined) {
       const label = rest.slice(0, split).find((flag) => flag.startsWith("--label="))?.slice("--label=".length);

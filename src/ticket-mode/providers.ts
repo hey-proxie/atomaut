@@ -10,7 +10,7 @@
 // ONE PLUGIN PER CONCERN. A block names one plugin, so at most one is enabled for a concern. Exactly one tracker and one code host must be enabled: `enabled: false`
 // on either is refused by name. For the publisher, the reviewer and the exposure, `enabled: false` reads as no plugin (`none`, no reviewer, loopback only).
 //
-// A PLUGIN THE LOADER WOULD REFUSE IS REFUSED HERE, AT START. A contract major this agent-org does not read, and (while core still runs a concern's built-in) any plugin
+// A PLUGIN THE LOADER WOULD REFUSE IS REFUSED HERE, AT START. A contract major this atomaut does not read, and (while core still runs a concern's built-in) any plugin
 // but that built-in, are refused naming the plugin and the fix, so a host file never says one thing while core does another.
 //
 // EACH PROVIDER READS ITS OWN BLOCK, AND ITS OWN ALIASES. An alias is an old key this release still reads for a setting of a block (A11-143
@@ -138,7 +138,7 @@ export function providersOfText(text: string | null, catalog: Catalog = defaultC
 /**
  * Each block's plugin and settings, and each old key still read, from the parsed host file. PURE: the caller reads and parses the file, and `catalog` is the
  * registry's (this checkout's, unless a test passes its own). Refused by name: a block that is not one of the five, a plugin that is not one of its concern's, one
- * whose contract major this agent-org does not read, one core is pinned off, a setting its plugin does not declare, `enabled: false` on the tracker or the code
+ * whose contract major this atomaut does not read, one core is pinned off, a setting its plugin does not declare, `enabled: false` on the tracker or the code
  * host, and a block and an alias that name one setting with different values.
  */
 export function resolveProviders(host: unknown, catalog: Catalog = defaultCatalog()): Providers {
@@ -209,7 +209,7 @@ function choose({ own, alias, newAt, same = sameValue }: Choice, read: AliasRead
 
 /**
  * A block's plugin, refused by name unless the block is an object that names a plugin of its concern (or `none`, for a publisher or reviewer), that a refused package
- * is not, that this agent-org may enable (its contract major is read, and core is not pinned to another), and takes no setting it does not declare. Absent is
+ * is not, that this atomaut may enable (its contract major is read, and core is not pinned to another), and takes no setting it does not declare. Absent is
  * undefined, so the caller says whether the default or an alias applies.
  */
 function providerOf(block: ProviderBlock, value: unknown, catalog: Catalog): Named | undefined {

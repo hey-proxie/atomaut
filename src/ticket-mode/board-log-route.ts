@@ -1,7 +1,7 @@
 // @ts-check
 // module: the board's own log lines for a person (A11-478) -- `GET /api/board-log?since=<epoch ms>&kind=<kind>`
 //
-// READ ONLY. `agent-org mcp`'s `board_log` reads here; the route answers `readBoardLog` (`board-log.ts`), which reads the instance's and the watchdog's lines from the journal or the launchd log files. A `since` that is
+// READ ONLY. `atomaut mcp`'s `board_log` reads here; the route answers `readBoardLog` (`board-log.ts`), which reads the instance's and the watchdog's lines from the journal or the launchd log files. A `since` that is
 // not a time, or more than {@link MAX_BACK_MS} back, and a kind that is not one of `LOG_KINDS`, are refused with a 400, so one call never reads the whole journal; a log that cannot be read is a 502 that names the
 // command, never an empty log. The ticket hook refuses this path to every run (`BOARD_HOST_ROUTE_REFUSAL`), as it does every route in `mcp-routes.ts`.
 import { isLogKind, LOG_KINDS } from "./board-log-kinds.ts";

@@ -1,7 +1,7 @@
 // @ts-check
 /**
  * The readings source of the board's signals (A11-548). Every {@link READ_EVERY_MS}, at a tracker refresh, it reads each reading there is: the `board-reading` artifact of every repository the board serves (code host contract 4.8,
- * `readArtifactFile`), and every `*.json` in `<stateDir>/readings/`, which `agent-org reading:put` writes for a reading a project builds on the host. Each valid reading is told to the chairman once (`announce.ts`), kept as the
+ * `readArtifactFile`), and every `*.json` in `<stateDir>/readings/`, which `atomaut reading:put` writes for a reading a project builds on the host. Each valid reading is told to the chairman once (`announce.ts`), kept as the
  * latest period of its name (`state.ts`), and a target missed in two periods running is written as one `target-missed` signal (`../board-signals/store.ts`), which `needs_attention` lists. The source replaces its whole list at each
  * read, so a target met in the next period clears its signal.
  *

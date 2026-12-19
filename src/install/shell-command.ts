@@ -1,8 +1,8 @@
 // @ts-check
-// module: what the person's shell runs when they type `agent-org`, and whether that is the installed tool (A11-285)
+// module: what the person's shell runs when they type `atomaut`, and whether that is the installed tool (A11-285)
 //
-// On 2026-10-25 `agent-org` was an alias in `~/.zshrc` to a checkout at v0.276.0, the installed tool was v0.304.1, and `agent-org update` run by hand ran the stale code. Doctor, `command:check`,
-// `install.sh` and `onboard` all ask the same question, so it is answered here once: READ what the login shell runs (`$SHELL -lic 'type agent-org'`: an alias, a function or a file on PATH),
+// On 2026-10-25 `agent-org` was an alias in `~/.zshrc` to a checkout at v0.276.0, the installed tool was v0.304.1, and `atomaut update` run by hand ran the stale code. Doctor, `command:check`,
+// `install.sh` and `onboard` all ask the same question, so it is answered here once: READ what the login shell runs (`$SHELL -lic 'type atomaut'`: an alias, a function or a file on PATH),
 // find the copy of the tool that names, and JUDGE it. Reading is impure and judging is not, so a test drives every verdict with a value.
 //
 // THE INSTALLED TOOL COUNTS ONLY WHEN REACHED THROUGH `<tool>/current`. An alias that names `versions/v0.306.0` runs the right code today and the wrong code after the next update, so it fails.
@@ -15,7 +15,7 @@ import { currentLink, toolDir } from "./tool-versions.ts";
 import { agentOrgHome, readOrNull, type Env } from "./paths.ts";
 import { hasTicketOnlyShape } from "../ticket-mode/ticket-only-shape.ts";
 
-export const COMMAND_CHECK_NAME = "agent-org command";
+export const COMMAND_CHECK_NAME = "atomaut command";
 
 /** The row: doctor's `Check`, restated here so this module (which `bin.ts` loads) does not import doctor's whole closure. */
 export type CommandCheck = Readonly<{ name: string; ok: boolean; detail: string; fix: string | null; warning?: true }>;
@@ -26,7 +26,7 @@ const MAX_LINKS = 8;
 /** Where a definition is: a start-up file and the 1-based line, or (for a file on PATH) the file alone. */
 export type Definition = Readonly<{ file: string; line: number | null }>;
 
-/** What the shell runs for `agent-org`. `launcher` is the file on PATH (or the one an alias names); `copyRoot` the root of the tool it ends in, when that could be told. */
+/** What the shell runs for `atomaut`. `launcher` is the file on PATH (or the one an alias names); `copyRoot` the root of the tool it ends in, when that could be told. */
 export type ShellReading =
   | Readonly<{ kind: "unreadable"; reason: string }>
   | Readonly<{ kind: "absent" }>
@@ -37,7 +37,7 @@ export type ShellReading =
 export type ShellDeps = Readonly<{
   env: Env;
   home: string;
-  /** Runs `<shell> -lic 'type agent-org'`: its text, or null when the shell could not be run or timed out. */
+  /** Runs `<shell> -lic 'type atomaut'`: its text, or null when the shell could not be run or timed out. */
   type: (shell: string) => string | null;
   read: (path: string) => string | null;
   /** A symlink's target, or null when `path` is not one. */
@@ -72,7 +72,7 @@ export function realShellDeps(env: Env, home: string, tool: string): ShellDeps {
 
 /** Runs the person's shell the way a terminal does, with no terminal: login and interactive start-up files are read, stdin is closed, and the answer is waited for ten seconds. */
 function typeInShell(shell: string, env: Env): string | null {
-  const result = spawnSync(shell, ["-lic", "type agent-org"], { encoding: "utf8", timeout: SHELL_TIMEOUT_MS, env: { ...env, TERM: "dumb" }, stdio: ["ignore", "pipe", "ignore"] });
+  const result = spawnSync(shell, ["-lic", "type atomaut"], { encoding: "utf8", timeout: SHELL_TIMEOUT_MS, env: { ...env, TERM: "dumb" }, stdio: ["ignore", "pipe", "ignore"] });
   return result.error !== undefined || result.stdout === "" ? null : result.stdout;
 }
 
@@ -83,24 +83,24 @@ type Said = Readonly<{ kind: "alias"; command: string } | { kind: "function"; bo
 
 const unquote = (text: string): string => text.trim().replace(/^[`'"]/, "").replace(/['"]$/, "");
 
-const ALIAS_LINE = /^\s*alias\s+(?:-\S+\s+)?agent-org=/;
-const FUNCTION_LINE = /^\s*(?:function\s+agent-org\b|agent-org\s*\(\s*\))/;
+const ALIAS_LINE = /^\s*alias\s+(?:-\S+\s+)?atomaut=/;
+const FUNCTION_LINE = /^\s*(?:function\s+atomaut\b|atomaut\s*\(\s*\))/;
 const SOURCE_LINE = /^\s*(?:source|\.)\s+(["']?)([^"'\s;]+)\1/;
 
 /**
- * What `agent-org` runs in the person's login shell, or why that could not be read. With `SHELL` unset, the first `agent-org` on PATH.
+ * What `atomaut` runs in the person's login shell, or why that could not be read. With `SHELL` unset, the first `atomaut` on PATH.
  */
 export function readShellCommand(deps: ShellDeps): ShellReading {
   const shell = deps.env.SHELL ?? "";
   if (shell === "") {
-    const found = deps.which("agent-org");
+    const found = deps.which("atomaut");
     return found === null ? { kind: "absent" } : readingOf({ kind: "file", path: found }, shell, deps);
   }
   const text = deps.type(shell);
-  if (text === null) return { kind: "unreadable", reason: `${shell} could not be asked what \`agent-org\` is (it did not answer within ${SHELL_TIMEOUT_MS / 1000} seconds, or could not start)` };
+  if (text === null) return { kind: "unreadable", reason: `${shell} could not be asked what \`atomaut\` is (it did not answer within ${SHELL_TIMEOUT_MS / 1000} seconds, or could not start)` };
   const said = parseSaid(text);
   if (said === "absent") return { kind: "absent" };
-  return said === null ? { kind: "unreadable", reason: `${shell} answered \`type agent-org\` with nothing this check understands: ${text.trim().split("\n").at(-1)}` } : readingOf(said, shell, deps);
+  return said === null ? { kind: "unreadable", reason: `${shell} answered \`type atomaut\` with nothing this check understands: ${text.trim().split("\n").at(-1)}` } : readingOf(said, shell, deps);
 }
 
 function readingOf(said: Said, shell: string, deps: ShellDeps): ShellReading {
@@ -161,7 +161,7 @@ export function findDefinition(shell: string, kind: "alias" | "function", deps: 
   return startupFiles(shell, deps).flatMap((file) => definitionsIn(file, kind, deps)).at(-1) ?? null;
 }
 
-/** Every definition of `agent-org` of this kind in `file` and the files it sources (one level deep), in reading order. */
+/** Every definition of `atomaut` of this kind in `file` and the files it sources (one level deep), in reading order. */
 function definitionsIn(file: string, kind: "alias" | "function", deps: ShellDeps, depth = 0): Definition[] {
   const lines = (deps.read(file) ?? "").split("\n");
   const found: Definition[] = [];
@@ -190,12 +190,12 @@ function bodyAt(defined: Definition | null, deps: ShellDeps): string {
   return lines.slice(0, end < 0 ? 1 : end + 1).join("\n");
 }
 
-/** The `agent-org is ...` line of `type`'s text, bash's wording and zsh's. Null when there is none (and `absent` when the shell says it found nothing). */
+/** The `atomaut is ...` line of `type`'s text, bash's wording and zsh's. Null when there is none (and `absent` when the shell says it found nothing). */
 function parseSaid(text: string): Said | "absent" | null {
   const lines = text.split("\n").map((line) => line.replace(/\r$/, ""));
-  const at = lines.findLastIndex((line) => line.startsWith("agent-org is "));
+  const at = lines.findLastIndex((line) => line.startsWith("atomaut is "));
   if (at < 0) return /not found/.test(text) ? "absent" : null;
-  const rest = lines[at].slice("agent-org is ".length);
+  const rest = lines[at].slice("atomaut is ".length);
   const alias = /^(?:an alias for|aliased to) (.*)$/.exec(rest);
   if (alias !== null) return { kind: "alias", command: unquote(alias[1]) };
   const fn = /^a (?:shell )?function(?: from (.+))?$/.exec(rest);
@@ -206,10 +206,10 @@ function parseSaid(text: string): Said | "absent" | null {
 
 /** What the judgement needs besides the reading. `devTool` is host.json's setting; `binDir` is where the shim lives. */
 export type ShellContext = Readonly<{ tool: string; binDir: string; devTool: string | null; home: string;
-  /** The host file declares a project: `agent-org host:install` owns the launcher in `binDir`, and onboard and `command:check` leave it to it. */
+  /** The host file declares a project: `atomaut host:install` owns the launcher in `binDir`, and onboard and `command:check` leave it to it. */
   orgHost: boolean }>;
 
-const TYPE_FIX = "run `type agent-org` in your shell to see what it runs";
+const TYPE_FIX = "run `type atomaut` in your shell to see what it runs";
 
 const ARTICLE: Record<"alias" | "function" | "file", string> = { alias: "an alias", function: "a shell function", file: "the file on PATH" };
 
@@ -221,9 +221,9 @@ export function judgeShellCommand(reading: ShellReading, context: ShellContext):
   const current = currentLink(tool);
   if (reading.kind === "unreadable") return { name: COMMAND_CHECK_NAME, ok: true, warning: true, detail: reading.reason, fix: TYPE_FIX };
   if (reading.kind === "absent") {
-    return { name: COMMAND_CHECK_NAME, ok: true, warning: true, detail: "your login shell finds no `agent-org`", fix: `add ${tilde(binDir, home)} to PATH: export PATH="${tilde(binDir, home)}:$PATH" in your shell's rc file` };
+    return { name: COMMAND_CHECK_NAME, ok: true, warning: true, detail: "your login shell finds no `atomaut`", fix: `add ${tilde(binDir, home)} to PATH: export PATH="${tilde(binDir, home)}:$PATH" in your shell's rc file` };
   }
-  if (reading.noInstall) return { name: COMMAND_CHECK_NAME, ok: true, detail: `this machine has no installed tool yet (${tilde(current, home)}), so there is nothing to compare \`agent-org\` with`, fix: null };
+  if (reading.noInstall) return { name: COMMAND_CHECK_NAME, ok: true, detail: `this machine has no installed tool yet (${tilde(current, home)}), so there is nothing to compare \`atomaut\` with`, fix: null };
   const where = reading.defined === null || reading.defined.line === null ? "" : ` (${tilde(reading.defined.file, home)}:${reading.defined.line})`;
   if (reading.copyRoot !== null && samePath(reading.copyRoot, current)) {
     return { name: COMMAND_CHECK_NAME, ok: true, detail: `${ARTICLE[reading.kind]}${where} runs the installed tool through ${tilde(current, home)}`, fix: null };
@@ -240,15 +240,15 @@ function failureOf(reading: Extract<ShellReading, { copyRoot: string | null }>, 
     : `defined at ${tilde(reading.defined.file, home)}:${reading.defined.line}`;
   const runs = reading.copyRoot === null ? `something that is not a copy of the tool I could match (${reading.said})` : `${tilde(reading.copyRoot, home)}${versionsOf(reading.comparison)}`;
   const newer = reading.comparison?.kind === "newer-or-same" && devTool === null ? " A checkout used on purpose for development is allowed when host.json names it as `devTool`." : "";
-  const owned = context.orgHost && reading.kind === "file" && reading.launcher === join(binDir, "agent-org");
-  if (owned) return { name: COMMAND_CHECK_NAME, ok: false, detail: `\`agent-org\` in your shell is the launcher ${tilde(binDir, home)}/agent-org, which runs ${runs}, not the installed tool (${tilde(current, home)}).`,
+  const owned = context.orgHost && reading.kind === "file" && reading.launcher === join(binDir, "atomaut");
+  if (owned) return { name: COMMAND_CHECK_NAME, ok: false, detail: `\`atomaut\` in your shell is the launcher ${tilde(binDir, home)}/atomaut, which runs ${runs}, not the installed tool (${tilde(current, home)}).`,
     fix: `run \`node ${tilde(current, home)}/src/bin.ts host:install\`, which writes the launcher this host's \`host:install\` owns, so that it runs ${tilde(current, home)}` };
   const command = `node ${tilde(current, home)}/src/bin.ts command:check --fix`;
   const edit = reading.kind === "file" ? `replaces ${tilde(reading.defined?.file ?? binDir, home)} with the shim` : `comments out that definition`;
   return {
     name: COMMAND_CHECK_NAME, ok: false,
-    detail: `\`agent-org\` in your shell is ${ARTICLE[reading.kind]}, ${where}; it runs ${runs}, not the installed tool (${tilde(current, home)}).${newer}`,
-    fix: `run \`${command}\`, which ${edit} (a backup of the file is kept) and installs ${tilde(binDir, home)}/agent-org, the shim that always runs ${tilde(current, home)}`,
+    detail: `\`atomaut\` in your shell is ${ARTICLE[reading.kind]}, ${where}; it runs ${runs}, not the installed tool (${tilde(current, home)}).${newer}`,
+    fix: `run \`${command}\`, which ${edit} (a backup of the file is kept) and installs ${tilde(binDir, home)}/atomaut, the shim that always runs ${tilde(current, home)}`,
   };
 }
 

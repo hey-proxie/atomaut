@@ -49,7 +49,7 @@ describe("HEY-73: the cut-over guide", () => {
 
   test("the Shortcuts go last, after speech is on, and `claude-voice` is kept as an interrupt wrapper with a backup", () => {
     const last = STEPS[3];
-    assert.match(last.body, /exec agent-org interrupt:session liaison/);
+    assert.match(last.body, /exec atomaut interrupt:session liaison/);
     assert.match(last.body, /claude-voice\.bak/);
     assert.match(last.body, /Keep "Claude stop"/);
   });
@@ -66,13 +66,13 @@ describe("HEY-73: the cut-over guide", () => {
     assert.notEqual(section, "", "the guide has no `## On a ticket-only host` section");
     assert.match(section, /`tickets\.messaging`/);
     assert.match(section, /"liveDelivery": \["liaison"\]/);
-    assert.match(section, /agent-org plugin install voice/);
+    assert.match(section, /atomaut plugin install voice/);
     assert.match(section, /the board does/);
     assert.match(section, /tickets\.herdrSession/);
     assert.match(section, /herdr --session <tickets\.herdrSession> agent list/);
     assert.match(section, /`liaison: started` line/);
-    assert.match(section, /agent-org interrupt:session liaison/);
-    assert.match(section, /agent-org plugin disable voice/);
+    assert.match(section, /atomaut interrupt:session liaison/);
+    assert.match(section, /atomaut plugin disable voice/);
     assert.equal(STEPS.length, 4, "the new section is not a fifth step");
     assert.match(MESSAGING, /guide\/voice-cut-over\.md#on-a-ticket-only-host/);
   });

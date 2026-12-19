@@ -131,7 +131,7 @@ const isPagePath = (path: string): boolean => !isCallPath(path) && !isAssetPath(
 export type ConnectionsView = ReturnType<typeof connectionsView>;
 
 async function serve(): Promise<void> {
-  refuseUnknownFlags(["--no-open"], { entry: import.meta.url, command: "agent-org ticket:ui" });
+  refuseUnknownFlags(["--no-open"], { entry: import.meta.url, command: "atomaut ticket:ui" });
   const loop = startLoopMonitor();
   const settings = readTicketSettings();
   // The page is served by the enabled exposure plugin (`plugins/local`, unless the host file names another); it builds that and nothing else, so it reads no tracker key.
@@ -160,8 +160,8 @@ async function serve(): Promise<void> {
     const url = `http://127.0.0.1:${settings.uiPort}/`;
     // A code is printed only to a person's terminal. Run detached, the output goes to a log, which a code has no reason to sit in.
     const pair = process.stdout.isTTY
-      ? `pair a browser with code ${pairing.mint()} (once, within ${PAIR_MINUTES} minutes), or run agent-org ticket:pair for a new one`
-      : "pair a browser: run agent-org ticket:pair, and type the code it prints";
+      ? `pair a browser with code ${pairing.mint()} (once, within ${PAIR_MINUTES} minutes), or run atomaut ticket:pair for a new one`
+      : "pair a browser: run atomaut ticket:pair, and type the code it prints";
     process.stdout.write(`ticket mode board: ${url}\n  ${pair}\n  instances: ${read.connections.map(({ name, kind }) => `${name} (${kind})`).join(", ")}\n`);
     if (!process.argv.includes("--no-open") && process.platform === "darwin") execFileSync("open", [url]);
   });
@@ -185,7 +185,7 @@ export function createUi(deps: UiDeps) {
     if (request.method === "POST" && url.pathname === "/pair") return sendJson(response, 200, { paired: true });
     // A code pairs a new browser, so only the key makes one. A browser's session, which can reach another port's server, cannot.
     if (request.method === "POST" && url.pathname === "/api/pair-code") {
-      if (by !== "key") return sendJson(response, 403, { error: "a pairing code is made with the board key: run agent-org ticket:pair" });
+      if (by !== "key") return sendJson(response, 403, { error: "a pairing code is made with the board key: run atomaut ticket:pair" });
       return sendJson(response, 200, { code: pairing.mint(), minutes: PAIR_MINUTES });
     }
     const report = request.method === "POST" ? reports.get(url.pathname) : undefined;
@@ -395,8 +395,8 @@ export function missingBuildPage(searched: readonly string[]): string {
 </head>
 <body>
 <h1>The UI build is missing</h1>
-<p>This agent-org has no built UI to show here.</p>
-<p>A release carries the build, so updating agent-org (<code>install.sh</code>, or its auto-update) fetches it.</p>
+<p>This atomaut has no built UI to show here.</p>
+<p>A release carries the build, so updating atomaut (<code>install.sh</code>, or its auto-update) fetches it.</p>
 <p>In a checkout, <code>pnpm ui:build</code> makes it.</p>
 <p>It was looked for in:</p>
 <ul>
@@ -439,7 +439,7 @@ function sendNotFound(response: ServerResponse): void {
 async function pairBrowser(request: IncomingMessage, response: ServerResponse, path: string, { port, pairing, sessions }: Readonly<{ port: number; pairing: Pairing; sessions: BrowserSessions }>): Promise<void> {
   if (request.method === "GET" && isPagePath(path)) return sendPairPage(response);
   if (request.method !== "POST" || path !== "/pair") {
-    return sendJson(response, 401, { error: `this browser is not paired: open http://127.0.0.1:${port}/ and type the code agent-org ticket:pair prints` });
+    return sendJson(response, 401, { error: `this browser is not paired: open http://127.0.0.1:${port}/ and type the code atomaut ticket:pair prints` });
   }
   let body: Json;
   try {
@@ -448,7 +448,7 @@ async function pairBrowser(request: IncomingMessage, response: ServerResponse, p
     // Not a pairing request at all, so it spends none of the live code's tries.
     return sendJson(response, 400, { error: String((err as Error)?.message ?? err) });
   }
-  if (!pairing.redeem(body.code)) return sendJson(response, 401, { error: "That code is wrong, used or out of date. Run agent-org ticket:pair for a new one." });
+  if (!pairing.redeem(body.code)) return sendJson(response, 401, { error: "That code is wrong, used or out of date. Run atomaut ticket:pair for a new one." });
   sendJson(response, 200, { paired: true }, { "Set-Cookie": `${COOKIE}=${sessions.open()}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_SECONDS}` });
 }
 

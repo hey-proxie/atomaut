@@ -7,7 +7,7 @@
 //
 // WHY. On 2026-10-25 a 26 s soft lockup in `ext4_readdir` took the agents host down while the shared `/tmp` held ~19,600 entries, nearly all of them left by tests a worker ran. A worker's session now starts with
 // `TMPDIR=<base>/run-t-<run>`, so whatever its tests and tools write with `os.tmpdir()` lands in a directory only that run uses, and goes with it. `<base>` is `privateBase()` (`A11Y_PRIVATE_TMP_BASE`, else
-// `~/.cache/a11ign/tmp`), the one agent-org's own test runs use (`private-tmp.ts`).
+// `~/.cache/a11ign/tmp`), the one atomaut's own test runs use (`private-tmp.ts`).
 //
 // THE NAME IS AN INTERFACE. `run-t-<run>` starts with `run-`, which is what `private-tmp.ts`'s `requirePrivate` accepts (so no removal here can leave the base) and what #3849's user tmpfiles rule ages out after a day (the
 // backstop for a directory this module never got to remove). The name holds the run's id and nothing random, so the directory a re-seated run is started with is the one it was started with (the environment is rebuilt,

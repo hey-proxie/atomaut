@@ -1,5 +1,5 @@
 // @ts-check
-// module: `agent-org mcp`'s config (A11-504) -- a host setting read by dotted path, or one key of `host.json` set, through the board's own routes
+// module: `atomaut mcp`'s config (A11-504) -- a host setting read by dotted path, or one key of `host.json` set, through the board's own routes
 //
 // NO SSH FOR A HOST SETTING. On 2026-12-05 setting `tickets.providers.tracker.ticketLabel` took ssh and a hand edit of `host.json`. `config` reads the board's `GET /api/settings/keys` and sets through its
 // `POST /api/settings/set` (`settings-key-route.ts`), which masks secrets and key paths before they leave the instance, records the change in the named ticket's Decisions before it writes, and writes through the

@@ -98,7 +98,7 @@ function missAsk({ folder, holders }: FolderClaimMiss): string {
 
 /**
  * The paths other tickets hold, as the planning brief prints them: grouped by repository, one line for each ticket holding something in it, such as
- * `- A11-196 (running): \`agent-org:ui/src/shell/App.tsx\`, …`. A planner told that nothing is held says so. PURE.
+ * `- A11-196 (running): \`atomaut:ui/src/shell/App.tsx\`, …`. A planner told that nothing is held says so. PURE.
  */
 export function claimsText(claims: readonly HeldClaim[]): string {
   const held = claims.map(({ key, state, paths }) => ({ key, state, paths: paths.filter(counts) })).filter(({ paths }) => paths.length > 0);

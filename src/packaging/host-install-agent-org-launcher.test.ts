@@ -1,13 +1,13 @@
 // no-token: gh -- nothing here reaches a real `gh`, `herdr` or the network: every host, tool, project and bin directory is a temp directory this
 // file builds and deletes, and the one program the launcher is made to start under a probe exits before it runs.
 /**
- * #3532: `host:install` PUTS AN `agent-org` COMMAND IN `binDir`, AND IT RUNS THE TOOL'S CHECKOUT.
+ * #3532: `host:install` PUTS AN `atomaut` COMMAND IN `binDir`, AND IT RUNS THE TOOL'S CHECKOUT.
  *
  * Measured 2026-10-04T19:35Z at `v0.22.0`: `command -v agent-org` was empty in an agent session and `~/.local/bin` held `gh` and no `agent-org`. The
- * 40 `agent-org <cmd>` aliases in a project's `package.json` worked only because pnpm puts `node_modules/.bin` on the path of `pnpm run`, so removing
- * the dependency would leave every brief that says `agent-org <cmd>` with nothing to run.
+ * 40 `atomaut <cmd>` aliases in a project's `package.json` worked only because pnpm puts `node_modules/.bin` on the path of `pnpm run`, so removing
+ * the dependency would leave every brief that says `atomaut <cmd>` with nothing to run.
  *
- *  1. `hostIdentityInstall` writes an executable `agent-org` into `binDir` whose bytes are the rendered shipped launcher. READ AGAINST the owned
+ *  1. `hostIdentityInstall` writes an executable `atomaut` into `binDir` whose bytes are the rendered shipped launcher. READ AGAINST the owned
  *     list, which on the unchanged tool has no such entry: that is the positive control, and the host with no `tool` is the other branch.
  *  2. The installed launcher, RUN as a child process from a scratch directory, executes THE `tool` THE HOST NAMES, with its arguments and its exit
  *     code. The control is a launcher rendered for a different checkout, which the same reader must tell apart.
@@ -60,7 +60,7 @@ function installInto(tool: string): { binDir: string, launcher: string, deps: Re
   const binDir = join(scratch(), "bin");
   const deps = where(binDir, tool);
   hostIdentityInstall(deps as never);
-  return { binDir, launcher: join(binDir, "agent-org"), deps };
+  return { binDir, launcher: join(binDir, "atomaut"), deps };
 }
 
 function where(binDir: string, tool?: string) {
@@ -84,10 +84,10 @@ function runFromElsewhere(launcher: string, args: string[]) {
 
 // --- 1. the install writes the rendered launcher
 
-test("1. `host:install` writes an executable agent-org into binDir whose bytes are the rendered shipped launcher", () => {
+test("1. `host:install` writes an executable atomaut into binDir whose bytes are the rendered shipped launcher", () => {
   const tool = stubTool("tool-a");
   const { launcher, deps } = installInto(tool);
-  const rendered = shippedScriptText("agent-org", deps as never);
+  const rendered = shippedScriptText("atomaut", deps as never);
   assert.ok(rendered !== null && rendered.includes(tool) && !rendered.includes("@@"), "the shipped launcher renders with the host's tool and no placeholder left");
   assert.equal(readFileSync(launcher, "utf8"), rendered);
   assert.ok((statSync(launcher).mode & 0o111) === 0o111, "executable by everyone who has it on PATH");
@@ -96,7 +96,7 @@ test("1. `host:install` writes an executable agent-org into binDir whose bytes a
 test("1. the positive control: the owned list HAS the launcher for a host with a tool and has NONE for a host without one", () => {
   const withTool = ownedIdentityFiles(where("/nonexistent-bin", "/nonexistent-tool") as never).map((f) => f.label);
   const without = ownedIdentityFiles(where("/nonexistent-bin") as never).map((f) => f.label);
-  assert.ok(withTool.includes("agent-org launcher"), `the launcher is owned on a host that names a tool: ${withTool}`);
+  assert.ok(withTool.includes("atomaut launcher"), `the launcher is owned on a host that names a tool: ${withTool}`);
   assert.deepEqual(without.filter((label) => /agent-org/.test(label)), [], "a host with no tool has no checkout to launch, so it owns no launcher");
   assert.ok(without.includes("gh"), "and the list is the same list otherwise: the control reads the gh wrapper in both");
 });
@@ -134,7 +134,7 @@ test("3. an absent launcher is NOT INSTALLED, an edited one DIVERGED, an install
   assert.deepEqual(launcherFindings(deps, launcher).map((d) => d.problem), ["DIVERGED"]);
   rmSync(launcher);
   assert.deepEqual(launcherFindings(deps, launcher).map((d) => d.problem), ["NOT INSTALLED"]);
-  assert.ok(!existsSync(join(binDir, "agent-org")));
+  assert.ok(!existsSync(join(binDir, "atomaut")));
   assert.deepEqual(hostIdentityDrift(deps as never).filter((d: { unit: string }) => d.unit === launcher).length, 1, "and the identity drift alone names it too");
 });
 
@@ -212,7 +212,7 @@ function git(cwd: string, ...args: string[]): string {
  *   - the launcher, `AGENT_ORG_HOST` unset: the STANDALONE layout, which now answers by THE SAME RULE: the working directory's repository, when it holds
  *     the declaration (and still refuses by name when it does not: `installed-layout.test.ts` and `home-checkout-refusal.test.ts` pin that);
  *   - the launcher, `AGENT_ORG_HOST` set: the OTHER rule, that host file's PRIMARY project's checkout, the main checkout and not the worktree. It is
- *     the explicit override and it wins; no value of it can name a linked worktree, so it is not what `agent-org <cmd>` is run with from one.
+ *     the explicit override and it wins; no value of it can name a linked worktree, so it is not what `atomaut <cmd>` is run with from one.
  */
 test("4. from a linked worktree the launcher and the project's own bin resolve the same project root, by the working directory's repository", () => {
   const project = projectWithLinkedWorktree();

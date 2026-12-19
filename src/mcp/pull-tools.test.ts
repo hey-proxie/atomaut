@@ -140,7 +140,7 @@ async function assertReadThenClosed(port: number, { tracker, host }: Readonly<{ 
   assert.deepEqual(closed, { text: `closed ${URL}; carry-over (1 commits, 1 files) recorded in A11-9's Decisions under "## Decisions (Fake Person, 2026-12-04)"; branch scratch/a11-477-close-check left in place` });
   assert.match((await tracker.read("A11-9"))?.description ?? "", /\* \*\*Decision:\*\* Closing https:\/\/github\.com\/a11ign\/lab\/pull\/7 unmerged\. Carry-over, the work only its branch `scratch\/a11-477-close-check` has over `main` at 2222222: 1 commits \(2222222 chore: scratch\) changing 1 files \(scratch\/a11-477\.md\)\./);
   assert.equal(host.pullAt(URL)?.state, "closed");
-  assert.match(host.closes.closed[0]?.comment ?? "", /^Closed unmerged by agent-org, as decided in A11-9: "Close a11ign\/lab#7: A11-477 close_pr check"\. .* The branch `scratch\/a11-477-close-check` is left in place\.$/);
+  assert.match(host.closes.closed[0]?.comment ?? "", /^Closed unmerged by atomaut, as decided in A11-9: "Close a11ign\/lab#7: A11-477 close_pr check"\. .* The branch `scratch\/a11-477-close-check` is left in place\.$/);
   assert.ok(!host.calls.some((made) => /branch|ref/i.test(made)), "no call of the code host touches a branch");
 }
 

@@ -8,7 +8,7 @@
 # SIGNING. The app is signed ad hoc (`-`) with the hardened runtime and the audio-input entitlement, which needs no certificate. To sign with an Apple Development identity instead, name it:
 #   VOICE_HELPER_SIGN_IDENTITY="Apple Development: Your Name (TEAMID)" sh plugins/voice/helper/build.sh
 # Under ad-hoc signing, a change to the source asks for the microphone grant again, because macOS ties the grant to the signature. So this script does nothing when the source, the Info.plist,
-# the entitlements and the identity are the same as the installed app's, and an `agent-org update` never re-signs it: the grant stays.
+# the entitlements and the identity are the same as the installed app's, and an `atomaut update` never re-signs it: the grant stays.
 #
 # WHERE. $HOME/Library/Application Support/agent-org/VoiceHelper.app, a path that does not change with an agent-org update (the tool's own folder changes with each version).
 # VOICE_HELPER_INSTALL_DIR names another folder, which is what CI uses.
@@ -52,6 +52,6 @@ rm -rf "${app:?}"
 mv "$bundle" "$app"
 echo "VoiceHelper.app is built and signed at $app"
 if pgrep -x VoiceHelper >/dev/null 2>&1; then
-  echo "A VoiceHelper of the old build is still running. It quits 60 s after the listener stops: run 'agent-org stop listener', wait a minute, then 'agent-org start listener'."
+  echo "A VoiceHelper of the old build is still running. It quits 60 s after the listener stops: run 'atomaut stop listener', wait a minute, then 'atomaut start listener'."
 fi
 echo "Turn it on once: set \"capture\": \"helper\" in the project's messaging, start the listener, and allow VoiceHelper under System Settings > Privacy & Security > Microphone."

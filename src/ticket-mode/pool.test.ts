@@ -150,7 +150,7 @@ test("each run's brief carries the machine's notes, and its ticket dir a copy of
   assert.deepEqual(JSON.parse(readFileSync(join(dir, "deny.json"), "utf8")), deny);
   assert.deepEqual(JSON.parse(readFileSync(join(dir, "connectors.json"), "utf8")), [], "a machine that names no connectors allows none");
   // A11-84: the host's own programs are named beside the outcome file, where the hook refuses a worker's write to them.
-  assert.deepEqual(JSON.parse(readFileSync(join(dir, "protected-paths.json"), "utf8")), [join(settings.binDir, "gh"), join(settings.binDir, "agent-org")]);
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, "protected-paths.json"), "utf8")), [join(settings.binDir, "gh"), join(settings.binDir, "atomaut")]);
 });
 
 test("a run's brief names the connectors the machine allows, and its ticket dir holds the copy the hook reads", async () => {
@@ -2267,7 +2267,7 @@ function originAndClone(prefix: string): { root: string; origin: string; clone: 
   return { root, origin, clone };
 }
 
-test("A11-150: a stacked run's blocker branch that moved is merged in by agent-org once its worker has stopped, and only noted while it runs", async () => {
+test("A11-150: a stacked run's blocker branch that moved is merged in by atomaut once its worker has stopped, and only noted while it runs", async () => {
   const { pool, entry, worktree, branchedAt, setRun, moveBlocker, clone } = stackedRun("ticket-pool-merge-");
   const own = gitIn(worktree, ["rev-parse", "HEAD"]);
   setRun({ phase: "running", outcome: undefined, workspace: "w1" });
@@ -2284,7 +2284,7 @@ test("A11-150: a stacked run's blocker branch that moved is merged in by agent-o
   assert.equal(gitIn(worktree, ["rev-parse", "HEAD^1"]), own, "the run's own commit is the first parent");
   assert.equal(gitIn(clone, ["rev-parse", "origin/nbf-2"]), gitIn(worktree, ["rev-parse", "HEAD"]), "its own branch is pushed");
   assert.deepEqual(entry("NBF-2").stackBase, { key: "NBF-1", repo: "nbl-ui-netbox", branch: "nbf-1-fit", sha: moved, merged: { from: branchedAt, to: moved, at: 100 } });
-  assert.equal(rebaseNote(entry("NBF-2")), `Merged NBF-1 into the branch by agent-org (${branchedAt.slice(0, 7)} → ${moved.slice(0, 7)})`);
+  assert.equal(rebaseNote(entry("NBF-2")), `Merged NBF-1 into the branch by atomaut (${branchedAt.slice(0, 7)} → ${moved.slice(0, 7)})`);
 });
 
 test("A11-150: a stacked run whose blocker's moved branch conflicts with it is handed a conflict round by agent-org, and no person is asked", async () => {
@@ -4116,12 +4116,12 @@ test("A11-172: a start the claim refused is shown on each pull request's line an
   });
   assert.equal(starts.length, 4, "both pull requests are asked again on the second sweep: a refused claim is not recorded as started");
   assert.deepEqual(Object.values(ctx.pool.pullReviews()), [`cannot claim for review: ${forbidden}`, `cannot claim for review: ${forbidden}`]);
-  assert.equal(ctx.pool.claimWarning(), `Reviews cannot be claimed on GitHub: ${forbidden} (2 pull requests). Run agent-org doctor.`, "one line for both");
+  assert.equal(ctx.pool.claimWarning(), `Reviews cannot be claimed on GitHub: ${forbidden} (2 pull requests). Run atomaut doctor.`, "one line for both");
   assert.equal(logged.filter((line) => line.includes(`reviews cannot be claimed on GitHub: ${forbidden}`)).length, 1, "and one log line for the cause");
   answer = { label: "fake-reviewer", unclaimed: forbidden };
   await ctx.pool.reviewNewHeads();
   assert.deepEqual(Object.values(ctx.pool.pullReviews()), [`reviewing without a claim: ${forbidden}`, `reviewing without a claim: ${forbidden}`]);
-  assert.equal(ctx.pool.claimWarning(), `Reviews start without a claim on GitHub: ${forbidden} (2 pull requests); no other instance is seen. Run agent-org doctor.`);
+  assert.equal(ctx.pool.claimWarning(), `Reviews start without a claim on GitHub: ${forbidden} (2 pull requests); no other instance is seen. Run atomaut doctor.`);
 });
 
 // ---- A11-156: a reply to a block gets one re-review of the same head, and the reviewer is told the ticket's Done-when ----
@@ -4129,7 +4129,7 @@ test("A11-172: a start the claim refused is shown on each pull request's line an
 /** The Done-when a ticket writes in two parts: the reviewer is quoted both. */
 const TWO_PART_TICKET = [
   "Fix the migration.", "", "## Acceptance", "", "- it migrates", "", "## Done-when", "", "### Before merge", "", "- the migration test passes", "",
-  "### After merge (who runs it)", "", "- the live host runs it. The chairman, after 0.9.0 is installed, with `agent-org migrate` and a `migrated` line.", "", "## Notes", "", "- not part of it",
+  "### After merge (who runs it)", "", "- the live host runs it. The chairman, after 0.9.0 is installed, with `atomaut migrate` and a `migrated` line.", "", "## Notes", "", "- not part of it",
 ].join("\n");
 
 /** A review of `commit` by `login`, `minute` minutes into the hour: the reviewer's block and approval, and the order between them. */
@@ -5348,7 +5348,7 @@ test("A11-106: the sweep asks the code host about the open pull requests of a ru
   await ctx.pool.retargetStacked();
   assert.deepEqual(asked, [{ urls: [approvedPr.url], stacked: ["nbf-1-fit"] }], "the run's open pull request is asked, with the branch of its blocker it was stacked on");
   assert.equal(ctx.entry("NBF-1").retargets, undefined, "the host moved it and said nothing, so nothing is recorded on the run");
-  const note = `Needs retarget: ${approvedPr.url} still targets nbf-1-fit, whose pull request merged; retarget failed, and agent-org tries again: gh: Resource not accessible by integration (HTTP 403)`;
+  const note = `Needs retarget: ${approvedPr.url} still targets nbf-1-fit, whose pull request merged; retarget failed, and atomaut tries again: gh: Resource not accessible by integration (HTTP 403)`;
   notes[approvedPr.url] = note;
   await ctx.pool.retargetStacked();
   assert.equal(asked.length, 2, "it is asked again on the next sweep");
@@ -5825,7 +5825,7 @@ test("A11-153: a conflict a stacked run records with its blocker's branch clears
   assert.deepEqual(entry("NBF-1").stackBase, { key: "NBF-0", repo: approvedPr.repo, branch: "nbf-0", sha: "b".repeat(40) }, "branched from the head that conflicted, so it is not merged again");
 });
 
-test("A11-153: a merge agent-org pushes to a finished run's branch moves its outcome head with it, so the push is not read as an answer", async () => {
+test("A11-153: a merge atomaut pushes to a finished run's branch moves its outcome head with it, so the push is not read as an answer", async () => {
   const { pool, entry, worktree, setRun, moveBlocker } = stackedRun("ticket-pool-answer-");
   const own = gitIn(worktree, ["rev-parse", "HEAD"]);
   setRun({ ...FINISHED_WATCHED, outcome: { kind: "needs-human", reason: "which colour?" }, review: [PULL], outcomeHeads: { [PULL.url]: own } });
@@ -5835,7 +5835,7 @@ test("A11-153: a merge agent-org pushes to a finished run's branch moves its out
   assert.notEqual(merged, own);
   assert.deepEqual(entry("NBF-2").outcomeHeads, { [PULL.url]: merged });
   setRun({ pullHeads: { [PULL.url]: { head: merged, approved: false } } });
-  assert.equal(runStatus(entry("NBF-2")), "needs-you", "its pull request is at the merge agent-org made, which answers nothing");
+  assert.equal(runStatus(entry("NBF-2")), "needs-you", "its pull request is at the merge atomaut made, which answers nothing");
 });
 
 test("A11-153: the end of a run reads its pull requests' heads only for a draft or ready pull request and for a run that asks, and a review round that ends reviewed reads none", async () => {
@@ -6498,7 +6498,7 @@ test("a worker's brief has it capture a changed page on a machine with tickets.c
   const plain = await startedRun();
   assert.doesNotMatch(readFileSync(join(plain.dir, "brief.md"), "utf8"), /ticket:capture/);
   const capturing = await startedRun({ capture: true });
-  assert.match(readFileSync(join(capturing.dir, "brief.md"), "utf8"), /run `agent-org ticket:capture <route> --size 1280x800/);
+  assert.match(readFileSync(join(capturing.dir, "brief.md"), "utf8"), /run `atomaut ticket:capture <route> --size 1280x800/);
 });
 
 // ---- A11-161: the reviewer and the publisher are plugins, and "none" is the absence of an enabled one. What the board does when the reviewer is switched off, and when the publisher is.

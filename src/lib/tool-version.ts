@@ -13,12 +13,12 @@ export const gitIn = (cwd: string): (args: string[]) => string => (args) => exec
 const TOOL_SRC = fileURLToPath(new URL("..", import.meta.url));
 
 /**
- * The line a tick prints FIRST, so a journal read says which version made each decision: `agent-org vX.Y.Z`. A checkout at no release says so and
+ * The line a tick prints FIRST, so a journal read says which version made each decision: `atomaut vX.Y.Z`. A checkout at no release says so and
  * names its commit, and one whose version cannot be read says that; it never throws, because a tick must not fail on the line that reports on it.
  */
 export function toolVersionLine(run?: (args: string[]) => string): string {
   const folder = run === undefined ? versionFolderOf(TOOL_SRC) : null;
-  if (folder !== null) return `agent-org ${folder}`;
+  if (folder !== null) return `atomaut ${folder}`;
   return gitVersionLine(run ?? gitIn(TOOL_SRC));
 }
 
@@ -26,9 +26,9 @@ export function toolVersionLine(run?: (args: string[]) => string): string {
 function gitVersionLine(run: (args: string[]) => string): string {
   try {
     const tag = liveToolVersion(run);
-    return tag === null ? `agent-org (at no release tag: ${run(["rev-parse", "--short", "HEAD"]).trim()})` : `agent-org ${tag}`;
+    return tag === null ? `atomaut (at no release tag: ${run(["rev-parse", "--short", "HEAD"]).trim()})` : `atomaut ${tag}`;
   } catch (err) {
-    return `agent-org (version unreadable: ${String((err as Error | null | undefined)?.message ?? err).split("\n")[0]})`;
+    return `atomaut (version unreadable: ${String((err as Error | null | undefined)?.message ?? err).split("\n")[0]})`;
   }
 }
 

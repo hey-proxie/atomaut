@@ -65,7 +65,7 @@ test("while a synchronous call holds the board thread, every read the request th
   }
 });
 
-/** A second `agent-org ticket:serve` in `env`, whose port the first one holds: it exits `expected`, says why, and does not start its request thread again. */
+/** A second `atomaut ticket:serve` in `env`, whose port the first one holds: it exits `expected`, says why, and does not start its request thread again. */
 async function assertSecondInstanceRefused(env: NodeJS.ProcessEnv, expected: number): Promise<void> {
   const second = spawn(process.execPath, [BIN, "ticket:serve"], { env, stdio: ["ignore", "ignore", "pipe"] });
   let stderr = "";

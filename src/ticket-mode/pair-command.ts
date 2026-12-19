@@ -93,7 +93,7 @@ export async function runPair(mode: PairMode, settings: TicketSettings, deps: Pa
     return 1;
   }
   if ((await deps.run(program)) !== 0) {
-    deps.err("ticket:pair: the worker terminal gave no pairing code: start it with `agent-org start terminal`, then run `agent-org ticket:pair --terminal` again\n");
+    deps.err("ticket:pair: the worker terminal gave no pairing code: start it with `atomaut start terminal`, then run `atomaut ticket:pair --terminal` again\n");
     return 1;
   }
   deps.out(`  open ${terminalPage(port, exposed)} within ${TERMINAL_MINUTES} minutes, and enter the code there. It works once.\n`);
@@ -109,13 +109,13 @@ function terminalPage(port: number, exposed: Exposed): string {
 /** The plugin's `pair` for this machine's terminal on `port`, as the terminal service would run it, or the reason it cannot be run. PURE over `deps`, but for the real path of the release. */
 export function terminalPair(settings: TicketSettings, port: number, deps: TerminalDeps): TerminalProgram | string {
   const root = pluginRoot(deps.read(join(herdrConfigDir(deps.env, deps.home), "plugins.json")));
-  if (root === null) return "herdr web ui is not installed: run `agent-org onboard`, which installs it";
+  if (root === null) return "herdr web ui is not installed: run `atomaut onboard`, which installs it";
   const path = servicePath(deps.env.PATH);
   const bun = findBun(deps.home, path, deps.exists);
   const machine = { env: deps.env, home: deps.home, session: settings.herdrSession, port, root, path };
   const release = pluginRelease(root, deps);
   if (release !== null) return terminalPairProgram({ ...machine, bun, release: servedRelease(release, deps), launcher: release.launcher });
-  if (bun === null) return "bun is not installed: run `agent-org onboard`, which installs it";
+  if (bun === null) return "bun is not installed: run `atomaut onboard`, which installs it";
   return terminalPairProgram({ ...machine, bun });
 }
 
@@ -130,11 +130,11 @@ function servedRelease(release: PluginRelease, deps: TerminalDeps): string {
  * machine's because the exposure cannot name it. Null when there is no terminal to say anything about. PURE.
  */
 export function unservedTerminal(settings: TicketSettings, exposed: Exposed): string | null {
-  if (settings.terminal === null) return "tickets.terminal is not set, so this machine serves no worker terminal: run `agent-org onboard`";
+  if (settings.terminal === null) return "tickets.terminal is not set, so this machine serves no worker terminal: run `atomaut onboard`";
   if (exposed.ports !== null && exposed.name === null) {
-    return `tickets.terminal is ${settings.terminal}, and this machine's name cannot be read from the exposure, so it cannot tell whether that terminal is its own: fix the exposure (\`agent-org doctor\` says what), then run \`agent-org ticket:pair\` again`;
+    return `tickets.terminal is ${settings.terminal}, and this machine's name cannot be read from the exposure, so it cannot tell whether that terminal is its own: fix the exposure (\`atomaut doctor\` says what), then run \`atomaut ticket:pair\` again`;
   }
-  return `tickets.terminal is ${settings.terminal}, which another machine serves: run \`agent-org ticket:pair --terminal\` there`;
+  return `tickets.terminal is ${settings.terminal}, which another machine serves: run \`atomaut ticket:pair --terminal\` there`;
 }
 
 /** The real dependencies: this process's environment and home, the plugin run with its output on this terminal, and the exposure's say. */
@@ -187,14 +187,14 @@ export async function pairingCode(settings: TicketSettings, request: typeof fetc
   try {
     response = await request(url, { method: "POST", headers: { "x-ticket-token": key } });
   } catch {
-    throw new Error(`no board page answers on 127.0.0.1:${settings.uiPort}: start it with agent-org ticket:ui`);
+    throw new Error(`no board page answers on 127.0.0.1:${settings.uiPort}: start it with atomaut ticket:ui`);
   }
-  if (!response.ok) throw new Error(`the server on 127.0.0.1:${settings.uiPort} refused (${response.status}): it may be another machine's, or an older agent-org's`);
+  if (!response.ok) throw new Error(`the server on 127.0.0.1:${settings.uiPort} refused (${response.status}): it may be another machine's, or an older atomaut's`);
   return await response.json() as { code: string; minutes: number };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  refuseUnknownFlags(["--board", "--terminal"], { entry: import.meta.url, command: "agent-org ticket:pair" });
+  refuseUnknownFlags(["--board", "--terminal"], { entry: import.meta.url, command: "atomaut ticket:pair" });
   if (process.argv.includes("--board") && process.argv.includes("--terminal")) {
     process.stderr.write("ticket:pair: name --board or --terminal, not both: with neither, both codes are printed\n");
     process.exit(1);

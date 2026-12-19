@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * `agent-org mcp`'s move_ticket (HEY-138): move a queued run of a moved repository to the board that owns it, in one call.
+ * `atomaut mcp`'s move_ticket (HEY-138): move a queued run of a moved repository to the board that owns it, in one call.
  *
  * THE BOARD'S ROUTE DOES THE MOVE (`ticket-mode/repo-holds/move-route.ts`): it files the ticket on the owning board, then comments on it here, records the move in its Decisions, cancels it and removes the run. A refusal is the
  * board's own sentence, unchanged. It is the person's: one of the tools the ticket hook refuses to every run under any server name (`tool-names.ts`).

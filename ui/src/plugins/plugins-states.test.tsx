@@ -5,7 +5,7 @@ import { modelsConfig } from "../../test/settings/settings-stand.ts";
 import { card, head, pageOn } from "./plugins-harness.tsx";
 
 const TELEGRAM = { provider: "telegram", enabled: true, settings: {} } as const;
-const UNPAIRED = { telegram: [failing("messaging (telegram)", "The chairman has not paired, so nothing can be sent or asked.", "agent-org messaging:pair")] };
+const UNPAIRED = { telegram: [failing("messaging (telegram)", "The chairman has not paired, so nothing can be sent or asked.", "atomaut messaging:pair")] };
 const UNCONNECTED = { rows: [{ plugin: "a11ign@applied-ai", kind: "connector-need", why: "a11ign@applied-ai needs the connector tools matched by ^mcp__linear__, which tickets.connectors does not allow: add the pattern to tickets.connectors." }] } as const;
 
 const sshDown = (): Stand => ({ connections: [PERSONAL], instances: { personal: { config: modelsConfig(), queueFails: { status: 502, error: "cannot reach personal: ssh: Permission denied" } } } });
@@ -88,9 +88,9 @@ describe("the page when the plugins are read", () => {
     const messaging = card("Messaging");
     expect(within(messaging).getByText("1 check failing")).toBeTruthy();
     expect(within(messaging).getByText("The chairman has not paired, so nothing can be sent or asked.")).toBeTruthy();
-    fireEvent.click(within(messaging).getByRole("button", { name: "Copy the fix: agent-org messaging:pair" }));
-    await waitFor(() => expect(writeText).toHaveBeenCalledWith("agent-org messaging:pair"));
-    await within(messaging).findByRole("button", { name: "Copy the fix: agent-org messaging:pair" }).then((button) => expect(button.textContent).toBe("Copied"));
+    fireEvent.click(within(messaging).getByRole("button", { name: "Copy the fix: atomaut messaging:pair" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("atomaut messaging:pair"));
+    await within(messaging).findByRole("button", { name: "Copy the fix: atomaut messaging:pair" }).then((button) => expect(button.textContent).toBe("Copied"));
   });
 
   it("shows a secret the page cannot take as the command that sets it, never as a field (A11-445: a Keychain service off a Mac)", async () => {

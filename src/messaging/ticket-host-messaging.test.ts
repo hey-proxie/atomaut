@@ -11,7 +11,7 @@
  *  3. A setting the provider refuses is refused with the project key's own reason, naming `tickets.messaging.<field>`.
  *  4. Doctor's four voice rows run on a ticket-only host and fail by name as on a project host, and no fix line names `project.json`.
  *  5. A host with a project reads `project.json` as before, and its `tickets.messaging` is refused and never read as messaging.
- *  6. `agent-org plugin install voice` writes `tickets.messaging` into the host file and leaves `host.json.bak`.
+ *  6. `atomaut plugin install voice` writes `tickets.messaging` into the host file and leaves `host.json.bak`.
  */
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
@@ -127,7 +127,7 @@ test("HEY-102 acceptance 2: a ticket-only host with no tickets.messaging makes m
   const refused = await listenOn(hostPath);
   assert.equal(refused.status, 2, "a refusal is exit 2");
   assert.ok(refused.err.includes(`messaging:listen: ${hostPath}: tickets.messaging: not set.`), refused.err);
-  assert.match(refused.err, /A ticket-only host sets messaging in its host file's tickets\.messaging; `agent-org plugin install voice` writes it/);
+  assert.match(refused.err, /A ticket-only host sets messaging in its host file's tickets\.messaging; `atomaut plugin install voice` writes it/);
   assert.doesNotMatch(refused.out, /OFF/, "it is a refusal, not a silent OFF");
   const underLaunchd = await listenOn(hostPath, { AGENT_ORG_REFUSED_EXIT: "0" });
   assert.equal(underLaunchd.status, 2, "the listener itself exits 2 whatever the variable says: the launchd rule is bin.ts's (HEY-123)");
@@ -214,8 +214,8 @@ test("HEY-102 acceptance 4: doctor's four voice rows run on a ticket-only host w
   const failing = rows.filter((row) => !row.ok);
   assert.deepEqual(failing.map((row) => row.name).filter((name) => FOUR_VOICE_ROWS.includes(name)), FOUR_VOICE_ROWS, "each of the four fails, by its own name");
   for (const row of failing) assert.doesNotMatch(row.fix ?? "", /project\.json/, `${row.name}: its fix names a file this host does not have`);
-  assert.equal(rows.find((row) => row.name === "voice Whisper")?.fix, "start Whisper, or point it at where it listens: `agent-org plugin config voice sttUrl=<url>`");
-  assert.equal(rows.find((row) => row.name === "voice Kokoro")?.fix, "start Kokoro, or point it at where it listens: `agent-org plugin config voice ttsUrl=<url>`");
+  assert.equal(rows.find((row) => row.name === "voice Whisper")?.fix, "start Whisper, or point it at where it listens: `atomaut plugin config voice sttUrl=<url>`");
+  assert.equal(rows.find((row) => row.name === "voice Kokoro")?.fix, "start Kokoro, or point it at where it listens: `atomaut plugin config voice ttsUrl=<url>`");
   assert.match(rows.find((row) => row.name === "voice microphone")?.detail ?? "", /gives only digital silence/);
   assert.match(rows.find((row) => row.name === "voice listener microphone")?.detail ?? "", /hears only digital silence/);
   const project = projectHost({ provider: "voice" });
@@ -257,7 +257,7 @@ test("HEY-102 acceptance 5: a project host reads project.json exactly as before,
   assert.deepEqual(readMessagingConfig(stray.checkout, { home: freshDirectory(), env: {} }), { enabled: false }, "a stray tickets.messaging on a project host is no source of messaging");
 });
 
-/** `agent-org plugin` run with the words `argv` against the host file `hostPath`, with what it said. */
+/** `atomaut plugin` run with the words `argv` against the host file `hostPath`, with what it said. */
 async function plugin(hostPath: string, ...argv: string[]) {
   const out: string[] = [];
   const err: string[] = [];
@@ -265,7 +265,7 @@ async function plugin(hostPath: string, ...argv: string[]) {
   return { status, out: out.join("\n"), err: err.join("\n") };
 }
 
-test("HEY-102 acceptance 6: agent-org plugin install voice on a ticket-only host writes tickets.messaging into the host file and leaves host.json.bak", async () => {
+test("HEY-102 acceptance 6: atomaut plugin install voice on a ticket-only host writes tickets.messaging into the host file and leaves host.json.bak", async () => {
   const hostPath = ticketHost();
   const before = readFileSync(hostPath, "utf8");
   const installed = await plugin(hostPath, "install", "voice");

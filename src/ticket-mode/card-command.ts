@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // @ts-check
 /**
- * `agent-org ticket:card <KEY> [--json]`: print the status and the line the board shows on a ticket's card (HEY-15).
+ * `atomaut ticket:card <KEY> [--json]`: print the status and the line the board shows on a ticket's card (HEY-15).
  *
  * A run cannot ask the board: its API answers only to the person's key, which the hook keeps from every run. So a check about what a card shows is answered from the queue file, with the functions the page
  * draws a card with (`board-view/`), and a run reads the status and the line the person reads, but for what only the running board holds (`card-note.ts`). It calls no route, needs no key and writes nothing. Exit 0 with the card; exit 1 for a key the board holds
@@ -22,7 +22,7 @@ import { RUN_STATUSES, type RunStatus } from "./board-view/view-types-and-filter
 /** What a ticket's card says of its run: the status, its words, and the line under it, or null when the card has none. */
 export type Card = Readonly<{ key: string; status: RunStatus; label: string; line: string | null }>;
 
-const USAGE = "usage: agent-org ticket:card <KEY> [--json]";
+const USAGE = "usage: atomaut ticket:card <KEY> [--json]";
 
 /** The command's exit code, and what it prints: on stderr when it could not answer (`refused`), else on stdout. */
 export type CardResult = Readonly<{ code: number; out: string; refused?: true }>;
@@ -83,6 +83,6 @@ function print(result: CardResult): void {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  refuseUnknownFlags(["--json"], { entry: import.meta.url, command: "agent-org ticket:card" });
+  refuseUnknownFlags(["--json"], { entry: import.meta.url, command: "atomaut ticket:card" });
   print(main(process.argv.slice(2)));
 }

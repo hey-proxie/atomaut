@@ -90,7 +90,7 @@ export function recordRouteOutcomesOnHost({ listed, gh, readSwitchesOf = () => r
       },
       record: { logPath: decisionLogPathFrom(stateEntryPath("wake-ledger")), switches, diagnostic: say } });
   } catch (err) {
-    printDiagnostic(`agent-org: route-outcome pass: not run (${firstLine(err)})`);
+    printDiagnostic(`atomaut: route-outcome pass: not run (${firstLine(err)})`);
     return { written: [], owed: 0 };
   }
 }
@@ -159,14 +159,14 @@ export function routeOutcomePass({ listed, record, closedRows, events }: RouteOu
   try {
     closed = closedRows(Math.min(...[...owed].map((row) => routedAt.get(row) as number)), now);
   } catch (err) {
-    say(`agent-org: route-outcome pass: the closed rows could not be read (${firstLine(err)}), so no outcome was written this tick`);
+    say(`atomaut: route-outcome pass: the closed rows could not be read (${firstLine(err)}), so no outcome was written this tick`);
     return { written: [], owed: owed.size };
   }
   const due = closed.filter((row) => owed.has(row.number)).sort((a, b) => a.number - b.number);
   if (!due.some((row) => row.closedAt >= now - GRACE_MS)) return { written: [], owed: owed.size };
   const store = events(due.flatMap((row) => (row.pr === null ? [] : [`gh:${row.pr.repo}#${row.pr.number}:`])));
   if (store === null) {
-    say(`agent-org: route-outcome pass: the trace store could not be read, so the ${due.length} closed row(s) owed an outcome got none this tick`);
+    say(`atomaut: route-outcome pass: the trace store could not be read, so the ${due.length} closed row(s) owed an outcome got none this tick`);
     return { written: [], owed: owed.size };
   }
   const escalated = new Set(lines.flatMap((line) => {
@@ -177,7 +177,7 @@ export function routeOutcomePass({ listed, record, closedRows, events }: RouteOu
   for (const row of due) {
     if (written.length >= ROWS_PER_TICK) break;
     if (row.unresolved === true) {
-      say(`agent-org: route-outcome pass: row ${row.number} has no outcome written this tick: its closing pull request names no repository the pass can read`);
+      say(`atomaut: route-outcome pass: row ${row.number} has no outcome written this tick: its closing pull request names no repository the pass can read`);
       continue;
     }
     const reading: PullReading = row.pr === null ? { state: "closed" } : pullReading(store, row.pr);
@@ -201,7 +201,7 @@ function logLines(logPath: string, say: (line: string) => void): unknown[] | nul
       }
     });
   } catch (err) {
-    if ((err as { code?: string })?.code !== "ENOENT") say("agent-org: route-outcome pass: the decision log could not be read, so no outcome was written");
+    if ((err as { code?: string })?.code !== "ENOENT") say("atomaut: route-outcome pass: the decision log could not be read, so no outcome was written");
     return null;
   }
 }

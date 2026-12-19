@@ -5,7 +5,7 @@ import { closePull, closePullAsync, commentOnPull } from "./close-pull.ts";
 import { GhFailure } from "./gh.ts";
 
 const URL = "https://github.com/a11ign/agent-org/pull/1851";
-const COMMENT = "Closed by agent-org: everything #1851 held merged with #1850, so it has no changes of its own left.";
+const COMMENT = "Closed by atomaut: everything #1851 held merged with #1850, so it has no changes of its own left.";
 
 /** A `gh` that fails as `gh pr close` does when GitHub refuses: its message on stderr. */
 const refusing = (stderr: string) => (args: string[]) => { throw new GhFailure(args, { status: 1, stdout: "", stderr }); };

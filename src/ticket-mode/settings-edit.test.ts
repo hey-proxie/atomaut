@@ -168,7 +168,7 @@ test("the exposure's UI port is in force after the units are reinstalled, ticket
   assert.equal(serve.changes[0].applies, "unit");
   assert.match(serve.changes[0].inForce, /reinstall and restart agent-org-ui\.service and agent-org-terminal\.service/, "the tailnet ports are read by the page and the terminal (A11-162 corrected the services the entry names)");
   const cli = await previewEdit({ ...options, plugins: true }, "host.json", [{ key: "tickets.providers.exposure.tailnetPorts", value: { ui: 9443, terminal: 9444 } }, { key: "tickets.providers.exposure.provider", value: "tailscale" }]);
-  assert.deepEqual(cli.changes.map(({ inForce }) => inForce), Array(2).fill("in force after the instance, the page and the terminal restart: run `agent-org start instance`, `agent-org start ui` and `agent-org start terminal`."), "agent-org plugin names all three services of an exposure change");
+  assert.deepEqual(cli.changes.map(({ inForce }) => inForce), Array(2).fill("in force after the instance, the page and the terminal restart: run `atomaut start instance`, `atomaut start ui` and `atomaut start terminal`."), "atomaut plugin names all three services of an exposure change");
   const max = await previewEdit(options, "host.json", [{ key: "tickets.max", value: 2 }]);
   assert.equal(max.changes[0].applies, "board");
   writeFileSync(queuePath, JSON.stringify({ entries: [], max: 4, paused: true }));
@@ -251,12 +251,12 @@ test("the page's refusal and a save's refusal of the same file are the same word
   assert.equal(preview.message, shown);
 });
 
-// A11-158: a plugin's block, its `provider` and its `enabled` are read-only on the Settings page, and `agent-org plugin` alone may write them.
+// A11-158: a plugin's block, its `provider` and its `enabled` are read-only on the Settings page, and `atomaut plugin` alone may write them.
 const ENABLED = [{ key: "tickets.providers.reviewer.enabled", value: false }, { key: "tickets.providers.reviewer.provider", value: "atomic" }];
 
 test("A11-158: the page cannot change a plugin's provider or `enabled`, and a save with the plugin option can, through the same checks", async () => {
   const { hostPath, options } = setup();
-  await assert.rejects(previewEdit(options, "host.json", ENABLED), /tickets\.providers\.reviewer\.enabled cannot be changed from this page: changed with agent-org plugin enable or disable/);
+  await assert.rejects(previewEdit(options, "host.json", ENABLED), /tickets\.providers\.reviewer\.enabled cannot be changed from this page: changed with atomaut plugin enable or disable/);
   await assert.rejects(previewEdit(options, "host.json", [{ key: "tickets.providers.reviewer.provider", value: "atomic" }]), /tickets\.providers\.reviewer\.provider cannot be changed from this page/);
   const forPlugins: EditOptions = { ...options, plugins: true };
   const preview = await previewEdit(forPlugins, "host.json", ENABLED);
@@ -280,7 +280,7 @@ test("A11-158: the plugin option still refuses a value the readers refuse, and w
   assert.equal(readFileSync(hostPath, "utf8"), before);
 });
 
-test("A11-162: the project's messaging key is judged for agent-org plugin's writes only: the page's other saves of project.json are as they were", async () => {
+test("A11-162: the project's messaging key is judged for atomaut plugin's writes only: the page's other saves of project.json are as they were", async () => {
   const { options, projectPath } = setup(() => hostWith("/nowhere"));
   const broken = JSON.parse(readFileSync(projectPath, "utf8"));
   writeFileSync(projectPath, `${JSON.stringify({ ...broken, messaging: { provider: "telegram", tokenFile: "/etc/shadow", chairmanFile: "/etc/shadow" } })}\n`);

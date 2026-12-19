@@ -294,12 +294,12 @@ test("scenario 4: on a host with a project the sweep makes no herdr call at all,
   assert.deepEqual(unreadable.herdr.calls, []);
 });
 
-test("scenario 5: the seat is started with the board's tools: an `agent-org` server for this host, passed with --mcp-config, and --disallowedTools last", async () => {
+test("scenario 5: the seat is started with the board's tools: an `atomaut` server for this host, passed with --mcp-config, and --disallowedTools last", async () => {
   const board = boardSeat();
   await board.sweep();
   const mcp = join(board.folder, "mcp.json");
-  assert.deepEqual(JSON.parse(readFileSync(mcp, "utf8")), { mcpServers: { "agent-org": { command: "agent-org", args: ["mcp"], env: { AGENT_ORG_HOST: board.hostFile } } } });
-  assert.equal(MCP_SERVER_NAME, "agent-org");
+  assert.deepEqual(JSON.parse(readFileSync(mcp, "utf8")), { mcpServers: { atomaut: { command: "atomaut", args: ["mcp"], env: { AGENT_ORG_HOST: board.hostFile } } } });
+  assert.equal(MCP_SERVER_NAME, "atomaut");
   const start = startOf(board.calls());
   const tail = start.slice(start.indexOf("--") + 1);
   assert.equal(tail[tail.indexOf("--mcp-config") + 1], mcp);
@@ -320,7 +320,7 @@ test("scenario 5: the mcp.json is written again at each start, naming the host f
   assert.deepEqual(JSON.parse(readFileSync(join(board.folder, "mcp.json"), "utf8")), liaisonMcpConfig(board.hostFile));
 });
 
-test("scenario 5: the pane carries the host file and no ticket variable, so `agent-org mcp` starts there; it works outside every ticket worktree", async () => {
+test("scenario 5: the pane carries the host file and no ticket variable, so `atomaut mcp` starts there; it works outside every ticket worktree", async () => {
   const board = boardSeat();
   await board.sweep();
   const create = createOf(board.calls());
@@ -354,7 +354,7 @@ test("scenario 5: the brief quotes the spoken persona word for word, and says wh
   assert.ok(text.includes(SPOKEN_PERSONA.join("\n")), "the persona is the constant's, not a copy that drifts");
   assert.match(text, /Before you call any tool that changes something, say back in a reply what you will do/);
   assert.match(text, /Act only on the person's yes in a later message/);
-  assert.match(text, /agent-org chairman:reply --to <ref>/);
+  assert.match(text, /atomaut chairman:reply --to <ref>/);
   assert.match(text, /Put what you read from the board after a line that starts `My read:`/);
   assert.match(text, /do not resume it unless the next message asks you to/);
 });

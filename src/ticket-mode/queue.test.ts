@@ -1317,7 +1317,7 @@ const mergedPartial = (partial: string, over: Partial<Queue["entries"][number]> 
   let queue = finish(markRunning(markStarting(enqueue(emptyQueue(1), [ticket("A")], choice, 0), "A", 1), "A", "w1", "w1:p1"), "A", { kind: "ready-pr", prs: [{ repo: "agent-org", url: FIRST_STEP_PR }], partial }, 9);
   queue = recordPullStates(recordMove(queue, "A", { from: "Todo", to: "In Progress" }), new Map([["A", { [FIRST_STEP_PR]: "merged" as const }]]));
   // The merged pull request's body was read and declared nothing that overrules the outcome (A11-181): the run's partial is acted on as the worker wrote it.
-  return { ...queue, entries: queue.entries.map((e) => ({ ...e, session: "session-1", planned: true, paths: ["agent-org:src/a.ts"], plannedRepo: "agent-org", projectRepo: "agent-org", declared: { kind: "none" as const, urls: [FIRST_STEP_PR] }, ...over })) };
+  return { ...queue, entries: queue.entries.map((e) => ({ ...e, session: "session-1", planned: true, paths: ["atomaut:src/a.ts"], plannedRepo: "agent-org", projectRepo: "agent-org", declared: { kind: "none" as const, urls: [FIRST_STEP_PR] }, ...over })) };
 };
 
 test("A11-168: queueNextStep appends the merged step and its pull requests, and drops partial, session, outcome, pull states and movedFrom", () => {
@@ -1325,28 +1325,28 @@ test("A11-168: queueNextStep appends the merged step and its pull requests, and 
   const [next] = queueNextStep(finished, "A", { step: 1, of: 2, prs: [FIRST_STEP_PR] }, 50).entries;
   assert.deepEqual(next.steps, [{ step: 1, of: 2, prs: [FIRST_STEP_PR] }]);
   assert.deepEqual([next.phase, next.queuedAt, next.ticket.key, next.model, next.effort, next.planned, next.paths, next.plannedRepo, next.projectRepo],
-    ["queued", 50, "A", "opus", "high", true, ["agent-org:src/a.ts"], "agent-org", "agent-org"], "the ticket, model, effort, plan paths and repositories are kept");
+    ["queued", 50, "A", "opus", "high", true, ["atomaut:src/a.ts"], "agent-org", "agent-org"], "the ticket, model, effort, plan paths and repositories are kept");
   for (const dropped of ["session", "outcome", "partial", "pullStates", "movedFrom", "plan", "review", "trackerState", "finishedAt", "startedAt", "workspace"] as const) assert.equal(next[dropped], undefined, dropped);
   const [second] = queueNextStep(mergedPartial("step 2 of 3", { steps: next.steps }), "A", { step: 2, of: 3, prs: [SECOND_STEP_PR] }, 60).entries;
   assert.deepEqual(second.steps?.map(({ step }) => step), [1, 2], "a later step is appended after the earlier one");
 });
 
 // A11-175: the paths each step section of the plan lists are recorded with the plan's paths, and travel with them to the next step and through a round.
-const STEP_PATHS = { "1": ["agent-org:src/a.ts"], "2": ["agent-org:src/b/"] };
+const STEP_PATHS = { "1": ["atomaut:src/a.ts"], "2": ["atomaut:src/b/"] };
 
 test("A11-175: recordPaths records the step sections' paths beside the plan's, replaces them when the plan is read again, and leaves a run that has started as it is", () => {
   const queued = resumeQueue(enqueue(emptyQueue(2), [ticket("A"), ticket("B")], choice, 1));
-  const read = recordPaths(queued, new Map([["A", ["agent-org:src/a.ts", "agent-org:src/b/"]], ["B", ["agent-org:src/"]]]), new Map<string, Record<string, readonly string[]>>([["A", STEP_PATHS], ["B", {}]]));
-  assert.deepEqual(read.entries.map((entry) => [entry.paths, entry.stepPaths]), [[["agent-org:src/a.ts", "agent-org:src/b/"], STEP_PATHS], [["agent-org:src/"], undefined]], "a plan whose steps list no paths records none");
-  const again = recordPaths(read, new Map([["A", ["agent-org:src/a.ts"]]]), new Map());
+  const read = recordPaths(queued, new Map([["A", ["atomaut:src/a.ts", "atomaut:src/b/"]], ["B", ["atomaut:src/"]]]), new Map<string, Record<string, readonly string[]>>([["A", STEP_PATHS], ["B", {}]]));
+  assert.deepEqual(read.entries.map((entry) => [entry.paths, entry.stepPaths]), [[["atomaut:src/a.ts", "atomaut:src/b/"], STEP_PATHS], [["atomaut:src/"], undefined]], "a plan whose steps list no paths records none");
+  const again = recordPaths(read, new Map([["A", ["atomaut:src/a.ts"]]]), new Map());
   assert.equal(again.entries[0].stepPaths, undefined, "a plan read again that has none drops what was recorded");
-  assert.deepEqual(recordPaths(queued, new Map([["A", ["agent-org:src/a.ts"]]])).entries[0].stepPaths, undefined, "and callers that read no step sections record none");
+  assert.deepEqual(recordPaths(queued, new Map([["A", ["atomaut:src/a.ts"]]])).entries[0].stepPaths, undefined, "and callers that read no step sections record none");
   const started = markStarting(read, "A", 5);
-  assert.deepEqual(recordPaths(started, new Map([["A", ["agent-org:x/"]]]), new Map([["A", { "1": ["agent-org:x/"] }]])).entries.find((entry) => entry.ticket.key === "A")?.stepPaths, STEP_PATHS, "a run that has started keeps what it started with");
+  assert.deepEqual(recordPaths(started, new Map([["A", ["atomaut:x/"]]]), new Map([["A", { "1": ["atomaut:x/"] }]])).entries.find((entry) => entry.ticket.key === "A")?.stepPaths, STEP_PATHS, "a run that has started keeps what it started with");
 });
 
 test("A11-175: a queued run whose plan is written again drops the paths of its steps with the plan's paths", () => {
-  const queued = recordPaths(resumeQueue(enqueue(emptyQueue(1), [ticket("A")], choice, 1)), new Map([["A", ["agent-org:src/a.ts"]]]), new Map([["A", STEP_PATHS]]));
+  const queued = recordPaths(resumeQueue(enqueue(emptyQueue(1), [ticket("A")], choice, 1)), new Map([["A", ["atomaut:src/a.ts"]]]), new Map([["A", STEP_PATHS]]));
   assert.deepEqual(queued.entries[0].stepPaths, STEP_PATHS);
   const [again] = replan(queued, "A", { model: "opus", effort: "max" }, [], undefined).entries;
   assert.deepEqual([again.paths, again.stepPaths], [undefined, undefined]);

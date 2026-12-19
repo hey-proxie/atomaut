@@ -25,7 +25,7 @@ test("doctor flags a missing entry: with two clones, one trusted and one absent,
   const [row] = trustChecks(workstation.deps);
   assert.deepEqual([row.name, row.ok], ["codex trust", false]);
   assert.equal(row.detail, `Codex does not trust ${workstation.clones.beta} (no entry): a review there stops on its "Trust this folder?" dialog`);
-  assert.equal(row.fix, `run \`agent-org onboard\` again, or add \`[projects."${workstation.clones.beta}"]\` with \`trust_level = "trusted"\` to ${workstation.file}`);
+  assert.equal(row.fix, `run \`atomaut onboard\` again, or add \`[projects."${workstation.clones.beta}"]\` with \`trust_level = "trusted"\` to ${workstation.file}`);
   assert.equal(row.detail.includes(workstation.clones.alpha), false, "the trusted clone is not named");
   assert.equal(row.fix?.includes(workstation.clones.alpha), false, "nor in the fix");
 });
@@ -41,12 +41,12 @@ test("doctor names every untrusted repository, an absent config counting as all 
   const [all] = trustChecks(none.deps);
   assert.equal(all.ok, false);
   assert.ok(all.detail.includes(`${none.clones.alpha} (no entry), ${none.clones.beta} (no entry)`), all.detail);
-  assert.equal(all.fix, `run \`agent-org onboard\` again, or add \`[projects."${none.clones.alpha}"]\` and \`[projects."${none.clones.beta}"]\` with \`trust_level = "trusted"\` to ${none.file}`);
+  assert.equal(all.fix, `run \`atomaut onboard\` again, or add \`[projects."${none.clones.alpha}"]\` and \`[projects."${none.clones.beta}"]\` with \`trust_level = "trusted"\` to ${none.file}`);
   const set = machine((clones) => `[projects."${clones.alpha}"]\ntrust_level = "untrusted"\n${trusted(clones.beta)}`);
   const [row] = trustChecks(set.deps);
   assert.equal(row.ok, false);
   assert.ok(row.detail.includes(`${set.clones.alpha} (untrusted)`), row.detail);
-  assert.equal(row.fix, `set \`trust_level = "trusted"\` in \`[projects."${set.clones.alpha}"]\` of ${set.file} (it says \`untrusted\`, which agent-org leaves as a person set it)`);
+  assert.equal(row.fix, `set \`trust_level = "trusted"\` in \`[projects."${set.clones.alpha}"]\` of ${set.file} (it says \`untrusted\`, which atomaut leaves as a person set it)`);
   assert.ok((row.fix ?? "").startsWith(`set \`trust_level = "trusted"\` in \`[projects."${set.clones.alpha}"]\` of ${set.file}`), row.fix ?? "");
 });
 

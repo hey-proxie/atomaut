@@ -77,7 +77,7 @@ function drive({ region, head = LOCAL, rest = [], wired = true, git = gitFor() }
   return { code, sent, acceptance, asked, out: out.join(""), err: err.join("") };
 }
 
-const OTHER_REGION = ["agent-org:src/row-file.ts"];
+const OTHER_REGION = ["atomaut:src/row-file.ts"];
 
 test("agent-org#753 positive: a Region naming another repository, which holds the branch at the tested commit, opens the PR THERE", () => {
   const outcome = drive({ region: OTHER_REGION });

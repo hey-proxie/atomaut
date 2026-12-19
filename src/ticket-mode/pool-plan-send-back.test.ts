@@ -32,7 +32,7 @@ const START = Date.now() + 3_600_000;
 const settled = async () => { for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
 const reasonOf = (outcome: Outcome | undefined): string => (outcome?.kind === "needs-human" ? outcome.reason : "");
 
-const planWith = (evidence: string): string => `# Plan\n\n## Approach\n\nDo it.\n\n${AFTER_MERGE_CHECKS_HEADING}\n\n- \`${LINE}\`\n  - Runner: agent\n  - Evidence: ${evidence}\n\n## Paths\n\n- \`agent-org:src/a.ts\`\n`;
+const planWith = (evidence: string): string => `# Plan\n\n## Approach\n\nDo it.\n\n${AFTER_MERGE_CHECKS_HEADING}\n\n- \`${LINE}\`\n  - Runner: agent\n  - Evidence: ${evidence}\n\n## Paths\n\n- \`atomaut:src/a.ts\`\n`;
 const GOOD = planWith("each machine's update log");
 const TOO_LONG = planWith("x".repeat(250));
 
@@ -184,7 +184,7 @@ test("A11-288: a prompt herdr refuses counts no send, and the next pass sends it
 });
 
 /** A plan whose move to After merge quotes a line the ticket does not hold: the refusal A11-473's planning run was parked on (A11-484). */
-const UNHELD_MOVE = `# Plan\n\n## Moved to After merge\n\n- \`A line the ticket never had.\` — release — a verifier run\n\n## Paths\n\n- \`agent-org:src/a.ts\`\n`;
+const UNHELD_MOVE = `# Plan\n\n## Moved to After merge\n\n- \`A line the ticket never had.\` — release — a verifier run\n\n## Paths\n\n- \`atomaut:src/a.ts\`\n`;
 
 test("A11-484: a move to After merge quoting a line the ticket does not hold goes back to the planner with the board's words, and the run stays running", async () => {
   const run = await planning();
@@ -322,10 +322,10 @@ test("A11-288: a new run starts again at no send-backs: its folder is cleared of
 });
 
 /** A11-473's Done-when, which names no part: the board now reads it as Before merge (A11-484). */
-const A11_473_LINE = "Merged, and on the host `agent-org mcp` → `board_status` prints the load reason while the board logs `load is past`.";
+const A11_473_LINE = "Merged, and on the host `atomaut mcp` → `board_status` prints the load reason while the board logs `load is past`.";
 const A11_473_DESCRIPTION = `\`board_status\` reports the wrong reason when queued runs are not starting.\n\n## Done-when\n\n${A11_473_LINE}\n`;
 /** A11-473's plan, as its planning run wrote it: the Done-when moved to After merge, and a runner for it. */
-const A11_473_PLAN = `# Plan\n\n## Approach\n\nServe the board-wide hold.\n\n## Moved to After merge\n\n- \`\`${A11_473_LINE}\`\` — release — a verifier run once the release is installed\n\n${AFTER_MERGE_CHECKS_HEADING}\n\n- \`\`${A11_473_LINE}\`\`\n  - Runner: agent\n  - Evidence: board_status's \`Holding: … host's load is past …\` line quoted beside the journal's \`fill: … load is past\` line of the same minute\n\n## Paths\n\n- \`agent-org:src/mcp/read-tools.ts\`\n`;
+const A11_473_PLAN = `# Plan\n\n## Approach\n\nServe the board-wide hold.\n\n## Moved to After merge\n\n- \`\`${A11_473_LINE}\`\` — release — a verifier run once the release is installed\n\n${AFTER_MERGE_CHECKS_HEADING}\n\n- \`\`${A11_473_LINE}\`\`\n  - Runner: agent\n  - Evidence: board_status's \`Holding: … host's load is past …\` line quoted beside the journal's \`fill: … load is past\` line of the same minute\n\n## Paths\n\n- \`atomaut:src/mcp/read-tools.ts\`\n`;
 /** The reason A11-473's card has carried since 2026-12-04 21:47 UTC. */
 const A11_473_REASON = `the plan moves "${A11_473_LINE}" to After merge, but the ticket holds no such line under its \`### Before merge\` heading`;
 const UNHELD_REASON = `the plan moves "A line the ticket never had." to After merge, but the ticket holds no such line under its \`### Before merge\` heading`;

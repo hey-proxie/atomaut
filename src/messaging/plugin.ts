@@ -1,7 +1,7 @@
 // @ts-check
 // module: the messaging plugin a project enables, loaded and built for the commands that talk to the chairman (A11-162)
 //
-// THE PROVIDER IS THE PLUGIN'S, NOT A DIRECT IMPORT. `messaging.provider` names an agent-org plugin of the messaging concern (`plugins/telegram`); this loads its module from the registry's
+// THE PROVIDER IS THE PLUGIN'S, NOT A DIRECT IMPORT. `messaging.provider` names an atomaut plugin of the messaging concern (`plugins/telegram`); this loads its module from the registry's
 // catalog and builds the provider with the files the project's `messaging` key resolves to. `reply-cli.ts`, `watch.ts`, `listen.ts`, `route-guard.ts` and `decision-confidence-post.ts` get
 // theirs here, and import no provider. A command that injects its own (`providers` in a test) keeps doing so: the registry below is only what they default to.
 //
@@ -53,7 +53,7 @@ export const isSpokenProvider = (name: string, catalog: Catalog = defaultCatalog
 export async function loadMessagingModule(provider: string, { catalog = defaultCatalog(), importModule }: Pick<MessagingContext, "catalog" | "importModule"> = {}): Promise<Readonly<{ plugin: CatalogPlugin; module: PluginModule }>> {
   const plugin = pluginNamed(catalog, provider);
   if (plugin === undefined || plugin.concern !== "messaging" || plugin.where !== "bundled") {
-    throw new MessagingPluginRefusal(`messaging.provider ${JSON.stringify(provider)} is not a messaging plugin this checkout runs: \`agent-org plugin list\` shows them`);
+    throw new MessagingPluginRefusal(`messaging.provider ${JSON.stringify(provider)} is not a messaging plugin this checkout runs: \`atomaut plugin list\` shows them`);
   }
   return { plugin, module: await importOrRefuse(plugin, provider, importModule) };
 }

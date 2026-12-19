@@ -1,8 +1,8 @@
 // @ts-check
 /**
- * `agent-org mcp`'s budget (HEY-143): what the host has free now and who holds it, from `GET /api/budget`.
+ * `atomaut mcp`'s budget (HEY-143): what the host has free now and who holds it, from `GET /api/budget`.
  *
- * FOR THE PERSON'S SESSION. The hook refuses every tool of this server to a run, so a worker asks `agent-org budget`, which speaks to the jobserver's socket.
+ * FOR THE PERSON'S SESSION. The hook refuses every tool of this server to a run, so a worker asks `atomaut budget`, which speaks to the jobserver's socket.
  */
 import type { BudgetView, LeaseRead } from "../ticket-mode/budget-route.ts";
 import { gigabytes } from "../ticket-mode/jobserver/budget.ts";

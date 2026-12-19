@@ -46,7 +46,7 @@ const stored = (row: { number?: unknown; title?: unknown; labels?: unknown; body
   body: typeof row.body === "string" ? row.body : null,
 });
 
-const USAGE = "usage: agent-org gate-snapshot-read <prs|rows|board> [--repo <owner/name>] [--state <dir>] [--root <dir>] [--json]";
+const USAGE = "usage: atomaut gate-snapshot-read <prs|rows|board> [--repo <owner/name>] [--state <dir>] [--root <dir>] [--json]";
 
 /**
  * The command. Returns the exit status; prints to stdout and stderr only. Nothing here calls `gh`: the stores are files the gate wrote.

@@ -3,10 +3,10 @@
 // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the command table's test reads this declaration only from a line comment
 // command: onboard:herdr-check -- run onboard's herdr step on a scratch machine that has no herdr, against the pinned release, and read doctor's herdr rows there, on any host, touching only the directory it is given
 /**
- * `agent-org onboard:herdr-check <dir>`: put the pinned herdr on a scratch machine and say what onboard and doctor saw there (HEY-19).
+ * `atomaut onboard:herdr-check <dir>`: put the pinned herdr on a scratch machine and say what onboard and doctor saw there (HEY-19).
  *
  * A11-223's After-merge check ("a fresh onboard on a machine with no herdr ends with doctor all ok") cannot be run on the agents host, which already has herdr and which a verifier run may change nothing of. This
- * runs onboard's REAL herdr step (`herdrStep`, the first step `onboard()` takes) on a machine that has none, then reads doctor's `herdr` and `herdr version` rows (`herdrRows`, the functions `agent-org doctor` uses) against
+ * runs onboard's REAL herdr step (`herdrStep`, the first step `onboard()` takes) on a machine that has none, then reads doctor's `herdr` and `herdr version` rows (`herdrRows`, the functions `atomaut doctor` uses) against
  * the install it made. The machine is `<dir>/machine`: its HOME, and a PATH of two folders inside it and nothing else, so the host's own herdr, which `process.env.PATH` holds, cannot satisfy `which("herdr")` and hide the install.
  * The install is the real one: `https://herdr.dev/latest.json`, the pinned entry, checked against its SHA-256, placed at `<dir>/machine/.local/bin/herdr`. It writes only in `<dir>`, and starts no service and no pane.
  *
@@ -33,7 +33,7 @@ export type ScratchSeams = Readonly<{ download?: HerdrInstallDeps["download"] }>
 /** The scratch machine under `<dir>`: its home, its PATH and the program environment of a child run on it. */
 type Machine = Readonly<{ home: string; path: string; env: Readonly<{ PATH: string }> }>;
 
-const USAGE = "usage: agent-org onboard:herdr-check <dir>  (a directory that is absent or empty)";
+const USAGE = "usage: atomaut onboard:herdr-check <dir>  (a directory that is absent or empty)";
 
 /** Whether `argv` is exactly one directory name and no flag. */
 const isOneDirectory = (argv: readonly string[]): boolean => argv.length === 1 && argv[0] !== "" && !argv[0].startsWith("-");
@@ -184,6 +184,6 @@ function print(result: ScratchResult): void {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  refuseUnknownFlags([], { entry: import.meta.url, command: "agent-org onboard:herdr-check" });
+  refuseUnknownFlags([], { entry: import.meta.url, command: "atomaut onboard:herdr-check" });
   print(await main(process.argv.slice(2)));
 }

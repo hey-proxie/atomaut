@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // @ts-check
 /**
- * `agent-org ticket:ui-served [--json]`: say which UI build the board of this tool folder serves at `/` (HEY-17).
+ * `atomaut ticket:ui-served [--json]`: say which UI build the board of this tool folder serves at `/` (HEY-17).
  *
  * A run cannot look at the board's pages: every request with no key and no paired cookie gets the pairing page, before the build or the `/next` redirect is reached, and the key is the person's. So a check about
  * which UI the board serves is answered from the files the board serves from, with the functions the server asks (`servedCandidates` and `findBuild` for the build, `noBuildOf` for what is shown with none,
@@ -37,7 +37,7 @@ export type UiServed = Readonly<{
   next: string;
 }>;
 
-const USAGE = "usage: agent-org ticket:ui-served [--json]";
+const USAGE = "usage: atomaut ticket:ui-served [--json]";
 
 /** The command's exit code, and what it prints: on stderr when it could not answer (`refused`), else on stdout. */
 export type UiServedResult = Readonly<{ code: number; out: string; refused?: true }>;
@@ -95,7 +95,7 @@ function redirectOf(html: string): string | null {
 
 /** `served` as the lines a person or a run reads. PURE. */
 function asText(served: UiServed): string {
-  const head = `agent-org ${served.version ?? "(unknown version)"} at ${served.root}`;
+  const head = `atomaut ${served.version ?? "(unknown version)"} at ${served.root}`;
   const redirect = `/next leads to ${served.next}`;
   return [head, ...(served.build === null ? withoutBuildLines(served) : buildLines(served.build)), redirect].join("\n");
 }
@@ -125,6 +125,6 @@ function print(result: UiServedResult): void {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  refuseUnknownFlags(["--json"], { entry: import.meta.url, command: "agent-org ticket:ui-served" });
+  refuseUnknownFlags(["--json"], { entry: import.meta.url, command: "atomaut ticket:ui-served" });
   print(main(process.argv.slice(2)));
 }

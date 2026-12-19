@@ -13,7 +13,7 @@ name: board-outside
 # a11ign's (:08 against :13 for the edition, :17 against :15 and :47 against :45 for the summary check) so the two are rarely in the same minute; the check is a read then a write, not a lock,
 # and a GitHub that bunches two schedules can still make both write (the cost is a second comment on the report issue, or a second Discussion, which the next republish refuses by name).
 #
-# THE TOOL IS THE NEWEST STABLE RELEASE TAG, never `main`: the edition prints `agent-org v<tag>` from the tag at the tool checkout's HEAD (`readToolVersionLine`), so a document that equals a11ign's own for
+# THE TOOL IS THE NEWEST STABLE RELEASE TAG, never `main`: the edition prints `atomaut v<tag>` from the tag at the tool checkout's HEAD (`readToolVersionLine`), so a document that equals a11ign's own for
 # the canary's three runs has to come from the tool a11ign's job runs. No stable tag REFUSES. A tag that predates `--outside-on` does not know the flag, and that is the same answer as off.
 # The tool needs no `node_modules` for these commands: they import `node:` built-ins and each other only.
 #
@@ -98,7 +98,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: The tool at the newest stable release tag, with `agent-org` on PATH
+      - name: The tool at the newest stable release tag, with `atomaut` on PATH
         if: steps.mode.outputs.mode != 'none'
         run: |
           set -euo pipefail
@@ -109,7 +109,7 @@ jobs:
           fi
           git -C tool checkout --detach "$tag"
           mkdir -p "$RUNNER_TEMP/bin"
-          ln -s "$GITHUB_WORKSPACE/tool/src/bin.ts" "$RUNNER_TEMP/bin/agent-org"
+          ln -s "$GITHUB_WORKSPACE/tool/src/bin.ts" "$RUNNER_TEMP/bin/atomaut"
           chmod +x tool/src/bin.ts
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
           echo "BOARD-OUTSIDE: the tool is $tag"
@@ -121,7 +121,7 @@ jobs:
         working-directory: project
         run: |
           status=0
-          agent-org board-discussion --outside-on || status=$?
+          atomaut board-discussion --outside-on || status=$?
           if [ "$status" -eq 0 ]; then
             echo "on=true" >> "$GITHUB_OUTPUT"
           else
@@ -144,7 +144,7 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.octo-sts.outputs.token }}
         run: |
-          if ! agent-org board-discussion --exists; then
+          if ! atomaut board-discussion --exists; then
             echo "REFUSING: today's edition could not be confirmed to exist, so this would CREATE an edition outside 08:00 London rather than replace one." >&2
             exit 1
           fi
@@ -156,19 +156,19 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.octo-sts.outputs.token }}
         run: |
-          agent-org board:report --post --issue=20
-          agent-org board:document --discussion
+          atomaut board:report --post --issue=20
+          atomaut board:document --discussion
 
       - name: 07:15 reminder -- is today's summary written? (reports and exits 0)
         if: steps.flag.outputs.on == 'true' && steps.mode.outputs.mode == 'reminder'
         working-directory: project
         env:
           GH_TOKEN: ${{ steps.octo-sts.outputs.token }}
-        run: agent-org board:summary-check --post --reminder
+        run: atomaut board:summary-check --post --reminder
 
       - name: 07:45 refusal -- today's summary must exist
         if: steps.flag.outputs.on == 'true' && steps.mode.outputs.mode == 'refuse'
         working-directory: project
         env:
           GH_TOKEN: ${{ steps.octo-sts.outputs.token }}
-        run: agent-org board:summary-check --post
+        run: atomaut board:summary-check --post

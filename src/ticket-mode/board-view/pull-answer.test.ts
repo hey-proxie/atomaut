@@ -54,7 +54,7 @@ test("A11-258: a needs-human that did not stop on a requested change is left alo
   assert.equal(pullAnswer(read({}, { phase: "running" })), null);
 });
 
-test("A11-258: a head agent-org moved is no lift, and another open pull request that reads changes requested keeps the run asking", () => {
+test("A11-258: a head atomaut moved is no lift, and another open pull request that reads changes requested keeps the run asking", () => {
   const moved = read({ head: "h2" }, { outcomeHeads: { [PR]: "h2" } });
   assert.equal(pullAnswer(moved), null, "agent-org's merge of main moved the outcome head, and a review reads absent on the new head: nobody lifted it");
   const second = blocked({ review: [{ repo: "agent-org", url: PR }, { repo: "lab", url: OTHER }], pullStates: { [PR]: "open", [OTHER]: "open" }, outcomeHeads: { [PR]: "h1", [OTHER]: "k1" },

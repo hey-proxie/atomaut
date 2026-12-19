@@ -52,7 +52,7 @@ export const isPluginModule = (value: unknown): value is PluginModule => typeof 
 
 /**
  * The entry modules of the bundled plugins the host enables, imported and NOT built: `create` is not called, so nothing is read or asked of the machine. A caller that needs only
- * what a module exports (`agent-org update` asks each for what it `keep`s) uses this, so it does not read a tracker's key for it. A plugin that cannot be imported is a refusal, by name.
+ * what a module exports (`atomaut update` asks each for what it `keep`s) uses this, so it does not read a tracker's key for it. A plugin that cannot be imported is a refusal, by name.
  */
 export async function importEnabled(providers: Providers, catalog: Catalog, importModule: ImportModule = (url) => import(url)): Promise<Readonly<{
   modules: readonly Readonly<{ plugin: CatalogPlugin; module: PluginModule }>[]; refusals: LoadResult["refusals"];
@@ -81,7 +81,7 @@ function loadRefusalOf(plugin: CatalogPlugin, error: unknown): LoadResult["refus
   return { plugin: plugin.name, concern: plugin.concern, why: messageOf(error), ...(isFinalRefusal(error) ? { final: true as const } : {}) };
 }
 
-/** A bundled plugin's entry module, imported and checked: REFUSES, by name, a contract major this agent-org does not read and a module that is not a plugin's. */
+/** A bundled plugin's entry module, imported and checked: REFUSES, by name, a contract major this atomaut does not read and a module that is not a plugin's. */
 export async function importPlugin(plugin: CatalogPlugin, importModule: ImportModule = (url) => import(url)): Promise<PluginModule> {
   const refusal = refusalOf(plugin);
   if (refusal !== null) throw finalRefusal(refusal);

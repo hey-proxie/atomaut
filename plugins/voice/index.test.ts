@@ -61,7 +61,7 @@ test("create touches nothing: no program runs and no file is written until it se
 test("there is nothing to pair", async () => {
   const printed: string[] = [];
   assert.equal(await pair({ tokenFile: "", chairmanFile: "", print: (line) => printed.push(line) }, fakePluginDeps()), 0);
-  assert.deepEqual(printed, ["voice needs no pairing: run agent-org doctor for its self-test"]);
+  assert.deepEqual(printed, ["voice needs no pairing: run atomaut doctor for its self-test"]);
   assert.deepEqual(onboardSteps, []);
 });
 
@@ -197,7 +197,7 @@ test("a voiceprint recorded through another capture than the listener's is set a
   const logged: string[] = [];
   const settings = { voiceprint: "on", voiceprintThreshold: 0.35, capture: "helper" } as const;
   assert.deepEqual(voiceMatchFor({ stateDir, log: (line) => logged.push(line) }, settings), {});
-  assert.deepEqual(logged, ["voice: the voiceprint was recorded through ffmpeg, and the listener hears through helper, so it is not used: enrol again with agent-org voice:enrol --helper"]);
+  assert.deepEqual(logged, ["voice: the voiceprint was recorded through ffmpeg, and the listener hears through helper, so it is not used: enrol again with atomaut voice:enrol --helper"]);
   assert.deepEqual(voiceMatchFor({ stateDir, log: (line) => logged.push(line) }, { ...settings, voiceprint: "off" }), {});
   assert.equal(logged.length, 1);
 });

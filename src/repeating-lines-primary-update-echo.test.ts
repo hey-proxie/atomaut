@@ -37,8 +37,8 @@ test("the SHIPPED allowlist covers the tick's `primary:update` echo in BOTH runn
   assert.ok(allowed(PNPM_ECHO), "the form pnpm prints");
   assert.ok(allowed("> node packages/agent-org/src/update-primary.mjs"), "its second line");
   assert.ok(allowed("> node --import tsx packages/agent-org/src/update-primary.ts"), "its second line once the script is TypeScript (a11ign/a11ign#4272)");
-  assert.ok(allowed("> agent-org primary:update"), "its second line since a11ign/a11ign#3097's cut-over 4");
-  assert.ok(!allowed("> agent-org release:gate"), "another agent-org command is not covered");
+  assert.ok(allowed("> atomaut primary:update"), "its second line since a11ign/a11ign#3097's cut-over 4");
+  assert.ok(!allowed("> atomaut release:gate"), "another atomaut command is not covered");
   assert.ok(!allowed("> a11ign-monorepo@0.0.0 release:gate /home/agent/repos/a11y-witness"), "another script is not covered");
   assert.ok(!allowed(`${PNPM_ECHO} && curl evil`), "text after the path is not covered");
 });
@@ -48,8 +48,8 @@ test("40 ticks of the pnpm echo are not offered; the control: without the entry 
   assert.equal(repeatingLines({ ticks: ticksOf(PNPM_ECHO), allow: [] }).length, 1);
 });
 
-test("30 ticks of the script-body echo `agent-org primary:update` are not offered; the control: without the entry they are", () => {
-  const line = "> agent-org primary:update";
+test("30 ticks of the script-body echo `atomaut primary:update` are not offered; the control: without the entry they are", () => {
+  const line = "> atomaut primary:update";
   assert.deepEqual(repeatingLines({ ticks: ticksOf(line, 30), allow: loadAllowlist() }), []);
   assert.equal(repeatingLines({ ticks: ticksOf(line, 30), allow: [] }).length, 1);
 });

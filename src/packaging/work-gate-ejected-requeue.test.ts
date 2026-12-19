@@ -311,7 +311,7 @@ const openRowsWithout = (...gone: number[]) => [5100, 5109, 5120, 5125].filter((
 test("a row closed under an open half is found: a11ign#5115 still names #5109, which is no longer on the tracker's open list", () => {
   const found = rowsClosedUnderOpenHalf({ prs: [HALF_5115], trackers: [{ repo: HOME, rows: openRowsWithout(5109) }], homeRepo: HOME });
   assert.deepEqual(found, [{ row: `${HOME}#5109`, half: `${HOME}#5115` }]);
-  // THE CROSS-REPOSITORY FORM: the half is an agent-org pull request naming the row by its owner/repo.
+  // THE CROSS-REPOSITORY FORM: the half is an atomaut pull request naming the row by its owner/repo.
   const named = { number: 1007, isDraft: false, repo: AGENT_ORG, body: `Closes ${HOME}#5109` };
   assert.deepEqual(rowsClosedUnderOpenHalf({ prs: [named], trackers: [{ repo: HOME, rows: openRowsWithout(5109) }], homeRepo: HOME }), [{ row: `${HOME}#5109`, half: `${AGENT_ORG}#1007`, halfKey: "agent-org" }]);
   // THE CONTROLS, each the same pull request with one thing changed, so the finding above is the open list's absence alone:

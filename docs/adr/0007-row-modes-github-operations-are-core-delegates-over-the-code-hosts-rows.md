@@ -32,6 +32,6 @@ It moves every shape and every parse out of core in one step without changing wh
 
 ## Paths
 
-- `agent-org:plugins/github/rows/`
-- `agent-org:src/plugins/`
-- `agent-org:src/ticket-port/`
+- `atomaut:plugins/github/rows/`
+- `atomaut:src/plugins/`
+- `atomaut:src/ticket-port/`

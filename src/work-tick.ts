@@ -181,7 +181,7 @@ function main() {
   const run = startRun(ledgerPath, [...CRASH_PRELOAD, here("./wake.ts"), ...passthrough]);
   beginTickHealth(run);
   const { meter } = run;
-  // FIRST, BEFORE ANYTHING CAN DECIDE (#3443): the host runs one agent-org version and a journal read must say which made each decision. Read from the
+  // FIRST, BEFORE ANYTHING CAN DECIDE (#3443): the host runs one atomaut version and a journal read must say which made each decision. Read from the
   // checkout at this tick, never remembered; a checkout at no release says so rather than naming one.
   console.log(meter.phase("version", toolVersionLine));
 

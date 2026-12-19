@@ -1,5 +1,5 @@
 // no-token: gh -- reads .github/workflows/ci.yml, release.yml, package.json and pnpm-lock.yaml; no network, no `gh`
-// Ticket A11-95: agent-org lints with `eslint` and the Clean Code plugin. The lint runs in its own `lint` job, installs from the lockfile so the ESLint tree is the one that was
+// Ticket A11-95: atomaut lints with `eslint` and the Clean Code plugin. The lint runs in its own `lint` job, installs from the lockfile so the ESLint tree is the one that was
 // reviewed, and `gate` needs it and reads its result. `ci-changeset-on-push.test.ts` runs `gate`'s script on every result, `lint` included; this file checks the rest of the shape.
 //
 // EACH CHECK IS A FUNCTION OVER THE PARSED FILES, returning what is wrong. Each is also run on a copy with exactly the thing it checks broken (a check that passes on
@@ -71,7 +71,7 @@ function gateProblems(ci: Workflow): string[] {
 
 /**
  * The lint script (A11-307): `scripts/lint.ts`, which runs ESLint through a cache keyed by the config, the lockfile and the plugin versions. The scope it lints is `LINT_TARGETS`, held below to the scope
- * `eslint.config.ts` covers, with `plugins/` (A11-158), which holds no `.ts` file until the first bundled agent-org plugin lands, so an unmatched pattern is no error, and `ui/` (A11-188), the UI package's `.ts`, `.tsx` and `.astro`.
+ * `eslint.config.ts` covers, with `plugins/` (A11-158), which holds no `.ts` file until the first bundled atomaut plugin lands, so an unmatched pattern is no error, and `ui/` (A11-188), the UI package's `.ts`, `.tsx` and `.astro`.
  */
 const LINT_SCRIPT = "node scripts/lint.ts";
 const LINT_SCOPE = ["src", "scripts", "plugins", "ui"];

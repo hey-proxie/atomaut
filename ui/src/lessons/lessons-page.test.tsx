@@ -30,7 +30,7 @@ const lessonItem = (text: string): HTMLElement => {
   return item;
 };
 
-/** What the next brief of a run in agent-org carries of its lessons. */
+/** What the next brief of a run in atomaut carries of its lessons. */
 const nextBrief = (stateDir: string): string => lessonsText(briefLessons({ stateDir, repos: ["agent-org"], log: () => {} }), "worker");
 
 describe("the Lessons page", () => {

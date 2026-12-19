@@ -124,14 +124,14 @@ test("(4) a row carrying needs:chairman stays parked even with every edge closed
 });
 
 test("(5) a Waiting-for on another repository is answered by THAT repository's fact, never the home one: an unread one keeps the row parked", () => {
-  // `Waiting-for: closed #902` on an agent-org row names agent-org#902. The home facts hold a `#902` that is closed; that must not answer for it.
+  // `Waiting-for: closed #902` on an atomaut row names agent-org#902. The home facts hold a `#902` that is closed; that must not answer for it.
   const row = tickRow(14, ["parked"], { body: `${COMPLETE}\nWaiting-for: closed #902\n`, repoKey: OTHER, repo: OTHER, blockedBy: { nodes: closedAll } });
   const homeFacts: WaitFacts = { items: { "#902": { state: "closed", labels: [], resolvedAt: CLOSED_AT, changedAt: CLOSED_AT } } };
   const verdict = readSatisfaction(row, homeFacts, NOW, () => CLOSED_AT);
   assert.equal(verdict.verdict, "unread", "the home #902 is not agent-org#902, so the condition is unknown");
 });
 
-test("(6) the other tracker's pass is OFF without `rows.autoUnpark`: a parked agent-org row with every edge closed is not read or written", () => {
+test("(6) the other tracker's pass is OFF without `rows.autoUnpark`: a parked atomaut row with every edge closed is not read or written", () => {
   const gh = ghFor(OTHER, { 904: ["parked", "lane:any"] });
   const log: string[] = [];
   unparkOtherTrackers({ state: canaryFlagOff(), scopes: [{ repo: OTHER, rows: [tickRow(904, ["parked", "lane:any"], { blockedBy: { nodes: closedAll } })] }], facts: NO_FACTS, now: NOW, run: gh.run, log: (line) => log.push(line) });
@@ -205,7 +205,7 @@ test("(9) the reviewer's path: a non-home row's `Waiting-for: merged #1116` is r
 
 const CLOSED_902 = JSON.stringify({ state: "closed", closed_at: "2026-10-08T05:00:00Z", updated_at: "2026-10-08T05:00:00Z", merged_at: null, labels: [] });
 
-test("(10) #905's shape: a parked agent-org row whose one native edge has closed, with `Waiting-for: closed #902` and `Waits-on-done-when: 902.1`, is un-parked through the full read", () => {
+test("(10) #905's shape: a parked atomaut row whose one native edge has closed, with `Waiting-for: closed #902` and `Waits-on-done-when: 902.1`, is un-parked through the full read", () => {
   const row = tickRow(905, ["parked", "lane:any"], { body: `${COMPLETE}\nWaiting-for: closed #902\nWaits-on-done-when: 902.1\n`, repoKey: OTHER, repo: OTHER, blockedBy: { nodes: [edge(902, "CLOSED")] } });
   const otherScopes = [{ scope: { tracker: { repo: OTHER } }, read: { openRows: [row] } }];
   const run = (args: string[]): string => {
@@ -225,5 +225,5 @@ test("(11) a refused other-tracker read (`openRows: null`, which `readLanes` giv
   const log: string[] = [];
   unparkOtherTrackers({ state: canaryFlagOn(), scopes: [{ repo: OTHER, rows: null }], facts: NO_FACTS, now: NOW, run: gh.run, log: (line) => log.push(line) });
   assert.deepEqual(gh.writes(), []);
-  assert.match(log.join(""), /agent-org rows were not read/, "a null read names the tracker, as the pass's own doc promises");
+  assert.match(log.join(""), /atomaut rows were not read/, "a null read names the tracker, as the pass's own doc promises");
 });

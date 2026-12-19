@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// #3068: `agent-org <command> [args]` -- the ONE bin. It takes a command name from `commands.ts`'s table and runs the program the table names,
+// #3068: `atomaut <command> [args]` -- the ONE bin. It takes a command name from `commands.ts`'s table and runs the program the table names,
 // with the caller's arguments after the table's own, exactly as `node packages/agent-org/src/<program>.mjs <args>` did.
 //
 // THE PROGRAM IS RUN AS A CHILD PROCESS, NOT IMPORTED. Every program decides whether it is being run by comparing its own URL with
@@ -13,9 +13,9 @@
 // Other commands never compare, so they start as fast as before.
 //
 // A `ticket:*` PROGRAM IS HANDED THE HOST FILE THE SERVICES USE (A11-68). Ticket mode reads `$AGENT_ORG_HOST`, and a non-interactive
-// `ssh <machine> agent-org ticket:remote-info` sets none, so it read `~/.agent-org/host.json`, which on a machine onboarded with another host file
+// `ssh <machine> atomaut ticket:remote-info` sets none, so it read `~/.agent-org/host.json`, which on a machine onboarded with another host file
 // does not exist. With the variable unset, the child gets the path `install/paths.ts` resolves (onboard's record, then the instance unit's), the
-// same one `agent-org start` wrote into the unit. Only `ticket:*`: every other program resolves a PROJECT from that variable, and setting it there
+// same one `atomaut start` wrote into the unit. Only `ticket:*`: every other program resolves a PROJECT from that variable, and setting it there
 // would change which project it serves. With `GH_CONFIG_DIR` unset, it also gets the workers' `gh` account the host file declares
 // (`<gh.workers>/gh`), the one the services run with, so a `ticket:*` command run from a plain shell reads GitHub as the board does.
 import { spawn } from "node:child_process";
@@ -35,7 +35,7 @@ const SRC = dirname(fileURLToPath(import.meta.url));
 const FORWARDED_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 
 /**
- * Runs `agent-org` with `argv`. UNDER LAUNCHD A REFUSAL EXITS 0 (HEY-71, HEY-123): this is the process a tool daemon's plist runs, so the rule of `install/refused-exit.ts` is applied here, once, for every
+ * Runs `atomaut` with `argv`. UNDER LAUNCHD A REFUSAL EXITS 0 (HEY-71, HEY-123): this is the process a tool daemon's plist runs, so the rule of `install/refused-exit.ts` is applied here, once, for every
  * daemon, and {@link programEnv} keeps the variable that asks for it from the program.
  */
 async function main(argv: readonly string[]) {
@@ -76,22 +76,22 @@ export function programEnv(name: string, env: NodeJS.ProcessEnv, hostFile: () =>
   return { ...inherited, AGENT_ORG_HOST: host, ...(gh === null ? {} : { GH_CONFIG_DIR: gh }) };
 }
 
-/** This copy, the installed tool's folder and the `agent-org` shim's folder, as the guard compares them; read only for a command the guard covers. */
+/** This copy, the installed tool's folder and the `atomaut` shim's folder, as the guard compares them; read only for a command the guard covers. */
 function realGuard(): Omit<Guarded, "command" | "argv"> {
   const context = shellContext(process.env, homedir(), readOrNull(hostFilePath(process.env, homedir(), readOrNull)));
   return { copyRoot: dirname(SRC), tool: context.tool, binDir: context.binDir, compare: (copyRoot) => compareWithInstalled(copyRoot, { tool: context.tool }) };
 }
 
 /**
- * What `agent-org <argv>` should do: run a program, or refuse. PURE, so a test drives every refusal with an array.
- * @param argv what follows `agent-org`
+ * What `atomaut <argv>` should do: run a program, or refuse. PURE, so a test drives every refusal with an array.
+ * @param argv what follows `atomaut`
  */
 export function planInvocation(argv: readonly string[], { commands = COMMANDS, fixedArgs = FIXED_ARGS }: { commands?: Readonly<Record<string, string>>; fixedArgs?: Readonly<Record<string, readonly string[]>>; } = {}): { run: { program: string; args: string[]; }; } | { refusal: string; } {
   const [name, ...rest] = argv;
   const list = Object.keys(commands).sort().map((command) => `  ${command}`).join("\n");
-  if (name === undefined) return { refusal: `agent-org: no command given, and there is no default one. Commands:\n${list}` };
+  if (name === undefined) return { refusal: `atomaut: no command given, and there is no default one. Commands:\n${list}` };
   const file = Object.hasOwn(commands, name) ? commands[name] : undefined;
-  if (file === undefined) return { refusal: `agent-org: \`${name}\` is not a command. Commands:\n${list}` };
+  if (file === undefined) return { refusal: `atomaut: \`${name}\` is not a command. Commands:\n${list}` };
   return { run: { program: join(SRC, file), args: [...fixedArgs[name] ?? [], ...withoutRepeatedFixed(rest, fixedArgs[name] ?? [])] } };
 }
 
@@ -109,7 +109,7 @@ function withoutRepeatedFixed(rest: readonly string[], fixed: readonly string[])
 /**
  * `planInvocation`, then the guard of the three commands that change the install (A11-285): a refusal when this copy is older than the installed tool, else the plan with the override flag removed.
  * PURE over `guard.compare`, so a test drives it with a comparison and spawns nothing.
- * @param argv what follows `agent-org`
+ * @param argv what follows `atomaut`
  */
 export function planGuardedInvocation(argv: readonly string[], guard: Omit<Guarded, "command" | "argv">): ReturnType<typeof planInvocation> {
   const plan = planInvocation(argv);

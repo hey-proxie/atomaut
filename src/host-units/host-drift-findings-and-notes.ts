@@ -890,7 +890,7 @@ export function ownedIdentityFiles(deps: ShippedDeps & {
 export type OwnedIdentityFile = { label: string; target: string; mode: number; expected: string | null; moved?: string; };
 
 /**
- * The `agent-org` command in `binDir` (#3532): the launcher, so a workspace can say `agent-org <cmd>` from any directory with the project holding no copy of the tool. It runs the installed tool's
+ * The `agent-org` command in `binDir` (#3532): the launcher, so a workspace can say `atomaut <cmd>` from any directory with the project holding no copy of the tool. It runs the installed tool's
  * `current` link when this machine has one, else host.json's `tool` checkout. A host that names a `tool` owns it. One that names none owns only a launcher that is known to run another copy than
  * `current`, so a stale one is brought onto `current`, and none is created or taken over otherwise (A11-310).
  * @param {string} scriptDir @param {ShippedDeps} deps @returns {OwnedIdentityFile[]}
@@ -899,12 +899,12 @@ function agentOrgLauncher(scriptDir: string, deps: ShippedDeps): OwnedIdentityFi
   const { host } = shippedContext(deps);
   const env = deps.env ?? process.env;
   const current = installedToolLink(toolDir(env, host().home));
-  const target = join(scriptDir, "agent-org");
+  const target = join(scriptDir, "atomaut");
   const read = (path: string): string | null => textOf(path, deps.read ?? readFileSync);
   const stale = current !== null && runsAnotherCopy(target, current, { home: host().home, env, read });
   if (host().tool === undefined && !stale) return [];
   const moved = stale ? `pointed ${target} at ${current}` : undefined;
-  return [{ label: "agent-org launcher", target, mode: 0o755, expected: shippedScriptText("agent-org", deps), moved }];
+  return [{ label: "atomaut launcher", target, mode: 0o755, expected: shippedScriptText("atomaut", deps), moved }];
 }
 
 /**
@@ -1082,7 +1082,7 @@ function zshResolvesClaude(): string | null {
 /** The finding when some runner is behind, which is the signal. @param {ReturnType<typeof readToolVersionAgreement>} reading @returns {Finding[]} */
 export function toolVersionFindings(reading: ReturnType<typeof readToolVersionAgreement>): Finding[] {
   if (reading === null || reading.result.signals.length === 0) return [];
-  return [{ unit: "agent-org versions", problem: "RUNNERS NOT ON THE NEWEST RELEASE", runnerVersions: true, detail: agreementReport(reading.result, reading.now) }];
+  return [{ unit: "atomaut versions", problem: "RUNNERS NOT ON THE NEWEST RELEASE", runnerVersions: true, detail: agreementReport(reading.result, reading.now) }];
 }
 
 /**
@@ -1345,7 +1345,7 @@ export function remedy(drift: Finding[]): string {
  */
 function uncovered(drift: Finding[]): string {
   return drift.filter((finding) => finding.runnerVersions)
-    .map((finding) => `  !! ${finding.unit} is NOT fixed by the remedy below -- it reports which \`agent-org\` release each runner runs, and\n`
+    .map((finding) => `  !! ${finding.unit} is NOT fixed by the remedy below -- it reports which \`atomaut\` release each runner runs, and\n`
       + "     `host:install` moves none of them. The finding names the runners and what moves each kind.\n").join("")
     + drift.filter((finding) => finding.supersededScript)
     .map((finding) => `  !! ${finding.supersededScript} is NOT fixed by the remedy below. This repository owns the\n`

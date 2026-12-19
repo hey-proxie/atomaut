@@ -19,7 +19,7 @@ const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.UTC(2026, 11, 16, 8);
 const TRANSFER: RepoHold = { kind: "transfer", reason: "moved", since: NOW - 2 * DAY, configured: "a11ign/agent-org", movedTo: "hey-proxie/atomaut" };
 const OWNER: Connection = { name: "atomaut", kind: "https", origin: "https://atomaut.example", keyFile: "/k", repos: ["hey-proxie/atomaut"] };
-const REASON = "agent-org is held: its origin a11ign/agent-org now redirects to hey-proxie/atomaut; move its tickets to the board that owns hey-proxie/atomaut, or point the clone's origin at it";
+const REASON = "atomaut is held: its origin a11ign/agent-org now redirects to hey-proxie/atomaut; move its tickets to the board that owns hey-proxie/atomaut, or point the clone's origin at it";
 
 const runOf = (key: string, over: Partial<Entry> = {}): Entry =>
   ({ ticket: { key, title: key }, phase: "queued", repos: ["agent-org"], blockers: [], paths: [], queuedAt: NOW - 3 * DAY, ...over }) as unknown as Entry;

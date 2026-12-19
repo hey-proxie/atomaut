@@ -1,6 +1,6 @@
 // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- reads and writes temporary directories, and serves the board's page on 127.0.0.1; nothing here reaches `gh`, `herdr` or `git`
-/** HEY-17: a run without the board key says which UI the board serves at `/`, `agent-org ticket:ui-served`, so an After-merge check about the build can be verified. */
+/** HEY-17: a run without the board key says which UI the board serves at `/`, `atomaut ticket:ui-served`, so an After-merge check about the build can be verified. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
@@ -23,7 +23,7 @@ test("HEY-17: names the build folder, its version and title, and that /next lead
   assert.equal(text.code, 0);
   assert.equal(text.refused, undefined);
   assert.equal(text.out, [
-    `agent-org v0.323.0 at ${folder}`,
+    `atomaut v0.323.0 at ${folder}`,
     `/ serves the build in ${join(folder, "ui-build")} (v0.323.0, this version's own)`,
     'its root page is titled "Atomaut: Tickets"',
     "/next leads to /",
@@ -108,7 +108,7 @@ test("HEY-17: a release whose build is not unpacked yet is told no build was fou
   assert.equal(text.code, 1);
   assert.equal(text.refused, undefined, "the answer is on stdout, whatever the code");
   assert.equal(text.out, [
-    `agent-org v0.323.0 at ${folder}`,
+    `atomaut v0.323.0 at ${folder}`,
     `no build was found in: ${join(folder, "ui-build")}`,
     "/ shows the board's Updating page (503) until the build arrives",
     "/next leads to /",
@@ -125,7 +125,7 @@ test("HEY-17: a release that ships no build, with none found, is told the board 
 test("HEY-17: a flag it does not read, or an argument, is refused with the usage and exit 2", () => {
   const folder = release(tmpDir("ui-served-"), "v0.323.0", { files: { "ui-build/index.html": ATOMAUT } });
   for (const argv of [["--bogus"], ["extra"], ["--json", "HEY-1"]]) {
-    assert.deepEqual(main(argv, folder), { code: 2, out: "usage: agent-org ticket:ui-served [--json]", refused: true }, argv.join(" "));
+    assert.deepEqual(main(argv, folder), { code: 2, out: "usage: atomaut ticket:ui-served [--json]", refused: true }, argv.join(" "));
   }
 });
 

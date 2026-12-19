@@ -100,7 +100,7 @@ test("not an incident: no hold in force, a hold with no date, a claimed target, 
 
 // --- the take: the real CLI over the fake code host
 
-/** What the code host holds of the row the hold waits on: its state and labels, and the pull requests of agent-org that close it (by number: the same row, `a11ign/a11ign#4524`). */
+/** What the code host holds of the row the hold waits on: its state and labels, and the pull requests of atomaut that close it (by number: the same row, `a11ign/a11ign#4524`). */
 type TargetRow = { state?: "OPEN" | "CLOSED", labels: string[], closedBy?: number[] };
 
 const PROJECT = { first: FIRST, keyed: { "agent-org": KEYED } };

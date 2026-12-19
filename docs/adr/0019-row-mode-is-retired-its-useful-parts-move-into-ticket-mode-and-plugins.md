@@ -141,4 +141,4 @@ Each step is one follow-up ticket, in this order.
 
 ## Paths
 
-- `agent-org:docs/adr/`
+- `atomaut:docs/adr/`

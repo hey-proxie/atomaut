@@ -69,7 +69,7 @@ const firstLine = (text: string): string => text.split("\n").map((line) => line.
 function main(): void {
   const [name, ...extra] = process.argv.slice(2);
   if (name === undefined || name.startsWith("-")) {
-    console.error(`usage: agent-org outside-reports <${Object.keys(REPORTS).join("|")}> [arguments the report's script takes, after the declared ones]`);
+    console.error(`usage: atomaut outside-reports <${Object.keys(REPORTS).join("|")}> [arguments the report's script takes, after the declared ones]`);
     process.exit(CANNOT_RUN);
   }
   const result = outsideReport(name, extra, liveDeps((line) => console.log(line)));

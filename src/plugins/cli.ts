@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 // @ts-check
-// command: plugin -- list, install, enable, disable, uninstall and configure the agent-org plugins of this machine (A11-158)
+// command: plugin -- list, install, enable, disable, uninstall and configure the atomaut plugins of this machine (A11-158)
 //
-// AN AGENT-ORG PLUGIN IS A CODE MODULE BEHIND A CONTRACT, not a Claude plugin (`tickets.plugins`, which `agent-org onboard` installs). There are six concerns: the tracker, the code
+// AN AGENT-ORG PLUGIN IS A CODE MODULE BEHIND A CONTRACT, not a Claude plugin (`tickets.plugins`, which `atomaut onboard` installs). There are six concerns: the tracker, the code
 // host, the publisher, the reviewer, the exposure and messaging. Exactly one tracker and one code host must be enabled; the rest are none or one.
 //
-//   agent-org plugin list
-//   agent-org plugin install <name> [--set key=value ...] [--replace]
-//   agent-org plugin enable <name>        agent-org plugin disable <name>        agent-org plugin uninstall <name>
-//   agent-org plugin config <name> [key ...] [key=value ...] [--unset key ...] [--confirm]
+//   atomaut plugin list
+//   atomaut plugin install <name> [--set key=value ...] [--replace]
+//   atomaut plugin enable <name>        atomaut plugin disable <name>        atomaut plugin uninstall <name>
+//   atomaut plugin config <name> [key ...] [key=value ...] [--unset key ...] [--confirm]
 //
 // EVERY WRITE GOES THROUGH THE SETTINGS PAGE'S OWN PATH (`settings-edit.ts`): the change is spliced into the host file's text (or, for messaging, the project's `project.json`), so the
 // person's `_` notes and layout stay; the readers judge the text that would be written, so nothing they refuse is written; and `host.json.bak` is left beside the file. A key the
@@ -43,12 +43,12 @@ const REFUSED = 1;
 const USAGE = 2;
 
 const USAGE_TEXT = [
-  "usage: agent-org plugin list",
-  "       agent-org plugin install <name> [--set key=value ...] [--replace]",
-  "       agent-org plugin enable <name>",
-  "       agent-org plugin disable <name>",
-  "       agent-org plugin uninstall <name>",
-  "       agent-org plugin config <name> [key ...] [key=value ...] [--unset key ...] [--confirm]",
+  "usage: atomaut plugin list",
+  "       atomaut plugin install <name> [--set key=value ...] [--replace]",
+  "       atomaut plugin enable <name>",
+  "       atomaut plugin disable <name>",
+  "       atomaut plugin uninstall <name>",
+  "       atomaut plugin config <name> [key ...] [key=value ...] [--unset key ...] [--confirm]",
 ].join("\n");
 
 /** A plugin that is about to stop being the enabled one of its concern, loaded: the name it answers to on this machine (null when it has none), and its release. */
@@ -97,7 +97,7 @@ type Invocation = Readonly<{ name: string; rest: readonly string[]; sets: readon
 /** The keys a `--confirm` names: every key the plan changes, so a dangerous one is confirmed by name. Without it, none. */
 const confirmedBy = (plan: Plan, call: Invocation): readonly string[] => (call.confirm ? plan.changes.map(({ key }: Change) => key) : []);
 
-/** One command: `argv` is what follows `agent-org plugin`. Answers the exit status: 0, 1 for a refusal, 2 for a command that is not one. */
+/** One command: `argv` is what follows `atomaut plugin`. Answers the exit status: 0, 1 for a refusal, 2 for a command that is not one. */
 export async function runPlugin(argv: readonly string[], deps: PluginCliDeps): Promise<number> {
   const parsed = attempt(() => parseArgs({ args: [...argv], options: OPTIONS, allowPositionals: true, strict: true }));
   if (!parsed.ok) return sayUsage(messageOf(parsed.error), deps);
@@ -111,7 +111,7 @@ export async function runPlugin(argv: readonly string[], deps: PluginCliDeps): P
 
 /** Says on `deps` the `problem` with the words of a command, and how the command is used. */
 function sayUsage(problem: string, deps: PluginCliDeps): number {
-  deps.error(`agent-org plugin: ${problem}\n${USAGE_TEXT}`);
+  deps.error(`atomaut plugin: ${problem}\n${USAGE_TEXT}`);
   return USAGE;
 }
 
@@ -128,7 +128,7 @@ async function runOrRefuse(command: string, call: Invocation, deps: PluginCliDep
 /** Says on `deps` why a command was refused. Rethrows an `error` that is not a refusal. */
 function sayRefusal(error: unknown, deps: PluginCliDeps): number {
   if (!(error instanceof PluginCommandRefusal)) throw error;
-  deps.error(`agent-org plugin: ${error.message}`);
+  deps.error(`atomaut plugin: ${error.message}`);
   return REFUSED;
 }
 

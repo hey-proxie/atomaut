@@ -1,5 +1,5 @@
 // @ts-check
-// module: the copy of agent-org a run is started with, and the plugin installs its session got (A11-169)
+// module: the copy of atomaut a run is started with, and the plugin installs its session got (A11-169)
 //
 // A RUN'S HOOKS AND BRIEF COMMANDS NAME THE VERSION FOLDER THE INSTANCE RUNS FROM (`ctx.hook.bin`, which `server.ts` takes from its own real path, so an instance started through `<tool>/current` names
 // `versions/<tag>`). Recording that folder on the entry at each start and each round is what lets an update leave a live run on the copy it began with, and prune keep the folder while it is used.

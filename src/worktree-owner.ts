@@ -113,7 +113,7 @@ function stamp(target: string, session: string | undefined) {
     return;
   }
   if (session === INTERACTIVE_SESSION) {
-    process.stderr.write(`worktree:stamp: \`${INTERACTIVE_SESSION}\` is the person's own session, which only \`agent-org session:claim\` stamps (A11-464).\n`);
+    process.stderr.write(`worktree:stamp: \`${INTERACTIVE_SESSION}\` is the person's own session, which only \`atomaut session:claim\` stamps (A11-464).\n`);
     process.exitCode = 2;
     return;
   }

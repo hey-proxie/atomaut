@@ -23,7 +23,7 @@ export type RunProcess = Readonly<{
   scope: string;
   /** The run the scope belongs to (its unit). */
   unit: string;
-  /** Whether the scope is one of an `agent-org budget run` command's, which holds only a command. */
+  /** Whether the scope is one of an `atomaut budget run` command's, which holds only a command. */
   budget: boolean;
 }>;
 
@@ -34,7 +34,7 @@ export type ProcSeams = Readonly<{
   procRoot: string;
 }>;
 
-/** The scope of a heavy command that `agent-org budget run` names (`<unit>-cmd-<id>.scope`), and not the run's own (`<unit>-<time>.scope`). */
+/** The scope of a heavy command that `atomaut budget run` names (`<unit>-cmd-<id>.scope`), and not the run's own (`<unit>-<time>.scope`). */
 const BUDGET_SCOPE = /^agent-org-run-[^-]+-cmd-/;
 
 /**

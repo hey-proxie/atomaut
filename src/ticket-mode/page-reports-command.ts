@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // @ts-check
 /**
- * `agent-org ticket:page-reports [--json]`: print what the pages left open on the board showed through the last update (HEY-22).
+ * `atomaut ticket:page-reports [--json]`: print what the pages left open on the board showed through the last update (HEY-22).
  *
  * A run cannot hold a page open and may not pair a browser, so a check that "the next update shows Updating, then Back, on a page left open" is answered from what each page reported to the board's service
  * (`page-reports.ts`, kept in `page-reports-file.ts`). It reads that one file and the version of this tool folder: it calls no route, opens no socket, writes nothing and reads neither the board's key nor its browser
@@ -20,7 +20,7 @@ import { hostSettingsOf } from "./worktree-command.ts";
 /** What the command answers: the version this host runs (null when unreadable), the last update with the pages that reported it (null when none did), and every update the file holds, the newest last. */
 export type PageReportsAnswer = Readonly<{ running: string | null; last: ReportedUpdate | null; updates: readonly ReportedUpdate[] }>;
 
-const USAGE = "usage: agent-org ticket:page-reports [--json]";
+const USAGE = "usage: atomaut ticket:page-reports [--json]";
 
 /** The command's exit code, and what it prints: on stderr when it could not answer (`refused`), else on stdout. */
 export type PageReportsResult = Readonly<{ code: number; out: string; refused?: true }>;
@@ -78,6 +78,6 @@ function print(result: PageReportsResult): void {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  refuseUnknownFlags(["--json"], { entry: import.meta.url, command: "agent-org ticket:page-reports" });
+  refuseUnknownFlags(["--json"], { entry: import.meta.url, command: "atomaut ticket:page-reports" });
   print(main(process.argv.slice(2)));
 }

@@ -33,7 +33,7 @@ import { moduleSource } from "./lib/source-text-reads.ts";
 const STANDING = ["worker-capture", "worker-judge", "worker-tooling"];
 const held = STANDING.map((label) => ({ label, status: "working" }));
 const KEY = "ceo/ready-row-unclaimed/agent-org#914";
-/** The order `work-gate` writes for a ready `lane:ceo` row of the agent-org tracker, as a literal (the shape `ready-row-unclaimed` has for every lane). */
+/** The order `work-gate` writes for a ready `lane:ceo` row of the atomaut tracker, as a literal (the shape `ready-row-unclaimed` has for every lane). */
 const GATE_ORDER = {
   session: "ceo", cause: "ready-row-unclaimed", causeKey: KEY, subject: "row-agent-org-914", title: "A lane:ceo row that carries a path runs as a one-shot session",
   discriminator: "agent-org#914", prompt: "Ready row agent-org#914 is unclaimed: A lane:ceo row that carries a path runs as a one-shot session. Claim it as `<you>`.\n",

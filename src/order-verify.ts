@@ -66,7 +66,7 @@ export function repeatedOrdersNow({ ledgerPath, switches, now, read = (path) => 
       cause: ORDER_REPEATED_CLASS,
       subject: session,
       prompt: `${session} was delivered the same order (${causeKey}) ${deliveredAt.length} times and its head did not move, so it ignored it. `
-        + "Read its row and the order, then wake it or record why it is not acting on it (`agent-org worker:state blocked <row> <reason>`).",
+        + "Read its row and the order, then wake it or record why it is not acting on it (`atomaut worker:state blocked <row> <reason>`).",
     }];
   });
 }
@@ -99,11 +99,11 @@ export function deliveriesIn(raw: string): Delivery[] {
     .map((fields) => ({ at: Number(fields[0]), key: fields[1] ?? "", session: fields[2] || undefined }));
 }
 
-/** `agent-org order:verify <id>`: exit 0 when the gate's ledger holds that delivery, 1 when it does not, 2 when the ledger cannot be read. */
+/** `atomaut order:verify <id>`: exit 0 when the gate's ledger holds that delivery, 1 when it does not, 2 when the ledger cannot be read. */
 export function main(argv: string[] = process.argv.slice(2), read: (path: string) => string = (path) => readFileSync(path, "utf8")): number {
   const [id] = argv;
   if (id === undefined) {
-    process.stderr.write("usage: agent-org order:verify wake:<session>:<epoch ms>\n");
+    process.stderr.write("usage: atomaut order:verify wake:<session>:<epoch ms>\n");
     return 1;
   }
   const verdict = verifyOrder(read(stateEntryPath("wake-ledger")), id);

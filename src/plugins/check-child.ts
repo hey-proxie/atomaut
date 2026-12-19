@@ -38,7 +38,7 @@ const CHECK_PROGRAM = fileURLToPath(import.meta.url);
 
 /**
  * The seams the page's checks run on: this machine's, with no log and nothing placed. The page runs no machine probes of the code host's wrapper (a token mint per App on every load):
- * `agent-org doctor` shows those rows.
+ * `atomaut doctor` shows those rows.
  */
 export const pageDeps = (scope: CheckScope): PluginDeps => ({ ...realPluginDeps({ reviewing: gateHelpers(), env: process.env, ...scope }), dependencyEpic: scope.dependencyEpic ?? null, log: () => undefined, place: async (): ReturnType<PluginDeps["place"]> => ({ kind: "skipped" }) });
 

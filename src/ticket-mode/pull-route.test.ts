@@ -54,7 +54,7 @@ test("A11-477 full close: the carry-over is in the ticket's Decisions BEFORE the
     + `Compare: https://github.com/${REPOSITORY}/compare/main...${SHA("2")}. The branch is left in place.`;
   assert.ok(atClose.endsWith(`${heading}\n\n* **Decision:** ${carryOver}\n`), `the carry-over was recorded before the close:\n${atClose}`);
   assert.equal(await held(), atClose, "and nothing else was written");
-  assert.deepEqual(host.closes.closed, [{ url: URL, comment: `Closed unmerged by agent-org, as decided in A11-1: "Close a11ign/lab#7: superseded by a11ign/lab#9". The work only this branch held (2 commits, 2 files) is carried over in A11-1's Decisions under "${heading}", `
+  assert.deepEqual(host.closes.closed, [{ url: URL, comment: `Closed unmerged by atomaut, as decided in A11-1: "Close a11ign/lab#7: superseded by a11ign/lab#9". The work only this branch held (2 commits, 2 files) is carried over in A11-1's Decisions under "${heading}", `
     + `and continues in ${SUCCESSOR}. The branch \`${WORK.branch}\` is left in place.` }]);
   assert.deepEqual(host.calls, [`readPullRecord ${URL}`, `readOpenWork ${URL}`, `closePull ${URL}`], "the pull request is read, its work listed, then closed: no call deletes a branch");
 });

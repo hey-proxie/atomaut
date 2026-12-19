@@ -19,7 +19,7 @@ export const AFTER_MERGE_CHECKS_HEADING = "## After-merge checks";
 export const PLANNED_EVIDENCE_CHARS = 200;
 
 /**
- * The exact shape of the section, as the planner brief shows it and as the board's send-back file repeats it (A11-288), so the two can never describe two formats. The worked examples are generic: agent-org is public,
+ * The exact shape of the section, as the planner brief shows it and as the board's send-back file repeats it (A11-288), so the two can never describe two formats. The worked examples are generic: atomaut is public,
  * so none of an organisation's own names go in them (`escalation.ts`). Their examples sit inside fences, which {@link sectionLines} skips, so a plan that copies them into its prose is not read as a check.
  */
 export const AFTER_MERGE_CHECKS_FORMAT = [

@@ -3,7 +3,7 @@
  * A person's typing into a run's pane (HEY-5): a line of text, some keys, or one choice of the dialog it shows, recorded as it is sent.
  *
  * THE ONE WAY THE BOARD TYPES FOR A PERSON. On 2026-12-13 HEY-2's runs sat on Claude Code's "Bypass Permissions mode" dialog, then at an empty prompt, and the person's session could read both with `pane` and act on
- * neither but by `stop` and `retry`, which throws the run away. `agent-org mcp`'s `pane_input` comes here through the run's `input` action (`pane-input-route.ts`), which the ticket hook refuses to every run, as it
+ * neither but by `stop` and `retry`, which throws the run away. `atomaut mcp`'s `pane_input` comes here through the run's `input` action (`pane-input-route.ts`), which the ticket hook refuses to every run, as it
  * does every action of a queued run. `pool-pane-read.ts` stays read only.
  *
  * A CHOICE IS FOUND ON THE SCREEN, NOT COUNTED BY THE CALLER. The board reads the visible pane with its own dialog reader, finds the one choice the person named, and moves the selector from where it IS to there, so a

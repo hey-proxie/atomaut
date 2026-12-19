@@ -3,7 +3,7 @@
 // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the command table's test reads this declaration only from a line comment
 // command: budget -- how many parallel jobs and how much memory this caller may use now (HEY-143), and the leases a heavy command takes from the board's jobserver
 /**
- * `agent-org budget [--json]`, `budget acquire`, `budget release <lease>` and `budget run --name=<what> -- <command>`: the client of the jobserver's socket, for runs and for a person's shell.
+ * `atomaut budget [--json]`, `budget acquire`, `budget release <lease>` and `budget run --name=<what> -- <command>`: the client of the jobserver's socket, for runs and for a person's shell.
  *
  * `run` PUTS A RUN'S COMMAND IN A SCOPE OF ITS OWN where `systemd-run` works, inside the slice the caller is in, so the board counts what it takes and learns it under the command's name. No memory property is set. A
  * `run` inside a `run` takes nothing more: it has its parent's share, and waiting for another could wait for the parent itself.
@@ -25,10 +25,10 @@ export const JOBS_ENV = "AGENT_ORG_BUDGET_JOBS";
 export const MEMORY_ENV = "AGENT_ORG_BUDGET_MEMORY";
 
 const USAGE = [
-  "usage: agent-org budget [--json]",
-  "       agent-org budget acquire --name=<what> [--jobs=<n>] [--memory=<size>] [--wait]",
-  "       agent-org budget release <lease>",
-  "       agent-org budget run --name=<what> [--jobs=<n>] [--memory=<size>] -- <command>",
+  "usage: atomaut budget [--json]",
+  "       atomaut budget acquire --name=<what> [--jobs=<n>] [--memory=<size>] [--wait]",
+  "       atomaut budget release <lease>",
+  "       atomaut budget run --name=<what> [--jobs=<n>] [--memory=<size>] -- <command>",
 ].join("\n");
 
 const FLAGS = ["--json", "--wait", "--name=", "--jobs=", "--memory="];
@@ -40,7 +40,7 @@ type Verb = (deps: CommandDeps, request: BudgetRequest) => Promise<number>;
 
 /** `argv` as the shell gave it: a flag of `budget`'s own that it does not read is refused, and the command after `--` keeps its flags. */
 async function runFromShell(argv: readonly string[]): Promise<void> {
-  refuseUnknownFlags(FLAGS, { entry: import.meta.url, command: "agent-org budget", argv: [...ownArguments(argv)] });
+  refuseUnknownFlags(FLAGS, { entry: import.meta.url, command: "atomaut budget", argv: [...ownArguments(argv)] });
   process.exitCode = await main(argv);
 }
 
@@ -54,7 +54,7 @@ export async function main(argv: readonly string[], deps: CommandDeps = liveDeps
   return act === undefined ? usage(deps, `${verb} is not a verb of budget`) : act(deps, request);
 }
 
-/** `agent-org budget`, over `deps`: the budget as the board gives it, or this machine's estimate, as `json` when that is asked. */
+/** `atomaut budget`, over `deps`: the budget as the board gives it, or this machine's estimate, as `json` when that is asked. */
 async function show(deps: CommandDeps, { json }: BudgetRequest): Promise<number> {
   const budget = await currentBudget(deps);
   deps.out(json ? JSON.stringify(budget) : budgetWords(budget));

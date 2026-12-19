@@ -62,7 +62,7 @@ test("A11-548: a newer reading of the same name replaces the older, and a readin
   assert.match(files.written["/state/readings/ci-health.json"], /2026-12-07/);
 });
 
-test("A11-548: run as `agent-org reading:put`, a good file lands in the host's state directory, and a bad one exits 2 naming the reason", () => {
+test("A11-548: run as `atomaut reading:put`, a good file lands in the host's state directory, and a bad one exits 2 naming the reason", () => {
   const home = tmpDir("reading-put-home-");
   const stateDir = join(home, "state");
   const hostFile = join(home, "host.json");

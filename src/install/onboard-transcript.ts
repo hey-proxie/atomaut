@@ -3,7 +3,7 @@
 // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the command table's test reads this declaration only from a line comment
 // command: onboard:transcript -- write onboard's whole interactive flow as a transcript for Linux and for macOS into a directory, on any host, starting no program and changing nothing on the machine
 /**
- * `agent-org onboard:transcript <dir>`: write what `agent-org onboard` shows a person, from its first line to its last, as `<dir>/onboard-linux.txt` and `<dir>/onboard-macos.txt` (HEY-18).
+ * `atomaut onboard:transcript <dir>`: write what `atomaut onboard` shows a person, from its first line to its last, as `<dir>/onboard-linux.txt` and `<dir>/onboard-macos.txt` (HEY-18).
  *
  * A11-222's After-merge check ("re-running onboard on the laptop reads cleanly from start to finish") needs a transcript, and no run can look at a terminal on the laptop or set a machine up to see one. This drives the REAL
  * `onboard()` twice, once as `linux` on `x64` and once as `darwin` on `arm64`, in a scratch world: the real prompts (`clackPrompts`) are fed the bytes a terminal sends and drawn on a `Screen`, the plugins' own steps print their
@@ -61,7 +61,7 @@ const SCREEN_COLUMNS = 100;
 const SCREEN_ROWS = 40;
 const [DOWN, ENTER, SPACE, BACKSPACE] = ["\x1b[B", "\r", " ", "\x7f"];
 const OK: RunResult = { status: 0, stdout: "", stderr: "" };
-const USAGE = "usage: agent-org onboard:transcript <dir>";
+const USAGE = "usage: atomaut onboard:transcript <dir>";
 const GH_STACK_LISTED = "gh stack  github/gh-stack  v0.2.1\n";
 const HERDR_PLUGINS = JSON.stringify([{ plugin_id: "devswha.herdr-web-ui", plugin_root: "/h/.config/herdr/plugins/github/devswha.herdr-web-ui-1" }]);
 
@@ -129,7 +129,7 @@ function writeTranscript(path: string, text: string): string {
  * is not drawn in time. Its scratch home is removed in every case.
  */
 export async function transcriptOf(machine: Machine, over: Partial<OnboardDeps> = {}): Promise<string> {
-  const home = mkdtempSync(join(tmpdir(), "agent-org-onboard-transcript-"));
+  const home = mkdtempSync(join(tmpdir(), "atomaut-onboard-transcript-"));
   let open = true;
   try {
     return await recordFlow({ ...machine, home, open: () => open }, over);
@@ -344,6 +344,6 @@ function print(result: TranscriptResult): void {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  refuseUnknownFlags([], { entry: import.meta.url, command: "agent-org onboard:transcript" });
+  refuseUnknownFlags([], { entry: import.meta.url, command: "atomaut onboard:transcript" });
   print(await main(process.argv.slice(2)));
 }

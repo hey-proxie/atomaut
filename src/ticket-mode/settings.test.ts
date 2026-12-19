@@ -634,7 +634,7 @@ test("A11-158: a plugin of an unsupported contract major is refused at start, by
   const catalog = buildCatalog({ root: "/none", files: { directories: () => [], text: () => null, isFile: () => false } });
   const unread: Catalog = { ...catalog, plugins: catalog.plugins.map((plugin) => (plugin.name === "fake-tracker" ? { ...plugin, contract: "2.0" } : plugin)) };
   assert.throws(() => parseTicketSettings({ clones, tickets: { providers: { tracker: { provider: "fake-tracker" } } } }, "/home/me", "machine", unread),
-    (err: unknown) => err instanceof TicketSettingsRefusal && err.field === "tickets.providers.tracker.provider" && /plugin fake-tracker implements tracker contract 2\.0; this agent-org reads tracker 1\.x/.test(err.message));
+    (err: unknown) => err instanceof TicketSettingsRefusal && err.field === "tickets.providers.tracker.provider" && /plugin fake-tracker implements tracker contract 2\.0; this atomaut reads tracker 1\.x/.test(err.message));
 });
 
 test("A11-162: tailnetPorts are refused where they were: after the fields before them, so two bad values still name the same one first", () => {

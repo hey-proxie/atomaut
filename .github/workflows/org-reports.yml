@@ -5,7 +5,7 @@ name: org-reports
 # while that key is absent.
 #
 # TWO OF THE FOUR REPORTS ARE NOT HERE, ON PURPOSE. `token-cost` reads the session transcripts on the host's disk (a runner has none and would post zero calls) and `weekly-review` files through
-# a credential a runner's own token is not, so both are HOST jobs (`agent-org outside-reports token-cost|weekly-review`), and the command refuses them under Actions.
+# a credential a runner's own token is not, so both are HOST jobs (`atomaut outside-reports token-cost|weekly-review`), and the command refuses them under Actions.
 #
 # SHIPPED OFF TWICE. The job is skipped while the repository variable `OUTSIDE_REPORTS_PROJECT` (`owner/name` of the project) is unset, so no project is named in this file, and when it is set the
 # command still reads the flag and does nothing until it is true. Both revert the same way: unset the variable, or set the flag to `false`; the project's own workflows stay scheduled throughout.

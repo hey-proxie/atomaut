@@ -74,7 +74,7 @@ ${listed(cases, now)}
 
 ## What the ticket asks
 
-Find why this kind of wait has no owner: which part of the board should have routed it to the escalation list, to a reviewer, to a worker or to the arm bot, and did not. Fix the cause in agent-org, with a test that fails without the fix. Title it "Nothing routes ${KIND_WORDS[kind]}".
+Find why this kind of wait has no owner: which part of the board should have routed it to the escalation list, to a reviewer, to a worker or to the arm bot, and did not. Fix the cause in atomaut, with a test that fails without the fix. Title it "Nothing routes ${KIND_WORDS[kind]}".
 
 While the ticket is open the board adds a comment for each new case of this kind, and files no second ticket.
 

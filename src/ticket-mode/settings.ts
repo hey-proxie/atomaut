@@ -60,7 +60,7 @@ export type TicketSettings = Readonly<{
   instance: string;
   worktreeRoot: string;
   stateDir: string;
-  /** The host's `binDir`, where the routing `gh` and the launcher `agent-org` are installed. A worker may not write them (A11-84). */
+  /** The host's `binDir`, where the routing `gh` and the launcher `atomaut` are installed. A worker may not write them (A11-84). */
   binDir: string;
   /** A markdown file added to every worker's brief, or null. */
   brief: string | null;

@@ -1,4 +1,4 @@
-// no-token: none -- runs `agent-org start herdr` in a child against a HOME and a host file that do not exist, so it refuses before it reaches herdr or a service manager
+// no-token: none -- runs `atomaut start herdr` in a child against a HOME and a host file that do not exist, so it refuses before it reaches herdr or a service manager
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -14,14 +14,14 @@ function agentOrg(args: string[]) {
   return { ...result, missingHost };
 }
 
-test("agent-org start herdr, run through the real bin, refuses by name and does not end on an unsettled await", () => {
+test("atomaut start herdr, run through the real bin, refuses by name and does not end on an unsettled await", () => {
   const { status, stderr, missingHost } = agentOrg(["start", "herdr"]);
   assert.doesNotMatch(stderr, /unsettled/);
   assert.equal(status, 2, stderr);
   assert.ok(stderr.includes(missingHost), stderr);
 });
 
-test("agent-org start herdr --move reaches the same refusal, because the import of the move no longer waits on its own entry", () => {
+test("atomaut start herdr --move reaches the same refusal, because the import of the move no longer waits on its own entry", () => {
   const { status, stderr, missingHost } = agentOrg(["start", "herdr", "--move"]);
   assert.doesNotMatch(stderr, /unsettled/);
   assert.equal(status, 2, stderr);

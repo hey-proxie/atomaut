@@ -1,7 +1,7 @@
 // @ts-check
-// module: put the installed shim where the person's shell finds `agent-org`, keeping a backup of what it replaces (A11-285)
+// module: put the installed shim where the person's shell finds `atomaut`, keeping a backup of what it replaces (A11-285)
 //
-// A start-up file is the person's own, so the fix is careful with it. It writes a copy of the WHOLE file beside it (`<file>.before-agent-org-<stamp>`, the file's own bytes) and then comments the
+// A start-up file is the person's own, so the fix is careful with it. It writes a copy of the WHOLE file beside it (`<file>.before-atomaut-<stamp>`, the file's own bytes) and then comments the
 // definition out under a marker that says what replaced it; it never deletes a line. It edits only a definition that is a statement of its own (an alias alone on its line, a function whose body it
 // can close), and asks the shell to accept the edited file (`<shell> -n`): a file the shell refuses is put back as it was. A file on PATH is renamed to its backup and the shim written in its place.
 // Nothing outside the home folder is touched (a start-up file that is a link is followed to where it lives), and the launcher an org host's `host:install` owns is left to it.
@@ -13,7 +13,7 @@ import { currentLink } from "./tool-versions.ts";
 
 const FILE_MODE = 0o644;
 /** An alias that is a statement of its own: nothing before it on the line, its value closed, at most a comment after it. */
-const STANDALONE_ALIAS = /^\s*alias\s+(?:-\S+\s+)?agent-org=(?:'[^']*'|"[^"]*"|\S+)\s*(?:#.*)?$/;
+const STANDALONE_ALIAS = /^\s*alias\s+(?:-\S+\s+)?atomaut=(?:'[^']*'|"[^"]*"|\S+)\s*(?:#.*)?$/;
 
 export type FixDeps = Readonly<{
   home: string;
@@ -52,7 +52,7 @@ export function fixShellCommand(reading: ShellReading, deps: FixDeps): FixResult
 
 /** The shim in `binDir`, written when there is none (and the host's `host:install` does not own it). Never replaces one that is there: a stale one is a file on PATH, and the next pass replaces it. */
 function ensureShim(deps: FixDeps): string[] {
-  const shim = join(deps.binDir, "agent-org");
+  const shim = join(deps.binDir, "atomaut");
   if (deps.orgHost || existsSync(shim)) return [];
   writeLauncher(shim, shimTextFor(deps.tool));
   return [`wrote the installed shim ${tilde(shim, deps.home)}`];
@@ -60,14 +60,14 @@ function ensureShim(deps: FixDeps): string[] {
 
 /** Replaces the file on PATH that is not the shim with the shim, keeping the file as its backup. */
 function replaceFile(path: string, deps: FixDeps): FixResult {
-  const shim = join(deps.binDir, "agent-org");
+  const shim = join(deps.binDir, "atomaut");
   if (deps.orgHost && resolve(path) === resolve(shim)) {
-    return refuse(`${tilde(path, deps.home)} is the launcher \`agent-org host:install\` owns on this host; run \`node ${currentLink(deps.tool)}/src/bin.ts host:install\` to rewrite it`);
+    return refuse(`${tilde(path, deps.home)} is the launcher \`atomaut host:install\` owns on this host; run \`node ${currentLink(deps.tool)}/src/bin.ts host:install\` to rewrite it`);
   }
   if (realInsideHome(dirname(path), deps.home) === null || !insideHome(path, deps.home)) {
     return refuse(`${path} is outside your home folder, so it is left as it is; replace it yourself with \`sudo install -m 755 ${shim} ${path}\`, or put ${tilde(deps.binDir, deps.home)} ahead of ${dirname(path)} on PATH`);
   }
-  const backup = `${path}.before-agent-org-${stampOf(deps.now())}`;
+  const backup = `${path}.before-atomaut-${stampOf(deps.now())}`;
   renameSync(path, backup);
   writeLauncher(path, shimTextFor(deps.tool));
   return { done: [`replaced ${tilde(path, deps.home)} with the installed shim (the file it replaced is kept as ${tilde(backup, deps.home)})`], refused: null };
@@ -87,7 +87,7 @@ function realInsideHome(file: string, home: string): string | null {
 function commentOut(reading: Extract<ShellReading, { defined: unknown }>, deps: FixDeps): FixResult {
   const { defined } = reading;
   if (defined === null || defined.line === null || reading.kind === "file") {
-    return refuse("I could not find where `agent-org` is defined in your start-up files, so they are left as they are; remove it yourself (`type agent-org` shows what it is)");
+    return refuse("I could not find where `atomaut` is defined in your start-up files, so they are left as they are; remove it yourself (`type atomaut` shows what it is)");
   }
   const where = `${tilde(defined.file, deps.home)}:${defined.line}`;
   const real = realInsideHome(defined.file, deps.home);
@@ -98,8 +98,8 @@ function commentOut(reading: Extract<ShellReading, { defined: unknown }>, deps: 
   const span = commentedLines({ lines, start, kind: reading.kind });
   if (typeof span === "string") return refuse(`${where}: ${span}, so it is left as it is; remove it yourself`);
   const now = deps.now();
-  const backup = `${defined.file}.before-agent-org-${stampOf(now)}`;
-  const marker = asBytes(`# agent-org (A11-285): replaced by the installed command ${tilde(join(deps.binDir, "agent-org"), deps.home)} on ${now.toISOString().slice(0, 10)}; was:`);
+  const backup = `${defined.file}.before-atomaut-${stampOf(now)}`;
+  const marker = asBytes(`# atomaut (A11-285): replaced by the installed command ${tilde(join(deps.binDir, "atomaut"), deps.home)} on ${now.toISOString().slice(0, 10)}; was:`);
   const edited = [...lines.slice(0, start), marker, ...lines.slice(start, span.end + 1).map((line) => `# ${line}`), ...lines.slice(span.end + 1)].join("\n");
   return applyEdit({ real, original, edited, backup, where }, deps);
 }

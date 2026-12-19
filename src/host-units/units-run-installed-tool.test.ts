@@ -41,7 +41,7 @@ function rig(tool: string | null = CHECKOUT_TOOL) {
   };
   const host = acmeHost(root, tool);
   const unit = (name: string) => shippedUnitText(`acme-${name}`, { host, units: UNITS, env }) ?? "";
-  const launcher = () => shippedScriptText("agent-org", { host, units: UNITS, env }) ?? "";
+  const launcher = () => shippedScriptText("atomaut", { host, units: UNITS, env }) ?? "";
   return { root, host, env, current, installTool, unit, launcher };
 }
 
@@ -93,7 +93,7 @@ test("HEY-110: a host that names no tool keeps its plain rendering, with an inst
   assert.equal(unit("worktree-prune.service"), plain, "POSITIVE CONTROL: with no installed tool it is the template's rendering");
   installTool();
   assert.equal(unit("worktree-prune.service"), plain, "and a `current` link on the machine does not change it: the services of such a host run the project's checkout");
-  assert.equal(shippedScriptText("agent-org", { host, units: UNITS, env }) !== null, true, "the launcher is not this rule's");
+  assert.equal(shippedScriptText("atomaut", { host, units: UNITS, env }) !== null, true, "the launcher is not this rule's");
 });
 
 /** The `ExecStartPre=` lines of the unit `text`. */

@@ -62,7 +62,7 @@ test("ticket:pair asks this machine's board page for a code with the key from it
 test("ticket:pair says so when no board is running, or the board refuses the key", async () => {
   const { settings } = machine();
   const down = async () => { throw new TypeError("fetch failed"); };
-  await assert.rejects(pairingCode(settings, down as typeof fetch), /no board page answers on 127\.0\.0\.1:4848: start it with agent-org ticket:ui/);
+  await assert.rejects(pairingCode(settings, down as typeof fetch), /no board page answers on 127\.0\.0\.1:4848: start it with atomaut ticket:ui/);
   const refuses = async () => new Response("{}", { status: 401 });
   await assert.rejects(pairingCode(settings, refuses as typeof fetch), /refused \(401\)/);
 });
@@ -152,14 +152,14 @@ test("ticket:pair with the terminal down exits 1 with the fix, after the board's
   const { deps, out, err } = pairDeps({ run: async () => 1 }, tailnet());
   assert.equal(await runPair("both", withTerminal({ served: true }), deps), 1);
   assert.match(out[0], /^ABCD-EFGH/, "the board's code is still printed");
-  assert.match(err.join(""), /agent-org start terminal/);
+  assert.match(err.join(""), /atomaut start terminal/);
   assert.match(err.join(""), /ticket:pair --terminal/);
 });
 
 test("ticket:pair names what is missing for a terminal that cannot pair: onboard, bun, or the plugin", async () => {
   const noPlugin = pairDeps({ terminal: () => ({ env: {}, home: "/h", read: () => null, exists: () => true }) });
   assert.equal(await runPair("terminal", withTerminal({ served: false }), noPlugin.deps), 1);
-  assert.match(noPlugin.err.join(""), /herdr web ui is not installed: run `agent-org onboard`/);
+  assert.match(noPlugin.err.join(""), /herdr web ui is not installed: run `atomaut onboard`/);
   const noBun = pairDeps({ terminal: () => ({ env: { PATH: "/usr/bin" }, home: "/h", read: () => PLUGINS, exists: () => false }) });
   assert.equal(await runPair("terminal", withTerminal({ served: false }), noBun.deps), 1);
   assert.match(noBun.err.join(""), /bun is not installed/);
@@ -170,14 +170,14 @@ test("ticket:pair --terminal refuses a terminal another machine serves, and name
   const asked = pairDeps({}, tailnet());
   assert.equal(await runPair("terminal", withTerminal({ served: true }, remote), asked.deps), 1);
   assert.equal(asked.ran.length, 0);
-  assert.match(asked.err.join(""), /another machine serves: run `agent-org ticket:pair --terminal` there/);
+  assert.match(asked.err.join(""), /another machine serves: run `atomaut ticket:pair --terminal` there/);
   const unserved = pairDeps();
   assert.equal(await runPair("both", withTerminal({ served: false }, remote), unserved.deps), 0, "a code for the board is still printed and no failure is counted");
   assert.equal(unserved.out.length, 1, "a plain board says nothing about a terminal another machine serves");
   assert.equal(unserved.ran.length, 0);
   const served = pairDeps({}, tailnet());
   assert.equal(await runPair("both", withTerminal({ served: true }, remote), served.deps), 0);
-  assert.match(served.out.join(""), /which another machine serves: run `agent-org ticket:pair --terminal` there/, "a served board names where the terminal is paired");
+  assert.match(served.out.join(""), /which another machine serves: run `atomaut ticket:pair --terminal` there/, "a served board names where the terminal is paired");
   assert.equal(served.ran.length, 0);
 });
 
@@ -188,14 +188,14 @@ test("ticket:pair says a terminal that is not set up is set up with onboard, and
   assert.equal(err.length, 0, "no terminal is wanted without tickets.terminal");
   const forced = pairDeps();
   assert.equal(await runPair("terminal", withTerminal({ served: false }, null), forced.deps), 1);
-  assert.match(forced.err.join(""), /tickets.terminal is not set.*run `agent-org onboard`/);
+  assert.match(forced.err.join(""), /tickets.terminal is not set.*run `atomaut onboard`/);
 });
 
 test("ticket:pair keeps the board's code when the board is not running, and still pairs the terminal", async () => {
-  const { deps, ran, err } = pairDeps({ board: async () => { throw new Error("no board page answers on 127.0.0.1:4848: start it with agent-org ticket:ui"); } }, tailnet());
+  const { deps, ran, err } = pairDeps({ board: async () => { throw new Error("no board page answers on 127.0.0.1:4848: start it with atomaut ticket:ui"); } }, tailnet());
   assert.equal(await runPair("both", withTerminal({ served: true }), deps), 1);
   assert.equal(ran.length, 1, "the terminal's code is still asked for");
-  assert.match(err.join(""), /start it with agent-org ticket:ui/);
+  assert.match(err.join(""), /start it with atomaut ticket:ui/);
 });
 
 test("ticket:pair pairs this machine's own terminal when tickets.terminal is its tailnet address, which the service listens on the default port of", async () => {

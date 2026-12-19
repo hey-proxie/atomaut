@@ -2,7 +2,7 @@
  * #4601: HOW MUCH OF THE TREE A NEW ROW'S REGION RESERVES, MEASURED AT FILING (lock-gridlock fix 1 of 4, epic #4437).
  *
  * A row whose Region is a whole tree files as an ordinary row, so one claim shelves every row that touches that tree and nothing at
- * filing says so. On 2026-10-09 a11ign#4389 (a 110-file rename, Region `agent-org:src/`) held most of `src/`: 28 ready rows were blocked
+ * filing says so. On 2026-10-09 a11ign#4389 (a 110-file rename, Region `atomaut:src/`) held most of `src/`: 28 ready rows were blocked
  * and 8 of 11 engineers were idle. For a repo-wide rename B4 is right -- concurrent edits would conflict. The defect is that a repo-wide
  * mechanical change ran as an ordinary long ticket at peak time, and `row-file` never measured it.
  *

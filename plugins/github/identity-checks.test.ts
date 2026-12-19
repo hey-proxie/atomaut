@@ -41,14 +41,14 @@ test("doctor fails a gh wrapper that diverges from the declaration, naming the f
   const rows = await byName(settingsOf("scheduler"), deps(PLACED, renderedFor()));
   assert.equal(rows["gh wrapper"].ok, false);
   assert.equal(rows["gh wrapper"].detail, `${INSTALLED} names no App role, but host.json declares scheduler, so no App token is minted for any of them`);
-  assert.match(rows["gh wrapper"].fix ?? "", /agent-org host:install/);
+  assert.match(rows["gh wrapper"].fix ?? "", /atomaut host:install/);
   assert.equal(rows["app token scheduler"].ok, true, "a role that mints is a pass, whatever the wrapper says");
 });
 
 test("the wrapper roles row names the roles the installed wrapper routes and the roles the host declares, when they differ", async () => {
   const rows = await byName(settingsOf("scheduler", "workers"), deps(PLACED, renderedFor("scheduler")));
   assert.deepEqual([rows["wrapper roles"].ok, rows["wrapper roles"].detail], [false, "the installed wrapper routes scheduler to an App, and host.json declares scheduler, workers"]);
-  assert.match(rows["wrapper roles"].fix ?? "", /agent-org host:install/);
+  assert.match(rows["wrapper roles"].fix ?? "", /atomaut host:install/);
   const dropped = await byName(settingsOf(), deps(PLACED, renderedFor("workers")));
   assert.equal(dropped["wrapper roles"].detail, "the installed wrapper routes workers to an App, and host.json declares no role");
 });
@@ -86,7 +86,7 @@ test("a caller that runs no machine probes gets no wrapper rows", async () => {
 test("a host the reader refused is a wrapper that could not be checked, and never a pass", async () => {
   const rows = await wrapperChecks(settingsOf("workers"), deps({ kind: "unreadable", reason: "field `primary` REFUSED: it is missing" }, null));
   assert.deepEqual(rows.map(({ name, ok, detail }) => [name, ok, detail]), [["gh wrapper", false, "cannot be checked: field `primary` REFUSED: it is missing"]]);
-  assert.match(rows[0].fix ?? "", /run `agent-org doctor` from the checkout that host.json's `tool` names/);
+  assert.match(rows[0].fix ?? "", /run `atomaut doctor` from the checkout that host.json's `tool` names/);
 });
 
 test("a template that cannot be rendered is said by its refusal, and is not thrown into doctor", async () => {
@@ -132,7 +132,7 @@ test("A11-172: the reviewer App's installation without Commit statuses write fai
   const rows = await byName(settingsOf("scheduler", "reviewer"), pluginDeps);
   assert.equal(rows["commit statuses reviewer"].ok, false);
   assert.equal(rows["commit statuses reviewer"].detail, `the a11ign-reviewer App's installation has no "Commit statuses" write permission (it has: read)`);
-  assert.equal(rows["commit statuses reviewer"].fix, `grant the a11ign-reviewer App "Commit statuses: Read and write" (Repository permissions) and accept the change on its installation (https://github.com/organizations/a11ign/settings/installations/a11ign-reviewer), then run \`agent-org doctor\``);
+  assert.equal(rows["commit statuses reviewer"].fix, `grant the a11ign-reviewer App "Commit statuses: Read and write" (Repository permissions) and accept the change on its installation (https://github.com/organizations/a11ign/settings/installations/a11ign-reviewer), then run \`atomaut doctor\``);
   const none = await byName(settingsOf("scheduler", "reviewer"), claimDeps(PLACED, renderedFor("scheduler", "reviewer"), (role) => grantOf({ contents: "read" }, `a11ign-${role}`)).deps);
   assert.match(none["commit statuses reviewer"].detail, /\(it has: none\)$/, "an installation with no statuses permission at all has: none");
 });

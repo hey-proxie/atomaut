@@ -449,7 +449,7 @@ export function scopeTick(scope: Scope, { drain }: { drain: boolean; }, read: Re
 /**
  * #4386: THE OWNER OF EACH PULL REQUEST OF A NON-PRIMARY SCOPE, by the ladder the primary's use -- the scope's own label, the row it names
  * (GitHub's resolution or a `Closes`/`Row:` line written `<owner/repo>#<n>`), then the row its branch number names. Before this `codeReadings`
- * never ran it, so every agent-org pull request ended at `ceo` ("NOBODY COULD BE NAMED") however plainly its branch named a live worker.
+ * never ran it, so every atomaut pull request ended at `ceo` ("NOBODY COULD BE NAMED") however plainly its branch named a live worker.
  *
  * THE ROWS ARE THE SCOPE'S OWN TRACKER'S when it declares one, else the primary's (`home`). With neither, the pull requests are returned as they were:
  * nothing is invented from rows nobody read. `defects` are the pull requests that still ended at `ceo` while naming a live claimant.

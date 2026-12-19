@@ -12,7 +12,7 @@
  *   2. `consumerProblems` reads a11ign's tree for the names it imports through `agent-org/<subpath>` and refuses any subpath or name `public-interface.test.ts` does not declare. It is
  *      run on the real tree only when `A11IGN_CHECKOUT` names one (the release job sets it), and ALWAYS on fixture trees, so the scan is exercised in every ordinary run.
  *
- * What it does NOT read: a11ign's `agent-org <subcommand>` calls (the `bin`'s own pin, `DECLARED_COMMANDS`, is the public-interface test's) and a path under `src/` (the import
+ * What it does NOT read: a11ign's `atomaut <subcommand>` calls (the `bin`'s own pin, `DECLARED_COMMANDS`, is the public-interface test's) and a path under `src/` (the import
  * guard of #4407 c refuses those). On 2026-10-09 a11ign imports NOTHING by name yet, so the real reading is "scanned N files, found no use" until its migration rows land.
  */
 import { test } from "node:test";
@@ -65,7 +65,7 @@ function evaluate(node: ts.Expression): unknown {
 // ---- the consumer's use: every `agent-org/<subpath>` it imports, and the names it takes from it
 
 type Use = { file: string; specifier: string; names: string[] };
-const SPECIFIER = /^agent-org(?:\/.*)?$/;
+const SPECIFIER = /^atomaut(?:\/.*)?$/;
 const SOURCE_EXTENSIONS = new Set([".mjs", ".cjs", ".js", ".ts", ".mts", ".cts"]);
 const WORKFLOW_EXTENSIONS = new Set([".yml", ".yaml"]);
 const NOT_THE_PROJECT = new Set([".git", "node_modules", "runs"]);
@@ -106,7 +106,7 @@ function consumerFixture(files: Record<string, string>): string {
 function consumerProblems(uses: readonly Use[], declared: Declared): string[] {
   const problems: string[] = [];
   for (const use of uses) {
-    const subpath = use.specifier.replace(/^agent-org/, ".");
+    const subpath = use.specifier.replace(/^atomaut/, ".");
     const names = declared.exports[subpath];
     if (names === undefined && declared.data.includes(subpath)) continue;
     if (names === undefined) {
@@ -165,7 +165,7 @@ function isModuleCall(call: ts.CallExpression): boolean {
   return (ts.isIdentifier(callee) && callee.text === "require") || (ts.isPropertyAccessExpression(callee) && callee.name.text === "resolve");
 }
 
-/** `const { a } = await import("agent-org/x")`: the pattern the call sits in, if any. */
+/** `const { a } = await import("atomaut/x")`: the pattern the call sits in, if any. */
 function destructuredNames(call: ts.CallExpression): string[] {
   let parent: ts.Node = call.parent;
   while (ts.isAwaitExpression(parent) || ts.isParenthesizedExpression(parent)) parent = parent.parent;
@@ -190,16 +190,16 @@ function boundNames(node: ts.Node): string[] {
  */
 function usesInWorkflow(file: string, text: string): Use[] {
   const code = text.split("\n").filter((line) => !line.trimStart().startsWith("#")).join("\n");
-  const call = /(?:\bimport\s*\(|\brequire\s*\(|\bresolve\s*\(|\bfrom)\s*["'`](agent-org(?:\/[A-Za-z0-9_./-]+)?)["'`]/g;
+  const call = /(?:\bimport\s*\(|\brequire\s*\(|\bresolve\s*\(|\bfrom)\s*["'`](atomaut(?:\/[A-Za-z0-9_./-]+)?)["'`]/g;
   return [...code.matchAll(call)].map((m) => ({ file, specifier: m[1] as string, names: [] }));
 }
 
 test("CONTROL (positive): a consumer using only declared subpaths and names, in every form the scan reads, passes, and the scan SAW each use", () => {
   const { problems, uses } = problemsOfTree({
-    "a.mjs": 'import { kept, alsoKept as other } from "agent-org/thing";\n',
-    "b.ts": 'const { kept } = await import("agent-org/thing");\nconst data = await import("agent-org/package.json");\n',
-    "c.cjs": 'const path = require.resolve("agent-org/thing");\n',
-    ".github/workflows/w.yml": "jobs:\n  j:\n    steps:\n      - run: node -e \"import('agent-org/thing')\"\n",
+    "a.mjs": 'import { kept, alsoKept as other } from "atomaut/thing";\n',
+    "b.ts": 'const { kept } = await import("atomaut/thing");\nconst data = await import("atomaut/package.json");\n',
+    "c.cjs": 'const path = require.resolve("atomaut/thing");\n',
+    ".github/workflows/w.yml": "jobs:\n  j:\n    steps:\n      - run: node -e \"import('atomaut/thing')\"\n",
   });
   assert.deepEqual(problems, []);
   assert.equal(uses, 5);
@@ -207,26 +207,26 @@ test("CONTROL (positive): a consumer using only declared subpaths and names, in 
 
 test("CONTROL (negative): a name the declaration lacks, a subpath it lacks, a src/ path and the bare package each fail, each naming itself", () => {
   const { problems } = problemsOfTree({
-    "name.mjs": 'import { kept, removed } from "agent-org/thing";\n',
-    "subpath.ts": 'import { x } from "agent-org/other";\n',
-    "deep.mjs": 'const m = await import("agent-org/src/acceptance-commands.ts");\n',
-    "bare.mjs": 'import * as all from "agent-org";\n',
-    ".github/workflows/w.yml": "run: node -e \"import('agent-org/gone')\"\n",
+    "name.mjs": 'import { kept, removed } from "atomaut/thing";\n',
+    "subpath.ts": 'import { x } from "atomaut/other";\n',
+    "deep.mjs": 'const m = await import("atomaut/src/acceptance-commands.ts");\n',
+    "bare.mjs": 'import * as all from "atomaut";\n',
+    ".github/workflows/w.yml": "run: node -e \"import('atomaut/gone')\"\n",
   });
   assert.deepEqual(problems.sort(), [
-    "/.github/workflows/w.yml: imports agent-org/gone, which the declared interface does not name",
-    "/bare.mjs: imports agent-org, which the declared interface does not name",
-    "/deep.mjs: imports agent-org/src/acceptance-commands.ts, which the declared interface does not name",
-    "/name.mjs: takes removed from agent-org/thing, which is not a declared name",
-    "/subpath.ts: imports agent-org/other, which the declared interface does not name",
+    "/.github/workflows/w.yml: imports atomaut/gone, which the declared interface does not name",
+    "/bare.mjs: imports atomaut, which the declared interface does not name",
+    "/deep.mjs: imports atomaut/src/acceptance-commands.ts, which the declared interface does not name",
+    "/name.mjs: takes removed from atomaut/thing, which is not a declared name",
+    "/subpath.ts: imports atomaut/other, which the declared interface does not name",
   ].sort());
 });
 
 test("CONTROL: mentions are not uses: a comment, a string that is not an import, a `github:` install spec and node_modules are not read", () => {
   const { problems, uses } = problemsOfTree({
-    "a.mjs": '// import { gone } from "agent-org/gone"\nconst s = "see agent-org/gone";\nconst spec = "github:a11ign/agent-org#semver:^0.1.0";\n',
-    ".github/workflows/w.yml": '# run: node -e "import(\'agent-org/gone\')"\nrun: "agent-org" pr:open "agent-org/src/x.ts"\n',
-    "node_modules/x/index.mjs": 'import { gone } from "agent-org/gone";\n',
+    "a.mjs": '// import { gone } from "atomaut/gone"\nconst s = "see atomaut/gone";\nconst spec = "github:a11ign/agent-org#semver:^0.1.0";\n',
+    ".github/workflows/w.yml": '# run: node -e "import(\'atomaut/gone\')"\nrun: "atomaut" pr:open "atomaut/src/x.ts"\n',
+    "node_modules/x/index.mjs": 'import { gone } from "atomaut/gone";\n',
   });
   assert.deepEqual(problems, []);
   assert.equal(uses, 0);

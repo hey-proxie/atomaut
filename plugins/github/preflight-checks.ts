@@ -104,7 +104,7 @@ async function boardCheck(board: Board, asking: Asking): Promise<PluginCheck> {
 /** The failing row `name` of a `board` whose reading threw `err`: a person's to grant, or unknown. */
 function unansweredRow(name: string, board: Board, err: unknown): PluginCheck {
   if (err instanceof NeedsPerson) return leftForPerson(name, err.why, err.says);
-  return failed(name, `whether ${board.owner} has it is unknown: ${reasonOf(err)}`, "fix what it names, then run `agent-org doctor` again");
+  return failed(name, `whether ${board.owner} has it is unknown: ${reasonOf(err)}`, "fix what it names, then run `atomaut doctor` again");
 }
 
 /** A failing row `name` of `detail` whose fix is a person's, as `says` it. */
@@ -129,7 +129,7 @@ async function readBoard(name: string, board: Board, asking: Asking): Promise<Pl
 function absentRow(name: string, board: Board, { reach, deps }: Readonly<{ reach: Reach; deps: PluginDeps }>): PluginCheck {
   const missing = `${board.owner} has no project board #${board.number}, which project.json declares for ${board.title}`;
   if (!reach.access.mayCreate) throw new NeedsPerson(`${missing}, and it may only be read there`, reach.access.grant);
-  const row = failed(name, missing, `run \`agent-org doctor --fix\`, which creates a board and writes its number into project.json, or set that board.number to a board ${board.owner} has`);
+  const row = failed(name, missing, `run \`atomaut doctor --fix\`, which creates a board and writes its number into project.json, or set that board.number to a board ${board.owner} has`);
   const { repairs } = deps;
   return repairs === undefined ? row : { ...row, repair: boardRepair(board, reach, { repairs, deps }) };
 }
@@ -188,14 +188,14 @@ async function accessTo(login: string, { owner, account }: Readonly<{ owner: Own
 function accountGrant(login: string, settings: PluginSettings, deps: PluginDeps): string {
   const { GH_CONFIG_DIR: dir } = workerAccount(settings.gh, deps.env);
   const command = `${dir === undefined ? "" : `GH_CONFIG_DIR=${dir} `}gh auth refresh -s project`;
-  return `give the gh account access to the projects of ${login} (\`${command}\`), then run \`agent-org doctor --fix\``;
+  return `give the gh account access to the projects of ${login} (\`${command}\`), then run \`atomaut doctor --fix\``;
 }
 
 /** {@link accessTo} as the scheduler App `app`, with a token of its installation on `login`, minted through `deps` and sent from the folder `settings` name for the workers. */
 async function appAccess(login: string, app: App, { settings, deps }: Asking): Promise<Access> {
   const { appSlug, installation } = JSON.parse(await askMinter(deps, { app, args: ["installation", SCHEDULER, login] })) as OwnerInstallation;
   if (installation === null) throw new NeedsPerson(`the scheduler App is not installed on ${login}, so its boards cannot be read`, installWords(app.slug ?? appSlug, login));
-  const grant = `grant the scheduler App Projects: read and write on ${login}, then run \`agent-org doctor --fix\``;
+  const grant = `grant the scheduler App Projects: read and write on ${login}, then run \`atomaut doctor --fix\``;
   const level = installation.permissions.organization_projects;
   if (level === undefined) throw new NeedsPerson(`the scheduler App has no permission on the projects of ${login}, so its boards cannot be read`, grant);
   const token = await installationToken(deps, app, installation.id);
@@ -314,7 +314,7 @@ async function installationCheck(deps: PluginDeps, { role, app }: RoleApp, { own
     const answer = await askInstalled(deps, { role, app }, repos);
     return installationRow(name, { role, app }, { owner, repos, ...answer });
   } catch (err) {
-    return failed(name, `whether the ${role} App is installed on ${repos.join(", ")} is unknown: ${reasonOf(err)}`, `fix the key or the App host.json declares for ${role} (see the app token ${role} row), then run \`agent-org doctor\``);
+    return failed(name, `whether the ${role} App is installed on ${repos.join(", ")} is unknown: ${reasonOf(err)}`, `fix the key or the App host.json declares for ${role} (see the app token ${role} row), then run \`atomaut doctor\``);
   }
 }
 

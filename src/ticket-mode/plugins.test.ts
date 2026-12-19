@@ -121,7 +121,7 @@ test("a contract that is present and cannot be read is one row, which names the 
   const broken = JSON.stringify({ name: "a11ign", metadata: { agentOrg: { contract: "one", agentOrg: ">=0.0.0 <1.0.0" } } });
   const [row] = problemsFor([{ scope: "user", installPath: CACHE }], { [MANIFEST]: broken }).rows;
   assert.equal(row.kind, "contract-malformed");
-  assert.match(row.why, /^a11ign@m's agent-org contract is malformed: metadata\.agentOrg\.contract must be "<major>\.<minor>".*Fix it in the plugin's \.claude-plugin\/plugin\.json\.$/);
+  assert.match(row.why, /^a11ign@m's atomaut contract is malformed: metadata\.agentOrg\.contract must be "<major>\.<minor>".*Fix it in the plugin's \.claude-plugin\/plugin\.json\.$/);
 });
 
 test("a plugin with no contract, or a record that cannot be read, has no rows", () => {
@@ -135,7 +135,7 @@ test("A11-139: the contract a session loads is returned with its plugin's name, 
   const [found] = problemsFor([{ scope: "user", installPath: CACHE }], { [MANIFEST]: declared }).contracts;
   assert.deepEqual([found.entry, found.name, found.contract.provides.writer?.skill], ["a11ign@m", "a11ign", "a11ign:create-ticket"]);
   assert.deepEqual(problemsFor([{ scope: "user", installPath: CACHE }], {}).contracts, [], "no contract, so none");
-  assert.deepEqual(problemsFor([{ scope: "user", installPath: CACHE }], { [MANIFEST]: manifestWith("2.0") }).contracts, [], "a major this agent-org does not read is checked for nothing, so it is not returned");
+  assert.deepEqual(problemsFor([{ scope: "user", installPath: CACHE }], { [MANIFEST]: manifestWith("2.0") }).contracts, [], "a major this atomaut does not read is checked for nothing, so it is not returned");
   assert.deepEqual(problemsFor([{ scope: "user", installPath: CACHE }], { [MANIFEST]: JSON.stringify({ name: "a11ign", metadata: { agentOrg: { contract: "one" } } }) }).contracts, [], "a contract that cannot be read is not returned");
   assert.deepEqual(problemsFor([{ scope: "project", projectPath: "/work", installPath: CACHE }], { [MANIFEST]: declared }).contracts, [], "a plugin the session does not load is not read");
 });

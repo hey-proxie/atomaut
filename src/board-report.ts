@@ -507,16 +507,16 @@ export function otherTrackerSections(factSet: any, lines: string[]) {
 }
 
 /**
- * The line a reader finds under the header to say which agent-org made this report (#3468, of #3443): the host runs ONE version and a reading says which.
+ * The line a reader finds under the header to say which atomaut made this report (#3468, of #3443): the host runs ONE version and a reading says which.
  * It calls `liveToolVersion` and does not re-spell "which tag is live", because a second spelling is the two-versions defect #3443 closes. A tool checkout at
  * no release tag cannot name a version, and the report says so with the cause rather than print a guess or leave a blank a reader takes for "unversioned".
  * @param {(args: string[]) => string} [run] git in the tool checkout (`liveToolVersion`'s own default when left out); injected by the test
- * @returns {string} `agent-org vX.Y.Z`
+ * @returns {string} `atomaut vX.Y.Z`
  */
 export function readToolVersionLine(run?: (args: string[]) => string): string {
   const tag = liveToolVersion(run);
   if (tag === null) throw new Error("no release tag points at the tool checkout's HEAD");
-  return `agent-org ${tag}`;
+  return `atomaut ${tag}`;
 }
 
 /** @param {() => string} readVersion answers the line, or throws (or answers nothing) when it cannot @returns {string} */
@@ -526,7 +526,7 @@ function toolVersionParagraph(readVersion: () => string): string {
     if (line) return line;
     throw new Error("the version reader answered nothing");
   } catch (err) {
-    return `agent-org version not read: ${String((err as any)?.message ?? err).split("\n")[0]}`;
+    return `atomaut version not read: ${String((err as any)?.message ?? err).split("\n")[0]}`;
   }
 }
 

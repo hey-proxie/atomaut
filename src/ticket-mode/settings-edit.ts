@@ -75,7 +75,7 @@ export type EditOptions = Readonly<{
   /** The queue file, which says whether it holds its own number of workers (`tickets.max`'s `applies`). */
   queuePath?: string;
   /**
-   * `agent-org plugin`'s writes (A11-158): the page leaves a plugin's block, its `provider` and its `enabled` read-only (choosing and switching a plugin may need secrets, so
+   * `atomaut plugin`'s writes (A11-158): the page leaves a plugin's block, its `provider` and its `enabled` read-only (choosing and switching a plugin may need secrets, so
    * it goes through the CLI or onboard), and a plugin's own settings that are objects or lists. This lets the one caller that is allowed write them, and no other key.
    */
   plugins?: true;
@@ -97,13 +97,13 @@ type Editable = SchemaEntry & Readonly<{ edit: Extract<SchemaEntry["edit"], { ed
 
 const PLACEHOLDER = /^<[a-z]+>$/;
 
-/** A plugin's block, or one of its top-level keys: `provider`, `enabled` or a setting. The only keys `agent-org plugin` may write that the page may not. */
+/** A plugin's block, or one of its top-level keys: `provider`, `enabled` or a setting. The only keys `atomaut plugin` may write that the page may not. */
 const PLUGIN_KEY = /^tickets\.providers\.(?:tracker|codeHost|publish|reviewer|exposure)(?:\.[A-Za-z]+)?$/;
 
-/** The `tickets.messaging` key of a ticket-only host's host file, or one of its top-level keys (HEY-102): the messaging of a host with no project. Written by `agent-org plugin` only. */
+/** The `tickets.messaging` key of a ticket-only host's host file, or one of its top-level keys (HEY-102): the messaging of a host with no project. Written by `atomaut plugin` only. */
 const HOST_MESSAGING_KEY = /^tickets\.messaging(?:\.[A-Za-z]+)?$/;
 
-/** The `messaging` key of a project's declaration, or one of its top-level keys: `provider`, `enabled` or a setting of the messaging plugin (A11-162). Written by `agent-org plugin` only. */
+/** The `messaging` key of a project's declaration, or one of its top-level keys: `provider`, `enabled` or a setting of the messaging plugin (A11-162). Written by `atomaut plugin` only. */
 const MESSAGING_KEY = /^messaging(?:\.[A-Za-z]+)?$/;
 
 /** The edit a plugin key has for the CLI: its own when the page may edit it, else a JSON value read when the board starts. */
@@ -117,14 +117,14 @@ const editOfPluginKey = (key: string): Extract<SchemaEntry["edit"], { editable: 
 
 /** An entry for a plugin key the schema does not describe (a bundled plugin's own setting), so the CLI can write it. */
 const pluginEntry = (key: string, file: EditFile): SchemaEntry => ({ key, file, group: file === "project.json" ? "Project" : "Machine", type: "a JSON value", absent: "unset", default: null,
-  explanation: "A setting of an agent-org plugin.", breaks: "The reader refuses a value its plugin does not take, by name.", edit: editOfPluginKey(key) });
+  explanation: "A setting of an atomaut plugin.", breaks: "The reader refuses a value its plugin does not take, by name.", edit: editOfPluginKey(key) });
 
 /**
- * What must restart for a change to a key of the exposure block that `agent-org plugin` makes (A11-162): the instance, the page and the terminal each read where the board is served, and the
+ * What must restart for a change to a key of the exposure block that `atomaut plugin` makes (A11-162): the instance, the page and the terminal each read where the board is served, and the
  * terminal service is started on loopback or given its entry by the same command that starts the others. The Settings page keeps each entry's own words, which the plugin declares.
  */
 const EXPOSURE_KEY = /^tickets\.providers\.exposure(?:\.|$)/;
-const EXPOSURE_IN_FORCE = "in force after the instance, the page and the terminal restart: run `agent-org start instance`, `agent-org start ui` and `agent-org start terminal`.";
+const EXPOSURE_IN_FORCE = "in force after the instance, the page and the terminal restart: run `atomaut start instance`, `atomaut start ui` and `atomaut start terminal`.";
 
 /** The `base` of a file as a save checks it: what the page holds to say which text it read. Reads the file and writes nothing (A11-163). */
 export async function baseOf(options: EditOptions, file: EditFile): Promise<string> {
@@ -241,7 +241,7 @@ function queueOwnsMax(options: EditOptions, fs: FileSystem): boolean {
 }
 
 /**
- * The readers' verdict on a file's text, as the page shows it: null when they accept it. The messaging key (the project's `messaging`, or a ticket-only host's `tickets.messaging`, HEY-102) is judged only for `agent-org plugin`,
+ * The readers' verdict on a file's text, as the page shows it: null when they accept it. The messaging key (the project's `messaging`, or a ticket-only host's `tickets.messaging`, HEY-102) is judged only for `atomaut plugin`,
  * which writes it (A11-162): the page never touched it, and a key it left alone does not refuse its other saves.
  */
 async function verdictOf(file: EditFile, text: string, path: string, hostPath: string, judge: (text: string, path: string) => Promise<string | null> = async () => null): Promise<string | null> {
@@ -341,7 +341,7 @@ function changedPaths(before: unknown, after: unknown, at: string[] = []): strin
   return isDeepStrictEqual(before, after) ? [] : [at];
 }
 
-/** The schema entry that describes `key` in `file`, the more exact of two that match, or undefined when none does: what `restoreBackup` and `agent-org mcp`'s `config` (A11-504) read a key's `applies` and `secret` from. */
+/** The schema entry that describes `key` in `file`, the more exact of two that match, or undefined when none does: what `restoreBackup` and `atomaut mcp`'s `config` (A11-504) read a key's `applies` and `secret` from. */
 export function describedEntry(file: EditFile, key: string): SchemaEntry | undefined {
   return defaultSchema().filter((entry) => entry.file === file && patternOf(entry.key).pattern.test(key)).sort((a, b) => patternOf(b.key).literal - patternOf(a.key).literal)[0];
 }

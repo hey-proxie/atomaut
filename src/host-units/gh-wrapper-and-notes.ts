@@ -20,7 +20,7 @@ import { changedLines, keepPrevious, textIfThere } from "./keep-previous.ts";
 /** The reading when no runner is behind: reported, never a failure, and never silent (an unreadable runner is named). @param {ReturnType<typeof readToolVersionAgreement>} reading @returns {Finding[]} */
 export function toolVersionNotes(reading: ReturnType<typeof readToolVersionAgreement>): Finding[] {
   if (reading === null || reading.result.signals.length > 0) return [];
-  return [{ unit: "agent-org versions", problem: "READING", detail: agreementReport(reading.result, reading.now) }];
+  return [{ unit: "atomaut versions", problem: "READING", detail: agreementReport(reading.result, reading.now) }];
 }
 
 /** Every note `host:check` reports beside its findings; none of them is a failure. @returns {Finding[]} */
@@ -164,7 +164,7 @@ type RerenderOutcome = { rerendered: string | null; refused: string | null };
 function rerenderAtStart(divergence: string, { err, wrapper, ...deps }: StartRerender): RerenderOutcome {
   err(`ERROR gh wrapper: ${divergence}\n`);
   const outcome = rewriteInstalledWrapper(wrapper, deps, (target) => err(`re-rendered ${target} from host.json: ${divergence}\n`));
-  if (outcome.refused !== null) err(`ERROR gh wrapper NOT re-rendered: ${outcome.refused}. The instance starts anyway, and no App token is minted until \`agent-org host:install\` is run.\n`);
+  if (outcome.refused !== null) err(`ERROR gh wrapper NOT re-rendered: ${outcome.refused}. The instance starts anyway, and no App token is minted until \`atomaut host:install\` is run.\n`);
   return outcome;
 }
 

@@ -1,7 +1,7 @@
 // @ts-check
 // module: put the herdr this release pins in `~/.local/bin` when this machine has none (A11-223); herdr runs every worker's terminal
 //
-// THE PIN IS `TOOL_HERDR_VERSION`, and it is the version the agents host runs. Moving herdr is a change to it in an agent-org release, so every machine on that release gets the same herdr.
+// THE PIN IS `TOOL_HERDR_VERSION`, and it is the version the agents host runs. Moving herdr is a change to it in an atomaut release, so every machine on that release gets the same herdr.
 // `install.sh` holds the same value as `HERDR_VERSION`, and a test holds the two to one.
 //
 // NOT `curl https://herdr.dev/install.sh | sh`. That script installs the NEWEST herdr and has no version flag, which would make the version depend on the day a machine is set up. So onboard does the steps
@@ -17,7 +17,7 @@ import { writeAtomic } from "./write-atomic.ts";
 
 /**
  * The herdr version every machine on this release runs: what `herdr --version` prints on the agents host (read 2026-10-24).
- * When the agents host moves herdr, this moves in the same agent-org release, with `HERDR_VERSION` in `install.sh`.
+ * When the agents host moves herdr, this moves in the same atomaut release, with `HERDR_VERSION` in `install.sh`.
  */
 export const TOOL_HERDR_VERSION = "0.9.3";
 

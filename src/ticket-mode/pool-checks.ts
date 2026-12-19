@@ -470,7 +470,7 @@ async function updateHeld(ctx: PoolContext, entry: Entry, pull: Readonly<{ url: 
   if (says === "unsettled" || read.conflicting) return { lines: [], answer: known };
   // A pull request stacked on another branch would be given that branch and not main: it is answered as it was before A11-215.
   if (read.base !== reds.mainBranch) return null;
-  // The board does not push to the branch of a run whose worker holds its workspace (the guard agent-org's own merge of a blocker's branch keeps): the worker's next push would be refused. That is a run parked on a question, which a person answers first.
+  // The board does not push to the branch of a run whose worker holds its workspace (the guard atomaut's own merge of a blocker's branch keeps): the worker's next push would be refused. That is a run parked on a question, which a person answers first.
   if (entry.workspace !== undefined) return { lines: [], answer: known };
   return updateFromMain(ctx, entry, pull, known, checks);
 }

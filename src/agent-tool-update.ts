@@ -6,7 +6,7 @@
 // interactive prompt". Three programs updated on three clocks: the Codex daemon's own `pid-update-loop`, the Codex CLI (whatever was installed) and Claude Code. This is the
 // only thing that moves a version, and it proves the move before it keeps it.
 //
-//   agent-org agent-tool:update [--check] [--session=<you>] [--let-finish=<a,b>] [--wait-minutes=<n>] [--claude=<version>] [--ledger=<path>]
+//   atomaut agent-tool:update [--check] [--session=<you>] [--let-finish=<a,b>] [--wait-minutes=<n>] [--claude=<version>] [--ledger=<path>]
 //
 // THE ORDER, and why each step is where it is:
 //   1. READ the three installed versions and one target per tool. A tool that cannot be read or has no target is NAMED and left alone: absence is not "at target".
@@ -128,7 +128,7 @@ const versionOfRelease = (name: string): string => name.replace(/-(?:x86_64|aarc
 
 async function main() {
   refuseUnknownFlags(["--check", "--session=", "--let-finish=", "--wait-minutes=", "--claude=", "--ledger="],
-    { entry: import.meta.url, command: "agent-org agent-tool:update" });
+    { entry: import.meta.url, command: "atomaut agent-tool:update" });
   const argv = process.argv.slice(2);
   const waitMinutes = Number(flagValue(argv, "wait-minutes") ?? "");
   const result = updateAgentTools(await liveDeps(argv), {

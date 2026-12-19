@@ -530,7 +530,7 @@ test("PRODUCT-MANAGER: a turn that WROTE to a row is on that row, whatever its w
   assert.deepEqual(turnsAbout(events, { rows: [9006], prs: [] }), [], "`--repo a11ign/elsewhere` is another repository's 9006");
   assert.deepEqual(turnsAbout(events, { rows: [9008], prs: [] }), [], "a `gh api` write is not read");
   assert.deepEqual(turnsAbout(events, { rows: [9007], prs: [] }), ["turn:pm_7"], "positive control: `-R` naming the primary repository is the primary's 9007");
-  assert.deepEqual(turnsAbout(events, { rows: [], prs: [9100] }), ["turn:pm_6"], "a pull request: the review in the primary checkout counts, the comment run from an agent-org clone does not");
+  assert.deepEqual(turnsAbout(events, { rows: [], prs: [9100] }), ["turn:pm_6"], "a pull request: the review in the primary checkout counts, the comment run from an atomaut clone does not");
   const pm3 = events.find((event) => event.id === "turn:pm_3");
   assert.deepEqual([pm3.row, pm3.touchedRows], [null, [9003, 9004]]);
   assert.equal(touchesOf([], ROW_REPO) && Object.keys(touchesOf([], ROW_REPO)).length, 0, "a turn that wrote to nothing carries no field");
@@ -802,7 +802,7 @@ test("NAMED (#3688): what the store holds as SETTLED costs no call, and an OPEN 
   const settled = [{ kind: "closed", source: "github", row: 12, pr: null, repo: null }, { kind: "merged", source: "github", row: null, pr: 5, repo: "agent-org" }];
   const gh = budgetedGh({ gh: namedGh(), budget: 100 });
   const { events } = readNamed({ held: [...NAMING_WAKES, ...settled], gh });
-  assert.equal(gh.calls, 2, "row 12 (closed) and agent-org pull request 5 (merged) are settled and cost nothing; row 14 is open, so its record is read");
+  assert.equal(gh.calls, 2, "row 12 (closed) and atomaut pull request 5 (merged) are settled and cost nothing; row 14 is open, so its record is read");
   assert.deepEqual([...new Set(events.map((event) => event.row))], [14]);
   const sameNumber = readNamed({ held: [...NAMING_WAKES, { kind: "merged", source: "github", row: null, pr: 5, repo: null }], gh: budgetedGh({ gh: namedGh(), budget: 100 }) });
   assert.ok(sameNumber.events.some((event) => event.pr === 5), "POSITIVE CONTROL: a merged pull request 5 of the PRIMARY repository does not settle agent-org's pull request 5");

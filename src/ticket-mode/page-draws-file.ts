@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * The file `ticket:ui` keeps the draw reports in (HEY-30), one JSON line each, beside `page-reports.json`. The rules of a line are `page-draws.ts`'s (PURE); this module writes them. `agent-org doctor` reads the
+ * The file `ticket:ui` keeps the draw reports in (HEY-30), one JSON line each, beside `page-reports.json`. The rules of a line are `page-draws.ts`'s (PURE); this module writes them. `atomaut doctor` reads the
  * file, so the reports need no key and outlast a restart.
  *
  * A REPORT IS APPENDED, AND THE FILE IS CUT ONLY WHEN IT IS LONG: past `TRIM_ABOVE_LINES` it is rewritten, through a temporary file renamed over it, with the reports of the last `KEPT_MS` and no more than

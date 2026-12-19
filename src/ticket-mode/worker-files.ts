@@ -88,8 +88,8 @@ export const CONNECTORS_FILE = "connectors.json";
 /** The host's own programs a worker may not write (A11-84), copied beside the outcome file, where the PreToolUse hook reads it. */
 export const PROTECTED_FILE = "protected-paths.json";
 
-/** The host's programs a worker may not write, by name in its bin directory: the routing `gh` and the launcher `agent-org`. Their writers are the host's (`host:install`). */
-export const PROTECTED_PROGRAMS = ["gh", "agent-org"] as const;
+/** The host's programs a worker may not write, by name in its bin directory: the routing `gh` and the launcher `atomaut`. Their writers are the host's (`host:install`). */
+export const PROTECTED_PROGRAMS = ["gh", "atomaut"] as const;
 /** The bin directory the installer uses when `host.json` names none. */
 export const defaultBinDir = (home: string): string => join(home, ".local", "bin");
 /** The paths of the host's protected programs in `binDir`. */
@@ -681,7 +681,7 @@ function draftPullRequestStep(ticket: Ticket, prOpenCommand: string, prReview: s
  * board ignores, and linked by its commit's sha, which exists once it is committed.
  */
 function captureStep(ticketDir: string): string {
-  return `5a. If your change alters what a page of the board looks like, capture each such page before you open the pull request in step 6: run \`agent-org ticket:capture <route> --size 1280x800 --out ${ticketDir}/captures/\`, where <route> is the board's route to the page, such as \`/settings/models\` for the Settings page or \`/tickets\` for the board. The command prints the PNG's path, or names what stopped it: fix what it names and run it again. Commit each PNG as \`.acceptance/captures/<name>.png\` on your branch, and link it in the pull request body as \`![<name>](https://github.com/<owner>/<repo>/blob/<head sha>/.acceptance/captures/<name>.png?raw=true)\`, with the sha of the commit that adds it. If step 5 names a review skill, run it again after this commit, as step 5 says of any commit. Do not end \`needs-human\` to ask a person to look at the page: the capture is that check.`;
+  return `5a. If your change alters what a page of the board looks like, capture each such page before you open the pull request in step 6: run \`atomaut ticket:capture <route> --size 1280x800 --out ${ticketDir}/captures/\`, where <route> is the board's route to the page, such as \`/settings/models\` for the Settings page or \`/tickets\` for the board. The command prints the PNG's path, or names what stopped it: fix what it names and run it again. Commit each PNG as \`.acceptance/captures/<name>.png\` on your branch, and link it in the pull request body as \`![<name>](https://github.com/<owner>/<repo>/blob/<head sha>/.acceptance/captures/<name>.png?raw=true)\`, with the sha of the commit that adds it. If step 5 names a review skill, run it again after this commit, as step 5 says of any commit. Do not end \`needs-human\` to ask a person to look at the page: the capture is that check.`;
 }
 
 /**
@@ -742,8 +742,8 @@ ${bases.map(stackLine).join("\n")}
 2. Open your pull request in place of the pull request step below: ${opening}, with no \`--base\`. A pull request is based on the default branch (HEY-184): GitHub will not auto-merge a stacked one, and the hook refuses \`--base\`. Its diff carries the branch you build on until that merges, so list that branch's files in \`Outside-Region:\` lines.
 3. Run no \`gh stack\` command: the hook refuses them all.
 4. Say in your pull request body which branch, and which pull request if there is one, yours builds on.
-5. The branch you build on may move while you work. Never rebase it, merge it in, or force-push while you work: agent-org merges that branch into yours for you after you stop. If that merge conflicts, a round after that starts with the conflict, and that round merges the branch in by hand. If \`git fetch\` shows that branch rewritten, that is expected: finish your work.
-6. Once the pull request yours is stacked on has merged, agent-org retargets yours to the default branch itself. It then merges the default branch into yours. If that conflicts, you get a conflict round that names the pull request that merged: merge the default branch in, keep both changes, re-run the checks and push. Until it retargets, or when that pull request's branch was merged without being deleted, your pull request's base can be a stale branch. That is expected, not a failure: do not retarget, rebase, push or merge to fix it.
+5. The branch you build on may move while you work. Never rebase it, merge it in, or force-push while you work: atomaut merges that branch into yours for you after you stop. If that merge conflicts, a round after that starts with the conflict, and that round merges the branch in by hand. If \`git fetch\` shows that branch rewritten, that is expected: finish your work.
+6. Once the pull request yours is stacked on has merged, atomaut retargets yours to the default branch itself. It then merges the default branch into yours. If that conflicts, you get a conflict round that names the pull request that merged: merge the default branch in, keep both changes, re-run the checks and push. Until it retargets, or when that pull request's branch was merged without being deleted, your pull request's base can be a stale branch. That is expected, not a failure: do not retarget, rebase, push or merge to fix it.
 7. A stacked step needs no person to merge: once your pull request is approved, its required checks are green and the ones below it have merged, the arm bot merges it with GitHub's stack merge, up to yours and no further, and the board hands it back to the arm bot when needed. Never unstack a stack, since another ticket builds on it: \`gh stack unstack\` is the person's, and the hook refuses it.
 ${overlapText(overlap)}`;
 }
@@ -899,7 +899,7 @@ type Round = Readonly<{ title: string; opening: string; steps: string; reviewed:
  * only the ticket's Decisions bind the reviewer, so the departure is asked of a person, who records it there.
  */
 export const PLAN_DEVIATION = "When your change departs from a decision of the plan, for example because you found its premise false, do not push it yet. First raise it as a session ask: write a `working` outcome whose `waitingOn` is "
-  + "`[{ \"session\": \"Decide on <KEY>'s plan decision \\\"<the decision quoted>\\\": the worker found <the evidence>. To accept the departure, record it with add_decision <KEY> \\\"<the decision line you propose>\\\" in agent-org mcp; to keep the plan, answer so and the worker meets the decision as written.\", \"escalation\": \"contradicts\" }]`, "
+  + "`[{ \"session\": \"Decide on <KEY>'s plan decision \\\"<the decision quoted>\\\": the worker found <the evidence>. To accept the departure, record it with add_decision <KEY> \\\"<the decision line you propose>\\\" in atomaut mcp; to keep the plan, answer so and the worker meets the decision as written.\", \"escalation\": \"contradicts\" }]`, "
   + "with an `until`, and end your turn. Push once the board wakes you with the answer, following it. A note in the README or the pull request body alone does not record a departure. A departure the ticket's Decisions already record needs no ask.";
 
 /**

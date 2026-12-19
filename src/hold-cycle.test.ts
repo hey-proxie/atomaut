@@ -50,7 +50,7 @@ test("the held pull request is never a second party: a pull request that closes 
   assert.equal(holdCycleOf(held(), party(TARGET), [party(HELD, ["merged #1365"])]), null);
 });
 
-test("a bare `#n` names the party's own repository: `merged #1365` on a pull request of agent-org is the held one, and of another repository is not", () => {
+test("a bare `#n` names the party's own repository: `merged #1365` on a pull request of atomaut is the held one, and of another repository is not", () => {
   assert.deepEqual(holdCycleOf(held(), party(TARGET), [party(PR, ["merged #1365"], [], REPO)]), [HELD, TARGET, PR, HELD]);
   assert.equal(holdCycleOf(held(), party(TARGET), [party(PR, ["merged #1365"], [], "a11ign/a11ign")]), null, "a different repository's #1365 is another pull request");
 });

@@ -10,7 +10,7 @@ import { fakeBoard } from "./fake-board.test.support.ts";
 
 const LINES: readonly DoctorLine[] = [
   { name: "instance", ok: true, detail: "running", fix: null },
-  { name: "tracker key", ok: false, detail: "the file is missing", fix: "agent-org plugin secret tracker" },
+  { name: "tracker key", ok: false, detail: "the file is missing", fix: "atomaut plugin secret tracker" },
   { name: "update lag", ok: false, detail: "2 releases behind", warning: true, fix: null },
   { name: "herdr", ok: true, detail: "running", fix: null },
 ];
@@ -27,7 +27,7 @@ async function call(args: Record<string, unknown>, lines: readonly DoctorLine[] 
 test("the concise answer is the count, then each FAIL row and each WARN row with its fix; passing rows are left out", async () => {
   const { text, isError } = await call({});
   assert.equal(isError, undefined);
-  assert.equal(text, ["4 checks: 1 FAIL, 1 WARN", "FAIL tracker key: the file is missing (fix: agent-org plugin secret tracker)", "WARN update lag: 2 releases behind"].join("\n"));
+  assert.equal(text, ["4 checks: 1 FAIL, 1 WARN", "FAIL tracker key: the file is missing (fix: atomaut plugin secret tracker)", "WARN update lag: 2 releases behind"].join("\n"));
 });
 
 test("every check passing is one line", async () => {

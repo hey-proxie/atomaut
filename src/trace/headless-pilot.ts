@@ -56,7 +56,7 @@ const FLAGS = ["--row=", "--named-on=", "--max-turns=", "--max-budget-usd=", "--
 
 /** The paragraph appended to the pane worker's order: the only text this form adds, because a measurement that merges or comments on the row it measures measures something else. */
 export const MEASUREMENT_TAIL = "THIS RUN IS A MEASUREMENT ON A THROWAWAY WORKTREE (#4184), NOT THE ROW'S BUILD. Do the work and make the row's Acceptance pass in this directory, "
-  + "but do not push, do not open a pull request, do not label or comment on the row or any issue, and do not run `agent-org pr:open`, `row-claim` or `fleet:*`. "
+  + "but do not push, do not open a pull request, do not label or comment on the row or any issue, and do not run `atomaut pr:open`, `row-claim` or `fleet:*`. "
   + "This worktree is deleted when you finish; a pane worker builds the row afterwards.";
 
 type Caps = { maxTurns: number; maxBudgetUsd: number };

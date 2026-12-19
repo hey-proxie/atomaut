@@ -264,5 +264,5 @@ function stoppedOf(hold: Hold, command: Tally, heldMs: number): CommandStopped {
  */
 function toldWorker(stopped: CommandStopped): string {
   const minutes = Math.round(stopped.heldMs / MINUTE_MS);
-  return `The board stopped your command \`${stopped.command}\` (pid ${stopped.pid}): it held the host's ${stopped.resource === "io" ? "disk" : "CPU"} for ${minutes} minutes while other runs waited to start. Search inside your own worktree, and run heavy reads through \`agent-org budget run\`.`;
+  return `The board stopped your command \`${stopped.command}\` (pid ${stopped.pid}): it held the host's ${stopped.resource === "io" ? "disk" : "CPU"} for ${minutes} minutes while other runs waited to start. Search inside your own worktree, and run heavy reads through \`atomaut budget run\`.`;
 }

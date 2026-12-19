@@ -43,7 +43,7 @@ const entry = { ticket: { key: "A11-1" }, phase: "finished", outcome: { kind: "r
 const read = { state: "open", feedbackAt: null, authors: [], failing: [], failures: [], failedAt: null, conflicting: false, mergeable: true, head: "c".repeat(40), approvedAtHead: true, base: "main", files: ["a.ts"], filesComplete: true,
   queue: { queued: false, removals: [{ at: REMOVED_AT, reason: "merge_conflict", actor: "github-merge-queue", groupCommit: null } as QueueRemoval] } } as unknown as PullFeedback;
 
-/** A pool whose clone of agent-org holds the `declaration` on its default branch (none when null), as a fake `git` answers it. */
+/** A pool whose clone of atomaut holds the `declaration` on its default branch (none when null), as a fake `git` answers it. */
 function poolWith(declaration: string | null) {
   const git = async (_cwd: string, args: string[]) => {
     if (args[0] === "rev-parse") return "sha";

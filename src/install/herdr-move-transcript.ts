@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // @ts-check
 /**
- * `agent-org herdr-move:transcript <dir>`: write what `agent-org start herdr --move` prints on macOS into `<dir>`, from a stand-in Mac, on any host and without changing it (HEY-20).
+ * `atomaut herdr-move:transcript <dir>`: write what `atomaut start herdr --move` prints on macOS into `<dir>`, from a stand-in Mac, on any host and without changing it (HEY-20).
  *
  * A11-225's After-merge check asked for the move on the laptop, and no run is on the laptop. This runs the real `start herdr --move` (`service.ts`'s `main`) three times, each on a fresh stand-in Mac
  * (`herdr-move-mac.ts`: launchctl, herdr and `ps` answer from memory), and writes what each prints, stdout and stderr in the order they were printed:
@@ -27,7 +27,7 @@ import { MS_PER_SECOND, TimeLimitError, withinTime } from "./time-limit.ts";
 const OK = 0;
 const NOT_ENDED = 1;
 const REFUSED = 2;
-const USAGE = "usage: agent-org herdr-move:transcript <dir>";
+const USAGE = "usage: atomaut herdr-move:transcript <dir>";
 const MOVE_LIMIT_MS = 30_000;
 /** The unit's start limit in the third move: short, so the command ends in seconds. The move's own default (60 s) is unchanged. */
 const NEVER_SETTLES_LIMIT_MS = 1000;

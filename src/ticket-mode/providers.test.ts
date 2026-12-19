@@ -15,7 +15,7 @@ const PLAN = "-plan-[^/]*\\.md$";
 const RUN = "publish {prs} into {dir}";
 const TERMINAL = "http://127.0.0.1:7318/?ws={workspace}&pane={pane}";
 
-/** A host file as an agent-org install from before A11-144 writes it: loose keys, one per concern. */
+/** A host file as an atomaut install from before A11-144 writes it: loose keys, one per concern. */
 const OLD_KEYS = {
   clones,
   tickets: {
@@ -164,7 +164,7 @@ test("a block's settings are read in their own place: the tracker's connectors, 
   assert.deepEqual(settings.publish, { run: RUN, model: "haiku", effort: "low", connectors: ["^mcp__slack__send"] });
 });
 
-// A11-158: a block is an agent-org plugin's config. `provider` names a plugin of the registry, `enabled` switches it, and the rules of the registry are the reader's.
+// A11-158: a block is an atomaut plugin's config. `provider` names a plugin of the registry, `enabled` switches it, and the rules of the registry are the reader's.
 const NO_PACKAGES = { directories: () => [], text: () => null, isFile: () => false };
 /** The fakes alone: no bundled package, so a fake may be named. */
 const unpinned = (): Catalog => buildCatalog({ root: "/none", files: NO_PACKAGES });
@@ -217,12 +217,12 @@ test("A11-158: a disabled plugin's settings are still validated, so `enable` can
   assert.equal(refusalOf({ tickets: { providers: { reviewer: { provider: "atomic", enabled: false, model: "opus" } } } }).field, "tickets.providers.reviewer.model");
 });
 
-test("A11-158: a plugin that implements a contract major this agent-org does not read is refused by name at start, when its block enables it", () => {
+test("A11-158: a plugin that implements a contract major this atomaut does not read is refused by name at start, when its block enables it", () => {
   const catalog = buildCatalog({ root: "/none", files: NO_PACKAGES });
   const unread = { ...catalog, plugins: catalog.plugins.map((plugin) => (plugin.name === "fake-tracker" ? { ...plugin, contract: "2.0" } : plugin)) };
   const refused = refusalOf({ tickets: { providers: { tracker: { provider: "fake-tracker" } } } }, unread);
   assert.equal(refused.field, "tickets.providers.tracker.provider");
-  assert.match(refused.message, /is refused: plugin fake-tracker implements tracker contract 2\.0; this agent-org reads tracker 1\.x: update agent-org, or use a plugin of a major it reads/);
+  assert.match(refused.message, /is refused: plugin fake-tracker implements tracker contract 2\.0; this atomaut reads tracker 1\.x: update agent-org, or use a plugin of a major it reads/);
   const disabled = resolveProviders({ tickets: { providers: { publish: { provider: "fake-publisher", enabled: false } } } }, unread);
   assert.equal(disabled.blocks.publish.enabled, false);
   assert.equal(resolveProviders({ tickets: { providers: { tracker: { provider: "fake-tracker", enabled: true } } } }, unpinned()).blocks.tracker.provider, "fake-tracker", "the same plugin at a major it reads is accepted");

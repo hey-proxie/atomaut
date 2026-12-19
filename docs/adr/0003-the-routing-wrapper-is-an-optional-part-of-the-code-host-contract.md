@@ -23,7 +23,7 @@ Without a `wrapper` group the plugin could not own the template, and core could 
 
 ## Paths
 
-- `agent-org:plugins/github/`
-- `agent-org:src/plugins/contracts/code-host.ts`
-- `agent-org:src/plugins/host-place.ts`
-- `agent-org:src/host-units/`
+- `atomaut:plugins/github/`
+- `atomaut:src/plugins/contracts/code-host.ts`
+- `atomaut:src/plugins/host-place.ts`
+- `atomaut:src/host-units/`

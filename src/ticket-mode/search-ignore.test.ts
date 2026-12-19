@@ -21,8 +21,8 @@ test("HEY-159: the block goes into .ignore and .rgignore of the worktree root an
   const written = writeSearchIgnores(settings, liveIgnoreSeams((line) => lines.push(line)));
   assert.equal(written.length, 4, "two folders, two files each");
   for (const name of [".ignore", ".rgignore"]) {
-    assert.match(readFileSync(join(dir, "wt", name), "utf8"), /^# agent-org: begin \(HEY-159\)\n\/\*\/\*\/results\/\n\/\*\/\*\/captures\/\n\*\.har\n# agent-org: end\n$/);
-    assert.match(readFileSync(join(dir, "repos", name), "utf8"), /^# agent-org: begin \(HEY-159\)\n\/\*\/results\/\n\/\*\/captures\/\n\*\.har\n# agent-org: end\n$/);
+    assert.match(readFileSync(join(dir, "wt", name), "utf8"), /^# atomaut: begin \(HEY-159\)\n\/\*\/\*\/results\/\n\/\*\/\*\/captures\/\n\*\.har\n# atomaut: end\n$/);
+    assert.match(readFileSync(join(dir, "repos", name), "utf8"), /^# atomaut: begin \(HEY-159\)\n\/\*\/results\/\n\/\*\/captures\/\n\*\.har\n# atomaut: end\n$/);
   }
   assert.deepEqual(lines, []);
   assert.deepEqual([...ignoreFolders(settings).keys()].sort(), [join(dir, "repos"), join(dir, "wt")]);
@@ -40,7 +40,7 @@ test("HEY-159: the person's own lines are kept, and a block that is already righ
   writeFileSync(join(dir, "wt", ".ignore"), `top\n${BLOCK_BEGIN}\nold-pattern/\n${BLOCK_END}\nbottom\n`);
   writeSearchIgnores(settings, liveIgnoreSeams(() => {}));
   const replaced = readFileSync(join(dir, "wt", ".ignore"), "utf8");
-  assert.match(replaced, /^top\n# agent-org: begin[\s\S]*\*\.har\n# agent-org: end\nbottom\n$/);
+  assert.match(replaced, /^top\n# atomaut: begin[\s\S]*\*\.har\n# atomaut: end\nbottom\n$/);
   assert.doesNotMatch(replaced, /old-pattern/);
 });
 

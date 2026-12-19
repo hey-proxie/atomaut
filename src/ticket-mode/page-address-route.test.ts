@@ -35,7 +35,7 @@ test("an exposure that serves nothing, or none at all, gives the page's loopback
 test("an exposure that serves but cannot name the machine gives no address, and says to run the doctor", async () => {
   const nameless = Object.assign(createFakeExposure(NAME), { machineName: async () => null });
   assert.deepEqual(await answerOver(nameless), [200, { page: null, reach: "tailnet", why: UNNAMED_PAGE }]);
-  assert.match(UNNAMED_PAGE, /cannot name this machine.*agent-org doctor/);
+  assert.match(UNNAMED_PAGE, /cannot name this machine.*atomaut doctor/);
 });
 
 test("a board that makes no address leaves the path to the board's 404, and the route names no other request", async () => {

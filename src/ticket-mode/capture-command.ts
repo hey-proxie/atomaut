@@ -2,7 +2,7 @@
 // @ts-check
 // command: ticket:capture -- capture one route of the board at a size, as a PNG: a throwaway instance and board on free ports, paired, captured, and removed
 //
-// `agent-org ticket:capture /settings --size 1280x800 --out <file-or-dir>` starts this checkout's `ticket:serve` and `ticket:ui` on two free ports, from a
+// `atomaut ticket:capture /settings --size 1280x800 --out <file-or-dir>` starts this checkout's `ticket:serve` and `ticket:ui` on two free ports, from a
 // throwaway host file and state directory, pairs a headless browser with the board's own code (`pairingCode`, then `POST /pair`), opens the route at the
 // size, writes the PNG, and stops both and deletes the throwaway directory, on every exit path. Nothing here touches a real instance: its key, state and
 // ports are the throwaway ones, and its `XDG_CONFIG_HOME` is the throwaway directory, so no `connections.json` is read.
@@ -260,7 +260,7 @@ function realFreePort(): Promise<number> {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  refuseUnknownFlags(["--size", "--out", "--queue"], { entry: import.meta.url, command: "agent-org ticket:capture" });
+  refuseUnknownFlags(["--size", "--out", "--queue"], { entry: import.meta.url, command: "atomaut ticket:capture" });
   // A signal ends the capture through its `exit` handler, which stops both children and removes the throwaway directory.
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, () => process.exit(128 + constants.signals[signal]));
   const fail = (message: string): never => {
@@ -268,7 +268,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.arg
     process.exit(1);
   };
   const { values, positionals } = parseArgs({ options: { size: { type: "string" }, out: { type: "string" }, queue: { type: "string" } }, allowPositionals: true });
-  if (positionals.length !== 1) fail("name one route, such as /settings: agent-org ticket:capture /settings --size 1280x800 --out <file-or-dir>");
+  if (positionals.length !== 1) fail("name one route, such as /settings: atomaut ticket:capture /settings --size 1280x800 --out <file-or-dir>");
   try {
     const request: CaptureRequest = {
       route: parseRoute(positionals[0]),

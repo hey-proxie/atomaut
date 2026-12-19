@@ -20,7 +20,7 @@ testEach("a run may not call a tracker write route of the board from Bash", [
   assert.match(verdict.say[0], /the board's queue actions and tracker writes are the person's/);
 });
 
-testEach("a run may not call the tracker tools, under agent-org or, for file_ticket, any server name", [
+testEach("a run may not call the tracker tools, under atomaut or, for file_ticket, any server name", [
   { name: "file_ticket under agent-org", toolName: "mcp__agent-org__file_ticket" },
   { name: "comment under agent-org", toolName: "mcp__agent-org__comment" },
   { name: "set_state under agent-org", toolName: "mcp__agent-org__set_state" },

@@ -119,7 +119,7 @@ export async function proxy(connections: Connections, name: string, request: For
     ({ answer, target } = await sendOn(connections, name, reached, request, forward));
   } catch (err) {
     if (err instanceof Unreachable) return unreachable(err);
-    return cannotReach(`cannot reach ${name}'s instance ${how}: ${redact(String((err as Error)?.message ?? err))}. Is agent-org ticket:serve running there?`);
+    return cannotReach(`cannot reach ${name}'s instance ${how}: ${redact(String((err as Error)?.message ?? err))}. Is atomaut ticket:serve running there?`);
   }
   connections.answered(name, target);
   if (answer.status === 401) {

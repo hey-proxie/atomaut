@@ -1013,7 +1013,7 @@ function ghSaid(cause: unknown): string {
 
 /**
  * agent-org#1562: a 404 on the row read is a row NOT IN THAT TRACKER, which is what a row of another tracker reads as when its number is given to the first
- * (#1538 is an agent-org row, read in the primary's repository). Named on a second line, so the ledger's first line, the refusal's cause, is unchanged. It is a hint and
+ * (#1538 is an atomaut row, read in the primary's repository). Named on a second line, so the ledger's first line, the refusal's cause, is unchanged. It is a hint and
  * NOT a kind change: GitHub also answers 404 for a repository this token cannot see, so the refusal stays `claim-refused` and says both readings.
  * `declaration` is read from the process's checkout when not given, and an unreadable declaration names no tracker rather than guessing one.
  * @param {number} issueNumber @param {string} repo @param {unknown} cause the error a failed `gh` call threw

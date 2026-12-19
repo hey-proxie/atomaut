@@ -303,7 +303,7 @@ test("#3535 (5) the shape the decision reads: labels, the claim record's comment
   assert.deepEqual([orders[0].release?.branch, orders[0].release?.interrupt], [BRANCH, true], "the claim record is found in the comments as the read returns them");
   codeHostHolding(issue(3535, "CLOSED", CLAIM, [{ number: 313, head: BRANCH }]));
   const [merged] = closedClaimsWhenWorkerListed([{ label: "worker-3535", status: "working" }])!.rows!;
-  assert.deepEqual(closedTick([merged], [{ label: "worker-3535", status: "working" }]).orders.map((o) => o.release?.why), ["closed"], "a row closed by its own pull request is released here (#1463): no merge settle clears agent-org labels");
+  assert.deepEqual(closedTick([merged], [{ label: "worker-3535", status: "working" }]).orders.map((o) => o.release?.why), ["closed"], "a row closed by its own pull request is released here (#1463): no merge settle clears atomaut labels");
 });
 
 test("#3535 (5) the call is refused, or herdr is unreadable: UNREAD (rows null), never an empty list and never 'not asked'", () => {

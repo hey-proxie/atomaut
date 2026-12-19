@@ -4,7 +4,7 @@
  * minutes have passed since the last run STARTED (the ledger's, so a board restart does not reset it); fewer than `runsPerDay` have started this UTC day; and the item list holds at least one item the model is asked about. An empty
  * list, or one holding only items the board routes itself, starts no session and spends nothing from the cap; the board says "operator: nothing to act on" once when that becomes true, not every turn.
  *
- * THE LIST IS THE CHAIRMAN'S, WORD FOR WORD: it reads the board as `agent-org mcp` does (`BoardClient` over the instance's own API with its key; `attentionItems` over `/api/session-asks`, `/api/queue`, `/api/health`
+ * THE LIST IS THE CHAIRMAN'S, WORD FOR WORD: it reads the board as `atomaut mcp` does (`BoardClient` over the instance's own API with its key; `attentionItems` over `/api/session-asks`, `/api/queue`, `/api/health`
  * and `/api/board-signals`), plus its own `filed-unqueued` (`filed.ts`). `items.ts` sorts it, the model answers, `carry-out.ts` acts, and every line starts `operator: ` (`board_log(kind: "operator")`).
  *
  * THE SESSION CANNOT ACT: `askHeadless` is no tool, no MCP server, no connectors, no session kept and no permission prompt, with `--max-budget-usd` and a timeout. It answers JSON, which the board checks and carries out.
@@ -56,7 +56,7 @@ type Turn = Readonly<{ deps: OperatorDeps; memory: Memory; cfg: OperatorSettings
 export const askOperator = (exec: Parameters<typeof askHeadless>[0], stateDir: string) => (prompt: string, bounds: ClaudeBounds): Promise<ExecResult> => askHeadless(exec, stateDir, bounds)(prompt);
 
 /**
- * The operator's sweep over a board's own `deps`: `serve` schedules it with the feedback sweeps (`startFeedbackSweeps`). The board's own API is reached with the board's key at its own port, as `agent-org mcp` reaches it.
+ * The operator's sweep over a board's own `deps`: `serve` schedules it with the feedback sweeps (`startFeedbackSweeps`). The board's own API is reached with the board's key at its own port, as `atomaut mcp` reaches it.
  */
 export function operatorOf(deps: Readonly<{ settings: Readonly<{ port: number; stateDir: string; operator: OperatorSettings }>; key: string; now?: () => number }>): () => Promise<void> {
   const { settings } = deps;

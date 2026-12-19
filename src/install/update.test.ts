@@ -62,7 +62,7 @@ test("update at the release it is at restarts nothing, builds nothing, and says 
   rig.said.length = 0;
   assert.equal(update({ version: undefined, channel: "release" }, rig.deps()), false);
   assert.deepEqual([rig.restarted, rig.installs], [[], []]);
-  assert.deepEqual(rig.said, ["agent-org is at v0.10.0: nothing newer"]);
+  assert.deepEqual(rig.said, ["atomaut is at v0.10.0: nothing newer"]);
 });
 
 test("a host.json toolVersion pins the release when no --version is given, and --version wins", () => {
@@ -220,11 +220,11 @@ function assertPluginsKept({ live, moved }: { live: number; moved: boolean }): v
 test("A11-106: an extension that was installed is said, and one that could not be installed is said as missing, without failing the update", () => {
   const installedNow = installed();
   assert.equal(update({ version: undefined, channel: "release" }, installedNow.deps({ upkeep: () => [{ ok: true, detail: "installed the github/gh-stack extension (v0.2.1)" }] })), true);
-  assert.ok(installedNow.said.includes("agent-org update: installed the github/gh-stack extension (v0.2.1)"));
+  assert.ok(installedNow.said.includes("atomaut update: installed the github/gh-stack extension (v0.2.1)"));
 
   const missing = installed({});
   assert.equal(update({ version: undefined, channel: "release" }, missing.deps({ upkeep: () => [{ ok: false, detail: "the github/gh-stack extension is missing and could not be installed: could not reach github.com" }] })), true, "the move still happens: a failed extension does not stop it");
-  assert.deepEqual(missing.errors, ["agent-org update: the github/gh-stack extension is missing and could not be installed: could not reach github.com"]);
+  assert.deepEqual(missing.errors, ["atomaut update: the github/gh-stack extension is missing and could not be installed: could not reach github.com"]);
 });
 
 test("A11-106: what the plugins keep is kept even when the update refuses, and its failure never replaces the refusal", () => {
@@ -303,8 +303,8 @@ test("A11-184: update logs what herdr's upkeep changed as it does the plugins' a
   let ran = 0;
   assert.equal(update({ version: undefined, channel: "release" }, rig.deps({ herdr: () => { ran += 1; return HERDR_LINES; } })), true);
   assert.equal(ran, 1);
-  assert.ok(rig.said.includes(`agent-org update: ${HERDR_LINES.said[0]}`));
-  assert.deepEqual(rig.errors, [`agent-org update: ${HERDR_LINES.failed[0]}`]);
+  assert.ok(rig.said.includes(`atomaut update: ${HERDR_LINES.said[0]}`));
+  assert.deepEqual(rig.errors, [`atomaut update: ${HERDR_LINES.failed[0]}`]);
 });
 
 test("A11-287: an update whose herdr upkeep met a new plugin failure exits 1 after the tool moved, and one with a held failure exits 0", async () => {
@@ -312,7 +312,7 @@ test("A11-287: an update whose herdr upkeep met a new plugin failure exits 1 aft
   const failure = { said: [], failed: ["the herdr plugin devswha/herdr-web-ui is at v0.4.13 and `herdr plugin install` failed (exit 1); herdr said:\nboom"], newFailures: 1 };
   assert.equal(await runUpdate({ version: undefined, channel: "release" }, rig.deps({ herdr: () => failure })), 1);
   assert.equal(currentVersionName(rig.tool), "v0.10.0", "the move of the tool stays applied");
-  assert.deepEqual(rig.errors, [`agent-org update: ${failure.failed[0]}`], "and the failure is one error line");
+  assert.deepEqual(rig.errors, [`atomaut update: ${failure.failed[0]}`], "and the failure is one error line");
   const held = installed();
   assert.equal(await runUpdate({ version: undefined, channel: "release" }, held.deps({ herdr: () => ({ said: [], failed: [], newFailures: 0 }) })), 0);
   assert.equal(await runUpdate({ version: undefined, channel: "release" }, held.deps({ herdr: () => ({ said: [], failed: ["the terminal service did not restart"], newFailures: 0 }) })), 0, "a failure that is not new does not fail the run");
@@ -363,8 +363,8 @@ test("A11-184: the production wiring moves the web UI, rewrites the terminal's u
   const remoteTags = () => `${"a".repeat(40)}\trefs/tags/v0.4.12\n${"b".repeat(40)}\trefs/tags/v0.4.13\n`;
   const wiring = herdrWiring({ version: "0.9.5" }, services, { herdr, remoteTags });
   update({ version: undefined, channel: "release" }, rig.deps({ ...wiring }));
-  assert.ok(rig.said.includes("agent-org update: moved the herdr plugin devswha/herdr-web-ui from @35bf28fa to v0.4.13"), rig.said.join("\n"));
-  assert.ok(rig.said.includes("agent-org update: restarted the terminal service so it runs herdr web ui v0.4.13"));
+  assert.ok(rig.said.includes("atomaut update: moved the herdr plugin devswha/herdr-web-ui from @35bf28fa to v0.4.13"), rig.said.join("\n"));
+  assert.ok(rig.said.includes("atomaut update: restarted the terminal service so it runs herdr web ui v0.4.13"));
   assert.ok(calls.includes("herdr plugin install devswha/herdr-web-ui --ref v0.4.13 -y [PATH /opt/bin:/opt/bin:/usr/bin]"), calls.join("\n"));
   assert.match(stub.files.get(unit.path) ?? "", /\/h\/herdr\/plugins\/new/, "the unit names the plugin_root that is installed now");
   assert.ok(calls.includes("systemctl --user daemon-reload") && calls.includes("systemctl --user restart agent-org-terminal.service"));
@@ -427,7 +427,7 @@ test("HEY-78: a release that cannot be copied is said, and leaves the terminal's
   run();
   assert.equal(rig.files.get(unitPath), "the unit that ran server/supervisor.ts");
   assert.deepEqual(seen.unitWrites, []);
-  assert.match(rig.errors.join("\n"), /^agent-org update: agent-org-terminal\.service was not rewritten: /);
+  assert.match(rig.errors.join("\n"), /^atomaut update: agent-org-terminal\.service was not rewritten: /);
 });
 
 // A11-191: a release ships its UI build, and update fetches it, verifies it and unpacks it into the version folder before the version becomes current.
@@ -454,7 +454,7 @@ test("A11-191: update downloads the UI build of the release it moves to, verifie
   assert.deepEqual(atSwap, [true], "the build was in the folder when current was pointed at it");
   assert.equal(currentVersionName(rig.tool), "v0.2.0");
   assert.equal(readFileSync(join(versionDir(rig, "v0.2.0"), "ui-build", "index.html"), "utf8"), "<title>v0.2.0</title>\n");
-  assert.ok(rig.said.includes("agent-org update: ✓ UI build for v0.2.0 installed (2 files)"), rig.said.join("\n"));
+  assert.ok(rig.said.includes("atomaut update: ✓ UI build for v0.2.0 installed (2 files)"), rig.said.join("\n"));
   assert.deepEqual(server.requests(), ["/v0.2.0/agent-org-ui-v0.2.0.tar.gz.sha256", "/v0.2.0/agent-org-ui-v0.2.0.tar.gz.sha256", "/v0.2.0/agent-org-ui-v0.2.0.tar.gz"], "the checksum is asked for once to see the release is released, then fetched with its tarball");
 });
 
@@ -522,7 +522,7 @@ test("A11-284: a release whose declared build is not attached yet is not release
   assert.deepEqual(versionNames(rig), ["v0.1.0"], "no v0.2.0 and no .partial is left");
   assert.deepEqual(rig.installs, [], "the dependency install is not spent on it");
   assert.deepEqual(rig.restarted, [], "no service restarts onto a version without its build");
-  assert.ok(rig.said.includes("agent-org update: v0.2.0 has not attached its UI build yet, so it is not released until it has; agent-org stays at v0.1.0 and the next update tries again"), rig.said.join("\n"));
+  assert.ok(rig.said.includes("atomaut update: v0.2.0 has not attached its UI build yet, so it is not released until it has; atomaut stays at v0.1.0 and the next update tries again"), rig.said.join("\n"));
   assert.deepEqual(rig.errors, []);
   assert.deepEqual(rig.statuses.map(({ installed, latest }) => [installed, latest]), [["v0.1.0", "v0.1.0"]], "the status reports no release newer than the installed one");
   assert.deepEqual(server.requests(), ["/v0.2.0/agent-org-ui-v0.2.0.tar.gz.sha256"], "one probe, and no download");
@@ -541,7 +541,7 @@ test("A11-284: only the release whose build is late is skipped: the update moves
   rig.statuses.length = 0;
   assert.equal(update({ version: undefined, channel: "release" }, rig.deps()), true);
   assert.equal(currentVersionName(rig.tool), "v0.2.0");
-  assert.ok(rig.said.includes("agent-org update: v0.3.0 has not attached its UI build yet, so it is not released until it has; the next update tries again"), rig.said.join("\n"));
+  assert.ok(rig.said.includes("atomaut update: v0.3.0 has not attached its UI build yet, so it is not released until it has; the next update tries again"), rig.said.join("\n"));
   assert.deepEqual(rig.statuses.map(({ installed, latest }) => [installed, latest]), [["v0.2.0", "v0.2.0"]]);
 });
 
@@ -597,7 +597,7 @@ async function assertBuildFailureKeepsCurrent(breakServer: (made: Awaited<Return
   const made = await shippingInstalledAt("0.1.0");
   made.rig.release("0.2.0", "a fix", SHIPS);
   breakServer(made);
-  assert.throws(() => update({ version: undefined, channel: "release" }, made.rig.deps()), (err: Error) => err instanceof UpdateRefusal && /^agent-org stays at v0\.1\.0, not moved to v0\.2\.0, because building it failed: UI build download failed/.test(err.message));
+  assert.throws(() => update({ version: undefined, channel: "release" }, made.rig.deps()), (err: Error) => err instanceof UpdateRefusal && /^atomaut stays at v0\.1\.0, not moved to v0\.2\.0, because building it failed: UI build download failed/.test(err.message));
   assert.equal(currentVersionName(made.rig.tool), "v0.1.0");
 }
 
@@ -631,14 +631,14 @@ test("A11-191: the update that finds nothing newer completes the current folder'
   const others = treeOf(versionDir(rig, "v0.1.0"));
   rig.said.length = 0;
   assert.equal(update({ version: undefined, channel: "release" }, rig.deps()), false);
-  assert.deepEqual(rig.said.slice(0, 2), ["agent-org is at v0.2.0: nothing newer", "agent-org update: ✓ UI build for v0.2.0 installed (2 files)"]);
+  assert.deepEqual(rig.said.slice(0, 2), ["atomaut is at v0.2.0: nothing newer", "atomaut update: ✓ UI build for v0.2.0 installed (2 files)"]);
   assert.equal(readFileSync(join(versionDir(rig, "v0.2.0"), "ui-build", "index.html"), "utf8"), "<title>v0.2.0</title>\n");
   assert.deepEqual(treeOf(versionDir(rig, "v0.1.0")), others, "no other folder was touched");
   assert.equal(currentVersionName(rig.tool), "v0.2.0");
   const asked = server.requests().length;
   rig.said.length = 0;
   update({ version: undefined, channel: "release" }, rig.deps());
-  assert.deepEqual(rig.said, ["agent-org is at v0.2.0: nothing newer", "agent-org update: the UI build of v0.2.0 is in place"], "once it has its build, an update asks for nothing, and says the build is in place");
+  assert.deepEqual(rig.said, ["atomaut is at v0.2.0: nothing newer", "atomaut update: the UI build of v0.2.0 is in place"], "once it has its build, an update asks for nothing, and says the build is in place");
   assert.equal(server.requests().length, asked);
 });
 
@@ -648,7 +648,7 @@ test("A11-266: a build that cannot be fetched for the folder that is already cur
   rmSync(join(rig.root, "releases", "v0.1.0"), { recursive: true });
   rig.statuses.length = 0;
   const upkeep: string[] = [];
-  const refusal = (err: Error) => err instanceof UpdateRefusal && err.message === "agent-org is at v0.1.0, but it has no UI build, so the board shows \"The UI build is missing\": UI build download failed: v0.1.0 has not attached its UI build yet (CI attaches it a few minutes after the release), so it is not installed; the next update tries again";
+  const refusal = (err: Error) => err instanceof UpdateRefusal && err.message === "atomaut is at v0.1.0, but it has no UI build, so the board shows \"The UI build is missing\": UI build download failed: v0.1.0 has not attached its UI build yet (CI attaches it a few minutes after the release), so it is not installed; the next update tries again";
   assert.throws(() => update({ version: undefined, channel: "release" }, rig.deps({ upkeep: () => { upkeep.push("ran"); return []; } })), refusal);
   assert.equal(currentVersionName(rig.tool), "v0.1.0");
   assert.equal(rig.statuses.length, 1, "the status file was written before the refusal");
@@ -679,7 +679,7 @@ test("A11-266: a nothing-newer update whose build is missing and whose server ca
   const { rig } = await shippingInstalledAt("0.1.0", { ships: true });
   rmSync(join(versionDir(rig, "v0.1.0"), "ui-build"), { recursive: true });
   rig.fetchUiFrom("http://127.0.0.1:1/dl");
-  assert.throws(() => update({ version: undefined, channel: "release" }, rig.deps()), (err: Error) => err instanceof UpdateRefusal && /^agent-org is at v0\.1\.0, but it has no UI build.*UI build download failed: http:\/\/127\.0\.0\.1:1\/dl\/v0\.1\.0\//.test(err.message));
+  assert.throws(() => update({ version: undefined, channel: "release" }, rig.deps()), (err: Error) => err instanceof UpdateRefusal && /^atomaut is at v0\.1\.0, but it has no UI build.*UI build download failed: http:\/\/127\.0\.0\.1:1\/dl\/v0\.1\.0\//.test(err.message));
   assert.equal(currentVersionName(rig.tool), "v0.1.0");
 });
 
@@ -699,7 +699,7 @@ test("A11-266: a swap that is refused fails the update as a refusal that says cu
   rig.release("0.2.0");
   rig.restarted.length = 0;
   const refusing = rig.deps({ swap: () => { throw new Error("versions/v0.2.0 declares a UI build and has none, so current stays where it is"); } });
-  assert.throws(() => update({ version: undefined, channel: "release" }, refusing), (err: Error) => err instanceof UpdateRefusal && /^agent-org stays at v0\.1\.0, not moved to v0\.2\.0, because current could not be moved to it: versions\/v0\.2\.0 declares a UI build and has none/.test(err.message));
+  assert.throws(() => update({ version: undefined, channel: "release" }, refusing), (err: Error) => err instanceof UpdateRefusal && /^atomaut stays at v0\.1\.0, not moved to v0\.2\.0, because current could not be moved to it: versions\/v0\.2\.0 declares a UI build and has none/.test(err.message));
   assert.deepEqual(rig.restarted, []);
   assert.equal(currentVersionName(rig.tool), "v0.1.0");
 });
@@ -719,8 +719,8 @@ test("A11-266: on macOS (launchd services, bsdtar), an update installs ui-build/
   assert.equal(update({ version: undefined, channel: "release" }, rig.deps({ swap: (name) => { atSwap.push(existsSync(join(versionDir(rig, name), "ui-build", "index.html"))); swapCurrent(rig.tool, name); } })), true);
   assert.deepEqual(atSwap, [true], "ui-build/index.html was in the folder when current was pointed at it");
   assert.equal(readFileSync(join(versionDir(rig, "v0.2.0"), "ui-build", "_astro", "app.js"), "utf8"), "console.log(\"v0.2.0\");\n");
-  assert.deepEqual(rig.said.filter((line) => /UI build/.test(line)), ["agent-org update: ✓ UI build for v0.2.0 installed (2 files)"]);
-  assert.ok(rig.said.indexOf("agent-org update: ✓ UI build for v0.2.0 installed (2 files)") < rig.said.findIndex((line) => line.startsWith("agent-org v0.2.0 is current")), "the UI line comes before 'is current'");
+  assert.deepEqual(rig.said.filter((line) => /UI build/.test(line)), ["atomaut update: ✓ UI build for v0.2.0 installed (2 files)"]);
+  assert.ok(rig.said.indexOf("atomaut update: ✓ UI build for v0.2.0 installed (2 files)") < rig.said.findIndex((line) => line.startsWith("atomaut v0.2.0 is current")), "the UI line comes before 'is current'");
   assert.deepEqual(rig.restarted, ["instance", "ui"]);
   assert.deepEqual(rig.errors, []);
 });
@@ -750,7 +750,7 @@ test("A11-191: the main channel has no Release, so it asks for nothing and says 
   assert.equal(update({ version: undefined, channel: "main" }, rig.deps()), true);
   assert.equal(currentVersionName(rig.tool), rig.mainName());
   assert.deepEqual(server.requests(), []);
-  assert.ok(rig.said.some((line) => /^agent-org update: main-[0-9a-f]{8} is not a release, so it has no UI build to fetch/.test(line)), rig.said.join("\n"));
+  assert.ok(rig.said.some((line) => /^atomaut update: main-[0-9a-f]{8} is not a release, so it has no UI build to fetch/.test(line)), rig.said.join("\n"));
 });
 
 // A11-363: every board with an instance service is watched without a person remembering to start the watchdog.
@@ -762,7 +762,7 @@ test("the update registers the watchdog service on a machine that runs the insta
   stub.files.set(unitFor("instance", stub.services).path, "the instance's unit");
   const services = { ...stub.services, run: (file: string, args: string[]): RunResult => { calls.push([file, ...args].join(" ")); return { status: 0, stdout: args[1] === "is-active" ? "active\n" : "", stderr: "" }; } };
   update({ version: undefined, channel: "release" }, rig.deps({ ...watchdogWiring(services) }));
-  assert.ok(rig.said.includes("agent-org update: registered the watchdog service, which restarts the instance when it stalls: `agent-org stop watchdog` turns it off"), rig.said.join("\n"));
+  assert.ok(rig.said.includes("atomaut update: registered the watchdog service, which restarts the instance when it stalls: `atomaut stop watchdog` turns it off"), rig.said.join("\n"));
   assert.ok(stub.files.has(unitFor("watchdog", services).path), "the timer is written");
   assert.ok(calls.includes("systemctl --user enable agent-org-watchdog.timer") && calls.includes("systemctl --user restart agent-org-watchdog.timer"), calls.join("\n"));
 });
@@ -784,7 +784,7 @@ test("a watchdog that cannot be registered is said as an error with the command 
   const refusing = { ...stub.services, run: (): RunResult => ({ status: 1, stdout: "", stderr: "Failed to connect to bus" }) };
   const { said, failed } = watchdogWiring(refusing).watchdog();
   assert.deepEqual(said, []);
-  assert.match(failed[0]!, /^the watchdog service could not be registered: .*Failed to connect to bus\. Run `agent-org start watchdog`$/);
+  assert.match(failed[0]!, /^the watchdog service could not be registered: .*Failed to connect to bus\. Run `atomaut start watchdog`$/);
 });
 
 // A11-500: the update runs the repair each failing doctor row carries, as `doctor --fix` does, with the update's own rules.
@@ -826,13 +826,13 @@ test("A11-500: the update runs the doctor repairs after its keep steps, skips ac
   assert.deepEqual(order, ["lock", "watchdog", "unlock", "diagnose"], "the rows are read after the keep steps, once the lock is released");
   assert.deepEqual(ran, ["instance service", "flake log", "watchdog service"], "only the rows the update may repair run, and the one after a failure still runs");
   assert.deepEqual(rig.said.slice(-7), [
-    "agent-org update: repaired instance service: instance service done",
-    "agent-org update: left for a person (access): chromium: install the libraries as root",
-    "agent-org update: left for a person (frozen): herdr version: move herdr to its pin",
-    "agent-org update: left to the update that is running now: update lag: fix update lag",
-    "agent-org update: could not repair flake log: flake log broke",
-    "agent-org update: left as it is by the update, since a service that is not running may be a person's choice (`agent-org stop`, an onboard opt-out); `agent-org doctor --fix` starts it: terminal answering: fix terminal answering",
-    "agent-org update: repaired watchdog service: watchdog service done",
+    "atomaut update: repaired instance service: instance service done",
+    "atomaut update: left for a person (access): chromium: install the libraries as root",
+    "atomaut update: left for a person (frozen): herdr version: move herdr to its pin",
+    "atomaut update: left to the update that is running now: update lag: fix update lag",
+    "atomaut update: could not repair flake log: flake log broke",
+    "atomaut update: left as it is by the update, since a service that is not running may be a person's choice (`atomaut stop`, an onboard opt-out); `atomaut doctor --fix` starts it: terminal answering: fix terminal answering",
+    "atomaut update: repaired watchdog service: watchdog service done",
   ]);
   assert.deepEqual(rig.errors, []);
 });
@@ -850,14 +850,14 @@ test("A11-500: an update that moved current leaves the repairs to the next updat
   assert.equal(await runUpdate({ version: undefined, channel: "release" }, rig.deps({ repair: reading([repairRow(ran, "ui answering")]) })), 0);
   assert.equal(currentVersionName(rig.tool), "v0.10.0");
   assert.deepEqual(ran, [], "the code running is v0.1.0's, whose own `start` the guard refuses, and the services it just restarted may not answer yet");
-  assert.equal(rig.said.at(-1), "agent-org update: the doctor's repairs wait for the next update, which runs v0.10.0: this one runs the release it moved from");
+  assert.equal(rig.said.at(-1), "atomaut update: the doctor's repairs wait for the next update, which runs v0.10.0: this one runs the release it moved from");
 });
 
 test("A11-500: an update refused its lock runs no repair, since another update is moving the tool", async () => {
   const rig = atNewest();
   const ran: string[] = [];
-  const held = () => { throw new Error("another agent-org update is running (pid 7)"); };
-  await assert.rejects(runUpdate({ version: undefined, channel: "release" }, rig.deps({ repair: reading([repairRow(ran, "instance service")]) }), held), /another agent-org update is running/);
+  const held = () => { throw new Error("another atomaut update is running (pid 7)"); };
+  await assert.rejects(runUpdate({ version: undefined, channel: "release" }, rig.deps({ repair: reading([repairRow(ran, "instance service")]) }), held), /another atomaut update is running/);
   assert.deepEqual(ran, []);
 });
 
@@ -865,7 +865,7 @@ test("A11-500: doctor rows that cannot be read are one error line, and fail noth
   const rig = atNewest();
   const unreadable = rig.deps({ repair: { diagnose: () => Promise.reject(new Error("the host file is not JSON\nat line 3")), runsLive: () => false } });
   assert.equal(await runUpdate({ version: undefined, channel: "release" }, unreadable), 0);
-  assert.deepEqual(rig.errors, ["agent-org update: the doctor's repairs stopped: the host file is not JSON"]);
+  assert.deepEqual(rig.errors, ["atomaut update: the doctor's repairs stopped: the host file is not JSON"]);
 });
 
 const HOST_CHECK = [
@@ -898,7 +898,7 @@ test("HEY-37: an update that moves the release adds one reading, taken from the 
   assert.equal(update({ version: undefined, channel: "release" }, deps()), true);
   assert.deepEqual(history(), [{ at: rig.state.now, from: "v0.327.2", to: "v0.327.3", reading: { ok: true, findings: HOST_CHECK } }]);
   assert.deepEqual(order, ["host:install", "host:check of v0.327.3"]);
-  assert.ok(rig.said.includes(`agent-org update: host check history: kept 3 findings for v0.327.3 in ${path}`));
+  assert.ok(rig.said.includes(`atomaut update: host check history: kept 3 findings for v0.327.3 in ${path}`));
 });
 
 test("HEY-37: an update that finds nothing newer, a drain and a refused move add no entry", () => {
@@ -941,5 +941,5 @@ test("HEY-37: a history that cannot be written is one error line in the update's
   mkdirSync(path);
   assert.equal(update({ version: undefined, channel: "release" }, deps()), true);
   assert.equal(rig.errors.length, 1);
-  assert.match(rig.errors[0] ?? "", /agent-org update: host check history: the reading for v0\.327\.3 was not kept/);
+  assert.match(rig.errors[0] ?? "", /atomaut update: host check history: the reading for v0\.327\.3 was not kept/);
 });

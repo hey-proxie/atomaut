@@ -12,7 +12,7 @@ type Finding = { unit: string, problem: string, detail: string, manualFix?: bool
 export const CLIENT_DAEMON_DISAGREE = "CODEX CLIENT AND DAEMON DISAGREE";
 
 /** The command that owns every Codex and Claude Code version move (agent-org#462): the finding names it, so whoever reads the drift knows what to run. */
-export const CODEX_UPDATE_OWNER = "`agent-org agent-tool:update`";
+export const CODEX_UPDATE_OWNER = "`atomaut agent-tool:update`";
 
 /** How long one read of `codex` may take: the check runs under the tick, and a wedged daemon must not hold it. */
 const CODEX_READ_TIMEOUT_MS = 10_000;

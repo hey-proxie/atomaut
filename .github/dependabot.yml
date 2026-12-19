@@ -31,7 +31,7 @@ updates:
       # FROZEN: its version picks the NVDA version CI evidence runs on (a11ign/a11ign ADR 0033): a move needs a recapture and a fleet-wide change
       - dependency-name: "@guidepup/setup"
       # a workspace package: pnpm links it and `changeset version` owns its version
-      - dependency-name: "agent-org"
+      - dependency-name: "atomaut"
   - package-ecosystem: github-actions
     directory: /
     schedule:

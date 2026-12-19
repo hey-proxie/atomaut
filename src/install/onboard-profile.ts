@@ -38,7 +38,7 @@ export type Profile = Readonly<{
   /** The conventions plugin a worker's session loads, as `name@marketplace`, and the GitHub repository its marketplace is in. */
   conventions?: Readonly<{ plugin: string; marketplace: string; prReview?: boolean }>;
   repos: readonly ProfileRepo[];
-  /** Markdown files copied to the house notes instead of the ones agent-org ships, so an organisation's own rules travel with the profile. */
+  /** Markdown files copied to the house notes instead of the ones atomaut ships, so an organisation's own rules travel with the profile. */
   notes?: Readonly<{ worker?: string; review?: string }>;
 }>;
 

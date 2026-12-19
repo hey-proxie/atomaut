@@ -38,7 +38,7 @@ function unreadableKeyCheck(source: KeySource, deps: PluginDeps): PluginCheck | 
   } catch {
     return failed("tracker key", `nothing readable at ${describeSource(source)}`, "keychain" in source
       ? `security add-generic-password -a "$USER" -s ${source.keychain} -w`
-      : `write your Linear personal API key to ${source.path} with mode 600, or run \`agent-org onboard\``);
+      : `write your Linear personal API key to ${source.path} with mode 600, or run \`atomaut onboard\``);
   }
 }
 
@@ -67,12 +67,12 @@ const MCP_LIST_MS = 60_000;
 /** Linear's MCP, which workers and planners read their tickets through, connected for Claude Code. */
 export function mcpCheck(deps: PluginDeps): PluginCheck {
   const listed = mcpList(deps);
-  const add = "run `agent-org onboard`, which registers it with the Linear key, or `claude mcp add --scope user --transport http linear https://mcp.linear.app/mcp --header \"Authorization: Bearer <key>\"`";
-  if (listed === null) return failed("linear mcp", "`claude mcp list` could not run", "install Claude Code and put `claude` on PATH, then run `agent-org onboard`");
+  const add = "run `atomaut onboard`, which registers it with the Linear key, or `claude mcp add --scope user --transport http linear https://mcp.linear.app/mcp --header \"Authorization: Bearer <key>\"`";
+  if (listed === null) return failed("linear mcp", "`claude mcp list` could not run", "install Claude Code and put `claude` on PATH, then run `atomaut onboard`");
   const line = listed.split("\n").find((entry) => entry.startsWith("linear:"));
   if (line === undefined) return failed("linear mcp", "Claude Code has no `linear` MCP, so workers cannot read their tickets", add);
   return /Connected/.test(line) ? ok("linear mcp", line.trim())
-    : failed("linear mcp", line.trim(), "`claude mcp get linear` says why; a key that changed is fixed by `claude mcp remove linear --scope user`, then `agent-org onboard`");
+    : failed("linear mcp", line.trim(), "`claude mcp get linear` says why; a key that changed is fixed by `claude mcp remove linear --scope user`, then `atomaut onboard`");
 }
 
 /** What `claude mcp list` printed, or null when it could not run. */
@@ -159,7 +159,7 @@ function linearPreflight(settings: PluginSettings, deps: PluginDeps): TrackerPre
 }
 
 const STATES_ROW = "tracker states";
-const AGAIN_FIX = "fix what it names, then run `agent-org doctor` again";
+const AGAIN_FIX = "fix what it names, then run `atomaut doctor` again";
 const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
 /** A state a setting names, with the type it is made with when the team lacks it. */
@@ -207,7 +207,7 @@ function judgeStates({ team, held, wanted }: Readonly<{ team: string; held: read
   const missing = wanted.filter(({ name }) => !held.includes(name));
   if (missing.length === 0) return ok(STATES_ROW, `team ${team} has ${stateWords(wanted)}`);
   const row = failed(STATES_ROW, `team ${team} lacks ${stateWords(missing)}: its states are ${held.join(", ")}`,
-    "run `agent-org doctor --fix`, which creates what is missing, or set tickets.providers.tracker.plannedState and workingState to states the team has");
+    "run `atomaut doctor --fix`, which creates what is missing, or set tickets.providers.tracker.plannedState and workingState to states the team has");
   return making.repairs === undefined ? row : { ...row, repair: statesRepair(team, missing, { repairs: making.repairs, setup: making.setup }) };
 }
 
@@ -329,7 +329,7 @@ function refuseUnwritableSetting(repairs: PluginRepairs): void {
 function trackerBlockOf(host: Readonly<Record<string, unknown>>): PluginSettings {
   const tracker = (host.tickets as { providers?: { tracker?: unknown } } | undefined)?.providers?.tracker;
   if (typeof tracker !== "object" || tracker === null || typeof (tracker as { provider?: unknown }).provider !== "string") {
-    throw new Error("the host file has no tracker block that names its provider to put the label in: run `agent-org onboard`, which writes it");
+    throw new Error("the host file has no tracker block that names its provider to put the label in: run `atomaut onboard`, which writes it");
   }
   return tracker as PluginSettings;
 }
@@ -353,7 +353,7 @@ function epicCheck(deps: PluginDeps, tracker: TrackerPreflight): Promise<PluginC
 /** The warning while no epic is set, with the repair made with `making` in the team `tracker` files in. */
 async function unsetEpic(tracker: TrackerPreflight, making: Making): Promise<PluginCheck> {
   const row: PluginCheck = { ...ok(EPIC_ROW, `${EPIC_SETTING} is not set, so the board files no ticket of its own`), warning: true,
-    fix: `run \`agent-org doctor --fix\`, which creates the epic, or set ${EPIC_SETTING} to a ticket's key` };
+    fix: `run \`atomaut doctor --fix\`, which creates the epic, or set ${EPIC_SETTING} to a ticket's key` };
   return withEpicRepair(row, null, { tracker, making });
 }
 
@@ -369,7 +369,7 @@ async function namedEpic(epic: string, tracker: TrackerPreflight, making: Making
 /** The failing row for an `epic` the tracker has no ticket for, with the repair made with `making` in the team `tracker` files in. */
 async function goneEpic(epic: string, tracker: TrackerPreflight, making: Making): Promise<PluginCheck> {
   const row = failed(EPIC_ROW, `${EPIC_SETTING} is ${epic}, which the tracker has no ticket for, so the board files no ticket of its own`,
-    `run \`agent-org doctor --fix\`, which creates an epic in its place, or set ${EPIC_SETTING} to a ticket the tracker has`);
+    `run \`atomaut doctor --fix\`, which creates an epic in its place, or set ${EPIC_SETTING} to a ticket the tracker has`);
   return withEpicRepair(row, epic, { tracker, making });
 }
 

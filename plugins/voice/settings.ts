@@ -59,7 +59,7 @@ function textOf(name: string, value: unknown): string {
   return typeof value === "string" && value !== "" ? value : refuse(name, "must be a non-empty string");
 }
 
-/** `agent-org plugin config` reads `inputDevice=1` as a number, so an index `value` of the key `name` is taken as one too. */
+/** `atomaut plugin config` reads `inputDevice=1` as a number, so an index `value` of the key `name` is taken as one too. */
 function deviceOf(name: string, value: unknown): string {
   return Number.isSafeInteger(value) && (value as number) >= 0 ? String(value) : textOf(name, value);
 }

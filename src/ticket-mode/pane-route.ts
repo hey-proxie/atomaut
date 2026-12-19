@@ -1,7 +1,7 @@
 // @ts-check
 // module: the end of a run's terminal for a person (A11-479) -- `GET /api/pane?key=<KEY>&lines=<N>`
 //
-// READ ONLY. `agent-org mcp`'s `pane` reads here; the route answers the pool's `readPane` (`pool-pane-read.ts`), with the text's ANSI escapes stripped and every match of the instance's leak patterns replaced
+// READ ONLY. `atomaut mcp`'s `pane` reads here; the route answers the pool's `readPane` (`pool-pane-read.ts`), with the text's ANSI escapes stripped and every match of the instance's leak patterns replaced
 // (`pane-redact.ts`), so the unredacted text never leaves the board. The prompt the pane shows is read from the text before redaction, by the pool's own reader, and its fields are redacted the same way. A bad key or line
 // count is a 400 that says what is allowed, a key with no run a 404, a failed herdr read a 502 that names herdr (never an empty text), and a board whose pool reads no pane a 501. This route types nothing: a person types through
 // the run's `input` action (`pane-input-route.ts`). The ticket hook refuses this path to every run (`BOARD_HOST_ROUTE_REFUSAL`), as it does every route in `mcp-routes.ts`.

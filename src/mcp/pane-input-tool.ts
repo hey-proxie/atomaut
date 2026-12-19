@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * `agent-org mcp`'s pane_input (HEY-5): type into a run's terminal, to answer its dialog, message an idle agent or interrupt one.
+ * `atomaut mcp`'s pane_input (HEY-5): type into a run's terminal, to answer its dialog, message an idle agent or interrupt one.
  *
  * THE PERSON'S, NEVER A RUN'S. It drives a worker as the worker's terminal does, so it is one of the tools the ticket hook refuses to every run under any server name (`tool-names.ts`), the server does not start in a
  * run, and each call needs `confirm: true`. The board types, records and redacts (`pool-pane-input.ts`): this server sends exactly one of `text`, `keys` or `choice`, and answers what the board did and the screen after.

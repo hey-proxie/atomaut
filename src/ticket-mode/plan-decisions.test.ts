@@ -32,7 +32,7 @@ Do it.
 
 ## Paths
 
-- \`agent-org:src/a.ts\`
+- \`atomaut:src/a.ts\`
 `;
 
 test("A11-257: a plan's decisions are its Key decisions, its Decisions made without a person, and the behaviour the planner settled", () => {
@@ -48,7 +48,7 @@ test("A11-257: a plan's decisions are its Key decisions, its Decisions made with
 test("A11-257: the sections come in the order the plan has them, and a plan that records none has none", () => {
   const found = planDecisionsOf(PLAN) ?? "";
   assert.deepEqual([found.indexOf("## Key decisions"), found.indexOf("## Decisions made without a person"), found.indexOf("**Behaviour:** settled by the planner")].every((at, i, all) => at !== -1 && (i === 0 || at > all[i - 1])), true);
-  assert.equal(planDecisionsOf("# Plan\n\n## Approach\n\nDo it.\n\n## Paths\n\n- `agent-org:src/a.ts`\n"), null);
+  assert.equal(planDecisionsOf("# Plan\n\n## Approach\n\nDo it.\n\n## Paths\n\n- `atomaut:src/a.ts`\n"), null);
 });
 
 test("A11-257: a sub-heading stays in its section, a fenced heading is an example, and the same section is quoted once", () => {
@@ -60,6 +60,6 @@ test("A11-257: a sub-heading stays in its section, a fenced heading is an exampl
 
 test("A11-257: the ticket quoted in a plan's stamp holds no decision of the plan's: its own headings are inside a quote", () => {
   const description = "## Key decisions\n\n- not the plan's\n\n**Behaviour:** settled by the planner\n";
-  const stamped = stampedPlan("# Plan\n\n## Key decisions\n\n- the plan's own\n\n## Paths\n\n- `agent-org:src/a.ts`\n", { updatedAt: null, hash: descriptionHash(description), files: ["plan.md"], description });
+  const stamped = stampedPlan("# Plan\n\n## Key decisions\n\n- the plan's own\n\n## Paths\n\n- `atomaut:src/a.ts`\n", { updatedAt: null, hash: descriptionHash(description), files: ["plan.md"], description });
   assert.equal(planDecisionsOf(stamped), "## Key decisions\n\n- the plan's own");
 });

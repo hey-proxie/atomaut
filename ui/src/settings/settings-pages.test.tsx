@@ -149,8 +149,8 @@ describe("the states of the page's read", () => {
     const frame = await screen.findByRole("alert");
     expect(frame.textContent).toContain("Can't reach personal over SSH.");
     expect(frame.textContent).toContain("Permission denied (publickey)");
-    expect(frame.textContent).toContain("Atomaut keeps trying, up to once a minute. Is agent-org ticket:serve running there?");
-    expect(frame.querySelector("code")?.textContent).toBe("agent-org ticket:serve");
+    expect(frame.textContent).toContain("Atomaut keeps trying, up to once a minute. Is atomaut ticket:serve running there?");
+    expect(frame.querySelector("code")?.textContent).toBe("atomaut ticket:serve");
     expect(screen.queryByText(/^Host file/)).toBeNull();
     delete state.viewFails;
     within(frame).getByRole("button", { name: "Retry" }).click();

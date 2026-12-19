@@ -4,8 +4,8 @@
 // and every test of the path had run against a fake queue, a fake roster or a fake provider. This sends one update through the REAL `createInbound(...).handle()`, the REAL
 // `converse.forward`, the real queue port and herdr's real roster, and reads the ledger line back.
 //
-//   pnpm exec agent-org messaging:selftest            (waits for the seat, prints the stages, exits 0 pass / 3 degraded / 1 red / 2 refused)
-//   pnpm exec agent-org messaging:selftest --tick     (the work tick's call: never waits, remembers a queued entry in the state file, prints one JSON line)
+//   pnpm exec atomaut messaging:selftest            (waits for the seat, prints the stages, exits 0 pass / 3 degraded / 1 red / 2 refused)
+//   pnpm exec atomaut messaging:selftest --tick     (the work tick's call: never waits, remembers a queued entry in the state file, prints one JSON line)
 //
 // **IT NEVER REACHES THE CHAT, AND NOTHING IN HERE CAN.** This file imports no provider and no `fetch`; the only `send` the converse module is given is `createRecorder().send`, which
 // appends to an array. A caller that hands `runSelftest` a provider (under any name) is ignored, and `selftest.test.mjs` shows it with a provider that fails on any send.
@@ -113,7 +113,7 @@ export function syntheticUpdate({ updateId, text, at }: { updateId: number; text
 
 /** The words the seat reads: synthetic first, and a request to do nothing at all. */
 export function selftestText(runId: number): string {
-  return `SYNTHETIC SELF-TEST ${runId}, NOT THE CHAIRMAN: agent-org messaging:selftest is checking the path from his chat to you. Take no action, send nothing to the chat and answer nobody; end your turn at once.`;
+  return `SYNTHETIC SELF-TEST ${runId}, NOT THE CHAIRMAN: atomaut messaging:selftest is checking the path from his chat to you. Take no action, send nothing to the chat and answer nobody; end your turn at once.`;
 }
 
 /** The recording provider: what the chairman WOULD have received, in an array. Its `send` is the only one `runSelftest` gives `converse`. */
@@ -259,10 +259,10 @@ function afterRun(state: Record<string, any>, { version, verdict, at }: { versio
 export function reportText(verdict: { result: string; stage: string | null; detail: string; }, version: string): string {
   const head = verdict.result === "red" ? `RED at the ${verdict.stage} stage` : `DEGRADED, not green: the ${RECIPIENT} did not take it`;
   return [
-    `agent-org messaging:selftest, ${version}: the chairman's path (listen, queue, seat, back) is ${head}.`,
+    `atomaut messaging:selftest, ${version}: the chairman's path (listen, queue, seat, back) is ${head}.`,
     verdict.detail,
     "The chairman was sent nothing and has not been told: this is a check, and the recorder took the acknowledgement.",
-    "Reading: `pnpm exec agent-org messaging:selftest` walks it again and prints the stages. Row: " + homeProjectDeclaration().tracker[0].repo + "#3540.",
+    "Reading: `pnpm exec atomaut messaging:selftest` walks it again and prints the stages. Row: " + homeProjectDeclaration().tracker[0].repo + "#3540.",
   ].join("\n");
 }
 

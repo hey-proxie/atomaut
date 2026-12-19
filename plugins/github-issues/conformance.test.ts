@@ -28,6 +28,6 @@ test("the GitHub Issues plugin passes the tracker contract suite, every check it
   ]) assert.ok(result.passed.includes(check), `passed: ${check}`);
   assert.equal(github.held.get(1)?.state, "closed", "the suite's complete closed the issue in the recorded repository");
   assert.deepEqual(github.held.get(1)?.blockedBy, [2], "GH-2 blocks GH-1 once");
-  assert.deepEqual(github.held.get(1)?.comments.map(({ body }) => body).filter((body) => body.startsWith("agent-org: claimed")), ["agent-org: claimed by conformance.a", "agent-org: claimed by conformance.b"], "the repeated claim wrote no comment");
+  assert.deepEqual(github.held.get(1)?.comments.map(({ body }) => body).filter((body) => body.startsWith("atomaut: claimed")), ["atomaut: claimed by conformance.a", "atomaut: claimed by conformance.b"], "the repeated claim wrote no comment");
   assert.ok(github.requests.every(({ path }) => !path.includes("://")), "every request went to the fake's API");
 });

@@ -214,7 +214,7 @@ test("A11-172: a head that cannot be claimed shows on its pull request's line, a
   const { pool } = await refusedPoolOf({ rival: true });
   await reviewNewHeads(pool);
   assert.equal(pullReviewText(pool.pullReads.get(PR_URL)!), "cannot claim for review: gh: Resource not accessible by integration (HTTP 403)");
-  assert.equal(claimWarningOf(pool), "Reviews cannot be claimed on GitHub: gh: Resource not accessible by integration (HTTP 403) (1 pull request). Run agent-org doctor.");
+  assert.equal(claimWarningOf(pool), "Reviews cannot be claimed on GitHub: gh: Resource not accessible by integration (HTTP 403) (1 pull request). Run atomaut doctor.");
   assert.match(pullReviewText(pool.pullReads.get(`https://github.com/${REPO}/pull/8`)!), /^not reviewed: another instance \(`pool-rival`\) holds the review/, "a head another instance holds is not a claim problem");
 });
 
@@ -264,7 +264,7 @@ test("A11-172: a lone instance whose claim cannot be written starts the reviewer
   assert.equal(pool.reviewerStarted.has(key), true, "it is recorded as started, as any started reviewer is");
   assert.equal(readReviewerMemory(reviewerMemoryPath(join(root, "pool-a"))).memory.started.has(key), true);
   assert.equal(pullReviewText(pool.pullReads.get(PR_URL)!), "reviewing without a claim: gh: Resource not accessible by integration (HTTP 403)");
-  assert.equal(claimWarningOf(pool), "Reviews start without a claim on GitHub: gh: Resource not accessible by integration (HTTP 403) (1 pull request); no other instance is seen. Run agent-org doctor.");
+  assert.equal(claimWarningOf(pool), "Reviews start without a claim on GitHub: gh: Resource not accessible by integration (HTTP 403) (1 pull request); no other instance is seen. Run atomaut doctor.");
   assert.equal(github.statuses.length, 0, "nothing was written, so nothing is released");
   assert.equal(github.state.writes.every((write) => !write.includes("released by")), true);
   await reviewNewHeads(pool);

@@ -4,7 +4,7 @@
 #
 # SHIPPED ONLY ON A HOST THAT ASKS FOR IT: this template is listed, installed and checked only when the host's declaration says `"events": { "source": "webhook", ... }`
 # (`HOST_OPTIONAL_UNITS`). On `poll`, the default, or with no `events` block, it is not in `shippedUnits`, `host:check` neither lists nor misses it, and an installed copy is an
-# orphan that `host:install` removes. THE REVERT IS ONE LINE, `"source": "poll"`, and `agent-org host:install`.
+# orphan that `host:install` removes. THE REVERT IS ONE LINE, `"source": "poll"`, and `atomaut host:install`.
 #
 # A LONG-RUNNING SERVICE NO CLOCK STARTS, like `otel-receiver.service` (`LONG_RUNNING_TEMPLATES`): `enable --now` on the SERVICE is what runs it.
 # IT LISTENS ON 127.0.0.1:@@eventsPort@@ and nowhere else, with no flag to change the address.

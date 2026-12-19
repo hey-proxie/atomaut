@@ -175,7 +175,7 @@ function* moveOff(off: Readonly<{ url: string; base: string; defaultBranch: stri
     return undefined;
   }
   log(`${url}: could not be retargeted from ${base} to ${defaultBranch}: ${failure}`);
-  return `Needs retarget: ${url} still targets ${base}, ${why}; retarget failed, and agent-org tries again: ${failure}`;
+  return `Needs retarget: ${url} still targets ${base}, ${why}; retarget failed, and atomaut tries again: ${failure}`;
 }
 
 /** Moves the base of the pull request at `url` to `branch`, and reads it back. @returns the reason it did not move, or undefined when it did. */

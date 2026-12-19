@@ -65,7 +65,7 @@ test("(1) a clone with NO `package.json` is not told to `pnpm install` there: th
   assert.match(reason, /`tsx`, which \/t\/package\.json declares/, "it still names what is missing and where it is declared");
   assert.doesNotMatch(reason, OLD_REMEDY, "FAILING CONTROL (3a): the old text, which the clone cannot carry out");
   assert.match(reason, /cd \/t && pnpm install --no-lockfile --ignore-scripts/, "it names the install that works, in the TREE, which has the manifest");
-  assert.doesNotMatch(reason, /--frozen-lockfile/, "and never a frozen install, which needs a lockfile the repository may not have: agent-org has none (#113)");
+  assert.doesNotMatch(reason, /--frozen-lockfile/, "and never a frozen install, which needs a lockfile the repository may not have: atomaut has none (#113)");
   assert.match(reason, /rm -rf \/c\/node_modules && cp -a \/t\/node_modules \/c\/node_modules/, "and the replacement that puts the result where the next tick looks (#3386: `mv` nests it over a clone that has one)");
   assert.doesNotMatch(reason, /\bmv\b.*\/t\/node_modules/, "FAILING CONTROL (3a) of #3386: the old `mv`, which cannot be carried out over an existing `node_modules`");
   assert.match(reason, /ERR_PNPM_NO_PKG_MANIFEST/, "and says why, so the next operator does not 'simplify' it back");

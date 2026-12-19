@@ -32,7 +32,7 @@ export async function listenUntilReplaced(provider: Watched, options: ListenOpti
 }
 
 /** What the listener says when it ends at a quiet moment because `current` names a new release: the exit is a failure, so launchd starts it again on that release. */
-export const RESTARTING_FOR_RELEASE = "agent-org moved to a new release; the listener ends at this quiet moment and starts again on it";
+export const RESTARTING_FOR_RELEASE = "atomaut moved to a new release; the listener ends at this quiet moment and starts again on it";
 
 /**
  * For a `provider` that declares `restartsWhenQuiet`: the note in `state` that tells the updater to leave the restart to the listener, written now and then every

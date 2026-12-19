@@ -1,7 +1,7 @@
 // @ts-check
 /**
  * `needs_attention`'s queue-stalled item (A11-533): queued tickets that would start but for the files of a run that waits on a person. On 2026-12-05 A11-508's run sat for 2 hours in a session wait with no file known, and
- * every queued agent-org ticket waited on it "same repository, files not known". The board's "starts nothing it could" item missed it, because the overlap made every queued ticket count as not startable. A run waiting on
+ * every queued atomaut ticket waited on it "same repository, files not known". The board's "starts nothing it could" item missed it, because the overlap made every queued ticket count as not startable. A run waiting on
  * a person no longer holds files it has not named (`holderClaimOf`), so this mostly fires for one that holds named files; it also catches any return of the repository-wide hold. PURE.
  */
 import { overlapWait } from "../../ticket-mode/board-view/overlap-hold.ts";

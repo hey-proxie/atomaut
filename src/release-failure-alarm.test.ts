@@ -6,7 +6,7 @@
  *
  * THE FIXTURE IS THAT MORNING: agent-org's streak (the new lockfile made the release run `changeset`, which was never declared) beside the project, which released fine, and then both failing.
  * POSITIVE CONTROLS: each repository's failure trips under its own discriminator; the first failure is an incident and no order; the second is the order; the reader's four-call path is driven to a
- * failure it names; the incident is filed once and closed when that repository releases. MUTATIONS, each run by hand and recorded on the row: read only the project's repository (the agent-org tests go red),
+ * failure it names; the incident is filed once and closed when that repository releases. MUTATIONS, each run by hand and recorded on the row: read only the project's repository (the atomaut tests go red),
  * share one discriminator (the own-discriminator test), wake on the first failure (the single-failure tests), never wake (the second-failure tests), and quote the `##[error]` line instead of the line
  * before it (the first-error tests).
  */
@@ -128,7 +128,7 @@ test("BOTH repositories failing trip under their OWN discriminators, and a later
 
   const agentOrgFixed = [run(AGENT_ORG, 5006, "success", "2026-10-11T09:40:00Z"), ...AGENT_ORG_STREAK];
   const remaining = tripped([read(PROJECT_REPO, PROJECT_FAILED, LINE), read(AGENT_ORG, agentOrgFixed)]);
-  assert.deepEqual(remaining.map((r) => r.discriminator), [`${SIGNAL}@${PROJECT_REPO}@7003`], "agent-org cleared; the project's reading is the same key");
+  assert.deepEqual(remaining.map((r) => r.discriminator), [`${SIGNAL}@${PROJECT_REPO}@7003`], "atomaut cleared; the project's reading is the same key");
 });
 
 test("no repository failing is `clear`; a cancelled, skipped or running run neither trips nor clears", () => {
@@ -370,7 +370,7 @@ test("a repository that RELEASES again closes its open incident, and only its ow
   const fixed = [run(AGENT_ORG, 5006, "success", "2026-10-11T09:40:00Z"), ...AGENT_ORG_STREAK];
   const out = fileReleaseIncidents([read(AGENT_ORG, fixed), read(PROJECT_REPO, PROJECT_FAILED, LINE)], { run: never, tracker: TRACKER, say: quiet([]) });
   assert.deepEqual(out.closed, [41]);
-  assert.deepEqual(fakeTracker.closedNow(), [41], "the item that was closed is the agent-org one");
+  assert.deepEqual(fakeTracker.closedNow(), [41], "the item that was closed is the atomaut one");
   assert.deepEqual(fakeTracker.writes(), [`closeIncident ${TRACKER}`], "in the tracker");
   assert.match(fakeTracker.code.rows.get(41)!.comments.at(-1)!.body, /release\.yml on a11ign\/agent-org's main succeeded again/);
 });

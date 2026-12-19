@@ -220,7 +220,7 @@ export type PoolContext = Readonly<{
   telling: Set<string>;
   /** The tickets whose answer is being written into their description now, so two answers do not read the same text and lose one (A11-250). */
   answering: Set<string>;
-  /** The runs whose worktree agent-org is rebasing onto a stacked branch now: no run of theirs starts until it is done (A11-116). */
+  /** The runs whose worktree atomaut is rebasing onto a stacked branch now: no run of theirs starts until it is done (A11-116). */
   rebasing: Set<string>;
   pendingMoves: Map<string, Promise<void>>;
   removing: Set<string>;

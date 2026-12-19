@@ -26,7 +26,7 @@ testEach("a repository's own api/doctor or api/settings file, and a command that
   assert.deepEqual(toolVerdict("Bash", { command }), { code: 0, say: [] });
 });
 
-test("a run may not call config, doctor or restart_board under the agent-org server, nor restart_board under another server's name", () => {
+test("a run may not call config, doctor or restart_board under the atomaut server, nor restart_board under another server's name", () => {
   for (const tool of ["config", "doctor", "restart_board"]) assert.equal(toolVerdict(`mcp__agent-org__${tool}`, {}, { connectors: [/^mcp__.*/] }).code, 2, tool);
   assert.equal(toolVerdict("mcp__board__restart_board", {}, { connectors: [/^mcp__.*/] }).code, 2);
 });

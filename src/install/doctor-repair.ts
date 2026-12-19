@@ -3,9 +3,9 @@
 //
 // A DOCTOR ROW USED TO PRINT ITS FIX FOR A PERSON TO RUN, AND NOTHING RAN IT. A row now may carry a `repair` (`Repair` in `plugins/manifest.ts`): the fix it prints, as something to run. `doctor --fix` and the update
 // service both hand their rows to `repairAll`, which runs, one at a time, the repair of each row that failed or warns. A repair whose fix is a person's names its escalation item (`access`: a login or a secret;
-// `frozen`: a pinned tool or the machine's setup), and is never run: it is said as left for a person. Two kinds of repair wait for their moment: one that runs `agent-org update` is not run by the update itself, and one that
+// `frozen`: a pinned tool or the machine's setup), and is never run: it is said as left for a person. Two kinds of repair wait for their moment: one that runs `atomaut update` is not run by the update itself, and one that
 // restarts what live runs use (the herdr move, a running instance) is not run while a run is live. A third waits for a person: the update does not start a service that is not running (stopped, or never
-// registered), which may be a person's choice (`agent-org stop`, `onboard --no-terminal`), as the watchdog's upkeep leaves a stopped watchdog; `doctor --fix` does. The runner never throws, and the caller diagnoses again to see what is left.
+// registered), which may be a person's choice (`atomaut stop`, `onboard --no-terminal`), as the watchdog's upkeep leaves a stopped watchdog; `doctor --fix` does. The runner never throws, and the caller diagnoses again to see what is left.
 //
 // THE PROGRAMS A REPAIR RUNS GO THROUGH `RepairSeams`, so a test hands in its own and nothing runs. The real seams refuse every program while the test runner's run root is set (A11-279's backstop, widened): a
 // test that reaches them by accident starts no service and installs nothing.
@@ -45,7 +45,7 @@ export type RepairOptions = Readonly<{
 
 /** What a repair needs of the machine: each is a seam, so a test runs none of it. */
 export type RepairSeams = Readonly<{
-  /** Runs `agent-org <args>` as this copy of the tool runs it: its exit status and what it printed. */
+  /** Runs `atomaut <args>` as this copy of the tool runs it: its exit status and what it printed. */
   agentOrg: (args: readonly string[]) => Promise<ExecResult>;
   /** Runs a program (`herdr`, `node`, `pnpm`) in `cwd`: its exit status and what it printed. */
   run: (file: string, args: readonly string[], cwd?: string) => Promise<ExecResult>;
@@ -77,9 +77,9 @@ export const needsFix = (row: Pick<RepairableRow, "ok" | "warning">): boolean =>
 /** The first line of what a repair threw: the line it is said with. */
 export const messageOf = (err: unknown): string => String((err as Error)?.message ?? err).split("\n")[0];
 
-/** A repair that runs `agent-org <args>`: ok when it exits 0, else the first line it printed. */
+/** A repair that runs `atomaut <args>`: ok when it exits 0, else the first line it printed. */
 export function agentOrgRepair(seams: RepairSeams, args: readonly string[], runs?: RepairRuns): Runnable {
-  const command = `agent-org ${args.join(" ")}`;
+  const command = `atomaut ${args.join(" ")}`;
   return {
     says: `run \`${command}\``, ...(runs === undefined ? {} : { runs }),
     run: async () => {
@@ -170,11 +170,11 @@ async function previewed(name: string, repair: Runnable): Promise<string> {
 /** Why a repair is not run here, or null when it runs. The update runs none that creates something in a shared service (`Repair.creates`, HEY-8): `doctor --fix` and onboarding do. */
 function heldBack(repair: Repair, { context, runsLive }: RepairOptions): string | null {
   if (repair.item !== undefined) return `left for a person (${repair.item})`;
-  if (repair.creates !== undefined && context === "update") return "left for `agent-org doctor --fix`, since the update creates nothing a person has not asked for";
+  if (repair.creates !== undefined && context === "update") return "left for `atomaut doctor --fix`, since the update creates nothing a person has not asked for";
   if (repair.runs === "update" && context === "update") return "left to the update that is running now";
-  if (repair.runs === "install" && context === "update") return "left to `agent-org doctor --fix`, since the update installs a plugin only once per release";
+  if (repair.runs === "install" && context === "update") return "left to `atomaut doctor --fix`, since the update installs a plugin only once per release";
   if (repair.runs === "restart" && runsLive()) return "waits until no run is live, since it restarts what the live runs use";
-  if (repair.runs === "start" && context === "update") return "left as it is by the update, since a service that is not running may be a person's choice (`agent-org stop`, an onboard opt-out); `agent-org doctor --fix` starts it";
+  if (repair.runs === "start" && context === "update") return "left as it is by the update, since a service that is not running may be a person's choice (`atomaut stop`, an onboard opt-out); `atomaut doctor --fix` starts it";
   return null;
 }
 
@@ -187,7 +187,7 @@ const refusedUnderTests: ExecResult = { status: null, stdout: "", stderr: UNDER_
 /** How long one repair's program may run: an install or a clone takes minutes. */
 const REPAIR_TIMEOUT_MS = 600_000;
 
-/** The real seams: `agent-org` is this copy's own `src/bin.ts` under this `node`, since the `agent-org` on PATH may be the very thing that is wrong. Each refuses under the test runner. */
+/** The real seams: `atomaut` is this copy's own `src/bin.ts` under this `node`, since the `atomaut` on PATH may be the very thing that is wrong. Each refuses under the test runner. */
 export function realRepairSeams({ env, home, platform, arch }: Readonly<{ env: Env; home: string; platform: NodeJS.Platform; arch: string }>): RepairSeams {
   const bin = join(TOOL_ROOT, "src", "bin.ts");
   return {

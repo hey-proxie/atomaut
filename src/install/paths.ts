@@ -5,11 +5,11 @@
 // `AGENT_ORG_HOME`, so every command it runs agrees with the installer on where the home is. The host file is `$AGENT_ORG_HOST` when that is set,
 // because every other reader of the host file names it that way, and `<home>/host.json` otherwise.
 //
-// A SHELL WITH NO `AGENT_ORG_HOST` STILL FINDS THE HOST FILE ONBOARD WROTE (A11-68). `ssh <machine> agent-org ticket:remote-info`
+// A SHELL WITH NO `AGENT_ORG_HOST` STILL FINDS THE HOST FILE ONBOARD WROTE (A11-68). `ssh <machine> atomaut ticket:remote-info`
 // runs in a non-interactive shell, which reads no profile, so a machine whose host file is not `<home>/host.json` answered "cannot be read" while
 // its instance service, which names the file in its unit, ran fine (measured on the agents host, 2026-10-17). So the host file is, in order:
 // `$AGENT_ORG_HOST`; the path in `<home>/host-file`, which onboard writes; the `AGENT_ORG_HOST` the instance service's unit carries, which
-// `agent-org start` wrote from the shell that started it; and `<home>/host.json`. A pointer or unit that cannot be read, or that names a relative
+// `atomaut start` wrote from the shell that started it; and `<home>/host.json`. A pointer or unit that cannot be read, or that names a relative
 // path, is passed over, never guessed from.
 //
 // It imports nothing from the project-config chain: `onboard`, `doctor` and the service commands run on a machine that declares no project.
@@ -83,7 +83,7 @@ export function unitHostFile(text: string): string | null {
 /**
  * The `gh` account directory the host file declares for workers, `<gh.workers>/gh`, or null when it declares none. An org host routes every `gh`
  * through a wrapper (`plugins/github/wrapper/gh`) that refuses a call with no workspace id and no `GH_CONFIG_DIR`, so a `ticket:*` command run from a plain shell,
- * or a service, must name the same account the workers use (measured 2026-10-17: `agent-org ticket:review <pr>` from an ssh shell could not read
+ * or a service, must name the same account the workers use (measured 2026-10-17: `atomaut ticket:review <pr>` from an ssh shell could not read
  * the pull request). A laptop's host file declares no `gh`, and its `gh` is the person's own.
  */
 export function hostGhConfigDir(hostText: string | null): string | null {

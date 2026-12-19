@@ -1,6 +1,6 @@
 // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- onboard is run as a child with spies for tailscale, systemctl, launchctl, herdr and security first on PATH, in a scratch HOME and TMPDIR; no network, no account, no service
-/** HEY-18: `agent-org onboard:transcript <dir>` writes onboard's whole flow as a Linux and a macOS transcript, on any host, and changes nothing on it. */
+/** HEY-18: `atomaut onboard:transcript <dir>` writes onboard's whole flow as a Linux and a macOS transcript, on any host, and changes nothing on it. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -12,12 +12,12 @@ import { FAKE_KEY, isTranscriptFailure, main, transcriptOf, writeWithin } from "
 
 const BIN = fileURLToPath(new URL("../bin.ts", import.meta.url));
 const MACHINE_WIDE = ["tailscale", "systemctl", "launchctl", "herdr", "security"] as const;
-const KEYCHAIN_LINE = "agent-org keeps your Linear key in the macOS Keychain.";
-const PRIVATE_FILE_LINE = "agent-org keeps your Linear key in a private file, ~/.agent-org/linear.key, readable only by you.";
+const KEYCHAIN_LINE = "atomaut keeps your Linear key in the macOS Keychain.";
+const PRIVATE_FILE_LINE = "atomaut keeps your Linear key in a private file, ~/.agent-org/linear.key, readable only by you.";
 const SIGNED_IN = "  ✓ Linear key works: signed in as Casey Chairman";
-const SET_UP = "agent-org is set up on this machine.";
+const SET_UP = "atomaut is set up on this machine.";
 const NEXT = ["", "Next:", "  open the board        http://127.0.0.1:4748/",
-  "  agent-org ticket:pair pair a browser with the board (add --terminal for the worker terminal)", "  agent-org doctor      check everything works"];
+  "  atomaut ticket:pair   pair a browser with the board (add --terminal for the worker terminal)", "  atomaut doctor        check everything works"];
 const INTERNAL_WORDS = /gh repo clone|installed linear as|Cloning|gh-stack/;
 
 /** Every file under `dir` with its text, by relative path: what a run that changes nothing leaves as it was. */
@@ -153,7 +153,7 @@ test("HEY-18: no directory, a second one and a flag each exit 2 and write nothin
 function assertRefused(ran: { status: number | null; stdout: string; stderr: string }, args: string[]): void {
   assert.equal(ran.status, 2, JSON.stringify(args));
   assert.equal(ran.stdout, "");
-  assert.match(ran.stderr, /agent-org onboard:transcript/);
+  assert.match(ran.stderr, /atomaut onboard:transcript/);
 }
 
 test("HEY-18: a directory that cannot be made exits 1 with the reason, prints no path and leaves no scratch home", () => {
@@ -193,7 +193,7 @@ test("HEY-18: a flow that throws is a failure with the screen so far, not a hang
   assert.ok(isTranscriptFailure(failure));
   assert.match(failure.message, /the code host is down/);
   assert.equal(madeInTemp.length, 1, "while the flow ran, its scratch home was in the temp directory");
-  assert.match(madeInTemp[0], /^agent-org-onboard-transcript-/);
+  assert.match(madeInTemp[0], /^atomaut-onboard-transcript-/);
   assert.deepEqual(left, []);
 });
 
@@ -230,5 +230,5 @@ test("HEY-18: the flow's writes are private files inside its scratch home, and a
 });
 
 test("HEY-18: main refuses a missing directory, a second one and a flag before it runs anything", async () => {
-  for (const argv of [[], ["a", "b"], ["--out"], [""]]) assert.deepEqual(await main(argv), { code: 2, out: "usage: agent-org onboard:transcript <dir>", refused: true }, JSON.stringify(argv));
+  for (const argv of [[], ["a", "b"], ["--out"], [""]]) assert.deepEqual(await main(argv), { code: 2, out: "usage: atomaut onboard:transcript <dir>", refused: true }, JSON.stringify(argv));
 });

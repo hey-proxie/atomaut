@@ -1,11 +1,11 @@
 // @ts-check
-// module: the six concerns an agent-org plugin can serve, and where each one's settings are written in the host file (A11-158)
+// module: the six concerns an atomaut plugin can serve, and where each one's settings are written in the host file (A11-158)
 //
 // DATA ONLY, AND IT IMPORTS NOTHING. A concern is what a plugin is for: `tracker`, `codeHost`, `publisher`, `reviewer`, `exposure` or `messaging`. Five of them
 // are a block under `tickets.providers`; the publisher's block keeps the name A11-144 gave it, `publish`. Messaging is configured in the project's
 // `project.json` (`messaging`), and has no block until A11-162 moves it.
 //
-// "AGENT-ORG PLUGIN" AND "CLAUDE PLUGIN" ARE TWO THINGS. A Claude plugin is what `tickets.plugins` lists (skills and conventions, A11-133); an agent-org plugin is a
+// "AGENT-ORG PLUGIN" AND "CLAUDE PLUGIN" ARE TWO THINGS. A Claude plugin is what `tickets.plugins` lists (skills and conventions, A11-133); an atomaut plugin is a
 // code module behind one of these contracts. Wherever both could be meant, the words say which.
 
 /** The concerns, in the order the CLI and doctor list them. */

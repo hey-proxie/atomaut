@@ -21,7 +21,7 @@ export function boardKeyPath(stateDir: string): string {
 export type KeyRemedies = Readonly<{ missing: string; remake: string }>;
 
 const OWN_KEY: KeyRemedies = {
-  missing: "start the instance once with agent-org ticket:serve, which makes it",
+  missing: "start the instance once with atomaut ticket:serve, which makes it",
   remake: "delete it, and the instance makes a new one at its next start",
 };
 

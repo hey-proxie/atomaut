@@ -75,11 +75,11 @@ test("A11-266: the auto-update job that is running this update is not booted out
   assert.equal(launchctlCalls(mac.calls).some((call) => call.includes(label("auto-update"))), false, "no launchctl command names the job running the update");
   assert.equal(mac.inDomain.has(label("auto-update")), true, "and it is still loaded");
   assert.equal(mac.warnings.length, 1);
-  assert.match(mac.warnings[0] ?? "", /^agent-org update: io\.github\.agent-org\.auto-update is the job running this update, so it was not loaded again and still runs the code it was loaded with\. Run `agent-org start auto-update`/);
+  assert.match(mac.warnings[0] ?? "", /^atomaut update: io\.github\.agent-org\.auto-update is the job running this update, so it was not loaded again and still runs the code it was loaded with\. Run `atomaut start auto-update`/);
   assert.ok(launchctlCalls(mac.calls).some((call) => call === `launchctl bootout gui/501/${label("instance")}`), "the other jobs are still loaded again");
 });
 
-test("A11-266: a job that is not loaded is left for `agent-org start`, and herdr is never booted out", () => {
+test("A11-266: a job that is not loaded is left for `atomaut start`, and herdr is never booted out", () => {
   const mac = oldMac(["instance"], ["instance", "ui", "herdr"]);
   mac.calls.length = 0;
   mac.migrate();
@@ -102,7 +102,7 @@ test("A11-266: a job launchd will not load again is said and the others still ar
   const mac = oldMac(["instance", "ui", "auto-update"], undefined, { refuses: ["instance"] });
   const lines = mac.migrate();
   assert.equal(mac.warnings.length, 1);
-  assert.match(mac.warnings[0] ?? "", /^agent-org update: io\.github\.agent-org\.instance was not loaded again: the instance service \(io\.github\.agent-org\.instance\) did not load: launchctl bootstrap gui\/501 .* failed: Bootstrap failed: 5: Input\/output error\. To fix it by hand, run: launchctl bootout gui\/501\/io\.github\.agent-org\.instance; launchctl bootstrap/);
+  assert.match(mac.warnings[0] ?? "", /^atomaut update: io\.github\.agent-org\.instance was not loaded again: the instance service \(io\.github\.agent-org\.instance\) did not load: launchctl bootstrap gui\/501 .* failed: Bootstrap failed: 5: Input\/output error\. To fix it by hand, run: launchctl bootout gui\/501\/io\.github\.agent-org\.instance; launchctl bootstrap/);
   assert.deepEqual(lines.filter((line) => line.startsWith("loaded")), [`loaded ${label("ui")} again from its new plist`, `loaded ${label("auto-update")} again from its new plist`]);
 });
 

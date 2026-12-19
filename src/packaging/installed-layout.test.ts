@@ -124,7 +124,7 @@ function fixtureTypescript(): string {
 /** The package as a project would get it: its files at a commit tagged `v0.1.0`, in a scratch repository a `file://` URL names. */
 function taggedTool(): string {
   const repository = scratch();
-  // `plugins` is copied when it exists: the registry reads the bundled agent-org plugins from the checkout (A11-158), and a release tag holds them.
+  // `plugins` is copied when it exists: the registry reads the bundled atomaut plugins from the checkout (A11-158), and a release tag holds them.
   const bundled = existsSync(join(TOOL_ROOT, "plugins")) ? ["plugins"] : [];
   for (const entry of ["package.json", "README.md", "docs/guide", "LICENSE", "src", "host", ...bundled]) cpSync(join(TOOL_ROOT, entry), join(repository, entry), { recursive: true });
   git(repository, "init", "-q", "-b", "main");
@@ -226,7 +226,7 @@ test("(b) outside any git repository it REFUSES naming the working directory and
   assert.ok(run.stderr.includes(PROJECT_FILE) && run.stderr.includes(outside) && run.stderr.includes("is not inside a repository that holds one"), run.stderr);
 });
 
-test("(c) `agent-org no-such-command` from the installed tool REFUSES and lists the commands", () => {
+test("(c) `atomaut no-such-command` from the installed tool REFUSES and lists the commands", () => {
   const run = runInstalled(installed.project, "no-such-command");
   assert.notEqual(run.status, 0);
   assert.match(run.stderr, /`no-such-command` is not a command/);
@@ -267,7 +267,7 @@ const UNSET_TABLE = [
   { layout: "installed (node_modules/.pnpm/.../agent-org/src), run in the project", toolDir: installedTool, cwd: installed.project, answers: installed.project },
   { layout: "installed, run in a subdirectory of the project", toolDir: installedTool, cwd: join(installed.project, "docs"), answers: installed.project },
   { layout: "installed, run in a repository that declares another project", toolDir: installedTool, cwd: monorepo, answers: monorepo },
-  // #3532: the installed layout's rule given to the standalone layout, so `agent-org <cmd>` serves the repository it is run in.
+  // #3532: the installed layout's rule given to the standalone layout, so `atomaut <cmd>` serves the repository it is run in.
   { layout: "standalone (the tool's own checkout), run in a repository that declares a project", toolDir: standaloneTool, cwd: standaloneProject, answers: standaloneProject },
   { layout: "standalone, run in a subdirectory of a repository that declares a project", toolDir: standaloneTool, cwd: join(standaloneProject, "docs", "deep"), answers: standaloneProject },
 ] as const;

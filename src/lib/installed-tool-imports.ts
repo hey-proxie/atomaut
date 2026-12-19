@@ -1,6 +1,6 @@
 // @ts-check
 // THE TOOL'S OWN BARE SPECIFIERS, FOLLOWED -- a11ign/a11ign#3103. After the cut-over a project test reaches the tool as
-// `import { x } from "agent-org/src/<module>.mjs"`, which `localImports` (relative specifiers only) does not see. A test whose only route to
+// `import { x } from "atomaut/src/<module>.mjs"`, which `localImports` (relative specifiers only) does not see. A test whose only route to
 // `gh`, `git log` or `runs/` is through the tool was then derived as needing NOTHING: the walk stopped at the package boundary and "found
 // nothing" read as "needs nothing". Measured: `work-gate.test.ts` fell out of the pinned `history` population when its imports were repointed.
 //
@@ -14,7 +14,7 @@ import { readFileSync, statSync } from "node:fs";
 import { dirname, join, parse, resolve } from "node:path";
 import { blankComments } from "./blank-comments.ts";
 
-const TOOL_PACKAGE = "agent-org";
+const TOOL_PACKAGE = "atomaut";
 const TOOL_IMPORT = new RegExp(String.raw`import\s+(?:([^;]*?)\s+from\s+)?['"](${TOOL_PACKAGE}/[^'"]+)['"]`
   + String.raw`|(?:from|import)\s*\(\s*['"](${TOOL_PACKAGE}/[^'"]+)['"]`, "g");
 

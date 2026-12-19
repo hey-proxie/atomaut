@@ -5,10 +5,10 @@ import { WHO_CHARS } from "./answer-decision.ts";
 import { afterMergeLines, doneWhenOf } from "./done-when.ts";
 import { decisionsOf } from "./ticket-decisions.ts";
 
-const RELEASE_LINE = "A real macOS `agent-org update` installing the UI build is quoted.";
+const RELEASE_LINE = "A real macOS `atomaut update` installing the UI build is quoted.";
 const TICKET = ["Fix the update.", "", "## Done-when", "", "### Before merge", "", "* The tests above pass.", `* ${RELEASE_LINE}`, "", "### After merge", "",
   "* For a week, no card asks for it. The chairman, after a week.", "", "## Notes", "", "- aside", ""].join("\n");
-const planWith = (...bullets: string[]): string => `# Plan\n\n${MOVED_HEADING}\n\n${bullets.join("\n")}\n\n## Paths\n\n- \`agent-org:src/x.ts\`\n`;
+const planWith = (...bullets: string[]): string => `# Plan\n\n${MOVED_HEADING}\n\n${bullets.join("\n")}\n\n## Paths\n\n- \`atomaut:src/x.ts\`\n`;
 const RELEASE_MOVE = `- \`\`${RELEASE_LINE}\`\` — release — Chairman session`;
 const refusalOf = (found: ReturnType<typeof plannedMoves>): string => ("refusal" in found ? found.refusal : "");
 
@@ -33,7 +33,7 @@ test("A11-275: a reason that is not one of the three, a missing who, an over-lon
 
 test("A11-275: the rewrite moves the line under After merge with who runs it, and records the move in a Decisions entry of fixed words", () => {
   const rewritten = withMoves(TICKET, [{ line: RELEASE_LINE, reason: "release", who: "Chairman session" }], "2026-10-25");
-  const moved = "A real macOS `agent-org update` installing the UI build is quoted. Chairman session, after merge (moved by the planner: it needs a published release).";
+  const moved = "A real macOS `atomaut update` installing the UI build is quoted. Chairman session, after merge (moved by the planner: it needs a published release).";
   assert.equal(doneWhenOf(rewritten), ["## Done-when", "", "### Before merge", "", "* The tests above pass.", "", "### After merge", "",
     "* For a week, no card asks for it. The chairman, after a week.", `* ${moved}`].join("\n"), "the line leaves Before merge and ends the After-merge part");
   assert.deepEqual(afterMergeLines(rewritten).at(-1), { line: moved, owner: "Chairman session" }, "the After-merge checks list reads who runs it");
@@ -91,7 +91,7 @@ test("A11-275: the same line twice under Before merge moves both, and the Decisi
 });
 
 /** A11-473's description as the tracker gave it on 2026-12-04: its Done-when is one plain line with no Before-merge or After-merge part, and a collapsible block follows it. */
-const A11_473_LINE = "Merged, and on the host `agent-org mcp` → `board_status` prints the load reason while the board logs `load is past`.";
+const A11_473_LINE = "Merged, and on the host `atomaut mcp` → `board_status` prints the load reason while the board logs `load is past`.";
 const A11_473 = ["`board_status` and `needs_attention` in the agent-org MCP server report the wrong reason when queued runs are not starting.", "", "## Acceptance", "",
   "* \"waits for a free slot\" only appears when no slot is free.", "", "## Done-when", "", A11_473_LINE, "", "+++ Agent notes", "",
   "`src/mcp/read-tools.ts` `queuedReason` falls back to `\"waits for a free slot\"`.", "", "+++"].join("\n");

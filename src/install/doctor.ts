@@ -11,8 +11,8 @@
 // registered, and herdr web ui answers `/api/health` on the port that address names. A `tickets.terminal` served by another machine is that
 // machine's to check. Linear's MCP (A11-71) is read from `claude mcp list`, which connects to each server, so "connected" is a real answer.
 // The auto-update service is checked for being registered: it runs every ten minutes, so it has no port.
-// HERDR HAS A SERVICE OF ITS OWN (A11-169): "herdr scope" passes when the server of the tickets session runs in it, and fails when it is inside the instance's cgroup or the old transient scope, with `agent-org start herdr --move`.
-// Each live or parked run is listed with the version of agent-org it started on, beside the instance's.
+// HERDR HAS A SERVICE OF ITS OWN (A11-169): "herdr scope" passes when the server of the tickets session runs in it, and fails when it is inside the instance's cgroup or the old transient scope, with `atomaut start herdr --move`.
+// Each live or parked run is listed with the version of atomaut it started on, beside the instance's.
 // EACH PLUGIN `tickets.plugins` NAMES (A11-140) is checked as a worker's session gets it: it loads, and its declared contract matches the host's keys.
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
@@ -98,7 +98,7 @@ import { reviewerInstance, reviewerSeat } from "../review-attribution.ts";
 export const MIN_NODE_MAJOR = 24;
 
 /**
- * One row of the report. `section` heads the rows of one agent-org plugin (A11-163): consecutive rows with the same section are printed under it, indented, so each plugin has a
+ * One row of the report. `section` heads the rows of one atomaut plugin (A11-163): consecutive rows with the same section are printed under it, indented, so each plugin has a
  * section of its own. A row with no section is a machine check. A `warning` row (A11-184) is `ok`, so the exit code and every reader of `ok` are unchanged; the report prints it as `WARN`
  * with its fix, for something to do at a person's moment that is not broken. A failing or warning row may carry its fix as a `repair` (A11-500), which `doctor --fix` and the update run, unless it names an item of the
  * escalation list. `at` is when the latest thing that failed a row ended, for a row that looks back over time (HEY-28). A row leaves this process only as `{ name, ok, detail }` or with its repair dropped (`host-doctor.ts`, `plugins-api.ts`).
@@ -150,7 +150,7 @@ export type DoctorDeps = Readonly<{
   updateStatus: () => StatusFile;
   /** `herdr integration status` run now (A11-184): its exit status and text. */
   herdrIntegrations: () => RunResult;
-  /** What the person's login shell runs for `agent-org`: an alias, a function or a file, and the copy of the tool that ends in (A11-285). A test injects one, so no shell is started. */
+  /** What the person's login shell runs for `atomaut`: an alias, a function or a file, and the copy of the tool that ends in (A11-285). A test injects one, so no shell is started. */
   shellCommand: () => ShellReading;
   /** The CPU (`process.arch`): which herdr build the hand command downloads (A11-223). */
   arch: string;
@@ -164,11 +164,11 @@ export type DoctorDeps = Readonly<{
   exists: (path: string) => boolean;
   /** The real path of a path, which says what a plugin's `bin` link names; the default is this machine's. */
   realpath?: PluginFiles["realpath"];
-  /** The newest herdr version and plugin tags the last `agent-org update` saw: nothing yet, a status, or a file that cannot be read (A11-184). */
+  /** The newest herdr version and plugin tags the last `atomaut update` saw: nothing yet, a status, or a file that cannot be read (A11-184). */
   herdrStatus: () => HerdrStatusFile;
   /** The record of a breaking update that is draining: none, a drain, or a file that cannot be read (A11-169). */
   drain: () => Drain;
-  /** Each live or parked run with the version of agent-org it started on, or null when the queue cannot be read (A11-169). */
+  /** Each live or parked run with the version of atomaut it started on, or null when the queue cannot be read (A11-169). */
   runs: () => readonly RunVersion[] | null;
   /** The queued runs that have waited more than two hours on the same ticket, read from the queue now, or null when the queue cannot be read (A11-298). */
   longWaits: () => readonly LongWait[] | null;
@@ -218,7 +218,7 @@ export type DoctorDeps = Readonly<{
   /** Each plugin `tickets.plugins` names, as a session in `folder` gets it, and what is wrong with its contract (A11-140). A test injects one, so no install record, plugin file, version or `PATH` is read. */
   plugins: (input: { wanted: readonly string[]; folder: string; host: HostFacts }) => PluginProblems;
   /**
-   * The agent-org plugins (A11-158): the registry's catalog, the loader (which imports only the bundled plugins the host enables), and what the project's `messaging` key says. A
+   * The atomaut plugins (A11-158): the registry's catalog, the loader (which imports only the bundled plugins the host enables), and what the project's `messaging` key says. A
    * test injects each, so no plugin module is imported and no `project.json` is read.
    */
   agentOrgPlugins: Readonly<{
@@ -239,15 +239,15 @@ const failed = (name: string, detail: string, fix: string): Check => ({ name, ok
 /** `check` with `repair` attached, when it failed or warns and there is a repair (A11-500). A passing row carries none. */
 const withRepair = (check: Check, repair: Repair | undefined): Check => (repair === undefined || !needsFix(check) ? check : { ...check, repair });
 
-/** The repair that runs `agent-org <args>`, or undefined on a machine whose deps give no repairs. */
+/** The repair that runs `atomaut <args>`, or undefined on a machine whose deps give no repairs. */
 const toolRepair = (deps: Pick<DoctorDeps, "repairs">, args: readonly string[], runs?: RepairRuns): Repair | undefined => (deps.repairs === undefined ? undefined : agentOrgRepair(deps.repairs, args, runs));
 
-/** The repair that runs `agent-org update`, which the update itself never runs (A11-500). */
+/** The repair that runs `atomaut update`, which the update itself never runs (A11-500). */
 const updateRepair = (deps: Pick<DoctorDeps, "repairs">): Repair | undefined => toolRepair(deps, ["update"], "update");
 
 /**
- * The repair of a service row: `agent-org start <name>`, which writes the unit again and starts it. Starting a RUNNING instance restarts it, and a herdr server in its cgroup ends with it, so that start waits for no
- * live run; one that is not running has no run to interrupt (the watchdog restarts a stalled one meanwhile). A service that is NOT RUNNING, stopped or never registered, may be a person's choice (`agent-org stop`,
+ * The repair of a service row: `atomaut start <name>`, which writes the unit again and starts it. Starting a RUNNING instance restarts it, and a herdr server in its cgroup ends with it, so that start waits for no
+ * live run; one that is not running has no run to interrupt (the watchdog restarts a stalled one meanwhile). A service that is NOT RUNNING, stopped or never registered, may be a person's choice (`atomaut stop`,
  * `onboard --no-terminal` or `--no-auto-update`, a machine that runs only the ui), so the update does not start it, and `doctor --fix` does. `state` is the service's state as the row read it.
  */
 const startRepair = (deps: DoctorDeps, name: ServiceName, state: ServiceState): Repair | undefined =>
@@ -328,7 +328,7 @@ const registrySection = (health: PluginHealth): Check[] => under("refused by the
 /** What git says when the code host refuses the account a clone: not found (a private repository it cannot see), denied, or an authentication failure. */
 const REFUSED_BY_HOST = /not found|denied|permission|authentication|could not read username|\b40[13]\b/i;
 
-/** `agent-org doctor`: the report, after the repairs when `--fix` asks for them. */
+/** `atomaut doctor`: the report, after the repairs when `--fix` asks for them. */
 async function doctorCommand(): Promise<void> {
   const { values } = parseArgs({ args: process.argv.slice(2), options: { fix: { type: "boolean" }, "dry-run": { type: "boolean" } }, strict: true });
   if (values["dry-run"] === true && values.fix !== true) {
@@ -352,7 +352,7 @@ async function repairFailingRows(deps: DoctorDeps, { dryRun }: { dryRun: boolean
 /** Every check, in the order a person fixes them. */
 export async function diagnose(deps: DoctorDeps): Promise<Check[]> {
   const { check: host, settings, noProject } = hostCheck(deps);
-  const launcher = deps.which("agent-org");
+  const launcher = deps.which("atomaut");
   const herdr = deps.which("herdr");
   const instanceState = deps.serviceState("instance");
   const instance = await serviceChecks("instance", settings?.port ?? 4747, instanceState, deps);
@@ -369,7 +369,7 @@ export async function diagnose(deps: DoctorDeps): Promise<Check[]> {
     nodeCheck(deps),
     pnpmCheck(deps),
     launcher === null
-      ? failed("launcher", "`agent-org` is not on PATH", `add its directory to PATH: export PATH="$HOME/.local/bin:$PATH" in your shell's rc file`)
+      ? failed("launcher", "`atomaut` is not on PATH", `add its directory to PATH: export PATH="$HOME/.local/bin:$PATH" in your shell's rc file`)
       : ok("launcher", launcher),
     withRepair(judgeShellCommand(deps.shellCommand(), shellContext(deps.env, deps.home, hostText(deps))), toolRepair(deps, ["command:check", "--fix"])),
     host,
@@ -394,10 +394,10 @@ export async function diagnose(deps: DoctorDeps): Promise<Check[]> {
     ...ui,
     uiBuildCheck(deps),
     ...terminal,
-    // One section per agent-org plugin, in concern order, each with the plugin's own rows and then the concern's row that summarises them (A11-163).
+    // One section per atomaut plugin, in concern order, each with the plugin's own rows and then the concern's row that summarises them (A11-163).
     ...sections,
     ok("pairing", PAIRING_STEPS),
-    registeredCheck("auto-update", deps, { what: "it runs `agent-org update` every ten minutes" }),
+    registeredCheck("auto-update", deps, { what: "it runs `atomaut update` every ten minutes" }),
     watchdogCheck(deps),
     updateLagCheck(settings?.updateMaxDeferHours ?? 2, deps),
     ...drainChecks(deps),
@@ -418,7 +418,7 @@ function aliasChecks(settings: TicketSettings | null, deps: DoctorDeps): Check[]
   if (settings === null) return [];
   const repair = deps.repairs === undefined ? undefined : aliasRepair(hostPathOf(deps));
   return settings.providers.aliases.map(({ old, new: place, stale }) => withRepair(failed(`alias ${old}`,
-    `${old} is read as an alias; its place is ${place}${stale ? ", where its value already is, so it only needs removing" : ""}`, "agent-org doctor --fix"), repair));
+    `${old} is read as an alias; its place is ${place}${stale ? ", where its value already is, so it only needs removing" : ""}`, "atomaut doctor --fix"), repair));
 }
 
 /** The host file's path, as every reader finds it. */
@@ -623,7 +623,7 @@ function messagingSections(health: PluginHealth): Check[] {
   return concernSections(concernOf(health, "messaging"), (_entry, rows) => {
     if (messaging.provider === null) return [ok("messaging (none)", messaging.why)];
     const { provider } = messaging;
-    if (!messaging.enabled) return [ok(`messaging (${provider}, disabled)`, "disabled: nothing is sent to the chairman and nothing is asked, and its settings are kept for `agent-org plugin enable`")];
+    if (!messaging.enabled) return [ok(`messaging (${provider}, disabled)`, "disabled: nothing is sent to the chairman and nothing is asked, and its settings are kept for `atomaut plugin enable`")];
     const failing = rows.filter((check) => !check.ok);
     const name = `messaging (${provider})`;
     const where = `configured in ${messagingPlaceWords(messaging.place ?? PROJECT_MESSAGING)}`;
@@ -651,7 +651,7 @@ function hostText(deps: DoctorDeps): string | null {
 }
 
 /**
- * The account of every agent-org plugin (A11-163), read once and drawn as the report's plugin sections: the same account the Settings page draws, so a failed plugin's reason and fix
+ * The account of every atomaut plugin (A11-163), read once and drawn as the report's plugin sections: the same account the Settings page draws, so a failed plugin's reason and fix
  * are the page's word for word. A host file the reader refused cannot say which plugins it enables, and its row already says why; the code host's rows are shown all the same, for the
  * providers the file names or the defaults: they ran on whatever the host file said (the stacking extension is the person's own `gh` account's), and they are asked alone, since nothing
  * else of the plugins is built for a file that does not read. Nothing here prints a secret: a plugin's rows are its own.
@@ -743,7 +743,7 @@ function writerCheck(settings: TicketSettings | null, plugins: PluginProblems | 
   const reads = settings.connectors.some((pattern) => writing.readTools.some((tool) => new RegExp(pattern).test(tool)));
   if (!reads) {
     return withRepair(failed("ticket writer", `yes, but no tickets.connectors entry lets it read a ${writing.label} ticket, so it cannot check a new ticket for duplicates`,
-      `run \`agent-org onboard\`, which names the ${writing.label} reads in tickets.connectors`), connectorsRepair(writing.readTools, deps));
+      `run \`atomaut onboard\`, which names the ${writing.label} reads in tickets.connectors`), connectorsRepair(writing.readTools, deps));
   }
   const grill = settings.terminal === null ? "Grill is off until tickets.terminal is named" : "Grill is on";
   const writers = namedWriters(settings, plugins);
@@ -781,7 +781,7 @@ export function connectorEdits(host: Readonly<Record<string, unknown>>, patterns
     ...(Array.isArray(tickets.connectors) ? [[["tickets", "connectors"], tickets.connectors] as [string[], readonly unknown[]]] : []),
   ];
   if (lists.length === 0) {
-    if (tracker === null) throw new Error("the host file has no tracker block that names its provider to add the connectors to: run `agent-org onboard`, which writes it");
+    if (tracker === null) throw new Error("the host file has no tracker block that names its provider to add the connectors to: run `atomaut onboard`, which writes it");
     lists.push([inBlock, []]);
   }
   return lists.flatMap(([path, list]) => {
@@ -825,7 +825,7 @@ function writingOf(settings: TicketSettings): ReturnType<typeof trackerWritingOf
 function hostCheck(deps: DoctorDeps): HostReading {
   const path = hostPathOf(deps);
   const text = textOrNull(deps, path);
-  if (text === null) return { check: failed("host file", `${path} cannot be read`, "run `agent-org onboard`"), settings: null, noProject: false };
+  if (text === null) return { check: failed("host file", `${path} cannot be read`, "run `atomaut onboard`"), settings: null, noProject: false };
   return parsedHostCheck(deps, path, text);
 }
 
@@ -837,7 +837,7 @@ function parsedHostCheck(deps: DoctorDeps, path: string, text: string): HostRead
     return acceptedHost(deps, path, parsed);
   } catch (err) {
     // A file the reader refuses may still hold old keys, which the move plans from the raw JSON, as `--fix` always did (A11-144).
-    const refused = failed("host file", `${path}: ${(err as Error).message}`, `fix the field it names, or run \`agent-org onboard\``);
+    const refused = failed("host file", `${path}: ${(err as Error).message}`, `fix the field it names, or run \`atomaut onboard\``);
     return { check: withRepair(refused, deps.repairs === undefined ? undefined : aliasRepair(path)), settings: null, noProject: false };
   }
 }
@@ -872,7 +872,7 @@ function nodeCheck(deps: DoctorDeps): Check {
  */
 function herdrRow(found: string | null, deps: Pick<DoctorDeps, "platform" | "arch" | "env" | "repairs">): Check {
   if (found !== null) return ok("herdr", found);
-  return withRepair(failed("herdr", "`herdr` is not on PATH", `run \`agent-org onboard\`, which installs herdr ${TOOL_HERDR_VERSION}, or by hand: \`${handInstallCommand(deps.platform, deps.arch, deps.env)}\``), herdrInstallRepair(deps));
+  return withRepair(failed("herdr", "`herdr` is not on PATH", `run \`atomaut onboard\`, which installs herdr ${TOOL_HERDR_VERSION}, or by hand: \`${handInstallCommand(deps.platform, deps.arch, deps.env)}\``), herdrInstallRepair(deps));
 }
 
 /**
@@ -897,7 +897,7 @@ function herdrInstallRepair(deps: Pick<DoctorDeps, "repairs">): Repair | undefin
 
 /**
  * The board UI's build (A11-191). It is `ok` when the build `/` serves is there (A11-190's own lookup, so the two cannot disagree), and `ok` when this version ships none; it FAILS when the running
- * version's release ships one and none is found (A11-266): `/` shows its missing-build page, which is a broken board whatever the instance's calls answer. A version folder is fixed by `agent-org update`,
+ * version's release ships one and none is found (A11-266): `/` shows its missing-build page, which is a broken board whatever the instance's calls answer. A version folder is fixed by `atomaut update`,
  * which fetches the build the release carries; the main channel has no release to fetch from; a checkout builds it.
  */
 function uiBuildCheck(deps: DoctorDeps): Check {
@@ -908,8 +908,8 @@ function uiBuildCheck(deps: DoctorDeps): Check {
   const { repairs } = deps;
   if (version === null) return withRepair(failed("ui build", detail, "run `pnpm ui:build`"), repairs === undefined ? undefined : programRepair(repairs, { file: "pnpm", args: ["ui:build"], cwd: TOOL_ROOT }));
   // Main was chosen as the channel, and leaving it is that person's choice: no repair moves the channel.
-  if (!isReleaseTag(version)) return failed("ui build", detail, "main has no release to fetch a UI build from: run `agent-org update --channel release`, which moves to the newest release");
-  return withRepair(failed("ui build", detail, "run `agent-org doctor --fix`, which fetches it now (or `agent-org update`)"), repairs === undefined ? undefined : {
+  if (!isReleaseTag(version)) return failed("ui build", detail, "main has no release to fetch a UI build from: run `atomaut update --channel release`, which moves to the newest release");
+  return withRepair(failed("ui build", detail, "run `atomaut doctor --fix`, which fetches it now (or `atomaut update`)"), repairs === undefined ? undefined : {
     says: "fetch the UI build the running release carries",
     run: () => {
       const fetched = repairs.fetchUiBuild();
@@ -930,7 +930,7 @@ export function fixUiBuild(root: string = TOOL_ROOT, ui?: UiSource): { line: str
  */
 function chromiumChecks(deps: DoctorDeps): Check[] {
   const report = deps.chromium();
-  if (report.unchecked !== null) return [withRepair(failed("chromium", `cannot be checked: ${report.unchecked}`, "run `agent-org update`, which installs this checkout's dependencies"), updateRepair(deps))];
+  if (report.unchecked !== null) return [withRepair(failed("chromium", `cannot be checked: ${report.unchecked}`, "run `atomaut update`, which installs this checkout's dependencies"), updateRepair(deps))];
   const { repairs } = deps;
   return report.builds.map((build) => {
     const label = BUILD_LABELS[build.build];
@@ -961,7 +961,7 @@ async function preflightChecks(settings: TicketSettings | null, deps: DoctorDeps
 }
 
 /** The fix for a herdr server that runs outside its service, or a service that is not registered. */
-const MOVE_HERDR = "run `agent-org start herdr --move` at a quiet moment: it stops the server that runs outside the unit and starts the unit (every pane restarts once)";
+const MOVE_HERDR = "run `atomaut start herdr --move` at a quiet moment: it stops the server that runs outside the unit and starts the unit (every pane restarts once)";
 
 /** Where the herdr server of the tickets session runs, for the herdr scope row: null, and not asked, without a host file or a registered instance. */
 function herdrPlaceOf(settings: TicketSettings | null, instanceState: ServiceState, deps: DoctorDeps): HerdrPlace | null {
@@ -987,7 +987,7 @@ function herdrScopeRow(place: HerdrPlace, { session, registered }: { session: st
   if (place.kind === "unknown") return ok(name, `could not be checked, so where herdr runs is not known: ${place.why}`);
   if (place.kind === "none") {
     return registered ? ok(name, `no herdr server runs for session ${session} yet; the herdr service is registered and starts it`)
-      : withRepair(failed(name, `no herdr server runs for session ${session}, and the herdr service is not registered`, "run `agent-org start herdr`"), startRepair(deps, "herdr", "not-registered"));
+      : withRepair(failed(name, `no herdr server runs for session ${session}, and the herdr service is not registered`, "run `atomaut start herdr`"), startRepair(deps, "herdr", "not-registered"));
   }
   if (place.kind === "unit") return ok(name, `the herdr server for session ${session} is in agent-org-herdr.service (${place.where}), so a restart of the instance, the ui or the terminal never reaches it`);
   const where = place.kind === "instance" ? `the instance's cgroup (${place.where}), the same place as the instance: a restart of the instance interrupts every worker`
@@ -1011,12 +1011,12 @@ function longWaitFix({ kind, on, holder }: LongWait): string {
   return kind === "files" ? `it ends when ${on} lets go of the files; press Start anyway on the run's card to run it beside ${on}` : `it ends when ${on} is done; if it should not block, ${ends}`;
 }
 
-/** The watchdog service is registered, or a warning that a stalled board will wait for a person: the update registers it, and `--no-auto-update` or a ui-only machine leaves it to `agent-org start watchdog` (A11-363). */
+/** The watchdog service is registered, or a warning that a stalled board will wait for a person: the update registers it, and `--no-auto-update` or a ui-only machine leaves it to `atomaut start watchdog` (A11-363). */
 function watchdogCheck(deps: DoctorDeps): Check {
   const registered = registeredCheck("watchdog", deps, { what: "it restarts the instance when it stalls, checking every minute" });
   if (registered.ok) return registered;
   return registered.detail.includes("not registered")
-    ? withRepair(warned("watchdog service", "the watchdog service is not registered, so a stalled board waits for a person to restart it", "run `agent-org start watchdog`"), startRepair(deps, "watchdog", "not-registered")) : registered;
+    ? withRepair(warned("watchdog service", "the watchdog service is not registered, so a stalled board waits for a person to restart it", "run `atomaut start watchdog`"), startRepair(deps, "watchdog", "not-registered")) : registered;
 }
 
 /**
@@ -1069,7 +1069,7 @@ function reliabilityChecks(settings: TicketSettings | null, figures: HealthFigur
   return reliabilityRows(watches, figures).map((row) => (row.warning ? warned(row.name, row.detail, row.fix ?? "") : ok(row.name, row.detail)));
 }
 
-/** The versions of agent-org the live and parked runs started on, beside the instance's (A11-169): one row each, or one line when they all agree. Nothing when no run holds a workspace. */
+/** The versions of atomaut the live and parked runs started on, beside the instance's (A11-169): one row each, or one line when they all agree. Nothing when no run holds a workspace. */
 function runVersionChecks(settings: TicketSettings | null, deps: DoctorDeps): Check[] {
   const runs = deps.runs();
   if (runs === null || runs.length === 0) return [];
@@ -1106,7 +1106,7 @@ function rewrittenCopies(runs: readonly RunVersion[], now: readonly PluginCopy[]
 function drainChecks(deps: DoctorDeps): Check[] {
   const drain = deps.drain();
   if (drain.kind === "none") return [];
-  if (drain.kind === "unreadable") return [withRepair(failed("update drain", drain.why, "run `agent-org update`, which writes or removes it: the instance starts no run while it stands"), updateRepair(deps))];
+  if (drain.kind === "unreadable") return [withRepair(failed("update drain", drain.why, "run `atomaut update`, which writes or removes it: the instance starts no run while it stands"), updateRepair(deps))];
   const { target, since, deadline, forcedAt } = drain.record;
   return [ok("update drain", forcedAt === undefined ? `draining to ${target} since ${since}: no new run starts, the live runs finish, and any still live at ${deadline} are stopped and re-queued`
     : `draining to ${target} since ${since}: the live runs were stopped and re-queued at ${forcedAt}, and the update applies next`)];
@@ -1116,23 +1116,23 @@ function drainChecks(deps: DoctorDeps): Check[] {
 const warned = (name: string, detail: string, fix: string): Check => ({ name, ok: true, detail, fix, warning: true });
 
 /**
- * What a person does to bring herdr to the version this release pins: restarting it ends every pane, so `agent-org update` never does it (A11-184, ADR 0004). Not `herdr update`, which installs the
+ * What a person does to bring herdr to the version this release pins: restarting it ends every pane, so `atomaut update` never does it (A11-184, ADR 0004). Not `herdr update`, which installs the
  * newest version and not the pin (A11-223).
  */
 const pinnedHerdrStep = (deps: Pick<DoctorDeps, "platform" | "arch" | "env">): string =>
-  `at a quiet moment, with no live run on the board, run \`${handInstallCommand(deps.platform, deps.arch, deps.env)}\`, then \`agent-org stop herdr\` and \`agent-org start herdr\`: every pane restarts once`;
+  `at a quiet moment, with no live run on the board, run \`${handInstallCommand(deps.platform, deps.arch, deps.env)}\`, then \`atomaut stop herdr\` and \`atomaut start herdr\`: every pane restarts once`;
 
 /**
  * herdr's side of the install (A11-184), asked only when `herdr` is on PATH. The `claude` and `codex` integrations FAIL when outdated or missing: they are how herdr knows each agent's state and
  * resumes its session. An integration this herdr build PREDATES (herdr prints no line for it -- `unknownToHerdr`) WARNS instead, with the herdr upgrade as the fix: the install command cannot
- * teach a herdr that does not know the name, and a failing row plus a repair every cycle is noise on a frozen fleet (PR review, 2026-12-06). herdr itself and each plugin agent-org installed WARN when behind the newest release the last `agent-org update` recorded; the installed side is read now, so a hand fix shows
+ * teach a herdr that does not know the name, and a failing row plus a repair every cycle is noise on a frozen fleet (PR review, 2026-12-06). herdr itself and each plugin atomaut installed WARN when behind the newest release the last `atomaut update` recorded; the installed side is read now, so a hand fix shows
  * at once, and no row makes a network call. An unreadable status file fails.
  */
 function herdrUpkeepChecks(deps: DoctorDeps): Check[] {
   const status = deps.herdrStatus();
   const rows = [...herdrIntegrationChecks(deps), ...herdrVersionCheck(deps, status), ...herdrPluginRows(deps, status), ...herdrCopiesChecks(deps.herdrPluginCopies?.() ?? null)];
   return status.kind === "unreadable"
-    ? [...rows, withRepair(failed("herdr status", `the herdr status file cannot be read: ${status.why}`, "run `agent-org update`, which writes the file again, or check its permissions"), updateRepair(deps))]
+    ? [...rows, withRepair(failed("herdr status", `the herdr status file cannot be read: ${status.why}`, "run `atomaut update`, which writes the file again, or check its permissions"), updateRepair(deps))]
     : rows;
 }
 
@@ -1151,7 +1151,7 @@ function integrationCheck(state: ReturnType<typeof integrationStates>[number], d
   const row = `herdr ${state.name} integration`;
   if (state.state === "current") return ok(row, state.detail);
   if (unknownToHerdr(state)) return warned(row, `not listed by herdr: this herdr build predates the ${state.name} integration, so no ${state.name} worker can run on it`, pinnedHerdrStep(deps));
-  return withRepair(failed(row, state.detail, `run \`${integrationInstallCommand(state.name)}\`, which \`agent-org update\` also runs`), integrationsRepair([state.name], deps));
+  return withRepair(failed(row, state.detail, `run \`${integrationInstallCommand(state.name)}\`, which \`atomaut update\` also runs`), integrationsRepair([state.name], deps));
 }
 
 /** The herdr integrations' repair (A11-500): `herdr integration install <name>` for each, one after the other, the call the update makes. */
@@ -1170,7 +1170,7 @@ function integrationsRepair(names: readonly HerdrIntegration[], deps: DoctorDeps
   };
 }
 
-/** herdr's version against the one this release pins (A11-223): a different one, older or newer, warns. The newest release the last `agent-org update` saw is told for information only. */
+/** herdr's version against the one this release pins (A11-223): a different one, older or newer, warns. The newest release the last `atomaut update` saw is told for information only. */
 function herdrVersionCheck(deps: Pick<DoctorDeps, "herdrVersion" | "platform" | "arch" | "env">, status: HerdrStatusFile): Check[] {
   const name = "herdr version";
   const installed = herdrVersionOf(deps.herdrVersion() ?? "");
@@ -1178,7 +1178,7 @@ function herdrVersionCheck(deps: Pick<DoctorDeps, "herdrVersion" | "platform" | 
   // The pin moves only as one deliberate whole-fleet run, and the restart ends every pane: frozen (A11-500).
   if (installed !== TOOL_HERDR_VERSION) return [withRepair(warned(name, `herdr ${installed}, this release pins ${TOOL_HERDR_VERSION}`, pinnedHerdrStep(deps)), { item: "frozen", says: pinnedHerdrStep(deps) })];
   const newest = status.kind === "status" && "newest" in status.status.herdr ? status.status.herdr.newest : null;
-  const out = newest !== null && herdrBehind(installed, newest) ? ` (herdr ${newest} is out; the pin moves with an agent-org release)` : "";
+  const out = newest !== null && herdrBehind(installed, newest) ? ` (herdr ${newest} is out; the pin moves with an atomaut release)` : "";
   return [ok(name, `herdr ${installed}, the version this release pins${out}`)];
 }
 
@@ -1186,12 +1186,12 @@ function herdrVersionCheck(deps: Pick<DoctorDeps, "herdrVersion" | "platform" | 
 type PluginRowDeps = Pick<DoctorDeps, "herdrPlugins" | "exists" | "realpath" | "repairs">;
 
 /**
- * One row for each plugin of `HERDR_PLUGINS` that herdr lists (A11-287). It FAILS when the plugin's build is gone from its folder (A11-469: herdr lists it, and it cannot run), and while the last `agent-org update`
+ * One row for each plugin of `HERDR_PLUGINS` that herdr lists (A11-287). It FAILS when the plugin's build is gone from its folder (A11-469: herdr lists it, and it cannot run), and while the last `atomaut update`
  * recorded a step that did not take for the newest release (the update said so once); it WARNS when the plugin is behind that release or an older copy of it is still listed, and is ok
  * at the newest release with one copy. A plugin that is not installed has no row.
  * Exported so a command can read these rows from a stand-in (HEY-29).
  * @param deps herdr's `plugins.json`, the look into a plugin's folder, and the repairs a row may carry
- * @param status what the last `agent-org update` recorded of the newest releases
+ * @param status what the last `atomaut update` recorded of the newest releases
  */
 export function herdrPluginRows(deps: PluginRowDeps, status: HerdrStatusFile): Check[] {
   return HERDR_PLUGINS.flatMap((repo) => {
@@ -1202,10 +1202,10 @@ export function herdrPluginRows(deps: PluginRowDeps, status: HerdrStatusFile): C
     if (missing.length > 0) return [unbuiltCheck({ repo, copy: found.current, missing }, deps)];
     const recorded = status.kind === "status" ? status.status.plugins.find((entry) => entry.repo === repo) : undefined;
     const stale = herdrStaleCheck(name, at, found.stale);
-    if (recorded === undefined) return [stale ?? ok(name, `at ${at}; the newest release is not known until \`agent-org update\` has run`)];
+    if (recorded === undefined) return [stale ?? ok(name, `at ${at}; the newest release is not known until \`atomaut update\` has run`)];
     if (!("newest" in recorded)) return [stale ?? ok(name, `at ${at}; the newest release could not be read: ${recorded.why}`)];
     if (recorded.failed !== undefined && stillOwed(recorded.failed, recorded.newest, found.current)) return [failedStepCheck({ repo, name, where: `at ${at}, the newest release is ${recorded.newest}` }, recorded.failed, deps)];
-    if (isBehind(found.current, recorded.newest)) return [warned(name, `at ${at}, the newest release is ${recorded.newest}`, `run \`agent-org update\`, which moves it, or \`${pluginInstallCommand(repo, recorded.newest)}\``)];
+    if (isBehind(found.current, recorded.newest)) return [warned(name, `at ${at}, the newest release is ${recorded.newest}`, `run \`atomaut update\`, which moves it, or \`${pluginInstallCommand(repo, recorded.newest)}\``)];
     return [stale ?? ok(name, `at ${at}, which is the newest release`)];
   });
 }
@@ -1215,7 +1215,7 @@ const stillOwed = (step: Readonly<{ command: string; tag: string }>, newest: str
 
 /**
  * The row of a plugin step the last update recorded as not taking for the newest release, with the plugin `where` it is. The update tries a restart or an uninstall again each run (A11-500), so their repair is
- * `agent-org update`; it does not run an install again for the release (HEY-78), so that repair installs it here.
+ * `atomaut update`; it does not run an install again for the release (HEY-78), so that repair installs it here.
  * @param plugin the plugin as `repo`, the row's `name`, and `where` the plugin is with its newest release
  * @param step the recorded step: its `command`, the release `tag` it was for, and herdr's `output`
  * @param deps what the repair runs on
@@ -1223,7 +1223,7 @@ const stillOwed = (step: Readonly<{ command: string; tag: string }>, newest: str
 function failedStepCheck(plugin: Readonly<{ repo: string; name: string; where: string }>, step: Readonly<{ command: string; tag: string; output: string }>, deps: Pick<DoctorDeps, "repairs">): Check {
   const [{ repo, name, where }, { command, tag, output }] = [plugin, step];
   const installs = isInstallCommand(command);
-  const next = installs ? "`agent-org update` does not run it again for this release" : "`agent-org update` tries it again each run";
+  const next = installs ? "`atomaut update` does not run it again for this release" : "`atomaut update` tries it again each run";
   const row = failed(name, `${where}, and \`${command}\` did not take: ${output.split("\n").at(-1)}`, `run \`${command}\` by hand and read its output; ${next}, and stops reporting this once it takes`);
   return withRepair(row, installs ? installRepair(deps, repo, tag) : updateRepair(deps));
 }
@@ -1238,13 +1238,13 @@ function installRepair(deps: Pick<DoctorDeps, "repairs">, repo: string, tag?: st
 
 /**
  * The row of a herdr plugin whose folder lacks what its build leaves (A11-469): herdr lists it, and it cannot run. Its repair reinstalls it, installing bun first when this machine has none. Inside the update the
- * repair is held, as an `agent-org update` repair is: the update's own upkeep has just reinstalled it, and a second build in the same run would add nothing.
+ * repair is held, as an `atomaut update` repair is: the update's own upkeep has just reinstalled it, and a second build in the same run would add nothing.
  * @param plugin the plugin as `repo` (`owner/repo`), its copy in plugins.json (`copy`), and the build folders its root lacks (`missing`)
  * @param deps what the repair runs on
  */
 function unbuiltCheck(plugin: Readonly<{ repo: string; copy: InstalledPlugin; missing: readonly string[] }>, deps: Pick<DoctorDeps, "repairs">): Check {
   const { repo, copy, missing } = plugin;
-  const row = failed(`herdr plugin ${repo}`, `at ${describeInstalled(copy)}, and its folder ${copy.root} has ${describeMissing(missing)}, so it cannot run`, "run `agent-org doctor --fix`, which installs bun when this machine has none and reinstalls it; `agent-org update` tries that once per release where bun is installed");
+  const row = failed(`herdr plugin ${repo}`, `at ${describeInstalled(copy)}, and its folder ${copy.root} has ${describeMissing(missing)}, so it cannot run`, "run `atomaut doctor --fix`, which installs bun when this machine has none and reinstalls it; `atomaut update` tries that once per release where bun is installed");
   return withRepair(row, installRepair(deps, repo));
 }
 
@@ -1252,7 +1252,7 @@ function unbuiltCheck(plugin: Readonly<{ repo: string; copy: InstalledPlugin; mi
 function herdrStaleCheck(name: string, at: string, stale: readonly InstalledPlugin[]): Check | undefined {
   if (stale.length === 0) return undefined;
   const ids = stale.map(({ pluginId }) => pluginId);
-  return warned(name, `at ${at}, and an older copy is still listed: ${ids.join(", ")}`, `run ${ids.map((id) => `\`${pluginUninstallCommand(id)}\``).join(" and ")}, which \`agent-org update\` also runs`);
+  return warned(name, `at ${at}, and an older copy is still listed: ${ids.join(", ")}`, `run ${ids.map((id) => `\`${pluginUninstallCommand(id)}\``).join(" and ")}, which \`atomaut update\` also runs`);
 }
 
 const UPDATE_GRACE_HOURS = 1;
@@ -1265,14 +1265,14 @@ function updateLagCheck(maxDeferHours: number, deps: DoctorDeps): Check {
   const name = "update lag";
   const file = deps.updateStatus();
   if (file.kind === "absent") return ok(name, "no update has checked this install yet, so how far behind the latest release it is not known");
-  if (file.kind === "unreadable") return withRepair(failed(name, `the update status file cannot be read: ${file.why}`, "run `agent-org update`, which writes the file again, or check its permissions"), updateRepair(deps));
+  if (file.kind === "unreadable") return withRepair(failed(name, `the update status file cannot be read: ${file.why}`, "run `atomaut update`, which writes the file again, or check its permissions"), updateRepair(deps));
   const status = file.status;
   if (status.channel === "main") return ok(name, `follows main at ${status.installed}, which has no release to lag behind`);
   const { installed, latest } = status;
   if (!isReleaseTag(installed)) {
-    return withRepair(failed(name, `installed at ${installed}, which is not a release`, "run `agent-org update` to move it to the newest release"), updateRepair(deps));
+    return withRepair(failed(name, `installed at ${installed}, which is not a release`, "run `atomaut update` to move it to the newest release"), updateRepair(deps));
   }
-  if (!isReleaseTag(latest)) return withRepair(failed(name, `latest is ${latest}, which is not a release`, "run `agent-org update` to check for the newest release again"), updateRepair(deps));
+  if (!isReleaseTag(latest)) return withRepair(failed(name, `latest is ${latest}, which is not a release`, "run `atomaut update` to check for the newest release again"), updateRepair(deps));
   if (compareReleaseTags(latest, installed) <= 0) return ok(name, `installed ${installed}, which is the latest release`);
   // The newest release may not be among the tags this install holds yet, so it is counted in either way.
   const releases = new Set([...deps.releaseTags(), latest]);
@@ -1282,23 +1282,23 @@ function updateLagCheck(maxDeferHours: number, deps: DoctorDeps): Check {
   if (drain.kind === "draining") return ok(name, `${detail}; draining: a breaking update waits on live runs until ${drain.record.deadline}`);
   const limit = (maxDeferHours + UPDATE_GRACE_HOURS) * HOUR_MS;
   return deps.now() - Date.parse(status.latestSince) > limit
-    ? withRepair(failed(name, `${detail}; the update that runs every ten minutes should have moved it by now`, "run `agent-org update`, then check `agent-org status auto-update`"), updateRepair(deps))
+    ? withRepair(failed(name, `${detail}; the update that runs every ten minutes should have moved it by now`, "run `atomaut update`, then check `atomaut status auto-update`"), updateRepair(deps))
     : ok(name, detail);
 }
 
 /** Whether `name` is registered, and loads: a unit systemd refuses is said with the line it refused. */
 function registeredCheck(name: ServiceName, deps: DoctorDeps, { what = "", state = deps.serviceState(name) }: Readonly<{ what?: string; state?: ServiceState }> = {}): Check {
   const problem = deps.unitProblem(name);
-  if (problem !== null) return withRepair(failed(`${name} service`, problem, `run \`agent-org start ${name}\`, which writes the unit again`), startRepair(deps, name, state));
+  if (problem !== null) return withRepair(failed(`${name} service`, problem, `run \`atomaut start ${name}\`, which writes the unit again`), startRepair(deps, name, state));
   return state === "not-registered"
-    ? withRepair(failed(`${name} service`, `the ${name} service is not registered`, `run \`agent-org start ${name}\``), startRepair(deps, name, state))
+    ? withRepair(failed(`${name} service`, `the ${name} service is not registered`, `run \`atomaut start ${name}\``), startRepair(deps, name, state))
     : ok(`${name} service`, `the ${name} service is registered and ${state}${what === "" ? "" : `: ${what}`}`);
 }
 
 /** `tickets.terminal` points at this machine's terminal service, which is registered and answers its health route. */
 async function terminalChecks(settings: TicketSettings | null, deps: DoctorDeps): Promise<Check[]> {
   const address = settings?.terminal ?? null;
-  const onboard = "run `agent-org onboard`, which installs herdr web ui, writes `tickets.terminal` and starts the terminal service";
+  const onboard = "run `atomaut onboard`, which installs herdr web ui, writes `tickets.terminal` and starts the terminal service";
   if (address !== null && loopbackPort(address) === null) return [ok("terminal address", `tickets.terminal is ${address}, served by another machine`)];
   const port = loopbackPort(address) ?? DEFAULT_TERMINAL_PORT;
   const state = deps.serviceState("terminal");
@@ -1311,7 +1311,7 @@ async function terminalChecks(settings: TicketSettings | null, deps: DoctorDeps)
     registered.ok ? registered : { ...registered, fix: `${registered.fix}; if it refuses, ${onboard}` },
     answering
       ? ok("terminal answering", `http://127.0.0.1:${port}/api/health answers`)
-      : withRepair(failed("terminal answering", `nothing answers http://127.0.0.1:${port}/api/health`, "read the terminal service's log (`journalctl --user -u agent-org-terminal` on Linux, `~/.agent-org/logs/terminal.log` on macOS), then run `agent-org start terminal`"),
+      : withRepair(failed("terminal answering", `nothing answers http://127.0.0.1:${port}/api/health`, "read the terminal service's log (`journalctl --user -u agent-org-terminal` on Linux, `~/.agent-org/logs/terminal.log` on macOS), then run `atomaut start terminal`"),
         startRepair(deps, "terminal", state)),
   ];
 }
@@ -1324,7 +1324,7 @@ function terminalAddressRepair(deps: DoctorDeps): Repair | undefined {
   return guardedRepair(`write tickets.providers.exposure.terminal as ${address}`, () => {
     const backup = repairs.editHostFile((host) => {
       // A block with no `provider` is one the settings reader refuses: onboard writes the exposure block whole.
-      if (namedBlock(host, "exposure") === null) throw new Error("the host file has no exposure block that names its provider to put the terminal in: run `agent-org onboard`, which writes it");
+      if (namedBlock(host, "exposure") === null) throw new Error("the host file has no exposure block that names its provider to put the terminal in: run `atomaut onboard`, which writes it");
       return [{ path: ["tickets", "providers", "exposure", "terminal"], value: address }];
     });
     return `wrote tickets.providers.exposure.terminal as ${address}, and the old host file is kept at ${backup ?? "no backup"}`;
@@ -1338,7 +1338,7 @@ function terminalAddressRepair(deps: DoctorDeps): Repair | undefined {
 async function serviceChecks(name: ServiceName, port: number, state: ServiceState, deps: DoctorDeps): Promise<Check[]> {
   const problem = deps.unitProblem(name);
   const answering = await deps.answers(port);
-  const start = `run \`agent-org start ${name}\``;
+  const start = `run \`atomaut start ${name}\``;
   const notRegistered = answering
     ? failed(`${name} service`, `the ${name} service is not registered, but something answers on port ${port}: probably one started by hand`,
       `stop the one started by hand, then ${start}, so it starts at login and restarts after a crash`)
@@ -1401,7 +1401,7 @@ async function plannedOrWhy(text: string): Promise<HostFix | { kind: "unplanned"
   }
 }
 
-/** The doctor's readings of this machine, each the real one: what `agent-org doctor` asks, and what onboard asks when it ends (A11-145). */
+/** The doctor's readings of this machine, each the real one: what `atomaut doctor` asks, and what onboard asks when it ends (A11-145). */
 export function defaultDoctorDeps(): DoctorDeps {
   const services = defaultServiceDeps();
   return {

@@ -715,8 +715,8 @@ test("A11-499: the audit asks no question that tells a seat to add needs:chairma
 
 const EPIC_881 = row(900, ["epic", "out-of-release", "lane:any"], { subIssuesSummary: { total: 3, completed: 3 } });
 const SPIKE_881 = row(901, [], { title: "SPIKE: does the outcome hold", state: "CLOSED", body: "" });
-const DOCS_881 = row(902, [], { title: "Write the outcome down", state: "CLOSED", body: "## Region\n\n```\nagent-org:docs/outcome.md\n```" });
-const BUILD_881 = row(903, [], { title: "Build the outcome", state: "CLOSED", body: "## Region\n\n```\nagent-org:src/outcome.ts\n```" });
+const DOCS_881 = row(902, [], { title: "Write the outcome down", state: "CLOSED", body: "## Region\n\n```\natomaut:docs/outcome.md\n```" });
+const BUILD_881 = row(903, [], { title: "Build the outcome", state: "CLOSED", body: "## Region\n\n```\natomaut:src/outcome.ts\n```" });
 const COMMENT_881 = (id: number) => `https://github.com/a/b/issues/${id}#issuecomment-${id * 10}`;
 /** The facts the question is asked on: one open epic whose children are `children`, with `rulings` as the reader answered them. */
 const childFacts881 = (children: any[], rulings: Record<string, string | null> = {}, epic = EPIC_881) =>
@@ -748,7 +748,7 @@ test("#881 (2b) NEGATIVE CONTROL: a ruling line whose comment DanBeckDev posted 
 
 test("#881 (3) NEGATIVE CONTROL: an epic whose children are all build rows reports none", () => {
   assert.deepEqual(outcomesOf881(childFacts881([BUILD_881])), []);
-  assert.deepEqual(outcomesOf881(childFacts881([BUILD_881, row(904, [], { title: "Build the rest", state: "CLOSED", body: "Region: agent-org:src/rest.ts" })])), []);
+  assert.deepEqual(outcomesOf881(childFacts881([BUILD_881, row(904, [], { title: "Build the rest", state: "CLOSED", body: "Region: atomaut:src/rest.ts" })])), []);
 });
 
 test("#881 (4) NEGATIVE CONTROL: a ruling URL not posted by DanBeckDev does not count, nor one that could not be verified", () => {

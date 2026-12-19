@@ -7,7 +7,7 @@
  * requests' own runs had read `fa359250` and were green). The cause was 18 test files that asserted a11ign's LIVE checkout.
  *
  * THE PROPERTY, MEASURED: this checkout's tool is laid into a clone of a11ign at each of a durable pair of commits (#3097, which repointed every
- * workflow to `agent-org <command>`, lies between them), exactly as `ci.yml`'s `gate` job laid it out when it read a11ign (it reads none now, agent-org#1593), and each converted file runs from the project's
+ * workflow to `atomaut <command>`, lies between them), exactly as `ci.yml`'s `gate` job laid it out when it read a11ign (it reads none now, agent-org#1593), and each converted file runs from the project's
  * root. Both runs must give the SAME verdict for every test, and every verdict must be green.
  *
  * THE POSITIVE CONTROL: `UNCONVERTED_CONTROL` is a test that DOES name a11ign's tree. It is written into each laid-out project and must be green at the
@@ -36,7 +36,7 @@ const SELF = "live-tree-independence.test.ts";
 const HOST_CLONE = "/home/agent/repos/a11y-witness";
 /** a11ign before #3097, which every pull request's own run in the incident had read. */
 const FIRST_REF = "fa359250ee9ba58545960978f2f8bc4df1ebcdbf";
-/** a11ign at #3097's merge: the workflows run `agent-org <command>` and the project holds the tool as a dependency. */
+/** a11ign at #3097's merge: the workflows run `atomaut <command>` and the project holds the tool as a dependency. */
 const SECOND_REF = "95cb57e333eb06b8c4b5b8637ed1f10382811f18";
 
 /** The files #3233 converted, by basename. A file deleted outright is removed from this list and its assertions were filed to a11ign. */
@@ -63,7 +63,7 @@ const CONVERTED_FILES: readonly string[] = [
 
 /**
  * A test that NAMES a11ign's tree, as the 18 files did: the trunk workflow runs the close-rows sweep from the monorepo path. #3097 repointed it to
- * `agent-org close-rows-sweep`, so it is green at `FIRST_REF` and red at `SECOND_REF`.
+ * `atomaut close-rows-sweep`, so it is green at `FIRST_REF` and red at `SECOND_REF`.
  */
 const UNCONVERTED_CONTROL = {
   basename: "unconverted-control",

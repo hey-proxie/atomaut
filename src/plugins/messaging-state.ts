@@ -1,7 +1,7 @@
 // @ts-check
-// module: what the project's `messaging` key says, read from `project.json` for `agent-org plugin` and doctor (A11-158, A11-162)
+// module: what the project's `messaging` key says, read from `project.json` for `atomaut plugin` and doctor (A11-158, A11-162)
 //
-// MESSAGING IS CONFIGURED IN `project.json`, not in a provider block (A11-157 Decision 7: the key keeps its place, and `agent-org plugin` writes it). This reads that file's text: the
+// MESSAGING IS CONFIGURED IN `project.json`, not in a provider block (A11-157 Decision 7: the key keeps its place, and `atomaut plugin` writes it). This reads that file's text: the
 // provider the key names, whether it is enabled (absent is true), and the rest of the key as the plugin's settings. Nothing the key points at is opened: a token file is not read. An
 // unreadable file is a state with its reason, never a thrown error, so a list or a doctor run says it and goes on.
 import { readFileSync } from "node:fs";

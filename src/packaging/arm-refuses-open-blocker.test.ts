@@ -32,7 +32,7 @@ type Blocker = [number, "OPEN" | "CLOSED"];
 /** A row of the world: the blockers it names (a blocker with no row of its own reads as open, as a node with no state does), or `"unread"` for an edge list that cannot be read whole. */
 type RowSpec = Blocker[] | "unread" | "absent";
 
-/** #3422's edge list: the agent-org pin move OPEN, the milestones source CLOSED. */
+/** #3422's edge list: the atomaut pin move OPEN, the milestones source CLOSED. */
 const EDGES_3422: Blocker[] = [[3509, "OPEN"], [3414, "CLOSED"]];
 const CLEARED_3422: Blocker[] = [[3509, "CLOSED"], [3414, "CLOSED"]];
 const UNBLOCKED: Blocker[] = [];

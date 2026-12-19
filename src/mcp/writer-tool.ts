@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * `agent-org mcp`'s tool that hands the ticket writer a request (HEY-161): write_tickets.
+ * `atomaut mcp`'s tool that hands the ticket writer a request (HEY-161): write_tickets.
  *
  * IT IS THE NEW TICKET DIALOG'S SUBMIT, FOR AN AGENT. It posts the request to the board's `/api/writer`, marked `agent: "mcp"`, so the board holds it as it holds an agent's filing: past `tickets.filing.dailyCap` for the UTC day,
  * or while the tracker is near or at its issue limit, it is refused with the hold's sentence and nothing is queued (`ticket-mode/board-filing/agent-hold.ts`). It answers one line naming the request this call made, not the list.

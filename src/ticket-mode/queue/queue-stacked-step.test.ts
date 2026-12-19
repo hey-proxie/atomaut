@@ -29,7 +29,7 @@ const GREEN = { head: HEAD, approved: false, review: "none", red: [], pending: [
 
 /** The finished run of step 1 of a two-step ticket: its pull request open at a green head, in the repository the plan names, with the fields of `over` set over it. */
 const stepOne = (over: Record<string, unknown> = {}): Entry => ({
-  ticket: { key: "NBF-1", branch: BRANCH }, repos: [REPO], model: "opus", effort: "high", planned: true, plannedRepo: REPO, projectRepo: REPO, paths: ["agent-org:src/a.ts"], phase: "finished", finishedAt: 100,
+  ticket: { key: "NBF-1", branch: BRANCH }, repos: [REPO], model: "opus", effort: "high", planned: true, plannedRepo: REPO, projectRepo: REPO, paths: ["atomaut:src/a.ts"], phase: "finished", finishedAt: 100,
   outcome: { kind: "ready-pr", prs: [{ repo: REPO, url: STEP_ONE_PR }], partial: "step 1 of 2: the rest" }, partial: "step 1 of 2: the rest", pullStates: { [STEP_ONE_PR]: "open" }, pullHeads: { [STEP_ONE_PR]: GREEN }, ...over,
 }) as unknown as Entry;
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// A11-440: the pre-PR review inside a worker eval. The eval's `eval-review-local` stand-in (`src/run-eval/sandbox.ts`) runs this where a board's worker runs `agent-org ticket:review-local`.
+// A11-440: the pre-PR review inside a worker eval. The eval's `eval-review-local` stand-in (`src/run-eval/sandbox.ts`) runs this where a board's worker runs `atomaut ticket:review-local`.
 //
 // `node scripts/eval-review-local.ts --ticket-dir <dir> --record <dir> [--base <branch>]`, in the worker's worktree. It is `ticket:review-local`'s own logic (`runLocalReview`): the same prompt,
 // the same reviewer (`codex exec`, read-only, no network, the `row-review` skill), the same record beside the brief and the same exit codes, 0 convinced, 1 not convinced, 2 no verdict. Two

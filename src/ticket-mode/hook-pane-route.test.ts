@@ -1,5 +1,5 @@
 // no-token: none -- the hook's verdict is pure; nothing is run
-// A11-479: runs never read a pane through the board: the hook refuses the pane route in a Bash command, and the pane tool under the agent-org server
+// A11-479: runs never read a pane through the board: the hook refuses the pane route in a Bash command, and the pane tool under the atomaut server
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { testEach } from "../lib/test-each.ts";
@@ -24,7 +24,7 @@ testEach("a repository's own api/pane file, and a command that only names the ro
   assert.deepEqual(toolVerdict("Bash", { command }), { code: 0, say: [] });
 });
 
-test("a run may not call pane under the agent-org server", () => {
+test("a run may not call pane under the atomaut server", () => {
   assert.equal(toolVerdict("mcp__agent-org__pane", {}, { connectors: [/^mcp__.*/] }).code, 2);
 });
 
@@ -38,9 +38,9 @@ testEach("HEY-5: a run may not type into another run's pane through the board", 
 });
 
 testEach("HEY-5: a run may not call pane_input under any server name, or close under agent-org", [
-  { name: "agent-org pane_input", toolName: "mcp__agent-org__pane_input" },
+  { name: "atomaut pane_input", toolName: "mcp__agent-org__pane_input" },
   { name: "pane_input under another name", toolName: "mcp__board__pane_input" },
-  { name: "agent-org close", toolName: "mcp__agent-org__close" },
+  { name: "atomaut close", toolName: "mcp__agent-org__close" },
 ], ({ toolName }) => {
   assert.equal(toolVerdict(toolName, {}, { connectors: [/^mcp__.*/] }).code, 2);
 });

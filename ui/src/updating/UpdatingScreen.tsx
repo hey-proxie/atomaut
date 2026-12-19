@@ -25,7 +25,7 @@ export function UpdatingScreen({ view }: Readonly<{ view: Exclude<UpdateView, Re
       <div className="updating-runs">{screen.runsNote}</div>
       {screen.slowNote ? (
         <div className="updating-slow">
-          <strong className="updating-slow-heading">Taking longer than usual.</strong> This page keeps trying every few seconds. If it does not come back, run <code className="updating-code">agent-org doctor</code> on the host.
+          <strong className="updating-slow-heading">Taking longer than usual.</strong> This page keeps trying every few seconds. If it does not come back, run <code className="updating-code">atomaut doctor</code> on the host.
         </div>
       ) : null}
       {screen.backLink ? (

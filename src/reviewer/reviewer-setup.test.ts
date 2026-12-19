@@ -75,7 +75,7 @@ testEach("every gh call the door makes names the repository it was given", [
     check: () => {},
   },
   {
-    name: "GH_REPO=a11ign/agent-org: every gh call names that repository and none names the default",
+    name: "GH_REPO=a11ign/atomaut: every gh call names that repository and none names the default",
     repo: OTHER_REPO,
     expected: OTHER_REPO,
     check: (calls: string[]) => {

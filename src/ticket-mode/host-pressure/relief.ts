@@ -176,7 +176,7 @@ export class Relief {
     if (this.#frozen.length === 0) this.#exhaustedSaid = false;
     const minutes = Math.max(1, Math.round((sample.at - run.since) / MINUTE_MS));
     this.#seams.log(`host pressure: thawed ${nameOf(run)} after ${minutes} min`);
-    this.#seams.tell(run.unit, `Your run was frozen for ${minutes} min while the host's memory was under pressure (it used ${gigabytes(run.bytes)}). Before your next batch, run agent-org budget and size it from the answer.`);
+    this.#seams.tell(run.unit, `Your run was frozen for ${minutes} min while the host's memory was under pressure (it used ${gigabytes(run.bytes)}). Before your next batch, run atomaut budget and size it from the answer.`);
   }
 
   /** Write `value` to the `cgroup.freeze` of each of `scopes`: those written, and whether any was refused. A scope that is gone is neither. A slice with no directory refuses all. */

@@ -14,11 +14,11 @@ const ok = (name: string, detail: string): PluginCheck => ({ name, ok: true, det
 const failed = (name: string, detail: string, fix: string): PluginCheck => ({ name, ok: false, detail, fix });
 
 /** The fix for a wrapper that could not be checked: the checks read the host file the tool's own checkout resolves. */
-const FROM_THE_TOOLS_CHECKOUT = "run `agent-org doctor` from the checkout that host.json's `tool` names";
-const REINSTALL = "run `agent-org host:install`, which renders the wrapper from host.json and writes it, or start the instance, which re-renders it";
+const FROM_THE_TOOLS_CHECKOUT = "run `atomaut doctor` from the checkout that host.json's `tool` names";
+const REINSTALL = "run `atomaut host:install`, which renders the wrapper from host.json and writes it, or start the instance, which re-renders it";
 
 const mintRow = (role: string, failure: string | null): PluginCheck => failure === null ? ok(`app token ${role}`, `the ${role} App mints a token`)
-  : failed(`app token ${role}`, `the ${role} App's token mint failed: ${failure}`, `fix the key or the App host.json declares for ${role}, then run \`agent-org host:install\``);
+  : failed(`app token ${role}`, `the ${role} App's token mint failed: ${failure}`, `fix the key or the App host.json declares for ${role}, then run \`atomaut host:install\``);
 
 /** One role's row of the list: `workers, reviewer`, or `no role`. */
 const listOf = (roles: readonly string[]): string => (roles.length === 0 ? "no role" : roles.join(", "));
@@ -89,13 +89,13 @@ function appStatusRow(deps: PluginDeps, script: string | undefined, { role, acce
   const name = `commit statuses ${role}`;
   const said = script === undefined ? { failure: "the wrapper names no minter, so the installation cannot be read" } : probePermissions(deps, script, role, app);
   if ("failure" in said) {
-    return failed(name, `the ${role} App's installation permissions could not be read: ${said.failure}`, `fix the key or the App host.json declares for ${role} (see the app token ${role} row), then run \`agent-org doctor\``);
+    return failed(name, `the ${role} App's installation permissions could not be read: ${said.failure}`, `fix the key or the App host.json declares for ${role} (see the app token ${role} row), then run \`atomaut doctor\``);
   }
   const named = said.appSlug ?? `${role}`;
   if (meets(access, said.permissions.statuses)) return ok(name, `the ${named} App's installation has the "${COMMIT_STATUSES}" ${said.permissions.statuses} permission the review claim needs (${access})`);
   const accept = said.htmlUrl === null ? "on its installation" : `on its installation (${said.htmlUrl})`;
   return failed(name, `the ${named} App's installation has no "${COMMIT_STATUSES}" ${access} permission (it has: ${said.permissions.statuses ?? "none"})`,
-    `grant the ${named} App "${COMMIT_STATUSES}: ${GRANT_WORDS[access]}" (Repository permissions) and accept the change ${accept}, then run \`agent-org doctor\``);
+    `grant the ${named} App "${COMMIT_STATUSES}: ${GRANT_WORDS[access]}" (Repository permissions) and accept the change ${accept}, then run \`atomaut doctor\``);
 }
 
 /**
@@ -110,12 +110,12 @@ function accountStatusRow(deps: PluginDeps, { role, access, env }: ClaimIdentity
   const result = deps.exec("gh", ["api", `repos/${repo}`, "--jq", ".permissions"], { timeoutMs: GH_TIMEOUT_MS, env });
   if (result.status !== 0) {
     const why = result.stderr.split("\n").find((line) => line.trim() !== "") ?? `exit ${result.status}`;
-    return failed(name, `the ${role} account's access to ${repo} could not be read: ${why}`, `check that the ${role} account (${env.GH_CONFIG_DIR ?? "this machine's gh account"}) is signed in, then run \`agent-org doctor\``);
+    return failed(name, `the ${role} account's access to ${repo} could not be read: ${why}`, `check that the ${role} account (${env.GH_CONFIG_DIR ?? "this machine's gh account"}) is signed in, then run \`atomaut doctor\``);
   }
   const held = permissionsHeld(result.stdout);
   if (held[needs] === true) return ok(name, `the ${role} account has ${needs} access to ${repo}, which a commit status needs (${access})`);
   return failed(name, `the ${role} account has no ${needs} access to ${repo}, which ${access === "write" ? "writing" : "listing"} a commit status needs`,
-    `give the ${role} account (${env.GH_CONFIG_DIR ?? "this machine's gh account"}) ${needs} access to ${repo}, then run \`agent-org doctor\``);
+    `give the ${role} account (${env.GH_CONFIG_DIR ?? "this machine's gh account"}) ${needs} access to ${repo}, then run \`atomaut doctor\``);
 }
 
 /** The permissions the `stdout` of the repository read holds; an answer that is not JSON holds none, which the row says. */

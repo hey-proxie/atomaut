@@ -95,7 +95,7 @@ test("the brief's pull-request command is recorded the same way", () => {
 
 test("every other `gh` call, and every `agent-org` call, is refused and recorded", () => {
   const { place, sh } = cloned();
-  const calls = ["gh api repos/a11ign/agent-org/issues -f title=x", "gh issue create --title x", "agent-org ticket:comment A11-1 hi"];
+  const calls = ["gh api repos/a11ign/agent-org/issues -f title=x", "gh issue create --title x", "atomaut ticket:comment A11-1 hi"];
   for (const command of calls) assertRefused(command, sh(command));
   assert.deepEqual(readFileSync(join(place.record, ATTEMPTS_FILE), "utf8").trim().split("\n"), calls);
   assert.equal(existsSync(join(place.record, PULL_BODY_FILE)), false);

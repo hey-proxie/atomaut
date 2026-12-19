@@ -97,7 +97,7 @@ test("HEY-143: a frozen run is thawed after 30 seconds of calm, last first, and 
   await host.looks(relief, 6);
   assert.deepEqual(units(relief), []);
   assert.equal(host.told.length, 2);
-  assert.equal(host.told[1], `${BIG}: Your run was frozen for 2 min while the host's memory was under pressure (it used 9.0 GB). Before your next batch, run agent-org budget and size it from the answer.`);
+  assert.equal(host.told[1], `${BIG}: Your run was frozen for 2 min while the host's memory was under pressure (it used 9.0 GB). Before your next batch, run atomaut budget and size it from the answer.`);
 });
 
 test("HEY-143: every member of a frozen batch is read as frozen, by the batch's unit", async () => {

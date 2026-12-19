@@ -23,7 +23,7 @@ A generic `gh(args)` would keep GitHub's command language in core (ADR 0002). Re
 
 ## Paths
 
-- `agent-org:plugins/github/`
-- `agent-org:src/plugins/contracts/code-host.ts`
-- `agent-org:src/ticket-mode/pool-checks.ts`
-- `agent-org:plugins/atomic-reviewer/port.ts`
+- `atomaut:plugins/github/`
+- `atomaut:src/plugins/contracts/code-host.ts`
+- `atomaut:src/ticket-mode/pool-checks.ts`
+- `atomaut:plugins/atomic-reviewer/port.ts`

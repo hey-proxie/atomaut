@@ -99,7 +99,7 @@ const FILES_PAGE = 100;
 /** A row a body closes, in the full form a pull request is held to (`Closes a11ign/a11ign#4888`, #2995) or the bare `#n`, which is a row of the pull request's OWN repository. */
 const CLOSES = /\bcloses?:?\s+(?:([\w.-]+\/[\w.-]+))?#(\d+)/gi;
 
-/** The paths a row's Region names, without the repository prefix (`agent-org:src/x.ts` is `src/x.ts`). */
+/** The paths a row's Region names, without the repository prefix (`atomaut:src/x.ts` is `src/x.ts`). */
 const regionPaths = (body: string): string[] => regionEntries(body).map((entry) => splitRegionEntry(entry).path);
 
 /**

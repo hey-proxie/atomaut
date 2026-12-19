@@ -28,13 +28,13 @@ async function briefOf(tickets: Record<string, unknown>, { plan = false, write =
   made.store.set({ ...queue, entries: queue.entries.map((entry) => ({ ...entry, plannedRepo: "agent-org" })) });
   if (write) {
     writeLessons(made.settings.stateDir, "agent-org", [lesson("L1", CHANGESET)]);
-    writeLessons(made.settings.stateDir, "toolchain", [lesson("T1", "A toolchain lesson no agent-org run needs.")]);
+    writeLessons(made.settings.stateDir, "toolchain", [lesson("T1", "A toolchain lesson no atomaut run needs.")]);
   }
   await made.pool.tick();
   return { made, brief: readFileSync(join(ticketDir(made.settings, "NBF-1"), BRIEF_FILE), "utf8") };
 }
 
-test("A11-432: with tickets.lessons on, a worker run starting in agent-org has agent-org's lessons in its brief, each with its runs, and no other repository's", async () => {
+test("A11-432: with tickets.lessons on, a worker run starting in atomaut has agent-org's lessons in its brief, each with its runs, and no other repository's", async () => {
   const { brief } = await briefOf({ lessons: true });
   assert.match(brief, /## Lessons from earlier runs/);
   assert.ok(brief.includes(`### agent-org\n\n- ${CHANGESET} (runs: A11-1@1, A11-2@2)`), brief);
@@ -53,7 +53,7 @@ test("A11-432 step 3: with tickets.lessons absent, the default, a worker brief c
   assert.ok(brief.includes(`- ${CHANGESET} (runs: A11-1@1, A11-2@2)`), brief);
 });
 
-test("A11-432: with tickets.lessons on, a planner run for agent-org has agent-org's lessons in its brief", async () => {
+test("A11-432: with tickets.lessons on, a planner run for atomaut has agent-org's lessons in its brief", async () => {
   const { brief } = await briefOf({ lessons: true, ...PLANNER }, { plan: true });
   assert.match(brief, /^# Plan NBF-1/, "POSITIVE CONTROL: this is the planner's brief");
   assert.ok(brief.includes(`- ${CHANGESET} (runs: A11-1@1, A11-2@2)`), brief);
@@ -120,8 +120,8 @@ test("A11-432: an edit or delete naming no such lesson, no repository, an empty 
   writeFileSync(lessonsPath(dir, "corpus"), "{ not json");
   const before = readFileSync(lessonsPath(dir, "agent-org"), "utf8");
   const refusals: [string, Record<string, unknown>, RegExp][] = [
-    [LESSON_EDIT_PATH, { repo: "agent-org", id: "L9", text: "x" }, /agent-org has no lesson L9/],
-    [LESSON_DELETE_PATH, { repo: "agent-org", id: "L9" }, /agent-org has no lesson L9/],
+    [LESSON_EDIT_PATH, { repo: "agent-org", id: "L9", text: "x" }, /atomaut has no lesson L9/],
+    [LESSON_DELETE_PATH, { repo: "agent-org", id: "L9" }, /atomaut has no lesson L9/],
     [LESSON_DELETE_PATH, { repo: "toolchain", id: "L1" }, /toolchain has no lesson L1/],
     [LESSON_EDIT_PATH, { id: "L1", text: "x" }, /repo must name the lesson's repository/],
     [LESSON_EDIT_PATH, { repo: "agent-org", id: "L1" }, /text must be the lesson's new text/],

@@ -48,7 +48,7 @@ function carriesSessionLabel(pr: OwnablePr, session: string): boolean {
 }
 
 /**
- * Whether a title ENDS with `reference` (`owner/repo#n`), bare or in the parentheses both agent-org titles carry it in. The character before it must not
+ * Whether a title ENDS with `reference` (`owner/repo#n`), bare or in the parentheses both atomaut titles carry it in. The character before it must not
  * extend it (`x/a11ign/a11ign#3390` is another repository's), and "ends with" already refuses `#13390` for row 3390 because the reference carries its `#`.
  * @param {string} title @param {string} reference @returns {boolean}
  */

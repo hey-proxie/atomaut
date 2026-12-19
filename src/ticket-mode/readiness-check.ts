@@ -10,7 +10,7 @@
 // THE SET IS SMALL ON PURPOSE. A11-429's grill (Q4) caps an eval set at {@link MAX_SET} tickets. They are the tickets whose first recorded run is oldest, so they have had the longest to gather rounds,
 // and they are picked by when they ran, never by how they went.
 //
-// THE TICKETS' TEXT STAYS ON THE HOST. agent-org is public: the descriptions and the model's reasons stay in `<stateDir>/evals/readiness/`, and only {@link publicResultOf} (keys, scores and
+// THE TICKETS' TEXT STAYS ON THE HOST. atomaut is public: the descriptions and the model's reasons stay in `<stateDir>/evals/readiness/`, and only {@link publicResultOf} (keys, scores and
 // the counts read from the board's own logs) is checked in.
 import type { OutcomeRecord } from "./outcomes/outcome-record.ts";
 import { latestOutcomes } from "./outcomes/outcome-record.ts";

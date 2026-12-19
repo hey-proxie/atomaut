@@ -27,7 +27,7 @@ const reasonOf = (outcome: Outcome | undefined): string => (outcome?.kind === "n
 /** The pool's clock starts ahead of the real one, so an outcome file the test writes now is older than a run that ends on it, as a worker's is on a real clock. */
 const START = Date.now() + 3_600_000;
 const PLAN_FILE = "NBF-1-0001-plan-fit.md";
-const PLAN_TEXT = "# Fit\n\n## Paths\n\n- `agent-org:src/fit.ts`\n";
+const PLAN_TEXT = "# Fit\n\n## Paths\n\n- `atomaut:src/fit.ts`\n";
 
 /** What the tracker does with the nth attach (from 1): throws, or takes the plan. */
 type Attempt = (n: number, key: string) => void;

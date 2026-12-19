@@ -36,7 +36,7 @@ describe("the held filings list", () => {
       "Findings waiting",
       "pnpm 12 on the agents host cannot install atomautheld by the daily cap · found by HEY-28's worker · and 3 more like it: HEY-110, HEY-128, HEY-130",
       "a defect held while the tracker is fullheld: the tracker is near its issue limit · found by the board",
-      "filing_release, filing_dismiss and filing_merge in agent-org mcp act on these",
+      "filing_release, filing_dismiss and filing_merge in atomaut mcp act on these",
     ]);
     expect(textOf(region().querySelector(".runs-head-count") as Element)).toBe("3");
   });

@@ -53,6 +53,6 @@ const Held = ({ needsYou, waiting }: Readonly<{ needsYou: readonly FilingRow[]; 
   <ExtraGroup label="Held filings" count={needsYou.length + waiting.length}>
     <Section label="Needs you" rows={needsYou} />
     <Section label="Findings waiting" rows={waiting} />
-    <div className="runs-extra-row run-meta">filing_release, filing_dismiss and filing_merge in agent-org mcp act on these</div>
+    <div className="runs-extra-row run-meta">filing_release, filing_dismiss and filing_merge in atomaut mcp act on these</div>
   </ExtraGroup>
 );

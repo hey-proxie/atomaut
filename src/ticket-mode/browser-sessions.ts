@@ -50,7 +50,7 @@ export function browserSessions(path: string, now: () => number = Date.now): Bro
 }
 
 function readExpiries(path: string): Map<string, number> {
-  const refuse = () => new Error(`${path} does not hold the board's browser sessions: delete it, which unpairs every browser, and pair again with agent-org ticket:pair`);
+  const refuse = () => new Error(`${path} does not hold the board's browser sessions: delete it, which unpairs every browser, and pair again with atomaut ticket:pair`);
   let saved: unknown;
   try {
     saved = JSON.parse(readFileSync(path, "utf8"));

@@ -141,7 +141,7 @@ test("A11-238: a pull request the code host cannot read keeps the note it had, a
 
 test("A11-238: a base note the sweep no longer makes is cleared even when the stack of that pull request cannot be read", async () => {
   const unreadable = fakePullUrl(REPOSITORY, 1999);
-  const stale = `Needs retarget: ${unreadable} still targets nbf-1-fit, whose pull request merged; retarget failed, and agent-org tries again: gh: HTTP 403`;
+  const stale = `Needs retarget: ${unreadable} still targets nbf-1-fit, whose pull request merged; retarget failed, and atomaut tries again: gh: HTTP 403`;
   const { entry, sweep } = world({ run: (urls) => finishedRun([...urls, unreadable], { [BOTTOM]: ready(BOTTOM_HEAD), [ABOVE]: ready(ABOVE_HEAD), [unreadable]: ready("d".repeat(40)) }, { retargets: { [unreadable]: stale } }) });
   await sweep();
   assert.equal(entry().retargets, undefined, "the retarget succeeded and left no note, and the stack merge does not keep a note it did not write");

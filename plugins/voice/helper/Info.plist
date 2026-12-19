@@ -21,6 +21,6 @@
   <key>LSUIElement</key>
   <true/>
   <key>NSMicrophoneUsageDescription</key>
-  <string>agent-org's voice listener hears you through the microphone, and removes its own speech from what it hears.</string>
+  <string>atomaut's voice listener hears you through the microphone, and removes its own speech from what it hears.</string>
 </dict>
 </plist>

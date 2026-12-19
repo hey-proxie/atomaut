@@ -7,8 +7,8 @@
 // a chairman who typed `"tokenfile"` and was told nothing is a chairman who believes the summary is coming at 08:00 and it never does.
 // For the same reason an unknown key refuses (an underscore-prefixed one is prose, as everywhere in this file) and `null` is not absent.
 //
-// **`enabled` IS THE PLUGIN'S SWITCH (A11-162).** The `messaging` key holds the settings of an agent-org plugin (`provider`, and its own settings), so it takes `enabled` as a provider block does:
-// absent is true, `false` keeps every setting and reads as OFF, and anything else is refused by name. `agent-org plugin disable` writes it.
+// **`enabled` IS THE PLUGIN'S SWITCH (A11-162).** The `messaging` key holds the settings of an atomaut plugin (`provider`, and its own settings), so it takes `enabled` as a provider block does:
+// absent is true, `false` keeps every setting and reads as OFF, and anything else is refused by name. `atomaut plugin disable` writes it.
 //
 // **THE PATHS ARE REFERENCES.** `tokenFile`, `chairmanFile` and `announcementsFile` name files under `~/.config/agent-org/` and are returned resolved; the
 // content is `secret.ts`'s business and is never read here. A path that climbs out of that directory is refused, so the key cannot be
@@ -44,7 +44,7 @@ export const DEFAULT_SUMMARY = Object.freeze({ at: "08:00", timezone: "Europe/Lo
  * `tokenFile` and `chairmanFile` are required of a provider that declares them and `null` for one that does not (a voice keeps no secret). Its other keys reach it unread.
  */
 const CORE_KEYS = ["provider", "enabled"];
-/** Core's settings, beside the two keys that name the provider and switch it: they stay when `agent-org plugin` changes the provider. */
+/** Core's settings, beside the two keys that name the provider and switch it: they stay when `atomaut plugin` changes the provider. */
 export const CORE_MESSAGING_SETTINGS: readonly string[] = ["summary", "milestones", "liveDelivery"];
 /** The provider settings core reads itself, as confined paths. */
 const FILE_KEYS = ["tokenFile", "chairmanFile", "announcementsFile"];
@@ -82,7 +82,7 @@ const KEY_NAME = "messaging";
 /** The path of a ticket-only host's messaging key in its host file, which a refusal names. */
 export const TICKET_HOST_KEY = "tickets.messaging";
 /** What a ticket-only host is told where messaging is set, and what writes it. */
-export const TICKET_HOST_SETS_MESSAGING = "A ticket-only host sets messaging in its host file's tickets.messaging; `agent-org plugin install voice` writes it";
+export const TICKET_HOST_SETS_MESSAGING = "A ticket-only host sets messaging in its host file's tickets.messaging; `atomaut plugin install voice` writes it";
 
 /** Why a command that posts a reading on a tracker epic stops on a ticket-only host. */
 export const TICKET_HOST_NO_TRACKER_TO_POST = `this is a ticket-only host: it has no tracker to post the reading on, and its messaging is in ${TICKET_HOST_KEY} of its host file`;

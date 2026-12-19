@@ -88,7 +88,7 @@ export async function answerKeyed(request: IncomingMessage, response: ServerResp
   const refused = refusal(request, port);
   if (refused !== null) return sendJson(response, 403, { error: refused });
   if (!holdsKey(request, key)) {
-    return sendJson(response, 401, { error: "this is an agent-org instance, which serves no page and answers only to its key: open the board with agent-org ticket:ui" });
+    return sendJson(response, 401, { error: "this is an atomaut instance, which serves no page and answers only to its key: open the board with atomaut ticket:ui" });
   }
   const url = new URL(request.url ?? "/", `http://127.0.0.1:${port}`);
   try {

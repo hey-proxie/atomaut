@@ -10,8 +10,8 @@ const RULES: readonly ((brief: StackedStepBrief, step: number) => string)[] = [
   ({ base, opening }) => `Open your pull request in place of the pull request step below: ${opening}, with no \`--base\`, since a pull request is based on the default branch (HEY-184). Never push to step ${base.step}'s pull request or its branch.`,
   () => "Run no `gh stack` command: the hook refuses them all.",
   ({ base }) => `Say in your pull request body that it is stacked on step ${base.step}'s pull request ${base.url}.`,
-  ({ base }) => `Step ${base.step}'s branch may move while you work, as its review is answered. Never rebase it, merge it in, or force-push while you work: agent-org merges that branch into yours for you after you stop. If that merge conflicts, a round after that starts with the conflict, and that round merges the branch in by hand. If \`git fetch\` shows that branch rewritten, that is expected: finish your work.`,
-  ({ base }) => `Once step ${base.step}'s pull request has merged, agent-org retargets yours to the default branch itself. It then merges the default branch into yours. If that conflicts, you get a conflict round that names the pull request that merged: merge the default branch in, keep both changes, re-run the checks and push. Until it retargets, your pull request's base can be a stale branch. That is expected, not a failure: do not retarget, rebase, push or merge to fix it.`,
+  ({ base }) => `Step ${base.step}'s branch may move while you work, as its review is answered. Never rebase it, merge it in, or force-push while you work: atomaut merges that branch into yours for you after you stop. If that merge conflicts, a round after that starts with the conflict, and that round merges the branch in by hand. If \`git fetch\` shows that branch rewritten, that is expected: finish your work.`,
+  ({ base }) => `Once step ${base.step}'s pull request has merged, atomaut retargets yours to the default branch itself. It then merges the default branch into yours. If that conflicts, you get a conflict round that names the pull request that merged: merge the default branch in, keep both changes, re-run the checks and push. Until it retargets, your pull request's base can be a stale branch. That is expected, not a failure: do not retarget, rebase, push or merge to fix it.`,
   ({ base }) => `A stacked step needs no person to merge: once your pull request is approved, its required checks are green and step ${base.step}'s has merged, the arm bot merges it with GitHub's stack merge. Never unstack a stack: that is the person's, and the hook refuses it.`,
 ];
 
@@ -21,7 +21,7 @@ const doneLines = (steps: readonly MergedStep[]): string => steps.map(({ step, o
 
 /**
  * The section for a step the board queued while the pull request of the step before it is still in review (A11-557), which replaces the one for steps already merged: the step before is open, not merged, and this step, the one after the last of `brief`'s steps, is built
- * on its branch, with its own pull request based on that one. The rules are those of any stacked run: never rebase or force-push, agent-org merges a moved base in, and agent-org retargets the pull request when the one below merges. PURE.
+ * on its branch, with its own pull request based on that one. The rules are those of any stacked run: never rebase or force-push, atomaut merges a moved base in, and atomaut retargets the pull request when the one below merges. PURE.
  */
 export function stackedStepText(brief: StackedStepBrief): string {
   const { base, steps } = brief;

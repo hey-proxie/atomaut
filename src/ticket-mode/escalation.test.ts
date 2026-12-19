@@ -20,7 +20,7 @@ test("A11-257: the escalation list has the seven items the ticket names, each wi
   }
 });
 
-test("A11-257: the list names no organisation of its own: agent-org is public", () => {
+test("A11-257: the list names no organisation of its own: atomaut is public", () => {
   assert.ok(!/a11ign|ADR|chairman|fleet|ansible|slack|nvda/i.test(escalationList()), escalationList());
 });
 
@@ -53,7 +53,7 @@ test("A11-302: the rule tells a run that an After-merge check is the org's, no s
   assert.ok(ESCALATION_RULE.includes("`POST /api/after-merge/<KEY>/<n>` with `{ \"result\": \"passed\" | \"failed\" | \"superseded\", \"evidence\": \"<one line>\", \"by\": \"agent\" }`"));
   assert.match(ESCALATION_RULE, /The person's session runs none of them, and a `person` check is only for an item of the list above\./);
   assert.ok(!ESCALATION_RULE.includes("the board sends it to the session's queue"), "the old sentence is gone: no check is sent to the session");
-  assert.ok(!/chairman/i.test(ESCALATION_RULE), "the rule names no organisation's own people: agent-org is public");
+  assert.ok(!/chairman/i.test(ESCALATION_RULE), "the rule names no organisation's own people: atomaut is public");
 });
 
 test("A11-275: the rule tells a run that an ask only the person's session can do is a `session` wait, not a stop, and names the two routes and what to do when it is not answered", () => {

@@ -38,7 +38,7 @@ test("a ticket listed twice is refused: its two results would be one row", () =>
   assert.throws(() => parseSet(JSON.stringify([entry("A11-1"), entry("A11-1")])), /A11-1 is listed twice/);
 });
 
-test("A11-431, step 2 of 2: every checked-in set parses, and the first holds ten agent-org tickets", () => {
+test("A11-431, step 2 of 2: every checked-in set parses, and the first holds ten atomaut tickets", () => {
   const dir = fileURLToPath(new URL("../../evals/sets/", import.meta.url));
   const sets = readdirSync(dir).filter((file) => file.endsWith(".json"));
   assert.ok(sets.includes("first.json"));

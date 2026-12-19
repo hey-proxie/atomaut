@@ -131,7 +131,7 @@ async function declaredFloorOrNone(): Promise<number | undefined> {
     const triage = (await import("./host-config.ts")).homeHostConfig().triage;
     return triage?.provider === "jev" ? triage.minConfidence : undefined;
   } catch {
-    process.stderr.write("agent-org: provider-confidence: the host declaration could not be read, so a floor is shown only where a log line named one\n");
+    process.stderr.write("atomaut: provider-confidence: the host declaration could not be read, so a floor is shown only where a log line named one\n");
     return undefined;
   }
 }

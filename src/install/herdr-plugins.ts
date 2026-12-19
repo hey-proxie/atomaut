@@ -2,7 +2,7 @@
 // module: read a herdr plugin out of herdr's `plugins.json` BY ITS SOURCE REPOSITORY, never by its manifest id (A11-287)
 //
 // herdr keys an install by the `id` in the plugin's own manifest. At v0.4.16 `devswha/herdr-web-ui` changed that id from `devswha.herdr-web-ui` to `devswha.ovis`, so `herdr plugin install` did not
-// replace the old entry: it ADDED a second one with the same `source`. agent-org installs by `owner/repo`, so that is the stable key; the id is whatever the release says. Every reader of
+// replace the old entry: it ADDED a second one with the same `source`. atomaut installs by `owner/repo`, so that is the stable key; the id is whatever the release says. Every reader of
 // `plugins.json` (upkeep's read-back, doctor, the terminal service's `plugin_root`) goes through here, so they all pick the same entry.
 //
 // PURE over the text of the file.

@@ -1,5 +1,5 @@
 // @ts-check
-// module: how much an `agent-org mcp` answer may say (A11-467) -- PURE
+// module: how much an `atomaut mcp` answer may say (A11-467) -- PURE
 //
 // AN AGENT READS EVERY BYTE IT IS SENT. `GET /api/queue` was 1.1 MB on the agents host, and an hourly check that read it raw spent its context on it. So a tool's concise answer is at most
 // `CONCISE_BYTES` of UTF-8, and a list longer than fits says how many it left out and that `detail: true` lists them all. `detail: true` answers the full record as JSON of at most `DETAIL_BYTES`: a record

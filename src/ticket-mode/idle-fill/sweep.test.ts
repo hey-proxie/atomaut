@@ -15,7 +15,7 @@ const MINUTE = 60_000;
 const T0 = Date.UTC(2026, 11, 6, 10, 0);
 const SAVED: RunChoice = { model: "sonnet", effort: "high" };
 const LABEL = "Ticket mode";
-const TEXT = (region: string): string => `## Region\n\n\`agent-org:${region}\`\n\n## Acceptance\n\nA test.\n\n## Done-when\n\nIt holds.\n`;
+const TEXT = (region: string): string => `## Region\n\n\`atomaut:${region}\`\n\n## Acceptance\n\nA test.\n\n## Done-when\n\nIt holds.\n`;
 
 /**
  * A ticket the fill may queue: the label, Todo, both sections, and the Region `region` names.
@@ -62,7 +62,7 @@ const startable = (queue: Queue): Queue => ({ ...queue, entries: queue.entries.m
 const keysOf = (queue: Queue): string[] => queue.entries.map((entry) => entry.ticket.key);
 
 test("A11-559: with 3 free slots idle for 16 minutes and 2 ready tickets whose Regions are disjoint, both are queued on the saved choice, each queued event says the board queued it, and the log says why", async () => {
-  const busy = running(running(resumeQueue(enqueue(enqueue(emptyQueue(5), [ready("A11-90")], SAVED, 1), [ready("A11-91")], SAVED, 2)), "A11-90", ["agent-org:src/busy-a.ts"]), "A11-91", ["agent-org:src/busy-b.ts"]);
+  const busy = running(running(resumeQueue(enqueue(enqueue(emptyQueue(5), [ready("A11-90")], SAVED, 1), [ready("A11-91")], SAVED, 2)), "A11-90", ["atomaut:src/busy-a.ts"]), "A11-91", ["atomaut:src/busy-b.ts"]);
   const scene = world({ queue: busy, tickets: [ready("A11-1"), ready("A11-2")] });
   await scene.at(0);
   await scene.at(16);
@@ -86,7 +86,7 @@ test("A11-559: free slots idle for only 10 minutes queue nothing, and the 15 min
 });
 
 test("A11-559: slots that are full, a queue that is paused, or a host loaded past its cores are not idle, and the idle time starts again when they free", async () => {
-  const scene = world({ tickets: [ready("A11-1")], queue: running(running(running(running(running(resumeQueue(["A11-91", "A11-92", "A11-93", "A11-94", "A11-95"].reduce((queue, key, at) => enqueue(queue, [ready(key)], SAVED, at), emptyQueue(5))), "A11-91", ["agent-org:src/a1.ts"]), "A11-92", ["agent-org:src/a2.ts"]), "A11-93", ["agent-org:src/a3.ts"]), "A11-94", ["agent-org:src/a4.ts"]), "A11-95", ["agent-org:src/a5.ts"]) });
+  const scene = world({ tickets: [ready("A11-1")], queue: running(running(running(running(running(resumeQueue(["A11-91", "A11-92", "A11-93", "A11-94", "A11-95"].reduce((queue, key, at) => enqueue(queue, [ready(key)], SAVED, at), emptyQueue(5))), "A11-91", ["atomaut:src/a1.ts"]), "A11-92", ["atomaut:src/a2.ts"]), "A11-93", ["atomaut:src/a3.ts"]), "A11-94", ["atomaut:src/a4.ts"]), "A11-95", ["atomaut:src/a5.ts"]) });
   await scene.at(0);
   await scene.at(30);
   assert.deepEqual(scene.queued, [], "every slot is held");
@@ -107,7 +107,7 @@ test("A11-559: slots that are full, a queue that is paused, or a host loaded pas
 });
 
 test("A11-559: a queued run that can start keeps the slots from being idle", async () => {
-  const scene = world({ tickets: [ready("A11-1")], queue: startable(recordPaths(resumeQueue(enqueue(emptyQueue(5), [ready("A11-50")], SAVED, 1)), new Map([["A11-50", ["agent-org:src/elsewhere.ts"]]]))) });
+  const scene = world({ tickets: [ready("A11-1")], queue: startable(recordPaths(resumeQueue(enqueue(emptyQueue(5), [ready("A11-50")], SAVED, 1)), new Map([["A11-50", ["atomaut:src/elsewhere.ts"]]]))) });
   await scene.at(0);
   await scene.at(60);
   assert.deepEqual(scene.queued, []);
@@ -177,8 +177,8 @@ test("A11-559: of two ready tickets of priority 3 and one of priority 1, a singl
 });
 
 test("A11-559: a slot with a queued run held only by a reservation is idle, and a ready ticket that overlaps the reserving run's files is placed after a disjoint one", async () => {
-  const FILE_A = "agent-org:src/a.ts";
-  const FILE_B = "agent-org:src/b.ts";
+  const FILE_A = "atomaut:src/a.ts";
+  const FILE_B = "atomaut:src/b.ts";
   const base = running(resumeQueue([["R", [FILE_A]], ["T1", [FILE_A, FILE_B]], ["T2", [FILE_B]]].reduce((queue, [key, paths]) => recordPaths(enqueue(queue, [ready(key as string)], SAVED, 10), new Map([[key as string, paths as string[]]])), emptyQueue(5))), "R", [FILE_A]);
   const reserved = [0, 40].reduce((queue, minutes) => recordReservations(queue, T0 + minutes * MINUTE, 30 * MINUTE), base);
   assert.ok(reserved.entries.find((entry) => entry.ticket.key === "T1")?.reservedSince !== undefined, "T1 holds a reservation");

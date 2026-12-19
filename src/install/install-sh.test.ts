@@ -47,7 +47,7 @@ function pushRelease(root: string, repo: string, tag: string, manifest: Record<s
 /** Commit and tag `tag` in the working repository `work`, with `manifest` as its package.json and `bin` as its `src/bin.ts`. */
 function commitRelease(work: string, tag: string, manifest: Record<string, unknown>, bin: string): void {
   const git = gitIn(work);
-  writeFileSync(join(work, "package.json"), `${JSON.stringify({ name: "agent-org", type: "module", ...manifest })}\n`);
+  writeFileSync(join(work, "package.json"), `${JSON.stringify({ name: "atomaut", type: "module", ...manifest })}\n`);
   writeFileSync(join(work, "src", "bin.ts"), bin);
   git(["add", "-A"]);
   git(["-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", "commit", "--quiet", "-m", tag]);
@@ -63,7 +63,7 @@ function oldNodeDir(root: string): string {
 }
 
 const launch = (home: string, path: string, args: string[] = []) =>
-  execFileSync(join(home, ".local", "bin", "agent-org"), args, { encoding: "utf8", env: { HOME: home, PATH: path } }).trim();
+  execFileSync(join(home, ".local", "bin", "atomaut"), args, { encoding: "utf8", env: { HOME: home, PATH: path } }).trim();
 
 /** The folder `current` names, by its name under `versions/`. */
 const currentOf = (home: string, agentOrgHome = join(home, ".agent-org")) => readlinkSync(join(agentOrgHome, "tool", "current"));
@@ -93,9 +93,9 @@ test("install.sh installs the newest release by numeric order into its own folde
   assert.equal(lstatSync(join(tool, "current")).isSymbolicLink(), true);
   assert.deepEqual(readdirSync(join(tool, "versions")), ["v0.10.0"], "one folder, built whole: no .partial is left");
   assert.equal(existsSync(join(tool, "repo.git", "HEAD")), true, "the bare mirror update fetches into");
-  assert.equal(statSync(join(home, ".local", "bin", "agent-org")).mode & 0o777, 0o755);
+  assert.equal(statSync(join(home, ".local", "bin", "atomaut")).mode & 0o777, 0o755);
   assert.equal(statSync(join(home, ".agent-org")).mode & 0o777, 0o700);
-  assert.match(readFileSync(join(home, ".local", "bin", "agent-org"), "utf8"), new RegExp(`exec node '${join(tool, "current", "src", "bin.ts").replace(/[.]/g, "\\.")}'`));
+  assert.match(readFileSync(join(home, ".local", "bin", "atomaut"), "utf8"), new RegExp(`exec node '${join(tool, "current", "src", "bin.ts").replace(/[.]/g, "\\.")}'`));
   assert.match(result.stdout, /is not on your PATH/);
   assert.match(result.stdout, new RegExp(`export PATH="${join(home, ".local", "bin")}:\\$PATH"`));
 });
@@ -118,12 +118,12 @@ test("install.sh refuses a --version that is not a release, and one the reposito
   const rc = install(home, path, repo, ["--version", "v0.11.0-rc1"]);
   assert.equal(rc.status, 1);
   assert.match(rc.stdout, /not a release tag/);
-  assert.equal(lastLine(rc.stdout).startsWith("agent-org install FAILED: "), true, rc.stdout);
+  assert.equal(lastLine(rc.stdout).startsWith("atomaut install FAILED: "), true, rc.stdout);
   const absent = install(home, path, repo, ["--version", "v9.9.9"]);
   assert.equal(absent.status, 1);
   assert.match(absent.stdout, /there is no release v9\.9\.9/);
-  assert.equal(lastLine(absent.stdout), "agent-org install FAILED: there is no release v9.9.9. Its download was kept in ~/.agent-org/tool, so the next run is faster. Nothing is installed yet.");
-  assert.equal(existsSync(join(home, ".local", "bin", "agent-org")), false);
+  assert.equal(lastLine(absent.stdout), "atomaut install FAILED: there is no release v9.9.9. Its download was kept in ~/.agent-org/tool, so the next run is faster. Nothing is installed yet.");
+  assert.equal(existsSync(join(home, ".local", "bin", "atomaut")), false);
 });
 
 test("install.sh honours AGENT_ORG_HOME, and the launcher exports it and the host file beside it", () => {
@@ -132,7 +132,7 @@ test("install.sh honours AGENT_ORG_HOME, and the launcher exports it and the hos
   assert.equal(install(home, path, repo, [], { AGENT_ORG_HOME: custom }).status, 0);
   assert.ok(existsSync(join(custom, "tool", "versions", "v0.10.0", "src", "bin.ts")));
   assert.equal(launch(home, path), `fixture v0.10.0 ${custom}`);
-  const launcher = readFileSync(join(home, ".local", "bin", "agent-org"), "utf8");
+  const launcher = readFileSync(join(home, ".local", "bin", "atomaut"), "utf8");
   assert.match(launcher, new RegExp(`AGENT_ORG_HOST="\\$AGENT_ORG_HOME/host.json"`));
 });
 
@@ -149,14 +149,14 @@ test("install.sh refuses without Node, and with a Node older than 24, ends with 
   assert.equal(none.status, 1);
   assert.match(none.stdout, /no `node` on PATH/);
   assert.match(none.stdout, /https:\/\/nodejs\.org\/en\/download/);
-  assert.equal(lastLine(none.stdout).startsWith("agent-org install FAILED: "), true, none.stdout);
+  assert.equal(lastLine(none.stdout).startsWith("atomaut install FAILED: "), true, none.stdout);
   const tooOld = install(home, `${oldNodeDir(root)}:${toolsDir(root)}`, repo);
   assert.equal(tooOld.status, 1);
   assert.match(tooOld.stdout, /node is v22\.11\.0/);
   assert.equal(existsSync(join(home, ".agent-org")), false);
 });
 
-test("install.sh leaves an earlier install's checkout alone, and says agent-org update moves its services onto this install", () => {
+test("install.sh leaves an earlier install's checkout alone, and says atomaut update moves its services onto this install", () => {
   const { home, repo, path } = fixture();
   const checkout = join(home, ".agent-org", "agent-org");
   mkdirSync(join(checkout, ".git"), { recursive: true });
@@ -164,7 +164,7 @@ test("install.sh leaves an earlier install's checkout alone, and says agent-org 
   const result = install(home, path, repo);
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.equal(readFileSync(join(checkout, "marker"), "utf8"), "an earlier checkout\n");
-  assert.match(result.stdout, /An earlier install's checkout at ~\/\.agent-org\/agent-org is left as it is\. agent-org update moves its services onto this install\./);
+  assert.match(result.stdout, /An earlier install's checkout at ~\/\.agent-org\/agent-org is left as it is\. atomaut update moves its services onto this install\./);
 });
 
 test("install.sh installs a release's dependencies with the pinned pnpm through the corepack beside node, not the pnpm on PATH, and leaves current where it was when that install fails", () => {
@@ -176,7 +176,7 @@ test("install.sh installs a release's dependencies with the pinned pnpm through 
   assert.equal(failed.status, 1);
   assert.match(failed.stdout, /installing the dependencies failed/);
   assert.match(failed.stdout, /^ {2}FAILED Install its dependencies$/m);
-  assert.equal(lastLine(failed.stdout), "agent-org install FAILED: installing the dependencies failed, so current stays where it was. Fix what pnpm printed above, then run this again. Its download was kept in ~/.agent-org/tool, so the next run is faster. Your earlier install, v0.10.0, still works.");
+  assert.equal(lastLine(failed.stdout), "atomaut install FAILED: installing the dependencies failed, so current stays where it was. Fix what pnpm printed above, then run this again. Its download was kept in ~/.agent-org/tool, so the next run is faster. Your earlier install, v0.10.0, still works.");
   assert.match(launch(home, path), /^fixture v0\.10\.0 /);
   assert.deepEqual(readdirSync(join(home, ".agent-org", "tool", "versions")), ["v0.10.0"], "no half folder is left for the failed release");
   const passing = join(stub(root, "passing-pnpm", "corepack"), "corepack");
@@ -217,7 +217,7 @@ test("with neither corepack nor npm, install.sh fails in preflight with both com
   assert.equal(result.status, 1);
   assert.match(result.stdout, /^ {2}pnpm 10\.34\.5 cannot run: there is no corepack beside node or on PATH, and no npm to run `npm exec` with\. To fix it, run one of:$/m);
   for (const fix of ["brew install corepack", "npm install -g corepack"]) assert.ok(result.stdout.includes(`\n    ${fix}\n`), `${fix} on its own indented line`);
-  assert.equal(lastLine(result.stdout), "agent-org install FAILED: pnpm 10.34.5 cannot run: there is no corepack beside node or on PATH, and no npm to run `npm exec` with. Nothing was changed.");
+  assert.equal(lastLine(result.stdout), "atomaut install FAILED: pnpm 10.34.5 cannot run: there is no corepack beside node or on PATH, and no npm to run `npm exec` with. Nothing was changed.");
   assert.equal(existsSync(join(home, ".agent-org")), false, "no clone, no folder");
   assert.equal(existsSync(join(home, ".local")), false);
   assert.equal(result.stdout.includes(ESCAPE), false, "no colour when stdout is not a terminal");
@@ -228,7 +228,7 @@ test("an AGENT_ORG_COREPACK that is not an executable file is refused by name in
   const result = install(home, path, repo, [], { AGENT_ORG_COREPACK: "/nonexistent/corepack" });
   assert.equal(result.status, 1);
   assert.match(result.stdout, /AGENT_ORG_COREPACK names \/nonexistent\/corepack, which is not an executable file/);
-  assert.equal(lastLine(result.stdout), "agent-org install FAILED: AGENT_ORG_COREPACK names /nonexistent/corepack, which is not an executable file. Nothing was changed.");
+  assert.equal(lastLine(result.stdout), "atomaut install FAILED: AGENT_ORG_COREPACK names /nonexistent/corepack, which is not an executable file. Nothing was changed.");
   assert.equal(existsSync(join(home, ".agent-org")), false);
 });
 
@@ -236,8 +236,8 @@ test("a Node older than 24 fails in preflight, before any clone, and lists the N
   const { root, home, repo } = fixture();
   const result = install(home, `${oldNodeDir(root)}:${toolsDir(root)}`, repo);
   assert.equal(result.status, 1);
-  for (const line of [/^ {2}Node\.js 24 or newer is needed, and node is v22\.11\.0\./m, /^ {2}pnpm 10\.34\.5 cannot run/m, /^ {2}FAILED Check what agent-org needs$/m]) assert.match(result.stdout, line);
-  assert.equal(lastLine(result.stdout), "agent-org install FAILED: 2 things agent-org needs are missing (listed above). Nothing was changed.");
+  for (const line of [/^ {2}Node\.js 24 or newer is needed, and node is v22\.11\.0\./m, /^ {2}pnpm 10\.34\.5 cannot run/m, /^ {2}FAILED Check what atomaut needs$/m]) assert.match(result.stdout, line);
+  assert.equal(lastLine(result.stdout), "atomaut install FAILED: 2 things atomaut needs are missing (listed above). Nothing was changed.");
   assert.equal(existsSync(join(home, ".agent-org")), false, "preflight ran before the first mkdir, so no clone ran");
   assert.equal(existsSync(join(root, "agent-org.git")), true);
 });
@@ -271,17 +271,17 @@ test("a success ends with the OK line, and its whole report is the plain form: n
   const result = install(home, `${join(home, ".local", "bin")}:${path}`, repo, [], { AGENT_ORG_COREPACK: corepack });
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.equal(result.stdout, [
-    "Installing agent-org",
+    "Installing atomaut",
     "",
-    "  ok Downloaded agent-org v0.12.0",
+    "  ok Downloaded atomaut v0.12.0",
     "  ok Installed its dependencies",
-    "  ok Added the agent-org command  (~/.local/bin/agent-org)",
+    "  ok Added the atomaut command  (~/.local/bin/atomaut)",
     "",
-    "agent-org install OK: v0.12.0 installed, command at ~/.local/bin/agent-org",
+    "atomaut install OK: v0.12.0 installed, command at ~/.local/bin/atomaut",
     "",
     "Next:",
-    "  agent-org onboard     set up this machine",
-    "  agent-org doctor      check everything works",
+    "  atomaut onboard       set up this machine",
+    "  atomaut doctor        check everything works",
     "",
   ].join("\n"));
   assert.equal(result.stdout.includes(ESCAPE) || result.stdout.includes("✓"), false);
@@ -293,17 +293,17 @@ test("on a terminal the report is the ticket's example, in colour, and NO_COLOR 
   const corepack = join(stub(root, "pnpm-bin", "corepack"), "corepack");
   const withBin = `${join(home, ".local", "bin")}:${path}`;
   const expected = [
-    "Installing agent-org",
+    "Installing atomaut",
     "",
-    "  ✓ Downloaded agent-org v0.12.0",
+    "  ✓ Downloaded atomaut v0.12.0",
     "  ✓ Installed its dependencies",
-    "  ✓ Added the agent-org command  (~/.local/bin/agent-org)",
+    "  ✓ Added the atomaut command  (~/.local/bin/atomaut)",
     "",
-    "agent-org v0.12.0 is installed.",
+    "atomaut v0.12.0 is installed.",
     "",
     "Next:",
-    "  agent-org onboard     set up this machine",
-    "  agent-org doctor      check everything works",
+    "  atomaut onboard       set up this machine",
+    "  atomaut doctor        check everything works",
     "",
   ].join("\n");
   const coloured = installOnTerminal(home, withBin, repo, { AGENT_ORG_COREPACK: corepack });
@@ -317,14 +317,14 @@ test("on a terminal the report is the ticket's example, in colour, and NO_COLOR 
   assert.equal(plainColour.stdout.replaceAll("\r", ""), expected);
 });
 
-test("on a terminal a failure marks the failed step, says agent-org was not installed, then the reasons and the fix commands, indented", { skip: !SCRIPT_IS_UTIL_LINUX && "util-linux `script` gives a pseudo-terminal; this machine's `script` is not that one" }, () => {
+test("on a terminal a failure marks the failed step, says atomaut was not installed, then the reasons and the fix commands, indented", { skip: !SCRIPT_IS_UTIL_LINUX && "util-linux `script` gives a pseudo-terminal; this machine's `script` is not that one" }, () => {
   const { root, home, repo } = fixture();
   const result = installOnTerminal(home, `${oldNodeDir(root)}:${toolsDir(root)}`, repo);
   assert.equal(result.status, 1);
   const text = shown(result.stdout);
-  assert.equal(text.startsWith("Installing agent-org\n\n  ✗ Check what agent-org needs\n\nagent-org was not installed.\n\n  Node.js 24 or newer is needed, and node is v22.11.0."), true, text);
+  assert.equal(text.startsWith("Installing atomaut\n\n  ✗ Check what atomaut needs\n\natomaut was not installed.\n\n  Node.js 24 or newer is needed, and node is v22.11.0."), true, text);
   assert.match(text, /\n {2}pnpm 10\.34\.5 cannot run: .* To fix it, run one of:\n {4}npm install -g corepack\n {4}brew install corepack\n\n {2}Nothing was changed\.\n$/);
-  assert.equal(text.includes("agent-org install FAILED"), false, "the plain form's last line is not on a terminal");
+  assert.equal(text.includes("atomaut install FAILED"), false, "the plain form's last line is not on a terminal");
   assert.equal(result.stdout.includes(`${ESCAPE}31m`), true, "red mark and outcome");
 });
 
@@ -332,8 +332,8 @@ test("a step that fails under set -e still ends with the FAILED line, and the fa
   const { root, home, path } = fixture();
   const result = install(home, path, join(root, "no-such-repository.git"));
   assert.equal(result.status, 128);
-  assert.match(result.stdout, /^ {2}FAILED Download agent-org$/m);
-  assert.equal(lastLine(result.stdout), "agent-org install FAILED: a step failed; the message above says why. Nothing is installed yet.");
+  assert.match(result.stdout, /^ {2}FAILED Download atomaut$/m);
+  assert.equal(lastLine(result.stdout), "atomaut install FAILED: a step failed; the message above says why. Nothing is installed yet.");
   assert.equal(result.stdout.includes(ESCAPE), false);
 });
 
@@ -346,7 +346,7 @@ test("the mirror, the versions folder and the current link appear only with --ve
   rmSync(join(home, ".agent-org"), { recursive: true, force: true });
   const loud = install(home, `${join(home, ".local", "bin")}:${path}`, repo, ["--verbose"]);
   assert.equal(loud.status, 0, loud.stdout + loud.stderr);
-  const internals = [/cloned .* into ~\/\.agent-org\/tool\/repo\.git/, /built into ~\/\.agent-org\/tool\/versions\/v0\.10\.0/, /~\/\.agent-org\/tool\/current names versions\/v0\.10\.0/, /^ {2}ok Checked what agent-org needs$/m];
+  const internals = [/cloned .* into ~\/\.agent-org\/tool\/repo\.git/, /built into ~\/\.agent-org\/tool\/versions\/v0\.10\.0/, /~\/\.agent-org\/tool\/current names versions\/v0\.10\.0/, /^ {2}ok Checked what atomaut needs$/m];
   for (const internal of internals) assert.match(loud.stdout, internal);
 });
 
@@ -355,7 +355,7 @@ test("--help prints the usage and no report", () => {
   const result = install(home, path, repo, ["--help"]);
   assert.equal(result.status, 0);
   assert.match(result.stdout, /^Usage: install\.sh \[--version vX\.Y\.Z\] \[--verbose\]/);
-  assert.doesNotMatch(result.stdout, /Installing agent-org|install OK|FAILED/);
+  assert.doesNotMatch(result.stdout, /Installing atomaut|install OK|FAILED/);
 });
 
 // A11-191: a release that ships a UI build has it downloaded from its GitHub Release, checked against its checksum, and unpacked into its version folder before current moves.
@@ -454,7 +454,7 @@ function install(home: string, path: string, repo: string, args: string[] = [], 
 }
 
 const versionsOf = (home: string) => readdirSync(join(home, ".agent-org", "tool", "versions")).toSorted();
-const LAUNCHER_AT = "~/.local/bin/agent-org";
+const LAUNCHER_AT = "~/.local/bin/atomaut";
 
 test("a release that ships a UI build has it downloaded, checked and unpacked into its folder before current moves, and the report has the step", async () => {
   const { root, home, repo, path, server, env } = await withEarlierInstall();
@@ -462,17 +462,17 @@ test("a release that ships a UI build has it downloaded, checked and unpacked in
   const result = install(home, `${join(home, ".local", "bin")}:${path}`, repo, [], env);
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.equal(result.stdout, [
-    "Installing agent-org",
+    "Installing atomaut",
     "",
-    "  ok Downloaded agent-org v0.13.0",
+    "  ok Downloaded atomaut v0.13.0",
     "  ok Downloaded its UI build",
-    `  ok Added the agent-org command  (${LAUNCHER_AT})`,
+    `  ok Added the atomaut command  (${LAUNCHER_AT})`,
     "",
-    `agent-org install OK: v0.13.0 installed, command at ${LAUNCHER_AT}`,
+    `atomaut install OK: v0.13.0 installed, command at ${LAUNCHER_AT}`,
     "",
     "Next:",
-    "  agent-org onboard     set up this machine",
-    "  agent-org doctor      check everything works",
+    "  atomaut onboard       set up this machine",
+    "  atomaut doctor        check everything works",
     "",
   ].join("\n"));
   const folder = join(home, ".agent-org", "tool", "versions", "v0.13.0");
@@ -481,7 +481,7 @@ test("a release that ships a UI build has it downloaded, checked and unpacked in
   assert.equal(currentOf(home), join("versions", "v0.13.0"));
   assert.deepEqual(versionsOf(home), ["v0.13.0", "v0.2.0"], "no .partial and no staging folder is left");
   assert.deepEqual(readdirSync(folder).toSorted(), ["package.json", "src", "ui-build"]);
-  assert.deepEqual(server.requests(), ["/v0.13.0/agent-org-ui-v0.13.0.tar.gz.sha256", "/v0.13.0/agent-org-ui-v0.13.0.tar.gz"]);
+  assert.deepEqual(server.requests(), ["/v0.13.0/atomaut-ui-v0.13.0.tar.gz.sha256", "/v0.13.0/atomaut-ui-v0.13.0.tar.gz"]);
 });
 
 test("--verbose adds the asset's address and the verified checksum under the UI step", async () => {
@@ -491,7 +491,7 @@ test("--verbose adds the asset's address and the verified checksum under the UI 
   const digest = readFileSync(checksum, "utf8").split(" ")[0];
   const result = install(home, path, repo, ["--version", "v0.13.0", "--verbose"], env);
   assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.match(result.stdout, new RegExp(`^ {2}ok Downloaded its UI build\\n {6}downloading ${server.url}/v0\\.13\\.0/agent-org-ui-v0\\.13\\.0\\.tar\\.gz\\.sha256\\n {6}downloading .*\\.tar\\.gz\\n {6}checksum ${digest} verified$`, "m"));
+  assert.match(result.stdout, new RegExp(`^ {2}ok Downloaded its UI build\\n {6}downloading ${server.url}/v0\\.13\\.0/atomaut-ui-v0\\.13\\.0\\.tar\\.gz\\.sha256\\n {6}downloading .*\\.tar\\.gz\\n {6}checksum ${digest} verified$`, "m"));
 });
 
 test("a release before the marker installs exactly as it did: no UI step, and not one request reaches GitHub", async () => {
@@ -508,7 +508,7 @@ test("a release whose UI build is not attached yet fails with the FAILED line, s
   const result = install(home, path, repo, [], env);
   assert.equal(result.status, 1);
   assert.match(result.stdout, /^ {2}FAILED Download its UI build$/m);
-  assert.equal(lastLine(result.stdout), "agent-org install FAILED: v0.13.0 has not attached its UI build yet (CI attaches it a few minutes after the release), so current stays where it was. Run this again in a few minutes. Its download was kept in ~/.agent-org/tool, so the next run is faster. Your earlier install, v0.2.0, still works.");
+  assert.equal(lastLine(result.stdout), "atomaut install FAILED: v0.13.0 has not attached its UI build yet (CI attaches it a few minutes after the release), so current stays where it was. Run this again in a few minutes. Its download was kept in ~/.agent-org/tool, so the next run is faster. Your earlier install, v0.2.0, still works.");
   assert.equal(currentOf(home), join("versions", "v0.2.0"));
   assert.match(launch(home, path), /^fixture v0\.2\.0 /);
   assert.deepEqual(versionsOf(home), ["v0.2.0"], "no folder for v0.13.0, finished or half");
@@ -517,10 +517,10 @@ test("a release whose UI build is not attached yet fails with the FAILED line, s
 test("a checksum that does not match fails the install, names it, and leaves current where it was", async () => {
   const { root, home, repo, path, server, env } = await withEarlierInstall();
   const { checksum } = publishUiAsset(server.root, "v0.13.0", uiDist(root, "thirteen"));
-  writeFileSync(checksum, `${"0".repeat(64)}  agent-org-ui-v0.13.0.tar.gz\n`);
+  writeFileSync(checksum, `${"0".repeat(64)}  atomaut-ui-v0.13.0.tar.gz\n`);
   const result = install(home, path, repo, [], env);
   assert.equal(result.status, 1);
-  assert.equal(lastLine(result.stdout), "agent-org install FAILED: the UI build of v0.13.0 did not match its checksum, so current stays where it was. Run this again in a few minutes. Its download was kept in ~/.agent-org/tool, so the next run is faster. Your earlier install, v0.2.0, still works.");
+  assert.equal(lastLine(result.stdout), "atomaut install FAILED: the UI build of v0.13.0 did not match its checksum, so current stays where it was. Run this again in a few minutes. Its download was kept in ~/.agent-org/tool, so the next run is faster. Your earlier install, v0.2.0, still works.");
   assert.equal(currentOf(home), join("versions", "v0.2.0"));
   assert.deepEqual(versionsOf(home), ["v0.2.0"]);
   publishUiAsset(server.root, "v0.13.0", uiDist(root, "thirteen"));
@@ -546,7 +546,7 @@ test("a download that cannot reach the server fails the install naming curl's wo
   uiRelease(root, repo);
   const unreachable = install(home, path, repo, ["--version", "v0.13.0"], { AGENT_ORG_RELEASES_URL: "http://127.0.0.1:1/dl" });
   assert.equal(unreachable.status, 1);
-  assert.match(unreachable.stdout, /^ {2}the UI build of v0\.13\.0 could not be downloaded from http:\/\/127\.0\.0\.1:1\/dl\/v0\.13\.0\/agent-org-ui-v0\.13\.0\.tar\.gz\.sha256 \(.*\), so current stays where it was\./m);
+  assert.match(unreachable.stdout, /^ {2}the UI build of v0\.13\.0 could not be downloaded from http:\/\/127\.0\.0\.1:1\/dl\/v0\.13\.0\/atomaut-ui-v0\.13\.0\.tar\.gz\.sha256 \(.*\), so current stays where it was\./m);
   const elsewhere = install(home, path, repo, ["--version", "v0.13.0"]);
   assert.equal(elsewhere.status, 1);
   assert.match(elsewhere.stdout, /the UI build of v0\.13\.0 cannot be fetched: .* is not a GitHub URL, so current stays where it was\. Set AGENT_ORG_RELEASES_URL to where its releases are downloaded from, then run this again/);
@@ -589,7 +589,7 @@ test("running it again on the release that is current completes a missing build,
   rmSync(join(server.root, "v0.13.0"), { recursive: true });
   const warned = install(home, path, repo, ["--version", "v0.13.0"], env);
   assert.equal(warned.status, 0, "stopping would change nothing: it is current already");
-  assert.match(warned.stdout, /^agent-org v0\.13\.0 is current, but its UI build could not be fetched: v0\.13\.0 has not attached its UI build yet .*\. \/ shows the missing-build page until agent-org update fetches it\.$/m);
+  assert.match(warned.stdout, /^atomaut v0\.13\.0 is current, but its UI build could not be fetched: v0\.13\.0 has not attached its UI build yet .*\. \/ shows the missing-build page until atomaut update fetches it\.$/m);
   assert.equal(existsSync(join(folder, "ui-build")), false);
 });
 
@@ -602,7 +602,7 @@ test("curl is checked in preflight with the other tools, before anything is writ
   const result = install(home, `${stub(root, "default-npm", "npm")}:${withoutCurl}`, repo);
   assert.equal(result.status, 1);
   assert.match(result.stdout, /^ {2}curl is not installed, and a release's UI build is downloaded with it\./m);
-  assert.match(result.stdout, /^ {2}FAILED Check what agent-org needs$/m);
+  assert.match(result.stdout, /^ {2}FAILED Check what atomaut needs$/m);
   assert.equal(existsSync(join(home, ".agent-org")), false, "preflight ran before the first mkdir");
 });
 
@@ -612,8 +612,8 @@ test("on a terminal the UI step has the mark and the colour of the others", { sk
   publishUiAsset(server.root, "v0.13.0", uiDist(root, "thirteen"));
   const result = installOnTerminal(home, `${join(home, ".local", "bin")}:${path}`, repo, env);
   assert.equal(result.status, 0, result.stdout);
-  assert.equal(shown(result.stdout), ["Installing agent-org", "", "  ✓ Downloaded agent-org v0.13.0", "  ✓ Downloaded its UI build", `  ✓ Added the agent-org command  (${LAUNCHER_AT})`, "", "agent-org v0.13.0 is installed.", "", "Next:",
-    "  agent-org onboard     set up this machine", "  agent-org doctor      check everything works", ""].join("\n"));
+  assert.equal(shown(result.stdout), ["Installing atomaut", "", "  ✓ Downloaded atomaut v0.13.0", "  ✓ Downloaded its UI build", `  ✓ Added the atomaut command  (${LAUNCHER_AT})`, "", "atomaut v0.13.0 is installed.", "", "Next:",
+    "  atomaut onboard     set up this machine", "  atomaut doctor      check everything works", ""].join("\n"));
   assert.equal(result.stdout.includes(`${ESCAPE}32m`), true);
 });
 
@@ -637,8 +637,8 @@ test("A11-223: with no herdr on PATH install.sh still ends OK, and notes that on
   const result = install(home, path, repo);
   assert.equal(result.status, 0, result.stdout + result.stderr);
   const notes = result.stdout.split("\n").filter((line) => line.includes("herdr"));
-  assert.deepEqual(notes, ["herdr is not installed. agent-org onboard installs herdr 0.9.3, which runs every worker's terminal."]);
-  assert.match(result.stdout, /^agent-org install OK: v0\.10\.0 installed/m, "the outcome is the install's own");
+  assert.deepEqual(notes, ["herdr is not installed. atomaut onboard installs herdr 0.9.3, which runs every worker's terminal."]);
+  assert.match(result.stdout, /^atomaut install OK: v0\.10\.0 installed/m, "the outcome is the install's own");
   assert.ok(result.stdout.indexOf("herdr is not installed") < result.stdout.indexOf("is not on your PATH"), "the notes come before the PATH line, between the steps and the outcome");
 });
 

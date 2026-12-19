@@ -51,7 +51,7 @@ const feedback = (names: readonly string[], files: readonly string[] = ["src/tic
   mergeable: true, head: HEAD, approvedAtHead: false, base: "main", files, filesComplete: true, ...over,
 });
 /** The check run's own entry (A11-177's): a required `gate` red over a job of the old org, whose paths are agent-org's `src/ticket-mode/`. */
-const own = (key = "A11-177", paths: readonly string[] = ["agent-org:src/ticket-mode/"], url = OWN_URL) =>
+const own = (key = "A11-177", paths: readonly string[] = ["atomaut:src/ticket-mode/"], url = OWN_URL) =>
   ({ ticket: { key }, paths, phase: "finished", outcome: { kind: "reviewed", prs: [{ repo: "agent-org", url }] }, pullStates: { [url]: "open" } }) as unknown as Entry;
 
 /** What a pass reads of the checks red where the run cannot mend them (A11-215): `names` fail on the default branch, and `mainPassing` are the ones it reports passing (null: a host of 1.14, which cannot say); `mainPending` are the ones whose newest run there has not concluded (null: the host does not say, so a check in neither list is taken to be running). */
@@ -80,7 +80,7 @@ test("A11-179: a check that fails on the default branch too starts no round and 
 test("A11-179: a check red on another run's pull request in the same repository that changes none of this run's plan paths is not this run's, and one that touches them is", async () => {
   const { ctx } = world({ [job(1)]: TEST_FAILED });
   const mine = own();
-  const other = (files: readonly string[], over: Partial<PullFeedback> = {}) => ({ entry: own("A11-150", ["agent-org:src/other/"], OTHER_URL), open: [{ url: OTHER_URL, read: feedback(["suite"], files, over) }] });
+  const other = (files: readonly string[], over: Partial<PullFeedback> = {}) => ({ entry: own("A11-150", ["atomaut:src/other/"], OTHER_URL), open: [{ url: OTHER_URL, read: feedback(["suite"], files, over) }] });
   const answer = (outside: ReturnType<typeof other>) =>
     answerAfterRerun(ctx, mine, [{ url: OWN_URL, read: feedback(["suite"]) }], foreignRedsOf(ctx, [{ entry: mine, open: [{ url: OWN_URL, read: feedback(["suite"]) }] }, outside]));
   assert.deepEqual((await answer(other(["src/other/thing.ts"]))).heads[OWN_URL]?.step, "not-ours", "the same check is red where this run's files are not");
@@ -89,7 +89,7 @@ test("A11-179: a check red on another run's pull request in the same repository 
   const noPaths = own("A11-177", []);
   const free = await answerAfterRerun(ctx, noPaths, [{ url: OWN_URL, read: feedback(["suite"]) }], foreignRedsOf(ctx, [{ entry: noPaths, open: [{ url: OWN_URL, read: feedback(["suite"]) }] }, other(["src/other/thing.ts"])]));
   assert.equal(free.heads[OWN_URL]?.step, "round", "a run whose plan declares no paths has no region to compare with");
-  const elsewhere = { entry: own("A11-150", ["agent-org:src/other/"], "https://github.com/a11ign/control/pull/9"), open: [{ url: "https://github.com/a11ign/control/pull/9", read: feedback(["suite"], ["src/other/thing.ts"]) }] };
+  const elsewhere = { entry: own("A11-150", ["atomaut:src/other/"], "https://github.com/a11ign/control/pull/9"), open: [{ url: "https://github.com/a11ign/control/pull/9", read: feedback(["suite"], ["src/other/thing.ts"]) }] };
   assert.equal((await answer(elsewhere)).heads[OWN_URL]?.step, "round", "a pull request of another repository says nothing of it");
   const mineAgain = foreignRedsOf(ctx, [{ entry: mine, open: [{ url: OWN_URL, read: feedback(["suite"]) }] }]);
   assert.deepEqual([...(await mineAgain(mine, OWN_URL)).names], [], "a run's own pull request is not another's");
@@ -98,7 +98,7 @@ test("A11-179: a check red on another run's pull request in the same repository 
 test("A11-429: a check main reports passing is the run's own even when other runs' pull requests fail it too, so a batch that failed one check together does not hold itself for ever", async () => {
   const { ctx, host } = world({ [job(1)]: TEST_FAILED });
   const mine = own();
-  const other = { entry: own("A11-150", ["agent-org:src/other/"], OTHER_URL), open: [{ url: OTHER_URL, read: feedback(["ui"], ["src/other/thing.ts"]) }] };
+  const other = { entry: own("A11-150", ["atomaut:src/other/"], OTHER_URL), open: [{ url: OTHER_URL, read: feedback(["ui"], ["src/other/thing.ts"]) }] };
   const answer = () => answerAfterRerun(ctx, mine, [{ url: OWN_URL, read: feedback(["ui"]) }], foreignRedsOf(ctx, [{ entry: mine, open: [{ url: OWN_URL, read: feedback(["ui"]) }] }, other]));
   host.seedDefaultBranch("a11ign/agent-org", [], { passing: ["ui"] });
   assert.equal((await answer()).heads[OWN_URL]?.step, "round", "main passes ui: the other pull request's failure is no evidence, and the run gets its round");
@@ -153,7 +153,7 @@ test("A11-179: a check red elsewhere is looked at again on every watch: the log 
 test("A11-179: a run sequenced with another on purpose, as its blocker or its dependent, is not told a failure is not its own because the other's pull request fails it too", async () => {
   const { ctx } = world({ [job(1)]: TEST_FAILED });
   const mine = { ...own(), blockers: [{ key: "A11-150" }] } as unknown as Entry;
-  const stacked = { entry: own("A11-150", ["agent-org:src/other/"], OTHER_URL), open: [{ url: OTHER_URL, read: feedback(["suite"], ["src/other/thing.ts"]) }] };
+  const stacked = { entry: own("A11-150", ["atomaut:src/other/"], OTHER_URL), open: [{ url: OTHER_URL, read: feedback(["suite"], ["src/other/thing.ts"]) }] };
   const answer = (self: Entry, other: typeof stacked) => answerAfterRerun(ctx, self, [{ url: OWN_URL, read: feedback(["suite"]) }], foreignRedsOf(ctx, [{ entry: self, open: [{ url: OWN_URL, read: feedback(["suite"]) }] }, other]));
   assert.equal((await answer(own(), stacked)).heads[OWN_URL]?.step, "not-ours", "an independent run's failure of the same check is read as not this run's");
   assert.equal((await answer(mine, stacked)).heads[OWN_URL]?.step, "round", "a run stacked on the other runs its checks over its code: the other's failure is its own");
@@ -205,7 +205,7 @@ test("A11-215: a check red on main is recorded as waited on main; one red only o
   host.seedDefaultBranch("a11ign/agent-org", ["ui"], { passing: ["typecheck"] });
   const mine = own();
   const read = feedback(["ui", "lint"]);
-  const elsewhere = { entry: own("A11-150", ["agent-org:src/other/"], OTHER_URL), open: [{ url: OTHER_URL, read: feedback(["lint"], ["src/other/thing.ts"]) }] };
+  const elsewhere = { entry: own("A11-150", ["atomaut:src/other/"], OTHER_URL), open: [{ url: OTHER_URL, read: feedback(["lint"], ["src/other/thing.ts"]) }] };
   const reds = foreignRedsOf(ctx, [{ entry: mine, open: [{ url: OWN_URL, read }] }, elsewhere]);
   assert.deepEqual([[...(await reds(mine, OWN_URL)).names], [...(await reds(mine, OWN_URL)).onMain], [...(await reds(mine, OWN_URL)).mainPassing!]], [["ui", "lint"], ["ui"], ["typecheck"]], "main's reading is kept apart from the other run's red check");
   const answer = await answerChecks(ctx, mine, [{ url: OWN_URL, read }], reds);

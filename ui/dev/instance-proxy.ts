@@ -67,7 +67,7 @@ async function forwardTo(target: Instance, call: Call): Promise<void> {
   } catch (err) {
     // The instance may have restarted on another port, with another key: the next call reads it again.
     call.forget();
-    answerJson(call.res, BAD_GATEWAY, { error: `cannot reach the instance at ${LOCALHOST}:${target.port}: ${(err as Error).message}. Is agent-org ticket:serve running?` });
+    answerJson(call.res, BAD_GATEWAY, { error: `cannot reach the instance at ${LOCALHOST}:${target.port}: ${(err as Error).message}. Is atomaut ticket:serve running?` });
   }
 }
 

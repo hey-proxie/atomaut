@@ -26,7 +26,7 @@ test("A11-509: the stalling-commands section, and so the worker brief, carries t
 });
 
 test("HEY-143: every brief's section says heavy parallel commands are sized and run by the budget, and no brief names a memory cap", () => {
-  const line = "**Heavy parallel commands** (readings, browser pools, test matrices, builds, anything that starts many processes): run `agent-org budget` first and size the pool from its answer, never from a fixed number. Run the command as `agent-org budget run --name=<what it is> -- <command>`, which waits until the host can take it, gives it `$AGENT_ORG_BUDGET_JOBS` and `$AGENT_ORG_BUDGET_MEMORY`, and returns its share when it ends. Between batches, ask again and resize. Under memory pressure the board may freeze your run until the host is calm. That is not a failure: carry on when it thaws.";
+  const line = "**Heavy parallel commands** (readings, browser pools, test matrices, builds, anything that starts many processes): run `atomaut budget` first and size the pool from its answer, never from a fixed number. Run the command as `atomaut budget run --name=<what it is> -- <command>`, which waits until the host can take it, gives it `$AGENT_ORG_BUDGET_JOBS` and `$AGENT_ORG_BUDGET_MEMORY`, and returns its share when it ends. Between batches, ask again and resize. Under memory pressure the board may freeze your run until the host is calm. That is not a failure: carry on when it thaws.";
   assert.ok(STALLING_COMMANDS.includes(`\n\n${line}\n\n`), "the section says it, and goes on to the searches line");
   const work = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones: { "agent-org": "/work/agent-org" }, worktreeCommand: "w", prOpenCommand: "pr:open" });
   assert.ok(work.includes(line), "the worker brief says it");
@@ -37,7 +37,7 @@ test("HEY-159: every brief's section tells a worker to search inside its own wor
   assert.ok(!SEARCHES_LINE.includes("\n"), "one line");
   assert.match(SEARCHES_LINE, /^\*\*Searches\*\*: search inside your own worktree, never the folder that holds the clones, the worktree root or your home\./);
   assert.ok(SEARCHES_LINE.includes("`results/`, `captures/`, `*.har`"));
-  assert.ok(SEARCHES_LINE.includes("`agent-org budget run`"));
+  assert.ok(SEARCHES_LINE.includes("`atomaut budget run`"));
   assert.ok(STALLING_COMMANDS.endsWith(`\n\n${SEARCHES_LINE}`));
   const work = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones: { "agent-org": "/work/agent-org" }, worktreeCommand: "w", prOpenCommand: "pr:open" });
   assert.ok(work.includes(SEARCHES_LINE), "the worker brief says it");

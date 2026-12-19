@@ -65,7 +65,7 @@ test("without confirm: true it is refused before the queue is read", async () =>
 testEach("a board whose live runs cannot be told refuses the restart, and restarts nothing", [
   { name: "a queue that cannot be read", routes: {}, why: "the board's queue cannot be read \\(no route GET \\/api\\/queue\\)" },
   { name: "an older board, whose entries alone do not show writer or publish runs", routes: { "GET /api/queue": { entries: [], max: 3 } },
-    why: "the board's queue does not list its live runs \\(it runs an agent-org older than this one\\)" },
+    why: "the board's queue does not list its live runs \\(it runs an atomaut older than this one\\)" },
 ], async ({ routes, why }) => {
   const host = services();
   const { text, isError } = await restartWith(routes, host).tool.call({ confirm: true });

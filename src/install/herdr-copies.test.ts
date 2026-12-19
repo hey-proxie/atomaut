@@ -136,7 +136,7 @@ test("HEY-87: an installations folder that is there and cannot be read is unread
   assert.deepEqual(rows.map(({ name }) => name), ["herdr plugin installations"], "no `no plugin copy waits` row for a folder that was not read");
   assert.deepEqual([rows[0].ok, rows[0].warning, "repair" in rows[0]], [true, true, false]);
   assert.equal(rows[0].detail, `${herdr.installations} (EACCES) cannot be read, so the plugin copies in it are not counted`);
-  assert.equal(rows[0].fix, `make ${herdr.installations} readable by the account that runs agent-org, then run \`agent-org doctor\` again`);
+  assert.equal(rows[0].fix, `make ${herdr.installations} readable by the account that runs atomaut, then run \`atomaut doctor\` again`);
 });
 
 test("HEY-87: a plugin folder that cannot be read is said beside the count of the rest, and a missing folder is not unreadable", () => {
@@ -220,7 +220,7 @@ const copiesOf = (count: number, bytes: number | null, untracked = 0): HerdrCopi
   unreadable: [],
 });
 
-const FIX = "at a quiet moment, with no live run on the board, run `agent-org stop herdr` then `agent-org start herdr`: herdr frees every copy nothing uses when it starts (every pane restarts once)";
+const FIX = "at a quiet moment, with no live run on the board, run `atomaut stop herdr` then `atomaut start herdr`: herdr frees every copy nothing uses when it starts (every pane restarts once)";
 
 test("HEY-87: nothing left is an ok row with no fix", () => {
   assert.deepEqual(herdrCopiesChecks(copiesOf(0, 0)), [{ name: "herdr plugin copies", ok: true, detail: "no plugin copy waits for herdr to free it", fix: null }]);

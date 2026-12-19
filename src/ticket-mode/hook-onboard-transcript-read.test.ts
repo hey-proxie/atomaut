@@ -17,7 +17,7 @@ const REFUSED = [
 
 test("HEY-18: `onboard:transcript <dir>` is let through", () => {
   for (const { name, options } of RUNS) {
-    for (const command of ["agent-org onboard:transcript /tmp/x", "~/.agent-org/tool/current/bin/agent-org onboard:transcript out"]) {
+    for (const command of ["atomaut onboard:transcript /tmp/x", "~/.agent-org/tool/current/bin/agent-org onboard:transcript out"]) {
       assert.equal(toolVerdict("Bash", { command }, options).code, 0, `${name}: ${command}`);
     }
   }

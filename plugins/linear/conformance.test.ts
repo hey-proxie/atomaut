@@ -168,6 +168,6 @@ test("the Linear plugin passes the tracker contract suite, every check of it tha
   assert.ok(["activeTicketCount answers a count, and a limit or null", "closedTickets lists closed tickets that closed before the time asked, each with its open sub-issues counted",
     "archive of a closed ticket leaves it read by key and out of the closed list, and archiving it again is no error"].every((check) => result.passed.includes(check)), "contract 1.11's upkeep passes (A11-535)");
   assert.equal(world.held.get("TST-3")?.archivedAt, "2026-12-05T12:00:00.000Z", "the suite's archive archived the closed ticket in the recorded workspace");
-  assert.deepEqual(world.held.get("TST-1")?.comments.map(({ body }) => body).filter((body) => body.startsWith("agent-org: claimed")), ["agent-org: claimed by conformance.a", "agent-org: claimed by conformance.b"], "the repeated claim wrote no comment");
+  assert.deepEqual(world.held.get("TST-1")?.comments.map(({ body }) => body).filter((body) => body.startsWith("atomaut: claimed")), ["atomaut: claimed by conformance.a", "atomaut: claimed by conformance.b"], "the repeated claim wrote no comment");
   assert.equal(world.held.get("TST-1")?.state, "Done", "the suite's complete moved the ticket in the recorded workspace");
 });

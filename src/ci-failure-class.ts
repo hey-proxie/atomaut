@@ -241,7 +241,7 @@ export function classNote(decision: CiFailureDecision): string {
   return `${classLine(decision)}. ${ROUTE_WORDS[decision.route]}`;
 }
 
-// A FAILURE SHARED BY MANY PULL REQUESTS IS ONE INCIDENT (a11ign#5008). The four classes above are PER pull request, so the same broken setup step (#4988: the agent-org tool install) woke
+// A FAILURE SHARED BY MANY PULL REQUESTS IS ONE INCIDENT (a11ign#5008). The four classes above are PER pull request, so the same broken setup step (#4988: the atomaut tool install) woke
 // every red PR's worker and two of them diagnosed it separately; and when its fix merged nothing re-ran the red PRs, because a re-run tests the OLD merge commit.
 //
 //   1. {@link holdSharedFailures}: red orders whose failing check, failing step and first error line MATCH across two or more open PRs are HELD -- nothing is written, as
@@ -265,7 +265,7 @@ const MAX_SIGNATURE_READS = 12;
 const MAX_INCIDENT_ROWS = 20;
 /** The runner's own steps: a failure here is never the PR's diff, so ONE PR in one is enough. */
 const RUNNER_SETUP_STEP = /^(set up job|initialize containers|complete job|checkout|run actions\/checkout)/i;
-/** Plus the steps that fetch what the PR did not write (the agent-org tool install, #4988): two PRs failing one of these the same way share it. */
+/** Plus the steps that fetch what the PR did not write (the atomaut tool install, #4988): two PRs failing one of these the same way share it. */
 const SETUP_STEP = /^(set up|setup|install|initialize containers|complete job|post |checkout|run actions\/|download|restore|cache)/i;
 /** The roll-up job reports OTHER jobs' results, so its failure is every failure's echo: it names no cause (#5098). By name, by step, and by the line its script prints. */
 const AGGREGATOR_CHECK = /(^|[\s/])gate$/i;

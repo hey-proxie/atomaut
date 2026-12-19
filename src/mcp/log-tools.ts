@@ -1,5 +1,5 @@
 // @ts-check
-// module: `agent-org mcp`'s board_log (A11-478) -- the board's own log lines, the instance's and the watchdog's, without journalctl
+// module: `atomaut mcp`'s board_log (A11-478) -- the board's own log lines, the instance's and the watchdog's, without journalctl
 //
 // WHY THE BOARD DOES WHAT IT DOES. On 2026-12-04 why nothing started (`fill: 4 queued, and the host's load is past its 16 cores`) and the watchdog's restart were only in the user journal, read over ssh. `board_log` reads
 // them through the board's `GET /api/board-log` (`board-log-route.ts`): the board reads its own journal, and this server reads nothing of the host. CONCISE BY DEFAULT: a head line, then one line per log line,

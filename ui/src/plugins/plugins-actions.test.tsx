@@ -57,7 +57,7 @@ describe("disable and enable", () => {
   it("says that a disabled plugin keeps its settings, with the command that enables it", async () => {
     await pageOn({ plugins: standWith(WITH_SLACK) });
     opened("Publisher");
-    expect(within(card("Publisher")).getByText(/Disabled plugins keep their settings, for/).textContent).toContain("agent-org plugin enable slack");
+    expect(within(card("Publisher")).getByText(/Disabled plugins keep their settings, for/).textContent).toContain("atomaut plugin enable slack");
   });
 });
 
@@ -134,7 +134,7 @@ describe("switching a concern's plugin", () => {
     const { dialog, fetchWith } = await switching();
     fireEvent.click(within(dialog).getByRole("button", { name: "Switch" }));
     await waitFor(() => expect(actions(fetchWith)).toEqual([{ action: "install", name: "local", base: "base-1", confirmed: true }]));
-    await waitFor(() => expect(within(card("Exposure")).getByText(/Switching runs/).textContent).toBe("Switching runs agent-org plugin enable local and needs a restart."));
+    await waitFor(() => expect(within(card("Exposure")).getByText(/Switching runs/).textContent).toBe("Switching runs atomaut plugin enable local and needs a restart."));
   });
 });
 
@@ -225,7 +225,7 @@ describe("a change that follows another", () => {
 });
 
 describe("the page with a Claude plugin around it", () => {
-  it("keeps its own Claude plugin out of the agent-org actions", async () => {
+  it("keeps its own Claude plugin out of the atomaut actions", async () => {
     const { fetchWith } = await pageOn({ plugins: pluginsOf({ answer: () => answerOf({ host: WITH_SLACK, claude: { readable: true, plugins: [a11ign()] } }) }) });
     expect(actions(fetchWith)).toEqual([]);
   });

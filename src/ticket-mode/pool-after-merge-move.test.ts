@@ -24,12 +24,12 @@ import { descriptionHash } from "./ticket-read.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
 
 const KEY = "NBF-1";
-const RELEASE_LINE = "A real macOS `agent-org update` installing the UI build is quoted.";
+const RELEASE_LINE = "A real macOS `atomaut update` installing the UI build is quoted.";
 /** A11-266's Done-when as it was planned: a Before-merge line that only a published release can meet. */
 const DESCRIPTION = ["Fix the update.", "", "## Done-when", "", "### Before merge", "", "* The tests above pass.", `* ${RELEASE_LINE}`, "", "### After merge", "", "* None.", ""].join("\n");
 const OTHER = "NBF-2";
-const NO_MOVE_PLAN = "# Fit\n\n## Paths\n\n- `agent-org:src/fit.ts`\n";
-const planMoving = (bullet: string): string => `# Fit\n\n${MOVED_HEADING}\n\n${bullet}\n\n## Paths\n\n- \`agent-org:src/fit.ts\`\n`;
+const NO_MOVE_PLAN = "# Fit\n\n## Paths\n\n- `atomaut:src/fit.ts`\n";
+const planMoving = (bullet: string): string => `# Fit\n\n${MOVED_HEADING}\n\n${bullet}\n\n## Paths\n\n- \`atomaut:src/fit.ts\`\n`;
 const RELEASE_MOVE = `- \`\`${RELEASE_LINE}\`\` — release — Chairman session`;
 /** The pool's clock starts an hour ahead of the real one, so an outcome file the test writes now is older than a run that ends on it, as a worker's is on a real clock. */
 const HOUR_MS = 3_600_000;

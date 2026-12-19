@@ -1,5 +1,5 @@
 // @ts-check
-// module: `agent-org mcp`'s pair_code (A11-480) -- a one-time code that pairs a browser with this board's page, with the address of the page it is for
+// module: `atomaut mcp`'s pair_code (A11-480) -- a one-time code that pairs a browser with this board's page, with the address of the page it is for
 //
 // THE CODE NAMES ITS BOARD. On 2026-12-04 pairing a browser meant `POST /api/pair-code` with the board key over ssh, and the person typed the first code into a different board. `pair_code` makes two calls, both to the
 // instance's own routes, and reads nothing of the host itself: first the board's `GET /api/page-address` (`page-address-route.ts`), the address the exposure serves the page on; then the page's own

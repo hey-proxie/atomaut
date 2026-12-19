@@ -4,7 +4,7 @@
 // board's line), and nothing compared it to anything.
 //
 // THREE READINGS, EACH AN INDEPENDENT FACT ABOUT A RUNNER, compared with ONE newest release tag read from the tool's REMOTE (the checkout may itself be behind):
-//   tool       the release tag the host's `tool` checkout sits at (or "at no release" and its commit): what the tick, the units and `agent-org <cmd>` run.
+//   tool       the release tag the host's `tool` checkout sits at (or "at no release" and its commit): what the tick, the units and `atomaut <cmd>` run.
 //   worktree   for each worktree of each declared project, the `version` `node_modules/agent-org/package.json` resolves to through the symlink a worktree's
 //              `node_modules` is, or none. Before the removal row (#3534) that reads `0.7.8` everywhere; after it, none, and a copy that RETURNS is the signal.
 //   ci         the version the last completed `ci.yml` run on `main` ran: the lockfile's at that run's commit, else the line the resolver step printed.
@@ -165,7 +165,7 @@ async function main() {
   const host = homeHostConfig();
   if (host.tool === undefined) {
     // a host that declares no tool has no tool checkout to compare: not asked, which `--json` says so the tick does not read it as a clear
-    process.stdout.write(process.argv.includes("--json") ? `${JSON.stringify({ asked: false })}\n` : "agent-org versions: NOT CHECKED -- this host declares no `tool`.\n");
+    process.stdout.write(process.argv.includes("--json") ? `${JSON.stringify({ asked: false })}\n` : "atomaut versions: NOT CHECKED -- this host declares no `tool`.\n");
     return;
   }
   const now = Date.now();
@@ -364,7 +364,7 @@ export function readToolCheckout({ tool }: { tool: string; }, { git = gitIn(tool
 }
 
 /**
- * READING 1 ON A HOST THAT RUNS THE INSTALLED TOOL: the version folder `link` (`<tool>/current`) resolves to. Every unit and the launcher run it and `agent-org update` moves it, so its folder's
+ * READING 1 ON A HOST THAT RUNS THE INSTALLED TOOL: the version folder `link` (`<tool>/current`) resolves to. Every unit and the launcher run it and `atomaut update` moves it, so its folder's
  * name is the release the host runs; host.json's checkout runs nothing there. A `main-<sha>` folder is passed through as the version, which the comparison reads UNKNOWN. A link that cannot be
  * resolved, or resolves outside a `versions/` folder, is unread.
  * @param link the `current` link
@@ -427,9 +427,9 @@ export function agreementReport(result: Agreement, now: number): string {
 
 /** The one-line account of the newest tag. */
 function newestLine(result: Agreement, now: number): string {
-  if (result.newest === null) return `agent-org versions: UNREADABLE -- ${result.unreadable}.`;
+  if (result.newest === null) return `atomaut versions: UNREADABLE -- ${result.unreadable}.`;
   const cut = result.newestCutAt === null ? "cut at an unread time" : `cut ${new Date(result.newestCutAt).toISOString().replace(/\.\d+Z$/, "Z")}, ${minutesText(now - result.newestCutAt)} ago`;
-  return `agent-org versions: the newest release is ${result.newest} (${cut}; one release cycle is ${minutesText(result.cycleMs)}).`;
+  return `atomaut versions: the newest release is ${result.newest} (${cut}; one release cycle is ${minutesText(result.cycleMs)}).`;
 }
 
 /**

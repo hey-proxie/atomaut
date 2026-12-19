@@ -95,7 +95,7 @@ test("Node resolves each declared subpath, through the package name, to the file
   // `createRequire`, not `import.meta.resolve`: rstest replaces the latter with an object that has no `resolve`, and Node's own resolver is the point.
   const resolveFromPackage = createRequire(join(ROOT, "package.json")).resolve;
   for (const subpath of Object.keys(DECLARED_EXPORTS)) {
-    assert.equal(resolveFromPackage(`agent-org${subpath.slice(1)}`), join(ROOT, map[subpath] as string), subpath);
+    assert.equal(resolveFromPackage(`atomaut${subpath.slice(1)}`), join(ROOT, map[subpath] as string), subpath);
   }
 });
 
@@ -108,7 +108,7 @@ test("every declared subpath carries every name a project's callers use", () => 
 test("every declared subcommand is in the command table and names a program that exists", () => {
   const table = COMMANDS as Record<string, string>;
   for (const command of DECLARED_COMMANDS) {
-    assert.ok(command in table, `${command} is not an agent-org subcommand`);
+    assert.ok(command in table, `${command} is not an atomaut subcommand`);
     assert.ok(existsSync(join(ROOT, "src", table[command] as string)), `${command} names ${table[command]}, which is no file`);
   }
 });

@@ -2,7 +2,7 @@
 // module: a person's tracker writes through the board (A11-476) -- `POST /api/tracker/tickets`, `/api/tracker/<KEY>/comment`, `/state`, `/link` and `/unlink` (A11-507)
 //
 // THE BOARD'S TRACKER ADAPTER, NEVER A CLIENT OF ITS OWN. The MCP server's `file_ticket`, `comment`, `set_state`, `link` and `unlink` send here, and each route writes through the enabled tracker's source (`TicketSource`, contract
-// 1.10, and 1.12 for `unlink`), as the decision route does: agent-org is tracker-agnostic, and the MCP server holds no tracker key. A tracker whose plugin lacks the write is a 400 that says so.
+// 1.10, and 1.12 for `unlink`), as the decision route does: atomaut is tracker-agnostic, and the MCP server holds no tracker key. A tracker whose plugin lacks the write is a 400 that says so.
 //
 // EACH WRITE NEEDS `confirm: true`, checked here a second time behind the MCP's own check, so a script that calls the route by hand cannot write on a default.
 //
@@ -211,7 +211,7 @@ async function fileHere(deps: TrackerWriteDeps, body: Body): Promise<Answer> {
   const absent = parent === null ? null : await refusalIfMissing(source, parent, "nothing was filed");
   if (absent !== null) return absent;
   return fileWith(deps, { title: (body.title as string).trim(), description: body.description as string, priority: (body.priority as Priority | undefined) ?? "none", parent,
-    who: await nameOf(source, whoOf(body).who), decision: "filed this ticket through agent-org mcp" });
+    who: await nameOf(source, whoOf(body).who), decision: "filed this ticket through atomaut mcp" });
 }
 
 /**

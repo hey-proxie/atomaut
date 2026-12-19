@@ -6,7 +6,7 @@ On speakers the voice plugin hears its own replies, and only `AVAudioEngine` voi
 
 - **ffmpeg capture with a software echo canceller (e.g. WebRTC AEC in node).** Rejected: it would need a native addon or a WASM build, plus the playback reference fed in by hand from several processes. That is more native code than the helper, and less reliable.
 - **A helper that only records, writing PCM to stdout of a node child.** Rejected: voice processing would have no reference for replies played by `afplay`, and a spawned child is charged to node's microphone grant.
-- **A launchd service for the helper.** Rejected: starting it on demand and recording only while a listener reads keeps `agent-org stop listener` as the one hard mute, and leaves `service.ts` alone.
+- **A launchd service for the helper.** Rejected: starting it on demand and recording only while a listener reads keeps `atomaut stop listener` as the one hard mute, and leaves `service.ts` alone.
 
 ## Consequences
 

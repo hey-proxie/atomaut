@@ -25,7 +25,7 @@ const CONSUMER = "a11ign/a11ign";
 const FILE = ".agent-org/project.json";
 const LINE = `Consumer-declaration: ${CONSUMER}:${FILE} routing.question=choice`;
 
-/** A merged agent-org pull request that declared `routing.question=choice`, merged `minutes` ago. */
+/** A merged atomaut pull request that declared `routing.question=choice`, merged `minutes` ago. */
 const pr = (over: Partial<MergedOptionPr> = {}): MergedOptionPr => ({ repo: "a11ign/agent-org", number: 782, mergedAt: ago(121), acceptanceText: `Acceptance:\n${LINE}\n`, body: "Closes: none -- the switch is a11ign/a11ign#4904", ...over });
 const consumer = (json: unknown): ConsumerFileReader => (repo, path) => (repo === CONSUMER && path === FILE ? JSON.stringify(json) : null);
 const SET = consumer({ routing: { question: "choice" } });

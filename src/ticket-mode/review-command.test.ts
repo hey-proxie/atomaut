@@ -118,9 +118,9 @@ const providersOf = (reviewer: Record<string, unknown> | undefined) => resolvePr
 
 test("A11-161: ticket:review with no reviewer plugin enabled starts nothing and refuses by name: install for none, enable for one that is switched off", async () => {
   const none = await reviewerToStart({ reviewer: () => null }, providersOf(undefined), defaultCatalog());
-  assert.deepEqual(none, { refusal: "ticket:review: this machine has no reviewer, so none is started: run `agent-org plugin install atomic`" });
+  assert.deepEqual(none, { refusal: "ticket:review: this machine has no reviewer, so none is started: run `atomaut plugin install atomic`" });
   const disabled = await reviewerToStart({ reviewer: () => null }, providersOf({ provider: "atomic", enabled: false }), defaultCatalog());
-  assert.deepEqual(disabled, { refusal: "ticket:review: this machine has no reviewer, so none is started: run `agent-org plugin enable atomic`" });
+  assert.deepEqual(disabled, { refusal: "ticket:review: this machine has no reviewer, so none is started: run `atomaut plugin enable atomic`" });
 });
 
 test("A11-161: ticket:review loads the enabled reviewer and starts it, and a reviewer that cannot start on this host is refused with the reason it gives", async () => {

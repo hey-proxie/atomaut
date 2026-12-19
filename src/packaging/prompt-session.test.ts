@@ -470,7 +470,7 @@ test("THE TEXT IS `addressed`'s OWN OUTPUT -- the one function, compared, not a 
   assert.equal(got, addressed({ session: "reviewer", prompt: attributed("Draft #9", "worker-5") }, "reviewer"));
 });
 
-test("there is ONE copy of the autonomy footer in the agent-org sources (with its positive control)", () => {
+test("there is ONE copy of the autonomy footer in the atomaut sources (with its positive control)", () => {
   const sentence = "ENDING YOUR TURN WITH A QUESTION IS THE SAME AS STOPPING";
   const dir = new URL("../", import.meta.url);
   // Recursive: a module split into a directory of its own (`wake.ts` and `wake/`) keeps its files under that directory.

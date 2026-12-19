@@ -199,7 +199,7 @@ export function splitRefusals(refused: string[]): { busy: { key: string; reason:
  * carries the repository's key (`pr-agent-org#56`, or `trunk-agent-org-<sha8>` when no merged pull request is known:
  * `trunkRedOrders`, #3079), and the bare number would label the primary's own #56, so {@link stuckRowOf} still answers
  * `null` for it. The place the escalation must land is one `ceo` READS, and the two candidates were measured against
- * the reader: a label on the merged agent-org pull request sits where `readClosedAnswerRows` never looks (it asks the
+ * the reader: a label on the merged atomaut pull request sits where `readClosedAnswerRows` never looks (it asks the
  * primary's repository only, for a code-only scope as for any other), so it would be set and read by nobody, which is the
  * state #2641 ended for the primary. An OPEN ISSUE carrying `answer:ceo` in the primary's tracker is read by every
  * tick's `answer-owed` cause with no change to the reader. Filing costs one issue per stuck red, once (the ledger, and

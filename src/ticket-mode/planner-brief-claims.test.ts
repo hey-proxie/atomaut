@@ -8,7 +8,7 @@ import type { Ticket } from "./source.ts";
 const ticket = { key: "A11-200", title: "Atomaut Settings", description: "The Settings page.", url: "https://linear.app/x/issue/A11-200",
   branch: "a11-200-settings", status: "Backlog", statusOrder: 0, team: "A11", project: null, priority: 3 } as Ticket;
 const clones = { "agent-org": "/work/agent-org", "screenreader-worker": "/work/screenreader-worker" };
-const held: HeldClaim[] = [{ key: "A11-196", state: "running", paths: ["agent-org:ui/src/shell/", "agent-org:ui/test/"] }, { key: "A11-198", state: "queued", paths: ["screenreader-worker:src/a.ts"] }];
+const held: HeldClaim[] = [{ key: "A11-196", state: "running", paths: ["atomaut:ui/src/shell/", "atomaut:ui/test/"] }, { key: "A11-198", state: "queued", paths: ["screenreader-worker:src/a.ts"] }];
 
 const single = (claims?: readonly HeldClaim[]) => planBriefText({ ticket, ticketDir: "/d", planDir: "/d/plan", attachments: [], clones, run: "plan {key} into {dir}", ...(claims ? { claims } : {}) });
 const batch = (claims?: readonly HeldClaim[]) => batchPlanBriefText({ tickets: [{ ticket, attachments: [], parent: null }], runDir: "/d", planDir: "/d/plan", clones, run: "plan {keys} into {dir}", ...(claims ? { claims } : {}) });
@@ -16,7 +16,7 @@ const batch = (claims?: readonly HeldClaim[]) => batchPlanBriefText({ tickets: [
 test("A11-212: both planner briefs list the paths every other queued and running ticket holds, grouped by repository, with why each is held", () => {
   for (const [name, brief] of [["single", single(held)], ["batch", batch(held)]] as const) {
     assert.ok(brief.includes("## Paths other tickets hold"), `${name}: the section`);
-    assert.ok(brief.includes("### agent-org\n\n- A11-196 (running): `agent-org:ui/src/shell/`, `agent-org:ui/test/`"), `${name}: a line for the ticket in its repository`);
+    assert.ok(brief.includes("### agent-org\n\n- A11-196 (running): `atomaut:ui/src/shell/`, `atomaut:ui/test/`"), `${name}: a line for the ticket in its repository`);
     assert.ok(brief.includes("### screenreader-worker\n\n- A11-198 (queued): `screenreader-worker:src/a.ts`"), `${name}: and the other repository`);
   }
 });

@@ -20,5 +20,5 @@ It keeps one plugin per integration, and one concern per manifest. It also keeps
 
 ## Paths
 
-- `agent-org:plugins/github/`
-- `agent-org:src/plugins/contracts/code-host.ts`
+- `atomaut:plugins/github/`
+- `atomaut:src/plugins/contracts/code-host.ts`

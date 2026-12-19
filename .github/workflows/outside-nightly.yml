@@ -1,7 +1,7 @@
 # outside-nightly -- the project's nightly org jobs, run from here (agent-org#1577; epic a11ign/a11ign#5602, "agent-org stands alone"). SHIPPED OFF.
 #
 # The project's `nightly.yml` runs four org jobs: `ready-audit`, `gateSweep`, `closeRowsSweep` and `watch`. That is the org's process acting on the project, so it runs from outside the project before it leaves it.
-# `agent-org outside-nightly` (src/outside-nightly.ts) runs them, in a checkout of the project so the tool reads the project's declaration as it reads any customer's, and ONLY when the project's
+# `atomaut outside-nightly` (src/outside-nightly.ts) runs them, in a checkout of the project so the tool reads the project's declaration as it reads any customer's, and ONLY when the project's
 # `.agent-org/decisions.json` says `"outside.nightly": true`. Absent, `false` or unreadable is off: the first step says `on=false`, no token is minted, and nothing is acted on.
 #
 # THE CLOCKS SIT AFTER THE PROJECT'S (06:47 against 06:17, :52 against :37), so the project's job is the first actor and this is the second, which finds the work done and does nothing (the tests in

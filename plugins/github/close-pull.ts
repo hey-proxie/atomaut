@@ -1,7 +1,7 @@
 // module: closing a pull request with a comment (contract 1.23, A11-248) -- what the board does for a member of a stack that holds nothing of its own
 //
 // TWO CALLS, as the plugin's default `gh` runner makes them: the workers' identity, as `updateBranch` acts, and no worker turn. The pull request is closed FIRST and the comment posted after, because `gh pr close --comment` posts the comment before it closes, and a close GitHub
-// refuses (which the board tries again on its next sweep) would leave a "closed by agent-org" comment on a pull request that is open, once for each try. A comment that cannot be posted after the close does not undo it, and is not an error.
+// refuses (which the board tries again on its next sweep) would leave a "closed by atomaut" comment on a pull request that is open, once for each try. A comment that cannot be posted after the close does not undo it, and is not an error.
 // It THROWS, in GitHub's own first line, for a close GitHub refuses and for an address that is no pull request, so a caller never reads a refusal as a close.
 import type { AsyncGh, Gh } from "./gh.ts";
 import { pullOf } from "./pull-feedback.ts";

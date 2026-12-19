@@ -26,15 +26,15 @@ const DECLARATION = declarationWith(ORG.repo);
 
 const keyOf = (entries: any, trackers = TWO) => rowTracker(entries, DECLARATION, trackers).tracker.key;
 
-test("#4078: a Region with ONE entry under a product repository's releasable path files in the product tracker, even beside agent-org paths", () => {
+test("#4078: a Region with ONE entry under a product repository's releasable path files in the product tracker, even beside atomaut paths", () => {
   assert.equal(keyOf(["packages/cli/src/index.ts"]), "");
-  assert.equal(keyOf(["agent-org:src/row-file.ts", "packages/cli/src/index.ts"]), "", "the other entries are agent-org's and the one product entry decides");
-  assert.equal(keyOf(["agent-org:src/row-file.ts", "worker:packages/nvda/x.mjs"]), "", "a KEYED product repository counts as well as the bare one");
+  assert.equal(keyOf(["atomaut:src/row-file.ts", "packages/cli/src/index.ts"]), "", "the other entries are agent-org's and the one product entry decides");
+  assert.equal(keyOf(["atomaut:src/row-file.ts", "worker:packages/nvda/x.mjs"]), "", "a KEYED product repository counts as well as the bare one");
   assert.equal(rowTracker(["packages/cli/src/index.ts"], DECLARATION, TWO).unreadable, false);
 });
 
-test("#4078: a Region of only agent-org paths files in the agent-org tracker", () => {
-  const { tracker, unreadable } = rowTracker(["agent-org:src/row-tracker.ts", "agent-org:src/row-file.ts"], DECLARATION, TWO);
+test("#4078: a Region of only atomaut paths files in the atomaut tracker", () => {
+  const { tracker, unreadable } = rowTracker(["atomaut:src/row-tracker.ts", "atomaut:src/row-file.ts"], DECLARATION, TWO);
   assert.equal(tracker, ORG);
   assert.equal(unreadable, false);
 });
@@ -56,8 +56,8 @@ test("#773: a Region of only a control repository's paths (a declared code repos
 });
 
 test("#773: a Region that names the tool's own paths, any bare path or a key nothing declares is not a control repository's, so it files as it did", () => {
-  assert.equal(keyOf(["agent-org:src/row-tracker.ts"]), "agent-org", "the tool's own key");
-  assert.equal(keyOf(["control:ansible/patch.yml", "agent-org:src/row-tracker.ts"]), "agent-org", "a mix with the tool's paths");
+  assert.equal(keyOf(["atomaut:src/row-tracker.ts"]), "agent-org", "the tool's own key");
+  assert.equal(keyOf(["control:ansible/patch.yml", "atomaut:src/row-tracker.ts"]), "agent-org", "a mix with the tool's paths");
   assert.equal(keyOf(["control:ansible/patch.yml", "docs/runbook.md"]), "agent-org", "a mix with a bare path, which is not counted");
   assert.equal(keyOf(["docs/runbook.md"]), "agent-org", "a bare path alone");
   assert.equal(keyOf(["lab:scripts/x.sh"]), "agent-org", "a key the declaration does not name");
@@ -77,7 +77,7 @@ test("#773: a control repository's row with ONE declared tracker, and a product 
   assert.equal(keyOf(["control:ansible/patch.yml", "packages/cli/src/index.ts"]), "", "a product entry decides, as before");
 });
 
-test("#4078: an empty or absent Region files in the agent-org tracker AND says it could not be read", () => {
+test("#4078: an empty or absent Region files in the atomaut tracker AND says it could not be read", () => {
   for (const entries of [[], null]) {
     const { tracker, unreadable } = rowTracker(entries, DECLARATION, TWO);
     assert.equal(tracker, ORG, JSON.stringify(entries));
@@ -86,7 +86,7 @@ test("#4078: an empty or absent Region files in the agent-org tracker AND says i
 });
 
 test("#4078: with ONE declared tracker every Region gives that tracker, so the change is nothing until a second is declared", () => {
-  for (const entries of [["packages/cli/src/index.ts"], ["agent-org:src/x.mjs"], ["docs/x.md"], [], null]) {
+  for (const entries of [["packages/cli/src/index.ts"], ["atomaut:src/x.mjs"], ["docs/x.md"], [], null]) {
     assert.equal(rowTracker(entries, DECLARATION, [HOME]).tracker, HOME, JSON.stringify(entries));
   }
   assert.equal(rowTracker([], DECLARATION, [HOME]).unreadable, true, "the reading is still reported; whether to SAY it is the caller's, who has no choice to describe");
@@ -94,7 +94,7 @@ test("#4078: with ONE declared tracker every Region gives that tracker, so the c
 
 test("#4078: two trackers and none of them agent-org's: an org row goes to the first, and nothing is guessed", () => {
   const other = { key: "second", repo: "example/other", board: { owner: "example", number: 2 } };
-  assert.equal(rowTracker(["agent-org:src/x.mjs"], DECLARATION, [HOME, other]).tracker, HOME);
+  assert.equal(rowTracker(["atomaut:src/x.mjs"], DECLARATION, [HOME, other]).tracker, HOME);
 });
 
 test("#4078: no tracker at all is refused rather than answered with nothing", () => {
@@ -102,7 +102,7 @@ test("#4078: no tracker at all is refused rather than answered with nothing", ()
 });
 
 test("#4078: it is pure -- the same arguments give the same answer and none of them is changed", () => {
-  const entries = ["agent-org:src/x.mjs", "packages/cli/x.ts"];
+  const entries = ["atomaut:src/x.mjs", "packages/cli/x.ts"];
   const frozen = structuredClone({ entries, DECLARATION, TWO });
   assert.deepEqual(rowTracker(entries, DECLARATION, TWO), rowTracker(entries, DECLARATION, TWO));
   assert.deepEqual({ entries, DECLARATION, TWO }, frozen);
@@ -122,9 +122,9 @@ test("#4078: a key that is not declared is refused, naming every key that IS", (
 
 /** The three readings that are given a declaration answer with the tool's repository `declaration` and `trackers` name: `tool`. */
 function assertReadsTool(declaration: typeof DECLARATION, trackers: typeof TWO, tool: string): void {
-  assert.equal(rowTracker(["agent-org:src/x.ts"], declaration, trackers).tracker.repo, tool);
+  assert.equal(rowTracker(["atomaut:src/x.ts"], declaration, trackers).tracker.repo, tool);
   assert.deepEqual(productRegionsOf(declaration).map((region) => region.key), ["", "worker"], `${tool} is left out of the product paths`);
-  assert.equal(adopterRowKind(["agent-org:src/x.ts"], declaration).because, `\`agent-org:src/x.ts\` is in ${tool}, the tool itself, which is released but is not what the project ships`);
+  assert.equal(adopterRowKind(["atomaut:src/x.ts"], declaration).because, `\`atomaut:src/x.ts\` is in ${tool}, the tool itself, which is released but is not what the project ships`);
 }
 
 test("HEY-8: the tool's repository is the one the declaration passed in declares, so two declarations in one process differ", () => {

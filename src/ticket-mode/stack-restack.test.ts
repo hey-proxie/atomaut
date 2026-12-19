@@ -52,7 +52,7 @@ test("A11-248: each note names the pull request, the default branch and the memb
   assert.equal(note({ kind: "conflict", round: "round" }), "#14 conflicts with main after #13 merged: a conflict round resolves it");
   assert.equal(note({ kind: "conflict", round: "capped" }), "#14 conflicts with main after #13 merged, and the conflict rounds are used up: Respond to review starts another");
   assert.equal(note({ kind: "conflict", round: "none" }), "#14 conflicts with main after #13 merged, and no conflict round starts on this run");
-  assert.equal(note({ kind: "refused", reason: "head branch was modified" }), "#14 could not be restacked on main after #13 merged: head branch was modified; agent-org tries again");
+  assert.equal(note({ kind: "refused", reason: "head branch was modified" }), "#14 could not be restacked on main after #13 merged: head branch was modified; atomaut tries again");
 });
 
 test("A11-248: the restack notes are recognised, and only a restacked one is not a problem", () => {
@@ -63,13 +63,13 @@ test("A11-248: the restack notes are recognised, and only a restacked one is not
   assert.equal(isRestackedNote("#14 restacked on main after #13 merged"), true);
   assert.equal(isRestackProblemNote("#14 restacked on main after #13 merged"), false);
   assert.equal(isRestackProblemNote("#14 conflicts with main after #13 merged: a conflict round resolves it"), true);
-  assert.equal(isRestackProblemNote("#14 could not be restacked on main after #13 merged: r; agent-org tries again"), true);
+  assert.equal(isRestackProblemNote("#14 could not be restacked on main after #13 merged: r; atomaut tries again"), true);
 });
 
 test("A11-248: the merged member is read back from a restacked or conflict note of that pull request, and from no other", () => {
   assert.equal(restackedAfter("#14 restacked on main after #13 merged", PULL), MERGED_BELOW);
   assert.equal(restackedAfter("#14 conflicts with main after #13 merged: a conflict round resolves it", PULL), MERGED_BELOW);
-  assert.equal(restackedAfter("#14 could not be restacked on main after #13 merged: r; agent-org tries again", PULL), null, "a refusal is tried again, so it is not done");
+  assert.equal(restackedAfter("#14 could not be restacked on main after #13 merged: r; atomaut tries again", PULL), null, "a refusal is tried again, so it is not done");
   assert.equal(restackedAfter("#15 restacked on main after #13 merged", PULL), null, "a note about another pull request");
   assert.equal(restackedAfter("Needs retarget: x", PULL), null);
 });

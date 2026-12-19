@@ -81,14 +81,14 @@ const REFUSED = new Set([400, 401, 403]);
 /** The step's answer for the key already stored: {@link connected}, or the fix when Linear refuses it. */
 function storedKey(verdict: Verdict, source: KeySource): StepResult {
   if (verdict.kind !== "rejected") return connected(verdict, source, "found");
-  return { ok: false, detail: `Linear did not accept the key in ${placeOf(source)}: ${verdict.reason}. Replace it: ${storeCommand(source)}, then run \`agent-org doctor\`.` };
+  return { ok: false, detail: `Linear did not accept the key in ${placeOf(source)}: ${verdict.reason}. Replace it: ${storeCommand(source)}, then run \`atomaut doctor\`.` };
 }
 
 /** The step's answer for a key Linear did not refuse: whose it is as a ✓ line, or, when Linear could not be asked, that it was `held` but not checked, as a ✗ line with the command that checks it later. */
 function connected(verdict: Exclude<Verdict, { kind: "rejected" }>, source: KeySource, held: "stored" | "found"): StepResult {
   const place = `the Linear key is readable from ${placeOf(source)}`;
   if (verdict.kind === "accepted") return { ok: true, detail: place, summary: `Linear key works: signed in as ${verdict.name}` };
-  return { ok: false, detail: "Run `agent-org doctor` once you are online.", summary: `Linear key ${held} but not checked: ${verdict.reason}` };
+  return { ok: false, detail: "Run `atomaut doctor` once you are online.", summary: `Linear key ${held} but not checked: ${verdict.reason}` };
 }
 
 /** The command that stores a Linear key, for a person to run by hand. */
@@ -102,7 +102,7 @@ const notConnected = (source: KeySource): StepResult => ({ ok: false, detail: mi
 /** The command that stores a Linear key the machine cannot read yet, said with where it goes. */
 function missingLine(source: KeySource): string {
   const store = "keychain" in source ? `Store one with: ${storeCommand(source).replace(" -U", "")}` : `Write it to ${source.path} with mode 600`;
-  return `NO LINEAR KEY is readable from ${placeOf(source)}. ${store}, then run \`agent-org doctor\`.`;
+  return `NO LINEAR KEY is readable from ${placeOf(source)}. ${store}, then run \`atomaut doctor\`.`;
 }
 
 /** Connect to Linear: tell the person where the key is kept and where to get one, ask for it, check it, store it, and read it back. */
@@ -179,7 +179,7 @@ function storeKey(source: KeySource, key: string, deps: OnboardStepDeps): void {
 /** What the person is told before the key is asked for: where it will be kept, and where to create one. */
 function introduction(source: KeySource, deps: OnboardStepDeps): string[] {
   const where = "keychain" in source ? "the macOS Keychain" : `a private file, ${shown(source.path, deps.home)}, readable only by you`;
-  return ["Connect to Linear", `agent-org keeps your Linear key in ${where}.`,
+  return ["Connect to Linear", `atomaut keeps your Linear key in ${where}.`,
     "Create a personal API key at Linear → Settings → Security & access → Personal API keys, with Read and Write access."];
 }
 
@@ -216,7 +216,7 @@ const mcpRegistration: OnboardStep = {
     const key = keyOf(source, deps).trim();
     const added = deps.exec("claude", ["mcp", "add", "--scope", "user", "--transport", "http", MCP_NAME, MCP_URL, "--header", `Authorization: Bearer ${key}`]);
     if (added.status === 0) return { ok: true, detail: `registered Linear's MCP for Claude Code (user scope), authenticated by the key in ${placeOf(source)}`, summary: WORKERS_CAN_READ };
-    return { ok: false, detail: `could not register Linear's MCP for Claude Code: ${scrub(firstLine(added.stderr || added.stdout, added.status), key)}. Workers cannot read Linear until it is; run \`agent-org onboard\` again, or \`claude mcp add --scope user --transport http ${MCP_NAME} ${MCP_URL} --header "Authorization: Bearer <key>"\`` };
+    return { ok: false, detail: `could not register Linear's MCP for Claude Code: ${scrub(firstLine(added.stderr || added.stdout, added.status), key)}. Workers cannot read Linear until it is; run \`atomaut onboard\` again, or \`claude mcp add --scope user --transport http ${MCP_NAME} ${MCP_URL} --header "Authorization: Bearer <key>"\`` };
   },
 };
 

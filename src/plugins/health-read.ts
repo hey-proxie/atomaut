@@ -57,10 +57,10 @@ export type Checked = Readonly<{ checks: Readonly<Record<string, readonly Plugin
 export const CHECK_MS = 10_000;
 
 const NOT_READ: MessagingState = { provider: null, why: "the host file is refused, so project.json is not read" };
-const MESSAGING_FIX = "fix the messaging key: the project's project.json (`agent-org messaging:check` says what is wrong with it), or on a ticket-only host the tickets.messaging key of its host file (the refusal names the key)";
+const MESSAGING_FIX = "fix the messaging key: the project's project.json (`atomaut messaging:check` says what is wrong with it), or on a ticket-only host the tickets.messaging key of its host file (the refusal names the key)";
 
 /**
- * agent-org's own release, `vX.Y.Z`: the name of the version folder it runs from (A11-169), else read off the checkout's tags. A checkout at no release says so, and one whose version cannot be
+ * atomaut's own release, `vX.Y.Z`: the name of the version folder it runs from (A11-169), else read off the checkout's tags. A checkout at no release says so, and one whose version cannot be
  * read says that: it never throws.
  */
 export function toolVersionOf(): string {
@@ -74,7 +74,7 @@ export function toolVersionOf(): string {
 const LATE = Symbol("late");
 
 /** The one failing row of a plugin whose checks did not finish in time. */
-const lateRow = (name: string, ms: number): PluginCheck => ({ name: `plugin ${name}`, ok: false, detail: `its checks did not finish within ${ms / 1000} seconds`, fix: "run agent-org doctor to see them" });
+const lateRow = (name: string, ms: number): PluginCheck => ({ name: `plugin ${name}`, ok: false, detail: `its checks did not finish within ${ms / 1000} seconds`, fix: "run atomaut doctor to see them" });
 
 type MessagingChecked = Readonly<{ provider: string; checks: readonly PluginCheck[] }> | Readonly<{ failure: Failure }> | null;
 
@@ -119,7 +119,7 @@ async function checksOf(name: string, run: () => PluginCheck[] | readonly Plugin
     const checks = await within(run, ms);
     return checks === LATE ? [lateRow(name, ms ?? 0)] : checks;
   } catch (error) {
-    return [{ name: `plugin ${name}`, ok: false, detail: `its checks could not run: ${messageOf(error)}`, fix: "update agent-org, or the plugin" }];
+    return [{ name: `plugin ${name}`, ok: false, detail: `its checks could not run: ${messageOf(error)}`, fix: "update atomaut, or the plugin" }];
   }
 }
 
@@ -150,7 +150,7 @@ async function messagingFoundOf(run: OutOfProcess["messagingOf"], ms: number | u
 
 /** What the out-of-process run `found`, where `LATE` is one that did not finish within `ms`. */
 function messagingAnswered(found: Awaited<ReturnType<OutOfProcess["messagingOf"]>> | typeof LATE, ms: number | undefined): MessagingChecked {
-  if (found === LATE) return { failure: { why: `its checks did not finish within ${(ms ?? 0) / 1000} seconds`, fix: "run agent-org doctor to see them" } };
+  if (found === LATE) return { failure: { why: `its checks did not finish within ${(ms ?? 0) / 1000} seconds`, fix: "run atomaut doctor to see them" } };
   return found.provider === null ? null : { provider: found.provider, checks: found.checks };
 }
 

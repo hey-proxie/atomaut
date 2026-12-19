@@ -323,7 +323,7 @@ export type Look = { at: number; startedAt?: number; body: string; decisions?: s
 
 /**
  * What herdr's refusals to start the reviewer for one `url@head` have come to (A11-241): herdr's reason for the last one, and how many in a row gave that same reason. A different reason starts the count again at 1.
- * Kept on disk, so a restart does not reset the count and `agent-org doctor`, a separate process, can read it.
+ * Kept on disk, so a restart does not reset the count and `atomaut doctor`, a separate process, can read it.
  */
 export type StartRefusal = { reason: string; count: number };
 

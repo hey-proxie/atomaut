@@ -244,10 +244,10 @@ test("#2793: a project whose declaration cannot be read, or holds a bad beforeTi
 
 test("#3464: a tool command in a beforeTick is for the host's PRIMARY project only, since the tool resolves its project from the host, not from where it runs", () => {
   withProjects((dirs) => {
-    writeFileSync(join(dirs.widgets, ".agent-org/project.json"), JSON.stringify({ schema: 1, beforeTick: "agent-org primary:update" }));
+    writeFileSync(join(dirs.widgets, ".agent-org/project.json"), JSON.stringify({ schema: 1, beforeTick: "atomaut primary:update" }));
     assert.match(workTickOf(hostAt(dirs, { tool: dirs.tool })), new RegExp(`^ExecStartPre=-/usr/bin/env -C ${dirs.widgets} %h/\\.local/bin/node ${dirs.tool}/src/update-primary\\.ts$`, "m"),
       "POSITIVE CONTROL: the primary (widgets) may declare one, and it renders");
-    writeFileSync(join(dirs.gadgets, ".agent-org/project.json"), JSON.stringify({ schema: 1, beforeTick: "agent-org primary:update" }));
+    writeFileSync(join(dirs.gadgets, ".agent-org/project.json"), JSON.stringify({ schema: 1, beforeTick: "atomaut primary:update" }));
     assert.equal((refusal(() => workTickOf(hostAt(dirs, { tool: dirs.tool }))) as any).field, "beforeTick", "a second project would have the PRIMARY moved instead of itself");
     writeFileSync(join(dirs.gadgets, ".agent-org/project.json"), JSON.stringify({ schema: 1, beforeTick: "agent-org\tprimary:update" }));
     assert.equal((refusal(() => workTickOf(hostAt(dirs, { tool: dirs.tool }))) as any).field, "beforeTick",

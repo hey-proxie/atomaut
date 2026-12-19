@@ -12,7 +12,7 @@ import { briefText } from "./worker-files.ts";
 
 const brief = () => briefText({
   ticket: { key: "ENG-1", title: "t", url: "https://linear.app/x/ENG-1", branch: "me/eng-1", description: "d" } as Parameters<typeof briefText>[0]["ticket"],
-  attachments: [], connectors: [], clones: { tool: "/src/tool" }, folder: "/w/ENG-1", repo: null, worktreeCommand: "agent-org ticket:worktree", prOpenCommand: "agent-org pr:open", ticketDir: "/t/ENG-1",
+  attachments: [], connectors: [], clones: { tool: "/src/tool" }, folder: "/w/ENG-1", repo: null, worktreeCommand: "atomaut ticket:worktree", prOpenCommand: "atomaut pr:open", ticketDir: "/t/ENG-1",
 });
 
 test("the worker brief and the shipped house notes both carry the rule", () => {
@@ -23,6 +23,6 @@ test("the worker brief and the shipped house notes both carry the rule", () => {
 test("the rule says why the variable is there, and names the runner and the preload form for running tests", () => {
   assert.ok(LIVE_HOST_RULE.includes("the board cannot take it out of a run's shell"));
   assert.ok(LIVE_HOST_RULE.includes(`\`${TICKET_ENV.host}\``));
-  assert.match(LIVE_HOST_RULE, /only through its own runner \(agent-org's lays a fixture host and ignores yours\)/);
+  assert.match(LIVE_HOST_RULE, /only through its own runner \(atomaut's lays a fixture host and ignores yours\)/);
   assert.ok(LIVE_HOST_RULE.includes("`node --import ./src/test-host-setup.ts --test <file>`"));
 });

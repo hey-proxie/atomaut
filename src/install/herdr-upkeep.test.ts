@@ -16,7 +16,7 @@ test("A11-184: the integration status is read per agent: current, outdated (v8 <
   assert.deepEqual(states("claude: outdated (v8 < v10)\ncodex: current (v8) (/h/.codex/x.sh)\n"), [["claude", "outdated", "outdated (v8 < v10)"], ["codex", "current", "current (v8)"], ["opencode", "missing", "not listed by herdr"]]);
   assert.deepEqual(states("claude: not installed (/h/.claude/hooks/x.sh)\n"), [["claude", "missing", "not installed"], ["codex", "missing", "not listed by herdr"], ["opencode", "missing", "not listed by herdr"]]);
   assert.deepEqual(states("claude: currently broken\ncodex: ???\n"), [["claude", "missing", "currently broken"], ["codex", "missing", "???"], ["opencode", "missing", "not listed by herdr"]], "unknown is never read as current: an install is idempotent");
-  assert.deepEqual(states("pi: current (v3)\n").map(([, state]) => state), ["missing", "missing", "missing"], "only the three agent-org agents are read");
+  assert.deepEqual(states("pi: current (v3)\n").map(([, state]) => state), ["missing", "missing", "missing"], "only the three atomaut agents are read");
 });
 
 test("A11-184: an installed plugin is read from plugins.json by its source, and is where its release tag or its commit says", () => {
@@ -40,7 +40,7 @@ test("A11-184: the newest release tag is numeric and release-only: a branch, a p
   assert.equal(newestReleaseTag(TAGS), "v0.4.13", "v0.4.13 is newer than v0.4.9, which git's lexical order puts last");
   const none = "aaa\trefs/tags/v0.5.0-rc1\nbbb\trefs/tags/latest\nccc\trefs/tags/main\nddd\trefs/heads/main\n";
   assert.equal(newestReleaseTag(none), null);
-  assert.throws(() => newestPluginTag(REPO, () => none), /devswha\/herdr-web-ui has no release tag, and agent-org installs a plugin only at a release tag, never a branch/);
+  assert.throws(() => newestPluginTag(REPO, () => none), /devswha\/herdr-web-ui has no release tag, and atomaut installs a plugin only at a release tag, never a branch/);
   assert.throws(() => newestPluginTag(REPO, () => { throw new Error("fatal: could not resolve host\nmore"); }), /^Error: could not list the release tags of devswha\/herdr-web-ui: fatal: could not resolve host$/);
   assert.equal(newestPluginTag(REPO, () => TAGS), "v0.4.13");
 });
@@ -133,14 +133,14 @@ test("A11-184: a terminal that refuses to restart is a failure with the command 
   const deps = { ...upkeep.deps, restartTerminal: () => { throw new Error("systemctl --user restart agent-org-terminal.service failed: no\nmore"); } };
   const { said, failed } = herdrUpkeep(deps);
   assert.deepEqual(said, ["moved the herdr plugin devswha/herdr-web-ui from @35bf28fa to v0.4.13"]);
-  assert.deepEqual(failed, ["the herdr web ui moved, but the terminal service did not restart: systemctl --user restart agent-org-terminal.service failed: no. Run `agent-org start terminal`"]);
+  assert.deepEqual(failed, ["the herdr web ui moved, but the terminal service did not restart: systemctl --user restart agent-org-terminal.service failed: no. Run `atomaut start terminal`"]);
 });
 
 test("A11-184: a remote with only main, a pre-release and `latest` moves nothing and logs the refusal", () => {
   const upkeep = world({ ref: null, remote: "aaa\trefs/tags/v0.5.0-rc1\nbbb\trefs/tags/latest\nccc\trefs/heads/main\n" });
   const { said, failed } = upkeep.run();
   assert.deepEqual(said, []);
-  assert.deepEqual(failed, ["devswha/herdr-web-ui has no release tag, and agent-org installs a plugin only at a release tag, never a branch, so the herdr plugin devswha/herdr-web-ui stays at @35bf28fa"]);
+  assert.deepEqual(failed, ["devswha/herdr-web-ui has no release tag, and atomaut installs a plugin only at a release tag, never a branch, so the herdr plugin devswha/herdr-web-ui stays at @35bf28fa"]);
   assert.ok(!upkeep.calls.some((call) => call.startsWith("plugin install")));
   assert.deepEqual(upkeep.restarts, []);
 });
@@ -156,7 +156,7 @@ test("A11-184: a plugin that fails to install stays where it is, and nothing res
 test("A11-184: with no bun the plugin is not moved, and the failure says how to get one", () => {
   const upkeep = world({ ref: null, bun: null });
   const { failed } = upkeep.run();
-  assert.match(failed[0], /^the herdr plugin devswha\/herdr-web-ui is at @35bf28fa, and v0\.4\.13 is out; it builds with bun, which this machine has none of.*agent-org onboard/);
+  assert.match(failed[0], /^the herdr plugin devswha\/herdr-web-ui is at @35bf28fa, and v0\.4\.13 is out; it builds with bun, which this machine has none of.*atomaut onboard/);
   assert.ok(!upkeep.calls.some((call) => call.startsWith("plugin install")));
 });
 
@@ -312,9 +312,9 @@ test("A11-287, A11-500: a terminal that will not restart leaves the stale entry 
   const { said, failed, newFailures } = upkeep.run();
   assert.deepEqual(upkeep.calls.filter((call) => call.startsWith("plugin uninstall")), []);
   assert.deepEqual(said, []);
-  assert.deepEqual(failed, ["the herdr web ui is at v0.4.13, but the terminal service did not restart: the service manager refused the restart. The old copy stays until it does. Run `agent-org start terminal`"]);
+  assert.deepEqual(failed, ["the herdr web ui is at v0.4.13, but the terminal service did not restart: the service manager refused the restart. The old copy stays until it does. Run `atomaut start terminal`"]);
   assert.equal(newFailures, 1);
-  const failure: PluginFailure = { command: "agent-org start terminal", tag: "v0.4.13", output: "the service manager refused the restart", at: "2026-10-24T10:00:00.000Z" };
+  const failure: PluginFailure = { command: "atomaut start terminal", tag: "v0.4.13", output: "the service manager refused the restart", at: "2026-10-24T10:00:00.000Z" };
   assert.deepEqual(upkeep.statuses[0].plugins, [{ repo: REPO, newest: "v0.4.13", failed: failure }]);
   const refusedAgain = world({ plugins: [...plugins], restartFails: true, last: afterRun(upkeep) });
   assert.deepEqual(refusedAgain.run(), { said: [], failed: [], newFailures: 0 }, "a repeat is quiet");
@@ -454,7 +454,7 @@ test("A11-500, HEY-78: a reinstall that leaves the build missing is one recorded
   assert.deepEqual(again.run(), { said: [], failed: [], newFailures: 0 });
   assert.deepEqual(installs(again.calls), []);
   const noBun = world({ ref: "v0.4.13", unbuilt: ["dist"], bun: null });
-  assert.match(noBun.run().failed[0], /^the herdr plugin devswha\/herdr-web-ui at v0\.4\.13 has no dist; it builds with bun, which this machine has none of.*agent-org onboard/);
+  assert.match(noBun.run().failed[0], /^the herdr plugin devswha\/herdr-web-ui at v0\.4\.13 has no dist; it builds with bun, which this machine has none of.*atomaut onboard/);
 });
 
 test("A11-500: reinstallPlugin, doctor's repair, reinstalls at the plugin's tag and restarts the terminal, and throws what did not take", () => {

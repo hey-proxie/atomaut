@@ -48,7 +48,7 @@ test("A11-248: each close note names the pull request and the merged member, and
     unsupported: closeNote({ url: URL, below: BELOW, outcome: { kind: "unsupported" } }),
   };
   assert.equal(notes.closed, "#2 closed: everything it held merged with #1");
-  assert.equal(notes.refused, "#2 has no changes of its own after #1 merged, and closing it failed: Resource not accessible by integration; agent-org tries again");
+  assert.equal(notes.refused, "#2 has no changes of its own after #1 merged, and closing it failed: Resource not accessible by integration; atomaut tries again");
   assert.equal(notes.unsupported, "#2 has no changes of its own after #1 merged: close it, because this code host cannot");
   for (const note of Object.values(notes)) {
     assert.equal(isRestackNote(note), true, note);
@@ -77,5 +77,5 @@ test("A11-248: no close note says a person resolves anything, and the close note
 });
 
 test("A11-248: the comment on a closed member names it and the member that merged", () => {
-  assert.equal(closeComment(URL, BELOW), "Closed by agent-org: everything #2 held merged with #1, so it has no changes of its own left.");
+  assert.equal(closeComment(URL, BELOW), "Closed by atomaut: everything #2 held merged with #1, so it has no changes of its own left.");
 });

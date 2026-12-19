@@ -35,8 +35,8 @@ test("a filed ticket is in its parent's team, carries the ticket label, and hold
   assert.deepEqual(answer, { key: "FAKE-1", url: "https://tracker.example.invalid/FAKE-1", team: "A11", label: "Ticket mode", title: FILE.title, heading: HEADING });
   const filed = tracker.ticketOf("FAKE-1");
   assert.deepEqual([filed?.team, filed?.parent, filed?.priority, filed?.labels], ["A11", "A11-475", 4, [{ name: "Ticket mode", group: null }]]);
-  assert.equal(filed?.description, `Filed to check A11-476; cancel me.\n\n${HEADING}\n\n* **Decision:** filed this ticket through agent-org mcp\n`);
-  assert.equal(decisionsOf(filed?.description ?? ""), `${HEADING}\n\n* **Decision:** filed this ticket through agent-org mcp`);
+  assert.equal(filed?.description, `Filed to check A11-476; cancel me.\n\n${HEADING}\n\n* **Decision:** filed this ticket through atomaut mcp\n`);
+  assert.equal(decisionsOf(filed?.description ?? ""), `${HEADING}\n\n* **Decision:** filed this ticket through atomaut mcp`);
 });
 
 test("a ticket with no parent goes to tickets.pick's team, else the workspace's only team, and with neither is refused, filing nothing", async () => {
@@ -251,7 +251,7 @@ test("A11-554: fileWith is the write file_ticket makes: the label, the Decisions
 
 const MOVED_TO = "hey-proxie/atomaut";
 
-/** The routes over a board that holds the clone agent-org because it moved, whose owning board answers `answer`; `sent` records what it was asked to file. */
+/** The routes over a board that holds the clone atomaut because it moved, whose owning board answers `answer`; `sent` records what it was asked to file. */
 function overMovedRepo(answer: OwnerAnswer) {
   const tracker = createFakeTracker([fakeTicket("A11-475", { team: "A11" })]);
   tracker.setFiling({ teams: ["A11"], labels: { A11: ["Ticket mode"] } });
@@ -272,7 +272,7 @@ test("HEY-138: a ticket for a moved repository is filed on the board that owns i
 
 testEach("a ticket for a moved repository that no board takes is refused with where it went, and is not filed here", [
   { name: "no connection owns it", answer: { refused: "no connection", unowned: true }, body: MOVED_FILE, status: 409,
-    said: /^agent-org moved to hey-proxie\/atomaut: this board does not file its tickets; file it on the board that owns hey-proxie\/atomaut, or add "hey-proxie\/atomaut" to the repos/ },
+    said: /^atomaut moved to hey-proxie\/atomaut: this board does not file its tickets; file it on the board that owns hey-proxie\/atomaut, or add "hey-proxie\/atomaut" to the repos/ },
   { name: "the owning board refuses", answer: { refused: "atomaut did not file it: no label", unowned: false }, body: MOVED_FILE, status: 502, said: /this board does not file its tickets, and atomaut did not file it: no label$/ },
   { name: "it names a parent of this board", answer: { refused: "unused", unowned: false }, body: { ...MOVED_FILE, parent: "A11-475" }, status: 409, said: /A11-475 is a ticket of this board's tracker: file it without a parent$/ },
   { name: "repo is a path", answer: { refused: "unused", unowned: false }, body: { ...MOVED_FILE, repo: "a11ign/agent-org" }, status: 400, said: /^repo must be a clone key, such as agent-org$/ },

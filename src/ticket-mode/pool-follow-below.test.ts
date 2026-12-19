@@ -24,7 +24,7 @@ const TOP_HEAD = "c".repeat(40);
 const PUSHED_HEAD = "d".repeat(40);
 const MERGED_HEAD = "e".repeat(40);
 const REFUSAL = "expected head sha didn't match";
-const REFUSED_NOTE = `#3 could not be brought up to date with #2's branch: ${REFUSAL}; agent-org tries again`;
+const REFUSED_NOTE = `#3 could not be brought up to date with #2's branch: ${REFUSAL}; atomaut tries again`;
 const CONFLICT_LEAD = "#3 conflicts with #2's branch after it moved";
 const CAPPED_NOTE = `${CONFLICT_LEAD}, and the conflict rounds are used up: Respond to review starts another`;
 
@@ -179,7 +179,7 @@ test("HEY-89: a conflict note goes once the member's own head moves, since it wa
   assert.equal(askedOfTop().length, 1);
 });
 
-test("HEY-89: a refused update says agent-org tries again, is asked again, and its note goes once it works", async () => {
+test("HEY-89: a refused update says atomaut tries again, is asked again, and its note goes once it works", async () => {
   const { host, sweep, run, askedOfTop } = await pushedBelow("refused");
   await sweep();
   assert.equal(run().retargets?.[TOP], REFUSED_NOTE);

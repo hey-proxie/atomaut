@@ -1,12 +1,12 @@
 // @ts-check
-// module: `agent-org mcp`'s restart_board (A11-504) -- the board's instance and page services restarted from this process, once no run is live, and waited for until the board answers again
+// module: `atomaut mcp`'s restart_board (A11-504) -- the board's instance and page services restarted from this process, once no run is live, and waited for until the board answers again
 //
-// FROM HERE, NEVER FROM INSIDE THE INSTANCE. An instance that restarts itself is killed before it can answer the call. This server runs on the host as the same user (`ssh <host> agent-org mcp`), outside the
+// FROM HERE, NEVER FROM INSIDE THE INSTANCE. An instance that restarts itself is killed before it can answer the call. This server runs on the host as the same user (`ssh <host> atomaut mcp`), outside the
 // instance's service, so it restarts the instance as the watchdog does (`restartService`), and then waits, bounded, for `GET /api/health` to answer again. A key read only when the board starts
 // (`config` names it) is in force once this answers.
 //
 // NEVER UNDER A LIVE RUN. A restart while a run starts or runs breaks it, so the queue is read first, and any run `starting` or `running` refuses the restart, naming each: the board's `live` list, by the rule
-// `agent-org update` counts live runs by, so a writer run of any mode and the publish run count too. A queue that cannot be read, or lists no `live` (an older board), refuses it: nothing then shows that no run is live. `pause` keeps new runs from starting until the live ones finish.
+// `atomaut update` counts live runs by, so a writer run of any mode and the publish run count too. A queue that cannot be read, or lists no `live` (an older board), refuses it: nothing then shows that no run is live. `pause` keeps new runs from starting until the live ones finish.
 //
 // A RUN THAT BEGINS BETWEEN THE CHECK AND THE RESTART IS NOT CUT OFF: the instance's own stop holds it. The restart sends the instance SIGTERM, and from that moment its pool starts nothing (`endStarts`;
 // every start, a ticket run's, a round's, a publish run's and a writer run's, asks `fillState.isStopping()` after each wait, A11-504), and it waits up to `STARTS_WAIT_MS` for the runs already starting before it
@@ -84,7 +84,7 @@ const unknownLiveRefusal = (why: string): ToolAnswer => refused(`refused: ${why}
 
 /** The refusal for the queue's `live` list: it is not sent, or it names a run. Null when it is empty. */
 function listedLiveRefusal(live: QueueRead["live"]): ToolAnswer | null {
-  if (live === undefined) return unknownLiveRefusal("the board's queue does not list its live runs (it runs an agent-org older than this one)");
+  if (live === undefined) return unknownLiveRefusal("the board's queue does not list its live runs (it runs an atomaut older than this one)");
   if (live.length === 0) return null;
   const named = live.map(({ run, phase }) => `${run} (${phase})`).join(", ");
   return refused(`refused: ${live.length} run${live.length === 1 ? " is" : "s are"} live: ${named}. Nothing was restarted. pause stops new starts; call restart_board again once they finish.`);

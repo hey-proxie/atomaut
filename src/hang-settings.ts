@@ -57,7 +57,7 @@ export const asRoot = (finding: Finding, command: string): Finding => ({ ...find
 export function hangConfFindings(reads: HostReads): Finding[] {
   const differs = hangDifferences(reads);
   if (differs.length === 0) return [];
-  const apply = `As root, from the agent-org checkout: \`${HANG_APPLY}\`.`;
+  const apply = `As root, from the atomaut checkout: \`${HANG_APPLY}\`.`;
   if (differs.every((d) => d.startsWith("NOT READ"))) return [asRoot(standing("hang settings", "NOT READ", `${differs.join("; ")}, so whether the hang settings are as wanted is unknown, not "yes". ${apply}`), HANG_APPLY)];
   return [asRoot(standing("hang settings", "HANG SETTINGS DIFFER", `${differs.join("; ")}. A soft lockup is meant to be logged, not rebooted (A11-279). ${apply}`), HANG_APPLY)];
 }

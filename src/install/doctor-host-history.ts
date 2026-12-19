@@ -46,13 +46,13 @@ function unbreachedRow(week: readonly HistoryEntry[]): Check {
 }
 
 /** The row that says `why` the history row is missing. PURE. */
-const unmeasured = (why: string): Check => ({ name: "update readings", ok: true, warning: true, detail: why, fix: "nothing to do: the next update that moves the release reads again. A reading that keeps failing has its cause shown by `agent-org host:check`" });
+const unmeasured = (why: string): Check => ({ name: "update readings", ok: true, warning: true, detail: why, fix: "nothing to do: the next update that moves the release reads again. A reading that keeps failing has its cause shown by `atomaut host:check`" });
 
 function failingRow(breaches: readonly Breach[]): Check {
   return {
     name: "host-check history", ok: false, at: Math.max(...breaches.map((breach) => breach.at)),
     detail: breaches.map((breach) => breach.words).join("; "),
-    fix: "`agent-org host:check` says what a finding needs now; for a move with no entry, the update's log says why none was kept",
+    fix: "`atomaut host:check` says what a finding needs now; for a move with no entry, the update's log says why none was kept",
   };
 }
 

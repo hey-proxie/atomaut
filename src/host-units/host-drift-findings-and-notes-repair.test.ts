@@ -85,7 +85,7 @@ test("A11-500: Codex missing is left for a person as frozen, and nothing is inst
   } });
   assert.deepEqual(findings.map((f) => [f.problem, f.repair?.item]), [["CODEX NOT FOUND", "frozen"]]);
   const before = ran.length;
-  assert.deepEqual(await repairHostFindings(findings, { dryRun: false }), ["left for a person (frozen): codex: CODEX NOT FOUND: install Codex at its pin with `agent-org agent-tool:update`"]);
+  assert.deepEqual(await repairHostFindings(findings, { dryRun: false }), ["left for a person (frozen): codex: CODEX NOT FOUND: install Codex at its pin with `atomaut agent-tool:update`"]);
   assert.equal(ran.length, before, "no program ran for it");
 });
 

@@ -6,7 +6,7 @@ import type { ClosedIncidentRead, RowsRun } from "../../../src/plugins/contracts
 
 /**
  * THE LOG OF ONE JOB of `repo`'s Actions, as text. THROWS when the read is refused: the caller says why no line is quoted.
- * `--allow-escape-sequences`: a job's log carries the runner's colour codes and `gh api` refuses to print a response with any (measured against a real agent-org release log, 2026-10-12).
+ * `--allow-escape-sequences`: a job's log carries the runner's colour codes and `gh api` refuses to print a response with any (measured against a real atomaut release log, 2026-10-12).
  */
 export function jobLogOf(repo: string, jobId: number, run: RowsRun): string {
   return run(["api", "--allow-escape-sequences", `repos/${repo}/actions/jobs/${jobId}/logs`]);

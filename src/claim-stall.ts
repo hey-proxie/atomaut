@@ -397,7 +397,7 @@ export type ClosedClaimedRow = { number: number, title?: string, labels?: ({ nam
  *
  * A ROW CLOSED BY ITS OWN PULL REQUEST IS RELEASED HERE TOO (#1463). One of `closedByPullRequestsReferences` may be the CLAIMANT'S (`ownsPr`: the claimed branch,
  * the row suffix or the title's reference, the same rungs the merged release uses). That used to be left to "the merge's settle", and that settle does not exist
- * for an agent-org row: the close-rows sweep lives in the host repository's CI and was never copied here, and the merged release reads OPEN rows only. #1325's labels
+ * for an atomaut row: the close-rows sweep lives in the host repository's CI and was never copied here, and the merged release reads OPEN rows only. #1325's labels
  * (closed by #1378, its own pull request) were kept for 39 hours by that exemption, and the stall detector said so every tick. So the claim is released like any
  * other closed one, and the line that says why is said ONCE per stand (`once`: the memory of the last tick's own-pull-request lines), never on every tick.
  * A closing reference that is NOT the claimant's -- somebody else's pull request, in this repository or the other -- is this release's case as before (review of #313).
@@ -455,7 +455,7 @@ function closedClaimOrder(row: ClosedClaimedRow, { agents, repo, isInstance, log
   const ownClose = own === undefined ? null : { key: `${trackerRepo ?? ""}#${row.number}`, stand: `${session}#${own.number}` };
   const isNewStand = ownClose !== null && said?.[ownClose.key] !== ownClose.stand;
   if (own !== undefined && isNewStand) {
-    log(`claim-stall: #${row.number} was closed by its own pull request (#${own.number}) -- no merge settle clears an agent-org row's claim labels, so ${session}'s claim is released here.\n`);
+    log(`claim-stall: #${row.number} was closed by its own pull request (#${own.number}) -- no merge settle clears an atomaut row's claim labels, so ${session}'s claim is released here.\n`);
   }
   const worktree = record?.worktree ?? null;
   const holder = agents?.find((a) => a.label === session);

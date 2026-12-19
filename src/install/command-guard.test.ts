@@ -2,7 +2,7 @@
 /**
  * `update`, `host:install` AND `start` REFUSE TO RUN FROM A COPY THAT IS NOT THE INSTALLED TOOL AND IS OLDER THAN IT (A11-285).
  *
- * The case that happened: `agent-org update` typed where `agent-org` was an alias to a v0.276.0 checkout, with v0.304.1 installed.
+ * The case that happened: `atomaut update` typed where `agent-org` was an alias to a v0.276.0 checkout, with v0.304.1 installed.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -19,7 +19,7 @@ const guard = (compare: CopyComparison, command: string, rest: string[] = []) =>
 test("`update` from an older copy refuses, and names the copy, both versions, and the right command to run", () => {
   const result = guard(OLD, "update");
   assert.deepEqual(result, {
-    refusal: `agent-org update: refused: this ran ${COPY} (v0.276.0), which is not the installed tool and is older than it (v0.304.1). Run \`${SHIM_DIR}/agent-org update\`, or \`node /home/me/.agent-org/tool/current/src/bin.ts update\`; \`agent-org doctor\` shows what your \`agent-org\` runs. \`--allow-older-copy\` runs it from this copy anyway.`,
+    refusal: `atomaut update: refused: this ran ${COPY} (v0.276.0), which is not the installed tool and is older than it (v0.304.1). Run \`${SHIM_DIR}/atomaut update\`, or \`node /home/me/.agent-org/tool/current/src/bin.ts update\`; \`atomaut doctor\` shows what your \`atomaut\` runs. \`--allow-older-copy\` runs it from this copy anyway.`,
   });
 });
 
@@ -27,8 +27,8 @@ for (const command of ["host:install", "start"]) {
   test(`\`${command}\` from an older copy refuses, with its own arguments in the command to run`, () => {
     const result = guard(OLD, command, ["--now"]);
     assert.ok("refusal" in result);
-    assert.match(result.refusal, new RegExp(`^agent-org ${command}: refused: this ran ${COPY} \\(v0\\.276\\.0\\)`));
-    assert.ok(result.refusal.includes(`Run \`${SHIM_DIR}/agent-org ${command} --now\``));
+    assert.match(result.refusal, new RegExp(`^atomaut ${command}: refused: this ran ${COPY} \\(v0\\.276\\.0\\)`));
+    assert.ok(result.refusal.includes(`Run \`${SHIM_DIR}/atomaut ${command} --now\``));
   });
 }
 
@@ -61,10 +61,10 @@ test("a command outside the three is never compared with the installed tool", ()
   assert.deepEqual(["update", "host:install", "start", "doctor"].map(isGuarded), [true, true, true, false]);
 });
 
-test("the bin's plan and the guard wire together: agent-org update from an older root never reaches a program", () => {
+test("the bin's plan and the guard wire together: atomaut update from an older root never reaches a program", () => {
   const plan = planGuardedInvocation(["update"], { copyRoot: COPY, tool: "/home/me/.agent-org/tool", binDir: SHIM_DIR, compare: () => OLD });
   assert.ok("refusal" in plan);
-  assert.match(plan.refusal, /^agent-org update: refused: this ran /);
+  assert.match(plan.refusal, /^atomaut update: refused: this ran /);
   const forced = planGuardedInvocation(["update", OVERRIDE_FLAG], { copyRoot: COPY, tool: "/t", binDir: "/b", compare: () => OLD });
   assert.ok("run" in forced);
   assert.match(forced.run.program, /install\/update\.ts$/);

@@ -66,7 +66,7 @@ const liveDeps: Deps = {
 };
 
 function main() {
-  refuseUnknownFlags(["--repo", "--only", "--report-issue", "--read-flag"], { entry: import.meta.url, command: "agent-org outside-nightly" });
+  refuseUnknownFlags(["--repo", "--only", "--report-issue", "--read-flag"], { entry: import.meta.url, command: "atomaut outside-nightly" });
   const on = outsideNightlyOn(process.cwd());
   if (process.argv.includes("--read-flag")) {
     // GITHUB_OUTPUT form: the workflow mints its token only when this says `true`.

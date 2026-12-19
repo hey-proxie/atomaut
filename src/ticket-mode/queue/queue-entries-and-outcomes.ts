@@ -375,7 +375,7 @@ export type Entry = Readonly<{
    */
   retargets?: Readonly<Record<string, string>>;
   /**
-   * The blocker's branch this run was branched from, and the commit it was at, with what agent-org did to keep the run on it (A11-116). Set once the
+   * The blocker's branch this run was branched from, and the commit it was at, with what atomaut did to keep the run on it (A11-116). Set once the
    * worktree is made from the branch (`stack-base.json`), and carried through a review round, which the pool rebases before it starts.
    */
   stackBase?: StackBaseRecord;
@@ -387,7 +387,7 @@ export type Entry = Readonly<{
   outcomeHeads?: Readonly<Record<string, string>>;
   /**
    * The open pull requests a `needs-human` run ended with changes requested at their head, by URL, with the head it was blocked at (A11-258): what it stopped on, read by the same read as {@link Entry.outcomeHeads}. The head is kept apart
-   * because agent-org's own merge of main moves `outcomeHeads`, and a review that reads absent on that new head is no lift. A review lifted at the blocked head, with the pull request mergeable, clears the run's question. Unset when none was blocked or the read failed; dropped where `outcomeHeads` is.
+   * because atomaut's own merge of main moves `outcomeHeads`, and a review that reads absent on that new head is no lift. A review lifted at the blocked head, with the pull request mergeable, clears the run's question. Unset when none was blocked or the read failed; dropped where `outcomeHeads` is.
    */
   outcomeBlocks?: Readonly<Record<string, string>>;
   /** The head of each open pull request, by URL, that the board has already started a round for because its changes-requested review stood past the stale-block limit (A11-352): one round for each head, so a worker that answers without a push is not asked again, and a person is told. Kept across rounds. */
@@ -482,7 +482,7 @@ export type Entry = Readonly<{
   published?: Readonly<{ link: string | null; at: number }>;
   /** Set while a running run's worker last said its background work is still running: see {@link WorkingNote}. Dropped when the run ends. */
   working?: WorkingNote;
-  /** The version of agent-org the run's hooks and commands were written for, when it is known (A11-169). See {@link ToolPin}. */
+  /** The version of atomaut the run's hooks and commands were written for, when it is known (A11-169). See {@link ToolPin}. */
   toolVersion?: string;
   /** The version folder those hooks and commands name; the folder is kept while this run holds a workspace. */
   toolRoot?: string;

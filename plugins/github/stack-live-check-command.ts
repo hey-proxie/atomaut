@@ -4,7 +4,7 @@
 // merged into it, stacked B is retargeted by the same sweep the board runs, and B's base is read back. Removes every branch and pull request it made, even when
 // a step fails. Run it from the branch you want proved. Its one reading of GitHub is as the workers' account, the one the board's sweep acts as.
 //
-// Usage: agent-org ticket:stack-live-check [--repo <owner/repo>]   (default a11ign/agent-org)
+// Usage: atomaut ticket:stack-live-check [--repo <owner/repo>]   (default a11ign/agent-org)
 //
 // THE COMMAND LIVES IN THE PLUGIN (A11-160): it is all GitHub, and the command table (`src/commands.ts`) names it by its path. It runs `gh` through the plugin's own runner, with a
 // real async `spawn` for `deps.execAsync` (`command-exec.ts`), since a plugin imports core's types only (ADR 0001).
@@ -16,7 +16,7 @@ import { runLiveCheck } from "./stack-live-check.ts";
 
 const DEFAULT_REPO = "a11ign/agent-org";
 const REFUSED = 2;
-const USAGE = "agent-org ticket:stack-live-check [--repo <owner/repo>]";
+const USAGE = "atomaut ticket:stack-live-check [--repo <owner/repo>]";
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) await runCommand(process.argv.slice(2));
 
@@ -32,7 +32,7 @@ async function checkRepoOf(args: string[]): Promise<void> {
   const at = args.indexOf("--repo");
   const repo = at === -1 ? DEFAULT_REPO : args[at + 1] ?? "";
   if (!/^[^/\s]+\/[^/\s]+$/.test(repo)) {
-    refuse(`agent-org ticket:stack-live-check: --repo ${repo} is not owner/repo`);
+    refuse(`atomaut ticket:stack-live-check: --repo ${repo} is not owner/repo`);
     return;
   }
   const passed = await runLiveCheck({ repo, runId: Date.now().toString(36), gh: asyncGhRunner({ execAsync: commandExecAsync }), log: (line) => console.log(line) });

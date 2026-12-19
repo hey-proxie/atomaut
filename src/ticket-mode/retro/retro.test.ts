@@ -44,7 +44,7 @@ function boardWith({ records = [], runLog = {}, reply = { lessons: [] }, on = tr
 
 const lesson = (id: string, text: string, confirmedDaysAgo: number, runs: readonly string[] = ["A11-90@1"]): Lesson => ({ id, text, runs, since: NOW - 40 * DAY, confirmedAt: NOW - confirmedDaysAgo * DAY });
 
-test("A11-432: a week of agent-org runs in which three reviews flagged a missing changeset gives one lesson about changesets that names those three runs, and at most 15 lessons", async () => {
+test("A11-432: a week of atomaut runs in which three reviews flagged a missing changeset gives one lesson about changesets that names those three runs, and at most 15 lessons", async () => {
   const flagged = [runOf(1, 6), runOf(2, 4), runOf(3, 1)];
   const others = Array.from({ length: 20 }, (_, n) => runOf(10 + n, 2));
   const runLog = Object.fromEntries([
@@ -104,7 +104,7 @@ test("A11-432: the retro runs once a UTC day, and a day whose model run failed i
   await sweep();
   await sweep();
   assert.equal(harness.prompts.length, 1, "once today");
-  assert.deepEqual(harness.said, ["the retro of agent-org got no answer it could read (exit 1): You've hit your limit"]);
+  assert.deepEqual(harness.said, ["the retro of atomaut got no answer it could read (exit 1): You've hit your limit"]);
   harness.at.now = NOW + DAY;
   await sweep();
   assert.equal(harness.prompts.length, 2, "again tomorrow");
@@ -134,7 +134,7 @@ test("A11-432: an answer that cannot be read keeps the lessons as they were, and
   writeFileSync(lessonsPath(broken.dir, "agent-org"), "{ half");
   await retroSweep(broken.deps)();
   assert.equal(readFileSync(lessonsPath(broken.dir, "agent-org"), "utf8"), "{ half", "not overwritten with no lessons");
-  assert.match(broken.said[0] ?? "", /^the retro of agent-org failed: .*agent-org\.json is not JSON/);
+  assert.match(broken.said[0] ?? "", /^the retro of atomaut failed: .*agent-org\.json is not JSON/);
 });
 
 test("A11-432: an event is the run's of its ticket that started last before it, in each of that run's repositories; older events, good ends and runs outside the window are not read", () => {

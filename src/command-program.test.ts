@@ -16,6 +16,6 @@ test("the two programs row mode spawns resolve to files under src/", () => {
 });
 
 test("a name the command table does not hold throws, naming it", () => {
-  assert.throws(() => commandProgram("host:chek"), /no agent-org command is named "host:chek"/);
-  assert.throws(() => commandProgram("toString"), /no agent-org command is named "toString"/);
+  assert.throws(() => commandProgram("host:chek"), /no atomaut command is named "host:chek"/);
+  assert.throws(() => commandProgram("toString"), /no atomaut command is named "toString"/);
 });

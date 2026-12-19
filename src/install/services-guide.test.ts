@@ -13,10 +13,10 @@ const voiceReadme = read("plugins/voice/README.md");
 /** The services `command`'s row names in brackets: `[herdr\|instance]` is `herdr` and `instance`. */
 const listedIn = (command: string): string[] => /\[([a-z\\|-]+)\]/.exec(row(command))?.[1]?.split("\\|") ?? [];
 
-/** The table row of `agent-org <command>`, where `command` is its first word. */
+/** The table row of `atomaut <command>`, where `command` is its first word. */
 function row(command: string): string {
-  const found = guide.split("\n").find((line) => new RegExp(`^\\| \`agent-org ${command}[ \`]`).test(line));
-  assert.ok(found !== undefined, `the services guide has no \`agent-org ${command}\` row`);
+  const found = guide.split("\n").find((line) => new RegExp(`^\\| \`atomaut ${command}[ \`]`).test(line));
+  assert.ok(found !== undefined, `the services guide has no \`atomaut ${command}\` row`);
   return found;
 }
 
@@ -27,7 +27,7 @@ for (const command of ["start", "stop", "status"]) {
   test(`the services guide's \`${command}\` row lists every service`, () => {
     const listed = listedIn(command);
     const missing = SERVICE_NAMES.filter((name) => !listed.includes(name));
-    assert.deepEqual(missing, [], `the \`agent-org ${command}\` row does not list: ${missing.join(", ")}`);
+    assert.deepEqual(missing, [], `the \`atomaut ${command}\` row does not list: ${missing.join(", ")}`);
   });
 }
 
@@ -45,15 +45,15 @@ for (const { where, sentence } of restarted) {
 }
 
 const facts: Readonly<Record<string, readonly RegExp[]>> = {
-  start: [/`agent-org messaging:listen`/, /`voice` messaging provider/, /`io\.github\.agent-org\.listener`/, /macOS only/, /`start`, `stop` and `status listener` each refuse/, /`agent-org onboard` never starts it/],
-  stop: [/`agent-org stop listener`/, /not return at login until `agent-org start listener`/, /`voice` provider[^.]*microphone closes/],
+  start: [/`atomaut messaging:listen`/, /`voice` messaging provider/, /`io\.github\.agent-org\.listener`/, /macOS only/, /`start`, `stop` and `status listener` each refuse/, /`atomaut onboard` never starts it/],
+  stop: [/`atomaut stop listener`/, /not return at login until `atomaut start listener`/, /`voice` provider[^.]*microphone closes/],
 };
 
 for (const [command, patterns] of Object.entries(facts)) {
   test(`the \`${command}\` row says what a person needs to know about the listener`, () => {
     const text = row(command);
     const unsaid = patterns.filter((pattern) => !pattern.test(text)).map(String);
-    assert.deepEqual(unsaid, [], `the \`agent-org ${command}\` row does not say: ${unsaid.join(", ")}`);
+    assert.deepEqual(unsaid, [], `the \`atomaut ${command}\` row does not say: ${unsaid.join(", ")}`);
   });
 }
 

@@ -4,7 +4,7 @@
     "Stop": [
       {
         "hooks": [
-          { "type": "command", "command": "agent-org worker:stop-hook" }
+          { "type": "command", "command": "atomaut worker:stop-hook" }
         ]
       }
     ]

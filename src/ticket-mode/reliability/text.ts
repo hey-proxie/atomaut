@@ -17,7 +17,7 @@ export function reopenComment(watch: Watch): string {
   if (spec === null || breach === undefined) throw new Error(`${watch.key} has no breach to say`);
   const peak = watch.peak === undefined ? "" : `, the highest ${sayReading(spec.figure, watch.peak.value)}`;
   return [
-    `agent-org reopened this ticket: the figure it named did not hold after its fix was released.`,
+    `atomaut reopened this ticket: the figure it named did not hold after its fix was released.`,
     "",
     `- Figure: ${saySpec(spec)}.`,
     `- Reading: ${sayReading(spec.figure, breach.reading.value)} at ${iso(breach.reading.at)}, the threshold being ${spec.threshold}. The window began ${iso(watch.began ?? breach.reading.at)}; ${watch.reads} reading${watch.reads === 1 ? "" : "s"} in it${peak}.`,

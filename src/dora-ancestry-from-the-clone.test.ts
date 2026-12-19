@@ -2,7 +2,7 @@
 /**
  * `src/dora.ts`, a11ign/a11ign#4690: ANCESTRY IS READ FROM THE DECLARED CLONE, SO A REPOSITORY THAT RELEASES ~70 TIMES A DAY READS ITS LEAD TIME AS A NUMBER.
  *
- * The retro of 2026-10-10 read `a11ign/agent-org: Lead time for changes: unknown -- ancestry of #569 could not be read (gh api .../compare/... hit its time limit)`: the range was 1,341
+ * The retro of 2026-10-10 read `a11ign/atomaut: Lead time for changes: unknown -- ancestry of #569 could not be read (gh api .../compare/... hit its time limit)`: the range was 1,341
  * commits, fourteen pages of 2 to 7 s against a 90 s read timeout. `git merge-base --is-ancestor` on the checkout `host.json` declares answers the same question in 6 ms.
  *
  * THE FIXTURE IS REAL GIT: at least `MIN_RELEASES` commits in a temporary repository, a release at each and a change shipping in the very next one. THE `range` READER THROWS, so a

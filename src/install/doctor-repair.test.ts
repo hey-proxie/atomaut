@@ -99,19 +99,19 @@ test("A11-500: the --move repair waits while a run is live", async () => {
   const ran: string[] = [];
   const seams = { agentOrg: (args: readonly string[]) => { ran.push(args.join(" ")); return Promise.resolve({ status: 0, stdout: "", stderr: "" }); } } as unknown as RepairSeams;
   const rows = [failing("herdr scope", agentOrgRepair(seams, ["start", "herdr", "--move"], "restart"))];
-  assert.deepEqual(await repairAll(rows, { ...DOCTOR, runsLive: () => true }), ["waits until no run is live, since it restarts what the live runs use: herdr scope: run `agent-org start herdr --move`"]);
+  assert.deepEqual(await repairAll(rows, { ...DOCTOR, runsLive: () => true }), ["waits until no run is live, since it restarts what the live runs use: herdr scope: run `atomaut start herdr --move`"]);
   assert.deepEqual(ran, [], "no pane is restarted under a live run");
-  assert.deepEqual(await repairAll(rows, DOCTOR), ["repaired herdr scope: `agent-org start herdr --move` ran"]);
+  assert.deepEqual(await repairAll(rows, DOCTOR), ["repaired herdr scope: `atomaut start herdr --move` ran"]);
   assert.deepEqual(ran, ["start herdr --move"]);
 });
 
 test("A11-500: the update does not run a repair that runs the update, and doctor --fix does", async () => {
   const ran: string[] = [];
-  const seams = { agentOrg: (args: readonly string[]) => { ran.push(args.join(" ")); return Promise.resolve({ status: 1, stdout: "", stderr: "agent-org: the lock is held\n" }); } } as unknown as RepairSeams;
+  const seams = { agentOrg: (args: readonly string[]) => { ran.push(args.join(" ")); return Promise.resolve({ status: 1, stdout: "", stderr: "atomaut: the lock is held\n" }); } } as unknown as RepairSeams;
   const rows = [failing("update lag", agentOrgRepair(seams, ["update"], "update"))];
-  assert.deepEqual(await repairAll(rows, { ...DOCTOR, context: "update" }), ["left to the update that is running now: update lag: run `agent-org update`"]);
+  assert.deepEqual(await repairAll(rows, { ...DOCTOR, context: "update" }), ["left to the update that is running now: update lag: run `atomaut update`"]);
   assert.deepEqual(ran, []);
-  assert.deepEqual(await repairAll(rows, DOCTOR), ["could not repair update lag: `agent-org update` failed: agent-org: the lock is held"]);
+  assert.deepEqual(await repairAll(rows, DOCTOR), ["could not repair update lag: `atomaut update` failed: atomaut: the lock is held"]);
   assert.deepEqual(ran, ["update"]);
 });
 
@@ -119,9 +119,9 @@ test("A11-500: the update leaves a service that is not running as it is, since i
   const ran: string[] = [];
   const seams = { agentOrg: (args: readonly string[]) => { ran.push(args.join(" ")); return Promise.resolve({ status: 0, stdout: "", stderr: "" }); } } as unknown as RepairSeams;
   const rows = [failing("ui answering", agentOrgRepair(seams, ["start", "ui"], "start"))];
-  assert.deepEqual(await repairAll(rows, { ...DOCTOR, context: "update" }), ["left as it is by the update, since a service that is not running may be a person's choice (`agent-org stop`, an onboard opt-out); `agent-org doctor --fix` starts it: ui answering: run `agent-org start ui`"]);
+  assert.deepEqual(await repairAll(rows, { ...DOCTOR, context: "update" }), ["left as it is by the update, since a service that is not running may be a person's choice (`atomaut stop`, an onboard opt-out); `atomaut doctor --fix` starts it: ui answering: run `atomaut start ui`"]);
   assert.deepEqual(ran, [], "the update starts nothing a person may have chosen to leave off");
-  assert.deepEqual(await repairAll(rows, DOCTOR), ["repaired ui answering: `agent-org start ui` ran"]);
+  assert.deepEqual(await repairAll(rows, DOCTOR), ["repaired ui answering: `atomaut start ui` ran"]);
   assert.deepEqual(ran, ["start ui"]);
 });
 

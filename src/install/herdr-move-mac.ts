@@ -2,7 +2,7 @@
 /**
  * A Mac that answers the herdr move from memory: launchctl, herdr and `ps` are one recording `run`, and nothing is spawned (A11-225, HEY-20).
  *
- * Shipped, and not a test file, so `agent-org herdr-move:transcript` can drive the real `start herdr --move` through it on a host that is not a Mac, and `herdr-move.test.ts` asserts each step through it.
+ * Shipped, and not a test file, so `atomaut herdr-move:transcript` can drive the real `start herdr --move` through it on a host that is not a Mac, and `herdr-move.test.ts` asserts each step through it.
  * It writes nothing outside its own file map, except the log folder `installLaunchd` makes with a real `mkdirSync` under `home`: the caller gives it a `home` it owns.
  */
 import { join } from "node:path";

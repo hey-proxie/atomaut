@@ -85,14 +85,14 @@ test("a wrong code, a pairing request that is too big or not an object, and a br
   try {
     const wrong = await pairWith(served.base, "ABCD-EFGH");
     assert.equal(wrong.status, 401);
-    assert.match((await wrong.json() as { error: string }).error, /wrong, used or out of date\. Run agent-org ticket:pair/);
+    assert.match((await wrong.json() as { error: string }).error, /wrong, used or out of date\. Run atomaut ticket:pair/);
     const { code } = await (await fetch(`${served.base}/api/pair-code`, { method: "POST", headers: { "x-ticket-token": served.local.key } })).json() as { code: string };
     for (const body of ["null", "[]", "{", JSON.stringify({ code, pad: "x".repeat(2048) })]) assert.equal((await fetch(`${served.base}/pair`, { method: "POST", body })).status, 400, body.slice(0, 20));
     const cookie = String((await pairWith(served.base, code)).headers.get("set-cookie")).split(";")[0];
     assert.notEqual(cookie, "null", "the bad requests left the code live");
     const browser = await fetch(`${served.base}/api/pair-code`, { method: "POST", headers: { cookie } });
     assert.equal(browser.status, 403);
-    assert.match((await browser.json() as { error: string }).error, /made with the board key: run agent-org ticket:pair/);
+    assert.match((await browser.json() as { error: string }).error, /made with the board key: run atomaut ticket:pair/);
   } finally {
     await served.close();
   }
@@ -192,7 +192,7 @@ test("A11-195: an SSH connection read once and then not reachable answers 502 wi
     const gone = await fetch(`${served.base}/c/personal/api/queue`, { headers: { cookie } });
     assert.equal(gone.status, 502);
     const body = await gone.json() as { error: string; lastKnown: { value: unknown; readAt: string } };
-    assert.equal(body.error, "cannot reach personal's instance over SSH: socket hang up. Is agent-org ticket:serve running there?");
+    assert.equal(body.error, "cannot reach personal's instance over SSH: socket hang up. Is atomaut ticket:serve running there?");
     assert.deepEqual(body.lastKnown.value, { entries: [], max: 1, paused: false });
     assert.ok(Number.isFinite(Date.parse(body.lastKnown.readAt)));
     const unread = await fetch(`${served.base}/c/personal/api/tickets`, { headers: { cookie } });
@@ -816,7 +816,7 @@ test("A11-284: no build is the Updating page only in a release folder whose rele
     writeFileSync(join(tool, "versions", name, "package.json"), JSON.stringify(manifest));
     return join(tool, "versions", name);
   };
-  const ships = { agentOrg: { shipsUiBuild: true } };
+  const ships = { atomaut: { shipsUiBuild: true } };
   assert.equal(noBuildOf(folder("v0.3.0", ships)), "updating");
   assert.equal(noBuildOf(folder("v0.2.0", {})), "missing", "a release before the marker will never have a build");
   assert.equal(noBuildOf(folder("main-abc12345", ships)), "missing");

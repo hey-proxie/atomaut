@@ -53,7 +53,7 @@ test("with the board served, each port's entry, that it is not on Funnel, and th
 test("a served port with no entry, another entry, or Funnel on it fails with its fix", async () => {
   const none = byName(await tailnetChecks(SETTINGS, depsOf(freshState()).deps));
   assert.equal(none["ui tailnet entry"].ok, false);
-  assert.equal(none["ui tailnet entry"].fix, "run `agent-org start ui`");
+  assert.equal(none["ui tailnet entry"].fix, "run `atomaut start ui`");
   const open = served();
   open.funnel[`${NAME}:9443`] = true;
   const funnel = byName(await tailnetChecks(SETTINGS, depsOf(open).deps));
@@ -84,7 +84,7 @@ test("a served port that does not answer under the machine's name fails", async 
   const silent = byName(await tailnetChecks(SETTINGS, depsOf(served(), null).deps));
   assert.equal(silent["terminal tailnet answering"].ok, false);
   assert.equal(silent["ui tailnet answering"].detail, `nothing answers https://${NAME}:9443/`);
-  assert.equal(silent["ui tailnet answering"].fix, "read the service's log, then run `agent-org start ui` to restart it");
+  assert.equal(silent["ui tailnet answering"].fix, "read the service's log, then run `atomaut start ui` to restart it");
   const broken = byName(await tailnetChecks(SETTINGS, depsOf(served(), 502).deps));
   assert.equal(broken["ui tailnet answering"].ok, false, "a service that is down behind serve answers 502, which is not an answer");
   const answered = byName(await tailnetChecks(SETTINGS, depsOf(served(), 404).deps));
@@ -122,7 +122,7 @@ test("A11-279: doctor fails the row of each configured tailnet port that is not 
   const terminalGone = byName(await tailnetChecks(SETTINGS, depsOf(noTerminal).deps));
   assert.equal(terminalGone["terminal tailnet entry"].ok, false);
   assert.equal(terminalGone["terminal tailnet entry"].detail, "nothing serves port 9444 on the tailnet");
-  assert.equal(terminalGone["terminal tailnet entry"].fix, "run `agent-org start terminal`");
+  assert.equal(terminalGone["terminal tailnet entry"].fix, "run `atomaut start terminal`");
   assert.equal(terminalGone["ui tailnet entry"].ok, true, "the board's entry is still there");
   const noBoard = served();
   delete noBoard.web[`${NAME}:9443`];
@@ -141,12 +141,12 @@ test("A11-500: a lost entry or a silent port is repaired by core's start of the 
   const repairs = fakePluginRepairs();
   const withRepairs = (state: TailscaleState, status: number | null = 200) => ({ ...depsOf(state, status).deps, repairs });
   const none = byName(await tailnetChecks(SETTINGS, withRepairs(freshState(), null)));
-  assert.deepEqual([none["ui tailnet entry"].repair?.says, holdOf(none["ui tailnet entry"])], ["run `agent-org start ui`", "start"], "a service `agent-org stop` stopped had its entry taken off on purpose");
-  assert.deepEqual([none["terminal tailnet answering"].repair?.says, holdOf(none["terminal tailnet answering"])], ["run `agent-org start terminal`", "start"]);
-  assert.deepEqual(await (none["ui tailnet entry"].repair as Runnable).run(), { ok: true, line: "`agent-org start ui` ran" });
+  assert.deepEqual([none["ui tailnet entry"].repair?.says, holdOf(none["ui tailnet entry"])], ["run `atomaut start ui`", "start"], "a service `atomaut stop` stopped had its entry taken off on purpose");
+  assert.deepEqual([none["terminal tailnet answering"].repair?.says, holdOf(none["terminal tailnet answering"])], ["run `atomaut start terminal`", "start"]);
+  assert.deepEqual(await (none["ui tailnet entry"].repair as Runnable).run(), { ok: true, line: "`atomaut start ui` ran" });
   assert.deepEqual(repairs.record.ran, [["start", "ui"]]);
   const silent = byName(await tailnetChecks(SETTINGS, withRepairs(served(), null)));
-  assert.equal(silent["ui tailnet answering"].repair?.says, "run `agent-org start ui`");
+  assert.equal(silent["ui tailnet answering"].repair?.says, "run `atomaut start ui`");
   assert.equal(silent["ui tailnet entry"].repair, undefined, "a passing row carries none");
   const taken = freshState();
   taken.web[`${NAME}:9443`] = { Handlers: { "/": { Proxy: "http://127.0.0.1:9999" } } };

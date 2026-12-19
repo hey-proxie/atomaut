@@ -19,8 +19,8 @@ test("a step that passed is one ✓ line, and its details show only with --verbo
 
 test("a step that failed is a ✗ line with its fix indented beneath it, every line of it", () => {
   const { lines, say } = output();
-  say.failed("GitHub stacked pull requests are not set up", "could not reach github.com.\nRun `gh extension install github/gh-stack`, then `agent-org doctor`.");
-  assert.deepEqual(lines, ["  ✗ GitHub stacked pull requests are not set up", "    could not reach github.com.", "    Run `gh extension install github/gh-stack`, then `agent-org doctor`."]);
+  say.failed("GitHub stacked pull requests are not set up", "could not reach github.com.\nRun `gh extension install github/gh-stack`, then `atomaut doctor`.");
+  assert.deepEqual(lines, ["  ✗ GitHub stacked pull requests are not set up", "    could not reach github.com.", "    Run `gh extension install github/gh-stack`, then `atomaut doctor`."]);
   const bare = output();
   bare.say.failed("It failed", "");
   assert.deepEqual(bare.lines, ["  ✗ It failed"], "no empty fix line");
@@ -36,7 +36,7 @@ test("each ✗ is counted, except a line that points at one already counted", ()
   assert.equal(say.failures(), 2);
   const { lines, say: pointing } = output();
   pointing.failedAbove("Linear connected as the tracker");
-  assert.deepEqual(lines, ["  ✗ Linear connected as the tracker", "    Fix the step above, then run `agent-org onboard` again."]);
+  assert.deepEqual(lines, ["  ✗ Linear connected as the tracker", "    Fix the step above, then run `atomaut onboard` again."]);
 });
 
 test("a warning is a ! line with its fix, and is not counted", () => {
@@ -61,12 +61,12 @@ test("the marks are green and red on a terminal that wants colour, the outcome i
   const coloured = output({ color: true });
   coloured.say.done("fine");
   coloured.say.failed("broken", "fix");
-  coloured.say.succeeded("agent-org is set up on this machine.");
-  coloured.say.incomplete("agent-org is not fully set up: 1 step above needs fixing.");
-  assert.deepEqual(coloured.lines, ["  \x1b[32m✓\x1b[0m fine", "  \x1b[31m✗\x1b[0m broken", "    fix", "\x1b[1m\x1b[32magent-org is set up on this machine.\x1b[0m", "\x1b[1m\x1b[31magent-org is not fully set up: 1 step above needs fixing.\x1b[0m"]);
+  coloured.say.succeeded("atomaut is set up on this machine.");
+  coloured.say.incomplete("atomaut is not fully set up: 1 step above needs fixing.");
+  assert.deepEqual(coloured.lines, ["  \x1b[32m✓\x1b[0m fine", "  \x1b[31m✗\x1b[0m broken", "    fix", "\x1b[1m\x1b[32matomaut is set up on this machine.\x1b[0m", "\x1b[1m\x1b[31matomaut is not fully set up: 1 step above needs fixing.\x1b[0m"]);
   const plain = output();
   plain.say.done("fine");
-  plain.say.succeeded("agent-org is set up on this machine.");
-  assert.deepEqual(plain.lines, ["  ✓ fine", "agent-org is set up on this machine."]);
+  plain.say.succeeded("atomaut is set up on this machine.");
+  assert.deepEqual(plain.lines, ["  ✓ fine", "atomaut is set up on this machine."]);
   assert.ok(!plain.lines.join("").includes("\x1b"), "no escape sequence without colour");
 });

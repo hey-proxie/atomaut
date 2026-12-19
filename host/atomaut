@@ -1,7 +1,7 @@
 #!/bin/sh
-# The `agent-org` command, on PATH for every agent workspace.
+# The `atomaut` command, on PATH for every agent workspace.
 #
-# Shipped from host/agent-org and COPIED to `binDir` (host.json) by `agent-org host:install`; `agent-org host:check` reports it DIVERGED when
+# Shipped from host/atomaut and COPIED to `binDir` (host.json) by `atomaut host:install`; `atomaut host:check` reports it DIVERGED when
 # the installed bytes differ, or NOT INSTALLED when it is absent, as it does for `gh`. A copy and not a symlink, for the reason host/gh gives:
 # this is on every agent's PATH, and a link into a checkout that is mid-rebase would break the command for the whole org.
 #

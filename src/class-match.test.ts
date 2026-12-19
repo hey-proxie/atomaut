@@ -30,7 +30,7 @@ const ON = { "failure-class-match": true } as const;
 
 const entry = (id: string, guard: string | null = null, extra: Partial<FailureClass> = {}): FailureClass => ({ id, name: `the ${id} failure`, guard, guardNote: null, ...extra });
 const INDEX = [entry("main-red"), entry("copy-drift", "copies-drifted check"), entry("owner-unresolved", null, { kinds: ["owner-lookup-failed"] })];
-const INCIDENT: Incident = { kind: "defect", title: "Thirteen agent-org copies name originals that moved", cause: `the copies name paths the core renamed\n${SECRET_BODY}` };
+const INCIDENT: Incident = { kind: "defect", title: "Thirteen atomaut copies name originals that moved", cause: `the copies name paths the core renamed\n${SECRET_BODY}` };
 
 type Reply = { status?: number; body?: unknown; throws?: boolean; hangs?: boolean };
 const choice = (value: string, confidence: number) => ({ answers: { class: { type: "choice", choice: value, probabilities: {}, confidence } } });
@@ -251,12 +251,12 @@ test("the index parser carries a declared `kinds` and leaves an entry without on
 // ---- replay: the 2026-10-09 copy-drift incidents ----
 
 const COPY_DRIFT_ROWS: [number, string][] = [
-  [4370, "agent-org: the two drifted copies say what they changed (fixture-symbols 2 lines, sandbox-exhaustion 15), so copies-drifted clears"],
-  [4371, "agent-org: two copy headers follow the originals a11ign#4273 renames (sandbox-exhaustion, tree-wide-guard)"],
+  [4370, "atomaut: the two drifted copies say what they changed (fixture-symbols 2 lines, sandbox-exhaustion 15), so copies-drifted clears"],
+  [4371, "atomaut: two copy headers follow the originals a11ign#4273 renames (sandbox-exhaustion, tree-wide-guard)"],
   [4515, "agent-org's copies of product-home and fixture-symbols name originals the core renamed to .ts"],
-  [4557, "The agent-org copies of git-sandbox and tree-wide-guard carry the originals' renamed paths and headers, so copies-drifted clears (org-health, 2026-10-09)"],
+  [4557, "The atomaut copies of git-sandbox and tree-wide-guard carry the originals' renamed paths and headers, so copies-drifted clears (org-health, 2026-10-09)"],
   [4569, "The lab's CI lays the core at a commit before a11ign#4393's renames, so agent-org's synced copies read as drifted there and agent-org-wiring [36] and [37] fail"],
-  [4582, "Thirteen agent-org copies name originals that moved or became .ts, so copies-drifted reads unknown (mirror of agent-org#505)"],
+  [4582, "Thirteen atomaut copies name originals that moved or became .ts, so copies-drifted reads unknown (mirror of agent-org#505)"],
   [4607, "Stuck pr-checks-failing: lab#52 (the lab status page, a11ign#4567) is red and nothing has fixed it"],
 ];
 

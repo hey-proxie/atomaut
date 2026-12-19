@@ -2,13 +2,13 @@
 // script: the release's UI asset (A11-191) -- which tag a push released, and the tarball and checksum the board UI's build is shipped as
 //
 //   node scripts/ui-asset.ts released-tag <sha>           the release tag cut on top of <sha>, or nothing
-//   node scripts/ui-asset.ts pack <dist> <tag> <out>      <out>/agent-org-ui-<tag>.tar.gz and <out>/agent-org-ui-<tag>.tar.gz.sha256
+//   node scripts/ui-asset.ts pack <dist> <tag> <out>      <out>/atomaut-ui-<tag>.tar.gz and <out>/atomaut-ui-<tag>.tar.gz.sha256
 //
 // `release.yml` and `ci.yml` both call `pack`, so the dry run on a pull request is the release's own step. `released-tag` is how the release job learns its tag: the shared per-merge workflow
 // declares no output, so the tag is the `vX.Y.Z` one whose commit's FIRST PARENT is the merge that was pushed ("the release commit, on top of this merge", `release-per-merge.yml`).
 //
 // THE TARBALL IS THE SAME BYTES FOR THE SAME BUILD: the entries are sorted, owner 0, mtime 0, the modes do not depend on the umask, and the gzip header carries no time. Its root holds the build's own files (`index.html` beside
-// `_astro/`), because `install.sh` and `agent-org update` unpack it into `versions/<tag>/ui-build/` as it is.
+// `_astro/`), because `install.sh` and `atomaut update` unpack it into `versions/<tag>/ui-build/` as it is.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -18,8 +18,8 @@ import { gzipSync } from "node:zlib";
 
 const RELEASE_TAG = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 
-/** The tarball's name for `tag`: `install.sh`, `agent-org update` and the release workflow all write it this way. */
-export const assetName = (tag: string): string => `agent-org-ui-${tag}.tar.gz`;
+/** The tarball's name for `tag`: `install.sh`, `atomaut update` and the release workflow all write it this way. */
+export const assetName = (tag: string): string => `atomaut-ui-${tag}.tar.gz`;
 
 const git = (args: string[], cwd: string): string => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 

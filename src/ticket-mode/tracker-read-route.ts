@@ -2,8 +2,8 @@
 /**
  * A person's read of one ticket's own text through the board (A11-507): `GET /api/tracker/<KEY>/text`, the ticket's title, address, state and description, and its comments, oldest first.
  *
- * THE BOARD'S TRACKER ADAPTER, NEVER A CLIENT OF ITS OWN. `agent-org mcp`'s `ticket` reads here with `text: true`, or for a ticket with no run on the board, and the route reads through the enabled tracker's source
- * (`TicketSource.read`, and `readComments` of contract 1.8 where the source has it): agent-org is tracker-agnostic, and the MCP server holds no tracker key.
+ * THE BOARD'S TRACKER ADAPTER, NEVER A CLIENT OF ITS OWN. `atomaut mcp`'s `ticket` reads here with `text: true`, or for a ticket with no run on the board, and the route reads through the enabled tracker's source
+ * (`TicketSource.read`, and `readComments` of contract 1.8 where the source has it): atomaut is tracker-agnostic, and the MCP server holds no tracker key.
  *
  * THE DESCRIPTION IS THE ANSWER. It holds the ticket's Decisions, which is what a person's session reads this for, so comments that cannot be read do not fail the read: the answer says `comments: null`, and why
  * under `commentsFailure` when the tracker refused them.

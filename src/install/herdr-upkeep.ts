@@ -1,5 +1,5 @@
 // @ts-check
-// module: keep herdr's side of an install current -- its claude, codex and opencode integrations, and the herdr plugins agent-org installed (A11-184)
+// module: keep herdr's side of an install current -- its claude, codex and opencode integrations, and the herdr plugins atomaut installed (A11-184)
 //
 // HERDR'S INTEGRATIONS ARE HOW IT KNOWS AN AGENT'S STATE (working, done, blocked) AND RESUMES ITS SESSION AFTER A RESTART, and the board reads agent status from herdr. They are versioned by
 // herdr, so a herdr upgrade leaves them `outdated (v8 < v10)` until `herdr integration install <name>` runs again; nothing did, until this module. Likewise `devswha/herdr-web-ui` was
@@ -27,15 +27,15 @@ import { installStep, installTried, PLUGIN_INSTALL_ACTION } from "./herdr-plugin
 import { missingPluginBuild, type PluginFiles } from "./terminal-release.ts";
 import { type HerdrStatus, type HerdrStatusFile, type PluginFailure, type PluginRecord, unknownToHerdr } from "./herdr-status.ts";
 
-/** The herdr integrations agent-org needs: the agents it runs (`opencode` since 2026-12-06, when a row could first name it; herdr 0.9.3 lists it `current (v13)`). */
+/** The herdr integrations atomaut needs: the agents it runs (`opencode` since 2026-12-06, when a row could first name it; herdr 0.9.3 lists it `current (v13)`). */
 export const HERDR_INTEGRATIONS = ["claude", "codex", "opencode"] as const;
 export type HerdrIntegration = (typeof HERDR_INTEGRATIONS)[number];
 
-/** The herdr plugins agent-org installs and keeps current (today only the web terminal). Each builds with bun, so a move runs with bun's directory leading `PATH`. */
+/** The herdr plugins atomaut installs and keeps current (today only the web terminal). Each builds with bun, so a move runs with bun's directory leading `PATH`. */
 export const HERDR_PLUGINS: readonly string[] = [TERMINAL_PLUGIN];
 
 /** The command a terminal that did not restart onto a moved plugin is recorded with: what a person would run, and what the next upkeep run does again. */
-const TERMINAL_START_COMMAND = "agent-org start terminal";
+const TERMINAL_START_COMMAND = "atomaut start terminal";
 
 /** The command that installs (or reinstalls) one integration: what a failure and a failing doctor row name. */
 export const integrationInstallCommand = (name: HerdrIntegration): string => `herdr integration install ${name}`;
@@ -289,7 +289,7 @@ export function reinstallPlugin(deps: PluginReinstallDeps, repo: string, wanted?
 /** The newest release tag of `repo`, as onboard and update read it. THROWS with the reason: git failed, or the repository has no release tag. */
 export function newestPluginTag(repo: string, remoteTags: (repo: string) => string = gitRemoteTags): string {
   const tag = newestReleaseTag(tagListing(repo, remoteTags));
-  if (tag === null) throw new Error(`${repo} has no release tag, and agent-org installs a plugin only at a release tag, never a branch`);
+  if (tag === null) throw new Error(`${repo} has no release tag, and atomaut installs a plugin only at a release tag, never a branch`);
   return tag;
 }
 
@@ -339,7 +339,7 @@ function movePlugin(deps: PluginReinstallDeps, lines: Lines, move: Move): Moved 
   if (installTried(move.earlier, command, tag)) return { failure: move.earlier };
   const bunDir = deps.bunDir();
   if (bunDir === null) {
-    lines.failed.push(`${leadOf(move)}${isReinstall(move) ? "" : `, and ${tag} is out`}; it builds with bun, which this machine has none of in ~/.bun/bin or on PATH. Run \`agent-org onboard\`, which installs bun`);
+    lines.failed.push(`${leadOf(move)}${isReinstall(move) ? "" : `, and ${tag} is out`}; it builds with bun, which this machine has none of in ~/.bun/bin or on PATH. Run \`atomaut onboard\`, which installs bun`);
     return { failure: undefined };
   }
   const installed = run({ PATH: `${bunDir}:${deps.path}` });
@@ -395,7 +395,7 @@ function settlePlugin(deps: PluginReinstallDeps, lines: Lines, step: Step, moved
 
 /**
  * Whether no terminal unit can still name the old copy: the service restarted onto the current one, or none is registered. A STOPPED unit keeps the old `plugin_root` and a service manager may start it
- * again, so the stale copies stay (quietly: `doctor` warns, and `agent-org start terminal` writes the unit again). A refusal is said and recorded, and leaves them too; the next run restarts the terminal
+ * again, so the stale copies stay (quietly: `doctor` warns, and `atomaut start terminal` writes the unit again). A refusal is said and recorded, and leaves them too; the next run restarts the terminal
  * again, stopped or running, since a refused restart may have left it stopped (A11-500).
  * @param deps what upkeep runs
  * @param lines what the run says

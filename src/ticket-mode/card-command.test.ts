@@ -1,6 +1,6 @@
 // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the queue is a file in a temporary directory; the one real process is `node` running `bin.ts ticket:card`, which reads it
-/** HEY-15: a run without the board key reads what a ticket's card shows, `agent-org ticket:card <KEY>`, so an After-merge check about a card can be verified. */
+/** HEY-15: a run without the board key reads what a ticket's card shows, `atomaut ticket:card <KEY>`, so an After-merge check about a card can be verified. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -151,10 +151,10 @@ function instance(queue: Queue | string | undefined): Readonly<{ host: string; s
 function assertRefusedWithUsage(host: string, args: readonly string[]): void {
   const refused = ticketCard(host, args);
   assert.deepEqual([refused.code, refused.out], [2, ""]);
-  assert.match(refused.err, /usage: agent-org ticket:card <KEY> \[--json\]/);
+  assert.match(refused.err, /usage: atomaut ticket:card <KEY> \[--json\]/);
 }
 
-/** `agent-org ticket:card` with the arguments `args`, for a run whose ticket host is `host`; `env` overrides what its shell holds. */
+/** `atomaut ticket:card` with the arguments `args`, for a run whose ticket host is `host`; `env` overrides what its shell holds. */
 function ticketCard(host: string, args: readonly string[], env: Record<string, string> = {}) {
   const ran = spawnSync(process.execPath, [BIN, "ticket:card", ...args], { encoding: "utf8", env: { ...process.env, AGENT_ORG_TICKET_HOST: host, ...env } });
   return { code: ran.status, out: ran.stdout, err: ran.stderr };

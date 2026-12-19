@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * A person's start, or restart, of the reviewer for one pull request (HEY-5): `agent-org mcp`'s `review`, through the board's pull request routes (`pull-review-route.ts`).
+ * A person's start, or restart, of the reviewer for one pull request (HEY-5): `atomaut mcp`'s `review`, through the board's pull request routes (`pull-review-route.ts`).
  *
  * INSIDE THE BOARD, since the pool holds its reviewer memory and writes it whole: an edit of `reviewers.json` from outside is overwritten. A reviewer that started and never reviewed, one stuck on a dialog for example, keeps
  * its `url@head` in that memory, so nothing starts another for the head. A restart retires it (`ReviewerPort.retire`, which refuses one herdr reports as working), forgets the pull request as a merged one is forgotten, and starts again.

@@ -33,7 +33,7 @@ testEach("a repository's own api/host or api/board-log file is let through: only
   assert.deepEqual(toolVerdict("Bash", { command }), { code: 0, say: [] });
 });
 
-testEach("a run may not call board_log, under agent-org or any server name", [
+testEach("a run may not call board_log, under atomaut or any server name", [
   { name: "under agent-org", toolName: "mcp__agent-org__board_log" },
   { name: "under another name", toolName: "mcp__board__board_log" },
 ], ({ toolName }) => {

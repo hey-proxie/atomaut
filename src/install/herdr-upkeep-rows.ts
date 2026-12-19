@@ -3,12 +3,12 @@
 // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the command table's test reads this declaration only from a line comment
 // command: herdr-upkeep:rows -- write doctor's herdr plugin row for the Mac's recorded plugin state, before and after upkeep, into a directory, on any host, from a stand-in
 /**
- * `agent-org herdr-upkeep:rows <dir>`: write doctor's herdr plugin row for the Mac's recorded plugin state, before and after upkeep, into `<dir>`, from a stand-in, on any host and without changing it (HEY-29).
+ * `atomaut herdr-upkeep:rows <dir>`: write doctor's herdr plugin row for the Mac's recorded plugin state, before and after upkeep, into `<dir>`, from a stand-in, on any host and without changing it (HEY-29).
  *
  * A11-287's After-merge check asked for the laptop's doctor row, and no run is on the laptop. This starts a stand-in herdr (`herdr-upkeep-fixture.ts`) from what was recorded of the Mac (one `devswha/herdr-web-ui`
  * entry installed with no `--ref`, at commit 57d1f327, with v0.4.18 the newest release), reads doctor's REAL row (`herdrPluginRows`), runs the REAL `herdrUpkeep` once, and reads the row again. It writes:
  *
- *   herdr-plugin-row-before.txt    the row as `agent-org doctor` prints it, with the plugin behind
+ *   herdr-plugin-row-before.txt    the row as `atomaut doctor` prints it, with the plugin behind
  *   herdr-plugin-row-after.txt     the same after upkeep
  *   herdr-upkeep-run.txt           what upkeep said and failed at, the calls it made of the stand-in, and the plugin ids `plugins.json` then lists
  *
@@ -30,7 +30,7 @@ const OK = 0;
 const NOT_AS_EXPECTED = 1;
 const REFUSED = 2;
 const COMMAND = "herdr-upkeep:rows";
-const USAGE = `usage: agent-org ${COMMAND} <dir>`;
+const USAGE = `usage: atomaut ${COMMAND} <dir>`;
 /** The commit the Mac's plugin was at. Only these 8 characters were recorded, and doctor prints no more. */
 const MAC_COMMIT = "57d1f327".padEnd(40, "0");
 /** The web UI's releases up to the newest one when the Mac was recorded. */

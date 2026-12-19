@@ -48,7 +48,7 @@ test("the registry finds the plugin as the bundled messaging telegram, from its 
   assert.deepEqual([plugin.concern, plugin.where, plugin.contract, plugin.entry], ["messaging", "bundled", "1.1", "index.ts"]);
   assert.deepEqual(Object.keys(plugin.settings), ["tokenFile", "chairmanFile", "announcementsFile"]);
   for (const [name, entry] of Object.entries(plugin.settings)) assert.deepEqual([entry.key, entry.file], [`messaging.${name}`, "project.json"]);
-  assert.deepEqual(onboardSteps, [], "the token is the person's to put in a file, and pairing stays `agent-org messaging:pair`");
+  assert.deepEqual(onboardSteps, [], "the token is the person's to put in a file, and pairing stays `atomaut messaging:pair`");
   assert.equal(typeof pair, "function");
 });
 
@@ -105,7 +105,7 @@ test("doctor: a token file readable by no one else and a chairman who has paired
 test("doctor: a chairman who has not paired yet is not a failure, and the row names the command that pairs", () => {
   const rows = doctorChecks({ tokenFile: FILES.tokenFile, chairmanFile: join(scratch, "not-yet.json") }, fakePluginDeps());
   assert.deepEqual(rows.map(({ ok }) => ok), [true, true]);
-  assert.match(rows[1].detail, /NOT YET PAIRED: .*not-yet\.json is absent, and the pairing command writes it: run `agent-org messaging:pair`/);
+  assert.match(rows[1].detail, /NOT YET PAIRED: .*not-yet\.json is absent, and the pairing command writes it: run `atomaut messaging:pair`/);
 });
 
 test("doctor: an unsafe token file or chairman file fails its row with the path and mode, and the fix", () => {
@@ -123,5 +123,5 @@ test("doctor: an unsafe token file or chairman file fails its row with the path 
 test("doctor: a messaging key with no token file or chairman file is one failing row that says what to set", () => {
   const rows = doctorChecks({}, fakePluginDeps());
   assert.deepEqual(rows.map(({ name, ok }) => [name, ok]), [["telegram settings", false]]);
-  assert.match(rows[0].fix ?? "", /agent-org plugin config telegram tokenFile=<path> chairmanFile=<path>/);
+  assert.match(rows[0].fix ?? "", /atomaut plugin config telegram tokenFile=<path> chairmanFile=<path>/);
 });

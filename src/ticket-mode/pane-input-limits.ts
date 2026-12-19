@@ -1,5 +1,5 @@
 // @ts-check
-/** What a person may type into a run's pane (HEY-5): DATA, with no import, so `agent-org mcp` names it in its tool's schema without loading the pool. */
+/** What a person may type into a run's pane (HEY-5): DATA, with no import, so `atomaut mcp` names it in its tool's schema without loading the pool. */
 
 /** The keys that may be sent to a pane, as `herdr agent send-keys` names them. A fixed list, so a mistyped key name never reaches the agent. */
 export const PANE_KEYS = ["esc", "enter", "up", "down", "tab", "space", "1", "2", "3", "4", "5", "6", "7", "8", "9"] as const;

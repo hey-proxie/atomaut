@@ -28,7 +28,7 @@ test("HEY-114: both planners carry the planner's evidence budget", () => {
   }
 });
 
-test("HEY-114: the minutes come from one constant, and the rules name no organisation of their own: agent-org is public", () => {
+test("HEY-114: the minutes come from one constant, and the rules name no organisation of their own: atomaut is public", () => {
   assert.equal(EVIDENCE_BUDGET_MINUTES, 45);
   for (const text of [EVIDENCE_BUDGET_RULE, PLANNER_EVIDENCE_BUDGET_RULE]) {
     assert.ok(text.includes(`${EVIDENCE_BUDGET_MINUTES} minutes`));

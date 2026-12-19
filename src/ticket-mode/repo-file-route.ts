@@ -2,7 +2,7 @@
 /**
  * A person's read of one file or directory of a repository through the board (A11-505): `GET /api/repo-file?repo=<repo>&path=<path>[&ref=<ref>]`.
  *
- * THE BOARD'S CODE HOST, NEVER A `gh` OF ITS OWN. `agent-org mcp`'s `repo_file` reads here, and the route reads through the enabled code host plugin (`CodeHost.readRepoPath`, contract 4.5), whose `gh` runs through the host's wrapper
+ * THE BOARD'S CODE HOST, NEVER A `gh` OF ITS OWN. `atomaut mcp`'s `repo_file` reads here, and the route reads through the enabled code host plugin (`CodeHost.readRepoPath`, contract 4.5), whose `gh` runs through the host's wrapper
  * as the workers' GitHub App: every read is the workers' identity, never a person's login.
  *
  * ONLY THE BOARD'S ORGANISATION. Before the code host is asked, `repo` is resolved against the board's repositories (`owner/name`): a bare name by the part after the slash, in any case, as `pullRefOf` resolves `repo#n`; an `owner/name`

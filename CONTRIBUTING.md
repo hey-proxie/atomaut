@@ -1,10 +1,10 @@
 # Contributing
 
-Thanks for your interest in improving `agent-org`. This page is the short version of how to get a change landed. The full command reference is [AGENTS.md](AGENTS.md), and the board UI package has a guide of its own in [docs/guide/development.md](docs/guide/development.md).
+Thanks for your interest in improving `atomaut`. This page is the short version of how to get a change landed. The full command reference is [AGENTS.md](AGENTS.md), and the board UI package has a guide of its own in [docs/guide/development.md](docs/guide/development.md).
 
 ## What this repository is
 
-`agent-org` is an AI agent organisation as a tool: rows, claims, the board, the merge queue and the wake gate, run against the repository it is installed in. **The repository holds the tool only** — the organisation it drives lives in the project it is installed into, and no source file names that project.
+`atomaut` is an AI agent organisation as a tool: rows, claims, the board, the merge queue and the wake gate, run against the repository it is installed in. **The repository holds the tool only** — the organisation it drives lives in the project it is installed into, and no source file names that project.
 
 ## Before you start
 

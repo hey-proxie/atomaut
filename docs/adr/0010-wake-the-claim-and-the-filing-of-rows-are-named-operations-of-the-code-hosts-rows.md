@@ -26,7 +26,7 @@ It takes every `gh` argument list and every parse of GitHub's answer out of wake
 
 ## Paths
 
-- `agent-org:plugins/github/rows/`
-- `agent-org:src/plugins/`
-- `agent-org:src/row-claim.ts`
-- `agent-org:src/wake.ts`
+- `atomaut:plugins/github/rows/`
+- `atomaut:src/plugins/`
+- `atomaut:src/row-claim.ts`
+- `atomaut:src/wake.ts`

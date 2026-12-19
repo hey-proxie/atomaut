@@ -1,4 +1,4 @@
-// no-token: none -- starts `agent-org mcp` as a child process against a fake board on 127.0.0.1; no real instance, key or network is reached
+// no-token: none -- starts `atomaut mcp` as a child process against a fake board on 127.0.0.1; no real instance, key or network is reached
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -28,14 +28,14 @@ function hostOn(port: number): Readonly<{ host: string; key: string }> {
 
 const rpc = (id: number, method: string, params: Record<string, unknown> = {}) => ({ jsonrpc: "2.0", id, method, params });
 
-/** One tool called through `agent-org mcp` against the board `host` names: its result, from a server that exited 0. */
+/** One tool called through `atomaut mcp` against the board `host` names: its result, from a server that exited 0. */
 async function callTool(host: string, name: string, args: Record<string, unknown> = {}): Promise<Readonly<{ isError: boolean; content: readonly { text: string }[] }>> {
   const { code, stdout, stderr } = await runMcp(childEnv(host), [rpc(1, "tools/call", { name, arguments: args })]);
   assert.equal(code, 0, stderr);
   return (JSON.parse(stdout.trim()) as { result: { isError: boolean; content: { text: string }[] } }).result;
 }
 
-/** Run `agent-org mcp`, write `lines` to it, close its stdin, and answer what it printed and how it ended. */
+/** Run `atomaut mcp`, write `lines` to it, close its stdin, and answer what it printed and how it ended. */
 function runMcp(env: NodeJS.ProcessEnv, lines: readonly unknown[]): Promise<Readonly<{ code: number | null; stdout: string; stderr: string }>> {
   return new Promise((done, fail) => {
     const child = spawn(process.execPath, [BIN, "mcp"], { env, stdio: ["pipe", "pipe", "pipe"] });
@@ -55,7 +55,7 @@ function childEnv(host: string, ticket?: string): NodeJS.ProcessEnv {
   return { ...env, AGENT_ORG_HOST: host, ...(ticket === undefined ? {} : { AGENT_ORG_TICKET: ticket }) };
 }
 
-test("agent-org mcp starts, lists its tools, and answers board_status and needs_attention from the board, sending the key", async () => {
+test("atomaut mcp starts, lists its tools, and answers board_status and needs_attention from the board, sending the key", async () => {
   const routes = { "GET /api/queue": queueOf(REAL_CASES), "GET /api/config": { choice: { model: "sonnet", effort: "high" }, version: "v0.360.0" },
     "GET /api/health": healthOf(), "GET /api/session-asks": { at: NOW, asks: [A11_256_ASK] }, "GET /api/board-signals": { at: NOW, signals: [] },
     "GET /api/filings?state=held": { at: NOW, state: "held", groups: [] } };
@@ -73,7 +73,7 @@ test("agent-org mcp starts, lists its tools, and answers board_status and needs_
   const replies = new Map(stdout.trim().split("\n").map((line) => JSON.parse(line) as { id: number; result: Record<string, unknown> }).map((reply) => [reply.id, reply.result]));
   assert.equal(replies.size, 4, "one reply per request, none for the notification");
   assert.equal(replies.get(1)?.protocolVersion, "2025-06-18");
-  assert.deepEqual((replies.get(1)?.serverInfo as { name: string }).name, "agent-org");
+  assert.deepEqual((replies.get(1)?.serverInfo as { name: string }).name, "atomaut");
   assert.deepEqual((replies.get(2)?.tools as { name: string }[]).map(({ name }) => name), [...MCP_TOOL_NAMES]);
   const textOf = (id: number) => ((replies.get(id)?.content as { text: string }[])[0]).text;
   assert.match(textOf(3), /^Board: active, version v0.360.0, not paused\n/);
@@ -81,7 +81,7 @@ test("agent-org mcp starts, lists its tools, and answers board_status and needs_
   assert.ok(board.calls.length > 0 && board.calls.every(({ path }) => path.startsWith("/api/")), "every answer came from the board's API");
 });
 
-test("A11-480: agent-org mcp's pair_code reads the page's address from the board and mints the code on the page's own port, both with the key", async () => {
+test("A11-480: atomaut mcp's pair_code reads the page's address from the board and mints the code on the page's own port, both with the key", async () => {
   const stateDir = tmpDir("mcp-pair-");
   const key = boardKey(boardKeyPath(stateDir));
   const board = await serveFakeBoard({ "GET /api/page-address": { page: "https://agents.tail1234.ts.net:9443/", reach: "tailnet" } }, key);
@@ -94,21 +94,21 @@ test("A11-480: agent-org mcp's pair_code reads the page's address from the board
   assert.deepEqual(page.calls.map(({ method, path }) => `${method} ${path}`), ["POST /api/pair-code"]);
 });
 
-test("agent-org mcp refuses to start in a ticket run, saying why, and answers nothing", async () => {
+test("atomaut mcp refuses to start in a ticket run, saying why, and answers nothing", async () => {
   const { host } = hostOn(1);
   const { code, stdout, stderr } = await runMcp(childEnv(host, "A11-467"), [rpc(1, "initialize")]);
   assert.equal(code, 1);
   assert.equal(stdout, "");
-  assert.match(stderr, /^agent-org mcp: refused: agent-org mcp acts with the person's board key, and this is the run of ticket A11-467 \(AGENT_ORG_TICKET is set\): a run never drives the board\n$/);
+  assert.match(stderr, /^atomaut mcp: refused: atomaut mcp acts with the person's board key, and this is the run of ticket A11-467 \(AGENT_ORG_TICKET is set\): a run never drives the board\n$/);
 });
 
-test("agent-org mcp refuses to start without a board key, with the key reader's own sentence", async () => {
+test("atomaut mcp refuses to start without a board key, with the key reader's own sentence", async () => {
   const stateDir = tmpDir("mcp-nokey-");
   const host = join(stateDir, "host.json");
   writeFileSync(host, JSON.stringify({ clones: { "agent-org": "/r/agent-org" }, stateDir, tickets: { port: 1 } }));
   const { code, stderr } = await runMcp(childEnv(host), []);
   assert.equal(code, 1);
-  assert.match(stderr, /does not exist: start the instance once with agent-org ticket:serve, which makes it/);
+  assert.match(stderr, /does not exist: start the instance once with atomaut ticket:serve, which makes it/);
 });
 
 test("a tool called on a board that is not running answers why, through the server", async () => {
@@ -116,7 +116,7 @@ test("a tool called on a board that is not running answers why, through the serv
   const { stdout } = await runMcp(childEnv(host), [rpc(1, "tools/call", { name: "needs_attention", arguments: {} })]);
   const reply = JSON.parse(stdout.trim()) as { result: { isError: boolean; content: { text: string }[] } };
   assert.equal(reply.result.isError, true);
-  assert.match(reply.result.content[0].text, /^the board at http:\/\/127\.0\.0\.1:1 is not answering \(.+\): is agent-org ticket:serve running\?$/);
+  assert.match(reply.result.content[0].text, /^the board at http:\/\/127\.0\.0\.1:1 is not answering \(.+\): is atomaut ticket:serve running\?$/);
 });
 
 test("startRefusal refuses only where AGENT_ORG_TICKET names a run", () => {
@@ -125,12 +125,12 @@ test("startRefusal refuses only where AGENT_ORG_TICKET names a run", () => {
   assert.match(startRefusal({ AGENT_ORG_TICKET: "A11-1" }) ?? "", /this is the run of ticket A11-1/);
 });
 
-test("the command table runs the server as agent-org mcp, and every tool it offers is a name the hook refuses", () => {
+test("the command table runs the server as atomaut mcp, and every tool it offers is a name the hook refuses", () => {
   assert.equal(COMMANDS.mcp, "mcp/server.ts");
   assert.deepEqual(boardTools(fakeBoard({})).map(({ name }) => name), [...MCP_TOOL_NAMES]);
 });
 
-test("HEY-5: the only tool that types into a pane is pane_input, which needs confirm and is this server's under any name; close, a generic name, is this server's under agent-org", () => {
+test("HEY-5: the only tool that types into a pane is pane_input, which needs confirm and is this server's under any name; close, a generic name, is this server's under atomaut", () => {
   const tools = boardTools(fakeBoard({}));
   const writers = tools.filter(({ name }) => /send|type|keys|press|pane_input|answer_prompt|trust/.test(name));
   assert.deepEqual(writers.map(({ name }) => name), ["pane_input"]);
@@ -144,10 +144,10 @@ test("A11-504: config and doctor are offered among the read tools and restart_bo
   assert.deepEqual(names.slice(names.indexOf("pane"), names.indexOf("pane") + 4), ["pane", "config", "doctor", "answer_session_ask"]);
   assert.deepEqual(names.slice(names.indexOf("add_decision"), names.indexOf("add_decision") + 3), ["add_decision", "restart_board", "file_ticket"]);
   assert.ok(OWN_TOOL_NAMES.includes("restart_board"));
-  assert.ok(!OWN_TOOL_NAMES.includes("config") && !OWN_TOOL_NAMES.includes("doctor"), "generic names are refused only under the agent-org server");
+  assert.ok(!OWN_TOOL_NAMES.includes("config") && !OWN_TOOL_NAMES.includes("doctor"), "generic names are refused only under the atomaut server");
 });
 
-test("A11-504: agent-org mcp's config reads a setting from the board with the key, and its answer names restart_board", async () => {
+test("A11-504: atomaut mcp's config reads a setting from the board with the key, and its answer names restart_board", async () => {
   const stateDir = tmpDir("mcp-config-");
   const key = boardKey(boardKeyPath(stateDir));
   const row = { key: "tickets.providers.tracker.ticketLabel", file: "host.json", value: "Ticket mode", source: "host.json", state: "enabled", masked: false, applies: "board", inForce: null, why: null };
@@ -163,27 +163,27 @@ test("A11-505: repo_file is offered after the pull request tools and is this ser
   assert.ok(OWN_TOOL_NAMES.includes("repo_file"));
 });
 
-test("HEY-5: review needs confirm, is offered and listed, and, a generic name, is refused to a run only under agent-org", () => {
+test("HEY-5: review needs confirm, is offered and listed, and, a generic name, is refused to a run only under atomaut", () => {
   const review = boardTools(fakeBoard({})).find(({ name }) => name === "review");
   assert.ok((review?.inputSchema as { required: string[] }).required.includes("confirm"));
   assert.ok(MCP_TOOL_NAMES.includes("review"));
   assert.ok(!OWN_TOOL_NAMES.includes("review"));
 });
 
-test("A11-506: arm is offered and listed, and, a generic name, is refused to a run only under agent-org", () => {
+test("A11-506: arm is offered and listed, and, a generic name, is refused to a run only under atomaut", () => {
   assert.ok(boardTools(fakeBoard({})).some(({ name }) => name === "arm"));
   assert.ok(MCP_TOOL_NAMES.includes("arm"));
   assert.ok(!OWN_TOOL_NAMES.includes("arm"));
 });
 
-test("A11-555: rerun_checks and ask_rebase are offered, are listed, and, generic names, are refused to a run only under agent-org", () => {
+test("A11-555: rerun_checks and ask_rebase are offered, are listed, and, generic names, are refused to a run only under atomaut", () => {
   const names = boardTools(fakeBoard({})).map(({ name }) => name);
   assert.deepEqual(names.slice(-7, -5), ["rerun_checks", "ask_rebase"]);
   assert.deepEqual(MCP_TOOL_NAMES.slice(-7, -5), ["rerun_checks", "ask_rebase"]);
   assert.ok(!OWN_TOOL_NAMES.includes("rerun_checks" as never) && !OWN_TOOL_NAMES.includes("ask_rebase" as never));
 });
 
-test("HEY-143: budget is offered before the pane tools, is listed, and, a generic name, is refused to a run only under agent-org", () => {
+test("HEY-143: budget is offered before the pane tools, is listed, and, a generic name, is refused to a run only under atomaut", () => {
   const names = boardTools(fakeBoard({})).map(({ name }) => name);
   assert.equal(names[names.indexOf("pane") - 1], "budget");
   assert.ok(MCP_TOOL_NAMES.includes("budget"));
@@ -204,10 +204,10 @@ test("HEY-160: the four held-filing tools are offered last, are listed, and all 
   assert.deepEqual(boardTools(fakeBoard({})).slice(-4).map(({ name }) => name), names);
   assert.deepEqual(MCP_TOOL_NAMES.slice(-4), names);
   for (const name of names.slice(1)) assert.ok(OWN_TOOL_NAMES.includes(name), name);
-  assert.ok(!OWN_TOOL_NAMES.includes("filings"), "filings is a generic name, refused under agent-org only");
+  assert.ok(!OWN_TOOL_NAMES.includes("filings"), "filings is a generic name, refused under atomaut only");
 });
 
-test("A11-505: the Done-when's call, repo_file {repo: \"agent-org\", path: \"docs/human-waits.md\"}, through agent-org mcp returns the file from the board's route over the code host", async () => {
+test("A11-505: the Done-when's call, repo_file {repo: \"agent-org\", path: \"docs/human-waits.md\"}, through atomaut mcp returns the file from the board's route over the code host", async () => {
   const stateDir = tmpDir("mcp-repo-file-");
   const text = "# Human waits\n\nA11-462's follow-ups.\n";
   const codeHost = createFakeCodeHost();

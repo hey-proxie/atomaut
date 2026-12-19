@@ -1,8 +1,8 @@
 // @ts-check
 /**
- * module: what the running listener says about its microphone, in a file `agent-org doctor` reads (HEY-71)
+ * module: what the running listener says about its microphone, in a file `atomaut doctor` reads (HEY-71)
  *
- * macOS gives the microphone to a PROGRAM: the node that launchd starts for the listener service holds one grant, and the terminal that runs `agent-org doctor` holds another. Doctor's own
+ * macOS gives the microphone to a PROGRAM: the node that launchd starts for the listener service holds one grant, and the terminal that runs `atomaut doctor` holds another. Doctor's own
  * recording therefore says nothing of the service's grant, so the service writes down what it hears: `<state>/voice/microphone.json`, `{ state, binary, pid, at }`, readable by its owner
  * alone, holding no audio and no words. `binary` is the program the grant belongs to, the real path of the node that runs the listener (`bin.ts` starts it as a child of the node launchd started, by `process.execPath`); `pid` lets doctor tell a listener that still runs from one that is gone.
  */

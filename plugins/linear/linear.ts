@@ -57,8 +57,8 @@ const OPEN_CHILDREN = 'children(first: 50, filter: { state: { type: { nin: ["com
  */
 const LABELS = "labels(first: 50) { nodes { name parent { name } } }";
 const ISSUE_FIELDS = `identifier title description updatedAt url branchName priority state { name position type } team { key } project { name summary: description } assignee { id name } parent { identifier } ${OPEN_CHILDREN} ${ATTACHMENTS} ${LABELS}`;
-/** The words a claim comment starts with: `agent-org: claimed by <claimant>` (A11-168). The tracker is asked only for comments that start with them. */
-const CLAIM_PREFIX = "agent-org: claimed by ";
+/** The words a claim comment starts with: `atomaut: claimed by <claimant>` (A11-168). The tracker is asked only for comments that start with them. */
+const CLAIM_PREFIX = "atomaut: claimed by ";
 /** A ticket's claim comments with their times: Linear's first page of 50, which a ticket comes nowhere near, since a claim is written only when the claimant changes. */
 const CLAIMS = `comments(first: 50, filter: { body: { startsWith: ${JSON.stringify(CLAIM_PREFIX)} } }) { nodes { body createdAt } }`;
 /** A file name that is safe as it stands: no folder, and an extension. A plan's attachment title is one. */

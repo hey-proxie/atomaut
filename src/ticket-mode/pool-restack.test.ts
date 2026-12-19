@@ -188,7 +188,7 @@ test("A11-248: a refusal is the card's note with GitHub's reason, and the next s
   const { host, sweep, run, updates } = world();
   host.branchUpdates.answers.set(NEXT, { kind: "refused", reason: "expected head sha didn't match current head ref" });
   await sweep();
-  assert.equal(run().retargets![NEXT], "#2 could not be restacked on main after #1 merged: expected head sha didn't match current head ref; agent-org tries again");
+  assert.equal(run().retargets![NEXT], "#2 could not be restacked on main after #1 merged: expected head sha didn't match current head ref; atomaut tries again");
   host.branchUpdates.answers.delete(NEXT);
   await sweep();
   assert.equal(updates().length, 2, "a refusal does not count as done");
@@ -353,7 +353,7 @@ test("A11-248: the member above the restacked one follows its branch: agent-org'
   Object.assign(ctx, { git: defaultGit, settings: { clones: { "agent-org": clone }, worktreeRoot: join(root, "worktrees"), stateDir: join(root, "state") } });
 
   await sweep();
-  assert.deepEqual(host.branchUpdates.asked.map(({ url }) => url), [NEXT], "agent-org restacked the member above the merged one");
+  assert.deepEqual(host.branchUpdates.asked.map(({ url }) => url), [NEXT], "atomaut restacked the member above the merged one");
   // What GitHub's update-branch did to that member's branch: main was merged into it.
   commit(seed, "main.txt", "main moved\n", "main merged into the next member");
   gitSync(seed, ["push", "-q", "origin", NEXT_BRANCH]);

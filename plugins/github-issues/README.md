@@ -26,9 +26,9 @@ In `host.json`, name the plugin as the tracker and the repository whose issues a
 - `token` says where the token is: `{ "path": "/abs/file" }`, a file of mode 600, or `{ "keychain": "<service>" }`, the macOS Keychain. With no `token`, the plugin reads the Keychain service `agent-org-github-issues`. The token needs to read and write the repository's issues: a fine-grained token with Issues read and write on that repository, or a classic token with `repo`.
 - `connectors`, `workingState`, `plannedState` and `takenStates` work as they do for Linear, with the state names below. `connectors` takes the patterns of GitHub's MCP issue tools.
 
-The token's setting is `token`, not Linear's `key`, so the Settings page keeps Linear's wording for a host that keeps Linear. A host moved from Linear may still hold Linear's old `tickets.linearKey`: with GitHub Issues as the tracker it is not read, and `agent-org doctor --fix` does not move it into this block, which would refuse it.
+The token's setting is `token`, not Linear's `key`, so the Settings page keeps Linear's wording for a host that keeps Linear. A host moved from Linear may still hold Linear's old `tickets.linearKey`: with GitHub Issues as the tracker it is not read, and `atomaut doctor --fix` does not move it into this block, which would refuse it.
 
-`agent-org doctor` shows one row for the plugin, `tracker key`: the settings are well formed, the token can be read, and a token file is readable by no one else. Onboard asks nothing for it yet.
+`atomaut doctor` shows one row for the plugin, `tracker key`: the settings are well formed, the token can be read, and a token file is readable by no one else. Onboard asks nothing for it yet.
 
 ## How Linear's model maps onto GitHub Issues
 
@@ -74,8 +74,8 @@ GitHub's issue dependencies are Linear's "blocked by". `addBlockers` adds a depe
 
 ### Plans, attachments and claims
 
-- GitHub's API cannot attach a file to an issue, so a plan file is a comment whose first line names the file: `<!-- agent-org attachment: <name> -->`, then the file's text. A file already kept under its name is not posted again. A re-plan deletes those comments. A worker's download writes each one to a file. A file longer than 65,000 characters cannot be kept, and the attach is refused by name.
-- A claim is a comment, `agent-org: claimed by <instance>`, as with Linear.
+- GitHub's API cannot attach a file to an issue, so a plan file is a comment whose first line names the file: `<!-- atomaut attachment: <name> -->`, then the file's text. A file already kept under its name is not posted again. A re-plan deletes those comments. A worker's download writes each one to a file. A file longer than 65,000 characters cannot be kept, and the attach is refused by name.
+- A claim is a comment, `atomaut: claimed by <instance>`, as with Linear.
 - The comments a planner and a worker are briefed with leave out the plan and claim comments.
 
 ### Pull requests and closing words
