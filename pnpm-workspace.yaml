@@ -1,0 +1,5 @@
+# pnpm settings only (HEY-208). `packages: []` keeps this a single-package repository for the layout check (ADR 0043 Decision 7): no members, no `workspace-of-one`.
+# Our own `@hey-proxie/*` scope is exempt from the release-age window: only our own release workflows publish it, through npm trusted publishing with provenance. CI's `release-age` hold reads this list too.
+packages: []
+minimumReleaseAgeExclude:
+  - '@hey-proxie/*'

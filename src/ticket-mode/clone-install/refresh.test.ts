@@ -11,12 +11,12 @@ import { refreshClone, stampPath, type RefreshDeps } from "./refresh.ts";
 
 const NOW = Date.parse("2026-12-18T06:00:00Z");
 const HOUR = 3_600_000;
-const lock = (...keys: string[]): string => `lockfileVersion: '9.0'\n\npackages:\n\n${keys.map((key) => `  ${key}:\n    resolution: {integrity: sha512-${key.length}}\n`).join("\n")}`;
+const lock = (...keys: string[]): string => `lockfileVersion: '9.0'\n\npackages:\n\n${keys.map((key) => `  '${key}':\n    resolution: {integrity: sha512-${key.length}}\n`).join("\n")}`;
 const INSTALLED = lock("old@1.0.0");
 const TARGET = lock("old@1.0.0", "fresh@2.0.0");
 
 /** What a test arranges: what origin holds, what the clone holds, and what the seams answer. */
-type World = { ahead?: boolean; blob?: string | null; dirty?: string; beforeTick?: string | null; published?: Record<string, string>; registryDown?: boolean; installStatus?: number; stamp?: string };
+type World = { workspace?: string; target?: string; ahead?: boolean; blob?: string | null; dirty?: string; beforeTick?: string | null; published?: Record<string, string>; registryDown?: boolean; installStatus?: number; stamp?: string };
 
 /**
  * Run `use` over a clone made for `world`, which the test's teardown removes.
@@ -61,7 +61,8 @@ function gitAnswer(world: World, call: string): string {
   if (call === "ls-remote --symref origin HEAD") return "ref: refs/heads/main\tHEAD\nabc123\tHEAD\n";
   if (call === "rev-parse --verify --quiet origin/main:pnpm-lock.yaml") return blob === null ? failed() : `${blob}\n`;
   if (call === "status --porcelain --untracked-files=no") return world.dirty ?? "";
-  if (call === "show origin/main:pnpm-lock.yaml") return TARGET;
+  if (call === "show origin/main:pnpm-lock.yaml") return world.target ?? TARGET;
+  if (call === "show origin/main:pnpm-workspace.yaml") return world.workspace ?? failed();
   if (call === "merge-base --is-ancestor HEAD origin/main") return world.ahead === true ? failed() : "";
   return call === "rev-parse origin/main" ? "0123456789abcdef\n" : "";
 }
@@ -138,5 +139,30 @@ test("a failed install leaves no stamp, says the exit code and the first error l
   await inClone({ blob: null }, async (clone, deps) => {
     const done = await refreshClone("toolchain", clone, deps);
     assert.ok(done.kind === "skipped" && /no root pnpm-lock\.yaml/.test(done.line));
+  });
+});
+
+const OWN_AND_THIRD_PARTY = lock("old@1.0.0", "@hey-proxie/toolchain@0.18.1", "minimatch@11.0.18");
+const EXCLUDE_OWN = "packages: []\nminimumReleaseAgeExclude:\n  - '@hey-proxie/*'\n";
+const fresh = { "@hey-proxie/toolchain@0.18.1": young["fresh@2.0.0"], "minimatch@11.0.18": young["fresh@2.0.0"] };
+
+test("a fresh @hey-proxie/* entry installs when origin's pnpm-workspace.yaml excludes the scope", async () => {
+  await inClone({ target: lock("old@1.0.0", "@hey-proxie/toolchain@0.18.1"), workspace: EXCLUDE_OWN, published: fresh, stamp: "blob-old" }, async (clone, deps, calls) => {
+    assert.equal((await refreshClone("atomaut", clone, deps)).kind, "refreshed");
+    assert.ok(calls.includes("git show origin/main:pnpm-workspace.yaml"));
+  });
+});
+
+test("a fresh third-party entry is still held beside an excluded own one", async () => {
+  await inClone({ target: OWN_AND_THIRD_PARTY, workspace: EXCLUDE_OWN, published: fresh, stamp: "blob-old" }, async (clone, deps, calls) => {
+    const done = await refreshClone("atomaut", clone, deps);
+    assert.ok(done.kind === "held" && /minimatch@11\.0\.18/.test(done.line) && !/hey-proxie/.test(done.line));
+    assert.ok(!calls.some((call) => /checkout|^run/.test(call)));
+  });
+});
+
+test("a fresh own entry is held when origin has no pnpm-workspace.yaml", async () => {
+  await inClone({ target: lock("old@1.0.0", "@hey-proxie/toolchain@0.18.1"), published: fresh, stamp: "blob-old" }, async (clone, deps) => {
+    assert.equal((await refreshClone("atomaut", clone, deps)).kind, "held");
   });
 });

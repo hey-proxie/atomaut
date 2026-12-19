@@ -1,8 +1,8 @@
 /**
  * The release-age check (HEY-203): which entries a pnpm lockfile adds that the hosts' release-age rule would refuse to install.
  *
- * pnpm 11 and later refuse a lockfile entry published less than `minimumReleaseAge` ago, and pnpm 12's built-in default is 1440 minutes. The hosts run pnpm 12 with no override, so
- * that is their rule. CI installs with pnpm 10, which has no such rule, so nothing at merge time asked. This module asks, the same way the hosts do: for each entry the head lockfile
+ * pnpm 11 and later refuse a lockfile entry published less than `minimumReleaseAge` ago, and pnpm 12's built-in default is 1440 minutes. The hosts run pnpm 12, so
+ * that is their rule, less the packages `minimumReleaseAgeExclude` names (HEY-208: our own `@hey-proxie/*` scope). CI installs with pnpm 10, which has no such rule, so nothing at merge time asked. This module asks, the same way the hosts do: for each entry the head lockfile
  * has and the base lockfile has not, when did the registry publish that version.
  *
  * ONLY NEW ENTRIES ARE ASKED ABOUT. An entry the base already holds was old enough when it merged, and it only gets older.
@@ -12,7 +12,7 @@
  */
 import { parse } from "yaml";
 
-/** pnpm 11+'s built-in `minimumReleaseAge`, in minutes. The hosts apply it, and this repository does not override it. */
+/** pnpm 11+'s built-in `minimumReleaseAge`, in minutes. The hosts apply it, and this repository overrides it only through `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`. */
 export const RELEASE_AGE_MINUTES = 1440;
 
 const MINUTE_MS = 60_000;
@@ -32,8 +32,11 @@ export type Dated = Readonly<{ key: string; published: string; passesAt: string 
 /** A registry that could not answer: why, and the network code of the error under it when it had one. */
 export type Unreadable = Readonly<{ kind: "unreadable"; reason: string; code?: string }>;
 
-/** What the check found: the entries held, the ones old enough, the ones the registry does not date, or that the registry could not be read. */
-export type Verdict = Unreadable | Readonly<{ kind: "clear" | "held"; held: readonly Dated[]; old: readonly Dated[]; notChecked: readonly string[] }>;
+/** An entry `minimumReleaseAgeExclude` exempts: its key and the pattern that matched. pnpm does not date it, so the registry is not asked. */
+export type Excluded = Readonly<{ key: string; pattern: string }>;
+
+/** What the check found: the entries held, the ones old enough, the ones exempt, the ones the registry does not date, or that the registry could not be read. */
+export type Verdict = Unreadable | Readonly<{ kind: "clear" | "held"; held: readonly Dated[]; old: readonly Dated[]; excluded: readonly Excluded[]; notChecked: readonly string[] }>;
 
 /** The registry's answer for one version: its ISO publish time, or `null` when it names none. Rejects when the registry cannot be read. */
 export type PublishedAt = (name: string, version: string) => Promise<string | null>;
@@ -43,24 +46,77 @@ type Answer = Readonly<{ kind: "answer"; key: string; when: string | null }>;
 /**
  * Check `head`'s lockfile against `base`'s at `now`: every new registry entry published less than `windowMinutes` ago is held. `base` and `head` are the lockfiles' texts, and `published` answers for the registry.
  * An entry the registry names no time for is not checked and never held, as pnpm reads no publish time for it either.
- * @param args the lockfile texts, the registry, the clock in milliseconds, and the window in minutes (the hosts' rule when absent)
+ * A new entry that `exclude` matches (see {@link isExcluded}) is not asked about and never held: pnpm does not date it either. It is reported under `excluded`.
+ * @param args the lockfile texts, the registry, the clock in milliseconds, the exclude list, and the window in minutes (the hosts' rule when absent)
  * @param args.base the base lockfile's text
  * @param args.head the head lockfile's text
  * @param args.published the registry
  * @param args.now the clock, in milliseconds
+ * @param args.exclude the patterns of `minimumReleaseAgeExclude`, none when absent
  * @param args.windowMinutes the window, in minutes
  * @returns the verdict
  */
-export async function checkReleaseAge(args: { base: string; head: string; published: PublishedAt; now: number; windowMinutes?: number }): Promise<Verdict> {
-  const { base, head, published, now, windowMinutes = RELEASE_AGE_MINUTES } = args;
+export async function checkReleaseAge(args: { base: string; head: string; published: PublishedAt; now: number; exclude?: readonly string[]; windowMinutes?: number }): Promise<Verdict> {
+  const { base, head, published, now, exclude = [], windowMinutes = RELEASE_AGE_MINUTES } = args;
   const added = newEntries(lockEntriesOf(base), lockEntriesOf(head));
-  const answers = await askAll(added.filter((entry) => entry.source === "registry"), published);
+  const excluded = added.flatMap((entry) => excludedOf(entry, exclude));
+  const answers = await askAll(added.filter((entry) => entry.source === "registry" && !excluded.some(({ key }) => key === entry.key)), published);
   if ("kind" in answers) return answers;
   const dated = answers.flatMap(({ key, when }) => datedOf(key, when, windowMinutes));
   const held = dated.filter((entry) => Date.parse(entry.passesAt) > now);
   const undated = answers.filter(({ when }) => Number.isNaN(Date.parse(when ?? ""))).map(({ key }) => key);
   const elsewhere = added.filter((entry) => entry.source === "elsewhere").map((entry) => entry.key);
-  return { kind: held.length > 0 ? "held" : "clear", held, old: dated.filter((entry) => !held.includes(entry)), notChecked: [...elsewhere, ...undated] };
+  return { kind: held.length > 0 ? "held" : "clear", held, old: dated.filter((entry) => !held.includes(entry)), excluded, notChecked: [...elsewhere, ...undated] };
+}
+
+/** The exemption of `entry` when `exclude` matches it and the registry would date it, as a one-item list; none otherwise. */
+function excludedOf(entry: LockEntry, exclude: readonly string[]): Excluded[] {
+  const pattern = entry.source === "registry" ? isExcluded(entry, exclude) : undefined;
+  return pattern === undefined ? [] : [{ key: entry.key, pattern }];
+}
+
+/**
+ * The `minimumReleaseAgeExclude` list of a `pnpm-workspace.yaml`. PURE. An absent file, an absent key, a list holding anything but strings and a file that is not YAML all give none: nothing is exempt, so more is held.
+ * @param workspaceYaml the file's text, or none when the revision has no such file
+ * @returns the patterns
+ */
+export function excludeListOf(workspaceYaml: string | null | undefined): readonly string[] {
+  const list = parsedOrNull(workspaceYaml ?? "")?.minimumReleaseAgeExclude;
+  return Array.isArray(list) && list.every((item) => typeof item === "string") ? (list as string[]) : [];
+}
+
+/** The top-level map of the YAML `text`, or `null` when it is not one or does not parse. */
+function parsedOrNull(text: string): Record<string, unknown> | null {
+  try {
+    const value: unknown = parse(text);
+    return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The pattern of `patterns` that exempts `entry`, or none. PURE. pnpm's forms are understood: a bare name (`minimatch`), a name glob in which `*` matches any run of characters (`@hey-proxie/*`), and
+ * `name@1.2.3` or `name@1.2.3 || 1.2.4` for exact versions. Any other form matches nothing, so an unreadable pattern holds more and never less.
+ * @param entry the lockfile entry
+ * @param patterns the `minimumReleaseAgeExclude` patterns
+ */
+export function isExcluded(entry: LockEntry, patterns: readonly string[]): string | undefined {
+  return patterns.find((pattern) => matchesPattern(entry, pattern));
+}
+
+/** Whether `pattern` exempts `entry`: a name or name glob alone, or a name with `||`-separated exact versions. */
+function matchesPattern(entry: LockEntry, pattern: string): boolean {
+  const at = pattern.indexOf("@", 1);
+  const name = at < 0 ? pattern : pattern.slice(0, at);
+  if (!/^(@[\w.*-]+\/)?[\w.*-]+$/.test(name) || !globMatches(name, entry.name)) return false;
+  return at < 0 || pattern.slice(at + 1).split("||").map((version) => version.trim()).includes(entry.version);
+}
+
+/** Whether `name` matches `glob`, in which only `*` is special and stands for any run of characters. */
+function globMatches(glob: string, name: string): boolean {
+  const escaped = glob.split("*").map((part) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&"));
+  return new RegExp(`^${escaped.join(".*")}$`).test(name);
 }
 
 /**
@@ -130,15 +186,16 @@ function entryOf(key: string, resolution: Record<string, unknown>): LockEntry {
  * The lines that say a verdict: each held entry with its publish time, and the time from which a rerun passes.
  * @param verdict what the check found
  * @param windowMinutes the window the lines name, the hosts' rule when absent
- * @returns the lines, one for each held entry, then the rerun time, the entries not checked and a count
+ * @returns the lines, one for each held entry, then the rerun time, the entries excluded, the entries not checked and a count
  */
 export function verdictLines(verdict: Verdict, windowMinutes: number = RELEASE_AGE_MINUTES): readonly string[] {
   if (verdict.kind === "unreadable") return [`could not read the registry (${verdict.code ?? "no code"}): ${verdict.reason}`];
   const lines = verdict.held.map((entry) => `held: ${entry.key} was published ${entry.published}, inside the ${windowMinutes}-minute release-age window; it passes at ${entry.passesAt}`);
   const rerun = verdict.held.map((entry) => entry.passesAt).sort().at(-1);
   const unchecked = verdict.notChecked.map((key) => `not checked: ${key} does not come from registry.npmjs.org, or the registry names no publish time for it`);
-  const count = `${verdict.held.length} held, ${verdict.old.length} old enough, ${verdict.notChecked.length} not checked`;
-  return [...lines, ...(rerun === undefined ? [] : [`a rerun passes from ${rerun}`]), ...unchecked, count];
+  const exempt = verdict.excluded.map((entry) => `excluded: ${entry.key} matches minimumReleaseAgeExclude "${entry.pattern}"`);
+  const count = `${verdict.held.length} held, ${verdict.old.length} old enough, ${verdict.excluded.length} excluded, ${verdict.notChecked.length} not checked`;
+  return [...lines, ...(rerun === undefined ? [] : [`a rerun passes from ${rerun}`]), ...exempt, ...unchecked, count];
 }
 
 /**
