@@ -2724,6 +2724,51 @@ test("#1465: the one real header with a reason, row-claim-stale-rule.test.ts:1, 
   assert.deepEqual(deriveClosureRequirements(file), []);
 });
 
+test("HEY-193 ACCEPTANCE: a declaration in a block-comment header is READ, and exempts", () => {
+  for (const headers of [
+    ["/**", " * no-token: checkRelease -- every input here is injected", " */"],
+    ["/** no-token: checkRelease -- every input here is injected */"],
+    ["/** no-token: checkRelease */"],
+    ["/* no-token: checkRelease */"],
+  ]) {
+    const { hits, messages } = deriveWithHeaders(headers);
+    assert.deepEqual(hits, [], `${JSON.stringify(headers)} must exempt; got ${messages.join("; ")}`);
+  }
+});
+
+test("HEY-193: a block-comment declaration is VERIFIED, not trusted -- naming a function the entry calls is wrong at its line", () => {
+  const { hits } = deriveWithHeaders(["/**", " * no-token: checkRelease", " */"],
+    ["import { checkRelease } from \"./mixed-module.mjs\";", `${spell("chec", "kRelease")}();`]);
+  assert.equal(hits.length, 1, `got ${JSON.stringify(hits)}`);
+  assert.equal(hits[0].requirement, "token");
+  assert.equal(hits[0].wrongDeclaration, true);
+  assert.equal(hits[0].line, 2);
+});
+
+test("HEY-193: a block line that starts like a declaration and cannot be read is REFUSED, never ignored", () => {
+  const malformed = [
+    " * no-token: checkRelease because the inputs are injected",
+    " * No-Token: checkRelease",
+    "   * no-token: checkRelease",
+    "/** no-token: */",
+  ];
+  const refused = malformed.map((line) => deriveWithHeaders(["/**", line, " */"]));
+  assert.deepEqual(refused.map(({ hits }) => hits.map((h) => [h.requirement, h.line, h.malformedDeclaration])), malformed.map(() => [["token", 2, true]]));
+  assert.deepEqual(refused.map(({ messages }) => /consumer\.test\.mjs:2 .*not a `\/\/ no-token:` declaration/.test(messages[0])), malformed.map(() => true));
+});
+
+test("HEY-193 CONTROL: a JSDoc line that only mentions the word is the ordinary charge, neither read nor refused", () => {
+  const hits = deriveWithHeaders(["/**", " * the no-token: header is read below", " */"]).hits;
+  assert.deepEqual(hits.map((h) => [h.requirement, h.malformedDeclaration, h.wrongDeclaration]), [["token", undefined, undefined]]);
+});
+
+test("HEY-193: the real block-comment headers of ticket-text.test.ts and hook-repo-file-route.test.ts derive no token requirement", () => {
+  for (const file of [join(TOOL_SRC, "mcp", "ticket-text.test.ts"), join(TOOL_SRC, "ticket-mode", "hook-repo-file-route.test.ts")]) {
+    assert.match(readFileSync(file, "utf8"), /^(?:\/\*\*|[ \t]*\*)[ \t]*no-token\b/im, `the premise: ${file} declares in a block comment`);
+    assert.deepEqual(deriveClosureRequirements(file).filter((hit) => hit.requirement === "token"), []);
+  }
+});
+
 // --- #1636: the closure charge follows what the importer's code REACHES, not every name a module imports ---
 
 /**
