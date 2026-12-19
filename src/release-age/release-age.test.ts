@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { checkReleaseAge, lockEntriesOf, newEntries, RELEASE_AGE_MINUTES, registryPublishedAt, verdictLines, type PublishedAt } from "./release-age.ts";
+import { checkReleaseAge, excludeListOf, isExcluded, lockEntriesOf, newEntries, RELEASE_AGE_MINUTES, registryPublishedAt, verdictLines, type PublishedAt } from "./release-age.ts";
 import { runCli } from "./release-age-cli.ts";
 
 const fixture = (name: string): string => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8");
@@ -120,6 +120,81 @@ test("the CLI checks each --lockfile, and a lockfile a revision lacks counts as 
 
 test("the CLI refuses arguments it does not know", async () => {
   assert.equal((await cli({}, ["--base", "base"])).code, 64);
+});
+
+const WORKSPACE_EXCLUDING_OWN = "packages:\n  - '.'\nminimumReleaseAgeExclude:\n  - '@hey-proxie/*'\n";
+const lockOf = (...keys: string[]): string => `lockfileVersion: '9.0'\n\npackages:\n\n${keys.map((key) => `  '${key}':\n    resolution: {integrity: sha512-${key.length}}\n`).join("\n")}`;
+const OWN_AND_THIRD_PARTY = lockOf("@hey-proxie/toolchain@0.18.1", "minimatch@11.0.18");
+
+test("with @hey-proxie/* excluded, a fresh own entry is not asked about and a fresh third-party entry is still held", async () => {
+  const { published, asked } = registry({ "@hey-proxie/toolchain@0.18.1": iso(HOUR), "minimatch@11.0.18": iso(HOUR) });
+  const verdict = await checkReleaseAge({ base: lockOf(), head: OWN_AND_THIRD_PARTY, published, now: NOW, exclude: ["@hey-proxie/*"] });
+  assert.ok(verdict.kind === "held");
+  assert.deepEqual(verdict.held.map((entry) => entry.key), ["minimatch@11.0.18"]);
+  assert.deepEqual(verdict.excluded, [{ key: "@hey-proxie/toolchain@0.18.1", pattern: "@hey-proxie/*" }]);
+  assert.deepEqual(asked, ["minimatch@11.0.18"]);
+  const lines = verdictLines(verdict);
+  assert.ok(lines.includes('excluded: @hey-proxie/toolchain@0.18.1 matches minimumReleaseAgeExclude "@hey-proxie/*"'));
+  assert.equal(lines.at(-1), "1 held, 0 old enough, 1 excluded, 0 not checked");
+});
+
+test("without an exclude list the same fresh own entry is held", async () => {
+  const { published } = registry({ "@hey-proxie/toolchain@0.18.1": iso(HOUR), "minimatch@11.0.18": iso(HOUR) });
+  const verdict = await checkReleaseAge({ base: lockOf(), head: OWN_AND_THIRD_PARTY, published, now: NOW });
+  assert.ok(verdict.kind === "held");
+  assert.deepEqual(verdict.held.map((entry) => entry.key), ["@hey-proxie/toolchain@0.18.1", "minimatch@11.0.18"]);
+  assert.deepEqual(verdict.excluded, []);
+});
+
+test("isExcluded understands a bare name, a scope glob, one version and a version list, and nothing else", () => {
+  const entry = (name: string, version = "1.2.3") => ({ key: `${name}@${version}`, name, version, source: "registry" as const });
+  assert.equal(isExcluded(entry("minimatch"), ["minimatch"]), "minimatch");
+  assert.equal(isExcluded(entry("@hey-proxie/x"), ["@hey-proxie/*"]), "@hey-proxie/*");
+  assert.equal(isExcluded(entry("@scope/pkg"), ["@scope/pkg@1.2.3"]), "@scope/pkg@1.2.3");
+  assert.equal(isExcluded(entry("pkg"), ["pkg@1.2.2 || 1.2.3"]), "pkg@1.2.2 || 1.2.3");
+  assert.equal(isExcluded(entry("pkg", "1.2.4"), ["pkg@1.2.2 || 1.2.3"]), undefined);
+  assert.equal(isExcluded(entry("@hey-proxie-evil/x"), ["@hey-proxie/*"]), undefined);
+  assert.equal(isExcluded(entry("@hey-proxie/x/y"), ["@hey-proxie/*"]), "@hey-proxie/*", "a glob's * is any run of characters, as in pnpm's own matcher");
+  assert.equal(isExcluded(entry("minimatch"), ["minimatch2", "mini", "(minimatch)", "", "^minimatch$"]), undefined);
+  assert.equal(isExcluded(entry("x"), ["*"]), "*");
+});
+
+test("excludeListOf reads the list, and an absent file, an absent key, another shape or a mixed list exempts nothing", () => {
+  assert.deepEqual(excludeListOf(WORKSPACE_EXCLUDING_OWN), ["@hey-proxie/*"]);
+  assert.deepEqual(excludeListOf(null), []);
+  assert.deepEqual(excludeListOf("packages:\n  - '.'\n"), []);
+  assert.deepEqual(excludeListOf("minimumReleaseAgeExclude: '@hey-proxie/*'\n"), []);
+  assert.deepEqual(excludeListOf("minimumReleaseAgeExclude:\n  - '@hey-proxie/*'\n  - 3\n"), []);
+  assert.deepEqual(excludeListOf("{ not: [yaml"), []);
+  assert.deepEqual(excludeListOf(""), []);
+});
+
+/**
+ * Run the CLI with the root lockfile at base empty and at head holding a fresh own entry, the registry saying it is an hour old, and `workspace` giving each revision's `pnpm-workspace.yaml`.
+ * @param workspace the text of the workspace file at a revision, or none
+ */
+async function ownEntryExit(workspace: (rev: string) => string | null): Promise<number> {
+  const show = (rev: string, path: string): string | null => (path === "pnpm-lock.yaml" ? (rev === "base" ? lockOf() : lockOf("@hey-proxie/toolchain@0.18.1")) : path === "pnpm-workspace.yaml" ? workspace(rev) : null);
+  return runCli({ argv: ["--base", "base", "--head", "head", "--lockfile", "pnpm-lock.yaml"], show, published: registry({ "@hey-proxie/toolchain@0.18.1": iso(HOUR) }).published, now: () => NOW, say: () => undefined });
+}
+
+test("the CLI reads the exclude list from the base revision's pnpm-workspace.yaml: a fresh own entry passes with it there", async () => {
+  assert.equal(await ownEntryExit(() => WORKSPACE_EXCLUDING_OWN), 0);
+});
+
+test("the CLI holds a fresh own entry when the exclude list is only in the head revision, so a change cannot exempt itself", async () => {
+  assert.equal(await ownEntryExit((rev) => (rev === "head" ? WORKSPACE_EXCLUDING_OWN : null)), 1);
+});
+
+test("the CLI reads ui/pnpm-lock.yaml's list from ui/pnpm-workspace.yaml, not the root's", async () => {
+  const show = (rev: string, path: string): string | null => {
+    if (path === "ui/pnpm-lock.yaml") return rev === "base" ? lockOf() : lockOf("@hey-proxie/toolchain@0.18.1");
+    return path === "ui/pnpm-workspace.yaml" ? WORKSPACE_EXCLUDING_OWN : null;
+  };
+  const run = (lockfile: string) => runCli({ argv: ["--base", "base", "--head", "head", "--lockfile", lockfile], show, published: registry({ "@hey-proxie/toolchain@0.18.1": iso(HOUR) }).published, now: () => NOW, say: () => undefined });
+  assert.equal(await run("ui/pnpm-lock.yaml"), 0);
+  const rootShow = (rev: string, path: string): string | null => (path === "pnpm-lock.yaml" ? (rev === "base" ? lockOf() : lockOf("@hey-proxie/toolchain@0.18.1")) : path === "ui/pnpm-workspace.yaml" ? WORKSPACE_EXCLUDING_OWN : null);
+  assert.equal(await runCli({ argv: ["--base", "base", "--head", "head", "--lockfile", "pnpm-lock.yaml"], show: rootShow, published: registry({ "@hey-proxie/toolchain@0.18.1": iso(HOUR) }).published, now: () => NOW, say: () => undefined }), 1);
 });
 
 /**

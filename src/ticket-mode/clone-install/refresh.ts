@@ -13,7 +13,7 @@
  */
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { checkReleaseAge, verdictLines, type PublishedAt, type Verdict } from "../../release-age/release-age.ts";
+import { checkReleaseAge, excludeListOf, verdictLines, type PublishedAt, type Verdict } from "../../release-age/release-age.ts";
 import { parseDefaultBranch, type Git } from "../worktree.ts";
 
 /** The stamp's path in `clone`: the blob of the lockfile installed, the commit it came from, and when. */
@@ -90,12 +90,13 @@ async function holdsOnlyOriginsCommits(ctx: Ctx, target: Target): Promise<boolea
 /**
  * A hold when an entry the target lockfile adds to the installed one is inside the release-age window or the registry cannot say, or `null`.
  * @param ctx the refresh's repository, clone and seams
- * @param target the lockfile at origin; its `ref` is read
+ * @param target the lockfile at origin; its `ref` is read, and so is its `pnpm-workspace.yaml`'s `minimumReleaseAgeExclude`, the list the frozen install applies (HEY-208)
  */
 async function held(ctx: Ctx, target: Target): Promise<Refresh | null> {
   const { clone, deps } = ctx;
   const installed = await readFile(join(clone, "node_modules", ".pnpm", "lock.yaml"), "utf8").catch(() => deps.git(clone, ["show", "HEAD:pnpm-lock.yaml"]).catch(() => ""));
-  const verdict = await checkReleaseAge({ base: installed, head: await deps.git(clone, ["show", `${target.ref}:pnpm-lock.yaml`]), published: deps.published, now: deps.now() });
+  const exclude = excludeListOf(await deps.git(clone, ["show", `${target.ref}:pnpm-workspace.yaml`]).catch(() => null));
+  const verdict = await checkReleaseAge({ base: installed, head: await deps.git(clone, ["show", `${target.ref}:pnpm-lock.yaml`]), published: deps.published, now: deps.now(), exclude });
   return verdict.kind === "clear" ? null : say("held", ctx, `nothing is installed, and the next sweep tries again: ${reasonOf(verdict)}`);
 }
 

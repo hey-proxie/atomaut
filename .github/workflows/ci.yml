@@ -205,11 +205,11 @@ jobs:
       - name: tsc --noEmit over tsconfig.json
         run: npm run typecheck
       # THE LAYOUT CHECK (a11ign/a11ign#4211, ADR 0043 Decision 7; the check is a11ign/a11ign#4210, published in `@a11ign/toolchain`). This repository is the standard's model -- one package at the root, one
-      # README, no workspace file -- so the step is the negative control that lives in a real repository: it must PASS here, and a change that makes this a monorepo would turn `gate` red. It runs in this job
+      # README, no workspace that lists packages (`src/layout-check.ts` wraps the toolchain's check and reads a root-only `pnpm-workspace.yaml` as settings, ADR 0023) -- so the step is the negative control that lives in a real repository: it must PASS here, and a change that makes this a monorepo would turn `gate` red. It runs in this job
       # because `gate` waits for it and the install above already holds the pinned `@a11ign/toolchain`. At 0.11.0 `dist/layout-check.mjs` begins `#!/usr/bin/env node`, so the published one-liner
       # (`npx --package @a11ign/toolchain layout-check`) can run it; this step still calls it by path, which needs no `npx` resolution and fires the same file's main guard.
-      - name: The layout check -- a single-package repository has its package at the root, with no workspace file
-        run: node node_modules/@a11ign/toolchain/dist/layout-check.mjs
+      - name: The layout check -- a single-package repository has its package at the root, with no workspace that lists packages
+        run: node src/layout-check.ts
       # THE PROGRAM MUST NOT SHRINK QUIETLY: a typecheck that passes because `exclude` grew, or `include` stopped matching, is a check that checks nothing. 429 files were in the
       # program when this job was added (201 of the 227 `*.test.ts`, 195 of the 219 `@ts-check` `.mjs`) and 473 once the burn-down of a11ign/a11ign#3571 left four files in `exclude`; the
       # floor is below that so a deletion does not trip it, and an `exclude` that swallows a hundred files does. Raise it as the list shrinks.
@@ -240,7 +240,7 @@ jobs:
       - name: npm run lint -- eslint over src/ and scripts/, with the Clean Code plugin's rules
         run: npm run lint
 
-  # THE UI (A11-188): `ui/` is a private package of its own, Astro with React islands, built to static files and not a workspace member (the layout check above refuses a `pnpm-workspace.yaml`),
+  # THE UI (A11-188): `ui/` is a private package of its own, Astro with React islands, built to static files and not a workspace member (the layout check above refuses a `pnpm-workspace.yaml` that lists packages; `ui/pnpm-workspace.yaml` is settings only),
   # so it installs from its own lockfile. It runs on the same three events as `lint` and `typecheck`, because `gate` waits for a check reporting on `merge_group`. The steps are the UI's typecheck
   # (`astro check` and `tsc`), its build, and its tests: the components, the dev proxy and the page checks, which serve the build in Chromium and take each route's screenshots at 1440px and
   # 390px (they fail on horizontal overflow). The UI's LINT is not here: the root `lint` script covers `ui/`, so the `lint` job runs it.
@@ -397,7 +397,7 @@ jobs:
   # THE RELEASE-AGE HOLD (HEY-203). The hosts install with pnpm 12, whose built-in `minimumReleaseAge` is 1440 minutes and refuses a lockfile entry published more recently (ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION). CI installs
   # with pnpm 10, which has no such rule, so #2478 merged two entries a few hours old and every worker's `pnpm install --frozen-lockfile` failed until they aged out. This job asks the registry, for each
   # entry a lockfile change ADDS, when it was published, and fails while one is inside the window; its error says from what time a rerun passes. `src/release-age/` is the check, and the board's clone-install
-  # sweep (`src/ticket-mode/clone-install/`) runs the same one before it installs on a host. The rule itself is not changed.
+  # sweep (`src/ticket-mode/clone-install/`) runs the same one before it installs on a host. The rule has one override (HEY-208): `minimumReleaseAgeExclude` of the `pnpm-workspace.yaml` beside each lockfile, read at the base revision, which exempts our own `@hey-proxie/*` scope as pnpm does.
   #
   # IT RUNS ON EVERY EVENT AND DOES ITS WORK ONLY WHEN THE CHANGE TOUCHES `pnpm-lock.yaml` OR `ui/pnpm-lock.yaml`, for the reason `release-dry-run` gives: an untouched change is a `success` here, never a skip, and `gate` accepts `success` alone.
   # The paths are judged against the first parent of the checked-out commit (`HEAD^1`): the base of a pull request's merge ref, of a merge-queue entry, and the previous `main` on a push. The checkout is two commits deep for that.

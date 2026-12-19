@@ -39,4 +39,5 @@ The boundaries that follow, and what holds them:
 
 - OpenSSF Scorecard runs weekly and publishes the score (`.github/workflows/scorecard.yml`); the org's triage of every failing check, classed real or by design, is `docs/scorecard.md`.
 - Dependabot opens the update pull requests (`.github/dependabot.yml`).
+- Releases of our own `@hey-proxie/*` scope are exempt from pnpm's 1440-minute release-age window and from CI's `release-age` hold (`minimumReleaseAgeExclude` in `pnpm-workspace.yaml` and `ui/pnpm-workspace.yaml`): they are published only by our own repositories' release workflows through npm trusted publishing, with provenance, so the window that guards against a compromised third-party release protects nothing there. Every other package is still held.
 - Every merge to `main` goes through the merge queue, which requires a green `gate` — the suite, the typecheck, the lint, the UI build, the changeset check and the release dry run — and an approving review.
