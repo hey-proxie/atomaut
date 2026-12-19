@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { branchCiKey } from "../../plugins/fakes/code-host-ci.ts";
-import { CLOSING_READS_MS, FINISHED_READ_MS } from "./watch.ts";
+import { CLOSING_READS_MS, FINISHED_READ_MS, FIRST_READS_PER_SWEEP } from "./watch.ts";
 import { ciViewOf } from "./view.ts";
 import { runsOf } from "./store.ts";
 import { board, BRANCH, job, KEY, MINUTE, REPOSITORY, run } from "./watch.test.support.ts";
@@ -92,4 +92,18 @@ test("HEY-201: a closing read the code host could not answer is made again after
   rig.advance(FINISHED_READ_MS);
   await rig.sweep();
   assert.ok(rig.record()?.closedReadAt !== undefined, "it is asked again after the quiet time");
+});
+
+test("HEY-201: closing reads do not take the first-read slots of a live run", async () => {
+  const rig = await board({ budget: 0, runs: [run(1, [job(["ubuntu-latest"], 1)])] });
+  const live = rig.entry(KEY);
+  const url = `https://github.com/${REPOSITORY}/pull/1`;
+  const merged = (n: number) => ({ ...live, ticket: { ...live.ticket, key: `OLD-${n}`, branch: `old-${n}` }, phase: "finished" as const, workspace: undefined, pane: undefined, outcome: { kind: "ready-pr" as const, prs: [{ repo: "nbl-ui-netbox", url }] }, pullStates: { [url]: "merged" as const } });
+  const old = Array.from({ length: FIRST_READS_PER_SWEEP }, (_, n) => merged(n));
+  const ciSpend = Object.fromEntries(old.map((entry) => [entry.ticket.key, { runs: {}, readAt: 0 }]));
+  rig.store.set({ ...rig.store.get(), entries: [...old, live], ciSpend });
+  await rig.sweep();
+  const branches = rig.fake.branchCi.asked.map(({ branch }) => branch);
+  assert.ok(branches.includes(BRANCH), "the live run is read in the first sweep");
+  assert.equal(branches.length, FIRST_READS_PER_SWEEP, "and the limit still holds");
 });
