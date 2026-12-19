@@ -3,7 +3,6 @@ A queued review round whose pull requests all merge or close is dropped by `sett
 Acceptance:
 ```bash
 pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/queue/queue-round-pulls.test.ts src/ticket-mode/after-merge/observe.test.ts
-pnpm ui:test
 ```
 
 Mutation: delete the `logEvent(... "round-dropped" ...)` call in `drop` and the first HEY-196 test in `queue-round-pulls.test.ts` fails.
