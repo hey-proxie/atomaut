@@ -3,9 +3,9 @@
 /** HEY-203: a clone's install is refreshed from origin's lockfile when it moved, only from versions the release-age rule allows, and never over work or another mover. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
 import type { PublishedAt } from "../../release-age/release-age.ts";
 import { refreshClone, stampPath, type RefreshDeps } from "./refresh.ts";
 
@@ -16,20 +16,16 @@ const INSTALLED = lock("old@1.0.0");
 const TARGET = lock("old@1.0.0", "fresh@2.0.0");
 
 /** What a test arranges: what origin holds, what the clone holds, and what the seams answer. */
-type World = { blob?: string | null; dirty?: string; beforeTick?: string | null; published?: Record<string, string>; registryDown?: boolean; installStatus?: number; stamp?: string };
+type World = { ahead?: boolean; blob?: string | null; dirty?: string; beforeTick?: string | null; published?: Record<string, string>; registryDown?: boolean; installStatus?: number; stamp?: string };
 
 /**
- * Run `use` over a clone made for `world`, and remove the clone after.
+ * Run `use` over a clone made for `world`, which the test's teardown removes.
  * @param world what origin holds and what the seams answer
  * @param use the test body
  */
 async function inClone(world: World, use: (clone: string, deps: RefreshDeps, calls: string[]) => Promise<void>): Promise<void> {
   const { clone, deps, calls } = cloneIn(world);
-  try {
-    await use(clone, deps, calls);
-  } finally {
-    rmSync(clone, { recursive: true, force: true });
-  }
+  await use(clone, deps, calls);
 }
 
 /**
@@ -38,7 +34,7 @@ async function inClone(world: World, use: (clone: string, deps: RefreshDeps, cal
  * @returns the clone's folder, the seams, and the calls they recorded
  */
 function cloneIn(world: World): { clone: string; deps: RefreshDeps; calls: string[] } {
-  const clone = mkdtempSync(join(tmpdir(), "clone-install-"));
+  const clone = tmpDir("clone-install-");
   const calls: string[] = [];
   mkdirSync(join(clone, "node_modules", ".pnpm"), { recursive: true });
   writeFileSync(join(clone, "node_modules", ".pnpm", "lock.yaml"), INSTALLED);
@@ -66,6 +62,7 @@ function gitAnswer(world: World, call: string): string {
   if (call === "rev-parse --verify --quiet origin/main:pnpm-lock.yaml") return blob === null ? failed() : `${blob}\n`;
   if (call === "status --porcelain --untracked-files=no") return world.dirty ?? "";
   if (call === "show origin/main:pnpm-lock.yaml") return TARGET;
+  if (call === "merge-base --is-ancestor HEAD origin/main") return world.ahead === true ? failed() : "";
   return call === "rev-parse origin/main" ? "0123456789abcdef\n" : "";
 }
 
@@ -120,6 +117,14 @@ test("a dirty tracked tree is skipped naming its paths, and a declared beforeTic
   await inClone({ published: old, beforeTick: "pnpm run primary:update" }, async (clone, deps, calls) => {
     const done = await refreshClone("atomaut", clone, deps);
     assert.ok(done.kind === "skipped" && /beforeTick `pnpm run primary:update`/.test(done.line));
+    assert.ok(!calls.some((call) => /checkout|^run/.test(call)));
+  });
+});
+
+test("a clone whose HEAD holds commits origin lacks is skipped, and nothing is checked out", async () => {
+  await inClone({ published: old, ahead: true }, async (clone, deps, calls) => {
+    const done = await refreshClone("atomaut", clone, deps);
+    assert.ok(done.kind === "skipped" && /holds commits origin does not/.test(done.line));
     assert.ok(!calls.some((call) => /checkout|^run/.test(call)));
   });
 });

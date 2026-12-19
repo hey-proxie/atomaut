@@ -3,9 +3,7 @@
 /** HEY-203: the board runs the clone-install sweep every ten minutes, says each outcome once, and a clone that throws does not stop the others. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { FEEDBACK_MS, startFeedbackSweeps } from "../server.ts";
 import type { RefreshDeps } from "./refresh.ts";
 import { CLONE_INSTALL_MS, cloneInstallSweep } from "./sweep.ts";
@@ -58,8 +56,8 @@ function fake(installs: string[]): RefreshDeps {
 test("the sweep goes through each clone, says each outcome, and a clone that throws is failed without stopping the next", async () => {
   const installs: string[] = [];
   const said: string[] = [];
-  const up = mkdtempSync(join(tmpdir(), "clone-sweep-"));
-  await cloneInstallSweep({ clones: () => ({ down: "/r/down", up }), refresh: fake(installs), say: (line) => said.push(line) })().finally(() => rmSync(up, { recursive: true, force: true }));
+  const up = tmpDir("clone-sweep-");
+  await cloneInstallSweep({ clones: () => ({ down: "/r/down", up }), refresh: fake(installs), say: (line) => said.push(line) })();
   assert.match(said[0], /^clone-install: down: failed: could not resolve host$/);
   assert.match(said[1], /^clone-install: up: refreshed: /, "the next clone still went");
   assert.deepEqual(installs, [up]);

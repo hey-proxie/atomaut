@@ -1,6 +1,6 @@
 /**
  * The release-age check against git revisions (HEY-203), as the CI job `release-age` runs it:
- * `node src/release-age/release-age-cli.ts --base <rev> --head <rev> --lockfile <path> [--lockfile <path> ...]`.
+ * `node src/release-age/release-age-cli.ts --base <rev> --head <rev> --lockfile <path> [--lockfile <path> ...] [--checkout <dir>]`. The checkout is the one `git show` reads the revisions in (the current folder when absent).
  *
  * EXIT 0 when nothing is held, 1 when an entry is held, 2 when the registry could not answer. A lockfile absent at the base counts as empty, so every entry of a new one is checked.
  * THE ONLY IMPORT OF THIS REPOSITORY IS `../lib/git-env.ts` (which imports nothing): the CI job copies `release-age.ts`, `release-age-cli.ts` and that file into a scratch folder with `yaml`.
@@ -12,11 +12,11 @@ import { sandboxGitEnv } from "../lib/git-env.ts";
 import { checkReleaseAge, registryPublishedAt, verdictLines, type PublishedAt } from "./release-age.ts";
 
 /** What the CLI reads: the arguments, a lockfile's text at a revision (`null` when absent), the registry, the clock, and where a line goes. */
-export type CliDeps = Readonly<{ argv: readonly string[]; show: (rev: string, path: string) => string | null; published: PublishedAt; now: () => number; say: (line: string) => void }>;
+export type CliDeps = Readonly<{ argv: readonly string[]; show: (rev: string, path: string, checkout: string) => string | null; published: PublishedAt; now: () => number; say: (line: string) => void }>;
 
-type Args = Readonly<{ base: string; head: string; lockfiles: readonly string[] }>;
+type Args = Readonly<{ base: string; head: string; lockfiles: readonly string[]; checkout: string }>;
 
-const USAGE = "usage: release-age-cli.ts --base <rev> --head <rev> --lockfile <path> [--lockfile <path> ...]";
+const USAGE = "usage: release-age-cli.ts --base <rev> --head <rev> --lockfile <path> [--lockfile <path> ...] [--checkout <dir>]";
 const EXIT = { clear: 0, held: 1, unreadable: 2 } as const;
 
 /**
@@ -37,14 +37,14 @@ export async function runCli(deps: CliDeps): Promise<number> {
 /**
  * The exit code for the lockfile at `path`, after saying its lines.
  * @param deps the readers (`show`, `published`, `now`) and where a line goes (`say`)
- * @param args the `base` and `head` revisions
+ * @param args the `base` and `head` revisions and the `checkout` they are read in
  * @param path the lockfile's path
  * @returns 0, 1 or 2
  */
 async function exitOf(deps: CliDeps, args: Args, path: string): Promise<number> {
   const { show, published, now, say } = deps;
-  const { base, head } = args;
-  const verdict = await checkReleaseAge({ base: show(base, path) ?? "", head: show(head, path) ?? "", published, now: now() });
+  const { base, head, checkout } = args;
+  const verdict = await checkReleaseAge({ base: show(base, path, checkout) ?? "", head: show(head, path, checkout) ?? "", published, now: now() });
   verdictLines(verdict).forEach((line) => say(`${path}: ${line}`));
   return EXIT[verdict.kind];
 }
@@ -57,23 +57,24 @@ async function exitOf(deps: CliDeps, args: Args, path: string): Promise<number> 
 function parseArgs(argv: readonly string[]): Args | string {
   const pairs = Array.from({ length: Math.ceil(argv.length / 2) }, (_, at): [string, string | undefined] => [argv[2 * at], argv[2 * at + 1]]);
   const valuesOf = (flag: string): string[] => pairs.filter(([each]) => each === flag).flatMap(([, value]) => (value === undefined ? [] : [value]));
-  const unknown = pairs.some(([flag, value]) => value === undefined || !["--base", "--head", "--lockfile"].includes(flag));
+  const unknown = pairs.some(([flag, value]) => value === undefined || !["--base", "--head", "--lockfile", "--checkout"].includes(flag));
   const [base] = valuesOf("--base");
   const [head] = valuesOf("--head");
   const lockfiles = valuesOf("--lockfile");
   const complete = base !== undefined && head !== undefined && lockfiles.length > 0;
-  return unknown || !complete ? USAGE : { base, head, lockfiles };
+  return unknown || !complete ? USAGE : { base, head, lockfiles, checkout: valuesOf("--checkout")[0] ?? "." };
 }
 
 /**
- * `git show <rev>:<path>` in the current checkout, or `null` when the revision holds no such file.
+ * `git show <rev>:<path>` in `checkout`, or `null` when the revision holds no such file.
  * @param rev the revision
  * @param path the file's path in it
+ * @param checkout the folder of the checkout to read
  * @returns the file's text
  */
-function gitShow(rev: string, path: string): string | null {
+function gitShow(rev: string, path: string, checkout: string): string | null {
   try {
-    return execFileSync("git", ["show", `${rev}:${path}`], { cwd: process.cwd(), env: sandboxGitEnv(), encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] });
+    return execFileSync("git", ["show", `${rev}:${path}`], { cwd: checkout, env: sandboxGitEnv(), encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] });
   } catch {
     return null;
   }

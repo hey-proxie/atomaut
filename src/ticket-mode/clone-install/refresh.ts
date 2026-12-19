@@ -62,18 +62,29 @@ export async function refreshClone(repo: string, clone: string, deps: RefreshDep
  */
 async function refusal(ctx: Ctx, target: Target): Promise<Refresh | null> {
   if ((await stampOf(ctx.clone))?.lockfile === target.blob) return { kind: "current" };
-  return (await standsAside(ctx)) ?? (await held(ctx, target));
+  return (await standsAside(ctx, target)) ?? (await held(ctx, target));
 }
 
 /**
- * A skip when another mover declared for the clone or its tracked tree is dirty, naming why, or `null`.
+ * A skip when another mover declared for the clone, its tracked tree is dirty, or its HEAD holds commits origin lacks, naming why, or `null`.
  * @param ctx the refresh's repository, clone and seams
+ * @param target the lockfile at origin; its `ref` is the origin branch
  */
-async function standsAside(ctx: Ctx): Promise<Refresh | null> {
+async function standsAside(ctx: Ctx, target: Target): Promise<Refresh | null> {
   const declared = await ctx.deps.beforeTickOf(ctx.clone);
   if (declared !== null) return say("skipped", ctx, `a project whose checkout this is declares beforeTick \`${declared}\`, which moves it, and two movers must not race`);
   const dirty = (await ctx.deps.git(ctx.clone, ["status", "--porcelain", "--untracked-files=no"])).split("\n").filter((line) => line !== "").map((line) => line.slice(3));
-  return dirty.length === 0 ? null : say("skipped", ctx, `the tracked tree is not clean (${dirty.join(", ")}), and the sweep never discards work`);
+  if (dirty.length > 0) return say("skipped", ctx, `the tracked tree is not clean (${dirty.join(", ")}), and the sweep never discards work`);
+  return (await holdsOnlyOriginsCommits(ctx, target)) ? null : say("skipped", ctx, "HEAD holds commits origin does not, and detaching would leave them off any checked-out branch");
+}
+
+/**
+ * Whether every commit of the clone's HEAD is already at origin, so that detaching at origin leaves none of them behind.
+ * @param ctx the refresh's repository, clone and seams
+ * @param target the lockfile at origin; its `ref` is the origin branch
+ */
+async function holdsOnlyOriginsCommits(ctx: Ctx, target: Target): Promise<boolean> {
+  return ctx.deps.git(ctx.clone, ["merge-base", "--is-ancestor", "HEAD", target.ref]).then(() => true, () => false);
 }
 
 /**

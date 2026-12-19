@@ -59,8 +59,28 @@ test("the registry reader asks one packument for each name and reads time[versio
   const urls: string[] = [];
   const published = registryPublishedAt(async (url) => { urls.push(url); return { time: { "1.0.0": "2026-01-01T00:00:00.000Z" } }; });
   assert.equal(await published("@scope/aged", "1.0.0"), "2026-01-01T00:00:00.000Z");
-  assert.equal(await published("@scope/aged", "2.0.0"), null);
+  assert.equal(await published("@scope/aged", "1.0.0"), "2026-01-01T00:00:00.000Z");
   assert.deepEqual(urls, ["https://registry.npmjs.org/@scope%2Faged"]);
+});
+
+test("a version the packument names no time for is unreadable, never old enough", async () => {
+  const published = registryPublishedAt(async () => ({ time: { "1.0.0": "2026-01-01T00:00:00.000Z" } }));
+  await assert.rejects(published("pkg", "1.1.0"), /names no publish time for pkg@1\.1\.0/);
+  const verdict = await checkReleaseAge({ base: BASE, head: HEAD, published: registryPublishedAt(async () => ({})), now: NOW });
+  assert.equal(verdict.kind, "unreadable");
+});
+
+test("a failed read is not kept, and a packument older than five minutes is read again", async () => {
+  let clock = NOW;
+  let reads = 0;
+  const published = registryPublishedAt(async () => { reads += 1; if (reads === 1) throw new Error("ECONNRESET"); return { time: { "1.0.0": "2026-01-01T00:00:00.000Z" } }; }, undefined, () => clock);
+  await assert.rejects(published("pkg", "1.0.0"));
+  await published("pkg", "1.0.0");
+  await published("pkg", "1.0.0");
+  assert.equal(reads, 2, "the failure was read again, the success was kept");
+  clock += 5 * 60_000;
+  await published("pkg", "1.0.0");
+  assert.equal(reads, 3);
 });
 
 const cli = (times: Record<string, string>, argv: string[]): Promise<{ code: number; said: string[] }> => runWith(registry(times).published, argv);
@@ -74,7 +94,7 @@ const cliDown = (argv: string[]): Promise<{ code: number; said: string[] }> => r
  */
 async function runWith(published: PublishedAt, argv: string[]): Promise<{ code: number; said: string[] }> {
   const said: string[] = [];
-  const show = (rev: string, path: string): string | null => (path === "pnpm-lock.yaml" ? (rev === "base" ? BASE : HEAD) : null);
+  const show = (rev: string, path: string, _checkout: string): string | null => (path === "pnpm-lock.yaml" ? (rev === "base" ? BASE : HEAD) : null);
   const code = await runCli({ argv, show, published, now: () => NOW, say: (line) => said.push(line) });
   return { code, said };
 }

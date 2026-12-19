@@ -17,6 +17,12 @@ export const RELEASE_AGE_MINUTES = 1440;
 
 const MINUTE_MS = 60_000;
 
+/** How many versions are asked about at once: a stale clone can add hundreds of entries, and the registry is not to be hit with all of them together. */
+const CONCURRENT_ASKS = 8;
+
+/** How long a packument is kept, so a sweep every ten minutes reads the registry afresh: a version published since is in it, and a failed read is not kept. */
+const PACKUMENT_TTL_MS = 5 * MINUTE_MS;
+
 /** One `packages:` entry of a lockfile: its key (`name@version`), its name and version, and whether the registry can date it. */
 export type LockEntry = Readonly<{ key: string; name: string; version: string; source: "registry" | "elsewhere" }>;
 
@@ -58,15 +64,16 @@ export async function checkReleaseAge(args: { base: string; head: string; publis
 }
 
 /**
- * The answers for `entries`, asked one after the other, or the first registry failure.
+ * The answers for `entries`, asked {@link CONCURRENT_ASKS} at a time, or the first registry failure in the entries' order.
  * @param entries the entries still to ask about
  * @param published the registry
  * @param done the answers so far
  */
 async function askAll(entries: readonly LockEntry[], published: PublishedAt, done: readonly Answer[] = []): Promise<readonly Answer[] | Unreadable> {
   if (entries.length === 0) return done;
-  const answer = await answerFor(entries[0], published);
-  return answer.kind === "unreadable" ? answer : askAll(entries.slice(1), published, [...done, answer]);
+  const batch = await Promise.all(entries.slice(0, CONCURRENT_ASKS).map((entry) => answerFor(entry, published)));
+  const failure = batch.find((answer): answer is Unreadable => answer.kind === "unreadable");
+  return failure ?? askAll(entries.slice(CONCURRENT_ASKS), published, [...done, ...(batch as Answer[])]);
 }
 
 /**
@@ -135,17 +142,37 @@ export function verdictLines(verdict: Verdict, windowMinutes: number = RELEASE_A
 }
 
 /**
- * The registry's `time[<version>]`, from the full packument of the package, one request for each name.
+ * The registry's `time[<version>]`, from the full packument of the package, one request for each name for {@link PACKUMENT_TTL_MS}. A packument that cannot be read is not kept, and one that names no time
+ * for a version the lockfile holds rejects: an entry that was asked about and not answered is never "old enough".
  * @param fetchJson the network, a seam for a test: the parsed JSON at a URL, rejecting when it cannot be read
  * @param registry the registry's address
+ * @param now the clock, in milliseconds
  * @returns the lookup
  */
-export function registryPublishedAt(fetchJson: (url: string) => Promise<unknown> = fetchRegistryJson, registry = "https://registry.npmjs.org"): PublishedAt {
-  const packuments = new Map<string, Promise<unknown>>();
+export function registryPublishedAt(fetchJson: (url: string) => Promise<unknown> = fetchRegistryJson, registry = "https://registry.npmjs.org", now: () => number = Date.now): PublishedAt {
+  const read = packumentReader(fetchJson, registry, now);
   return async (name, version) => {
-    if (!packuments.has(name)) packuments.set(name, fetchJson(`${registry}/${name.replace("/", "%2F")}`));
-    const time = ((await packuments.get(name)) as { time?: Record<string, string> } | null)?.time;
-    return time?.[version] ?? null;
+    const published = ((await read(name)) as { time?: Record<string, string> } | null)?.time?.[version];
+    if (published === undefined) throw new Error(`the registry names no publish time for ${name}@${version}`);
+    return published;
+  };
+}
+
+/**
+ * The reader of packuments, which keeps each for {@link PACKUMENT_TTL_MS} and forgets one that failed.
+ * @param fetchJson the network
+ * @param registry the registry's address
+ * @param now the clock, in milliseconds
+ */
+function packumentReader(fetchJson: (url: string) => Promise<unknown>, registry: string, now: () => number): (name: string) => Promise<unknown> {
+  const kept = new Map<string, { at: number; read: Promise<unknown> }>();
+  return (name) => {
+    const held = kept.get(name);
+    if (held !== undefined && now() - held.at < PACKUMENT_TTL_MS) return held.read;
+    const read = fetchJson(`${registry}/${name.replace("/", "%2F")}`);
+    kept.set(name, { at: now(), read });
+    read.catch(() => kept.delete(name));
+    return read;
   };
 }
 
