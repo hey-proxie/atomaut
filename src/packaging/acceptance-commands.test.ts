@@ -2751,6 +2751,7 @@ test("HEY-193: a block line that starts like a declaration and cannot be read is
     " * No-Token: checkRelease",
     "   * no-token: checkRelease",
     "/** no-token: */",
+    "/** no-token: checkRelease -- injected */ call();",
   ];
   const refused = malformed.map((line) => deriveWithHeaders(["/**", line, " */"]));
   assert.deepEqual(refused.map(({ hits }) => hits.map((h) => [h.requirement, h.line, h.malformedDeclaration])), malformed.map(() => [["token", 2, true]]));

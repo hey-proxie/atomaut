@@ -816,8 +816,8 @@ const CLOSURE_REQUIREMENT_PATTERNS =
  */
 const NO_TOKEN_CANDIDATE = /^[ \t]*(?:\/\/|\/\*+|\*)[ \t]*no-token\b/i;
 const NO_TOKEN_LINE_DECLARATION = /^\/\/[ \t]*no-token:[ \t]*(\S+)(?:[ \t]+--[ \t].*)?[ \t]*$/;
-/** The block forms: the name stops before a closing `*\/`, which may follow the name or the reason. */
-const NO_TOKEN_BLOCK_DECLARATION = /^(?:\/\*\*?| \*)[ \t]*no-token:[ \t]*((?:(?!\*\/)\S)+)(?:[ \t]+--[ \t].*?)?(?:[ \t]*\*\/)?[ \t]*$/;
+/** The block forms: the name stops before a closing `*\/`, which may follow the name or the reason and ends the line. */
+const NO_TOKEN_BLOCK_DECLARATION = /^(?:\/\*\*?| \*)[ \t]*no-token:[ \t]*((?:(?!\*\/)\S)+)(?:[ \t]+--[ \t](?:(?!\*\/).)*)?(?:[ \t]*\*\/)?[ \t]*$/;
 
 export type ClosureHit = { requirement: "token" | "corpus" | "history", file: string, line: number, chain: string[], wrongDeclaration?: boolean, malformedDeclaration?: boolean,
   /** #1340: set on a `corpus` hit found by the fallback full-text scan: why there was no parser. The hit may be a sentence in a string, not a read. */
