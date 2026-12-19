@@ -34,7 +34,7 @@ async function runWithSecondPull(second: Partial<FakePull>) {
   return { ...run, second: url, watch };
 }
 
-/** The first call of `method` of the fake host hands the run a round, as a person pressing Respond does, once the call has answered. */
+/** The first call of `method` of the fake host of `run` hands the run a round, as a person pressing Respond does, once the call has answered. */
 function handRoundAfter(run: Run, method: HostMethod): void {
   const host = run.host as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>;
   const call = host[method].bind(run.host);
@@ -49,13 +49,14 @@ function handRoundAfter(run: Run, method: HostMethod): void {
   };
 }
 
-/** A check of the second pull request fails, with a log to read, so the pass reruns it. */
+/** A check of the second pull request of `run` fails, with a log to read, so the pass reruns it. */
 function failSecond(run: Run): void {
   run.host.checksAndClaims.logs.set(JOB, "error: the suite failed");
-  run.host.pullAt(run.second)!.feedback = { failing: ["test"], failures: [{ name: "test", detailsUrl: JOB }] };
+  const pull = run.host.pullAt(run.second)!;
+  pull.feedback = { failing: ["test"], failures: [{ name: "test", detailsUrl: JOB }] };
 }
 
-/** Ends the round, and watches `minutes` later, twice, as the board does. */
+/** Ends the round of `run`, and watches `minutes` later, twice, as the board does. */
 async function endRoundAndWatch(run: Run, minutes: number): Promise<void> {
   run.endRound();
   await run.watch();
@@ -105,4 +106,21 @@ test("HEY-194: a rerun of a red check made in a pass whose run is handed a round
   assert.equal(run.entry().checkHeads?.[run.second]?.step, "rerun");
   await endRoundAndWatch(run, 1);
   assert.deepEqual(run.host.checksAndClaims.reruns, [[JOB]]);
+});
+
+test("HEY-194: a record the run's round set for the same pull request while the pass read is not overwritten by the pass", async () => {
+  const run = await runWithSecondPull({});
+  failSecond(run);
+  const named = { head: HEAD_2, step: "named" as const, note: "set by the round" };
+  const host = run.host as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>;
+  const call = host.rerunFailedChecks.bind(run.host);
+  host.rerunFailedChecks = async (...args: unknown[]): Promise<unknown> => {
+    const answer = await call(...args);
+    const handed = respond(run.fixture.store.get(), "NBF-1", clock.ms);
+    run.fixture.store.set({ ...handed, entries: handed.entries.map((each) => ({ ...each, checkHeads: { ...each.checkHeads, [run.second]: named } })) });
+    return answer;
+  };
+  await run.watch();
+  assert.equal(run.entry().phase, "queued");
+  assert.deepEqual(run.entry().checkHeads?.[run.second], named);
 });

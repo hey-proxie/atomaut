@@ -165,7 +165,7 @@ export function recordCheckHeads(queue: Queue, key: string, heads: CheckHeads): 
 }
 
 /**
- * Keep what a watch pass did about a run's red checks (`made`, by URL) on a run that was handed a round while the pass read (HEY-194). Merged into the record the entry holds, so a record the round or another writer set meanwhile stays.
+ * Keep what a watch pass did about a run's red checks (`made`, by URL) on the run `key` of `queue`, a run that was handed a round while the pass read (HEY-194). Merged into the record the entry holds, so a record the round or another writer set meanwhile stays.
  * Written to a finished run and to a review round, which carries `checkHeads` (`carriedFields`); any other entry, such as a fresh retry that starts over, is left as it is. PURE.
  */
 export function keepCheckHeads(queue: Queue, key: string, made: CheckHeads): Queue {
