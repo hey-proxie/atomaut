@@ -120,6 +120,7 @@ function nodeModulesScopes(tree: string, deps: ScopeReads): string[] {
  * A directory's entry names, or none when it cannot be listed (a `node_modules` that is a file, say).
  *
  * @param list the directory lister
+ * @param directory the folder whose entries are wanted
  * @returns the names
  */
 function listOrEmpty(list: typeof readdirSync, directory: string): string[] {
@@ -133,6 +134,7 @@ function listOrEmpty(list: typeof readdirSync, directory: string): string[] {
 /**
  * True when `path` is a directory, following links; false for a file or a dangling link.
  *
+ * @param path the entry to test
  * @returns whether it is a directory
  */
 function isDirectory(path: string): boolean {
