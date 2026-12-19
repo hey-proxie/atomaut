@@ -6,7 +6,7 @@
 import type { PullState } from "../source.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { find, replace, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
-import { logEvent, logHas } from "./run-log.ts";
+import { logEvent, logHas, logOf, type RoundCause } from "./run-log.ts";
 import { finish, recordPullStates } from "./queue-transitions.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 
@@ -47,9 +47,18 @@ function drop(queue: Queue, entry: Entry, states: Readonly<Record<string, PullSt
   const review = entry.review ?? [];
   // What holds a queued round back, and since when, is not the finished run's.
   const round = withoutKeys(entry, "waitSince", "sessionWait", "fitWait", "stoppedForBlocker", "ciHold", "pathsFailure", "pathsRetryAt");
-  const ended = finish(replace(queue, entry.ticket.key, () => round), entry.ticket.key, { kind: "reviewed", prs: review }, now);
+  const dropped = logEvent(replace(queue, entry.ticket.key, () => round), entry.ticket.key, now, { kind: "round-dropped", ...queuedRoundCause(queue, entry.ticket.key) });
+  const ended = finish(dropped, entry.ticket.key, { kind: "reviewed", prs: review }, now);
   const read = review.flatMap(({ url }) => (states[url] === undefined ? [] : [[url, states[url]] as const]));
   return recordPullStates(ended, new Map([[entry.ticket.key, Object.fromEntries(read)]]), now);
+}
+
+/** The cause and reason of the newest `round` event of `key` with no `started` event after it: the round that was queued and never ran. Both are null when the log holds none. PURE. */
+function queuedRoundCause(queue: Queue, key: string): Readonly<{ cause: RoundCause | null; reason: string | null }> {
+  const log = logOf(queue, key);
+  const started = log.findLastIndex((event) => event.kind === "started");
+  const queued = log.findLast((event, index) => event.kind === "round" && index > started);
+  return queued?.kind === "round" ? { cause: queued.cause, reason: queued.reason } : { cause: null, reason: null };
 }
 
 /** Log each pull request in `urls` merged, once: the log has not seen it merge. */
