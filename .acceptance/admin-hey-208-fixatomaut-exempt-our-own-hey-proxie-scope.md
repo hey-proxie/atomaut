@@ -2,7 +2,8 @@ HEY-208: our own `@hey-proxie/*` scope is exempt from the release-age window. `p
 
 Acceptance:
 ```bash
-npx rstest run --config scripts/rstest/rstest.config.ts src/release-age/release-age.test.ts src/release-age/release-age-exclude.test.ts src/ticket-mode/clone-install/refresh.test.ts src/ci-ui-job.test.ts
+npx rstest run --config scripts/rstest/rstest.config.ts src/release-age/release-age.test.ts src/release-age/release-age-exclude.test.ts src/ticket-mode/clone-install/refresh.test.ts src/ci-ui-job.test.ts src/layout-check.test.ts
+node src/layout-check.ts
 grep -q "trusted publishing" SECURITY.md && grep -q "hey-proxie/\*" SECURITY.md
 pnpm install --frozen-lockfile --ignore-scripts && pnpm --dir ui install --frozen-lockfile --ignore-scripts
 ```

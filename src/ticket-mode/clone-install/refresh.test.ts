@@ -143,7 +143,7 @@ test("a failed install leaves no stamp, says the exit code and the first error l
 });
 
 const OWN_AND_THIRD_PARTY = lock("old@1.0.0", "@hey-proxie/toolchain@0.18.1", "minimatch@11.0.18");
-const EXCLUDE_OWN = "packages: []\nminimumReleaseAgeExclude:\n  - '@hey-proxie/*'\n";
+const EXCLUDE_OWN = "packages:\n  - '.'\nminimumReleaseAgeExclude:\n  - '@hey-proxie/*'\n";
 const fresh = { "@hey-proxie/toolchain@0.18.1": young["fresh@2.0.0"], "minimatch@11.0.18": young["fresh@2.0.0"] };
 
 test("a fresh @hey-proxie/* entry installs when origin's pnpm-workspace.yaml excludes the scope", async () => {

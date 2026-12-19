@@ -18,8 +18,8 @@ the only place the repository runs `tailscale`), and `telegram` (messaging: the 
 | `slack` | publisher | Slack: announces the pull requests a person chose, through a publish run (the `post-pr-to-slack` skill); the plugin makes no Slack call, and builds the run's brief, names its connectors, model and effort and reads its outcome (contract 1.1) |
 | `atomic` (`plugins/atomic-reviewer`) | reviewer | The gate's codex reviewer, started for each ready pull request in the tickets' herdr session; its port, seats, claims and verdict files are the plugin's, and the gate it drives stays core's |
 
-A plugin is a directory with a `package.json`, found by the registry; it is not a member of a pnpm workspace. This repository has no `pnpm-workspace.yaml`: its layout check
-(`@a11ign/toolchain`'s `layout-check`, ADR 0043 Decision 7) requires one package at the root and no workspace file, and nothing needs the workspace, since a host links no plugin
+A plugin is a directory with a `package.json`, found by the registry; it is not a member of a pnpm workspace. This repository's `pnpm-workspace.yaml` lists only the root and holds pnpm settings (ADR 0023): its layout check
+(`src/layout-check.ts`, over `@a11ign/toolchain`'s `layout-check`, ADR 0043 Decision 7) requires one package at the root and no workspace that lists packages, and nothing needs the workspace, since a host links no plugin
 and installs none of its dependencies (below).
 
 ## What a plugin package holds

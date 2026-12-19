@@ -13,8 +13,8 @@ test("the root and ui/ workspace files exempt exactly @hey-proxie/*, which pnpm 
   assert.deepEqual(workspace("ui/pnpm-workspace.yaml").minimumReleaseAgeExclude, ["@hey-proxie/*"]);
 });
 
-test("the root workspace file lists no packages, and ui/'s has no packages key, so each stays a project of its own", () => {
-  assert.deepEqual(workspace("pnpm-workspace.yaml").packages, []);
+test("the root workspace file lists only the root, and ui/'s has no packages key, so each stays a project of its own", () => {
+  assert.deepEqual(workspace("pnpm-workspace.yaml").packages, ["."]);
   assert.ok(!("packages" in workspace("ui/pnpm-workspace.yaml")));
 });
 

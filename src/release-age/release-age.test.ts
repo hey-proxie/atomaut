@@ -122,7 +122,7 @@ test("the CLI refuses arguments it does not know", async () => {
   assert.equal((await cli({}, ["--base", "base"])).code, 64);
 });
 
-const WORKSPACE_EXCLUDING_OWN = "packages: []\nminimumReleaseAgeExclude:\n  - '@hey-proxie/*'\n";
+const WORKSPACE_EXCLUDING_OWN = "packages:\n  - '.'\nminimumReleaseAgeExclude:\n  - '@hey-proxie/*'\n";
 const lockOf = (...keys: string[]): string => `lockfileVersion: '9.0'\n\npackages:\n\n${keys.map((key) => `  '${key}':\n    resolution: {integrity: sha512-${key.length}}\n`).join("\n")}`;
 const OWN_AND_THIRD_PARTY = lockOf("@hey-proxie/toolchain@0.18.1", "minimatch@11.0.18");
 
@@ -162,7 +162,7 @@ test("isExcluded understands a bare name, a scope glob, one version and a versio
 test("excludeListOf reads the list, and an absent file, an absent key, another shape or a mixed list exempts nothing", () => {
   assert.deepEqual(excludeListOf(WORKSPACE_EXCLUDING_OWN), ["@hey-proxie/*"]);
   assert.deepEqual(excludeListOf(null), []);
-  assert.deepEqual(excludeListOf("packages: []\n"), []);
+  assert.deepEqual(excludeListOf("packages:\n  - '.'\n"), []);
   assert.deepEqual(excludeListOf("minimumReleaseAgeExclude: '@hey-proxie/*'\n"), []);
   assert.deepEqual(excludeListOf("minimumReleaseAgeExclude:\n  - '@hey-proxie/*'\n  - 3\n"), []);
   assert.deepEqual(excludeListOf("{ not: [yaml"), []);

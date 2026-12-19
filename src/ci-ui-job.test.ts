@@ -1,6 +1,6 @@
 // no-token: gh -- reads .github/workflows/ci.yml, package.json, eslint.config.ts and ui/package.json; no network, no `gh`
 // Ticket A11-188: the UI is a package of its own under `ui/` (Astro with React islands, built to static files), checked by a `ui` job of `ci.yml` that `gate` waits for. This file checks the
-// job's shape, the root scripts that call the package, and that `ui/` is a standalone package and not a workspace member (the layout check, which the `typecheck` job runs, refuses a workspace file that lists packages; HEY-208 keeps one with `packages: []` for pnpm settings).
+// job's shape, the root scripts that call the package, and that `ui/` is a standalone package and not a workspace member (the layout check, which the `typecheck` job runs, refuses a workspace file that lists packages; HEY-208 keeps one that lists only the root, for pnpm settings, ADR 0023).
 //
 // EACH CHECK IS A FUNCTION OVER THE PARSED FILES, returning what is wrong, and is also run on a copy with exactly the thing it checks broken, as `ci-lint-job.test.ts` does.
 import { test } from "node:test";
@@ -77,7 +77,7 @@ function workspacePackagesOf(): unknown {
 /** `ui/` is a private package of its own: the layout check refuses a workspace file that lists packages, and the tool's `files` do not ship `ui/` (A11-191 ships its build). */
 function standaloneProblems(pins: Pins, ui: { private?: boolean }, { workspacePackages }: { workspacePackages: unknown }): string[] {
   return [
-    ...(Array.isArray(workspacePackages) && workspacePackages.length === 0 ? [] : ["the repository's pnpm-workspace.yaml lists packages (or has no `packages: []`), which makes ui/ or a plugin a member and which the layout check refuses"]),
+    ...(Array.isArray(workspacePackages) && workspacePackages.every((entry) => entry === ".") ? [] : ["the repository's pnpm-workspace.yaml lists packages beyond the root (or has no list), which makes ui/ or a plugin a member and which the layout check refuses"]),
     ...(ui.private === true ? [] : ["ui/package.json is not private"]),
     ...((pins.files ?? []).some((entry) => entry === "ui" || entry.startsWith("ui/")) ? ["package.json's `files` ships ui/"] : []),
   ];
@@ -145,7 +145,7 @@ test("the script check sees a root script that calls something else, and a lint 
 
 test("the standalone check sees a workspace that lists packages, a public package and a shipped ui/, on a copy", () => {
   assert.match(standaloneProblems(pins, uiPackage, { workspacePackages: ["ui"] }).join("\n"), /lists packages/);
-  assert.match(standaloneProblems(pins, uiPackage, { workspacePackages: ["."] }).join("\n"), /lists packages/);
+  assert.deepEqual(standaloneProblems(pins, uiPackage, { workspacePackages: ["."] }), []);
   assert.match(standaloneProblems(pins, uiPackage, { workspacePackages: undefined }).join("\n"), /lists packages/);
   assert.deepEqual(standaloneProblems(pins, uiPackage, { workspacePackages: [] }), []);
   assert.match(standaloneProblems(pins, { private: false }, { workspacePackages: [] }).join("\n"), /not private/);
