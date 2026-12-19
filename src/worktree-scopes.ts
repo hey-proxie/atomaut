@@ -1,4 +1,4 @@
-import { readFileSync, existsSync, readdirSync } from "node:fs";
+import { readFileSync, existsSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { worktreeResolution, resolutionLine, RESOLUTION } from "./lib/worktree-resolution.ts";
 
@@ -60,7 +60,22 @@ function rootPackageScope(tree: string, deps: ScopeReads): string | null {
   const { exists = existsSync, read = (file: string) => readFileSync(file, "utf8") } = deps;
   const path = join(tree, "package.json");
   if (!exists(path)) return null;
-  return scopeOfName(parsedName(read(path)));
+  return scopeOfName(parsedName(readOrEmpty(read, path)));
+}
+
+/**
+ * A file's text, or "" when it cannot be read: the command is advisory, so a `package.json` that is a directory or unreadable means "no root scope".
+ *
+ * @param read the file reader
+ * @param path the file
+ * @returns the text, or an empty string
+ */
+function readOrEmpty(read: (path: string) => string, path: string): string {
+  try {
+    return read(path);
+  } catch {
+    return "";
+  }
 }
 
 /**
@@ -98,7 +113,34 @@ function nodeModulesScopes(tree: string, deps: ScopeReads): string[] {
   const { exists = existsSync, list = readdirSync } = deps;
   const modules = join(tree, "node_modules");
   if (!exists(modules)) return [];
-  return list(modules).map(String).filter((name) => name.startsWith("@")).sort();
+  return listOrEmpty(list, modules).filter((name) => name.startsWith("@") && isDirectory(join(modules, name))).sort();
+}
+
+/**
+ * A directory's entry names, or none when it cannot be listed (a `node_modules` that is a file, say).
+ *
+ * @param list the directory lister
+ * @returns the names
+ */
+function listOrEmpty(list: typeof readdirSync, directory: string): string[] {
+  try {
+    return list(directory).map(String);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * True when `path` is a directory, following links; false for a file or a dangling link.
+ *
+ * @returns whether it is a directory
+ */
+function isDirectory(path: string): boolean {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
+  }
 }
 
 /**

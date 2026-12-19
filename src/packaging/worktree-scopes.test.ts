@@ -115,3 +115,18 @@ test("HEY-212 presentScopes: the root scope wins; unparsable and unscoped packag
   writeFileSync(join(tree, "package.json"), JSON.stringify({ name: "@root/pkg" }));
   assert.deepEqual(presentScopes(tree), ["@root"]);
 });
+
+test("HEY-212: an advisory command never throws on odd trees: node_modules a file, an @scope a file, package.json a directory", () => {
+  const { tree } = consumerTrees();
+  writeFileSync(join(tree, "node_modules"), "not a directory");
+  assert.equal(whose(tree).status, 0);
+  rmSync(join(tree, "node_modules"));
+  mkdirSync(join(tree, "node_modules"));
+  writeFileSync(join(tree, "node_modules", "@types"), "not a directory");
+  mkdirSync(join(tree, "node_modules", "@ok"));
+  const scoped = whose(tree);
+  assert.equal(scoped.status, 0, scoped.err);
+  assert.match(scoped.out, /@ok\/\* resolve here/);
+  mkdirSync(join(tree, "package.json"));
+  assert.equal(whose(tree).status, 0, "an unreadable package.json is no root scope");
+});
