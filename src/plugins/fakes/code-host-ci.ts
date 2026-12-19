@@ -63,21 +63,27 @@ export function ciOperations(world: FakeRowsWorld): Pick<CodeHostRows, "headOfCh
 
 /**
  * What the fake holds of the workflow runs on a branch (contract 1.22), and what a test sets: the runs of a branch by `<owner/name>@<branch>`, newest first. A branch the fake was given none for cannot be asked about, and is null. `asked` lists each read,
- * with the runs it was told were settled, in order.
+ * with the runs it was told were settled (`[id, attempt]`), in order.
  */
-export type FakeBranchCi = { runs: Map<string, readonly BranchCiRun[]>; asked: { repository: string; branch: string; settled: number[] }[] };
+export type FakeBranchCi = { runs: Map<string, readonly BranchCiRun[]>; asked: { repository: string; branch: string; settled: [number, number][] }[] };
 
 /** The key a branch's runs are seeded under. */
 export const branchCiKey = (repository: string, branch: string): string => `${repository}@${branch}`;
 
-/** The read of a branch's workflow runs over what a test seeded: a run the caller holds as settled comes back with no jobs, as the contract says. */
+/** Whether the caller's `settled` runs hold `run`'s jobs at its listed attempt (1 when it lists none) or a later one. */
+const isHeld = (settled: ReadonlyMap<number, number>, run: BranchCiRun): boolean => {
+  const held = settled.get(run.id);
+  return held !== undefined && (run.attempt ?? 1) <= held;
+};
+
+/** The read of a branch's workflow runs over what a test seeded: a run the caller holds as settled at an attempt no newer than the one listed comes back with no jobs, as the contract says. */
 export function branchCiOf(state: FakeBranchCi, calls: string[]): Pick<CodeHost, "readBranchCi"> {
   return {
     async readBranchCi(repository, branch, settled) {
       calls.push(`readBranchCi ${repository} ${branch}`);
       state.asked.push({ repository, branch, settled: [...settled] });
       const runs = state.runs.get(branchCiKey(repository, branch));
-      return runs === undefined ? null : runs.map((run) => (settled.has(run.id) ? { ...run, jobs: [] } : run));
+      return runs === undefined ? null : runs.map((run) => (isHeld(settled, run) ? { ...run, jobs: [] } : run));
     },
   };
 }

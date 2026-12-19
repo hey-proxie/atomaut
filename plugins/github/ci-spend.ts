@@ -15,8 +15,8 @@ export const MAX_PAGES = 5;
 /** The statuses GitHub reports for a run that has not started: all are read as `queued`, as `readCiRun` reads them. */
 const NOT_STARTED: readonly string[] = ["queued", "requested", "waiting", "pending"];
 
-/** What the jobs of a run are asked of: the `repository`, the `settled` runs whose jobs are not asked for, and the `gh` that asks. */
-type JobSource = { repository: string; settled: ReadonlySet<number>; gh: AsyncGh };
+/** What the jobs of a run are asked of: the `repository`, the `settled` runs (id to the attempt held) whose jobs are not asked for, and the `gh` that asks. */
+type JobSource = { repository: string; settled: ReadonlyMap<number, number>; gh: AsyncGh };
 
 /** A job's time as the board reads it: null for one not yet set, undefined for one that is no time. */
 const timeOrNull = (value: unknown): string | null | undefined => (value === null || value === undefined ? null : isTime(value) ? value : undefined);
@@ -29,9 +29,9 @@ const isTime = (value: unknown): value is string => typeof value === "string" &&
 
 /**
  * The workflow runs of `repository` (`owner/name`) on `branch`, newest first, each with its jobs, or null for "could not ask". Only runs whose `head_branch` is `branch` are kept: the query's filter also matches a fork's branch of that name.
- * A run in `settled` is answered with no jobs, and its jobs are not asked for.
+ * A run in `settled` whose attempt is not newer than the one held is answered with no jobs, and its jobs are not asked for.
  */
-export async function readBranchCi(repository: string, branch: string, settled: ReadonlySet<number>, gh: AsyncGh): Promise<readonly BranchCiRun[] | null> {
+export async function readBranchCi(repository: string, branch: string, settled: ReadonlyMap<number, number>, gh: AsyncGh): Promise<readonly BranchCiRun[] | null> {
   try {
     const listed = await readBranchRuns(repository, branch, gh);
     return listed === null ? null : await attachJobs(listed, { repository, settled, gh });
@@ -54,21 +54,24 @@ async function attachJobs(listed: any[], source: JobSource): Promise<BranchCiRun
   return runs;
 }
 
-/** Adds the run `each` to `runs` with the jobs `gh` reads of its `repository` (none for a run in `settled`), and says whether it could: false for a run whose shape is unknown or whose jobs could not be read. */
+/** Adds the run `each` to `runs` with the jobs `gh` reads of its `repository` (none for a run in `settled` at an attempt no newer than the one held), and says whether it could: false for a run whose shape is unknown or whose jobs could not be read. */
 async function addRunWithJobs(runs: BranchCiRun[], each: any, { repository, settled, gh }: JobSource): Promise<boolean> {
   const run = runOf(each);
   if (run === null) return false;
-  const jobs = settled.has(run.id) ? [] : await jobsOfRun(repository, run.id, gh);
+  const held = settled.get(run.id);
+  const jobs = held !== undefined && run.attempt <= held ? [] : await jobsOfRun(repository, run.id, gh);
   if (jobs === null) return false;
   runs.push({ ...run, jobs });
   return true;
 }
 
-/** One run of the list, without its jobs, or null for a run whose shape this does not know. */
-function runOf(run: any): Omit<BranchCiRun, "jobs"> | null {
+/** One run of the list, without its jobs (its `run_attempt` as `attempt`, 1 when the list gives none), or null for a run whose shape this does not know, a `run_attempt` that is no positive integer included. */
+function runOf(run: any): (Omit<BranchCiRun, "jobs" | "attempt"> & { attempt: number }) | null {
   const status = NOT_STARTED.includes(run?.status) ? "queued" : run?.status;
   const known = typeof run?.id === "number" && typeof run?.head_sha === "string" && isTime(run?.created_at);
-  return known && ["queued", "in_progress", "completed"].includes(status) ? { id: run.id, headSha: run.head_sha, createdAt: run.created_at, status } : null;
+  const attempt = run?.run_attempt === undefined ? 1 : run.run_attempt;
+  const attemptKnown = Number.isInteger(attempt) && attempt >= 1;
+  return known && attemptKnown && ["queued", "in_progress", "completed"].includes(status) ? { id: run.id, headSha: run.head_sha, createdAt: run.created_at, status, attempt } : null;
 }
 
 /** Every item of a paged answer, or null when a page is refused or unreadable or the list goes on past {@link MAX_PAGES} pages. `itemsOf` picks the page's items and the total the host says exist from the parsed answer. */

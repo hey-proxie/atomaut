@@ -55,17 +55,18 @@ const namesLaterStep = (words: string): boolean => {
 };
 
 /**
- * What a run's merged pull requests declare, from the bodies read. `partial`, with the first such body's words, when a body's `Partial:` line names a plan step, or when the run has exactly one pull request
- * and its body has a `Partial:` line; else `closes` when any body closes the ticket; else `partial` when a body is a pass of a repeating step (HEY-140), with the last such body's words; else `none`. A run of several pull requests whose bodies say `Refs` with a `Partial:` line in free words is the brief's own
+ * What a run's merged pull requests declare, from the bodies read. `closes` when any body closes the ticket, whatever a sibling's `Partial:` line says (HEY-202): a body that closes was reviewed against the whole ticket and the
+ * tracker has completed it on that merge, while a sibling's `Partial: step 1 of 2` only says what that sibling delivered, and the merge order is not known. Else `partial`, with the first such body's words, when a body's
+ * `Partial:` line names a plan step, or when the run has exactly one pull request and its body has a `Partial:` line; else `partial` when a body is a pass of a repeating step (HEY-140), with the last such body's words; else `none`. A run of several pull requests whose bodies say `Refs` with a `Partial:` line in free words is the brief's own
  * convention for pull requests that finish the ticket together (`worker-files.ts`: each `Partial:` names the run's other pull requests), so that is `none`, not a remainder. `merged` is what the tracker records merged;
  * a `Partial:` line that only describes the run's own pull requests, all of which are in it ({@link finishesRun}), is read as `Closes` (A11-394). PURE.
  */
 export function declare(read: readonly ReadDeclaration[], pullCount: number, merged: ReadonlySet<string> = new Set()): PullDeclared {
   const urls = read.map(({ url }) => url);
   const declarations = read.map(({ declaration }): Declaration | null => declaration?.kind === "partial" && finishesRun(declaration.remains, merged) ? { kind: "closes" } : declaration);
+  if (declarations.some((declaration) => declaration?.kind === "closes")) return { kind: "closes", urls };
   const remains = declarations.map((declaration) => remainsOf(declaration, pullCount)).find((words) => words !== null);
   if (remains !== undefined && remains !== null) return { kind: "partial", remains, urls };
-  if (declarations.some((declaration) => declaration?.kind === "closes")) return { kind: "closes", urls };
   const pass = declarations.map(passOf).filter((words) => words !== null).at(-1);
   return pass === undefined ? { kind: "none", urls } : { kind: "partial", remains: pass, urls };
 }

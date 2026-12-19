@@ -34,10 +34,33 @@ test("A11-261: a completed run is settled: its jobs are kept and the host is tol
   await rig.sweep();
   rig.fake.branchCi.runs.set(branchCiKey(REPOSITORY, BRANCH), [run(2, [job(["ubuntu-latest"], 4)]), run(1, [job(["macos-14"], 1)])]);
   await rig.sweep();
-  assert.deepEqual(rig.fake.branchCi.asked.map(({ settled }) => settled), [[], [1]], "the second read is told run 1 is settled");
+  assert.deepEqual(rig.fake.branchCi.asked.map(({ settled }) => settled), [[], [[1, 1]]], "the second read is told run 1 is settled, at attempt 1");
   assert.deepEqual(ciViewOf(rig.store.get(), rig.entry(KEY), 0)?.ticket, { pushes: 2, jobs: 2, weighted: 14 }, "run 1's jobs were kept, and run 2 finished and is counted");
   await rig.sweep();
-  assert.deepEqual(rig.fake.branchCi.asked.at(-1)?.settled.sort(), [1, 2], "both are settled now");
+  assert.deepEqual(rig.fake.branchCi.asked.at(-1)?.settled.sort(), [[1, 1], [2, 1]], "both are settled now");
+});
+
+test("HEY-198: a completed run re-run between two sweeps is read again on the sweep that lists its newer attempt, and its new jobs are counted", async () => {
+  const rig = await board({ budget: 0, finished: true, runs: [run(1, [job(["ubuntu-latest"], 1)], { attempt: 1 })] });
+  await rig.sweep();
+  rig.fake.branchCi.runs.set(branchCiKey(REPOSITORY, BRANCH), [run(1, [job(["ubuntu-latest"], 1), job(["macos-14"], 1)], { attempt: 2 })]);
+  rig.advance(FINISHED_READ_MS);
+  await rig.sweep();
+  assert.deepEqual(rig.fake.branchCi.asked.map(({ settled }) => settled), [[], [[1, 1]]], "the second read holds run 1 at attempt 1");
+  assert.deepEqual(ciViewOf(rig.store.get(), rig.entry(KEY), 0)?.ticket, { pushes: 1, jobs: 2, weighted: 11 }, "the first attempt's job and the re-run's, once each");
+  rig.advance(FINISHED_READ_MS);
+  await rig.sweep();
+  assert.deepEqual(rig.fake.branchCi.asked.at(-1)?.settled, [[1, 2]], "now held at attempt 2");
+});
+
+test("HEY-198: the hold sees the minutes of an attempt that started and finished between two sweeps", async () => {
+  const rig = await board({ budget: 10, runs: [run(1, [job(["ubuntu-latest"], 2)], { attempt: 1 })] });
+  await rig.sweep();
+  assert.equal(rig.entry(KEY).phase, "running", "2 of 10 minutes: neither warned nor held");
+  rig.fake.branchCi.runs.set(branchCiKey(REPOSITORY, BRANCH), [run(1, [job(["ubuntu-latest"], 2), job(["macos-14"], 2)], { attempt: 2 })]);
+  await rig.sweep();
+  assert.equal(rig.entry(KEY).phase, "queued", "22 minutes is past twice the budget");
+  assert.deepEqual(rig.record()?.held, 2);
 });
 
 test("A11-261: the run's figures count from its first start and the ticket's count every push of the branch", async () => {
@@ -217,7 +240,7 @@ test("A11-261: a finished run whose workflow runs are all settled is not asked a
   assert.equal(rig.fake.branchCi.asked.length, 1);
   rig.advance(1);
   await rig.sweep();
-  assert.deepEqual(rig.fake.branchCi.asked.map(({ settled }) => settled), [[], [1]], "asked again after the quiet time, and told run 1 is settled");
+  assert.deepEqual(rig.fake.branchCi.asked.map(({ settled }) => settled), [[], [[1, 1]]], "asked again after the quiet time, and told run 1 is settled");
   rig.fake.branchCi.runs.set(branchCiKey(REPOSITORY, BRANCH), [run(2, [job(["ubuntu-latest"], 1)], { status: "in_progress" }), run(1, [job(["ubuntu-latest"], 1)])]);
   rig.advance(FINISHED_READ_MS);
   await rig.sweep();

@@ -13,6 +13,8 @@ import type { Entry, Outcome, Queue } from "./queue/queue-entries-and-outcomes.t
 import { finish } from "./queue/queue-transitions.ts";
 import { declare, declarationsDue, recordDeclared, type ReadDeclaration } from "./queue/queue-declarations.ts";
 import { emptyQueue } from "./queue.ts";
+import { declarationOf } from "./ticket-references.ts";
+import { DEFAULT_KEYWORDS } from "./source.ts";
 import { runStatus } from "./board-view/pull-status-and-notes.ts";
 import { reasonOf } from "./board-view/run-reason.ts";
 import type { ViewEntry } from "./board-view/view-types-and-filters.ts";
@@ -156,6 +158,21 @@ test("A11-181: pull requests that finish the ticket together say Refs with free-
   assert.deepEqual([made.tracker.ticketOf("NBF-1")?.status, left.closedByBoard, runStatus(left), made.undone], ["Done", true, "completed", []]);
 });
 
+test("HEY-202: two merged pull requests say Partial: step 1 of 2 and a third says Closes: nothing is put back, no step is queued, and the card names the outcome's words", async () => {
+  const made = world();
+  const [one, two, three] = [91, 92, 94].map((n) => `https://github.com/a11ign/announcement-emulator/pull/${n}`);
+  seed(made.codeHost, one, `Refs NBF-1\n\nPartial: ${STEP_ONE}\n`);
+  seed(made.codeHost, two, `Refs NBF-1\n\nPartial: ${STEP_ONE}\n`);
+  seed(made.codeHost, three, "Closes NBF-1\n");
+  finishedOn(made, { urls: [one, two, three], partial: "step 1 of 2: the rest", by: "integration" });
+  await made.pool.refreshTracker();
+  const left = run(made);
+  assert.deepEqual(made.undone, [], "the integration's completion stands");
+  assert.deepEqual([left.phase, left.steps, left.partial, left.declared?.kind, runStatus(left)], ["finished", undefined, undefined, "closes", "completed"]);
+  assert.equal(left.partialOverruled?.outcome, "step 1 of 2: the rest");
+  assert.equal(made.tracker.ticketOf("NBF-1")?.status, "Done");
+});
+
 // ---- When the read cannot answer ----
 
 test("A11-181: a merged pull request the code host cannot read, under an outcome partial: nothing is put back or queued, the card says it is reading, and the next sweep acts once it can", async () => {
@@ -223,7 +240,18 @@ test("A11-181: a run's declaration: one pull request's Partial line counts, a si
   assert.deepEqual(declare([read(PR, partial("the emulator half")), read(LAB_PR, partial("step 2 of 3: y"))], 2), { kind: "partial", remains: "step 2 of 3: y", urls: [PR, LAB_PR] }, "the body that names a step wins over free words");
   assert.deepEqual(declare([read(PR, closes), read(LAB_PR, null)], 2), { kind: "closes", urls: [PR, LAB_PR] }, "any body that closes it");
   assert.deepEqual(declare([read(PR, null), read(LAB_PR, null)], 2), { kind: "none", urls: [PR, LAB_PR] });
-  assert.deepEqual(declare([read(PR, closes), read(LAB_PR, partial("step 1 of 3: x"))], 2), { kind: "partial", remains: "step 1 of 3: x", urls: [PR, LAB_PR] }, "a Partial line that names a step wins over a closing one, as it does within one body");
+  assert.deepEqual(declare([read(PR, closes), read(LAB_PR, partial("step 1 of 3: x"))], 2), { kind: "closes", urls: [PR, LAB_PR] }, "a merged Closes was reviewed against the whole ticket and the tracker has already completed it, so a sibling's Partial line only says what that sibling delivered (HEY-202)");
+  const both = declarationOf("Closes NBF-1\n\nPartial: step 1 of 2: x\n", "NBF-1", DEFAULT_KEYWORDS);
+  assert.deepEqual(declare([read(PR, both)], 1), { kind: "partial", remains: "step 1 of 2: x", urls: [PR] }, "within one body a step-naming Partial line still wins over Closes");
+});
+
+test("HEY-202: A11-628's three bodies: two siblings say Partial: step 1 of 2 and the last says Closes, in any order, so the run closes the ticket", () => {
+  const [firstStep, secondStep, closing] = [91, 92, 94].map((n) => `https://github.com/a11ign/announcement-emulator/pull/${n}`);
+  const stepWords = "step 1 of 2: the first half";
+  const expected = { kind: "closes", urls: [firstStep, secondStep, closing] };
+  assert.deepEqual(declare([read(firstStep, partial(stepWords)), read(secondStep, partial(stepWords)), read(closing, closes)], 3), expected);
+  const first = declare([read(closing, closes), read(firstStep, partial(stepWords)), read(secondStep, partial(stepWords))], 3);
+  assert.deepEqual([first.kind, [...first.urls].sort()], ["closes", expected.urls]);
 });
 
 const queueOf = (fields: Partial<Entry>): Queue => ({ ...emptyQueue(1), entries: [{ ticket: { key: "NBF-1" }, repos: [], model: "m", effort: "e", phase: "finished", ...fields } as Entry] });

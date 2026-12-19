@@ -681,14 +681,14 @@ const CONDITIONAL: Readonly<Record<string, Conditional<Subject>>> = {
   "readBranchCi answers null for a repository it cannot read": {
     applies: ({ host }) => typeof host.readBranchCi === "function",
     reason: "the code host has no readBranchCi, which is optional (contract 1.22)",
-    run: async ({ host }) => expect((await host.readBranchCi!(MISSING_REPOSITORY, "main", new Set())) === null, "readBranchCi must answer null for a repository it cannot read: null is never 'the branch ran nothing'"),
+    run: async ({ host }) => expect((await host.readBranchCi!(MISSING_REPOSITORY, "main", new Map())) === null, "readBranchCi must answer null for a repository it cannot read: null is never 'the branch ran nothing'"),
   },
   "readBranchCi reads a branch's workflow runs with each job's runner labels and times": {
     applies: ({ host, probe }) => typeof host.readBranchCi === "function" && probe.branchCi !== undefined,
     reason: "the code host has no readBranchCi (optional, contract 1.22) or the probe names no branch with runs",
     run: async ({ host, probe }) => {
       const { repository, branch } = probe.branchCi!;
-      const runs = (await host.readBranchCi!(repository, branch, new Set()));
+      const runs = (await host.readBranchCi!(repository, branch, new Map()));
       expect(Array.isArray(runs) && runs.length > 0, `readBranchCi(${repository}, ${branch}) must read the runs on the branch`);
       const isTime = (value: unknown): boolean => value === null || (isString(value) && !Number.isNaN(Date.parse(value)));
       const runIsRead = (run: any): boolean => isObject(run) && Number.isInteger(run.id) && isString(run.headSha) && isString(run.createdAt) && CI_STATUSES.includes(run.status) && Array.isArray(run.jobs);
@@ -696,8 +696,20 @@ const CONDITIONAL: Readonly<Record<string, Conditional<Subject>>> = {
       expect(runs!.every(runIsRead), "every run must read { id, headSha, createdAt, status: queued | in_progress | completed, jobs }");
       expect(runs!.every((run) => run.jobs.every(jobIsRead)), "every job must read { labels: strings, startedAt, completedAt }, each time an ISO time or null");
       expect(runs!.some((run) => run.jobs.length > 0), "an unsettled run lists its jobs");
-      const settled = await host.readBranchCi!(repository, branch, new Set(runs!.map(({ id }) => id)));
+      expect(runs!.every((run) => run.attempt === undefined || (Number.isInteger(run.attempt) && run.attempt >= 1)), "a run's attempt, where it is reported, is a positive integer");
+      const settled = await host.readBranchCi!(repository, branch, new Map(runs!.map((run) => [run.id, run.attempt ?? 1])));
       expect(Array.isArray(settled) && settled.length === runs!.length && settled.every((run) => run.jobs.length === 0), "a run the caller holds as settled comes back with no jobs: the host reads each completed run's jobs once");
+    },
+  },
+  "readBranchCi reads again a run whose listed attempt is newer than the one the caller holds": {
+    applies: ({ host, probe }) => typeof host.readBranchCi === "function" && probe.branchCi !== undefined,
+    reason: "the code host has no readBranchCi (optional, contract 1.22) or the probe names no branch with runs; a host of 4.12 or before reports no attempt, and the check then holds of nothing",
+    run: async ({ host, probe }) => {
+      const { repository, branch } = probe.branchCi!;
+      const runs = (await host.readBranchCi!(repository, branch, new Map()))!;
+      if (!runs.some((run) => run.attempt !== undefined)) return;
+      const behind = await host.readBranchCi!(repository, branch, new Map(runs.map((run) => [run.id, (run.attempt ?? 1) - 1])));
+      expect(Array.isArray(behind) && behind.length === runs.length && behind.every((run, at) => run.status !== "completed" || run.jobs.length === runs[at]!.jobs.length), "a run listed at an attempt newer than the one the caller holds comes back with its jobs again: a re-run keeps the run's id");
     },
   },
   "pullsNaming answers null for a repository it cannot read": {
