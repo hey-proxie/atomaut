@@ -107,9 +107,10 @@ async function answerOf(reads: FleetBoxReads): Promise<Answer> {
   }
 }
 
-/** Clear the list of `read`'s board, since a host with no client has no fleet, and say through `reads`, the first time since the board of `memory` started, that it has none; it fails nothing. */
+/** Clear what `ctx`'s board listed of the fleet, if anything, since a host with no client has no fleet, and say through `reads`, the first time since the board of `memory` started, that it has none; it fails nothing. */
 function sayAbsence({ ctx, reads, memory }: Read): void {
-  setSignals(ctx.settings.stateDir, "fleet-boxes", []);
+  const { stateDir } = ctx.settings;
+  if (loadSignals(stateDir).some(({ target }) => target?.startsWith("fleet-box:") === true)) setSignals(stateDir, "fleet-boxes", []);
   if (memory.firstAbsence()) reads.say("fleet boxes: this host has no fleet client, so no box is listed");
 }
 
