@@ -120,7 +120,13 @@ function seenBy({ made }: World) {
 function drivenBy(world: World, pool: Awaited<ReturnType<typeof startedPool>>) {
   const sweep = async () => { await pool.watchFeedback(); await flush(); await flush(); };
   const tick = async () => { world.clock.advance(MINUTE); await pool.tick(); await flush(); };
-  return { sweep, tick, advance: world.clock.advance, ...branchOf(world), resumed: () => resume(world, tick) };
+  return { sweep, tick, advance: world.clock.advance, ...branchOf(world), resumed: () => resume(world, tick), merged: () => merge(world) };
+}
+
+/** Record the pull request NBF-1's run finished with as merged, in the pool of `made`, as the board reads it. */
+function merge({ made }: World): void {
+  const url = `https://github.com/${REPOSITORY}/pull/1`;
+  made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((entry) => ({ ...entry, pullStates: { ...entry.pullStates, [url]: "merged" as const } })) });
 }
 
 /** The runs a test lists for the branch on `fake`, newest first, a pushed one created by `clock`. */
