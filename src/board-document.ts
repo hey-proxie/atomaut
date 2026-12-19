@@ -29,7 +29,7 @@ import { collect, readSetIsNotMain, ROOT, REPO, MILESTONE, HOURS_MS, issues, out
 import { foundByChairmanLine } from "./found-by-chairman.ts";
 import { toHtml } from "./board-markdown.ts";
 import { editionDay, editionUrlIfPublished, outsideBoardOn, publishEdition, scheduledRunFindsWorkDone, todaysEditionExists } from "./board-discussion.ts";
-import { productHome, PRODUCT_HOME_SOURCE } from "@a11ign/toolchain/lib/product-home";
+import { productHome, PRODUCT_HOME_SOURCE } from "@hey-proxie/toolchain/lib/product-home";
 import { HOME_CHECKOUT } from "./project-config.ts";
 import { rows } from "./plugins/rows.ts";
 

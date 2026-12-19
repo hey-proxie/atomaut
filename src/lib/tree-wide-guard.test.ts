@@ -14,7 +14,7 @@ import { acceptanceGateOf, firstRefusalOf, treeWideGuardVerdict } from "../work-
 import { orgSideAcceptanceEligibility, type OrgSideVerdict } from "../acceptance-commands.ts";
 import { ACCEPTANCE_GATE_SWITCH_ENV, TREE_WIDE_GUARDS_SWITCH_ENV, gateUnarmedOnAcceptance } from "../work-gate/tick/tick-decisions-and-flags.ts";
 
-const MARKED = `import { test } from "node:test";\nimport { declareTreeWideGuard } from "@a11ign/toolchain/lib/tree-wide-guard";\ndeclareTreeWideGuard();\ntest("x", () => {});\n`;
+const MARKED = `import { test } from "node:test";\nimport { declareTreeWideGuard } from "@hey-proxie/toolchain/lib/tree-wide-guard";\ndeclareTreeWideGuard();\ntest("x", () => {});\n`;
 const HEAD = "1111111111111111111111111111111111111111";
 const BASE = "a11ign/a11ign";
 const DECLARED = { exact: ["a11ign-worker[bot]"], pattern: [] as RegExp[] };
@@ -24,10 +24,10 @@ const eligible = (pr: any) => orgSideAcceptanceEligibility(pr, { byDeclaredIdent
 
 test("(1503 a) a file declares itself a tree-wide guard by IMPORTING the marker AND CALLING it, from either declared specifier, and by nothing else", () => {
   assert.equal(declaresTreeWideGuard(MARKED), true, "POSITIVE CONTROL: the marked fixture is seen");
-  assert.equal(declaresTreeWideGuard(MARKED.replace("@a11ign/toolchain/lib/tree-wide-guard", "agent-org/tree-wide-guard")), true, "the tool's own declared export is the second specifier");
+  assert.equal(declaresTreeWideGuard(MARKED.replace("@hey-proxie/toolchain/lib/tree-wide-guard", "agent-org/tree-wide-guard")), true, "the tool's own declared export is the second specifier");
   assert.equal(declaresTreeWideGuard(MARKED.replace("declareTreeWideGuard();\n", "")), false, "imported and never called is not a declaration");
   assert.equal(declaresTreeWideGuard(`declareTreeWideGuard();\n`), false, "called with no import of it is not a declaration");
-  assert.equal(declaresTreeWideGuard(`// import { declareTreeWideGuard } from "@a11ign/toolchain/lib/tree-wide-guard";\n// declareTreeWideGuard();\n`), false, "a comment is not one");
+  assert.equal(declaresTreeWideGuard(`// import { declareTreeWideGuard } from "@hey-proxie/toolchain/lib/tree-wide-guard";\n// declareTreeWideGuard();\n`), false, "a comment is not one");
   assert.equal(declaresTreeWideGuard(`const s = "import { declareTreeWideGuard } from '@a11ign/other';"; declareTreeWideGuard();`), false, "another module's specifier is not the marker");
 });
 

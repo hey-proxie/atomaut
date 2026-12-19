@@ -164,7 +164,7 @@ test("A11-255: nothing is made of a minor, a patch, an Actions sha move, a 0.x m
   rig.major(1, "deps: bump a from 1.4.0 to 1.5.0");
   rig.major(2, "deps: bump a from 1.4.0 to 1.4.1");
   rig.major(3, "deps: bump actions/checkout from 3d5c1a2b to 8a1f0b3c");
-  rig.major(4, "deps: bump @a11ign/toolchain from 0.1.7 to 0.10.2");
+  rig.major(4, "deps: bump @hey-proxie/toolchain from 0.1.7 to 0.10.2");
   rig.major(5, "update some things");
   rig.host.seedPull(REPO, 6, { dependency: { title: MAJOR_TITLE, headRefName: MAJOR_BRANCH, author: "someone-else" } });
   await rig.sweep();

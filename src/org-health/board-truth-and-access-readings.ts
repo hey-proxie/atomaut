@@ -204,7 +204,7 @@ export function shelvedCircleReading({ circles }: { circles: ShelvedCircle[] | n
 export type CopyPair = { original: string, copy: string, allowedLines: number | null, originalText: string | null, copyText: string, comparedIn?: string | null };
 
 /**
- * An original that moved into an installed package is named by its specifier (`@a11ign/toolchain/lib/<stem>`), never by a path of the
+ * An original that moved into an installed package is named by its specifier (`@hey-proxie/toolchain/lib/<stem>`), never by a path of the
  * checkout. The package ships COMPILED output, so no line of it is a line of the copy: it is compared by a test that reads names and
  * behaviour, which the copy's header names (`COMPARED IN`).
  */

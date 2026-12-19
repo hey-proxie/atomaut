@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { defineToolchainConfig } from "@a11ign/toolchain/rstest-config";
+import { defineToolchainConfig } from "@hey-proxie/toolchain/rstest-config";
 import { holdSuiteSlot } from "../src/suite-slot-hold.ts";
 
 const root = fileURLToPath(new URL("./", import.meta.url));

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// COPIED FROM `@a11ign/toolchain/lib/local-import-closure` at 0.17.3 (first copied from `packages/guards/src/local-import-closure.ts` at bb8dfa7fb, #2658, child 3g of #69; ADR 0040, decision 4): the tick's own copy, so
+// COPIED FROM `@hey-proxie/toolchain/lib/local-import-closure` at 0.18.1 (first copied from `packages/guards/src/local-import-closure.ts` at bb8dfa7fb, #2658, child 3g of #69; ADR 0040, decision 4): the tick's own copy, so
 // `work-gate.ts`, `work-tick.ts` and `wake.ts` run before any install (the ceo, agent-org#522). a11ign#4718 (25f0e9b3e) moved the original to the toolchain, which ships it COMPILED, so the two are never compared by text.
 // COMPARED IN `src/packaging/bootstrap-copies-match-toolchain.test.ts` (agent-org#715): by exported names and by behaviour, against the toolchain version `package.json` declares. org-health reads that test before it calls this pair compared.
-// CHANGED FROM THE ORIGINAL, 10 NAMED LINES: the two `matchAll` loops' variable `m` is now `match` (A11-528), and `importedNamesFor`'s and `namesFromClause`'s loops, whose bodies now resolve in `moduleFileOf` and read trimmed parts (A11-524). `namesFromClause` also sits below `importedNamesFor`, as `clean-code-book/stepdown-order` asks; it is moved, not changed, and is not counted.
+// CHANGED FROM THE ORIGINAL, 10 NAMED LINES: the two `matchAll` loops' variable `m` is now `match` (A11-528), and `importedNamesFor`'s and `namesFromClause`'s loops, whose bodies now resolve in `moduleFileOf` and read trimmed parts (A11-524). `namesFromClause` also sits below `importedNamesFor`, and `blankedOrNull` below `localImports`, as `clean-code-book/stepdown-order` asks; the `@param`/`@returns` types are dropped, as `jsdoc/no-types` asks. Moved or marked, not changed, and not counted.
 // ==== end of copy header ====
 // @ts-check
 // THE LOCAL-IMPORT CLOSURE WALK, SHARED -- #621. Lifted out of `packaging/gh-token-jobs.test.ts`'s own
@@ -31,7 +31,7 @@ import { blankComments, isJsxFile } from "./blank-comments.ts";
  * than the mention-versus-use trap `acceptance-commands.mjs`'s own header already names: not "a comment
  * MENTIONING an operation," but "a comment CONTAINING syntactically valid code that performs one."
  *
- * NOT `@a11ign/toolchain/lib/source-text`'s own `stripComments`, deliberately -- checked, not assumed. That one
+ * NOT `@hey-proxie/toolchain/lib/source-text`'s own `stripComments`, deliberately -- checked, not assumed. That one
  * is a real tokenizer (it correctly skips `//` inside a string literal, which this one does not) but it
  * REMOVES a block comment's interior newlines rather than blanking them, so its output is SHORTER than its
  * input whenever one spans multiple lines -- exactly the property `closureRequirementMessage` needs never
@@ -39,8 +39,7 @@ import { blankComments, isJsxFile } from "./blank-comments.ts";
  * Different downstream questions ("does a quoted path string exist anywhere", `select-changed-tests.mjs`'s
  * use, vs. "which real line performed this operation") tolerate different tradeoffs; sharing the wrong one
  * would trade a visible self-reference bug for an invisible off-by-several-lines one.
- * @param {string} text
- * @returns {string}
+ * @returns
  */
 export function stripComments(text: string): string {
   // ONE ALTERNATION, NOT TWO PASSES -- #1019. Whichever comment form starts FIRST in the text wins, which
@@ -66,7 +65,7 @@ export function stripComments(text: string): string {
   // The alternation closes both. Measured across all 871 tracked files: it agrees with the line-first
   // version on every one, 0 differing, and preserves the offset property identically -- same length, same
   // line count -- which is the property `closureRequirementMessage` needs and the reason this module does
-  // not use `@a11ign/toolchain/lib/source-text`'s tokenizer. `pre-install-import-graph.test.ts:82-89` already
+  // not use `@hey-proxie/toolchain/lib/source-text`'s tokenizer. `pre-install-import-graph.test.ts:82-89` already
   // names this file and ships this exact line as the fix.
   //
   // BLANKED PER RUN OF NON-NEWLINES, NOT PER CHARACTER (#2546). `m.replace(/[^\n]/g, " ")` called the engine once for every
@@ -82,11 +81,11 @@ export function stripComments(text: string): string {
  * closure walk, and `.mjs`/`.ts`/`.js`/`index.ts` are tried in that order for an extensionless specifier.
  * Comments are blanked before scanning, by `blankComments`: the `stripComments` above takes a `/*` inside a string for a comment and hid every
  * import up to the next closer (A11-615). Why blanking is load-bearing here is in `stripComments`'s own header.
- * @param {string} file
- * @returns {string[]}
+ * @returns
  */
 export function localImports(file: string): string[] {
-  const src = blankComments(readFileSync(file, "utf8"), { jsx: isJsxFile(file) });
+  const src = blankedOrNull(file);
+  if (src === null) return [];
   const out = /** @type {string[]} */ ([]);
   for (const match of src.matchAll(/(?:from|import)\s*\(?\s*['"](\.[^'"]+)['"]/g)) {
     const raw = resolve(dirname(file), match[1]);
@@ -98,18 +97,35 @@ export function localImports(file: string): string[] {
 }
 
 /**
+ * `file` read with its comments blanked, or `null` where `blankComments` throws on it (A11-690): the file is skipped, with a warning that names it and the error (code `A11Y_LOCAL_IMPORTS_SKIPPED`),
+ * so one file it cannot read does not stop a walk. Only the blanking is caught: a file that cannot be read still throws. The text is not returned unblanked: a closure read through comments follows
+ * a commented-out import, the error A11-615 fixed.
+ * @returns
+ */
+function blankedOrNull(file: string): string | null {
+  const text = readFileSync(file, "utf8");
+  try {
+    return blankComments(text, { jsx: isJsxFile(file) });
+  } catch (error) {
+    process.emitWarning(`local-import-closure: skipped ${file}: ${error instanceof Error ? error.message : String(error)}`, { code: "A11Y_LOCAL_IMPORTS_SKIPPED" });
+    return null;
+  }
+}
+
+/**
  * The LOCAL NAMES `file` binds to an import whose specifier resolves to `target` -- `["collect"]` for
  * `import { collect } from "../../agent-org/src/board-data.mjs"`, `[]` for a side-effect `import "./x.mjs"` (nothing is
  * bound, so nothing can be named). Handles named (`{ a, b as c }`), default and namespace (`* as ns`)
  * clauses; a mixed `import Default, { a } from "..."` yields both. Used only for a human-facing message --
  * #621's own stated point is naming the HOP a reader would grep for, not just a file path they would have
  * to open blind to find it.
- * @param {string} file
- * @param {string} target absolute path, as returned by `localImports`
- * @returns {string[]}
+ * @param file the module whose local imports are named
+ * @param target absolute path, as returned by `localImports`
+ * @returns
  */
 export function importedNamesFor(file: string, target: string): string[] {
-  const src = blankComments(readFileSync(file, "utf8"), { jsx: isJsxFile(file) });
+  const src = blankedOrNull(file);
+  if (src === null) return [];
   const names = /** @type {string[]} */ ([]);
   // `[^;]*?` -- NEVER `[\s\S]*?` -- for the clause: a bare-specifier statement earlier in the file
   // (`import { test } from "node:test";`) fails the later `.startsWith(".")` check below, and an
@@ -132,8 +148,7 @@ function moduleFileOf(file: string, specifier: string): string | undefined {
 /**
  * The bound name(s) an import CLAUSE (the text between `import` and `from`) introduces -- pulled out of
  * `importedNamesFor` to keep that function's own nesting shallow.
- * @param {string} clause
- * @returns {string[]}
+ * @returns
  */
 function namesFromClause(clause: string): string[] {
   const names = /** @type {string[]} */ ([]);

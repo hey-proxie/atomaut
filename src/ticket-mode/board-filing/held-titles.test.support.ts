@@ -46,7 +46,7 @@ export const REAL_HELD: readonly HeldEntry[] = [
   held("HEY-26", "fix(ci-spend): a workflow run still in progress when its pull request merges is never read as completed, so its CI minutes are never counted", "cap"),
   held("HEY-127", "lab's run-job.yml writes lab job records under the user cache whatever the host's stateDir, so a stateDir host never wakes on a finished lab job", "cap"),
   held("HEY-139", "fix(board): a blocked run whose pane reads no dialog raises a needs-you card and logs nothing about what it read", "cap"),
-  held("HEY-139", "fix(host): pnpm's pre-run install refuses a @a11ign/toolchain published under 24h ago and empties the worktree's node_modules", "access"),
+  held("HEY-139", "fix(host): pnpm's pre-run install refuses a @hey-proxie/toolchain published under 24h ago and empties the worktree's node_modules", "access"),
   held("HEY-30", "The first sidebar click to a section a tab has not drawn yet shows a skeleton, so HEY-30's \"page draws\" row fails on it", "cap"),
   held("HEY-30", "The page draw report counts a skeleton that is inside a hidden parent", "cap"),
   held("HEY-31", "The agents host cannot see a11ign/auth-capture-check, so its pull request #1 gets no base-merge line", "access"),

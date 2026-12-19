@@ -40,10 +40,10 @@ function scratchProject(): { checkout: string; hostFile: string } {
   const root = mkdtempSync(join(tmpdir(), "modules-find-the-project-"));
   scratchDirs.push(root);
   const checkout = join(root, "project");
-  for (const dir of ["docs", "packages/cli"]) mkdirSync(join(checkout, dir), { recursive: true });
+  for (const dir of ["docs", "packages"]) mkdirSync(join(checkout, dir), { recursive: true });
   // The ambient project's whole `.agent-org/` (declaration, role briefs, plugins): the modules read all of it at import, and a hand-built one drifts from the schema.
   cpSync(join(HOME_CHECKOUT, ".agent-org"), join(checkout, ".agent-org"), { recursive: true });
-  writeFileSync(join(checkout, "packages/cli/package.json"), JSON.stringify({ homepage: MARKER }));
+  writeFileSync(join(checkout, "package.json"), JSON.stringify({ homepage: MARKER }));
   writeFileSync(join(checkout, "docs/row-filing.md"), `${MARKER}\n`);
   // The project's plugins name the tool where the monorepo kept it (`packages/agent-org`), so the scratch project has it there too.
   symlinkSync(dirname(SRC), join(checkout, "packages/agent-org"));
@@ -89,9 +89,9 @@ test("ready-label-audit reads the PROJECT's docs/row-filing.md, the guidance a f
 
 test("POSITIVE CONTROL: a project that lacks the file makes the module FAIL naming it, so the three readings above are the project's and not a default", () => {
   const { checkout, hostFile } = scratchProject();
-  rmSync(join(checkout, "packages/cli/package.json"));
+  rmSync(join(checkout, "package.json"));
   const result = spawnSync(process.execPath, ["--input-type=module", "-e", `console.log(await (${renderedDocumentHas(MARKER)}))`],
     { cwd: HERE, encoding: "utf8", env: { ...process.env, AGENT_ORG_HOST: hostFile } });
   assert.notEqual(result.status, 0, "the document rendered with the project's manifest gone");
-  assert.ok(result.stderr.includes(join(checkout, "packages/cli/package.json")), `the missing file is not named:\n${result.stderr}`);
+  assert.ok(result.stderr.includes(join(checkout, "package.json")), `the missing file is not named:\n${result.stderr}`);
 });

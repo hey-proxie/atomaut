@@ -27,15 +27,15 @@ importers:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
     devDependencies:
-      '@a11ign/toolchain':
-        specifier: 0.17.3
-        version: 0.17.3(@rstest/core@0.12.6(happy-dom@20.14.6))(typescript@6.0.3)
       '@astrojs/check':
         specifier: ^0.9.12
         version: 0.9.12(@emnapi/runtime@1.11.3)(prettier@3.9.10)(typescript@6.0.3)
       '@emnapi/runtime':
         specifier: ^1.11.3
         version: 1.11.3
+      '@hey-proxie/toolchain':
+        specifier: 0.18.1
+        version: 0.18.1(@rstest/core@0.12.6(happy-dom@20.14.6))(typescript@6.0.3)
       '@rstest/core':
         specifier: ^0.12.6
         version: 0.12.6(happy-dom@20.14.6)
@@ -77,23 +77,6 @@ importers:
         version: 2.9.1
 
 packages:
-
-  '@a11ign/toolchain@0.17.3':
-    resolution: {integrity: sha512-Ya8hF3j7M1XbT1o5HurAQjifO4u0FcWO4Bi8Wy5a7K2q/ePbFfOYvZWJHTsEDXMalNS1gJOdGgIg55LhLCunWQ==}
-    engines: {node: '>=22.15.0'}
-    hasBin: true
-    peerDependencies:
-      '@rslib/core': ^1.0.3
-      '@rstest/core': ^0.12.3
-      '@rstest/coverage-v8': ^0.12.3
-      typescript: ^6.0.3 || ^7.0.0
-    peerDependenciesMeta:
-      '@rslib/core':
-        optional: true
-      '@rstest/coverage-v8':
-        optional: true
-      typescript:
-        optional: true
 
   '@astrojs/astro2tsx@0.1.3':
     resolution: {integrity: sha512-GMDC7Eo0myBUA/QLBl0u+OcegJ8LiBhccmNZR34KmprQNP8gQUJlWlOOZWUsxNA2rNS6GuPYcGDyLoPnjmn4/Q==}
@@ -380,6 +363,23 @@ packages:
 
   '@fontsource-variable/jetbrains-mono@5.3.1':
     resolution: {integrity: sha512-vMT6GZLekHGSS+WxmiIcIiA7rStudDPKVMNezDVonS/8cVB12vyF0bhGAHWWBJuTq4c8VYf36/N+eMLhlPsQBg==}
+
+  '@hey-proxie/toolchain@0.18.1':
+    resolution: {integrity: sha512-f/2gTdcg/vI7ApYkAD8fOKvTmtqx4hdDxVOrfZicP4Fy6sme5x0th4rdqfUQSZp9XNfu4+CnJ1gwqd8VCDom0Q==}
+    engines: {node: '>=22.15.0'}
+    hasBin: true
+    peerDependencies:
+      '@rslib/core': ^1.0.3
+      '@rstest/core': ^0.12.3
+      '@rstest/coverage-v8': ^0.12.3
+      typescript: ^6.0.3 || ^7.0.0
+    peerDependenciesMeta:
+      '@rslib/core':
+        optional: true
+      '@rstest/coverage-v8':
+        optional: true
+      typescript:
+        optional: true
 
   '@img/colour@1.1.0':
     resolution: {integrity: sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ==}
@@ -1985,12 +1985,6 @@ packages:
 
 snapshots:
 
-  '@a11ign/toolchain@0.17.3(@rstest/core@0.12.6(happy-dom@20.14.6))(typescript@6.0.3)':
-    dependencies:
-      '@rstest/core': 0.12.6(happy-dom@20.14.6)
-    optionalDependencies:
-      typescript: 6.0.3
-
   '@astrojs/astro2tsx@0.1.3(@emnapi/runtime@1.11.3)':
     dependencies:
       '@emnapi/core': 1.11.3
@@ -2313,6 +2307,12 @@ snapshots:
   '@fontsource-variable/inter@5.3.1': {}
 
   '@fontsource-variable/jetbrains-mono@5.3.1': {}
+
+  '@hey-proxie/toolchain@0.18.1(@rstest/core@0.12.6(happy-dom@20.14.6))(typescript@6.0.3)':
+    dependencies:
+      '@rstest/core': 0.12.6(happy-dom@20.14.6)
+    optionalDependencies:
+      typescript: 6.0.3
 
   '@img/colour@1.1.0':
     optional: true

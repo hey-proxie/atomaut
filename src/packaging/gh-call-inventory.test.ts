@@ -14,7 +14,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { sandboxGitEnv } from "@a11ign/toolchain/lib/git-env";
+import { sandboxGitEnv } from "@hey-proxie/toolchain/lib/git-env";
 import { blankComments } from "../lib/blank-comments.ts";
 import { TOOL_REPO_ENV } from "../lib/pin-ratchet.ts";
 import { buildInventory, judgedRoot, render, shellFiles, sourceFiles, INVENTORY_PATH, REPO_ROOT, type Inventory } from "./gh-call-inventory.ts";

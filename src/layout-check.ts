@@ -8,7 +8,7 @@
  * Run it as `node src/layout-check.ts` (exit 0 clean, 1 a layout failure, 2 unreadable), as `ci.yml`'s `typecheck` job does.
  */
 import { pathToFileURL } from "node:url";
-import { checkLayoutTree, readLayoutTree, workspacePatternsOf, type LayoutResult, type LayoutTree } from "@a11ign/toolchain/layout-check";
+import { checkLayoutTree, readLayoutTree, workspacePatternsOf, type LayoutResult, type LayoutTree } from "@hey-proxie/toolchain/layout-check";
 
 const WORKSPACE_FILE = "pnpm-workspace.yaml";
 const ROOT_PATTERNS = new Set([".", "./"]);

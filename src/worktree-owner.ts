@@ -58,8 +58,8 @@ function main() {
   const asking = session ?? "(no A11Y_SESSION set)";
   process.stdout.write(`${whoseWorktree(target, asking)}\n`);
   // #2181: OWNERSHIP IS NOT THE WHOLE OF "SAFE TO WORK IN". A tree that is yours can still resolve its
-  // `@a11ign/*` to another checkout, so a suite run in it measures that checkout. Reported, never refused.
-  process.stdout.write(`${resolutionLine(target, worktreeResolution(target))}\n`);
+  // scoped packages to another checkout, so a suite run in it measures that checkout. Reported, never refused.
+  process.stdout.write(`${resolutionLine(target, worktreeResolution(target, { scope: "@hey-proxie" }))}\n`);
 }
 
 /**

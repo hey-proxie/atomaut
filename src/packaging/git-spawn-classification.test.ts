@@ -73,12 +73,12 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { stripComments } from "@a11ign/toolchain/lib/source-text";
+import { stripComments } from "@hey-proxie/toolchain/lib/source-text";
 import { toolSources, toolTests, type ToolFile } from "./tool-source.ts";
 
 /**
  * The two modules a git-shelling file may import to be classified SAFE, matched by the specifier's LAST SEGMENT rather than its full path: every
- * real call site imports one of these as `@a11ign/toolchain/lib/git-env` or `@a11ign/toolchain/lib/git-sandbox` (a11ign/agent-org#522; the tool held
+ * real call site imports one of these as `@hey-proxie/toolchain/lib/git-env` or `@hey-proxie/toolchain/lib/git-sandbox` (a11ign/agent-org#522; the tool held
  * its own copies at `./lib/git-env.ts` until then), and a spelling with the `.ts` is still one. (The product's third, `git-safe-env.mjs`, is
  * worker-fleet's and never reaches this tool.)
  */
@@ -470,7 +470,7 @@ test("MUTATION: a file spawning git with no helper import is CAUGHT, not silentl
 
 test("MUTATION: an import with no actual call is NOT classified SAFE -- 'imported' is not 'used'", () => {
   const fixture = 'import { execFileSync } from "node:child_process";\n'
-    + 'import { sandboxGitEnv } from "@a11ign/toolchain/lib/git-env";\n'
+    + 'import { sandboxGitEnv } from "@hey-proxie/toolchain/lib/git-env";\n'
     // sandboxGitEnv is imported but never called -- the git spawn below is still bare.
     + 'execFileSync("git", ["status"], { cwd: "/tmp" });\n';
   assert.ok(spawnsGit(stripComments(fixture)));
@@ -565,7 +565,7 @@ test("MUTATION: a call to a function whose name ends in spawn is not a spawn use
 
 test("CONTROL: an unresolved command in a file that imports and calls the helper is classified SAFE", () => {
   const fixture = SPAWN_IMPORT
-    + 'import { sandboxGitEnv } from "@a11ign/toolchain/lib/git-env";\n'
+    + 'import { sandboxGitEnv } from "@hey-proxie/toolchain/lib/git-env";\n'
     + 'function run(cmd: string) {\n  spawnSync(cmd, ["status"], { env: sandboxGitEnv() });\n}\n';
   assert.deepEqual(unscrubbedCommands("src/fixture.ts", stripComments(fixture)), []);
 });
@@ -579,7 +579,7 @@ test("NEGATIVE: a spawn of another program with a later \"git\" argument is not 
 
 test("CONTROL: a correctly classified file passes", () => {
   const fixture = 'import { execFileSync } from "node:child_process";\n'
-    + 'import { sandboxGitEnv } from "@a11ign/toolchain/lib/git-env";\n'
+    + 'import { sandboxGitEnv } from "@hey-proxie/toolchain/lib/git-env";\n'
     + 'execFileSync("git", ["status"], { cwd: "/tmp", env: sandboxGitEnv() });\n';
   assert.ok(spawnsGit(stripComments(fixture)));
   assert.ok(usesCanonicalHelper(stripComments(fixture)),
@@ -591,7 +591,7 @@ test("MUTATION: a file using withGitSandbox with no literal git call is still di
   // took after migrating: the literal "git" string disappears behind `sandbox.run`/`sandbox.commit`, and a
   // discovery anchored ONLY to a literal git call would silently shrink the population by these three --
   // the exact "reader examining less than it believes" failure this file's header names.
-  const fixture = 'import { withGitSandbox } from "@a11ign/toolchain/lib/git-sandbox";\n'
+  const fixture = 'import { withGitSandbox } from "@hey-proxie/toolchain/lib/git-sandbox";\n'
     + 'withGitSandbox((sandbox) => { sandbox.run(["status"]); });\n';
   assert.ok(spawnsGit(stripComments(fixture)),
     "a file that spawns git only through withGitSandbox, with no literal git call of its own, must still "
