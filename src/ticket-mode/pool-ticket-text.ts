@@ -10,7 +10,7 @@
 // A plan with no stamp, such as one a person attached, is never read as stale: nothing records the text it was written against.
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { type Entry } from "./queue/queue-entries-and-outcomes.ts";
+import { type Entry, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { ticketTextRead } from "./queue/queue-held-text.ts";
 import type { PullRead } from "./board-view/pull-review-state.ts";
 import { openPulls } from "./board-view/view-types-and-filters.ts";
@@ -30,6 +30,7 @@ import { BLOCKERS_DIR, diffText, type Finding, PREVIOUS_PLAN_DIR } from "./brief
 import { ticketDir } from "./ticket-paths.ts";
 import { DEFAULT_KEYWORDS, type Ticket } from "./source.ts";
 import { type PoolContext } from "./pool-context.ts";
+import { heldRepoOf } from "./repo-holds/holds.ts";
 import type { MergedFindings } from "../plugins/contracts/code-host.ts";
 import { resumesStoppedSession } from "./queue/queue-blocker-wait.ts";
 import { followDecisionsOf, followsDecisions } from "./pool-decisions-change.ts";
@@ -299,7 +300,7 @@ export async function followTicketTexts(ctx: PoolContext): Promise<void> {
     // The Region of a ticket whose text changed is the one the overlap hold claims for it (A11-374).
     noteRegion(ctx, entry.ticket.key, read.description);
     if (entry.phase === "queued" && entry.review !== undefined) followDecisionsOf(ctx, entry, read);
-    else if (entry.phase === "queued") markStale(ctx, entry, read);
+    else if (entry.phase === "queued") await followQueued(ctx, entry, read);
     else if (entry.phase === "finished") followFinished(ctx, entry, read);
     else await tellLiveRun(ctx, entry, read);
   }
@@ -331,6 +332,22 @@ function followFinished(ctx: PoolContext, entry: Entry, read: TicketRead): void 
 function readHeldText(ctx: PoolContext, entry: Entry, read: TicketRead): void {
   if (entry.ticket.description !== read.description) update(ctx, (queue) => ticketTextRead(queue, entry.ticket.key, read.description));
 }
+
+/**
+ * Follow a queued work run's ticket text: mark its plan stale, and re-plan it now when a repository holds it (HEY-211). A held run never starts, so `replanStale` at its start would never reach it, and the re-plan is what drops
+ * the moved repository from its plan, for the run `entry` as `read` reads its ticket on `ctx`'s board. An unheld run is planned again at its start, and a run filed on another board is not planned here. A re-plan that fails is said and tried again at the next refresh.
+ */
+async function followQueued(ctx: PoolContext, entry: Entry, read: TicketRead): Promise<void> {
+  markStale(ctx, entry, read);
+  const now = ctx.store.get();
+  const current = now.entries.find((e) => e.ticket.key === entry.ticket.key);
+  if (current === undefined || !isHeldWorkHere(current, now)) return;
+  const replanned = await attemptAsync(() => replanStale(ctx, current, { ...current.ticket, description: read.description }));
+  if (!replanned.ok) log(`${current.ticket.key}: its stale plan could not be planned again while its repository is held, and is tried again at the next refresh: ${messageOf(replanned.error)}`);
+}
+
+/** Whether `entry` is a work run here that a repository holds on `queue`: not a planning run, and not one filed on another board, which is planned there. PURE. */
+const isHeldWorkHere = (entry: Entry, queue: Queue): boolean => entry.plan === undefined && entry.refiled === undefined && heldRepoOf(entry, queue) !== undefined;
 
 /** Mark a queued run's plan stale when the ticket no longer has the description it was stamped with, and clear the mark when it has it again. */
 function markStale(ctx: PoolContext, entry: Entry, read: TicketRead): void {

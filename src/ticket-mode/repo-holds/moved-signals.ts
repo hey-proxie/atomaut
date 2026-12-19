@@ -11,25 +11,38 @@ import { loadSignals, setSignals, type BoardSignal } from "../board-signals/stor
 import { readConnections } from "../connections.ts";
 import type { PoolContext } from "../pool-context.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { holdWords } from "./holds.ts";
+import { heldRepoOf, holdWords } from "./holds.ts";
+import { withoutSettled } from "../pool-settled-drop.ts";
 import { type MovedRepo, movedRunOf, owningConnection, startedWorkOf } from "./owning-board.ts";
 
 /** What the act of a held run depends on: the ticket already filed elsewhere, the work a move would lose, where the repository went, and the connection that owns it. */
 type ActFacts = Readonly<{ refiled: Entry["refiled"]; work: string | undefined; movedTo: string; owner: string | undefined }>;
 
 /**
- * Write the repo-moves signals of `ctx`'s board, when they differ from the last pass's.
+ * Write the repo-moves signals of `ctx`'s board, when they differ from the last pass's. A listed run whose ticket is Done, Canceled or a duplicate is taken off the queue first (HEY-211): its hold never lets it start, so
+ * the start's settled check (`withoutSettled`, HEY-158) never reaches it, and its item would outlive its ticket.
  *
  * @param ctx the board
  * @param read the connections file as read, the real one unless a test replaces it
  */
 export async function syncRepoMoves(ctx: PoolContext, read: typeof readConnections = readConnections): Promise<void> {
   const { stateDir } = ctx.settings;
+  const before = ctx.store.get();
+  await withoutSettled(ctx, before.entries.filter((entry) => isListed(entry, before)));
   let connections: ReturnType<typeof readConnections> | undefined;
   const signals = movedSignals(ctx.store.get(), (movedTo) => owningConnection(movedTo, (connections ??= read()))?.name);
   const last = loadSignals(stateDir).filter(({ kind }) => kind === "needs-you");
   if (JSON.stringify(last) !== JSON.stringify(signals)) setSignals(stateDir, "repo-moves", signals);
 }
+
+/**
+ * Whether `entry` is a queued run `movedSignals` lists: one a repository holds, or one filed elsewhere and not closed here. PURE.
+ *
+ * @param entry the run
+ * @param queue the queue holding the repositories
+ */
+const isListed = (entry: Entry, queue: Pick<Queue, "repoHolds">): boolean =>
+  entry.phase === "queued" && (heldRepoOf(entry, queue) !== undefined || entry.refiled !== undefined);
 
 /**
  * The signals of the queue's held runs. PURE.

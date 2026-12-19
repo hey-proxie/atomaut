@@ -96,17 +96,20 @@ export function repoHoldOf(entry: Entry, queue: Pick<Queue, "repoHolds">): Reado
 
 /**
  * The first repository `entry` works in that is held, with its hold, or undefined when none is held or none is known. A talk session is a person at the run's terminal, and no hold stops it; nor does one stop the planner's round for a
- * wait cycle, which `queue.ts` starts whatever else holds it. PURE.
+ * wait cycle, which `queue.ts` starts whatever else holds it; nor a planning run (`plan` set), which makes no worktree and commits and pushes nothing, and is what drops a moved repository from a stale plan (HEY-211). PURE.
  *
  * @param entry the run
  * @param queue the queue holding the repositories
  */
 export function heldRepoOf(entry: Entry, queue: Pick<Queue, "repoHolds">): Readonly<{ repo: string; hold: RepoHold }> | undefined {
   const { repoHolds } = queue;
-  if (repoHolds === undefined || entry.talk === true || isCyclePlanner(entry)) return undefined;
+  if (repoHolds === undefined || isExemptFromHolds(entry)) return undefined;
   const repo = reposOfEntry(entry).find((candidate) => Object.hasOwn(repoHolds, candidate));
   return repo === undefined ? undefined : { repo, hold: repoHolds[repo] };
 }
+
+/** Whether no repository hold stops `entry`: a talk session, a planning run (HEY-211) or the planner's round for a wait cycle. PURE. */
+const isExemptFromHolds = (entry: Entry): boolean => entry.talk === true || entry.plan !== undefined || isCyclePlanner(entry);
 
 /**
  * Every repository `entry` is known to work in, in the order they say it: the planner's, its project's, the ones its worker made worktrees in, and the prefixes of the files its plan names. PURE.
