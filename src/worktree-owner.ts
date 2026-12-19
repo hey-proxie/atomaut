@@ -30,7 +30,7 @@ import { readFileSync, writeFileSync, existsSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
-import { worktreeResolution, resolutionLine } from "./lib/worktree-resolution.ts";
+import { resolutionLines } from "./worktree-scopes.ts";
 
 /** The stamp's filename, inside the worktree it names. */
 export const OWNER_FILE = ".a11y-owner";
@@ -59,7 +59,7 @@ function main() {
   process.stdout.write(`${whoseWorktree(target, asking)}\n`);
   // #2181: OWNERSHIP IS NOT THE WHOLE OF "SAFE TO WORK IN". A tree that is yours can still resolve its
   // scoped packages to another checkout, so a suite run in it measures that checkout. Reported, never refused.
-  process.stdout.write(`${resolutionLine(target, worktreeResolution(target, { scope: "@hey-proxie" }))}\n`);
+  for (const line of resolutionLines(target)) process.stdout.write(`${line}\n`);
 }
 
 /**
